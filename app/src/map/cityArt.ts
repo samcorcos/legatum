@@ -256,8 +256,43 @@ export const CITY_GROUND = { x0: 18, x1: 493, bottom: 454, middle: 335 };
  * ring's back half is drawn first, then the town, then the front half (`WALL_CUT`). Every era's ring leaves this much room.
  */
 export const WALLED_TOWN_SCALE = 0.78;
-/** Keep the ring within 1.7 hex widths (unwalled metropolises are ~1.46); Cities keep full scale and Metropolises grow past them. */
-export const wallDrawScale = (townScale: number) => Math.min(1.22, townScale / WALLED_TOWN_SCALE);
+/**
+ * Every walled tier keeps its full architectural ("human doorway") scale (`townScale`), letting large walled
+ * metropolises sprawl further onto adjacent land hexes instead of shrinking their buildings inside a capped ring (#893).
+ */
+export const wallDrawScale = (townScale: number) => townScale / WALLED_TOWN_SCALE;
+
+/** Unit direction vectors for hex edges 0..5 (E, SE, SW, W, NW, NE) in world coordinates (+x right, +y down). */
+const HEX_DIR_VEC: readonly [number, number][] = [
+  [1, 0],
+  [0.5, Math.SQRT1_2 * Math.sqrt(1.5)],
+  [-0.5, Math.SQRT1_2 * Math.sqrt(1.5)],
+  [-1, 0],
+  [-0.5, -Math.SQRT1_2 * Math.sqrt(1.5)],
+  [0.5, -Math.SQRT1_2 * Math.sqrt(1.5)],
+];
+
+/**
+ * Gentle world-unit offset for a sprawling city (City/Metropolis or walled town with `footprintScale > 0.85`)
+ * that sits beside water (`Coast`/`Ocean`) or `Mountains` (`blockedDirs`: edge indices 0..5). Shifts the sprawl
+ * slightly toward open land (up to 10 world units) so buildings and walls hug shorelines/foothills instead of
+ * extending into water or cliffs; opposing barriers (islands/isthmuses) cancel cleanly to (0, 0).
+ */
+export function citySprawlOffset(footprintScale: number, blockedDirs: readonly number[]): { dx: number; dy: number } {
+  if (footprintScale <= 0.85 || blockedDirs.length === 0) return { dx: 0, dy: 0 };
+  let vx = 0, vy = 0;
+  for (const e of blockedDirs) {
+    const d = HEX_DIR_VEC[e];
+    if (!d) continue;
+    vx -= d[0];
+    vy -= d[1];
+  }
+  const len = Math.hypot(vx, vy);
+  if (len < 1e-4) return { dx: 0, dy: 0 };
+  const excess = Math.min(0.65, footprintScale - 0.85);
+  const shift = Math.min(10, excess * 18);
+  return { dx: (vx / len) * shift, dy: (vy / len) * shift };
+}
 /** Where a wall ring is cut into back and front (canvas y): the ground oval's middle. */
 export const WALL_CUT = CITY_GROUND.middle;
 /**

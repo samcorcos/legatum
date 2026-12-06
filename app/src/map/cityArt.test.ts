@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fileURLToPath } from 'node:url';
 import { alphaOf } from '../test/pngAlpha';
-import { CITY_ERAS, CITY_GROUND, CITY_TIERS, WALLED_TOWN_SCALE, baseCityStem, cityArtArrivals, cityArtEpoch, cityBannerRise, cityDrawDrop, cityDrawScale, cityImage, cityRing, cityStem, cityTier, cityUrl, markStem, missingCityArt, resolveWallRing, ringEraOf, spriteSize, traceCityArt, wallDrawScale, wallStem, wallTierOf } from './cityArt';
+import { CITY_ERAS, CITY_GROUND, CITY_TIERS, WALLED_TOWN_SCALE, baseCityStem, cityArtArrivals, cityArtEpoch, cityBannerRise, cityDrawDrop, cityDrawScale, cityImage, cityRing, citySprawlOffset, cityStem, cityTier, cityUrl, markStem, missingCityArt, resolveWallRing, ringEraOf, spriteSize, traceCityArt, wallDrawScale, wallStem, wallTierOf } from './cityArt';
 import cityScaleData from './cityScale.json';
 import { HEX_W } from './grid';
 import { CITY_WORLD } from './terrain';
@@ -20,7 +20,8 @@ describe('city art', () => {
       const width = (CITY_GROUND.x1 - CITY_GROUND.x0) * CITY_WORLD / 512 * cityDrawScale(stem) / HEX_W;
       expect(width, stem).toBeGreaterThanOrEqual(bounds[index][0]);
       expect(width, stem).toBeLessThanOrEqual(bounds[index][1]);
-      expect(wallDrawScale(cityDrawScale(stem)) * WALLED_TOWN_SCALE, stem).toBeCloseTo(Math.min(cityDrawScale(stem), 1.22 * WALLED_TOWN_SCALE));
+      // Walled cities and metropolises keep 100% of their unwalled architectural house scale (#893).
+      expect(wallDrawScale(cityDrawScale(stem)) * WALLED_TOWN_SCALE, stem).toBeCloseTo(cityDrawScale(stem));
       // A conservative high roof (master y=60) ends below the banner's lower edge.
       const roofY = cityDrawDrop() - (CITY_GROUND.middle - 60) * CITY_WORLD / 512 * cityDrawScale(stem);
       expect(roofY, stem).toBeGreaterThan(-cityBannerRise(cityDrawScale(stem)));
@@ -47,7 +48,7 @@ describe('city art', () => {
     expect(hamlets[0]).toBeGreaterThanOrEqual(0.60);
     expect(towns[0] - hamlets[hamlets.length - 1]).toBeGreaterThanOrEqual(0.10);
   });
-  it('keeps every walled tier within 1.7 hex widths, including the complete ring', () => {
+  it('preserves full architectural scale on walled tiers and lets metropolises sprawl past cities cleanly', () => {
     const widthOf = (path: URL) => {
       const png = alphaOf(fileURLToPath(path));
       let left = png.width, right = -1;
@@ -69,9 +70,27 @@ describe('city art', () => {
         const stem = `${townEra}-${tier}`;
         const scale = wallDrawScale(cityDrawScale(stem));
         const footprint = Math.max(ringWidths.get(ring)!, townWidths.get(stem)! * WALLED_TOWN_SCALE) * CITY_WORLD * scale;
-        expect(footprint / HEX_W, `${ring} around ${stem}`).toBeLessThanOrEqual(1.7);
+        expect(footprint / HEX_W, `${ring} around ${stem}`).toBeLessThanOrEqual(2.05);
       }
     }
+    // Walled metropolises must sprawl strictly wider than walled cities of the same era.
+    for (const era of CITY_ERAS) {
+      expect(wallDrawScale(cityDrawScale(`${era}-metropolis`)), era).toBeGreaterThan(wallDrawScale(cityDrawScale(`${era}-city`)) * 1.15);
+    }
+  });
+
+  it('nudges sprawling cities gently away from adjacent water/mountain hexes while keeping small tiers and islands centered', () => {
+    // Small settlements stay centered even beside water/mountains.
+    expect(citySprawlOffset(0.65, [0, 1])).toEqual({ dx: 0, dy: 0 });
+    expect(citySprawlOffset(0.85, [0])).toEqual({ dx: 0, dy: 0 });
+    // Sprawling metropolis with water/mountains to the East shifts gently West toward open land.
+    const eastBlocked = citySprawlOffset(1.37, [0]);
+    expect(eastBlocked.dx).toBeLessThan(-5);
+    expect(eastBlocked.dx).toBeGreaterThanOrEqual(-10);
+    expect(eastBlocked.dy).toBeCloseTo(0);
+    // Opposing barriers (isthmus / 1-hex island) cancel cleanly to (0, 0).
+    expect(citySprawlOffset(1.37, [0, 3])).toEqual({ dx: 0, dy: 0 });
+    expect(citySprawlOffset(1.37, [0, 1, 2, 3, 4, 5])).toEqual({ dx: 0, dy: 0 });
   });
   it('sizes follow the art bands: 1-3, 4-7, 8-12, 13+', () => {
     expect([1, 3, 4, 7, 8, 12, 13, 30].map(cityTier)).toEqual(['hamlet', 'hamlet', 'town', 'town', 'city', 'city', 'metropolis', 'metropolis']);
@@ -144,7 +163,7 @@ describe('city art', () => {
           const roofTop = cityDrawDrop() + (top - CITY_GROUND.middle) * CITY_WORLD / png.height * scale;
           expect(roofTop, `${v} roof and banner`).toBeGreaterThan(-cityBannerRise(scale));
           const walledW = ((right - left + 1) / png.width) * WALLED_TOWN_SCALE * CITY_WORLD * wallDrawScale(scale);
-          expect(walledW / HEX_W, `${v} walled width`).toBeLessThanOrEqual(1.7);
+          expect(walledW / HEX_W, `${v} walled width`).toBeLessThanOrEqual(2.05);
         }
       }
     }

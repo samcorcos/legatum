@@ -8,7 +8,7 @@
 // grid, glyphs, towns, fog, territory, fog hatch, unexplored veil, known edge.
 import type { CityView, PlayerView, Terrain } from '../types';
 import { PLAYER_BORDER_DASH, rgba } from '../theme';
-import { CITY_CANVAS, CITY_ERAS, CITY_GROUND, WALLED_TOWN_SCALE, townOval, cityArtArrivals, cityDrawDrop, cityDrawScale, drawCityCanvas, cityArtEpoch, cityImage, cityStem, cityTier, isBuildingConstantinopleWalls, resolveWallRing, walledTown, markStem, ringEraOf, spriteSize, traceCityArt, wallDrawScale } from './cityArt';
+import { CITY_CANVAS, CITY_ERAS, CITY_GROUND, WALLED_TOWN_SCALE, townOval, cityArtArrivals, cityDrawDrop, cityDrawScale, citySprawlOffset, drawCityCanvas, cityArtEpoch, cityImage, cityStem, cityTier, isBuildingConstantinopleWalls, resolveWallRing, walledTown, markStem, ringEraOf, spriteSize, traceCityArt, wallDrawScale } from './cityArt';
 import { sitesOf } from './constructionSites';
 import { mapBorderColor, mapPlayerColor, type BorderSpec, type MapStyle } from './style';
 import { getBorderVariant, type BorderVariant } from './borderVariant';
@@ -618,7 +618,7 @@ export class TerrainCache {
 
   /** Mark chunks stale near changed tiles (blur, displacement and bands reach ~2 hexes; organic sprites a little more). */
   private staleNear(rects: [number, number, number, number][]) {
-    const m = Math.max(HEX_SIZE * 2.2, this.organic ? ORGANIC_REACH + HEX_SIZE : 0);
+    const m = Math.max(HEX_SIZE * 2.4, this.organic ? ORGANIC_REACH + HEX_SIZE : 0);
     const levels = new Map<number, number>();
     for (const ch of this.chunks.values()) levels.set(ch.level, CHUNK / scaleOf(ch.level));
     for (const key of affectedChunkKeys(rects, levels, m)) {
@@ -1334,8 +1334,8 @@ export class TerrainCache {
     const S = this.style;
     const b = this.bounds;
     const off = x0 + cw < b.minX - HEX_SIZE || y0 + cw < b.minY - HEX_SIZE || x0 > b.maxX + HEX_SIZE || y0 > b.maxY + HEX_SIZE;
-    // Feature sprites reach a little past the hex, so the dev terrain variants gather a wider ring.
-    const m = getTerrainVariant() === 'current' ? 64 : this.organic ? Math.max(64, HEX_SIZE + ORGANIC_REACH) : 64;
+    // Feature sprites and sprawling walled metropolises reach past one hex, so gather a wide enough ring.
+    const m = getTerrainVariant() === 'current' ? 84 : this.organic ? Math.max(84, HEX_SIZE + ORGANIC_REACH) : 84;
     const tiles = off ? [] : tilesInRect(x0 - m, y0 - m, x0 + cw + m, y0 + cw + m, this.w, this.h);
     const anyExplored = tiles.some((i) => this.tiles[i].explored);
     // CSS px per world px this chunk is drawn for (the stand-in pretends to be seen at a typical zoom).
@@ -2323,6 +2323,20 @@ export class TerrainCache {
     const img = stem ? cityImage(stem, size) : null;
     const rstem = this.ringStem(i);
     const ring = rstem ? cityImage(rstem, size) : null;
+    if (!far) {
+      const footprintScale = rstem ? ringScale : townScale;
+      if (footprintScale > 0.85) {
+        const blocked: number[] = [];
+        for (let e = 0; e < 6; e++) {
+          const nb = neighborIndex(i, e, this.w, this.h);
+          if (nb < 0) { blocked.push(e); continue; }
+          const nt = this.tiles[nb];
+          if (nt?.explored && (isWater(nt.terrain) || nt.terrain === 'Mountains')) blocked.push(e);
+        }
+        const { dx, dy } = citySprawlOffset(footprintScale, blocked);
+        if (dx !== 0 || dy !== 0) g.translate(dx, dy);
+      }
+    }
     if (far || !rstem) {
       if (img) this.drawSprite(g, img, 'all', townScale, drop);
       if (ring) this.drawSprite(g, ring);
