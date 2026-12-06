@@ -73,6 +73,3 @@ export function mineLayout(tile: number, shift = 0): MineSpot[] {
   }
   return out;
 }
-
-/** Trees (if any) on a mine hex give way where its pieces stand. */
-export const mineClears = (dx: number, dy: number, shift = 0) => Math.hypot((dx - shift) / 1.35, dy) < HEX_SIZE * 0.55;

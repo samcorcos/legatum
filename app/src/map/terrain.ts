@@ -16,7 +16,7 @@ import { MAX_CACHED_LEVELS, cacheLimit, evictionPlan, fallbackLevels, showLanded
 import { drawFeatureArt, drawOrganicSprite, getTerrainVariant, isOrganic, organicSide } from './terrainVariant';
 import { drawGroundFeature, groundTexture, GROUND_KINDS, improvementGroundTexture, type GroundKind, type ImprovementGroundKind } from './groundTerrain';
 import { buildForest, drawTree, rockTexture, treesReady, type Forest } from './forest';
-import { mineClears, mineLayout, minePiecesReady, type MineSpot } from './minePieces';
+import { mineLayout, minePiecesReady, type MineSpot } from './minePieces';
 import { BANNER_SHIFT, millLogs, millPiecesReady, millSawmill, millTreePick, millTreeRole, type MillPiece } from './millPieces';
 import { encodeTerrain, reliefPending, requestRelief, takeRelief } from './reliefJobs';
 import { ROCK_DETAIL_TEXELS, highlands, reliefSig, rockDetailTile, type ReliefPatch } from './relief';
@@ -306,8 +306,8 @@ export function improvementGroundCode(t: PlayerView['tiles'][number]): number {
     case 'Farm': return t.improvement.upgraded ? IMP_IRRIGATED : IMP_FARM;
     case 'Pasture': return IMP_PASTURE;
     case 'LumberMill': return IMP_LUMBER;
-    // Only a Mine on Hills is drawn into its land (minePieces.ts); elsewhere it keeps its disc.
-    case 'Mine': return t.terrain === 'Hills' ? IMP_MINE : IMP_NONE;
+    // Only a plain Mine on Hills is drawn into its land (minePieces.ts); elsewhere, and a Deep Mine, keep the disc.
+    case 'Mine': return t.terrain === 'Hills' && !t.improvement.upgraded ? IMP_MINE : IMP_NONE;
     default: return IMP_NONE;
   }
 }
@@ -2220,7 +2220,6 @@ export class TerrainCache {
       const tr = forest.trees[k];
       while (next < buildings.length && buildings[next].y <= tr.y) buildings[next++].draw();
       const alpha = (this.tiles[tr.tile].visible ? 1 : fog) * this.artFade;
-      if (this.mineHill(tr.tile) && minePiecesReady() && mineClears(tr.x - centerX(tr.tile, this.w), tr.y - centerY(tr.tile, this.w), this.millShift(tr.tile))) continue;
       if (mills && this.millWood(tr.tile)) {
         // Keyed by the tree's position, so a re-bake after distant land is explored draws the same mill.
         const pick = millTreePick(tr.x, tr.y);

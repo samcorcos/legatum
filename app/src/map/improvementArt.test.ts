@@ -164,6 +164,8 @@ it('draws no disc on a standing Mine on Hills once its working and spoil-heap ar
   // Pillaged, on other terrain, or without the art, the Mine keeps its disc.
   expect(fieldsOnly('Mine', true, false, 'Hills')).toBe(false);
   expect(fieldsOnly('Mine', false, false, 'Plains')).toBe(false);
+  // A Deep Mine keeps its own disc painting until it has pieces of its own.
+  expect(fieldsOnly('Mine', false, true, 'Hills')).toBe(false);
   mine.loaded = false;
   expect(fieldsOnly('Mine', false, false, 'Hills')).toBe(false);
 });

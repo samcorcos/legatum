@@ -114,8 +114,9 @@ export function fieldsOnly(kind: ImprovementKind, pillaged: boolean, upgraded = 
   // A Lumber Mill is drawn into the forest itself (sawmill and log stacks among the trees, `millPieces.ts`).
   // The forest pass that draws it runs only on the organic terrain (not with `?terrain=current` or `?organic=0`).
   if (kind === 'LumberMill') return terrain === 'Forest' && millPiecesReady() && isOrganic();
-  // A Mine on Hills is drawn into its hills (a small working and spoil heaps, `minePieces.ts`).
-  if (kind === 'Mine') return terrain === 'Hills' && minePiecesReady() && isOrganic();
+  // A Mine on Hills is drawn into its hills (a small working and spoil heaps, `minePieces.ts`); a Deep Mine keeps its disc
+  // until it has pieces of its own.
+  if (kind === 'Mine') return !upgraded && terrain === 'Hills' && minePiecesReady() && isOrganic();
   return false;
 }
 
