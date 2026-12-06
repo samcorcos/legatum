@@ -193,8 +193,10 @@ test(`${look}: game screen controls keep AA label contrast in every state`, asyn
   await expect(page.locator('.tree-node[data-tech="Irrigation"][data-state="researching"]')).toHaveCount(1);
   readings.push(...await auditContrast(page, 'research chosen'));
   await page.getByRole('button', { name: 'Close research', exact: true }).click();
-  // The diplomacy inbox (no AI offers alliances this early). On turn 2 nobody has been met, so the
-  // empires list is the one "not met yet" line (unmet empires are hidden, as in the rivals table).
+  // Expand the Rivals popover from the Leader Ribbon, audit its contrast, then open Diplomacy.
+  await page.getByTestId('leader-ribbon-toggle').click();
+  await expect(page.getByTestId('leader-ribbon-popover')).toBeVisible();
+  readings.push(...await auditContrast(page, 'rivals popover'));
   await page.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
   const inbox = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
   await expect(inbox).toBeVisible();

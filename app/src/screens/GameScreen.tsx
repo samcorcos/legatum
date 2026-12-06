@@ -123,8 +123,8 @@ const MemoGameErrorToast = memo(GameErrorToast);
 const RightSidebar = memo(function RightSidebar() {
   const phone = usePhoneLayout();
   return (
-    <aside className="right-sidebar paper-grain" aria-label="Empire sidebar">
-      <SeatBar race={<VpTrack />} />
+    <aside className="right-sidebar" aria-label="Empire sidebar">
+      <SeatBar race={<VpTrack showGoal={!phone} />} />
       {phone && <Minimap />}
       <PingControl />
     </aside>

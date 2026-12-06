@@ -46,19 +46,18 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'ageCard': {
       const card = target.value ? `[data-advisor="age-card"][data-era="${target.value}"]` : null;
       const pay = target.name === 'ageCardPay' ? [...(card ? [`${card} [data-advisor="age-card-pay"]`] : []), '[data-advisor="age-card-pay"]'] : [];
-      return first(...pay, ...(card ? [card] : []), '[data-advisor="age-card"]', '.game .panel.vp .rivals', '.phone-vp-strip');
+      return first(...pay, ...(card ? [card] : []), '[data-advisor="age-card"]', '.game .panel.vp .leader-ribbon', '.game .panel.vp .rivals', '.phone-vp-strip');
     }
     case 'turn': return target.value === 'end'
       ? first('.seatbar .cta', '.phone-turn-dock button:last-of-type')
       : first('.seatbar .cta', '.phone-turn-dock button[aria-label^="Next decision"]');
-    // The rivals table, not the whole panel: the panel's centre can sit under the turn button.
-    case 'race': return first('.game .panel.vp .rivals', '.phone-vp-strip');
+    case 'race': return first('.game .panel.vp .leader-ribbon', '.game .panel.vp .rivals', '.phone-vp-strip');
     // Phones have no persistent Diplomacy control; the lesson stays readable without a ring.
-    case 'diplomacy': return first('.game .panel.vp .rivals-foot button', '.game .panel.vp .rivals button.rv-row');
+    case 'diplomacy': return first('.game .panel.vp .rivals-foot button', '.game .panel.vp .leader-ribbon button[data-rival-team]', '.game .panel.vp .rivals button.rv-row', '.game .panel.vp .lr-toggle');
     case 'coalition': return first('.game .panel.vp [data-testid="pledge-coalition"]', '.game .panel.vp [data-testid="join-coalition"]', '.game .panel.vp [data-testid="coalition-strip"]', '.phone-vp-strip');
     case 'rivalRow': {
       const exact = target.value
-        ? [...document.querySelectorAll<HTMLElement>('.game .panel.vp .rivals button.rv-row')]
+        ? [...document.querySelectorAll<HTMLElement>('.game .panel.vp .leader-ribbon button[data-rival-team], .game .panel.vp .rivals button.rv-row')]
           .find((e) => e.dataset.rivalTeam === target.value && e.getClientRects().length) ?? null
         : null;
       return exact ?? first('.game .panel.vp .rivals button.rv-row', '.game .panel.vp .rivals-foot button');
@@ -395,7 +394,7 @@ export function Advisor() {
         const slotOptions = [home, ...atSlot.map((r) => r.bottom + 12), ...atSlot.map((r) => r.top - 12 - box.height)].filter((top) => top >= 64 && top <= floor);
         if (atSlot.length && !slotOptions.find(clearOf(atSlot))) {
           // The edges belong to the free map: never slide over the Victory race sidebar or an open unit or city panel.
-          const panels = [...document.querySelectorAll('.game .right-sidebar, .game .panel.vp, .unit-panel, .city-panel')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
+          const panels = [...document.querySelectorAll('.game .leader-ribbon, .game .lr-popover, .game .turn-action-dock, .unit-panel, .city-panel')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
           nextLeft = cardEdgePosition([...every, ...panels], box.width, box.height, innerWidth, home);
           if (nextLeft !== null) next = null;
         }
