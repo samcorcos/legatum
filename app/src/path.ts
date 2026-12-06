@@ -3,7 +3,7 @@
 import type { BattleForecast, Hex, Order, PlayerView, UnitView } from './types';
 import { distance, hexAt, hexEq, neighbors, tileIndex } from './hex';
 import { atWar, borderSteps, canEnter, neutralBlocker, relationWith } from './diplomacy';
-import { RAILWAY_MOVES, ROAD_MOVES, attacksInMelee, canEmbarkCoast, chariotStepCost, itemName, tileMoveCost, unitTileMoveCost } from './data';
+import { RAILWAY_MOVES, ROAD_MOVES, attacksInMelee, canEmbarkCoast, chariotStepCost, itemName, unitTileMoveCost } from './data';
 import { empireOfPlayer } from './empires';
 import { enemyReach } from './enemyReach';
 
@@ -112,11 +112,10 @@ export function isChariotArcher(view: PlayerView, u: Mover): boolean {
 }
 
 /** The tile card's line for a Chariot Archer hovering rough ground (Forest or Hills without a road): entering takes its whole turn. */
-export function chariotTerrainNote(view: PlayerView, mover: Mover, h: Hex): string | undefined {
+export function chariotTerrainNote(view: PlayerView, mover: Mover & { pos?: Hex }, h: Hex): string | undefined {
   if (!isChariotArcher(view, mover)) return undefined;
-  const t = view.tiles[tileIndex(h, view.width, view.height)];
-  if (!t?.explored) return undefined;
-  const cost = tileMoveCost(t.terrain, t.road);
+  const from = mover.pos && distance(mover.pos, h) === 1 ? mover.pos : undefined;
+  const cost = viewCost(view, mover)(h, from);
   return cost != null && cost > 1 ? 'Entering takes your Chariot Archer’s whole turn.' : undefined;
 }
 
