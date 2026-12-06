@@ -519,6 +519,14 @@ select.lobby-select option {
   .seat-table.compact .seat-row > :nth-child(4) { grid-column: 3; grid-row: 2; }
   .seat-table.compact .seat-row > :nth-child(5) { grid-column: 4; grid-row: 1; }
 }
+/* Phones: the faction takes its own full row and Team goes beneath it, so a long people's name never runs into Team. */
+@media (max-width: 560px) {
+  .seat-table.compact .seat-row { grid-template-columns: 4px minmax(0, 1fr) var(--seat-x, 28px); }
+  .seat-table.compact .seat-row > :nth-child(2) { grid-column: 2; grid-row: 1; }
+  .seat-table.compact .seat-row > :nth-child(3) { grid-column: 2 / -1; grid-row: 2; }
+  .seat-table.compact .seat-row > :nth-child(4) { grid-column: 2; grid-row: 3; max-width: 200px; }
+  .seat-table.compact .seat-row > :nth-child(5) { grid-column: 3; grid-row: 1; }
+}
 
 /* Keep descriptions aligned under segmented options. */
 .seg-description { grid-column: 1 / -1; font: 400 11px/1.35 var(--sans); color: var(--muted); }
