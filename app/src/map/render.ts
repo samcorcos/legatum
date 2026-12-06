@@ -1921,7 +1921,7 @@ function drawUnit(ctx: CanvasRenderingContext2D, look: LookId, u: UnitView, x: n
   }
   if (u.hp < 100) drawTokenHealth(ctx, look, u.hp, x, y, w, drop);
   if (u.military && u.level) drawPromotion(ctx, look, u.level, x, y, w, faction);
-  if (mine && u.promotion_choices && !mark) drawPromoteReadyPip(ctx, x - w * 0.92, y - w * 0.72, Math.max(5.5, w * 0.34));
+  if (mine && u.promotion_choices && !mark) drawPromoteReadyPip(ctx, x - w * 0.92, y - w * 1.12, Math.max(5.5, w * 0.34));
   // Rome: a veteran that founds the Colonia Victrix wears its laurel on a gilt-ringed seal over the token's head (16 px or more),
   // clear of the owner roundel (upper left) and the order badge (upper right).
   if (colonia) drawColoniaSeal(ctx, x, y - w * 1.12, w, dpr);

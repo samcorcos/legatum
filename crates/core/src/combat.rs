@@ -629,6 +629,7 @@ fn promoted(b: &mut Breakdown, base: i32, level: u8) {
 }
 
 /// Add combat breakdown lines for an attacker's chosen A/B veteran specializations.
+#[allow(clippy::too_many_arguments)]
 pub fn add_attack_perk_bonuses(
     b: &mut Breakdown,
     off: FactionRuleSet,
@@ -653,6 +654,7 @@ pub fn add_attack_perk_bonuses(
 }
 
 /// Add combat breakdown lines for a defender's chosen A/B veteran specializations.
+#[allow(clippy::too_many_arguments)]
 pub fn add_defense_perk_bonuses(
     b: &mut Breakdown,
     off: FactionRuleSet,
