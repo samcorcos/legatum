@@ -549,6 +549,7 @@ impl Room {
                     is_human: s.kind.human(),
                     difficulty: s.difficulty,
                     search: s.search,
+                    experimental: false,
                 }
             })
             .collect();

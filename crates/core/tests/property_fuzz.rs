@@ -208,6 +208,7 @@ fn arena(seed: u64, teams: &[u8]) -> GameState {
                 is_human: false,
                 difficulty: AiDifficulty::Normal,
                 search: false,
+                experimental: false,
             })
             .collect(),
         deals: false,

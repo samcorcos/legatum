@@ -199,6 +199,7 @@ mod recon {
                     is_human: false,
                     difficulty: Default::default(),
                     search: false,
+                    experimental: false,
                 })
                 .collect();
             let setup = GameSetup {

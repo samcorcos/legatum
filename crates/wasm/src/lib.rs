@@ -1504,6 +1504,114 @@ mod tests {
     }
 
     #[test]
+    fn hard_ai_quotes_deals_through_search_brain() {
+        use legatum_core::{PlayerId, TeamId, diplomacy::TreatyKind};
+
+        let mut setup = GameSetup::standard(7, [Faction::Athens, Faction::Byzantium]);
+        setup.deals = true;
+        setup.players[2].difficulty = legatum_core::AiDifficulty::Hard;
+        let mut game = Game::from_setup_json(&json::setup_to_value(&setup).to_string()).unwrap();
+        // Ensure team 0 and player 2's team have met and can afford an Open Borders deal.
+        let ai_team = game.session.state.player(PlayerId(2)).team;
+        game.session
+            .state
+            .diplomacy
+            .as_mut()
+            .unwrap()
+            .meet(TeamId(0), ai_team);
+        game.session.state.player_mut(PlayerId(0)).gold = 500;
+        game.session.state.player_mut(PlayerId(2)).gold = 500;
+
+        let quote: Value =
+            serde_json::from_str(&game.suggest_deal_gold_json(0, 2, "OpenBorders", 0).unwrap())
+                .unwrap();
+        assert_eq!(
+            quote["acceptable"],
+            Value::Bool(true),
+            "promoted Hard (SearchBrain) must forward deal quotes to its inner Hard brain"
+        );
+        // Verify the quote matches plain ScriptedBrain directly.
+        let ai_view = legatum_core::player_view(&game.session.state, PlayerId(2));
+        let plain = legatum_ai::ScriptedBrain::with_difficulty(
+            game.session.state.player(PlayerId(2)).faction,
+            session::brain_seed(setup.seed, PlayerId(2)),
+            PlayerId(2),
+            legatum_core::AiDifficulty::Hard,
+        );
+        let expected = legatum_ai::Brain::suggest_deal_gold(
+            &plain,
+            &ai_view,
+            TeamId(0),
+            TreatyKind::OpenBorders,
+            0,
+            500,
+            500,
+        );
+        assert!(
+            matches!(expected, legatum_ai::DealSuggestion::Accepted { gold, .. } if quote["gold"] == gold),
+            "SearchBrain quote {quote} must match inner Hard quote {expected:?}"
+        );
+    }
+
+    #[test]
+    fn legacy_plain_and_experimental_hard_saves_and_tapes_load_and_replay() {
+        for legacy_experimental in [false, true] {
+            let mut setup = GameSetup::all_ai(7_100_010);
+            setup.players.truncate(2);
+            (setup.width, setup.height) = (40, 26);
+            for p in &mut setup.players {
+                p.difficulty = legatum_core::AiDifficulty::Hard;
+                p.experimental = legacy_experimental;
+            }
+            let setup_json = serde_json::to_string(&setup).unwrap();
+            assert_eq!(
+                setup_json.contains("\"experimental\":true"),
+                legacy_experimental
+            );
+            let parsed: GameSetup = serde_json::from_str(&setup_json).unwrap();
+            assert_eq!(parsed, setup);
+
+            let mut game =
+                Game::from_setup_json(&json::setup_to_value(&parsed).to_string()).unwrap();
+            let initial_hash = game.session.state.hash();
+            let mut tape = crate::tape::Tape {
+                version: crate::tape::TAPE_VERSION,
+                setup: parsed.clone(),
+                initial_hash,
+                turns: Vec::new(),
+            };
+            for _ in 0..3 {
+                let orders = game.session.ai_orders();
+                let turn = game.session.state.turn;
+                game.session.step(&orders);
+                tape.turns.push(crate::tape::TapeTurn {
+                    turn,
+                    orders,
+                    hash: game.session.state.hash().to_string(),
+                });
+            }
+            // Recorded turns replay bit-identically with matching initial_hash.
+            let tape_json = tape.to_json();
+            let round_tripped = crate::tape::Tape::from_json(&tape_json).unwrap();
+            let replayed = crate::tape::replay_checked(&round_tripped).unwrap();
+            assert!(replayed.first_mismatch(&round_tripped).is_none());
+            assert_eq!(replayed.initial_hash, initial_hash);
+            assert_eq!(
+                replayed.hashes.last().copied(),
+                Some(game.session.state.hash())
+            );
+
+            // Saving and reloading continues cleanly under the promoted Hard AI.
+            let saved = game.save_json();
+            let mut reloaded = Game::from_save_json(&saved).unwrap();
+            assert_eq!(reloaded.session.state.hash(), game.session.state.hash());
+            let next_orders = reloaded.session.ai_orders();
+            reloaded.session.step(&next_orders);
+            assert_eq!(reloaded.session.state.turn, game.session.state.turn + 1);
+        }
+    }
+
+    #[test]
     fn view_json_exposes_a_locked_building_predecessor() {
         use legatum_core::TechId;
 

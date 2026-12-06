@@ -1101,6 +1101,9 @@ impl Brain for SearchBrain {
     fn plan_events(&self) -> &[crate::plan::PlanEvent] {
         self.hard().plan_events()
     }
+    fn war_diagnosis(&self, view: &PlayerView) -> Vec<String> {
+        self.dyn_brain().war_diagnosis(view)
+    }
     fn blocked_expenses(&self) -> u32 {
         self.hard().blocked_expenses()
     }
@@ -1109,6 +1112,9 @@ impl Brain for SearchBrain {
     }
     fn opening_handoff(&self) -> Option<crate::openings::OpeningHandoff> {
         self.dyn_brain().opening_handoff()
+    }
+    fn primitive_coalition_march(&self) -> Option<&crate::openings::CoalitionMarch> {
+        self.dyn_brain().primitive_coalition_march()
     }
     fn opening_phase_switches(&self) -> &[crate::openings::PhaseSwitch] {
         self.dyn_brain().opening_phase_switches()
@@ -1121,6 +1127,24 @@ impl Brain for SearchBrain {
     }
     fn observe_true_state(&mut self, state: std::sync::Arc<GameState>) {
         self.hard_mut().observe_true_state(state);
+    }
+    fn suggest_deal_gold(
+        &self,
+        view: &PlayerView,
+        from_team: legatum_core::TeamId,
+        kind: legatum_core::diplomacy::TreatyKind,
+        gold_per_turn: i32,
+        max_payer_gold: i32,
+        max_receiver_gold: i32,
+    ) -> crate::DealSuggestion {
+        self.dyn_brain().suggest_deal_gold(
+            view,
+            from_team,
+            kind,
+            gold_per_turn,
+            max_payer_gold,
+            max_receiver_gold,
+        )
     }
     fn plan(&mut self, view: &PlayerView) -> Vec<legatum_core::Order> {
         if !self.decided && !view.finished {
