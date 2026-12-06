@@ -10330,10 +10330,86 @@
   "promotion": {
     "cityAttackXp": 3,
     "cityDefeatedXp": 10,
+    "healHp": 20,
     "initiatorXp": 1,
     "ironGuardXp": 318,
     "maxLevel": 5,
+    "maxVeteranTiers": 3,
     "meleeXp": 2,
+    "perks": {
+      "Barding": {
+        "name": "Barding",
+        "summary": "+15% defense"
+      },
+      "Bombardment": {
+        "name": "Bombardment",
+        "summary": "+15% ranged attack"
+      },
+      "Breacher": {
+        "name": "Breacher",
+        "summary": "+20% attack vs cities"
+      },
+      "Breakthrough": {
+        "name": "Breakthrough",
+        "summary": "+20% attack vs cities"
+      },
+      "Charge": {
+        "name": "Charge",
+        "summary": "+15% attack vs units"
+      },
+      "Deadeye": {
+        "name": "Deadeye",
+        "summary": "+15% ranged attack vs wounded units"
+      },
+      "FieldBattery": {
+        "name": "Field Battery",
+        "summary": "+1 movement"
+      },
+      "HoldTheLine": {
+        "name": "Hold the Line",
+        "summary": "+15% defense in Hills, Forest, or cities"
+      },
+      "Outflank": {
+        "name": "Outflank",
+        "summary": "+15% attack"
+      },
+      "Overwatch": {
+        "name": "Overwatch",
+        "summary": "+15% defense"
+      },
+      "Pursuit": {
+        "name": "Pursuit",
+        "summary": "+15% attack vs wounded units"
+      },
+      "Raider": {
+        "name": "Raider",
+        "summary": "+1 movement"
+      },
+      "Shieldwall": {
+        "name": "Shieldwall",
+        "summary": "+15% defense"
+      },
+      "Shock": {
+        "name": "Shock",
+        "summary": "+15% attack vs units"
+      },
+      "Siegecraft": {
+        "name": "Siegecraft",
+        "summary": "+20% ranged attack vs cities"
+      },
+      "Stalwart": {
+        "name": "Stalwart",
+        "summary": "+10 rest healing per turn"
+      },
+      "Vanguard": {
+        "name": "Vanguard",
+        "summary": "+1 movement"
+      },
+      "Volley": {
+        "name": "Volley",
+        "summary": "+15% ranged attack vs units"
+      }
+    },
     "rangedXp": 1,
     "spartaMaxLevel": 6,
     "spartaXpPercent": 150,

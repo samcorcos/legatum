@@ -1921,6 +1921,7 @@ function drawUnit(ctx: CanvasRenderingContext2D, look: LookId, u: UnitView, x: n
   }
   if (u.hp < 100) drawTokenHealth(ctx, look, u.hp, x, y, w, drop);
   if (u.military && u.level) drawPromotion(ctx, look, u.level, x, y, w, faction);
+  if (mine && u.promotion_choices && !mark) drawPromoteReadyPip(ctx, x - w * 0.92, y - w * 0.72, Math.max(5.5, w * 0.34));
   // Rome: a veteran that founds the Colonia Victrix wears its laurel on a gilt-ringed seal over the token's head (16 px or more),
   // clear of the owner roundel (upper left) and the order badge (upper right).
   if (colonia) drawColoniaSeal(ctx, x, y - w * 1.12, w, dpr);
@@ -1933,6 +1934,29 @@ function drawUnit(ctx: CanvasRenderingContext2D, look: LookId, u: UnitView, x: n
   else if (mine && u.unsupplied) drawBadge(ctx, look, bx, y - w * 0.85, w * 0.42, '', true, 'ui-alert');
   else if (mine && u.standing_order) drawBadge(ctx, look, bx, y - w * 0.85, w * 0.38, '', false, u.standing_order === 'Heal' ? 'mark-heal' : u.standing_order === 'AutoFire' ? 'mark-autofire' : 'mark-sleep');
   else if (mine && u.goto) drawBadge(ctx, look, bx, y - w * 0.85, w * 0.38, '', false, 'mark-move');
+}
+
+/** Subtle gilt pip marking a unit with an unpicked A/B veteran promotion ready. */
+function drawPromoteReadyPip(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = '#d4a62a';
+  ctx.fill();
+  ctx.strokeStyle = '#241b0c';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  // Crisp upward chevron inside the gilt pip.
+  ctx.beginPath();
+  ctx.moveTo(x - r * 0.42, y + r * 0.18);
+  ctx.lineTo(x, y - r * 0.32);
+  ctx.lineTo(x + r * 0.42, y + r * 0.18);
+  ctx.strokeStyle = '#241b0c';
+  ctx.lineWidth = Math.max(1.4, r * 0.28);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+  ctx.restore();
 }
 
 /** A warning roundel on the friend's tile that may stop the previewed route: "!" in attack ink. */

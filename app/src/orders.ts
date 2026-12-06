@@ -23,6 +23,7 @@ import { aircraftNeedingOrders, type Hold } from './airWing';
 import { isKnownOrderKind } from './orderDecoding';
 import { peaceScope, peaceScopeForAction } from './peaceScope';
 import { ageCards, paymentWords } from './ageCards';
+import { perkName } from './promotion';
 
 export const UNIT_ACTIONS = new Set<Order['type']>([
   'SetAutomation',
@@ -36,6 +37,7 @@ export const UNIT_ACTIONS = new Set<Order['type']>([
   'RangedAttack',
   'UpgradeUnit',
   'UpgradeSiege',
+  'PromoteUnit',
   'Pillage',
 ]);
 
@@ -306,6 +308,8 @@ export function describeOrder(o: Order, view: PlayerView): string {
       return `${unit(o.unit)}: upgrade`;
     case 'UpgradeSiege':
       return `${unit(o.unit)}: equip Siege`;
+    case 'PromoteUnit':
+      return `${unit(o.unit)}: promote (${perkName(o.perk)})`;
     case 'Raze':
       return `Raze ${city(o.city)}`;
     case 'Pillage': {

@@ -2059,8 +2059,70 @@ impl Planner<'_> {
         {
             self.gold_left -= cost;
             self.unit_order(u.id, Order::UpgradeUnit { unit: u.id });
+        } else if let Some(choices) = u.promotion_choices {
+            let perk = Self::choose_veteran_perk(u, choices);
+            self.unit_order(u.id, Order::PromoteUnit { unit: u.id, perk });
         } else {
             self.unit_order(u.id, Order::SkipUnit { unit: u.id });
+        }
+    }
+
+    /// Deterministically pick between binary A/B veteran specializations based on unit role and HP.
+    pub(crate) fn choose_veteran_perk(
+        u: &UnitView,
+        choices: [legatum_core::VeteranPerk; 2],
+    ) -> legatum_core::VeteranPerk {
+        use legatum_core::VeteranPerk::*;
+        match choices {
+            // Melee: fortify/wounded units prefer defensive perks; healthy frontliners take Shock/Breacher/Vanguard.
+            [Shieldwall, Shock] => {
+                if u.hp <= 70 || u.fortify > 0 {
+                    Shieldwall
+                } else {
+                    Shock
+                }
+            }
+            [HoldTheLine, Breacher] => {
+                if u.hp <= 70 || u.fortify > 0 {
+                    HoldTheLine
+                } else {
+                    Breacher
+                }
+            }
+            [Stalwart, Vanguard] => {
+                if u.hp <= 70 {
+                    Stalwart
+                } else {
+                    Vanguard
+                }
+            }
+            // Ranged: Volley for field combat, Deadeye for finishing wounded targets, Bombardment for raw fire.
+            [Volley, Siegecraft] => {
+                if u.siege {
+                    Siegecraft
+                } else {
+                    Volley
+                }
+            }
+            [Overwatch, Deadeye] => {
+                if u.hp <= 60 {
+                    Overwatch
+                } else {
+                    Deadeye
+                }
+            }
+            [FieldBattery, Bombardment] => Bombardment,
+            // Mounted: Charge for combat punch, Breakthrough for cities, Outflank for all-around power.
+            [Charge, Raider] => Charge,
+            [Barding, Breakthrough] => {
+                if u.hp <= 70 {
+                    Barding
+                } else {
+                    Breakthrough
+                }
+            }
+            [Pursuit, Outflank] => Outflank,
+            [a, _] => a,
         }
     }
 

@@ -142,6 +142,7 @@ pub fn order_unit(order: &Order) -> Option<UnitId> {
         | Order::RangedAttack { unit, .. }
         | Order::UpgradeUnit { unit }
         | Order::UpgradeSiege { unit }
+        | Order::PromoteUnit { unit, .. }
         | Order::Pillage { unit } => Some(*unit),
         _ => None,
     }
@@ -544,6 +545,9 @@ pub(crate) fn validate_unit_order(
             *gold -= price.total;
             Ok(())
         }
+        Order::PromoteUnit { perk, .. } => {
+            super::promotion::check_promote(state, player, id, *perk)
+        }
         Order::Pillage { .. } => match pillage_blocker(state, player, u) {
             Some(reason) => Err(reason),
             None => Ok(()),
@@ -844,7 +848,9 @@ pub fn reset_turn(state: &mut GameState) {
         } else {
             data::ROAD_MOVES
         };
-        u.moves_left = rules.unit_moves_made_by(faction, faction, u.kind) + road;
+        u.moves_left = rules.unit_moves_made_by(faction, faction, u.kind)
+            + road
+            + super::promotion::movement_bonus(&u.promotions);
         u.acted = false;
         if u.automation.is_some() {
             u.goto = None;
@@ -1070,6 +1076,34 @@ pub fn apply_unit_orders(
                             });
                         }
                         Err(r) => events.push(fail(format!("Siege for unit {} failed: {r}", id.0))),
+                    }
+                }
+                Order::PromoteUnit { perk, .. } => {
+                    match super::promotion::check_promote(state, player, id, *perk) {
+                        Ok(()) => {
+                            let u = state.units.get_mut(&id).expect("unit");
+                            u.promotions.push(*perk);
+                            let before_hp = u.hp;
+                            u.hp = (u.hp + super::promotion::PROMOTION_HEAL_HP).min(data::UNIT_HP);
+                            let healed = u.hp - before_hp;
+                            u.goto = None;
+                            u.path.clear();
+                            u.path_stop_on_block = false;
+                            u.needs_orders = false;
+                            u.moves_left = 0;
+                            u.acted = true;
+                            events.push(Event::UnitSpecialized {
+                                unit: id,
+                                owner: player,
+                                unit_kind: kind,
+                                perk: *perk,
+                                healed,
+                                at: pos,
+                            });
+                        }
+                        Err(r) => {
+                            events.push(fail(format!("Promotion of unit {} failed: {r}", id.0)))
+                        }
                     }
                 }
                 Order::Pillage { .. } => {
@@ -1353,6 +1387,10 @@ pub fn resting_heal(state: &GameState, u: &crate::state::Unit) -> Breakdown {
             data::HEAL_FIELD
         },
     );
+    let perk_heal = super::promotion::rest_heal_bonus(&u.promotions);
+    if perk_heal > 0 {
+        result.add("Stalwart", perk_heal);
+    }
     result
 }
 
