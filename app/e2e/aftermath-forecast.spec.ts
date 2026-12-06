@@ -93,7 +93,7 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await selectUnit(page, scene.horseman);
     const card = await hoverForecast(page, scene.archerTile);
     const after = page.getByTestId('forecast-aftermath');
-    // Severe: two Spearmen can reach the tile (Likely lost on exact combat, rules 101).
+    // Severe: two Spearmen can reach the tile (Likely lost on exact combat, rules 102).
     await expect(after).toHaveAttribute('data-risk', 'Likely lost');
     await expect(after).toContainText('2 Spearmen');
     await expect(after).toContainText(`+${classBonusStrength(unitStatsFor('India', 'Spearman').strength)} vs mounted`);

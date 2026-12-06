@@ -24,7 +24,7 @@ describe('turn 29: the Horseman against the fortified Archer', () => {
     const m = forecastModel(wounded, false, view, horse, archerTile, []);
     expect(m.win).toBe(0);
     expect(m.fortify).toMatchObject({ bonus: 6, shoots: true });
-    // A ranged unit that fires loses its +6. Combat has no dice (rules 101): at full health the Archer
+    // A ranged unit that fires loses its +6. Combat has no dice (rules 102): at full health the Archer
     // survives the charge either way, so the test uses it wounded, where firing first decides the fight.
     expect(m.fortify!.win).toBe(100);
     expect(forecastModel(forecastT29, false, view, horse, archerTile, []).fortify!.win).toBe(0);
@@ -44,7 +44,7 @@ describe('turn 29: the Horseman against the fortified Archer', () => {
   });
 
   // The user lost this Horseman. With two Spearmen in reach of the Archer's tile the same charge is
-  // flagged severe (Likely lost on exact combat, rules 101).
+  // flagged severe (Likely lost on exact combat, rules 102).
   it('with the garrison in sight (the turn-30 view) the same charge is flagged severe', async () => {
     const view = await p881View(30);
     const horse = view.units.find((u) => u.id === HORSEMAN)!;

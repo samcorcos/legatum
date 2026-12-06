@@ -5,7 +5,7 @@
 //! unmodified state, then [`apply_fights`] sums the damage per unit and city and applies it at
 //! once, so kill order never matters and mutual kills are possible.
 //!
-//! Combat is deterministic (rules 101): no dice, every hit deals its base damage (`combat::ROLL_MIN`,
+//! Combat is deterministic (rules 102): no dice, every hit deals its base damage (`combat::ROLL_MIN`,
 //! 100%). Stage 0 is the ranged phase; movement round `r` is stage `1 + r`.
 
 use super::{hostile, is_military, is_threat, promotion};
@@ -62,7 +62,7 @@ pub struct Fight {
     pub defender_leaving: bool,
 }
 
-/// The two rolls (attacker, defender) for a fight: always 100%, since combat has no dice (rules 101).
+/// The two rolls (attacker, defender) for a fight: always 100%, since combat has no dice (rules 102).
 pub fn rolls() -> (i32, i32) {
     (ROLL_MIN, ROLL_MIN)
 }
@@ -152,7 +152,7 @@ pub fn plan_fight_on(
 /// fortification: a relief unit not yet in the city it is about to hold.
 fn plan_fight_inner(
     state: &GameState,
-    _stage: u64, // unused since combat lost its dice (rules 101); removed in the roll cleanup
+    _stage: u64, // unused since combat lost its dice (rules 102); removed in the roll cleanup
     attacker: UnitId,
     target: Target,
     kind: FightKind,

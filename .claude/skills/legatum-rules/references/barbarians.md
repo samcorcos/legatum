@@ -49,7 +49,7 @@ camps stay off (`spawn_camps` needs `setup.barbarians`). **A Celtic sack raises 
 `barbarians::raise_sack_camp` puts one rite camp, with its guard and scout, on a free tile within
 `SACK_CAMP_RADIUS` (3) of the ruins (§4, "Capture"); it follows every rule above and counts for Raise the
 Warbands when it lands in the territory of a Celtic city that has no camp yet.
-**Barbarians never attack the Celts (designer, 2026-11-02; `RULES_VERSION` 11).** "They view them as neutral or allied", all game, for every camp, natural or Celtic-raised.
+**Barbarians never attack the Celts (designer, 2026-11-02; `RULES_VERSION` 11).** "They view them as neutral or allied", all game, for every camp, natural or Celtic-raised. Its price (rules 101): the Celts pay 6 Gold a turn for every camp within 3 tiles of one of their cities (`economy::warband_feed_camps`; `factions.md`).
 `rules::barbarians::spares(state, owner)` (the owner is a Celtic empire; `PlayerView::barbarians_spare_me` for the AI) is checked in
 every barbarian decision: `raider_plan` ignores Celtic units (no melee target, no ranged shot, no captive), `scout_goto` never reports a
 Celtic city (so no raid is launched at one) and clears a report on a city that has become Celtic, and the raid march ignores a Celtic city. At resolution,

@@ -825,7 +825,7 @@ fn attacking_in_place(
 
 /// Whether `id`'s melee attack this round is sure to leave its own tile free (issue 892): its
 /// goto holds an enemy military unit (a city still at HP never counts) that it kills while the
-/// defender's return blow cannot kill it. Combat is exact (rules 101), so this is the attack
+/// defender's return blow cannot kill it. Combat is exact (rules 102), so this is the attack
 /// forecast's own answer (a 100% kill chance with a 0% loss chance), and the route a player is
 /// shown is the route resolution plans.
 fn sure_to_clear(state: &GameState, occ: &BTreeMap<Hex, Occ>, id: UnitId) -> bool {
@@ -2338,7 +2338,7 @@ fn movement_round(
             }
         }
         // Otherwise the healthiest eligible unit takes it; among equally healthy units the
-        // strongest (meeting strength, promotions included), then the lowest unit id (rules 101;
+        // strongest (meeting strength, promotions included), then the lowest unit id (rules 102;
         // before, a seeded draw).
         let chosen = rivals
             .into_iter()

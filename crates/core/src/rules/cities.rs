@@ -1060,7 +1060,7 @@ pub(crate) type ContestedTileBuys = (BTreeMap<PlayerId, Vec<Order>>, Vec<Deferre
 
 /// City orders are applied one empire at a time, so without this the lower id would win every
 /// tile two empires buy in the same turn. For each tile that several empires order `BuyTile` on,
-/// a line of succession picks the order they are tried in (rules 101; before, a seeded draw): the
+/// a line of succession picks the order they are tried in (rules 102; before, a seeded draw): the
 /// buying city closest to the tile, then the larger city, then the older (earlier founding turn),
 /// then the higher price; a seeded draw (`purpose::TILE_CONTEST`) settles only a bid equal on all
 /// four. A bid that could not buy the tile anyway ranks last. The winner's order keeps its place;

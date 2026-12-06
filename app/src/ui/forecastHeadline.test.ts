@@ -13,7 +13,7 @@ describe('forecastHeadline: the outcome in words (user, 2026-11-25)', () => {
     expect(forecastHeadline({ ...base, youLose: 20, theyLose: 20 }).detail).toBe('An even trade: you each lose 20 health.');
   });
 
-  it('combat is exact (rules 101): the headline says what will happen', () => {
+  it('combat is exact (rules 102): the headline says what will happen', () => {
     expect(forecastHeadline({ ...base, win: 100 }).title).toBe('You will destroy the Spearman');
     expect(forecastHeadline({ ...base, loss: 100, youLose: 99, theyLose: 6 })).toMatchObject({ kind: 'loss', tone: 'bad', title: 'Your Spearman will be destroyed', detail: 'The Spearman loses only 6 health.' });
     // Both destroyed: said plainly, and nothing advances.
