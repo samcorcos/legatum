@@ -1068,3 +1068,251 @@ fn declaring_war_while_owing_gpt_records_visible_betrayal() {
             .any(|e| matches!(e, Event::AllianceBetrayed { .. }))
     );
 }
+
+#[test]
+fn surprise_war_cancels_resource_lease_before_same_turn_combat() {
+    let mut s = game(2, true);
+    for p in &mut s.players {
+        p.techs.insert(TechId::IronWorking);
+    }
+    grant_iron_deposit(&mut s, PlayerId(0), h(2, 2));
+    // P0 leases 2 Iron to P1.
+    let offer = propose_trade(
+        1,
+        TreatyKind::Trade,
+        0,
+        0,
+        vec![diplomacy::ResourceTerm {
+            resource: Resource::Iron,
+            amount: 2,
+        }],
+    );
+    let (s, _) = step(&s, &[(0, vec![offer])]);
+    let id = proposal_id(&s);
+    let (mut s, _) = step(&s, &[(1, vec![accept(id)])]);
+
+    // P1's Phalangite is supplied by P0's leased Iron, standing next to P0's Spearman.
+    let phal = spawn_unit(&mut s, PlayerId(1), UnitKind::Phalangite, h(5, 5));
+    let spear = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(6, 5));
+    let (s, _) = step(&s, &[]);
+    assert_eq!(resources::unit_unsupplied(&s, &s.units[&phal]), None);
+
+    // P0 declares surprise War and attacks P1's Phalangite in the SAME turn.
+    // Lease cancels before combat and supply refreshes so P1's Phalangite defends at -25%.
+    let (after, events) = step(
+        &s,
+        &[(
+            0,
+            vec![
+                war(1),
+                Order::MoveUnit {
+                    unit: spear,
+                    to: h(5, 5),
+                },
+            ],
+        )],
+    );
+    assert!(after.diplomacy.as_ref().unwrap().resource_deals.is_empty());
+    let combat = events
+        .iter()
+        .find_map(|e| match e {
+            Event::Battle {
+                defender_strength, ..
+            } => Some(defender_strength),
+            _ => None,
+        })
+        .expect("same-turn surprise war combat occurred");
+    assert!(
+        combat
+            .parts
+            .iter()
+            .any(|(label, val)| label == "No Iron supply" && *val < 0),
+        "defender must fight unsupplied on turn 0 of surprise war: {combat:?}"
+    );
+}
+
+#[test]
+fn resolver_enforces_evolving_capacity_and_validation_rolls_back_rejected_orders() {
+    let mut s = game(4, true);
+    for p in &mut s.players {
+        p.techs.insert(TechId::IronWorking);
+    }
+    grant_iron_deposit(&mut s, PlayerId(0), h(2, 2)); // 2 spare Iron
+
+    // In indexed validation, a rejected over-capacity order (3 > 2) must not consume reservations
+    // for a subsequent valid order (2 <= 2).
+    let errs = validate_orders(
+        &s,
+        PlayerId(0),
+        &[
+            propose_trade(
+                1,
+                TreatyKind::Trade,
+                0,
+                0,
+                vec![diplomacy::ResourceTerm {
+                    resource: Resource::Iron,
+                    amount: 3,
+                }],
+            ),
+            propose_trade(
+                2,
+                TreatyKind::Trade,
+                0,
+                0,
+                vec![diplomacy::ResourceTerm {
+                    resource: Resource::Iron,
+                    amount: 2,
+                }],
+            ),
+        ],
+    );
+    assert_eq!(errs.len(), 1, "only index 0 should fail: {errs:?}");
+    assert_eq!(errs[0].index, 0);
+
+    // Signed range check must handle i32::MIN without overflow.
+    let min_errs = errors(
+        &s,
+        0,
+        &[propose_trade(
+            1,
+            TreatyKind::Trade,
+            i32::MIN,
+            i32::MIN,
+            vec![diplomacy::ResourceTerm {
+                resource: Resource::Iron,
+                amount: i32::MIN,
+            }],
+        )],
+    );
+    assert!(!min_errs.is_empty());
+
+    // Resolver enforces evolving capacity: submitting two 2-Iron proposals in the same turn
+    // creates only the first and fails the second.
+    let (after, events) = step(
+        &s,
+        &[(
+            0,
+            vec![
+                propose_trade(
+                    1,
+                    TreatyKind::Trade,
+                    0,
+                    0,
+                    vec![diplomacy::ResourceTerm {
+                        resource: Resource::Iron,
+                        amount: 2,
+                    }],
+                ),
+                propose_trade(
+                    2,
+                    TreatyKind::Trade,
+                    0,
+                    0,
+                    vec![diplomacy::ResourceTerm {
+                        resource: Resource::Iron,
+                        amount: 2,
+                    }],
+                ),
+            ],
+        )],
+    );
+    assert_eq!(
+        after.diplomacy.as_ref().unwrap().proposals.len(),
+        1,
+        "resolver must create only one proposal within spare Iron"
+    );
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::OrderFailed { player, reason } if *player == PlayerId(0) && reason.contains("spare Iron"))),
+        "second over-capacity proposal must emit OrderFailed: {events:?}"
+    );
+}
+
+#[test]
+fn requested_and_bundled_resource_leases_work_across_peace_alliance_and_open_borders() {
+    let mut s = game(4, true);
+    for p in &mut s.players {
+        p.techs.insert(TechId::IronWorking);
+    }
+    grant_iron_deposit(&mut s, PlayerId(0), h(2, 2)); // 2 spare Iron
+    grant_iron_deposit(&mut s, PlayerId(1), h(2, 4)); // 2 spare Iron
+
+    // 1. Requested lease (negative amount): P2 asks P1 for 1 Iron via OpenBorders.
+    let req = propose_trade(
+        1,
+        TreatyKind::OpenBorders,
+        0,
+        0,
+        vec![diplomacy::ResourceTerm {
+            resource: Resource::Iron,
+            amount: -1,
+        }],
+    );
+    assert!(errors(&s, 2, std::slice::from_ref(&req)).is_empty());
+    let (s, _) = step(&s, &[(2, vec![req])]);
+    let id = proposal_id(&s);
+    let (s, _) = step(&s, &[(1, vec![accept(id)])]);
+    assert!(borders_open(&s, 1, 2));
+    assert_eq!(resources::supplied(&s, PlayerId(1), Resource::Iron), 1);
+    assert_eq!(resources::supplied(&s, PlayerId(2), Resource::Iron), 1);
+
+    // Requesting more than target's spare (2 > 1 remaining) is refused at proposal time.
+    let too_much_req = propose_trade(
+        1,
+        TreatyKind::Trade,
+        0,
+        0,
+        vec![diplomacy::ResourceTerm {
+            resource: Resource::Iron,
+            amount: -2,
+        }],
+    );
+    assert!(errors(&s, 3, &[too_much_req])[0].contains("1 spare Iron"));
+
+    // 2. Bundled into Alliance: P0 offers Alliance + 1 Iron to P3.
+    let ally = propose_trade(
+        3,
+        TreatyKind::Alliance,
+        0,
+        0,
+        vec![diplomacy::ResourceTerm {
+            resource: Resource::Iron,
+            amount: 1,
+        }],
+    );
+    let (s, _) = step(&s, &[(0, vec![ally])]);
+    let id = proposal_id(&s);
+    let (s, _) = step(&s, &[(3, vec![accept(id)])]);
+    assert_eq!(
+        s.diplomacy
+            .as_ref()
+            .unwrap()
+            .relation(TeamId(0), TeamId(3))
+            .unwrap()
+            .state,
+        RelationState::Alliance
+    );
+    assert_eq!(resources::supplied(&s, PlayerId(3), Resource::Iron), 1);
+
+    // 3. Bundled into Peace: P0 and P2 go to War, then P0 offers Peace + 1 Iron to P2.
+    let (s, _) = step(&s, &[(0, vec![war(2)])]);
+    assert!(s.at_war(PlayerId(0), PlayerId(2)));
+    let peace = propose_trade(
+        2,
+        TreatyKind::Peace,
+        0,
+        0,
+        vec![diplomacy::ResourceTerm {
+            resource: Resource::Iron,
+            amount: 1,
+        }],
+    );
+    let (s, _) = step(&s, &[(0, vec![peace])]);
+    let id = proposal_id(&s);
+    let (s, _) = step(&s, &[(2, vec![accept(id)])]);
+    assert!(!s.at_war(PlayerId(0), PlayerId(2)));
+    assert_eq!(resources::supplied(&s, PlayerId(0), Resource::Iron), 0);
+    assert_eq!(resources::supplied(&s, PlayerId(2), Resource::Iron), 2);
+}

@@ -371,6 +371,23 @@ fn check_references(state: &GameState) -> Result<(), String> {
         }) {
             return fail("a Gold-per-turn deal has invalid empires, amount or duration");
         }
+        let bad_proposal_resources = |p: &crate::diplomacy::PeaceProposal| {
+            let mut seen = BTreeSet::new();
+            p.resources.iter().any(|t| {
+                !crate::resources::is_strategic(t.resource)
+                    || t.amount == 0
+                    || !(-crate::diplomacy::MAX_DEAL_RESOURCE..=crate::diplomacy::MAX_DEAL_RESOURCE)
+                        .contains(&t.amount)
+                    || !seen.insert(t.resource)
+            })
+        };
+        if d.proposals.iter().any(bad_proposal_resources)
+            || d.replies
+                .iter()
+                .any(|r| bad_proposal_resources(&r.proposal))
+        {
+            return fail("a treaty offer has invalid strategic resource terms");
+        }
         if d.resource_deals.iter().any(|r| {
             !player(r.from)
                 || !player(r.to)

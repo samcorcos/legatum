@@ -149,39 +149,56 @@ export function goldForViewer(view: Pick<PlayerView, 'team'>, p: Pick<PeacePropo
   return p.from === view.team ? -g : g;
 }
 
+/** Core `data::RESOURCE_DEAL_TURNS`: active strategic resource supply leases last 30 turns. */
+export const RESOURCE_DEAL_TURNS = 30;
+
 /** An offer's Gold/turn from the viewer's side: positive the viewer receives it, negative the viewer pays. 0 when none. */
 export function gptForViewer(view: Pick<PlayerView, 'team'>, p: Pick<PeaceProposal, 'gold_per_turn' | 'from'>): number {
   const g = p.gold_per_turn ?? 0;
   return p.from === view.team ? -g : g;
 }
 
-/** Format a non-zero lump-sum Gold and/or GPT amount as a short phrase, e.g. "50 Gold and 10 Gold a turn for 10 turns". */
-function formatTerms(lump: number, gpt: number): string {
+/** An offer's strategic resource leases from the viewer's side: positive = viewer receives, negative = viewer supplies. */
+export function resourcesForViewer(
+  view: Pick<PlayerView, 'team'>,
+  p: Pick<PeaceProposal, 'resources' | 'from'>,
+): { resource: string; amount: number }[] {
+  const sign = p.from === view.team ? -1 : 1;
+  return (p.resources ?? []).filter((t) => t.amount !== 0).map((t) => ({ resource: t.resource, amount: t.amount * sign }));
+}
+
+/** Format non-zero lump-sum Gold, GPT, and/or strategic resource lease terms as a short phrase. */
+function formatTerms(lump: number, gpt: number, resources: { resource: string; amount: number }[] = []): string {
   const parts: string[] = [];
   if (lump > 0) parts.push(`${lump} Gold`);
   if (gpt > 0) parts.push(`${gpt} Gold a turn for ${GPT_DEAL_TURNS} turns`);
+  for (const r of resources) {
+    if (r.amount > 0) parts.push(`${r.amount} ${r.resource} for ${RESOURCE_DEAL_TURNS} turns`);
+  }
   return parts.join(' and ');
 }
 
 /**
- * An incoming offer's headline with its Gold and/or GPT: "Sparta offers Peace and 40 Gold.",
- * "Sparta asks 10 Gold a turn for 10 turns for Peace.", or "Sparta offers Peace." without Gold.
+ * An incoming offer's headline with its Gold, GPT, and/or resource leases: "Sparta offers Peace and 40 Gold.",
+ * "Sparta asks 10 Gold a turn for 30 turns for Peace.", or "Sparta offers Peace." without extra terms.
  */
-export function incomingOfferHeadline(empire: string, p: Pick<PeaceProposal, 'gold' | 'gold_per_turn' | 'kind'>): string {
+export function incomingOfferHeadline(empire: string, p: Pick<PeaceProposal, 'gold' | 'gold_per_turn' | 'resources' | 'kind'>): string {
   const g = p.gold ?? 0, gpt = p.gold_per_turn ?? 0, what = treatyNoun(p.kind);
-  const offers = formatTerms(Math.max(0, g), Math.max(0, gpt));
-  const asks = formatTerms(Math.max(0, -g), Math.max(0, -gpt));
+  const res = p.resources ?? [];
+  const offers = formatTerms(Math.max(0, g), Math.max(0, gpt), res.filter((r) => r.amount > 0));
+  const asks = formatTerms(Math.max(0, -g), Math.max(0, -gpt), res.filter((r) => r.amount < 0).map((r) => ({ resource: r.resource, amount: -r.amount })));
   if (offers && asks) return `${empire} offers ${what} and ${offers} for ${asks}`;
   if (offers) return `${empire} offers ${what} and ${offers}`;
   if (asks) return `${empire} asks ${asks} for ${what}`;
   return `${empire} offers ${what}`;
 }
 
-/** A sent offer's Gold/GPT line ("You pay 40 Gold if they accept."), or null without Gold/GPT. */
-export function sentOfferGold(p: Pick<PeaceProposal, 'gold' | 'gold_per_turn'>): string | null {
+/** A sent offer's Gold/GPT/resource line ("You pay 40 Gold if they accept."), or null without extra terms. */
+export function sentOfferGold(p: Pick<PeaceProposal, 'gold' | 'gold_per_turn' | 'resources'>): string | null {
   const g = p.gold ?? 0, gpt = p.gold_per_turn ?? 0;
-  const pays = formatTerms(Math.max(0, g), Math.max(0, gpt));
-  const asks = formatTerms(Math.max(0, -g), Math.max(0, -gpt));
+  const res = p.resources ?? [];
+  const pays = formatTerms(Math.max(0, g), Math.max(0, gpt), res.filter((r) => r.amount > 0));
+  const asks = formatTerms(Math.max(0, -g), Math.max(0, -gpt), res.filter((r) => r.amount < 0).map((r) => ({ resource: r.resource, amount: -r.amount })));
   if (pays && asks) return `You pay ${pays} and ask them for ${asks} if they accept.`;
   if (pays) return `You pay ${pays} if they accept.`;
   if (asks) return `You ask them for ${asks}.`;

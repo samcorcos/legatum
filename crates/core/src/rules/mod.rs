@@ -405,7 +405,11 @@ pub fn resolve_turn(
     visibility::remember_threats(&mut s);
     let resource_sources = crate::resources::source_counts(&s);
     // 0. Surprise wars at plain Peace begin now, before ranged fire and movement (G20).
+    let resource_deals_before = s.diplomacy.as_ref().map_or(0, |d| d.resource_deals.len());
     let surprise = crate::diplomacy::declare_surprise_wars(&mut s, &orders, &mut events);
+    if s.diplomacy.as_ref().map_or(0, |d| d.resource_deals.len()) != resource_deals_before {
+        crate::resources::update_supply(&mut s, &mut events);
+    }
     // 1. Orders (barbarians choose their moves from the same start-of-turn state).
     let barbarian = barbarians::plan_turn(&mut s, &mut events);
     let mut plan = unit_phases_before_cities(&mut s, &orders, &mut events);

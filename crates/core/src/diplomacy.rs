@@ -988,10 +988,10 @@ pub fn check_order(state: &GameState, player: PlayerId, order: &Order) -> Result
             {
                 return Err(DEALS_OFF.into());
             }
-            if gold.abs() > MAX_DEAL_GOLD {
+            if !(-MAX_DEAL_GOLD..=MAX_DEAL_GOLD).contains(gold) {
                 return Err(format!("An offer can carry at most {MAX_DEAL_GOLD} Gold"));
             }
-            if gold_per_turn.abs() > MAX_DEAL_GPT {
+            if !(-MAX_DEAL_GPT..=MAX_DEAL_GPT).contains(gold_per_turn) {
                 return Err(format!(
                     "An offer can carry at most {MAX_DEAL_GPT} Gold/turn"
                 ));
@@ -1254,10 +1254,10 @@ fn validate_treaty_orders(
                     _ => 0,
                 };
                 if out_gpt > 0 {
-                    gpt_committed = gpt_committed.saturating_add(out_gpt);
-                    if gpt_committed > gpt_cap {
+                    let next_gpt = gpt_committed.saturating_add(out_gpt);
+                    if next_gpt > gpt_cap {
                         return Err(format!(
-                            "Your Gold-a-turn offers add up to {gpt_committed} Gold a turn, more than your income of {gpt_cap} Gold a turn"
+                            "Your Gold-a-turn offers add up to {next_gpt} Gold a turn, more than your income of {gpt_cap} Gold a turn"
                         ));
                     }
                 }
@@ -1285,19 +1285,29 @@ fn validate_treaty_orders(
                         .unwrap_or_default(),
                     _ => Vec::new(),
                 };
-                for (res, amt) in out_resources {
+                for &(res, amt) in &out_resources {
                     let cap = available_resource_for_new_deal(state, player, res);
-                    let total = resource_committed
-                        .entry(res)
-                        .and_modify(|v| *v = v.saturating_add(amt))
-                        .or_insert(amt);
-                    if *total > cap {
+                    let next_total = resource_committed
+                        .get(&res)
+                        .copied()
+                        .unwrap_or(0)
+                        .saturating_add(amt);
+                    if next_total > cap {
                         return Err(format!(
-                            "Your {} offers add up to {total}, more than your {cap} spare {}",
+                            "Your {} offers add up to {next_total}, more than your {cap} spare {}",
                             crate::resources::name(res),
                             crate::resources::name(res)
                         ));
                     }
+                }
+                if out_gpt > 0 {
+                    gpt_committed = gpt_committed.saturating_add(out_gpt);
+                }
+                for (res, amt) in out_resources {
+                    resource_committed
+                        .entry(res)
+                        .and_modify(|v| *v = v.saturating_add(amt))
+                        .or_insert(amt);
                 }
                 Ok(())
             });
@@ -2629,6 +2639,21 @@ pub fn resolve_boundary(
                     continue;
                 }
                 let version = r.version;
+                if !resources.is_empty() {
+                    after.diplomacy = Some(std::mem::replace(
+                        &mut d,
+                        DiplomacyState::new(std::iter::empty()),
+                    ));
+                    let res_err = {
+                        let live_d = after.diplomacy.as_ref().expect("diplomacy");
+                        check_resource_terms_propose(after, live_d, player, other, &resources).err()
+                    };
+                    d = after.diplomacy.take().expect("diplomacy");
+                    if let Some(reason) = res_err {
+                        events.push(Event::OrderFailed { player, reason });
+                        continue;
+                    }
+                }
                 d.next_proposal_id += 1;
                 let p = PeaceProposal {
                     explanation: None,
@@ -2922,7 +2947,7 @@ fn check_resource_terms_propose(
         if term.amount == 0 {
             return Err("A strategic resource term must be non-zero".into());
         }
-        if term.amount.abs() > MAX_DEAL_RESOURCE {
+        if !(-MAX_DEAL_RESOURCE..=MAX_DEAL_RESOURCE).contains(&term.amount) {
             return Err(format!(
                 "An offer can lease at most {MAX_DEAL_RESOURCE} of a strategic resource"
             ));
@@ -2952,6 +2977,21 @@ fn check_resource_terms_propose(
                 return Err(format!(
                     "This offer leases {} {rname}; you have {avail} spare {rname} to export",
                     term.amount
+                ));
+            }
+        } else {
+            let need = -term.amount;
+            let best_other = state
+                .players
+                .iter()
+                .filter(|p| p.team == other && p.alive)
+                .map(|p| available_resource_for_new_deal(state, p.id, term.resource))
+                .max()
+                .unwrap_or(0);
+            if best_other < need {
+                return Err(format!(
+                    "This offer asks for {need} {rname}; {} has {best_other} spare {rname} to export",
+                    empire_label(state, other)
                 ));
             }
         }

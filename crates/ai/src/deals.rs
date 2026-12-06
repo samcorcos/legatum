@@ -248,6 +248,9 @@ impl Planner<'_> {
         } else {
             -p.gold_per_turn
         };
+        if !p.resources.is_empty() {
+            return Some(-100);
+        }
         if gpt_pays_us < 0 && -gpt_pays_us > self.available_gpt() {
             return Some(-100);
         }
