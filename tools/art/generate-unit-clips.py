@@ -23,12 +23,12 @@ import os
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from typing import Dict, List, Optional
 
-from PIL import Image
-
-API_BASE = "https://generativelanguage.googleapis.com/v1beta"
+API_HOST = "generativelanguage.googleapis.com"
+API_BASE = f"https://{API_HOST}/v1beta"
 DEFAULT_MODEL = "gemini-omni-1.2-flash"
 KEY_RGB = (255, 0, 255)
 
@@ -103,6 +103,80 @@ UNIT_PROMPTS: Dict[str, Dict[str, str]] = {
 }
 
 
+def redact_url(url: str) -> str:
+    """Strip query parameters, fragments, and userinfo from a URL before logging or raising errors."""
+    try:
+        parts = urllib.parse.urlsplit(url)
+    except ValueError:
+        return "<invalid-url>"
+    host = parts.hostname or ""
+    if parts.port:
+        host = f"{host}:{parts.port}"
+    query = "<redacted>" if parts.query else ""
+    return urllib.parse.urlunsplit((parts.scheme, host, parts.path, query, ""))
+
+
+def is_approved_api_url(url: str) -> bool:
+    """Return True only for HTTPS URLs targeting the approved Gemini API origin without userinfo."""
+    try:
+        parts = urllib.parse.urlsplit(url)
+    except ValueError:
+        return False
+    return (
+        parts.scheme == "https"
+        and parts.hostname == API_HOST
+        and parts.port in (None, 443)
+        and parts.username is None
+        and parts.password is None
+    )
+
+
+def is_safe_media_url(url: str) -> bool:
+    """Return True only for HTTPS media URLs with a valid hostname and no embedded credentials."""
+    try:
+        parts = urllib.parse.urlsplit(url)
+    except ValueError:
+        return False
+    return (
+        parts.scheme == "https"
+        and bool(parts.hostname)
+        and parts.username is None
+        and parts.password is None
+    )
+
+
+class _ValidatedRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Redirect handler that enforces HTTPS and prevents API-key leakage across origins."""
+
+    def __init__(self, *, require_approved_api: bool = False):
+        super().__init__()
+        self.require_approved_api = require_approved_api
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        resolved = urllib.parse.urljoin(req.full_url, newurl)
+        if not is_safe_media_url(resolved):
+            raise urllib.error.HTTPError(
+                redact_url(resolved), code, "Refused redirect to non-HTTPS or unsafe destination", headers, fp
+            )
+        if self.require_approved_api and not is_approved_api_url(resolved):
+            raise urllib.error.HTTPError(
+                redact_url(resolved), code, "Refused API redirect outside approved Gemini API host", headers, fp
+            )
+        new_req = super().redirect_request(req, fp, code, msg, headers, resolved)
+        if new_req is not None and not is_approved_api_url(resolved):
+            for header_name in list(new_req.headers.keys()):
+                if header_name.lower() == "x-goog-api-key":
+                    del new_req.headers[header_name]
+            for header_name in list(new_req.unredirected_hdrs.keys()):
+                if header_name.lower() == "x-goog-api-key":
+                    del new_req.unredirected_hdrs[header_name]
+        return new_req
+
+
+def _build_opener(*, require_approved_api: bool) -> urllib.request.OpenerDirector:
+    return urllib.request.build_opener(_ValidatedRedirectHandler(require_approved_api=require_approved_api))
+
+
 def api_key() -> str:
     k = os.environ.get("GEMINI_API_KEY", "").strip()
     if not k:
@@ -111,22 +185,58 @@ def api_key() -> str:
 
 
 def api_request(method: str, url: str, body: Optional[dict] = None, timeout: int = 180) -> bytes:
+    """Send an authenticated request strictly to the approved HTTPS Gemini API origin."""
+    if not is_approved_api_url(url):
+        raise ValueError(f"Refused to send Gemini API key to unapproved destination: {redact_url(url)}")
     headers = {"x-goog-api-key": api_key()}
     data = None
     if body is not None:
         headers["Content-Type"] = "application/json"
         data = json.dumps(body).encode("utf-8")
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    opener = _build_opener(require_approved_api=True)
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with opener.open(req, timeout=timeout) as resp:
             return resp.read()
     except urllib.error.HTTPError as err:
-        detail = err.read().decode("utf-8", errors="replace")[:800]
-        raise RuntimeError(f"HTTP {err.code} from {url}: {detail}") from err
+        detail = err.read().decode("utf-8", errors="replace")[:800] if err.fp else str(err.reason)
+        raise RuntimeError(f"HTTP {err.code} from {redact_url(url)}: {detail}") from err
+
+
+def download_media(url: str, timeout: int = 180) -> bytes:
+    """Download a returned media URI without leaking API credentials to third-party origins.
+
+    Tries a credential-free HTTPS GET first. Only if that returns HTTP 401/403 AND the URL is
+    on the approved Gemini API origin does it retry with the API key, stripping credentials on
+    any cross-origin redirect (e.g. to a signed storage URL).
+    """
+    if not is_safe_media_url(url):
+        raise ValueError(f"Refused to download media from non-HTTPS or unsafe destination: {redact_url(url)}")
+
+    anon_opener = _build_opener(require_approved_api=False)
+    anon_req = urllib.request.Request(url, method="GET")
+    try:
+        with anon_opener.open(anon_req, timeout=timeout) as resp:
+            return resp.read()
+    except urllib.error.HTTPError as err:
+        if err.code not in (401, 403) or not is_approved_api_url(url):
+            detail = err.read().decode("utf-8", errors="replace")[:400] if err.fp else str(err.reason)
+            raise RuntimeError(f"HTTP {err.code} downloading media from {redact_url(url)}: {detail}") from err
+
+    auth_opener = _build_opener(require_approved_api=False)
+    auth_req = urllib.request.Request(url, headers={"x-goog-api-key": api_key()}, method="GET")
+    try:
+        with auth_opener.open(auth_req, timeout=timeout) as resp:
+            return resp.read()
+    except urllib.error.HTTPError as err:
+        detail = err.read().decode("utf-8", errors="replace")[:400] if err.fp else str(err.reason)
+        raise RuntimeError(f"HTTP {err.code} downloading authenticated media from {redact_url(url)}: {detail}") from err
 
 
 def pad_keyframe_to_aspect(keyframe_path: str, aspect: str = "16:9") -> bytes:
     """Pad a square #FF00FF keyframe to 16:9 (1280x720) or 9:16 (720x1280) with flat #FF00FF."""
+    from PIL import Image
+
     im = Image.open(keyframe_path).convert("RGB")
     target = (1280, 720) if aspect == "16:9" else (720, 1280)
     tw, th = target
@@ -249,7 +359,7 @@ def generate_clip(
     if vid.get("data"):
         raw_mp4 = base64.b64decode(vid["data"])
     elif vid.get("uri"):
-        raw_mp4 = api_request("GET", vid["uri"])
+        raw_mp4 = download_media(vid["uri"])
     else:
         raise RuntimeError(f"Video item missing data/uri: {list(vid.keys())}")
 

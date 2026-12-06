@@ -290,19 +290,21 @@ describe('Walls playback', () => {
     expect(plan.breaches).toHaveLength(0); expect(hpAt(plan, 'w1', 0)).toBeUndefined();
   });
 
-  it('reports move and attack motion with SE/SW facing and contact offset for animated sprites', () => {
+  it('reports move and attack motion only when includeMotion is enabled, using continuous turn clock', () => {
     const events = [
-      moved(8, { q: 5, r: 4 }, { q: 4, r: 4 }),
+      moved(9, { q: 5, r: 4 }, { q: 4, r: 4 }),
       battle({ attacker: 8, ranged: false, attacker_at: { q: 4, r: 4 }, at: { q: 5, r: 4 } }),
     ];
     const plan = buildCombatPlan(events, before, before)!;
-    const step = plan.moves.get(8)![0];
-    // Moving west (q: 5 -> 4) faces SW.
-    const duringMove = fxUnits(plan, step.t0 + 20).motion.get(8);
-    expect(duringMove).toBeDefined();
+    const step = plan.moves.get(9)![0];
+    // Default static path skips motion metadata entirely.
+    expect(fxUnits(plan, step.t0 + 20).motion).toBeUndefined();
+    // Moving west (q: 5 -> 4) faces SW and tracks the continuous turn clock.
+    const duringMove = fxUnits(plan, step.t0 + 20, true).motion?.get(9);
+    expect(duringMove).toMatchObject({ kind: 'move', facing: 'sw', elapsedMs: step.t0 + 20 });
     // Clash at q: 4 -> 5 faces SE with dtFromContactMs === 0 at clash.t.
     const c = plan.clashes[0];
-    const atClash = fxUnits(plan, c.t).motion.get(8);
+    const atClash = fxUnits(plan, c.t, true).motion?.get(8);
     expect(atClash).toMatchObject({ kind: 'attack', facing: 'se', dtFromContactMs: 0 });
   });
 });

@@ -56,7 +56,7 @@ import { motionStill } from '../ui/motion';
 import { feel, useCombatFx } from '../feel';
 import { captureTime, fxLive, fxUnits, stepPos, type FxGhost, type FxUnitMotion } from './combatFx';
 import { IDLE_FPS } from './idleLife';
-import { unitSpriteIdleEnabled, unitSpriteMode } from '../unitAnim';
+import { resolveUnitSpriteConfig } from '../unitAnim';
 import { hasVisibleSmoulder } from './smoulder';
 import { holdAt, marchOf, momentTime, momentsLive, type March } from './momentFx';
 import { atWar, relationWith } from '../diplomacy';
@@ -820,6 +820,9 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     let idleInView = true;
     // The last frame left terrain chunks to paint and nothing else to draw (see `stepTerrain`).
     let terrainWaiting = false;
+    // Resolve opt-in spritesheet experiment config once per mount so default-off static frames do zero extra work.
+    const spriteCfg = resolveUnitSpriteConfig();
+    const spriteEnabled = spriteCfg.mode !== 'off';
     const loop = (t: number) => {
       raf = requestAnimationFrame(loop);
       if (typeof document !== 'undefined' && document.hidden) return;
@@ -870,7 +873,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       const siegePulse = !still && f.siege.size > 0 && t - lastPulse > 33;
       // Idle life (idleLife.ts) redraws the map a few times a second, never every frame, with map animations on.
       const idleLife = !still;
-      const spriteIdleActive = idleLife && unitSpriteMode() !== 'off' && unitSpriteIdleEnabled();
+      const spriteIdleActive = idleLife && spriteEnabled && spriteCfg.idle;
       const idleTick = idleLife && (idleInView || spriteIdleActive) && t - lastIdle > 1000 / IDLE_FPS;
       if (idleTick) lastIdle = t;
       // Damaged cities smoulder while Map animations are on (about 20 frames a second is enough for smoke).
@@ -924,7 +927,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       let march: Map<number, March> | undefined;
       const marching = !still;
       if (plan && fxRunning) {
-        const u = fxUnits(plan, fxT);
+        const u = fxUnits(plan, fxT, spriteEnabled);
         unitPos = u.pos; unitShift = u.shift; ghosts = u.ghosts; unitMotion = u.motion;
         if (marching) {
           march = new Map();
@@ -936,7 +939,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       } else if (!plan && f.anim && animating) {
         const k = Math.min(1, Math.max(0, (t - f.anim.start) / f.anim.duration));
         const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
-        unitMotion = new Map();
+        if (spriteEnabled) unitMotion = new Map();
         for (const [id, path] of f.anim.paths) {
           if (path.length < 2) continue;
           const pos = e * (path.length - 1);
@@ -945,7 +948,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
           const a = hexToPixel(path[i], HEX_SIZE);
           const b = hexToPixel(path[i + 1], HEX_SIZE);
           unitPos.set(id, { x: a.x + (b.x - a.x) * fr, y: a.y + (b.y - a.y) * fr });
-          if (k > 0 && k < 1) {
+          if (unitMotion && k > 0 && k < 1) {
             unitMotion.set(id, { kind: 'move', facing: b.x - a.x < -0.5 ? 'sw' : 'se', elapsedMs: Math.max(0, t - f.anim.start) });
           }
         }
@@ -1026,6 +1029,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         unitPos,
         unitShift,
         unitMotion,
+        spriteMode: spriteCfg.mode,
+        spriteIdle: spriteCfg.idle,
         ghosts,
         march,
         idle: idleLife,

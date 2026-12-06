@@ -99,6 +99,17 @@ export function unitSpriteIdleEnabled(): boolean {
   }
 }
 
+export interface UnitSpriteConfig {
+  mode: UnitSpriteMode;
+  idle: boolean;
+}
+
+/** Resolve the opt-in experiment config once per mount/game so hot render loops never parse URLs or read storage. */
+export function resolveUnitSpriteConfig(): UnitSpriteConfig {
+  const mode = unitSpriteMode();
+  return { mode, idle: mode !== 'off' && unitSpriteIdleEnabled() };
+}
+
 export function unitAnimMeta(kind: UnitKind, faction: Faction | undefined, mode: UnitSpriteMode = unitSpriteMode()): UnitAnimMeta | null {
   if (mode === 'off') return null;
   const slug = unitArtSlug(kind, faction);
@@ -106,6 +117,8 @@ export function unitAnimMeta(kind: UnitKind, faction: Faction | undefined, mode:
 }
 
 const sheetImages = new Map<string, HTMLImageElement | null>();
+const drawnCycles: Record<UnitAnimCycle, number> = { idle: 0, move: 0, attack: 0 };
+let contactFrameDrawn = false;
 
 function loadSheet(mode: Exclude<UnitSpriteMode, 'off'>, filename: string): HTMLImageElement | null {
   const key = `${mode}|${filename}`;
@@ -187,6 +200,10 @@ export function unitAnimFrame(
   if (!img) return null;
   const cell = selectAnimCell(meta, state.cycle, state.facing, state.elapsedMs);
   if (!cell) return null;
+  drawnCycles[state.cycle]++;
+  if (state.cycle === 'attack' && cell.col === (cm.contactFrame ?? Math.floor(meta.frames / 2))) {
+    contactFrameDrawn = true;
+  }
   const [cw, ch] = meta.cell;
   return {
     image: img,
@@ -198,17 +215,31 @@ export function unitAnimFrame(
   };
 }
 
-/** Loaded sheet count and decoded RGBA pixel bytes (for benchmark reporting). */
-export function unitAnimStats(): { sheetsLoaded: number; decodedBytes: number } {
+/** Loaded sheet count, decoded RGBA pixel bytes, and observed cycle draws (for benchmark & E2E verification). */
+export function unitAnimStats(): {
+  sheetsLoaded: number;
+  decodedBytes: number;
+  loadedSheets: string[];
+  drawnCycles: Record<UnitAnimCycle, number>;
+  contactFrameDrawn: boolean;
+} {
   let sheetsLoaded = 0;
   let decodedBytes = 0;
-  for (const img of sheetImages.values()) {
+  const loadedSheets: string[] = [];
+  for (const [key, img] of sheetImages.entries()) {
     if (img && img.complete && img.naturalWidth > 0) {
       sheetsLoaded++;
       decodedBytes += img.naturalWidth * img.naturalHeight * 4;
+      loadedSheets.push(key);
     }
   }
-  return { sheetsLoaded, decodedBytes };
+  return {
+    sheetsLoaded,
+    decodedBytes,
+    loadedSheets,
+    drawnCycles: { ...drawnCycles },
+    contactFrameDrawn,
+  };
 }
 
 if (typeof globalThis !== 'undefined') {

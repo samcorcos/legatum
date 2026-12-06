@@ -420,8 +420,8 @@ export interface FxUnits {
   shift: Map<number, Pt>;
   /** Units destroyed this turn, still standing (or falling). */
   ghosts: FxGhost[];
-  /** Active move/attack animation state per unit at `t` ms. */
-  motion: Map<number, FxUnitMotion>;
+  /** Active move/attack animation state per unit at `t` ms (only populated when `includeMotion` is true). */
+  motion?: Map<number, FxUnitMotion>;
 }
 
 /** The lunge's offset toward the target, as a share of the way: out fast, a beat at contact, back slower. */
@@ -448,16 +448,18 @@ export function recoil(dt: number, kind: ShotKind): number {
 }
 
 /** Unit positions, lunges, flinches and the fallen at `t` ms into the plan. */
-export function fxUnits(plan: CombatPlan, t: number): FxUnits {
+export function fxUnits(plan: CombatPlan, t: number, includeMotion = false): FxUnits {
   const pos = new Map<number, Pt>();
-  const motion = new Map<number, FxUnitMotion>();
+  const motion = includeMotion ? new Map<number, FxUnitMotion>() : undefined;
   for (const [id, steps] of plan.moves) {
     pos.set(id, stepPos(steps, t));
-    for (const s of steps) {
-      if (t >= s.t0 && t <= s.t1) {
-        const dx = s.to.x - s.from.x;
-        motion.set(id, { kind: 'move', facing: dx < -0.5 ? 'sw' : 'se', elapsedMs: t - s.t0 });
-        break;
+    if (motion) {
+      for (const s of steps) {
+        if (t >= s.t0 && t <= s.t1) {
+          const dx = s.to.x - s.from.x;
+          motion.set(id, { kind: 'move', facing: dx < -0.5 ? 'sw' : 'se', elapsedMs: Math.max(0, t) });
+          break;
+        }
       }
     }
   }
@@ -472,7 +474,7 @@ export function fxUnits(plan: CombatPlan, t: number): FxUnits {
     const d = Math.hypot(dx, dy) || 1;
     if (c.lunge) { const k = lungeAmount(t - c.t, plan.stepMs, c.mounted); add(c.attacker, dx * k, dy * k); }
     if (c.hit) { const f = flinch(t - c.t); add(c.defender, dx / d * f, dy / d * f); }
-    if (c.attacker != null && Math.abs(t - c.t) <= 600) {
+    if (motion && c.attacker != null && Math.abs(t - c.t) <= 600) {
       motion.set(c.attacker, { kind: 'attack', facing: dx < -0.5 ? 'sw' : 'se', elapsedMs: Math.max(0, t - c.t + 300), dtFromContactMs: t - c.t });
     }
   }
@@ -481,7 +483,7 @@ export function fxUnits(plan: CombatPlan, t: number): FxUnits {
     if (s.shooter != null) {
       const k = recoil(t - s.launch, s.kind) * HEX_SIZE;
       add(s.shooter, -dx / d * k, -dy / d * k);
-      if (Math.abs(t - s.launch) <= 600) {
+      if (motion && Math.abs(t - s.launch) <= 600) {
         motion.set(s.shooter, { kind: 'attack', facing: dx < -0.5 ? 'sw' : 'se', elapsedMs: Math.max(0, t - s.launch + 300), dtFromContactMs: t - s.launch });
       }
     }

@@ -30,7 +30,7 @@ import type { MapCue, ReportArrow } from './cues';
 import { drawSiegeBadge, drawSiegeBar, drawSiegeRing, drawSiegeSealRing, SIEGE_BAR_GAP, SIEGE_BAR_H, siegeRingBox, siegeSealRingBox, WALLS_STONE, WALLS_TRACK } from './siegeMark';
 import type { SiegeLevel } from '../siege';
 import { embarkHullImage, miniatureImage } from '../unitArt';
-import { syncedAttackElapsedMs, unitAnimFrame, unitAnimMeta, unitSpriteIdleEnabled, unitSpriteMode, type UnitAnimFrame } from '../unitAnim';
+import { syncedAttackElapsedMs, unitAnimFrame, unitAnimMeta, type UnitAnimFrame, type UnitSpriteMode } from '../unitAnim';
 import { siegePropFor, siegePropImage, siegePropRect, type SiegeProp } from '../siegeProps';
 import { attackableEnemies, drawEraPlaque, drawStrengthChip, matchupStrength, plaqueHeight, unitEra } from './unitEra';
 import { rankLevel } from '../rankInsignia';
@@ -231,6 +231,10 @@ export interface RenderInput {
   unitShift?: Map<number, { x: number; y: number }>;
   /** Opt-in animated spritesheet motion state per unit (combatFx.ts / MapCanvas.tsx). */
   unitMotion?: Map<number, FxUnitMotion>;
+  /** Resolved opt-in spritesheet experiment mode (resolved once per mount; omitted / 'off' in static playtests). */
+  spriteMode?: UnitSpriteMode;
+  /** Whether opt-in looping idle animation is enabled. */
+  spriteIdle?: boolean;
   ghosts?: FxGhost[];
   /** Marching units (momentFx.ts `marchOf`): a stride lift (world px) and the dust off their heels. */
   march?: Map<number, March>;
@@ -1211,8 +1215,11 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     }
     const shift = inp.unitShift?.get(u.id);
     if (shift) { x += shift.x * z; y += shift.y * z; }
+    const faction = factionOf.get(u.owner);
+    const animFrame = !far ? resolveUnitAnimFrame(u, faction, inp) : null;
     const stride = inp.march?.get(u.id);
-    if (stride) y += stride.lift * z;
+    // Animated sprites already animate their stride; keep their ground anchor fixed instead of applying static token lift.
+    if (stride && !animFrame) y += stride.lift * z;
     const tile = tileIndex(u.pos, W, H);
     unitBottoms.set(tile, Math.max(unitBottoms.get(tile) ?? 0, y - S2(u.pos).y + tw + 4));
     if (far) {
@@ -1238,11 +1245,9 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       continue;
     }
     if (u.occupation_lock != null) lockMarks.push({ x, y, w: tw });
-    const hasMini = isBarbarian(u.owner) ? barbarianMiniature(u.kind as UnitKind) : !!miniatureImage(u.kind as UnitKind, factionOf.get(u.owner));
+    const hasMini = isBarbarian(u.owner) ? barbarianMiniature(u.kind as UnitKind) : !!miniatureImage(u.kind as UnitKind, faction);
     drawnUnits.push({ id: u.id, pos: u.pos, rect: unitOverlapRect(x, y, tw, hasMini, u.military, u.hp < 100) });
     const unitTile = view.tiles[tileIndex(u.pos, view.width, view.height)];
-    const faction = factionOf.get(u.owner);
-    const animFrame = resolveUnitAnimFrame(u, faction, inp);
     drawUnit(ctx, look, u, x, y, tw, dpr, u.owner === view.me, inp.pendingMarks.get(u.id), faction, strengthCue, siegePropFor(view, u), hexBox, u.owner === view.me && isColoniaFounder(view, u.id), unitTile?.terrain === 'Coast', animFrame);
     if (tileStack && sorted.length > 2 && tileStack.badgeUnitId === u.id) drawBadge(ctx, look, x - tw, y - tw, tw * 0.45, String(sorted.length), true);
   }
@@ -1896,9 +1901,8 @@ export function drawFortifyMark(ctx: CanvasRenderingContext2D, x: number, y: num
 }
 
 function resolveUnitAnimFrame(u: UnitView, faction: Faction | undefined, inp: RenderInput): UnitAnimFrame | null {
-  if (inp.reducedMotion || isBarbarian(u.owner)) return null;
-  const mode = unitSpriteMode();
-  if (mode === 'off') return null;
+  const mode = inp.spriteMode;
+  if (!mode || mode === 'off' || inp.reducedMotion || isBarbarian(u.owner)) return null;
   const kind = u.kind as UnitKind;
   const meta = unitAnimMeta(kind, faction, mode);
   if (!meta) return null;
@@ -1912,7 +1916,7 @@ function resolveUnitAnimFrame(u: UnitView, faction: Faction | undefined, inp: Re
   if (m?.kind === 'move') {
     return unitAnimFrame(kind, faction, { cycle: 'move', facing: m.facing, elapsedMs: m.elapsedMs }, mode);
   }
-  if (unitSpriteIdleEnabled() && inp.idle) {
+  if (inp.spriteIdle && inp.idle) {
     const clock = inp.idleT ?? inp.time;
     const phase = (u.id * 373) % 4000;
     return unitAnimFrame(kind, faction, { cycle: 'idle', facing: 'se', elapsedMs: clock + phase }, mode);
