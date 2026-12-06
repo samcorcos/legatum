@@ -1,6 +1,6 @@
 # A pursuit stopped silently beside an escorted civilian
 
-2026-12-05, #939, rules 101.
+2026-12-05, #939, rules 102.
 
 A melee attack on a Settler that stepped under its escort ended with the pursuer standing beside the
 stack and a "followed but couldn't reach it" line, though it had moves left and the escort was at War.

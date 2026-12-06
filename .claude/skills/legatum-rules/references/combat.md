@@ -277,7 +277,7 @@ function decides what an attack on a hostile city's tile damages:
   models "0 HP then the garrison then captured", so only a melee unit takes a city.
 - **Pursuit:** a unit pursuing a quarry that enters its own city with HP stops beside it, since
   it could only hit the city (`rules/movement.rs::movement_round`).
-- **Pursuit into an escort (rules 101, #939):** a melee pursuit of a hostile civilian that steps
+- **Pursuit into an escort (rules 102, #939):** a melee pursuit of a hostile civilian that steps
   onto a tile held by a hostile military unit (its escort, a Scout included) outside a city fights
   that escort under the ordinary combat rules instead of stopping beside it. The civilian is taken
   only if the pursuer wins and also moves in (a contested advance can leave the tile empty); a
