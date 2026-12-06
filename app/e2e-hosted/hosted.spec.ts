@@ -288,7 +288,7 @@ test('a visitor plays: title, a people, turns, a second city, save and load, wit
   await page.getByRole('navigation', { name: 'How to Play chapters' }).getByRole('button', { name: /Credits/ }).click();
   await expect(page.getByText('not affiliated with or endorsed by Take-Two Interactive or Firaxis Games')).toBeVisible();
   await page.getByText('Open-source licences', { exact: true }).click();
-  await expect(page.locator('.guide-licences pre')).toContainText('Legatum: third-party licence notices');
+  await expect(page.locator('.guide-licences pre')).toContainText('Legatum: licence and third-party notices');
   await page.getByRole('button', { name: 'Close How to Play' }).click();
 
   // Single player on a small map, as Athens.
