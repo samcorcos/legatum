@@ -43,17 +43,18 @@ pub fn find_path_by_step(
         return None;
     }
 
-    if map.has_roads() {
-        // Equal-cost routes prefer road tiles, so units use the roads laid beside a plain
-        // route. Costs scale by `ROAD_SCALE` and a road tile takes one off, which never outweighs
-        // a whole step on a path shorter than the scale; the heuristic scales with them.
-        let scaled = |_: usize, bi: usize, a: Hex, b: Hex| {
-            cost(a, b).map(|c| c * ROAD_SCALE - i32::from(map.tiles[bi].is_road()))
-        };
-        return run_search(map, from, to, start, goal, &scaled, ROAD_SCALE - 1);
-    }
-    let plain = |_: usize, _: usize, a: Hex, b: Hex| cost(a, b);
-    run_search(map, from, to, start, goal, &plain, 1)
+    // Equal-cost routes prefer road tiles (-1) and land over Coast (+1), so units use roads laid
+    // beside a plain route and stay on land unless a Coast crossing is strictly shorter. Costs
+    // scale by `STEP_SCALE`, which never outweighs a whole step on any sensible path length; the
+    // heuristic scales with the minimum possible edge cost so A* stays admissible.
+    let hscale = STEP_SCALE - i32::from(map.has_roads());
+    let scaled = |_: usize, bi: usize, a: Hex, b: Hex| {
+        cost(a, b).map(|c| {
+            c * STEP_SCALE - i32::from(map.tiles[bi].is_road())
+                + i32::from(map.tiles[bi].terrain == crate::types::Terrain::Coast)
+        })
+    };
+    run_search(map, from, to, start, goal, &scaled, hscale)
 }
 
 /// Edge-aware pathfinding passing tile indices `(from_idx, to_idx)` directly so hot closures
@@ -77,18 +78,19 @@ pub fn find_path_by_index(
         return None;
     }
 
-    if map.has_roads() {
-        let scaled = |ai: usize, bi: usize, _: Hex, _: Hex| {
-            cost(ai, bi).map(|c| c * ROAD_SCALE - i32::from(map.tiles[bi].is_road()))
-        };
-        return run_search(map, from, to, start, goal, &scaled, ROAD_SCALE - 1);
-    }
-    let plain = |ai: usize, bi: usize, _: Hex, _: Hex| cost(ai, bi);
-    run_search(map, from, to, start, goal, &plain, 1)
+    let hscale = STEP_SCALE - i32::from(map.has_roads());
+    let scaled = |ai: usize, bi: usize, _: Hex, _: Hex| {
+        cost(ai, bi).map(|c| {
+            c * STEP_SCALE - i32::from(map.tiles[bi].is_road())
+                + i32::from(map.tiles[bi].terrain == crate::types::Terrain::Coast)
+        })
+    };
+    run_search(map, from, to, start, goal, &scaled, hscale)
 }
 
-/// Cost scale of a map with roads (`find_path_by_step`): more than any sensible path length.
-const ROAD_SCALE: i32 = 256;
+/// Cost scale for tie-breaking (road preference and land-over-Coast preference): more than any
+/// sensible path length.
+const STEP_SCALE: i32 = 256;
 
 fn run_search(
     map: &Map,
@@ -316,12 +318,23 @@ pub fn exit_distances_around(
     open: impl Fn(Hex) -> bool,
     city: impl Fn(Hex) -> bool,
 ) -> Vec<i32> {
+    exit_distances_with_passable(map, |h| map.move_cost(h).is_some(), open, city)
+}
+
+/// `exit_distances_around` with an explicit passability predicate (e.g. allowing Coast tiles
+/// for an empire that knows `Currency`).
+pub fn exit_distances_with_passable(
+    map: &Map,
+    passable: impl Fn(Hex) -> bool,
+    open: impl Fn(Hex) -> bool,
+    city: impl Fn(Hex) -> bool,
+) -> Vec<i32> {
     use std::collections::VecDeque;
     let mut distances = vec![i32::MAX; map.len()];
     let mut queue = VecDeque::new();
     for (i, distance) in distances.iter_mut().enumerate() {
         let h = map.hex_at(i);
-        if map.move_cost(h).is_some() && open(h) {
+        if passable(h) && open(h) {
             *distance = 0;
             queue.push_back(h);
         }
@@ -330,7 +343,7 @@ pub fn exit_distances_around(
         let next = distances[map.index(h).expect("on map")] + 1;
         for nb in h.neighbors() {
             if let Some(i) = map.index(nb)
-                && map.move_cost(nb).is_some()
+                && passable(nb)
                 && !city(nb)
                 && next < distances[i]
             {

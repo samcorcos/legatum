@@ -362,23 +362,33 @@ impl<'a> Ctx<'a> {
     }
 
     fn compute_land_regions(&mut self, parent: Option<&Ctx<'_>>) {
-        // Passability once per tile; the flood then reads the table (same regions: each is
-        // labelled by its first tile in index order).
+        // Passability once per tile; land_region stays strictly land-only while move_costs
+        // includes Coast (cost 1) once this empire knows Currency.
         let n = self.view.tiles.len();
-        // Known land we may enter: terrain cost on explored tiles whose owner admits us.
+        let can_embark = self.view.can_embark_coast(self.view.me);
+        let land_passable: Vec<bool> = self
+            .view
+            .tiles
+            .iter()
+            .map(|t| {
+                self.entry.can_enter(self.view, t.owner) && t.explored && t.move_cost().is_some()
+            })
+            .collect();
         let move_costs: Vec<Option<i32>> = self
             .view
             .tiles
             .iter()
             .map(|t| {
-                if !self.entry.can_enter(self.view, t.owner) {
+                if !self.entry.can_enter(self.view, t.owner) || !t.explored {
                     return None;
                 }
-                Some(t).filter(|t| t.explored)?.move_cost()
+                if can_embark && t.terrain == Some(legatum_core::Terrain::Coast) {
+                    return Some(1);
+                }
+                t.move_cost()
             })
             .collect();
-        let passable: Vec<bool> = move_costs.iter().map(Option::is_some).collect();
-        // Same costs as the parent's: the same components, so the same labels.
+        // Same land passability as the parent's: the same land components, so the same labels.
         if let Some(p) = parent
             && p.move_costs == move_costs
         {
@@ -389,7 +399,7 @@ impl<'a> Ctx<'a> {
         let table = neighbor_table(self.view.width, self.view.height);
         let mut stack = Vec::new();
         for start in 0..n {
-            if self.land_region[start].is_some() || !passable[start] {
+            if self.land_region[start].is_some() || !land_passable[start] {
                 continue;
             }
             self.land_region[start] = Some(start);
@@ -400,7 +410,7 @@ impl<'a> Ctx<'a> {
                     if j == OFF_MAP {
                         continue;
                     }
-                    if self.land_region[j].is_none() && passable[j] {
+                    if self.land_region[j].is_none() && land_passable[j] {
                         self.land_region[j] = Some(start);
                         stack.push(j);
                     }
@@ -834,5 +844,56 @@ mod barbarian_peace_tests {
                 "{faction:?}: Settler danger"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod embarkation_tests {
+    use super::*;
+    use legatum_core::game::{new_game, spawn_unit};
+    use legatum_core::*;
+
+    #[test]
+    fn ai_ctx_coast_cost_and_land_only_regions_agree_with_core() {
+        let setup = GameSetup::standard(1, [Faction::Germany, Faction::India]);
+        let mut s = new_game(&setup);
+        let start = Hex::new(13, 24);
+        let coast = Hex::new(12, 25);
+        let dest = Hex::new(12, 26);
+
+        for hex in s.map.hexes().collect::<Vec<_>>() {
+            let i = s.map.index(hex).unwrap();
+            s.players[0].explored.set(i);
+        }
+        let _u = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, start);
+
+        let v_before = player_view(&s, PlayerId(0));
+        let ctx_before = Ctx::new(&v_before);
+        assert_eq!(ctx_before.move_cost(coast), None);
+        assert_eq!(ctx_before.region(coast), None);
+        assert!(ctx_before.region(start).is_some());
+        assert!(ctx_before.region(dest).is_some());
+
+        s.player_mut(PlayerId(0)).techs.insert(TechId::Currency);
+        let v_after = player_view(&s, PlayerId(0));
+        let ctx_after = Ctx::new(&v_after);
+        assert_eq!(ctx_after.move_cost(coast), Some(1));
+        assert_eq!(
+            ctx_after.region(coast),
+            None,
+            "land_region must remain strictly land-only even after Currency"
+        );
+
+        // PlayerId(2) is an enemy/rival team (in standard co-op setup, PlayerId(0) and PlayerId(1) share Team 0).
+        let rival = PlayerId(2);
+        assert_ne!(s.team_of(rival), s.team_of(PlayerId(0)));
+        s.map.get_mut(coast).unwrap().owner = Some(rival);
+        let v_closed = player_view(&s, PlayerId(0));
+        let ctx_closed = Ctx::new(&v_closed);
+        assert_eq!(
+            ctx_closed.move_cost(coast),
+            None,
+            "AI Ctx must respect closed foreign Coast borders at Peace"
+        );
     }
 }

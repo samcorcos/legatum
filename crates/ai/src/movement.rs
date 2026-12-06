@@ -287,8 +287,18 @@ impl Planner<'_> {
                 tried.insert((id, to));
                 if u.kind == legatum_core::UnitKind::Settler {
                     let declared = &conflict_ctx.declared;
+                    let can_embark = view.can_embark_coast(u.owner);
                     let route = find_path(map, u.pos, to, |h| {
-                        map.move_cost(h).filter(|_| {
+                        let base = if can_embark
+                            && map
+                                .get(h)
+                                .is_some_and(|t| t.terrain == legatum_core::Terrain::Coast)
+                        {
+                            Some(1)
+                        } else {
+                            map.move_cost(h)
+                        };
+                        base.filter(|_| {
                             view.index(h).is_some_and(|i| {
                                 !view.tile(h).is_some_and(|tile| {
                                     tile.owner.is_some_and(|owner| {
@@ -516,6 +526,14 @@ impl Planner<'_> {
                 let waiting = |i: usize| (round_flags[i] & R_WAITING) != 0;
                 let risky = |i: usize| i != pos_idx && (round_flags[i] & R_LEAVING) != 0;
                 let reserved = |i: usize| reserved_soft.contains(&i);
+                let can_embark = view.can_embark_coast(u.owner);
+                let tile_cost_at = |bi: usize| -> Option<i32> {
+                    if can_embark && map.tiles[bi].terrain == legatum_core::Terrain::Coast {
+                        return Some(1);
+                    }
+                    map.move_cost_at(bi)
+                };
+                let tile_cost = |h: Hex| -> Option<i32> { map.index(h).and_then(tile_cost_at) };
                 let cost = |ai: usize, bi: usize| -> Option<i32> {
                     if (hostile_flags[bi] & H_NEUTRAL_BLOCKED) != 0 {
                         return None;
@@ -528,7 +546,7 @@ impl Planner<'_> {
                     if !border_ok {
                         return None;
                     }
-                    map.move_cost_at(bi)
+                    tile_cost_at(bi)
                 };
                 let route = if let Some(path) = paths.get(&id) {
                     // Confirmed routes do not repath around parked units. Match the
@@ -567,7 +585,7 @@ impl Planner<'_> {
                     return Some(id);
                 };
                 let mut step = route[0];
-                let mut step_cost = map.move_cost(step).expect("path is passable");
+                let mut step_cost = tile_cost(step).expect("path is passable");
                 // The resolver's hop across friends that stay: it lands beyond them when it
                 // can pay for the crossing, waits a turn when it cannot, and otherwise steps
                 // into the friend (a conflict below).
@@ -576,7 +594,7 @@ impl Planner<'_> {
                     && let Some((landing, total)) = hop(
                         &route,
                         pos,
-                        |_, h| map.move_cost(h),
+                        |_, h| tile_cost(h),
                         |h| map.index(h).is_some_and(passable),
                     )
                 {

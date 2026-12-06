@@ -10490,7 +10490,7 @@
   "rocketArtilleryRange": 3,
   "rollMax": 100,
   "rollMin": 100,
-  "saveVersion": 103,
+  "saveVersion": 104,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,
@@ -19134,7 +19134,9 @@
         "Wheat Farms and Pastures upgrade: Irrigated Farm, Ranch (+1 Food)",
         "+1 Food per Granary family"
       ],
-      "Currency": [],
+      "Currency": [
+        "Units can embark onto Coast"
+      ],
       "Education": [],
       "Electricity": [],
       "Electronics": [],
@@ -19274,7 +19276,9 @@
         "Wheat Farms and Pastures upgrade: Irrigated Farm, Ranch (+1 Food)",
         "+1 Food per Granary family"
       ],
-      "Currency": [],
+      "Currency": [
+        "Units can embark onto Coast"
+      ],
       "Education": [],
       "Electricity": [],
       "Electronics": [],
@@ -19414,7 +19418,9 @@
         "Wheat Farms and Pastures upgrade: Irrigated Farm, Ranch (+1 Food)",
         "+1 Food per Granary family"
       ],
-      "Currency": [],
+      "Currency": [
+        "Units can embark onto Coast"
+      ],
       "Education": [],
       "Electricity": [],
       "Electronics": [],
@@ -19557,7 +19563,9 @@
         "Wheat Farms and Pastures upgrade: Irrigated Farm, Ranch (+1 Food)",
         "+1 Food per Granary family"
       ],
-      "Currency": [],
+      "Currency": [
+        "Units can embark onto Coast"
+      ],
       "Education": [],
       "Electricity": [],
       "Electronics": [],
@@ -19698,7 +19706,9 @@
         "Wheat Farms and Pastures upgrade: Irrigated Farm, Ranch (+1 Food)",
         "+1 Food per Granary family"
       ],
-      "Currency": [],
+      "Currency": [
+        "Units can embark onto Coast"
+      ],
       "Education": [],
       "Electricity": [],
       "Electronics": [],
@@ -19833,7 +19843,9 @@
         "Wheat Farms and Pastures upgrade: Irrigated Farm, Ranch (+1 Food)",
         "+1 Food per Granary family"
       ],
-      "Currency": [],
+      "Currency": [
+        "Units can embark onto Coast"
+      ],
       "Education": [],
       "Electricity": [],
       "Electronics": [],
@@ -19976,7 +19988,9 @@
         "Wheat Farms and Pastures upgrade: Irrigated Farm, Ranch (+1 Food)",
         "+1 Food per Granary family"
       ],
-      "Currency": [],
+      "Currency": [
+        "Units can embark onto Coast"
+      ],
       "Education": [],
       "Electricity": [],
       "Electronics": [],
@@ -20119,7 +20133,9 @@
         "Wheat Farms and Pastures upgrade: Irrigated Farm, Ranch (+1 Food)",
         "+1 Food per Granary family"
       ],
-      "Currency": [],
+      "Currency": [
+        "Units can embark onto Coast"
+      ],
       "Education": [],
       "Electricity": [],
       "Electronics": [],
@@ -20262,7 +20278,9 @@
         "Wheat Farms and Pastures upgrade: Irrigated Farm, Ranch (+1 Food)",
         "+1 Food per Granary family"
       ],
-      "Currency": [],
+      "Currency": [
+        "Units can embark onto Coast"
+      ],
       "Education": [],
       "Electricity": [],
       "Electronics": [],
@@ -20405,7 +20423,9 @@
         "Wheat Farms and Pastures upgrade: Irrigated Farm, Ranch (+1 Food)",
         "+1 Food per Granary family"
       ],
-      "Currency": [],
+      "Currency": [
+        "Units can embark onto Coast"
+      ],
       "Education": [],
       "Electricity": [],
       "Electronics": [],
@@ -20548,7 +20568,9 @@
         "Wheat Farms and Pastures upgrade: Irrigated Farm, Ranch (+1 Food)",
         "+1 Food per Granary family"
       ],
-      "Currency": [],
+      "Currency": [
+        "Units can embark onto Coast"
+      ],
       "Education": [],
       "Electricity": [],
       "Electronics": [],

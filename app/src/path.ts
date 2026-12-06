@@ -3,14 +3,14 @@
 import type { BattleForecast, Hex, Order, PlayerView, UnitView } from './types';
 import { distance, hexAt, hexEq, neighbors, tileIndex } from './hex';
 import { atWar, borderSteps, canEnter, neutralBlocker, relationWith } from './diplomacy';
-import { RAILWAY_MOVES, ROAD_MOVES, attacksInMelee, chariotStepCost, itemName, tileMoveCost } from './data';
+import { RAILWAY_MOVES, ROAD_MOVES, attacksInMelee, canEmbarkCoast, chariotStepCost, itemName, tileMoveCost, unitTileMoveCost } from './data';
 import { empireOfPlayer } from './empires';
 import { enemyReach } from './enemyReach';
 
 export type CostFn = (h: Hex) => number | null;
 
-/** Core `path::ROAD_SCALE`. */
-const ROAD_SCALE = 256;
+/** Core `path::STEP_SCALE`. */
+const STEP_SCALE = 256;
 
 /** Cheapest path from `from` to `to`, excluding `from`. null if unreachable. */
 export function findPath(
@@ -21,16 +21,19 @@ export function findPath(
   cost: CostFn,
   canStep: (a: Hex, b: Hex) => boolean = () => true,
   roads?: (h: Hex) => boolean,
+  coast?: (h: Hex) => boolean,
 ): Hex[] | null {
   if (from.q === to.q && from.r === to.r) return [];
   const goal = tileIndex(to, width, height);
   const start = tileIndex(from, width, height);
   if (goal < 0 || start < 0 || cost(to) === null) return null;
 
-  // Core `path::find_path_by_step` on a map with roads: costs scale and a road tile takes one off,
-  // so equal-cost routes prefer roads; the heuristic scales with them.
-  const scale = roads ? ROAD_SCALE : 1;
-  const hscale = roads ? ROAD_SCALE - 1 : 1;
+  // Core `path::find_path_by_step`: costs scale by STEP_SCALE; a road tile takes one off and a
+  // Coast tile adds one, so equal-cost routes prefer roads and stay on land unless water is
+  // strictly shorter. The heuristic scales with the minimum edge cost so A* stays admissible.
+  const scaled = Boolean(roads || coast);
+  const scale = scaled ? STEP_SCALE : 1;
+  const hscale = scaled ? (roads ? STEP_SCALE - 1 : STEP_SCALE) : 1;
   const n = width * height;
   const g = new Int32Array(n).fill(0x7fffffff);
   const prev = new Int32Array(n).fill(-1);
@@ -89,7 +92,7 @@ export function findPath(
       if (ni < 0) continue;
       const step = cost(nb);
       if (step === null || !canStep(cur, nb)) continue;
-      const ng = curG + step * scale - (roads && roads(nb) ? 1 : 0);
+      const ng = curG + step * scale - (roads && roads(nb) ? 1 : 0) + (coast && coast(nb) ? 1 : 0);
       if (ng < g[ni]) {
         g[ni] = ng;
         prev[ni] = ci;
@@ -117,7 +120,7 @@ export function chariotTerrainNote(view: PlayerView, mover: Mover, h: Hex): stri
   return cost != null && cost > 1 ? 'Entering takes your Chariot Archer’s whole turn.' : undefined;
 }
 
-/** Land movement over explored tiles of a view, for `mover` when given (core `GameState::unit_step_cost`). */
+/** Movement over explored tiles of a view, for `mover` when given (core `GameState::unit_step_cost`). */
 function viewCost(view: PlayerView, mover?: Mover): CostFn {
   const chariot = !!mover && isChariotArcher(view, mover);
   return (h) => {
@@ -125,15 +128,21 @@ function viewCost(view: PlayerView, mover?: Mover): CostFn {
     if (i < 0) return null;
     const t = view.tiles[i];
     if (!t.explored || neutralBlocker(view, h)) return null;
-    const cost = tileMoveCost(t.terrain, t.road);
+    const cost = unitTileMoveCost(view, t.terrain, t.road, mover?.owner);
     return chariot ? chariotStepCost(cost, mover.max_moves) : cost;
   };
 }
 
-/** Road predicate for `findPath`: only a view with roads pays for the scaled search. */
+/** Road predicate for `findPath`: only a view with roads pays for the road tie-break. */
 function viewRoads(view: PlayerView): ((h: Hex) => boolean) | undefined {
   if (!view.tiles.some((t) => t.road)) return undefined;
   return (h) => !!view.tiles[tileIndex(h, view.width, view.height)]?.road;
+}
+
+/** Coast predicate for `findPath`: equal-cost routes prefer land over Coast once Currency is known. */
+function viewCoast(view: PlayerView, owner?: number): ((h: Hex) => boolean) | undefined {
+  if (!canEmbarkCoast(view, owner)) return undefined;
+  return (h) => view.tiles[tileIndex(h, view.width, view.height)]?.terrain === 'Coast';
 }
 
 /**
@@ -213,6 +222,7 @@ export function routeAroundFriends(
   roads?: (h: Hex) => boolean,
   roadBonus = ROAD_MOVES,
   reserved: (h: Hex) => boolean = () => false,
+  coast?: (h: Hex) => boolean,
 ): Hex[] | null {
   let pruned = false;
   const around = (cross: boolean, avoidRisky: boolean, avoidReserved = false): { path: Hex[]; waits: boolean } | null => {
@@ -222,7 +232,7 @@ export function routeAroundFriends(
         const avoid = !hexEq(h, to) && (blocked(h) || (!cross && passable(h)) || walls.has(tileIndex(h, width, height)) || (avoidRisky && risky(h)) || (avoidReserved && reserved(h)));
         if (avoid) { pruned = true; return null; }
         return cost(h);
-      }, canStep, roads);
+      }, canStep, roads, coast);
       if (!path) return null;
       const faults = crossingFaults(path, cost, blocked, passable, maxMoves, from, roads, roadBonus);
       const first = faults.find((f) => !waiting(f));
@@ -239,7 +249,7 @@ export function routeAroundFriends(
     const round = around(false, false);
     if (round && (found.waits ? turns(round.path, false) <= turns(found.path, true) : turns(round.path, false) < turns(found.path, false))) { found = { path: round.path, waits: false }; cross = false; }
   }
-  if (!found) return fallback && pruned ? findPath(width, height, from, to, cost, canStep, roads) : null;
+  if (!found) return fallback && pruned ? findPath(width, height, from, to, cost, canStep, roads, coast) : null;
   if (found.path.slice(0, -1).some(reserved)) {
     const free = around(cross, false, true);
     if (free && turns(free.path, free.waits) < turns(found.path, found.waits)) found = free;
@@ -370,7 +380,8 @@ export function previewRoute(view: PlayerView, from: Hex, to: Hex, orders: Order
   if (mover && units.some((other) => other.id !== mover.id && other.military === mover.military && hexEq(other.pos, to)
     && relationWith(view, view.players.find((p) => p.id === other.owner)?.team ?? -1)?.state === 'Alliance')) return { path: null, risk: null };
   const roads = viewRoads(view);
-  const find = (a: Hex, b: Hex, cost: CostFn) => findPath(view.width, view.height, a, b, cost, borderSteps(view, kind, a), roads);
+  const coast = viewCoast(view, mover?.owner);
+  const find = (a: Hex, b: Hex, cost: CostFn) => findPath(view.width, view.height, a, b, cost, borderSteps(view, kind, a), roads, coast);
   if (!mover) return { path: find(from, to, terrain), risk: null };
   const pending = (id: number) => orders.find((o) => 'unit' in o && o.unit === id);
   const ownOrder = pending(mover.id);
@@ -473,7 +484,7 @@ export function previewRoute(view: PlayerView, from: Hex, to: Hex, orders: Order
   // Showing an already confirmed order must show the route that will actually be submitted.
   const route = (avoidPending: boolean, avoid?: Set<number>) => routeAroundFriends(view.width, view.height, from, to, terrain, borderSteps(view, kind, from),
     (h) => parked.has(index(h)) || (avoid?.has(index(h)) ?? false) || (avoidPending && distance(from, h) === 1 && persistent.has(index(h))), stationary, () => false, risky, firstMoves, mover.max_moves, false, roads, bonus,
-    (h) => avoidPending && distance(from, h) === 1 && reserved.has(index(h)));
+    (h) => avoidPending && distance(from, h) === 1 && reserved.has(index(h)), coast);
   // A single-hex choke has no detour: keep the route, and let core sequence own traffic.
   const plan = (avoid?: Set<number>) => route(true, avoid) ?? route(false, avoid);
   const attacking = hostiles.has(index(to)) || attacksInPlace(view, mover, to);
