@@ -1161,11 +1161,13 @@ fn unit_portfolio(
         }
     }
 
-    // 3. Pillage enemy improvement using core legality & payout (Farm/Pasture heal; Quarry/Mine/etc. Gold).
-    if let Some(state_unit) = arena.state.units.get(&unit)
+    // 3. Pillage enemy heal-yielding improvement (Farm/Pasture) when wounded; eval_arena scores
+    // combat HP/survival rather than Gold, so avoid spending search budget on 0-heal Gold raids.
+    if u.hp < 90
+        && let Some(state_unit) = arena.state.units.get(&unit)
         && let Some(preview) =
             legatum_core::rules::units::pillage_preview(&arena.state, u.owner, state_unit)
-        && ((preview.heal > 0 && u.hp < 90) || preview.gold > 0)
+        && preview.heal > 0
     {
         push_unique(Order::Pillage { unit });
     }

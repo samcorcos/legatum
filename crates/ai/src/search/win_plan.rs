@@ -743,8 +743,8 @@ fn refine_gold_spending(
         })
         .collect();
 
-    // Case 0: Emergency Walls / UpgradeWalls buy in a frontier city under active enemy threat (<= 4 hexes).
-    if available_gold >= 120 {
+    // Case 0: Emergency Walls / UpgradeWalls buy in a frontier city under close enemy threat (<= 3 hexes).
+    if ctx.threatened_cities > 0 && available_gold >= 120 {
         let mut best_wall: Option<(i32, i32, legatum_core::CityId, ProductionItem)> = None;
         for c in view.cities.iter().filter(|c| c.owner == me) {
             if cities_with_buy.contains(&c.id) {
@@ -760,8 +760,9 @@ fn refine_gold_spending(
                     u.owner != me
                         && !u.owner.is_barbarian()
                         && is_military(u.kind)
+                        && u.kind != UnitKind::Scout
                         && view.at_war(me, u.owner)
-                        && u.pos.distance(c.pos) <= 4
+                        && u.pos.distance(c.pos) <= 3
                 })
                 .count() as i32;
             if enemy_threat == 0 {
@@ -1286,12 +1287,12 @@ mod tests {
     }
 
     #[test]
-    fn emergency_walls_buy_fires_at_four_hex_boundary_without_three_hex_threat() {
+    fn emergency_walls_buy_skips_at_four_hexes_without_close_threat() {
         use legatum_core::CityId;
         use legatum_core::economy::CityYields;
         use legatum_core::view::ProductionOption;
 
-        // Enemy is at exact distance 4 from city (outside the 3-hex threatened_cities counter).
+        // Enemy is at distance 4 from city (outside the 3-hex close-threat radius).
         let mut view = ViewBuilder::new(20, 14)
             .city(1, ME, Hex::new(5, 5), 5)
             .city(2, ENEMY, Hex::new(15, 5), 4)
@@ -1328,7 +1329,7 @@ mod tests {
         let mut mem = WinPlanMemory::default();
         let refined = refine_turn(&mut mem, &view, Vec::new());
         assert!(
-            refined.iter().any(|o| matches!(
+            !refined.iter().any(|o| matches!(
                 o,
                 Order::BuyItem {
                     city,
@@ -1337,7 +1338,7 @@ mod tests {
                     }
                 } if *city == CityId(1)
             )),
-            "expected emergency Walls buy at exact 4-hex boundary: {refined:?}"
+            "should not panic-buy Walls for a 4-hex passerby outside threatened_cities: {refined:?}"
         );
     }
 
