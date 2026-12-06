@@ -8,11 +8,3 @@ City: Make the ring between the compact reference and the wide metropolis image.
 Preparation: remove near-invisible and saturated red/yellow fringe pixels, retain the connected masonry silhouette, and resize proportionally to the shared wall width on the 512 px transparent canvas. Register x=18 and the foot of the ring at y=454. Resize the registered canvas with Lanczos for the 128 px and 64 px assets.
 
 Town: Edit the original compact ring using the lighter City ring for palette and detail. Keep the oblique historical-atlas perspective and complete transparent courtyard. Use a modest compact footprint, six slender square towers, a low curtain, and one simple human-scale front gate without a pair of oversized gatehouse towers. Keep the ring closed and match the warm limestone, upper-left light, and ground registration of the other Medieval rings.
-
-2026-12-06, perspective correction (#1001). The painted Town and City courtyard
-looked shallower than the Medieval settlement footprints. Measure the front
-foot and rear courtyard edge near the centre of the 512 px masters. Extend
-the original vertical projection by 14% about the shared front ground row
-y=454 (bicubic). Keep the original horizontal registration and alpha, and
-export new 128 px and 64 px derivatives from the corrected masters (Lanczos).
-The Metropolis already has a deeper court and keeps its original painting.
