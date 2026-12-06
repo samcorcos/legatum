@@ -644,11 +644,21 @@ fn refine_gold_spending(
     let spent = crate::air::planned_gold_spent(view, orders);
     let mut available_gold = view.economy.gold - spent;
     let net_gpt = view.economy.gold_per_turn.total;
-    let upgrade_reserve = if net_gpt < 0 {
+    let mut upgrade_reserve = if net_gpt < 0 {
         140 + (-net_gpt) * 6
     } else {
         80
     };
+    let swiss_hoarding = faction == legatum_core::Faction::Switzerland
+        && !view
+            .players
+            .iter()
+            .find(|p| p.id == me)
+            .is_some_and(|p| p.faction_goal_done);
+    if swiss_hoarding {
+        let hoard = legatum_core::goals::SWISS_HOARD_GOLD + (-net_gpt).max(0);
+        upgrade_reserve = upgrade_reserve.max(hoard);
+    }
 
     // Track remaining spare strategic supply after orders already in `orders`.
     let mut spare_supply: BTreeMap<Resource, i32> =
@@ -731,7 +741,7 @@ fn refine_gold_spending(
     }
 
     // Part B: Surplus treasury high-ROI building or pressing military buy (at most 1 per turn).
-    if view.turn < 20 || net_gpt < 0 {
+    if view.turn < 20 || net_gpt < 0 || swiss_hoarding {
         return;
     }
 
