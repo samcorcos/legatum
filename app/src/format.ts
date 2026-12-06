@@ -990,7 +990,8 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         players: [e.owner],
       });
     case 'MoveBlocked':
-      if (e.reason.includes('rode away before your ') && e.reason.endsWith(' reached it.')) {
+      // A pursuit whose quarry rode away or took shelter in a city: an orders line, not a block.
+      if (/ (rode away|took shelter in a city) before your .+ reached it\.$/.test(e.reason)) {
         return line('orders', rename(e.reason), {
           at: e.at,
           players: [e.owner],

@@ -123,7 +123,7 @@ pub struct CityStrikeForecast {
     pub city_strength: Breakdown,
     /// The attacker's defense where it stands now (terrain, fortification, promotion, wounds).
     pub attacker_defense: Breakdown,
-    /// The shot's damage (combat has no roll since rules 102).
+    /// The shot's damage (combat has no roll since rules 103).
     pub damage: i32,
 }
 
@@ -300,7 +300,7 @@ fn is_enemy(view: &PlayerView, owner: PlayerId) -> bool {
 /// damage; otherwise the attack is melee and both sides take damage.
 /// Use [`forecast_attack_mode`] to match a specific order instead of this ranged-first default.
 ///
-/// Combat has no roll (rules 102), so the forecast is exact: each chance is 0 or 100, and the
+/// Combat has no roll (rules 103), so the forecast is exact: each chance is 0 or 100, and the
 /// expected damage is the damage actually dealt (capped at the side's current HP).
 pub fn forecast_attack(view: &PlayerView, attacker: UnitId, target: Hex) -> Option<BattleForecast> {
     let att = view.units.iter().find(|u| u.id == attacker)?;

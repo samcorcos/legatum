@@ -223,7 +223,7 @@ fn fortified_spearman_holds_its_city_but_retreats_from_the_field() {
 
     let enemy = PlayerId(0);
     let city = Hex::new(6, 8);
-    // Three attacks in two movement rounds; combat is exact (rules 102).
+    // Three attacks in two movement rounds; combat is exact (rules 103).
     let mut setup = GameSetup::all_ai(113833);
     setup.width = 24;
     setup.height = 16;

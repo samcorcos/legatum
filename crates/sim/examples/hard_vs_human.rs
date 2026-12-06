@@ -1945,7 +1945,7 @@ mod tests {
         // no win on this tape.
         // Barbarians with goals (rules 99) give four cities at T50 and three at T62, no win.
         // Age cards as prices (rules 100, #915) give an elimination win at T228.
-        // Combat without dice (rules 102) leaves no win on this tape.
+        // Combat without dice (rules 103) leaves no win on this tape.
         assert_eq!(
             first_map_game(true),
             json!({
@@ -2001,7 +2001,7 @@ mod tests {
         // at T100 and no win.
         // Barbarians with goals (rules 99) give the seat two VP at T100 and no win.
         // Age cards as prices (rules 100, #915) give one VP at T60 and T100, no win.
-        // Combat without dice (rules 102) leaves three cities at T62 and no VP at T100.
+        // Combat without dice (rules 103) leaves three cities at T62 and no VP at T100.
         assert_eq!(
             first_map_game(false),
             json!({

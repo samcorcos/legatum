@@ -287,6 +287,13 @@ struct Pursuit {
     awaiting: BTreeSet<UnitId>,
     /// Pursuer -> the tile where it fought its target.
     fought: BTreeMap<UnitId, Hex>,
+    /// Pursuer -> the hostile escort screening its civilian target, when it steps in to fight it.
+    screening: BTreeMap<UnitId, UnitId>,
+    /// Pursuers that fought the escort screening their target, whether or not the escort fell:
+    /// the battle explains why the order stopped.
+    fought_escort: BTreeSet<UnitId>,
+    /// Pursuers stopped beside a civilian target because it stands in a hostile city.
+    sheltered: BTreeSet<UnitId>,
     /// Units whose melee fight or meeting this turn left the other side standing. Their order
     /// ends after movement: one attack per order, never a standing re-attack (G18).
     engaged: BTreeSet<UnitId>,
@@ -669,7 +676,31 @@ fn finish_pursuits(
         }
         // One turn, one attack (G18): the order never carries over to another turn.
         end_pursuit(state, id);
-        if fought.is_none() {
+        if fought.is_none()
+            && p.sheltered.contains(&id)
+            && state
+                .city_at(target_pos)
+                .is_some_and(|c| !state.same_team(owner, c.owner))
+        {
+            let (target_owner, target_kind, _) = target_now.expect("sheltered target");
+            let target_faction = state.player(target_owner).faction;
+            let name = crate::data::unit_name_for(target_faction, target_kind);
+            let adjective = crate::data::faction_adjective(target_faction);
+            let attacker_name =
+                crate::data::unit_name_for(state.player(owner).faction, state.units[&id].kind);
+            events.push(Event::MoveBlocked {
+                unit: id,
+                owner,
+                at,
+                toward: target_pos,
+                reason: format!(
+                    "The {adjective} {name} took shelter in a city before your {attacker_name} reached it."
+                ),
+            });
+            continue;
+        }
+        // A pursuer that fought the escort screening its target: the battle explains the stop.
+        if fought.is_none() && !p.fought_escort.contains(&id) {
             let outcome = if Some(target_pos) != start {
                 PursuitOutcome::Followed
             } else {
@@ -825,7 +856,7 @@ fn attacking_in_place(
 
 /// Whether `id`'s melee attack this round is sure to leave its own tile free (issue 892): its
 /// goto holds an enemy military unit (a city still at HP never counts) that it kills while the
-/// defender's return blow cannot kill it. Combat is exact (rules 102), so this is the attack
+/// defender's return blow cannot kill it. Combat is exact (rules 103), so this is the attack
 /// forecast's own answer (a 100% kill chance with a 0% loss chance), and the route a player is
 /// shown is the route resolution plans.
 fn sure_to_clear(state: &GameState, occ: &BTreeMap<Hex, Occ>, id: UnitId) -> bool {
@@ -1772,8 +1803,10 @@ fn movement_round(
             stopped.insert(id);
             continue;
         }
-        // A pursuit attacks only the unit it was ordered to attack: if the target now stands
-        // under another defender (an escort, its city), the pursuer stops beside it.
+        // A pursuit attacks the unit it was ordered to attack. A hostile civilian that moved
+        // under a hostile escort is screened by it: the pursuer fights the escort under the
+        // ordinary combat rules (rules 102), and takes the civilian only if it wins and moves in.
+        // Under any other defender (a city, a military target's new stack) it stops beside it.
         if let Some(&(target, _)) = pursuit.chasing.get(&id)
             && to == goto
             && u.attack_target == Some(target)
@@ -1783,14 +1816,25 @@ fn movement_round(
                 combat::city_tile_defender(state.cities[&c].hp, true)
                     == combat::CityTileDefender::City
             });
+            let escort_screens = o.civilian == Some(target)
+                && o.military.as_ref().is_some_and(hostile_unit)
+                && o.city.is_none();
             let hits_target = if o.military.is_some() {
-                o.military == Some(target) && !shielded
+                (o.military == Some(target) || escort_screens) && !shielded
             } else {
                 o.civilian == Some(target) && !o.city.iter().any(hostile_city)
             };
             if !hits_target {
+                if o.civilian == Some(target) && o.city.iter().any(hostile_city) {
+                    pursuit.sheltered.insert(id);
+                }
                 stopped.insert(id);
                 continue;
+            }
+            if escort_screens && o.military != Some(target) {
+                pursuit
+                    .screening
+                    .insert(id, o.military.expect("escort screens"));
             }
         }
         let step = if !military {
@@ -2130,6 +2174,9 @@ fn movement_round(
                     pursuit.fought.insert(pursuer, f.at);
                 }
             }
+            if pursuit.screening.get(&f.attacker) == Some(&d) {
+                pursuit.fought_escort.insert(f.attacker);
+            }
         }
     }
     let attackers: BTreeSet<UnitId> = fights
@@ -2338,7 +2385,7 @@ fn movement_round(
             }
         }
         // Otherwise the healthiest eligible unit takes it; among equally healthy units the
-        // strongest (meeting strength, promotions included), then the lowest unit id (rules 102;
+        // strongest (meeting strength, promotions included), then the lowest unit id (rules 103;
         // before, a seeded draw).
         let chosen = rivals
             .into_iter()

@@ -94,7 +94,7 @@ export function forecastHeadline(p: {
       : p.theyLose > p.youLose
         ? `You deal more damage: ${target} loses ${p.theyLose} health, you ${p.youLose}.`
         : `An even trade: you each lose ${p.youLose} health.`;
-  // Combat has no roll (rules 102): each chance is 0 or 100, so the outcome is certain.
+  // Combat has no roll (rules 103): each chance is 0 or 100, so the outcome is certain.
   if (p.intercepted) {
     return p.loss >= 100
       ? { kind: 'loss', tone: 'bad', tradeTone: 'bad', detail: `Air Defence stops the strike: ${target} takes no damage.`, title: `Your ${p.unitLabel} will be destroyed` }

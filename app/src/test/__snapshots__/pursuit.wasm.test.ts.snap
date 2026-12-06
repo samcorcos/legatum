@@ -1402,11 +1402,11 @@ exports[`G2 attack pursuit core behavior > a move onto a unit of a team at Peace
 ]
 `;
 
-exports[`G2 attack pursuit core behavior > a pursuit never attacks an escort it was not ordered to attack 1`] = `[]`;
+exports[`G2 attack pursuit core behavior > a pursuit fights the escort that screens a fleeing civilian 1`] = `[]`;
 
-exports[`G2 attack pursuit core behavior > a pursuit never attacks an escort it was not ordered to attack 2`] = `[]`;
+exports[`G2 attack pursuit core behavior > a pursuit fights the escort that screens a fleeing civilian 2`] = `[]`;
 
-exports[`G2 attack pursuit core behavior > a pursuit never attacks an escort it was not ordered to attack 3`] = `
+exports[`G2 attack pursuit core behavior > a pursuit fights the escort that screens a fleeing civilian 3`] = `
 [
   {
     "from": {
@@ -1436,25 +1436,53 @@ exports[`G2 attack pursuit core behavior > a pursuit never attacks an escort it 
   },
   {
     "at": {
-      "q": 3,
-      "r": 5,
-    },
-    "outcome": "Followed",
-    "owner": 0,
-    "target": 4,
-    "target_at": {
       "q": 4,
       "r": 4,
     },
-    "target_kind": "Settler",
-    "target_owner": 1,
-    "type": "AttackPursuit",
-    "unit": 3,
+    "attacker": 3,
+    "attacker_at": {
+      "q": 3,
+      "r": 5,
+    },
+    "attacker_hp_after": 68,
+    "attacker_owner": 0,
+    "attacker_roll": 112,
+    "attacker_strength": {
+      "parts": [
+        [
+          "Spearman",
+          20,
+        ],
+      ],
+      "total": 20,
+    },
+    "damage_to_attacker": 32,
+    "damage_to_defender": 33,
+    "defender": {
+      "kind": "Unit",
+      "owner": 1,
+      "unit": 5,
+      "unit_kind": "Spearman",
+    },
+    "defender_hp_after": 67,
+    "defender_roll": 108,
+    "defender_strength": {
+      "parts": [
+        [
+          "Spearman",
+          20,
+        ],
+      ],
+      "total": 20,
+    },
+    "meeting": false,
+    "ranged": false,
+    "type": "Battle",
   },
 ]
 `;
 
-exports[`G2 attack pursuit core behavior > a pursuit never attacks an escort it was not ordered to attack 4`] = `
+exports[`G2 attack pursuit core behavior > a pursuit fights the escort that screens a fleeing civilian 4`] = `
 [
   {
     "attack_target": null,
@@ -1471,7 +1499,7 @@ exports[`G2 attack pursuit core behavior > a pursuit never attacks an escort it 
   {
     "attack_target": null,
     "goto": null,
-    "hp": 100,
+    "hp": 68,
     "id": 3,
     "needs_orders": false,
     "path": [],
@@ -1483,7 +1511,7 @@ exports[`G2 attack pursuit core behavior > a pursuit never attacks an escort it 
 ]
 `;
 
-exports[`G2 attack pursuit core behavior > a pursuit never attacks an escort it was not ordered to attack 5`] = `
+exports[`G2 attack pursuit core behavior > a pursuit fights the escort that screens a fleeing civilian 5`] = `
 [
   {
     "attack_target": null,
@@ -1512,7 +1540,7 @@ exports[`G2 attack pursuit core behavior > a pursuit never attacks an escort it 
   {
     "attack_target": null,
     "goto": null,
-    "hp": 100,
+    "hp": 67,
     "id": 5,
     "needs_orders": false,
     "path": [],
