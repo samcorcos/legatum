@@ -1458,7 +1458,7 @@
     2300,
     2800
   ],
-  "constantinopleWallsQuietTurns": 2,
+  "constantinopleWallsQuietTurns": 5,
   "constantinopleWallsRecoveryPercent": 10,
   "decadence": {
     "powerWindowTurns": 50
@@ -21815,6 +21815,8 @@
   },
   "wallsBaseHp": 100,
   "wallsHpPerLevel": 50,
+  "wallsQuietTurns": 5,
+  "wallsRepairPerTurn": 20,
   "wildCooldownTurns": 10,
   "woundImmunity": {
     "Athens": [],

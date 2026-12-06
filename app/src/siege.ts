@@ -231,7 +231,7 @@ export function captureForecast(view: PlayerView, cityId: number, attackers: rea
   const raiders = modes.every((m) => isBarbarian(m.u.owner));
   const fate = raiders ? (city.is_capital || city.original_capital ? 'barbarians loot it' : 'barbarians burn it') : 'it is taken';
   const guard = garrison ? ` Its ${itemName({ kind: 'Unit', unit: garrison.kind }, factionOf(view, garrison.owner))} (${garrison.hp} health) must fall before ${fate}.` : ' Nothing garrisons it.';
-  const wallsNote = standing ? ' Walls never heal.' : '';
+  const wallsNote = standing ? ' Walls do not repair under attack.' : '';
   const detail = `${sum}.${wallsNote}${guard}${melee ? '' : raiders ? ' Ranged units wear it down but cannot break in.' : ' Ranged units wear it down but cannot take it.'}`;
   if (fell !== null) {
     const text = fell <= 1 ? 'Falls next turn unless reinforced' : `Holds about ${fell} turns unless reinforced`;

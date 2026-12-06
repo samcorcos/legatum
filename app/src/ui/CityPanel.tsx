@@ -22,7 +22,7 @@ import { CityYieldHover } from './CityYieldHover';
 import { OwnDecadenceNote, decadenceLinePercent, isDecadenceLine } from './DecadenceNote';
 import { TILE_PRIORITY_INFO, YIELD_KEYS, YIELD_LABEL, signed } from './bits';
 import { CITY_HEAL_RULE, CITY_STRIKE_RULE, wallsBarRule, WALLS_UNDER_ATTACK_NOTE, cityFireStatus, cityHealStatus, cityStrengthRule, upkeepText } from '../format';
-import { WALLS_HP_PER_LEVEL } from '../combat';
+import { WALLS_HP_PER_LEVEL, WALLS_QUIET_TURNS, WALLS_REPAIR_PER_TURN } from '../combat';
 import { Icon, ToneIcon } from './bits';
 import { PlayerBadge } from './PlayerBadge';
 import { cityOccupiedLine, cityProductionWarning, FORECAST_ASSUMPTIONS, waitingTag } from './forecastWarnings';
@@ -98,7 +98,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   const summaryOf = (item: ProductionItem, faction?: Faction): string => !isUpgradeWalls(item) ? itemSummary(item, faction)
     : repairing ? `Repairs the Walls to ${city.walls_max_hp}` : `+${WALLS_HP_PER_LEVEL} Walls for the next level`;
   const descriptionOf = (item: ProductionItem, faction?: Faction): string => !isUpgradeWalls(item) ? itemDescription(item, faction)
-    : repairing ? `Restores the Walls to ${city.walls_max_hp}. Walls never heal on their own.`
+    : repairing ? `Restores the Walls to ${city.walls_max_hp} right away. Standing Walls otherwise repair +${WALLS_REPAIR_PER_TURN} a turn after ${WALLS_QUIET_TURNS} quiet turns.`
     : `The next level adds ${WALLS_HP_PER_LEVEL} to the Walls and repairs them. You can add one level for each era you have reached.`;
   /** The production meter's label is one line, so an improvement or a placed site uses the short form ("Quarry, Stone NE", "Yam Relay Station W"). */
   const meterName = (item: ProductionItem): string => item.kind === 'Improvement'
@@ -242,7 +242,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
           <b>{city.strength}</b>
         </Tip>
         {(city.walls_max_hp ?? 0) > 0 && <span className="cp-break" aria-hidden="true" />}
-        {(city.walls_max_hp ?? 0) > 0 && <Tip content={wallsBarRule(`${wallsRepairing(city, owner?.era ?? 1) ? 'Repair' : 'Upgrade'} ${baseItemName({ kind: 'Building', building: 'Walls' }, owner?.faction)}`)}>
+        {(city.walls_max_hp ?? 0) > 0 && <Tip content={wallsBarRule(`${wallsRepairing(city, owner?.era ?? 1) ? 'Repair' : 'Upgrade'} ${baseItemName({ kind: 'Building', building: 'Walls' }, owner?.faction)}`, city)}>
           <span className="lbl">Walls</span>
           <b data-testid="city-walls-bar">{city.walls_hp ?? 0}</b>
           <span className="muted">/{city.walls_max_hp}</span>
