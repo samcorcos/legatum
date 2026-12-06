@@ -37,9 +37,9 @@ use std::collections::{BTreeMap, BTreeSet};
 /// RNG stream for Layer 2 joint-army tactical search.
 const JOINT_STREAM: u64 = 0x4A54_A002;
 /// Engagement distance for theater detection.
-const ENGAGE_DIST: i32 = 4;
-/// Radius of the local tactical arena cutout (13x13 hexes).
-const ARENA_WINDOW: i32 = 6;
+const ENGAGE_DIST: i32 = 3;
+/// Radius of the local tactical arena cutout (11x11 hexes).
+const ARENA_WINDOW: i32 = 5;
 /// Maximum theaters searched in one turn.
 const MAX_THEATERS: usize = 3;
 /// Maximum friendly combat units searched per theater.
@@ -55,7 +55,7 @@ const CONFIRM_SAMPLES: usize = 2;
 /// Rollout horizon in turns (Turn 1 candidate + Turn 2..3 exact deterministic tactical continuation).
 const HORIZON: u32 = 3;
 /// Minimum Production-equivalent improvement over Hard on deterministic confirmation.
-const MIN_GAIN: i64 = 10;
+const MIN_GAIN: i64 = 20;
 /// Maximum age (in turns) of remembered fog threats included in the arena.
 const MAX_THREAT_AGE: u32 = 2;
 

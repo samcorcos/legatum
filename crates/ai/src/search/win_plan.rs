@@ -772,7 +772,7 @@ fn refine_gold_spending(
                 let ProductionItem::Building { building } = opt.item else {
                     continue;
                 };
-                if !matches!(building, BuildingKind::Walls | BuildingKind::UpgradeWalls) {
+                if building != BuildingKind::UpgradeWalls {
                     continue;
                 }
                 let Some(cost) = opt.buy_cost else {
@@ -784,13 +784,8 @@ fn refine_gold_spending(
                 {
                     continue;
                 }
-                // Prioritize cities with more adjacent/nearby threats and no walls yet.
-                let priority = enemy_threat * 100
-                    + if building == BuildingKind::Walls {
-                        50
-                    } else {
-                        0
-                    };
+                // Prioritize cities with more adjacent/nearby threats.
+                let priority = enemy_threat * 100;
                 let cand = (priority, -cost, c.id, opt.item);
                 if best_wall.is_none_or(|b| (cand.0, cand.1) > (b.0, b.1)) {
                     best_wall = Some(cand);
@@ -1251,7 +1246,7 @@ mod tests {
         let detail = cities[0].detail.as_mut().expect("own city detail");
         detail.options = vec![ProductionOption {
             item: ProductionItem::Building {
-                building: BuildingKind::Walls,
+                building: BuildingKind::UpgradeWalls,
             },
             cost: 60,
             production_stored: 0,
@@ -1278,7 +1273,7 @@ mod tests {
                 Order::BuyItem {
                     city,
                     item: ProductionItem::Building {
-                        building: BuildingKind::Walls
+                        building: BuildingKind::UpgradeWalls
                     }
                 } if *city == CityId(1)
             )),
@@ -1307,7 +1302,7 @@ mod tests {
         let detail = cities[0].detail.as_mut().expect("own city detail");
         detail.options = vec![ProductionOption {
             item: ProductionItem::Building {
-                building: BuildingKind::Walls,
+                building: BuildingKind::UpgradeWalls,
             },
             cost: 60,
             production_stored: 0,
@@ -1334,7 +1329,7 @@ mod tests {
                 Order::BuyItem {
                     city,
                     item: ProductionItem::Building {
-                        building: BuildingKind::Walls
+                        building: BuildingKind::UpgradeWalls
                     }
                 } if *city == CityId(1)
             )),
