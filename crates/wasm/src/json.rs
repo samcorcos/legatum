@@ -182,9 +182,9 @@ fn migrate_legacy_walls(value: &mut Value) {
 
 pub const UPGRADABLE_RULES_VERSION: u32 = 49;
 
-/// Read a rules-49 to rules-104 saved state as a current (rules-105) one, for analysis that starts from
+/// Read a rules-49 to rules-105 saved state as a current (rules-106) one, for analysis that starts from
 /// recorded positions which cannot be regenerated (hill-climb do-no-harm states). `json` is a save
-/// (`save_version` 49 to 104) or a bare state line with no `save_version` (`audit_states` output; a
+/// (`save_version` 49 to 105) or a bare state line with no `save_version` (`audit_states` output; a
 /// line carrying `capitals_taken` is read as rules 49, any other as rules 50 or later). See
 /// `upgrade_value_from_49` and `upgrade_value_from_50` for what changes.
 pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
@@ -199,7 +199,7 @@ pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
         | Some(81) | Some(82) | Some(83) | Some(84) | Some(85) | Some(86) | Some(87) | Some(88)
         | Some(89) | Some(90) | Some(91) | Some(92) | Some(93) | Some(94) | Some(95) | Some(96)
         | Some(97) | Some(98) | Some(99) | Some(100) | Some(101) | Some(102) | Some(103)
-        | Some(104) => upgrade_value_from_50(v),
+        | Some(104) | Some(105) => upgrade_value_from_50(v),
         Some(49) => upgrade_value_from_49(v),
         Some(n) if n == u64::from(legatum_core::RULES_VERSION) => parse_state(json),
         Some(n) => Err(format!(
@@ -429,7 +429,7 @@ mod tests {
     }
 
     #[test]
-    fn rules_105_saves_round_trip_and_a_version_104_save_is_refused() {
+    fn rules_106_saves_round_trip_and_a_version_105_save_is_refused() {
         // Rules 47: held shots at fallen cities; 48: Egypt's Nile and its Grow project. The save
         // shape only gains the project value, so a city growing on the Nile round-trips at 48,
         // and a 47 save is refused rather than migrated. Rules 49: Egypt starts knowing the Bronze
@@ -515,7 +515,9 @@ mod tests {
         // Power, Assembly Line); an upgraded older state is granted each one whose parent it knows.
         // Rules 105: passive repair for damaged standing regular Walls after 5 quiet turns and
         // Walls of Constantinople quiet wait raised to 5 (#863); save shape unchanged.
-        assert_eq!(legatum_core::RULES_VERSION, 105);
+        // Rules 106: Coast-only unit embarkation unlocked by Ancient Currency (#967); save shape
+        // unchanged.
+        assert_eq!(legatum_core::RULES_VERSION, 106);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);
@@ -538,7 +540,7 @@ mod tests {
         );
         assert_eq!(state.cities[&city].producing, Some(grow), "{events:?}");
         let save = state_to_json(&state);
-        assert!(save.contains("\"save_version\":105"));
+        assert!(save.contains("\"save_version\":106"));
         assert!(!save.contains("capitals_taken"));
         assert!(
             state
@@ -549,12 +551,12 @@ mod tests {
         assert!(save.contains("\"Grow\""));
         assert_eq!(parse_state(&save).unwrap(), state);
         let mut old: Value = serde_json::from_str(&save).unwrap();
-        old["save_version"] = Value::from(104);
+        old["save_version"] = Value::from(105);
         assert!(
             parse_state(&old.to_string())
                 .unwrap_err()
                 .contains(&format!(
-                    "incompatible rules version: saved Some(104), current {}",
+                    "incompatible rules version: saved Some(105), current {}",
                     legatum_core::RULES_VERSION
                 ))
         );

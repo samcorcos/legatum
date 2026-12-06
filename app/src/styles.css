@@ -4292,6 +4292,7 @@ dialog.gameover::backdrop {
 .city-placement-cancel kbd { margin-left: 6px; padding: 2px 5px; border: 1px solid currentColor; border-radius: 3px; }
 .game:has(.city-placement) .right-sidebar,
 .game:has(.city-placement) .topbar,
+.game:has(.city-placement) .minimap,
 .game:has(.city-placement) .map-lenses { opacity: 0.35; pointer-events: none; }
 .game:has(.city-placement) .map-wrap::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(circle at 50% 50%, transparent 0, transparent 115px, rgba(18, 22, 24, 0.12) 260px, rgba(18, 22, 24, 0.36) 540px); }
 /* Healing, fire and bounty sit under the sticky head and scroll away with the list, so the head stays a name and three numbers. */

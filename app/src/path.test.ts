@@ -233,4 +233,16 @@ describe('Egypt’s Chariot Archer: Forest and Hills take its whole turn (core d
     road.tiles[4] = { ...road.tiles[4], road: 1 } as TileView;
     expect(chariotTerrainNote(road, chariot, fromOffset(4, 0))).toBeUndefined();
   });
+  it('omits the whole-turn note when disembarking from Coast onto adjacent rough ground, but keeps it for land-to-rough', () => {
+    const shore = corridor('Egypt');
+    shore.tiles[3] = { ...shore.tiles[3], terrain: 'Coast' } as TileView;
+    const embarked = { kind: 'Archer', owner: 0, max_moves: 3, pos: fromOffset(3, 0) } as const;
+    // Embarked on Coast (3,0) disembarking onto adjacent Hills (4,0): 1-move landing, no whole-turn note.
+    expect(chariotTerrainNote(shore, embarked, fromOffset(4, 0))).toBeUndefined();
+    // Embarked on Coast (3,0) hovering non-adjacent inland Hills (5,0): still warns.
+    expect(chariotTerrainNote(shore, embarked, fromOffset(5, 0))).toContain('whole turn');
+    // Land-to-land control: on Grassland (3,0) entering adjacent Hills (4,0) keeps the whole-turn note.
+    const onLand = { kind: 'Archer', owner: 0, max_moves: 3, pos: fromOffset(3, 0) } as const;
+    expect(chariotTerrainNote(corridor('Egypt'), onLand, fromOffset(4, 0))).toContain('whole turn');
+  });
 });

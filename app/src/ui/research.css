@@ -308,3 +308,35 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
 .tree-node.selected { border: 2px solid var(--ink); box-shadow: 3px 3px 0 var(--rule-2); }
 .tree-node.known.selected { box-shadow: inset 4px 0 0 #4f7d43, 3px 3px 0 var(--rule-2); }
 .tree-node.previewed { border: 2px solid #3c697b; }
+
+/* Card wrapper keeps the main card button valid HTML while hosting a subtle top-right + Add to queue action. */
+.tree-node-wrap { position: absolute; }
+.tree-node-wrap > .tree-node { position: relative; inset: auto; width: 100%; height: 100%; }
+.tree-node-wrap.can-add:hover,
+.tree-node-wrap.can-add:focus-within { z-index: 4; }
+.tree-node-wrap.can-add:hover .tn-meta,
+.tree-node-wrap.can-add:focus-within .tn-meta { margin-right: 14px; }
+.tn-badge.preview.offset-add { top: auto; bottom: -9px; right: -9px; }
+.tn-add-queue {
+  position: absolute; top: -10px; right: -10px; z-index: 3;
+  display: inline-flex; align-items: center; justify-content: center;
+  height: 24px; min-width: 24px; padding: 0 5px; border-radius: 999px;
+  border: 1.5px solid #3c697b; background: var(--field); color: #2b5262;
+  font: 600 11px/1 var(--sans); white-space: nowrap; cursor: pointer;
+  box-shadow: 0 1px 3px rgba(34, 28, 18, .18);
+  opacity: 0; pointer-events: none; transform: scale(.92);
+  transition: opacity .14s ease, transform .14s ease, padding .16s ease, background-color .14s ease, color .14s ease;
+}
+.tree-node-wrap.can-add:hover .tn-add-queue,
+.tree-node-wrap.can-add:focus-within .tn-add-queue { opacity: 1; pointer-events: auto; transform: scale(1); }
+.tn-add-plus { font: 700 15px/1 var(--sans); }
+.tn-add-label { display: inline-block; max-width: 0; overflow: hidden; opacity: 0; transition: max-width .18s ease, opacity .14s ease, margin-left .16s ease; }
+.tn-add-queue:hover,
+.tn-add-queue:focus-visible { background: #3c697b; color: #fff; padding: 0 9px 0 7px; }
+.tn-add-queue:hover .tn-add-label,
+.tn-add-queue:focus-visible .tn-add-label { max-width: 96px; opacity: 1; margin-left: 4px; }
+.tn-add-queue:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+@media (hover: none), (pointer: coarse) {
+  .tree-node-wrap.can-add .tn-add-queue { opacity: 1; pointer-events: auto; transform: scale(1); }
+  .tree-node-wrap.can-add .tn-meta { margin-right: 14px; }
+}
