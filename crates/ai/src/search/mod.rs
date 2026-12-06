@@ -1139,6 +1139,26 @@ impl Brain for SearchBrain {
         }
         orders
     }
+    fn orders_with_decision_trace(
+        &mut self,
+        view: &PlayerView,
+    ) -> (Vec<legatum_core::Order>, Option<crate::OrderTrace>) {
+        if !self.decided && !view.finished {
+            self.choose_opening(view);
+        }
+        let (orders, trace) = match &mut self.inner {
+            Inner::Hard(b) => b.orders_with_decision_trace(view),
+            Inner::Opening(b) => b.orders_with_decision_trace(view),
+            Inner::Empty => unreachable!("opening chosen"),
+        };
+        let events = &self.hard().search_log;
+        if events.len() > self.copied {
+            let new = events[self.copied..].to_vec();
+            self.copied = events.len();
+            self.log.extend(new);
+        }
+        (orders, trace)
+    }
 }
 
 /// Rollouts run on their own pool (all cores, or `LEGATUM_ROLLOUT_THREADS`), so a search
