@@ -40,9 +40,9 @@ def make_figure_frame(size: int, dx: int = 0, arm_ext: int = 0, bg=(255, 0, 255)
     foot_y = int(size * 0.82)
     h = int(size * 0.50)
     w = max(8, size // 12)
-    # Torso (bronze/gold)
+    # Bronze/gold torso
     img[foot_y - h : foot_y - h // 3, cx - w : cx + w] = (180, 140, 60)
-    # Legs (brown)
+    # Brown legs
     img[foot_y - h // 3 : foot_y, cx - w : cx - 2] = (120, 80, 40)
     img[foot_y - h // 3 : foot_y, cx + 2 : cx + w] = (120, 80, 40)
     # Spear / thrust arm (steel grey)

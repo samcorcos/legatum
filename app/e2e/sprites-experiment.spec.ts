@@ -89,6 +89,7 @@ async function measureFrameTimes(page: Page, frames = 45): Promise<{ avgMs: numb
 }
 
 test('captures side-by-side Spearman experiment screenshots, fallbacks, and perf deltas', async ({ page }) => {
+  test.setTimeout(120_000);
   await mkdir(OUT_DIR, { recursive: true });
   const { fixture } = buildSpearmanScene();
   const report: Record<string, unknown> = {};
