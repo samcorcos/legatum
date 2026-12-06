@@ -1,5 +1,6 @@
 // Online: the other human players whose computers are not connected right now. Their seats do not hold
-// up the turn (the host ends it without them, and their empires get no orders), so the game says who is
+// up the turn (the host ends it without them: a Hard AI plays an absent player's empire, and an empire
+// with nobody to come back, or with orders already queued, gets no new orders), so the game says who is
 // away and asks before a Ready that would end the turn without them.
 import type { State } from './store';
 import { empireOfPlayer } from './empires';
@@ -10,6 +11,8 @@ export interface AwayPlayer {
   name: string;
   /** The empire, named by its faction, e.g. "India". */
   empire: string;
+  /** A Hard AI plays this empire's turn until the player rejoins. */
+  standIn: boolean;
 }
 
 export function awayPlayers(s: Pick<State, 'client' | 'net' | 'views' | 'seat'>): AwayPlayer[] {
@@ -21,6 +24,7 @@ export function awayPlayers(s: Pick<State, 'client' | 'net' | 'views' | 'seat'>)
     .map((st) => ({
       name: st.name || 'A player',
       empire: view?.players.some((p) => p.id === st.player) ? empireOfPlayer(view, st.player) : factionName(st.faction),
+      standIn: !!st.stand_in,
     }));
 }
 
@@ -31,11 +35,16 @@ export function namesList(names: string[]): string {
 
 /** One line on who is away and what that means for their empires. */
 export function awayLine(away: AwayPlayer[], when: 'until' | 'turn'): string {
-  if (!away.length) return '';
-  const who = namesList(away.map((a) => a.name));
-  const empires = namesList(away.map((a) => a.empire));
-  const verb = away.length === 1 ? 'is' : 'are';
-  return when === 'until'
-    ? `${who} ${verb} not connected. ${empires} get${away.length === 1 ? 's' : ''} no orders until ${away.length === 1 ? who : 'they'} rejoin${away.length === 1 ? 's' : ''}.`
-    : `${who} ${verb} not connected, so ${empires} get${away.length === 1 ? 's' : ''} no orders this turn.`;
+  const line = (group: AwayPlayer[], standIn: boolean): string => {
+    if (!group.length) return '';
+    const one = group.length === 1;
+    const who = namesList(group.map((a) => a.name));
+    const empires = namesList(group.map((a) => a.empire));
+    const verb = one ? 'is' : 'are';
+    const does = standIn ? `A Hard AI plays ${empires}` : `${empires} get${one ? 's' : ''} no orders`;
+    return when === 'until'
+      ? `${who} ${verb} not connected. ${does} until ${one ? who : 'they'} rejoin${one ? 's' : ''}.`
+      : `${who} ${verb} not connected, so ${standIn ? `a Hard AI plays ${empires}` : does} this turn.`;
+  };
+  return [line(away.filter((a) => a.standIn), true), line(away.filter((a) => !a.standIn), false)].filter(Boolean).join(' ');
 }

@@ -240,6 +240,9 @@ it('names the players who are away, so the turn never ends without them unannoun
   sockets[0].push({ type: 'seats', seats });
   expect(awayPlayers(useGame.getState()).map((a) => a.name)).toEqual(['Alice', 'Open empire']);
   expect(awayLine(awayPlayers(useGame.getState()).slice(0, 1), 'until')).toBe('Alice is not connected. Byzantium gets no orders until Alice rejoins.');
+  sockets[0].push({ type: 'seats', seats: seats.map((s) => (s.seat === 1 ? { ...s, orders: 0, stand_in: true } : s)) });
+  expect(awayLine(awayPlayers(useGame.getState()), 'until')).toBe('Alice is not connected. A Hard AI plays Byzantium until Alice rejoins. Open empire is not connected. Germany gets no orders until Open empire rejoins.');
+  expect(awayLine(awayPlayers(useGame.getState()).slice(0, 1), 'turn')).toBe('Alice is not connected, so a Hard AI plays Byzantium this turn.');
   expect(namesList(['Alice', 'Bo', 'Cy'])).toBe('Alice, Bo and Cy');
   sockets[0].push({ type: 'seats', seats: seats.map((s) => ({ ...s, connected: true })) });
   expect(awayPlayers(useGame.getState())).toEqual([]);

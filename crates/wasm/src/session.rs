@@ -139,6 +139,9 @@ pub struct Session {
     /// with his orders, and what it has seen (`legatum_ai::why`). Never saved; a loaded game
     /// starts them cold. The shadow has its own seed, so the game's RNG and hash are untouched.
     pub why: BTreeMap<PlayerId, (legatum_ai::ScriptedBrain, legatum_ai::why::History)>,
+    /// Online: the Hard brain playing a human seat while its player is away (`stand_in_orders`).
+    /// Never saved; the seat stays human in the setup and the save.
+    stand_ins: BTreeMap<PlayerId, legatum_ai::ScriptedBrain>,
 }
 
 impl Session {
@@ -180,6 +183,7 @@ impl Session {
             outcomes: Default::default(),
             training_run: None,
             why: BTreeMap::new(),
+            stand_ins: BTreeMap::new(),
         }
     }
 
@@ -259,6 +263,26 @@ impl Session {
         let view = legatum_core::player_view(state, player);
         let next_city_name = legatum_core::rules::cities::next_city_name(state, player);
         legatum_ai::why::review(brain, history, &view, his, asked, &next_city_name)
+    }
+
+    /// Online: this turn's orders for an absent human seat, planned by Hard from the seat's own
+    /// view. The brain is kept between turns so its memory lasts the whole absence.
+    pub fn stand_in_orders(&mut self, player: PlayerId) -> Vec<Order> {
+        let state = &self.state;
+        let brain = self.stand_ins.entry(player).or_insert_with(|| {
+            legatum_ai::ScriptedBrain::with_difficulty(
+                state.player(player).faction,
+                brain_seed(state.setup.seed, player) ^ 0x5354_414e_445f_494e,
+                player,
+                AiDifficulty::Hard,
+            )
+        });
+        brain.orders(&legatum_core::player_view(state, player))
+    }
+
+    /// The player is back: the next absence starts a fresh stand-in.
+    pub fn end_stand_in(&mut self, player: PlayerId) {
+        self.stand_ins.remove(&player);
     }
 
     fn compute_pending_orders(&mut self) -> OrderMap {

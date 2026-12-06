@@ -868,6 +868,91 @@ fn every_turn_is_saved_and_finished_games_do_not_advance() {
 }
 
 #[test]
+fn hard_ai_stands_in_for_an_absent_player_until_they_rejoin() {
+    let play = |absent: bool| {
+        let root = Disk::new();
+        let server = Running::start(&root);
+        server.create(&setup());
+        let (mut a, _) = server.join(0);
+        let (mut b, _) = server.join(1);
+        if absent {
+            b.close();
+            a.seats(|s| s[1]["connected"] == false && s[1]["stand_in"] == true);
+        }
+        for turn in 2..=6 {
+            a.ready(true);
+            if !absent {
+                b.ready(true);
+            }
+            a.turn(turn, 0);
+            if !absent {
+                b.turn(turn, 1);
+            }
+        }
+        (root, server, a, b)
+    };
+    let (_, idle, ..) = play(false);
+    let (_, server, mut a, _) = play(true);
+    let idle = game_json::parse_state(&idle.save()).unwrap();
+    let state = game_json::parse_state(&server.save()).unwrap();
+    let away = PlayerId(1);
+    assert!(
+        idle.player(away).researching.is_none(),
+        "a connected player who gives no orders researches nothing"
+    );
+    assert!(
+        state.player(away).researching.is_some()
+            && state
+                .cities
+                .values()
+                .any(|c| c.owner == away && c.producing.is_some()),
+        "the stand-in chose research and production for the absent seat"
+    );
+    assert!(
+        state.setup.players[1].is_human && state.player(away).is_human,
+        "the seat stays human in the save"
+    );
+    let (_, again, ..) = play(true);
+    assert!(
+        state == game_json::parse_state(&again.save()).unwrap(),
+        "the stand-in is deterministic"
+    );
+
+    // Rejoining hands the seat back at once.
+    let (mut b, view) = server.join(1);
+    assert_eq!(view.turn, 6);
+    a.seats(|s| s[1]["connected"] == true && s[1]["stand_in"] == false);
+    a.ready(true);
+    assert_eq!(server.status()["turn"], 6, "the turn waits for him again");
+    b.ready(true);
+    a.turn(7, 0);
+    b.turn(7, 1);
+}
+
+#[test]
+fn orders_staged_before_leaving_are_played_instead_of_the_stand_in() {
+    let root = Disk::new();
+    let server = Running::start(&root);
+    server.create(&setup());
+    let (mut a, _) = server.join(0);
+    let (mut b, view) = server.join(1);
+    let unit = view.units.iter().find(|u| u.owner == view.me).unwrap().id;
+    let staged = [Order::DisbandUnit { unit }];
+    assert_eq!(b.orders(&staged)["errors"], json!([]));
+    b.close();
+    a.seats(|s| s[1]["connected"] == false && s[1]["stand_in"] == false);
+    a.ready(true);
+    a.turn(2, 0);
+    let state = game_json::parse_state(&server.save()).unwrap();
+    assert!(!state.units.contains_key(&unit), "his own order resolved");
+    assert!(
+        state.player(PlayerId(1)).researching.is_none(),
+        "and nothing was added to it"
+    );
+    a.seats(|s| s[1]["stand_in"] == true);
+}
+
+#[test]
 fn welcome_restores_retained_orders_after_disconnect_and_takeover() {
     let root = Disk::new();
     let server = Running::start(&root);
