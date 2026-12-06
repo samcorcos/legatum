@@ -676,7 +676,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         // A capture is a major moment for the taker; a loss is a sober card of the same weight.
         const city = after.cities.find((c) => c.id === e.city) ?? cities.get(e.city);
         const nameOf = (id: number) => isBarbarian(id) ? 'Barbarians' : empire(id);
-        // A city that holds a world wonder moves its points with it: one card names the wonder and the VP that moved.
+        // When a builder loses or regains their own world wonder city, one card names the wonder and the builder VP.
         const taken = events.flatMap((x) => x.type === 'GreatWorkCompleted' && x.again && x.player === e.to ? [x] : []);
         const lost = events.flatMap((x) => x.type === 'GreatWorkLost' && x.player === e.from ? [x] : []);
         const here = (b: string) => after.tiles.some((t) => t.landmark?.city === e.city && t.landmark.building === b);
@@ -686,12 +686,12 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
           const names = works.map((w) => BUILDING_NAME[w.building]);
           const vp = works.reduce((sum, w) => sum + w.vp, 0);
           const who = gain ? e.to : e.from;
-          push(i, who, { tier: gain ? 'legendary' : 'major', at: city?.pos ?? null, title: names.join(' and '), kicker: gain ? 'World wonder taken' : 'World wonder lost', place: cityName(e.city),
-            effect: gain ? `${signedVp(vp)} · captured from ${nameOf(e.from)}` : `${signedVp(-vp)} · taken by ${nameOf(e.to)}`,
-            lore: gain ? 'The banners changed. The wonder remains.' : 'What was built there answers to another now.',
-            details: [WONDER_ONLY_ONE, gain ? `Hold ${cityName(e.city)} to keep the points: a rival that retakes it takes them back.` : `Retake ${cityName(e.city)} and the points return with it.`],
+          push(i, who, { tier: gain ? 'legendary' : 'major', at: city?.pos ?? null, title: names.join(' and '), kicker: gain ? 'World wonder regained' : 'World wonder lost', place: cityName(e.city),
+            effect: gain ? `${signedVp(vp)} · regained from ${nameOf(e.from)}` : `${signedVp(-vp)} · taken by ${nameOf(e.to)}`,
+            lore: gain ? 'The banners changed. The wonder returns to its builder.' : 'What was built there answers to another now.',
+            details: [WONDER_ONLY_ONE, gain ? `Hold ${cityName(e.city)} to keep your builder point.` : `Retake ${cityName(e.city)} to restore your builder point.`],
             deltas: [{ counter: 'vp', amount: gain ? vp : -vp }], loss: !gain, emblem: 'greatwork',
-            ...(gain ? { gain: { name: names.join(' and '), how: `${You(e.to)} captured ${cityName(e.city)}, where ${names.map(theName).join(' and ')} ${names.length === 1 ? 'stands' : 'stand'}.`, keep: heldWith(cityName(e.city)) } } : {}) });
+            ...(gain ? { gain: { name: names.join(' and '), how: `${You(e.to)} regained ${cityName(e.city)}, where ${names.map(theName).join(' and ')} ${names.length === 1 ? 'stands' : 'stand'}.`, keep: heldWith(cityName(e.city)) } } : {}) });
           break;
         }
         if (team.has(e.to) && !team.has(e.from)) {
@@ -741,7 +741,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         const moved = events.find((x): x is Extract<Event, { type: 'CityCaptured' }> => x.type === 'CityCaptured' && (gain ? x.to === e.player : x.from === e.player));
         const site = sitedAt !== undefined && cities.has(sitedAt) ? sitedAt : moved && cities.has(moved.city) ? moved.city : undefined;
         push(i, e.player, { tier: gain ? 'legendary' : 'major', at: razed ? cities.get(razed.city)?.pos ?? razed.at : capital(e.player), title: BUILDING_NAME[e.building],
-          kicker: gain ? 'World wonder taken' : razed ? 'World wonder destroyed' : 'World wonder lost', place: razed ? cityName(razed.city) : site !== undefined ? cityName(site) : undefined,
+          kicker: gain ? 'World wonder regained' : razed ? 'World wonder destroyed' : 'World wonder lost', place: razed ? cityName(razed.city) : site !== undefined ? cityName(site) : undefined,
           effect: `${signedVp(gain ? e.vp : -e.vp)}${razed && !gain ? ' · destroyed with its city' : ''}`,
           lore: gain ? 'The wonder is yours again.' : 'What was built there is gone from your hands.',
           details: [WONDER_ONLY_ONE, ...(razed && !gain ? ['It can never be built again.'] : [])],
