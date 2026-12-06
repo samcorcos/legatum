@@ -60,12 +60,12 @@ export async function loadGroundArt(): Promise<void> {
   await Promise.allSettled(jobs);
 }
 
-const terrainLoading = new Set<LazyTerrainKind>();
-const terrainArrived: string[] = [];
+const terrainRequests = new Map<LazyTerrainKind, 'loading' | 'settled'>();
+const terrainSettled: string[] = [];
 const terrainListeners = new Set<() => void>();
 
-export function terrainArtEpoch(): number { return terrainArrived.length; }
-export function terrainArtArrivals(since: number): string[] { return terrainArrived.slice(since); }
+export function terrainArtEpoch(): number { return terrainSettled.length; }
+export function terrainArtSettlements(since: number): string[] { return terrainSettled.slice(since); }
 export function onTerrainArtLoad(cb: () => void): () => void {
   terrainListeners.add(cb);
   return () => { terrainListeners.delete(cb); };
@@ -75,6 +75,7 @@ export function onTerrainArtLoad(cb: () => void): () => void {
 export const onWaterArtLoad = onTerrainArtLoad;
 
 export function terrainTextureKey(kind: LazyTerrainKind): string { return `terrain:${kind}`; }
+export function terrainTexturePending(kind: LazyTerrainKind): boolean { return terrainRequests.get(kind) === 'loading'; }
 
 /**
  * Returns a decoded texture, or starts a one-time lazy WebP fetch and leaves the fallback in place.
@@ -83,15 +84,16 @@ export function requestTerrainTexture(kind: LazyTerrainKind): HTMLImageElement |
   const key = terrainTextureKey(kind);
   const existing = images.get(key);
   if (existing) return existing;
-  if (terrainLoading.has(kind) || typeof Image === 'undefined') return undefined;
-  terrainLoading.add(kind);
+  if (terrainRequests.has(kind) || typeof Image === 'undefined') return undefined;
+  terrainRequests.set(kind, 'loading');
   load(`${root()}${kind.toLowerCase()}/texture-1024.webp`)
-    .then((img) => {
-      images.set(key, img);
-      terrainArrived.push(key);
+    .then((img) => { images.set(key, img); }, () => { /* keep the existing biome surface */ })
+    .finally(() => {
+      // A missing image must not keep this chunk waiting on other textures that did arrive.
+      terrainRequests.set(kind, 'settled');
+      terrainSettled.push(key);
       for (const cb of terrainListeners) cb();
-    })
-    .catch(() => { /* keep the existing biome surface */ });
+    });
   return undefined;
 }
 

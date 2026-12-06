@@ -14,7 +14,7 @@ import { mapBorderColor, mapPlayerColor, type BorderSpec, type MapStyle } from '
 import { getBorderVariant, type BorderVariant } from './borderVariant';
 import { MAX_CACHED_LEVELS, cacheLimit, evictionPlan, fallbackLevels, showLanded, stageFits, gestureLevel, affectedChunkKeys } from './chunkCache';
 import { drawFeatureArt, drawOrganicSprite, getTerrainVariant, isOrganic, organicSide } from './terrainVariant';
-import { drawGroundFeature, groundTexture, GROUND_KINDS, improvementGroundTexture, requestTerrainTexture, terrainArtArrivals, terrainArtEpoch, terrainTextureKey, waterTexture, type GroundKind, type GroundTextureKind, type ImprovementGroundKind } from './groundTerrain';
+import { drawGroundFeature, groundTexture, GROUND_KINDS, improvementGroundTexture, requestTerrainTexture, terrainArtSettlements, terrainArtEpoch, terrainTextureKey, terrainTexturePending, waterTexture, type GroundKind, type GroundTextureKind, type ImprovementGroundKind } from './groundTerrain';
 import { buildForest, drawTree, rockTexture, treesReady, type Forest } from './forest';
 import { mineLayout, minePiecesReady, type MineSpot } from './minePieces';
 import { BANNER_SHIFT, millLogs, millPiecesReady, millSawmill, millTreePick, millTreeRole, type MillPiece } from './millPieces';
@@ -993,7 +993,7 @@ export class TerrainCache {
     if (artEpoch !== this.artEpoch || tEpoch !== this.terrainEpoch) {
       const arrived = [
         ...(artEpoch !== this.artEpoch ? cityArtArrivals(this.artEpoch) : []),
-        ...(tEpoch !== this.terrainEpoch ? terrainArtArrivals(this.terrainEpoch) : []),
+        ...(tEpoch !== this.terrainEpoch ? terrainArtSettlements(this.terrainEpoch) : []),
       ];
       this.artEpoch = artEpoch;
       this.terrainEpoch = tEpoch;
@@ -1365,7 +1365,7 @@ export class TerrainCache {
     // Sprites or lazy terrain textures that arrived while the chunk was being painted: it may have drawn without one.
     if (ch.awaits && (job.artEpoch !== cityArtEpoch() || job.terrainEpoch !== terrainArtEpoch())) {
       if (job.artEpoch !== cityArtEpoch()) for (const key of cityArtArrivals(job.artEpoch)) ch.awaits.delete(key);
-      if (job.terrainEpoch !== terrainArtEpoch()) for (const key of terrainArtArrivals(job.terrainEpoch)) ch.awaits.delete(key);
+      if (job.terrainEpoch !== terrainArtEpoch()) for (const key of terrainArtSettlements(job.terrainEpoch)) ch.awaits.delete(key);
       if (!ch.awaits.size) ch.stale = ch.byArt = true;
     }
     this.failedAt.delete(job.key);
@@ -1431,7 +1431,7 @@ export class TerrainCache {
             g.fillRect(x0, y0, cw, cw);
             g.globalAlpha = 1;
           }
-        } else {
+        } else if (terrainTexturePending('Ocean')) {
           terrainAwaits.push(terrainTextureKey('Ocean'));
         }
       }
@@ -1473,7 +1473,9 @@ export class TerrainCache {
             world(g);
           }
         } else {
-          if (useWaterArt && this.soft!.shallowMask) terrainAwaits.push(terrainTextureKey('Coast'));
+          if (useWaterArt && this.soft!.shallowMask && terrainTexturePending('Coast')) {
+            terrainAwaits.push(terrainTextureKey('Coast'));
+          }
           g.globalAlpha = 0.9;
           this.drawSoft(g, this.soft!.shallow, x0, y0, cw);
         }
@@ -1520,7 +1522,7 @@ export class TerrainCache {
         if (kind === 'Tundra') {
           if (!tiles.some((i) => this.tiles[i].explored && this.tiles[i].terrain === kind)) continue;
           texture = requestTerrainTexture(kind);
-          if (!texture) terrainAwaits.push(terrainTextureKey(kind));
+          if (terrainTexturePending(kind)) terrainAwaits.push(terrainTextureKey(kind));
         } else {
           texture = groundTexture(kind);
         }

@@ -8,8 +8,9 @@ import {
   loadGroundArt,
   onTerrainArtLoad,
   requestTerrainTexture,
-  terrainArtArrivals,
+  terrainArtSettlements,
   terrainArtEpoch,
+  terrainTexturePending,
   WATER_KINDS,
   waterTexture,
 } from './groundTerrain';
@@ -47,23 +48,27 @@ describe('painted ground fallback', () => {
     expect(requested.some((u) => /\/(coast|ocean|tundra)\//.test(u))).toBe(false);
     expect(WATER_KINDS).toEqual(['Coast', 'Ocean']);
     expect(terrainArtEpoch()).toBe(0);
-    expect(terrainArtArrivals(0)).toEqual([]);
+    expect(terrainArtSettlements(0)).toEqual([]);
     for (const kind of WATER_KINDS) {
       expect(waterTexture(kind)).toBeUndefined();
       expect(requestTerrainTexture(kind)).toBeUndefined();
     }
   });
 
-  it('requests Tundra once and tells terrain renderers when it can replace the fallback', async () => {
+  it('settles lazy textures once so a failed Coast fetch cannot hold a Tundra repaint', async () => {
     const originalImage = globalThis.Image;
     const requests: string[] = [];
     let redraws = 0;
     const unsubscribe = onTerrainArtLoad(() => redraws++);
     class LoadedImage {
       onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
       set src(url: string) {
         requests.push(url);
-        queueMicrotask(() => this.onload?.());
+        queueMicrotask(() => {
+          if (url.includes('/coast/')) this.onerror?.();
+          else this.onload?.();
+        });
       }
     }
     (globalThis as unknown as { Image: typeof LoadedImage }).Image = LoadedImage;
@@ -71,12 +76,18 @@ describe('painted ground fallback', () => {
       const epoch = terrainArtEpoch();
       expect(requestTerrainTexture('Tundra')).toBeUndefined();
       expect(requestTerrainTexture('Tundra')).toBeUndefined();
-      expect(requests).toEqual(['/terrain/ground/tundra/texture-1024.webp']);
+      expect(requestTerrainTexture('Coast')).toBeUndefined();
+      expect(terrainTexturePending('Tundra')).toBe(true);
+      expect(terrainTexturePending('Coast')).toBe(true);
+      expect(requests).toEqual(['/terrain/ground/tundra/texture-1024.webp', '/terrain/ground/coast/texture-1024.webp']);
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
       expect(requestTerrainTexture('Tundra')).toBeInstanceOf(LoadedImage);
-      expect(requests).toHaveLength(1);
-      expect(terrainArtArrivals(epoch)).toEqual(['terrain:Tundra']);
-      expect(redraws).toBe(1);
+      expect(requestTerrainTexture('Coast')).toBeUndefined();
+      expect(terrainTexturePending('Tundra')).toBe(false);
+      expect(terrainTexturePending('Coast')).toBe(false);
+      expect(requests).toHaveLength(2);
+      expect(terrainArtSettlements(epoch)).toEqual(['terrain:Tundra', 'terrain:Coast']);
+      expect(redraws).toBe(2);
     } finally {
       unsubscribe();
       (globalThis as unknown as { Image: typeof originalImage }).Image = originalImage;
