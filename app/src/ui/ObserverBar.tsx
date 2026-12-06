@@ -24,34 +24,37 @@ export function ObserverBar() {
   const setSpectatorPerspective = useGame((s) => s.setSpectatorPerspective);
 
   const recorderRef = useRef<TimelapseRecorderHandle | null>(null);
+  const stoppingRef = useRef(false);
   const [recording, setRecording] = useState(false);
+  const [stopping, setStopping] = useState(false);
   const canRecord = useMemo(() => isTimelapseRecordingSupported(), []);
+
+  const requestStopRecording = (endTurn?: number) => {
+    if (!recorderRef.current || stoppingRef.current) return;
+    stoppingRef.current = true;
+    setStopping(true);
+    recorderRef.current.stop(endTurn);
+  };
 
   // Stop recording cleanly if observer mode closes or component unmounts.
   useEffect(() => {
     if (!observer.active && recorderRef.current) {
-      recorderRef.current.stop(view?.turn);
-      recorderRef.current = null;
-      setRecording(false);
+      requestStopRecording(view?.turn);
     }
   }, [observer.active, view?.turn]);
 
   useEffect(() => () => {
     if (recorderRef.current) {
       recorderRef.current.stop();
-      recorderRef.current = null;
     }
   }, []);
 
-  // When a recorded match finishes, hold the final borders briefly then save the .webm.
+  // When a recorded match finishes, hold the final borders briefly then save the video.
   useEffect(() => {
     if (!recording || !view?.finished) return;
     const endTurn = view.turn;
     const t = setTimeout(() => {
-      if (recorderRef.current) {
-        recorderRef.current.stop(endTurn);
-        recorderRef.current = null;
-      }
+      requestStopRecording(endTurn);
     }, 1200);
     return () => clearTimeout(t);
   }, [recording, view?.finished, view?.turn]);
@@ -115,9 +118,9 @@ export function ObserverBar() {
   };
 
   const toggleRecording = () => {
+    if (stoppingRef.current) return;
     if (recorderRef.current) {
-      recorderRef.current.stop(view.turn);
-      recorderRef.current = null;
+      requestStopRecording(view.turn);
       return;
     }
     const canvas = document.querySelector<HTMLCanvasElement>('canvas[data-game-map]');
@@ -126,17 +129,25 @@ export function ObserverBar() {
       return;
     }
     try {
-      recorderRef.current = startTimelapseRecording(canvas, view.turn, {
+      let handle: TimelapseRecorderHandle | null = null;
+      handle = startTimelapseRecording(canvas, view.turn, {
         onStop: () => {
+          if (recorderRef.current !== handle) return;
           recorderRef.current = null;
+          stoppingRef.current = false;
           setRecording(false);
+          setStopping(false);
         },
         onError: (msg) => {
+          if (recorderRef.current !== handle) return;
           recorderRef.current = null;
+          stoppingRef.current = false;
           setRecording(false);
+          setStopping(false);
           set({ error: msg });
         },
       });
+      recorderRef.current = handle;
       setRecording(true);
     } catch (e) {
       set({ error: e instanceof Error ? e.message : 'Could not start timelapse recording.' });
@@ -299,6 +310,7 @@ export function ObserverBar() {
               type="button"
               className={`btn quiet obs-btn obs-rec${recording ? ' recording' : ''}`}
               onClick={toggleRecording}
+              disabled={stopping}
               aria-label={recording ? 'Stop recording' : 'Record map video'}
               aria-pressed={recording}
               data-testid="obs-record"

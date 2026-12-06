@@ -1,5 +1,5 @@
 /**
- * Lightweight browser canvas recorder for AI-vs-AI timelapse videos (.webm).
+ * Lightweight browser canvas recorder for AI-vs-AI timelapse videos.
  * Captures only the map `<canvas>` stream (no DOM HUD chrome), so recorded
  * timelapses stay clean even while Observer playback controls are on screen.
  */
@@ -8,6 +8,7 @@ const MIME_CANDIDATES = [
   'video/webm;codecs=vp9',
   'video/webm;codecs=vp8',
   'video/webm',
+  'video/mp4',
 ] as const;
 
 export interface TimelapseRecorderCallbacks {
@@ -35,10 +36,18 @@ export function isTimelapseRecordingSupported(): boolean {
   return typeof HTMLCanvasElement.prototype.captureStream === 'function';
 }
 
-export function timelapseFilename(startTurn: number, endTurn: number): string {
+export function timelapseExtension(mimeType: string): string {
+  const normalized = mimeType.toLowerCase().split(';')[0].trim();
+  if (normalized === 'video/mp4') return 'mp4';
+  if (normalized === 'video/ogg') return 'ogv';
+  if (normalized === 'video/x-matroska') return 'mkv';
+  return 'webm';
+}
+
+export function timelapseFilename(startTurn: number, endTurn: number, mimeType = 'video/webm'): string {
   const from = Math.max(1, Math.floor(startTurn));
   const to = Math.max(from, Math.floor(endTurn));
-  return `legatum-timelapse-t${from}-t${to}.webm`;
+  return `legatum-timelapse-t${from}-t${to}.${timelapseExtension(mimeType)}`;
 }
 
 function downloadBlob(blob: Blob, filename: string) {
@@ -62,47 +71,68 @@ export function startTimelapseRecording(
     throw new Error('This browser cannot record video.');
   }
   const stream = canvas.captureStream(fps);
-  const mimeType = pickTimelapseMimeType();
-  const options: MediaRecorderOptions = mimeType
-    ? { mimeType, videoBitsPerSecond: 6_000_000 }
-    : { videoBitsPerSecond: 6_000_000 };
-  const recorder = new MediaRecorder(stream, options);
-  const chunks: Blob[] = [];
-  let finalTurn = startTurn;
-  let stopped = false;
-
   const stopTracks = () => {
     for (const track of stream.getTracks()) track.stop();
   };
+
+  const preferredMime = pickTimelapseMimeType();
+  const options: MediaRecorderOptions = preferredMime
+    ? { mimeType: preferredMime, videoBitsPerSecond: 6_000_000 }
+    : { videoBitsPerSecond: 6_000_000 };
+
+  let recorder: MediaRecorder;
+  try {
+    recorder = new MediaRecorder(stream, options);
+  } catch (err) {
+    stopTracks();
+    throw err;
+  }
+
+  const chunks: Blob[] = [];
+  let finalTurn = startTurn;
+  let stopRequested = false;
+  let finished = false;
 
   recorder.ondataavailable = (ev: BlobEvent) => {
     if (ev.data && ev.data.size > 0) chunks.push(ev.data);
   };
   recorder.onerror = () => {
-    stopped = true;
+    if (finished) return;
+    finished = true;
+    stopRequested = true;
     stopTracks();
     callbacks.onError?.('Could not record the timelapse video.');
   };
   recorder.onstop = () => {
-    stopped = true;
+    if (finished) return;
+    finished = true;
+    stopRequested = true;
     stopTracks();
-    const blob = new Blob(chunks, { type: mimeType || 'video/webm' });
-    const filename = timelapseFilename(startTurn, finalTurn);
+    const actualMime = recorder.mimeType || chunks[0]?.type || preferredMime || 'video/webm';
+    const blob = new Blob(chunks, { type: actualMime });
+    const filename = timelapseFilename(startTurn, finalTurn, actualMime);
     if (blob.size > 0) downloadBlob(blob, filename);
     callbacks.onStop?.(filename, blob.size);
   };
 
-  recorder.start(250);
+  try {
+    recorder.start(250);
+  } catch (err) {
+    finished = true;
+    stopRequested = true;
+    stopTracks();
+    throw err;
+  }
 
   return {
     stop(endTurn?: number) {
       if (typeof endTurn === 'number') finalTurn = endTurn;
-      if (stopped || recorder.state === 'inactive') return;
-      stopped = true;
+      if (stopRequested || finished || recorder.state === 'inactive') return;
+      stopRequested = true;
       recorder.stop();
     },
     isRecording() {
-      return !stopped && recorder.state !== 'inactive';
+      return !stopRequested && !finished && recorder.state !== 'inactive';
     },
   };
 }

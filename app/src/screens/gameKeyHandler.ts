@@ -108,7 +108,7 @@ export function handleGameKey(e: KeyboardEvent) {
       return;
     }
     if (e.key === 'l' || e.key === 'L') {
-      toggleLastTurnReport();
+      if (!s.observer.cleanHud) toggleLastTurnReport();
       return;
     }
     if ((e.key === '[' || e.key === ']') && s.reportOpen && s.report) {

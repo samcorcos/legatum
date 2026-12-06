@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { fitWorldCamera, FIT_MIN_ZOOM, MAX_ZOOM, MIN_ZOOM, zoomCamera } from './map/gestures';
 import { createObserverState, INACTIVE_OBSERVER, isTimelapseSpeed, OBSERVER_SPEEDS } from './observer';
 import { timelapseFilename, startTimelapseRecording } from './timelapseRecorder';
@@ -104,8 +104,16 @@ describe('Observer timelapse state & hotkeys', () => {
     handleGameKey(keyEvent('h'));
     expect(useGame.getState().observer.cleanHud).toBe(true);
 
+    // Pressing L in Clean mode must not open the Turn Report behind the scenes.
+    useGame.setState({ report: { turn: 7, events: [[]], lines: [[]], moments: [[]] } as unknown as ReturnType<typeof useGame.getState>['report'], reportOpen: false });
+    handleGameKey(keyEvent('l'));
+    expect(useGame.getState().reportOpen).toBe(false);
+
     handleGameKey(keyEvent('Escape'));
     expect(useGame.getState().observer.cleanHud).toBe(false);
+    // Leaving Clean restores L toggling the Turn Report.
+    handleGameKey(keyEvent('l'));
+    expect(useGame.getState().reportOpen).toBe(true);
   });
 });
 
@@ -135,12 +143,13 @@ describe('ObserverBar timelapse controls & Clean HUD pill', () => {
 });
 
 describe('timelapseRecorder', () => {
-  it('formats filenames cleanly across turn ranges', () => {
+  it('formats filenames cleanly with extension matching the actual MIME type', () => {
     expect(timelapseFilename(1, 42)).toBe('legatum-timelapse-t1-t42.webm');
     expect(timelapseFilename(10, 5)).toBe('legatum-timelapse-t10-t10.webm');
+    expect(timelapseFilename(1, 20, 'video/mp4;codecs=avc1')).toBe('legatum-timelapse-t1-t20.mp4');
   });
 
-  it('captures canvas stream and downloads a webm blob on stop', () => {
+  it('captures canvas stream and downloads a file matching the recorder MIME type on stop', () => {
     const stopTrack = vi.fn();
     const fakeStream = { getTracks: () => [{ stop: stopTrack }] } as unknown as MediaStream;
     const canvas = document.createElement('canvas');
@@ -154,7 +163,8 @@ describe('timelapseRecorder', () => {
     URL.revokeObjectURL = vi.fn();
 
     class FakeMediaRecorder {
-      static isTypeSupported = () => true;
+      static isTypeSupported = () => false;
+      mimeType = 'video/mp4';
       state: 'inactive' | 'recording' = 'inactive';
       ondataavailable: ((e: BlobEvent) => void) | null = null;
       onstop: (() => void) | null = null;
@@ -162,7 +172,7 @@ describe('timelapseRecorder', () => {
       start() { this.state = 'recording'; }
       stop() {
         this.state = 'inactive';
-        this.ondataavailable?.({ data: new Blob(['webm-bytes'], { type: 'video/webm' }) } as BlobEvent);
+        this.ondataavailable?.({ data: new Blob(['mp4-bytes!'], { type: 'video/mp4' }) } as BlobEvent);
         this.onstop?.();
       }
     }
@@ -177,9 +187,115 @@ describe('timelapseRecorder', () => {
       handle.stop(25);
       expect(handle.isRecording()).toBe(false);
       expect(stopTrack).toHaveBeenCalledTimes(1);
-      expect(onStop).toHaveBeenCalledWith('legatum-timelapse-t3-t25.webm', 10);
+      expect(onStop).toHaveBeenCalledWith('legatum-timelapse-t3-t25.mp4', 10);
       expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledTimes(1);
     } finally {
+      (HTMLCanvasElement.prototype as unknown as { captureStream?: (fps?: number) => MediaStream }).captureStream = origCapture;
+      globalThis.MediaRecorder = origMR;
+      URL.createObjectURL = origCreateUrl;
+      URL.revokeObjectURL = origRevokeUrl;
+      HTMLAnchorElement.prototype.click = origClick;
+    }
+  });
+
+  it('stops stream tracks if MediaRecorder construction or start() throws', () => {
+    const stopTrack = vi.fn();
+    const fakeStream = { getTracks: () => [{ stop: stopTrack }] } as unknown as MediaStream;
+    const canvas = document.createElement('canvas');
+    const origCapture = (HTMLCanvasElement.prototype as unknown as { captureStream?: (fps?: number) => MediaStream }).captureStream;
+    const origMR = globalThis.MediaRecorder;
+    (HTMLCanvasElement.prototype as unknown as { captureStream: (fps?: number) => MediaStream }).captureStream = vi.fn(() => fakeStream);
+
+    class ThrowingCtorRecorder {
+      static isTypeSupported = () => true;
+      constructor() { throw new Error('unsupported codec'); }
+    }
+    class ThrowingStartRecorder {
+      static isTypeSupported = () => true;
+      state = 'inactive';
+      start() { throw new Error('start failed'); }
+    }
+
+    try {
+      globalThis.MediaRecorder = ThrowingCtorRecorder as unknown as typeof MediaRecorder;
+      expect(() => startTimelapseRecording(canvas, 1)).toThrow('unsupported codec');
+      expect(stopTrack).toHaveBeenCalledTimes(1);
+
+      globalThis.MediaRecorder = ThrowingStartRecorder as unknown as typeof MediaRecorder;
+      expect(() => startTimelapseRecording(canvas, 1)).toThrow('start failed');
+      expect(stopTrack).toHaveBeenCalledTimes(2);
+    } finally {
+      (HTMLCanvasElement.prototype as unknown as { captureStream?: (fps?: number) => MediaStream }).captureStream = origCapture;
+      globalThis.MediaRecorder = origMR;
+    }
+  });
+
+  it('ignores a second Rec/Stop click while async stop is still finalizing', () => {
+    const stopTrack = vi.fn();
+    const fakeStream = { getTracks: () => [{ stop: stopTrack }] } as unknown as MediaStream;
+    const canvas = document.createElement('canvas');
+    canvas.setAttribute('data-game-map', '');
+    document.body.appendChild(canvas);
+
+    const origCapture = (HTMLCanvasElement.prototype as unknown as { captureStream?: (fps?: number) => MediaStream }).captureStream;
+    const origMR = globalThis.MediaRecorder;
+    const origCreateUrl = URL.createObjectURL;
+    const origRevokeUrl = URL.revokeObjectURL;
+    const origClick = HTMLAnchorElement.prototype.click;
+    (HTMLCanvasElement.prototype as unknown as { captureStream: (fps?: number) => MediaStream }).captureStream = vi.fn(() => fakeStream);
+    URL.createObjectURL = vi.fn(() => 'blob:mock-async');
+    URL.revokeObjectURL = vi.fn();
+    HTMLAnchorElement.prototype.click = vi.fn();
+
+    let created = 0;
+    let pendingOnStop: (() => void) | null = null;
+    class AsyncStopRecorder {
+      static isTypeSupported = () => true;
+      mimeType = 'video/webm';
+      state: 'inactive' | 'recording' = 'inactive';
+      ondataavailable: ((e: BlobEvent) => void) | null = null;
+      onstop: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor() { created += 1; }
+      start() { this.state = 'recording'; }
+      stop() {
+        this.state = 'inactive';
+        pendingOnStop = () => {
+          this.ondataavailable?.({ data: new Blob(['ok'], { type: 'video/webm' }) } as BlobEvent);
+          this.onstop?.();
+        };
+      }
+    }
+    globalThis.MediaRecorder = AsyncStopRecorder as unknown as typeof MediaRecorder;
+
+    try {
+      useGame.setState({
+        views: [mockView(5)],
+        seat: 0,
+        observer: createObserverState(5, '{}', 'h'),
+      });
+      const { getByTestId } = render(<ObserverBar />);
+      const recBtn = getByTestId('obs-record') as HTMLButtonElement;
+
+      // Start recording
+      fireEvent.click(recBtn);
+      expect(created).toBe(1);
+      expect(recBtn.textContent).toContain('Stop');
+
+      // Click Stop (async — onstop has not fired yet)
+      fireEvent.click(recBtn);
+      expect(recBtn.disabled).toBe(true);
+
+      // A second click while stopping must NOT start a second recorder
+      fireEvent.click(recBtn);
+      expect(created).toBe(1);
+
+      // Complete async stop -> button unlocks and returns to Rec
+      act(() => { pendingOnStop?.(); });
+      expect(recBtn.disabled).toBe(false);
+      expect(recBtn.textContent).toContain('Rec');
+    } finally {
+      canvas.remove();
       (HTMLCanvasElement.prototype as unknown as { captureStream?: (fps?: number) => MediaStream }).captureStream = origCapture;
       globalThis.MediaRecorder = origMR;
       URL.createObjectURL = origCreateUrl;
