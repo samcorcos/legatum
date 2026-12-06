@@ -1,0 +1,23 @@
+Ancient Town, City, and Metropolis wall rings, #865
+OpenAI ImageGen edits, 2026-12-06
+
+Create a new original Ancient {tier} fortification ring sprite for the Legatum
+map. Reference 1 controls Ancient materials, pale warm limestone, cylindrical
+towers, warm upper left lighting, painted style and Ancient gate. Reference 2
+controls the outline, oblique atlas perspective and framing of the {tier} ring:
+wide squat ellipse, thin surrounding walls, large open courtyard. Use {count}
+round towers incorporated into the continuous ring. Closed modest central front
+gate. Courtyard and exterior completely transparent including the center; no
+terrain, buildings, outside cast shadows, words or labels. Whole sprite centered
+with padding, a single fortification ring with crisp alpha. Preserve the thin
+wall-to-courtyard ratio of reference 2. Town walls should look low and small;
+metropolis increases circumference and number of towers, rather than making
+towers massive.
+
+Reference 1: ancient-walls.png
+Reference 2: medieval-walls-{tier}.png
+Town: 6 towers. City: 8 towers. Metropolis: 12 towers.
+
+Preparation: retain the dominant connected masonry component at alpha 40 with
+its one-pixel antialiased edge. Register proportionally on a 512 px RGBA canvas
+(x=18..493, bottom=454). Downsample the master to 128 px and 64 px with Lanczos.

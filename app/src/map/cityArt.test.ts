@@ -209,8 +209,8 @@ describe('city art', () => {
     expect(wallStem(3, false, only())).toBeNull();
   });
 
-  it('uses size-specific rings for Medieval through Future eras (including Bastion) and falls back for Ancient, Classical, Constantinople, and footings', () => {
-    for (const eraIdx of [2, 3, 4, 5, 6, 7, 8] as const) {
+  it('uses size-specific rings where available and falls back for Classical, Constantinople, and footings', () => {
+    for (const eraIdx of [0, 2, 3, 4, 5, 6, 7, 8] as const) {
       const era = CITY_ERAS[eraIdx];
       const rings = CITY_TIERS.map((tier) => resolveWallRing(eraIdx, false, false, false, tier));
       expect(rings, era).toEqual([`${era}-walls`, `${era}-walls-town`, `${era}-walls-city`, `${era}-walls-metropolis`]);
@@ -218,7 +218,6 @@ describe('city art', () => {
         expect(cityUrl(ring!, size), `${ring} at ${size}`).toBeTruthy();
       }
     }
-    expect(resolveWallRing(0, false, false, false, 'metropolis')).toBe('ancient-walls');
     expect(resolveWallRing(1, false, false, false, 'metropolis')).toBe('classical-walls');
     expect(resolveWallRing(2, false, false, true, 'city')).toBe('medieval-walls-footings');
     expect(resolveWallRing(2, true, false, false, 'city')).toBe('renaissance-walls-city');
@@ -291,7 +290,7 @@ it('keeps painted walled-metropolis alpha off blocked Coast/Mountain neighbors b
     { label: 'isthmus', blocked: [0, 3] },
     { label: '1-hex island', blocked: [0, 1, 2, 3, 4, 5] },
   ];
-  for (const era of ['medieval', 'renaissance', 'industrial', 'future'] as const) {
+  for (const era of ['ancient', 'medieval', 'renaissance', 'industrial', 'future'] as const) {
     const eraIdx = CITY_ERAS.indexOf(era);
     const baseScale = cityDrawScale(`${era}-metropolis`);
     const inland = placeCity(eraIdx, 'metropolis', true, []);
