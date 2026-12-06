@@ -165,14 +165,14 @@ impl SiteBand {
     }
 }
 
-/// Lowest quality of Fair, Good, Great and Exceptional. Calibrated once (2026-10-11) from the
-/// 309,829 legal sites of 480 generated standard maps (60 seeds for each of the 8 factions, fully
-/// explored, no borders): the median site scores 175, the 10th percentile 102, the 90th 241 and the
-/// 99th 303, and the factions differ by 2 points at most. These floors give Poor 18%, Fair 21%,
-/// Good 30%, Great 23% and Exceptional 8% of them (`docs/learnings.md`, Settle lens bands).
+/// Lowest quality of Fair, Good, Great and Exceptional. Recalibrated (2026-12-06, #932) after
+/// `site_potential` began counting water yields (`Coast`/`Ocean`) and `Fish`, from 385,566 legal
+/// sites across generated standard maps (11 factions, fully explored, no borders): the median site
+/// scores 222, the 10th percentile 153, the 90th 311 and the 99th 384. These floors keep the
+/// original target split (~15% Poor, ~20% Fair, ~37% Good, ~19% Great, ~9% Exceptional).
 /// `site_band_floors_split_generated_maps` pins the shape. Change them only with a new
 /// calibration; the app reads them from `rules.generated.json` (`ui_rules` test).
-pub const SITE_BAND_FLOORS: [i32; 4] = [120, 160, 200, 250];
+pub const SITE_BAND_FLOORS: [i32; 4] = [165, 200, 260, 315];
 
 /// A visible foreign border is evidence of a city within the work radius (claims can reach
 /// farther, but most land a city claims lies within the radius it works). Mark sites that
@@ -397,7 +397,7 @@ pub fn site_potential(view: &PlayerView, pos: Hex) -> (Yields, i32) {
             foreign += 1;
             continue;
         }
-        if let Some(terrain) = t.terrain.filter(|t| t.is_land()) {
+        if let Some(terrain) = t.terrain {
             let tile = site_tile_yields(view, view.faction_of(view.me), terrain, t.resource);
             yields += if h.distance(pos) >= CITY_WORK_RADIUS {
                 Yields::new(
@@ -414,9 +414,9 @@ pub fn site_potential(view: &PlayerView, pos: Hex) -> (Yields, i32) {
     (yields, foreign)
 }
 
-/// One land tile's part in a site's potential: the faction's terrain yields plus a known
+/// One workable tile's part in a site's potential: the faction's terrain yields plus a known
 /// resource's bonus. Under the Nile (`economy::nile`) Egypt's Food gains 50% and it has no
-/// Production, so an Egyptian Settler values land by its Food (designer, 2026-11-22: Egypt
+/// Production, so an Egyptian Settler values tiles by their Food (designer, 2026-11-22: Egypt
 /// doesn't see Production).
 fn site_tile_yields(
     view: &PlayerView,
@@ -526,12 +526,12 @@ pub struct SiteBasics {
 /// One tile's part in `site_potential`.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Contribution {
-    /// Unexplored, or explored water or unknown terrain: nothing.
+    /// Unexplored or unknown terrain: nothing.
     None,
     /// Explored and foreign-owned: counted, yields excluded.
     Foreign,
-    /// Explored own or unowned land: its yields with known resources.
-    Land(Yields),
+    /// Explored own or unowned tile (land or water): its yields with known resources.
+    Tile(Yields),
 }
 
 #[derive(Clone, Copy)]
@@ -667,8 +667,8 @@ impl SiteBasics {
                         Contribution::None
                     } else if t.owner.is_some_and(|o| o != view.me) {
                         Contribution::Foreign
-                    } else if let Some(terrain) = t.terrain.filter(|t| t.is_land()) {
-                        Contribution::Land(site_tile_yields(view, faction, terrain, t.resource))
+                    } else if let Some(terrain) = t.terrain {
+                        Contribution::Tile(site_tile_yields(view, faction, terrain, t.resource))
                     } else {
                         Contribution::None
                     },
@@ -765,7 +765,7 @@ impl SiteBasics {
             match input.contribution {
                 Contribution::None => {}
                 Contribution::Foreign => foreign += 1,
-                Contribution::Land(tile) => {
+                Contribution::Tile(tile) => {
                     yields += if h.distance(pos) >= CITY_WORK_RADIUS {
                         Yields::new(
                             tile.food / 2,

@@ -703,6 +703,9 @@ pub enum ImprovementKind {
     /// Silicon's improvement (Future era resource).
     #[serde(alias = "LithiumMine")]
     QuartzMine,
+    /// Fish's improvement (turn 1, 30 Production; upgrades to Aquaculture at Green Revolution).
+    /// Appended last so existing `ImprovementKind as u64` AI production tie-break IDs stay stable.
+    FishingBoats,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]

@@ -29,6 +29,7 @@ export function improvementStem(kind: ImprovementKind, upgraded: boolean): strin
     case 'Mine': return upgraded ? 'deep-mine' : 'mine';
     case 'LumberMill': return 'lumber-mill';
     case 'Aquaculture': return 'aquaculture';
+    case 'FishingBoats': return upgraded ? 'aquaculture' : 'fishing-boats';
     case 'SaltpetreWorks': return 'saltpetre-works';
     case 'OilWell': return 'oil-well';
     case 'QuartzMine': return 'quartz-mine';
@@ -126,7 +127,7 @@ export function hasPaintedImprovementArt(kind: ImprovementKind, upgraded = false
 }
 
 export function missingImprovementArt(): string[] {
-  return ['farm', 'irrigated-farm', 'pasture', 'ranch', 'quarry', 'deep-quarry', 'mine', 'deep-mine', 'lumber-mill', 'aquaculture', 'saltpetre-works', 'oil-well', 'quartz-mine']
+  return ['farm', 'irrigated-farm', 'pasture', 'ranch', 'quarry', 'deep-quarry', 'mine', 'deep-mine', 'lumber-mill', 'aquaculture', 'fishing-boats', 'saltpetre-works', 'oil-well', 'quartz-mine']
     .filter((stem) => !urls.has(stem) || !urls.has(`${stem}-128`) || !urls.has(`${stem}-64`));
 }
 

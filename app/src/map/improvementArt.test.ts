@@ -30,6 +30,10 @@ it('ships a painted form for every resource improvement and reuses painted Farm 
   expect(hasPaintedImprovementArt('Mine', true)).toBe(true);
   expect(hasPaintedImprovementArt('LumberMill', false)).toBe(true);
   expect(hasPaintedImprovementArt('Aquaculture', false)).toBe(true);
+  expect(improvementStem('FishingBoats', false)).toBe('fishing-boats');
+  expect(improvementStem('FishingBoats', true)).toBe('aquaculture');
+  expect(hasPaintedImprovementArt('FishingBoats', false)).toBe(true);
+  expect(hasPaintedImprovementArt('FishingBoats', true)).toBe(true);
 });
 
 it('places improvement art clear of a metropolis banner and omits it when a hamlet banner leaves no readable clear pocket', () => {

@@ -683,8 +683,12 @@ pub fn pillageable(state: &GameState, h: Hex) -> bool {
         && !t.pillaged
         && !spares(state, owner)
         && state.city_at(h).is_none()
-        && crate::improvements::tile_kind(state, t)
-            .is_some_and(|k| k != ImprovementKind::Aquaculture)
+        && crate::improvements::tile_kind(state, t).is_some_and(|k| {
+            !matches!(
+                k,
+                ImprovementKind::Aquaculture | ImprovementKind::FishingBoats
+            )
+        })
 }
 
 /// Whether pillaging `h` heals (a Farm or Pasture).

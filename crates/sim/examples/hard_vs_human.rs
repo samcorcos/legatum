@@ -1948,17 +1948,19 @@ mod tests {
         // Combat without dice (rules 103) leaves no win on this tape.
         // Four split technologies (rules 104) give three cities at T50, two at T62 and an
         // elimination win at T135.
+        // Coastal Fish, Fishing Boats and coastal site scoring (rules 105, #932) give four cities
+        // at T50 and T62, one VP at T60 and T100, and no win on this tape.
         assert_eq!(
             first_map_game(true),
             json!({
                 "cities_t30": 2,
-                "cities_t50": 3,
-                "cities_t62": 2,
-                "vp_t100": 0,
-                "vp_t60": 0,
-                "win": true,
-                "win_turn": 135,
-                "win_type": "elimination",
+                "cities_t50": 4,
+                "cities_t62": 4,
+                "vp_t100": 1,
+                "vp_t60": 1,
+                "win": false,
+                "win_turn": null,
+                "win_type": null,
             })
         );
     }
@@ -2005,14 +2007,16 @@ mod tests {
         // Age cards as prices (rules 100, #915) give one VP at T60 and T100, no win.
         // Combat without dice (rules 103) leaves three cities at T62 and no VP at T100.
         // Four split technologies (rules 104) give four cities at T62, three VP at T100 and no win.
+        // Coastal Fish, Fishing Boats and coastal site scoring (rules 105, #932) give one VP at
+        // T60 and T100, and no win on this tape.
         assert_eq!(
             first_map_game(false),
             json!({
                 "cities_t30": 2,
                 "cities_t50": 4,
                 "cities_t62": 4,
-                "vp_t100": 3,
-                "vp_t60": 0,
+                "vp_t100": 1,
+                "vp_t60": 1,
                 "win": false,
                 "win_turn": null,
                 "win_type": null,
