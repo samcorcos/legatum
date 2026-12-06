@@ -1563,13 +1563,13 @@ mod tests {
         for (legacy_experimental, pinned_initial, pinned_turn3) in [
             (
                 false,
-                9_501_222_461_237_690_340u64,
-                9_243_386_594_821_795_822u64,
+                8_205_358_497_276_270_048u64,
+                16_389_275_662_547_023_742u64,
             ),
             (
                 true,
-                12_409_133_385_214_938_776u64,
-                9_662_157_703_861_066_578u64,
+                17_405_078_175_849_060_644u64,
+                17_710_588_286_728_376_754u64,
             ),
         ] {
             let mut setup = GameSetup::all_ai(7_100_010);
@@ -1592,7 +1592,7 @@ mod tests {
             let initial_hash = legacy_state.hash();
             assert_eq!(
                 initial_hash, pinned_initial,
-                "canonical initial_hash must match Rules 106 historical pin (experimental={legacy_experimental})"
+                "canonical initial_hash must match Rules 108 pin (experimental={legacy_experimental})"
             );
             let mut legacy_brains: BTreeMap<_, Box<dyn legatum_ai::Brain>> = legacy_state
                 .players
@@ -1634,7 +1634,7 @@ mod tests {
             assert_eq!(
                 legacy_state.hash(),
                 pinned_turn3,
-                "turn-3 hash must match Rules 106 historical pin (experimental={legacy_experimental})"
+                "turn-3 hash must match Rules 108 pin (experimental={legacy_experimental})"
             );
 
             // Recorded historical turns replay bit-identically with matching initial_hash.
