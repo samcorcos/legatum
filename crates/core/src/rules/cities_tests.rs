@@ -3835,8 +3835,77 @@ fn a_second_city_of_the_losing_empire_cannot_buy_the_contested_tile_first() {
             Event::TileBuyLost { city, owner, .. } if *owner == P0 => Some(*city),
             _ => None,
         })
+        .collect::<BTreeSet<_>>()
+        .into_iter()
         .collect();
     assert_eq!(lost, vec![a, a2]);
+}
+
+#[test]
+fn a_second_city_of_the_leading_empire_cannot_buy_ahead_of_a_better_rival_bid() {
+    // The mirror case: P1's leading city outranks P0's, but it already bought something this
+    // turn, so its bid fails. P1's second city ranks below P0's city, so P0 gets the tile, not
+    // the second city that happens to resolve in P1's own order list.
+    let mut s = two_players();
+    let b = found(&mut s, P1, at(8, 12));
+    let mut found_cities = None;
+    let sites: Vec<(i32, i32)> = (3..14).flat_map(|x| (6..16).map(move |y| (x, y))).collect();
+    'search: for &(x1, y1) in &sites {
+        for &(x2, y2) in &sites {
+            let mut t = s.clone();
+            let u1 = spawn_unit(&mut t, P0, UnitKind::Settler, at(x1, y1));
+            let Ok(a) = found_city(&mut t, u1, &mut Vec::new()) else {
+                continue;
+            };
+            let u2 = spawn_unit(&mut t, P1, UnitKind::Settler, at(x2, y2));
+            let Ok(b2) = found_city(&mut t, u2, &mut Vec::new()) else {
+                continue;
+            };
+            crate::visibility::update_explored(&mut t);
+            let (pa, pb, pb2) = (city(&t, a).pos, city(&t, b).pos, city(&t, b2).pos);
+            let tile = buy_candidates(&t, city(&t, b)).into_iter().find(|h| {
+                buy_candidates(&t, city(&t, a)).contains(h)
+                    && buy_candidates(&t, city(&t, b2)).contains(h)
+                    && h.distance(pb) <= h.distance(pa)
+                    && h.distance(pa) <= h.distance(pb2)
+            });
+            if let Some(tile) = tile {
+                found_cities = Some((t, a, b2, tile));
+                break 'search;
+            }
+        }
+    }
+    let (mut s, a, b2, tile) =
+        found_cities.expect("a tile all three cities can buy, ranked b, then a, then b2");
+    // Sizes break any distance tie the same way: b, then a, then b2.
+    city_mut(&mut s, b).population = 5;
+    city_mut(&mut s, a).population = 3;
+    city_mut(&mut s, b2).population = 1;
+    s.player_mut(P0).gold = 1000;
+    s.player_mut(P1).gold = 1000;
+    let orders = BTreeMap::from([
+        (P0, vec![buy_tile(a, tile)]),
+        (
+            P1,
+            vec![
+                Order::BuyItem {
+                    city: b,
+                    item: spearman(),
+                },
+                buy_tile(b, tile),
+                buy_tile(b2, tile),
+            ],
+        ),
+    ]);
+    let (next, events) = crate::resolve_turn(&s, &orders);
+    assert_eq!(next.map.get(tile).unwrap().owner, Some(P0));
+    assert_eq!(next.map.get(tile).unwrap().city, Some(a));
+    // P1's second city is told it lost to P0's better-placed city.
+    assert!(events.iter().any(|e| matches!(
+        e,
+        Event::TileBuyLost { city, owner, winner, winner_city, .. }
+            if *city == b2 && *owner == P1 && *winner == P0 && *winner_city == a
+    )));
 }
 
 #[test]
