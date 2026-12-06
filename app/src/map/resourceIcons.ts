@@ -66,9 +66,12 @@ export { STACK_LIFT };
 const hits = (x: number, y: number, s: Slot, covers: readonly Cover[]) => covers.some((c) =>
   x + s.dx + s.radius + GAP > c.x && x + s.dx - s.radius - GAP < c.x + c.w && y + s.dy + s.radius + GAP > c.y && y + s.dy - s.radius - GAP < c.y + c.h);
 
-/** The top slot unless a banner covers it and the side slot is clear. */
+/** The top slot unless a cover hits it, then the left side slot, then its right-side mirror (for east neighbours of sprawling cities). */
 export function pickSlot(x: number, y: number, slots: { top: Slot; side: Slot }, covers: readonly Cover[]): Slot {
-  return hits(x, y, slots.top, covers) && !hits(x, y, slots.side, covers) ? slots.side : slots.top;
+  if (!hits(x, y, slots.top, covers)) return slots.top;
+  if (!hits(x, y, slots.side, covers)) return slots.side;
+  const right: Slot = { ...slots.side, dx: -slots.side.dx };
+  return !hits(x, y, right, covers) ? right : slots.top;
 }
 
 // These inks remain in use for the far-tier marks and improvement outlines. The normal marker is

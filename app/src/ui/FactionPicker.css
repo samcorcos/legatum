@@ -97,6 +97,9 @@
     background: color-mix(in srgb, var(--panel-2) 50%, transparent);
   }
 }
+.fs-tile:last-child {
+  border-bottom-color: transparent;
+}
 .fs-tile.on {
   background: var(--panel-2);
   border-left-color: var(--accent);
@@ -132,26 +135,34 @@
 }
 
 /* The sheet: a hero (leader portrait, name, lore, pips), strengths paired with their price, the
-   unique piece card, then the win/lose/counter/goal facts and the one primary action. The
-   `paper-grain` class (premium.css) lays a faint grain and warm vignette under it. */
+   unique piece card(s), then the goal and counter facts. Every faction uses the same four-band
+   vertical anatomy and the same two-column alignment so nothing jumps as you browse. */
 .fs-sheet {
+  --fs-col-gap: 18px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 8px;
   min-height: 0;
-  padding: 6px 20px 4px;
+  padding: 8px 20px 6px;
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+.fs-sheet > * {
+  width: 100%;
+  max-width: 1120px;
+  margin-inline: auto;
 }
 
 .fs-hero {
   --pw: 96px;
   --ph: 120px;
   display: grid;
+  flex: none;
   grid-template-columns: var(--pw) minmax(0, 1fr);
   gap: 18px;
-  align-items: center;
-  padding-bottom: 4px;
+  align-items: start;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--rule);
 }
 .fs-portrait-random {
   display: grid;
@@ -167,8 +178,9 @@
 .fs-hero-text {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
   min-width: 0;
+  padding-top: 2px;
 }
 .fs-sheet-name {
   font: var(--display-weight) 26px/1.05 var(--display);
@@ -184,7 +196,6 @@
 .fs-hero-text .sd span:first-child {
   max-width: 28px;
 }
-.fs-random-divider { margin: 3px 0 0; }
 .fs-random-candidates {
   display: flex;
   flex: 1 1 auto;
@@ -269,26 +280,37 @@
 
 .fs-lore {
   margin: 0;
+  max-width: 70ch;
   text-wrap: pretty;
-  font: 400 12.5px/1.32 var(--display);
+  font: 400 12.5px/1.34 var(--display);
   color: var(--ink-2);
 }
 
-/* Strengths and their price: MedallionRows (premium.css), one pair per row. */
-/* Every sheet reads the same way: what the faction gains on the left, what it pays on the right
-   (designer, 2026-11-15). */
+/* Section eyebrow shared by Strengths, Drawbacks and Unique pieces. */
+.fs-col-lbl {
+  display: block;
+  font: 600 10px/1 var(--sans);
+  letter-spacing: var(--label-track);
+  text-transform: uppercase;
+  color: var(--label-color);
+  margin-bottom: 2px;
+}
+.fs-col-lbl.good {
+  color: color-mix(in srgb, var(--good) 78%, var(--ink));
+}
+.fs-col-lbl.bad {
+  color: color-mix(in srgb, var(--bad) 82%, var(--ink));
+}
+
+/* Strengths and their price: MedallionRows (premium.css), anchored right below the hero. */
 .fs-pairs {
   display: grid;
-  flex: 1 1 auto;
-  grid-template-columns: 1fr 1fr;
-  gap: 0 18px;
-  align-content: center;
-  align-items: start;
-}
-.fs-pairs.one-pair {
-  flex: 0 0 auto;
+  flex: none;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0 var(--fs-col-gap);
   align-content: start;
-  margin-top: 4px;
+  align-items: start;
+  min-height: 128px;
 }
 .fs-col {
   display: flex;
@@ -297,41 +319,24 @@
   min-width: 0;
 }
 
-/* Under the traits: the special unit and building cards, then the goal and its counter. A faction
-   with one card puts the goal beside it; with two or three the cards take a row each side by side. */
+/* Under the traits: unique piece card(s), then the goal and counter facts on the same two-column
+   grid so every vertical edge lines up down the sheet. */
 .fs-lower {
   display: flex;
-  flex: 1 1 auto;
+  flex: none;
   flex-direction: column;
-  justify-content: center;
-  gap: 6px;
-  margin-top: 2px;
+  gap: 8px;
 }
-.fs-lower.one {
-  display: grid;
-  align-items: stretch;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 0 18px;
-  align-items: start;
+.fs-pieces-band {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 .fs-cards {
   display: grid;
-  gap: 8px;
+  gap: 8px var(--fs-col-gap);
   grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.fs-cards[data-count='1'] {
-  grid-template-columns: minmax(0, 1fr);
-}
-.fs-cards[data-count='1'],
-.fs-cards[data-count='1'] .pc {
-  height: 100%;
-  max-height: 225px;
-}
-.fs-cards[data-count='1'] .pc {
-  --pc-art: 120px;
-}
-.fs-lower.one .fs-facts {
-  align-self: center;
+  align-items: stretch;
 }
 .fs-cards[data-count='3'] {
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -350,16 +355,13 @@
 .fs-sheet .pc-stat > :first-child {
   margin-left: -19px;
 }
-.fs-lower:not(.one) .fs-cards {
-  flex: 1 1 auto;
-  max-height: 210px;
-}
 .fs-sheet .pc {
-  --pc-art: 72px;
+  --pc-art: 70px;
+  min-height: 136px;
   align-items: center;
-  align-content: center;
-  padding: 6px 8px;
-  column-gap: 9px;
+  padding: 6px 10px;
+  column-gap: 10px;
+  box-shadow: inset 0 0 0 2px var(--panel), inset 0 0 0 3px var(--rule), 0 1px 2px rgba(43, 36, 25, 0.06);
 }
 .fs-sheet .pc-head {
   flex-direction: column;
@@ -377,7 +379,7 @@
 }
 .fs-sheet .pc-vs {
   flex-direction: column;
-  margin-top: 2px;
+  margin-top: 1px;
 }
 .fs-sheet .pc-text {
   margin-top: 1px;
@@ -389,18 +391,16 @@
 }
 .fs-facts {
   display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  gap: 0 22px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0 var(--fs-col-gap);
   align-items: start;
-}
-.fs-lower.one .fs-facts {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 5px;
+  padding-top: 8px;
+  border-top: 1px solid var(--rule);
 }
 .fs-facts-col {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
 }
 .fs-fact .lbl {
   display: flex;
@@ -418,7 +418,7 @@
   margin: 2px 0 0;
   text-wrap: pretty;
   font-size: 11px;
-  line-height: 1.26;
+  line-height: 1.28;
   color: var(--ink-2);
 }
 .fs-goal-head {
@@ -440,38 +440,61 @@
   color: var(--muted);
 }
 
-/* Taller windows get a bigger portrait and a taller stage; the 1000x600 laptop stays the tight case. */
-@media (min-height: 760px) {
+/* Taller desktop windows get a bigger portrait, generous band rhythm and stable min-heights so
+   every band stays anchored at the same Y position as you step through all 11 factions. Gated on
+   width too so tall phones (e.g. 390x844) never receive desktop art sizing. */
+@media (min-height: 760px) and (min-width: 760px) {
   .faction-stage {
     height: 100dvh;
+  }
+  .fs-sheet {
+    --fs-col-gap: 24px;
+    gap: 20px;
+    padding: 20px 32px 24px;
   }
   .fs-hero {
     --pw: 136px;
     --ph: 172px;
+    gap: 22px;
+    padding-bottom: 18px;
   }
   .fs-hero-text {
-    justify-content: center;
-    gap: 7px;
+    gap: 8px;
+    padding-top: 10px;
   }
   .fs-sheet-name {
-    font-size: 30px;
+    font-size: 32px;
   }
   .fs-hero .pf-crest {
     transform: scale(1);
     transform-origin: bottom right;
   }
-  .fs-sheet {
-    gap: 10px;
-    padding: 14px 24px 14px;
-  }
   .fs-lore {
     font-size: 15px;
+    line-height: 1.42;
+  }
+  .fs-ratings {
+    margin-top: 6px;
+    gap: 6px 20px;
+  }
+  .fs-pairs {
+    min-height: 164px;
+  }
+  .fs-col {
+    gap: 6px;
+  }
+  .fs-col-lbl {
+    margin-bottom: 4px;
+  }
+  .fs-trait {
+    padding: 5px 0 7px;
   }
   .fs-trait .mr-text,
   .fs-fact p,
   .fs-sheet .pc-vs,
   .fs-sheet .pc-text {
     font-size: 13px;
+    line-height: 1.38;
   }
   .fs-sheet .pc-stat b {
     font-size: 14px;
@@ -479,51 +502,61 @@
   .fs-sheet .pc-name {
     font-size: 19px;
   }
-  .fs-trait {
-    padding: 3px 0 4px;
+  .fs-lower {
+    gap: 20px;
+  }
+  .fs-pieces-band {
+    gap: 8px;
   }
   .fs-sheet .pc {
     --pc-art: 112px;
-    padding: 10px 14px;
-    column-gap: 14px;
+    min-height: 166px;
+    padding: 14px 16px;
+    column-gap: 16px;
   }
-  .fs-cards[data-count='1'],
-  .fs-cards[data-count='1'] .pc {
-    max-height: 260px;
-  }
-  .fs-cards[data-count='1'] .pc-name {
-    font-size: 22px;
-  }
-  .fs-cards[data-count='1'] .pc-stat b {
-    font-size: 15px;
-  }
-  .fs-cards[data-count='1'] .pc {
-    --pc-art: 128px;
+  .fs-sheet .pc-body {
+    gap: 6px;
   }
   .fs-cards[data-count='3'] .pc {
     --pc-art: 72px;
     padding: 10px 10px;
     column-gap: 9px;
   }
-  .fs-lower {
+  .fs-facts {
+    padding-top: 16px;
+  }
+  .fs-facts-col {
     gap: 10px;
   }
+  .fs-goal-head {
+    margin-top: 4px;
+  }
   .fs-goal-head b {
-    font-size: 17px;
+    font-size: 18px;
+  }
+  .fs-head {
+    padding: 10px 24px;
   }
   .fs-gallery {
-    padding: 10px 8px;
-    gap: 3px;
+    padding: 8px 10px;
+    gap: 2px;
+  }
+  .fs-tile {
+    padding: 5px 8px;
+    gap: 9px;
+  }
+  .fs-tile-check {
+    top: 7px;
+    right: 8px;
   }
 }
 
-/* Phones: the gallery sits above the sheet instead of beside it (not a target size, but keeps the
-   stage usable rather than unreadably squeezed — legatum-ui: phone is not a target, delete rather
-   than fix a phone-only break). Kept minimal on purpose. */
+/* Phones: stack the gallery above the sheet and collapse multi-column bands to one readable column
+   so cards and traits never squeeze or spill horizontally on narrow viewports (e.g. 390x844). */
 @media (max-width: 640px) {
   .fs-body {
     grid-template-columns: 1fr;
-    grid-template-rows: minmax(0, 40%) minmax(0, 60%);
+    grid-template-rows: minmax(0, 34%) minmax(0, 66%);
   }
   .fs-gallery {
     flex-direction: row;
@@ -533,6 +566,29 @@
   }
   .fs-tile {
     width: auto;
+  }
+  .fs-sheet {
+    padding: 8px 12px 12px;
+    gap: 10px;
+  }
+  .fs-hero {
+    --pw: 72px;
+    --ph: 90px;
+    gap: 12px;
+  }
+  .fs-pairs,
+  .fs-cards,
+  .fs-cards[data-count='3'],
+  .fs-facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    min-height: 0;
+  }
+  .fs-sheet .pc {
+    --pc-art: 56px;
+    min-height: 0;
+    padding: 8px 10px;
+    column-gap: 10px;
   }
 }
 

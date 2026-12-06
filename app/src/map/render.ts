@@ -19,7 +19,7 @@ import { iconEpoch, tintedIcon } from '../icons';
 import type { LookId } from '../brand/look';
 import { SELECT_HALO, SELECT_INK, selectionBreath, selectionBurst } from './selectionMark';
 import { MAP_STYLES, mapBorderColor, mapPlayerColor, type MapStyle } from './style';
-import { cityBannerRise, cityDrawDrop, cityDrawScale, cityStem, cityTier } from './cityArt';
+import { blockedCityDirs, cityBannerRise, cityDrawDrop, cityDrawScale, cityStem, cityTier, placeCity } from './cityArt';
 import { CITY_DROP, TerrainCache, TOWN_OVAL } from './terrain';
 import { getBorderVariant } from './borderVariant';
 import { getTerrainVariant } from './terrainVariant';
@@ -29,7 +29,7 @@ import { reachTiles } from './reach';
 import type { MapCue, ReportArrow } from './cues';
 import { drawSiegeBadge, drawSiegeBar, drawSiegeRing, drawSiegeSealRing, SIEGE_BAR_GAP, SIEGE_BAR_H, siegeRingBox, siegeSealRingBox, WALLS_STONE, WALLS_TRACK } from './siegeMark';
 import type { SiegeLevel } from '../siege';
-import { miniatureImage } from '../unitArt';
+import { embarkHullImage, miniatureImage } from '../unitArt';
 import { siegePropFor, siegePropImage, siegePropRect, type SiegeProp } from '../siegeProps';
 import { attackableEnemies, drawEraPlaque, drawStrengthChip, matchupStrength, plaqueHeight, unitEra } from './unitEra';
 import { rankLevel } from '../rankInsignia';
@@ -564,7 +564,17 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     toScreen: (p) => worldToScreen(cam, w, h, p.x, p.y), hexPx, zoom: z, dpr, far: isFar(hexPx), w, h, colorOf: mapBorderColor,
     eraOf: (owner) => Math.max(0, (view.players.find((p) => p.id === owner)?.era ?? 1) - 1),
     factionOf: (owner) => factionOf.get(owner),
-    city: (id) => { const c = view.cities.find((x) => x.id === id); return c ? { population: c.population, owner: c.owner, ring: cityRing(view, c) } : null; },
+    city: (id) => {
+      const c = view.cities.find((x) => x.id === id);
+      if (!c) return null;
+      const baseRing = cityRing(view, c);
+      const tile = tileIndex(c.pos, view.width, view.height);
+      const blocked = blockedCityDirs(tile, view.tiles, view.width, view.height);
+      const era = Math.max(0, (view.players.find((p) => p.id === c.owner)?.era ?? 1) - 1);
+      const placement = placeCity(era, cityTier(c.population), Boolean(baseRing), blocked, c.id);
+      const ring = baseRing ? cityRing(view, c, placement.tier) : null;
+      return { population: c.population, owner: c.owner, ring, placement };
+    },
     unitAt: (id) => { const u = view.units.find((x) => x.id === id); return u ? inp.unitPos.get(id) ?? hexToPixel(u.pos, HEX_SIZE) : null; },
     tokenHalf: isFar(hexPx) ? PIP_HALF : tokenHalf(hexPx),
     landmarkAt: (city, building) => { const l = landmarksOf(view).find((x) => x.city === city && x.building === building); return l ? hexToPixel(l.hex, HEX_SIZE) : null; },
@@ -1227,7 +1237,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     if (u.occupation_lock != null) lockMarks.push({ x, y, w: tw });
     const hasMini = isBarbarian(u.owner) ? barbarianMiniature(u.kind as UnitKind) : !!miniatureImage(u.kind as UnitKind, factionOf.get(u.owner));
     drawnUnits.push({ id: u.id, pos: u.pos, rect: unitOverlapRect(x, y, tw, hasMini, u.military, u.hp < 100) });
-    drawUnit(ctx, look, u, x, y, tw, dpr, u.owner === view.me, inp.pendingMarks.get(u.id), factionOf.get(u.owner), strengthCue, siegePropFor(view, u), hexBox, u.owner === view.me && isColoniaFounder(view, u.id));
+    const unitTile = view.tiles[tileIndex(u.pos, view.width, view.height)];
+    drawUnit(ctx, look, u, x, y, tw, dpr, u.owner === view.me, inp.pendingMarks.get(u.id), factionOf.get(u.owner), strengthCue, siegePropFor(view, u), hexBox, u.owner === view.me && isColoniaFounder(view, u.id), unitTile?.terrain === 'Coast');
     if (tileStack && sorted.length > 2 && tileStack.badgeUnitId === u.id) drawBadge(ctx, look, x - tw, y - tw, tw * 0.45, String(sorted.length), true);
   }
   // A natural wonder's bonus pill that a resting counter would hide goes above the units (still under the banners).
@@ -1701,8 +1712,13 @@ export function referenceBannerCovers(view: PlayerView, look: LookId, siege: Rea
     const spec = bannerSpec(view, c, faction ? `glyph-${faction.toLowerCase()}` : null, false);
     const meters = c.owner === view.me && c.visible ? bannerMeters(c, faction) : [];
     const at = { x: world.x * LANDMARK_REF_ZOOM, y: world.y * LANDMARK_REF_ZOOM };
+    const tile = tileIndex(c.pos, view.width, view.height);
+    const era = Math.max(0, (view.players.find((pl) => pl.id === c.owner)?.era ?? 1) - 1);
+    const hasWall = Boolean(cityRing(view, c));
+    const p = placeCity(era, cityTier(c.population), hasWall, blockedCityDirs(tile, view.tiles, view.width, view.height), c.id);
+    const townAt = { x: (world.x + p.dx) * LANDMARK_REF_ZOOM, y: (world.y + p.dy) * LANDMARK_REF_ZOOM };
     // The painted town too, so a wonder beside a city never stands on its towers (UI review, 2026-11-22).
-    return [bannerBlock(c, spec, meters, at, hexPx, fs, look, 1, siege, cityDrawScale(cityStem(Math.max(0, (view.players.find((pl) => pl.id === c.owner)?.era ?? 1) - 1), cityTier(c.population)))).cover, townCover(at, hexPx)];
+    return [bannerBlock(c, spec, meters, at, hexPx, fs, look, 1, siege, p.townScale).cover, townCover(townAt, hexPx, hasWall ? p.ringScale : p.townScale)];
   }).flat();
   refCoverMemo.set(view, { look, siege, covers });
   return covers;
@@ -1874,7 +1890,16 @@ export function drawFortifyMark(ctx: CanvasRenderingContext2D, x: number, y: num
   if (ic) ctx.drawImage(ic, x, y, 12, 12);
 }
 
-function drawUnit(ctx: CanvasRenderingContext2D, look: LookId, u: UnitView, x: number, y: number, w: number, dpr: number, mine: boolean, mark: PendingMark | undefined, faction?: Faction, cue?: StrengthCue | null, prop?: SiegeProp | null, hexBox?: { cx: number; half: number }, colonia = false) {
+function drawUnit(ctx: CanvasRenderingContext2D, look: LookId, u: UnitView, x: number, y: number, w: number, dpr: number, mine: boolean, mark: PendingMark | undefined, faction?: Faction, cue?: StrengthCue | null, prop?: SiegeProp | null, hexBox?: { cx: number; half: number }, colonia = false, embarked = false) {
+  if (embarked) {
+    const hull = embarkHullImage();
+    if (hull) {
+      const g = miniatureGeometry(w);
+      const hullSize = g.S * 1.15;
+      // Align the open midship deck right beneath the miniature's feet so the unit rides inside the boat.
+      ctx.drawImage(hull, x - hullSize / 2, y + g.baseDy - hullSize * 0.48, hullSize, hullSize);
+    }
+  }
   if (isBarbarian(u.owner)) drawBarbarianToken(ctx, look, u.kind as UnitKind, u.military, x, y, w, dpr);
   else drawToken(ctx, look, u.kind as UnitKind, mapPlayerColor(u.owner), u.military, x, y, w, dpr, u.owner, 1, faction);
   // A unit an Engineer covers wears its siege gear in front of its feet, on the hex's right side and always inside the hex: the
@@ -2035,9 +2060,15 @@ function drawRoute(
  */
 export function cityArtCovers(view: PlayerView, toScreen: (p: { x: number; y: number }) => { x: number; y: number }, zoom: number, hexPx: number): (Cover & { tile: number })[] {
   if (isFar(hexPx)) return [];
+  const eraOf = new Map(view.players.map((p) => [p.id, Math.max(0, (p.era ?? 1) - 1)]));
   return view.cities.flatMap((c) => {
     const tile = tileIndex(c.pos, view.width, view.height);
     if (tile < 0 || !view.tiles[tile]?.explored) return [];
-    return [{ ...townCover(toScreen(hexToPixel(c.pos, HEX_SIZE)), HEX_SIZE * zoom), tile }];
+    const hasWall = Boolean(cityRing(view, c));
+    const blocked = blockedCityDirs(tile, view.tiles, view.width, view.height);
+    const p = placeCity(eraOf.get(c.owner) ?? 0, cityTier(c.population), hasWall, blocked, c.id);
+    const base = hexToPixel(c.pos, HEX_SIZE);
+    const footprintScale = hasWall ? p.ringScale : p.townScale;
+    return [{ ...townCover(toScreen({ x: base.x + p.dx, y: base.y + p.dy }), HEX_SIZE * zoom, footprintScale), tile }];
   });
 }

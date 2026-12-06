@@ -151,7 +151,7 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
     }
     // No Walls work finishes while the city is under attack (core `walls_work_blocked`).
     if (item.kind === 'Building' && (item.building === 'UpgradeWalls' || item.building === 'Walls') && city.detail?.walls_blocked) return `Walls can't be finished while ${city.name} is under attack. Production waits.`;
-    if (item.kind === 'Building' && item.building === 'UpgradeWalls') return (city.walls_hp ?? 0) < (city.walls_max_hp ?? 0) ? `${city.name}'s Walls are damaged and never regrow. This build restores them.` : `Upgrade Walls adds ${WALLS_HP_PER_LEVEL} to ${city.name}'s Walls.`;
+    if (item.kind === 'Building' && item.building === 'UpgradeWalls') return (city.walls_hp ?? 0) < (city.walls_max_hp ?? 0) ? `${city.name}'s Walls are damaged. This build restores them right away.` : `Upgrade Walls adds ${WALLS_HP_PER_LEVEL} to ${city.name}'s Walls.`;
     if (item.kind === 'Building') {
       const yields = buildingStatsFor(factionOf(view), item.building).yields;
       const gain = (['food', 'production', 'gold', 'science'] as YieldKey[]).find((key) => (yields[key] ?? 0) > 0);
@@ -268,7 +268,7 @@ function researchSuggestion(ctx: AdvisorContext, order?: Extract<Order, { type: 
   const steps: AdvisorStep[] = [
     { instruction: `${ctx.touch ? 'Tap' : 'Click'} Research at the top.`, key: ctx.touch ? undefined : 'T', target: control('research') },
     { instruction: names[0] ? `${ctx.touch ? 'Tap' : 'Click'} ${names[0]}.` : 'Choose a technology.', target: techs[0] ? control('tech', techs[0]) : null },
-    ...techs.slice(1).map((tech): AdvisorStep => ({ instruction: `${ctx.touch ? 'Tap' : 'Click'} ${TECH_NAME[tech]} to queue it next.`, target: control('queueTech', tech) })),
+    ...techs.slice(1).map((tech): AdvisorStep => ({ instruction: ctx.touch ? `Tap + on ${TECH_NAME[tech]} to queue it next.` : `Shift+click ${TECH_NAME[tech]} (or click +) to queue it next.`, target: control('queueTech', tech) })),
   ];
   return { id: 'research', title, why: order && techs.length ? researchWhy({ type: 'SetResearch', tech: techs[0] }, ctx.view) : RESEARCH_FALLBACK,
     current: ctx.techOpen ? 1 + done : 0, steps };
@@ -396,9 +396,11 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
       nextTech &&
       ((ctx.techOpen && queue.length === 1) || (ctx.researchQueueDrained && queue.length === 0))) {
     return { id: 'researchQueue', title: 'Queue your research', acknowledge: true, current: ctx.techOpen ? 1 : 0,
-      why: queue.length ? 'Queued technologies keep research moving. Clicking a later technology queues everything it needs first.' : 'Choose a technology to resume research.',
+      why: queue.length ? 'Queued technologies keep research moving. Clicking a later technology sets your path there; Shift+click or + adds to your queue.' : 'Choose a technology to resume research.',
       steps: [{ instruction: `${ctx.touch ? 'Tap' : 'Click'} Research at the top.`, target: control('research') },
-        { instruction: `${ctx.touch ? 'Tap' : 'Click'} ${TECH_NAME[nextTech]} to queue it next.`, target: control('queueTech', nextTech) }] };
+        { instruction: queue.length
+          ? (ctx.touch ? `Tap + on ${TECH_NAME[nextTech]} to queue it next.` : `Shift+click ${TECH_NAME[nextTech]} (or click +) to queue it next.`)
+          : `${ctx.touch ? 'Tap' : 'Click'} ${TECH_NAME[nextTech]} to research it next.`, target: control('queueTech', nextTech) }] };
   }
   const pendingQueue = pendingResearchQueue(orders);
   if (pendingQueue?.length && choice?.type === 'SetResearchQueue' && !skipped.includes('research')) {

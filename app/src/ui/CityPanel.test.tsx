@@ -303,6 +303,45 @@ it('shows a damaged city healing 20 a turn, and says why when an enemy is adjace
   expect(container.querySelector('[data-testid="city-heal"]')!.classList.contains('paused')).toBe(true);
 });
 
+it('shows passive Walls repair status in the walls tooltip', async () => {
+  const { city, view } = await renderCity();
+  Object.assign(city, { walls: true, walls_level: 1, walls_hp: 60, walls_max_hp: 100 });
+  Object.assign(city.detail!, { walls_repair_in: 3, walls_repair_blocked: false });
+  act(() => root.render(<CityPanel city={city} view={view} />));
+  const wallsTip = () => container.querySelector('[data-testid="city-walls-bar"]')!.closest<HTMLElement>('.tip-trigger')!;
+  act(() => wallsTip().click());
+  expect(document.querySelector('.tip-bubble:not([hidden])')?.textContent).toContain('Repair starts in 3 turns.');
+
+  Object.assign(city.detail!, { walls_repair_in: 0, walls_repair_blocked: false });
+  act(() => root.render(<CityPanel city={city} view={view} />));
+  expect(document.querySelector('.tip-bubble:not([hidden])')?.textContent).toContain('Repairing +20 a turn.');
+
+  Object.assign(city.detail!, { walls_repair_in: 0, walls_repair_blocked: true });
+  act(() => root.render(<CityPanel city={city} view={view} />));
+  expect(document.querySelector('.tip-bubble:not([hidden])')?.textContent).toContain('Repair paused: an enemy military unit is next to the city.');
+});
+
+it('shows rebuild countdown and mending status for breached Walls of Constantinople without a 0/0 bar', async () => {
+  const { city, view } = await renderCity();
+  Object.assign(city, { walls: false, walls_level: 0, walls_hp: 0, walls_max_hp: 0, constantinople_walls: true });
+  Object.assign(city.detail!, { walls_repair_in: 4, walls_repair_blocked: false });
+  act(() => root.render(<CityPanel city={city} view={view} />));
+  const bar = container.querySelector('[data-testid="city-walls-bar"]')!;
+  expect(bar.textContent).toBe('Breached');
+  expect(bar.parentElement!.textContent).not.toContain('/0');
+  const wallsTip = bar.closest<HTMLElement>('.tip-trigger')!;
+  act(() => wallsTip.click());
+  expect(document.querySelector('.tip-bubble:not([hidden])')?.textContent).toContain('Rebuild starts in 4 turns.');
+
+  Object.assign(city.detail!, { walls_repair_in: 1 });
+  act(() => root.render(<CityPanel city={city} view={view} />));
+  expect(document.querySelector('.tip-bubble:not([hidden])')?.textContent).toContain('Rebuild starts next turn.');
+
+  Object.assign(city.detail!, { walls_repair_in: 0 });
+  act(() => root.render(<CityPanel city={city} view={view} />));
+  expect(document.querySelector('.tip-bubble:not([hidden])')?.textContent).toContain('Rebuilding at 10% this turn.');
+});
+
 it('names what the next population unlocks on the growth bar, with a tooltip explaining why', async () => {
   const { city } = await renderCity();
   // Population 1: the core lists the Settler at 2.

@@ -1325,6 +1325,7 @@ fn peace_rebuild_and_third_party_capture_do_not_falsely_score_breach() {
             kind: crate::diplomacy::TreatyKind::Peace,
             gold: 0,
             gold_per_turn: 0,
+            resources: Vec::new(),
         }],
     );
     let (s, _) = crate::resolve_turn(&s, &offer_orders);

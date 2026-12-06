@@ -69,9 +69,6 @@ pub struct StagingSeat {
     /// Hard+Search (see `PlayerSetup::search`); omitted when false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub search: bool,
-    /// Hard (experimental) (see `PlayerSetup::experimental`); omitted when false.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub experimental: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -552,7 +549,7 @@ impl Room {
                     is_human: s.kind.human(),
                     difficulty: s.difficulty,
                     search: s.search,
-                    experimental: s.experimental,
+                    experimental: false,
                 }
             })
             .collect();
@@ -600,7 +597,6 @@ mod faction_tests {
                 team: i,
                 difficulty: AiDifficulty::Hard,
                 search: false,
-                experimental: false,
             })
             .collect();
         let room = Room::new(

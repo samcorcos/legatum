@@ -152,6 +152,7 @@ describe.skipIf(!available)('WASM production banking', () => {
   it('a Great Work bank goes stale once the empire completes its Great Work', () => {
     const { s, a, b } = fixture();
     const building: BuildingKind = 'SuezCanal';
+    s.players[0].techs = TECHS.slice(0, TECHS.indexOf('SteamPower') + 1);
     const [required] = greatWorkRequirement(building)!;
     for (const c of [a, b]) {
       c.population = 8;

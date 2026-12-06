@@ -232,6 +232,7 @@ fn peace_acceptance_is_deterministic_from_public_strength_and_own_city_danger() 
                 kind: TreatyKind::Peace,
                 gold: 0,
                 gold_per_turn: 0,
+                resources: Vec::new(),
             }],
         )]),
     );
@@ -507,6 +508,7 @@ fn peace_uses_eight_turn_age_ratio_gate_and_five_turn_kind_cooldown() {
         kind: TreatyKind::Peace,
         gold: 0,
         gold_per_turn: 0,
+        resources: Vec::new(),
     };
     s.turn = 8;
     assert!(!choices(&view(&s)).contains(&offer));
@@ -544,7 +546,8 @@ fn peace_ratio_is_assessed_separately_for_each_opponent() {
             to: TeamId(2),
             kind: TreatyKind::Peace,
             gold: 0,
-            gold_per_turn: 0
+            gold_per_turn: 0,
+            resources: Vec::new(),
         }]
     );
 }
@@ -560,6 +563,7 @@ fn healthy_active_siege_does_not_sign_a_timed_truce() {
         kind: TreatyKind::Peace,
         gold: 0,
         gold_per_turn: 0,
+        resources: Vec::new(),
     };
     assert!(!choices(&v).contains(&offer)); // A dominant army does not qualify for the 130% peace gate.
     v.cities
@@ -682,6 +686,7 @@ fn alliance_view() -> PlayerView {
                 kind: TreatyKind::Alliance,
                 gold: 0,
                 gold_per_turn: 0,
+                resources: Vec::new(),
             }],
         )]),
     );
@@ -898,6 +903,7 @@ fn an_alliance_that_joins_a_war_on_the_visible_leader_needs_a_reachable_target()
                 kind: TreatyKind::Alliance,
                 gold: 0,
                 gold_per_turn: 0,
+                resources: Vec::new(),
             }],
         )]),
     );
@@ -973,6 +979,7 @@ fn an_alliance_into_a_war_nobody_wants_is_refused() {
                 kind: TreatyKind::Alliance,
                 gold: 0,
                 gold_per_turn: 0,
+                resources: Vec::new(),
             }],
         )]),
     );
@@ -1008,6 +1015,7 @@ fn an_alliance_offer_to_a_peaceful_empire_says_it_would_join_our_war() {
         kind: TreatyKind::Alliance,
         gold: 0,
         gold_per_turn: 0,
+        resources: Vec::new(),
     };
     let action = v
         .diplomacy

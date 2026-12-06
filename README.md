@@ -46,8 +46,8 @@ These are the design rules the project holds itself to. Where the game falls sho
 - **Nobody waits.** Turns are simultaneous. Every empire, human or AI, plans at the same time, and the engine resolves all the orders together in fixed stages.
 - **No hidden maths.** Yields, costs and combat strengths open into a breakdown. Attacks, advances and Peace offers show a forecast before you commit.
 - **The race is always visible.** Victory points (VP) are public from turn one. World Age cards, faction goals, world wonders and held rival capitals are on one screen, with who holds each. A team that holds its target for ten turns wins, so a leader is on a clock everyone can see.
-- **Eleven peoples, each with a goal.** Switzerland, India, Byzantium (an early design: its rule kit is under review), Germany, the Celts, the Mongols, Sparta, Athens, the Aztecs, Egypt and Rome each have a signature strength, a drawback that pays for it and a faction goal worth 2 VP. <!-- peoples-count -->
-- **An AI that plays by your rules.** Easy, Normal, Hard and Hard (experimental) get no extra yields, no cheaper costs, no stronger units and no extra sight. Each AI empire plans from the same fogged view a player in its seat would have. A harder level decides better. The exact scope is under [What the AI can see and do](#what-the-ai-can-see-and-do).
+- **Eleven peoples, each with a goal.** Switzerland, India, Byzantium, Germany, the Celts, the Mongols, Sparta, Athens, the Aztecs, Egypt and Rome each have a signature strength, a drawback that pays for it and a faction goal worth 2 VP. <!-- peoples-count -->
+- **An AI that plays by your rules.** Easy, Normal and Hard get no extra yields, no cheaper costs, no stronger units and no extra sight. Each AI empire plans from the same fogged view a player in its seat would have. A harder level decides better. The exact scope is under [What the AI can see and do](#what-the-ai-can-see-and-do).
 - **Strategy with a counter.** Rushing, expanding wide, turtling, building an economy and playing diplomatically are each designed to have an answer, so the best plan depends on your people, the map and your neighbours. Expansion, by settling or by conquest, is the core loop. Staying small is deliberately weak.
 - **Close to the end.** A leader can pull ahead, but tech diffusion can cut a technology's cost by up to 50% when other empires know it, a public warning names whoever is closest to winning, and the Hard AI will go to war to contain them.
 - **The next action is obvious.** The aim is one clear primary button on each screen and a reason on anything you cannot do.
@@ -98,7 +98,7 @@ These clips are recorded from the running game.
 ## What is in the game
 
 - **A hex map.** Fog of war, terrain, resources, improvements you build from a city's production list, roads, eight natural wonders (real ones, such as Mount Fuji and Victoria Falls), barbarian camps and ruins.
-- **Nine eras, 45 technologies.** You finish an era's five technologies to enter the next, in any order. From the Classical era on, new units and key buildings need a strategic resource (Iron, Niter, Coal, Oil or Silicon). <!-- eras-count -->
+- **Nine eras, 49 technologies.** You finish an era's technologies to enter the next, in any order. From the Classical era on, new units and key buildings need a strategic resource (Iron, Niter, Coal, Oil or Silicon). <!-- eras-count -->
 - **Three land unit classes and aircraft, no navy.** All fighting is on land. Until the World War era the melee line beats mounted units and mounted units beat ranged units, each by a bonus the forecast shows. Aircraft arrive with Flight in the Machine Age.
 - **Diplomacy with Peace, Alliance, Open Borders and War.** Offers can carry Gold, and you can give Gold to any empire you have met. An Alliance fights as one side, a call to arms is one decision card, and a public warning shows when rivals line up against a leader.
 - **Asymmetric peoples.** Each has its own rules, units or buildings, and a drawback that pays for them.
@@ -152,11 +152,11 @@ Nobody waits for a slow player, and any game can be replayed exactly.
 
 ### What the AI can see and do
 
-The game offers four AI levels: Easy, Normal, Hard and Hard (experimental). For all four:
+The game offers three AI levels: Easy, Normal and Hard. For all three:
 
 - **Same view.** An AI seat is given a `PlayerView`, the fogged view a player in that seat would see, and returns orders (`Brain` in `crates/ai/src/lib.rs`, `Session::ai_orders` in `crates/wasm/src/session.rs`). What it remembers about rivals is built from its own earlier views.
 - **Same rules.** The rules in `crates/core` do not branch on a seat's level or on whether it is human. No level changes yields, costs, combat strength, starting units or sight.
-- **The level changes decisions only** (`crates/ai/src/difficulty.rs`). Easy keeps smaller armies, attacks only with a big edge and lets about one planned order in five lapse. Hard keeps a bigger army and adds strategic plans: it pursues one objective at a time (a campaign against a city, containing the leader, or peace and economy) and ends it only for a recorded reason (`crates/ai/src/plan.rs`). Hard (experimental) is opt-in and never the default: it is Hard plus a search stack that commits to a victory plan, searches joint army moves on contested fronts on the real engine, and scores positions with a fitted value function, all from the seat's own fogged view (`SearchConfig::experimental_full` in `crates/ai/src/search/mod.rs`).
+- **The level changes decisions only** (`crates/ai/src/difficulty.rs`). Easy keeps smaller armies, attacks only with a big edge and lets about one planned order in five lapse. Hard keeps a bigger army, adds strategic plans (`crates/ai/src/plan.rs`), and runs a search stack that commits to a victory plan, searches joint army moves on contested fronts on the real engine, and scores positions with a fitted value function, all from the seat's own fogged view (`SearchConfig::experimental_full` in `crates/ai/src/search/mod.rs`).
 
 Two research tools in this repository can read the full game state: a search diagnostic in the simulator, and the battle-study code that produces training data for future AIs. Each needs its own setup flag, which no player level sets. The simulator can also run Hard with a forward search that plays candidate plans on the real engine from the seat's own fogged view.
 

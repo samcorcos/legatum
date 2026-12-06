@@ -67,7 +67,7 @@ export function TradeCell({ row, kind, empire, onOpenDeal }: {
 /** Every agreement's row for each met empire, asking online hosts once per agreement. */
 export function useTradeRows(view: PlayerView, orders: Order[]): Map<TreatyKind, TradeRow[]> {
   const client = useGame((s) => s.client);
-  const quotes: Record<TreatyKind, ((to: number) => DealSuggestion | null | undefined) | undefined> = {
+  const quotes: Partial<Record<TreatyKind, ((to: number) => DealSuggestion | null | undefined) | undefined>> = {
     OpenBorders: useHostQuotes(view, 'OpenBorders'),
     Peace: useHostQuotes(view, 'Peace'),
     Alliance: useHostQuotes(view, 'Alliance'),

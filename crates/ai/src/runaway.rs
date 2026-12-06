@@ -1631,7 +1631,8 @@ mod tests {
                     to: enemy,
                     kind: TreatyKind::Peace,
                     gold: 0,
-                    gold_per_turn: 0
+                    gold_per_turn: 0,
+                    resources: Vec::new(),
                 },
                 &crate::TreatyBudget::of(&v),
             ),
@@ -1678,6 +1679,7 @@ mod tests {
             kind: TreatyKind::Alliance,
             gold: 0,
             gold_per_turn: 0,
+            resources: Vec::new(),
         };
         let budget = crate::diplomacy::TreatyBudget::of(&v);
         let value = planner(&v, 1).runaway_alliance_value(third);

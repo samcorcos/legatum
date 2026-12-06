@@ -85,7 +85,7 @@ pub struct TileImprovement {
     /// The upgraded form (Deep Mine...): known only for the viewer's own tiles.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub upgraded: bool,
-    /// Railways +1 Production bonus on Mines / Quartz Mines: known only for the viewer's own tiles.
+    /// Steam Power's +1 Production bonus on Mines / Quartz Mines (the field keeps its first name): known only for the viewer's own tiles.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub railways: bool,
     /// Pillaged: yields no resource bonus and no improved-deposit supply bonus until repaired.
@@ -604,6 +604,15 @@ pub struct CityDetail {
     /// under attack (`rules::cities::walls_work_blocked`). Its Production waits.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub walls_blocked: bool,
+    /// Turns until passive Walls repair begins (`0` when quiet and repairing at the end of this
+    /// turn, unless `walls_repair_blocked`). Set for damaged standing Walls and damaged or
+    /// breached Walls of Constantinople; None otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub walls_repair_in: Option<u32>,
+    /// An at-war military unit stands next to a city with damaged standing regular Walls, pausing
+    /// passive Walls repair until it leaves.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub walls_repair_blocked: bool,
     /// The city took battle damage on the turn that just resolved (`City.last_attacked_turn`).
     /// Owner-only like the rest of the detail; the app's siege alerts read it on a loaded game,
     /// where no turn report exists.
@@ -793,7 +802,7 @@ pub struct CityView {
     #[serde(default)]
     pub walls_level: u8,
     /// Last observed Walls bar and its full size at this level (`combat::walls_hp`,
-    /// `combat::walls_max_hp`): hits land on it before the city's HP and it never heals.
+    /// `combat::walls_max_hp`): hits land on it before the city's HP.
     #[serde(default)]
     pub walls_hp: i32,
     #[serde(default)]
@@ -944,9 +953,6 @@ pub struct PlayerPublic {
     /// Hard + Search uses rollouts; only meaningful for a Hard AI.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub search: bool,
-    /// Hard (experimental): the opt-in search AI (`PlayerSetup::experimental`).
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub experimental: bool,
     pub alive: bool,
     pub vp: u32,
     /// Every VP this empire scores, by typed source (`VpSource`).
@@ -1545,11 +1551,56 @@ impl PlayerView {
                 .any(|r| r.between(a, b) && crate::diplomacy::shares_sight(r))
     }
 
+    /// Whether `owner` can embark onto Coast in this viewer-scoped view. Techs of other empires
+    /// are hidden, so only `self.me` checks `self.techs` (zero fog/info leakage).
+    #[inline]
+    pub fn can_embark_coast(&self, owner: PlayerId) -> bool {
+        owner == self.me && self.research.known.contains(&crate::data::EMBARK_TECH)
+    }
+
+    /// Movement cost for `owner` entering explored tile `index` (Coast costs 1 when embarked).
+    #[inline]
+    pub fn tile_move_cost_at_for(&self, owner: PlayerId, index: usize) -> Option<i32> {
+        let t = &self.tiles[index];
+        if t.terrain == Some(Terrain::Coast) && self.can_embark_coast(owner) {
+            return Some(1);
+        }
+        t.move_cost()
+    }
+
+    /// Movement cost for `owner` entering explored tile `h` (Coast costs 1 when embarked).
+    #[inline]
+    pub fn tile_move_cost_for(&self, owner: PlayerId, h: Hex) -> Option<i32> {
+        self.index(h)
+            .and_then(|i| self.tile_move_cost_at_for(owner, i))
+    }
+
     /// `path::exit_distances` over this view's map with every known city a wall (a unit stranded
     /// in closed land never routes out through a foreign city: it could not stop there).
     pub fn exit_distances(&self, map: &crate::state::Map, open: impl Fn(Hex) -> bool) -> Vec<i32> {
+        self.exit_distances_for(map, self.me, open)
+    }
+
+    /// `exit_distances` for `owner`, allowing Coast exit tiles when `owner` can embark.
+    pub fn exit_distances_for(
+        &self,
+        map: &crate::state::Map,
+        owner: PlayerId,
+        open: impl Fn(Hex) -> bool,
+    ) -> Vec<i32> {
+        let can_embark = self.can_embark_coast(owner);
         let cities: std::collections::BTreeSet<Hex> = self.cities.iter().map(|c| c.pos).collect();
-        crate::path::exit_distances_around(map, open, |h| cities.contains(&h))
+        crate::path::exit_distances_with_passable(
+            map,
+            |h| {
+                map.index(h).is_some_and(|i| {
+                    (can_embark && map.tiles[i].terrain == Terrain::Coast)
+                        || map.move_cost_at(i).is_some()
+                })
+            },
+            open,
+            |h| cities.contains(&h),
+        )
     }
 
     /// Only known owners constrain this route; unknown terrain is potentially passable.
@@ -1568,10 +1619,12 @@ impl PlayerView {
     pub fn movement_path_with(&self, entry: &EntryTable, from: Hex, to: Hex) -> Option<Vec<Hex>> {
         let map = self.tiles.terrain_map(self.width, self.height);
         let tiles = self.tiles.as_slice();
+        let can_embark = self.can_embark_coast(entry.player);
         let open_idx = |i: usize| entry.can_enter(self, tiles[i].owner);
         let from_idx = self.index(from)?;
-        let exits = (!open_idx(from_idx))
-            .then(|| self.exit_distances(map, |h| self.index(h).is_some_and(open_idx)));
+        let exits = (!open_idx(from_idx)).then(|| {
+            self.exit_distances_for(map, entry.player, |h| self.index(h).is_some_and(open_idx))
+        });
         let exits_ref = exits.as_deref();
         crate::path::find_path_by_index(map, from, to, |ai, bi| {
             let border_ok =
@@ -1579,7 +1632,14 @@ impl PlayerView {
             if !border_ok {
                 return None;
             }
-            map.move_cost_at(bi)
+            if can_embark && map.tiles[bi].terrain == Terrain::Coast {
+                return Some(1);
+            }
+            let land = map.move_cost_at(bi)?;
+            if map.tiles[ai].terrain == Terrain::Coast {
+                return Some(1);
+            }
+            Some(land)
         })
     }
 
@@ -1716,7 +1776,7 @@ fn improvement_view(
         && crate::improvements::upgraded(kind, |tech| state.player(me).techs.contains(&tech));
     let railways = has_resource
         && matches!(kind, ImprovementKind::Mine | ImprovementKind::QuartzMine)
-        && state.player(me).techs.contains(&TechId::Railways);
+        && state.player(me).techs.contains(&TechId::SteamPower);
     Some(TileImprovement {
         kind,
         upgraded,
@@ -1805,7 +1865,6 @@ pub fn public_view(state: &GameState) -> PublicView {
             is_human: p.is_human,
             difficulty: state.setup.players[p.id.0 as usize].difficulty,
             search: state.setup.players[p.id.0 as usize].search,
-            experimental: state.setup.players[p.id.0 as usize].experimental,
             alive: p.alive,
             vp: scoring::vp_total(state, p.id),
             vp_sources: scoring::vp(state, p.id),
@@ -2023,7 +2082,6 @@ pub(crate) fn order_check_view(state: &GameState, me: PlayerId) -> PlayerView {
                 is_human: p.is_human,
                 difficulty: state.setup.players[p.id.0 as usize].difficulty,
                 search: state.setup.players[p.id.0 as usize].search,
-                experimental: state.setup.players[p.id.0 as usize].experimental,
                 alive: p.alive,
                 vp: 0,
                 vp_sources: Vec::new(),
@@ -2374,7 +2432,11 @@ pub fn player_view_cached(
             players: public.players.clone(),
             economy: Default::default(),
             supply: Vec::new(),
-            research: Default::default(),
+            research: ResearchView {
+                known: player.techs.iter().copied().collect(),
+                ..Default::default()
+            }
+            .into(),
             army_breakdown: Vec::new(),
             eras: Default::default(),
             objective_progress: Vec::new(),
@@ -3294,6 +3356,23 @@ fn city_detail(
             && crate::rules::cities::heal_blocked_by_adjacent_enemy(state, c),
         attacked_last_turn: c.last_attacked_turn.is_some_and(|t| t + 1 == state.turn),
         walls_blocked: crate::rules::cities::walls_work_blocked(state, c),
+        walls_repair_in: if c.has_constantinople_walls() {
+            (c.wall_tier() == 0 || c.walls_damage > 0).then(|| {
+                c.last_attacked_turn.map_or(0, |t| {
+                    (t + crate::combat::CONSTANTINOPLE_WALLS_QUIET_TURNS).saturating_sub(state.turn)
+                })
+            })
+        } else {
+            (c.wall_tier() > 0 && c.walls_damage > 0).then(|| {
+                c.last_attacked_turn.map_or(0, |t| {
+                    (t + crate::combat::WALLS_QUIET_TURNS).saturating_sub(state.turn)
+                })
+            })
+        },
+        walls_repair_blocked: !c.has_constantinople_walls()
+            && c.wall_tier() > 0
+            && c.walls_damage > 0
+            && crate::rules::cities::heal_blocked_by_adjacent_enemy(state, c),
         population_unlocks,
         yields,
     }
@@ -4660,7 +4739,7 @@ pub(crate) mod tests {
         techs.insert(TechId::CropRotation);
         techs.insert(TechId::BronzeWorking);
         techs.insert(TechId::IronWorking);
-        techs.insert(TechId::Railways);
+        techs.insert(TechId::SteamPower);
         visibility::update_explored(&mut s);
 
         let v = player_view(&s, P0);

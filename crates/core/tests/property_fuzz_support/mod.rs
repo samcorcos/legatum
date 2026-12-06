@@ -25,7 +25,7 @@ pub fn invariants(state: &GameState) -> Result<(), String> {
     let mut classes = BTreeMap::new();
     let mut teams = BTreeMap::new();
     for unit in state.units.values() {
-        if state.map.move_cost(unit.pos).is_none() {
+        if state.unit_step_cost(unit, unit.pos).is_none() {
             return Err(format!(
                 "unit position: {:?} at {:?} is not passable",
                 unit.id, unit.pos
@@ -328,7 +328,8 @@ fn can_found(state: &GameState, owner: PlayerId, pos: Hex) -> bool {
         && state
             .map
             .get(pos)
-            .is_some_and(|t| t.owner.is_none_or(|p| p == owner))
+            // A natural wonder's tile is never a city site.
+            .is_some_and(|t| t.wonder.is_none() && t.owner.is_none_or(|p| p == owner))
         && state
             .cities
             .values()

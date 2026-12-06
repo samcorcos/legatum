@@ -77,7 +77,7 @@ export interface GameClient {
   combinedForecast?(player: number, target: Hex, attacks: CombinedAttackInput[], queueRevision?: number, departing?: number[]): CombinedUnitForecast | null;
   /**
    * Ask an AI player the exact Gold threshold at which it accepts a treaty offer from `from` that
-   * already carries `goldPerTurn` (10 turns; positive: `from` pays it; default none).
+   * already carries `goldPerTurn` (30 turns; positive: `from` pays it; default none).
    */
   suggestDealGold?(from: number, to: number, kind: TreatyKind, goldPerTurn?: number): DealSuggestion;
   /** The same quote asked of an online game's host (online games only; see `canQuoteDeals`). */

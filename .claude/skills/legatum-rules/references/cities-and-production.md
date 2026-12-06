@@ -149,7 +149,7 @@ orders as any item; the picker names it "Mine, Iron · 2 tiles NE").
   (`economy.rs::yields_base`, `improvements::has_resource_improvement`).
 - **Nine improvement kinds cover resources and non-resource terrain** (`kind_for`, `terrain_kind`):
   - **Resource tiles:** Farm (Wheat), Pasture (Cattle), Quarry (Stone), Mine (Copper, Iron, Coal), Saltpetre Works (Niter), Oil Well (Oil), Quartz Mine (Silicon). No extra unlock tech beyond knowing the resource.
-  - **Non-resource terrain tiles** (#526; nudged rules 87, #731; `terrain_kind`, `terrain_unlock_tech`, `terrain_yields`): bare non-resource terrain improvements give **+1 in all cases** with no auto-upgrade and no Railways bonus:
+  - **Non-resource terrain tiles** (#526; nudged rules 87, #731; `terrain_kind`, `terrain_unlock_tech`, `terrain_yields`): bare non-resource terrain improvements give **+1 in all cases** with no auto-upgrade and no Steam Power bonus:
     - **Farm** on Grassland or Plains: `+1 Food`, unlocked by `Irrigation`, flat cost `30` Prod, pillages for `PILLAGE_HEAL`.
     - **Mine** on bare Hills: `+1 Production`, unlocked by `BronzeWorking`, flat cost `40` Prod, pillages for Gold.
     - **Lumber Mill** on Forest: `+1 Production`, unlocked by `Machinery`, flat cost `40` Prod, pillages for Gold.
@@ -163,7 +163,7 @@ orders as any item; the picker names it "Mine, Iron · 2 tiles NE").
   qualifying ("can no longer produce…") stops like any impossible build, and its progress stays banked.
 - **Upgrades are automatic for resource improvements** (no re-building): the owner's technology decides the form
   (`upgrade_tech`): Crop Rotation turns resource Farms into Irrigated Farms and Pastures into Ranches (+1 Food);
-  Masonry turns Quarries into Deep Quarries (+1 Production); Iron Working turns resource Mines, Saltpetre Works and Quartz Mines into their Deep forms (`upgrade_tech`); Combustion upgrades the Oil Well (+1 Gold); Railways adds +1 Production to resource Mines (`railways_boosts_resource`). Non-resource terrain improvements (bare Farm, bare-Hill Mine, Lumber Mill, Aquaculture) stay at +1 with no auto-upgrade (`terrain_upgrade_yields = ZERO`). The tech cards list these as effect lines.
+  Masonry turns Quarries into Deep Quarries (+1 Production); Iron Working turns resource Mines, Saltpetre Works and Quartz Mines into their Deep forms (`upgrade_tech`); Combustion upgrades the Oil Well (+1 Gold); Steam Power (rules 104; Railways before) adds +1 Production to resource Mines (`railways_boosts_resource`). Non-resource terrain improvements (bare Farm, bare-Hill Mine, Lumber Mill, Aquaculture) stay at +1 with no auto-upgrade (`terrain_upgrade_yields = ZERO`). The tech cards list these as effect lines.
 - **Population loss keeps the released tile's improvement** (`rules/cities.rs::settle_territory`; training a Settler can release an improved tile). Razing and founding a city on an improved centre clear it; capture and `buy_city` pass improved land to the new owner intact (with `Tile::terrain_improvement` preserving exact kind across all ownership transfers). **Supply:** owning a known deposit is enough to supply 2; a matching resource improvement (`has_resource_improvement`) on Iron or
   Coal adds +1 supply (+2 for Germany) as well as the tile's yield.
 - **Territory interaction:** claim scoring and release keep valuing a known resource at its improved

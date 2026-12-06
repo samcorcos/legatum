@@ -21,11 +21,11 @@ export function treeMetrics(visibleHeight: number, phone = false): TreeMetrics {
 // Presentation order only. Requirements come exclusively from the core catalog.
 const ROWS: TechId[][] = [
   ['Irrigation', 'Masonry', 'BronzeWorking', 'Currency', 'Writing'],
-  ['Mathematics', 'Engineering', 'IronWorking', 'CodeOfLaws', 'Philosophy'],
-  ['Feudalism', 'Machinery', 'Chivalry', 'CropRotation', 'Education'],
+  ['Mathematics', 'IronWorking', 'Horsemanship', 'CodeOfLaws', 'Philosophy', 'Engineering'],
+  ['Feudalism', 'Machinery', 'Chivalry', 'CropRotation', 'Education', 'Guilds'],
   ['Gunpowder', 'MilitaryEngineering', 'Metallurgy', 'Banking', 'PrintingPress'],
-  ['Rifling', 'Cannonry', 'MilitaryScience', 'Industrialization', 'Railways'],
-  ['ReplaceableParts', 'Steel', 'Combustion', 'Flight', 'Electricity'],
+  ['Rifling', 'Cannonry', 'MilitaryScience', 'Industrialization', 'Railways', 'SteamPower'],
+  ['ReplaceableParts', 'Steel', 'Combustion', 'Flight', 'Electricity', 'AssemblyLine'],
   ['MassMobilisation', 'Rocketry', 'ArmouredWarfare', 'AirPower', 'Electronics'],
   ['MechanisedWarfare', 'GuidedMissiles', 'CompositeArmour', 'JetEngines', 'GreenRevolution'],
   ['Robotics', 'AutonomousSystems', 'FusionPower', 'StealthTechnology', 'RecursiveAi'],
@@ -46,18 +46,39 @@ export function techTreeLayout(catalog: readonly TechOption[], metrics: TreeMetr
     const techs = catalog.filter(t => t.era === era).sort((a, b) => rank(a) - rank(b));
     const start = nextColumn;
     const visiting = new Set<TechId>();
+    const columns = new Map<TechId, number>();
     const columnOf = (id: TechId): number => {
-      const placed = positions.get(id);
-      if (placed) return placed.column;
+      const placed = positions.get(id)?.column ?? columns.get(id);
+      if (placed !== undefined) return placed;
       const t = byId.get(id);
       if (!t || visiting.has(id)) return start; // Defensive render for malformed metadata; core rejects cycles.
       visiting.add(id);
       const column = Math.max(start, ...(t.prerequisites ?? []).filter(p => byId.has(p)).map(p => columnOf(p) + 1));
       visiting.delete(id);
-      positions.set(id, { x: PAD + column * TREE_COLUMN_STEP, y: TOP + techs.findIndex(t => t.tech === id) * ROW_STEP, era, column });
+      columns.set(id, column);
       return column;
     };
-    techs.forEach(t => columnOf(t.tech));
+    // The first five technologies of an era's order take rows in order. The sixth sits beside the technology of its
+    // own era that it needs (in the next column), so an era never grows a sixth row. It is the sixth by the era's
+    // order, not by how many are shown: a people that skips a technology still sees it beside its parent.
+    const rows = new Map<TechId, number>();
+    const taken = new Set<string>();
+    const beside = (t: TechOption) => rank(t) >= ROWS_SHOWN;
+    let nextRow = 0;
+    [...techs.filter(t => !beside(t)), ...techs.filter(beside)].forEach((t) => {
+      const column = columnOf(t.tech);
+      let row = nextRow;
+      if (beside(t)) {
+        const parent = (t.prerequisites ?? []).find(p => rows.has(p));
+        const wanted = parent ? rows.get(parent)! : ROWS_SHOWN - 1;
+        const free = Array.from({ length: ROWS_SHOWN }, (_, r) => r).filter(r => !taken.has(`${column}:${r}`))
+          .sort((a, b) => Math.abs(a - wanted) - Math.abs(b - wanted) || a - b)[0];
+        row = free ?? nextRow++;
+      } else nextRow++;
+      rows.set(t.tech, row);
+      taken.add(`${column}:${row}`);
+      positions.set(t.tech, { x: PAD + column * TREE_COLUMN_STEP, y: TOP + row * ROW_STEP, era, column });
+    });
     nextColumn = 1 + Math.max(...techs.map(t => positions.get(t.tech)!.column));
     bands.push({ era, x: start * TREE_COLUMN_STEP, width: (nextColumn - start) * TREE_COLUMN_STEP, techs: techs.map(t => t.tech) });
   }
@@ -81,5 +102,5 @@ export function techTreeLayout(catalog: readonly TechOption[], metrics: TreeMetr
     if (b.column !== a.column + 1) points.push([points.at(-1)![0], ty], [tx, ty]);
     return { from, to, points, path: points.map(([x, y], i) => `${i ? 'L' : 'M'}${x},${y}`).join(' ') };
   });
-  return { positions, bands, links, cardHeight: H, width: nextColumn * TREE_COLUMN_STEP, height: TOP + Math.max(1, ...bands.map(b => b.techs.length)) * ROW_STEP };
+  return { positions, bands, links, cardHeight: H, width: nextColumn * TREE_COLUMN_STEP, height: TOP + (1 + Math.max(0, ...[...positions.values()].map(p => Math.round((p.y - TOP) / ROW_STEP)))) * ROW_STEP };
 }

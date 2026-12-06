@@ -1,5 +1,5 @@
 // Inspect a technology, trace its core-exported prerequisites, then commit its research path.
-import { Fragment, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { TECH_NAME, effectiveTurnLimit } from '../data';
 import type { Faction, PlayerView, TechId } from '../types';
 import { eraName, eraNumeral, queueRemovalHint, queueThrough, queueSchedule, researchCatalog, turnsText, type QueueSlot } from './eraResearch';
@@ -36,7 +36,9 @@ interface Props {
   /** True when the research queue has unsent edits waiting for Ready. */
   pending?: boolean;
   onResearchNow(t: TechId): void;
-  /** A click or Shift+click on a card: queue it at the end, with every technology it waits for just before it. */
+  /** Plain click on an unqueued card: replace the queue with this technology and its prerequisite path. */
+  onReplace(t: TechId): void;
+  /** Shift+click or the card's + button: append this technology and its unmet prerequisites to the queue. */
   onQueue(t: TechId): void;
   onRemove(t: TechId): void;
   onClearQueue?(): void;
@@ -65,7 +67,7 @@ function CardBenefit({ entry, faction }: { entry: TechCardUnlock; faction: Facti
 const DETAILS_KEY = 'legatum.tech-tree-details.v1';
 const readDetailsHidden = () => { try { return localStorage.getItem(DETAILS_KEY) === 'hidden'; } catch { return false; } };
 
-export function TechTree({ view, faction, queue, schedule, goal, locked, open = true, pending = false, onResearchNow, onQueue, onRemove, onClearQueue, onGoal }: Props) {
+export function TechTree({ view, faction, queue, schedule, goal, locked, open = true, pending = false, onResearchNow, onReplace, onQueue, onRemove, onClearQueue, onGoal }: Props) {
   const r = view.research;
   const scroller = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
@@ -73,9 +75,21 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
   const [selected, select] = useState<TechId | null>(null);
   // The card under the pointer: the toolbar says what a click on it would do, and its path shows its would-be order.
   const [hovered, hover] = useState<TechId | null>(null);
+  const [hoverAppend, setHoverAppend] = useState(false);
+  const [shiftHeld, setShiftHeld] = useState(false);
   // The side panel can be put away so another era fits; the choice is remembered.
   const [detailsHidden, setDetailsHidden] = useState(readDetailsHidden);
   const toggleDetails = () => setDetailsHidden((was) => { try { localStorage.setItem(DETAILS_KEY, was ? 'shown' : 'hidden'); } catch { /* storage blocked */ } return !was; });
+  useEffect(() => {
+    if (!open) { setShiftHeld(false); return; }
+    const down = (e: KeyboardEvent) => { if (e.key === 'Shift') setShiftHeld(true); };
+    const up = (e: KeyboardEvent) => { if (e.key === 'Shift') setShiftHeld(false); };
+    const blur = () => setShiftHeld(false);
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    window.addEventListener('blur', blur);
+    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', blur); };
+  }, [open]);
   useLayoutEffect(() => {
     const el = scroller.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
@@ -122,30 +136,39 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
   const index = choice ? queue.indexOf(choice) : -1;
   const known = !!choice && r.known.includes(choice);
   const slot = schedule[index];
-  const pathSchedule = choice && !known && index < 0 ? queueSchedule(r, queueThrough(r, queue, choice), view.economy.science_per_turn.total, view.turn) : [];
+  const pathSchedule = choice && !known && index < 0 ? queueSchedule(r, queueThrough(r, [], choice), view.economy.science_per_turn.total, view.turn) : [];
   const forecast = goal && !r.known.includes(goal) ? goalForecast(view, goal) : null;
   const highlighted = new Set<TechId>(choice ? [choice] : []);
   const trace = (id: TechId) => { for (const p of r.catalog.find(t => t.tech === id)?.prerequisites ?? []) if (!highlighted.has(p)) { highlighted.add(p); trace(p); } };
   if (choice) trace(choice);
   const directMissing = (option?.missing_prerequisites ?? []).filter(t => !r.known.includes(t));
   const foundationsMissing = (option?.missing_foundations ?? []).filter(t => !r.known.includes(t));
-  // Civ-style: a click queues the technology with every technology it waits for, however far ahead, cheapest first.
-  // Shift+click does the same, as everywhere a queue takes Shift+click: it adds to the end, never jumps ahead.
-  const pick = (t: TechId) => {
+  // Civ-style: plain click replaces the queue with this technology and its prerequisite path;
+  // Shift+click or the card's + button appends to the existing queue.
+  const pick = (t: TechId, append = false) => {
     select(t);
     if (locked || r.known.includes(t) || queue.includes(t)) return;
-    onQueue(t); // Its order edit plays the queue feedback.
+    if (append) onQueue(t);
+    else onReplace(t); // Its order edit plays the queue feedback.
   };
-  // What a click on the hovered card would do, previewed before it is committed.
-  const hoverAdds = hovered && !locked && !r.known.includes(hovered) && !queue.includes(hovered) ? queueThrough(r, queue, hovered).slice(queue.length) : [];
-  const hoverArrival = hoverAdds.length ? queueSchedule(r, [...queue, ...hoverAdds], view.economy.science_per_turn.total, view.turn).at(-1)?.arrivalTurn : undefined;
-  const preview = new Map<TechId, number>(hoverAdds.map((t, i) => [t, queue.length + i + 1]));
-  const status = hoverAdds.length ? <><b>Click to queue {hoverAdds.length === 1 ? TECH_NAME[hovered!] : `${hoverAdds.length} technologies`}</b>{hoverArrival ? ` (Turn ${hoverArrival})` : ''}</>
+  // What a click on the hovered card (or its + button / Shift+click) would do, previewed before it is committed.
+  const hoverUnqueued = hovered && !locked && !r.known.includes(hovered) && !queue.includes(hovered) ? hovered : null;
+  const willAppend = queue.length > 0 && (hoverAppend || shiftHeld);
+  const hoverFullPath = hoverUnqueued ? queueThrough(r, willAppend ? queue : [], hoverUnqueued) : [];
+  const hoverAdds = hoverUnqueued ? (willAppend ? hoverFullPath.slice(queue.length) : hoverFullPath) : [];
+  const hoverArrival = hoverAdds.length ? queueSchedule(r, hoverFullPath, view.economy.science_per_turn.total, view.turn).at(-1)?.arrivalTurn : undefined;
+  const preview = new Map<TechId, number>(hoverAdds.map((t, i) => [t, (willAppend ? queue.length : 0) + i + 1]));
+  const status = hoverAdds.length
+    ? willAppend
+      ? <><b>{hoverAppend ? 'Click' : 'Shift+click'} to add {hoverAdds.length === 1 ? TECH_NAME[hoverUnqueued!] : `${hoverAdds.length} technologies`} to queue</b>{hoverArrival ? ` (Turn ${hoverArrival})` : ''}</>
+      : queue.length > 0
+        ? <><b>Click to switch to {hoverAdds.length === 1 ? TECH_NAME[hoverUnqueued!] : `${TECH_NAME[hoverUnqueued!]} (${hoverAdds.length} technologies)`}</b>{hoverArrival ? ` (Turn ${hoverArrival})` : ''} · Shift+click to queue</>
+        : <><b>Click to research {hoverAdds.length === 1 ? TECH_NAME[hoverUnqueued!] : `${hoverAdds.length} technologies`}</b>{hoverArrival ? ` (Turn ${hoverArrival})` : ''}</>
     : hovered && !locked && detailsHidden && queue.includes(hovered) ? 'Show details to remove it from the queue'
     : null;
   return <div className="tech-tree" data-testid="tech-tree">
     <div className="tree-toolbar">
-      <span data-testid="tree-status">{status ?? (queue.length ? <><b>Researching {TECH_NAME[queue[0]]}</b>{schedule[0]?.turns != null ? ` · ${turnsText(schedule[0].turns)}` : ''}{queue.length > 1 ? ` · ${queue.length - 1} more queued` : ''}{pending ? ' · Pending Ready' : ''}</> : 'Click a technology to queue it.')}</span>
+      <span data-testid="tree-status">{status ?? (queue.length ? <><b>Researching {TECH_NAME[queue[0]]}</b>{schedule[0]?.turns != null ? ` · ${turnsText(schedule[0].turns)}` : ''}{queue.length > 1 ? ` · ${queue.length - 1} more queued` : ''}{pending ? ' · Pending Ready' : ''}</> : 'Click a technology to research it.')}</span>
       <nav aria-label="Browse eras"><button className="btn quiet" onClick={() => scroller.current?.scrollBy({ left: -TREE_COLUMN_STEP })} aria-label="Earlier eras">←</button><button className="btn quiet" onClick={() => focusEra(r.era)}>Your era</button><button className="btn quiet" onClick={() => scroller.current?.scrollBy({ left: TREE_COLUMN_STEP })} aria-label="Later eras">→</button></nav><button className="btn quiet tree-details-toggle" data-testid="tree-details-toggle" onClick={toggleDetails}>{detailsHidden ? 'Show details' : 'Hide details'}</button>
     </div>
     <div className={`tree-workspace${detailsHidden ? ' details-hidden' : ''}`}>
@@ -164,29 +187,59 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
             const progress = Math.min(r.progress, opt.cost.total);
             const meta = done ? 'Researched' : n === 0 ? duration(schedule[0]?.turns ?? opt.turns) : n > 0 ? (schedule[n]?.arrivalTurn ? `Turn ${schedule[n].arrivalTurn}` : 'Needs Science') : opt.researchable ? duration(opt.turns) : `${opt.cost.total} Science`;
             const would = preview.get(t);
-            return <button key={t} type="button" className={`tree-node ${state}${choice === t ? ' selected' : ''}${would ? ' previewed' : ''}`} style={{ left: at.x, top: at.y, width: W, height: H }} data-tech={t} data-state={state} data-enter-activates tabIndex={choice === t ? 0 : -1} aria-pressed={choice === t}
-              aria-label={`${TECH_NAME[t]}. ${n >= 0 ? `Research order ${n + 1}` : done ? 'Researched' : 'Click to queue'}.`} onClick={() => pick(t)}
-              onPointerEnter={(e) => { if (e.pointerType === 'mouse') hover(t); }} onPointerLeave={() => hover((was) => was === t ? null : was)} onKeyDown={(e) => {
-              const axis = e.key === 'ArrowLeft' || e.key === 'ArrowRight' ? 'x' : e.key === 'ArrowUp' || e.key === 'ArrowDown' ? 'y' : null;
-              if (!axis) return;
-              e.preventDefault();
-              const other = axis === 'x' ? 'y' : 'x', direction = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 1;
-              const next = [...pos].filter(([, p]) => (p[axis] - at[axis]) * direction > 0)
-                .sort(([, a], [, b]) => Math.abs(a[axis] - at[axis]) + 4 * Math.abs(a[other] - at[other]) - Math.abs(b[axis] - at[axis]) - 4 * Math.abs(b[other] - at[other]))[0]?.[0];
-              if (next) { select(next); scroller.current?.querySelector<HTMLButtonElement>(`[data-tech="${next}"]`)?.focus(); }
-            }}>
-              {n >= 0 && <span className="tn-badge" data-testid="tree-order-badge" aria-label={`Research order ${n + 1}`}>{n + 1}</span>}
-              {would && <span className="tn-badge preview" data-testid="tree-preview-badge" aria-hidden="true">{would}</span>}
-              <span className="tn-head"><b>{TECH_NAME[t]}</b><span className="tn-meta">{done && <Icon name="ui-check" size={14} />}{meta}</span></span>
-              <span className="tn-benefits">{benefits.length ? benefits.map((b, i) => <CardBenefit key={i} entry={b} faction={faction} />) : <span className="tn-chip">No new unlocks</span>}</span>
-              {n === 0 && <span className="tn-bar" role="progressbar" aria-label={`${TECH_NAME[t]} research progress`} aria-valuemin={0} aria-valuemax={opt.cost.total} aria-valuenow={progress}><i style={{ width: `${opt.cost.total ? progress / opt.cost.total * 100 : 0}%` }} /></span>}
-            </button>;
+            const showAdd = !locked && !done && n < 0 && queue.length > 0;
+            const showPreview = would !== undefined && would !== n + 1;
+            return <div key={t} className={`tree-node-wrap${showAdd ? ' can-add' : ''}`} style={{ left: at.x, top: at.y, width: W, height: H }}
+              onPointerEnter={(e) => { if (e.pointerType === 'mouse') hover(t); }}
+              onPointerLeave={() => { hover((was) => was === t ? null : was); setHoverAppend(false); }}>
+              <button type="button" className={`tree-node ${state}${choice === t ? ' selected' : ''}${would ? ' previewed' : ''}`} data-tech={t} data-state={state} data-enter-activates tabIndex={choice === t ? 0 : -1} aria-pressed={choice === t}
+                aria-label={`${TECH_NAME[t]}. ${n >= 0 ? `Research order ${n + 1}` : done ? 'Researched' : queue.length ? 'Click to switch research, Shift+click to add to queue' : 'Click to research'}.`}
+                onClick={(e) => pick(t, e.shiftKey)}
+                onKeyDown={(e) => {
+                const axis = e.key === 'ArrowLeft' || e.key === 'ArrowRight' ? 'x' : e.key === 'ArrowUp' || e.key === 'ArrowDown' ? 'y' : null;
+                if (!axis) return;
+                e.preventDefault();
+                const other = axis === 'x' ? 'y' : 'x', direction = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 1;
+                const next = [...pos].filter(([, p]) => (p[axis] - at[axis]) * direction > 0)
+                  .sort(([, a], [, b]) => Math.abs(a[axis] - at[axis]) + 4 * Math.abs(a[other] - at[other]) - Math.abs(b[axis] - at[axis]) - 4 * Math.abs(b[other] - at[other]))[0]?.[0];
+                if (next) { select(next); scroller.current?.querySelector<HTMLButtonElement>(`[data-tech="${next}"]`)?.focus(); }
+              }}>
+                {n >= 0 && <span className="tn-badge" data-testid="tree-order-badge" aria-label={`Research order ${n + 1}`}>{n + 1}</span>}
+                {showPreview && <span className={`tn-badge preview${showAdd && hovered === t ? ' offset-add' : ''}`} data-testid="tree-preview-badge" aria-hidden="true">{would}</span>}
+                <span className="tn-head"><b>{TECH_NAME[t]}</b><span className="tn-meta">{done && <Icon name="ui-check" size={14} />}{meta}</span></span>
+                <span className="tn-benefits">{benefits.length ? benefits.map((b, i) => <CardBenefit key={i} entry={b} faction={faction} />) : <span className="tn-chip">No new unlocks</span>}</span>
+                {n === 0 && <span className="tn-bar" role="progressbar" aria-label={`${TECH_NAME[t]} research progress`} aria-valuemin={0} aria-valuemax={opt.cost.total} aria-valuenow={progress}><i style={{ width: `${opt.cost.total ? progress / opt.cost.total * 100 : 0}%` }} /></span>}
+              </button>
+              {showAdd && (
+                <button
+                  type="button"
+                  className="tn-add-queue"
+                  data-testid="tree-add-queue"
+                  data-tech-add={t}
+                  data-enter-activates
+                  title={`Add ${TECH_NAME[t]} to queue (Shift+click)`}
+                  aria-label={`Add ${TECH_NAME[t]} to queue`}
+                  tabIndex={choice === t ? 0 : -1}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const restoreFocus = document.activeElement === e.currentTarget;
+                    pick(t, true);
+                    if (restoreFocus) scroller.current?.querySelector<HTMLButtonElement>(`.tree-node[data-tech="${t}"]`)?.focus({ preventScroll: true });
+                  }}
+                  onPointerEnter={(e) => { if (e.pointerType === 'mouse') { hover(t); setHoverAppend(true); } }}
+                  onPointerLeave={() => setHoverAppend(false)}
+                >
+                  <span className="tn-add-plus" aria-hidden="true">+</span>
+                  <span className="tn-add-label">Add to queue</span>
+                </button>
+              )}
+            </div>;
           })}
         </div>
       </div>
       {choice && option && !detailsHidden && <aside className="tree-inspector" aria-label="Selected technology" data-tech={choice}>
         <div className="tree-detail-head"><span>{known ? 'Researched' : index === 0 ? 'Researching now · 1' : index > 0 ? `Research order · ${index + 1}` : option.researchable ? 'Available to research' : `${eraName(option.era)} era`}</span><h3>{TECH_NAME[choice]}</h3>
-          {!known && <p>{option.cost.total} Science · {duration(slot?.turns ?? option.turns)}{!option.researchable && index < 0 ? ' once started' : ''}{slot?.arrivalTurn ? ` · Turn ${slot.arrivalTurn}` : pathSchedule.at(-1)?.arrivalTurn ? ` · Turn ${pathSchedule.at(-1)!.arrivalTurn} if queued now` : ''}</p>}
+          {!known && <p>{option.cost.total} Science · {duration(slot?.turns ?? option.turns)}{!option.researchable && index < 0 ? ' once started' : ''}{slot?.arrivalTurn ? ` · Turn ${slot.arrivalTurn}` : pathSchedule.at(-1)?.arrivalTurn ? ` · Turn ${pathSchedule.at(-1)!.arrivalTurn} if started now` : ''}</p>}
         </div>
         <div className="tree-detail-scroll">
           <h4>What you gain</h4><BenefitLedger entries={entries} faction={faction} />
@@ -207,6 +260,6 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
         </div>
       </aside>}
     </div>
-    <div className="tree-note">{branching ? 'Lines show prerequisites.' : 'Complete every technology in an era to advance.'}</div>
+    <div className="tree-note">{branching ? 'Click to switch path · Shift+click or + to add to queue · Lines show prerequisites.' : 'Click to switch path · Shift+click or + to add to queue · Complete every technology in an era to advance.'}</div>
   </div>;
 }

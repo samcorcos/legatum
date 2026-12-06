@@ -1,7 +1,7 @@
 //! Exercise readiness through the public brain: diplomacy, production, civilians,
 //! military planning and final movement reconciliation must agree on the orders.
 use crate::{
-    Brain, ScriptedBrain,
+    Brain,
     fixture::{ENEMY, ME, ViewBuilder, assert_valid, off},
 };
 use legatum_core::{
@@ -832,33 +832,6 @@ fn dispatch_does_not_send_a_ranged_unit_to_capture_an_empty_city() {
 }
 
 #[test]
-fn settler_takes_a_safe_route_away_from_war_without_an_escort() {
-    let home = Hex::new(6, 6);
-    let view = ViewBuilder::new(28, 20)
-        .city(1, ME, home, 3)
-        .unit(1, ME, UnitKind::Settler, home)
-        .unit(2, ME, UnitKind::Spearman, home)
-        .unit(3, ME, UnitKind::Spearman, Hex::new(5, 6))
-        .unit(50, ENEMY, UnitKind::Spearman, Hex::new(10, 6))
-        .build();
-    assert!(view.at_war(ME, ENEMY));
-    let mut params = crate::AiParams::builtin();
-    params.decisions.settler_safety = 1;
-    let orders =
-        ScriptedBrain::with_params(view.faction_of(ME), 7, ME, AiDifficulty::Hard, &params)
-            .plan(&view);
-    assert!(
-        orders.iter().any(|o| matches!(o,
-            Order::MoveUnit { unit: UnitId(1), to }
-                | Order::MoveUnitPath { unit: UnitId(1), to, .. }
-                if *to == Hex::new(6, 2)
-        )),
-        "{orders:?}"
-    );
-    assert!(!orders.iter().any(|o| matches!(o, Order::MoveUnit { unit: UnitId(3), to } | Order::MoveUnitPath { unit: UnitId(3), to, .. } if *to == home)), "{orders:?}");
-}
-
-#[test]
 fn dispatch_keeps_the_settler_moving_when_a_garrison_blocks_its_escort() {
     let at = Hex::new(8, 6);
     let mut view = ViewBuilder::new(28, 20)
@@ -957,6 +930,7 @@ fn dispatch_maintains_containment_but_allows_peace_when_home_is_overrun() {
         kind: TreatyKind::Peace,
         gold: 0,
         gold_per_turn: 0,
+        resources: Vec::new(),
     };
     action(&mut view, peace.clone());
     view.turn = (10..50)

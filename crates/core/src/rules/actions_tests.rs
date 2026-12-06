@@ -308,8 +308,9 @@ fn free_tech_choices_are_limited_to_the_current_era_and_persist_until_spent() {
             TechId::Currency,
             TechId::Writing,
             TechId::IronWorking,
+            TechId::Horsemanship,
         ],
-        "the unknown Ancient techs plus Classical IronWorking unlocked by BronzeWorking"
+        "the unknown Ancient techs plus Classical Iron Working and Horsemanship unlocked by BronzeWorking"
     );
     let (first, follow) = (open[0], open[1]);
     let choose =
@@ -380,6 +381,7 @@ fn a_free_pick_that_finishes_the_era_enters_the_next_one_and_stops_there() {
         TechId::Mathematics,
         TechId::Engineering,
         TechId::IronWorking,
+        TechId::Horsemanship,
         TechId::CodeOfLaws,
     ]);
     s.player_mut(B).free_techs_pending = 3;
@@ -438,6 +440,7 @@ fn a_broadcast_carries_three_picks_into_the_next_era() {
         TechId::Mathematics,
         TechId::Engineering,
         TechId::IronWorking,
+        TechId::Horsemanship,
     ]);
     let (next, _) = resolve_turn(&s, &orders(0, vec![act(Action::Broadcast)]));
     assert_eq!(

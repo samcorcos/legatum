@@ -9,9 +9,9 @@ import type { useGame } from '../src/store';
 import type { TechId } from '../src/types';
 type GameWindow = Window & { legatum: typeof useGame };
 const deps: Partial<Record<TechId, TechId[]>> = {
-  Mathematics: ['Writing', 'Irrigation'], Engineering: ['Masonry', 'Mathematics'], IronWorking: ['BronzeWorking'],
+  Mathematics: ['Writing', 'Irrigation'], Engineering: ['Masonry', 'Mathematics'], IronWorking: ['BronzeWorking'], Horsemanship: ['BronzeWorking'],
   CodeOfLaws: ['Writing', 'Currency'], Philosophy: ['Writing'], Feudalism: ['CodeOfLaws', 'Mathematics'],
-  Machinery: ['Engineering', 'IronWorking'], Chivalry: ['IronWorking', 'Feudalism'], CropRotation: ['Irrigation', 'Feudalism'], Education: ['Philosophy', 'Mathematics'],
+  Machinery: ['Engineering', 'IronWorking'], Guilds: ['Currency', 'Feudalism'], Chivalry: ['Horsemanship', 'Feudalism'], CropRotation: ['Irrigation', 'Feudalism'], Education: ['Philosophy', 'Mathematics'],
 };
 const out = fileURLToPath(new URL('../test-results/research-branches/', import.meta.url));
 for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }, { width: 390, height: 844 }]) {
@@ -53,9 +53,9 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }, 
     await mkdir(`${out}${size.width}`, { recursive: true });
     await page.mouse.move(0, 0);
     await page.screenshot({ path: `${out}${size.width}/classical-rush.png` });
-    // Two eras ahead: one click queues every Ancient technology still missing and the path, cheapest first.
+    // Two eras ahead: Shift+click appends every Ancient technology still missing and the path, cheapest first.
     await expect(node('Education')).toHaveAttribute('data-state', 'locked');
-    await node('Education').click();
+    await node('Education').click({ modifiers: ['Shift'] });
     expect(await plan()).toEqual(['Writing', 'Philosophy', 'Irrigation', 'BronzeWorking', 'Currency', 'Masonry', 'Mathematics', 'Education']);
     await page.screenshot({ path: `${out}${size.width}/medieval-foundation.png` });
     await node('Writing').click(); await page.getByRole('button', { name: 'Remove Writing from the queue' }).click();

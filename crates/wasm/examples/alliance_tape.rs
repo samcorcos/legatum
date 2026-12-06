@@ -31,6 +31,7 @@ fn main() {
         kind: TreatyKind::Alliance,
         gold: 0,
         gold_per_turn: 0,
+        resources: Vec::new(),
     };
     let accept = |id| Order::RespondToProposal {
         proposal: ProposalId(id),

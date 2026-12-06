@@ -245,7 +245,7 @@ exports[`eras: core behavior > Railways, Code of Laws, Printing Press and Walls 
     0,
   ],
   [
-    "Machinery",
+    "Guilds",
     {
       "building": "GrandCanal",
       "kind": "Building",
@@ -260,7 +260,7 @@ exports[`eras: core behavior > Railways, Code of Laws, Printing Press and Walls 
     0,
   ],
   [
-    "ReplaceableParts",
+    "AssemblyLine",
     {
       "building": "HighlandParkFordPlant",
       "kind": "Building",
@@ -365,7 +365,7 @@ exports[`eras: core behavior > Railways, Code of Laws, Printing Press and Walls 
     0,
   ],
   [
-    "Railways",
+    "SteamPower",
     {
       "building": "SuezCanal",
       "kind": "Building",
@@ -785,7 +785,7 @@ exports[`eras: core behavior > Railways, Code of Laws, Printing Press and Walls 
     0,
   ],
   [
-    "IronWorking",
+    "Horsemanship",
     {
       "kind": "Unit",
       "unit": "Cataphract",
@@ -992,6 +992,7 @@ exports[`eras: core behavior > a received free-technology grant is limited to th
   "choices": [
     "Writing",
     "IronWorking",
+    "Horsemanship",
   ],
   "from": 0,
   "pending": 3,
@@ -1021,6 +1022,7 @@ exports[`eras: core behavior > a received free-technology grant is limited to th
     "choices": [
       "Mathematics",
       "IronWorking",
+      "Horsemanship",
       "CodeOfLaws",
       "Philosophy",
     ],
@@ -1122,10 +1124,12 @@ exports[`eras: core behavior > entering the next era and the first-into-era mark
     48,
     48,
     56,
+    58,
     62,
     68,
     120,
     126,
+    130,
     132,
     136,
     140,
@@ -1138,10 +1142,12 @@ exports[`eras: core behavior > entering the next era and the first-into-era mark
     352,
     356,
     368,
+    372,
     376,
     388,
     394,
     402,
+    408,
     414,
     422,
     504,
@@ -1216,10 +1222,12 @@ exports[`eras: core behavior > entering the next era and the first-into-era mark
     48,
     48,
     56,
+    58,
     62,
     68,
     120,
     126,
+    130,
     132,
     136,
     140,
@@ -1232,10 +1240,12 @@ exports[`eras: core behavior > entering the next era and the first-into-era mark
     352,
     356,
     368,
+    372,
     376,
     388,
     394,
     402,
+    408,
     414,
     422,
     504,
@@ -1300,10 +1310,12 @@ exports[`eras: core behavior > entering the next era and the first-into-era mark
     48,
     48,
     56,
+    58,
     62,
     68,
     120,
     126,
+    130,
     132,
     136,
     140,
@@ -1316,10 +1328,12 @@ exports[`eras: core behavior > entering the next era and the first-into-era mark
     352,
     356,
     368,
+    372,
     376,
     388,
     394,
     402,
+    408,
     414,
     422,
     504,
@@ -1369,10 +1383,12 @@ exports[`eras: core behavior > entering the next era and the first-into-era mark
     48,
     48,
     56,
+    58,
     62,
     68,
     120,
     126,
+    130,
     132,
     136,
     140,
@@ -1385,10 +1401,12 @@ exports[`eras: core behavior > entering the next era and the first-into-era mark
     352,
     356,
     368,
+    372,
     376,
     388,
     394,
     402,
+    408,
     414,
     422,
     504,
@@ -1438,10 +1456,12 @@ exports[`eras: core behavior > entering the next era and the first-into-era mark
     48,
     48,
     56,
+    58,
     62,
     68,
     120,
     126,
+    130,
     132,
     136,
     140,
@@ -1454,10 +1474,12 @@ exports[`eras: core behavior > entering the next era and the first-into-era mark
     352,
     356,
     368,
+    372,
     376,
     388,
     394,
     402,
+    408,
     414,
     422,
     504,
@@ -1507,10 +1529,12 @@ exports[`eras: core behavior > entering the next era and the first-into-era mark
     48,
     48,
     56,
+    58,
     62,
     68,
     120,
     126,
+    130,
     132,
     136,
     140,
@@ -1523,10 +1547,12 @@ exports[`eras: core behavior > entering the next era and the first-into-era mark
     352,
     356,
     368,
+    372,
     376,
     388,
     394,
     402,
+    408,
     414,
     422,
     504,
@@ -1576,10 +1602,12 @@ exports[`eras: core behavior > entering the next era and the first-into-era mark
     48,
     48,
     56,
+    58,
     62,
     68,
     120,
     126,
+    130,
     132,
     136,
     140,
@@ -1592,10 +1620,12 @@ exports[`eras: core behavior > entering the next era and the first-into-era mark
     352,
     356,
     368,
+    372,
     376,
     388,
     394,
     402,
+    408,
     414,
     422,
     504,
@@ -1645,10 +1675,12 @@ exports[`eras: core behavior > entering the next era and the first-into-era mark
     48,
     48,
     56,
+    58,
     62,
     68,
     120,
     126,
+    130,
     132,
     136,
     140,
@@ -1661,10 +1693,12 @@ exports[`eras: core behavior > entering the next era and the first-into-era mark
     352,
     356,
     368,
+    372,
     376,
     388,
     394,
     402,
+    408,
     414,
     422,
     504,
@@ -1714,10 +1748,12 @@ exports[`eras: core behavior > entering the next era and the first-into-era mark
     48,
     48,
     56,
+    58,
     62,
     68,
     120,
     126,
+    130,
     132,
     136,
     140,
@@ -1730,10 +1766,12 @@ exports[`eras: core behavior > entering the next era and the first-into-era mark
     352,
     356,
     368,
+    372,
     376,
     388,
     394,
     402,
+    408,
     414,
     422,
     504,
@@ -1994,6 +2032,22 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 2`]
       "parts": [
         [
           "Listed cost",
+          58,
+        ],
+      ],
+      "total": 58,
+    },
+    "era": 1,
+    "known_by": 0,
+    "researchable": true,
+    "tech": "Horsemanship",
+    "turns": 5,
+  },
+  {
+    "cost": {
+      "parts": [
+        [
+          "Listed cost",
           62,
         ],
       ],
@@ -2052,6 +2106,22 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 2`]
     "researchable": false,
     "tech": "Machinery",
     "turns": 11,
+  },
+  {
+    "cost": {
+      "parts": [
+        [
+          "Listed cost",
+          130,
+        ],
+      ],
+      "total": 130,
+    },
+    "era": 2,
+    "known_by": 0,
+    "researchable": false,
+    "tech": "Guilds",
+    "turns": 12,
   },
   {
     "cost": {
@@ -2250,6 +2320,22 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 2`]
       "parts": [
         [
           "Listed cost",
+          372,
+        ],
+      ],
+      "total": 372,
+    },
+    "era": 4,
+    "known_by": 0,
+    "researchable": false,
+    "tech": "SteamPower",
+    "turns": 36,
+  },
+  {
+    "cost": {
+      "parts": [
+        [
+          "Listed cost",
           376,
         ],
       ],
@@ -2308,6 +2394,22 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 2`]
     "researchable": false,
     "tech": "Steel",
     "turns": 39,
+  },
+  {
+    "cost": {
+      "parts": [
+        [
+          "Listed cost",
+          408,
+        ],
+      ],
+      "total": 408,
+    },
+    "era": 5,
+    "known_by": 0,
+    "researchable": false,
+    "tech": "AssemblyLine",
+    "turns": 40,
   },
   {
     "cost": {
@@ -2590,6 +2692,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 3`]
   "Currency",
   "Writing",
   "IronWorking",
+  "Horsemanship",
 ]
 `;
 
@@ -2768,6 +2871,22 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 6`]
       "parts": [
         [
           "Listed cost",
+          58,
+        ],
+      ],
+      "total": 58,
+    },
+    "era": 1,
+    "known_by": 0,
+    "researchable": true,
+    "tech": "Horsemanship",
+    "turns": 20,
+  },
+  {
+    "cost": {
+      "parts": [
+        [
+          "Listed cost",
           62,
         ],
       ],
@@ -2826,6 +2945,22 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 6`]
     "researchable": false,
     "tech": "Machinery",
     "turns": 42,
+  },
+  {
+    "cost": {
+      "parts": [
+        [
+          "Listed cost",
+          130,
+        ],
+      ],
+      "total": 130,
+    },
+    "era": 2,
+    "known_by": 0,
+    "researchable": false,
+    "tech": "Guilds",
+    "turns": 44,
   },
   {
     "cost": {
@@ -3024,6 +3159,22 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 6`]
       "parts": [
         [
           "Listed cost",
+          372,
+        ],
+      ],
+      "total": 372,
+    },
+    "era": 4,
+    "known_by": 0,
+    "researchable": false,
+    "tech": "SteamPower",
+    "turns": 124,
+  },
+  {
+    "cost": {
+      "parts": [
+        [
+          "Listed cost",
           376,
         ],
       ],
@@ -3082,6 +3233,22 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 6`]
     "researchable": false,
     "tech": "Steel",
     "turns": 134,
+  },
+  {
+    "cost": {
+      "parts": [
+        [
+          "Listed cost",
+          408,
+        ],
+      ],
+      "total": 408,
+    },
+    "era": 5,
+    "known_by": 0,
+    "researchable": false,
+    "tech": "AssemblyLine",
+    "turns": 136,
   },
   {
     "cost": {
@@ -3363,6 +3530,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 7`]
   "Masonry",
   "Writing",
   "IronWorking",
+  "Horsemanship",
 ]
 `;
 

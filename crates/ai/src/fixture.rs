@@ -68,6 +68,16 @@ pub const ORDINARY_BUILDINGS: [BuildingKind; 5] = [
 ];
 
 /// The full research queue ordered, if any.
+/// A view recorded before rules 104: the empire keeps what its four split technologies gave
+/// (`legatum_core::eras::grant_split_techs`, for a view).
+pub fn grant_split_techs(view: &mut PlayerView) {
+    for (old, new) in legatum_core::eras::SPLIT_TECHS {
+        if view.research.known.contains(&old) && !view.research.known.contains(&new) {
+            view.research.known.push(new);
+        }
+    }
+}
+
 pub fn research_queue(orders: &[Order]) -> Option<Vec<TechId>> {
     orders.iter().find_map(|o| match o {
         Order::SetResearchQueue { techs } => Some(techs.clone()),
@@ -203,7 +213,6 @@ impl ViewBuilder {
                 is_human: false,
                 difficulty: AiDifficulty::Normal,
                 search: false,
-                experimental: false,
                 alive: true,
                 vp: 0,
                 vp_sources: Vec::new(),
@@ -256,6 +265,8 @@ impl ViewBuilder {
                     deals: false,
                     open_borders: Default::default(),
                     gpt_deals: Vec::new(),
+                    resource_deals: Vec::new(),
+                    spare_supply: Default::default(),
                 }
                 .into(),
                 turn: 20,
@@ -741,6 +752,8 @@ impl ViewBuilder {
             heal_blocked: false,
             attacked_last_turn: false,
             walls_blocked: false,
+            walls_repair_in: None,
+            walls_repair_blocked: false,
             population_unlocks: Vec::new(),
         }
     }

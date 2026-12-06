@@ -4,13 +4,13 @@
 import type { PlayerView, UnitView } from '../types';
 import { atWar, borderSteps, canEnter, neutralBlocker, relationWith } from '../diplomacy';
 import { hexAt, tileIndex } from '../hex';
-import { tileMoveCost } from '../data';
+import { unitTileMoveCost } from '../data';
 import { roadMoves } from '../path';
 import { neighborIndex } from './grid';
 
 /** Tile indices the unit can enter this turn (its own tile excluded). */
 /** `movesLeft`: start part-way through the turn (the end of a route being built) instead of at full moves; no start-of-turn road bonus then. */
-export function reachTiles(view: PlayerView, u: Pick<UnitView, 'pos' | 'max_moves' | 'kind'>, movesLeft?: number): Set<number> {
+export function reachTiles(view: PlayerView, u: Pick<UnitView, 'pos' | 'max_moves' | 'kind'> & { owner?: number }, movesLeft?: number): Set<number> {
   const W = view.width;
   const H = view.height;
   const start = tileIndex(u.pos, W, H);
@@ -29,8 +29,9 @@ export function reachTiles(view: PlayerView, u: Pick<UnitView, 'pos' | 'max_move
       if (nb < 0 || !canStep(hexAt(i, W), hexAt(nb, W))) continue;
       const t = view.tiles[nb];
       if (!t.explored || neutralBlocker(view, hexAt(nb, W))) continue;
-      const cost = tileMoveCost(t.terrain, t.road);
-      if (cost === null) continue;
+      const baseCost = unitTileMoveCost(view, t.terrain, t.road, u.owner);
+      if (baseCost === null) continue;
+      const cost = view.tiles[i].terrain === 'Coast' ? 1 : baseCost;
       // The core's rule: one step is always allowed at full moves; otherwise moves >= cost.
       if (!(mv === u.max_moves || mv >= cost)) continue;
       const left = Math.max(0, mv - cost);

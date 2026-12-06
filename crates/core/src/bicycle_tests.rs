@@ -27,7 +27,7 @@ fn supply(s: &mut GameState, city: CityId) {
 
 #[test]
 fn the_tech_table_has_seven_eras_with_rising_costs_and_a_strict_gate() {
-    // Five techs per era (Future is the living era and may grow), and every era costs more than
+    // Five or six techs per era (Future is the living era and may grow), and every era costs more than
     // the one before. Exact costs are tuned elsewhere and deliberately not pinned here.
     let mut per_era: BTreeMap<u8, (usize, i32, i32)> = BTreeMap::new();
     for tech in TechId::ALL {
@@ -42,7 +42,7 @@ fn the_tech_table_has_seven_eras_with_rising_costs_and_a_strict_gate() {
     assert_eq!(per_era.len(), crate::eras::ERA_COUNT);
     let mut previous_max = 0;
     for (era, (count, min, max)) in per_era {
-        assert_eq!(count, 5, "era {era}");
+        assert!((5..=6).contains(&count), "era {era}");
         assert!(
             min > previous_max,
             "era {era} must cost more than the one before"

@@ -120,6 +120,12 @@
 
 @media (pointer: coarse) and (min-width: 861px) {
   .seat-row { grid-template-columns: 4px 140px minmax(90px, 1fr) 180px 98px 108px 44px; }
+  .seat-table.compact .seat-row { grid-template-columns: 4px minmax(190px, 260px) minmax(180px, 1fr) 120px 44px; }
+}
+/* Narrow touch screens: the remove × keeps its 44px touch target in the compact seats grid. */
+@media (pointer: coarse) and (max-width: 860px) {
+  .seat-table.compact { --seat-x: 44px; }
+  .seat-table.compact .seat-row { grid-template-columns: 4px minmax(0, 1fr) 140px 44px; }
 }
 
 /* Tablet production owns two rows: Build + its explanation, then Queue / Buy + its

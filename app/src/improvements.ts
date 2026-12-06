@@ -17,7 +17,7 @@ export const improvementKindFor = (r: Resource): ImprovementKind => FOR_RESOURCE
 /** The upgrade's extra yield (core `improvements::upgrade_yields`). */
 export const improvementUpgradeYields = (r: Resource): Yields => ({ ...FOR_RESOURCE[r].upgradeYields });
 
-/** Whether Railways adds +1 Production to this resource's improvement (core `improvements::railways_boosts_resource`). */
+/** Whether Steam Power adds +1 Production to this resource's improvement (core `improvements::railways_boosts_resource`). */
 export const improvementRailwaysBonus = (r: Resource): boolean => !!FOR_RESOURCE[r].railwaysBonus;
 
 /** Whether an owner with this knowledge has the upgraded form (core `improvements::upgraded`). */
@@ -34,7 +34,7 @@ export function improvedResourceYields(r: Resource, knows: (t: TechId) => boolea
   if (tech && !knows(tech)) return { ...ZERO };
   const bonus = RESOURCE_INFO[r].bonus;
   const up = improvementUpgraded(improvementKindFor(r), knows) ? FOR_RESOURCE[r].upgradeYields : ZERO;
-  const rails = improvementRailwaysBonus(r) && knows('Railways') ? 1 : 0;
+  const rails = improvementRailwaysBonus(r) && knows('SteamPower') ? 1 : 0;
   return { food: bonus.food + up.food, production: bonus.production + up.production + rails, gold: bonus.gold + up.gold, science: bonus.science + up.science };
 }
 

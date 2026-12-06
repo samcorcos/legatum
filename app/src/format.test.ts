@@ -171,7 +171,7 @@ describe('Alliance reports', () => {
     const onYou = formatEvent(betrayed(2, 0), allianceCtx);
     expect(onYou.text).toBe("Team 2 betrayed you: you won't ally with them until turn 72");
     expect(onYou).toMatchObject({ category: 'diplomacy', tone: 'bad', empire: 2, weight: 2 });
-    expect(onYou.details).toEqual(["Leaving an Alliance within 10 turns of signing, or declaring war on an ally, is a betrayal: the betrayed team won't ally with the betrayer for 20 turns."]);
+    expect(onYou.details).toEqual(["Leaving an Alliance within 10 turns of signing, declaring war on an ally, or declaring war on an empire you owe Gold a turn to is a betrayal: the betrayed team won't ally with the betrayer for 20 turns."]);
     const byYou = formatEvent(betrayed(0, 2), allianceCtx);
     expect(byYou.text).toBe("You betrayed Team 2: Team 2 won't ally with you until turn 72");
     expect(byYou.tone).toBe('bad');

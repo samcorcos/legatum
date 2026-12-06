@@ -377,7 +377,6 @@ fn generate(
     // Escort every Settler with the nearest unit, buying one if needed.
     let mut d = *base;
     d.settler_escort = 2;
-    d.settler_safety = 1;
     d.settler_risk_escort = 1;
     d.escort_home_distance = 0;
     d.escort_search_distance = 12;
