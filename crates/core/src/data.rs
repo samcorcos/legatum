@@ -153,6 +153,8 @@ pub const FREE_MILITARY_UNITS: i32 = 2;
 pub const UPKEEP_PER_UNIT: i32 = 1;
 pub const BUY_COST_PERCENT: i32 = 200;
 pub const SWISS_BUY_PERCENT: i32 = 175;
+/// Banking: buying a unit or building with Gold costs this much less (percent).
+pub const BANKING_BUY_DISCOUNT_PERCENT: i32 = 10;
 /// Upgrading costs this percent of the production cost difference, in gold, in own territory.
 pub const UPGRADE_COST_PERCENT: i32 = 200;
 /// Settlers cost this plus SETTLER_COST_STEP per settler the empire already trained.
@@ -1058,9 +1060,8 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
             "Technologies another empire knows cost a further 5% less",
             Other,
         )],
-        Currency | Writing | Banking | Industrialization | Flight | Electricity | Electronics => {
-            &[]
-        }
+        Banking => &[("Buying with Gold costs 10% less", Other)],
+        Currency | Writing | Industrialization | Flight | Electricity | Electronics => &[],
     }
 }
 

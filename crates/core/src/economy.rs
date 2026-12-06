@@ -1579,8 +1579,17 @@ pub fn city_production_cost(state: &GameState, city: &City, item: ProductionItem
 }
 
 /// The Gold a purchase costs this empire, in percent of the Production price: 175 for the Swiss
-/// (`swiss_cheap_buys`), 200 for everyone else.
+/// (`swiss_cheap_buys`), 200 for everyone else; Banking takes a tenth off either (157, 180).
 pub fn buy_percent(state: &GameState, owner: PlayerId) -> i32 {
+    let percent = buy_percent_before_banking(state, owner);
+    if state.player(owner).techs.contains(&TechId::Banking) {
+        percent * (100 - BANKING_BUY_DISCOUNT_PERCENT) / 100
+    } else {
+        percent
+    }
+}
+
+fn buy_percent_before_banking(state: &GameState, owner: PlayerId) -> i32 {
     if state.player(owner).faction == Faction::Switzerland
         && !state
             .setup
