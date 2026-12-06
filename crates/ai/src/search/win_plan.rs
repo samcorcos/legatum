@@ -1229,4 +1229,119 @@ mod tests {
             "{orders:?}"
         );
     }
+
+    #[test]
+    fn emergency_walls_buy_protects_threatened_frontier_city() {
+        use legatum_core::CityId;
+        use legatum_core::economy::CityYields;
+        use legatum_core::view::ProductionOption;
+
+        let mut view = ViewBuilder::new(20, 14)
+            .city(1, ME, Hex::new(5, 5), 5)
+            .city(2, ENEMY, Hex::new(15, 5), 4)
+            .unit(20, ENEMY, UnitKind::Pikeman, Hex::new(7, 5))
+            .build();
+        view.turn = 45;
+        let mut econ = (*view.economy).clone();
+        econ.gold = 260;
+        econ.gold_per_turn.total = 12;
+        view.economy = econ.into();
+        let mut cities = (*view.cities).clone();
+        let detail = cities[0].detail.as_mut().expect("own city detail");
+        detail.options = vec![ProductionOption {
+            item: ProductionItem::Building {
+                building: BuildingKind::Walls,
+            },
+            cost: 60,
+            production_stored: 0,
+            production_banked: 0,
+            buy_cost: Some(150),
+            buy_blocker: None,
+            buy_block: None,
+            buy_quote: None,
+            yields: CityYields::empty(),
+            turns: 6,
+            supply_need: None,
+            resource_blocker: None,
+            upkeep: None,
+            improvement: None,
+            wonder: None,
+        }];
+        view.cities = cities.into();
+
+        let mut mem = WinPlanMemory::default();
+        let refined = refine_turn(&mut mem, &view, Vec::new());
+        assert!(
+            refined.iter().any(|o| matches!(
+                o,
+                Order::BuyItem {
+                    city,
+                    item: ProductionItem::Building {
+                        building: BuildingKind::Walls
+                    }
+                } if *city == CityId(1)
+            )),
+            "expected emergency Walls buy on threatened frontier city: {refined:?}"
+        );
+    }
+
+    #[test]
+    fn surplus_gold_buys_strategic_resource_improvement_at_peace() {
+        use legatum_core::CityId;
+        use legatum_core::economy::CityYields;
+        use legatum_core::types::{ImprovementKind, Yields};
+        use legatum_core::view::{ImprovementPreview, ProductionOption};
+
+        let mut view = ViewBuilder::new(20, 14)
+            .city(1, ME, Hex::new(5, 5), 5)
+            .city(2, ENEMY, Hex::new(15, 5), 4)
+            .build();
+        view.turn = 45;
+        let mut econ = (*view.economy).clone();
+        econ.gold = 220;
+        econ.gold_per_turn.total = 15;
+        view.economy = econ.into();
+        let mut cities = (*view.cities).clone();
+        let detail = cities[0].detail.as_mut().expect("own city detail");
+        detail.options = vec![ProductionOption {
+            item: ProductionItem::Improvement {
+                tile: Hex::new(6, 5),
+                improvement: ImprovementKind::Mine,
+            },
+            cost: 40,
+            production_stored: 0,
+            production_banked: 0,
+            buy_cost: Some(90),
+            buy_blocker: None,
+            buy_block: None,
+            buy_quote: None,
+            yields: CityYields::empty(),
+            turns: 4,
+            supply_need: None,
+            resource_blocker: None,
+            upkeep: None,
+            improvement: Some(ImprovementPreview {
+                tile: Hex::new(6, 5),
+                resource: Some(Resource::Iron),
+                gain: Yields::new(0, 2, 0, 0),
+                repair: false,
+                upgrade: None,
+            }),
+            wonder: None,
+        }];
+        view.cities = cities.into();
+
+        let mut mem = WinPlanMemory::default();
+        let refined = refine_turn(&mut mem, &view, Vec::new());
+        assert!(
+            refined.iter().any(|o| matches!(
+                o,
+                Order::BuyItem {
+                    city,
+                    item: ProductionItem::Improvement { tile, .. }
+                } if *city == CityId(1) && *tile == Hex::new(6, 5)
+            )),
+            "expected strategic Iron improvement Gold buy at peace: {refined:?}"
+        );
+    }
 }
