@@ -91,7 +91,7 @@ fn walls_upgrade_one_level_at_a_time_with_era_caps_and_gold_quotes() {
         economy::production_blocker(&state, city(&state, id), upgrade, true),
         Some("Build Walls first.".into())
     );
-    // Before Walls, the forecast quotes the first upgrade (to level II), not a level-I price.
+    // Before Walls, the forecast quotes the first upgrade (240 Production).
     assert_eq!(
         economy::city_production_cost(&state, city(&state, id), upgrade),
         240
@@ -103,15 +103,11 @@ fn walls_upgrade_one_level_at_a_time_with_era_caps_and_gold_quotes() {
         &mut Vec::new()
     ));
     assert_eq!(city(&state, id).wall_tier(), 1);
+    assert_eq!(city(&state, id).walls_upgrades, 0);
+    assert_eq!(city(&state, id).walls_max_hp(), 100);
     state.player_mut(P0).gold = 10_000;
-    for level in 2..=9_u8 {
-        for tech in TechId::ALL {
-            if crate::eras::era_of_tech(tech) < level - 1 {
-                state.player_mut(P0).techs.insert(tech);
-            }
-        }
-        assert_eq!(state.era_of(P0), level - 1);
-        let cost = 80 * (i32::from(level) + 1);
+    for stack in 0..data::MAX_WALL_UPGRADES {
+        let cost = 80 * (i32::from(stack) + 3);
         assert_eq!(
             economy::city_production_cost(&state, city(&state, id), upgrade),
             cost
@@ -129,26 +125,147 @@ fn walls_upgrade_one_level_at_a_time_with_era_caps_and_gold_quotes() {
             economy::buy_check::<String>(&state, city(&state, id), upgrade, gold_cost).is_none()
         );
         assert!(complete_item(&mut state, id, upgrade, &mut Vec::new()));
-        assert_eq!(city(&state, id).wall_tier(), level);
+        assert_eq!(city(&state, id).walls_upgrades, stack + 1);
         assert_eq!(
-            economy::production_blocker(&state, city(&state, id), upgrade, true),
-            Some(if level == data::MAX_WALL_TIER {
-                format!(
-                    "Walls are at level {}, the top level.",
-                    data::wall_level_label(level)
-                )
-            } else {
-                format!(
-                    "Walls are at level {}, the most you can have until you reach the next era.",
-                    data::wall_level_label(level)
-                )
-            })
+            city(&state, id).walls_max_hp(),
+            100 * (100 + 10 * i32::from(stack + 1)) / 100
         );
     }
+    assert_eq!(
+        economy::production_blocker(&state, city(&state, id), upgrade, true),
+        Some("Walls are at maximum fortification (+50%).".into())
+    );
+    // Advancing to Future era auto-scales the base tier while keeping the +50% upgrade bonus.
+    for tech in TechId::ALL {
+        state.player_mut(P0).techs.insert(tech);
+    }
+    scale_walls_to_era(&mut state);
+    assert_eq!(city(&state, id).wall_tier(), 9);
+    assert_eq!(city(&state, id).walls_max_hp(), 500 * 150 / 100);
     assert!(!city(&state, id).buildings.contains(&BuildingKind::Castle));
     assert!(!city(&state, id).buildings.contains(&BuildingKind::StarFort));
     crate::rules::battle::capture_city(&mut state, id, P1, &mut Vec::new());
     assert_eq!(city(&state, id).wall_tier(), 9);
+}
+
+#[test]
+fn walls_sync_on_research_era_advance_and_ownership_change_before_next_combat() {
+    use crate::rules::resolve_turn;
+    use crate::view::player_view;
+    use std::collections::BTreeMap;
+
+    // Part A: Researching a Classical tech inside resolve_turn syncs standing Walls immediately
+    // in the returned planning view (without healing damaged Walls) AND before next turn's combat.
+    let mut s = test_game(&[(Faction::Athens, 0), (Faction::Byzantium, 1)]);
+    let c0 = found(&mut s, P0, at(5, 5));
+    let c1 = found(&mut s, P1, at(14, 5));
+    let turn = s.turn;
+    {
+        let c = city_mut(&mut s, c0);
+        c.buildings.insert(BuildingKind::Walls);
+        c.walls_level = 1;
+        c.walls_damage = 30; // 70/100 HP remaining in Ancient era
+        c.last_attacked_turn = Some(turn); // mid-siege: no passive quiet repair
+    }
+    // Grant all Ancient-era techs so IronWorking (Classical) is unlocked and completes this turn.
+    for tech in TechId::ALL {
+        if data::tech_era(tech) == "Ancient" {
+            s.player_mut(P0).techs.insert(tech);
+        }
+    }
+    s.player_mut(P0).researching = Some(TechId::IronWorking);
+    s.player_mut(P0).science_stored = 10_000;
+
+    let (after_research, _) = resolve_turn(&s, &BTreeMap::new());
+    assert_eq!(after_research.era_of(P0), 1, "P0 entered Classical era");
+    let c_after = city(&after_research, c0);
+    assert_eq!(
+        c_after.wall_tier(),
+        2,
+        "Walls scaled immediately after research"
+    );
+    assert_eq!(c_after.walls_max_hp(), 150);
+    assert_eq!(
+        c_after.walls_hp(),
+        70,
+        "damaged Walls must keep remaining HP (no free heal on era advance)"
+    );
+    let v0 = player_view(&after_research, P0);
+    let cv0 = v0.cities.iter().find(|c| c.id == c0).unwrap();
+    assert_eq!(cv0.walls_level, 2);
+    assert_eq!(cv0.walls_max_hp, 150);
+    assert_eq!(cv0.walls_hp, 70);
+
+    // Next turn's combat sees the era-2 Walls tier immediately (not stale tier 1).
+    let mut combat_state = after_research.clone();
+    // Place a healthy at-war Archer from P1 2 hexes away to fire at c0 on the very next turn.
+    let archer = spawn_unit(&mut combat_state, P1, UnitKind::Archer, at(7, 5));
+    let mut orders = BTreeMap::new();
+    orders.insert(
+        P1,
+        vec![Order::RangedAttack {
+            unit: archer,
+            target: at(5, 5),
+        }],
+    );
+    let (after_shot, _) = resolve_turn(&combat_state, &orders);
+    let c_shot = city(&after_shot, c0);
+    assert_eq!(c_shot.wall_tier(), 2);
+    assert_eq!(c_shot.walls_max_hp(), 150);
+    assert!(
+        c_shot.walls_hp() < 70,
+        "Archer shot damaged the era-2 Walls"
+    );
+
+    // Part B: Late ownership transfer (Byzantium buying a walled city from a more advanced owner)
+    // drops the city's Walls to the buyer's era immediately in the returned planning view.
+    let mut buy_state = after_research.clone();
+    // Give P0 a second non-capital walled city 4 tiles from Constantinople, with touching borders.
+    let c_sold = found(&mut buy_state, P0, at(10, 5));
+    buy_state.map.get_mut(at(12, 5)).unwrap().owner = Some(P1);
+    let _ = c1;
+    {
+        let c = city_mut(&mut buy_state, c_sold);
+        c.buildings.insert(BuildingKind::Walls);
+        c.walls_level = 2; // Classical (150 max HP)
+        c.walls_damage = 120; // 30 HP left
+    }
+    // Ensure Peace so BuyCity settles cleanly and P1 (Byzantium, Ancient era = 0) has enough Gold.
+    buy_state.diplomacy = Some(crate::diplomacy::DiplomacyState::new(
+        buy_state.players.iter().map(|p| p.team),
+    ));
+    buy_state.player_mut(P1).gold = 50_000;
+    spawn_unit(&mut buy_state, P1, UnitKind::Scout, at(12, 5));
+    crate::rules::visibility::update_explored(&mut buy_state);
+    let mut buy_orders = BTreeMap::new();
+    buy_orders.insert(P1, vec![Order::BuyCity { city: c_sold }]);
+    assert_eq!(
+        crate::buy_city::blocker(&buy_state, P1, c_sold),
+        None,
+        "BuyCity must be legal"
+    );
+    let (after_buy, _) = resolve_turn(&buy_state, &buy_orders);
+    assert_eq!(
+        city(&after_buy, c_sold).owner,
+        P1,
+        "Byzantium bought the city"
+    );
+    assert_eq!(after_buy.era_of(P1), 0, "Byzantium is still in Ancient era");
+    let sold_after = city(&after_buy, c_sold);
+    assert_eq!(
+        sold_after.wall_tier(),
+        1,
+        "Walls scaled down immediately to buyer's Ancient era"
+    );
+    assert_eq!(sold_after.walls_max_hp(), 100);
+    assert!(
+        sold_after.walls_hp() >= 1,
+        "damaged Walls stay intact when scaling down on transfer"
+    );
+    let v1 = player_view(&after_buy, P1);
+    let cv1 = v1.cities.iter().find(|c| c.id == c_sold).unwrap();
+    assert_eq!(cv1.walls_level, 1);
+    assert_eq!(cv1.walls_max_hp, 100);
 }
 
 /// An online guest's order: the pick is stored on the city unchecked, and a tile off the map there made

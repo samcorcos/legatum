@@ -13,7 +13,7 @@ import { GameOver } from './ui/GameOver';
 import { FreeTechPicker, FreeTechsPrompt } from './ui/FreeTechs';
 import { MapCanvas } from './map/MapCanvas';
 import { GameScreen } from './screens/GameScreen';
-import { Settings } from './screens/lobby/Settings';
+import { SeatsTable } from './screens/lobby/SeatsTable';
 import { handleAircraftKey, handleGameKey } from './screens/gameKeyHandler';
 import { useAdvisor } from './ui/advisorModel';
 import { FakeSocket } from './test/fakeSocket';
@@ -479,12 +479,15 @@ describe('AI-vs-AI Observer Mode', () => {
       const mapEl = document.querySelector<HTMLElement>('[data-game-map]') ?? document.body;
       mapEl.focus();
 
-      // ArrowRight advances turn instead of being consumed by MapCanvas
-      mapEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
-      expect(useGame.getState().views?.[0].turn).toBe(2);
+      // ArrowRight and ArrowLeft pan the map in observer mode instead of stepping turns
+      const rightEv = new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true });
+      mapEl.dispatchEvent(rightEv);
+      expect(rightEv.defaultPrevented).toBe(true);
+      expect(useGame.getState().views?.[0].turn).toBe(1);
 
-      // ArrowLeft steps back instead of being consumed by MapCanvas
-      mapEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }));
+      const leftEv = new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true });
+      mapEl.dispatchEvent(leftEv);
+      expect(leftEv.defaultPrevented).toBe(true);
       expect(useGame.getState().views?.[0].turn).toBe(1);
 
       // Space toggles Play/Pause instead of calling holdAir in capture phase
@@ -633,12 +636,15 @@ describe('AI-vs-AI Observer Mode', () => {
     expect(useGame.getState().anim?.paths.size).toBe(1);
   });
 
-  it('mounted discovery & advisor-suppression: Advanced settings exposes AI vs AI observer, ObserverBar uses monochrome SVGs, and Advisor is suppressed in GameScreen', () => {
-    // 1) Setup entry in Advanced settings
+  it('mounted discovery & advisor-suppression: Seat 1 switches You to AI, ObserverBar uses monochrome SVGs, and Advisor is suppressed in GameScreen', () => {
+    // 1) Setup entry right on Seat 1 in Single Player lobby
     const lobby = newLobby('solo', '42');
     const onChange = vi.fn();
-    const { unmount } = render(<Settings lobby={lobby} onChange={onChange} />);
-    expect(screen.getByText(/AI vs AI observer/i)).toBeTruthy();
+    const { unmount } = render(<SeatsTable lobby={lobby} onChange={onChange} />);
+    const seat1 = screen.getByLabelText('Seat 1 type') as HTMLSelectElement;
+    expect(seat1.value).toBe('you');
+    fireEvent.change(seat1, { target: { value: 'ai' } });
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ observer: true }));
     unmount();
 
     // 2) Mounted GameScreen in Observer Mode: Advisor suppressed even when enabled, ObserverBar renders monochrome SVG icons
@@ -721,12 +727,12 @@ describe('AI-vs-AI Observer Mode', () => {
     fireEvent.change(perspSel, { target: { value: '1' } });
     expect(useGame.getState().observer.perspective).toBe(1);
 
-    // Keyboard shortcuts: Right advances, Left rewinds, Space toggles Play/Pause
+    // Keyboard shortcuts: Arrow keys pan (do not step turns); Space toggles Play/Pause
     perspSel.blur();
     window.addEventListener('keydown', handleGameKey);
     try {
       document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-      expect(useGame.getState().views?.[0].turn).toBe(3);
+      expect(useGame.getState().views?.[0].turn).toBe(2);
 
       document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
       expect(useGame.getState().views?.[0].turn).toBe(2);

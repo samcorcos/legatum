@@ -65,4 +65,15 @@ describe.skipIf(!available)('razeLosses aircraft evacuation projection (WASM)', 
     expect(projectedRazeLostAircraft(view, captured.id, competing)).toEqual([51]);
     expect(razeLosses(view, captured, competing).aircraft).toBe(1);
   });
+
+  it('deducts 0 VP when razing a captured foreign wonder and 1 VP for the builder', async () => {
+    const view = await makeBaseView();
+    const [, captured] = view.cities;
+    const tileIdx = view.tiles.findIndex((t) => t.owner === captured.owner);
+    view.tiles[tileIdx] = { ...view.tiles[tileIdx], landmark: { building: 'MaribDam', city: captured.id, of: 1 } };
+    expect(razeLosses(view, captured).works).toEqual([{ name: 'Marib Dam', vp: 0 }]);
+
+    view.tiles[tileIdx] = { ...view.tiles[tileIdx], landmark: { building: 'MaribDam', city: captured.id, of: 0 } };
+    expect(razeLosses(view, captured).works).toEqual([{ name: 'Marib Dam', vp: 1 }]);
+  });
 });

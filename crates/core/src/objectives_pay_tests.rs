@@ -97,14 +97,14 @@ fn veteran(s: &mut GameState, owner: PlayerId, pos: Hex, level: u8) -> UnitId {
 // Prices.
 
 #[test]
-fn a_card_is_worth_one_vp_until_the_machine_age_and_two_from_then_on() {
-    for era in 2..=5 {
+fn a_card_is_worth_one_vp_until_the_modern_era_and_two_from_then_on() {
+    for era in 2..=7 {
         assert_eq!(card_vp(era), 1);
     }
-    for era in 6..=data::era_count() {
+    for era in 8..=data::era_count() {
         assert_eq!(card_vp(era), 2);
     }
-    assert_eq!(TWO_VP_FROM_ERA, 6);
+    assert_eq!(TWO_VP_FROM_ERA, 8);
 }
 
 #[test]
@@ -119,9 +119,9 @@ fn the_price_is_the_price_of_the_age_in_which_the_card_is_paid() {
     // A later 1 VP card starts on the same track at its own Age.
     assert_eq!(gold(5, 5), 760);
     assert_eq!(gold(5, 9), 1400);
-    // The 2 VP track.
-    let two: Vec<u32> = (6..=9).map(|pay| gold(6, pay)).collect();
-    assert_eq!(two, [1400, 1600, 1900, 2100]);
+    // The 2 VP track (Modern and Future).
+    let two: Vec<u32> = (8..=9).map(|pay| gold(8, pay)).collect();
+    assert_eq!(two, [1900, 2100]);
     assert_eq!(gold(8, 8), 1900);
     // Never cheaper than in the card's own Age, whatever Age is asked for.
     assert_eq!(gold(4, 2), gold(4, 4));
@@ -138,8 +138,8 @@ fn the_price_is_the_price_of_the_age_in_which_the_card_is_paid() {
     for card in [Objective::Triumph, Objective::Emigration] {
         let one: Vec<u16> = (2..=9).map(|pay| count(card, 2, pay)).collect();
         assert_eq!(one, [1, 1, 2, 2, 2, 2, 2, 2], "{card:?}");
-        let two: Vec<u16> = (6..=9).map(|pay| count(card, 6, pay)).collect();
-        assert_eq!(two, [3, 3, 4, 4], "{card:?}");
+        let two: Vec<u16> = (8..=9).map(|pay| count(card, 8, pay)).collect();
+        assert_eq!(two, [4, 4], "{card:?}");
     }
 
     // A Treatise costs the pay Age's two dearest technologies (three for a 2 VP card).
@@ -157,13 +157,13 @@ fn the_price_is_the_price_of_the_age_in_which_the_card_is_paid() {
         costs.sort_unstable();
         costs.reverse();
         assert_eq!(science(2, pay), (costs[0] + costs[1]) as u32, "Age {pay}");
-        if pay >= 6 {
+        if pay >= 8 {
             assert_eq!(
-                science(6, pay),
+                science(8, pay),
                 (costs[0] + costs[1] + costs[2]) as u32,
                 "Age {pay}"
             );
-            assert!(science(6, pay) > science(2, pay));
+            assert!(science(8, pay) > science(2, pay));
         }
         if pay > 2 {
             assert!(science(2, pay) > science(2, pay - 1), "waiting costs more");
@@ -188,13 +188,21 @@ fn the_price_is_the_price_of_the_age_in_which_the_card_is_paid() {
     assert_eq!(
         Objective::Levy.price(6, 6, 100),
         Price::Supply {
+            resources: vec![Resource::Oil],
+            turns: LEVY_TURNS
+        }
+    );
+    assert_eq!(
+        Objective::Levy.price(8, 8, 100),
+        Price::Supply {
             resources: Resource::STRATEGIC.to_vec(),
             turns: LEVY_TURNS
         }
     );
     for card in [Objective::Breach, Objective::HumbleTheMighty] {
         assert_eq!(card.price(5, 9, 100), Price::Captures { cities: 1 });
-        assert_eq!(card.price(6, 6, 100), Price::Captures { cities: 2 });
+        assert_eq!(card.price(7, 9, 100), Price::Captures { cities: 1 });
+        assert_eq!(card.price(8, 8, 100), Price::Captures { cities: 2 });
     }
 }
 
@@ -286,20 +294,20 @@ fn a_tribute_the_treasury_cannot_cover_is_refused_and_changes_nothing() {
 
 #[test]
 fn a_two_vp_card_scores_two_vp() {
-    let s = card_game(Objective::Tribute, 6, 6);
+    let s = card_game(Objective::Tribute, 8, 8);
     assert_eq!(
-        price_now(&s, 6),
-        Some((Objective::Tribute, Price::Gold { amount: 1400 }))
+        price_now(&s, 8),
+        Some((Objective::Tribute, Price::Gold { amount: 1900 }))
     );
     let before = scoring::team_vp(&s, s.team_of(P0));
     let (control, _) = turn(&s, Vec::new());
-    let (after, events) = turn(&s, vec![pay(6)]);
-    assert_eq!(scores(&events, P0), [(6, 2, "Paid 1400 Gold".to_string())]);
-    assert_eq!(after.player(P0).gold, control.player(P0).gold - 1400);
-    assert!(scoring::vp(&after, P0).contains(&(VpSource::EraObjective { era: 6 }, 2)));
+    let (after, events) = turn(&s, vec![pay(8)]);
+    assert_eq!(scores(&events, P0), [(8, 2, "Paid 1900 Gold".to_string())]);
+    assert_eq!(after.player(P0).gold, control.player(P0).gold - 1900);
+    assert!(scoring::vp(&after, P0).contains(&(VpSource::EraObjective { era: 8 }, 2)));
     assert_eq!(scoring::team_vp(&after, after.team_of(P0)), before + 2);
     let view = crate::player_view(&after, P1);
-    let card = &view.eras.iter().find(|e| e.era == 6).unwrap().objectives[0];
+    let card = &view.eras.iter().find(|e| e.era == 8).unwrap().objectives[0];
     assert_eq!(card.vp, 2);
 }
 
@@ -721,7 +729,7 @@ fn a_levy_needs_a_deposit_and_units_that_use_it() {
 fn a_hangared_aircraft_does_not_count_toward_a_levy() {
     // Two Pikemen on the map and one craft in a hangar that uses the same resource: the Levy
     // still counts two units.
-    let (mut s, _) = levy_game(6, 2);
+    let (mut s, _) = levy_game(8, 2);
     let city = capital(&s, P0);
     s.aircraft.push(crate::state::Aircraft {
         id: UnitId(9_000),
@@ -731,11 +739,11 @@ fn a_hangared_aircraft_does_not_count_toward_a_levy() {
         xp: 0,
     });
     assert_eq!(
-        refusal(&s, pay(6)),
+        refusal(&s, pay(8)),
         "The Levy needs 3 units that use a strategic resource; you have 2"
     );
     let line = &crate::player_view(&s, P0).objective_progress;
-    let line = line.iter().find(|l| l.era == 6).unwrap();
+    let line = line.iter().find(|l| l.era == 8).unwrap();
     assert_eq!((line.current, line.units_hit), (2, 2));
 }
 
@@ -791,9 +799,9 @@ fn a_levy_counts_a_unit_bought_the_same_turn() {
 
 #[test]
 fn a_two_vp_levy_takes_every_strategic_resource_and_needs_three_users() {
-    let (mut s, units) = levy_game(6, 2);
+    let (mut s, units) = levy_game(8, 2);
     assert_eq!(
-        refusal(&s, pay(6)),
+        refusal(&s, pay(8)),
         "The Levy needs 3 units that use a strategic resource; you have 2"
     );
     // A unit whose resource the empire has no deposit of gives nothing up: it does not count.
@@ -802,15 +810,15 @@ fn a_two_vp_levy_takes_every_strategic_resource_and_needs_three_users() {
         .find(|k| crate::resources::unit_need(*k).is_some_and(|r| r != Resource::Iron))
         .expect("a unit that uses another resource");
     let idle = crate::game::spawn_unit(&mut s, P0, other, at(3, 5));
-    assert!(refusal(&s, pay(6)).contains("you have 2"));
+    assert!(refusal(&s, pay(8)).contains("you have 2"));
     s.units.remove(&idle);
     let third = crate::game::spawn_unit(&mut s, P0, UnitKind::Pikeman, at(2, 5));
-    assert!(errors(&s, &[pay(6)]).is_empty());
-    let (after, events) = turn(&s, vec![pay(6)]);
+    assert!(errors(&s, &[pay(8)]).is_empty());
+    let (after, events) = turn(&s, vec![pay(8)]);
     assert_eq!(
         scores(&events, P0),
         [(
-            6,
+            8,
             2,
             "Gave up every strategic resource for 30 turns".to_string()
         )]
@@ -1042,13 +1050,13 @@ fn a_capture_card_cannot_be_paid() {
 #[test]
 fn a_two_vp_capture_card_needs_two_captures() {
     for card in [Objective::Breach, Objective::HumbleTheMighty] {
-        let mut s = card_game(card, 6, 6);
-        assert_eq!(price_now(&s, 6).unwrap().1, Price::Captures { cities: 2 });
-        // An earlier Age may hold the other capture card; only the Machine Age's is counted.
-        let sixth = |events: &[Event]| -> Vec<(u8, u8, String)> {
+        let mut s = card_game(card, 8, 8);
+        assert_eq!(price_now(&s, 8).unwrap().1, Price::Captures { cities: 2 });
+        // An earlier Age may hold the other capture card; only the Modern Age's is counted.
+        let eighth = |events: &[Event]| -> Vec<(u8, u8, String)> {
             scores(events, P0)
                 .into_iter()
-                .filter(|(era, ..)| *era == 6)
+                .filter(|(era, ..)| *era == 8)
                 .collect()
         };
         let capture = |s: &mut GameState| {
@@ -1057,11 +1065,11 @@ fn a_two_vp_capture_card_needs_two_captures() {
             f.humbled += 1;
         };
         capture(&mut s);
-        assert_eq!(progress(&s, P0, 6), (1, 2));
-        assert!(sixth(&run(&mut s)).is_empty(), "one is not enough");
-        assert!(s.player(P0).eras[&6].scored.is_none());
+        assert_eq!(progress(&s, P0, 8), (1, 2));
+        assert!(eighth(&run(&mut s)).is_empty(), "one is not enough");
+        assert!(s.player(P0).eras[&8].scored.is_none());
         capture(&mut s);
-        let scored = sixth(&run(&mut s));
+        let scored = eighth(&run(&mut s));
         assert_eq!(scored.len(), 1);
         assert_eq!(scored[0].1, 2);
         assert!(
@@ -1069,7 +1077,7 @@ fn a_two_vp_capture_card_needs_two_captures() {
             "{}",
             scored[0].2
         );
-        assert!(scoring::vp(&s, P0).contains(&(VpSource::EraObjective { era: 6 }, 2)));
+        assert!(scoring::vp(&s, P0).contains(&(VpSource::EraObjective { era: 8 }, 2)));
     }
 }
 

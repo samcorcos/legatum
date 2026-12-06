@@ -60,12 +60,12 @@ describe('the viewer’s Age cards', () => {
   });
 
   it('a card worth 2 VP says so, and a capture card says it scores by itself', () => {
-    const view = ageView({ eras: [ageEra(6, 'Machine Age', 'Breach', 'Breach', 'Breach: capture 2 cities with Walls', { price: 'Captures', cities: 2 }, null)],
-      progress: [{ era: 6, current: 1, target: 2 }] });
+    const view = ageView({ eras: [ageEra(8, 'Modern', 'Breach', 'Breach', 'Breach: capture 2 cities with Walls', { price: 'Captures', cities: 2 }, null)],
+      progress: [{ era: 8, current: 1, target: 2 }] });
     const [card] = ageCards(view);
-    expect(card).toMatchObject({ vp: 2, age: 'Machine Age' });
+    expect(card).toMatchObject({ vp: 2, age: 'Modern Age' });
     expect(cardStatus(view, card)).toBe('1 of 2 captured');
-    const met = ageView({ eras: view.eras, progress: [{ era: 6, current: 2, target: 2, ready: true }] });
+    const met = ageView({ eras: view.eras, progress: [{ era: 8, current: 2, target: 2, ready: true }] });
     expect(cardStatus(met, ageCards(met)[0])).toBe('Met: it scores when the turn ends');
   });
 });

@@ -804,8 +804,31 @@ impl ScriptedBrain {
         max_payer_gold: i32,
         max_receiver_gold: i32,
     ) -> crate::DealSuggestion {
+        self.suggest_deal_gold_with_resources(
+            view,
+            from_team,
+            kind,
+            gold_per_turn,
+            &[],
+            max_payer_gold,
+            max_receiver_gold,
+        )
+    }
+
+    /// Read-only valuation query with optional strategic resource lease terms.
+    #[allow(clippy::too_many_arguments)]
+    pub fn suggest_deal_gold_with_resources(
+        &self,
+        view: &PlayerView,
+        from_team: legatum_core::TeamId,
+        kind: legatum_core::diplomacy::TreatyKind,
+        gold_per_turn: i32,
+        resources: &[legatum_core::diplomacy::ResourceTerm],
+        max_payer_gold: i32,
+        max_receiver_gold: i32,
+    ) -> crate::DealSuggestion {
         if view.finished {
-            return crate::DealSuggestion::Refused;
+            return crate::DealSuggestion::Refused { reason: None };
         }
         let affordable = crate::supply::affordable(view);
         let mut copy = self.quote_copy();
@@ -818,10 +841,11 @@ impl ScriptedBrain {
         copy.planning_campaigns = Some((affordable.turn, starting_campaigns.clone()));
         copy.campaigns = starting_campaigns;
         let mut p = copy.planner_through_plan(&affordable, false);
-        p.suggest_deal_gold(
+        p.suggest_deal_gold_with_resources(
             from_team,
             kind,
             gold_per_turn,
+            resources,
             max_payer_gold,
             max_receiver_gold,
         )
@@ -1117,6 +1141,28 @@ impl Brain for ScriptedBrain {
         )
     }
 
+    fn suggest_deal_gold_with_resources(
+        &self,
+        view: &PlayerView,
+        from_team: legatum_core::TeamId,
+        kind: legatum_core::diplomacy::TreatyKind,
+        gold_per_turn: i32,
+        resources: &[legatum_core::diplomacy::ResourceTerm],
+        max_payer_gold: i32,
+        max_receiver_gold: i32,
+    ) -> crate::DealSuggestion {
+        ScriptedBrain::suggest_deal_gold_with_resources(
+            self,
+            view,
+            from_team,
+            kind,
+            gold_per_turn,
+            resources,
+            max_payer_gold,
+            max_receiver_gold,
+        )
+    }
+
     /// Plan and return orders using the scripted policy.
     fn orders(&mut self, view: &PlayerView) -> Vec<Order> {
         self.orders_staged(view, &mut OrderTrace::default())
@@ -1270,6 +1316,10 @@ pub(crate) struct Planner<'a> {
     pub gold_left: i32,
     /// Outgoing Gold per turn committed this turn by accepted incoming demands or outgoing offers.
     pub gpt_committed: i32,
+    /// Outgoing strategic resource supply committed this turn by accepted demands or outgoing offers.
+    pub(crate) resource_committed: BTreeMap<legatum_core::Resource, i32>,
+    /// Incoming strategic resource supply already accepted or requested this turn (for marginal bid pricing).
+    pub(crate) resource_bought_committed: BTreeMap<legatum_core::Resource, i32>,
     /// A funded objective may save toward its next purchase after emergency defense.
     pub faction_goal_savings: i32,
     /// Gold set aside for the Siege the war on a walled city still needs (`siege_buy.rs`).
@@ -1464,6 +1514,8 @@ impl<'a> Planner<'a> {
             colonia_aside: Vec::new(),
             gold_left: view.economy.gold,
             gpt_committed: 0,
+            resource_committed: BTreeMap::new(),
+            resource_bought_committed: BTreeMap::new(),
             faction_goal_savings: 0,
             siege_savings: 0,
             city_buy_savings: 0,

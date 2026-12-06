@@ -20,6 +20,8 @@ import type {
   AlongsideAttack,
   BattleForecast,
   CityAssaultForecast,
+  CombinedAttackInput,
+  CombinedUnitForecast,
   DealSuggestion,
   Faction,
   GameSetup,
@@ -44,6 +46,7 @@ interface WasmGame {
   validate(p: number, ordersJson: string): string;
   forecast(p: number, unit: number, q: number, r: number, mode: AttackMode): string | null | undefined;
   assault(p: number, unit: number, q: number, r: number, mode: AttackMode, alongsideJson: string): string | null | undefined;
+  combined_forecast?(p: number, q: number, r: number, attacksJson: string, departingJson?: string): string | null | undefined;
   player_settlement_sites?(player: number, unit: number, reserved: string): string;
   player_settlement_site?(player: number, unit: number, q: number, r: number, reserved: string): string;
   player_site_blocker?(player: number, q: number, r: number): string;
@@ -67,6 +70,7 @@ interface WasmGame {
   training_game_id?(): string;
   why_review?(player: number, ordersJson: string, askedJson: string): string;
   suggest_deal_gold?(from: number, to: number, kind: string, goldPerTurn?: number): string;
+  suggest_trade_gold?(from: number, to: number, kind: string, goldPerTurn?: number, resourcesJson?: string): string;
   free?(): void;
 }
 
@@ -360,11 +364,40 @@ export class WasmClient implements GameClient, TrainingEngine {
     return JSON.parse(s);
   }
 
+  combinedForecast(player: number, target: Hex, attacks: CombinedAttackInput[], _queueRevision?: number, departing?: number[]): CombinedUnitForecast | null {
+    if (typeof this.g.combined_forecast !== 'function') return null;
+    const s = this.g.combined_forecast(
+      player,
+      target.q,
+      target.r,
+      JSON.stringify(attacks),
+      departing && departing.length > 0 ? JSON.stringify(departing) : undefined,
+    );
+    if (!s || s === 'null') return null;
+    return JSON.parse(s);
+  }
+
   suggestDealGold(from: number, to: number, kind: TreatyKind, goldPerTurn = 0): DealSuggestion {
     if (typeof this.g.suggest_deal_gold !== 'function') {
       return { acceptable: false, gold: 0, affordable: false };
     }
     return JSON.parse(this.g.suggest_deal_gold(from, to, kind, goldPerTurn)) as DealSuggestion;
+  }
+
+  suggestTradeGold(
+    from: number,
+    to: number,
+    kind: TreatyKind,
+    goldPerTurn = 0,
+    resources: import('./types').ResourceTerm[] = [],
+  ): DealSuggestion {
+    if (typeof this.g.suggest_trade_gold === 'function') {
+      return JSON.parse(
+        this.g.suggest_trade_gold(from, to, kind, goldPerTurn, JSON.stringify(resources)),
+      ) as DealSuggestion;
+    }
+    if (resources.length === 0) return this.suggestDealGold(from, to, kind, goldPerTurn);
+    return { acceptable: false, gold: 0, affordable: false };
   }
 
   endTurn(humanOrders: Record<number, Order[]>): TurnResult {

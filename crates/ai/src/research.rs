@@ -624,6 +624,11 @@ impl Planner<'_> {
                         + self.decisions.industry_tech_bonus
                         + 50 * iron_users.min(4)
                         + if self.mongol_iron_push() { 250 } else { 0 }
+                        + if self.faction == legatum_core::Faction::Rome {
+                            200
+                        } else {
+                            0
+                        }
                 }
                 TechId::CodeOfLaws => {
                     40 + k.expansion + k.economy / 4 + k.science / 4 + self.decisions.law_tech_bonus

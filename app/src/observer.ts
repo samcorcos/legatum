@@ -1,4 +1,5 @@
 import type { GameClient } from './client';
+import { useCombatFx } from './feel';
 import type { PlayerId, PlayerView, TurnResult } from './types';
 
 /** Omniscient God view ('god') or a specific AI empire's fogged seat (PlayerId). */
@@ -68,6 +69,77 @@ export function createObserverState(turn: number, save: string, hash: string): O
 /** At 8× timelapse speed, skip unit/combat glide animations and audio chatter so turns snap cleanly. */
 export function isTimelapseSpeed(obs: ObserverState): boolean {
   return obs.active && obs.speed >= 8;
+}
+
+export interface ObserverAnimTiming {
+  start: number;
+  duration: number;
+  /** Accumulated animation ms before `start` (preserved when playback speed changes mid-animation). */
+  offset?: number;
+  rate?: number;
+  plan?: { total: number } | null;
+  moments?: { total: number } | null;
+}
+
+/** Playback speed multiplier applied to map animations during Observer mode. */
+export function observerAnimRate(speed: ObserverSpeed): number {
+  if (speed <= 0.5) return 0.65;
+  if (speed >= 8) return 1;
+  return speed;
+}
+
+/** Current position along an animation timeline in animation ms, continuous across mid-animation rate changes. */
+export function observerAnimElapsedMs(
+  anim: Pick<ObserverAnimTiming, 'start' | 'offset' | 'rate'>,
+  now: number,
+): number {
+  const rate = Math.max(0.25, anim.rate ?? 1);
+  return (anim.offset ?? 0) + Math.max(0, (now - anim.start) * rate);
+}
+
+/**
+ * Preserves monotonic battle-cue age when a rate-scaled combat animation snaps off on the same turn
+ * (e.g. switching 4× → 8× timelapse while paused or disabling Map animations), so already-faded cues
+ * never resurrect against wall-clock `cues.start`.
+ */
+export function rebaseCueStart(
+  cueStart: number,
+  prevAnim: Pick<ObserverAnimTiming, 'start' | 'offset' | 'rate'>,
+  now: number,
+): number {
+  return Math.min(cueStart, now - observerAnimElapsedMs(prevAnim, now));
+}
+
+export function isMapMotionDisabled(): boolean {
+  if (!useCombatFx.getState().enabled) return true;
+  return typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+}
+
+/** Dead smoke-fade tail trimmed during continuous Observer playback so turns flow without pausing. */
+const CONTINUOUS_TAIL_TRIM_MS = 400;
+
+/**
+ * Delay before advancing to the next turn during Observer playback.
+ * Uses the renderer's actual remaining animation timeline (scaled by `anim.rate`, minus elapsed
+ * wall time) so multi-phase ranged + movement/melee/death/capture turns play smoothly at 0.5×–4×
+ * without teleporting, stalling on completed animations, or ignoring disabled motion.
+ */
+export function observerStepDelayMs(
+  speed: ObserverSpeed,
+  anim: ObserverAnimTiming | null | undefined,
+  now: number = typeof performance !== 'undefined' ? performance.now() : Date.now(),
+  motionDisabled: boolean = isMapMotionDisabled(),
+): number {
+  const base = OBSERVER_INTERVAL_MS[speed];
+  if (!anim || speed >= 8 || motionDisabled) return base;
+  const rate = Math.max(0.25, anim.rate ?? 1);
+  const planActiveMs = anim.plan ? Math.max(0, anim.plan.total - CONTINUOUS_TAIL_TRIM_MS) : 0;
+  const totalAnimMs = Math.max(anim.duration, planActiveMs, anim.moments?.total ?? 0);
+  const elapsedAnimMs = observerAnimElapsedMs(anim, now);
+  const remainingWallMs = Math.max(0, (totalAnimMs - elapsedAnimMs) / rate);
+  if (remainingWallMs <= 0) return base;
+  const pad = speed <= 1 ? 80 : 30;
+  return Math.max(base, Math.ceil(remainingWallMs + pad));
 }
 
 /** Read the active perspective's view from the engine without mutating state. */

@@ -801,8 +801,11 @@ pub struct CityView {
     /// Last observed completed Walls level (0 when unwalled).
     #[serde(default)]
     pub walls_level: u8,
-    /// Last observed Walls bar and its full size at this level (`combat::walls_hp`,
-    /// `combat::walls_max_hp`): hits land on it before the city's HP.
+    /// Last observed stackable `UpgradeWalls` count (each +10% Walls HP).
+    #[serde(default, skip_serializing_if = "is_zero_u8")]
+    pub walls_upgrades: u8,
+    /// Last observed Walls bar and its full size at this level (`combat::walls_hp_upgraded`,
+    /// `combat::walls_max_hp_upgraded`): hits land on it before the city's HP.
     #[serde(default)]
     pub walls_hp: i32,
     #[serde(default)]
@@ -890,12 +893,18 @@ impl CityView {
             walls: city.walls,
             walls_breached: false,
             walls_level: city.walls_level,
-            walls_hp: combat::walls_hp_with(
+            walls_upgrades: city.walls_upgrades,
+            walls_hp: combat::walls_hp_upgraded(
                 city.walls_level,
+                city.walls_upgrades,
                 city.walls_damage,
                 city.constantinople_walls,
             ),
-            walls_max_hp: combat::walls_max_hp_with(city.walls_level, city.constantinople_walls),
+            walls_max_hp: combat::walls_max_hp_upgraded(
+                city.walls_level,
+                city.walls_upgrades,
+                city.constantinople_walls,
+            ),
             citadel: city.citadel,
             star_fort: city.star_fort,
             has_workshop: city.has_workshop,
@@ -1392,6 +1401,10 @@ pub struct PlayerView {
     /// play, so it is set only once the game is finished (and only in the `Full` view).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub history: Option<crate::history::GameHistory>,
+    /// Full map terrain for the post-game map replay, in row-major tile order. Present only once
+    /// the game is finished and the view is `Full` (zero fog-of-war leakage during live play).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub replay_terrain: Vec<Terrain>,
 }
 
 /// A barbarian camp as the viewer knows it: seen now, or remembered where last seen.
@@ -2461,6 +2474,7 @@ pub fn player_view_cached(
             finished: state.finished,
             continued_after_victory: state.continued_after_victory,
             history: None,
+            replay_terrain: Vec::new(),
         };
     };
 
@@ -2654,6 +2668,11 @@ pub fn player_view_cached(
         finished: state.finished,
         continued_after_victory: state.continued_after_victory,
         history: (state.finished && full).then(|| state.history.clone()),
+        replay_terrain: if state.finished && full {
+            state.map.tiles.iter().map(|t| t.terrain).collect()
+        } else {
+            Vec::new()
+        },
     }
 }
 
@@ -3232,7 +3251,7 @@ fn city_detail(
                 != (ProductionItem::Building {
                     building: BuildingKind::UpgradeWalls,
                 })
-                || ((c.wall_tier() < data::MAX_WALL_TIER || c.walls_damage > 0)
+                || ((c.walls_upgrades < data::MAX_WALL_UPGRADES || c.walls_damage > 0)
                     && (c.wall_tier() > 0
                         || data::item_requires_for_rules(
                             state.setup.rule_experiments,
@@ -3439,6 +3458,7 @@ pub(crate) mod tests {
                 last_purchase_turn: None,
                 buildings: BTreeSet::new(),
                 walls_level: 0,
+                walls_upgrades: 0,
                 walls_damage: 0,
                 hp: CITY_HP,
                 grown_tiles: Vec::new(),
@@ -4089,7 +4109,7 @@ pub(crate) mod tests {
         assert!(detail.unavailable.iter().all(|entry| entry.item != upgrade));
         assert!(detail.options.iter().any(|entry| entry.item == upgrade));
 
-        s.cities.get_mut(&id).unwrap().walls_level = data::MAX_WALL_TIER;
+        s.cities.get_mut(&id).unwrap().walls_upgrades = data::MAX_WALL_UPGRADES;
         let view = player_view(&s, P0);
         let detail = city(&view, id).unwrap().detail.as_ref().unwrap();
         assert!(detail.unavailable.iter().all(|entry| entry.item != upgrade));

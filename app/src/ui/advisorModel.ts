@@ -3,11 +3,10 @@ import { create } from 'zustand';
 import { DISCOVERY_IDS, discoverySuggestion } from './advisorDiscovery';
 import { advisorOrders } from '../automation';
 import { attacksInMelee, buildingStatsFor, effectiveTurnLimit, improvementName, itemKey, itemName, TECH_NAME, wallsRepairing, wallsUpgradeName } from '../data';
-import { WALLS_HP_PER_LEVEL } from '../combat';
 import { isThreat, peacefulAt } from '../diplomacy';
 import { campGunsInReach, ownerName } from '../barbarians';
 import { distance, hexEq, tileIndex } from '../hex';
-import { effectiveResearchQueue, pendingResearchQueue } from '../orders';
+import { canUnitFortify, effectiveResearchQueue, pendingResearchQueue } from '../orders';
 import { revealedByTech } from '../resources';
 import { pendingDecisions } from '../turnFlow';
 import { HOLD_TURNS } from '../victoryHold';
@@ -40,6 +39,8 @@ export interface AdvisorContext {
   discoveryTurn?: number;
   yieldsVisible?: boolean;
   touch: boolean;
+  /** Narrow/phone layout (< 700px) where the desktop leader ribbon is hidden, even when using a mouse. */
+  phone?: boolean;
   /** A touch screen is present beside a mouse or trackpad, so the city panel's + Queue buttons show too. */
   touchQueue?: boolean;
   techOpen?: boolean;
@@ -136,7 +137,7 @@ const learned = (practice: Practice, kind: PracticeKind | null) => kind !== null
 const validOrders = (ctx: AdvisorContext) => ctx.orders.filter((_, i) => !ctx.errors?.some((e) => e.index === i));
 
 /** One honest reason drawn from visible facts. Forecast odds appear only when the client supplies them. */
-export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit?: UnitView, forecast?: AdvisorContext['forecast']): string {
+export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit?: UnitView, forecast?: AdvisorContext['forecast'], queuedOrders?: readonly Order[]): string {
   if ((order.type === 'SetProduction' || order.type === 'SetProductionQueue') && city) {
     const item = order.type === 'SetProduction' ? order.item : order.queue[0];
     if (!item) return `${city.name} needs a build to use its Production.`;
@@ -151,7 +152,7 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
     }
     // No Walls work finishes while the city is under attack (core `walls_work_blocked`).
     if (item.kind === 'Building' && (item.building === 'UpgradeWalls' || item.building === 'Walls') && city.detail?.walls_blocked) return `Walls can't be finished while ${city.name} is under attack. Production waits.`;
-    if (item.kind === 'Building' && item.building === 'UpgradeWalls') return (city.walls_hp ?? 0) < (city.walls_max_hp ?? 0) ? `${city.name}'s Walls are damaged. This build restores them right away.` : `Upgrade Walls adds ${WALLS_HP_PER_LEVEL} to ${city.name}'s Walls.`;
+    if (item.kind === 'Building' && item.building === 'UpgradeWalls') return (city.walls_hp ?? 0) < (city.walls_max_hp ?? 0) ? `${city.name}'s Walls are damaged. This build restores them right away.` : `Upgrade Walls adds +10% to ${city.name}'s Walls.`;
     if (item.kind === 'Building') {
       const yields = buildingStatsFor(factionOf(view), item.building).yields;
       const gain = (['food', 'production', 'gold', 'science'] as YieldKey[]).find((key) => (yields[key] ?? 0) > 0);
@@ -183,7 +184,7 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
     }
     return 'Pillaging stops the enemy tile’s improvement bonus until repaired.';
   }
-  if (order.type === 'SleepUnit') return unit?.military && unit.kind !== 'Scout' ? 'Fortified units defend better and heal.' : 'Sleeping keeps this unit in place until you give another order.';
+  if (order.type === 'SleepUnit') return unit && canUnitFortify(view, unit) ? 'Fortified units defend better and heal.' : 'Sleeping keeps this unit in place. A nearby enemy can wake it.';
   if (order.type === 'SkipUnit') return 'This unit can wait until the next turn.';
   if ((order.type === 'MoveUnit' || order.type === 'MoveUnitPath' || order.type === 'RangedAttack') && unit) {
     const at = order.type === 'RangedAttack' ? order.target : order.to;
@@ -197,10 +198,20 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
       // Combat is exact (rules 103): the forecast's chance is 0 or 100. For a city with health it is the chance to drop
       // that health to 0, not to capture the city (a shot never captures, and a capture needs the pooled assault
       // forecast), so the line says only that.
+      const hasOtherQueuedAttack = !enemyCity && !!enemy && (queuedOrders ?? []).some((o) =>
+        (o.type === 'RangedAttack' && o.unit !== unit.id && hexEq(o.target, at))
+        || ((o.type === 'MoveUnit' || o.type === 'MoveUnitPath') && o.unit !== unit.id && hexEq(o.to, at))
+        || (o.type === 'AirStrike' && hexEq(o.target, at)));
       if (odds !== undefined && odds !== null) {
         if (enemyCity && enemyCity.hp > 0) return odds >= 100 ? `This attack drops ${enemyCity.name} to 0 health.` : `${enemyCity.name} keeps some health after this attack.`;
+        if (hasOtherQueuedAttack) {
+          return odds >= 100
+            ? 'This attack alone destroys the target. Check the combined forecast with your other queued attack.'
+            : 'The target survives this attack alone. Check the combined forecast with your other queued attack.';
+        }
         return odds >= 100 ? 'This attack destroys the target.' : 'The target survives this attack.';
       }
+      if (hasOtherQueuedAttack) return 'Another unit already targets this enemy. Check the combined forecast for the full result.';
       return `This attacks ${enemyCity?.name ?? 'an enemy unit'}.`;
     }
     const supported = supportedCity(view, unit, at);
@@ -228,7 +239,7 @@ function placingMatchesItem(place: AdvisorContext['placingBuild'], cityId: numbe
 
 function citySuggestion(ctx: AdvisorContext, city: CityView, order?: Extract<Order, { type: 'SetProduction' | 'SetProductionQueue' }>): Suggestion {
   const item = order?.type === 'SetProduction' ? order.item : order?.queue[0];
-  const name = item && (item.kind === 'Building' && item.building === 'UpgradeWalls' ? wallsUpgradeName(city.walls_level ?? Number(city.walls), itemName({ kind: 'Building', building: 'Walls' }, factionOf(ctx.view)), wallsRepairing(city, ctx.view.players.find((p) => p.id === city.owner)?.era ?? 1)) : itemName(item, factionOf(ctx.view)));
+  const name = item && (item.kind === 'Building' && item.building === 'UpgradeWalls' ? wallsUpgradeName(city.walls_upgrades ?? 0, itemName({ kind: 'Building', building: 'Walls' }, factionOf(ctx.view)), wallsRepairing(city, ctx.view.players.find((p) => p.id === city.owner)?.era ?? 1)) : itemName(item, factionOf(ctx.view)));
   const opt = item ? city.detail?.options.find((o) => itemKey(o.item) === itemKey(item)) : undefined;
   const isRepair = item?.kind === 'Improvement' && !!opt?.improvement?.repair;
   const needsPlace = item?.kind === 'Wonder';
@@ -266,8 +277,10 @@ function researchSuggestion(ctx: AdvisorContext, order?: Extract<Order, { type: 
 function unitSuggestion(ctx: AdvisorContext, unit: UnitView, order?: Order): Suggestion | null {
   const name = unitName(ctx.view, unit), first: AdvisorStep = { instruction: `${ctx.touch ? 'Tap' : 'Click'} your ${name}.`, target: tile(unit.pos) };
   const current = selected(ctx, 'unit', unit.id) ? 1 : 0;
-  const base = { id: `unit:${unit.id}`, current, steps: [first], why: order ? advisorWhy(order, ctx.view, undefined, unit, ctx.forecast) : 'Each unit needs an order this turn.' };
-  if (!order) return { ...base, title: `Give your ${name} an order`, steps: [first, { instruction: `${ctx.touch ? 'Tap' : 'Click'} Fortify, or move it, or press Space to skip.`, target: control('fortify') }] };
+  const base = { id: `unit:${unit.id}`, current, steps: [first], why: order ? advisorWhy(order, ctx.view, undefined, unit, ctx.forecast, ctx.orders) : 'Each unit needs an order this turn.' };
+  const canFortify = canUnitFortify(ctx.view, unit);
+  const idleAction = canFortify ? 'Fortify' : 'Sleep';
+  if (!order) return { ...base, title: `Give your ${name} an order`, steps: [first, { instruction: `${ctx.touch ? 'Tap' : 'Click'} ${idleAction}, or move it, or press Space to skip.`, target: control('fortify') }] };
   if (order.type === 'MoveUnit' || order.type === 'MoveUnitPath' || order.type === 'RangedAttack') {
     const at = order.type === 'RangedAttack' ? order.target : order.to;
     const enemy = ctx.view.units.find((u) => hexEq(u.pos, at) && otherSide(ctx.view, u.owner));
@@ -285,7 +298,7 @@ function unitSuggestion(ctx: AdvisorContext, unit: UnitView, order?: Order): Sug
         : ctx.touch ? `Tap the ${targetName}, then tap it again.` : `Right-click the ${targetName}. On a trackpad, click with two fingers.`, target: tile(at) }] };
   }
   const actions: Partial<Record<Order['type'], { title: string; instruction: string; key?: string; target: AdvisorTarget }>> = {
-    SleepUnit: { title: unit.military && unit.kind !== 'Scout' ? `Fortify your ${name}` : `Put your ${name} to sleep`, instruction: unit.military && unit.kind !== 'Scout' ? `${ctx.touch ? 'Tap' : 'Click'} Fortify.` : `${ctx.touch ? 'Tap' : 'Click'} Sleep.`, key: 'F', target: control('fortify') },
+    SleepUnit: { title: canFortify ? `Fortify your ${name}` : `Put your ${name} to sleep`, instruction: `${ctx.touch ? 'Tap' : 'Click'} ${idleAction}.`, key: 'F', target: control('fortify') },
     SkipUnit: { title: `Skip your ${name}`, instruction: 'Press Space to skip this turn.', key: 'Space', target: control('skip') },
     FoundCity: { title: 'Found a new city', instruction: `${ctx.touch ? 'Tap' : 'Click'} Found City.`, key: 'B', target: control('found') },
     Pillage: { title: `Pillage with your ${name}`, instruction: `${ctx.touch ? 'Tap' : 'Click'} Pillage.`, key: 'Shift+P', target: control('pillage') },

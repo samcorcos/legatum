@@ -267,16 +267,16 @@ export const BUILDING_STATS: Record<
   Bank: { cost: 200, yields: { gold: 4 }, cityStrength: 0, requires: 'Banking', predecessor: 'Market', minPopulation: 5, summary: '+4 Gold; upgrades your Market', blurb: '+4 Gold' },
   StockExchange: { cost: 360, yields: { gold: 6 }, cityStrength: 0, requires: 'Electricity', predecessor: 'Bank', minPopulation: 8, summary: '+6 Gold; upgrades your Bank', blurb: '+6 Gold, on top of the Market and Bank' },
   Factory: { cost: 440, yields: { production: 5 }, cityStrength: 0, requires: 'Industrialization', predecessor: 'Forge', minPopulation: 6, summary: '+5 Production; upgrades your Forge', blurb: '+5 Production' },
-  UpgradeWalls: { cost: 240, yields: {}, cityStrength: 0, requires: null, warBuilding: true, summary: '+50 Walls for each new level; repairs the Walls', blurb: 'Adds a Walls level, up to one per era you have reached, and repairs damaged Walls right away.' },
-  MaribDam: { cost: 360, yields: { food: 1 }, cityStrength: 0, requires: 'Masonry', summary: 'World wonder: +1 Food and +2 held VP', blurb: 'Only one can exist. Its holder gains +1 Food in its city and +2 VP.' },
-  GreatLibrary: { cost: 400, yields: { science: 1 }, cityStrength: 0, requires: 'Philosophy', summary: 'World wonder: +1 Science and +2 held VP', blurb: 'Only one can exist. Its holder gains +1 Science in its city and +2 VP; build it in a city with a Library.' },
-  GrandCanal: { cost: 400, yields: { gold: 2 }, cityStrength: 0, requires: 'Guilds', summary: 'World wonder: +2 Gold and +2 held VP', blurb: 'Only one can exist. Its holder gains +2 Gold in its city and +2 VP.' },
-  VenetianArsenal: { cost: 600, yields: { production: 2 }, cityStrength: 0, requires: 'MilitaryEngineering', summary: 'World wonder: +2 Production and +2 held VP', blurb: 'Only one can exist. Its holder gains +2 Production in its city and +2 VP.' },
-  SuezCanal: { cost: 600, yields: { gold: 2 }, cityStrength: 0, requires: 'SteamPower', summary: 'World wonder: +2 Gold and +2 held VP', blurb: 'Only one can exist. Its holder gains +2 Gold in its city and +2 VP; it needs two Banks, one in its city.' },
-  HighlandParkFordPlant: { cost: 720, yields: { production: 3 }, cityStrength: 0, requires: 'AssemblyLine', summary: 'World wonder: +3 Production and +2 held VP', blurb: 'Only one can exist. Its holder gains +3 Production in its city and +2 VP; build it in a city with a Factory.' },
-  BletchleyPark: { cost: 780, yields: { science: 3 }, cityStrength: 0, requires: 'Electronics', summary: 'World wonder: +3 Science and +2 held VP', blurb: 'Only one can exist. Its holder gains +3 Science in its city and +2 VP.' },
-  KennedySpaceCenter: { cost: 840, yields: { science: 3 }, cityStrength: 0, requires: 'GuidedMissiles', summary: 'World wonder: +3 Science and +2 held VP', blurb: 'Only one can exist. Its holder gains +3 Science in its city and +2 VP.' },
-  Fab18: { cost: 900, yields: { production: 4 }, cityStrength: 0, requires: 'Robotics', summary: 'World wonder: +4 Production and +2 held VP', blurb: 'Only one can exist. Its holder gains +4 Production in its city and +2 VP.' },
+  UpgradeWalls: { cost: 240, yields: {}, cityStrength: 0, requires: null, warBuilding: true, summary: '+10% Walls health (up to +50%); repairs the Walls', blurb: 'Adds +10% to this city\'s era-scaled Walls bar (up to +50%) and repairs damaged Walls right away.' },
+  MaribDam: { cost: 360, yields: { food: 1 }, cityStrength: 0, requires: 'Masonry', summary: 'World wonder: +1 Food and +1 VP (builder only)', blurb: 'Only one can exist. Its city gains +1 Food, and its builder scores +1 VP while holding it.' },
+  GreatLibrary: { cost: 400, yields: { science: 1 }, cityStrength: 0, requires: 'Philosophy', summary: 'World wonder: +1 Science and +1 VP (builder only)', blurb: 'Only one can exist. Gives +1 Science and +1 VP to its builder while held; build it in a city with a Library.' },
+  GrandCanal: { cost: 400, yields: { gold: 2 }, cityStrength: 0, requires: 'Guilds', summary: 'World wonder: +2 Gold and +1 VP (builder only)', blurb: 'Only one can exist. Its city gains +2 Gold, and its builder scores +1 VP while holding it.' },
+  VenetianArsenal: { cost: 600, yields: { production: 2 }, cityStrength: 0, requires: 'MilitaryEngineering', summary: 'World wonder: +2 Production and +1 VP (builder only)', blurb: 'Only one can exist. Its city gains +2 Production, and its builder scores +1 VP while holding it.' },
+  SuezCanal: { cost: 600, yields: { gold: 2 }, cityStrength: 0, requires: 'SteamPower', summary: 'World wonder: +2 Gold and +1 VP (builder only)', blurb: 'Only one can exist. Gives +2 Gold and +1 VP to its builder while held; needs two Banks, one in its city.' },
+  HighlandParkFordPlant: { cost: 720, yields: { production: 3 }, cityStrength: 0, requires: 'AssemblyLine', summary: 'World wonder: +3 Production and +1 VP (builder only)', blurb: 'Only one can exist. Gives +3 Production and +1 VP to its builder while held; build it in a city with a Factory.' },
+  BletchleyPark: { cost: 780, yields: { science: 3 }, cityStrength: 0, requires: 'Electronics', summary: 'World wonder: +3 Science and +1 VP (builder only)', blurb: 'Only one can exist. Its city gains +3 Science, and its builder scores +1 VP while holding it.' },
+  KennedySpaceCenter: { cost: 840, yields: { science: 3 }, cityStrength: 0, requires: 'GuidedMissiles', summary: 'World wonder: +3 Science and +1 VP (builder only)', blurb: 'Only one can exist. Its city gains +3 Science, and its builder scores +1 VP while holding it.' },
+  Fab18: { cost: 900, yields: { production: 4 }, cityStrength: 0, requires: 'Robotics', summary: 'World wonder: +4 Production and +1 VP (builder only)', blurb: 'Only one can exist. Its city gains +4 Production, and its builder scores +1 VP while holding it.' },
   YamRelayStation: { cost: 600, yields: {}, cityStrength: 0, requires: null, summary: `Links cities by road; whoever holds its tile scores ${RULES.factionGoals.Mongols.vp} VP`, blurb: `Each Mongol empire gets one. It lays roads to every city on the map, and whoever holds its tile scores ${RULES.factionGoals.Mongols.vp} VP.` },
   Roadworks: { cost: 140, yields: { gold: 1 }, cityStrength: 0, requires: 'Engineering', summary: '+1 Gold; links cities within 8 tiles (12 with Railways)', blurb: '+1 Gold. Builds roads to cities within 8 tiles, or 12 once you know Railways, including cities founded later. Rivals can use them too.' },
 };
@@ -1047,12 +1047,12 @@ export function standardBuildingStatsFor(faction: Faction, kind: BuildingKind) {
   return { ...BUILDING_STATS[kind], ...standardBuildingStats[faction][kind], yields: { ...standardBuildingStats[faction][kind].yields } };
 }
 
-/** The held VP of a completed world wonder (core `scoring::check_great_work`). */
-export const GREAT_WORK_VP = 2;
-/** A built world wonder's tile card: who scores it and what its city gets ("Whoever holds this tile scores +2 VP. Its city gets +1 Production."). */
+/** The held VP of a completed world wonder (core `scoring::GREAT_WORK_VP`). */
+export const GREAT_WORK_VP = 1;
+/** A built world wonder's tile card: who scores it and what its city gets. */
 export function wonderTileText(building: BuildingKind): string {
   const gives = Object.entries(BUILDING_STATS[building].yields).filter(([, n]) => n).map(([k, n]) => `+${n} ${k[0].toUpperCase()}${k.slice(1)}`);
-  return `Whoever holds this tile scores +${GREAT_WORK_VP} VP.${gives.length ? ` Its city gets ${gives.join(', ')}.` : ''}`;
+  return `Its builder scores +${GREAT_WORK_VP} VP while holding this tile.${gives.length ? ` Its city gets ${gives.join(', ')}.` : ''}`;
 }
 /** The nine world wonders, one per era in era order (core `data::GREAT_WORKS`). */
 export const GREAT_WORKS = ['MaribDam', 'GreatLibrary', 'GrandCanal', 'VenetianArsenal', 'SuezCanal', 'HighlandParkFordPlant', 'BletchleyPark', 'KennedySpaceCenter', 'Fab18'] as const;
@@ -1069,7 +1069,7 @@ export function greatWorkRequirement(building: BuildingKind): [BuildingKind, num
     default: return null;
   }
 }
-export const greatWorkRules = (_faction?: Faction) => `Each empire can complete one world wonder, and build only one at a time. There is one wonder per era; each can be completed only once in the world. Choose an owned land tile within three tiles of the city, outside its centre. The wonder replaces that tile's yield and improvement. Its holder scores +2 VP; capturing it transfers the points without using the captor's own build. Rival builders you have met are public. When a rival completes it first, banked Production on that wonder returns as Gold at 50%. A city in resistance makes no progress. Switching builds banks Production. Capturing a city clears its queue and banks. Completion uses up the builder's one wonder permanently.`;
+export const greatWorkRules = (_faction?: Faction) => `Each empire can complete one world wonder, and build only one at a time. There is one wonder per era; each can be completed only once in the world. Choose an owned land tile within three tiles of the city, outside its centre. The wonder replaces that tile's yield and improvement. Its builder scores +${GREAT_WORK_VP} VP while holding the tile; capturing a rival's wonder denies their point without awarding VP to the captor. Rival builders you have met are public. When a rival completes it first, banked Production on that wonder returns as Gold at 50%. A city in resistance makes no progress. Switching builds banks Production. Capturing a city clears its queue and banks. Completion uses up the builder's one wonder permanently.`;
 
 // City spacing and faction range, matching core/data.rs.
 /** India may settle at distance 3; other factions require distance 4. */
@@ -1094,6 +1094,10 @@ export const CITY_UPKEEP_FREE: number = RULES.cityUpkeepFree;
 export const CITY_UPKEEP_RATE_CAP: number = RULES.cityUpkeepRateCap;
 
 const WALL_LEVEL_NUMERALS = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'];
+/** Maximum stackable `UpgradeWalls` fortifications (core `data::MAX_WALL_UPGRADES`). */
+export const MAX_WALL_UPGRADES = 5;
+/** Bonus HP percent per `UpgradeWalls` stack (core `data::WALL_UPGRADE_BONUS_PERCENT`). */
+export const WALL_UPGRADE_BONUS_PERCENT = 10;
 /** The visible Walls level, or 0 if the city has no Walls or is not in sight. */
 export function wallTierOf(c: { visible: boolean; walls: boolean; walls_level?: number }): number {
   return c.visible && c.walls ? (c.walls_level ?? 1) : 0;
@@ -1101,13 +1105,14 @@ export function wallTierOf(c: { visible: boolean; walls: boolean; walls_level?: 
 
 /** A Walls level as a Roman numeral ("III"). */
 export const wallLevelLabel = (level: number): string => WALL_LEVEL_NUMERALS[level] ?? String(level);
-/** The build list name of Upgrade Walls for a city at this Walls level (0: no Walls yet). */
-export const wallsUpgradeName = (level = 0, walls = 'Walls', repair = false): string => repair ? `Repair ${walls}` : level < 1 ? `Upgrade ${walls}` : level >= 9 ? `Upgrade ${walls} (top level)` : `Upgrade ${walls} (to ${WALL_LEVEL_NUMERALS[level + 1]})`;
+/** The build list name of Upgrade Walls for a city with `upgrades` stacks (0..MAX_WALL_UPGRADES). */
+export const wallsUpgradeName = (upgrades = 0, walls = 'Walls', repair = false): string =>
+  repair ? `Repair ${walls}` : upgrades >= MAX_WALL_UPGRADES ? `Upgrade ${walls} (max +${MAX_WALL_UPGRADES * WALL_UPGRADE_BONUS_PERCENT}%)` : `Upgrade ${walls} (+${(upgrades + 1) * WALL_UPGRADE_BONUS_PERCENT}%)`;
 /**
- * Upgrade Walls repairs instead of raising the level: the bar is damaged and the city is at its cap (level IX,
- * or its owner's era number; `era` is 1-based). Core `rules::cities::complete_item`.
+ * Upgrade Walls repairs instead of adding a stack: the bar is damaged and the city is already at
+ * `MAX_WALL_UPGRADES` (+50%). Core `rules::cities::complete_item`.
  */
-export const wallsRepairing = (city: { walls_level?: number; walls_hp?: number; walls_max_hp?: number }, era: number): boolean => {
+export const wallsRepairing = (city: { walls_level?: number; walls_upgrades?: number; walls_hp?: number; walls_max_hp?: number }, _era?: number): boolean => {
   const level = city.walls_level ?? 0;
-  return level > 0 && (city.walls_hp ?? 0) < (city.walls_max_hp ?? 0) && (level >= 9 || level >= era);
+  return level > 0 && (city.walls_hp ?? 0) < (city.walls_max_hp ?? 0) && (city.walls_upgrades ?? 0) >= MAX_WALL_UPGRADES;
 };

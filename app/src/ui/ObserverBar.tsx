@@ -186,7 +186,7 @@ export function ObserverBar() {
         data-testid="observer-bar"
       >
         <div className="obs-transport">
-          <Tip hoverOnly placement="top" content="Step back 1 turn (←)">
+          <Tip hoverOnly placement="top" content="Step back 1 turn">
             <button
               type="button"
               className="btn quiet obs-btn"
@@ -223,7 +223,7 @@ export function ObserverBar() {
               )}
             </button>
           </Tip>
-          <Tip hoverOnly placement="top" content="Step forward 1 turn (→)">
+          <Tip hoverOnly placement="top" content="Step forward 1 turn">
             <button
               type="button"
               className="btn quiet obs-btn"

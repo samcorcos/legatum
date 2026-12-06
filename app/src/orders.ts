@@ -14,7 +14,7 @@ import type {
   UnitView,
 } from './types';
 import { RULES, TECH_NAME, UNIT_NAME, itemName, sameItem } from './data';
-import { hexEq, toOffset } from './hex';
+import { hexEq, tileIndex, toOffset } from './hex';
 import { diplomaticCost, offerLabel, teamName, treatyLabel } from './diplomacy';
 import { ownerName } from './barbarians';
 import { empireOfPlayer, headNameIfMet, placeName } from './empires';
@@ -213,6 +213,12 @@ export function errorsWhere(orders: Order[], errors: OrderError[], pred: (o: Ord
 export function coord(h: { q: number; r: number }): string {
   const [c, r] = toOffset(h);
   return `${c},${r}`;
+}
+
+/** Scouts, civilians and units embarked on Coast can sleep but do not fortify. */
+export function canUnitFortify(view: PlayerView, unit: UnitView): boolean {
+  return unit.military && unit.kind !== 'Scout'
+    && view.tiles[tileIndex(unit.pos, view.width, view.height)]?.terrain !== 'Coast';
 }
 
 /** One sentence for a Fortify, Sleep or Heal order, pending or standing: the unit card, the order list and the tile card all use it. */

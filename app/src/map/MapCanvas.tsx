@@ -34,7 +34,7 @@ import { PING_PULSE_MS, pingsFor } from '../teamPing';
 import type { PingMark } from './pingDraw';
 import { arrowAt, battleCues, cuesAt, ARROW_FADE_MS, ARROW_HOLD_MS, CUE_FADE_MS, CUE_HOLD_MS, type MapCue, type ReportArrow } from './cues';
 import { UNIT_ACTIONS, orderUnit } from '../orders';
-import { ForecastCard, ForecastSummary, forecastTargetName } from '../ui/ForecastCard';
+import { CombinedForecastCard, ForecastCard, ForecastSummary, forecastTargetName } from '../ui/ForecastCard';
 import { civilianCaptureRace, occupationSelectionNotice, reinforcementNote } from '../ui/forecastWarnings';
 import type { CardAnchor } from '../ui/usePlacedCard';
 import { PeaceHint } from '../ui/PeaceHint';
@@ -53,6 +53,7 @@ import { gameplayFocusAllowed, gameplayKeyAllowed } from '../gameplayKeys';
 import { useReducedMotion } from '../ui/useReducedMotion';
 import { usePhoneLayout } from '../ui/usePhoneLayout';
 import { motionStill } from '../ui/motion';
+import { observerAnimElapsedMs, rebaseCueStart } from '../observer';
 import { feel, useCombatFx } from '../feel';
 import { captureTime, fxLive, fxUnits, stepPos, type FxGhost, type FxUnitMotion } from './combatFx';
 import { IDLE_FPS } from './idleLife';
@@ -173,7 +174,12 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   // A battle is heard as it is drawn: the sounds are scheduled against the same plan and clock.
   useEffect(() => {
     if (!anim?.plan || still) return;
-    playBattleSounds(battleSoundCues(anim.plan), performance.now() - anim.start);
+    playBattleSounds(
+      battleSoundCues(anim.plan),
+      observerAnimElapsedMs(anim, performance.now()),
+      anim.rate ?? 1,
+      anim.offset !== undefined,
+    );
     return cancelBattleSounds;
   }, [anim, still]);
   useLandSound();
@@ -190,6 +196,14 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     const list = battleCues(report.events[seat] ?? [], v);
     return list.length ? { list, start: performance.now() } : null;
   }, [report, seat]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Preserve monotonic cue age if combat playback snaps off mid-turn (e.g. 4× → 8× while paused
+  // or Map animations turned off), so already-faded battle cues never resurrect on the same report.
+  const lastCueClock = useRef<{ cues: typeof cues; anim: typeof anim } | null>(null);
+  const activeCueAnim = !still && anim?.plan ? anim : null;
+  if (cues && lastCueClock.current?.cues === cues && lastCueClock.current.anim && !activeCueAnim) {
+    cues.start = rebaseCueStart(cues.start, lastCueClock.current.anim, performance.now());
+  }
+  lastCueClock.current = cues ? { cues, anim: activeCueAnim } : null;
   // A clicked combat line in the turn report: an arrow from the attacker, for a few seconds.
   const reportArrow = useGame((s) => s.reportArrow);
   const arrow = useMemo(() => (reportArrow ? { from: reportArrow.from, to: reportArrow.to, start: performance.now() } : null), [reportArrow]);
@@ -469,9 +483,9 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const { placeOverlay, placeNote, placeRefusal } = usePlacePicker(view, selection, orders, orderErrors, hover?.hex);
   const { airOverlay, airShot, airForecast } = useAirPicker(client, view, selection, orders, orderErrors, hover?.hex, forecastTick, pingMode);
 
-  // Battle forecast when hovering an enemy with a military unit selected.
-  const forecastTarget = pingMode ? undefined : activePreview?.target ?? hover?.hex;
-  const { blockedShot, forecast, assault, shotWhy, shotForecast, partners } = useBattlePreview(client, view, ownSel, forecastTarget, mode, orders, forecastTick);
+  // Battle forecast when hovering/inspecting an enemy (with a military unit selected, or showing combined queued attacks).
+  const forecastTarget = pingMode ? undefined : activePreview?.target ?? touchInfo?.hex ?? hover?.hex;
+  const { blockedShot, forecast, assault, combined, shotWhy, shotForecast, partners } = useBattlePreview(client, view, ownSel, forecastTarget, mode, orders, forecastTick);
 
   // Everything the draw loop reads, kept in a ref so the loop never re-subscribes.
   const frame = useRef({
@@ -828,25 +842,29 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       if (typeof document !== 'undefined' && document.hidden) return;
       const f = frame.current;
       if (!f.view) return;
+      const animT = f.anim ? observerAnimElapsedMs(f.anim, t) : -1;
       // Combat playback (combatFx.ts) replaces the plain glide while it runs: it moves units round by round after the volley.
       const still = motionStill(f.reducedMotion, f.combatFx.enabled);
       const selKey = f.selection ? `${f.selection.kind}:${f.selection.id}` : '';
       if (selKey !== lastSel) { lastSel = selKey; selAt = selKey ? t : -Infinity; }
       const selectBurstMs = !still && t - selAt < SELECT_BURST_MS ? t - selAt : null;
       const plan = !still ? f.anim?.plan ?? null : null;
-      const fxT = plan && f.anim ? (t - f.anim.start) : -1;
+      const fxT = plan && f.anim ? animT : -1;
       const fxRunning = !!plan && fxLive(plan, fxT);
       // Map animations Off is the reduced-motion map: units step straight to where they ended.
       // Payoff moments (momentFx.ts) on the same speed-scaled clock as the combat playback.
       const mplan = !still ? f.anim?.moments ?? null : null;
-      const mT = mplan && f.anim ? t - f.anim.start : -1;
+      const mT = mplan && f.anim ? animT : -1;
       const momentsRunning = !!mplan && momentsLive(mplan, mT);
-      const glideRunning = !plan && !still && !!f.anim && f.anim.paths.size > 0 && t - f.anim.start < f.anim.duration + 50;
+      const glideRunning = !plan && !still && !!f.anim && f.anim.paths.size > 0 && animT < f.anim.duration + 50;
       const animating = fxRunning || momentsRunning || glideRunning;
       const pulse = !still && !!f.selection && t - lastPulse > 33;
       const cueDelay = plan ? (hex: Hex) => plan.cueDelay.get(`${hex.q},${hex.r}`) ?? 0 : undefined;
       const cueSpan = CUE_HOLD_MS + CUE_FADE_MS + 100 + (plan ? Math.max(0, ...plan.cueDelay.values()) : 0);
-      const cueLive = !!f.cues && t - f.cues.start < cueSpan;
+      // When combat playback is active, evaluate battle cues on the same rate-scaled clock as `plan.cueDelay`
+      // so damage/destroyed tags pop in on impact even at 2×/4× speed or across mid-combat speed changes.
+      const cueElapsed = f.cues ? (plan && f.anim ? animT : t - f.cues.start) : 0;
+      const cueLive = !!f.cues && cueElapsed < cueSpan;
       const arrowLive = !!f.arrow && t - f.arrow.start < ARROW_HOLD_MS + ARROW_FADE_MS + 100;
       // A captured city's celebration waits for the capture in the playback (the taker's unit arriving), not before it.
       // A founded city's or a finished building's celebration waits for its moment on the map too.
@@ -937,7 +955,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
           }
         }
       } else if (!plan && f.anim && animating) {
-        const k = Math.min(1, Math.max(0, (t - f.anim.start) / f.anim.duration));
+        const k = Math.min(1, Math.max(0, animT / f.anim.duration));
         const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
         if (spriteEnabled) unitMotion = new Map();
         for (const [id, path] of f.anim.paths) {
@@ -958,14 +976,14 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
           for (const [id, path] of anim.paths) {
             if (path.length < 2) continue;
             const at = (tt: number) => {
-              const kk = Math.min(1, Math.max(0, (tt - anim.start) / anim.duration));
+              const kk = Math.min(1, Math.max(0, tt / anim.duration));
               const ee = kk < 0.5 ? 2 * kk * kk : 1 - Math.pow(-2 * kk + 2, 2) / 2;
               const pos = ee * (path.length - 1);
               const i = Math.min(path.length - 2, Math.floor(pos));
               const a = hexToPixel(path[i], HEX_SIZE), b = hexToPixel(path[i + 1], HEX_SIZE);
               return { x: a.x + (b.x - a.x) * (pos - i), y: a.y + (b.y - a.y) * (pos - i) };
             };
-            const m = marchOf(at, t, true);
+            const m = marchOf(at, animT, true);
             if (m) march.set(id, m);
           }
         }
@@ -1014,7 +1032,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         routeStops: f.stops,
         cityFocuses: f.cityFocuses,
         cityBuilds: f.cityBuilds,
-        cues: f.cues ? cuesAt(f.cues.list, t - f.cues.start, still, cueDelay) : [],
+        cues: f.cues ? cuesAt(f.cues.list, cueElapsed, still, cueDelay) : [],
         pings: pingMarks,
         reportArrow: (drawnArrow.current = f.arrow ? arrowAt(f.arrow, t - f.arrow.start) : null),
         celebration: !still && f.celebration.active && t >= celebStarted ? { moment: f.celebration.active, elapsed: t - celebStarted, reduced: still, targets: celebrationTargets.current } : undefined,
@@ -1113,7 +1131,6 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       if (!gameplayKeyAllowed(e)) return;
       const k = e.key.toLowerCase();
       if (!panKeys.includes(k)) return;
-      if ((k === 'arrowleft' || k === 'arrowright') && useGame.getState().observer.active) return;
       e.preventDefault();
       if (!keys.size) raf = requestAnimationFrame(tick);
       keys.add(k);
@@ -1454,14 +1471,15 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
           </>}
           {activePreview && !previewPeace && <>
             {/* The forecast's headline sits where you confirm; its full breakdown follows below. */}
-            {forecast && ownSel && <ForecastSummary forecast={forecast} ranged={forecast.ranged} view={view} unit={ownSel} target={activePreview.target} assault={assault} partners={partners} />}
+            {forecast && ownSel && <ForecastSummary forecast={forecast} ranged={forecast.ranged} view={view} unit={ownSel} target={activePreview.target} assault={assault} combined={combined} partners={partners} />}
             {mode !== 'ranged' && routeWarningAt(activePreview.target) && <p className={isCalmRouteNote(routeWarningAt(activePreview.target)) ? 'route-note' : 'route-warning'} role={isCalmRouteNote(routeWarningAt(activePreview.target)) ? undefined : 'alert'} data-testid="route-warning">{routeWarningAt(activePreview.target)}</p>}
             {settlePreviewBlocker && <p className="route-warning" role="status" data-testid="settle-preview-blocker">{settlePreviewBlocker}</p>}
             <p>{blockedShot ?? (mode === 'ranged' ? `Range ${ownSel?.range}` : pathInfo?.unreachable ? 'No known path to this tile.' : `${pathInfo?.steps && ownSel && previewTarget ? [routeTurnsText(pathInfo.steps, ownSel.pos, previewTarget), roadBonusNote(view, pathInfo.steps, ownSel.pos, ownSel.max_moves, ownSel)].filter(Boolean).join(' ') : '1 turn path.'} Orders resolve when everyone is ready.`)}</p>
             <button className="btn primary confirm-order" disabled={!!blockedShot} title={blockedShot ?? undefined} onClick={() => confirmOrder(activePreview)}>Confirm {mode === 'ranged' || pathAttack ? 'attack' : 'move'}</button>
             {!blockedShot && <p className="muted">{lastPointerType.current === 'mouse' ? `Or right-click to ${mode === 'ranged' || pathAttack ? 'attack' : 'move'} here.` : 'Or tap this tile again to confirm.'}</p>}
           </>}
-          {forecast && activePreview && ownSel && <ForecastCard forecast={forecast} ranged={forecast.ranged} view={view} unit={ownSel} target={activePreview.target} bowNote={shotWhy ?? undefined} shot={shotForecast ?? undefined} touch={lastPointerType.current !== 'mouse'} assault={assault} partners={partners} />}
+          {forecast && activePreview && ownSel && <ForecastCard forecast={forecast} ranged={forecast.ranged} view={view} unit={ownSel} target={activePreview.target} bowNote={shotWhy ?? undefined} shot={shotForecast ?? undefined} touch={lastPointerType.current !== 'mouse'} assault={assault} combined={combined} partners={partners} />}
+          {!activePreview && combined && <CombinedForecastCard combined={combined} view={view} />}
           {!inspectedSite && <TileCard view={view} hex={touchInfo.hex} reinforcement={reinforcementAt(touchInfo.hex)}
             note={lens === 'settle' && scoreUnit && view.tiles[tileIndex(touchInfo.hex, view.width, view.height)]?.explored
               ? settleTileNote(view, touchInfo.hex) : undefined} />}
@@ -1481,13 +1499,16 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       )}
       {!touchInfo && peaceHere && <PeaceHint anchor={cardAnchor!} team={empireTitle(view!, peaceHere.team)} mouse={lastPointerType.current === 'mouse'} allied={relationWith(view!, peaceHere.team)?.state === 'Alliance'} />}
       {!touchInfo && forecast && hover && ownSel && view && (
-        <ForecastCard forecast={forecast} anchor={cardAnchor!} ranged={forecast.ranged} view={view} unit={ownSel} target={hover.hex} routeWarning={forecast.ranged ? undefined : routeWarningAt(hover.hex)} bowNote={shotWhy ?? undefined} shot={shotForecast ?? undefined} assault={assault} partners={partners} />
+        <ForecastCard forecast={forecast} anchor={cardAnchor!} ranged={forecast.ranged} view={view} unit={ownSel} target={hover.hex} routeWarning={forecast.ranged ? undefined : routeWarningAt(hover.hex)} bowNote={shotWhy ?? undefined} shot={shotForecast ?? undefined} assault={assault} combined={combined} partners={partners} />
       )}
       {!touchInfo && !forecast && airForecast && airShot && hover && view && (
-        <ForecastCard forecast={airForecast} anchor={cardAnchor!} ranged view={view} unit={airShot.unit} target={hover.hex} />
+        <ForecastCard forecast={airForecast} anchor={cardAnchor!} ranged view={view} unit={airShot.unit} target={hover.hex} combined={combined} />
+      )}
+      {!touchInfo && !forecast && !airForecast && !peaceHere && combined && hover && view && !gesture.current.contacts.length && (
+        <CombinedForecastCard combined={combined} anchor={cardAnchor!} view={view} />
       )}
       {/* One card at a time: the Peace hint is the decision here, so the tile card waits (both used the same spot). */}
-      {!touchInfo && !forecast && !airForecast && !peaceHere && hover && hoverTile && hoverTile.explored && tileHoverReady && view && !gesture.current.contacts.length && (
+      {!touchInfo && !forecast && !airForecast && !peaceHere && !combined && hover && hoverTile && hoverTile.explored && tileHoverReady && view && !gesture.current.contacts.length && (
         inspectedSite ? <SettlementCard site={inspectedSite} anchor={cardAnchor!} faction={view?.players.find((p) => p.id === view.me)?.faction} /> : <TileCard view={view} hex={hover.hex} anchor={cardAnchor!} blockedReason={blockedShot || undefined} routeWarning={ownSel ? routeWarningAt(hover.hex) : undefined} reinforcement={reinforcementAt(hover.hex)} note={placeNote ?? blockedSiteNote ?? (ownSel ? chariotTerrainNote(view, ownSel, hover.hex) : undefined)} refusal={placeRefusal} />
       )}
     </div>

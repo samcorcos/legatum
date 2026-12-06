@@ -161,10 +161,20 @@ function SeatRow({
       <span className={compact ? 'seat-who' : undefined}>
         {mine ? (
           <span className="seat-you">You</span>
+        ) : !readOnly && mode === 'solo' && index === 0 ? (
+          <select
+            className="lobby-select"
+            value={slot.kind}
+            aria-label="Seat 1 type"
+            onChange={(e) => onChange?.({ kind: e.target.value as SlotKind })}
+          >
+            <option value="you">{youLabel}</option>
+            <option value="ai">{kindLabel('ai')}</option>
+          </select>
         ) : slot.kind === 'you' ? (
           <span className="seat-you">{youLabel}</span>
         ) : readOnly || index === 0 || kinds.length < 2 ? (
-          // A Single Player seat is always an AI: the × removes it, so there is nothing to choose.
+          // A Single Player rival seat is always an AI: the × removes it, so there is nothing to choose.
           <span className="seat-text muted">{kindLabel(slot.kind)}</span>
         ) : (
           <select

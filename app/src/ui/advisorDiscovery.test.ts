@@ -388,7 +388,7 @@ describe('feature discovery', () => {
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('coalition');
   });
 
-  it('teaches opening Diplomacy from the right sidebar after meeting a rival, and suppresses before contact or once used', async () => {
+  it('teaches opening Diplomacy from the leader ribbon after meeting a rival, and suppresses before contact or once used', async () => {
     const { ctx, view } = await fixture();
     view.turn = 8; view.research.era = 0;
     const rival = view.players.find((p) => p.team !== view.team)!;
@@ -402,7 +402,7 @@ describe('feature discovery', () => {
     expect(advice).toMatchObject({ id: 'diplomacy', current: 0, acknowledge: true, steps: [
       { target: { kind: 'control', name: 'rivalRow', value: String(rival.team) } },
     ] });
-    expect(advice!.steps[0].instruction).toContain('right sidebar');
+    expect(advice!.steps[0].instruction).toContain('leader ribbon');
     expect(advice!.why).toContain('offer Peace or an Alliance');
     expect(advice!.why).toContain('declare War');
 
@@ -412,7 +412,7 @@ describe('feature discovery', () => {
     view.diplomacy.deals = false;
     expect(discoverySuggestion(ctx, seen, [], {})!.why).not.toContain('Open Borders');
 
-    // Touch phrasing avoids "Click ... right sidebar".
+    // Touch phrasing avoids "Click ... leader ribbon".
     expect(discoverySuggestion({ ...ctx, touch: true }, seen, [], {})!.steps[0].instruction).toContain('Tap');
 
     // Suppressed when a unit/city is selected, when seen/skipped, or once a diplomatic order is queued.
@@ -555,7 +555,7 @@ describe('feature discovery', () => {
     expect(advice!.why).toContain('Open Borders');
     expect(advice!.why).toContain('Gold a turn');
     expect(advice!.why).toContain('What would it take?');
-    expect(advice!.steps[0].instruction).toContain('right sidebar');
+    expect(advice!.steps[0].instruction).toContain('leader ribbon');
     expect(advice!.steps[0].instruction).toContain('Make a deal');
     expect(advice!.why).not.toContain('Offer Peace');
     expect(discoverySuggestion({ ...ctx, touch: true, canSuggestDeal: true }, afterDiplomacy, [], {})!.steps[0].instruction).toContain('Tap');

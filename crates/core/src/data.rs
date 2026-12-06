@@ -1227,6 +1227,10 @@ pub const BUILT_IN_SIEGE_ERA: u8 = 4;
 
 /// The highest Walls level (`wall_tier`): level IX.
 pub const MAX_WALL_TIER: u8 = 9;
+/// Maximum stackable `UpgradeWalls` fortifications on a walled city (+10% HP each, up to +50%).
+pub const MAX_WALL_UPGRADES: u8 = 5;
+/// Percentage bonus to a city's era-scaled Walls HP bar per `UpgradeWalls` stack.
+pub const WALL_UPGRADE_BONUS_PERCENT: i32 = 10;
 
 pub fn wall_level_label(level: u8) -> &'static str {
     ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX"]
@@ -2125,11 +2129,11 @@ pub fn tech_era(tech: TechId) -> &'static str {
     crate::eras::era_name(crate::eras::era_of_tech(tech))
 }
 
-/// Completed level of a city's Walls, including the per-city upgrades.
-/// Production for the next Walls level: level n costs 80 x (n + 1). A city without Walls is
-/// quoted the first upgrade (to level II), the price it will pay once Walls are built.
-pub fn upgrade_walls_cost(level: u8) -> i32 {
-    80 * (i32::from(level.max(1)) + 2)
+/// Production for the next stackable `UpgradeWalls` fortification (+10% Walls HP, up to
+/// `MAX_WALL_UPGRADES`): upgrade `k` (0-indexed) costs `80 * (k + 3)` (240, 320, 400, 480, 560).
+/// Repairing at cap uses the top upgrade cost (560).
+pub fn upgrade_walls_cost(upgrades: u8) -> i32 {
+    80 * (i32::from(upgrades.min(MAX_WALL_UPGRADES.saturating_sub(1))) + 3)
 }
 
 pub fn wall_tier(city: &crate::state::City) -> u8 {

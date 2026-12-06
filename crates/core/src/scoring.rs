@@ -160,7 +160,7 @@ pub fn vp(state: &GameState, p: PlayerId) -> Vec<(VpSource, u32)> {
                 .is_some_and(|s| s.of == p && s.building == building)
                 && tile.owner == Some(p)
             {
-                out.push((VpSource::GreatWork { of: p }, 2));
+                out.push((VpSource::GreatWork { of: p }, GREAT_WORK_VP));
             }
         }
     }
@@ -186,17 +186,12 @@ pub fn vp(state: &GameState, p: PlayerId) -> Vec<(VpSource, u32)> {
             ));
         }
     }
-    for origin in &state.players {
-        if let Some(building) = origin.great_work_completed
-            && let Some((_, holder)) = crate::landmarks::find(state, origin.id, building)
-            && holder == p
-            && origin.id != p
-        {
-            out.push((VpSource::GreatWork { of: origin.id }, 2));
-        }
-    }
     out
 }
+
+/// VP for a world wonder (rules 106, #1010): 1 VP, builder-only while held. Capturing a rival's
+/// wonder denies their 1 VP and awards 0 VP to the captor.
+pub const GREAT_WORK_VP: u32 = 1;
 
 /// VP for each rival original capital held (Sam, 2026-11-22, via the Fable review): held like a
 /// world wonder, not kept for good.
@@ -349,20 +344,24 @@ fn check_great_work(state: &mut GameState, of: PlayerId, events: &mut Vec<Event>
     if before == holder {
         return;
     }
-    if let Some(old) = before {
+    if let Some(old) = before
+        && old == of
+    {
         events.push(Event::GreatWorkLost {
             player: old,
             of,
             building,
-            vp: 2,
+            vp: GREAT_WORK_VP,
         });
     }
-    if let Some(new) = holder {
+    if let Some(new) = holder
+        && new == of
+    {
         events.push(Event::GreatWorkCompleted {
             player: new,
             of,
             building,
-            vp: 2,
+            vp: GREAT_WORK_VP,
             again: before.is_some(),
         });
     }

@@ -182,7 +182,7 @@ it('the live answer and What would it take? follow their price, and stay quiet f
   client.debugState().setup.deals = true;
   client.debugState().players[0].gold = 100;
   const aiPlayer = client.debugState().players.find((p) => p.team === 1)!;
-  let price = { acceptable: true, gold: 40, affordable: true } as { acceptable: boolean; gold: number; affordable: boolean; no_answer?: boolean };
+  let price = { acceptable: true, gold: 40, affordable: true } as { acceptable: boolean; gold: number; affordable: boolean; no_answer?: boolean; reason?: string };
   const suggestDealGold = vi.fn(() => price);
   const stubClient = Object.assign(Object.create(Object.getPrototypeOf(client)), client, { suggestDealGold });
   const view = client.view(0);
@@ -203,10 +203,15 @@ it('the live answer and What would it take? follow their price, and stay quiet f
   expect(host.querySelector<HTMLInputElement>('[data-testid=deal-they-give] input')?.value).toBe('120');
   expect(verdict()?.getAttribute('data-verdict')).toBe('yes');
 
-  // A refusal at any Gold disables the button and says so.
+  // A genuine refusal disables the button and uses bounded neutral wording, surfacing a public reason when given.
   price = { acceptable: false, gold: 0, affordable: false };
   act(() => useGame.setState({ views: [{ ...view }] }));
-  expect(verdict()?.textContent).toBe('Athens refuses Peace right now, whatever the Gold.');
+  expect(verdict()?.textContent).toBe('Athens won’t take Peace on these terms right now.');
+  expect(inTable('What would it take?')!.disabled).toBe(true);
+
+  price = { acceptable: false, gold: 0, affordable: false, reason: 'You lead the victory race.' };
+  act(() => useGame.setState({ views: [{ ...view }] }));
+  expect(verdict()?.textContent).toBe('Athens refuses Peace right now. You lead the victory race.');
   expect(inTable('What would it take?')!.disabled).toBe(true);
 
   // A human empire answers for itself.

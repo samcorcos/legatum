@@ -229,7 +229,7 @@ function timelineEntry(c: Chronicle, view: PlayerView, nameOf: (id: PlayerId | n
       return { ...base, icon: 'emblem-tech', text: c.first ? `${nameOf(c.player)} entered the ${name} era first` : `${nameOf(c.player)} entered the ${name} era`, who: [c.player], tone: yoursP(c.player) ? 'mine' : 'neutral', yours: yoursP(c.player) };
     }
     case 'GreatWork':
-      return { ...base, icon: 'emblem-greatwork', text: `${nameOf(c.player)} completed ${theName(itemName({ kind: 'Building', building: c.building }))} in ${c.city} (+2 VP)`, who: [c.player], tone: yoursP(c.player) ? 'mine' : 'neutral', yours: yoursP(c.player) };
+      return { ...base, icon: 'emblem-greatwork', text: `${nameOf(c.player)} completed ${theName(itemName({ kind: 'Building', building: c.building }))} in ${c.city} (+1 VP)`, who: [c.player], tone: yoursP(c.player) ? 'mine' : 'neutral', yours: yoursP(c.player) };
     case 'Wonder':
       return { ...base, icon: 'emblem-ruin', text: `${nameOf(c.player)} discovered ${WONDER_INFO[c.wonder]?.name ?? c.wonder}`, who: [c.player], tone: yoursP(c.player) ? 'mine' : 'neutral', yours: yoursP(c.player) };
     case 'Objective': {

@@ -40,6 +40,7 @@ const labelled = (label: string) => [...container.querySelectorAll<HTMLButtonEle
 
 it('leaves out the AI level in diplomacy and the victory race when every AI plays the same level', () => {
   act(() => root.render(<><VpTrack /><DiplomacyPanel /></>));
+  act(() => container.querySelector<HTMLButtonElement>('[data-testid="leader-ribbon-toggle"]')?.click());
   expect(container.querySelectorAll('.empire-pick-level')).toHaveLength(0);
   const tips = [...container.querySelectorAll('.rivals button.rv-row .rv-name')].map((e) => document.getElementById(e.closest('.tip-trigger')?.getAttribute('aria-describedby') ?? '')?.textContent);
   expect(tips).toContain('Click to open Diplomacy.');
@@ -84,6 +85,7 @@ function allied(protectedUntil: number, actions: Priced[]): PlayerView {
 
 it('counts only incoming offers, prioritizes responding, and makes Accept primary', () => {
   act(() => root.render(<><VpTrack /><SeatBar /><DiplomacyPanel /></>));
+  act(() => container.querySelector<HTMLButtonElement>('[data-testid="leader-ribbon-toggle"]')?.click());
   expect(button('Diplomacy').textContent).toBe('Diplomacy (1)');
   expect(button('Respond to offer')).toBeTruthy();
   expect(button('Accept Alliance').classList.contains('primary')).toBe(true);

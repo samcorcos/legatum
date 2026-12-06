@@ -80,21 +80,11 @@ export function handleAircraftKey(e: KeyboardEvent) {
 export function handleGameKey(e: KeyboardEvent) {
   if (!gameplayKeyAllowed(e) || e.repeat) return;
   const s = useGame.getState();
-  // Observer mode: Space toggles Play/Pause, Left/Right step back/forward, F fits world, H toggles clean HUD, L toggles Turn Report, Esc restores HUD or closes overlays.
+  // Observer mode: Space toggles Play/Pause, F fits world, H toggles clean HUD, L toggles Turn Report, Esc restores HUD or closes overlays.
   if (s.observer.active) {
     if (e.key === ' ') {
       e.preventDefault();
       s.observerTogglePlay();
-      return;
-    }
-    if (e.key === 'ArrowLeft') {
-      e.preventDefault();
-      s.observerStepBack();
-      return;
-    }
-    if (e.key === 'ArrowRight') {
-      e.preventDefault();
-      s.observerStepForward();
       return;
     }
     if (e.key === 'f' || e.key === 'F') {

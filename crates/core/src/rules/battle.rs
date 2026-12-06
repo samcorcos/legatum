@@ -551,6 +551,7 @@ pub fn soak(state: &GameState, unit: UnitId, attackers: &[UnitId], terrain: Terr
 pub fn destroy_walls(city: &mut crate::state::City) {
     city.buildings.retain(|b| !data::is_walls_line(*b));
     city.walls_level = 0;
+    city.walls_upgrades = 0;
     city.walls_damage = 0;
     city.walls_breached_by = None;
 }

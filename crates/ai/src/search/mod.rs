@@ -185,17 +185,6 @@ impl SearchConfig {
         }
     }
 
-    /// Opt-in Hard (experimental) Layer 2 + Layer 3 config: Joint-Army Tactical Search
-    /// calibrated with the offline-fitted Position Value Function + macro production scorer.
-    pub fn experimental_value_fn() -> Self {
-        Self {
-            candidates: 0,
-            joint_tactics: true,
-            value_fn: true,
-            ..Self::default()
-        }
-    }
-
     /// Opt-in Hard (experimental) full stack (Layer 1 + Layer 2 + Layer 3): Strategic Win-Plan,
     /// Joint-Army Tactical Search, and Calibrated Position Value Function.
     pub fn experimental_full() -> Self {
@@ -1142,6 +1131,26 @@ impl Brain for SearchBrain {
             from_team,
             kind,
             gold_per_turn,
+            max_payer_gold,
+            max_receiver_gold,
+        )
+    }
+    fn suggest_deal_gold_with_resources(
+        &self,
+        view: &PlayerView,
+        from_team: legatum_core::TeamId,
+        kind: legatum_core::diplomacy::TreatyKind,
+        gold_per_turn: i32,
+        resources: &[legatum_core::diplomacy::ResourceTerm],
+        max_payer_gold: i32,
+        max_receiver_gold: i32,
+    ) -> crate::DealSuggestion {
+        self.dyn_brain().suggest_deal_gold_with_resources(
+            view,
+            from_team,
+            kind,
+            gold_per_turn,
+            resources,
             max_payer_gold,
             max_receiver_gold,
         )

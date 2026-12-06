@@ -211,17 +211,17 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     [{ instruction: `${click} Ping, then a tile on the map.`, key: ctx.touch ? undefined : 'P', target: control('ping') }], 0);
   const metRival = v.diplomacy?.met?.find((team) =>
     team !== v.team && v.players.some((p) => p.team === team && p.alive));
-  if (!ctx.selection && metRival != null && available('diplomacy')) {
+  if (!ctx.phone && !ctx.selection && metRival != null && available('diplomacy')) {
     const rivalName = empireTitle(v, metRival);
     const why = dealsOn(v)
       ? 'Open Diplomacy to check relations, offer Peace or an Alliance, trade Gold or Open Borders, or declare War.'
       : 'Open Diplomacy to check relations, offer Peace or an Alliance, or declare War.';
     const instruction = ctx.touch
-      ? `Tap ${rivalName} in the rivals list, or open Diplomacy from the menu.`
-      : `Click ${rivalName} in the right sidebar to open Diplomacy.`;
+      ? `Tap ${rivalName} in the leader ribbon to open Diplomacy.`
+      : `Click ${rivalName} in the leader ribbon to open Diplomacy.`;
     return lesson('diplomacy', `Talk to ${rivalName}`, why, [{ instruction, target: control('rivalRow', String(metRival)) }], 0);
   }
-  if (!ctx.selection && dealsOn(v) && !available('diplomacy') && available('deals')) {
+  if (!ctx.phone && !ctx.selection && dealsOn(v) && !available('diplomacy') && available('deals')) {
     const dealKindsFor = (team: number) => (v.diplomacy?.actions ?? [])
       .filter((a) => !a.blocked_reason && a.order.type === 'ProposeTreaty' && a.order.to === team
         && (a.order.kind === 'OpenBorders' || a.order.kind === 'Peace' || a.order.kind === 'Alliance'))
@@ -235,8 +235,8 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       const members = v.players.filter((p) => p.team === dealRival && p.alive);
       const canQuote = !!ctx.canSuggestDeal && members.length > 0 && members.every((p) => !p.is_human);
       const instruction = ctx.touch
-        ? `Tap ${rivalName} in the rivals list, then Make a deal.`
-        : `Click ${rivalName} in the right sidebar, then Make a deal.`;
+        ? `Tap ${rivalName} in the leader ribbon, then Make a deal.`
+        : `Click ${rivalName} in the leader ribbon, then Make a deal.`;
       const why = canQuote
         ? (peaceOnly
             ? 'Offer Peace with Gold or Gold a turn on either side. Press What would it take? to see the price they accept.'
@@ -245,7 +245,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       return lesson('deals', `Negotiate deals with ${rivalName}`, why, [{ instruction, target: control('rivalRow', String(dealRival)) }], 0);
     }
   }
-  if (!ctx.selection && dealsOn(v) && !!ctx.canSuggestDeal && !available('diplomacy') && !available('deals') && available('quickTrade')) {
+  if (!ctx.phone && !ctx.selection && dealsOn(v) && !!ctx.canSuggestDeal && !available('diplomacy') && !available('deals') && available('quickTrade')) {
     const aiDealRivals = (v.diplomacy?.met ?? []).filter((team) => {
       if (team === v.team) return false;
       const members = v.players.filter((p) => p.team === team && p.alive);
@@ -255,8 +255,8 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     });
     if (aiDealRivals.length >= 2) {
       const instruction = ctx.touch
-        ? 'Open Diplomacy from the menu, then tap Quick deals.'
-        : 'Click Diplomacy in the right sidebar, then open Quick deals.';
+        ? 'Open Rivals in the leader ribbon, tap Diplomacy, then tap Quick deals.'
+        : 'Open Rivals in the leader ribbon, click Diplomacy, then open Quick deals.';
       return lesson(
         'quickTrade',
         'Compare prices in Quick deals',

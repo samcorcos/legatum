@@ -10,6 +10,8 @@ import type {
   AlongsideAttack,
   BattleForecast,
   CityAssaultForecast,
+  CombinedAttackInput,
+  CombinedUnitForecast,
   DealSuggestion,
   Event,
   Faction,
@@ -58,6 +60,7 @@ export type ClientMsg =
   | { type: 'ready'; game_id: string; turn: number; ready: boolean }
   | { type: 'forecast'; req_id: number; unit: number; target: Hex; mode: AttackMode }
   | { type: 'assault'; req_id: number; unit: number; target: Hex; mode: AttackMode; alongside: AlongsideAttack[] }
+  | { type: 'combined_forecast'; req_id: number; turn: number; queue_revision: number; target: Hex; attacks: CombinedAttackInput[]; departing?: number[] }
   /** "What would it take?": sent only when the host's welcome said `deal_quotes`. */
   | { type: 'deal_quote'; req_id: number; to: number; kind: TreatyKind; gold_per_turn?: number }
   | { type: 'ping' }
@@ -68,13 +71,14 @@ export type ClientMsg =
 
 export type ServerMsg =
   | { type: 'seat_token'; seat: number; game_id: string; token: string }
-  | { type: 'welcome'; seat: number; game_id: string; orders: Order[]; map_pings?: boolean; deal_quotes?: boolean; deal_quote_gpt?: boolean; observer_perspectives?: boolean }
+  | { type: 'welcome'; seat: number; game_id: string; orders: Order[]; map_pings?: boolean; deal_quotes?: boolean; deal_quote_gpt?: boolean; observer_perspectives?: boolean; combined_forecast?: boolean }
   | { type: 'view'; view: PlayerView; observer?: boolean; perspective?: number | null }
   | { type: 'seats'; seats: SeatStatus[]; turn_seconds_left?: number | null }
   | { type: 'validation'; errors: OrderError[] }
   | { type: 'turn'; turn: number; events: Event[]; hash: string; finished: boolean; winner: TeamId | null }
   | { type: 'forecast'; req_id: number; forecast: BattleForecast | null }
   | { type: 'assault'; req_id: number; assault: CityAssaultForecast | null }
+  | { type: 'combined_forecast'; req_id: number; turn: number; queue_revision: number; forecast: CombinedUnitForecast | null }
   | { type: 'deal_quote'; req_id: number; quote: DealSuggestion }
   | { type: 'error'; code?: string; message: string }
   | { type: 'pong' }
@@ -352,6 +356,9 @@ export class RemoteClient implements GameClient {
   private forecastReq = new Map<number, string>();
   private assaults = new Map<string, CityAssaultForecast | null>();
   private assaultReq = new Map<number, string>();
+  private combinedForecasts = new Map<string, CombinedUnitForecast | null>();
+  private combinedReq = new Map<number, { key: string; turn: number; queue_revision: number }>();
+  private combinedQueueRev = 0;
   private nextReq = 1;
   private attempts = 0;
   private stopped = false;
@@ -370,6 +377,8 @@ export class RemoteClient implements GameClient {
   private hostDealQuoteGpt = false;
   /** The host supports `observer_perspective` for eliminated-team seats. */
   private hostObserverPerspectives = false;
+  /** The host answers `combined_forecast` requests (omitted on older hosts). */
+  private hostCombinedForecast = false;
   /** The host unlocked full-map observer mode for this seat on the latest `view`. */
   private observerUnlocked = false;
   private dealQuotes = new Map<number, { resolve: (q: DealSuggestion) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }>();
@@ -574,6 +583,7 @@ export class RemoteClient implements GameClient {
         this.hostDealQuotes = msg.deal_quotes === true;
         this.hostDealQuoteGpt = msg.deal_quote_gpt === true;
         this.hostObserverPerspectives = msg.observer_perspectives === true;
+        this.hostCombinedForecast = msg.combined_forecast === true;
         this.observerUnlocked = false;
         this.attempts = 0;
         // Restore the server snapshot with the following view, before enabling Ready.
@@ -598,6 +608,8 @@ export class RemoteClient implements GameClient {
         this.forecastReq.clear();
         this.assaults.clear();
         this.assaultReq.clear();
+        this.combinedForecasts.clear();
+        this.combinedReq.clear();
         if (resync) {
           // Only deliberate unsent edits for this same game/turn can replace the snapshot.
           // A reload has no such draft; previously sent orders are never blindly replayed.
@@ -649,6 +661,18 @@ export class RemoteClient implements GameClient {
         if (key === undefined) break;
         this.assaultReq.delete(msg.req_id);
         this.assaults.set(key, msg.assault);
+        this.listeners.forecast?.();
+        break;
+      }
+      case 'combined_forecast': {
+        const pending = this.combinedReq.get(msg.req_id);
+        if (!pending) break;
+        this.combinedReq.delete(msg.req_id);
+        // Drop stale replies from an earlier turn or superseded order queue revision.
+        const currentTurn = this.cachedView?.turn ?? 0;
+        if (msg.turn !== currentTurn || msg.turn !== pending.turn) break;
+        if (msg.queue_revision < this.combinedQueueRev || msg.queue_revision !== pending.queue_revision) break;
+        this.combinedForecasts.set(pending.key, msg.forecast);
         this.listeners.forecast?.();
         break;
       }
@@ -821,6 +845,25 @@ export class RemoteClient implements GameClient {
       const req_id = this.nextReq++;
       this.assaultReq.set(req_id, key);
       this.send({ type: 'assault', req_id, unit, target, mode, alongside });
+    }
+    return null;
+  }
+
+  combinedForecast(_player: number, target: Hex, attacks: CombinedAttackInput[], queueRevision = 0, departing: number[] = []): CombinedUnitForecast | null {
+    if (!this.hostCombinedForecast) return null;
+    const turn = this.cachedView?.turn ?? 0;
+    if (queueRevision > this.combinedQueueRev) {
+      this.combinedQueueRev = queueRevision;
+      this.combinedForecasts.clear();
+      this.combinedReq.clear();
+    }
+    const rev = this.combinedQueueRev;
+    const key = `${turn}:${rev}:${target.q},${target.r}:${attacks.map((a) => `${a.kind[0]}${a.unit}${a.path?.length ? `@${a.path.map((h) => `${h.q}.${h.r}`).join(';')}` : ''}`).join(',')}:${departing.join(',')}`;
+    if (this.combinedForecasts.has(key)) return this.combinedForecasts.get(key) ?? null;
+    if (![...this.combinedReq.values()].some((p) => p.key === key)) {
+      const req_id = this.nextReq++;
+      this.combinedReq.set(req_id, { key, turn, queue_revision: rev });
+      this.send({ type: 'combined_forecast', req_id, turn, queue_revision: rev, target, attacks, ...(departing.length > 0 ? { departing } : {}) });
     }
     return null;
   }

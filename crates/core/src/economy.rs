@@ -1547,7 +1547,7 @@ pub fn city_production_cost(state: &GameState, city: &City, item: ProductionItem
                     building: BuildingKind::UpgradeWalls,
                 })
             {
-                data::upgrade_walls_cost(city.wall_tier())
+                data::upgrade_walls_cost(city.walls_upgrades)
             } else {
                 production_cost(state, city.owner, item)
             }
@@ -1651,7 +1651,7 @@ pub fn buy_quote(state: &GameState, city: &City, item: ProductionItem) -> Option
         ProductionItem::Building {
             building: BuildingKind::UpgradeWalls,
         } => {
-            let cost = data::upgrade_walls_cost(city.wall_tier());
+            let cost = data::upgrade_walls_cost(city.walls_upgrades);
             (cost, cost)
         }
         ProductionItem::Unit { unit } => (
@@ -2270,23 +2270,18 @@ pub(crate) fn production_check_at_era<R: Reason>(
             let level = city.wall_tier();
             if level == 0 {
                 Some(R::word(|| "Build Walls first.".into()))
-            } else if city.walls_damage > 0 && (level >= data::MAX_WALL_TIER || level > era) {
-                // At the cap, a damaged bar is repaired instead (Repair Walls).
-                None
-            } else if level >= data::MAX_WALL_TIER {
-                Some(R::word(|| {
-                    format!(
-                        "Walls are at level {}, the top level.",
-                        data::wall_level_label(level)
-                    )
-                }))
-            } else if level > era {
-                Some(R::word(|| {
-                    format!(
-                        "Walls are at level {}, the most you can have until you reach the next era.",
-                        data::wall_level_label(level)
-                    )
-                }))
+            } else if city.walls_upgrades >= data::MAX_WALL_UPGRADES {
+                if city.walls_damage > 0 {
+                    // At the cap, a damaged bar is repaired instead (Repair Walls).
+                    None
+                } else {
+                    Some(R::word(|| {
+                        format!(
+                            "Walls are at maximum fortification (+{}%).",
+                            data::WALL_UPGRADE_BONUS_PERCENT * i32::from(data::MAX_WALL_UPGRADES)
+                        )
+                    }))
+                }
             } else {
                 None
             }
@@ -2383,6 +2378,7 @@ mod tests {
             last_purchase_turn: None,
             buildings: Default::default(),
             walls_level: 0,
+            walls_upgrades: 0,
             walls_damage: 0,
             hp: CITY_HP,
             grown_tiles: Vec::new(),
