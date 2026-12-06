@@ -10,9 +10,9 @@ this license governs the surrounding source code. Third-party code, fonts, music
 sound effects remain under their respective licenses (see THIRD_PARTY_NOTICES.md and
 app/public/audio/CREDITS.md).
 
-Prior releases: Commits published before the 2026-12-05 relicensing remain available
-under their original MIT (code) and CC BY 4.0 (art) licenses. The MIT copyright and
-permission notice for prior contributions is preserved at the end of this file.
+Prior releases: Commits on `master` prior to the commit that first applies this license
+remain available under their original MIT (code) and CC BY 4.0 (art) licenses. The MIT
+copyright and permission notice for prior contributions is preserved at the end of this file.
 
 Commercial licensing: Commercial use of this software requires a separate commercial
 license from Sam Corcos.
@@ -153,11 +153,11 @@ of your licenses.
 
 ---
 
-## Portions contributed prior to the 2026-12-05 relicensing (MIT License)
+## Portions contributed prior to the relicensing commit (MIT License)
 
-Commits published before the 2026-12-05 relicensing remain available under the
-MIT License, and contributions received under MIT prior to that date retain
-their original copyright and permission notice below:
+Commits on `master` prior to the commit that first applies this license remain
+available under the MIT License, and contributions received under MIT prior to
+that commit retain their original copyright and permission notice below:
 
 MIT License
 

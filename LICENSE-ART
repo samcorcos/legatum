@@ -36,7 +36,8 @@ original game writing, and brand asset created for Legatum, wherever it sits:
 Images and media elsewhere in the repository depicting Legatum (for example
 under docs/design/, docs/playtests/, docs/research/, docs/status/,
 docs/sim-results/, tools/design/ and app/e2e/) are covered in the same way.
-Commits published before the 2026-12-05 relicensing remain available under CC BY 4.0.
+Commits on `master` prior to the commit that first applies this licence remain
+available under CC BY 4.0.
 
 What this does not cover
 ------------------------
