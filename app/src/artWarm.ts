@@ -30,6 +30,7 @@ export function warmImages(urls: string[], idle: Idle = (globalThis as { request
   return new Promise((done) => {
     let running = 0;
     const next = () => {
+      if (typeof Image === 'undefined') { queue.length = 0; if (!running) done(); return; }
       if (!queue.length) { if (!running) done(); return; }
       const url = queue.shift()!;
       running++;

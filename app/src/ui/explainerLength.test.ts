@@ -4,7 +4,7 @@
 // "Game text: plain language". The plain-language reviewer aims for about 15 words; this check fails the
 // clear cases so an overlong explainer can't slip in unreviewed.
 import { expect, test } from 'vitest';
-import { BUILDING_STATS, CLASS_NOTE, TECH_STATS, UNIT_STATS, siegeExplained, ARTILLERY_HEADLINE } from '../data';
+import { BUILDING_STATS, CLASS_NOTE, UNIT_STATS, siegeExplained, ARTILLERY_HEADLINE } from '../data';
 import { FACTION_SHEETS } from '../factionSheets';
 
 /** Most words a card, sheet row or tip may hold. */
@@ -27,7 +27,6 @@ function explainers(): [string, string][] {
   }
   for (const [kind, s] of Object.entries(UNIT_STATS)) out.push([`${kind} unit card`, s.blurb]);
   for (const [kind, s] of Object.entries(BUILDING_STATS)) out.push([`${kind} building card`, s.blurb]);
-  for (const [tech, s] of Object.entries(TECH_STATS)) out.push([`${tech} technology card`, s.blurb]);
   for (const [cls, note] of Object.entries(CLASS_NOTE)) out.push([`${cls} class note`, note]);
   out.push(['Siege tip', siegeExplained(3)], ['Indirect fire tip', ARTILLERY_HEADLINE]);
   return out;

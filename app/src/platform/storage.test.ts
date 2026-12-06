@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   isQuotaExceededError,
   localGet,
-  localRemove,
   localSet,
   safeGetItem,
   safeRemoveItem,
@@ -36,7 +35,7 @@ describe('platform/storage', () => {
     expect(localGet('k')).toBeNull();
     expect(localSet('k', 'v')).toEqual({ ok: true, quotaExceeded: false });
     expect(localGet('k')).toBe('v');
-    expect(localRemove('k')).toBe(true);
+    expect(safeRemoveItem('local', 'k')).toBe(true);
     expect(localGet('k')).toBeNull();
 
     expect(sessionSet('sk', 'sv')).toEqual({ ok: true, quotaExceeded: false });
@@ -79,7 +78,7 @@ describe('platform/storage', () => {
     vi.stubGlobal('localStorage', undefined);
     expect(localGet('k')).toBeNull();
     expect(localSet('k', 'v')).toEqual({ ok: false, quotaExceeded: false });
-    expect(localRemove('k')).toBe(false);
+    expect(safeRemoveItem('local', 'k')).toBe(false);
 
     Object.defineProperty(globalThis, 'sessionStorage', {
       configurable: true,

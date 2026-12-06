@@ -94,7 +94,6 @@ export const TECHS: TechId[] = RULES.techOrder as TechId[];
 export const FACTIONS: Faction[] = ["Switzerland", "India", "Byzantium", "Germany", "Celts", "Mongols", "Sparta", "Athens", "Aztecs", "Egypt", "Rome"];
 export const GREAT_WORK_ICON = 'milestone-great-library';
 export const GREAT_WORK_NAME = 'World wonder';
-export const GREAT_WORK_DESC = 'Complete one of the nine world wonders on a chosen tile. Each can be completed only once in the world. Its holder scores 2 VP, and capturing it transfers those points.';
 export const GREAT_WORK_RULE = 'Complete a world wonder';
 
 const UNIT_DATA = RULES.unitStats as unknown as Record<
@@ -282,59 +281,7 @@ export const BUILDING_STATS: Record<
   Roadworks: { cost: 140, yields: { gold: 1 }, cityStrength: 0, requires: 'Engineering', summary: '+1 Gold; links cities within 8 tiles (12 with Railways)', blurb: '+1 Gold. Builds roads to cities within 8 tiles, or 12 once you know Railways, including cities founded later. Rivals can use them too.' },
 };
 
-/** What each technology does, in a line (the core table has names, eras and costs). */
-const TECH_BLURB: Record<TechId, string> = {
-  Irrigation: "+1 Food in every city",
-  BronzeWorking: "Unlocks Workshop",
-  Masonry: "Unlocks Walls and the Marib Dam; Quarries +1 Production",
-  Currency: "Unlocks Market",
-  Writing: "Unlocks Library",
-  Mathematics: `Unlocks Phalangite; Spearmen can upgrade. Units can equip Siege using 1 Iron: full damage to Walls up to level I.`,
-  Engineering: "Unlocks Roadworks and Composite Archer; Archers can upgrade",
-  IronWorking: "Unlocks Forge and Cataphract. Mines on a resource improve; Horsemen can upgrade",
-  CodeOfLaws: "Each city claims its best tile 2 tiles out",
-  Philosophy: "Unlocks the Library of Alexandria; +1 Science in every city",
-  Feudalism: "Unlocks Pikeman and Mill; Phalangites can upgrade",
-  Machinery: "Unlocks Crossbowman and the Grand Canal. Workshops gain 1 Production. Siege does full damage to Walls up to level II",
-  Chivalry: "Unlocks Knight and Sparta's Agoge. Cataphracts can upgrade to Knights.",
-  Education: "Library → University",
-  CropRotation: "Wheat Farms and Pastures upgrade; Granaries +1 Food",
-  Gunpowder: "Unlocks Musketman and Arquebusier; Pikemen and Crossbowmen can upgrade. Reveals Niter",
-  Metallurgy: "Unlocks Cuirassier; Knights can upgrade. Siege does full damage to Walls up to level III",
-  MilitaryEngineering: "Unlocks the Venetian Arsenal; upgrading units costs half the Gold",
-  Banking: "Market → Bank",
-  PrintingPress: "+1 Science per Library; +1 Gold per Market",
-  Rifling: "Unlocks Rifleman; Musketmen can upgrade",
-  MilitaryScience: "Unlocks Cavalry; land units cost 10% less Production",
-  Cannonry: "Unlocks Field Cannon; Arquebusiers can upgrade",
-  Industrialization: "Forge → Factory. Reveals Coal",
-  Railways: "Unlocks the Suez Canal. Road start +2 moves. Roadworks link cities within 12 tiles. Mines on a resource gain 1 Production",
-  ReplaceableParts: "Unlocks Trench Infantry and the Highland Park Ford Plant; Riflemen can upgrade. Factories +2 Production",
-  Combustion: "Unlocks Early Tank; Cavalry can upgrade. Oil Wells +1 Gold. Reveals Oil",
-  Steel: `Unlocks Howitzer; Field Cannons can upgrade. Howitzers fire over terrain; their built-in Siege does full damage to Walls up to level V.`,
-  Flight: `Unlocks Biplane (sees ${RULES.aircraftSight} tiles around its city, strikes ${RULES.biplaneStrikeRange} tiles out, guards ${RULES.biplaneGuardRange}); it lives in a city's hangar`,
-  Electricity: "Bank → Stock Exchange",
-  MassMobilisation: "Unlocks Infantry; Trench Infantry can upgrade",
-  Rocketry: "Unlocks Artillery; Howitzers can upgrade",
-  ArmouredWarfare: "Unlocks Tank; Early Tanks can upgrade",
-  AirPower: `Unlocks Fighter (guards a city, strikes ${RULES.fighterStrikeRange} tiles out) and Bomber (strikes ${RULES.bomberRange} tiles out); each Biplane can upgrade to either`,
-  Electronics: "University → Research Lab; unlocks Bletchley Park",
-  MechanisedWarfare: `Unlocks Mechanised Infantry (${RULES.mechanisedInfantryMoves} moves); Infantry can upgrade`,
-  CompositeArmour: "Unlocks Main Battle Tank; Tanks can upgrade",
-  GuidedMissiles: `Unlocks Rocket Artillery (strikes ${RULES.rocketArtilleryRange} tiles out), Air Defence and Kennedy Space Center; Artillery can upgrade`,
-  JetEngines: `Unlocks Jet Fighter (strikes ${RULES.jetFighterStrikeRange} tiles out) and Jet Bomber (strikes ${RULES.jetBomberRange} tiles out); Fighters and Bombers can upgrade`,
-  GreenRevolution: "Mill → Supermarket",
-  AutonomousSystems: "Unlocks Combat Drone and Autonomous Armour; Rocket Artillery and Main Battle Tanks can upgrade. Reveals Silicon",
-  Robotics: "Unlocks Hunter-Killer and Fab 18; Mechanised Infantry can upgrade",
-  FusionPower: "+5 Production in every city. Factories and Research Labs need no Coal or Oil",
-  StealthTechnology: "Jet Fighters and Jet Bombers upgrade to Stealth aircraft; hangars hold 3",
-  RecursiveAi: "Reveals the map to your team; +20% Production in every city",
-};
-
 const TECH_TABLE = RULES.techs as unknown as Record<TechId, { name: string; era: number; cost: number }>;
-
-/** Listed cost and blurb of each technology; core `eras::TECHS`. */
-export const TECH_STATS: Record<TechId, { cost: number; blurb: string }> = Object.fromEntries(TECHS.map((t) => [t, { cost: TECH_TABLE[t].cost, blurb: TECH_BLURB[t] }])) as Record<TechId, { cost: number; blurb: string }>;
 
 /** The era (0-based) each technology belongs to. */
 export const TECH_ERA: Record<TechId, number> = Object.fromEntries(TECHS.map((t) => [t, TECH_TABLE[t].era])) as Record<TechId, number>;
@@ -442,9 +389,6 @@ export function decadenceCurveText(rules?: DecadenceRules): string {
   const examples = `For example, ${at.slice(0, -1).join(', ')} and ${at[at.length - 1]}.`;
   return `The cut grows in proportion to your lead, with no maximum. ${examples}`;
 }
-
-/** The blanket rule in plain words, one wording on every surface. */
-export const DECADENCE_RULE = 'The further your empire leads the average empire, the more complacent your people grow. One rate, in proportion to your lead, slows your growth (smaller families) and cuts your Production (sloth), Gold (luxury) and Science (complacency) alike. The same rate is taken from any other income, such as Switzerland\'s interest.';
 
 /** What decadence does not do to Food, one wording (it slows growth instead): nothing is taken, so no city starves. */
 export const DECADENCE_FOOD_RULE = 'Food itself is never cut, so no city starves.';
@@ -755,21 +699,6 @@ export const GROWTH_PER_POP: number = RULES.growthPerPop;
 /** Each Settler an empire has trained makes the next one cost this much more (core `data::SETTLER_COST_STEP`). */
 export const SETTLER_COST_STEP: number = RULES.settlerCostStep;
 
-/** Core `data::faction_unavailable_reason`: why `availableToFaction` rejects `item` (validation
- *  errors and greyed-out text). Such items are left out of production choices. */
-export function factionUnavailableReason(item: ProductionItem, faction: Faction): string | null {
-  if (faction === 'Rome' && item.kind === 'Unit' && item.unit === 'Settler') return 'Rome cannot train or buy Settlers; full-health melee veterans can found cities';
-  if (availableToPlayer(faction, item)) return null;
-  if (faction === 'Aztecs' && item.kind === 'Unit' && HORSE_MOUNTED.includes(item.unit)) return AZTEC_NO_HORSES;
-  if (item.kind === 'Project' && item.project === 'Grow') return 'Only Egyptian cities can choose Grow';
-  if (item.kind === 'Project' && item.project === 'Food') return 'Egyptian cities use Grow instead';
-  if (faction === 'Egypt' && item.kind === 'Building' && isWorkshopLine(item.building)) return 'Workshops, Forges and Factories do nothing for Egypt, which has no Production';
-  if (item.kind === 'Building' && item.building === 'RiceStorehouse') return 'No people can build the Rice Storehouse yet';
-  if ((item.kind === 'Building' || item.kind === 'Wonder') && item.building === 'YamRelayStation') return 'Only Mongols can build the Yam Relay Station';
-  if (faction === 'Mongols' && item.kind === 'Building' && isWallsLine(item.building)) return MONGOL_WALLS_REASON;
-  return `Does nothing for ${factionName(faction)}`;
-}
-
 /** Core `improvements`: names, base costs, upgrade techs and terrain yields, generated. */
 export const IMPROVEMENT_INFO = RULES.improvements.kinds as unknown as Record<ImprovementKind, { name: string; upgradedName: string; cost: number; upgradeTech: TechId | null; terrainBaseYields: Yields; terrainUpgradeYields: Yields }>;
 export const IMPROVEMENT_KINDS = Object.keys(IMPROVEMENT_INFO).sort() as ImprovementKind[];
@@ -894,11 +823,6 @@ export const FACTION_PIECES: Record<Exclude<Faction, 'Aztecs' | 'Celts'>, { item
   Athens: { item: { kind: 'Building', building: 'Library' }, name: 'Lyceum' },
   Egypt: { item: { kind: 'Building', building: 'Granary' }, name: 'Royal Granary' },
   Rome: { item: { kind: 'Building', building: 'Walls' }, name: 'Castrum' },
-};
-
-export const factionDescription = (f: Faction): string => {
-  const info = FACTION_INFO[f];
-  return `${info.name}. “${info.motto}” ${info.rule} Goal: ${info.goal}`;
 };
 
 /** What a production card says about an item: a faction piece's own short line, else the description. */
