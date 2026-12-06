@@ -159,6 +159,24 @@ fn crossable_friendly_military(
     })
 }
 
+/// Movement cost for `u` stepping from `from` to `to`, using the same unit-aware Coast
+/// entry/exit rules as `PlayerView::movement_path_with` (Currency required to enter Coast,
+/// disembarking from Coast onto passable land costs 1, Ocean remains impassable).
+fn step_move_cost(view: &PlayerView, u: &UnitView, from: Hex, to: Hex) -> Option<i32> {
+    let tile = view.tile(to)?;
+    if !tile.explored {
+        return None;
+    }
+    if view.can_embark_coast(u.owner) && tile.terrain == Some(Terrain::Coast) {
+        return Some(1);
+    }
+    let land = tile.move_cost()?;
+    if view.tile(from).and_then(|t| t.terrain) == Some(Terrain::Coast) {
+        return Some(1);
+    }
+    Some(land)
+}
+
 /// Which movement round (1-indexed step count) `u` reaches `target` along an explicit path,
 /// using only tiles explored in `view`, `rules::movement::can_step`, and atomic friendly hops
 /// (`path::crossing_end` / `path::path_turns`).
@@ -203,11 +221,7 @@ fn melee_arrival_round_for_path(
             if prev.distance(next) != 1 {
                 return None;
             }
-            let tile = view.tile(next)?;
-            if !tile.explored {
-                return None;
-            }
-            let step_cost = tile.move_cost()?;
+            let step_cost = step_move_cost(view, u, prev, next)?;
             // Enemy units/cities block intermediate tiles and hop landings (only a non-hop final
             // step may enter `target`).
             let entering_target = end == i && step_idx == 0 && next == target;
@@ -264,9 +278,11 @@ fn melee_arrival_round(
     if u.moves_left <= 0 || u.pos == target {
         return None;
     }
-    let target_tile = view.tile(target)?;
-    let target_cost = target_tile.move_cost()?;
+    // Early-out if `target` is explored-impassable for this unit (e.g. Ocean, Mountain, or Coast
+    // without Currency).
+    view.tile_move_cost_for(u.owner, target)?;
     if u.pos.distance(target) == 1 {
+        let target_cost = step_move_cost(view, u, u.pos, target)?;
         return crate::rules::movement::can_step(u.moves_left, u.max_moves, target_cost)
             .then(|| (1, vec![u.pos]));
     }
@@ -292,13 +308,7 @@ fn melee_arrival_round(
             continue;
         }
         for next in cur.neighbors() {
-            let Some(tile) = view.tile(next) else {
-                continue;
-            };
-            if !tile.explored {
-                continue;
-            }
-            let Some(step_cost) = tile.move_cost() else {
+            let Some(step_cost) = step_move_cost(view, u, cur, next) else {
                 continue;
             };
             if !crate::rules::movement::can_step(rem_before, u.max_moves, step_cost) {
@@ -1899,6 +1909,117 @@ mod tests {
         assert_eq!(
             100 - oracle.units.get(&partner).map_or(0, |u| u.hp),
             a_partner.damage_to_attacker
+        );
+    }
+
+    #[test]
+    fn combined_forecast_supports_currency_coast_embarkation_and_blocks_without_currency_or_on_ocean()
+     {
+        let mut s = flat_state(Faction::Germany, Faction::Rome);
+        let target = Hex::new(6, 6);
+        let coast_approach = Hex::new(7, 6);
+        let ocean_tile = Hex::new(6, 7);
+        s.map.get_mut(target).unwrap().terrain = Terrain::Coast;
+        s.map.get_mut(coast_approach).unwrap().terrain = Terrain::Coast;
+        s.map.get_mut(ocean_tile).unwrap().terrain = Terrain::Ocean;
+
+        let sp1 = spawn(&mut s, P0, UnitKind::Spearman, Hex::new(5, 6), 100);
+        let sp2 = spawn(&mut s, P0, UnitKind::Spearman, Hex::new(8, 6), 100);
+        let defender = spawn(&mut s, P2, UnitKind::Spearman, target, 100);
+        s.player_mut(P2).techs.insert(TechId::Currency);
+
+        let inputs = [
+            CombinedAttackInput {
+                unit: sp1,
+                kind: CombinedAttackKind::Melee,
+                path: vec![],
+            },
+            CombinedAttackInput {
+                unit: sp2,
+                kind: CombinedAttackKind::Melee,
+                path: vec![],
+            },
+        ];
+
+        // Without Currency, neither land Spearman can enter Coast.
+        assert!(
+            forecast_combined_attack(&view0(&mut s), target, &inputs).is_none(),
+            "land units without Currency must not forecast melee attacks into Coast"
+        );
+
+        // With Currency, both Spearmen (adjacent + 2-step Coast route) get a combined forecast
+        // that matches the tactical turn oracle.
+        s.player_mut(P0).techs.insert(TechId::Currency);
+        let v = view0(&mut s);
+        let f = forecast_combined_attack(&v, target, &inputs)
+            .expect("Currency Spearmen should get combined forecast against embarked Coast target");
+        assert_eq!(f.attacks.len(), 2);
+        assert!(f.melee_damage > 0);
+
+        // Explicit Coast waypoint paths must also succeed with Currency.
+        let f_explicit = forecast_combined_attack(
+            &v,
+            target,
+            &[
+                CombinedAttackInput {
+                    unit: sp1,
+                    kind: CombinedAttackKind::Melee,
+                    path: vec![target],
+                },
+                CombinedAttackInput {
+                    unit: sp2,
+                    kind: CombinedAttackKind::Melee,
+                    path: vec![coast_approach, target],
+                },
+            ],
+        )
+        .expect("explicit Coast paths with Currency should succeed");
+        assert_eq!(f_explicit.hp_after, f.hp_after);
+        assert_eq!(f_explicit.total_reply, f.total_reply);
+
+        let mut map = BTreeMap::new();
+        map.insert(
+            P0,
+            vec![
+                Order::MoveUnit {
+                    unit: sp1,
+                    to: target,
+                },
+                Order::MoveUnit {
+                    unit: sp2,
+                    to: target,
+                },
+            ],
+        );
+        let (oracle, _) = resolve_tactical_turn(&s, &map);
+        assert_eq!(oracle.units.get(&defender).map_or(0, |u| u.hp), f.hp_after);
+
+        // Ocean remains impassable even with Currency.
+        let mut s_ocean = flat_state(Faction::Germany, Faction::Rome);
+        s_ocean.player_mut(P0).techs.insert(TechId::Currency);
+        s_ocean.map.get_mut(ocean_tile).unwrap().terrain = Terrain::Ocean;
+        let o1 = spawn(&mut s_ocean, P0, UnitKind::Spearman, Hex::new(5, 7), 100);
+        let o2 = spawn(&mut s_ocean, P0, UnitKind::Spearman, Hex::new(7, 7), 100);
+        spawn(&mut s_ocean, P2, UnitKind::Spearman, ocean_tile, 100);
+        assert!(
+            forecast_combined_attack(
+                &view0(&mut s_ocean),
+                ocean_tile,
+                &[
+                    CombinedAttackInput {
+                        unit: o1,
+                        kind: CombinedAttackKind::Melee,
+                        path: vec![],
+                    },
+                    CombinedAttackInput {
+                        unit: o2,
+                        kind: CombinedAttackKind::Melee,
+                        path: vec![],
+                    },
+                ],
+            )
+            .is_none(),
+            "Ocean tiles must remain impassable in combined forecasts even with Currency"
         );
     }
 }
