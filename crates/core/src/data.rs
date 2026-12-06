@@ -1079,7 +1079,8 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
         )],
         Banking => &[("Buying with Gold costs 10% less", Other)],
         Flight => &[("Cities see 1 tile farther", Other)],
-        Currency | Writing | Industrialization | Electricity | Electronics => &[],
+        Electricity => &[("+1 Science per University family", CityScience)],
+        Currency | Writing | Industrialization | Electronics => &[],
     }
 }
 

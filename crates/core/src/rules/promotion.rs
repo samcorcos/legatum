@@ -216,7 +216,10 @@ pub(crate) fn combat_xp(
                 let gunnery = ranged && {
                     let owner = state.units[&f.attacker].owner;
                     !owner.is_barbarian()
-                        && state.player(owner).techs.contains(&crate::types::TechId::Cannonry)
+                        && state
+                            .player(owner)
+                            .techs
+                            .contains(&crate::types::TechId::Cannonry)
                 };
                 raw.push((
                     f.attacker,

@@ -806,6 +806,10 @@ fn yields_base<const FULL: bool>(
             y.add("Printing Press", Yields::new(0, 0, 0, 1));
         }
     }
+    // Electricity: lit laboratories. +1 Science per University family.
+    if knows(TechId::Electricity) && data::has_building(&city.buildings, BuildingKind::University) {
+        y.add("Electricity: University", Yields::new(0, 0, 0, 1));
+    }
 
     let rules = state.setup.rule_experiments;
     match owner.faction {
@@ -1103,7 +1107,8 @@ fn city_upkeep_total(state: &GameState, p: PlayerId, cities: i32, liable: i32) -
 pub fn added_city_upkeep(state: &GameState, p: PlayerId) -> i32 {
     let cities = state.cities_of(p).count() as i32;
     let liable = cities - exempt_india_cities(state, p).count() as i32;
-    city_upkeep_total(state, p, cities + 1, liable + 1) - city_upkeep_total(state, p, cities, liable)
+    city_upkeep_total(state, p, cities + 1, liable + 1)
+        - city_upkeep_total(state, p, cities, liable)
 }
 
 /// Gold saved each turn if this owned city builds an Indian Revenue Office now.
