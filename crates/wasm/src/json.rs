@@ -546,7 +546,7 @@ mod tests {
             parse_state(&old.to_string())
                 .unwrap_err()
                 .contains(&format!(
-                    "incompatible rules version: saved Some(101), current {}",
+                    "incompatible rules version: saved Some(102), current {}",
                     legatum_core::RULES_VERSION
                 ))
         );

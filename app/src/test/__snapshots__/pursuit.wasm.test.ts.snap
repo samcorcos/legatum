@@ -1444,9 +1444,9 @@ exports[`G2 attack pursuit core behavior > a pursuit fights the escort that scre
       "q": 3,
       "r": 5,
     },
-    "attacker_hp_after": 68,
+    "attacker_hp_after": 70,
     "attacker_owner": 0,
-    "attacker_roll": 112,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -1456,16 +1456,16 @@ exports[`G2 attack pursuit core behavior > a pursuit fights the escort that scre
       ],
       "total": 20,
     },
-    "damage_to_attacker": 32,
-    "damage_to_defender": 33,
+    "damage_to_attacker": 30,
+    "damage_to_defender": 30,
     "defender": {
       "kind": "Unit",
       "owner": 1,
       "unit": 5,
       "unit_kind": "Spearman",
     },
-    "defender_hp_after": 67,
-    "defender_roll": 108,
+    "defender_hp_after": 70,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -1499,7 +1499,7 @@ exports[`G2 attack pursuit core behavior > a pursuit fights the escort that scre
   {
     "attack_target": null,
     "goto": null,
-    "hp": 68,
+    "hp": 70,
     "id": 3,
     "needs_orders": false,
     "path": [],
@@ -1540,7 +1540,7 @@ exports[`G2 attack pursuit core behavior > a pursuit fights the escort that scre
   {
     "attack_target": null,
     "goto": null,
-    "hp": 67,
+    "hp": 70,
     "id": 5,
     "needs_orders": false,
     "path": [],
