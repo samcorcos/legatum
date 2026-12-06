@@ -13,6 +13,6 @@ To give neighbouring cities of the same `(era, tier)` distinct architectural ide
 
 ## Medieval wall-ring prototype
 
-Medieval city and metropolis rings use `medieval-walls-city` and `medieval-walls-metropolis` in the same 512 px frame, with 128 px and 64 px derivatives. Their fortifications have more curtain-wall bays around a larger, transparent court and finer masonry and gatehouses. Hamlet and town use the original compact ring. Other eras, specialized ring art and construction footings retain their existing sprites when a size-specific variant is absent.
+Medieval towns, cities and metropolises use `medieval-walls-town`, `medieval-walls-city` and `medieval-walls-metropolis` in the same 512 px frame, with 128 px and 64 px derivatives. Towns have lower curtain walls, slimmer towers and a simple front gate. Cities and metropolises have more wall bays around a larger, transparent court. Hamlets use the original compact ring. Other eras, specialized ring art and construction footings retain their existing sprites when a size-specific variant is absent.
 
 The prototype reuses the established ring centre, ground registration, front/back split and width cap. See `medieval-walls-size-prototype.prompt.txt` for the artwork prompts and asset preparation.

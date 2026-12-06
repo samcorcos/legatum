@@ -172,10 +172,10 @@ describe('city art', () => {
     expect(wallStem(3, false, only())).toBeNull();
   });
 
-  it('uses painted large Medieval rings and falls back for other sizes, eras and footings', () => {
+  it('uses size-specific Medieval rings and falls back for other eras and footings', () => {
     const rings = CITY_TIERS.map((tier) => resolveWallRing(2, false, false, false, tier));
-    expect(rings).toEqual(['medieval-walls', 'medieval-walls', 'medieval-walls-city', 'medieval-walls-metropolis']);
-    for (const ring of rings.slice(2)) for (const size of [64, 128, 512] as const) {
+    expect(rings).toEqual(['medieval-walls', 'medieval-walls-town', 'medieval-walls-city', 'medieval-walls-metropolis']);
+    for (const ring of rings.slice(1)) for (const size of [64, 128, 512] as const) {
       expect(cityUrl(ring!, size), `${ring} at ${size}`).toBeTruthy();
     }
     expect(resolveWallRing(3, false, false, false, 'metropolis')).toBe('renaissance-walls');
