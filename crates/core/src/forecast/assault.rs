@@ -714,54 +714,82 @@ mod tests {
 
     #[test]
     fn assault_forecast_matches_resolution_for_incoming_hold_the_line_supporter() {
-        let mut s = test_state(16, 12);
-        let city_pos = at(6, 5);
-        let cid = add_city(&mut s, P2, city_pos, 1);
-        s.cities.get_mut(&cid).unwrap().hp = 120;
+        let run_case = |promoted: bool| {
+            let mut s = test_state(16, 12);
+            let city_pos = at(6, 5);
+            let cid = add_city(&mut s, P2, city_pos, 1);
+            // Low city HP so the Pikeman's melee hit overflows into the incoming supporter.
+            s.cities.get_mut(&cid).unwrap().hp = 10;
 
-        // Supporter starts on non-city Plains adjacent to city and marches into the city.
-        let sid = spawn_unit(&mut s, P2, UnitKind::Spearman, at(7, 5));
-        {
-            let sup = s.units.get_mut(&sid).unwrap();
-            sup.xp = 30;
-            sup.promotions = vec![VeteranPerk::Shieldwall, VeteranPerk::HoldTheLine];
-        }
+            // Supporter starts on non-city Plains adjacent to city and marches into the city.
+            let sid = spawn_unit(&mut s, P2, UnitKind::Spearman, at(7, 5));
+            {
+                let sup = s.units.get_mut(&sid).unwrap();
+                sup.xp = 30;
+                if promoted {
+                    sup.promotions = vec![VeteranPerk::Shieldwall, VeteranPerk::HoldTheLine];
+                }
+            }
 
-        let aid = spawn_unit(&mut s, P0, UnitKind::Pikeman, at(5, 5));
+            let aid = spawn_unit(&mut s, P0, UnitKind::Pikeman, at(5, 5));
 
-        visibility::update_explored(&mut s);
-        let view = player_view(&s, P0);
-        let forecast =
-            forecast_city_assault_supported(&view, aid, city_pos, AttackMode::Melee, &[], &[sid])
-                .expect("assault forecast");
-        let forecast_sup_hp = forecast
-            .supporters
-            .iter()
-            .find(|x| x.unit == sid)
-            .expect("supporter in forecast")
-            .hp_after;
+            visibility::update_explored(&mut s);
+            let view = player_view(&s, P0);
+            let forecast = forecast_city_assault_supported(
+                &view,
+                aid,
+                city_pos,
+                AttackMode::Melee,
+                &[],
+                &[sid],
+            )
+            .expect("assault forecast");
+            let forecast_sup_hp = forecast
+                .supporters
+                .iter()
+                .find(|x| x.unit == sid)
+                .expect("supporter in forecast")
+                .hp_after;
 
-        let orders = BTreeMap::from([
-            (
-                P0,
-                vec![Order::MoveUnit {
-                    unit: aid,
-                    to: city_pos,
-                }],
-            ),
-            (
-                P2,
-                vec![Order::MoveUnit {
-                    unit: sid,
-                    to: city_pos,
-                }],
-            ),
-        ]);
-        let (next, _) = resolve_turn(&s, &orders);
-        let resolved_sup_hp = next.units.get(&sid).map_or(0, |u| u.hp);
+            let orders = BTreeMap::from([
+                (
+                    P0,
+                    vec![Order::MoveUnit {
+                        unit: aid,
+                        to: city_pos,
+                    }],
+                ),
+                (
+                    P2,
+                    vec![Order::MoveUnit {
+                        unit: sid,
+                        to: city_pos,
+                    }],
+                ),
+            ]);
+            let (next, _) = resolve_turn(&s, &orders);
+            let resolved_sup_hp = next.units.get(&sid).map_or(0, |u| u.hp);
+            (forecast_sup_hp, resolved_sup_hp)
+        };
+
+        let (promoted_forecast_hp, promoted_resolved_hp) = run_case(true);
+        let (unpromoted_forecast_hp, unpromoted_resolved_hp) = run_case(false);
+
+        assert!(
+            promoted_resolved_hp < 100 && unpromoted_resolved_hp < 100,
+            "overflow damage must reach the incoming supporter (promoted={promoted_resolved_hp}, unpromoted={unpromoted_resolved_hp})"
+        );
+        assert!(
+            promoted_resolved_hp > unpromoted_resolved_hp,
+            "Hold the Line must reduce overflow damage on the city tile (promoted={promoted_resolved_hp}, unpromoted={unpromoted_resolved_hp})"
+        );
         assert_eq!(
-            forecast_sup_hp, resolved_sup_hp,
+            promoted_forecast_hp, promoted_resolved_hp,
             "Hold the Line supporter defending on city tile must match between forecast and resolution"
+        );
+        assert_eq!(
+            unpromoted_forecast_hp, unpromoted_resolved_hp,
+            "unpromoted supporter defending on city tile must match between forecast and resolution"
         );
     }
 }

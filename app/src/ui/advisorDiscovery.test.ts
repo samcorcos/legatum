@@ -886,4 +886,40 @@ describe('feature discovery', () => {
     expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('autoFire');
     expect(discoverySuggestion(ctx, [...seen, 'autoFire'], [], {})?.id).toBe('waypoints');
   });
+
+  it('teaches veteran promotions when an own unit first qualifies, and suppresses once used, ordered, seen or skipped', async () => {
+    const { ctx, scout } = await fixture();
+    const unit = scout;
+    unit.kind = 'Spearman';
+    unit.military = true;
+    unit.xp = 15;
+    unit.promotion_choices = ['Shieldwall', 'Shock'];
+
+    // Unselected: step 0 selects the unit tile, step 1 targets the inline promotion picker.
+    const unselected = discoverySuggestion(ctx, seen, [], {});
+    expect(unselected?.id).toBe('promotion');
+    expect(unselected?.current).toBe(0);
+    expect(unselected?.why).toContain('20 health');
+    expect(unselected?.why).toContain('turn');
+    expect(unselected?.steps[0].target).toEqual({ kind: 'tile', hex: unit.pos });
+    expect(unselected?.steps[1].target).toEqual({ kind: 'control', name: 'promote' });
+
+    // Selected: advances directly to step 1 targeting the promotion picker.
+    const selected = discoverySuggestion({ ...ctx, selection: { kind: 'unit', id: unit.id } }, seen, [], {});
+    expect(selected?.id).toBe('promotion');
+    expect(selected?.current).toBe(1);
+
+    // Queuing PromoteUnit counts as using the feature and suppresses the lesson.
+    expect(discoveriesUsed([{ type: 'PromoteUnit', unit: unit.id, perk: 'Shieldwall' }])).toContain('promotion');
+    expect(discoverySuggestion({ ...ctx, orders: [{ type: 'PromoteUnit', unit: unit.id, perk: 'Shieldwall' }] }, seen, [], {})).toBeNull();
+
+    // Seen, skipped, or another order already queued for that unit suppresses the lesson.
+    expect(discoverySuggestion({ ...ctx, orders: [{ type: 'SkipUnit', unit: unit.id }] }, seen, [], {})?.id).not.toBe('promotion');
+    expect(discoverySuggestion(ctx, [...seen, 'promotion'], [], {})?.id).not.toBe('promotion');
+    expect(discoverySuggestion(ctx, seen, ['promotion'], {})?.id).not.toBe('promotion');
+
+    // Without promotion_choices, the lesson does not fire.
+    unit.promotion_choices = null;
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('promotion');
+  });
 });
