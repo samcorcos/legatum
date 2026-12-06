@@ -60,6 +60,8 @@ export interface GameClient {
   view(player: number): PlayerView;
   /** Omniscient view for AI-vs-AI observer mode (local WASM engine only). */
   observerView?(): PlayerView;
+  /** Omniscient view anchored on `player` (preserves `view.me` / `view.team`). */
+  observerViewFor?(player: number): PlayerView;
   hash?(): string;
   settlementSites?(view: PlayerView, unit: number, reserved: Hex[]): SettlementScore[];
   settlementSite?(view: PlayerView, unit: number, pos: Hex, reserved: Hex[]): SettlementSite | null;

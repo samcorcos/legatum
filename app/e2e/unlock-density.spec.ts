@@ -1,4 +1,4 @@
-// Dense unlock cards on short screens (astra full review 2026-10-31 §3 rank 1): Machinery unlocks Grand Canal,
+// Dense unlock cards on short screens (astra full review 2026-10-31 §3 rank 1): Guilds unlocks Grand Canal,
 // Gunpowder unlocks two units and reveals Niter; Iron Working, Metallurgy, Industrialization (Coal), Combustion (Oil) and Autonomous Systems (Silicon) are also dense. Every row must sit inside the viewport and inside the card's scrolling body (rectangles, not
 // DOM visibility), with the buttons pinned in view, at the user's 1000x600 laptop and at 1440x900.
 import type { Page } from '@playwright/test';
@@ -30,15 +30,15 @@ async function finishTech(page: Page, faction: Faction, tech: TechId) {
 for (const size of SIZES) test.describe(`unlock density ${size.width}x${size.height}`, () => {
   test.use({ viewport: size });
 
-  for (const [faction, tech] of [['India', 'Machinery'], ['India', 'Gunpowder'], ['Mongols', 'Gunpowder'], ['India', 'IronWorking'], ['India', 'Metallurgy'], ['India', 'Industrialization'], ['India', 'Combustion'], ['India', 'AutonomousSystems']] as const) test(`${tech} (${faction}): every row and both buttons are inside the viewport`, async ({ page }) => {
+  for (const [faction, tech] of [['India', 'Machinery'], ['India', 'Guilds'], ['India', 'Gunpowder'], ['Mongols', 'Gunpowder'], ['India', 'IronWorking'], ['India', 'Metallurgy'], ['India', 'Industrialization'], ['India', 'Combustion'], ['India', 'AutonomousSystems']] as const) test(`${tech} (${faction}): every row and both buttons are inside the viewport`, async ({ page }) => {
     await finishTech(page, faction, tech);
     const card = page.locator('.moment-card.unlock');
     await expect(card).toBeVisible();
     await page.mouse.move(size.width - 2, size.height - 2);
     await page.waitForTimeout(1600);
     await page.screenshot({ path: `${shotDir}/unlock-${tech}-${faction}-${size.width}x${size.height}.png`, animations: 'disabled' });
-    // Machinery shows the painted wonder.
-    if (tech === 'Machinery' && faction === 'India') {
+    // Guilds shows the painted wonder.
+    if (tech === 'Guilds' && faction === 'India') {
       await expect(card.locator('.unlock-tile').filter({ hasText: 'Grand Canal' }).locator('.unlock-art')).toHaveCount(1);
       await expect(card.locator('.unlock-tile').filter({ hasText: 'Grand Canal' }).locator('.unlock-frame .mask-icon')).toHaveCount(0);
     }

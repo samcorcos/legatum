@@ -9,9 +9,9 @@ import type { useGame } from '../src/store';
 import type { TechId } from '../src/types';
 type GameWindow = Window & { legatum: typeof useGame };
 const deps: Partial<Record<TechId, TechId[]>> = {
-  Mathematics: ['Writing', 'Irrigation'], Engineering: ['Masonry', 'Mathematics'], IronWorking: ['BronzeWorking'],
+  Mathematics: ['Writing', 'Irrigation'], Engineering: ['Masonry', 'Mathematics'], IronWorking: ['BronzeWorking'], Horsemanship: ['BronzeWorking'],
   CodeOfLaws: ['Writing', 'Currency'], Philosophy: ['Writing'], Feudalism: ['CodeOfLaws', 'Mathematics'],
-  Machinery: ['Engineering', 'IronWorking'], Chivalry: ['IronWorking', 'Feudalism'], CropRotation: ['Irrigation', 'Feudalism'], Education: ['Philosophy', 'Mathematics'],
+  Machinery: ['Engineering', 'IronWorking'], Guilds: ['Currency', 'Feudalism'], Chivalry: ['Horsemanship', 'Feudalism'], CropRotation: ['Irrigation', 'Feudalism'], Education: ['Philosophy', 'Mathematics'],
 };
 const out = fileURLToPath(new URL('../test-results/research-branches/', import.meta.url));
 for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }, { width: 390, height: 844 }]) {

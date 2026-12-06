@@ -1,4 +1,4 @@
-import { stepReport, toggleLastTurnReport, useGame } from '../store';
+import { canResolveToEnd, isReadOnlyObserver, stepReport, toggleLastTurnReport, useGame } from '../store';
 import { gameplayKeyAllowed } from '../gameplayKeys';
 import { readyAndPass } from '../ui/SeatBar';
 import { pendingDecisions } from '../turnFlow';
@@ -29,7 +29,7 @@ import {
 export function handleAircraftKey(e: KeyboardEvent) {
   if (!gameplayKeyAllowed(e) || e.repeat) return;
   const s = useGame.getState();
-  if (s.observer.active) return;
+  if (isReadOnlyObserver(s)) return;
   const view = s.views?.[s.seat];
   const selectedPlane = s.selection?.kind === 'air' ? view?.aircraft?.find((plane) => plane.id === s.selection!.id && plane.owner === view.me) : undefined;
   const selectedCity = selectedPlane ? view?.cities.find((city) => city.id === selectedPlane.city) : undefined;
@@ -111,6 +111,40 @@ export function handleGameKey(e: KeyboardEvent) {
       if (s.reportOpen && s.report) s.set({ reportOpen: false });
       else if (s.techOpen) s.set({ techOpen: false });
       else if (s.citiesOpen) s.set({ citiesOpen: false });
+      else if (s.vpExpanded) s.set({ vpExpanded: false });
+      else s.select(null);
+    }
+    return;
+  }
+  // Eliminated human spectator: allow read-only inspection, Turn Report, Yields overlay, Esc,
+  // and advancing turns once all humans are out; block every order/unit/city/diplomacy shortcut.
+  if (isReadOnlyObserver(s)) {
+    if (e.key === 'l' || e.key === 'L') {
+      toggleLastTurnReport();
+      return;
+    }
+    if (e.key === 'y' || e.key === 'Y') {
+      toggleOverlay('yields');
+      return;
+    }
+    if ((e.key === '[' || e.key === ']') && s.reportOpen && s.report) {
+      stepReport(e.key === '[' ? -1 : 1);
+      return;
+    }
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const view = s.views?.[s.seat];
+      if (view?.finished) { if (view.history) s.openGameReport(); return; }
+      if (view && canResolveToEnd(view, s.client?.kind === 'remote' ? s.net : null, s.spectator)) readyAndPass();
+      return;
+    }
+    if (e.key === 'Escape') {
+      const map = document.querySelector<HTMLElement>('[data-game-map]');
+      if (map && e.target !== map && e.target !== document.body) { map.focus({ preventScroll: true }); return; }
+      if (s.reportOpen && s.report) s.set({ reportOpen: false });
+      else if (s.techOpen) s.set({ techOpen: false });
+      else if (s.citiesOpen) s.set({ citiesOpen: false });
+      else if (s.diplomacyOpen) s.set({ diplomacyOpen: false });
       else if (s.vpExpanded) s.set({ vpExpanded: false });
       else s.select(null);
     }

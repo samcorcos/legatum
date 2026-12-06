@@ -7,12 +7,21 @@ import { techTreeLayout } from './techTreeLayout';
 const eraOf = (t: TechId): number => (RULES.techs as unknown as Record<TechId, { era: number }>)[t].era;
 const catalog: TechOption[] = TECHS.map((tech) => ({ tech, era: eraOf(tech), cost: { total: 100, parts: [] } as never, turns: 1, researchable: false, known_by: 0 }));
 
-it('lays out every technology once, five to an era, with the spear line on top', () => {
+it('lays out every technology once, five or six to an era, with the spear line on top', () => {
   const cols = techTreeLayout(catalog).bands.map((b) => b.techs);
   expect(cols[1][0]).toBe('Mathematics');
   expect(cols[2][0]).toBe('Feudalism');
   expect(cols.flat().sort()).toEqual([...TECHS].sort());
-  expect(cols.every((c) => c.length === 5)).toBe(true);
+  expect(cols.every((c) => c.length === 5 || c.length === 6)).toBe(true);
+});
+
+it('keeps the sixth technology beside its parent for a people that skips one of the other five', () => {
+  // The Aztecs skip Horsemanship: Engineering must still sit in the second column on Mathematics's row.
+  const layout = techTreeLayout(catalog.filter((t) => t.tech !== 'Horsemanship').map((t) => t.tech === 'Engineering' ? { ...t, prerequisites: ['Mathematics'] } as TechOption : t));
+  const at = (t: TechId) => layout.positions.get(t)!;
+  expect(at('Engineering').column).toBe(at('Mathematics').column + 1);
+  expect(at('Engineering').y).toBe(at('Mathematics').y);
+  expect(at('Philosophy').y).toBeGreaterThan(at('CodeOfLaws').y);
 });
 
 it('forecasts a goal from its missing prerequisites and older foundations, at one a turn at least', () => {

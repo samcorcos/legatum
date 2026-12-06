@@ -80,7 +80,7 @@ const fn t(
     }
 }
 
-/// Every technology in `TechId` order (`TECHS[tech as usize]`). Five per era today; the Future
+/// Every technology in `TechId` order (`TECHS[tech as usize]`). Five or six per era; the Future
 /// rows at the bottom are the living part (see the module note on updating them).
 #[rustfmt::skip]
 pub static TECHS: [TechDef; TechId::ALL.len()] = {
@@ -96,12 +96,14 @@ pub static TECHS: [TechDef; TechId::ALL.len()] = {
         t(Mathematics, "Mathematics", 1, 48, &[Writing, Irrigation]),
         t(Engineering, "Engineering", 1, 48, &[Masonry, Mathematics]),
         t(IronWorking, "Iron Working", 1, 56, &[BronzeWorking]),
+        t(Horsemanship, "Horsemanship", 1, 58, &[BronzeWorking]),
         t(CodeOfLaws, "Code of Laws", 1, 62, &[Writing, Currency]),
         t(Philosophy, "Philosophy", 1, 68, &[Writing]),
         // Medieval
         t(Feudalism, "Feudalism", 2, 120, &[CodeOfLaws, Mathematics]),
         t(Machinery, "Machinery", 2, 126, &[Engineering, IronWorking]),
-        t(Chivalry, "Chivalry", 2, 132, &[IronWorking, Feudalism]),
+        t(Guilds, "Guilds", 2, 130, &[Currency, Feudalism]),
+        t(Chivalry, "Chivalry", 2, 132, &[Horsemanship, Feudalism]),
         t(Education, "Education", 2, 136, &[Philosophy, Mathematics]),
         t(CropRotation, "Crop Rotation", 2, 140, &[Irrigation, Feudalism]),
         // Renaissance
@@ -115,12 +117,14 @@ pub static TECHS: [TechDef; TechId::ALL.len()] = {
         t(MilitaryScience, "Military Science", 4, 352, &[Gunpowder, Chivalry]),
         t(Cannonry, "Ballistics", 4, 356, &[Gunpowder, Mathematics, MilitaryEngineering]),
         t(Industrialization, "Industrialization", 4, 368, &[Machinery, Metallurgy, Banking]),
-        t(Railways, "Railways", 4, 376, &[Industrialization, MilitaryEngineering]),
-        // Machine Age (user, 2026-11-14): the five technologies moved down from Modern, at their
+        t(SteamPower, "Steam Power", 4, 372, &[Industrialization]),
+        t(Railways, "Railways", 4, 376, &[SteamPower, MilitaryEngineering]),
+        // Machine Age (user, 2026-11-14): the technologies moved down from Modern, at their
         // costs before rules 31 (the +30% came back off when this era took over its job).
         t(ReplaceableParts, "Replaceable Parts", 5, 388, &[Industrialization, Rifling]),
         t(Combustion, "Combustion", 5, 394, &[Steel, Industrialization]),
         t(Steel, "Steel", 5, 402, &[Metallurgy, Industrialization]),
+        t(AssemblyLine, "Assembly Line", 5, 408, &[ReplaceableParts]),
         t(Flight, "Flight", 5, 414, &[Combustion, Engineering]),
         t(Electricity, "Electricity", 5, 422, &[Industrialization, Education]),
         // World War (the era first called Modern): each cost is the geometric midpoint of the
@@ -145,6 +149,29 @@ pub static TECHS: [TechDef; TechId::ALL.len()] = {
         t(RecursiveAi, "Recursive AI", 8, 930, &[Robotics, Electronics]),
     ]
 };
+
+/// Rules 104 split four crowded technologies: each new one took unlocks from the older one beside
+/// it here (old, new).
+pub const SPLIT_TECHS: [(TechId, TechId); 4] = [
+    (TechId::IronWorking, TechId::Horsemanship),
+    (TechId::Machinery, TechId::Guilds),
+    (TechId::Railways, TechId::SteamPower),
+    (TechId::ReplaceableParts, TechId::AssemblyLine),
+];
+
+/// For a position recorded before rules 104: an empire that knew the old technology of a split
+/// also knows the new one, so it keeps every unlock and bonus it had. Never used on a live game.
+pub fn grant_split_techs(state: &mut GameState) {
+    for player in &mut state.players {
+        for (old, new) in SPLIT_TECHS {
+            if player.techs.contains(&old) {
+                player.techs.insert(new);
+            }
+        }
+        let known = player.techs.clone();
+        player.research_queue.retain(|tech| !known.contains(tech));
+    }
+}
 
 pub fn tech_def(tech: TechId) -> &'static TechDef {
     let def = &TECHS[tech as usize];

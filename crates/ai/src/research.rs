@@ -190,7 +190,8 @@ impl Planner<'_> {
             .filter(|o| o.turns.is_none_or(|turns| turns <= self.turns_remaining()))
             .map(|o| {
                 let military = is_military_tech(o.tech)
-                    || o.tech == TechId::IronWorking && self.mongol_iron_push();
+                    || matches!(o.tech, TechId::IronWorking | TechId::Horsemanship)
+                        && self.mongol_iron_push();
                 let mut value = self.tech_value_with(o.tech, &signals);
                 if signals.war_plan && military {
                     value += self.decisions.war_lean;
@@ -478,6 +479,7 @@ impl Planner<'_> {
             | TechId::Banking
             | TechId::Irrigation
             | TechId::BronzeWorking
+            | TechId::Guilds
             | TechId::Currency => self.decisions.research_economy_percent,
             _ => 100,
         };
@@ -638,10 +640,20 @@ impl Planner<'_> {
                         + if threatened { 100 } else { 0 }
                         + if arms_race { 100 } else { 0 }
                 }
+                // The Cataphract (the Mongols' Keshig).
+                TechId::Horsemanship => {
+                    20 + k.military / 2
+                        + if arms_race { 90 } else { 0 }
+                        + if self.mongol_iron_push() { 250 } else { 0 }
+                }
+                // Crossbowman, Siege to Walls II and Lumber Mills.
                 TechId::Machinery => {
-                    100 + k.military
-                        + k.economy / 2
-                        + if arms_race { 120 } else { 0 }
+                    100 + k.military + k.economy / 4 + if arms_race { 120 } else { 0 }
+                }
+                // The Grand Canal and +1 Production per Workshop family.
+                TechId::Guilds => {
+                    60 + k.economy / 2
+                        + self.ctx.own_cities.len() as i32 * 8
                         + if great_work { 35 } else { 0 }
                 }
                 TechId::Chivalry => {
@@ -665,7 +677,13 @@ impl Planner<'_> {
                 TechId::Industrialization => {
                     100 + k.economy + k.military / 2 + self.decisions.industry_tech_bonus
                 }
-                TechId::Railways => 35 + k.aggression / 2 + k.economy / 2,
+                // The Suez Canal and +1 Production from Mines on a resource.
+                TechId::SteamPower => {
+                    35 + k.economy / 2
+                        + self.ctx.own_cities.len() as i32 * 6
+                        + if great_work { 35 } else { 0 }
+                }
+                TechId::Railways => 35 + k.aggression / 2 + k.economy / 4,
                 TechId::MilitaryScience => {
                     45 + k.military
                         + k.aggression / 2
@@ -682,8 +700,11 @@ impl Planner<'_> {
                             .count() as i32
                             * 8
                 }
-                TechId::ReplaceableParts => {
-                    45 + k.military / 2 + k.economy + self.ctx.own_cities.len() as i32 * 8
+                // The Highland Park Ford Plant and Factories +2 Production.
+                TechId::AssemblyLine => {
+                    45 + k.economy
+                        + self.ctx.own_cities.len() as i32 * 8
+                        + if great_work { 35 } else { 0 }
                 }
                 TechId::Combustion => 45 + k.military / 2 + k.economy / 2,
                 // The Stock Exchange, the Gold line's third building.
@@ -717,6 +738,7 @@ impl Planner<'_> {
                 }
                 // Unit lineages that arrive with the units update: wanted for the army.
                 TechId::Metallurgy
+                | TechId::ReplaceableParts
                 | TechId::Rifling
                 | TechId::Cannonry
                 | TechId::Steel

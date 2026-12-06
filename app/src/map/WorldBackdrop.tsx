@@ -6,6 +6,7 @@ import { distance, tileIndex, within } from '../hex';
 import { MAP_STYLES } from './style';
 import { TerrainCache } from './terrain';
 import { onReliefLoad } from './reliefJobs';
+import { onWaterArtLoad } from './groundTerrain';
 import { HEX_SIZE, HEX_W, ROW_H } from './grid';
 
 const W = 44;
@@ -67,13 +68,16 @@ export function WorldBackdrop() {
       paint();
     });
     ro.observe(c);
-    // Relief patches arrive from a worker, possibly after every chunk has painted: repaint then.
-    const offRelief = onReliefLoad(() => {
+    // Relief patches and lazy water textures arrive asynchronously, possibly after every chunk has painted: repaint then.
+    const repaint = () => {
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(paint);
-    });
+    };
+    const offRelief = onReliefLoad(repaint);
+    const offWater = onWaterArtLoad(repaint);
     return () => {
       offRelief();
+      offWater();
       cancelAnimationFrame(raf);
       ro.disconnect();
       cache.dispose();

@@ -89,7 +89,7 @@ export const BUILDING_KINDS: BuildingKind[] = [
   'BletchleyPark',
   'KennedySpaceCenter',
 ];
-/** Every technology in research order: five per era, nine eras (core `eras::TECHS`, exported with the rules). */
+/** Every technology in research order: five or six per era, nine eras (core `eras::TECHS`, exported with the rules). */
 export const TECHS: TechId[] = RULES.techOrder as TechId[];
 export const FACTIONS: Faction[] = ["Switzerland", "India", "Byzantium", "Germany", "Celts", "Mongols", "Sparta", "Athens", "Aztecs", "Egypt", "Rome"];
 export const GREAT_WORK_ICON = 'milestone-great-library';
@@ -270,10 +270,10 @@ export const BUILDING_STATS: Record<
   UpgradeWalls: { cost: 240, yields: {}, cityStrength: 0, requires: null, warBuilding: true, summary: '+50 Walls for each new level; repairs the Walls', blurb: 'Adds a Walls level, up to one per era you have reached. Walls never heal, so this repairs them.' },
   MaribDam: { cost: 360, yields: { food: 1 }, cityStrength: 0, requires: 'Masonry', summary: 'World wonder: +1 Food and +2 held VP', blurb: 'Only one can exist. Its holder gains +1 Food in its city and +2 VP.' },
   GreatLibrary: { cost: 400, yields: { science: 1 }, cityStrength: 0, requires: 'Philosophy', summary: 'World wonder: +1 Science and +2 held VP', blurb: 'Only one can exist. Its holder gains +1 Science in its city and +2 VP; build it in a city with a Library.' },
-  GrandCanal: { cost: 400, yields: { gold: 2 }, cityStrength: 0, requires: 'Machinery', summary: 'World wonder: +2 Gold and +2 held VP', blurb: 'Only one can exist. Its holder gains +2 Gold in its city and +2 VP.' },
+  GrandCanal: { cost: 400, yields: { gold: 2 }, cityStrength: 0, requires: 'Guilds', summary: 'World wonder: +2 Gold and +2 held VP', blurb: 'Only one can exist. Its holder gains +2 Gold in its city and +2 VP.' },
   VenetianArsenal: { cost: 600, yields: { production: 2 }, cityStrength: 0, requires: 'MilitaryEngineering', summary: 'World wonder: +2 Production and +2 held VP', blurb: 'Only one can exist. Its holder gains +2 Production in its city and +2 VP.' },
-  SuezCanal: { cost: 600, yields: { gold: 2 }, cityStrength: 0, requires: 'Railways', summary: 'World wonder: +2 Gold and +2 held VP', blurb: 'Only one can exist. Its holder gains +2 Gold in its city and +2 VP; it needs two Banks, one in its city.' },
-  HighlandParkFordPlant: { cost: 720, yields: { production: 3 }, cityStrength: 0, requires: 'ReplaceableParts', summary: 'World wonder: +3 Production and +2 held VP', blurb: 'Only one can exist. Its holder gains +3 Production in its city and +2 VP; build it in a city with a Factory.' },
+  SuezCanal: { cost: 600, yields: { gold: 2 }, cityStrength: 0, requires: 'SteamPower', summary: 'World wonder: +2 Gold and +2 held VP', blurb: 'Only one can exist. Its holder gains +2 Gold in its city and +2 VP; it needs two Banks, one in its city.' },
+  HighlandParkFordPlant: { cost: 720, yields: { production: 3 }, cityStrength: 0, requires: 'AssemblyLine', summary: 'World wonder: +3 Production and +2 held VP', blurb: 'Only one can exist. Its holder gains +3 Production in its city and +2 VP; build it in a city with a Factory.' },
   BletchleyPark: { cost: 780, yields: { science: 3 }, cityStrength: 0, requires: 'Electronics', summary: 'World wonder: +3 Science and +2 held VP', blurb: 'Only one can exist. Its holder gains +3 Science in its city and +2 VP.' },
   KennedySpaceCenter: { cost: 840, yields: { science: 3 }, cityStrength: 0, requires: 'GuidedMissiles', summary: 'World wonder: +3 Science and +2 held VP', blurb: 'Only one can exist. Its holder gains +3 Science in its city and +2 VP.' },
   Fab18: { cost: 900, yields: { production: 4 }, cityStrength: 0, requires: 'Robotics', summary: 'World wonder: +4 Production and +2 held VP', blurb: 'Only one can exist. Its holder gains +4 Production in its city and +2 VP.' },

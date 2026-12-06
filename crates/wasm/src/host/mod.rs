@@ -190,6 +190,10 @@ struct Seat {
     joined_at: Option<(ConnectionId, u32)>,
     /// The planning turn and how many map pings this seat has sent in it.
     pings: (u32, u32),
+    /// Host-authorized observer perspective once this seat's entire team (human and AI) is
+    /// eliminated: `None` for full-map omniscient view (default), `Some(p)` for empire `p`'s
+    /// fog-of-war view. Never grants vision while any teammate is alive.
+    observer_perspective: Option<PlayerId>,
 }
 
 /// Most orders one seat may stage per turn. A real turn stages a few hundred at most.
@@ -234,6 +238,7 @@ impl Game {
                 orders: Vec::new(),
                 joined_at: None,
                 pings: (0, 0),
+                observer_perspective: None,
             })
             .collect();
         Ok(Self {
@@ -282,6 +287,35 @@ impl Game {
             self.seats.iter().map(|s| (s.player, s.orders.as_slice())),
         );
         view
+    }
+
+    /// True once every member of `player`'s team (human and AI alike) is eliminated.
+    /// While any teammate still lives, the seat stays on team fog and filtered events.
+    fn can_observe(&self, player: PlayerId) -> bool {
+        let state = &self.session.state;
+        !state.team_alive(state.team_of(player))
+    }
+
+    /// Authoritative view for `seat`, plus `(observer, perspective)` wire metadata.
+    fn seat_view(&self, seat: &Seat) -> (legatum_core::PlayerView, bool, Option<PlayerId>) {
+        if self.can_observe(seat.player) {
+            let view = match seat.observer_perspective {
+                None => legatum_core::view::observer_view_for(&self.session.state, seat.player),
+                Some(target) => player_view(&self.session.state, target),
+            };
+            (view, true, seat.observer_perspective)
+        } else {
+            (self.view(seat.player), false, None)
+        }
+    }
+
+    fn seat_view_message(&self, seat: &Seat) -> ServerMessage {
+        let (view, observer, perspective) = self.seat_view(seat);
+        ServerMessage::View {
+            view: Box::new(view),
+            observer,
+            perspective,
+        }
     }
 
     fn seat_status(&self) -> Vec<SeatStatus> {
@@ -534,6 +568,7 @@ impl Host {
             // yet. Remove still frees the seat (it marks it joined).
             seat.joined = false;
             seat.joined_at = None;
+            seat.observer_perspective = None;
         }
         self.save = Some(game.save_json());
         self.checkpoint();
@@ -730,6 +765,7 @@ impl Host {
             s.token = None;
             s.ready = false;
             s.orders.clear();
+            s.observer_perspective = None;
             return Ok(());
         }
         if let ClientMessage::ContinueAfterVictory { game_id } = &message {
@@ -757,16 +793,7 @@ impl Host {
             let views: Vec<_> = game
                 .seats
                 .iter()
-                .filter_map(|s| {
-                    s.connection.map(|c| {
-                        (
-                            c,
-                            ServerMessage::View {
-                                view: Box::new(game.view(s.player)),
-                            },
-                        )
-                    })
-                })
+                .filter_map(|s| s.connection.map(|c| (c, game.seat_view_message(s))))
                 .collect();
             for (connection, view) in views {
                 self.send(connection, &view);
@@ -794,6 +821,7 @@ impl Host {
             s.orders.clear();
             s.joined = true;
             s.joined_at = None;
+            s.observer_perspective = None;
             let old = s.connection.take();
             if let Some(old) = old {
                 self.close_connection(old, "removed", "The host removed you from this game.");
@@ -856,6 +884,7 @@ impl Host {
             s.token = Some(token.clone());
             s.ready = false;
             s.orders.clear();
+            s.observer_perspective = None;
             let game_id = game.id.clone();
             if let Some(old) = previous.filter(|old| *old != connection) {
                 self.detach(old);
@@ -940,6 +969,7 @@ impl Host {
             s.joined = true;
             s.joined_at = Some((connection, turn));
             s.ready = false;
+            s.observer_perspective = None;
             let welcome = ServerMessage::Welcome {
                 seat,
                 game_id: game.id.clone(),
@@ -947,11 +977,9 @@ impl Host {
                 map_pings: true,
                 deal_quotes: true,
                 deal_quote_gpt: true,
+                observer_perspectives: true,
             };
-            let player = s.player;
-            let view = ServerMessage::View {
-                view: Box::new(game.view(player)),
-            };
+            let view = game.seat_view_message(&game.seats[seat]);
             // The joined name is part of the saved history; save only when it changed.
             if renamed {
                 self.save = Some(game.save_json());
@@ -972,10 +1000,10 @@ impl Host {
             }
             return Ok(());
         }
-        let seat = game
+        let seat_index = game
             .seats
-            .iter_mut()
-            .find(|s| s.connection == Some(connection))
+            .iter()
+            .position(|s| s.connection == Some(connection))
             .ok_or("Join a human seat first")?;
         match message {
             ClientMessage::Orders { orders, .. } => {
@@ -990,6 +1018,7 @@ impl Host {
                     self.send(connection, &ServerMessage::Validation { errors });
                     return Ok(());
                 }
+                let seat = &mut game.seats[seat_index];
                 let mut errors = validate_orders(&game.session.state, seat.player, &orders);
                 errors.truncate(MAX_VALIDATION_ERRORS);
                 let old_diplomacy: Vec<_> = seat
@@ -1013,16 +1042,7 @@ impl Host {
                             && s.connection != Some(connection)
                             && game.session.state.team_of(s.player) == team
                     })
-                    .filter_map(|s| {
-                        s.connection.map(|c| {
-                            (
-                                c,
-                                ServerMessage::View {
-                                    view: Box::new(game.view(s.player)),
-                                },
-                            )
-                        })
-                    })
+                    .filter_map(|s| s.connection.map(|c| (c, game.seat_view_message(s))))
                     .collect();
                 self.send(connection, &ServerMessage::Validation { errors });
                 for (connection, view) in updates {
@@ -1033,7 +1053,7 @@ impl Host {
                 if game.session.state.finished {
                     return Err("The game is finished".into());
                 }
-                seat.ready = ready;
+                game.seats[seat_index].ready = ready;
             }
             ClientMessage::Forecast {
                 req_id,
@@ -1041,7 +1061,7 @@ impl Host {
                 target,
                 mode,
             } => {
-                let view = player_view(&game.session.state, seat.player);
+                let view = player_view(&game.session.state, game.seats[seat_index].player);
                 let forecast = forecast_attack_mode(&view, unit, target, mode);
                 self.send(connection, &ServerMessage::Forecast { req_id, forecast });
             }
@@ -1052,7 +1072,7 @@ impl Host {
                 mode,
                 alongside,
             } => {
-                let view = player_view(&game.session.state, seat.player);
+                let view = player_view(&game.session.state, game.seats[seat_index].player);
                 let assault = forecast_city_assault(&view, unit, target, mode, &alongside);
                 self.send(connection, &ServerMessage::Assault { req_id, assault });
             }
@@ -1064,7 +1084,7 @@ impl Host {
             } => {
                 // Bind the offer to this connection's seat. Use that seat's view to check
                 // contact and the same living AI representative the Diplomacy screen uses.
-                let from = seat.player;
+                let from = game.seats[seat_index].player;
                 let view = game.view(from);
                 let eligible = !view.finished
                     && view.players.iter().any(|p| p.id == from && p.alive)
@@ -1100,6 +1120,7 @@ impl Host {
                     return Err("That tile is off the map".into());
                 }
                 let turn = game.session.state.turn;
+                let seat = &mut game.seats[seat_index];
                 if seat.pings.0 != turn {
                     seat.pings = (turn, 0);
                 }
@@ -1121,6 +1142,23 @@ impl Host {
                         sender.sender.ping(&text);
                     }
                 }
+            }
+            ClientMessage::ObserverPerspective { perspective } => {
+                let player = game.seats[seat_index].player;
+                if !game.can_observe(player) {
+                    return Err(
+                        "Observer mode is only available once your entire team is eliminated."
+                            .into(),
+                    );
+                }
+                if let Some(target) = perspective
+                    && usize::from(target.0) >= game.session.state.players.len()
+                {
+                    return Err("Unknown player.".into());
+                }
+                game.seats[seat_index].observer_perspective = perspective;
+                let view = game.seat_view_message(&game.seats[seat_index]);
+                self.send(connection, &view);
             }
             _ => unreachable!("join, ping and staging handled above"),
         }
@@ -1169,10 +1207,18 @@ impl Host {
         if !game.can_resolve(false) {
             return;
         }
-        let before: Vec<_> = game
+        let before: Vec<Option<legatum_core::PlayerView>> = game
             .seats
             .iter()
-            .map(|s| player_view(&game.session.state, s.player))
+            .map(|s| {
+                s.connection?;
+                if game.can_observe(s.player) {
+                    s.observer_perspective
+                        .map(|target| player_view(&game.session.state, target))
+                } else {
+                    Some(player_view(&game.session.state, s.player))
+                }
+            })
             .collect();
         let mut orders = game.session.ai_orders();
         for seat in &mut game.seats {
@@ -1195,19 +1241,30 @@ impl Host {
         let mut messages = Vec::new();
         for (seat, before) in game.seats.iter().zip(&before) {
             if let Some(connection) = seat.connection {
-                let view = player_view(state, seat.player);
+                let (view, observer, perspective) = game.seat_view(seat);
+                let turn_events = if observer && perspective.is_none() {
+                    events
+                        .iter()
+                        .cloned()
+                        .map(events::VisibleEvent::Complete)
+                        .collect()
+                } else {
+                    visible_events(&events, before.as_ref().expect("pre-turn view"), &view)
+                };
                 messages.push((
                     connection,
                     [
                         ServerMessage::Turn {
                             turn: state.turn,
-                            events: visible_events(&events, before, &view),
+                            events: turn_events,
                             hash: hash.clone(),
                             finished: state.finished,
                             winner: state.winner,
                         },
                         ServerMessage::View {
                             view: Box::new(view),
+                            observer,
+                            perspective,
                         },
                     ],
                 ));
@@ -3206,5 +3263,446 @@ mod tests {
         host.message(l, ClientMessage::StagingRelease { seat: 1 })
             .unwrap();
         assert!(host.room.as_ref().unwrap().occupants[1].is_none());
+    }
+
+    fn all_tiles_visible(view: &Value) -> bool {
+        let tiles = view["tiles"].as_array().unwrap();
+        !tiles.is_empty()
+            && tiles
+                .iter()
+                .all(|t| t["explored"] == true && t["visible"] == true)
+    }
+
+    fn last_of_type(messages: &[Value], ty: &str) -> Value {
+        messages
+            .iter()
+            .rev()
+            .find(|m| m["type"] == ty)
+            .cloned()
+            .unwrap_or_else(|| panic!("expected {ty} message in {messages:?}"))
+    }
+
+    fn ffa_two_human_host() -> Host {
+        let mut setup = GameSetup::standard(17, [Faction::India, Faction::Byzantium]);
+        for (i, p) in setup.players.iter_mut().enumerate() {
+            p.team = legatum_core::TeamId(i as u8);
+        }
+        let mut host = Host::new(None, 5).unwrap();
+        host.new_game(setup).unwrap();
+        host
+    }
+
+    fn eliminate_player(host: &mut Host, player: PlayerId) {
+        let game = host.game.as_mut().unwrap();
+        // Synthetic elimination has no matching recorded archive.
+        game.session.history = None;
+        game.session.state.player_mut(player).alive = false;
+        game.session.state.units.retain(|_, u| u.owner != player);
+        game.session.state.cities.retain(|_, c| c.owner != player);
+    }
+
+    #[test]
+    fn ffa_elimination_unlocks_full_map_unfiltered_events_and_perspective_switching() {
+        let mut host = ffa_two_human_host();
+        let (a, ra) = peer(&mut host);
+        let (b, rb) = peer(&mut host);
+        join(&mut host, a, 0);
+        join(&mut host, b, 1);
+
+        let initial_b = drain(&rb);
+        let welcome_b = last_of_type(&initial_b, "welcome");
+        assert_eq!(welcome_b["seat"], 1);
+        assert_eq!(welcome_b["observer_perspectives"], true);
+        let view_b = last_of_type(&initial_b, "view");
+        assert!(view_b.get("observer").is_none());
+        assert_eq!(view_b["view"]["me"], 1);
+        assert!(!all_tiles_visible(&view_b["view"]));
+
+        // Living seat cannot switch observer perspective.
+        assert!(
+            host.message(
+                b,
+                ClientMessage::ObserverPerspective {
+                    perspective: Some(PlayerId(0)),
+                },
+            )
+            .is_err()
+        );
+        drain(&ra);
+        drain(&rb);
+
+        // Eliminate seat 1 in FFA: entire team (TeamId(1)) is out.
+        eliminate_player(&mut host, PlayerId(1));
+
+        // Seat 0 readies alone: eliminated seat 1 must not block turn resolution in an untimed room.
+        host.message(a, ready(&host, true)).unwrap();
+        assert_eq!(host.status(true).turn, 2, "eliminated seat must not block");
+
+        let msgs_a = drain(&ra);
+        let turn_a = last_of_type(&msgs_a, "turn");
+        let msgs_b = drain(&rb);
+        let turn_b = last_of_type(&msgs_b, "turn");
+        let view_b = last_of_type(&msgs_b, "view");
+        assert_eq!(view_b["observer"], true);
+        assert!(view_b.get("perspective").is_none());
+        // Original nonzero seat identity is preserved (not confused with seat 0).
+        assert_eq!(view_b["view"]["me"], 1);
+        assert_eq!(view_b["view"]["team"], 1);
+        assert!(all_tiles_visible(&view_b["view"]));
+        let state = &host.game.as_ref().unwrap().session.state;
+        assert_eq!(
+            view_b["view"]["units"].as_array().unwrap().len(),
+            state.units.len()
+        );
+        assert_eq!(
+            view_b["view"]["cities"].as_array().unwrap().len(),
+            state.cities.len()
+        );
+        // Unfiltered turn events include distant AI movements that living seat 0 cannot see.
+        let events_a = turn_a["events"].as_array().unwrap();
+        let events_b = turn_b["events"].as_array().unwrap();
+        assert!(
+            events_b.len() > events_a.len(),
+            "eliminated FFA observer should receive unfiltered events ({} vs {})",
+            events_b.len(),
+            events_a.len()
+        );
+        let moved_owners_b: std::collections::BTreeSet<u64> = events_b
+            .iter()
+            .filter(|e| e["type"] == "UnitMoved")
+            .filter_map(|e| e["owner"].as_u64())
+            .collect();
+        assert!(
+            moved_owners_b.len() >= 4,
+            "unfiltered observer should see movements across distant AI empires, got {moved_owners_b:?}"
+        );
+
+        // Invalid perspective player id is rejected.
+        assert!(
+            host.message(
+                b,
+                ClientMessage::ObserverPerspective {
+                    perspective: Some(PlayerId(99)),
+                },
+            )
+            .is_err()
+        );
+
+        // Switch perspective to AI player 2's fogged view -> immediate out-of-turn refresh.
+        host.message(
+            b,
+            ClientMessage::ObserverPerspective {
+                perspective: Some(PlayerId(2)),
+            },
+        )
+        .unwrap();
+        let switched = last_of_type(&drain(&rb), "view");
+        assert_eq!(switched["observer"], true);
+        assert_eq!(switched["perspective"], 2);
+        assert_eq!(switched["view"]["me"], 2);
+        assert!(!all_tiles_visible(&switched["view"]));
+
+        // Next turn while viewing player 2 delivers player 2's fogged view and filtered events
+        // (distant AI movements in fog are hidden from player 2).
+        host.message(a, ready(&host, true)).unwrap();
+        let msgs_b = drain(&rb);
+        let turn_b = last_of_type(&msgs_b, "turn");
+        let view_b = last_of_type(&msgs_b, "view");
+        assert_eq!(view_b["observer"], true);
+        assert_eq!(view_b["perspective"], 2);
+        assert_eq!(view_b["view"]["me"], 2);
+        assert!(!all_tiles_visible(&view_b["view"]));
+        let moved_owners_p2: std::collections::BTreeSet<u64> = turn_b["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|e| e["type"] == "UnitMoved")
+            .filter_map(|e| e["owner"].as_u64())
+            .collect();
+        assert!(
+            moved_owners_p2.len() < moved_owners_b.len(),
+            "empire perspective should filter distant rival movements ({moved_owners_p2:?} vs {moved_owners_b:?})"
+        );
+
+        // Switch back to full-map omniscient observer -> restores seat 1 identity and full vision.
+        host.message(b, ClientMessage::ObserverPerspective { perspective: None })
+            .unwrap();
+        let full = last_of_type(&drain(&rb), "view");
+        assert_eq!(full["observer"], true);
+        assert!(full.get("perspective").is_none());
+        assert_eq!(full["view"]["me"], 1);
+        assert_eq!(full["view"]["team"], 1);
+        assert!(all_tiles_visible(&full["view"]));
+    }
+
+    #[test]
+    fn team_game_with_surviving_human_teammate_keeps_fog_until_final_teammate_eliminated() {
+        // GameSetup::standard puts human seat 0 and human seat 1 together on TeamId(0).
+        let mut host = two_seat_host();
+        let (a, ra) = peer(&mut host);
+        let (b, rb) = peer(&mut host);
+        join(&mut host, a, 0);
+        join(&mut host, b, 1);
+        drain(&ra);
+        drain(&rb);
+
+        // Eliminate seat 1 while human teammate seat 0 is still alive.
+        eliminate_player(&mut host, PlayerId(1));
+
+        // Anti-ghosting: perspective switching is refused while seat 0 lives.
+        assert!(
+            host.message(b, ClientMessage::ObserverPerspective { perspective: None })
+                .is_err()
+        );
+
+        // Out-of-turn teammate diplomacy refresh keeps seat 1 on team fog.
+        let game_id = host.game.as_ref().unwrap().id.clone();
+        host.message(
+            a,
+            ClientMessage::Orders {
+                game_id,
+                turn: 1,
+                orders: vec![Order::DeclareWar {
+                    against: legatum_core::TeamId(1),
+                    breach: false,
+                }],
+            },
+        )
+        .unwrap();
+        let refresh_b = last_of_type(&drain(&rb), "view");
+        assert!(refresh_b.get("observer").is_none());
+        assert_eq!(refresh_b["view"]["me"], 1);
+        assert!(!all_tiles_visible(&refresh_b["view"]));
+
+        // Rejoining while teammate seat 0 is alive still delivers team fog.
+        host.disconnect(b);
+        let (b2, rb2) = peer(&mut host);
+        join(&mut host, b2, 1);
+        let rejoin_b = last_of_type(&drain(&rb2), "view");
+        assert!(rejoin_b.get("observer").is_none());
+        assert_eq!(rejoin_b["view"]["me"], 1);
+        assert!(!all_tiles_visible(&rejoin_b["view"]));
+
+        // Advancing a turn (seat 0 readies alone) keeps seat 1 on team fog and filtered events.
+        host.message(a, ready(&host, true)).unwrap();
+        assert_eq!(host.status(true).turn, 2);
+        let msgs_b = drain(&rb2);
+        let turn_b = last_of_type(&msgs_b, "turn");
+        let view_b = last_of_type(&msgs_b, "view");
+        assert!(view_b.get("observer").is_none());
+        assert!(!all_tiles_visible(&view_b["view"]));
+        let fogged_moved_owners: std::collections::BTreeSet<u64> = turn_b["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|e| e["type"] == "UnitMoved")
+            .filter_map(|e| e["owner"].as_u64())
+            .collect();
+        assert!(
+            fogged_moved_owners.len() < 4,
+            "team fog should hide distant rival movements while teammate lives, got {fogged_moved_owners:?}"
+        );
+
+        // Now eliminate the final teammate (seat 0): entire Team 0 is out!
+        eliminate_player(&mut host, PlayerId(0));
+        host.disconnect(a);
+
+        // All humans are eliminated: actively watching seat 1 can advance the untimed game.
+        host.message(b2, ready(&host, true)).unwrap();
+        assert_eq!(host.status(true).turn, 3);
+        let msgs_b = drain(&rb2);
+        let turn_b = last_of_type(&msgs_b, "turn");
+        let view_b = last_of_type(&msgs_b, "view");
+        assert_eq!(view_b["observer"], true);
+        assert_eq!(view_b["view"]["me"], 1);
+        assert_eq!(view_b["view"]["team"], 0);
+        assert!(all_tiles_visible(&view_b["view"]));
+        let full_moved_owners: std::collections::BTreeSet<u64> = turn_b["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|e| e["type"] == "UnitMoved")
+            .filter_map(|e| e["owner"].as_u64())
+            .collect();
+        assert!(
+            full_moved_owners.len() >= 4,
+            "final teammate elimination should unlock unfiltered rival events, got {full_moved_owners:?}"
+        );
+        assert!(
+            host.message(
+                b2,
+                ClientMessage::ObserverPerspective {
+                    perspective: Some(PlayerId(2)),
+                },
+            )
+            .is_ok()
+        );
+    }
+
+    #[test]
+    fn team_game_with_surviving_ai_teammate_keeps_fog_until_ai_teammate_eliminated() {
+        // Team 0 = human seat 0 + AI player 1; Teams 1+ = enemy AIs.
+        let mut setup = GameSetup::standard(23, [Faction::India, Faction::Byzantium]);
+        setup.players[0].is_human = true;
+        setup.players[0].team = legatum_core::TeamId(0);
+        setup.players[1].is_human = false;
+        setup.players[1].team = legatum_core::TeamId(0);
+        let mut host = Host::new(None, 5).unwrap();
+        host.new_game(setup).unwrap();
+
+        let (a, ra) = peer(&mut host);
+        join(&mut host, a, 0);
+        drain(&ra);
+
+        // Eliminate the human player while AI teammate PlayerId(1) is still alive.
+        eliminate_player(&mut host, PlayerId(0));
+
+        // Anti-ghosting: AI teammate is still alive, so observer mode stays locked.
+        assert!(
+            host.message(a, ClientMessage::ObserverPerspective { perspective: None })
+                .is_err()
+        );
+
+        // Rejoining while AI teammate lives still delivers team fog.
+        host.disconnect(a);
+        let (a2, ra2) = peer(&mut host);
+        join(&mut host, a2, 0);
+        let rejoin_a = last_of_type(&drain(&ra2), "view");
+        assert!(rejoin_a.get("observer").is_none());
+        assert_eq!(rejoin_a["view"]["me"], 0);
+        assert!(!all_tiles_visible(&rejoin_a["view"]));
+
+        // All humans are eliminated so seat 0 can pace AI turns, but stays on team fog.
+        host.message(a2, ready(&host, true)).unwrap();
+        assert_eq!(host.status(true).turn, 2);
+        let view_a = last_of_type(&drain(&ra2), "view");
+        assert!(view_a.get("observer").is_none());
+        assert!(!all_tiles_visible(&view_a["view"]));
+
+        // Eliminate AI teammate PlayerId(1): entire Team 0 is now eliminated.
+        eliminate_player(&mut host, PlayerId(1));
+
+        host.message(a2, ready(&host, true)).unwrap();
+        assert_eq!(host.status(true).turn, 3);
+        let view_a = last_of_type(&drain(&ra2), "view");
+        assert_eq!(view_a["observer"], true);
+        assert_eq!(view_a["view"]["me"], 0);
+        assert!(all_tiles_visible(&view_a["view"]));
+        assert!(
+            host.message(
+                a2,
+                ClientMessage::ObserverPerspective {
+                    perspective: Some(PlayerId(2)),
+                },
+            )
+            .is_ok()
+        );
+    }
+
+    #[test]
+    fn nonzero_seat_rejoin_and_continue_after_victory_preserve_identity_and_observer_vision() {
+        let mut host = ffa_two_human_host();
+        let (a, ra) = peer(&mut host);
+        let (b, rb) = peer(&mut host);
+        join(&mut host, a, 0);
+        join(&mut host, b, 1);
+        drain(&ra);
+        drain(&rb);
+
+        eliminate_player(&mut host, PlayerId(1));
+        // Switch seat 1 to player 0's perspective before disconnecting.
+        host.message(
+            b,
+            ClientMessage::ObserverPerspective {
+                perspective: Some(PlayerId(0)),
+            },
+        )
+        .unwrap();
+        let switched = last_of_type(&drain(&rb), "view");
+        assert_eq!(switched["perspective"], 0);
+        assert_eq!(switched["view"]["me"], 0);
+
+        // Disconnect and rejoin seat 1: perspective resets to full-map omniscient view anchored on
+        // seat 1 (`view.me == 1`, `Welcome.seat == 1`), never confused with seat 0.
+        host.disconnect(b);
+        let (b2, rb2) = peer(&mut host);
+        join(&mut host, b2, 1);
+        let rejoined = drain(&rb2);
+        let welcome = last_of_type(&rejoined, "welcome");
+        let view = last_of_type(&rejoined, "view");
+        assert_eq!(welcome["seat"], 1);
+        assert_eq!(welcome["observer_perspectives"], true);
+        assert_eq!(view["observer"], true);
+        assert!(view.get("perspective").is_none());
+        assert_eq!(view["view"]["me"], 1);
+        assert_eq!(view["view"]["team"], 1);
+        assert!(all_tiles_visible(&view["view"]));
+
+        // Out-of-turn ContinueAfterVictory refresh also preserves seat 1's observer view.
+        {
+            let state = &mut host.game.as_mut().unwrap().session.state;
+            state.finished = true;
+            state.winner = Some(legatum_core::TeamId(0));
+        }
+        let game_id = host.game.as_ref().unwrap().id.clone();
+        host.message(a, ClientMessage::ContinueAfterVictory { game_id })
+            .unwrap();
+        let resumed_b = last_of_type(&drain(&rb2), "view");
+        assert_eq!(resumed_b["observer"], true);
+        assert_eq!(resumed_b["view"]["me"], 1);
+        assert!(all_tiles_visible(&resumed_b["view"]));
+    }
+
+    #[test]
+    fn timed_room_pacing_with_eliminated_observer_and_all_humans_eliminated() {
+        let mut host = ffa_two_human_host();
+        host.game.as_mut().unwrap().turn_timer_seconds = 30;
+        let (a, ra) = peer(&mut host);
+        let (b, rb) = peer(&mut host);
+        join(&mut host, a, 0);
+        join(&mut host, b, 1);
+        drain(&ra);
+        drain(&rb);
+
+        eliminate_player(&mut host, PlayerId(1));
+
+        // Timed room: living seat 0 pressing Ready resolves early without waiting on seat 1.
+        host.tick_turn_timer(0.0);
+        host.message(a, ready(&host, true)).unwrap();
+        assert_eq!(host.status(true).turn, 2);
+        let view_b = last_of_type(&drain(&rb), "view");
+        assert_eq!(view_b["observer"], true);
+        assert_eq!(view_b["view"]["me"], 1);
+        assert!(all_tiles_visible(&view_b["view"]));
+
+        // Timed room: timer expiry resolves turn and delivers full-map observer view to seat 1.
+        host.tick_turn_timer(1_000.0);
+        host.tick_turn_timer(31_000.0);
+        assert_eq!(host.status(true).turn, 3);
+        let view_b = last_of_type(&drain(&rb), "view");
+        assert_eq!(view_b["observer"], true);
+        assert!(all_tiles_visible(&view_b["view"]));
+
+        // Now eliminate seat 0 as well and disconnect seat 0: all humans are eliminated.
+        eliminate_player(&mut host, PlayerId(0));
+        host.disconnect(a);
+        drain(&rb);
+
+        // Actively watching seat 1 advances via timer expiry...
+        host.tick_turn_timer(32_000.0);
+        assert_eq!(host.game.as_ref().unwrap().turn_seconds_left, Some(30));
+        host.tick_turn_timer(62_000.0);
+        assert_eq!(host.status(true).turn, 4);
+        let view_b = last_of_type(&drain(&rb), "view");
+        assert_eq!(view_b["observer"], true);
+        assert_eq!(view_b["view"]["me"], 1);
+        assert!(all_tiles_visible(&view_b["view"]));
+
+        // ...and can also advance immediately by pressing Ready.
+        host.message(b, ready(&host, true)).unwrap();
+        assert_eq!(host.status(true).turn, 5);
+        let view_b = last_of_type(&drain(&rb), "view");
+        assert_eq!(view_b["observer"], true);
+        assert!(all_tiles_visible(&view_b["view"]));
     }
 }

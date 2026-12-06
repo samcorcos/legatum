@@ -5,7 +5,7 @@ import { drawCounterFlights, EFFECT_MS, FLIGHT_MS, type MapCelebration } from '.
 import { visibleTilePoint } from '../celebrate/visibleTile';
 import { itemName } from '../data';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { isEliminated, useGame } from '../store';
+import { isReadOnlyObserver, useGame } from '../store';
 import type { Hex, PlayerView } from '../types';
 import { distance, hexEq, hexToPixel, pixelToHex, tileIndex, within } from '../hex';
 import { chariotTerrainNote, joinRoute, planTurns, previewPath, previewRoute, routeMovesLeft, roadBonusNote, routeTurnsText, routeRiskText, routeDangerText, isCalmRouteNote, type PathStep, type RouteRisk } from '../path';
@@ -18,6 +18,7 @@ import { onReliefLoad } from './reliefJobs';
 import { onImprovementArtLoad } from './improvementArt';
 import { onLandmarkArtLoad } from './landmarks';
 import { onWonderArtLoad } from './wonderArt';
+import { onWaterArtLoad } from './groundTerrain';
 import { cancelSelected, enemyAt, peacefulAt, peacefulRangedAt, rangedEnemyAt, warQueuedNow, foundCitySelected, sleepSelected, skipSelected, moveSelected, rangedSelected, routeClears, selectedOwnUnit, toggleRangedMode, addWaypointSelected, finishWaypoints, routeStops, waypointRoute } from '../commands';
 import { pointerIntent, previewDestination } from './intent';
 import { foundCityBlocker, foundCityUnitBlocker, isFounderCandidate, settlementSite } from '../settlement';
@@ -204,11 +205,12 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const wildOpen = useGame((s) => s.goalDialog === 'CallTheWild' || !!(s.orders[s.seat] ?? []).find((o) => o.type === 'Action' && o.action.action === 'CallTheWild'));
   const retireWeighing = useGame((s) => s.goalDialog === 'RetireVeteran');
 
+  const readOnly = useGame(isReadOnlyObserver);
   const selUnit = useMemo(() => {
     if (!view || selection?.kind !== 'unit') return null;
     return view.units.find((u) => u.id === selection.id) ?? null;
   }, [view, selection]);
-  const ownSel = selUnit && view && !view.finished && !isEliminated(view) && selUnit.owner === view.me ? selUnit : null;
+  const ownSel = selUnit && view && !view.finished && !readOnly && selUnit.owner === view.me ? selUnit : null;
   const goalPreview = useMemo(() => {
     if (!view || view.finished) return null;
     if (swarmOpen) return swarmPreview(view);
@@ -682,6 +684,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     const offImprovementArt = onImprovementArtLoad(() => (dirty.current = true));
     const offLandmarkArt = onLandmarkArtLoad(() => (dirty.current = true));
     const offWonderArt = onWonderArtLoad(() => (dirty.current = true));
+    const offWaterArt = onWaterArtLoad(() => (dirty.current = true));
     void document.fonts?.ready.then(() => (dirty.current = true));
     // Where a tile is in the viewport, for DOM overlays that point at the map (the advisor's ring).
     setMapProjector((h: Hex) => {
@@ -738,6 +741,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       offImprovementArt();
       offLandmarkArt();
       offWonderArt();
+      offWaterArt();
       ro.disconnect();
       cancelAnimationFrame(resizeFrame);
     };
@@ -1141,11 +1145,11 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     if (!v || tileIndex(h, v.width, v.height) < 0) return;
     // Ping mode: this click marks the tile for the team instead of selecting or ordering.
     if (s.pingMode) { s.sendPing(h); return; }
-    if (allowRanged && s.mode === 'ranged' && !v.finished && !isEliminated(v)) {
+    if (allowRanged && s.mode === 'ranged' && !v.finished && !isReadOnlyObserver(s)) {
       rangedSelected(h);
       return;
     }
-    if (allowRanged && s.mode === 'move' && !v.finished && !isEliminated(v)) {
+    if (allowRanged && s.mode === 'move' && !v.finished && !isReadOnlyObserver(s)) {
       moveSelected(h);
       return;
     }

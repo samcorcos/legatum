@@ -76,6 +76,13 @@ pub(crate) enum ClientMessage {
     MapPing {
         hex: Hex,
     },
+    /// Eliminated-team observer switches perspective: `None` (default) for full-map omniscient
+    /// view, or `Some(player)` for that empire's fog-of-war view. Refused while any teammate
+    /// (human or AI) is still alive. Only sent when `welcome` said `observer_perspectives`.
+    ObserverPerspective {
+        #[serde(default)]
+        perspective: Option<PlayerId>,
+    },
     StagingWatch {
         #[serde(default)]
         host: bool,
@@ -144,6 +151,10 @@ pub(crate) enum ServerMessage {
         /// This host's `deal_quote` counts the offer's Gold a turn (`gold_per_turn`).
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         deal_quote_gpt: bool,
+        /// This host unlocks full-map observer mode and `observer_perspective` once a seat's
+        /// entire team (human and AI) is eliminated.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        observer_perspectives: bool,
     },
     SeatToken {
         seat: usize,
@@ -152,6 +163,14 @@ pub(crate) enum ServerMessage {
     },
     View {
         view: Box<PlayerView>,
+        /// True when this seat's entire team is eliminated and observer mode is unlocked.
+        /// Omitted when false so living-team frames are unchanged.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        observer: bool,
+        /// The host-authorized observer perspective when `observer` is true: omitted (`None`) for
+        /// full-map omniscient view, or `Some(player)` when viewing a specific empire's fogged view.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        perspective: Option<PlayerId>,
     },
     Seats {
         seats: Vec<SeatStatus>,

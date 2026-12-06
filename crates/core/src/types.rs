@@ -447,7 +447,7 @@ impl BuildingKind {
     ];
 }
 
-/// A technology. Declaration order is research order: five per era, nine eras
+/// A technology. Declaration order is research order: five or six per era, nine eras
 /// (`crate::eras`). Add a Future-era technology by following the note in `crate::eras`.
 ///
 /// Saves written before the era overhaul name the old technologies; they load as the nearest new
@@ -462,10 +462,12 @@ pub enum TechId {
     Mathematics,
     Engineering,
     IronWorking,
+    Horsemanship,
     CodeOfLaws,
     Philosophy,
     Feudalism,
     Machinery,
+    Guilds,
     Chivalry,
     Education,
     CropRotation,
@@ -480,10 +482,12 @@ pub enum TechId {
     /// the identifier differs to keep old saves unambiguous.
     Cannonry,
     Industrialization,
+    SteamPower,
     Railways,
     ReplaceableParts,
     Combustion,
     Steel,
+    AssemblyLine,
     Flight,
     Electricity,
     MassMobilisation,
@@ -504,7 +508,7 @@ pub enum TechId {
 }
 
 impl TechId {
-    pub const ALL: [TechId; 45] = [
+    pub const ALL: [TechId; 49] = [
         TechId::Irrigation,
         TechId::BronzeWorking,
         TechId::Masonry,
@@ -513,10 +517,12 @@ impl TechId {
         TechId::Mathematics,
         TechId::Engineering,
         TechId::IronWorking,
+        TechId::Horsemanship,
         TechId::CodeOfLaws,
         TechId::Philosophy,
         TechId::Feudalism,
         TechId::Machinery,
+        TechId::Guilds,
         TechId::Chivalry,
         TechId::Education,
         TechId::CropRotation,
@@ -529,10 +535,12 @@ impl TechId {
         TechId::MilitaryScience,
         TechId::Cannonry,
         TechId::Industrialization,
+        TechId::SteamPower,
         TechId::Railways,
         TechId::ReplaceableParts,
         TechId::Combustion,
         TechId::Steel,
+        TechId::AssemblyLine,
         TechId::Flight,
         TechId::Electricity,
         TechId::MassMobilisation,
@@ -564,10 +572,12 @@ impl TechId {
             "Mathematics" => TechId::Mathematics,
             "Engineering" => TechId::Engineering,
             "IronWorking" => TechId::IronWorking,
+            "Horsemanship" => TechId::Horsemanship,
             "CodeOfLaws" => TechId::CodeOfLaws,
             "Philosophy" => TechId::Philosophy,
             "Feudalism" => TechId::Feudalism,
             "Machinery" => TechId::Machinery,
+            "Guilds" => TechId::Guilds,
             "Chivalry" => TechId::Chivalry,
             "Education" => TechId::Education,
             "CropRotation" => TechId::CropRotation,
@@ -581,10 +591,12 @@ impl TechId {
             "Cannonry" => TechId::Cannonry,
             "Ballistics" => TechId::Feudalism,
             "Industrialization" => TechId::Industrialization,
+            "SteamPower" => TechId::SteamPower,
             "Railways" => TechId::Railways,
             "ReplaceableParts" => TechId::ReplaceableParts,
             "Combustion" => TechId::Combustion,
             "Steel" => TechId::Steel,
+            "AssemblyLine" => TechId::AssemblyLine,
             "Flight" => TechId::Flight,
             "Electricity" => TechId::Electricity,
             "MassMobilisation" => TechId::MassMobilisation,

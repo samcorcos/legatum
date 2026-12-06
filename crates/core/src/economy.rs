@@ -788,14 +788,14 @@ fn yields_base<const FULL: bool>(
     if knows(TechId::CropRotation) && data::has_building(&city.buildings, BuildingKind::Granary) {
         y.add("Crop Rotation: Granary", Yields::new(1, 0, 0, 0));
     }
-    if knows(TechId::Machinery) && data::has_building(&city.buildings, BuildingKind::Workshop) {
-        y.add("Machinery: Workshop", Yields::new(0, 1, 0, 0));
+    if knows(TechId::Guilds) && data::has_building(&city.buildings, BuildingKind::Workshop) {
+        y.add("Guilds: Workshop", Yields::new(0, 1, 0, 0));
     }
-    if knows(TechId::ReplaceableParts)
+    if knows(TechId::AssemblyLine)
         && data::has_building(&city.buildings, BuildingKind::Factory)
         && crate::resources::idle_tier(owner, city.id, BuildingKind::Factory).is_none()
     {
-        y.add("Replaceable Parts: Factory", Yields::new(0, 2, 0, 0));
+        y.add("Assembly Line: Factory", Yields::new(0, 2, 0, 0));
     }
     if knows(TechId::PrintingPress) && data::has_building(&city.buildings, BuildingKind::Market) {
         y.add("Printing Press: Market", Yields::new(0, 0, 1, 0));

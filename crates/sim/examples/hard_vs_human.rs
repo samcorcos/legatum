@@ -1946,7 +1946,10 @@ mod tests {
         // Barbarians with goals (rules 99) give four cities at T50 and three at T62, no win.
         // Age cards as prices (rules 100, #915) give an elimination win at T228.
         // Combat without dice (rules 103) leaves no win on this tape.
-        // Coastal Fish, Fishing Boats and coastal site scoring (rules 104, #932) raise T50/T62 to 4 cities and 1 VP at T60/T100.
+        // Four split technologies (rules 104) give three cities at T50, two at T62 and an
+        // elimination win at T135.
+        // Coastal Fish, Fishing Boats and coastal site scoring (rules 105, #932) give four cities
+        // at T50 and T62, one VP at T60 and T100, and no win on this tape.
         assert_eq!(
             first_map_game(true),
             json!({
@@ -2003,7 +2006,9 @@ mod tests {
         // Barbarians with goals (rules 99) give the seat two VP at T100 and no win.
         // Age cards as prices (rules 100, #915) give one VP at T60 and T100, no win.
         // Combat without dice (rules 103) leaves three cities at T62 and no VP at T100.
-        // Coastal Fish, Fishing Boats and coastal site scoring (rules 104, #932) raise T62 to 4 cities and 1 VP at T60/T100.
+        // Four split technologies (rules 104) give four cities at T62, three VP at T100 and no win.
+        // Coastal Fish, Fishing Boats and coastal site scoring (rules 105, #932) give one VP at
+        // T60 and T100, and no win on this tape.
         assert_eq!(
             first_map_game(false),
             json!({

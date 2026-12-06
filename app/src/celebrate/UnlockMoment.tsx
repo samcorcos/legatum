@@ -45,6 +45,8 @@ export function activateUnlock(card: UnlockCard): void {
   } else if (card.primary === 'research') chooseResearch();
 }
 
+/** A unit's notes that its stat sentence does not already state. */
+const notesBeyond = (notes: string[], sentence: string | null | undefined) => notes.filter((n) => !sentence?.toLowerCase().includes(n.toLowerCase()));
 const turnsText = (n: number) => `${n} turn${n === 1 ? '' : 's'}`;
 const kindLabel = (t: UnlockTile) => t.item?.kind === 'Building' && isGreatWork(t.item.building)
   ? 'World wonder' : t.kind === 'Effect' ? (parseUpgradeEffect(t.name) ? 'Upgrade' : 'Rule') : t.kind;
@@ -78,7 +80,8 @@ export function UnlockMomentCard({ moment, dismiss }: { moment: Moment; dismiss(
               <span className="unlock-name" title={t.name}>{t.name}</span>
               {t.kind !== 'Effect' && (t.cost !== null || t.turns !== null || t.upgradeFrom) && <span className="unlock-cost">{t.cost !== null && <Amount n={costInFactionYield(t.faction, t.cost)} unit={costYield(t.faction)} />}{t.turns !== null && t.inCity && ` · ${turnsText(t.turns)} in ${t.inCity}`}{t.upgradeFrom && `${t.cost !== null || t.turns !== null ? ' · ' : ''}From ${t.upgradeFrom}`}</span>}
               {t.sentence && <span className="unlock-sentence" title={t.sentence}><Amounts text={t.sentence} /></span>}
-              {t.notes.length > 0 && <span className="unlock-cost unlock-notes">{t.notes.join(' · ').replace(/^./, (c) => c.toUpperCase())}</span>}
+              {/* A note the stat sentence already states ("3 moves", "range 3") is not repeated under it. */}
+              {notesBeyond(t.notes, t.sentence).length > 0 && <span className="unlock-cost unlock-notes">{notesBeyond(t.notes, t.sentence).join(' · ').replace(/^./, (c) => c.toUpperCase())}</span>}
             </span>
           </li>)}
         </ul>
