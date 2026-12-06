@@ -451,4 +451,65 @@ describe('Eliminated spectator experience (Stage 2 of #955)', () => {
     });
     expect(useGame.getState().report?.events[0]).toEqual([{ type: 'PlayerEliminated', player: 1 }]);
   });
+
+  it('advances via End Turn and Enter without pending-decision confirmation when following a living empire', async () => {
+    vi.useFakeTimers();
+    const client = new FixtureClient();
+    await client.newGame(coopVsAiSetup('42', [{ name: 'Host', faction: 'Rome' }], 4));
+
+    // Eliminated solo human 0 is following living AI empire 1 (which has idle units/cities that would normally trigger pendingDecisions).
+    const emp1Turn12 = makeView(1, [1, 2, 3], { 0: 0, 1: 1, 2: 2, 3: 3 }, 12);
+    emp1Turn12.players = emp1Turn12.players.map((p) => ({ ...p, is_human: p.id === 0 }));
+    const emp1Turn13 = makeView(1, [1, 2, 3], { 0: 0, 1: 1, 2: 2, 3: 3 }, 13);
+    emp1Turn13.players = emp1Turn13.players.map((p) => ({ ...p, is_human: p.id === 0 }));
+    const emp1Turn14 = makeView(1, [1, 2, 3], { 0: 0, 1: 1, 2: 2, 3: 3 }, 14);
+    emp1Turn14.players = emp1Turn14.players.map((p) => ({ ...p, is_human: p.id === 0 }));
+
+    let turn = 12;
+    const endTurnSpy = vi.fn((): TurnResult => {
+      turn += 1;
+      return { turn, events: [], events_by_player: { 0: [], 1: [] }, hash: `h${turn}`, finished: false, winner: null };
+    });
+    const viewSpy = vi.fn(() => (turn === 13 ? emp1Turn13 : emp1Turn14));
+    const wasmLike = Object.assign(client, { endTurn: endTurnSpy, view: viewSpy });
+
+    act(() => {
+      useGame.setState({
+        client: wasmLike,
+        humans: [0],
+        views: [emp1Turn12],
+        seat: 0,
+        orders: [[]],
+        errors: [[]],
+        ready: [false],
+        spectator: { unlocked: true, watching: true, perspective: 1, seatPlayer: 0 },
+        defeatDismissed: [0],
+        endTurnConfirmation: null,
+      });
+    });
+
+    // 1. Clicking End Turn in SeatBar advances directly without opening endTurnConfirmation.
+    const { getByRole } = render(<SeatBar />);
+    await act(async () => {
+      getByRole('button', { name: /End turn/i }).click();
+      vi.advanceTimersByTime(50);
+    });
+    expect(useGame.getState().endTurnConfirmation).toBeNull();
+    expect(endTurnSpy).toHaveBeenCalledTimes(1);
+    expect(useGame.getState().views![0].turn).toBe(13);
+
+    // 2. Pressing Enter while still following living AI empire 1 also advances directly without confirmation.
+    window.addEventListener('keydown', handleGameKey);
+    try {
+      await act(async () => {
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+        vi.advanceTimersByTime(50);
+      });
+    } finally {
+      window.removeEventListener('keydown', handleGameKey);
+    }
+    expect(useGame.getState().endTurnConfirmation).toBeNull();
+    expect(endTurnSpy).toHaveBeenCalledTimes(2);
+    expect(useGame.getState().views![0].turn).toBe(14);
+  });
 });

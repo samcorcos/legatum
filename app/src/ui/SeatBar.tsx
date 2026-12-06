@@ -8,7 +8,7 @@ import { unitCardLeads } from './turnLead';
 import { EndTurnConfirmation } from './EndTurnConfirmation';
 import { readySelected } from '../commands';
 import { feel } from '../feel';
-import { canResolveToEnd, isSeatEliminated, observerController, pendingAlarms, useGame, type Seat } from '../store';
+import { canResolveToEnd, isSeatEliminated, observerController, pendingAlarms, seatSpectator, useGame, type Seat } from '../store';
 import { useCelebration } from '../celebrate/MomentLane';
 import type { Order, OrderError, PlayerView, UnitView } from '../types';
 import { teamName } from '../diplomacy';
@@ -82,6 +82,12 @@ export function requestReady(seat: Seat) {
   const view = s.views?.[seat];
   if (!view || view.finished || s.busy || s.resolvingToEnd) return;
   if (s.client?.kind === 'remote' && s.net?.conn !== 'open') return;
+  const spec = seatSpectator(s.spectator, seat, s.views?.length ?? 0);
+  // Eliminated spectators submit no orders and must never be blocked by a viewed living empire's pending decisions.
+  if (isSeatEliminated(view, spec)) {
+    if (canResolveToEnd(view, s.client?.kind === 'remote' ? s.net : null, spec)) commitReady(seat);
+    return;
+  }
   // Ready asks first when the turn still needs decisions, or when another player is away (their seat no
   // longer holds the turn, so it can end without them).
   if (!s.ready[seat] && (pendingDecisions(view, s.orders[seat], s.errors[seat], s).length || awayPlayers(s).length)) {
@@ -106,7 +112,8 @@ function commitReady(seat: Seat) {
   const view = s.views?.[seat];
   if (!view || view.finished || s.busy || s.resolvingToEnd) return;
   if (s.client?.kind === 'remote' && s.net?.conn !== 'open') return;
-  if (isSeatEliminated(view, s.spectator) && !canResolveToEnd(view, s.client?.kind === 'remote' ? s.net : null, s.spectator)) {
+  const spec = seatSpectator(s.spectator, seat, s.views?.length ?? 0);
+  if (isSeatEliminated(view, spec) && !canResolveToEnd(view, s.client?.kind === 'remote' ? s.net : null, spec)) {
     return;
   }
   if (s.client?.kind === 'remote') {

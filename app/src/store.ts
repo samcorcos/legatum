@@ -1173,7 +1173,7 @@ export const useGame = create<State>((set, get) => {
         if (mine) {
           eliminationRanks[myId] = {
             rank: mine.rank,
-            tied: tracks.some((t) => t.team !== mine.team && t.vp === mine.vp),
+            tied: tracks.some((t) => t.team !== mine.team && t.rank === mine.rank),
           };
         }
       }
