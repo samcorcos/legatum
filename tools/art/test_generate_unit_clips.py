@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import io
+import json
 import os
 import sys
 import unittest
@@ -134,6 +135,57 @@ class GenerateUnitClipsSecurityTests(unittest.TestCase):
         self.assertEqual(len(seen_headers), 2)
         self.assertNotIn("x-goog-api-key", seen_headers[0])
         self.assertEqual(seen_headers[1].get("x-goog-api-key"), "test-secret-key")
+
+    def test_provider_http_and_transport_errors_omit_signed_urls_and_bodies(self):
+        signed_url = "https://storage.googleapis.com/bucket/clip.mp4?X-Goog-Signature=provider-leaked-secret"
+        provider_body = f'{{"error":"failed fetching {signed_url}"}}'.encode("utf-8")
+
+        class _HttpErrOpener:
+            def open(self, req, timeout=180):
+                raise urllib.error.HTTPError(
+                    req.full_url, 502, f"Bad Gateway {signed_url}", {}, io.BytesIO(provider_body)
+                )
+
+        class _UrlErrOpener:
+            def open(self, req, timeout=180):
+                raise urllib.error.URLError(f"connection reset for {signed_url}")
+
+        with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "test-secret-key"}):
+            with mock.patch.object(M, "_build_opener", return_value=_HttpErrOpener()):
+                with self.assertRaises(RuntimeError) as api_ctx:
+                    M.api_request("GET", "https://generativelanguage.googleapis.com/v1beta/interactions/1?alt=json")
+                with self.assertRaises(RuntimeError) as media_ctx:
+                    M.download_media(signed_url)
+            with mock.patch.object(M, "_build_opener", return_value=_UrlErrOpener()):
+                with self.assertRaises(RuntimeError) as transport_ctx:
+                    M.download_media(signed_url)
+
+        for ctx in (api_ctx, media_ctx, transport_ctx):
+            self.assertNotIn("provider-leaked-secret", str(ctx.exception))
+            self.assertIsNone(ctx.exception.__cause__)
+
+    def test_generate_clip_failed_status_omits_provider_payload_urls(self):
+        signed_url = "https://storage.googleapis.com/bucket/clip.mp4?X-Goog-Signature=payload-secret-999"
+        failed_payload = {
+            "id": "inter-42",
+            "status": "failed",
+            "error": {"message": f"upstream error at {signed_url}"},
+        }
+        with (
+            mock.patch.object(M, "pad_keyframe_to_aspect", return_value=b"png"),
+            mock.patch.object(M, "api_request", return_value=json.dumps(failed_payload).encode("utf-8")),
+        ):
+            with self.assertRaises(RuntimeError) as ctx:
+                M.generate_clip(
+                    model=M.DEFAULT_MODEL,
+                    unit="spearman",
+                    cycle="move",
+                    keyframe_path="unused.png",
+                    out_path="/tmp/unused.mp4",
+                )
+        self.assertIn("inter-42", str(ctx.exception))
+        self.assertIn("failed", str(ctx.exception))
+        self.assertNotIn("payload-secret-999", str(ctx.exception))
 
 
 if __name__ == "__main__":

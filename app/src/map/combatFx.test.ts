@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { buildCombatPlan, cityShotKind, fxUnits, hpAt, HP_DRAIN_MS, lungeAmount, shotKindFor, stepPos, world } from './combatFx';
+import { buildCombatPlan, cityShotKind, fxUnits, glideMoveMotion, hpAt, HP_DRAIN_MS, lungeAmount, shotKindFor, stepPos, world } from './combatFx';
+import { observerAnimElapsedMs } from '../observer';
+import { selectAnimCell, type UnitAnimMeta } from '../unitAnim';
 import { bannerBarOf } from './render';
 import { aircraftPassProgress } from './combatFxDraw';
 import { cuesAt, battleCues } from './cues';
@@ -306,5 +308,37 @@ describe('Walls playback', () => {
     const c = plan.clashes[0];
     const atClash = fxUnits(plan, c.t, true).motion?.get(8);
     expect(atClash).toMatchObject({ kind: 'attack', facing: 'se', dtFromContactMs: 0 });
+  });
+
+  it('tracks Observer rate-adjusted animT across 4x speed and mid-stride rate changes on movement-only glides', () => {
+    const meta: UnitAnimMeta = {
+      slug: 'spearman',
+      mode: 'painterly',
+      cell: [128, 128],
+      pivot: [64, 114],
+      facings: ['se', 'sw'],
+      frames: 8,
+      cycles: { move: { fps: { se: 8, sw: 8 }, loop: true, sheet: 'spearman-move-sheet.webp' } },
+    };
+    const from = { x: 0, y: 0 }, toSE = { x: 40, y: 20 }, toSW = { x: -40, y: 20 };
+
+    // 4x speed: 125 ms of wall time advances 500 ms of animation time (4 frames at 8 fps, not 1 frame).
+    const fastAnim = { start: 1000, offset: 0, rate: 4 };
+    const fastElapsed = observerAnimElapsedMs(fastAnim, 1125);
+    const fastMotion = glideMoveMotion(from, toSE, fastElapsed);
+    expect(fastMotion).toEqual({ kind: 'move', facing: 'se', elapsedMs: 500 });
+    expect(selectAnimCell(meta, 'move', fastMotion.facing, fastMotion.elapsedMs)).toEqual({ col: 4, row: 0 });
+
+    // Mid-stride rate change (1x -> 4x at t = 1250): start re-anchors while offset preserves 250 ms elapsed.
+    const beforeChange = observerAnimElapsedMs({ start: 1000, offset: 0, rate: 1 }, 1250);
+    expect(beforeChange).toBe(250);
+    const reanchored = { start: 1250, offset: beforeChange, rate: 4 };
+    // Right at re-anchor (t = 1250): elapsed stays continuous at 250 ms (never resets to 0).
+    const atChange = glideMoveMotion(from, toSW, observerAnimElapsedMs(reanchored, 1250));
+    expect(atChange).toEqual({ kind: 'move', facing: 'sw', elapsedMs: 250 });
+    // 62.5 ms of wall time later at 4x (+250 ms anim time -> 500 ms total).
+    const afterChange = glideMoveMotion(from, toSW, observerAnimElapsedMs(reanchored, 1312.5));
+    expect(afterChange).toEqual({ kind: 'move', facing: 'sw', elapsedMs: 500 });
+    expect(selectAnimCell(meta, 'move', afterChange.facing, afterChange.elapsedMs)).toEqual({ col: 4, row: 1 });
   });
 });

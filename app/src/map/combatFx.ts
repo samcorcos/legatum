@@ -413,6 +413,11 @@ export interface FxUnitMotion {
   /** Offset from contact/release moment (t - contactT), for attack-frame synchronization. */
   dtFromContactMs?: number;
 }
+
+/** Movement-only sprite state driven by the same rate-adjusted `animT` clock as the glide itself. */
+export function glideMoveMotion(from: Pt, to: Pt, animT: number): FxUnitMotion {
+  return { kind: 'move', facing: to.x - from.x < -0.5 ? 'sw' : 'se', elapsedMs: Math.max(0, animT) };
+}
 export interface FxUnits {
   /** World positions of every unit the plan moves. */
   pos: Map<number, Pt>;

@@ -199,8 +199,9 @@ def api_request(method: str, url: str, body: Optional[dict] = None, timeout: int
         with opener.open(req, timeout=timeout) as resp:
             return resp.read()
     except urllib.error.HTTPError as err:
-        detail = err.read().decode("utf-8", errors="replace")[:800] if err.fp else str(err.reason)
-        raise RuntimeError(f"HTTP {err.code} from {redact_url(url)}: {detail}") from err
+        raise RuntimeError(f"HTTP {err.code} from {redact_url(url)}") from None
+    except urllib.error.URLError:
+        raise RuntimeError(f"Transport error contacting {redact_url(url)}") from None
 
 
 def download_media(url: str, timeout: int = 180) -> bytes:
@@ -220,8 +221,9 @@ def download_media(url: str, timeout: int = 180) -> bytes:
             return resp.read()
     except urllib.error.HTTPError as err:
         if err.code not in (401, 403) or not is_approved_api_url(url):
-            detail = err.read().decode("utf-8", errors="replace")[:400] if err.fp else str(err.reason)
-            raise RuntimeError(f"HTTP {err.code} downloading media from {redact_url(url)}: {detail}") from err
+            raise RuntimeError(f"HTTP {err.code} downloading media from {redact_url(url)}") from None
+    except urllib.error.URLError:
+        raise RuntimeError(f"Transport error downloading media from {redact_url(url)}") from None
 
     auth_opener = _build_opener(require_approved_api=False)
     auth_req = urllib.request.Request(url, headers={"x-goog-api-key": api_key()}, method="GET")
@@ -229,8 +231,9 @@ def download_media(url: str, timeout: int = 180) -> bytes:
         with auth_opener.open(auth_req, timeout=timeout) as resp:
             return resp.read()
     except urllib.error.HTTPError as err:
-        detail = err.read().decode("utf-8", errors="replace")[:400] if err.fp else str(err.reason)
-        raise RuntimeError(f"HTTP {err.code} downloading authenticated media from {redact_url(url)}: {detail}") from err
+        raise RuntimeError(f"HTTP {err.code} downloading authenticated media from {redact_url(url)}") from None
+    except urllib.error.URLError:
+        raise RuntimeError(f"Transport error downloading authenticated media from {redact_url(url)}") from None
 
 
 def pad_keyframe_to_aspect(keyframe_path: str, aspect: str = "16:9") -> bytes:
@@ -339,7 +342,9 @@ def generate_clip(
     created = json.loads(api_request("POST", f"{API_BASE}/interactions", payload))
     interaction_id = created.get("id")
     if not interaction_id:
-        raise RuntimeError(f"Unexpected Interactions response: {json.dumps(created)[:500]}")
+        raise RuntimeError(
+            f"Unexpected Interactions response missing id (status={created.get('status')!r}, keys={sorted(created.keys())})"
+        )
     print(f"[{unit}/{cycle}] interaction {interaction_id} started (status={created.get('status')})", flush=True)
 
     state = created
@@ -349,11 +354,13 @@ def generate_clip(
         print(f"[{unit}/{cycle}] status={state.get('status')}", flush=True)
 
     if state.get("status") != "completed":
-        raise RuntimeError(f"Interaction {interaction_id} ended with status={state.get('status')}: {json.dumps(state)[:600]}")
+        raise RuntimeError(f"Interaction {interaction_id} ended with status={state.get('status')!r}")
 
     vid = extract_video_from_interaction(state)
     if not vid:
-        raise RuntimeError(f"No video output found in interaction {interaction_id}: {json.dumps(state)[:600]}")
+        raise RuntimeError(
+            f"No video output found in interaction {interaction_id} (status={state.get('status')!r}, keys={sorted(state.keys())})"
+        )
 
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
     if vid.get("data"):

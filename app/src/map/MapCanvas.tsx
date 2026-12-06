@@ -55,7 +55,7 @@ import { usePhoneLayout } from '../ui/usePhoneLayout';
 import { motionStill } from '../ui/motion';
 import { observerAnimElapsedMs, rebaseCueStart } from '../observer';
 import { feel, useCombatFx } from '../feel';
-import { captureTime, fxLive, fxUnits, stepPos, type FxGhost, type FxUnitMotion } from './combatFx';
+import { captureTime, fxLive, fxUnits, glideMoveMotion, stepPos, type FxGhost, type FxUnitMotion } from './combatFx';
 import { IDLE_FPS } from './idleLife';
 import { resolveUnitSpriteConfig } from '../unitAnim';
 import { hasVisibleSmoulder } from './smoulder';
@@ -967,7 +967,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
           const b = hexToPixel(path[i + 1], HEX_SIZE);
           unitPos.set(id, { x: a.x + (b.x - a.x) * fr, y: a.y + (b.y - a.y) * fr });
           if (unitMotion && k > 0 && k < 1) {
-            unitMotion.set(id, { kind: 'move', facing: b.x - a.x < -0.5 ? 'sw' : 'se', elapsedMs: Math.max(0, t - f.anim.start) });
+            unitMotion.set(id, glideMoveMotion(a, b, animT));
           }
         }
         if (marching && k > 0 && k < 1) {
