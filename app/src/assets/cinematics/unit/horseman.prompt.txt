@@ -1,0 +1,12 @@
+Horseman introduction. Google Gemini Omni 1.2 Flash via AI Studio, 720p16:9, 8s, 2026-11-28. Current miniature and unit prompt viewed, not uploaded. Independent art/listening review required.
+
+Prompt v1:
+Eight-second historical cinematic of an Ancient Greek horseman around 400 BCE. One adult rider in an ivory linen tunic, restrained bronze cuirass and bronze helmet with a pale crest rides one complete brown horse, holding a short wooden spear upright. He walks the horse calmly along a dusty Mediterranean track, then draws gently to a halt and surveys the valley. Simple leather tack and reins, no stirrups. A single continuous side-tracking shot, whole horse, hooves, spear tip and rider visible. Credible four-legged walking gait, firm seated balance, consistent hands on reins and spear, no galloping or combat. Refined painterly cinematic realism with warm ivory, bronze, umber and sage, olive trees and dry grass moving softly. This is ancient light cavalry, no medieval plate armor or modern tack. No flags, national emblems, crosses, coats of arms, letters, captions or logos. Audio: measured hoofbeats, leather tack and breeze only, no voices, speech, music or narration.
+
+Source: AI Studio session (link withheld)
+Review: provisional visual accept, full8s. Sheet and2s/6s show four-legged walking resolving into stable halt; rider seat, spear grip, reins and bridle coherent. Hanging sandaled foot, no definite stirrup or modern tack. Palette and identity match. Independent Claude/listening pending.
+
+Selected v1, full source duration 8.042667s. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
+Cut: ffmpeg -i horseman-v1.mp4 -t 8.042667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.542667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.342667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-horseman.mp4
+
+Audio screening: local Whisper returned no speech segments; final listening pending.

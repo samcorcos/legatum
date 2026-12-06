@@ -6,6 +6,7 @@ import { contextFromViews, formatEvents } from '../format';
 import { feedbackForTurn, playTurnFeedback } from '../feel';
 import { soundHooksForMoments } from '../celebrate/feedback';
 import type { Event } from '../types';
+import { buildCombatPlan } from '../map/combatFx';
 
 export async function celebrationFixture(tier: Tier, count = 1): Promise<void> {
   const client = new FixtureClient();
@@ -167,4 +168,34 @@ export async function treatyCelebrationFixture(kind: 'Peace' | 'Alliance' | 'Ope
   window.__feelLog = [];
   playTurnFeedback(feedbackForTurn(events, after, before), () => true, soundHooksForMoments(moments, events));
   return events;
+}
+
+/**
+ * Barbarians break into your capital and loot it: the map's loot effect (Gold carried out to the raider), then the
+ * first-raid film (unless this game has seen it) and the looted city's card.
+ */
+export async function raidCelebrationFixture(): Promise<void> {
+  const client = new FixtureClient();
+  const setup = await client.standardSetup('42', 'India', 'Byzantium', 'Your Dominion', 'Byzantium');
+  setup.players[1].is_human = false;
+  await client.newGame(setup);
+  client.endTurn({});
+  const before = client.view(0), after = structuredClone(before);
+  const city = after.cities.find((c) => c.owner === 0 && c.is_capital)!;
+  const from = { q: city.pos.q + 1, r: city.pos.r };
+  const events: Event[] = [
+    { type: 'Battle', attacker: 900, attacker_owner: 255, defender: { kind: 'City', city: city.id, owner: 0 }, at: city.pos, attacker_at: from,
+      damage_to_attacker: 6, damage_to_defender: 40, defender_hp_after: 0, attacker_hp_after: 70, ranged: false, meeting: false } as Event,
+    { type: 'CityLooted', city: city.id, owner: 0, at: city.pos, gold: 40, population_lost: 1 },
+  ];
+  after.economy.gold = Math.max(0, after.economy.gold - 40);
+  const moments = momentsForTurn(events, 0, before, after);
+  const plan = buildCombatPlan(events, before, after);
+  useGame.setState({ client, humans: [0], views: [after], screen: 'game', booted: true, seat: 0,
+    orders: [[]], errors: [[]], ready: [false], selection: null, mode: 'normal',
+    reportOpen: false, reportFocus: undefined, techOpen: false, vpExpanded: false, busy: null, error: null,
+    anim: plan ? { start: performance.now(), duration: 0, paths: new Map(), plan, moments: null } : null,
+    focus: { hex: city.pos, seq: 1 }, net: null, lastHash: 'fixture-raid',
+    report: { turn: after.turn - 1, hash: 'fixture-raid', events: [events], moments: [moments], lines: [formatEvents(events.slice(1), contextFromViews(before, after))] },
+  });
 }

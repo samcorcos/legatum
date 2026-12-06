@@ -195,7 +195,7 @@ it('after the game ends the race shows final standings without countdowns, rival
   expect(host.querySelectorAll('.rv-row')).toHaveLength(finished.standings.length);
   expect(host.querySelector('.rival-win')).toBeNull();
   expect(host.querySelector('.vhc-holds-list')).toBeNull();
-  expect(host.querySelector('.era-hud')).toBeNull();
+  expect(host.querySelector('[data-testid=era-hud]')).toBeNull();
   expect(host.querySelector('.vp-foot')).toBeNull();
   expect(host.textContent).not.toMatch(/wins this turn|Next: .* era/);
 });
@@ -218,4 +218,14 @@ it('a big team folds its portraits into one crest and a "+N" roundel, so its nam
   act(() => root.render(<RivalsTable view={view} model={{ ...model, rows: [{ ...mine, members: everyone.slice(0, 2) }] }} relationOf={() => null} onOpen={() => {}} />));
   expect(host.querySelectorAll('.rv-row.mine .rv-crests > *')).toHaveLength(2);
   expect(host.querySelector('.rv-more')).toBeNull();
+});
+
+it('marks a rival under a Levy, with the resource and the last turn in the hover', () => {
+  const rival = view.players.find((p) => p.team !== view.team && p.alive)!;
+  const marked = { ...view, players: view.players.map((p) => (p.id === rival.id ? { ...p, levy: { until: 143, resources: ['Iron' as const] } } : p)) };
+  act(() => useGame.setState({ views: [marked] }));
+  const chips = [...host.querySelectorAll<HTMLElement>('[data-testid=age-effect-chip]')];
+  expect(chips.map((c) => [c.dataset.owner, c.dataset.kind, c.textContent])).toEqual([[String(rival.id), 'levy', 'Levy']]);
+  expect(chips[0].getAttribute('aria-label')).toMatch(/: Levy: no Iron until turn 143\. .+ units that use it fight 25% weaker\.$/);
+  expect(chips[0].closest('.rv-status')).not.toBeNull();
 });

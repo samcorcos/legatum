@@ -41,6 +41,13 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     .find((e) => label.test(e.getAttribute('aria-label') ?? e.textContent?.trim() ?? '') && e.getClientRects().length) ?? null;
   switch (target.name) {
     case 'research': return first('.topbar .research-chip');
+    // An Age card in the Victory race: its Pay button, else the card, else the race itself (the card may be folded away).
+    case 'ageCardPay':
+    case 'ageCard': {
+      const card = target.value ? `[data-advisor="age-card"][data-era="${target.value}"]` : null;
+      const pay = target.name === 'ageCardPay' ? [...(card ? [`${card} [data-advisor="age-card-pay"]`] : []), '[data-advisor="age-card-pay"]'] : [];
+      return first(...pay, ...(card ? [card] : []), '[data-advisor="age-card"]', '.game .panel.vp .rivals', '.phone-vp-strip');
+    }
     case 'turn': return target.value === 'end'
       ? first('.seatbar .cta', '.phone-turn-dock button:last-of-type')
       : first('.seatbar .cta', '.phone-turn-dock button[aria-label^="Next decision"]');
@@ -48,6 +55,7 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'race': return first('.game .panel.vp .rivals', '.phone-vp-strip');
     // Phones have no persistent Diplomacy control; the lesson stays readable without a ring.
     case 'diplomacy': return first('.game .panel.vp .rivals-foot button', '.game .panel.vp .rivals button.rv-row');
+    case 'coalition': return first('.game .panel.vp [data-testid="pledge-coalition"]', '.game .panel.vp [data-testid="join-coalition"]', '.game .panel.vp [data-testid="coalition-strip"]', '.phone-vp-strip');
     case 'rivalRow': {
       const exact = target.value
         ? [...document.querySelectorAll<HTMLElement>('.game .panel.vp .rivals button.rv-row')]
@@ -81,6 +89,11 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
       // An older unit folded under "Also: ..." is reached by opening that list first.
       const folded = card?.closest<HTMLDetailsElement>('details.unit-line');
       return folded && !folded.open ? folded.querySelector<HTMLElement>('summary') : card?.querySelector<HTMLElement>('button.prod') ?? null;
+    }
+    case 'buyItem': {
+      const card = productionCard(target.value);
+      const folded = card?.closest<HTMLDetailsElement>('details.unit-line');
+      return folded && !folded.open ? folded.querySelector<HTMLElement>('summary') : card?.querySelector<HTMLElement>('button.btn-buy') ?? null;
     }
     case 'buyTile': return [...document.querySelectorAll<HTMLElement>('.city-panel button')].find((e) => /^Buy a tile/.test(e.textContent?.trim() ?? '') && e.getClientRects().length) ?? null;
     case 'buyCity': return first('[data-testid="buy-city-offer"]');

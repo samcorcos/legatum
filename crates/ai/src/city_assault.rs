@@ -772,14 +772,14 @@ mod tests {
 
     #[test]
     fn relief_forecast_needs_a_second_attacker_for_the_unit_that_steps_in() {
-        // A fallen city with a nearly dead garrison and a fresh Spearman beside it that can
+        // A fallen city with a nearly dead garrison and a partially wounded Spearman beside it that can
         // relieve it (Fable seat, After the Riflemen: the swap-in beat every lone walk-in).
         let mut view = ViewBuilder::new(26, 18)
             .city(9, ENEMY, CITY, 3)
             .unit(1, ME, UnitKind::Rifleman, Hex::new(9, 8))
             .unit(2, ME, UnitKind::Rifleman, Hex::new(10, 7))
             .unit_hp(50, ENEMY, UnitKind::Spearman, CITY, 5)
-            .unit(51, ENEMY, UnitKind::Spearman, Hex::new(11, 8))
+            .unit_hp(51, ENEMY, UnitKind::Spearman, Hex::new(11, 8), 55)
             .build();
         view.cities[0].hp = 0;
         let mut p = planner(&view);
@@ -808,8 +808,8 @@ mod tests {
     fn split_garrison_retaliation_allows_wounded_attackers_to_capture() {
         let mut view = ViewBuilder::new(26, 18)
             .city(9, ENEMY, CITY, 3)
-            .unit_hp(1, ME, UnitKind::Spearman, Hex::new(9, 8), 40)
-            .unit_hp(2, ME, UnitKind::Spearman, Hex::new(10, 7), 40)
+            .unit_hp(1, ME, UnitKind::Spearman, Hex::new(9, 8), 37)
+            .unit_hp(2, ME, UnitKind::Spearman, Hex::new(10, 7), 37)
             .unit_hp(50, ENEMY, UnitKind::Pikeman, CITY, 1)
             .build();
         // A fallen city: its garrison defends (core `combat::city_tile_defender`).

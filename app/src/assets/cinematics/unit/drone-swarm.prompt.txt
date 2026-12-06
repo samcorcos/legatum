@@ -1,0 +1,41 @@
+Model: Gemini Omni 1.2 Flash; 720p, 16:9, 8 seconds.
+Reference: existing unit miniature inspected; text-only generation.
+
+Prompt v1:
+Eight-second cinematic of exactly three compact autonomous reconnaissance quadcopters on a dusty concrete staging pad in a restrained near-future setting. Each has a gunmetal and muted olive angular body, four separate rotor arms and spinning rotors, a small front camera gimbal, practical landing feet. One coherent action: all three lift slowly from the pad to shoulder height, stabilize in a loose triangular formation and drift forward slightly. Maintain exactly three distinct aircraft with fixed geometry and realistic aerodynamic movement; dust moves beneath them. Medium wide low camera tracks gently, keeping all aircraft visible. Refined painterly realism, tangible metal and rubber, warm morning light, olive gray and ochre palette consistent with a painted strategy-game miniature. No brands, logos, letters, numbers, flags, national symbols, fantasy glow, weapons firing or explosions. Native audio only soft rotor buzz and outdoor wind; no speech, radio, voices, narration or music.
+
+Source v1: AI Studio session (link withheld)
+
+REJECTED v1: definite pale product-style lettering on foreground drone arms, consumer casing farther from original miniature. Three-device count and rotor/body continuity otherwise stable. Local Whisper empty segments. Regenerate original angular housings with blank arms.
+
+Prompt v2 (fresh original design):
+Eight-second cinematic of three ORIGINAL fictional reconnaissance quadcopters hovering over a dry rocky valley. Each machine is a compact armored olive-gray angular metal box with four short rigid rotor arms, four spinning rotors, a protected small black front sensor and short integrated landing pads. Heavy utilitarian miniature military design, NOT consumer camera drones, no folding arms or spindly legs. Every arm and casing is entirely blank unpainted gray-olive metal, with absolutely no lettering, branding, decals, numbers, logos, stripes or symbols. Exactly three distinct devices fly slowly together in a loose triangle, stabilize, then turn their sensor heads slightly. Continuous fixed aircraft geometry, plausible rotor blur and soft ground shadows. Wide three-quarter shot, gentle tracking, all three fully visible. Refined painterly realism, muted olive and ochre, warm natural daylight, tangible metal. No firing, combat, people, fantasy or glowing parts. Audio only rotor hum and wind, no speech, radio, voices, music or narration.
+
+Source v2: AI Studio session (link withheld)
+Local Whisper speech screen: empty segments; full listening and independent review pending.
+
+Selected v2: provisional visual pass, full 8s. Three devices preserve four rotor hubs, angular housings, sensors and skids in airborne formation travel. Former arm labels absent; pale wear flecks not readable text. No ground liftoff shown; describe as hovering and traveling. Independent Claude review and full listening pending.
+
+Selected v2, selected duration 8.042667s from start. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
+Cut: ffmpeg -i drone-swarm-v2.mp4 -t 8.042667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.542667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.342667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-drone-swarm.mp4
+
+
+Audio rejection (user, 2026-11-29):
+The v2 soundtrack (source SHA-256 8650ffcd8aa1b90435a70c67ae4316822b381b92eb8c6d8d4196c7c8896be119) was rejected as helicopter-like rather than small electric multirotors. Visuals remain accepted. Its delivery object 316ab199c12419ec943f1a4c0780b8632a27b433d161708813a98b4c0eee4650 (1348397 bytes, 8.043 seconds) is withheld from the manifest. Only the audio is replaced. Empty speech screening is not sound-design approval.
+
+
+Replacement imported from producer b2e5fd60e49b70bdcd04a2e76ed3e70e0f5bd739:
+Audio correction (user, 2026-11-29):
+The selected v2 picture remains accepted, but its generated soundtrack was rejected as helicopter-like (user, 2026-11-29). The original v2 audio is superseded, not listening-approved.
+
+New v3 soundtrack is original procedural synthesis from tools/audio/drone-cinematic-audio.py: three spatially separated four-motor layers, blade-harmonic buzz, slight RPM drift and filtered air noise, no low-frequency rotor chopping and no source-video audio. It uses no recordings or third-party samples. Stereo 48kHz WAV, encoded AAC128k. Measured WAV peak -14.0dBFS and RMS -26.8dBFS; no clipping. This is a designed multirotor impression, not a recording of a particular aircraft.
+
+Rebuild the selected v2 cut above, then replace its audio without re-encoding its video:
+python3 tools/audio/drone-cinematic-audio.py drone-swarm-electric-v3.wav
+ffmpeg -i unit-drone-swarm-v2-cut.mp4 -i drone-swarm-electric-v3.wav -map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -b:a 128k -movflags +faststart -shortest drone-swarm-audio-v3.mp4
+
+Video elementary-stream SHA256 matched the previous cut exactly before upload. Output is 8.0 seconds with H264 picture and stereo AAC. Full remote GET SHA256/bytes/type and Range206/CORS verified. The new manifest entry supersedes the old immutable URL; the old object remains for historical builds. Only unit/drone-swarm changes; other films are untouched.
+
+Rebuild script is preserved on the producer branch at the commit above; it was not copied into this integration branch. Delivery verification and stream equality above are producer-reported evidence, not a new listening approval by the integrator.
+
+Listening decision (user, 2026-11-29): the corrected v3 soundtrack is approved. This supersedes the pending-listening status above for drone-swarm only. Actual in-game playback verification and Draft requirement remain.

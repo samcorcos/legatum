@@ -2,58 +2,63 @@
 // would send for such a game, except that each Age here carries three cards (a real game draws one) so the lists and
 // sheets are exercised with more than one line.
 import { decadencePercent, decadenceRules } from '../data';
-import type { EraView, Faction, ObjectiveProgress, PlayerPublic, PlayerView, RuleSwitches, VpSource } from '../types';
+import type { AgeCardKind, AgePrice, EraView, Faction, ObjectiveProgress, ObjectiveView, PlayerPublic, PlayerView, RuleSwitches, VpSource } from '../types';
 
-// NOT A REAL GAME SHAPE: a real World Ages game draws ONE card per Age. Each Age here deliberately carries three cards
-// (slots 0, 1, 2) so the list, the sheet and the "which card scored" paths are tested with more than one line; the
-// tests count on it. Use `withWorldAges` (below) for a one-card-per-Age view.
+// NOT A REAL GAME SHAPE: a real World Ages game draws ONE card per Age. Each Age here
+// deliberately carries three cards (slots 0, 1, 2) so the list, the sheet and the "which card scored" paths are tested
+// with more than one line; the tests count on it. Use `withWorldAges` (below) for a one-card-per-Age view.
+const card = (slot: number, kind: AgeCardKind, vp: number, text: string, target: number, price: AgePrice, next?: AgePrice): ObjectiveView => ({
+  slot, family: kind === 'Breach' || kind === 'HumbleTheMighty' ? 'Fight' : 'Pay', name: text.split(':')[0], text, target, vp, price, ...(next ? { next_price: next } : {}), objective: { kind },
+});
+const HUMBLE = 'Humble the mighty: capture a city from a rival ahead of you on VP';
+const BREACH = 'Breach: capture a city with Walls';
 const V2_ERAS: EraView[] = [
   {
     era: 2, name: 'Classical', entered_by: [], scored_by: [],
     objectives: [
-      { slot: 0, family: 'Expand', text: 'Prosperity: reach 9 population', target: 9, objective: { kind: 'Population', n: 9 } },
-      { slot: 1, family: 'Expand', text: 'Dominion: hold 4 cities', target: 4, objective: { kind: 'Cities', n: 4 } },
-      { slot: 2, family: 'Fight', text: 'Breach: capture a walled city', target: 1, objective: { kind: 'Breach' } },
+      card(0, 'Tribute', 1, 'Tribute: pay 450 Gold', 450, { price: 'Gold', amount: 450 }, { price: 'Gold', amount: 600 }),
+      card(1, 'Emigration', 1, 'Emigration: your largest city loses half its people', 1, { price: 'People', cities: 1 }),
+      card(2, 'Breach', 1, BREACH, 1, { price: 'Captures', cities: 1 }),
     ],
   },
   {
     era: 3, name: 'Medieval', entered_by: [], scored_by: [],
     objectives: [
-      { slot: 0, family: 'Expand', text: 'Frontier: hold 14 tiles of territory', target: 14, objective: { kind: 'Territory', n: 14 } },
-      { slot: 1, family: 'Expand', text: 'Prosperity: reach 40 population', target: 40, objective: { kind: 'Population', n: 40 } },
-      { slot: 2, family: 'Fight', text: 'Humble the mighty: capture a city from an empire ahead of you on VP or, if you lead, from the rival with the most VP', target: 1, objective: { kind: 'HumbleTheMighty' } },
+      card(0, 'Levy', 1, 'Levy: give up all your Iron for 30 turns', 2, { price: 'Supply', resources: ['Iron'], turns: 30 }),
+      card(1, 'Treatise', 1, 'Treatise: spend 360 Science. Research waits until it is paid', 360, { price: 'Science', amount: 360 }, { price: 'Science', amount: 520 }),
+      card(2, 'HumbleTheMighty', 1, HUMBLE, 1, { price: 'Captures', cities: 1 }),
     ],
   },
   {
     era: 4, name: 'Renaissance', entered_by: [], scored_by: [],
     objectives: [
-      { slot: 0, family: 'Build', text: 'Patrons: have a Bank in 3 cities', target: 3, objective: { kind: 'Buildings', building: 'Bank', cities: 3 } },
-      { slot: 1, family: 'Expand', text: 'Frontier: hold 100 tiles of territory', target: 100, objective: { kind: 'Territory', n: 100 } },
-      { slot: 2, family: 'Fight', text: 'Veterans: earn 4 promotions in battle', target: 4, objective: { kind: 'Veterans', n: 4 } },
+      card(0, 'Treatise', 1, 'Treatise: spend 520 Science. Research waits until it is paid', 520, { price: 'Science', amount: 520 }, { price: 'Science', amount: 700 }),
+      card(1, 'Triumph', 1, 'Triumph: retire a unit with 3 promotions', 1, { price: 'Veterans', units: 1, level: 3 }, { price: 'Veterans', units: 2, level: 3 }),
+      card(2, 'Breach', 1, BREACH, 1, { price: 'Captures', cities: 1 }),
     ],
   },
   {
     era: 5, name: 'Industrial', entered_by: [], scored_by: [],
     objectives: [
-      { slot: 0, family: 'Build', text: 'Patrons: have a Forge in 4 cities', target: 4, objective: { kind: 'Buildings', building: 'Forge', cities: 4 } },
-      { slot: 1, family: 'Expand', text: 'Dominion: hold 8 cities', target: 8, objective: { kind: 'Cities', n: 8 } },
-      { slot: 2, family: 'Fight', text: 'Breach: capture a walled city', target: 1, objective: { kind: 'Breach' } },
+      card(0, 'Emigration', 1, 'Emigration: each of your 2 largest cities loses half its people', 2, { price: 'People', cities: 2 }),
+      card(1, 'Tribute', 1, 'Tribute: pay 760 Gold', 760, { price: 'Gold', amount: 760 }, { price: 'Gold', amount: 920 }),
+      card(2, 'Breach', 1, BREACH, 1, { price: 'Captures', cities: 1 }),
     ],
   },
   {
-    era: 6, name: 'Modern', entered_by: [], scored_by: [],
+    era: 6, name: 'Machine Age', entered_by: [], scored_by: [],
     objectives: [
-      { slot: 0, family: 'Expand', text: 'Frontier: hold 24 tiles of territory', target: 24, objective: { kind: 'Territory', n: 24 } },
-      { slot: 1, family: 'Expand', text: 'Prosperity: reach 85 population', target: 85, objective: { kind: 'Population', n: 85 } },
-      { slot: 2, family: 'Fight', text: 'Veterans: earn 4 promotions in battle', target: 4, objective: { kind: 'Veterans', n: 4 } },
+      card(0, 'Levy', 2, 'Levy: give up every strategic resource for 30 turns', 3, { price: 'Supply', resources: ['Iron', 'Niter', 'Coal', 'Oil', 'Silicon'], turns: 30 }),
+      card(1, 'Tribute', 2, 'Tribute: pay 1400 Gold', 1400, { price: 'Gold', amount: 1400 }, { price: 'Gold', amount: 1600 }),
+      card(2, 'HumbleTheMighty', 2, HUMBLE.replace('a city', '2 cities'), 2, { price: 'Captures', cities: 2 }),
     ],
   },
   {
-    era: 7, name: 'Future', entered_by: [], scored_by: [],
+    era: 7, name: 'World War', entered_by: [], scored_by: [],
     objectives: [
-      { slot: 0, family: 'Build', text: 'Patrons: have a Research Lab in 4 cities', target: 4, objective: { kind: 'Buildings', building: 'ResearchLab', cities: 4 } },
-      { slot: 1, family: 'Expand', text: 'Frontier: hold 160 tiles of territory', target: 160, objective: { kind: 'Territory', n: 160 } },
-      { slot: 2, family: 'Fight', text: 'Humble the mighty: capture a city from an empire ahead of you on VP or, if you lead, from the rival with the most VP', target: 1, objective: { kind: 'HumbleTheMighty' } },
+      card(0, 'Emigration', 2, 'Emigration: each of your 3 largest cities loses half its people', 3, { price: 'People', cities: 3 }),
+      card(1, 'Triumph', 2, 'Triumph: retire 3 units with 3 promotions', 3, { price: 'Veterans', units: 3, level: 3 }, { price: 'Veterans', units: 4, level: 3 }),
+      card(2, 'Breach', 2, BREACH.replace('a city', '2 cities'), 2, { price: 'Captures', cities: 2 }),
     ],
   },
 ];
@@ -68,8 +73,10 @@ export interface V2Options {
   rules?: RuleSwitches;
   /** Eras you have scored. */
   scored?: number[];
-  /** Your progress, per era and slot: [current, target]. */
+  /** Your progress, per era and slot: [current, target]. A card whose count is at its target is `ready` (payable, or met for a capture card). */
   progress?: Record<string, [number, number]>;
+  /** More of your standing on a card, per era and slot: the blocker sentence, the veterans, the cities, the units a Levy hits. */
+  cards?: Record<string, Partial<ObjectiveProgress>>;
 }
 
 export function withV2(base: PlayerView, o: V2Options = {}): PlayerView {
@@ -96,32 +103,36 @@ export function withV2(base: PlayerView, o: V2Options = {}): PlayerView {
       ...(ev.era === 2 ? [{ player: rival.id, slot: 0, turn: 37 }] : []),
     ],
   }));
-  const prog: Record<string, [number, number]> = o.progress ?? { '2:0': [6, 9], '2:1': [2, 4], '2:2': [0, 1], '3:0': [6, 14], '3:1': [11, 40], '3:2': [0, 1] };
+  const prog: Record<string, [number, number]> = o.progress ?? { '2:0': [300, 450], '2:1': [0, 1], '2:2': [0, 1], '3:0': [1, 2], '3:1': [110, 360], '3:2': [0, 1] };
   view.objective_progress = view.eras.flatMap((ev) => ev.objectives.map((ob): ObjectiveProgress => {
     const [current, target] = prog[`${ev.era}:${ob.slot}`] ?? [0, ob.target];
-    return { era: ev.era, slot: ob.slot, current, target, entered: true, era_scored: scored.includes(ev.era) };
+    const done = scored.includes(ev.era);
+    return { era: ev.era, slot: ob.slot, current, target, entered: true, era_scored: done, ready: !done && target > 0 && current >= target, ...o.cards?.[`${ev.era}:${ob.slot}`] };
   }));
   view.players = view.players.map((p) => {
     const sources = p.vp_sources.filter(([s]) => s.kind !== 'EraObjective');
-    const eraSources = view.eras.filter((ev) => ev.scored_by.some((s) => s.player === p.id)).map((ev) => [{ kind: 'EraObjective' as const, era: ev.era }, 1] as [{ kind: 'EraObjective'; era: number }, number]);
+    const eraSources = view.eras.filter((ev) => ev.scored_by.some((s) => s.player === p.id)).map((ev) => [{ kind: 'EraObjective' as const, era: ev.era }, ev.objectives[0]?.vp ?? 1] as [{ kind: 'EraObjective'; era: number }, number]);
     return { ...p, vp_sources: [...sources, ...eraSources] };
   });
   return view;
 }
 
 /**
- * A World Age game on top of `withV2(base, { era: 3 })`: two open Ages (Classical and Medieval), each with the one Veterans card,
- * your progress 2 of 4 and 1 of 4, and a rival who has scored Classical.
+ * A World Age game on top of `withV2(base, { era: 3 })`: two open Ages, one card each, and a rival who has scored
+ * Classical. The Classical card is the Tribute, which you can pay now (468 Gold against 450, 600 in the next Age); the
+ * Medieval card is the Triumph, which you cannot pay yet (no unit with 3 promotions).
  */
 export function withWorldAges(base: PlayerView): PlayerView {
   const view = withV2(base, { era: 3, scored: [] });
   view.eras = view.eras.filter((e) => e.era <= 3).map((e) => ({
     ...e,
-    objectives: [{ slot: 0, family: 'Fight' as const, text: 'Veterans: earn 4 promotions in battle (a promotion is a level a unit gains from combat experience after this Age began)', target: 4, objective: { kind: 'Veterans', n: 4 } }],
+    objectives: [e.era === 2
+      ? card(0, 'Tribute', 1, 'Tribute: pay 450 Gold', 450, { price: 'Gold', amount: 450 }, { price: 'Gold', amount: 600 })
+      : card(0, 'Triumph', 1, 'Triumph: retire a unit with 3 promotions', 1, { price: 'Veterans', units: 1, level: 3 }, { price: 'Veterans', units: 2, level: 3 })],
   }));
   view.objective_progress = [
-    { era: 2, slot: 0, current: 2, target: 4, entered: true, era_scored: false, ready: false },
-    { era: 3, slot: 0, current: 1, target: 4, entered: true, era_scored: false, ready: false },
+    { era: 2, slot: 0, current: 468, target: 450, entered: true, era_scored: false, ready: true },
+    { era: 3, slot: 0, current: 0, target: 1, entered: true, era_scored: false, ready: false, blocker: 'Only your own units with 3 promotions or more can retire for a Triumph' },
   ];
   return view;
 }
@@ -134,10 +145,10 @@ export function withWorldAges(base: PlayerView): PlayerView {
 export function withScoreCheck(base: PlayerView): PlayerView {
   const view = withWorldAges(base);
   view.eras = view.eras.map((e) => e.era === 3
-    ? { ...e, objectives: [{ slot: 0, family: 'Fight' as const, text: 'Breach: capture a city that has Walls', target: 1, objective: { kind: 'Breach' } }] }
+    ? { ...e, objectives: [card(0, 'Breach', 1, BREACH, 1, { price: 'Captures', cities: 1 })] }
     : e);
   view.objective_progress = [
-    { era: 2, slot: 0, current: 4, target: 4, entered: true, era_scored: true, ready: true },
+    { era: 2, slot: 0, current: 468, target: 450, entered: true, era_scored: true, ready: false },
     { era: 3, slot: 0, current: 0, target: 1, entered: true, era_scored: false, ready: false },
   ];
   const me = view.players.find((p) => p.id === view.me)!;

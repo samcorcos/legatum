@@ -17,11 +17,12 @@ import { RULES, TECH_NAME, UNIT_NAME, itemName, sameItem } from './data';
 import { hexEq, toOffset } from './hex';
 import { diplomaticCost, offerLabel, teamName, treatyLabel } from './diplomacy';
 import { ownerName } from './barbarians';
-import { empireOfPlayer, placeName } from './empires';
+import { empireOfPlayer, headNameIfMet, placeName } from './empires';
 import { withThe } from './resources';
 import { aircraftNeedingOrders, type Hold } from './airWing';
 import { isKnownOrderKind } from './orderDecoding';
 import { peaceScope, peaceScopeForAction } from './peaceScope';
+import { ageCards, paymentWords } from './ageCards';
 
 export const UNIT_ACTIONS = new Set<Order['type']>([
   'SetAutomation',
@@ -333,6 +334,7 @@ export function describeOrder(o: Order, view: PlayerView): string {
       return o.techs.length ? `Research ${o.techs.map((t) => TECH_NAME[t]).join(' → ')}` : 'Clear research queue';
     case 'SetResearchGoal': return o.tech ? `Research goal: ${TECH_NAME[o.tech]}` : 'Clear the research goal';
     case 'SetScienceConversion': return `Convert Science to ${o.to}`;
+    case 'Coalition': return `${o.join ? 'Join' : 'Leave'} the coalition against ${headNameIfMet(view, o.against)}`;
     case 'GiveGold': return `Give ${o.amount} Gold to ${withThe(empireOfPlayer(view, o.to))}`;
     case 'BuyCity': {
       const gold = view.city_buys?.find((b) => b.city === o.city && b.buyer === view.me)?.price;
@@ -349,6 +351,11 @@ export function describeOrder(o: Order, view: PlayerView): string {
           : `Pause the Royal Tomb: cities build and grow again · ${view.actions?.tomb?.turns ?? 0} of ${view.actions?.tomb?.target ?? RULES.tombTurns} turns kept`;
         case 'Broadcast': return `Share the Learning: every rival gains ${view.actions?.broadcast?.techs_each ?? 3} free technologies of its choice · +2 VP, permanent`;
         case 'RetireVeteran': return `${unit(o.action.unit)}: retire with honour · ${(view.actions?.retire?.retired ?? 0) + 1} of ${view.actions?.retire?.target ?? 3} toward Honour the Veterans`;
+        case 'PayAgeCard': {
+          const era = o.action.era;
+          const card = ageCards(view).find((c) => c.era === era);
+          return card ? `${paymentWords(card)} · when the turn ends` : 'Pay an Age card · when the turn ends';
+        }
         case 'CallTheWild': return `Raise the Warbands: a warband camp in the territory of ${view.actions?.wild?.sites.length ?? 'every'} ${view.actions?.wild?.sites.length === 1 ? 'city' : 'cities'}`;
         case 'ChooseFreeTechs': return `Take free ${o.action.techs.length === 1 ? 'technology' : 'technologies'}: ${o.action.techs.map((t) => TECH_NAME[t]).join(', ')}`;
       }

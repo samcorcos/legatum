@@ -138,11 +138,11 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
   },
   India: {
     identity: 'The regional courts',
-    lore: 'Akbar ruled a populous Mughal empire through provincial courts and a central treasury. Compact settlements grow quickly, but distant provinces and local revenues resist the centre.',
+    lore: 'Akbar ruled a populous Mughal empire through provincial courts and a central treasury. Compact settlements grow quickly, but distant provinces resist the centre.',
     ratings: { aggression: 2, economy: 4, complexity: 4 },
     pairs: [
       { strength: `A city gains ${INDIA_NETWORK_PERCENT_PER_CITY}% Food and Production for every other Indian city within ${INDIA_NETWORK_RADIUS} tiles.`, price: `Cities lose ${INDIA_YIELD_PERCENT_PER_HEX}% of their yields for every tile beyond ${INDIA_CAPITAL_RADIUS} from your capital.`, priceDetail: `Corruption cuts all four yields by ${INDIA_YIELD_PERCENT_PER_HEX}% per tile beyond ${INDIA_CAPITAL_RADIUS} from the capital. At ${indiaZeroAt} tiles its Food, Gold and Science reach zero, though Production never falls below 3.`, strengthIcon: 'city', priceIcon: 'capital' },
-      { strength: 'Cities can be founded 3 tiles apart, closer than anyone else. Every city gets +1 Food.', price: 'Cities other than your capital send you no Gold until they build a Revenue Office.', priceDetail: 'Non-capital cities send no Gold to the treasury until they have a Revenue Office, then all the Gold they make.', strengthIcon: 'yield-food', priceIcon: 'yield-gold' },
+      { strength: 'Cities can be founded 3 tiles apart, closer than anyone else. Every city gets +1 Food.', strengthIcon: 'yield-food' },
       { strength: 'Revenue Office replaces the Market. Build one in every city to unlock the Imperial Diwan.', strengthDetail: `Revenue Office replaces the Market and keeps +3 Gold. Its city pays no city upkeep, but still counts toward the empire's city total. Build one in every owned city to unlock the Imperial Diwan; whoever holds its city scores ${factionGoalVp('India')} VP.`, strengthIcon: 'building-market-india', onCard: true },
       specialRow('India', 'unit-warelephant'),
     ],
@@ -178,7 +178,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     ratings: { aggression: 4, economy: 3, complexity: 5 },
     pairs: [
       { strength: `A sack carries off ${RULES.celtsSackGoldPerPopulation} Gold per population and raises a warband camp near the ruins.`, price: "Celts can't keep cities they capture: they sack and burn them.", priceDetail: "Celts can't keep cities they capture: they sack and burn them. A city you founded comes home intact when you retake it.", strengthIcon: 'yield-gold', priceIcon: 'city' },
-      { strength: "Barbarians don't attack the Celts.", strengthIcon: 'ui-camp' },
+      { strength: "Barbarians don't attack the Celts.", price: `Each barbarian camp within ${RULES.celtsWarbandFeedRadius} tiles of your cities costs ${RULES.celtsWarbandFeedGold} Gold a turn.`, strengthIcon: 'ui-camp', priceIcon: 'yield-gold' },
       specialRow('Celts', 'unit-gaesatae'),
     ],
     counteredBy: 'Garrison your cities and build Walls: a sacked city is gone, but a held one costs the Celts their army.',
@@ -200,7 +200,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     lore: 'Spartan citizens trained for war through the agoge and fought in disciplined hoplite formations, supported by coerced helot labour.',
     ratings: { aggression: 5, economy: 1, complexity: 3 },
     pairs: [
-      { strength: 'Your military units start at level 1, level up faster and can reach level 6.', strengthDetail: `Your military units start at level 1, gain XP 50% faster and can reach level 6, Spartan Veteran. Each level adds ${RULES.promotion.strengthPercent}% to a unit’s strength.`, strengthIcon: 'unit-spartanhoplite' },
+      { strength: 'Your military units start at level 1, level up faster and can reach level 6.', strengthDetail: `Your military units start at level 1, gain experience 50% faster and can reach level 6, Spartan Veteran. Each level adds ${RULES.promotion.strengthPercent}% to a unit’s strength.`, strengthIcon: 'unit-spartanhoplite' },
       { strength: 'Kills heal your melee infantry, and capturing a city fully heals nearby melee infantry.', strengthDetail: 'Destroying an enemy unit restores up to 100 health, shared among surviving melee infantry that hit it. Capturing a city fully heals melee infantry within 2 tiles.', strengthIcon: 'mark-heal' },
       { price: 'Settlers and non-military buildings cost 50% more Production.', priceDetail: 'Settlers and non-military buildings cost 50% more Production. Walls, Walls upgrades and the Agoge cost the normal price.', priceIcon: 'unit-settler' },
     ],

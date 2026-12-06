@@ -330,6 +330,8 @@ mod purchase_scorer_tests {
         v.cities[0].walls = true;
         v.cities[0].star_fort = true;
         v.cities[0].strength = 93;
+        // The shield is still substantial, but no longer offsets the whole approaching force.
+        v.cities[0].hp = v.cities[0].max_hp / 2;
         v.cities[0]
             .detail
             .as_mut()
@@ -1391,13 +1393,7 @@ impl Planner<'_> {
     }
 
     pub(crate) fn campaign_income_delta(&self) -> i32 {
-        crate::funding::production_income_delta(self.view(), self.faction, &self.orders)
-    }
-
-    /// The production option shows gross city Gold. India's provincial court sends none
-    /// until its Revenue Office is complete, then all of it (or half with the Office rule off).
-    pub(crate) fn remitted_city_gold(&self, city: &CityView, gross: i32) -> i32 {
-        crate::funding::remitted_city_gold_for(self.view(), self.faction, city, gross)
+        crate::funding::production_income_delta(self.view(), &self.orders)
     }
 
     /// A campaign's treasury clock owns the production choice before bankruptcy reacts.
@@ -1474,15 +1470,13 @@ impl Planner<'_> {
                 .filter(|o| !matches!(o.item, ProductionItem::Unit { .. }))
                 .filter(|o| self.gold_swap_allows(o.item))
                 .filter(|o| {
-                    self.remitted_city_gold(c, o.yields.total.gold)
-                        > self.remitted_city_gold(c, d.yields.total.gold)
+                    o.yields.total.gold > d.yields.total.gold
                         || finishing_troop
                         || d.producing.is_none()
                 })
                 .max_by_key(|o| {
                     (
-                        self.remitted_city_gold(c, o.yields.total.gold)
-                            - self.remitted_city_gold(c, d.yields.total.gold),
+                        o.yields.total.gold - d.yields.total.gold,
                         -o.turns,
                         std::cmp::Reverse(o.item),
                     )
@@ -2915,9 +2909,7 @@ impl Planner<'_> {
         let chosen = if door.is_some() {
             door
         } else {
-            self.objective_production_choice(ci, c, tally, routine)
-                .or(routine)
-                .map(|item| self.forced_mix(ci, c, item))
+            routine.map(|item| self.forced_mix(ci, c, item))
         };
         let diwan = ProductionItem::Building {
             building: BuildingKind::ImperialDiwan,
@@ -2931,7 +2923,7 @@ impl Planner<'_> {
             if self.faction == Faction::India && self.troop_unfunded(ci, c, unit));
         let chosen = if diwan_reserved || unfunded_troop {
             // Keep the city working without ordering a second Diwan or an unfunded troop.
-            // A Revenue Office normally wins this fallback because it begins remittance.
+            // The option that adds the most Gold wins this fallback.
             c.detail
                 .as_ref()?
                 .options
@@ -3057,47 +3049,6 @@ impl Planner<'_> {
             }
         }
         chosen
-    }
-
-    /// Let a still-needed objective build bid against every routine choice, including an
-    /// opening or army choice made before the general option loop. Both sides use the same
-    /// production value and completion-time discount; a threatened city keeps its defender.
-    fn objective_production_choice(
-        &self,
-        ci: usize,
-        c: &CityView,
-        tally: &Tally,
-        routine: Option<ProductionItem>,
-    ) -> Option<ProductionItem> {
-        if self.difficulty != AiDifficulty::Hard
-            || self.decisions.cheapest_objective == 0
-            || self.ctx.threat[ci] > self.ctx.barbarian_threat[ci]
-        {
-            return None;
-        }
-        let detail = c.detail.as_ref()?;
-        let score = |opt: &ProductionOption| {
-            self.item_value(ci, c, opt, tally) * 60 / (opt.turns.clamp(0, 400) + 60)
-        };
-        let routine_score = routine
-            .and_then(|item| detail.options.iter().find(|opt| opt.item == item))
-            .map_or(0, &score);
-        detail
-            .options
-            .iter()
-            .filter(|opt| {
-                opt.turns >= 0
-                    && opt.resource_blocker.is_none()
-                    && self.view().rule_experiments.available_to_player(
-                        self.faction,
-                        self.view().era_of(self.view().me),
-                        opt.item,
-                    )
-                    && self.objective_build_value(c, opt.item) > 0
-            })
-            .max_by_key(|opt| (score(opt), std::cmp::Reverse(opt.item)))
-            .filter(|opt| score(opt) > routine_score)
-            .map(|opt| opt.item)
     }
 
     /// Experiment gene `force_mix`: a combat unit chosen in a city not under threat is swapped
@@ -3741,9 +3692,9 @@ impl Planner<'_> {
         if let Some(walls) = self.aztec_frontier_walls(c) {
             return self.early_choice(walls, "Aztec frontier Walls");
         }
-        // A safe provincial court starts remitting while the opening still has time to
-        // use the Gold. The ordinary opening queue would otherwise postpone the first
-        // Revenue Office for many turns after Currency is known.
+        // A safe provincial city starts its Revenue Office (no city upkeep, +3 Gold, a step
+        // toward the Imperial Diwan) while the opening still has time to use it. The ordinary
+        // opening queue would otherwise postpone the first Office for many turns after Currency.
         if self.faction == Faction::India
             && self.difficulty == legatum_core::AiDifficulty::Hard
             && self.decisions.india_early_office > 0
@@ -4276,9 +4227,6 @@ impl Planner<'_> {
         }
         let value = self.item_base_value(ci, c, opt, &modern_tally) * combat_percent / 100 * weight
             / 100
-            * (100 + self.objective_item_bonus(c, opt.item))
-            / 100
-            + self.objective_build_value(c, opt.item)
             - self.german_industry_food_cost(c, opt);
         // Apply the shared shooter need after modernization and other general
         // weights. A base-value bonus can be discounted below the melee quota,
@@ -5036,33 +4984,6 @@ impl Planner<'_> {
                             } else {
                                 self.decisions.toll_market_bonus
                             };
-                            let remittance = if self.faction == Faction::India
-                                && !c.is_capital
-                                && self.rule_on(
-                                    legatum_core::experiments::FactionRule::IndiaRemittance,
-                                ) {
-                                // An option previews its production focus before the building
-                                // completes. Add the Office's +3 to price the remittance it unlocks.
-                                let weight = if self.difficulty == legatum_core::AiDifficulty::Hard
-                                {
-                                    self.decisions.india_remittance_value
-                                } else {
-                                    70
-                                };
-                                let gross = (opt.yields.total.gold
-                                    + data::building_stats(BuildingKind::Market).yields.gold)
-                                    .max(0);
-                                let remitted = if self.rule_on(
-                                    legatum_core::experiments::FactionRule::IndiaOfficeFull,
-                                ) {
-                                    gross
-                                } else {
-                                    gross / 2
-                                };
-                                remitted * weight
-                            } else {
-                                0
-                            };
                             let goal = if self.faction == Faction::India
                                 && self.difficulty == legatum_core::AiDifficulty::Hard
                                 && self.goal_pending()
@@ -5087,11 +5008,7 @@ impl Planner<'_> {
                             } else {
                                 0
                             };
-                            80 + k.economy * 3
-                                + toll
-                                + self.swiss_market_priority()
-                                + remittance
-                                + goal
+                            80 + k.economy * 3 + toll + self.swiss_market_priority() + goal
                         }
                         BuildingKind::Library => {
                             80 + k.science * 4
@@ -7135,68 +7052,6 @@ mod automation_tests {
     use crate::fixture::{ENEMY, ME, ViewBuilder, off};
     use legatum_core::TechId;
 
-    #[test]
-    fn a_one_build_vp_can_outbid_a_routine_peacetime_queue() {
-        use legatum_core::objectives::{Family, Objective};
-        use legatum_core::view::{EraView, ObjectiveProgress, ObjectiveView};
-        let mut view = ViewBuilder::new(20, 20)
-            .known_techs(&[TechId::Currency])
-            .city(1, ME, off(8, 8), 6)
-            .build();
-        view.players[0].era = 3;
-        let objective = Objective::Buildings {
-            building: BuildingKind::Market,
-            cities: 1,
-        };
-        view.eras = vec![EraView {
-            era: 3,
-            name: "Medieval".into(),
-            objectives: vec![ObjectiveView {
-                slot: 0,
-                family: Family::Build,
-                text: String::new(),
-                target: 1,
-                objective,
-            }],
-            entered_by: vec![ME],
-            scored_by: vec![],
-        }]
-        .into();
-        view.objective_progress = vec![ObjectiveProgress {
-            era: 3,
-            slot: 0,
-            current: 0,
-            target: 1,
-            entered: true,
-            era_scored: false,
-            entered_turn: None,
-            ready: None,
-        }];
-        let faction = view.faction_of(ME);
-        let mut p = Planner::new(&view, crate::Knobs::for_faction(faction), faction, 7);
-        p.difficulty = AiDifficulty::Hard;
-        p.decisions.cheapest_objective = 1;
-        let tally = Tally {
-            army: 0,
-            rangers: 0,
-            scouts: 0,
-            settler_pipeline: 0,
-            slow_settlers: 0,
-            relay_started: false,
-            sites: 2,
-        };
-        let granary = ProductionItem::Building {
-            building: BuildingKind::Granary,
-        };
-        let market = ProductionItem::Building {
-            building: BuildingKind::Market,
-        };
-        assert_eq!(
-            p.objective_production_choice(0, &view.cities[0], &tally, Some(granary)),
-            Some(market)
-        );
-    }
-
     /// A finished Economy city (every building it can use is built) runs a project and never
     /// fills the queue with a Scout, even with land left to explore (Sam, 2026-11-22: Capua on
     /// Gold built Scouts from turn 100).
@@ -7752,7 +7607,7 @@ mod bombardment_purchase_tests {
         d.producing = Some(other);
         for o in &mut d.options {
             if o.item == other {
-                o.production_stored = o.cost * 3 / 4;
+                o.production_stored = o.cost - 1;
                 o.production_banked = 0;
             }
         }
@@ -8064,7 +7919,7 @@ mod india_office_tests {
     use crate::fixture::{ME, ViewBuilder, off};
 
     #[test]
-    fn production_focus_forecast_counts_only_gold_remitted_to_the_treasury() {
+    fn production_focus_forecast_counts_provincial_gold_before_an_office() {
         let mut view = ViewBuilder::new(24, 16)
             .faction(Faction::India)
             .city(1, ME, off(4, 4), 3)
@@ -8091,18 +7946,8 @@ mod india_office_tests {
             });
             planner.campaign_income_delta()
         };
-        assert_eq!(delta(&view), 0);
-        view.cities[1]
-            .detail
-            .as_mut()
-            .unwrap()
-            .buildings
-            .push(BuildingKind::Market);
+        // A provincial city sends its Gold to the treasury with or without a Revenue Office.
         assert_eq!(delta(&view), 6);
-        view.rule_experiments
-            .faction_rules_off
-            .insert(legatum_core::experiments::FactionRule::IndiaOfficeFull);
-        assert_eq!(delta(&view), 3);
     }
 
     #[test]
@@ -8148,7 +7993,7 @@ mod india_office_tests {
     }
 
     #[test]
-    fn provincial_office_values_remitted_gold_and_diwan_preparation() {
+    fn provincial_office_values_diwan_preparation() {
         let mut view = ViewBuilder::new(24, 16)
             .faction(Faction::India)
             .city(1, ME, off(4, 4), 3)
@@ -8170,27 +8015,22 @@ mod india_office_tests {
         office.item = ProductionItem::Building {
             building: BuildingKind::Market,
         };
-        office.yields.total.gold = 4;
         let mut planner =
             Planner::new(&view, Knobs::for_faction(Faction::India), Faction::India, 7);
         planner.difficulty = legatum_core::AiDifficulty::Hard;
         planner.decisions.india_office_goal_value = 0;
         planner.decisions.india_last_office_value = 0;
         let ordinary = planner.item_base_value(1, city, &office, &tally);
-        office.yields.total.gold = 6;
+        planner.decisions.india_office_goal_value = 800;
         assert_eq!(
             planner.item_base_value(1, city, &office, &tally) - ordinary,
             800
         );
-        planner.decisions.india_office_goal_value = 800;
-        assert_eq!(
-            planner.item_base_value(1, city, &office, &tally) - ordinary,
-            1600
-        );
+        // Two cities still lack an Office, so each gets half the last-Office value.
         planner.decisions.india_last_office_value = 1200;
         assert_eq!(
             planner.item_base_value(1, city, &office, &tally) - ordinary,
-            2200
+            1400
         );
     }
 

@@ -123,7 +123,8 @@ change) or to CI, build scripts, dependencies, network or security code always w
 - If the change makes a line in `README.md`, `CONTRIBUTING.md`, `ARCHITECTURE.md`, `docs/README.md` or the
   in-app How to Play untrue, fix that line in the same pull request.
 - Art and audio: add the prompt or source and its licence next to the file (see `LICENSE-ART` and
-  `app/public/audio/CREDITS.md`). Third-party assets need a licence that allows redistribution.
+  `app/public/audio/CREDITS.md`). Third-party assets must carry a licence compatible with both source-available
+  and commercial distribution (for example CC0 or CC BY; do not add new GPL, AGPL, CC BY-NC or unattributed assets).
 
 ## The rules that matter
 
@@ -150,10 +151,15 @@ change) or to CI, build scripts, dependencies, network or security code always w
 7. **Rules docs follow code.** If you change a rule or mechanic, update the matching file under `.claude/skills/legatum-rules/references/` (`index.md` lists them) in the same change.
 8. **Branches cut before the 2026-11-22 split.** If your branch conflicts on `docs/learnings.md` or `.claude/skills/legatum-rules/references/game-rules.md`, take master's version of that file (`git checkout origin/master -- <file>`), then either re-add your entry by hand (a learning goes in its own new file, `docs/learnings/<YYYY-MM>/<DD>-<slug>.md`; a rule goes in the matching per-system file) or carry your learnings over with `python3 tools/docs/split_learnings.py <your branch> --base $(git merge-base origin/master <your branch>) --write`. The hygiene gate fails while `docs/learnings.md` is over 30 KB or the `game-rules.md` stub over 5 KB.
 
-## Licence of contributions
+## Licence of contributions (Contributor License Agreement)
 
-By contributing you agree that your contribution is licensed as the repository is: images and video under
-CC BY 4.0 ([LICENSE-ART](LICENSE-ART)) and everything else under the MIT licence ([LICENSE](LICENSE)).
+By submitting a pull request or other contribution to Legatum, you confirm that you have the right to
+contribute it and you grant Sam Corcos a perpetual, worldwide, non-exclusive, royalty-free, irrevocable
+copyright and patent licence to use, reproduce, modify, distribute, sublicense and commercialize your
+contribution as part of Legatum—both under the repository's source-available licence
+([LICENSE](LICENSE), PolyForm Noncommercial License 1.0.0) and under any separate commercial or
+proprietary licences. Original artwork, media and game writing submitted for Legatum are covered under
+[LICENSE-ART](LICENSE-ART) (All Rights Reserved).
 
 See [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) for how we work together and [SECURITY.md](SECURITY.md) to report
 a vulnerability.

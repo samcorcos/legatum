@@ -1,0 +1,11 @@
+Marib Dam, approved roster #530, 2026-11-29. Model Gemini Omni 1.2 Flash, AI Studio,720p16:9,10s.
+Historical basis: https://whc.unesco.org/en/list/1700/ — ancient Sabaean irrigation and oasis agriculture; artistic reconstruction, not exact archaeological engineering documentation.
+
+Prompt v1:
+Ten-second historical wonder cinematic of the ancient Marib irrigation works in the Sabaean kingdom of southern Arabia during the first millennium BCE. Artistic reconstruction, not modern ruins. Begin near two adult water workers in simple undyed linen tunics and wrapped cloth head coverings beside a low stone-lined irrigation channel. They lift a plain timber gate together; flowing water passes through the opening and spreads into the branch channel toward green planted fields. Camera gently rises and draws back to reveal a broad earthen embankment with dressed-stone outlet works across a dry mountain valley, irrigated oasis fields contrasting with arid ochre slopes. Show controlled water making agriculture possible, human skill at the center. Stable gate, coherent hands and water direction, natural effort, no sudden architecture changes. Refined painterly cinematic realism, warm stone, ivory cloth, muted green crops and blue-gray water in soft morning light. No modern concrete dam, turbines, electric devices, vehicles, flags, inscriptions, writing, logos, fantasy or aerial city panorama. Native sound only water flowing, timber creak, footsteps and light wind; no speech, chanting, narration or music.
+
+Source v1: AI Studio session (link withheld)
+Provisional visual pass full10s: coherent gate lift/hands, downstream flow and irrigation fields/embankment. Simplified artistic gate reconstruction, not exact ancient engineering verification. No definite modern hardware or markings. Empty automated speech screen; full listening and independent Claude review pending.
+
+Selected v1, full 10.026667s. Immutable R2 object verified by full GET checksum/bytes/type and Range206/CORS.
+Cut: ffmpeg -i MaribDam-v1.mp4 -t 10.026667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=9.526667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=9.326667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart wonders-MaribDam.mp4

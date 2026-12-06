@@ -5,7 +5,7 @@
 // line for the event (format.ts), so the same rule reads the same on every surface.
 import { itemName, pluralUnit } from '../data';
 import { bearing, empireHeadName, empireMembers, empireTitle, isTeamAlive, unmetTeam } from '../empires';
-import { NEAR_VP } from '../rivalWin';
+import { andList, NEAR_VP } from '../rivalWin';
 import { contextFromViews, formatEvent, victoryNearLine, type HoldCard, type ReportLine } from '../format';
 import { distance } from '../hex';
 import type { Event, Hex, PlayerId, PlayerView, TeamId } from '../types';
@@ -46,10 +46,14 @@ export interface Alarm {
   actorYou?: boolean;
   /** cityLost: the city taken, and which member of your team held it. */
   city?: { name: string; pos: Hex; owner: PlayerId };
+  /** cityLost: the VP that went with the city (a held rival capital, a world wonder, a held goal), in one plain line. */
+  vpLost?: string;
   /** victoryHold: the team that reached its VP target and how its countdown stands. */
   hold?: HoldInfo;
   /** victoryNear: a team two VP short of its target (`vp` now, `target` to reach), from the viewer's side. */
   near?: { stance: HoldStance; vp: number; target: number; scored: ReportLine[] };
+  /** war: the coalition against you launched this turn, and these are its other members' wars, shown on this one card. */
+  coalition?: Alarm[];
   /** peaceDeclined / peaceExpired: the rejected or unanswered Peace offer's terms. */
   peaceOffer?: { proposalId: number; gold: number; proposer: PlayerId };
 }
@@ -93,6 +97,23 @@ export function nearAlarm(view: PlayerView, card: HoldCard, line: ReportLine, sc
 }
 
 /** The alarms this viewer's (fog-filtered) turn events raise, most serious first. */
+/**
+ * The VP a lost city took with it, from the turn's own events: a rival capital you held (1 VP), and any world wonder
+ * or held faction goal its holder lost in the same turn. A lost point is told as plainly as a gained one.
+ */
+export function vpLostWith(events: readonly Event[], city: number, from: PlayerId): string | null {
+  const capital = events.some((x) => x.type === 'CapitalLost' && x.capital === city && x.player === from) ? 1 : 0;
+  const captures = events.filter((x) => x.type === 'CityCaptured' && x.from === from).length;
+  // A wonder or goal lost in a turn with several captures cannot be placed in one city from the events alone.
+  const works = captures === 1 ? events.reduce((n, x) => n + (x.type === 'GreatWorkLost' && x.player === from ? x.vp : 0), 0) : 0;
+  const goal = captures === 1 ? events.reduce((n, x) => n + (x.type === 'FactionGoalLost' && x.player === from ? x.vp : 0), 0) : 0;
+  const total = capital + works + goal;
+  if (!total) return null;
+  const why = [capital ? 'it was a rival capital you held' : '', works ? 'its world wonder went with it' : '', goal ? 'your faction goal stood there' : ''].filter(Boolean).join(', and ');
+  // A goal that stood there may be destroyed with the capture (the Walls of Constantinople), so only promise the rest back.
+  return `You lose ${total} VP: ${why}.${goal ? '' : ` Retake the city and the ${total === 1 ? 'point returns' : 'points return'}.`}`;
+}
+
 export function alarmsForTurn(events: readonly Event[], before: PlayerView | null, after: PlayerView): Alarm[] {
   const me = after.team;
   if (after.finished || after.players.find((p) => p.id === after.me)?.alive === false) return [];
@@ -162,7 +183,10 @@ export function alarmsForTurn(events: readonly Event[], before: PlayerView | nul
       const lost = teamOf(e.from) === me && teamOf(e.to) !== me;
       const city = [...after.cities, ...(before?.cities ?? [])].find((c) => c.id === e.city);
       const team = teamOf(e.to);
-      if (lost && city && team !== undefined) out.push({ kind: 'cityLost', team, events: [i], line: line(e), city: { name: city.name, pos: city.pos, owner: e.from } });
+      if (lost && city && team !== undefined) {
+        const vpLost = vpLostWith(events, e.city, e.from);
+        out.push({ kind: 'cityLost', team, events: [i], line: line(e), city: { name: city.name, pos: city.pos, owner: e.from }, ...(vpLost ? { vpLost } : {}) });
+      }
     }
   });
   // A team that crossed to within two VP of its target; the hold alarm wins on a turn it reaches it. No before view, no crossing.
@@ -172,6 +196,17 @@ export function alarmsForTurn(events: readonly Event[], before: PlayerView | nul
       if (!was || was.vp >= s.target - NEAR_VP || s.vp < s.target - NEAR_VP || s.vp >= s.target || s.victory_hold) continue;
       const card = { team: s.team, vp: s.vp, target: s.target, turnsNeeded: 0 };
       out.push(nearAlarm(after, card, victoryNearLine(card, ctx), scoredLines(events, after, s.team, line), before));
+    }
+  }
+  // The coalition against you launched: its members' wars are one moment, on one card.
+  if (events.some((e) => e.type === 'Coalition' && e.target === me && e.change.kind === 'Launched')) {
+    const pact = after.diplomacy?.pact;
+    const wars = out.filter((a) => a.kind === 'war' && (!pact || pact.target !== me || pact.members.includes(a.team)));
+    if (wars.length > 1) {
+      const [lead, ...others] = wars;
+      lead.coalition = others;
+      lead.events.push(...others.flatMap((a) => a.events));
+      for (const a of others) out.splice(out.indexOf(a), 1);
     }
   }
   // A breach fee and betrayal are one broken-Alliance change. Keep a new War as its own moment.
@@ -212,6 +247,8 @@ export function alarmHeadline(view: PlayerView, alarms: readonly Alarm[]): strin
     return holdHeadline(view, holds[0]);
   }
   const wars = alarms[0]?.kind === 'war' ? alarms.filter((a) => a.kind === 'war') : [];
+  const coalition = wars[0]?.coalition;
+  if (coalition) return `The coalition declares War on you: ${andList([wars[0], ...coalition].map((a) => empireHeadName(view, a.team)))}`;
   // Empires are named as peoples ("The Spartans declare war"), so the verb is always plural.
   const declared = wars.filter((a) => !a.joined), joined = wars.filter((a) => a.joined);
   if (wars.length > 2) return `${wars.length} empires ${joined.length ? 'are at War with you' : 'declare war on you'}`;

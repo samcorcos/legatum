@@ -38,13 +38,6 @@ fn age_game(setup: crate::state::GameSetup) -> GameState {
     s
 }
 
-fn card_slot(s: &GameState, era: u8, pred: impl Fn(&Objective) -> bool) -> u8 {
-    era_objectives(&s.setup, era)
-        .iter()
-        .position(pred)
-        .expect("drawn") as u8
-}
-
 fn player_view_eras(s: &GameState, p: PlayerId) -> Vec<u8> {
     crate::player_view(s, p)
         .eras
@@ -54,11 +47,16 @@ fn player_view_eras(s: &GameState, p: PlayerId) -> Vec<u8> {
 }
 
 #[test]
-fn every_age_draws_one_card_from_its_pool() {
+fn every_age_draws_one_card_from_the_same_seven_kinds() {
     let mut s = setup(71);
-    for era in 2..=7 {
+    for era in 2..=data::era_count() {
         let pool = age_pool(era);
-        assert_eq!(pool.len(), if era >= 4 { 7 } else { 6 });
+        assert_eq!(pool.len(), 7);
+        assert_eq!(pool.iter().filter(|o| o.family() == Family::Pay).count(), 5);
+        assert_eq!(
+            pool.iter().filter(|o| o.family() == Family::Fight).count(),
+            2
+        );
         for seed in 1..60 {
             s.seed = seed;
             let cards = era_objectives(&s, era);
@@ -68,50 +66,34 @@ fn every_age_draws_one_card_from_its_pool() {
         }
     }
     assert!(era_objectives(&s, 1).is_empty());
-    assert!(
-        age_pool(2)
-            .iter()
-            .all(|c| !matches!(c, Objective::Cities { .. }))
-    );
-}
-
-/// The peaceful cards (owner, 2026-11-22, via the review: Ages leaned on war): every Age offers
-/// Patrons, Prosperity and Frontier, and Patrons asks for a building every faction can raise
-/// (the Library line or the Bank, never the Workshop line Egypt lacks or Walls the Mongols lack).
-#[test]
-fn every_age_offers_three_peaceful_cards_every_faction_can_reach() {
-    for era in 2..=data::era_count() {
-        let pool = age_pool(era);
-        let peaceful: Vec<&Objective> = pool
-            .iter()
-            .filter(|o| o.family() != Family::Fight && !matches!(o, Objective::Cities { .. }))
-            .collect();
-        assert_eq!(peaceful.len(), 3, "Age {era}: {pool:?}");
-        assert!(
-            pool.iter()
-                .any(|o| matches!(o, Objective::Population { .. }))
-        );
-        assert!(
-            pool.iter()
-                .any(|o| matches!(o, Objective::Territory { .. }))
-        );
-        let Some(Objective::Buildings { building, .. }) = pool
-            .iter()
-            .find(|o| matches!(o, Objective::Buildings { .. }))
-        else {
-            panic!("Age {era} has a Patrons card");
-        };
-        assert!(
-            matches!(
-                data::building_family(*building),
-                BuildingKind::Library | BuildingKind::Bank | BuildingKind::Market
-            ),
-            "Age {era}: {building:?}"
-        );
-        assert!(pool.iter().filter(|o| o.family() == Family::Fight).count() >= 3);
-    }
     assert!(age_pool(1).is_empty());
     assert!(age_pool(data::era_count() + 1).is_empty());
+}
+
+/// Seven kinds over eight Ages: the first seven Ages show seven different kinds, and the last
+/// Age never repeats the kind of the Age before it.
+#[test]
+fn only_the_last_age_repeats_a_kind_and_never_the_previous_one() {
+    assert_eq!(data::era_count(), 9);
+    for seed in 0..500 {
+        let s = setup(seed);
+        let mut drawn: Vec<Objective> = Vec::new();
+        for era in 2..=data::era_count() {
+            let card = card_of(&s, era).expect("one card an Age");
+            if era < data::era_count() {
+                assert!(!drawn.contains(&card), "seed {seed}: {card:?} twice");
+            } else {
+                assert_ne!(
+                    drawn.last(),
+                    Some(&card),
+                    "seed {seed}: {card:?} two Ages running"
+                );
+            }
+            drawn.push(card);
+        }
+        assert_eq!(drawn.len(), 8);
+        assert_eq!(age_pool(2).len(), 7);
+    }
 }
 
 #[test]
@@ -139,17 +121,12 @@ fn the_first_empire_to_enter_an_era_opens_it_for_everyone_and_future_ages_stay_h
     // Nothing of the Medieval Age, in either view or on the wire.
     let medieval: Vec<String> = era_objectives(&s.setup, 3)
         .iter()
-        .map(|o| o.text())
+        .map(|o| o.text(3, 3, 100))
         .collect();
     for who in [P0, P1] {
         let json = serde_json::to_string(&crate::player_view(&s, who)).unwrap();
         for text in &medieval {
-            if !era_objectives(&s.setup, 2)
-                .iter()
-                .any(|o| o.text() == *text)
-            {
-                assert!(!json.contains(text.as_str()), "{text} leaked to {who:?}");
-            }
+            assert!(!json.contains(text.as_str()), "{text} leaked to {who:?}");
         }
     }
     know_eras_before(&mut s, P0, 2);
@@ -190,77 +167,10 @@ fn an_age_begins_once_when_the_first_empire_enters_its_era() {
     assert_eq!(began(&ev), [Event::AgeBegan { era: 3, first: P0 }]);
 }
 
-fn veterans_age() -> GameState {
-    let mut s = age_game(age_setup(2, |c| {
-        c.iter().any(|o| matches!(o, Objective::Veterans { .. }))
-    }));
-    know_eras_before(&mut s, P0, 1);
-    run(&mut s);
-    s
-}
-
-/// Give `unit` enough XP to stand at `level` (one grant, so one promotion event of many levels).
-fn promote_to(s: &mut GameState, unit: UnitId, level: u8) {
-    let xp = crate::rules::promotion::threshold(level).unwrap() - s.units[&unit].xp;
-    crate::rules::promotion::grant_xp(s, &[(unit, xp)], &mut Vec::new());
-}
-
 #[test]
-fn veterans_count_levels_gained_in_battle_and_score_at_turn_end() {
-    let mut s = veterans_age();
-    let slot = card_slot(&s, 2, |o| matches!(o, Objective::Veterans { .. }));
-    let card = era_objectives(&s.setup, 2)[usize::from(slot)];
-    let Objective::Veterans { n } = card else {
-        unreachable!()
-    };
-    assert_eq!(card.progress(&s, P1, 2), 0);
-    let a = crate::game::spawn_unit(&mut s, P1, UnitKind::Spearman, at(5, 7));
-    let b = crate::game::spawn_unit(&mut s, P1, UnitKind::Spearman, at(6, 7));
-    promote_to(&mut s, a, 1);
-    assert_eq!(card.progress(&s, P1, 2), 1);
-    assert_eq!(
-        card.progress(&s, P0, 2),
-        0,
-        "another empire's units count for it alone"
-    );
-    // Levels gained across one grant count each.
-    promote_to(&mut s, b, u8::try_from(n).unwrap() - 1);
-    assert_eq!(card.progress(&s, P1, 2), u32::from(n));
-    run(&mut s);
-    assert_eq!(s.player(P1).eras[&2].scored.unwrap().slot, slot);
-    assert!(s.player(P0).eras[&2].scored.is_none());
-}
-
-#[test]
-fn levels_a_unit_already_has_or_starts_with_count_nothing() {
-    let mut s = veterans_age();
-    let card = Objective::Veterans { n: 4 };
-    // A unit that has the XP from before the reveal, or a bought unit that starts with it.
-    let a = crate::game::spawn_unit(&mut s, P1, UnitKind::Spearman, at(5, 7));
-    s.units.get_mut(&a).unwrap().xp = crate::rules::promotion::threshold(3).unwrap();
-    assert_eq!(card.progress(&s, P1, 2), 0);
-    // Only the next level counts.
-    promote_to(&mut s, a, 4);
-    assert_eq!(card.progress(&s, P1, 2), 1);
-    // XP that stays inside a level adds nothing.
-    crate::rules::promotion::grant_xp(&mut s, &[(a, 1)], &mut Vec::new());
-    assert_eq!(card.progress(&s, P1, 2), 1);
-}
-
-#[test]
-fn cards_do_not_expire() {
-    let mut s = veterans_age();
-    s.turn += 400;
-    let a = crate::game::spawn_unit(&mut s, P0, UnitKind::Spearman, at(5, 7));
-    promote_to(&mut s, a, 4);
-    run(&mut s);
-    assert!(s.player(P0).eras[&2].scored.is_some());
-}
-
-#[test]
-fn fight_deeds_start_at_reveal_while_holdings_count_now() {
-    let mut s = age_game(age_setup(2, |_| true));
-    // Banked before the reveal: a hard capture, a walled capture, a city.
+fn captures_count_from_when_the_age_began() {
+    let mut s = age_game(age_setup(2, |c| c.contains(&Objective::Breach)));
+    // Banked before the reveal: two hard captures and two walled captures.
     found(&mut s, P1, at(3, 3));
     let f = &mut s.player_mut(P1).fight;
     f.humbled = 2;
@@ -268,47 +178,32 @@ fn fight_deeds_start_at_reveal_while_holdings_count_now() {
     know_eras_before(&mut s, P0, 1);
     run(&mut s);
     for card in [Objective::HumbleTheMighty, Objective::Breach] {
-        assert_eq!(card.progress(&s, P1, 2), 0, "{}", card.text());
+        assert_eq!(captures(&s, P1, 2, card), 0, "{}", card.name());
     }
-    assert_eq!(Objective::Cities { n: 1 }.progress(&s, P1, 2), 1);
-    found(&mut s, P1, at(9, 3));
-    assert_eq!(Objective::Cities { n: 1 }.progress(&s, P1, 2), 2);
+    assert_eq!(progress(&s, P1, 2), (0, 1));
     s.player_mut(P1).fight.walled += 1;
-    assert_eq!(Objective::Breach.progress(&s, P1, 2), 1);
+    assert_eq!(captures(&s, P1, 2, Objective::Breach), 1);
+    assert_eq!(progress(&s, P1, 2), (1, 1));
+    // An Age that has not begun counts nothing.
+    assert_eq!(progress(&s, P1, 3), (0, 0));
 }
 
-/// Rules 31 cut the two paid cards, Tribute (Gold) and Monument (a Triumphal Arch). Every Age
-/// keeps a drawable pool and no draw, in any game, ever offers either.
+/// A card never expires: a capture hundreds of turns after the reveal still scores it.
 #[test]
-fn the_tribute_and_monument_cards_are_gone_and_every_age_still_has_cards() {
-    for era in 2..=7 {
-        let pool = age_pool(era);
-        assert!(!pool.is_empty(), "Age {era} has a pool");
-        assert!(
-            pool.iter()
-                .all(|o| !o.text().starts_with("Tribute") && !o.text().starts_with("Monument")),
-            "Age {era}: {pool:?}"
-        );
-        for seed in 1..200 {
-            let setup = setup(seed);
-            let drawn = era_objectives(&setup, era);
-            assert_eq!(drawn.len(), 1, "Age {era}, seed {seed}");
-            assert!(scaled_pool(&setup, era).contains(&drawn[0]));
-        }
-    }
-    assert!(
-        BuildingKind::ALL
-            .iter()
-            .all(|b| !serde_json::to_string(b).unwrap().contains("Triumphal"))
-    );
-    assert!(serde_json::from_str::<Objective>(r#"{"kind":"SpendGold","gold":70}"#).is_err());
-    assert!(serde_json::from_str::<Objective>(r#"{"kind":"Monument","production":80}"#).is_err());
+fn cards_do_not_expire() {
+    let mut s = age_game(age_setup(2, fight_card));
+    know_eras_before(&mut s, P0, 1);
+    run(&mut s);
+    s.turn += 400;
+    win_fights(&mut s, P0);
+    run(&mut s);
+    assert!(s.player(P0).eras[&2].scored.is_some());
 }
 
 /// The freeze names itself on a refused purchase (not "is resisting occupation").
 #[test]
 fn an_occupied_city_refuses_with_the_occupied_text() {
-    let mut s = veterans_age();
+    let mut s = two_players();
     let city = found(&mut s, P0, at(3, 3));
     s.cities.get_mut(&city).unwrap().occupied_from = Some(P1);
     s.player_mut(P0).gold = 10_000;
@@ -371,7 +266,7 @@ fn standings(vp: &[(u8, u32)]) -> BTreeMap<TeamId, u32> {
     vp.iter().map(|(t, v)| (TeamId(*t), *v)).collect()
 }
 
-/// Rules 53 (owner, 2026-11-22): the sole VP leader scores Humble the mighty from the rival with
+/// Rules 53: the sole VP leader scores Humble the mighty from the rival with
 /// the most VP, and from nobody else.
 #[test]
 fn a_sole_leader_humbles_only_the_top_rival() {
@@ -569,43 +464,12 @@ fn great_works_score_directly() {
     assert!(crate::scoring::vp(&s, P0).contains(&(VpSource::GreatWork { of: P0 }, 2)));
 }
 
-/// Gain what the Age's Expand card asks for (cities, population or territory).
-fn gain_expand(s: &mut GameState, era: u8) {
-    let expand = era_objectives(&s.setup, era)
-        .into_iter()
-        .find(|o| o.family() == Family::Expand)
-        .unwrap();
-    match expand {
-        Objective::Cities { n } => {
-            for i in 0..i32::from(n) {
-                found(s, P0, at(1 + (i % 4) * 4, 1 + (i / 4) * 5));
-            }
-        }
-        _ => {
-            found(s, P0, at(3, 3));
-            found(s, P0, at(9, 3));
-            for c in s.cities.values_mut() {
-                c.population = 60;
-            }
-            for t in s.map.tiles.iter_mut() {
-                t.owner = Some(P0);
-            }
-        }
-    }
-}
-
-fn expand_card(cards: &[Objective]) -> bool {
-    cards[0].family() == Family::Expand
-}
-
 #[test]
-fn an_age_is_scored_once_by_meeting_its_card_and_stays_open_otherwise() {
-    let mut s = age_game(age_setup(2, expand_card));
+fn an_age_is_scored_once_by_its_capture_and_stays_open_otherwise() {
+    let mut s = age_game(age_setup(2, fight_card));
     // Not entered yet: nothing is recorded.
     run(&mut s);
     assert_eq!(s.player(P0).eras.len(), 0);
-    // Entering era 2 (finishing the Ancient era) scores nothing here: current holdings
-    // are still below this card's target.
     let last = TechId::Writing;
     s.player_mut(P0)
         .techs
@@ -627,14 +491,15 @@ fn an_age_is_scored_once_by_meeting_its_card_and_stays_open_otherwise() {
     assert!(
         !ev.iter()
             .any(|e| matches!(e, Event::EraObjectiveScored { .. })),
-        "the holdings are still short of the target"
+        "nothing scores by entering an Age"
     );
-    // Holding what the Expand objective asks for scores it.
-    gain_expand(&mut s, 2);
+    win_fights(&mut s, P0);
     let ev = run(&mut s);
-    assert!(ev.iter().any(
-        |e| matches!(e, Event::EraObjectiveScored { player, era: 2, slot: 0, .. } if *player == P0)
-    ));
+    assert!(ev.iter().any(|e| matches!(
+        e,
+        Event::EraObjectiveScored { player, era: 2, slot: 0, vp: 1, how, .. }
+            if *player == P0 && how.starts_with("Captured a city")
+    )));
     assert!(scoring::vp(&s, P0).contains(&(VpSource::EraObjective { era: 2 }, 1)),);
     // Only once.
     let ev = run(&mut s);
@@ -642,52 +507,8 @@ fn an_age_is_scored_once_by_meeting_its_card_and_stays_open_otherwise() {
         !ev.iter()
             .any(|e| matches!(e, Event::EraObjectiveScored { .. }))
     );
-    // The other empire never met anything: the Age stays open for it.
+    // The other empire captured nothing: the Age stays open for it.
     assert!(s.player(P1).eras[&2].scored.is_none());
-}
-
-#[test]
-fn holdings_can_score_when_an_age_begins() {
-    let mut s = age_game(age_setup(2, expand_card));
-    gain_expand(&mut s, 2);
-    know_eras_before(&mut s, P0, 1);
-    let ev = run(&mut s);
-    assert!(
-        ev.iter().any(
-            |e| matches!(e, Event::EraObjectiveScored { player, era: 2, .. } if *player == P0)
-        )
-    );
-    for o in era_objectives(&s.setup, 2) {
-        assert!(o.progress(&s, P0, 2) >= o.target(), "{}", o.text());
-    }
-    // Before an Age begins, nothing counts for it either.
-    for o in era_objectives(&s.setup, 3) {
-        assert_eq!(o.progress(&s, P0, 3), 0, "{}", o.text());
-    }
-}
-
-#[test]
-fn the_view_reports_current_holdings_without_resetting_other_ages() {
-    let mut s = age_game(setup_where(|s| {
-        expand_card(&era_objectives(s, 3)) && fight_card(&era_objectives(s, 2))
-    }));
-    found(&mut s, P0, at(3, 3));
-    know_eras_before(&mut s, P0, 2);
-    s.turn = 112;
-    run(&mut s);
-    let o = era_objectives(&s.setup, 3)[0];
-    let total = o.progress(&s, P0, 3);
-    let accounting = crate::player_view(&s, P0).objective_accounting;
-    let line = accounting
-        .iter()
-        .find(|p| p.era == 3 && p.slot == 0)
-        .unwrap();
-    assert_eq!(line.total, total);
-    s.turn = 113;
-    win_fights(&mut s, P0);
-    run(&mut s);
-    assert!(s.player(P0).eras[&2].scored.is_some());
-    assert_eq!(o.progress(&s, P0, 3), total);
 }
 
 /// Pile up enough fights to meet any fight card.
@@ -723,9 +544,8 @@ fn one_event_scores_one_age_and_fight_progress_survives_another_score() {
     assert_eq!(scored, vec![2], "R2: one era a turn, the oldest first");
     assert!(s.player(P0).eras[&3].scored.is_none());
     // The same deeds still count for era 3; R2 awards it on the next turn.
-    for o in era_objectives(&s.setup, 3) {
-        assert!(o.progress(&s, P0, 3) >= o.target(), "{}", o.text());
-    }
+    let (current, target) = progress(&s, P0, 3);
+    assert!(current >= target && target > 0);
     let ev = run(&mut s);
     assert!(
         ev.iter().any(
@@ -734,62 +554,12 @@ fn one_event_scores_one_age_and_fight_progress_survives_another_score() {
     );
 }
 
-#[test]
-fn holdings_count_current_cities_population_and_territory_after_another_score() {
-    let mut s = age_game(age_setup(2, fight_card));
-    know_eras_before(&mut s, P0, 2);
-    run(&mut s);
-    found(&mut s, P0, at(3, 3));
-    found(&mut s, P0, at(9, 3));
-    for c in s.cities.values_mut() {
-        c.population = 12;
-    }
-    assert_eq!(Objective::Cities { n: 2 }.progress(&s, P0, 2), 2);
-    assert_eq!(Objective::Cities { n: 2 }.progress(&s, P0, 3), 2);
-    assert_eq!(Objective::Population { n: 24 }.progress(&s, P0, 3), 24);
-    // Scoring era 2 leaves the era 3 holding totals alone.
-    win_fights(&mut s, P0);
-    run(&mut s);
-    assert!(s.player(P0).eras[&2].scored.is_some());
-    assert_eq!(Objective::Cities { n: 2 }.progress(&s, P0, 3), 2);
-    assert_eq!(Objective::Population { n: 24 }.progress(&s, P0, 3), 24);
-    let territory = Objective::Territory { n: 1 }.progress(&s, P0, 3);
-    found(&mut s, P0, at(3, 12));
-    assert_eq!(Objective::Cities { n: 2 }.progress(&s, P0, 3), 3);
-    let gone = *s.cities.keys().next().unwrap();
-    s.cities.remove(&gone);
-    assert_eq!(Objective::Cities { n: 2 }.progress(&s, P0, 3), 2);
-    assert!(Objective::Territory { n: 1 }.progress(&s, P0, 3) >= territory);
-}
-
-#[test]
-fn a_buildings_objective_counts_every_city_holding_the_building() {
-    let mut s = two_players();
-    let a = found(&mut s, P0, at(3, 3));
-    found(&mut s, P0, at(9, 3));
-    s.cities
-        .get_mut(&a)
-        .unwrap()
-        .buildings
-        .insert(BuildingKind::Market);
-    know_eras_before(&mut s, P0, 1);
-    run(&mut s);
-    let o = Objective::Buildings {
-        building: BuildingKind::Market,
-        cities: 2,
-    };
-    assert_eq!(o.progress(&s, P0, 2), 1, "the Market held at entry counts");
-    let b = *s.cities.keys().find(|c| **c != a).unwrap();
-    s.cities
-        .get_mut(&b)
-        .unwrap()
-        .buildings
-        .insert(BuildingKind::Market);
-    assert_eq!(o.progress(&s, P0, 2), 2);
-}
-
+/// Give `player` exactly `points` VP of scored Age cards (1 VP Ages first, then 2 VP Ages).
 fn give_era_points(state: &mut GameState, player: PlayerId, points: u8) {
-    for era in 2..2 + points {
+    let twos = points.saturating_sub(4).div_ceil(2);
+    let ones = points - 2 * twos;
+    let eras = (2..2 + ones).chain(TWO_VP_FROM_ERA..TWO_VP_FROM_ERA + twos);
+    for era in eras {
         state.player_mut(player).eras.insert(
             era,
             EraRecord {
@@ -1253,39 +1023,33 @@ fn the_view_publishes_opted_in_decadence() {
     assert_eq!(other.decadence_percent, 0);
 }
 
+/// The `objective-scale` knob moves the posted Gold and Science prices and nothing else.
 #[test]
-fn card_counts_are_the_written_counts_unless_the_knob_scales_them() {
-    let mut counted = 0;
+fn the_scale_knob_moves_gold_and_science_prices_only() {
     for seed in 1..40 {
         let mut big = setup(seed);
         big.rule_experiments.apply("objective-scale=150").unwrap();
         assert_eq!(setup(seed).rule_experiments.objective_scale_percent(), 100);
         for era in 2..=data::era_count() {
-            let (base, scaled) = (era_objectives(&setup(seed), era), era_objectives(&big, era));
-            assert_eq!(base.len(), scaled.len());
-            for (b, n) in base.iter().zip(&scaled) {
-                assert_eq!(n.family(), b.family(), "the draw does not move");
-                let counted_kind = matches!(
-                    b,
-                    Objective::Cities { .. }
-                        | Objective::Population { .. }
-                        | Objective::Territory { .. }
-                        | Objective::Buildings { .. }
-                ) && !matches!(b, Objective::Cities { .. });
-                if counted_kind {
-                    counted += 1;
-                    assert!(
-                        n.target().abs_diff((b.target() * 150 + 50) / 100) <= 1,
-                        "{b:?} -> {n:?}"
-                    );
-                    assert!(n.target() > b.target(), "{b:?} -> {n:?}");
-                } else {
-                    assert_eq!(n.target(), b.target(), "other cards are not scaled");
+            assert_eq!(
+                era_objectives(&setup(seed), era),
+                era_objectives(&big, era),
+                "the draw does not move"
+            );
+        }
+    }
+    for card in age_pool(2) {
+        for era in 2..=data::era_count() {
+            let (base, scaled) = (card.price(era, era, 100), card.price(era, era, 150));
+            match (&base, &scaled) {
+                (Price::Gold { amount: b }, Price::Gold { amount: n })
+                | (Price::Science { amount: b }, Price::Science { amount: n }) => {
+                    assert_eq!(*n, (b * 150 + 50) / 100, "{card:?} in Age {era}")
                 }
+                _ => assert_eq!(base, scaled, "{card:?} is not scaled"),
             }
         }
     }
-    assert!(counted > 0);
 }
 
 fn breach_walls_bar(s: &mut GameState, attacker_owner: PlayerId, city: CityId) -> Vec<Event> {
@@ -1603,10 +1367,14 @@ fn peace_rebuild_and_third_party_capture_do_not_falsely_score_breach() {
 }
 
 #[test]
-fn breach_text_explains_standing_and_broken_walls_during_war() {
-    let text = Objective::Breach.text();
-    assert!(
-        text.contains("Walls") && text.contains("broke during this war"),
-        "Breach text should explain both standing Walls and continuing eligibility after breaking Walls: {text}"
+fn breach_text_is_the_short_rule() {
+    // The card says the short rule; the Guide holds the detail about Walls broken earlier in
+    // the same war.
+    assert_eq!(
+        Objective::Breach.text(2, 2, 100),
+        "Breach: capture a city with Walls"
     );
 }
+
+#[path = "objectives_pay_tests.rs"]
+mod pay;

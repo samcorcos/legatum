@@ -25,6 +25,7 @@ export function eventIcon(e: Event, faction?: (player: number) => Faction | unde
     case 'CityStarved': return 'yield-food';
     case 'ProductionCompleted': return itemIcon(e.item, faction?.(e.owner));
     case 'ItemBought': case 'TileBought': case 'TreatyPayment': return 'yield-gold';
+    case 'CityLooted': return 'ui-alert';
     case 'TilePillaged': return mine?.(e.raider) ? (e.healed > 0 ? 'mark-heal' : 'yield-gold') : 'ui-alert';
     case 'WonderRaceLost': return buildingIconName(e.building);
     case 'AircraftRebased': return unitIconName(e.kind, faction?.(e.owner));
@@ -35,6 +36,8 @@ export function eventIcon(e: Event, faction?: (player: number) => Faction | unde
     // The era's numeral seal, as on the era banner and the takeover.
     case 'EraEntered': case 'AgeBegan': return `era-numeral:${eraNumeral(e.era - 1)}`;
     case 'EraObjectiveScored': return 'emblem-milestone';
+    case 'TreatiseBegun': return 'yield-science';
+    case 'LevyEnded': return 'emblem-milestone';
     case 'CapitalTaken': return 'vp';
     case 'CapitalSacked': return 'vp';
     case 'GoldGiven': return 'yield-gold';
@@ -57,7 +60,7 @@ export function eventIcon(e: Event, faction?: (player: number) => Faction | unde
     case 'CapitalFell': return 'emblem-captured';
     case 'WarDeclared': case 'WarJoined': case 'CallToArms': case 'CallAnswered': case 'CallLapsed': return 'unit-spearman';
     case 'PeaceEstablished': case 'TreatyActivated': return 'treaty-peace';
-    case 'TreatyEnded': case 'TreatyBreached': case 'AllianceBetrayed': return 'ui-alert';
+    case 'TreatyEnded': case 'TreatyBreached': case 'AllianceBetrayed': case 'Coalition': return 'ui-alert';
     case 'ProposalCreated': case 'ProposalAccepted': case 'ProposalRejected': case 'ProposalWithdrawn': case 'ProposalExpired': case 'ProposalInvalidated':
       return 'treaty-offer';
     case 'PlayerEliminated': return 'ui-cross';

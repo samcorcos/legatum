@@ -1,0 +1,28 @@
+Stealth Bomber introduction. Google Gemini Omni 1.2 Flash via AI Studio, 720p16:9, 8s, 2026-11-28. Current miniature and unit prompt viewed, not uploaded. Independent art/listening review required.
+
+Prompt v1:
+Eight-second cinematic of a completely unmarked flying-wing stealth bomber over a vast cloud sea. Broad swept tailless wing, double-W sawtooth trailing edge, smooth blended cockpit hump with small angular windows, buried top intakes, no vertical fins or external stores. Entire aircraft plain matte charcoal gray with panel seams only: absolutely no stars, bars, roundels, flags, letters, numbers, badges, serials or logos. Wide aerial three-quarter tracking shot, whole wing visible as it makes a slow shallow bank, stable continuous geometry and restrained cloud reflections. Refined painterly cinematic realism, dark gray metal against ivory clouds and soft low sunlight. No firing, bombing, combat, explosions, propellers or fantasy. Audio: distant subdued jet rumble and airflow only; no voices, speech, radio, music or narration.
+
+Source v1: AI Studio session (link withheld)
+REJECTED v1: pale circle-and-bar aircraft markings on upper surfaces, cockpit label-like marks. Stable geometry but no upload until corrected.
+
+Prompt v2 (same-chat surface repaint):
+Repaint the entire flying-wing aircraft in the generated video with uniform matte charcoal-black paint. Cover every pale circular patch, bar-shaped symbol, rosette, badge and small red or white label on both wing surfaces and near the cockpit with seamless dark paint. In particular remove the pale circle with horizontal bars on the upper center-left wing and the smaller pale mark near the far wing tip. Preserve fine panel seams, natural lighting gradients and the cockpit glazing, but leave no contrasting painted graphic, letter, number or symbol anywhere. Preserve the aircraft geometry, flight, camera, clouds and duration. Keep engine and wind audio, no voices or music.
+
+Source v2: same chat as v1, second output.
+HOLD v2: center circle-bars and cockpit labels removed, but far-wingtip pale emblem remains at4s approximatelyx297-329,y198-212. Geometry and finish stable. No upload until corrected.
+
+Prompt v3 (same-chat precise wingtip cleanup):
+Make one precise correction to the last video. On the FAR LEFT WING TIP, near the upper-left edge of the aircraft in the image, a small pale white emblem remains. At the four-second frame it is near pixel x313,y205 in the1280x720 image. Paint over this entire light-colored outline shape with uninterrupted dark charcoal matching the wing surface. Track this exact wing patch throughout every frame so the white emblem is completely absent, not just darker. Preserve the wing shape, panel seams, lighting and all other already-clean surfaces. Do not add any new symbols or text. Keep the entire existing aircraft, flight, clouds, camera, duration and audio unchanged.
+
+Source v3: same chat, third output.
+REJECTED v3: residual far-wing emblem unchanged despite precise edit. Central cleanup remains good. Switch to fresh low/front angle rather than repeat ineffective edit.
+
+Prompt v4 (fresh front-on ground scene):
+Eight-second cinematic, LOW FRONT-ON view of a completely anonymous flying-wing aircraft prototype taxiing slowly on an empty concrete runway. Broad swept tailless wing, smooth central cockpit hump with small angular windows, wide low silhouette, extended landing gear, no vertical fins or tailplane. Entire skin uniform plain matte charcoal, no contrasting painted shapes, symbols, letters, numbers, roundels, badges or emblems. Camera stays low directly in front so upper wing surfaces are not exposed. Whole wingspan visible against dawn sky. Aircraft rolls forward a few meters and settles, tires rotate naturally, rigid continuous wing geometry, subtle engine heat shimmer behind. Refined painterly realism with dark gray metal, pale sky and warm concrete. No people outside cockpit, flags, weapons firing, combat, logos or fantasy. Audio: low distant jet idle and tire rumble only; no radio, speech, voices, music or narration.
+
+Source v4: AI Studio session (link withheld)
+Selected v4: provisional visual pass, full 8 seconds. Stable front-facing tailless wing, nose, cockpit and three landing-gear assemblies with pavement contact. No visible insignia or readable lettering; distant signage unreadable. Front angle does not verify full wingspan/trailing-edge planform. Local Whisper returned empty segments; full listening and independent Claude review pending.
+
+Selected v4, selected duration 8.042667s from start. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
+Cut: ffmpeg -i stealth-bomber-v4.mp4 -t 8.042667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.542667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.342667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-stealth-bomber.mp4

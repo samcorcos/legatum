@@ -250,10 +250,8 @@ impl Planner<'_> {
         (own, denied)
     }
 
-    /// A rival's next public VP can depend on this city even before it scores. Great Work
-    /// construction is public and city-specific; a city/territory objective exposes the rule
-    /// and era entry, though not the rival's private progress, so count denial is a smaller
-    /// estimate rather than an invented completed point.
+    /// A rival's next public VP can depend on this city even before it scores: Great Work
+    /// construction is public and city-specific.
     pub(crate) fn rival_objective_denial(&self, city: &CityView) -> i32 {
         if self.decisions.vp_denial == 0 || city.owner.is_barbarian() {
             return 0;
@@ -271,25 +269,7 @@ impl Planner<'_> {
             .map(|w| 100 + 200 * w.progress.max(0) / w.cost.max(1))
             .max()
             .unwrap_or(0);
-        let count = v
-            .eras
-            .iter()
-            .filter(|era| {
-                era.entered_by.contains(&city.owner)
-                    && !era.scored_by.iter().any(|s| s.player == city.owner)
-            })
-            .flat_map(|era| &era.objectives)
-            .filter(|o| {
-                matches!(
-                    o.objective,
-                    legatum_core::objectives::Objective::Cities { .. }
-                        | legatum_core::objectives::Objective::Territory { .. }
-                )
-            })
-            .count()
-            .min(2) as i32
-            * 40;
-        (work + count + self.tomb_site_denial(city)) * self.decisions.vp_denial / 100
+        (work + self.tomb_site_denial(city)) * self.decisions.vp_denial / 100
     }
 
     /// Whether our captures are priced as sacks (gene `sack_price`): the Celts burn every city
@@ -440,7 +420,6 @@ impl Planner<'_> {
                     .iter()
                     .any(|s| s.team == v.team && s.target.saturating_sub(s.vp) <= 4))
             || self.endgame_victory_planning()
-            || self.objective_close()
     }
 
     fn endgame_victory_planning(&self) -> bool {
@@ -670,7 +649,6 @@ impl Planner<'_> {
                     return (0, 0);
                 };
                 delay = city.pos.distance(site) + 2;
-                points += self.objective_item_points(city, opt.item);
             }
             ProductionItem::Unit { .. } => return (0, 0),
             ProductionItem::Building { building } | ProductionItem::Wonder { building, .. } => {
@@ -682,7 +660,6 @@ impl Planner<'_> {
                 if data::is_great_work(building) {
                     points += self.missing_great_work();
                 }
-                points += self.objective_item_points(city, opt.item);
                 if self.goal_pending() && self.building_completes_goal(city, building) {
                     points += legatum_core::goals::spec(self.faction).vp;
                 }

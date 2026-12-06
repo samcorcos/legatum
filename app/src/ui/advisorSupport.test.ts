@@ -51,6 +51,15 @@ describe('advisor: supporting a city', () => {
     expect(strategyTip(v, { [`support:${city.id}`]: v.turn, '#support': SUPPORT_EXPLAINED }, false, null, [], null, {}, [], plan)!.detail).toBeDefined();
   });
 
+  it('names barbarians as Barbarians, never as a numbered empire', async () => {
+    const { v, city, enemies, plan } = await siege();
+    for (const e of enemies) e.owner = 255;
+    const tip = strategyTip(v, {}, false, null, [], null, {}, [], plan)!;
+    expect(tip.id).toBe(`tip:support:${city.id}`);
+    expect(tip.why).toMatch(new RegExp(`^Barbarians have 3 military units near ${city.name}\\.`));
+    expect(tip.why).not.toMatch(/Empire/);
+  });
+
   it('comes before the city alarm it answers', async () => {
     const { v, city, plan } = await siege();
     const ctx = { view: v, orders: [], selection: null, humans: 1, touch: false, plan };
@@ -107,6 +116,27 @@ describe('advisor: supporting a city', () => {
     expect(strategyTip(v, {}, false, null, [], null, {}, [], [{ type: 'SetProduction', city: city.id, item: building }])?.id).not.toBe(`tip:defender:${city.id}`);
     v.units = v.units.filter((u) => u.id !== enemies[1].id);
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)?.id).not.toBe(`tip:defender:${city.id}`);
+  });
+
+  it('suggests buying the defender when the Hard plan buys one, since a bought unit supports the city this turn', async () => {
+    const { v, city, supporter, enemies } = await siege();
+    v.units = v.units.filter((u) => u.id !== supporter.id && u.id !== enemies[2].id);
+    const ring2 = v.tiles.map((_, i) => hexAt(i, v.width)).filter((p) => distance(p, city.pos) === 2);
+    enemies.slice(0, 2).forEach((e, i) => { e.pos = ring2[i]; });
+    const option = city.detail!.options.find((o) => o.item.kind === 'Unit' && o.item.unit === 'Spearman')!;
+    option.resource_blocker = null;
+    const plan: Order[] = [{ type: 'BuyItem', city: city.id, item: option.item }];
+    const name = itemName(option.item, v.players.find((p) => p.id === v.me)?.faction);
+    const tip = strategyTip(v, {}, false, null, [], null, {}, [], plan)!;
+    expect(tip.id).toBe(`tip:defender:${city.id}`);
+    expect(tip.title).toBe(`Buy a defender for ${city.name}`);
+    expect(tip.why).toMatch(new RegExp(`only its garrison defends it\\. A melee unit bought there supports it this turn\\.$`));
+    expect(tip.steps).toEqual([
+      { instruction: `Click ${city.name}.`, target: { kind: 'tile', hex: city.pos } },
+      { instruction: `Click Buy beside ${name}.`, target: { kind: 'control', name: 'buyItem', value: itemKey(option.item) } },
+    ]);
+    // Already bought this turn: quiet.
+    expect(strategyTip(v, {}, false, null, [{ type: 'BuyItem', city: city.id, item: option.item }], null, {}, [], plan)?.id).not.toBe(`tip:defender:${city.id}`);
   });
 
   it('names a support move as advice in the unit suggestion and the map note', async () => {

@@ -78,8 +78,8 @@ for (const size of SIZES) test.describe(`unlock hovercard ${size.width}x${size.h
     await expect(hover.getByTestId('uc-matchup')).toContainText('mounted');
     await expect(hover.getByTestId('uc-matchup')).toContainText('Weak to');
     await expect(hover.locator('[data-stat="strength"]')).toContainText('20');
-    await expect(hover.locator('[data-stat="strength"]')).toContainText('25');
-    await expect(hover.locator('[data-stat="strength"] .uc-delta')).toHaveText('+25%');
+    await expect(hover.locator('[data-stat="strength"]')).toContainText('24');
+    await expect(hover.locator('[data-stat="strength"] .uc-delta')).toHaveText('+20%');
     await expect(hover).toContainText('Compared with Spearman');
     await expect(hover.getByTestId('uc-upgrade')).toContainText('Upgrade from Spearman');
     await expect(hover.getByTestId('uc-upgrade').locator('img')).toHaveCount(2);

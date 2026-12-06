@@ -139,7 +139,8 @@ pub fn visible_events(
                 | Event::BordersOpened { .. }
                 | Event::BordersClosed { .. }
                 | Event::TreatyBreached { .. }
-                | Event::AllianceBetrayed { .. } => true,
+                | Event::AllianceBetrayed { .. }
+                | Event::Coalition { .. } => true,
                 Event::TreatyPayment { player, .. } => teammates.contains(player),
                 // Gold between two empires (a gift or a deal) is private to their teams.
                 Event::GoldGiven { from, to, .. } => {
@@ -174,7 +175,10 @@ pub fn visible_events(
                 }
                 Event::OrderSuperseded { decision } => decision.team == before.team,
                 // A World Age is revealed to every empire, so its scores are public.
-                Event::EraObjectiveScored { .. } | Event::AgeBegan { .. } => true,
+                Event::EraObjectiveScored { .. }
+                | Event::AgeBegan { .. }
+                | Event::TreatiseBegun { .. }
+                | Event::LevyEnded { .. } => true,
                 Event::GreatWorkCompleted { .. }
                 | Event::GreatWorkLost { .. }
                 | Event::CapitalTaken { .. }
@@ -291,6 +295,12 @@ pub fn visible_events(
                     teammates.contains(owner) && at(*pos)
                 }
                 Event::BarbarianRaidLaunched { owner, .. } => teammates.contains(owner),
+                Event::CityLooted {
+                    city,
+                    owner,
+                    at: pos,
+                    ..
+                } => teammates.contains(owner) || cities.contains(city) || at(*pos),
                 Event::BarbarianCampCleared { by, at: pos, .. } => {
                     teammates.contains(by) || at(*pos)
                 }

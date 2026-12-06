@@ -116,7 +116,7 @@ describe.skipIf(!available)('city strike core behavior', () => {
     expect(melee).toHaveLength(2);
     for (const u of [a, b]) {
       expect(melee).toEqual(expect.arrayContaining([expect.objectContaining({ attacker: u.id,
-        defender: expect.objectContaining({ kind: 'Unit', unit: garrison.id }), attacker_hp_after: 10, damage_to_attacker: 30 })]));
+        defender: expect.objectContaining({ kind: 'Unit', unit: garrison.id }), attacker_hp_after: 14, damage_to_attacker: 26 })]));
       expect(events.some((e) => e.type === 'UnitDestroyed' && e.unit === u.id)).toBe(false);
     }
     expect(events.some((e) => e.type === 'CityCaptured')).toBe(true);

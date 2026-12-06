@@ -219,21 +219,46 @@ fn fighter_production_counts_coverage_and_a_pending_fighter() {
 
 #[test]
 fn germany_186_finishes_its_useful_bomber_instead_of_restarting_infantry() {
-    let view: PlayerView = load(include_bytes!(
+    let mut view: PlayerView = load(include_bytes!(
         "../fixtures/japan-1026/T186-p2.view.json.gz"
     ));
+    // Give the archived city some banked Infantry work so it is still the tempting
+    // alternative on the flatter strength curve.
+    let infantry = view
+        .cities
+        .iter_mut()
+        .find(|city| city.id == CityId(3))
+        .unwrap()
+        .detail
+        .as_mut()
+        .unwrap()
+        .options
+        .iter_mut()
+        .find(|option| {
+            option.item
+                == ProductionItem::Unit {
+                    unit: UnitKind::Infantry,
+                }
+        })
+        .unwrap();
+    infantry.production_banked = 40;
+    infantry.production_stored = 40;
+    infantry.turns = 15;
     let memory: Option<crate::OpponentMemory> = load(include_bytes!(
         "../fixtures/japan-1026/T186-p2.memory.json.gz"
     ));
     let mut brain = germany().1;
     brain.restore_opponent_memory(memory.clone().unwrap());
     let old = brain.orders(&view);
-    assert!(old.contains(&Order::SetProduction {
-        city: CityId(3),
-        item: ProductionItem::Unit {
-            unit: UnitKind::Infantry
-        }
-    }));
+    assert!(
+        old.contains(&Order::SetProduction {
+            city: CityId(3),
+            item: ProductionItem::Unit {
+                unit: UnitKind::Infantry
+            }
+        }),
+        "restart Infantry without commitment: {old:?}"
+    );
     brain.restore_opponent_memory(memory.unwrap());
     brain.decisions.air_commitment = 1;
     let new = brain.orders(&view);

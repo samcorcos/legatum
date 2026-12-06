@@ -944,6 +944,41 @@ pub fn treaty_upkeep(state: &GameState, p: PlayerId) -> Breakdown {
     b
 }
 
+/// Feed the warbands (Celts, rules 101): how many barbarian camps lie within
+/// `CELTS_WARBAND_FEED_RADIUS` tiles of one of this empire's cities. Each camp counts once, the
+/// Celts' own Raise the Warbands camps included. 0 for every other faction and with the rule off.
+pub fn warband_feed_camps(state: &GameState, p: PlayerId) -> i32 {
+    if state.player(p).faction != Faction::Celts
+        || state
+            .setup
+            .rule_experiments
+            .rule_off(FactionRule::CeltsFeedWarbands)
+    {
+        return 0;
+    }
+    let Some(barbarians) = &state.barbarians else {
+        return 0;
+    };
+    barbarians
+        .camps
+        .iter()
+        .filter(|camp| {
+            state
+                .cities_of(p)
+                .any(|city| city.pos.distance(camp.pos) <= data::CELTS_WARBAND_FEED_RADIUS)
+        })
+        .count() as i32
+}
+
+/// The breakdown label for the Celts' warband upkeep.
+pub fn warband_feed_label(camps: i32) -> String {
+    format!(
+        "Feeding the warbands ({camps} camp{} × {} Gold)",
+        if camps == 1 { "" } else { "s" },
+        data::CELTS_WARBAND_FEED_GOLD
+    )
+}
+
 /// Military upkeep, treaty upkeep and city upkeep.
 pub fn upkeep(state: &GameState, p: PlayerId) -> i32 {
     upkeep_breakdown(state, p).total
@@ -952,6 +987,17 @@ pub fn upkeep(state: &GameState, p: PlayerId) -> i32 {
 /// Round the empire's total paid upkeep up, after faction modifiers and the free allowance.
 pub fn upkeep_breakdown(state: &GameState, p: PlayerId) -> Breakdown {
     upkeep_breakdown_with_military(state, p, upkeep_unit_count(state, p) as i32)
+}
+
+/// Gold per turn the empire stops paying if one of its `military` upkeep-paying units is
+/// disbanded: the same upkeep breakdown with one unit fewer, so the free allowance, faction rates
+/// and rounding all apply.
+pub fn disband_upkeep_saving(state: &GameState, p: PlayerId, military: i32) -> i32 {
+    if military <= 0 {
+        return 0;
+    }
+    upkeep_breakdown_with_military(state, p, military).total
+        - upkeep_breakdown_with_military(state, p, military - 1).total
 }
 
 /// `upkeep_breakdown`, but with an explicit military count: used to preview the upkeep effect of
@@ -976,6 +1022,13 @@ pub(crate) fn upkeep_breakdown_with_military(
         ) - paid * UPKEEP_PER_UNIT,
     );
     b.add("Treaties", treaty_upkeep(state, p).total);
+    let camps = warband_feed_camps(state, p);
+    if camps > 0 {
+        b.add(
+            warband_feed_label(camps),
+            camps * data::CELTS_WARBAND_FEED_GOLD,
+        );
+    }
     let (gross, offset, offices) = city_upkeep_charge_and_offset(state, p);
     if gross > 0 {
         b.add(city_upkeep_label(state), gross);
@@ -1058,26 +1111,6 @@ pub fn revenue_office_upkeep_savings(state: &GameState, city: &City) -> i32 {
     let cities = state.cities_of(p).count() as i32;
     let liable = cities - exempt_india_cities(state, p).count() as i32;
     city_upkeep_total(state, cities, liable) - city_upkeep_total(state, cities, liable - 1)
-}
-
-/// Extra Gold per turn an Indian non-capital city would send to the treasury once it builds a
-/// Revenue Office now: the Gold its regional court keeps today (all of it, or half under the
-/// `india_office_full` ablation). The Office's own Gold is in its effect line, not here.
-pub fn revenue_office_remittance_gain(state: &GameState, city: &City) -> i32 {
-    let rules = &state.setup.rule_experiments;
-    if state.player(city.owner).faction != Faction::India
-        || city.is_capital
-        || rules.rule_off(FactionRule::IndiaRemittance)
-        || data::has_building(&city.buildings, BuildingKind::Market)
-    {
-        return 0;
-    }
-    let kept = city_totals(state, city).gold.max(0);
-    if rules.rule_off(FactionRule::IndiaOfficeFull) {
-        kept / 2
-    } else {
-        kept
-    }
 }
 
 /// Food a city needs to grow, less decadence (rounding down once).
@@ -1177,31 +1210,6 @@ pub(crate) fn base_player_income(state: &GameState, p: crate::types::PlayerId) -
         let y = city_totals(state, c);
         cities += y;
         gold.add(c.name.clone(), y.gold);
-        if state.player(p).faction == Faction::India
-            && !c.is_capital
-            && !state
-                .setup
-                .rule_experiments
-                .rule_off(FactionRule::IndiaRemittance)
-        {
-            let remitted = if data::has_building(&c.buildings, BuildingKind::Market) {
-                if state
-                    .setup
-                    .rule_experiments
-                    .rule_off(FactionRule::IndiaOfficeFull)
-                {
-                    y.gold / 2
-                } else {
-                    y.gold
-                }
-            } else {
-                0
-            };
-            gold.add(
-                format!("{}: regional court keeps Gold", c.name),
-                remitted - y.gold,
-            );
-        }
         science.add(c.name.clone(), y.science);
     }
     let upkeep = upkeep(state, p);
@@ -1230,9 +1238,17 @@ pub(crate) fn base_player_income(state: &GameState, p: crate::types::PlayerId) -
         );
     }
     let treaties = treaty_upkeep(state, p);
-    gold.add("Unit upkeep", administration + treaties.total - upkeep);
+    let feed_camps = warband_feed_camps(state, p);
+    let feed = feed_camps * data::CELTS_WARBAND_FEED_GOLD;
+    gold.add(
+        "Unit upkeep",
+        administration + treaties.total + feed - upkeep,
+    );
     for (label, amount) in treaties.parts {
         gold.add(format!("Treaty upkeep: {label}"), -amount);
+    }
+    if feed > 0 {
+        gold.add(warband_feed_label(feed_camps), -feed);
     }
     let (gross, offset, offices) = city_upkeep_charge_and_offset(state, p);
     if gross > 0 {
@@ -2483,6 +2499,7 @@ mod tests {
                 next_raid_turn: 0,
                 next_spawn_turn: 99,
                 rite: None,
+                plunder: 0,
             }],
             ..Default::default()
         });

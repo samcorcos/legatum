@@ -1,0 +1,15 @@
+Archer introduction. Google Gemini Omni 1.2 Flash via AI Studio, 720p16:9, 8s, 2026-11-28. Current miniature and unit prompt viewed, not uploaded. Independent art/listening review required.
+
+Prompt v1:
+Eight-second cinematic of one Ancient Greek foot archer practicing in a sunlit Mediterranean field around 400 BCE. Full-figure three-quarter side view, bronze helmet with modest pale crest, short ivory linen tunic with muted blue edging, brown leather chest protection, sandals and a small quiver. He stands firmly, draws ONE nocked wooden arrow on ONE simple curved wooden bow, pauses, releases once toward an offscreen straw target, then lowers the empty bow calmly. Clearly connected bowstring and arrow, stable hands, continuous bow limbs, no extra arrows or changing weapon. Camera gently tracks sideways, whole bow and feet remain visible against pale sky and low grass. Refined painterly cinematic realism, warm ivory, bronze, umber and sage pigments. No fighting, injuries, modern targets, fences, flags, national insignia, crosses, coats of arms, text, captions or logos. Audio: one soft bowstring snap, leather creak, grass and breeze only; no speech, voices, shouting, music or narration.
+
+Audio screening: local Whisper returned no speech segments. This is a screening result, not final human listening approval.
+
+Source: AI Studio session (link withheld)
+
+Review: provisional visual accept, full8s. Sheet plus3.5/4/4.5s show one nocked arrow, coherent draw/release, then empty bow with returned string and follow-through; no duplicated arrow or persistent extra string. Feet, face, arms and costume stable. Upper bow tip briefly approaches/clips frame during follow-through, nonblocking. Independent Claude/listening pending.
+
+Selected v1, full source duration 8.042667s. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
+Cut: ffmpeg -i archer-v1.mp4 -t 8.042667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.542667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.342667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-archer.mp4
+
+Public Chrome playback: reached ended at8.042667s,1280x720,readyState4,error null; rendered final frame inspected. In-app integration remains separate.

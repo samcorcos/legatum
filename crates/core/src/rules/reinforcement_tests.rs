@@ -686,7 +686,7 @@ fn the_backfill_is_the_supporter_that_soaks_most_not_the_one_with_most_hp() {
     s.units.get_mut(&garrison).unwrap().hp = 3;
     let spearman = unit(&mut s, 1, UnitKind::Spearman, at.neighbor(0));
     let rifleman = unit(&mut s, 1, UnitKind::Rifleman, at.neighbor(1));
-    s.units.get_mut(&rifleman).unwrap().hp = 45;
+    s.units.get_mut(&rifleman).unwrap().hp = 65;
     let attackers: Vec<UnitId> = [3]
         .map(|d| unit(&mut s, 0, UnitKind::Rifleman, at.neighbor(d)))
         .to_vec();
@@ -697,7 +697,7 @@ fn the_backfill_is_the_supporter_that_soaks_most_not_the_one_with_most_hp() {
     assert!(
         battle::soak(&s, rifleman, &attackers, terrain)
             > battle::soak(&s, spearman, &attackers, terrain),
-        "a 45-HP Rifleman soaks more than a 100-HP Spearman"
+        "a 65-HP Rifleman soaks more than a 100-HP Spearman"
     );
     let (next, events) = resolve_units(&s, &no_orders());
     assert!(!next.units.contains_key(&garrison));

@@ -284,7 +284,7 @@ describe('the map', () => {
 describe('the moment an aircraft is ready', () => {
   it('states the job in one plain line', () => {
     expect(readyNotice('Fighter', 'Bern')).toMatchObject({ kicker: 'Aircraft ready · Bern', title: 'Fighter ready', effect: 'On guard it intercepts enemy air strikes within 4 tiles of its city, except a Stealth Bomber’s: the strike fails and the two aircraft trade damage. Order it to strike enemies within 5 tiles instead; that uses its turn.' });
-    expect(readyNotice('Bomber', 'Bern')).toMatchObject({ kicker: 'Aircraft ready · Bern', title: 'Bomber ready', effect: "Order it to strike enemies within 8 tiles of Bern each turn. Its targets can't hit back, and it gets +36 against city health. A Fighter on guard or an Air Defence can intercept the strike." });
+    expect(readyNotice('Bomber', 'Bern')).toMatchObject({ kicker: 'Aircraft ready · Bern', title: 'Bomber ready', effect: "Order it to strike enemies within 8 tiles of Bern each turn. Its targets can't hit back, and it gets +24 against city health. A Fighter on guard or an Air Defence can intercept the strike." });
   });
 
   it('completing one is a card for you, with its art; ground units still get none', () => {

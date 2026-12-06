@@ -7336,14 +7336,14 @@ exports[`WASM resource behavior > short supply idles the newest users until it r
     "parts": [
       [
         "Pikeman",
-        32,
+        29,
       ],
       [
         "No Iron supply",
-        -8,
+        -7,
       ],
     ],
-    "total": 24,
+    "total": 22,
   },
   "defender_hp": 100,
   "defender_strength": {
@@ -7355,8 +7355,8 @@ exports[`WASM resource behavior > short supply idles the newest users until it r
     ],
     "total": 20,
   },
-  "expected_damage_to_attacker": 25,
-  "expected_damage_to_defender": 34,
+  "expected_damage_to_attacker": 27,
+  "expected_damage_to_defender": 31,
   "loss_chance": 0,
   "ranged": false,
   "win_chance": 0,

@@ -1,3 +1,4 @@
+import { Fragment, type ReactNode } from 'react';
 import type { PlayerView } from '../types';
 import type { VpModel, VpRow } from '../vpModel';
 import { empireOfPlayer, empireTitle } from '../empires';
@@ -9,7 +10,7 @@ import { empireVars } from './vpParts';
 import { Icon } from './bits';
 import { Tip } from './Tip';
 import { HOLD_TURNS } from '../victoryHold';
-import { CapitalChip, ClosedChip, DecadenceChip, LeadChip, TombChip, type RowRelation } from './VpHoldings';
+import { AgeEffectChips, CapitalChip, ClosedChip, DecadenceChip, LeadChip, TombChip, type RowRelation } from './VpHoldings';
 import './rivals.css';
 
 /** An army this many times yours or more reads red (cf. Civ 6's rival list: a threat is visible at a glance). */
@@ -50,12 +51,14 @@ export const COLUMN_TIPS = {
  * The rivals table (user, 2026-11-25, after Civ 6's rival list): every empire at a glance, ranked by VP, with its
  * Peace or War and its public Gold, army, cities and Science per turn. An empire you haven't met shows only its VP.
  */
-export function RivalsTable({ view, model, relationOf, onOpen, observerPerspective }: {
+export function RivalsTable({ view, model, relationOf, onOpen, observerPerspective, below }: {
   view: PlayerView;
   model: VpModel;
   relationOf: (row: VpRow) => RowRelation | null;
   onOpen: (team: number) => void;
   observerPerspective?: 'god' | number;
+  /** Shown right under one team's row: the coalition strip under a runaway leader (`CoalitionStrip`). */
+  below?: { team: number; node: ReactNode } | null;
 }) {
   const observing = observerPerspective !== undefined;
   const mine = model.rows.find((r) => r.isMine);
@@ -113,6 +116,7 @@ export function RivalsTable({ view, model, relationOf, onOpen, observerPerspecti
             ><TreatyEmblem kind="OpenBorders" size={12} />Open Borders</span></Tip>}
           <ClosedChip members={row.members} />
           <TombChip members={row.members} />
+          <AgeEffectChips members={row.members} />
           <LeadChip members={row.members} rules={model.raceRules.rules} />
           <DecadenceChip members={row.members} rules={model.raceRules.rules} />
           {!row.capitalStands && <CapitalChip row={row} nameOf={(e) => !observing && e.isMe ? 'You' : empireOfPlayer(view, e.id)} />}
@@ -126,9 +130,10 @@ export function RivalsTable({ view, model, relationOf, onOpen, observerPerspecti
           return <button key={row.team} type="button" className={cls} style={style} role="row" aria-label={`${aria}. ${inspected ? 'Return to God view' : 'Inspect view'}`} onClick={() => onOpen(row.team)}>{who}{vp}{cells}{chips}{bar}</button>;
         }
         // A met rival's row opens Diplomacy with it; your own row and an unmet one are not buttons.
-        return row.isMine || unmet
-          ? <div key={row.team} className={cls} style={style} role="row" aria-label={aria}>{who}{vp}{cells}{chips}{bar}</div>
-          : <button key={row.team} type="button" className={cls} style={style} role="row" data-rival-team={String(row.team)} aria-label={`${aria}. Open Diplomacy`} onClick={() => onOpen(row.team)}>{who}{vp}{cells}{chips}{bar}</button>;
+        const el = row.isMine || unmet
+          ? <div className={cls} style={style} role="row" aria-label={aria}>{who}{vp}{cells}{chips}{bar}</div>
+          : <button type="button" className={cls} style={style} role="row" data-rival-team={String(row.team)} aria-label={`${aria}. Open Diplomacy`} onClick={() => onOpen(row.team)}>{who}{vp}{cells}{chips}{bar}</button>;
+        return <Fragment key={row.team}>{el}{below?.team === row.team && below.node}</Fragment>;
       })}
     </div>
   );

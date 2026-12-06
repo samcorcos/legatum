@@ -62,8 +62,8 @@ faction_rules! {
     IndiaNetwork => ("india_network", India, Strength),
     IndiaCloseCities => ("india_close_cities", India, Strength),
     IndiaCorruption => ("india_corruption", India, Drawback),
-    IndiaRemittance => ("india_remittance", India, Drawback),
-    IndiaGoal => ("india_goal", India, Strength),
+    // Keep bit 12 vacant: retired India remittance drawback (rules 96).
+    IndiaGoal = 13 => ("india_goal", India, Strength),
     // Keep bits 14 and 15 vacant: retired Byzantium Mercenary Companies and thin levies
     // (retired 2026-11-26, replaced by Buy a city).
     ByzantiumTagmatic = 16 => ("byzantium_tagmatic", Byzantium, Strength),
@@ -125,16 +125,19 @@ faction_rules! {
     // line, and Forest or Hills without a road take its whole turn to enter.
     EgyptChariotArcher => ("egypt_chariot_archer", Egypt, Strength),
     IndiaOfficeUpkeep => ("india_office_upkeep", India, Strength),
-    IndiaOfficeFull => ("india_office_full", India, Strength),
+    // Keep bit 69 vacant: retired India full-remittance Office strength (rules 96).
     // Buy a city (rules 66): Byzantium buys a rival's city with Gold, the seller paid, after three
     // turns' public warning (`buy_city`).
-    ByzantiumBuyCity => ("byzantium_buy_city", Byzantium, Strength),
+    ByzantiumBuyCity = 70 => ("byzantium_buy_city", Byzantium, Strength),
     // The fall of Constantinople (rules 66): taking Byzantium's capital takes every Byzantine city
     // (`buy_city::capital_fall`; the Heir's refuge was retired in rules 81).
     ByzantiumCollapse => ("byzantium_collapse", Byzantium, Drawback),
     // Mongols' 33% discount on pre-Modern horse-mounted units (#463): Horseman through Cavalry
     // cost 67% Production to train and Gold to buy (naturally expiring at Early Tank).
     MongolsHorseDiscount => ("mongols_horse_discount", Mongols, Strength),
+    // Feed the warbands (rules 101): the Celts pay Gold each turn for every barbarian camp near
+    // one of their cities (`economy::warband_feed`), the price of barbarian peace.
+    CeltsFeedWarbands => ("celts_feed_warbands", Celts, Drawback),
 }
 
 impl FactionRule {
@@ -338,9 +341,8 @@ pub struct RuleExperiments {
     /// Overrides the solo VP target (`solo_vp_target`); a team's target is this times its members.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub vp_target: Option<u8>,
-    /// World Age count-card thresholds (Patrons, Prosperity, Frontier), in percent of the counts in
-    /// `objectives::age_pool` (default `DEFAULT_OBJECTIVE_SCALE`; 100 restores the counts as
-    /// written). Applied after the lobby-size scaling.
+    /// World Age posted prices (a Tribute's Gold, a Treatise's Science), in percent of the
+    /// written prices (`objectives::Objective::price`; default `DEFAULT_OBJECTIVE_SCALE`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub objective_scale: Option<u16>,
     /// The Nile: Egypt's Food in percent of normal (default `EGYPT_NILE_FOOD_PERCENT`).
@@ -373,8 +375,8 @@ pub const POWER_WINDOW_TURNS: u8 = 50;
 /// percent of every income (user, 2026-10-17: proportional to how far ahead each empire is; the mean
 /// since 2026-10-18). Zero disables the rule; positive values have no maximum.
 pub const DEFAULT_DECADENCE_SLOPE: u16 = 0;
-/// World Age count cards use the counts written in `objectives::age_pool`, so 100 percent.
-/// `objective-scale` can vary the counts in VP pacing batches.
+/// World Age Gold and Science prices are the ones written in `objectives`, so 100 percent.
+/// `objective-scale` can vary them in VP pacing batches.
 pub const DEFAULT_OBJECTIVE_SCALE: u16 = 100;
 
 /// The Nile adds 50% Food (maintainer, 2026-11-28); no Production and surplus-Food construction remain.
@@ -520,7 +522,7 @@ impl RuleExperiments {
         )
     }
 
-    /// World Age count-card thresholds in percent of the written counts.
+    /// World Age Gold and Science prices in percent of the written prices.
     pub fn objective_scale_percent(self) -> u16 {
         self.objective_scale.unwrap_or(DEFAULT_OBJECTIVE_SCALE)
     }

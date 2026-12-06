@@ -1,0 +1,12 @@
+Mechanised Infantry introduction. Google Gemini Omni 1.2 Flash via AI Studio, 720p16:9, 8s, 2026-11-28. Current miniature and unit prompt viewed, not uploaded. Independent art/listening review required.
+
+Prompt v1:
+Eight-second cinematic of mechanised infantry on a quiet late-twentieth-century training ground. A stationary eight-wheeled armored personnel carrier has a sloped boxy hull, four large tires per side, small turret with a slim autocannon, and lowered rear ramp. Plain muted sand-and-olive camouflage, absolutely no markings. Exactly one adult infantryman in olive helmet, body armor and boots steps down the ramp, carrying a rifle across his chest, then turns to scan the tree line. Wide rear three-quarter shot, whole vehicle and soldier visible, restrained camera movement. Natural boot contact on ramp and earth, stable rifle/hands, rigid ramp, consistent wheels. Refined painterly realism, tactile dusty steel, canvas and rubber. No firing, battle, extra people, flags, stars, crosses, numbers, text, insignia, logos or fantasy. Audio: idling engine, boots on metal then gravel, gear rustle and wind only; no voices, radio, speech, music or narration.
+
+Source: AI Studio session (link withheld)
+Review: provisional visual accept full8s. Sheet/full4s show single soldier dismount with grounded ramp and stable body/rifle. Four near-side wheels establish carrier identity; stable hull/turret/ramp, tan/olive match. Rear red circles are reflectors/lights, not roundels; no definite insignia or stencils. Independent review/listening pending.
+
+Selected v1, selected duration 8.042667s from start. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
+Cut: ffmpeg -i mechanised-infantry-v1.mp4 -t 8.042667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.542667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.342667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-mechanised-infantry.mp4
+
+Audio screening: local Whisper returned no speech segments; final listening pending.

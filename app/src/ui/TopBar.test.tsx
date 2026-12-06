@@ -7,7 +7,9 @@ import { researchFixture } from '../test/researchFixture';
 import { useGame } from '../store';
 import { TopBar } from './TopBar';
 import { SHOW_DELAY } from './Tip';
-import { withV2 } from '../test/vpV2Fixture';
+import { withV2, withWorldAges } from '../test/vpV2Fixture';
+import { payAgeCard } from '../ageCards';
+import { useAgePay } from './ageCard/payDialog';
 import { decadencePercent } from '../data';
 
 /** A real mouse hover (not touch): opens the hover tooltip after `SHOW_DELAY`, never pins it. */
@@ -39,14 +41,17 @@ it('shows Gold and Science totals', () => {
   expect(document.querySelector('[data-testid="desert-note"]')?.textContent).toContain('a unit deserts');
 });
 
-it.each([[1, '4000 BC'], [50, '1 BC'], [100, '1500 AD'], [250, '2026 AD'], [300, '2076 AD']])('shows the calendar year beside turn %i, never instead of it', (turn, year) => {
+it.each([[1, '4000 BC'], [50, '1 BC'], [100, '1500 AD'], [250, '2026 AD'], [300, '2076 AD']])('shows the calendar year as the primary focus beside turn %i', (turn, year) => {
   const view = structuredClone(useGame.getState().views![0]);
   view.turn = turn;
   useGame.setState({ views: [view] });
   act(() => root.render(<TopBar />));
-  expect(container.querySelector('[data-testid="turn-number"]')?.textContent).toBe(String(turn));
-  expect(container.querySelector('[data-testid="turn-year"]')?.textContent).toBe(`· ${year}`);
-  expect(container.querySelector('.turn')?.textContent).toContain(`Turn${turn}`);
+  const yearEl = container.querySelector('[data-testid="turn-year"]');
+  const turnEl = container.querySelector('[data-testid="turn-number"]');
+  expect(yearEl?.textContent).toBe(year);
+  expect(turnEl?.textContent).toBe(String(turn));
+  expect(yearEl?.tagName).toBe('B');
+  expect(container.querySelector('.turn')?.textContent).toContain(`${year}·Turn${turn}`);
 });
 
 it.each([[81, false], [274, false], [275, true], [300, true]])('keeps the turn limit out of the bar at turn %i until the last 25 turns: %s', (turn, shown) => {
@@ -158,4 +163,41 @@ it('explains era advancement in the era chip tooltip without the removed strict 
   const text = [...document.querySelectorAll('.tip-pinned')].map((el) => el.textContent ?? '').join('\n');
   expect(text).toContain('Finishing all technologies in this era enters the next era.');
   expect(text).not.toMatch(/only this era.s technologies can be researched/i);
+});
+
+it('says "1 point ready" beside your VP only while an Age card can be paid, and opens its Pay plate', () => {
+  act(() => root.render(<TopBar />));
+  // Nothing to pay: the bar stays as it was.
+  expect(container.querySelector('[data-testid=point-ready]')).toBeNull();
+  const view = withWorldAges(structuredClone(useGame.getState().views![0]));
+  const mine = view.standings.find((s) => s.team === view.team)!;
+  act(() => useGame.setState({ views: [view] }));
+  const chip = container.querySelector<HTMLButtonElement>('[data-testid=point-ready]')!;
+  expect(chip.textContent).toBe(`+1${mine.vp} of ${mine.target} VP1 point ready`);
+  expect(chip.getAttribute('aria-label')).toBe(`${mine.vp} of ${mine.target} VP. 1 point ready: pay the Tribute`);
+  useAgePay.setState({ era: null });
+  act(() => chip.click());
+  expect(useAgePay.getState().era).toBe(2);
+  useAgePay.setState({ era: null });
+  // Once the payment is ordered the call is answered: the chip goes.
+  act(() => useGame.setState({ orders: [payAgeCard([], 2)] }));
+  expect(container.querySelector('[data-testid=point-ready]')).toBeNull();
+});
+
+it('names the newest open Age card and your count while nothing can be paid yet', () => {
+  const view = withWorldAges(structuredClone(useGame.getState().views![0]));
+  for (const p of view.objective_progress) { p.ready = false; if (p.era === 2) { p.current = 300; p.blocker = 'The Tribute costs 450 Gold; you have 300'; } }
+  act(() => useGame.setState({ views: [view] }));
+  act(() => root.render(<TopBar />));
+  expect(container.querySelector('[data-testid=point-ready]')).toBeNull();
+  const chip = container.querySelector<HTMLButtonElement>('[data-testid=age-card-chip]')!;
+  expect(chip).not.toBeNull();
+  expect(chip.getAttribute('aria-label')).toMatch(/card: .+\. Show the card$/);
+});
+
+it('says "2 points ready" for a later Age\'s card', () => {
+  const view = withV2(structuredClone(useGame.getState().views![0]), { era: 6, scored: [2, 3, 4, 5], progress: { '6:0': [3, 3] } });
+  act(() => useGame.setState({ views: [view] }));
+  act(() => root.render(<TopBar />));
+  expect(container.querySelector('[data-testid=point-ready] em')?.textContent).toBe('2 points ready');
 });

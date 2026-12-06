@@ -1,3 +1,4 @@
+import { baselineUnitIntros, onlineUnitIntros, unitIntroMoments } from './celebrate/unitIntroModel';
 import { soundHooksForMoments } from './celebrate/feedback';
 import { DAMAGED_SAVE_MESSAGE, loadErrorMessage, olderRulesMessage, saveHasCurrentRules, saveRulesVersion } from './saveErrors';
 import { BUILD_ID, buildForSave, buildUrl, fetchVersions, handOffSave, navigate, pageLaunch } from './platform/versions';
@@ -155,6 +156,8 @@ const measureTurn = <T>(name: string, run: () => T): T => {
 };
 
 export interface SaveFile {
+  /** First-unit cards already announced; UI history only, portable across local save imports. */
+  unitIntros?: string[];
   format: 'legatum-save';
   version: 1;
   client: ClientKind;
@@ -216,7 +219,8 @@ export interface State {
    * Open "Declare War?" dialog: a military unit was ordered to attack (by moving, or `ranged`) a unit
    * or city of a team at Peace, or (`unit` null) War was chosen from a foreign city's card.
    */
-  warPrompt: { seat: Seat; view: PlayerView; unit: number | null; target: Hex | null; team: number; ranged?: boolean; air?: boolean } | null;
+  /** `allies`: Alliance offers queued with the declaration (joining the coalition against a race leader). */
+  warPrompt: { seat: Seat; view: PlayerView; unit: number | null; target: Hex | null; team: number; ranged?: boolean; air?: boolean; allies?: number[] } | null;
   diplomacyTakeover: { mode: 'offer'; id: number } | { mode: 'deal'; team: number; kind?: import('./types').TreatyKind | null; gold?: number } | { mode: 'war'; team: number } | null;
   /** The own military unit selected just before a foreign city: its card offers "Attack with" it. */
   attacker: number | null;
@@ -288,6 +292,7 @@ export interface State {
   outcomeDismissed: boolean;
   /** The local seats still owed the people's introduction (celebrate/PeopleIntro.tsx): every human seat of a game that has just begun; a loaded game has none. */
   introSeats: Seat[];
+  unitIntros: string[];
   /** While a first-contact plate is up (celebrate/MeetingTakeover.tsx), the people whose music plays: theirs, as in Civ's first meeting. */
   meetingPeople: Faction | null;
   /** Which part of the end of a finished game is showing: the staged reveal, then the post-game report. */
@@ -378,7 +383,7 @@ export interface State {
   exitToTitle(): void;
   /** Reopen a finished game's report after it was closed to look at the map. */
   openGameReport(): void;
-  /** Resume a won single-player game after victory ("One more turn"). */
+  /** Resume a won game after victory ("One more turn"): a local single-human game, or the online host for everyone. */
   continueAfterVictory(): void;
   /** Watch the staging room (host lobby and join screen). */
   enterStaging(host?: boolean): void;
@@ -481,6 +486,7 @@ export function canResolveToEnd(view: PlayerView, net: NetState | null = null): 
 
 export function saveFile(client: GameClient, views: PlayerView[]): SaveFile {
   return {
+    unitIntros: useGame.getState().unitIntros,
     format: 'legatum-save',
     version: 1,
     client: client.kind === 'remote' ? 'wasm' : client.kind,
@@ -503,6 +509,7 @@ export function saveFile(client: GameClient, views: PlayerView[]): SaveFile {
 export function onlineSaveFile(game: string, views: PlayerView[]): SaveFile {
   const view = views[0];
   return {
+    unitIntros: useGame.getState().unitIntros,
     format: 'legatum-save',
     version: 1,
     client: 'wasm',
@@ -815,6 +822,7 @@ export const useGame = create<State>((set, get) => {
       humans,
       observer,
       views,
+      unitIntros: baselineUnitIntros(views),
       introSeats: [],
       goalDecisionSeen: {},
       outcomeDismissed: false, outcomeStage: 'reveal',
@@ -883,6 +891,7 @@ export const useGame = create<State>((set, get) => {
       const keptOrders = restoreOrders && resume ? await readPendingOrders(resume, client.view(0).turn) : null;
       campaign = resume ?? newCampaignId();
       measureTurn('afterLoad', () => afterLoad(client, keptOrders));
+      set({ unitIntros: baselineUnitIntros(get().views ?? [], save.unitIntros) });
       if (save.why?.enabled) set({ why: { enabled: true, asked: save.why.asked ?? [], last: save.why.last ?? null, skipped: save.why.skipped ?? [], answers: Array.isArray(save.why.answers) ? save.why.answers.slice(-MAX_SAVED_ANSWERS) : [] } });
       const views = get().views;
       set({ rewinds: rewind && views ? [...rewind.prior, { at: new Date().toISOString(), from_turn: rewind.from, to_turn: views[0].turn }].slice(-MAX_REWINDS) : saveRewinds(save) });
@@ -1088,12 +1097,15 @@ export const useGame = create<State>((set, get) => {
     next.forEach((v, i) => {
       if (isEliminated(v) && !isEliminated(prev[i] ?? v)) eliminationTurns[v.me] = result.turn;
     });
-    const report: TurnReport = { turn: result.turn, lines, events, hash: result.hash, moments: next.map((v, i) => obs.active ? [] : momentsForTurn(events[i], v.me, prev[i] ?? null, v)),
+    const unitIntros = [...get().unitIntros];
+    const report: TurnReport = { turn: result.turn, lines, events, hash: result.hash, moments: next.map((v, i) => obs.active ? [] : [...momentsForTurn(events[i], v.me, prev[i] ?? null, v), ...unitIntroMoments(events[i], prev[i] ?? null, v, unitIntros)]),
       alarms,
       released: next.map((v, i) => releasedGarrison(prev[i] ?? null, v)),
       hits: next.map((v, i) => hitsForTurn(events[i], prev[i] ?? null, v)) };
+    if (get().client?.kind === 'remote' && remote) onlineUnitIntros(remote.gameId, next[seat].me, unitIntros);
     set({
       views: next,
+      unitIntros,
       goalDecisionSeen: seenGoalsAfterTurn(prev, get().goalDecisionSeen),
       unlockReopen: null,
       eraReopen: null,
@@ -1135,9 +1147,11 @@ export const useGame = create<State>((set, get) => {
   };
 
   let remote: RemoteClient | null = null;
+  let hostedIntroHistory: string[] | null = null;
 
   /** Disconnect the online session; keep its credential available for a manual rejoin. */
   const dropRemote = () => {
+    hostedIntroHistory = null;
     if (!remote) return;
     remote.disconnect(true);
     remote = null;
@@ -1321,6 +1335,8 @@ export const useGame = create<State>((set, get) => {
         queueMicrotask(readyObserver);
         if (!prev || get().client !== rc) {
           // First view after joining.
+          const importedIntros = hostedIntroHistory ?? [];
+          hostedIntroHistory = null;
           clearObserverTimer();
           setNet({ mySeat: rc.seat });
           const hex = capitalOrUnit(view);
@@ -1329,6 +1345,7 @@ export const useGame = create<State>((set, get) => {
             humans: [view.me],
             observer: INACTIVE_OBSERVER,
             views: next,
+            unitIntros: baselineUnitIntros(next, [...onlineUnitIntros(rc.gameId, view.me), ...importedIntros]),
             goalDecisionSeen: {},
             outcomeDismissed: false, outcomeStage: 'reveal',
             defeatDismissed: [],
@@ -1352,6 +1369,7 @@ export const useGame = create<State>((set, get) => {
             error: null,
             focus: hex ? { hex, seq: ++focusSeq } : null,
           });
+          onlineUnitIntros(rc.gameId, view.me, get().unitIntros);
           const first = nextUnitNeedingOrders(view, orders[0], null);
           if (first) get().select({ kind: first.kind, id: first.id }, true);
           return;
@@ -1360,7 +1378,10 @@ export const useGame = create<State>((set, get) => {
         else if (resetOrders) {
           stopResolving();
           // A reconnect can skip the turn report, or return a different game at the same turn.
+          const unitIntros = baselineUnitIntros(next, onlineUnitIntros(rc.gameId, view.me));
+          onlineUnitIntros(rc.gameId, view.me, unitIntros);
           set({
+            unitIntros,
             views: next,
             outcomeDismissed: false, outcomeStage: 'reveal',
             defeatDismissed: [],
@@ -1704,6 +1725,7 @@ export const useGame = create<State>((set, get) => {
     forecastTick: 0,
     autosaveNotice: false,
     rewinds: [],
+    unitIntros: [],
     introSeats: [],
     meetingPeople: null,
 
@@ -1804,6 +1826,7 @@ export const useGame = create<State>((set, get) => {
     },
 
     hostOnline: async (name, code) => {
+      hostedIntroHistory = null;
       const relay = get().online?.relay;
       if (!relay) return 'This version has no online play.';
       const info = get().online!;
@@ -1847,6 +1870,7 @@ export const useGame = create<State>((set, get) => {
         stopHosting();
         return 'Could not open your game. Try again.';
       }
+      hostedIntroHistory = baselineUnitIntros([], save.unitIntros);
       // Seats keep their saved names and are open for guests. The host takes seat 0 for itself, as in a new game.
       set({ net: { status, mySeat: null, seats: status.seats, conn: 'closed' } });
       if (status.has_game) get().joinSeat(0, status.seats[0]?.name || name);
@@ -1916,6 +1940,13 @@ export const useGame = create<State>((set, get) => {
 
     continueAfterVictory: () => {
       const { client, views, humans, observer } = get();
+      if (client instanceof RemoteClient) {
+        // Online: only the host may continue; its fresh view (and every guest's) arrives from the game.
+        if (!views || !hostingHere()) return;
+        if (!client.continueGame()) set({ error: connectionFirst('open') });
+        else set({ outcomeDismissed: true, error: null });
+        return;
+      }
       if (!client || !views || observer.active || client.kind !== 'wasm' || humans.length !== 1) return;
       if (typeof client.continueAfterVictory !== 'function') return;
       try {

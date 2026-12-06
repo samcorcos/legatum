@@ -11,10 +11,10 @@ import { improvementName, improvementTitle } from './improvements';
 import type { Breakdown, CityView, Event, Faction, Hex, PlayerId, PlayerView, ProductionItem, Resource, TechId, UnitKind, UpkeepPreview } from './types';
 import { techCardUnlocks, techUnlockSummary } from './ui/techCardUnlocks';
 import { eraName } from './ui/eraResearch';
-import { cardName, cardNameAndAsk } from './ageCards';
+import { cardName, nextPriceLine } from './ageCards';
 import { CITY_HEAL, CITY_HP, cityCanFire } from './combat';
 import { ageName, BUILDING_NAME, unitIconName, FACTION_GOAL, RULES, TECH_NAME, CAPTURE_RESISTANCE_TURNS, eraScaled, factionGoalRule, UNIT_NAME, itemName, pluralUnit, wallLevelLabel, wallsUpgradeName, theName } from './data';
-import { closeObjectives } from './eraObjectives';
+import { newlyPayable, priceForVp } from './eraObjectives';
 import { bearing, empireNameOf, empireOfPlayer, empireTitle, PEOPLE_NAME, placeName, UNKNOWN_EMPIRE, unmetPlayer, unmetTeam } from './empires';
 import { CAMP_CLEAR_GOLD, isBarbarian } from './barbarians';
 import { STRENGTH_PERCENT } from './promotion';
@@ -38,8 +38,6 @@ export const MOVE_STOPPED_PREFIX = 'move stopped after 2 blocked turns: ';
 export const CITY_HELD_REASON = 'another of your units holds the city';
 /** Core `FRIEND_BLOCK_PREFIX`: a step into a friend's tile that the friend did not leave; the rest names it. */
 export const FRIEND_BLOCK_PREFIX = 'blocked by ';
-/** Core `movement::TARGET_GONE`: an attack whose target died before movement, with no other enemy left on its tile. */
-export const TARGET_GONE = 'its target was destroyed before it could attack';
 /** Core `movement::ENEMIES_IN_THE_WAY`: an attacker held because going round the enemies in front of it would walk it away from its target. */
 export const ENEMIES_IN_THE_WAY = 'enemies block the way to its target';
 /** Core `PEACE_BLOCK_PREFIX`: a move onto a unit of a team at Peace; the rest names that unit. */
@@ -390,7 +388,7 @@ export const CITY_STRIKE_RULE = 'Walled cities fire back: each city with Walls a
 /** The rule behind a city's strength number, with the walls it has (one wording for the city panel and the Cities overview). */
 export function cityStrengthRule(city: Pick<CityView, 'walls'>, faction?: Faction, era = 0): string {
   const at = (design: number) => eraScaled(design, era);
-  return `City strength: ${at(10)} + ${at(2)} × population${city.walls ? (faction === 'Switzerland' ? ` + ${at(15)} Alpine Redoubt` : ` + ${at(10)} Walls`) : ''}, less damage. Every part grows with its owner's era. Hits land one at a time. The hit that empties the city's health carries on to the garrison with the part of its damage the city did not absorb. Later hits strike the garrison in full.`;
+  return `City strength: ${at(10)} + ${at(2)} × population${city.walls ? (faction === 'Switzerland' ? ` + ${at(15)} Alpine Redoubt` : ` + ${at(10)} Walls`) : ''}, less damage. The city's strength, population bonus and Walls bonus depend on its owner's era. Hits land one at a time. The hit that empties the city's health carries on to the garrison with the part of its damage the city did not absorb. Later hits strike the garrison in full.`;
 }
 
 export const CITY_HEAL_RULE = `A city regains ${CITY_HEAL} health at the end of each turn, unless it took damage that turn or an enemy military unit is next to it. Empty to full takes ${CITY_HP / CITY_HEAL} turns.`;
@@ -791,7 +789,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         ...(e.camp === undefined ? [] : ['raised a warband camp near the ruins']),
       ];
       const list = took.length > 1 ? `${took.slice(0, -1).join(', ')} and ${took[took.length - 1]}` : took[0];
-      return line('combat', `${who(ctx, e.by)} sacked ${e.from === ctx.me ? 'your' : possessiveOf(who(ctx, e.from))} city ${at(ctx, e.at)}${list ? ` and ${list}` : ''}`, {
+      return line('combat', `${who(ctx, e.by)} ${isBarbarian(e.by) ? 'burned' : 'sacked'} ${e.from === ctx.me ? 'your' : possessiveOf(who(ctx, e.from))} city ${at(ctx, e.at)}${list ? ` and ${list}` : ''}`, {
         at: e.at, players: [e.by, e.from], weight: mine(e.by) || mine(e.from) ? 2 : 1,
         tone: mine(e.from) ? 'bad' : mine(e.by) ? 'good' : 'neutral',
         details: [
@@ -852,6 +850,25 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         details: [`Leaving an Alliance within ${terms.protectedTurns} turns of signing, or declaring war on an ally, is a betrayal: the betrayed team won't ally with the betrayer for ${b.until - b.turn} turns.`],
         // Betrayed, you lost an ally; betraying, you're shut out of an Alliance with them. Both cost you.
         tone: b.against === ctx.teamId || b.by === ctx.teamId ? 'bad' : 'neutral',
+      });
+    }
+    case 'Coalition': {
+      const against = sideName(e.target);
+      const you = e.target === ctx.teamId;
+      const involved = e.team === ctx.teamId || e.target === ctx.teamId;
+      const text = e.change.kind === 'Joined' ? `${cap(sideName(e.team!))} joined the coalition against ${against}`
+        : e.change.kind === 'Left' ? `${cap(sideName(e.team!))} left the coalition against ${against}`
+        : e.change.kind === 'Launched' ? `The coalition against ${against} declared War`
+        : `The coalition against ${against} broke up`;
+      const why = e.change.kind === 'Launched' ? {
+        Strength: you ? 'The members had as many army points near you as you had.' : `The members had as many army points near them as ${against} had.`,
+        Hold: `${cap(against)} started counting down to victory.`,
+        Attacked: `${cap(against)} declared War on a member.`,
+      }[e.change.reason] : null;
+      return diplomacyLine(text, {
+        weight: e.change.kind === 'Launched' || involved ? 2 : 1,
+        details: why ? [why] : [],
+        tone: e.target === ctx.teamId && e.change.kind !== 'Left' && e.change.kind !== 'Dissolved' ? 'bad' : 'neutral',
       });
     }
     case 'WarDeclared': {
@@ -1024,12 +1041,6 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
           details: [mine(e.owner)
             ? 'Empires not at War never fight over a tile: the stronger side moves in. This unit stayed put and keeps its order; give it a new route.'
             : 'Empires not at War never fight over a tile: the stronger side moves in. This unit stayed put.'],
-        });
-      }
-      // The attack's target died to ranged fire before movement and nothing hostile is left there.
-      if (e.reason === TARGET_GONE) {
-        return line('orders', `${unitLabel(ctx, e.unit, e.owner)} didn't attack: its target was destroyed first. Needs orders.`, {
-          at: e.at, players: [e.owner], weight: mine(e.owner) ? 2 : 0, tone: 'neutral',
         });
       }
       // An attack never walks away from its target to go around the enemies in front of it.
@@ -1281,6 +1292,18 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         at: e.tile,
         players: [e.owner],
       });
+    case 'CityLooted': {
+      const whose = e.owner === ctx.me ? 'your city' : `${possessiveOf(who(ctx, e.owner))} city`;
+      const lost = [
+        ...(e.gold > 0 ? [`\u2212${e.gold} Gold`] : []),
+        ...(e.population_lost > 0 ? [`\u2212${e.population_lost} population`] : []),
+      ];
+      return line('combat', `Barbarians looted ${whose} ${ctx.cityName(e.city)}${lost.length ? `: ${lost.join(', ')}` : ''}`, {
+        at: e.at, players: [e.owner], weight: mine(e.owner) ? 2 : 1,
+        tone: mine(e.owner) ? 'bad' : 'neutral',
+        details: [`Barbarians leave ${ctx.cityName(e.city)} alone for ${RULES.barbarians.lootRespite} turns.`],
+      });
+    }
     case 'TilePillaged': {
       const imp = improvementName(e.improvement, undefined);
       const gain = e.healed > 0 ? ` (+${e.healed} health)` : e.gold > 0 ? ` (+${e.gold} Gold)` : '';
@@ -1376,10 +1399,24 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     case 'EraObjectiveScored': {
       const name = ctx.eraName?.(e.era);
       const card = ctx.ageCard?.(e.era, e.slot);
-      return line('victory', `${who(ctx, e.player)} scored ${name ? `the ${ageName(name)}` : `Age ${e.era}`} with ${card ? cardName(e.objective) : e.objective}: +1 VP`, {
+      // Every payment is public: the line says what the empire gave up ("Paid 320 Gold"), in the viewer's words for its own.
+      const said = e.how ? (e.player === ctx.me ? e.how.replace(/\bits\b/g, 'your') : e.how) : '';
+      const how = said ? ` (${said.charAt(0).toLowerCase()}${said.slice(1)})` : '';
+      return line('victory', `${who(ctx, e.player)} scored ${name ? `the ${ageName(name)}` : `Age ${e.era}`} with ${card ? cardName(e.objective) : e.objective}: +${e.vp ?? 1} VP${how}`, {
         players: [e.player], weight: 2, tone: toneFor(e.player),
       });
     }
+    case 'TreatiseBegun': {
+      const name = ctx.eraName?.(e.era);
+      const own = e.player === ctx.me;
+      return line('victory', `${who(ctx, e.player)} began the Treatise of ${name ? `the ${ageName(name)}` : `Age ${e.era}`}: ${e.paid} of ${e.price} Science paid. ${own ? 'Your' : 'Its'} research waits until the rest is paid.`, {
+        players: [e.player], weight: 1, tone: 'neutral',
+      });
+    }
+    case 'LevyEnded':
+      return line('victory', e.player === ctx.me ? 'Your Levy ended. Your strategic resources supply your units again.' : `${possessive(ctx, e.player)} Levy ended. Its strategic resources supply its units again.`, {
+        players: [e.player], weight: 1, tone: toneFor(e.player),
+      });
     case 'GreatWorkCompleted':
       return line('victory', `${who(ctx, e.player)} ${e.again ? 'retook' : 'holds'} ${theName(BUILDING_NAME[e.building])} (+${e.vp} VP)`, {
         players: [e.player], weight: 2, tone: toneFor(e.player),
@@ -1560,8 +1597,8 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     }
     case 'SiegeBought':
       return line('economy', e.gold > 0
-        ? `${unitLabel(ctx, e.unit, e.owner)} bought Siege for ${e.gold} Gold: its attacks on a city ignore enemy Walls`
-        : `${unitLabel(ctx, e.unit, e.owner)} equipped Siege: its attacks on a city ignore enemy Walls`, {
+        ? `${unitLabel(ctx, e.unit, e.owner)} bought Siege for ${e.gold} Gold: full damage to Walls`
+        : `${unitLabel(ctx, e.unit, e.owner)} equipped Siege: full damage to Walls`, {
         players: [e.owner],
         icon: ctx.unitKind(e.unit) ? unitIconName(ctx.unitKind(e.unit)!, ctx.playerFaction?.(e.owner)) : undefined,
       });
@@ -1647,7 +1684,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         players: [e.owner],
         weight: 2,
         tone: toneFor(e.owner, false),
-        details: ['Three raiders muster at the camp, one per turn, then prowl around the city picking off units in the open and capturing civilians. They never assault or take the city. Clear the camp to stop future raids.'],
+        details: ['Three raiders muster at the camp, one per turn, then head for the city. They capture Settlers, attack units in the open and pillage improvements. A city without Walls can be burned, or looted if it is a capital. Clear the camp to stop future raids.'],
       });
     case 'BarbarianCampCleared':
       if (e.unit === null) {
@@ -1826,14 +1863,14 @@ export function releasedGarrisonLines(before: PlayerView | null, after: PlayerVi
 }
 
 /**
- * Age cards you have just come close to (one short of the target, or within a tenth of it), in an Age you have not scored:
- * "Close to the Classical Age's VP: Dominion, hold 4 cities (3 of 4, 1 to go)". Only the turn it first gets that close.
+ * Age cards whose price you can pay as of this turn: "You can pay the Medieval Age's Tribute: 450 Gold for 1 VP".
+ * Only the turn a card first becomes payable.
  */
 export function objectiveCloseLines(before: PlayerView | null, after: PlayerView): ReportLine[] {
-  return closeObjectives(before, after).map(({ era, line: o }) => line('victory',
-    `Close to the ${ageName(era.name)}’s VP: ${cardNameAndAsk(o.text)} (${o.current} of ${o.target}, ${o.remaining} to go)`, {
+  return newlyPayable(before, after).map((c) => line('victory',
+    `You can pay the ${c.age}’s ${c.name}: ${priceForVp(c)}`, {
       players: [after.me], weight: 2, tone: 'good',
-      details: [`Meet the ${ageName(era.name)}’s card to score its 1 VP, kept for good.`],
+      details: [['Pay it from the Age card in the Victory race. The VP is kept for good.', nextPriceLine(c) ? `${nextPriceLine(c)}.` : ''].filter(Boolean).join(' ')],
     }));
 }
 

@@ -678,6 +678,23 @@ pub(crate) mod tests {
         legatum_core::player_view(&state, legatum_core::PlayerId(player))
     }
 
+    fn byzantium_refit_fixture() -> legatum_core::PlayerView {
+        let mut view = saved(3);
+        // Preserve the choice between refitting and buying when combat power grows more slowly.
+        for detail in view
+            .cities
+            .iter_mut()
+            .filter_map(|city| city.detail.as_mut())
+        {
+            for option in &mut detail.options {
+                if let Some(cost) = &mut option.buy_cost {
+                    *cost *= 3;
+                }
+            }
+        }
+        view
+    }
+
     fn saved_state() -> legatum_core::GameState {
         let bytes = include_bytes!("../tests/fixtures/modernization-1026/t142-state.json.gz");
         let mut json: serde_json::Value =
@@ -737,16 +754,19 @@ pub(crate) mod tests {
         let id = enemy.id;
         v.units.retain(|u| u.owner == v.me || u.id == id);
         let p = fixture::planner(&v, 1);
-        assert!(p.modernization_percent(UnitKind::Archer, pos) < 10);
+        let archer = data::unit_stats(UnitKind::Archer);
+        let linear_percent = archer.ranged * 100 / stats.ranged;
+        assert!(p.modernization_percent(UnitKind::Archer, pos) < linear_percent);
         assert!(
             p.modernization_power(UnitKind::FieldCannon, 1, 100, false, pos)
-                > 10 * p.modernization_power(UnitKind::Archer, 1, 100, false, pos)
+                > (stats.ranged / archer.ranged)
+                    * p.modernization_power(UnitKind::Archer, 1, 100, false, pos)
         );
     }
 
     #[test]
     fn modernization_save_byzantium_funds_upgrades_before_optional_spending() {
-        let v = saved(3);
+        let v = byzantium_refit_fixture();
         let mut p = fixture::planner(&v, 1);
         p.decisions.modernization_upgrade = 100;
         p.plan_modernization();
@@ -956,7 +976,7 @@ pub(crate) mod tests {
                 })
                 .collect()
         };
-        let mut v = saved(3);
+        let mut v = byzantium_refit_fixture();
         let first = upgraded(&v, 0);
         let p = fixture::planner(&v, 1);
         let (unit, pos) = first

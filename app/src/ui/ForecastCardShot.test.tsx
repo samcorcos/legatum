@@ -1,9 +1,8 @@
-// The Keshig's forecast shows both options for the same target, each with its key, and never picks silently.
+// The Keshig's forecast is the ordinary charge card with the shot as one line under its head: both options, each with its key, never picked silently.
 // @vitest-environment happy-dom
 import { act, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DualForecastCard, classLines } from './DualForecastCard';
 import { ForecastCard } from './ForecastCard';
 import { useGame } from '../store';
 import { MELEE_VS_MOUNTED_LABEL, MOUNTED_VS_RANGED_LABEL, addFightClassBonus, classBonusStrength, exactOdds, unitAttackStrength, unitDefenseStrength, unitRangedStrength } from '../combat';
@@ -51,52 +50,59 @@ async function scene(targetKind: UnitKind = 'Spearman') {
 }
 
 describe('the shoot-or-charge forecast', () => {
-  it('shows the shot and the charge, each with the key that orders it', async () => {
+  it('is the ordinary charge card, with the shot as one line under its head, each with its key', async () => {
     const { v, keshig, target } = await scene();
-    render(<DualForecastCard shot={forecast(keshig, target, true)} charge={forecast(keshig, target, false)} view={v} unit={keshig} target={target.pos} />);
-    const shot = byTestId('forecast-shot'), charge = byTestId('forecast-charge');
-    expect(shot.textContent).toContain('Shoot');
-    expect(shot.textContent).toContain('R, then click');
-    expect(shot.textContent).toContain('you none');
-    expect(charge.textContent).toContain('Charge');
-    expect(charge.textContent).toContain('Right-click');
-    expect(byTestId('forecast-dual').textContent).toContain('One order a turn');
-    expect(byTestId('forecast-dual').textContent).toContain('never both');
+    render(<ForecastCard forecast={forecast(keshig, target, false)} ranged={false} shot={forecast(keshig, target, true)} view={v} unit={keshig} target={target.pos} />);
+    const card = container.querySelector('.forecast') as HTMLElement;
+    expect(card.querySelector('.forecast-kind')!.textContent).toContain('Charge');
+    expect(card.querySelector('.forecast-kind')!.textContent).toContain('Right-click');
+    // The visual matchup stays: both sides with their health bars.
+    expect(card.querySelectorAll('.forecast-sides').length).toBe(1);
+    const alt = byTestId('forecast-shot-alt');
+    expect(alt.textContent).toContain('Or shoot instead');
+    expect(alt.textContent).toContain('R, then click');
+    expect(alt.textContent).toContain('you none');
+    expect(alt.textContent).not.toContain("can't take a city");
   });
 
-  it('gives a spear line no class bonus against the shot, and the bonus against the charge', async () => {
+  it('shows the shot against a spear line at its own strengths, with no spear bonus', async () => {
     const { v, keshig, target } = await scene('Spearman');
     const shot = forecast(keshig, target, true), charge = forecast(keshig, target, false);
-    render(<DualForecastCard shot={shot} charge={charge} view={v} unit={keshig} target={target.pos} />);
-    expect(byTestId('forecast-shot-class').textContent).toBe('No class bonus for either side.');
+    render(<ForecastCard forecast={charge} ranged={false} shot={shot} view={v} unit={keshig} target={target.pos} />);
+    expect(byTestId('forecast-shot-alt').textContent).toContain(`Strength ${shot.attacker_strength.total} vs ${shot.defender_strength.total}`);
     const spear = classBonusStrength(unitStatsFor('Byzantium', 'Spearman').strength);
-    expect(byTestId('forecast-charge-class').textContent).toContain(`${MELEE_VS_MOUNTED_LABEL}: +${spear} for the Spearman`);
-    expect(classLines(shot, 'Keshig', 'Spearman')).toEqual([]);
+    expect(shot.defender_strength.parts.some(([label]) => label === MELEE_VS_MOUNTED_LABEL)).toBe(false);
+    expect(charge.defender_strength.parts).toContainEqual([MELEE_VS_MOUNTED_LABEL, spear]);
     // So the shot is the stronger fight against the spear line.
     expect(shot.defender_strength.total).toBeLessThan(charge.defender_strength.total);
   });
 
   it('gives the Keshig the mounted bonus against an archer only when it charges', async () => {
-    const { v, keshig, target } = await scene('Archer');
-    const shot = forecast(keshig, target, true), charge = forecast(keshig, target, false);
-    render(<DualForecastCard shot={shot} charge={charge} view={v} unit={keshig} target={target.pos} />);
+    const { keshig, target } = await scene('Archer');
     const rider = classBonusStrength(unitStatsFor('Mongols', keshig.kind).strength);
-    expect(byTestId('forecast-charge-class').textContent).toContain(`${MOUNTED_VS_RANGED_LABEL}: +${rider} for your Keshig`);
-    expect(byTestId('forecast-shot-class').textContent).toBe('No class bonus for either side.');
+    expect(forecast(keshig, target, false).attacker_strength.parts).toContainEqual([MOUNTED_VS_RANGED_LABEL, rider]);
+    expect(forecast(keshig, target, true).attacker_strength.parts.some(([label]) => label === MOUNTED_VS_RANGED_LABEL)).toBe(false);
   });
 
-  it('says a shot cannot take a city and a charge can', async () => {
+  it('names the button and a tap on touch, never a key or a click', async () => {
+    const { v, keshig, target } = await scene();
+    render(<ForecastCard forecast={forecast(keshig, target, false)} ranged={false} shot={forecast(keshig, target, true)} touch view={v} unit={keshig} target={target.pos} />);
+    expect(byTestId('forecast-shot-alt').textContent).toContain('Ranged Attack, then tap');
+    expect(byTestId('forecast-shot-alt').textContent).not.toContain('click');
+  });
+
+  it('says a shot cannot take a city', async () => {
     const { v, keshig } = await scene();
     const city = addCity(v, 2, 'Nara', at(9, 6), false);
     const target = addUnit(v, 2, 'Spearman', city.pos);
-    render(<DualForecastCard shot={forecast(keshig, target, true)} charge={forecast(keshig, target, false)} view={v} unit={keshig} target={city.pos} />);
-    expect(byTestId('forecast-shot').textContent).toContain("A shot can't take a city");
-    expect(byTestId('forecast-charge').textContent).not.toContain("A shot can't take a city");
+    render(<ForecastCard forecast={forecast(keshig, target, false)} ranged={false} shot={forecast(keshig, target, true)} view={v} unit={keshig} target={city.pos} />);
+    expect(byTestId('forecast-shot-alt').textContent).toContain("A shot can't take a city");
   });
 
-  it('a single card says why there is no shot, beside the charge', async () => {
+  it('a card with no shot says why, beside the charge', async () => {
     const { v, keshig, target } = await scene();
     render(<ForecastCard forecast={forecast(keshig, target, false)} ranged={false} view={v} unit={keshig} target={target.pos} bowNote="No shot from here: this unit shoots only at a target next to it, and the target is 3 tiles away. Right-click to charge it." />);
     expect(byTestId('forecast-shot-why').textContent).toContain('Right-click to charge it');
+    expect(container.querySelector('[data-testid="forecast-shot-alt"]')).toBeNull();
   });
 });

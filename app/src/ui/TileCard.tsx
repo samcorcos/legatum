@@ -170,7 +170,7 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
         </div>
       )}
       <div className="tilecard-row">
-        {mc === null ? 'Land units can\'t enter' : t.road ? `Road · move cost 1 (${mc} off road)` : `Move cost ${mc}`}
+        {mc === null ? 'Land units can\'t enter' : t.road ? `Road · costs 1 move (${mc} off road)` : `Costs ${mc} ${mc === 1 ? 'move' : 'moves'}`}
         {def > 0 && ` · ${tileDefenceText(def)}`}
       </div>
       {owner && (

@@ -52,6 +52,12 @@ import { clearRetire, pendingRetire, retireEntry } from '../goalActions';
 import { isTopRank } from '../rankInsignia';
 import { RankMark } from './RankMark';
 
+/** The Disband tooltip: the Gold a turn the engine says this unit's upkeep frees. */
+export function disbandTip(saves: number | undefined): string {
+  if (saves === undefined) return 'Remove this unit permanently.';
+  return saves > 0 ? `Remove this unit permanently. Saves ${saves} Gold a turn.` : 'Remove this unit permanently. It costs no upkeep.';
+}
+
 export const siegeCityHint = (bonus: number) => `+${bonus} ranged strength against city health. Hits land one at a time. The hit that empties the city's health carries on to the garrison with the part of its damage the city did not absorb. Later hits strike the garrison in full. Ranged fire cannot capture.`;
 
 /** Whether this Roman veteran founds the Colonia Victrix where he stands (core `goals::known_colonia_site`, through the settle site), cached per view. */
@@ -216,7 +222,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
           <Bar value={unit.hp} max={100} color={healthColor(unit.hp / 100)} className="hp-bar" />
           <b>{unit.hp}</b>
         </Tip>
-        <Tip content={`Movement points per turn. Forest and hills cost 2; a unit can always take one step at full moves.${onRoadTile ? ` This unit stands on a road: ${unit.max_moves} moves, ${roadBonusText(view)} on a road. A unit that starts its turn on a road gets the bonus.` : ''}`} className="up-stat">
+        <Tip content={`Moves per turn. Forest and hills cost 2; a unit can always take one step at full moves.${onRoadTile ? ` This unit stands on a road: ${unit.max_moves} moves, ${roadBonusText(view)} on a road. A unit that starts its turn on a road gets the bonus.` : ''}`} className="up-stat">
           <span className="lbl"><RingMedallion icon="mark-move" tone="neutral" size={22} />Moves</span>
           <b>
             {unit.moves_left}/{unit.max_moves}
@@ -304,7 +310,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
           <UnitImprovements unit={unit} view={view} check={upgrade} primary={leads && !coloniaHere ? improvePrimary : null} pending={pending?.type} gold={gold} siegeGold={siegeGold} siegeBlocker={siegeBlocked} />
           {veteran && <RetireAction unit={unit} view={view} retiring={retiring} blocker={veteran.blocker} />}
           <div className="unit-dismiss">
-            {!locked && <Action label="Disband" onClick={disbandSelected} danger active={pending?.type === 'DisbandUnit'} tip="Remove this unit permanently (saves upkeep)." quiet />}
+            {!locked && <Action label="Disband" onClick={disbandSelected} danger active={pending?.type === 'DisbandUnit'} tip={disbandTip(unit.disband_saves)} quiet />}
             {pending && <Action label="Cancel order" hotkey="⌫" onClick={cancelSelected} quiet tip="Take back the order you gave this unit." />}
           </div>
         </div>
@@ -360,11 +366,11 @@ export function PromotionLine({ unit, faction, inline = false }: { unit: Pick<Un
   const next = unit.xp_next ?? null;
   const elite = level === 6 || next !== null && level === 5;
   const p = RULES.promotion;
-  const rule = `Each fight it survives earns XP: more against stronger enemies and double that for a kill, plus ${p.meleeXp} for melee or ${p.rangedXp} for ranged fire, plus ${p.initiatorXp} for attacking (at most ${p.unitFightCap}). Fights with barbarians give XP only until the first promotion, at ${p.xp[0]} XP. Attacking a city earns ${p.cityAttackXp}, and the attack that breaks it ${p.cityDefeatedXp}. Each level adds ${STRENGTH_PERCENT}% to the unit's strength (melee and ranged), up to level ${elite ? p.spartaMaxLevel : MAX_LEVEL}. Spartan military units start at level 1 and earn XP ${p.spartaXpPercent - 100}% faster. Upgrades keep promotions. Aircraft earn XP the same way from strikes and interceptions, and keep it when they rebase.`;
-  const progress = !own ? null : next !== null ? `${next - unit.xp!} XP to level ${level + 1}.` : `${unit.xp} XP. Maximum level.`;
+  const rule = `Surviving a fight earns experience. Each level adds ${STRENGTH_PERCENT}% strength, up to level ${elite ? p.spartaMaxLevel : MAX_LEVEL}.`;
+  const progress = !own ? null : next !== null ? `${next - unit.xp!} more experience to reach level ${level + 1}.` : `${unit.xp} experience. Maximum level.`;
   const topRank = isTopRank(faction, level);
   const name = topRank && faction === 'Sparta' ? 'Spartan Veteran' : topRank ? 'Veteran' : level ? `Level ${level} · +${level * STRENGTH_PERCENT}%` : 'Not promoted';
-  const detail = topRank ? `Level ${level} · +${level * STRENGTH_PERCENT}%` : own ? next !== null ? `${unit.xp}/${next} XP` : `${unit.xp} XP · max level` : '';
+  const detail = topRank ? `Level ${level} · +${level * STRENGTH_PERCENT}%` : own ? next !== null ? `${unit.xp}/${next} Experience` : `${unit.xp} Experience · max level` : '';
   const tip = <><p>{level ? `Promotion level ${level}: +${level * STRENGTH_PERCENT}% strength.` : 'Not promoted yet.'} {progress}</p><p>{rule}</p></>;
   if (inline) return <Tip as="span" className="up-rank-inline" content={tip}>{name}{detail && ` · ${detail}`}</Tip>;
   return (
@@ -395,7 +401,7 @@ const SIEGE_REACH = ['', 'I', 'II', 'III'];
 
 /** What Siege does for this unit today: its owner's technology sets how high it reaches (core `data::siege_tier`); a rival's is private. The rule itself is `SIEGE_RULE`. An Industrial or later unit has it built in (core `data::built_in_siege`). */
 function siegeNote(view: PlayerView, unit: UnitView): string {
-  if (builtInSiege(unit.kind as UnitKind)) return `Siege built in: covers Walls up to level ${wallLevelLabel(unitEraTier(unit.kind as UnitKind))} when it attacks a city.`;
+  if (builtInSiege(unit.kind as UnitKind)) return `Siege built in: full damage to Walls up to level ${wallLevelLabel(unitEraTier(unit.kind as UnitKind))}.`;
   const tier = unit.owner === view.me ? siegeTier(view.research.known) : 0;
-  return tier > 1 ? `Siege: covers Walls up to level ${SIEGE_REACH[tier]} when it attacks a city.` : 'Siege: covers Walls up to level I when it attacks a city.';
+  return `Siege: full damage to Walls up to level ${SIEGE_REACH[Math.max(1, tier)]}.`;
 }

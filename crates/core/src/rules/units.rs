@@ -576,6 +576,9 @@ pub fn pillage_blocker(
     if !super::hostile(state, player, tile_owner) {
         return Some("you must be at War with the tile's owner to pillage".into());
     }
+    if player.is_barbarian() && super::barbarians::spares(state, tile_owner) {
+        return Some("barbarians don't attack the Celts".into());
+    }
     if !t.improved {
         return Some("there is no improvement on this tile".into());
     }
@@ -636,8 +639,14 @@ pub fn resolve_pillage(
         let city = tile.city;
         let improvement =
             crate::improvements::tile_kind(state, tile).expect("validated improvement");
-        let era = crate::eras::current_era(&state.player(player).techs);
-        let (heal_amount, gold_amount) = crate::improvements::pillage_payout(improvement, era);
+        // Barbarians carry plunder home at the tile owner's era: every improvement pays it.
+        let barbarian = player.is_barbarian();
+        let era =
+            crate::eras::current_era(&state.player(if barbarian { owner } else { player }).techs);
+        let (heal_amount, mut gold_amount) = crate::improvements::pillage_payout(improvement, era);
+        if barbarian {
+            gold_amount = crate::improvements::PILLAGE_GOLD_PER_ERA * (i32::from(era) + 1);
+        }
         let healed = if heal_amount > 0 {
             let u = state.units.get_mut(&unit_id).expect("unit");
             let before = u.hp;
@@ -646,7 +655,9 @@ pub fn resolve_pillage(
         } else {
             0
         };
-        if gold_amount > 0 {
+        if barbarian {
+            super::barbarians::add_plunder(state, unit_id, pos, gold_amount);
+        } else if gold_amount > 0 {
             let before = state.player(player).gold;
             state.player_mut(player).gold = crate::validation::credit_gold(before, gold_amount);
         }
@@ -1322,7 +1333,7 @@ pub fn check_elimination(state: &mut GameState, events: &mut Vec<Event>) {
 /// The same breakdown drives resting resolution and the owning player's forecast.
 pub fn resting_heal(state: &GameState, u: &crate::state::Unit) -> Breakdown {
     if u.owner.is_barbarian() {
-        return super::barbarians::resting_heal();
+        return super::barbarians::resting_heal(state, u);
     }
     if !state.unit_in_open_land(u) {
         return Breakdown {
@@ -2721,7 +2732,9 @@ mod tests {
     #[test]
     fn invalid_founding_attempt_does_not_block_a_legal_settlement() {
         let mut s = game(&[0, 1]);
-        city(&mut s, 0, Hex::new(4, 4), 1);
+        let existing = city(&mut s, 0, Hex::new(4, 4), 1);
+        let city_index = s.map.index(Hex::new(4, 4)).unwrap();
+        s.players[1].explored.set(city_index);
         let invalid = unit(&mut s, 1, UnitKind::Settler, Hex::new(7, 4));
         let legal = unit(&mut s, 0, UnitKind::Settler, Hex::new(8, 4));
         let mut submitted = orders(0, vec![Order::FoundCity { unit: legal }]);
@@ -2752,6 +2765,7 @@ mod tests {
         assert_eq!(failures.len(), 1);
         assert_eq!(failures[0].0, PlayerId(1));
         assert!(failures[0].1.contains("Too close to"));
+        assert!(failures[0].1.contains(&s.cities[&existing].name));
         assert!(
             failures[0]
                 .1
@@ -2762,6 +2776,8 @@ mod tests {
         // One hex is singular.
         let mut s = game(&[0]);
         city(&mut s, 0, Hex::new(4, 4), 1);
+        let city_index = s.map.index(Hex::new(4, 4)).unwrap();
+        s.players[0].explored.set(city_index);
         let near = unit(&mut s, 0, UnitKind::Settler, Hex::new(5, 4));
         let reason = crate::rules::cities::check_found_city(&s, near).unwrap_err();
         assert!(

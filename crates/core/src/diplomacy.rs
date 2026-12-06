@@ -11,6 +11,7 @@
 //! with its own ally is refused (`alliance_conflict`).
 
 pub mod coalition;
+pub mod pact;
 
 use crate::{Event, GameState, Order, OrderError, PlayerId, TeamId};
 use serde::{Deserialize, Serialize};
@@ -338,6 +339,9 @@ pub struct DiplomacyState {
     /// Active Gold-per-turn obligations from signed deals, in deterministic insertion order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gpt_deals: Vec<ActiveGptDeal>,
+    /// The coalition pact against the race leader, if one has formed (rules 97, `pact`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pact: Option<pact::CoalitionPact>,
 }
 
 /// Why a pending offer ended: one of the two teams declared War on the other.
@@ -379,6 +383,7 @@ impl DiplomacyState {
             calls: Vec::new(),
             open_borders: BTreeSet::new(),
             gpt_deals: Vec::new(),
+            pact: None,
         }
     }
 
@@ -1136,6 +1141,32 @@ fn check_alliance(
 }
 
 pub fn validate_orders(state: &GameState, player: PlayerId, orders: &[Order]) -> Vec<OrderError> {
+    let mut pledged = false;
+    let mut errors: Vec<OrderError> = orders
+        .iter()
+        .enumerate()
+        .filter_map(|(index, o)| match o {
+            Order::Coalition { against, join } => {
+                let result = if std::mem::replace(&mut pledged, true) {
+                    Err("One coalition order per turn".to_string())
+                } else {
+                    pact::check_pledge(state, player, *against, *join)
+                };
+                result.err().map(|message| OrderError { index, message })
+            }
+            _ => None,
+        })
+        .collect();
+    errors.extend(validate_treaty_orders(state, player, orders));
+    errors.sort_by_key(|e| e.index);
+    errors
+}
+
+fn validate_treaty_orders(
+    state: &GameState,
+    player: PlayerId,
+    orders: &[Order],
+) -> Vec<OrderError> {
     let mut seen = BTreeSet::new();
     let mut gpt_committed = 0_i32;
     let gpt_cap = available_gpt(state, player);
@@ -1240,6 +1271,9 @@ pub struct DiplomacyView {
     pub replies: Vec<DiplomaticReply>,
     #[serde(default)]
     pub coalition: Option<coalition::CoalitionView>,
+    /// The coalition pact against the race leader (rules 97): standing, or open to start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pact: Option<pact::PactView>,
     #[serde(default)]
     pub exploration: coalition::ExplorationView,
     /// Public: every betrayal still refusing Alliances, for every team's row.
@@ -1293,6 +1327,7 @@ pub fn view(state: &GameState, me: PlayerId) -> DiplomacyView {
         return DiplomacyView {
             replies: Vec::new(),
             coalition: None,
+            pact: None,
             exploration: coalition::exploration(state, me),
             betrayals: Vec::new(),
             queued: Vec::new(),
@@ -1436,6 +1471,7 @@ pub fn view(state: &GameState, me: PlayerId) -> DiplomacyView {
             .cloned()
             .collect(),
         coalition: coalition::from_state(state),
+        pact: pact::view(state, d, me),
         exploration: coalition::exploration(state, me),
         betrayals: d
             .betrayals
@@ -2528,6 +2564,7 @@ pub fn resolve_boundary(
     }
     d.peace_cooldowns.retain(|c| c.retry_turn > effective_turn);
     d.betrayals.retain(|b| effective_turn < b.until);
+    pact::resolve(before, &mut d, after, orders, events);
     after.diplomacy = Some(d);
 }
 

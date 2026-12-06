@@ -1,5 +1,5 @@
 // The Mongol Keshig (user, 2026-10-17): its art beside the Horseman and the Cataphract it replaces, its build card, the Mongol faction sheet, the Iron
-// Working card (the Keshig upgrades to the Cataphract and loses the bow) and the two-option forecast, at the user's
+// Working card (the Keshig upgrades to the Cataphract and loses the bow) and the shoot-or-charge forecast, at the user's
 // laptop size and at 1440x900. KESHIG_SHOTS=<dir> picks where the shots go. WASM engine.
 import { test as base, expect, type Page } from '@playwright/test';
 import { createServer } from 'vite';
@@ -124,7 +124,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
       await shot(page, size, '04-iron-working');
     });
 
-    test('forecast: shoot or charge side by side, and why there is no shot when the target is too far', async ({ page }) => {
+    test('forecast: the charge card with the shot as one line, and why there is no shot when the target is too far', async ({ page }) => {
       test.setTimeout(120_000);
       await mkdir(out, { recursive: true });
       const fx = keshigFixture();
@@ -157,17 +157,17 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
         }, { intervals: [400, 800, 1000, 2000] }).toBe(true);
         await page.waitForTimeout(300);
       };
-      // Next to the Keshig: both options.
-      await hoverOn(fx.spearmanAt, '[data-testid="forecast-dual"]');
-      const dual = page.getByTestId('forecast-dual');
-      await expect(page.getByTestId('forecast-shot')).toContainText('R, then click');
-      await expect(page.getByTestId('forecast-charge')).toContainText('Right-click');
-      await expect(page.getByTestId('forecast-shot-class')).toHaveText('No class bonus for either side.');
-      await expect(page.getByTestId('forecast-charge-class')).toContainText(`${MELEE_VS_MOUNTED_LABEL}: +`);
-      const box = (await dual.boundingBox())!;
+      // Next to the Keshig: the charge card, with the shot as one line under its head.
+      await hoverOn(fx.spearmanAt, '[data-testid="forecast-shot-alt"]');
+      const card = page.locator('.forecast').filter({ has: page.getByTestId('forecast-shot-alt') });
+      await expect(card.locator('.forecast-kind')).toContainText('Right-click');
+      await expect(page.getByTestId('forecast-shot-alt')).toContainText('R, then click');
+      await expect(card.locator('.forecast-sides')).toBeVisible();
+      await expect(card.locator('.forecast-bd')).toContainText(`${MELEE_VS_MOUNTED_LABEL}`);
+      const box = (await card.boundingBox())!;
       expect(box.y, 'inside the window, top').toBeGreaterThanOrEqual(0);
       expect(box.y + box.height, 'inside the window, bottom').toBeLessThanOrEqual(size.height + 0.5);
-      expect(await dual.evaluate((el) => el.scrollHeight - el.clientHeight), 'the card is not cut off').toBeLessThanOrEqual(1);
+      expect(await card.evaluate((el) => el.scrollHeight - el.clientHeight), 'the card is not cut off').toBeLessThanOrEqual(1);
       await shot(page, size, '05-forecast-shoot-or-charge');
       // Three hexes off: a charge only, and the card says why.
       await hoverOn(fx.archerAt, '[data-testid="forecast-shot-why"]');

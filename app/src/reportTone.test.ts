@@ -84,6 +84,12 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
     ['you paid the breach cost', ev({ type: 'TreatyPayment', player: 0, gold: 30, cause: 'Alliance breach', treaty_id: 3, effective_turn: 12 }), 'bad'],
     ['your teammate paid', ev({ type: 'TreatyPayment', player: 1, gold: 60, cause: 'Alliance breach', treaty_id: 3, effective_turn: 12 }), 'bad'],
   ],
+  Coalition: [
+    ['a rival joined a coalition against you', ev({ type: 'Coalition', target: 0, team: 2, change: { kind: 'Joined' } }), 'bad'],
+    ['the coalition against you went to War', ev({ type: 'Coalition', target: 0, change: { kind: 'Launched', reason: 'Strength' } }), 'bad'],
+    ['you joined a coalition', ev({ type: 'Coalition', target: 2, team: 0, change: { kind: 'Joined' } }), 'neutral'],
+    ['the coalition against you broke up', ev({ type: 'Coalition', target: 0, change: { kind: 'Dissolved' } }), 'neutral'],
+  ],
   AllianceBetrayed: [
     ['a rival betrayed you', ev({ type: 'AllianceBetrayed', betrayal: { by: 2, against: 0, turn: 12, until: 32 } }), 'bad'],
     ['you betrayed them', ev({ type: 'AllianceBetrayed', betrayal: { by: 0, against: 2, turn: 12, until: 32 } }), 'bad'],
@@ -198,6 +204,10 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
     ['yours', ev({ type: 'TileBought', city: 1, owner: 0, tile: at, gold: 40 }), 'neutral'],
     ['theirs', ev({ type: 'TileBought', city: 5, owner: 2, tile: at, gold: 40 }), 'neutral'],
   ],
+  CityLooted: [
+    ['your capital looted', ev({ type: 'CityLooted', city: 1, owner: 0, at, gold: 60, population_lost: 1 }), 'bad'],
+    ['a rival capital looted', ev({ type: 'CityLooted', city: 5, owner: 2, at, gold: 0, population_lost: 0 }), 'neutral'],
+  ],
   TilePillaged: [
     ['you pillaged', ev({ type: 'TilePillaged', raider: 0, unit: 1, unit_kind: 'Horseman', owner: 2, city: 5, at, improvement: 'Mine', gold: 50, healed: 0 }), 'good'],
     ['yours pillaged', ev({ type: 'TilePillaged', raider: 2, unit: 9, unit_kind: 'Horseman', owner: 0, city: 1, at, improvement: 'Farm', gold: 0, healed: 50 }), 'bad'],
@@ -224,8 +234,16 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
     ['theirs', ev({ type: 'AgeBegan', era: 2, first: 2 }), 'neutral'],
   ],
   EraObjectiveScored: [
-    ['your VP', ev({ type: 'EraObjectiveScored', player: 0, era: 2, slot: 1, objective: 'Gain 4 cities' }), 'good'],
-    ['theirs', ev({ type: 'EraObjectiveScored', player: 2, era: 2, slot: 1, objective: 'Gain 4 cities' }), 'neutral'],
+    ['your VP', ev({ type: 'EraObjectiveScored', player: 0, era: 2, slot: 0, objective: 'Tribute: pay 320 Gold', vp: 1, how: 'Paid 320 Gold' }), 'good'],
+    ['theirs', ev({ type: 'EraObjectiveScored', player: 2, era: 2, slot: 0, objective: 'Tribute: pay 320 Gold', vp: 1, how: 'Paid 320 Gold' }), 'neutral'],
+  ],
+  TreatiseBegun: [
+    ['yours', ev({ type: 'TreatiseBegun', player: 0, era: 2, price: 360, paid: 120 }), 'neutral'],
+    ['theirs', ev({ type: 'TreatiseBegun', player: 2, era: 2, price: 360, paid: 120 }), 'neutral'],
+  ],
+  LevyEnded: [
+    ['yours', ev({ type: 'LevyEnded', player: 0 }), 'good'],
+    ['theirs', ev({ type: 'LevyEnded', player: 2 }), 'neutral'],
   ],
   FactionGoalCompleted: [
     ['yours', ev({ type: 'FactionGoalCompleted', player: 0, faction: 'India', vp: 2 }), 'good'],
@@ -397,5 +415,16 @@ describe('victory hold lines', () => {
     expect(formatEvents([broken(2)], allied)[0]).toMatchObject({ tone: 'good', text: "Team 2's hold on 10 VP was broken after 6 of 10 turns" });
     const brokenEarly = ev({ type: 'VictoryHoldBroken', team: 2, turns_held: 3, vp: 9, target: 10 });
     expect(formatEvents([brokenEarly], allied)[0].text).toBe("Team 2's hold on 10 VP was broken after 3 of 10 turns");
+  });
+});
+
+describe('coalition lines', () => {
+  it('name the viewer as you, whether it joins or is the target', () => {
+    expect(formatEvents([ev({ type: 'Coalition', target: 0, team: 2, change: { kind: 'Joined' } })], ctx)[0].text).toBe('Team 2 joined the coalition against you');
+    expect(formatEvents([ev({ type: 'Coalition', target: 2, team: 0, change: { kind: 'Joined' } })], ctx)[0].text).toBe('You joined the coalition against Team 2');
+    const [mine] = formatEvents([ev({ type: 'Coalition', target: 0, change: { kind: 'Launched', reason: 'Strength' } })], ctx);
+    expect(mine).toMatchObject({ text: 'The coalition against you declared War', details: ['The members had as many army points near you as you had.'] });
+    const [theirs] = formatEvents([ev({ type: 'Coalition', target: 2, change: { kind: 'Launched', reason: 'Hold' } })], ctx);
+    expect(theirs).toMatchObject({ text: 'The coalition against Team 2 declared War', details: ['Team 2 started counting down to victory.'] });
   });
 });

@@ -157,7 +157,8 @@ function SeatRow({
           <span className="seat-you">You</span>
         ) : slot.kind === 'you' ? (
           <span className="seat-you">{youLabel}</span>
-        ) : readOnly || index === 0 ? (
+        ) : readOnly || index === 0 || kinds.length < 2 ? (
+          // A Single Player seat is always an AI: the × removes it, so there is nothing to choose.
           <span className="seat-text muted">{kindLabel(slot.kind)}</span>
         ) : (
           <select

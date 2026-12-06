@@ -20,6 +20,10 @@ export interface CopyRule {
 
 /** Mechanics-speak and code terms: describe what the player gets, not the integer maths behind it. */
 export const BANNED: CopyRule[] = [
+  { pattern: /\bbarbarians destroy\b/i, reason: 'a city barbarians break into is burned; one result, one name (UI review, 2026-12-05)', instead: '"barbarians burn it"', source: true },
+  { pattern: /\bnever assault\b/i, reason: 'false since rules 99: raiders attack cities without Walls (plain-language review, 2026-12-05)', instead: '"A city without Walls can be burned, or looted if it is a capital"', source: true },
+  { pattern: /\bXP\b/, reason: 'gamer abbreviation; the game says experience (2026-12-04)', instead: '"experience" ("12/30 Experience" in a stat)', source: true },
+  { pattern: /\bmovement points?\b|\bmove cost\b/i, reason: 'the game counts moves (2026-12-04)', instead: '"moves", "costs 2 moves"', source: true },
   { pattern: /\bspawn tiles?\b/i, reason: 'engine word: players never see units "spawn" (plain-language review, 2026-12-04)', instead: '"No room for the new unit in or next to the city"', source: true },
   { pattern: /\b(?:no|without|takes? no) retaliation\b/i, reason: 'gamer jargon a new player does not know (plain-language review, 2026-12-04)', instead: '"the target can\'t hit back"', source: true },
   { pattern: /\bcan't hit back and do\b/i, reason: 'wrong subject: the targets do not deal the damage (UI review, 2026-12-04)', instead: 'two sentences, the attacker as subject', source: true },
@@ -112,7 +116,7 @@ export const BANNED: CopyRule[] = [
   { pattern: /Σ/, reason: 'a maths symbol', instead: '"added up"' },
   { pattern: /\bmax(imum)? \d|\(max\b|\bmin(imum)? \d|\(min\b/i, reason: 'abbreviation or maths', instead: '"up to 5", "at least 3"' },
   { pattern: /\bresp\.|\bw\/o?\b/i, reason: 'abbreviation', instead: 'the words' },
-  { pattern: /\bhalving\b|\bera.s siege\b/i, reason: 'the Walls and Siege rule in mechanics-speak (UI review, 2026-10-18)', instead: '"Walls take this hit at half damage", "Siege covers level I, but Walls II still reduce damage"', source: true },
+  { pattern: /\bhalving\b|\bera.s siege\b/i, reason: 'the Walls and Siege rule in mechanics-speak (UI review, 2026-10-18)', instead: '"Walls take this hit at half damage", "Siege does full damage only up to level I"', source: true },
   { pattern: /\bWalls: [^.]{0,60}\bfires?\b/, reason: 'the city\'s shots are "City fire"; Walls only ever means the building (8.9.6 UI review, 2026-10-19)', instead: '"City fire: Athens fires first, about -40 health"', source: true },
   { pattern: /\bmedian score\b/i, reason: 'a statistics word on a player card (8.9.6 UI review, 2026-10-19: "Hard AI: median score N")', instead: '"a typical score of N", "most tries took N turns"', source: true },
   { pattern: /\bstockpil(e|es|ed|ing)\b|\bstored (Iron|Niter|Coal|Oil|Silicon)\b|\b(Iron|Niter|Coal|Oil|Silicon) (per|a|each) turn\b/i, reason: 'Strategic resources are supplied, not stored: there is no stockpile and no income (strategic supply, 2026-10-19)', instead: '"supplies 2 Iron", "uses 1 Iron", "Iron 5 / 6"', source: true },

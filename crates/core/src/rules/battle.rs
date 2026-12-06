@@ -1998,7 +1998,7 @@ mod tests {
             });
         let a = unit(&mut s, 0, UnitKind::Spearman, hex(4, 3));
         let direct = plan_fight(&s, 1, a, Target::Unit(g), FightKind::Melee);
-        assert_eq!(direct.defender_strength.total, 24);
+        assert_eq!(direct.defender_strength.total, 22);
 
         let mut fight = plan_fight(&s, 1, a, Target::City(c), FightKind::Melee);
         fight.damage_to_defender = 216;
@@ -2008,11 +2008,11 @@ mod tests {
             &BTreeSet::new(),
             &BTreeMap::new(),
         );
-        let direct_damage = combat::damage(direct.attacker_strength.total, 24, fight.attacker_roll);
+        let direct_damage = combat::damage(direct.attacker_strength.total, 22, fight.attacker_roll);
         assert_eq!(
             carry.damage,
             BTreeMap::from([(g, combat::carried_share(direct_damage, 16, 216))]),
-            "16 of the 216 carries on, as that share of the damage the unsupplied garrison (24) takes directly"
+            "16 of the 216 carries on, as that share of the damage the unsupplied garrison (22) takes directly"
         );
     }
 

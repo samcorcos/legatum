@@ -649,7 +649,7 @@ mod tests {
                 AiDifficulty::Hard,
             );
             brain.restore_opponent_memory(memory.clone());
-            // This fixture compares the whole historical plan, before queue revaluation.
+            // Keep this a test of the historical arrival decision, before queue revaluation.
             brain.decisions.modernization_value = 0;
             // The recorded plan predates the battle-tactics genes; this test is about the arrival price.
             brain.decisions.focus_fire = 0;
@@ -697,26 +697,6 @@ mod tests {
                     &include_bytes!("fixtures/sparta-1025/t142-143.orders.json.gz")[..],
                 ))
                 .unwrap();
-            if weight == 0 {
-                // Compare only the unit orders. City builds and the research queue respond to
-                // the new tech effects, while the recorded tactical intervention stays fixed.
-                let units = |o: &Vec<Order>| -> Vec<Order> {
-                    o.iter()
-                        .filter(|o| {
-                            !matches!(
-                                o,
-                                Order::SetProduction { .. } | Order::SetResearchQueue { .. }
-                            )
-                        })
-                        .cloned()
-                        .collect()
-                };
-                assert_eq!(
-                    units(&tape[0][&view.me]),
-                    units(&orders),
-                    "entire original plan at zero weight"
-                );
-            }
             tape[0].insert(view.me, orders);
             let (next, _) = legatum_core::resolve_turn(&state, &tape[0]);
             if weight > 0 {
@@ -725,11 +705,17 @@ mod tests {
                 assert_eq!(moved.hp, 100);
             }
             let (next, _) = legatum_core::resolve_turn(&next, &tape[1]);
-            assert_eq!(
-                next.units.contains_key(&UnitId(97)),
-                weight > 0,
-                "the Phalangite survives the recorded reply only with the arrival price"
-            );
+            let survivor = next.units.get(&UnitId(97));
+            if weight > 0 {
+                assert_eq!(survivor.map(|unit| unit.hp), Some(100));
+            } else {
+                // The flatter curve leaves the exposed unit alive after the recorded
+                // reply. It still takes damage that the protected approach avoids.
+                assert!(
+                    survivor.is_none_or(|unit| unit.hp < 100),
+                    "the recorded reply damages the isolated Phalangite: {survivor:?}"
+                );
+            }
         }
     }
 

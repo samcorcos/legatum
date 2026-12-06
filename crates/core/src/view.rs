@@ -403,6 +403,10 @@ pub struct UnitView {
     pub siege_offer: Option<SiegeOffer>,
     pub sight: Option<i32>,
     pub resting_heal: Option<Breakdown>,
+    /// Own units only: Gold per turn of upkeep disbanding this unit saves (0 for units that pay
+    /// none, such as Scouts and Settlers, or while it sits in the free allowance).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disband_saves: Option<i32>,
     /// Own units only: pillage preview when this unit can legally pillage the tile it stands on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pillage: Option<PillagePreview>,
@@ -780,9 +784,6 @@ pub struct CityView {
     /// Gold per turn this viewer saves by building a Revenue Office in their own city.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub revenue_office_upkeep_savings: Option<i32>,
-    /// Extra Gold per turn an own Indian non-capital city sends to the treasury once it builds a Revenue Office.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub revenue_office_remittance_gain: Option<i32>,
     pub walls: bool,
     /// The viewer's team breached this city's Walls during the ongoing war (last observed;
     /// third-party breaches and unseen fog changes are never exposed).
@@ -877,7 +878,6 @@ impl CityView {
             greece_captive_tech: false,
             greece_captive_at_risk: false,
             revenue_office_upkeep_savings: None,
-            revenue_office_remittance_gain: None,
             walls: city.walls,
             walls_breached: false,
             walls_level: city.walls_level,
@@ -969,6 +969,13 @@ pub struct PlayerPublic {
     /// Sakoku: the country is closed, with the turn ends it has been (public).
     #[serde(default)]
     pub sakoku_turns: Option<u32>,
+    /// A Levy Age card in force (public): these resources supply this empire nothing until
+    /// the turn ends.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub levy: Option<crate::objectives::Levy>,
+    /// A Treatise being paid (public): this empire's Science goes to it, not to research.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub treatise: Option<crate::objectives::Treatise>,
     /// This empire is building its royal tomb (public): none of its cities builds or grows.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub tomb_work: bool,
@@ -1032,10 +1039,27 @@ pub struct ObjectiveView {
     /// The card's slot in its Age: always 0 (one card per Age).
     pub slot: u8,
     pub family: crate::objectives::Family,
+    /// The card's short name ("Tribute").
+    #[serde(default)]
+    pub name: String,
+    /// The card's rule at today's price.
     pub text: String,
     pub target: u32,
+    /// The VP the card is worth: 1, or 2 from the Machine Age on.
+    #[serde(default = "one_vp")]
+    pub vp: u32,
+    /// What the card costs if paid in the current Age. Absent until the Age begins.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub price: Option<crate::objectives::Price>,
+    /// What it will cost once the next Age begins, when that is dearer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_price: Option<crate::objectives::Price>,
     /// The rule behind the text (the AI keys on it).
     pub objective: crate::objectives::Objective,
+}
+
+fn one_vp() -> u32 {
+    1
 }
 
 /// Who scored an era, and with which objective slot (public).
@@ -1070,9 +1094,21 @@ pub struct ObjectiveProgress {
     /// The turn the Age began (when counting started).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entered_turn: Option<u32>,
-    /// The card is met and scores at turn end.
+    /// A paid card can be paid now; a capture card is met and scores at turn end.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ready: Option<bool>,
+    /// Why the viewer cannot pay the card now (paid cards only; absent when it can).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blocker: Option<String>,
+    /// Triumph: the units that may retire, most promoted first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub veterans: Vec<UnitId>,
+    /// Emigration: the cities that would be halved and the people each loses.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cities: Vec<(CityId, i32)>,
+    /// Levy: the viewer's units that would go unsupplied.
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub units_hit: u32,
 }
 
 /// The viewer's own holding total, kept separate from the progress contract.
@@ -1779,6 +1815,8 @@ pub fn public_view(state: &GameState) -> PublicView {
             cities: state.cities_of(p.id).count() as u32,
             faction_goal_done: p.faction_goal_done,
             sakoku_turns: p.sakoku_turns,
+            levy: p.levy.clone(),
+            treatise: p.treatise,
             tomb_work: p.tomb_work,
             tomb_turns: p.tomb_turns,
             goal_rule: Some(crate::goals::rule(state, p.id)),
@@ -1842,12 +1880,24 @@ fn era_views(state: &GameState) -> Vec<EraView> {
             name: data::era_name(era).to_string(),
             objectives: objectives::era_objectives(&state.setup, era)
                 .into_iter()
-                .map(|o| ObjectiveView {
-                    slot: objectives::slot_in(&state.setup, era, o),
-                    family: o.family(),
-                    text: o.text(),
-                    target: o.target(),
-                    objective: o,
+                .map(|o| {
+                    let scale = state.setup.rule_experiments.objective_scale_percent();
+                    let now = objectives::revealed_era(state);
+                    let open = now >= era;
+                    let pay_era = now.max(era);
+                    let price = o.price(era, pay_era, scale);
+                    let next = o.price(era, pay_era + 1, scale);
+                    ObjectiveView {
+                        slot: objectives::slot_in(&state.setup, era, o),
+                        family: o.family(),
+                        name: o.name().to_string(),
+                        text: o.text(era, pay_era, scale),
+                        target: objectives::price_target(&price, era),
+                        vp: objectives::card_vp(era),
+                        next_price: (open && next != price).then_some(next),
+                        price: open.then_some(price),
+                        objective: o,
+                    }
                 })
                 .collect(),
             entered_by: state
@@ -1879,15 +1929,58 @@ fn objective_progress(state: &GameState, me: PlayerId) -> Vec<ObjectiveProgress>
         .flat_map(|era| {
             objectives::era_objectives(&state.setup, era)
                 .into_iter()
-                .map(move |o| ObjectiveProgress {
-                    era,
-                    slot: objectives::slot_in(&state.setup, era, o),
-                    current: o.progress(state, me, era),
-                    target: o.target(),
-                    entered: player.eras.contains_key(&era),
-                    era_scored: player.eras.get(&era).is_some_and(|r| r.scored.is_some()),
-                    entered_turn: player.eras.get(&era).map(|r| r.entered),
-                    ready: Some(o.met(state, me, era)),
+                .map(move |o| {
+                    use objectives::Price;
+                    let (current, target) = objectives::progress(state, me, era);
+                    let entered = player.eras.contains_key(&era);
+                    let era_scored = player.eras.get(&era).is_some_and(|r| r.scored.is_some());
+                    let price = objectives::price_now(state, era).map(|(_, p)| p);
+                    let veterans = match price {
+                        Some(Price::Veterans { .. }) => objectives::triumph_candidates(state, me),
+                        _ => Vec::new(),
+                    };
+                    let cities = match price {
+                        Some(Price::People { cities }) => {
+                            objectives::emigration_plan(state, me, cities)
+                        }
+                        _ => Vec::new(),
+                    };
+                    let units_hit = match &price {
+                        Some(Price::Supply { resources, .. }) => {
+                            objectives::levy_users(state, me, resources)
+                        }
+                        _ => 0,
+                    };
+                    let paid = o.family() == objectives::Family::Pay;
+                    let blocker = (paid && entered && !era_scored)
+                        .then(|| {
+                            let pick: Vec<UnitId> = match price {
+                                Some(Price::Veterans { units, .. }) => {
+                                    veterans.iter().copied().take(usize::from(units)).collect()
+                                }
+                                _ => Vec::new(),
+                            };
+                            objectives::pay_blocker(state, me, era, &pick)
+                        })
+                        .flatten();
+                    ObjectiveProgress {
+                        era,
+                        slot: objectives::slot_in(&state.setup, era, o),
+                        current,
+                        target,
+                        entered,
+                        era_scored,
+                        entered_turn: player.eras.get(&era).map(|r| r.entered),
+                        ready: Some(if paid {
+                            entered && !era_scored && blocker.is_none()
+                        } else {
+                            entered && target > 0 && current >= target
+                        }),
+                        blocker,
+                        veterans,
+                        cities,
+                        units_hit,
+                    }
                 })
         })
         .collect()
@@ -1905,7 +1998,10 @@ fn objective_accounting(state: &GameState, me: PlayerId) -> Vec<ObjectiveAccount
                 .map(|o| ObjectiveAccounting {
                     era,
                     slot: objectives::slot_in(&state.setup, era, o),
-                    total: o.progress(state, me, era),
+                    total: {
+                        let _ = o;
+                        objectives::progress(state, me, era).0
+                    },
                 })
                 .collect::<Vec<_>>()
         })
@@ -1937,6 +2033,8 @@ pub(crate) fn order_check_view(state: &GameState, me: PlayerId) -> PlayerView {
                 cities: 0,
                 faction_goal_done: p.faction_goal_done,
                 sakoku_turns: p.sakoku_turns,
+                levy: p.levy.clone(),
+                treatise: p.treatise,
                 tomb_work: p.tomb_work,
                 tomb_turns: p.tomb_turns,
                 goal_rule: Some(crate::goals::rule(state, p.id)),
@@ -2034,6 +2132,8 @@ pub fn player_view_cached(
         .map(|income| forecast::forecast_cities(state, me, income));
     let military_units = forecasts.as_ref().map_or(0, |f| f.military_units);
     let gold_per_turn = income.as_ref().map_or(0, |i| i.gold.total);
+    // Counted against the forecast's unit total, like a build card's upkeep preview.
+    let disband_saves = full.then(|| economy::disband_upkeep_saving(state, me, military_units));
     let supply = (!map_only).then(|| crate::resources::ViewSupply::new(state, me));
     let team = player.team;
     let visible = visibility::visible_tiles(state, team);
@@ -2135,7 +2235,7 @@ pub fn player_view_cached(
                 || is_visible(u.pos)
                 || visibility::attack_revealed_to(state, team, u)
         })
-        .map(|u| unit_view(state, me, u, supply.as_ref()))
+        .map(|u| unit_view(state, me, u, supply.as_ref(), disband_saves))
         .collect();
 
     // Territory of the viewer's own cities, in map order, gathered in one pass.
@@ -2217,9 +2317,6 @@ pub fn player_view_cached(
             observed.revenue_office_upkeep_savings = (c.owner == me)
                 .then(|| economy::revenue_office_upkeep_savings(state, c))
                 .filter(|savings| *savings > 0);
-            observed.revenue_office_remittance_gain = (c.owner == me)
-                .then(|| economy::revenue_office_remittance_gain(state, c))
-                .filter(|gain| *gain > 0);
             observed.walls_building = matches!(
                 c.producing,
                 Some(ProductionItem::Building {
@@ -2537,7 +2634,7 @@ pub fn observer_view(state: &GameState) -> PlayerView {
     view.units = state
         .units
         .values()
-        .map(|u| unit_view(state, u.owner, u, None))
+        .map(|u| unit_view(state, u.owner, u, None, None))
         .collect();
     view.barbarian_camps = state
         .barbarians
@@ -2658,6 +2755,8 @@ fn unit_view(
     me: PlayerId,
     u: &Unit,
     supply: Option<&crate::resources::ViewSupply>,
+    // The viewer's saving for disbanding one upkeep-paying unit; None leaves it off the view.
+    disband_saves: Option<i32>,
 ) -> UnitView {
     let stats = state.unit_stats_of(u);
     let own = u.owner == me;
@@ -2736,6 +2835,9 @@ fn unit_view(
                 )
         }),
         resting_heal: own.then(|| crate::rules::units::resting_heal(state, u)),
+        disband_saves: own
+            .then(|| disband_saves.map(|g| if data::pays_upkeep(u.kind) { g } else { 0 }))
+            .flatten(),
         pillage: own
             .then(|| crate::rules::units::pillage_preview(state, me, u))
             .flatten(),
@@ -3282,6 +3384,28 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn disband_saves_is_the_upkeep_one_unit_fewer_would_save() {
+        let mut s = test_state(40, 24);
+        add_city(&mut s, P0, at(2, 3), 1);
+        let a = spawn_unit(&mut s, P0, UnitKind::Spearman, at(6, 6));
+        spawn_unit(&mut s, P0, UnitKind::Spearman, at(7, 6));
+        let scout = spawn_unit(&mut s, P0, UnitKind::Scout, at(8, 6));
+        let saves = |s: &GameState, id| unit(&player_view(s, P0), id).unwrap().disband_saves;
+        // Both Spearmen sit in the free allowance; a Scout never pays upkeep.
+        assert_eq!(saves(&s, a), Some(0));
+        assert_eq!(saves(&s, scout), Some(0));
+        // A third Spearman is paid for at Switzerland's rate, so any one of them saves it.
+        spawn_unit(&mut s, P0, UnitKind::Spearman, at(9, 6));
+        assert_eq!(saves(&s, a), Some(3));
+        assert_eq!(saves(&s, scout), Some(0));
+        s.players[0].faction = Faction::Byzantium;
+        assert_eq!(saves(&s, a), Some(1));
+        // Never shown on another empire's units.
+        let foreign = spawn_unit(&mut s, P1, UnitKind::Spearman, at(10, 6));
+        assert_eq!(saves(&s, foreign), None);
+    }
+
+    #[test]
     fn added_city_upkeep_is_in_player_view_json() {
         let mut s = test_state(40, 24);
         for i in 0..4 {
@@ -3467,6 +3591,51 @@ pub(crate) mod tests {
         let json = serde_json::to_string(&v).unwrap();
         assert!(!json.contains(&format!("City {}", id.0)));
         assert!(!visibility::contact_pairs(&s).contains(&(s.team_of(P0), s.team_of(P2))));
+
+        s.units.get_mut(&settler).unwrap().pos = candidate;
+        visibility::update_explored(&mut s);
+        let v = player_view(&s, P0);
+        assert!(
+            !v.tile(site).unwrap().explored,
+            "three tiles away remains outside the settler's sight"
+        );
+        assert!(city(&v, id).is_none());
+
+        let order = crate::orders::Order::FoundCity { unit: settler };
+        let errors = crate::rules::validate_orders(&s, P0, std::slice::from_ref(&order));
+        assert_eq!(errors.len(), 1);
+        let message = &errors[0].message;
+        assert!(message.contains("Too close to another city"), "{message}");
+        assert!(!message.contains(&s.cities[&id].name), "{message}");
+        assert!(!message.contains("3 tiles"), "{message}");
+        assert!(!message.contains("tiles away"), "{message}");
+
+        let (_, events) =
+            crate::rules::resolve_turn(&s, &std::collections::BTreeMap::from([(P0, vec![order])]));
+        let failures: Vec<_> = events
+            .iter()
+            .filter_map(|event| match event {
+                crate::events::Event::OrderFailed { player, reason }
+                    if *player == P0 && reason.contains("could not found a city") =>
+                {
+                    Some(reason.as_str())
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(failures.len(), 1);
+        assert!(
+            failures[0].contains("Too close to another city"),
+            "{}",
+            failures[0]
+        );
+        assert!(
+            !failures[0].contains(&s.cities[&id].name),
+            "{}",
+            failures[0]
+        );
+        assert!(!failures[0].contains("3 tiles"), "{}", failures[0]);
+        assert!(!failures[0].contains("tiles away"), "{}", failures[0]);
 
         // India can found three hexes away; the mask uses the founder's gap, not the rival's.
         s.players[0].faction = Faction::India;

@@ -33,6 +33,12 @@ pub enum Order {
         #[serde(default, skip_serializing_if = "crate::orders::is_zero")]
         gold_per_turn: i32,
     },
+    /// Join (`join`) or leave the coalition pact against `against`, the race panel's coalition
+    /// target (rules 97, `diplomacy::pact`). Takes effect at the turn boundary; one per turn.
+    Coalition {
+        against: TeamId,
+        join: bool,
+    },
     RespondToProposal {
         proposal: crate::diplomacy::ProposalId,
         accept: bool,
@@ -257,6 +263,14 @@ pub enum Action {
     /// unit leaves for good and counts toward `goals::SPARTA_RETIRE_COUNT`; the last one
     /// completes the goal for good.
     RetireVeteran { unit: UnitId },
+    /// Pay the card of World Age `era` (`objectives::pay`): take its price and score its VP
+    /// for good. `units` are the veterans a Triumph retires; empty for every other card. A
+    /// Treatise starts being paid and scores when its Science is in.
+    PayAgeCard {
+        era: u8,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        units: Vec<UnitId>,
+    },
     /// Celts, Call the warbands: raise a barbarian camp in the territory of every Celts city, once per
     /// turn. The goal is live: held while every city owned has a camp in its territory.
     CallTheWild,

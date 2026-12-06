@@ -335,6 +335,8 @@ fn ui_rules_match_core() {
         "horseMounted": ui_units().filter(|u| data::is_horse_mounted(*u)).collect::<Vec<_>>(),
         "swarmPopulation": goals::AZTEC_NEW_FIRE_POPULATION,
         "celtsSackGoldPerPopulation": legatum_core::economy::SACK_GOLD_PER_POPULATION,
+        "celtsWarbandFeedGold": data::CELTS_WARBAND_FEED_GOLD,
+        "celtsWarbandFeedRadius": data::CELTS_WARBAND_FEED_RADIUS,
         "spartaRetireLevel": goals::SPARTA_RETIRE_LEVEL,
         "coloniaLevel": goals::COLONIA_LEVEL,
         "coloniaBorderReach": goals::COLONIA_BORDER_REACH,
@@ -512,6 +514,13 @@ fn ui_rules_match_core() {
         "aiAllianceAfterTurn": legatum_ai::ALLIANCE_ACQUAINTANCE_TURNS,
         "campClearGold": legatum_core::rules::barbarians::CAMP_CLEAR_GOLD,
         "firstCampTurn": legatum_core::rules::barbarians::FIRST_CAMP_TURN,
+        "barbarians": {
+            "retreatHp": legatum_core::rules::barbarians::RETREAT_HP,
+            "armyCap": legatum_core::rules::barbarians::MAX_ARMY,
+            "burnGoldPerPop": legatum_core::rules::barbarians::BURN_GOLD_PER_POP,
+            "lootGoldPerPop": legatum_core::rules::barbarians::LOOT_GOLD_PER_POP,
+            "lootRespite": legatum_core::rules::barbarians::LOOT_RESPITE,
+        },
         "woundImmunity": wound_immunity,
         "promotion": {
             "maxLevel": promotion::MAX_LEVEL,

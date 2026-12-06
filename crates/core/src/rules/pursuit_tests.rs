@@ -471,6 +471,43 @@ fn g20_war_on_an_ally_still_holds_the_attack_for_the_first_turn_of_war() {
     assert!(battles_on(&e3, scout).is_empty(), "one attack (G18)");
 }
 
+/// Rules 94 turns an attack whose target died this turn into a move onto its tile. A held attack
+/// whose Settler target founded a city before War began must not become an attack on that city.
+#[test]
+fn g20_held_attack_on_a_settler_that_founds_a_city_is_voided() {
+    let mut s = peace_game();
+    sign_alliance(&mut s);
+    let here = hex(4, 5);
+    let there = here.neighbor(0);
+    let spearman = unit(&mut s, 0, UnitKind::Spearman, here);
+    let settler = unit(&mut s, 1, UnitKind::Settler, there);
+    let orders = two(
+        vec![
+            Order::DeclareWar {
+                against: TeamId(1),
+                breach: true,
+            },
+            move_to(spearman, there),
+        ],
+        vec![Order::FoundCity { unit: settler }],
+    );
+    let (s1, e1) = resolve_turn(&s, &orders);
+    assert!(
+        s1.cities.values().any(|c| c.pos == there),
+        "the Settler founded a city: {e1:?}"
+    );
+    assert_eq!(s1.units[&spearman].pos, here);
+    let (s2, e2) = resolve_turn(&s1, &no_orders());
+    assert!(
+        !e2.iter().any(|e| matches!(e, Event::Battle { .. })),
+        "the held charge does not attack the new city: {e2:?}"
+    );
+    let u = &s2.units[&spearman];
+    assert_eq!(u.pos, here);
+    assert_eq!((u.goto, u.attack_target), (None, None));
+    assert!(u.needs_orders);
+}
+
 #[test]
 fn g2_attack_on_a_peaceful_unit_without_declaring_war_does_not_wait() {
     let mut s = peace_game();

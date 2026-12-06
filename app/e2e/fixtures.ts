@@ -35,6 +35,12 @@ export const skipPeopleIntro = () => {
  */
 export const closeMeetingPlates = () => {
   const close = () => {
+    // First contact plays a film before mounting its plate. Only skip encounter
+    // films here; wonder/unit/era films belong to the test that opened them.
+    for (const film of document.querySelectorAll<HTMLElement>('[data-testid="moment-film"]')) {
+      const src = film.querySelector('video')?.src ?? '';
+      if (src.includes('/first-contact/')) film.querySelector<HTMLButtonElement>('.et-skip')?.click();
+    }
     for (const plate of document.querySelectorAll<HTMLElement>('[data-testid="meeting-takeover"]:not([data-e2e-closed])')) {
       const go = [...plate.querySelectorAll<HTMLButtonElement>('button')].find((b) => /^Continue/.test(b.textContent ?? ''));
       if (!go) continue;

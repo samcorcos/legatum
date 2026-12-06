@@ -21,7 +21,7 @@ and **one-time empire actions** through a single variant, `Action { action }` (`
 serde tag `"action"`: `{"type":"Action","action":{"action":"Sakoku","close":true}}`): `Swarm` (the Aztecs' New Fire),
 `Sakoku{close}` (Japan closes or reopens the country), `Tomb{build}` (Egypt starts or pauses work on the Royal Tomb, rules 54), `Broadcast`,
 `ChooseFreeTechs{techs}`, `RetireVeteran{unit}` (a unit action: several veterans may retire in one turn,
-each once), and `CallTheWild` (`ClaimObjective`, the Demobilise card's order, was removed in rules 40); later goal increments add their variants here, never a new order shape.
+each once), `CallTheWild`, and `PayAgeCard{era, units}` (rules 99: pay the card of World Age `era`; `units` are the veterans a Triumph retires, omitted for every other card; at most one Pay order a turn, the second is refused with "Only one Age card can be paid in a turn"; checked by `objectives::pay_blocker`, resolved by `objectives::pay`; `victory-and-scoring.md`). (`ClaimObjective`, the Demobilise card's order, was removed in rules 40.) Later goal increments add their variants here, never a new order shape.
 Checks are `rules/actions.rs::validate_action` (run by `validate_orders`: each action once per turn;
 retirements beyond what completes the goal are refused), resolution is `apply_actions` right after the
 city orders (spending free picks first), and `PlayerView.actions` (`ActionsView`: `swarm`, `sakoku`, `tomb`, `colonia` (Rome's level-3 founders, a preview only), `broadcast`,
@@ -71,11 +71,11 @@ the enemy (a charge). Any military unit may make the move-onto attack, but only 
 reinforce a city; a shooter that steps onto a hostile city is bounced (`rules/movement.rs`,
 `RANGED_CAPTURE`).
 
-**Resolution phases** (`rules/mod.rs::resolve_turn`): 0) surprise wars at plain Peace take effect now; 1)
+**Resolution phases** (`rules/mod.rs::resolve_turn`): 0) a coalition pact that is due launches and adds its members' War declarations (`diplomacy::pact::launch`, rules 97), then surprise wars at plain Peace take effect now; 1)
 barbarian planning, unit orders, then city orders, then empire actions; 2) ranged attacks incl. aircraft strikes and city-strike bombardment (`air::resolve_ranged_phase`; a ground unit's shot at a fallen, empty hostile city is held for phase 3, §4 "Held shots at a fallen city");
 3) movement rounds with combat (loops until nobody advances; inside a round a unit entering its own besieged, ungarrisoned city resolves first, see "Reinforcing your own city goes first" in §4); 4) barbarian camp clearing; 5) city
 founding and pillaging (`rules/units.rs::apply_pillages`: surviving land military units that ordered `Order::Pillage` pillage the tile they stand on); 6) elimination, heal/fortify, then Heal-order wake-ups (`units::wake_healed`); 7) city production/growth/Gold/upkeep, research, borders, roads (`roads::extend`, `extend_roadworks`) and the strategic-supply update; 8)
-scoring/victory, the diplomacy boundary (treaties, calls to arms, Peace), turn advances.
+scoring/victory, the diplomacy boundary (treaties, calls to arms, Peace, then coalition pledges and pact upkeep), turn advances.
 
 **Pillaging (`Order::Pillage`, rules 68; expanded to non-resource land improvements in rules 78; `rules/units.rs::pillage_blocker`, `resolve_pillage`).** A land military unit (not a Scout or locked garrison) standing on an at-War rival's intact improved land tile (resource or non-resource; city centres and Coast Aquaculture excluded) may Pillage. It uses the unit's one order for the turn, clears resting defence (`fortified = false`), and resolves after combat only if the unit survives. Pillaging a Farm or Pasture heals up to 50 HP (capped at 100); pillaging a Quarry, Mine, Lumber Mill, Saltpetre Works, Oil Well or Quartz Mine pays `25 * (era + 1)` Gold. The tile becomes `pillaged = true`, losing its improvement yield bonus and improved strategic supply bonus until the owning city repairs it at half cost (`improvements::repair_cost`). Emits `Event::TilePillaged` (visible to empires that see the tile before or after resolution). While any hostile military unit or barbarian occupies a non-city tile, that tile yields nothing and supplies no strategic resource (`economy::denied_near`, `resources::supplied`).
 

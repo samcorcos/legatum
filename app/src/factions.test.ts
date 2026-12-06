@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FACTIONS, FACTION_INFO, FACTION_PIECES, factionDescription, factionGoalVp, itemDescription, itemName, techCardEffectsFor, unitStatsFor } from './data';
+import { FACTIONS, FACTION_INFO, FACTION_PIECES, factionDescription, factionGoalVp, itemDescription, itemName, techCardEffectsFor, unitStatsFor, RULES } from './data';
 import { iconUrl } from './icons';
 import { buildSetup, newLobby, setSlot } from './lobby';
 
@@ -21,7 +21,7 @@ describe('faction content and setup', () => {
     const legionary = itemDescription(FACTION_PIECES.Byzantium.item, 'Byzantium');
     expect(legionary).toContain('162 Production');
     expect(legionary).toContain('84 Gold');
-    expect(legionary).toContain('36 strength');
+    expect(legionary).toContain('33 strength');
   });
   it('has complete unique-piece, rule, goal, weakness and heraldry data for every stable ID', () => {
     expect(FACTIONS).toEqual(['Switzerland', 'India', 'Byzantium', 'Germany', 'Celts', 'Mongols', 'Sparta', 'Athens', 'Aztecs', 'Egypt', 'Rome']);
@@ -79,7 +79,7 @@ describe('faction content and setup', () => {
     expect(FACTION_INFO.Byzantium.goal).toContain('You hold 2 VP while they stand');
     expect(FACTION_INFO.Switzerland.ability).toContain('Each city earns +1 Gold for every 2 population. Every 100 Gold in your treasury earns +1 Gold a turn in interest.');
     expect(FACTION_INFO.Switzerland.rule).not.toMatch(/pair|max 5|up to \+5|per 100 Gold held/i);
-    expect(FACTION_INFO.India.weakness).toContain('Non-capital cities send no Gold');
+    expect(FACTION_INFO.India.weakness).not.toContain('send no Gold');
     expect(FACTION_INFO.India.weakness).toContain('10% per tile beyond 4');
     expect(FACTION_INFO.India.ability).toContain('Cities can be founded 3 tiles apart.');
     expect(FACTION_INFO.Switzerland.goal).toContain('Keep 5,000 Gold in your treasury');
@@ -92,6 +92,7 @@ describe('faction content and setup', () => {
     expect(FACTION_INFO.Switzerland.weakness).toContain('Military unit upkeep is triple: 3 Gold a turn instead of 1.');
     expect(FACTION_INFO.Celts.weakness).toContain("Celts can't keep cities they capture: they sack and burn them.");
     expect(FACTION_INFO.Celts.weakness).not.toContain('less strength');
+    expect(FACTION_INFO.Celts.weakness).toContain(`Each barbarian camp within ${RULES.celtsWarbandFeedRadius} tiles of your cities costs ${RULES.celtsWarbandFeedGold} Gold a turn.`);
     expect(FACTION_INFO.Celts.ability).toContain("Barbarians don't attack the Celts");
     expect(FACTION_INFO.Mongols.ability).toContain('at least 8 tiles from your capital');
     expect(FACTION_INFO.Mongols.ability).toContain('+2 Gold');

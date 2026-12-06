@@ -5,7 +5,9 @@ import { Icon } from './bits';
 import { CrestMedallion } from '../brand/ornaments';
 import { ERA_COUNT } from '../data';
 import { eraName } from './eraResearch';
-import { cardMeter, scoredCard } from '../ageCards';
+import { ageCards, cardAsk, nextPriceLine, payLabel, scoredCard, vpWords } from '../ageCards';
+import { VpHex, progressWords } from './ageCard/AgeCardFace';
+import { useAgePay } from './ageCard/payDialog';
 import { useGame } from '../store';
 import { type EraObjective, type Progress, type Source, type VpEmpire, type VpModel } from '../vpModel';
 import type { ObjectiveFamily } from '../types';
@@ -43,30 +45,40 @@ export function Socket({ size = 20, e }: { size?: number; e?: VpEmpire }) {
   </span>;
 }
 
-export const FAMILY_ICON: Record<ObjectiveFamily, string> = { Build: 'building-workshop', Expand: 'city', Fight: 'unit-spearman' };
+export const FAMILY_ICON: Record<ObjectiveFamily, string> = { Pay: 'yield-gold', Fight: 'unit-spearman' };
 
-/** An Age's card: its family, the rule, your own progress, and who has scored the Age with it. */
+/** An Age's card in the ledger: its name and worth, the rule at today's price, where you stand on it, and who has scored the Age with it. */
 function EraObjectiveRow({ model, o, scored, era }: { model: VpModel; o: EraObjective; scored: boolean; era: number }) {
   const view = useGame((s) => (s.views ? s.views[s.seat] : null));
+  const orders = useGame((s) => s.orders[s.seat]);
+  const errors = useGame((s) => s.errors[s.seat]);
+  const observing = useGame((s) => s.observer.active);
+  const openPay = useAgePay((s) => s.open);
   const by = o.scorers.map((id) => model.empires.find((e) => e.id === id)).filter((e): e is VpEmpire => !!e);
   const me = model.empires.find((e) => e.isMe);
   const mineDone = o.scorers.includes(model.me);
-  const have = o.mine;
-  // An Age you scored with another card has nothing left to count on this one: no meter.
+  // An Age you scored with another card has nothing left to count on this one.
   const idle = scored && !mineDone;
-  const rule = o.objective;
-  const ruled = have && rule ? cardMeter(rule, have.current, have.target) : null;
-  // A met card that has not scored yet waits for turn end (one Age scores per turn).
-  const waiting = !!have && !mineDone && have.current >= have.target;
-  // One Age scores per turn, oldest first: an older met Age goes first.
-  const olderFirst = waiting && !!view?.objective_progress?.some((p) => p.era < era && p.entered && !p.era_scored && p.current >= p.target);
-  const meter = have && !idle && (ruled && { ...ruled, label: waiting ? `${ruled.label} · met, scores ${olderFirst ? 'after an older Age' : 'at turn end'}` : ruled.label }
-    || { value: have.current, target: have.target, label: have.current >= have.target ? (scored ? 'Met' : 'Met: scores at turn end') : `${have.current} of ${have.target}` });
+  // The card as the sidebar shows it (a real game has one card per Age, in slot 0).
+  const card = view && !idle ? ageCards(view, orders ?? [], errors ?? []).find((c) => c.era === era && c.slot === o.slot) : undefined;
+  const have = o.mine;
+  const count = card && card.status !== 'scored' ? progressWords(card) : null;
+  const status = !card || card.status === 'scored' ? null
+    : card.status === 'ready' ? 'You can pay this now'
+    : card.status === 'queued' ? 'Paid when the turn ends'
+    : card.status === 'met' ? 'Met: scores when the turn ends'
+    : card.status === 'paying' ? 'Your Science is going to it; research waits'
+    : card.blocker ? `${card.blocker}.` : null;
+  const next = card ? nextPriceLine(card) : null;
   const turn = mineDone && view ? scoredCard(view, era)?.turn : undefined;
-  return <li className={`vh-obj fam-${o.family.toLowerCase()}${mineDone ? ' mine' : ''}${by.length && !mineDone ? ' theirs' : ''}${idle ? ' idle' : ''}`} data-objective={o.slot}>
-    <span className="vh-obj-fam"><Icon name={FAMILY_ICON[o.family]} size={11} />{o.family}</span>
-    <span className="vh-obj-text">{o.text}</span>
-    {meter && <Meter p={meter} color={me?.ink} />}
+  return <li className={`vh-obj fam-${o.family.toLowerCase()}${mineDone ? ' mine' : ''}${by.length && !mineDone ? ' theirs' : ''}${idle ? ' idle' : ''}`} data-objective={o.slot} data-status={card?.status}>
+    <span className="vh-obj-fam"><Icon name={FAMILY_ICON[o.family]} size={11} />{o.name} · {vpWords(o.vp)}</span>
+    <span className="vh-obj-text">{cardAsk(o.text)}</span>
+    {count && have && card && <Meter p={{ value: card.current, target: card.target, label: count }} color={me?.ink} />}
+    {card && card.status !== 'scored' && card.facts.map((f) => <span key={f} className="vh-obj-note">{f}</span>)}
+    {status && <span className="vh-obj-note">{status}</span>}
+    {next && <span className="vh-obj-note cost">{next}</span>}
+    {card?.status === 'ready' && view && !view.finished && !observing && <button type="button" className="agc-pay vh-obj-pay" onClick={() => openPay(era)}><VpHex vp={card.vp} /><span>{payLabel(card)}</span></button>}
     <span className="vh-obj-by">
       {by.length ? by.map((e) => <Marker key={e.id} e={e} size={15} title={`${e.isMe ? 'You' : e.name} scored this Age with it`} />) : <Socket size={15} />}
       <small>{mineDone && turn !== undefined ? `Scored on turn ${turn} with this` : by.length ? 'Scored with this' : 'Nobody yet'}</small>
@@ -80,7 +92,7 @@ export function EraObjectives({ model, s }: { model: VpModel; s: Source }) {
   if (!e) return null;
   return <ul className="vh-objs single" aria-label={`${s.name}: card`}>
     {e.objectives.map((o) => <EraObjectiveRow key={o.slot} model={model} o={o} scored={e.myScored} era={e.era} />)}
-    {e.era === Math.max(...model.eras.map((x) => x.era?.era ?? 0)) && e.era < ERA_COUNT && <li className="vh-obj-next">The next Age begins when any empire enters the {eraName(e.era)} era; its card stays hidden until then.</li>}
+    {e.era === Math.max(...model.eras.map((x) => x.era?.era ?? 0)) && e.era < ERA_COUNT && <li className="vh-obj-next">The next Age begins when any empire enters the {eraName(e.era)} era. Its card stays hidden until then, and every open card’s price rises.</li>}
   </ul>;
 }
 

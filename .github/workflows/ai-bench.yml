@@ -1,0 +1,286 @@
+name: AI benchmark matrix
+
+# Manual paired legatum-sim benchmark fanned out across parallel 4-vCPU ubuntu-latest runners.
+# Trigger with `gh workflow run ai-bench.yml -f candidate_ref=<branch> ...` or from the Actions tab.
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_ref:
+        description: "Candidate branch, tag, or commit SHA to benchmark"
+        required: true
+        type: string
+      baseline_ref:
+        description: "Baseline branch, tag, or commit SHA"
+        required: false
+        default: "master"
+        type: string
+      baseline_search:
+        description: "Baseline --search spec (empty = shipped Hard with no search)"
+        required: false
+        default: "k=0,jt,vf,wp"
+        type: string
+      candidate_search:
+        description: "Candidate --search spec (empty = shipped Hard with no search)"
+        required: false
+        default: "k=2,h=10,d=1,r=3,z,jt,jtb=280,vf,wp"
+        type: string
+      seed_start:
+        description: "Starting seed for shard 0"
+        required: false
+        default: "60001"
+        type: string
+      games_per_shard:
+        description: "Games per shard (total games = shards * games_per_shard)"
+        required: false
+        default: "30"
+        type: string
+      shards:
+        description: "Number of parallel runners (1..16)"
+        required: false
+        default: "10"
+        type: string
+      players:
+        description: "Players per game (2..8; forced to 8 when all_factions is true)"
+        required: false
+        default: "6"
+        type: string
+      difficulty:
+        description: "AI difficulty (easy, normal, hard)"
+        required: false
+        default: "hard"
+        type: string
+      all_factions:
+        description: "Pass --all-factions (forces players=8; requires games_per_shard divisible by 88, e.g. 1..4 shards x 88 games)"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build baseline & candidate legatum-sim
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+      shard_count: ${{ steps.plan.outputs.shard_count }}
+      seed_start: ${{ steps.plan.outputs.seed_start }}
+      games_per_shard: ${{ steps.plan.outputs.games_per_shard }}
+      players: ${{ steps.plan.outputs.players }}
+      difficulty: ${{ steps.plan.outputs.difficulty }}
+      all_factions: ${{ steps.plan.outputs.all_factions }}
+      baseline_sha: ${{ steps.build_base.outputs.sha }}
+      candidate_sha: ${{ steps.build_cand.outputs.sha }}
+    steps:
+      - name: Checkout baseline
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.baseline_ref }}
+          persist-credentials: false
+
+      - name: Validate inputs and build unsigned-safe shard plan
+        id: plan
+        env:
+          IN_SHARDS: ${{ inputs.shards }}
+          IN_SEED_START: ${{ inputs.seed_start }}
+          IN_GAMES: ${{ inputs.games_per_shard }}
+          IN_PLAYERS: ${{ inputs.players }}
+          IN_DIFF: ${{ inputs.difficulty }}
+          IN_ALL_FAC: ${{ inputs.all_factions }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+
+          U64_MAX = (1 << 64) - 1
+          shards = int(os.environ["IN_SHARDS"])
+          seed_start = int(os.environ["IN_SEED_START"])
+          games = int(os.environ["IN_GAMES"])
+          players = int(os.environ["IN_PLAYERS"])
+          diff = os.environ["IN_DIFF"].strip().lower()
+          all_fac = os.environ["IN_ALL_FAC"].strip().lower() == "true"
+
+          if not (1 <= shards <= 16):
+              sys.exit(f"shards must be 1..16, got {shards}")
+          if not (1 <= games <= 100):
+              sys.exit(f"games_per_shard must be 1..100, got {games}")
+          if not (2 <= players <= 8):
+              sys.exit(f"players must be 2..8, got {players}")
+          if diff not in ("easy", "normal", "hard"):
+              sys.exit(f"difficulty must be easy|normal|hard, got {diff}")
+          if all_fac:
+              players = 8
+              if games % 88 != 0:
+                  sys.exit(f"all_factions requires games_per_shard divisible by 88 (e.g. 88), got {games}")
+          total = shards * games
+          if seed_start < 0 or seed_start > U64_MAX:
+              sys.exit(f"seed_start must be 0..{U64_MAX}, got {seed_start}")
+          seed_end = seed_start + total - 1
+          if seed_end > U64_MAX:
+              sys.exit(f"seed range {seed_start}..{seed_end} exceeds u64::MAX ({U64_MAX})")
+
+          plan = [
+              {
+                  "shard": i,
+                  "seed": str(seed_start + i * games),
+                  "seed_end": str(seed_start + (i + 1) * games - 1),
+              }
+              for i in range(shards)
+          ]
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"shards={json.dumps(plan)}\n")
+              out.write(f"shard_count={shards}\n")
+              out.write(f"seed_start={seed_start}\n")
+              out.write(f"games_per_shard={games}\n")
+              out.write(f"players={players}\n")
+              out.write(f"difficulty={diff}\n")
+              out.write(f"all_factions={'true' if all_fac else 'false'}\n")
+          PY
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ai-bench-sim
+
+      - name: Build baseline legatum-sim
+        id: build_base
+        run: |
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          cargo build --release -p legatum-sim
+          mkdir -p /tmp/ai-bench-bins
+          cp target/release/legatum-sim /tmp/ai-bench-bins/legatum-sim-base
+
+      - name: Checkout candidate
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.candidate_ref }}
+          persist-credentials: false
+
+      - name: Build candidate legatum-sim
+        id: build_cand
+        run: |
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          cargo build --release -p legatum-sim
+          cp target/release/legatum-sim /tmp/ai-bench-bins/legatum-sim-cand
+
+      - name: Upload sim binaries
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ai-bench-bins
+          path: /tmp/ai-bench-bins/
+          retention-days: 1
+
+  run:
+    name: Shard ${{ matrix.item.shard }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        item: ${{ fromJSON(needs.build.outputs.shards) }}
+    steps:
+      - name: Download sim binaries
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ai-bench-bins
+          path: /tmp/ai-bench-bins
+
+      - name: Run paired games for shard ${{ matrix.item.shard }}
+        env:
+          SHARD: ${{ matrix.item.shard }}
+          SEED: ${{ matrix.item.seed }}
+          SEED_END: ${{ matrix.item.seed_end }}
+          GAMES: ${{ needs.build.outputs.games_per_shard }}
+          PLAYERS: ${{ needs.build.outputs.players }}
+          DIFFICULTY: ${{ needs.build.outputs.difficulty }}
+          ALL_FACTIONS: ${{ needs.build.outputs.all_factions }}
+          BASE_SEARCH: ${{ inputs.baseline_search }}
+          CAND_SEARCH: ${{ inputs.candidate_search }}
+        run: |
+          set -euo pipefail
+          chmod +x /tmp/ai-bench-bins/legatum-sim-base /tmp/ai-bench-bins/legatum-sim-cand
+          SHARD_PAD=$(printf "%02d" "$SHARD")
+          mkdir -p /tmp/shard-out/base /tmp/shard-out/cand /tmp/shard-upload
+
+          COMMON_ARGS=(--games "$GAMES" --seed "$SEED" --players "$PLAYERS" --difficulty "$DIFFICULTY" --threads 4)
+          if [ "$ALL_FACTIONS" = "true" ]; then
+            COMMON_ARGS+=(--all-factions)
+          fi
+
+          BASE_ARGS=("${COMMON_ARGS[@]}" --out-dir /tmp/shard-out/base)
+          if [ -n "$BASE_SEARCH" ]; then
+            BASE_ARGS+=(--search-rotation --search "$BASE_SEARCH")
+          fi
+
+          CAND_ARGS=("${COMMON_ARGS[@]}" --out-dir /tmp/shard-out/cand)
+          if [ -n "$CAND_SEARCH" ]; then
+            CAND_ARGS+=(--search-rotation --search "$CAND_SEARCH")
+          fi
+
+          echo "=== Shard $SHARD_PAD: seeds $SEED..$SEED_END ==="
+          /tmp/ai-bench-bins/legatum-sim-base "${BASE_ARGS[@]}"
+          cp /tmp/shard-out/base/*-run.json "/tmp/shard-upload/base_${SHARD_PAD}.json"
+
+          /tmp/ai-bench-bins/legatum-sim-cand "${CAND_ARGS[@]}"
+          cp /tmp/shard-out/cand/*-run.json "/tmp/shard-upload/cand_${SHARD_PAD}.json"
+
+      - name: Upload shard results
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ai-bench-shard-${{ matrix.item.shard }}
+          path: /tmp/shard-upload/
+          retention-days: 7
+
+  summarize:
+    name: Summarize paired results
+    needs: [build, run]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Download all shard results
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: ai-bench-shard-*
+          merge-multiple: true
+          path: /tmp/all-shards
+
+      - name: Compute paired summary
+        env:
+          BASE_REF: ${{ inputs.baseline_ref }}
+          BASE_SHA: ${{ needs.build.outputs.baseline_sha }}
+          CAND_REF: ${{ inputs.candidate_ref }}
+          CAND_SHA: ${{ needs.build.outputs.candidate_sha }}
+          BASE_SEARCH: ${{ inputs.baseline_search }}
+          CAND_SEARCH: ${{ inputs.candidate_search }}
+          SHARD_COUNT: ${{ needs.build.outputs.shard_count }}
+          SEED_START: ${{ needs.build.outputs.seed_start }}
+          GAMES_PER_SHARD: ${{ needs.build.outputs.games_per_shard }}
+          ALL_FACTIONS: ${{ needs.build.outputs.all_factions }}
+        run: |
+          EXTRA_ARGS=()
+          if [ "$ALL_FACTIONS" = "true" ]; then
+            EXTRA_ARGS+=(--all-factions)
+          fi
+          python3 tools/sim/summarize_matrix.py \
+            --dir /tmp/all-shards \
+            --expected-shards "$SHARD_COUNT" \
+            --seed-start "$SEED_START" \
+            --games-per-shard "$GAMES_PER_SHARD" \
+            "${EXTRA_ARGS[@]}" \
+            --baseline-label "${BASE_REF} (${BASE_SHA:0:8}, ${BASE_SEARCH:-none})" \
+            --candidate-label "${CAND_REF} (${CAND_SHA:0:8}, ${CAND_SEARCH:-none})" \
+            --out /tmp/summary.md
+          cat /tmp/summary.md
+          cat /tmp/summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload summary artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ai-bench-summary
+          path: /tmp/summary.md
+          retention-days: 14

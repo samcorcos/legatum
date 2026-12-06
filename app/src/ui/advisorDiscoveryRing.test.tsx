@@ -204,3 +204,13 @@ it('rings the Grow instead control on an Egyptian building CityPanel (and falls 
   const fallback = targetElement({ kind: 'control', name: 'egyptGrow' });
   expect(fallback?.getAttribute('aria-label')).toBe('Run Grow');
 });
+
+it('rings the coalition pledge when it shows, else the strip\'s Join the coalition button', () => {
+  const { container } = render(<div className="game"><section className="panel vp"><div data-testid="coalition-strip">
+    <button data-testid="pledge-coalition">Join the coalition</button>
+    <button className="link" data-testid="join-coalition">Declare War on the Germans</button>
+  </div></section></div>);
+  expect(targetElement({ kind: 'control', name: 'coalition' })?.getAttribute('data-testid')).toBe('pledge-coalition');
+  container.querySelector('[data-testid="pledge-coalition"]')!.remove();
+  expect(targetElement({ kind: 'control', name: 'coalition' })?.getAttribute('data-testid')).toBe('join-coalition');
+});

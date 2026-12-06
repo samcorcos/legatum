@@ -1,0 +1,19 @@
+Arquebusier introduction. Google Gemini Omni 1.2 Flash via AI Studio, 720p16:9, 8s, 2026-11-28. Current miniature and unit prompt viewed, not uploaded. Independent art/listening review required.
+
+Prompt v1:
+Eight-second historical cinematic of a European arquebusier around 1550 at the edge of a military camp. One adult man wears a steel morion helmet, red-and-buff slashed doublet and puffed hose, stockings, leather shoes and a belt of wooden powder charges. He initially stands with a long wooden-stock matchlock arquebus upright, then carefully sets a forked wooden rest into the earth and lowers the firearm onto its fork, preparing a level firing stance without firing. A short slow-match cord remains beside the lock, no cartridge or modern mechanism. Full figure and the complete firearm and rest stay visible in a restrained three-quarter camera move. Stable hands, rigid barrel, credible weight and grounded feet. Refined painterly realism, muted crimson, buff, iron and umber. No modern objects, fantasy, flags, crosses, coats of arms, text, logos or captions. Audio: boot shuffle, wooden rest touching soil, leather and cloth rustle, camp breeze only; no voices, speech, music or narration.
+
+Source: AI Studio session (link withheld)
+
+REJECTED v1: physical preparation action coherent, but full4.5/6.5s show a flintlock-like cock/flint and frizzen at the breech while a loose smoking cord hangs below. This contradicts the earlier matchlock identity. No upload or manifest entry. Audio screen empty, but not sufficient for acceptance.
+
+Prompt v2 (replacement for rejected lock):
+Eight-second historical cinematic, full-figure front-left view of a European arquebusier around 1550 walking three deliberate steps out of a canvas camp tent and stopping to watch the horizon. He wears a steel morion helmet, muted red-and-buff slashed doublet and puffed hose, stockings, leather shoes and wooden powder-charge containers on a belt. He carries an early matchlock arquebus vertically beside his shoulder, with one long straight barrel and wooden stock, never aiming or firing. Its ignition is a simple curved serpentine holding a short slow-match cord; no flint jaws, no frizzen plate, no flintlock or percussion mechanism. Keep camera on the front-left side, no close-up of the lock. Whole adult figure and upright gun visible, hands steady, natural steps and cloth movement, small sideways camera track. Refined painterly historical realism, ochre earth, muted crimson and buff, tactile iron and wool. No flags, crosses, coats of arms, symbols, letters, logos, modern items or fantasy. Audio: footfalls, soft leather and cloth, breeze only; no speech, voices, music or narration.
+
+Source v2: AI Studio session (link withheld)
+Review v2: provisional visual accept full8s. Sheet/full6s show upright gun and cord near breech; definite v1 cock/frizzen pairing absent. Credible matchlock-era carry, not verification of internal operation. Coherent tent-flap release, walking, settled pose, grip/barrel and costume. Action is emerging from tent and upright carry, no firing or rest preparation. Independent review/listening pending.
+
+Selected v2, full source duration 8.042667s. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
+Cut: ffmpeg -i arquebusier-v2.mp4 -t 8.042667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.542667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.342667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-arquebusier.mp4
+
+Audio v2 screening: local Whisper returned no speech segments; final listening pending.

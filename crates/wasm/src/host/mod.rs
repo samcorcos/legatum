@@ -732,6 +732,47 @@ impl Host {
             s.orders.clear();
             return Ok(());
         }
+        if let ClientMessage::ContinueAfterVictory { game_id } = &message {
+            if !self.connections[&connection].local {
+                return Err("Only the host can continue the game.".into());
+            }
+            if game_id != &game.id {
+                return Err("This frame is for a different game. Refresh your view.".into());
+            }
+            // A repeat (a double click, a resent frame) finds the game already continuing.
+            if game.session.state.continued_after_victory && !game.session.state.finished {
+                return Ok(());
+            }
+            game.session
+                .continue_after_victory()
+                .map_err(|e| format!("This game cannot continue: {e}"))?;
+            for seat in &mut game.seats {
+                seat.ready = false;
+                seat.orders.clear();
+            }
+            game.turn_deadline = None;
+            game.turn_seconds_left = None;
+            self.save = Some(game.save_json());
+            // Every connected seat gets its fresh view at once: guests resume without a click.
+            let views: Vec<_> = game
+                .seats
+                .iter()
+                .filter_map(|s| {
+                    s.connection.map(|c| {
+                        (
+                            c,
+                            ServerMessage::View {
+                                view: Box::new(game.view(s.player)),
+                            },
+                        )
+                    })
+                })
+                .collect();
+            for (connection, view) in views {
+                self.send(connection, &view);
+            }
+            return Ok(());
+        }
         if let ClientMessage::GameRemove { seat } = message {
             if !self.connections[&connection].local {
                 return Err("Only the host can remove a player.".into());
@@ -1021,12 +1062,32 @@ impl Host {
                 kind,
                 gold_per_turn,
             } => {
-                // Always the sender's own offer; a human or unknown `to` is "not acceptable".
-                if (to.0 as usize) >= game.session.state.players.len() {
-                    return Err(format!("no player {}", to.0));
-                }
-                let quote =
-                    crate::suggest_deal(&game.session, seat.player, to, kind, gold_per_turn);
+                // Bind the offer to this connection's seat. Use that seat's view to check
+                // contact and the same living AI representative the Diplomacy screen uses.
+                let from = seat.player;
+                let view = game.view(from);
+                let eligible = !view.finished
+                    && view.players.iter().any(|p| p.id == from && p.alive)
+                    && view.players.iter().find(|p| p.id == to).is_some_and(|p| {
+                        if !view.diplomacy.met.contains(&p.team) {
+                            return false;
+                        }
+                        let mut living =
+                            view.players.iter().filter(|q| q.team == p.team && q.alive);
+                        living.next().is_some_and(|q| q.id == to && !q.is_human)
+                            && living.all(|q| !q.is_human)
+                    });
+                let quote = if eligible {
+                    crate::suggest_deal(&game.session, from, to, kind, gold_per_turn)
+                } else {
+                    // Identical to an ordinary refusal, including for unknown player IDs.
+                    crate::DealSuggestionJson {
+                        acceptable: false,
+                        gold: 0,
+                        affordable: false,
+                        no_answer: false,
+                    }
+                };
                 self.send(connection, &ServerMessage::DealQuote { req_id, quote });
             }
             ClientMessage::MapPing { hex } => {
@@ -2220,6 +2281,91 @@ mod tests {
         .unwrap();
     }
 
+    #[test]
+    fn only_the_host_continues_a_won_game_and_every_seat_resumes() {
+        let mut host = two_seat_host();
+        let (h, hr) = peer(&mut host);
+        let (g, gr) = guest(&mut host);
+        join_as(&mut host, h, 0, "Host");
+        join_as(&mut host, g, 1, "Guest");
+        let game_id = host.game.as_ref().unwrap().id.clone();
+        let continue_msg = |id: &str| ClientMessage::ContinueAfterVictory {
+            game_id: id.to_string(),
+        };
+        // Not finished yet: nothing to continue.
+        assert!(host.message(h, continue_msg(&game_id)).is_err());
+        // The guest's seat wins.
+        {
+            let state = &mut host.game.as_mut().unwrap().session.state;
+            let guest_team = state.team_of(state.players[1].id);
+            state.finished = true;
+            state.winner = Some(guest_team);
+        }
+        host.take_save();
+        drain(&hr);
+        drain(&gr);
+        assert!(
+            host.message(g, continue_msg(&game_id)).is_err(),
+            "guests cannot"
+        );
+        assert!(
+            host.message(h, continue_msg("other")).is_err(),
+            "stale game id"
+        );
+        assert!(
+            !host
+                .game
+                .as_ref()
+                .unwrap()
+                .session
+                .state
+                .continued_after_victory
+        );
+
+        host.message(h, continue_msg(&game_id)).unwrap();
+        let state = &host.game.as_ref().unwrap().session.state;
+        assert!(state.continued_after_victory && !state.finished);
+        let save = host.take_save().expect("a fresh checkpoint");
+        assert!(save.contains("\"continued_after_victory\":true"));
+        for receiver in [&hr, &gr] {
+            let views: Vec<_> = drain(receiver)
+                .into_iter()
+                .filter(|m| m["type"] == "view")
+                .collect();
+            assert_eq!(views.len(), 1);
+            assert_eq!(views[0]["view"]["finished"], false);
+            assert_eq!(views[0]["view"]["continued_after_victory"], true);
+        }
+        // A repeat (double click, resent frame) changes nothing.
+        host.message(h, continue_msg(&game_id)).unwrap();
+        assert!(host.take_save().is_none());
+        assert!(drain(&gr).iter().all(|m| m["type"] != "view"));
+        // Play goes on: both seats ready resolves the next turn.
+        let turn = host.game.as_ref().unwrap().session.state.turn;
+        host.message(h, ready(&host, true)).unwrap();
+        host.message(g, ready(&host, true)).unwrap();
+        assert_eq!(host.game.as_ref().unwrap().session.state.turn, turn + 1);
+    }
+
+    #[test]
+    fn a_game_an_ai_won_cannot_continue() {
+        let mut host = two_seat_host();
+        let (h, _hr) = peer(&mut host);
+        join_as(&mut host, h, 0, "Host");
+        let game_id = host.game.as_ref().unwrap().id.clone();
+        {
+            let state = &mut host.game.as_mut().unwrap().session.state;
+            let ai = state.players.iter().find(|p| !p.is_human).unwrap().id;
+            state.finished = true;
+            state.winner = Some(state.team_of(ai));
+        }
+        let refused = host
+            .message(h, ClientMessage::ContinueAfterVictory { game_id })
+            .unwrap_err();
+        assert!(refused.contains("living victor"), "{refused}");
+        assert!(host.game.as_ref().unwrap().session.state.finished);
+    }
+
     /// Three human seats: 0 and 1 are teammates, 2 plays for itself. All three are joined.
     fn ping_host() -> (Host, [(ConnectionId, outbox::Receiver); 3]) {
         let mut setup = GameSetup::standard(7, [Faction::India, Faction::Byzantium]);
@@ -2281,8 +2427,17 @@ mod tests {
 
     #[test]
     fn a_deal_quote_answers_with_the_local_engine_quote_and_changes_nothing() {
-        use legatum_core::diplomacy::TreatyKind;
+        use legatum_core::{TeamId, diplomacy::TreatyKind};
         let mut host = two_seat_host();
+        let game = host.game.as_mut().unwrap();
+        let ai = PlayerId(2);
+        let team = game.session.state.team_of(ai);
+        game.session
+            .state
+            .diplomacy
+            .as_mut()
+            .unwrap()
+            .meet(TeamId(0), team);
         let (a, receiver) = peer(&mut host);
         join_as(&mut host, a, 0, "Ada");
         let welcome = drain(&receiver)
@@ -2290,16 +2445,6 @@ mod tests {
             .find(|m| m["type"] == "welcome")
             .unwrap();
         assert_eq!(welcome["deal_quotes"], true);
-        let ai = {
-            let game = host.game.as_ref().unwrap();
-            game.session
-                .state
-                .players
-                .iter()
-                .find(|p| game.session.brain(p.id).is_some())
-                .map(|p| p.id)
-                .unwrap()
-        };
         let (hash, save) = {
             let game = host.game.as_ref().unwrap();
             (game.session.state.hash(), game.session.save_json())
@@ -2332,13 +2477,90 @@ mod tests {
         let game = host.game.as_ref().unwrap();
         assert_eq!(game.session.state.hash(), hash);
         assert_eq!(game.session.save_json(), save);
-        let bad = ClientMessage::DealQuote {
-            req_id: serde_json::json!(8),
-            to: PlayerId(200),
-            kind: TreatyKind::Peace,
-            gold_per_turn: 0,
+    }
+
+    #[test]
+    fn deal_quotes_use_the_requesting_seats_contact_and_ai_representative() {
+        use legatum_core::{PlayerView, TeamId, diplomacy::TreatyKind};
+
+        struct Quote;
+        impl legatum_ai::Brain for Quote {
+            fn plan(&mut self, _: &PlayerView) -> Vec<Order> {
+                Vec::new()
+            }
+
+            fn suggest_deal_gold(
+                &self,
+                _: &PlayerView,
+                from: TeamId,
+                _: TreatyKind,
+                gold_per_turn: i32,
+                _: i32,
+                _: i32,
+            ) -> legatum_ai::DealSuggestion {
+                legatum_ai::DealSuggestion::Accepted {
+                    gold: 10 * i32::from(from.0) + gold_per_turn,
+                    affordable: true,
+                }
+            }
+        }
+
+        let mut setup = GameSetup::standard(7, [Faction::India, Faction::Byzantium]);
+        setup.players[1].team = TeamId(6);
+        setup.players[3].team = TeamId(1);
+        setup.players[4].team = TeamId(0);
+        setup.players.pop();
+        let mut host = Host::new(None, 5).unwrap();
+        host.new_game(setup).unwrap();
+        let game = host.game.as_mut().unwrap();
+        let diplomacy = game.session.state.diplomacy.as_mut().unwrap();
+        diplomacy.contacts.as_mut().unwrap().clear();
+        diplomacy.meet(TeamId(6), TeamId(0));
+        diplomacy.meet(TeamId(6), TeamId(1));
+        for id in [2, 3, 4] {
+            game.session.replace_brain(PlayerId(id), Box::new(Quote));
+        }
+
+        let (local, local_messages) = peer(&mut host);
+        let (sender, guest_messages) = outbox::channel();
+        let guest = host.connect(sender, false).unwrap();
+        join_as(&mut host, local, 0, "Ada");
+        join_as(&mut host, guest, 1, "Grace");
+        drain(&local_messages);
+        drain(&guest_messages);
+
+        let mut ask = |connection, inbox, to| {
+            host.message(
+                connection,
+                ClientMessage::DealQuote {
+                    req_id: serde_json::json!(9),
+                    to: PlayerId(to),
+                    kind: TreatyKind::Alliance,
+                    gold_per_turn: 3,
+                },
+            )
+            .unwrap();
+            let answer = drain(inbox)
+                .into_iter()
+                .find(|m| m["type"] == "deal_quote")
+                .unwrap();
+            assert_eq!(answer["req_id"], 9);
+            answer["quote"].clone()
         };
-        assert!(host.message(a, bad).is_err());
+        assert_eq!(
+            ask(guest, &guest_messages, 2),
+            serde_json::json!({"acceptable": true, "gold": 63, "affordable": true})
+        );
+        let refused = serde_json::json!({"acceptable": false, "gold": 0, "affordable": false});
+        assert_eq!(ask(local, &local_messages, 2), refused, "unmet by caller");
+        for (target, reason) in [
+            (0, "human"),
+            (3, "other AI teammate"),
+            (4, "mixed team"),
+            (200, "unknown"),
+        ] {
+            assert_eq!(ask(guest, &guest_messages, target), refused, "{reason}");
+        }
     }
 
     #[test]

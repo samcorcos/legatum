@@ -1,0 +1,11 @@
+Model: Gemini Omni 1.2 Flash; 720p, 16:9, 8 seconds.
+Reference: miniature inspected; text-only generation.
+
+Prompt v1:
+Eight-second historical cinematic of an adult Gallic Gaesatae warrior around the third century BCE at the edge of an oak grove. Bare chest with restrained blue-gray woad swirls, dark wool trousers, gold torc, moustache and swept-back brown hair, no helmet or body armor. Tall oval red-ochre wooden shield with iron central boss and simple abstract curved decoration, one leaf-headed spear held upright in his right hand. One coherent action: walk two steps out from the trees onto a grassy path, turn slightly and plant a firm watchful stance with shield forward; spear remains upright and singular. Full-body medium-wide framing, stable hands and shield grip, grounded feet, natural breathing and breeze. Refined painterly realism matching the unit miniature, moss green, ochre, rust and natural skin tones, dignified human presence. No modern props, text, letters, numbers, flags, national symbols, fantasy, fighting or injury. Audio only grass footsteps, leaves, soft gear and wind; no voices, speech, shouting, music or narration.
+
+Source v1: AI Studio session (link withheld)
+Selected v1: provisional visual pass full 8s. Coherent hands/feet/equipment through approach and settle; no duplicate spear. Ornamental shield curves are not readable text or identifiable national emblem. No modern grove fixtures. Whisper empty segments; independent review and full listening pending.
+
+Selected v1, selected duration 8.042667s from start. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
+Cut: ffmpeg -i gaesatae-v1.mp4 -t 8.042667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.542667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.342667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-gaesatae.mp4

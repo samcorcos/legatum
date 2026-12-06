@@ -1,0 +1,23 @@
+Jet Bomber introduction. Google Gemini Omni 1.2 Flash via AI Studio, 720p16:9, 8s, 2026-11-28. Current miniature and unit prompt viewed, not uploaded. Independent art/listening review required.
+
+Prompt v1:
+Eight-second cinematic of a completely unmarked Cold War strategic jet bomber flying above a broad cloud layer. Long slender fuselage, very long high-mounted swept wings, eight jet engines arranged as four paired underwing pods, tall swept tail fin, closed bays and retracted gear. Matte dark forest-green, tan and charcoal camouflage with no symbols, letters, numbers, flags, roundels, stars, crosses or tail codes anywhere. Wide aerial front-side tracking shot keeps the entire aircraft in frame and shows paired engine pods clearly. Slight gentle bank, stable wing geometry and natural subtle flex, no exaggerated trails or flames. Refined painterly cinematic realism, muted camouflage, vast ivory clouds and warm rim light. No propellers, bombing, combat, firing, logos, captions or fantasy. Audio: distant heavy jet rumble and airflow only; no radio, speech, voices, music or narration.
+
+Source v1: AI Studio session (link withheld)
+REJECTED v1: readable nose serial-like digits throughout; small tail badge also present. No clean trim. Wing/pod geometry otherwise coherent. No upload.
+
+Prompt v2, removing nose and tail markings:
+Eight-second cinematic of a large experimental eight-engine jet aircraft in level flight. The ENTIRE nose, fuselage, wings and tail have continuous plain dark-green and tan camouflage only, absolutely zero painted digits, serial numbers, letters, badges, shields, symbols, flags, roundels or logos. Especially keep the nose below the cockpit completely blank and the tail fin completely blank. Long slender fuselage, wide high swept wings, four paired underwing engine pods with eight jet intakes, tall swept tail, gear and bays closed. Whole aircraft visible in a wide aerial side-tracking shot above pale clouds. Stable rigid aircraft geometry, restrained wing flex, no bank, firing or combat. Cold War-era technology interpreted as an unmarked test prototype. Refined painterly realism with muted camouflage and soft sunlight. No propellers, fantasy or captions. Audio: heavy jet rumble and wind only; no radio, voices, speech, music or narration.
+
+Source v2: AI Studio session (link withheld)
+REJECTED v2: readable LAK-like nose lettering remains, tail clean. No useful trim.
+Prompt v3 (same-chat targeted edit of generated v2):
+Edit the generated video above. Preserve exactly its aircraft, camouflage, flight, clouds, lighting, camera movement and duration. Remove ONLY all painted lettering and symbols from the aircraft, especially the black LAK-like letters on the nose below the cockpit. Replace those letters with seamless adjacent green-and-tan camouflage, retaining the metal panel seams and shading. Also keep the tail completely blank. There must be no painted letters, digits, badges, logos or insignia in any frame. Do not redesign the aircraft or add anything. Preserve engine/wind audio with no voices or music.
+
+Source v3: same chat as v2, second generated output.
+Review v3: provisional visual accept full8s. Sheet/full4s show prior nose lettering removed, continuous camouflage/seams/weathering and clean tail. Stable fuselage, wings and paired nacelles; no collateral geometry defect. Slight cloud texture change remains coherent. Independent review/listening pending.
+
+Selected v3, selected duration 8.042667s from start. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
+Cut: ffmpeg -i jet-bomber-v3.mp4 -t 8.042667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.542667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.342667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-jet-bomber.mp4
+
+Audio v3 screening: local Whisper returned no speech segments; final listening pending.

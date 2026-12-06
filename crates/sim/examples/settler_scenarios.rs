@@ -189,6 +189,7 @@ fn arena(scenario: Scenario, seed: u64) -> (GameState, Vec<UnitId>, Hex) {
             next_raid_turn: 0,
             next_spawn_turn: 50,
             rite: None,
+            plunder: 0,
         });
     legatum_core::visibility::update_explored(&mut state);
     for player in &mut state.players {

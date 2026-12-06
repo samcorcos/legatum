@@ -267,7 +267,12 @@ test('a visitor plays: title, a people, turns, a second city, save and load, wit
   expect(missing.status()).toBe(404);
   expect(await missing.text()).toContain('There is nothing at this address');
   expect((await request.get('/api/status')).status()).toBe(404);
-  expect(await (await request.get('/THIRD_PARTY_LICENSES.txt')).text()).toContain('SIL OPEN FONT LICENSE Version 1.1');
+  const licencesText = await (await request.get('/THIRD_PARTY_LICENSES.txt')).text();
+  expect(licencesText).toContain('SIL OPEN FONT LICENSE Version 1.1');
+  expect(licencesText).toContain('PolyForm Noncommercial License 1.0.0');
+  expect(licencesText).toContain('Required Notice: Copyright (c) 2026 Sam Corcos');
+  expect(licencesText).toContain('Copyright (c) 2026 Sam Corcos and contributors');
+  expect(licencesText).toContain('Permission is hereby granted, free of charge, to any person obtaining a copy');
 
   // Title: the build label carries the app version; online play is offered when the build has a relay.
   await page.addInitScript(() => localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] })));
@@ -395,15 +400,15 @@ test('a visitor plays: title, a people, turns, a second city, save and load, wit
 
   // A newest save that will not open is skipped: Continue offers the turn before it.
   await expect(page.getByTestId('turn-number')).toHaveText(String(turn + 1));
-  await expect.poll(() => page.evaluate(() => new Promise<number>((resolve) => {
+  await expect.poll(() => page.evaluate(() => new Promise<number[]>((resolve) => {
     const open = indexedDB.open('legatum-autosave-v1');
     open.onsuccess = () => {
       const db = open.result;
       const all = db.transaction('saves').objectStore('saves').getAll();
-      all.onsuccess = () => { db.close(); resolve((all.result as unknown[]).length); };
+      all.onsuccess = () => { db.close(); resolve((all.result as { turn: number }[]).map((save) => save.turn)); };
     };
-  })), { message: 'the new turn is saved beside the old one' }).toBeGreaterThan(1);
-  await page.evaluate(() => new Promise<void>((resolve, reject) => {
+  })), { message: 'the new turn is saved beside the old one' }).toEqual(expect.arrayContaining([turn, turn + 1]));
+  await page.evaluate((expectedTurn) => new Promise<void>((resolve, reject) => {
     const open = indexedDB.open('legatum-autosave-v1');
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {
@@ -412,13 +417,14 @@ test('a visitor plays: title, a people, turns, a second city, save and load, wit
       const store = tx.objectStore('saves');
       const all = store.getAll();
       all.onsuccess = () => {
-        const newest = (all.result as { turn: number }[]).sort((a, b) => b.turn - a.turn)[0];
+        const newest = (all.result as { turn: number }[]).find((save) => save.turn === expectedTurn);
+        if (!newest) { tx.abort(); reject(new Error(`Missing autosave for turn ${expectedTurn}`)); return; }
         store.put({ ...newest, text: '{"format":"legatum-save"' });
       };
       tx.oncomplete = () => { db.close(); resolve(); };
       tx.onerror = () => reject(tx.error);
     };
-  }));
+  }), turn + 1);
   await reload();
   await expect(page.locator('.title-notice')).toContainText(`Your latest save (turn ${turn + 1}) could not be opened. Continue opens turn ${turn} instead.`);
   await expect(resume).toContainText(`Turn ${turn}`);

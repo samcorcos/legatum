@@ -3,6 +3,7 @@
 //! `apply_city_orders` (phase 1), `found_city` (phase 5), `process_cities` (phases 6, 7 and 10),
 //! `process_research` (phase 8), `process_borders` (phase 9), then `scoring::update`.
 
+use crate::bitset::BitSet;
 use crate::data::{self, *};
 use crate::economy::{self, PlayerIncome};
 use crate::events::Event;
@@ -12,6 +13,7 @@ use crate::orders::{Order, OrderError};
 use crate::rng;
 use crate::state::{City, GameState, WonderLoss};
 use crate::types::*;
+use crate::visibility;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Production stored with an empty production plan stops accumulating here.
@@ -561,7 +563,7 @@ pub(crate) fn validate_city_orders_with_evacuations(
     state: &GameState,
     player: PlayerId,
     orders: &[Order],
-) -> (Vec<OrderError>, GameState, BTreeSet<UnitId>) {
+) -> (Vec<OrderError>, GameState, BTreeSet<(PlayerId, UnitId)>) {
     let mut sim = state.clone();
     let mut bought = BTreeSet::new();
     let mut touched = BTreeSet::new();
@@ -1081,7 +1083,7 @@ pub(crate) fn apply_city_orders_with_evacuations(
     state: &mut GameState,
     player: PlayerId,
     orders: &[Order],
-    evacuated: &mut BTreeSet<UnitId>,
+    evacuated: &mut BTreeSet<(PlayerId, UnitId)>,
     events: &mut Vec<Event>,
 ) {
     let mut bought = BTreeSet::new();
@@ -1137,6 +1139,17 @@ pub fn next_city_name(state: &GameState, owner: PlayerId) -> String {
         }
         n += 1;
     }
+}
+
+/// Mirrors the city admission check in `player_view`.
+fn city_known_to(state: &GameState, viewer: PlayerId, pos: Hex, visible: &BitSet) -> bool {
+    let Some(i) = state.map.index(pos) else {
+        return false;
+    };
+    let player = state.player(viewer);
+    player.explored.get(i)
+        || player.tile_memory.get(i).is_some_and(Option::is_some)
+        || visible.get(i)
 }
 
 /// Check founder eligibility without changing state, before simultaneous conflicts are resolved.
@@ -1209,28 +1222,33 @@ pub(crate) fn check_found_city(state: &GameState, settler: UnitId) -> Result<(),
             state.player(o).name.clone()
         ));
     }
-    if let Some(near) = state
+    let gap = state
+        .setup
+        .rule_experiments
+        .min_city_gap(state.player(owner).faction);
+    let near: Vec<&City> = state
         .cities
         .values()
-        .filter(|c| {
-            c.pos.distance(pos)
-                <= state
-                    .setup
-                    .rule_experiments
-                    .min_city_gap(state.player(owner).faction)
-        })
-        .min_by_key(|c| (c.pos.distance(pos), c.id))
-    {
-        let d = near.pos.distance(pos);
+        .filter(|c| c.pos.distance(pos) <= gap)
+        .collect();
+    if !near.is_empty() {
+        let visible = visibility::visible_tiles(state, state.team_of(owner));
+        if let Some(near) = near
+            .iter()
+            .filter(|c| city_known_to(state, owner, c.pos, &visible))
+            .min_by_key(|c| (c.pos.distance(pos), c.id))
+        {
+            let d = near.pos.distance(pos);
+            return Err(format!(
+                "Too close to {} ({d} {} away): cities must be at least {} tiles apart",
+                near.name,
+                if d == 1 { "tile" } else { "tiles" },
+                gap + 1,
+            ));
+        }
         return Err(format!(
-            "Too close to {} ({d} {} away): cities must be at least {} tiles apart",
-            near.name,
-            if d == 1 { "tile" } else { "tiles" },
-            state
-                .setup
-                .rule_experiments
-                .min_city_gap(state.player(owner).faction)
-                + 1,
+            "Too close to another city: cities must be at least {} tiles apart",
+            gap + 1,
         ));
     }
 
@@ -2228,6 +2246,19 @@ pub fn process_research(state: &mut GameState, events: &mut Vec<Event>) {
         .collect();
     for (id, science, target) in plans {
         let player = state.player_mut(id);
+        // A Treatise takes the turn's Science before research does (`objectives::Treatise`),
+        // with anything that reached the bank meanwhile (a ruin's Science, say). It runs for an
+        // empire with nothing left to research too, so the card can always be finished.
+        if let Some(t) = player.treatise.as_mut() {
+            let banked = player.science_stored.max(0);
+            player.science_stored -= banked;
+            t.paid = t
+                .paid
+                .saturating_add(science.max(0) as u32)
+                .saturating_add(banked as u32);
+            crate::objectives::finish_treatise(state, id, events);
+            continue;
+        }
         if crate::eras::all_researched(&player.techs) {
             continue;
         }

@@ -168,10 +168,15 @@ impl Planner<'_> {
         v.players.iter().any(|p| {
             p.alive && !v.same_team(v.me, p.id) && crate::opponents::rush_capable(p.faction) && {
                 let known: Vec<_> = v.cities.iter().filter(|c| c.owner == p.id).collect();
+                let capital = self.ctx.capital().is_some_and(|cap| cap.pos == pos);
+                // Gene `rush_prior_turn`: through the rush window the capital is guarded in a
+                // lobby of any size (AI Sparta took 9% of seats out before turn 50, 98% of them
+                // with no Walls; issue 844 review).
+                let window = v.turn < self.decisions.rush_prior_turn as u32;
                 if known.is_empty() {
                     // Unplaced: only the capital, and only in a small lobby where every
-                    // rival is a neighbour.
-                    v.players.len() <= 4 && self.ctx.capital().is_some_and(|cap| cap.pos == pos)
+                    // rival is a neighbour (or through the rush window).
+                    (v.players.len() <= 4 || window) && capital
                 } else {
                     known
                         .iter()

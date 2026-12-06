@@ -1,0 +1,12 @@
+Rifleman introduction. Google Gemini Omni 1.2 Flash via AI Studio, 720p16:9, 8s, 2026-11-28. Current miniature and unit prompt viewed, not uploaded. Independent art/listening review required.
+
+Prompt v1:
+Eight-second historical cinematic of nineteenth-century rifle infantry around 1860 moving along a dusty lane. Nearest adult soldier wears a dark blue wool tunic and kepi, pale blue trousers, brown leather cartridge belt and boots, carrying one wooden-stock percussion rifled musket diagonally across his chest with a fixed narrow bayonet. He advances with two other similarly equipped soldiers, halts, then raises his gaze toward the distant ridge while keeping his weapon safely carried, no firing or reloading. One continuous side-tracking shot, whole bodies and weapon tips visible, natural synchronized footfalls and steady hands. Refined painterly cinematic realism, navy and faded blue, warm ivory, umber and ochre, soft dusty sunlight. No flags, stars, national insignia, crosses, coats of arms, numbers, writing, modern objects or logos. Audio: marching boots, leather gear and breeze only; no voices, speech, music or narration.
+
+Source: AI Studio session (link withheld)
+
+Review: provisional visual accept full8s. Sheet/full5s show coherent march-to-halt, stable feet/faces and grip transfer to diagonal guard. Rifle/bayonet continuous, navy/kepi/pale-blue kit matches. Lock is NOT verified percussion equipment specifically c1860; describe selected weapon conservatively as nineteenth-century muzzle-loading rifle. Rear weapons partly occluded. Independent art/listening pending.
+Audio screening: local Whisper returned no speech segments; final listening pending.
+
+Selected v1, full source duration 8.042667s. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
+Cut: ffmpeg -i rifleman-v1.mp4 -t 8.042667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.542667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.342667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-rifleman.mp4

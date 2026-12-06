@@ -36,18 +36,24 @@ async function fitLedger(page: Page, height: number) {
 for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
 
-  for (const aboutToScore of [false, true]) test(`holding total ${aboutToScore ? 'about to score' : 'midway'}`, async ({ page }) => {
+  // A card's count in the ledger: Gold short of a Tribute's price, and a capture card met, which scores by itself at turn end.
+  for (const aboutToScore of [false, true]) test(`card count ${aboutToScore ? 'about to score' : 'midway'}`, async ({ page }) => {
     await loadFixture(page, coreFixture(progressFixture().fixture), 2);
     const base = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return structuredClone(s.views![s.seat]); });
     const era = aboutToScore ? 3 : 2;
-    const view = withV2(base, { era, scored: [], progress: aboutToScore ? { '3:1': [40, 40] } : { '2:1': [2, 4] } });
-    if (aboutToScore) view.objective_progress.find(p => p.era === 3 && p.slot === 1)!.ready = true;
+    const view = withV2(base, { era, scored: [], progress: aboutToScore ? { '3:2': [1, 1] } : { '2:0': [300, 450] } });
+    if (aboutToScore) {
+      // The seat's own card is the Age's first one (a real game draws one card per Age): make it the capture card, met.
+      view.eras = view.eras.map((e) => e.era === 3 ? { ...e, objectives: [{ ...e.objectives[2], slot: 0 }] } : e);
+      view.objective_progress = [...view.objective_progress.filter((p) => p.era !== 3), { era: 3, slot: 0, current: 1, target: 1, entered: true, era_scored: false, ready: true }];
+    }
     await page.evaluate((v) => { const store = (window as unknown as GameWindow).legatum, s = store.getState(); store.setState({ views: s.views!.map((x, i) => i === s.seat ? v : x) }); }, view);
     const sheet = await openLedger(page);
     const detail = sheet.locator(`#sl-detail-era-${era}`);
     const row = sheet.locator(`.sl-row[data-row="era-${era}"] button`);
     if (await row.getAttribute('aria-expanded') === 'false') await row.click();
-    const meter = detail.getByText(aboutToScore ? 'Population: 40 of 40 · met, scores at turn end' : 'Cities: 2 of 4', { exact: true });
+    const meter = detail.getByText(aboutToScore ? '1 of 1 capture' : '300 of 450 Gold', { exact: true });
+    if (aboutToScore) await expect(detail.locator('.vh-obj[data-status="met"]')).toContainText('Met: scores when the turn ends');
     await meter.scrollIntoViewIfNeeded();
     await expect(meter).toBeInViewport();
     await page.mouse.move(5, size.height / 2);

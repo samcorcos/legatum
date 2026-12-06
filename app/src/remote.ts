@@ -52,6 +52,8 @@ export type ClientMsg =
   | { type: 'game_take'; seat: number; code?: string }
   | { type: 'game_release'; seat: number }
   | { type: 'game_remove'; seat: number }
+  /** Host only ("One more turn"): resume a won game for every seat. */
+  | { type: 'continue_after_victory'; game_id: string }
   | { type: 'orders'; game_id: string; turn: number; orders: Order[] }
   | { type: 'ready'; game_id: string; turn: number; ready: boolean }
   | { type: 'forecast'; req_id: number; unit: number; target: Hex; mode: AttackMode }
@@ -413,6 +415,11 @@ export class RemoteClient implements GameClient {
   /** One-shot host action; never replay a release after a reconnect. */
   releaseSeat(seat: number): boolean {
     return this.state === 'open' && this.send({ type: 'game_release', seat });
+  }
+
+  /** One-shot host action ("One more turn"): resume the won game for every seat. The host refuses it from a guest. */
+  continueGame(): boolean {
+    return this.state === 'open' && this.gameId !== null && this.send({ type: 'continue_after_victory', game_id: this.gameId });
   }
 
   /** One-shot host action: take a remote player out of a seat and keep it closed. */

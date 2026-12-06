@@ -4,7 +4,7 @@ import { dismissInterstitials } from '../e2e/turnActions';
 const INTERSTITIAL_SELECTOR =
   '[data-testid="alarm-screen"], [data-testid="era-takeover"], [data-testid="score-check"], [data-testid="meeting-takeover"]';
 const OVERLAY_SELECTOR =
-  'dialog[open], .moment-card, .era-takeover, [data-celebrate-delta], [data-game-overlay]:not([data-dismissible]), [data-testid="alarm-screen"], [data-testid="meeting-takeover"], [data-testid="era-takeover"], [data-testid="score-check"], [data-testid="free-techs-prompt"]';
+  '.et-cine, [data-testid="unit-intro"], dialog[open], .moment-card, .era-takeover, [data-celebrate-delta], [data-game-overlay]:not([data-dismissible]), [data-testid="alarm-screen"], [data-testid="meeting-takeover"], [data-testid="era-takeover"], [data-testid="score-check"], [data-testid="free-techs-prompt"]';
 const OVERLAY_DISMISS_SELECTORS = [
   '.moment-card .moment-dismiss',
   '.moment-card.unlock button.quiet:has-text("Later")',

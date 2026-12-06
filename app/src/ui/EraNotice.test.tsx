@@ -1,0 +1,99 @@
+// @vitest-environment happy-dom
+// A rival's victory point is a brief banner over the map: who, how, and the new count. It never blocks play.
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Event, PlayerView } from '../types';
+import { useGame } from '../store';
+import { ageView } from '../celebrate/ageCardFixture';
+import { EraNotice, rivalPointNotices } from './EraNotice';
+
+const levy: Event = { type: 'EraObjectiveScored', player: 1, era: 3, slot: 0, objective: 'Levy: give up all your Iron for 30 turns', vp: 1, how: 'Gave up all its Iron for 30 turns' };
+/** The Celts (6 VP after paying) under a Levy on Iron through turn 147. */
+function levied(): PlayerView {
+  const view = ageView({ vp: [4, 6, 6] });
+  view.eras[1].objectives[0] = { ...view.eras[1].objectives[0], name: 'Levy', objective: { kind: 'Levy' } };
+  view.players[1].levy = { until: 147, resources: ['Iron'] };
+  return view;
+}
+
+describe('rivalPointNotices', () => {
+  it('says who paid, what it cost them and their new count, and where the payment leaves them weaker', () => {
+    const [n] = rivalPointNotices([levy], levied());
+    expect(n.title).toBe('A point for the Celts: 6 of 10');
+    expect(n.text).toBe('Levy: gave up all its Iron for 30 turns. Its units that need Iron fight weaker until turn 148.');
+    expect(n).toMatchObject({ player: 1, faction: 'Celts', unmet: false });
+  });
+
+  it('a 2 VP card says 2 points, and a Tribute has no after-effect to name', () => {
+    const view = ageView({ vp: [4, 5, 8] });
+    const [n] = rivalPointNotices([{ type: 'EraObjectiveScored', player: 2, era: 3, slot: 0, objective: 'Tribute: pay 1400 Gold', vp: 2, how: 'Paid 1400 Gold' }], view);
+    expect(n.title).toBe('2 points for the Athenians: 8 of 10');
+    expect(n.text).toBe('Tribute: paid 1400 Gold.');
+  });
+
+  it('covers a world wonder, a faction goal and a sacked capital, and never the viewer’s own team', () => {
+    const view = ageView();
+    const notices = rivalPointNotices([
+      { type: 'GreatWorkCompleted', player: 2, of: 2, building: 'GreatLibrary', vp: 2, again: false },
+      { type: 'FactionGoalCompleted', player: 2, faction: 'Athens', vp: 2 },
+      { type: 'CapitalSacked', captor: 1, capital: 7, name: 'Roma' },
+      { ...levy, player: 0 } as Event,
+      { type: 'GreatWorkCompleted', player: 0, of: 0, building: 'GreatLibrary', vp: 2, again: false },
+    ], view);
+    expect(notices.map((n) => n.player)).toEqual([2, 2, 1]);
+    expect(notices[0].title).toBe('2 points for the Athenians: 6 of 10');
+    expect(notices[0].text).toContain('Whoever holds its city has the points.');
+    expect(notices[1].text.startsWith('Faction goal: ')).toBe(true);
+    expect(notices[2].text).toBe('Sacked Roma, an original capital. Kept for good.');
+  });
+
+  it('an empire you have not met is not named', () => {
+    const view = levied();
+    view.diplomacy = { ...view.diplomacy, met: [2] } as PlayerView['diplomacy'];
+    expect(rivalPointNotices([levy], view)[0]).toMatchObject({ unmet: true, title: 'A point for an unknown empire: 6 of 10' });
+  });
+});
+
+describe('the banner', () => {
+  let host: HTMLElement, root: Root;
+  beforeEach(() => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    vi.useFakeTimers();
+    useGame.setState(useGame.getInitialState(), true);
+    host = document.body.appendChild(document.createElement('div'));
+    root = createRoot(host);
+  });
+  afterEach(() => { act(() => root.unmount()); host.remove(); vi.useRealTimers(); vi.unstubAllGlobals(); });
+  const show = (events: Event[], view = levied()) => {
+    useGame.setState({ seat: 0, views: [view], report: { turn: view.turn, lines: [[]], events: [events], hash: '', moments: [[]], alarms: [[]] } } as never);
+    act(() => root.render(<EraNotice />));
+  };
+  const banner = () => host.querySelector('[data-testid="point-notice"]');
+
+  it('shows each rival point in turn for a few seconds, then the era notice, and blocks nothing', () => {
+    const second: Event = { type: 'EraObjectiveScored', player: 2, era: 2, slot: 0, objective: 'Triumph', vp: 1, how: 'Retired 1 unit with 3 promotions' };
+    show([levy, second, { type: 'EraEntered', player: 2, era: 4, first: false }]);
+    expect(banner()!.getAttribute('role')).toBe('status');
+    expect(banner()!.textContent).toContain('A point for the Celts: 6 of 10');
+    expect(banner()!.textContent).toContain('1 more to come');
+    expect(host.querySelector('[data-testid="era-notice"]')).toBeNull();
+    act(() => { vi.advanceTimersByTime(9000); });
+    expect(banner()!.textContent).toContain('A point for the Athenians: 6 of 10');
+    expect(banner()!.textContent).toContain('Triumph: retired 1 unit with 3 promotions.');
+    act(() => { vi.advanceTimersByTime(9000); });
+    expect(banner()).toBeNull();
+    expect(host.querySelector('[data-testid="era-notice"]')!.textContent).toContain('entered the Renaissance era');
+  });
+
+  it('a click or its close button moves on at once', () => {
+    show([levy]);
+    act(() => { banner()!.querySelector<HTMLButtonElement>('button[aria-label="Dismiss"]')!.click(); });
+    expect(banner()).toBeNull();
+  });
+
+  it('shows nothing for a turn with no rival point', () => {
+    show([{ ...levy, player: 0 } as Event]);
+    expect(banner()).toBeNull();
+  });
+});

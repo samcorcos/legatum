@@ -222,7 +222,8 @@ fn play(args: &Args, params: &AiParams, index: u64) -> Game {
     let mut cities_lost = 0u32;
     let mut cities_taken = 0u32;
 
-    while state.winner.is_none() && state.turn < max_turns {
+    // A drawn game is finished with no winner; resolving it again never advances the turn.
+    while !state.finished && state.turn < max_turns {
         let turn = state.turn;
         if capital.is_none() {
             capital = state
@@ -316,7 +317,8 @@ fn play(args: &Args, params: &AiParams, index: u64) -> Game {
         "seat": seat.0,
         "factions": setup.players.iter().map(|p| format!("{:?}", p.faction)).collect::<Vec<_>>(),
         "end_turn": state.turn,
-        "finished": state.winner.is_some(),
+        "finished": state.finished,
+        "drawn": state.finished && state.winner.is_none(),
         "won": state.winner == Some(state.player(seat).team),
         "eliminated_turn": eliminated_turn,
         "capital_lost_turn": capital_lost_turn,

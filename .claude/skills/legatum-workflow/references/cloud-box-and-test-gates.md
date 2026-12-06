@@ -36,7 +36,7 @@ The engine, sim, rules and benchmark and scenario methodology should double as a
 
 **Check release notes against the tag (2026-10-11):** the 8.9 release agent's "what's new" listed the crown rule, unlock art and era silhouettes, which weren't in the build (docs commits made them look landed). Before telling the user what's in a build, check each feature branch with `git merge-base --is-ancestor <branch> playtest-N`.
 
-**Release check via the box (2026-10-11, 8.9.1):** running `tools/release/check.sh` through `remote.sh` writes its post-`cd app` steps to `app/<log>`, because the log path is relative, so the printed summary is partial. Pass an absolute log path. Tablet-touch layout specs aren't a release gate for the user's desktop builds; report them, but don't block on them.
+**Release check via the box (2026-10-11, 8.9.1):** running `tools/release/check.sh` through `remote.sh` wrote its post-`cd app` steps to `app/<log>` when the log path was relative, so the printed summary was partial and failed steps before `cd app` could still print RELEASE CHECK PASSED. A relative log path now resolves against the worktree (2026-12-01). Tablet-touch layout specs aren't a release gate for the user's desktop builds; report them, but don't block on them.
 
 ## Test gates and verify speed (D13, 2026-10-18)
 

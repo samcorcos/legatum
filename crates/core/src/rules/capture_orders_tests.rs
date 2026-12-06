@@ -119,6 +119,30 @@ fn an_attack_on_a_unit_that_died_before_movement_ends_with_needs_orders() {
     assert!(next.units[&a].needs_orders);
 }
 
+/// Rules 94 moves an attack onto its tile only when its target died this turn. A pursuit kept
+/// over a turn whose target was gone at turn start (a Settler that founded a city there) never
+/// turns into an attack on that city.
+#[test]
+fn a_kept_pursuit_whose_target_founded_a_city_does_not_attack_the_city() {
+    let mut s = game(&[0, 1]);
+    let at = hex(6, 4);
+    city(&mut s, 1, at, 1);
+    let a = unit(&mut s, 0, UnitKind::Spearman, hex(5, 4));
+    {
+        let u = s.units.get_mut(&a).unwrap();
+        u.goto = Some(at);
+        u.attack_target = Some(UnitId(9_999));
+    }
+    let (next, events) = resolve_units(&s, &no_orders());
+    assert!(
+        !events.iter().any(|e| matches!(e, Event::Battle { .. })),
+        "{events:#?}"
+    );
+    assert_eq!(next.units[&a].pos, hex(5, 4));
+    assert!(no_order(&next, a));
+    assert!(next.units[&a].needs_orders);
+}
+
 #[test]
 fn an_attack_on_a_unit_a_teammate_destroys_this_turn_ends_with_needs_orders() {
     let mut s = game(&[0, 0, 1]);

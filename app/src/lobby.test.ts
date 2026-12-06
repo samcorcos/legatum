@@ -2,7 +2,6 @@ import { teamTarget } from './gameSetup';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   addSlot,
-  applyPreset,
   buildSetup,
   levelFields,
   levelOf,
@@ -41,6 +40,20 @@ function researchProfile(): Map<string, string> {
   data.set(TRAINING_DEV_KEY, '1');
   return data;
 }
+
+
+type L = ReturnType<typeof newLobby>;
+/** Fill to eight seats, then retag every seat's team. */
+const retag = (l: L, team: (i: number) => number): L => {
+  let x = l;
+  while (x.slots.length < 8) x = addSlot(x);
+  for (let i = 0; i < x.slots.length; i++) x = setSlot(x, i, { team: team(i) });
+  return x;
+};
+/** Four teams of two, set by hand with each seat's Team picker. */
+const fourTeams = (l: L) => retag(l, (i) => i % 4);
+/** The first two seats together, every other seat on its own team. */
+const coop = (l: L) => retag(l, (i) => (i < 2 ? 0 : i - 1));
 
 describe('the levels a player is offered', () => {
   it('are exactly Easy, Normal, Hard and Hard (experimental)', () => {
@@ -141,7 +154,6 @@ describe('lobby', () => {
   });
   it('single player defaults to a free-for-all on Standard: you + 5 AIs, all on their own teams, one solo target each', () => {
     const l = newLobby('solo', '42');
-    expect(l.preset).toBe('ffa');
     expect(l.mapSize).toBe('Standard');
     expect(l.slots.map((s) => s.kind)).toEqual(['you', 'ai', 'ai', 'ai', 'ai', 'ai']);
     const s = buildSetup(l);
@@ -155,27 +167,24 @@ describe('lobby', () => {
 
   it('online hosting defaults to free-for-all: every seat starts on its own team, and co-op remains opt-in', () => {
     const l = newLobby('host', '42');
-    expect(l.preset).toBe('ffa');
     expect(l.slots.map((s) => s.kind)).toEqual(['you', 'human', 'ai', 'ai', 'ai', 'ai']);
     expect(new Set(l.slots.map((s) => s.team)).size).toBe(6);
     expect(teams(l).every((x) => x.target === teamTarget(1))).toBe(true);
     expect(problems(l)).toEqual([]);
 
-    const coop = applyPreset(l, 'coop');
-    expect(coop.preset).toBe('coop');
-    const t = teams(coop);
+    const together = coop(l);
+    const t = teams(together);
     expect(t[0].slots).toEqual([0, 1]);
     expect(t[0].target).toBe(teamTarget(2));
     expect(t.slice(1).every((x) => x.target === teamTarget(1))).toBe(true);
-    expect(problems(coop)).toEqual([]);
+    expect(problems(together)).toEqual([]);
   });
 
-  it('teams preset: four teams of two; a team of three needs three solo targets', () => {
-    let l = applyPreset(newLobby('solo', '1'), 'teams');
+  it('four teams of two; a team of three needs three solo targets', () => {
+    let l = fourTeams(newLobby('solo', '1'));
     expect(teams(l).map((t) => t.slots.length)).toEqual([2, 2, 2, 2]);
     expect(teams(l)[0].slots).toEqual([0, 4]);
     l = setSlot(l, 1, { team: 0 });
-    expect(l.preset).toBe('custom');
     expect(teams(l)[0].target).toBe(teamTarget(3));
   });
 
@@ -266,9 +275,8 @@ describe('lobby', () => {
     expect(b.players[2]).not.toHaveProperty('search');
     expect(b.players[3]).toMatchObject({ difficulty: 'Easy' });
     expect(b.players[3]).not.toHaveProperty('search');
-    // A seat added later takes the default level, and the lobby default survives a preset change.
+    // A seat added later takes the default level.
     expect(levelOf(addSlot(removeSlot(l, 5)).slots[5])).toBe('Training');
-    expect(levelOf(applyPreset(l, 'teams').slots[5])).toBe('Training');
     // Plain Hard never writes the flag, and the flag alone (without Hard) is ignored.
     expect(buildSetup(setDifficulty(newLobby('solo', '5'), 'Hard')).players[1]).not.toHaveProperty('search');
     expect(levelOf({ difficulty: 'Normal', search: true })).toBe('Normal');
@@ -358,15 +366,11 @@ describe('lobby', () => {
       for (const s of Object.values(MAP_SIZES)) expect(s.default >= s.min && s.default <= s.max).toBe(true);
     });
 
-    it('free-for-all starts at the map size\'s default; Teams and Co-op keep all eight seats', () => {
-      const ffa = (mapSize: 'Small' | 'Standard' | 'Large') => applyPreset({ ...newLobby('solo', '1'), mapSize }, 'ffa');
-      expect(ffa('Small').slots).toHaveLength(4);
-      expect(ffa('Standard').slots).toHaveLength(6);
-      expect(ffa('Large').slots).toHaveLength(8);
-      expect(applyPreset(newLobby('solo', '1'), 'teams').slots).toHaveLength(8);
-      expect(applyPreset(newLobby('solo', '1'), 'coop').slots).toHaveLength(8);
-      const coop = applyPreset(newLobby('host', '1'), 'coop');
-      expect(coop.slots.map((s) => s.kind)).toEqual(['you', 'human', 'ai', 'ai', 'ai', 'ai', 'ai', 'ai']);
+    it('a new lobby starts at the map size\'s default', () => {
+      const sized = (mapSize: 'Small' | 'Standard' | 'Large') => setMapSize(newLobby('solo', '1'), mapSize);
+      expect(sized('Small').slots).toHaveLength(4);
+      expect(sized('Standard').slots).toHaveLength(6);
+      expect(sized('Large').slots).toHaveLength(8);
     });
 
     it('the add-seat and remove controls still reach anywhere from 2 to 8', () => {
@@ -395,7 +399,7 @@ describe('lobby', () => {
     });
 
     it('never removes a human seat', () => {
-      let l = applyPreset(newLobby('host', '1'), 'coop');
+      let l = coop(newLobby('host', '1'));
       l = setSlot(l, 7, { kind: 'human' });
       l = setSlot(l, 6, { kind: 'human' });
       const s = setMapSize(l, 'Small');
@@ -405,14 +409,14 @@ describe('lobby', () => {
     });
 
     it('co-op keeps the humans on one team against at least one other team', () => {
-      const s = setMapSize(applyPreset(newLobby('host', '1'), 'coop'), 'Small');
+      const s = setMapSize(coop(newLobby('host', '1')), 'Small');
       expect(count(s)).toBe(4);
       expect(teams(s)[0].slots).toEqual([0, 1]);
       expect(problems(s)).toEqual([]);
     });
 
-    it('teams preset trims to four seats and stays valid', () => {
-      const s = setMapSize(applyPreset(newLobby('solo', '1'), 'teams'), 'Small');
+    it('four teams of two trim to four seats and stay valid', () => {
+      const s = setMapSize(fourTeams(newLobby('solo', '1')), 'Small');
       expect(count(s)).toBe(4);
       expect(problems(s)).toEqual([]);
     });
@@ -429,7 +433,7 @@ describe('lobby', () => {
     it('network rooms close trimmed AI seats without shifting ids, and reopen them when raising', () => {
       let l = newLobby('host', '1');
       l = setSlot(l, 2, { kind: 'ai' });
-      l = applyPreset({ ...l, mapSize: 'Large' }, 'ffa');
+      l = setMapSize(l, 'Large');
       expect(l.slots).toHaveLength(8);
       l = setSlot(l, 1, { kind: 'human' });
       const s = setMapSize(l, 'Small');

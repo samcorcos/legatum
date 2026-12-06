@@ -9,6 +9,7 @@ import { useGame } from '../store';
 import { withScoreCheck, withWorldAges } from '../test/vpV2Fixture';
 import { momentsForTurn, planMoments } from './moments';
 import { scoreCheckFor } from './scoreCheckCards';
+import { cardRule } from './ageCardText';
 import { ScoreCheck } from './ScoreCheck';
 import { EraUpTakeover } from './EraUpTakeover';
 import type { PlayerView } from '../types';
@@ -60,7 +61,8 @@ describe('the score check model', () => {
     // A box still to come names its Age, as the heading does; the row terms are just the VP.
     expect(ages.boxes[2].title).toBe('Renaissance: not begun yet');
     expect(ages.terms).toBe('1 VP each');
-    expect(ages.how).toBe('New card: Breach, capture a city that has Walls');
+    // The new card is named with its price and where you stand with it.
+    expect(ages.how.startsWith(`New card: ${view.eras.find((e) => e.era === 3)!.objectives[0].name}: `)).toBe(true);
     expect(ages.fresh).toBe(true);
     expect(ages.open).toBe(1);
     const capitals = card.lines.find((l) => l.key === 'capitals')!;
@@ -93,12 +95,14 @@ describe('the score check model', () => {
 describe('when it plays', () => {
   it('every player gets it when an Age begins, right after the opener’s own era-up', () => {
     const view = withScoreCheck(base);
-    const moments = momentsForTurn([{ type: 'EraEntered', player: view.me, era: 3, first: true }, { type: 'AgeBegan', era: 3, first: view.me }], view.me, base, view);
+    // The turn before had the same score: no point was gained, so nothing leads the era-up.
+    const before = { ...view, turn: view.turn - 1 };
+    const moments = momentsForTurn([{ type: 'EraEntered', player: view.me, era: 3, first: true }, { type: 'AgeBegan', era: 3, first: view.me }], view.me, before, view);
     const { shown } = planMoments(moments);
     expect(shown.map((m) => (m.eraUp ? 'era-up' : m.scoreCheck ? 'score-check' : m.title))).toEqual(['era-up', 'score-check']);
     // A rival opened the Age: the score check alone, first.
     const rival = view.players.find((p) => p.team !== view.team)!.id;
-    const theirs = planMoments(momentsForTurn([{ type: 'AgeBegan', era: 3, first: rival }], view.me, base, view)).shown;
+    const theirs = planMoments(momentsForTurn([{ type: 'AgeBegan', era: 3, first: rival }], view.me, before, view)).shown;
     expect(theirs).toHaveLength(1);
     expect(theirs[0].scoreCheck?.opener).toBe('Mongols reached the Medieval era first.');
   });
@@ -120,17 +124,19 @@ describe('shown again from the report', () => {
     const card = { ...scoreCheckFor(view, 2, view.me), replay: true };
     const ages = card.lines.find((l) => l.key === 'ages')!;
     expect(ages.boxes.slice(0, 3).map((b) => b.state)).toEqual(['kept', 'new', 'later']);
-    expect(ages.how).toBe('New card: Breach, capture a city that has Walls');
+    expect(ages.how.startsWith(`New card: ${view.eras.find((e) => e.era === 3)!.objectives[0].name}: `)).toBe(true);
     const m = { ...momentsForTurn([{ type: 'AgeBegan', era: 2, first: view.me }], view.me, base, view)[0] };
     m.scoreCheck = card;
     act(() => root.render(<ScoreCheck moment={m} dismiss={vi.fn()} />));
-    expect(host.querySelector('.sc-kicker')?.textContent).toBe('The Classical Age · the score now · Turn 92');
+    expect(host.querySelector('.sc-kicker')?.textContent).toBe('The score now · Turn 92');
+    expect(host.querySelector('.sc-title')?.textContent).toBe('The Classical Age');
+    expect(host.querySelector('[data-testid=age-new-card] .sc-nc-eyebrow')?.textContent).toContain('Newest card · Medieval Age');
   });
 
   it('never says an older card is open when none is', () => {
     const card = scoreCheckFor(withScoreCheck(base), 3, 0);
     const ages = card.lines.find((l) => l.key === 'ages')!;
-    expect(ages.detail).toBe('Cards never expire: this one stays open until you score it.');
+    expect(ages.detail).toBe('A card never expires, but its price rises with each new Age.');
   });
 });
 
@@ -141,11 +147,19 @@ describe('the takeover', () => {
     const dismiss = vi.fn();
     act(() => root.render(<ScoreCheck moment={m} dismiss={dismiss} />));
     const t = host.querySelector('[data-testid=score-check]')!;
-    expect(t.querySelector('.sc-kicker')?.textContent).toBe('The Medieval Age begins · Turn 92');
+    expect(t.querySelector('.sc-kicker')?.textContent).toBe('A new Age · Turn 92');
+    expect(t.querySelector('.sc-title')?.textContent).toBe('The Medieval Age begins');
+    // The new card leads, with its VP and its rule; the Age cards have their own board, not a row of the sheet.
+    const fresh = t.querySelector('[data-testid=age-new-card]')!;
+    expect(fresh.getAttribute('data-era')).toBe('3');
+    const drawn = view.eras.find((e) => e.era === 3)!.objectives[0];
+    expect(fresh.querySelector('h3')?.textContent).toBe(drawn.name);
+    expect(fresh.querySelector('.sc-nc-eyebrow')?.textContent).toBe('New card · Medieval Age1 VP');
+    expect(fresh.querySelector('p')?.textContent).toBe(cardRule(drawn.text));
+    expect(t.querySelector('[data-testid=age-paid]')?.textContent).toContain('1 VP kept for good.');
     expect(t.querySelectorAll('[data-testid=score-track] li')).toHaveLength(11);
     expect(t.querySelector('.sc-piece[data-vp="5"]')?.getAttribute('title')).toBe('Mongols: 5 VP');
-    expect([...t.querySelectorAll('.sc-row[data-line] .sc-name b')].map((b) => b.textContent)).toEqual(['Age cards', 'Rival capitals', 'World wonders', 'Faction goal']);
-    expect(t.querySelector('.sc-row.fresh')?.getAttribute('data-line')).toBe('ages');
+    expect([...t.querySelectorAll('.sc-row[data-line] .sc-name b')].map((b) => b.textContent)).toEqual(['Rival capitals', 'World wonders', 'Faction goal']);
     // The boxes draw the thing that scores: the wonder's icon, the capital's star.
     expect(t.querySelector('.sc-row[data-line=wonders] .sc-box.held .mask-icon')).not.toBeNull();
     expect(t.querySelector('.sc-row[data-line=capitals] .sc-box svg path')).not.toBeNull();
@@ -169,7 +183,7 @@ describe('the advisor on the score check', () => {
     const view = withScoreCheck(base);
     const coach = show(view);
     expect(coach?.textContent).toContain('On your sheet, each small square is 1 victory point (VP); a wide one is 2. Filled ones are yours.');
-    expect(coach?.textContent).toContain('The gold-outlined square is this Age’s new card.');
+    expect(coach?.textContent).toContain('The new Age card is a price. Pay it in the Victory race to score its VP.');
     expect(coach?.textContent).toContain('Hold 10 VP for 10 turns to win. If nobody does by turn 500, the most VP then wins.');
     // The header's win line is not repeated while the note says it.
     expect(host.querySelector('.sc-rule')?.textContent).not.toContain('First to hold');

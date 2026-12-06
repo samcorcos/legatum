@@ -193,6 +193,14 @@ pub enum Event {
         effective_turn: u32,
     },
     /// `betrayal.by` left an Alliance inside its protected window or declared war on its ally.
+    /// A coalition pact changed (rules 97): `team` joined or left, or (no team) the pact launched
+    /// or dissolved. Public.
+    Coalition {
+        target: TeamId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        team: Option<TeamId>,
+        change: crate::diplomacy::pact::PactChange,
+    },
     AllianceBetrayed {
         betrayal: crate::diplomacy::Betrayal,
     },
@@ -602,13 +610,31 @@ pub enum Event {
         building: BuildingKind,
         vp: u32,
     },
-    /// An empire completes an Age's card and earns that Age's 1 permanent VP. `slot` is the
+    /// An empire completes an Age's card and earns that Age's permanent VP (`vp`). `slot` is the
     /// card's slot in its Age (always 0). Public.
     EraObjectiveScored {
         player: PlayerId,
         era: u8,
         slot: u8,
         objective: String,
+        /// The VP the card is worth (`objectives::card_vp`).
+        #[serde(default = "one_vp")]
+        vp: u8,
+        /// How it was earned, e.g. "Paid 450 Gold". Empty in records from before rules 99.
+        #[serde(default)]
+        how: String,
+    },
+    /// An empire starts paying a Treatise (`objectives::Treatise`): its Science goes to the card
+    /// until `price` is paid. `paid` is the banked Science spent at once. Public.
+    TreatiseBegun {
+        player: PlayerId,
+        era: u8,
+        price: u32,
+        paid: u32,
+    },
+    /// An empire's Levy ended: its strategic resources supply again. Public.
+    LevyEnded {
+        player: PlayerId,
     },
     /// World Ages: an Age began, so its card is open to every empire.
     /// `era` is 1-based like `EraEntered`; `first` is the empire that entered the era first (it may
@@ -747,6 +773,15 @@ pub enum Event {
         owner: PlayerId,
         direction: String,
     },
+    /// Barbarians broke into a capital and looted it (`rules::barbarians::loot_city`): its owner
+    /// lost `gold` from the treasury and `population_lost` population; the city still stands.
+    CityLooted {
+        city: CityId,
+        owner: PlayerId,
+        at: Hex,
+        gold: i32,
+        population_lost: i32,
+    },
     /// A camp is gone: a military unit entered it (`by`, `unit`, `gold` reward) or an empire's
     /// borders grew over it (`by` is the tile owner, no unit and no Gold).
     BarbarianCampCleared {
@@ -830,4 +865,8 @@ pub enum Event {
     GameDrawn {
         reason: String,
     },
+}
+
+fn one_vp() -> u8 {
+    1
 }

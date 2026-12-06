@@ -11,7 +11,7 @@ use crate::hex::Hex;
 use crate::orders::{Order, OrderError};
 use crate::scoring;
 use crate::state::GameState;
-use crate::types::{Faction, PlayerId, TeamId, UnitId, UnitKind};
+use crate::types::{CityId, Faction, PlayerId, TeamId, UnitId, UnitKind};
 use crate::visibility;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -269,7 +269,32 @@ pub fn validate_orders(state: &GameState, player: PlayerId, orders: &[Order]) ->
         orders,
     );
     errors.extend(city_errors);
-    errors.extend(actions::validate_actions(state, player, orders));
+    // An Age card is paid after the turn's city purchases and before city offers and aircraft
+    // upgrades, so it is checked once against the state the purchases leave (their Gold, the
+    // units they add), and what follows sees the Gold the payment leaves.
+    errors.extend(actions::validate_actions_with(
+        state,
+        &after_cities,
+        player,
+        orders,
+    ));
+    let mut after_cities = after_cities;
+    for (index, order) in orders.iter().enumerate() {
+        let Order::Action {
+            action: crate::orders::Action::PayAgeCard { era, .. },
+        } = order
+        else {
+            continue;
+        };
+        if errors.iter().any(|e| e.index == index) {
+            continue;
+        }
+        if let Some((_, crate::objectives::Price::Gold { amount })) =
+            crate::objectives::price_now(&after_cities, *era)
+        {
+            after_cities.player_mut(player).gold -= amount as i32;
+        }
+    }
     errors.extend(gifts::validate_gifts(state, player, orders));
     // A city offer is paid after the turn's purchases, so it sees the Gold they leave.
     errors.extend(crate::buy_city::validate_orders(
@@ -313,6 +338,34 @@ fn unit_phases_before_cities(
     units::apply_unit_orders(state, orders, events)
 }
 
+/// Units bought this turn (`Order::BuyItem`, ids from `first_new` on) that appeared beside
+/// their city because its garrison held the tile, with that city: they back it up this turn
+/// (`movement::resolve_movement_with_standby`). Only melee-capable land military units, as for
+/// any relief. Trained units appear after combat (phase 6), so only purchases arrive in time.
+fn bought_standby(state: &GameState, first_new: u32) -> BTreeMap<UnitId, CityId> {
+    state
+        .units
+        .values()
+        .filter(|u| {
+            u.id.0 >= first_new
+                && is_military(u.kind)
+                && data::attacks_in_melee(u.kind)
+                && state.city_at(u.pos).is_none()
+        })
+        .filter_map(|u| {
+            state
+                .cities
+                .values()
+                .find(|c| {
+                    c.owner == u.owner
+                        && c.last_purchase_turn == Some(state.turn)
+                        && c.pos.distance(u.pos) == 1
+                })
+                .map(|c| (u.id, c.id))
+        })
+        .collect()
+}
+
 /// Resolve one turn from every player's orders. Invalid orders are skipped (and reported as
 /// events), never fatal. Returns the next state and the turn report.
 pub fn resolve_turn(
@@ -334,6 +387,19 @@ pub fn resolve_turn(
     let turn_start: BTreeMap<UnitId, Hex> = state.units.values().map(|u| (u.id, u.pos)).collect();
     // A landmark already in starting sight pays through this first turn's visible report.
     crate::wonders::discover(&mut s, &mut events);
+    // A coalition pact that is due launches now: its members' declarations join their orders.
+    let launched = crate::diplomacy::pact::launch(&mut s, orders, &mut events);
+    let merged: BTreeMap<PlayerId, Vec<Order>>;
+    let orders = if launched.is_empty() {
+        orders
+    } else {
+        let mut all = orders.clone();
+        for (player, extra) in launched {
+            all.entry(player).or_default().extend(extra);
+        }
+        merged = all;
+        &merged
+    };
     let orders = live_orders(&s, orders);
 
     visibility::remember_threats(&mut s);
@@ -341,9 +407,10 @@ pub fn resolve_turn(
     // 0. Surprise wars at plain Peace begin now, before ranged fire and movement (G20).
     let surprise = crate::diplomacy::declare_surprise_wars(&mut s, &orders, &mut events);
     // 1. Orders (barbarians choose their moves from the same start-of-turn state).
-    let barbarian_shots = barbarians::plan_turn(&mut s, &mut events);
+    let barbarian = barbarians::plan_turn(&mut s, &mut events);
     let mut plan = unit_phases_before_cities(&mut s, &orders, &mut events);
-    plan.ranged.extend(barbarian_shots);
+    plan.ranged.extend(barbarian.shots);
+    plan.pillage.extend(barbarian.pillage);
     let mut sleeping_threats = units::sleeping_threats(&s);
     // A surprise declaration makes an already-visible army a new threat: its units are not in
     // the baseline, so they wake sleepers in the first movement round.
@@ -355,7 +422,8 @@ pub fn resolve_turn(
         });
     }
     // Same-turn bids on one tile are tried in a seeded order, not by empire id.
-    let mut evacuated = BTreeSet::new();
+    let first_bought_unit = s.next_unit_id;
+    let mut evacuated: BTreeSet<(PlayerId, UnitId)> = BTreeSet::new();
     match cities::defer_contested_tile_buys(&s, &orders) {
         None => {
             for (p, os) in &orders {
@@ -389,6 +457,7 @@ pub fn resolve_turn(
             }
         }
     }
+    let standby = bought_standby(&s, first_bought_unit);
     for (p, os) in &orders {
         actions::apply_actions(&mut s, *p, os, &mut events);
     }
@@ -406,13 +475,14 @@ pub fn resolve_turn(
         &mut events,
     );
     // 3-4. Movement rounds with combat (held shots at fallen cities fire at whoever enters).
-    movement::resolve_movement_with_paths(
+    movement::resolve_movement_with_standby(
         &mut s,
         &plan.automation_paths,
         &plan.awaiting_war,
         &mut sleeping_threats,
         Some(&turn_start),
         held,
+        &standby,
         &mut events,
     );
     barbarians::clear_camps(&mut s, &mut events);
@@ -457,6 +527,7 @@ pub fn resolve_turn(
     crate::roads::extend(&mut s, &mut events);
     crate::roads::extend_roadworks(&mut s);
     crate::resources::announce(&resource_sources, &s, &mut events);
+    crate::objectives::lift_levies(&mut s, &mut events);
     crate::resources::update_supply(&mut s, &mut events);
     visibility::update_explored(&mut s);
     crate::wonders::discover(&mut s, &mut events);

@@ -36,7 +36,7 @@
 
 Legatum is a turn-based strategy game in the tradition of Civilization VI. You found cities, research through nine eras, raise armies, make and break alliances, and race your rivals for victory points. A full game takes three to six hours.
 
-It is open source and in active development. It runs in the browser on a laptop or desktop, solo or online with friends. There is no stable release yet; see [Status](#status).
+It is source-available (free for personal and non-commercial use) and in active development. It runs in the browser on a laptop or desktop, solo or online with friends. There is no stable release yet; see [Status](#status).
 
 ## Why it's different
 
@@ -73,7 +73,7 @@ These clips are recorded from the running game.
 
 <p align="center">
   <img src="docs/media/loop-era.webp" alt="Finishing Printing Press opens a card, and entering the Industrial era takes over the screen." width="880">
-  <br><sub><b>Eras you feel.</b> Entering one is a celebrated moment: new units and buildings, the Age card that scores its victory point, and your cities rebuilt in the new style.</sub>
+  <br><sub><b>Eras you feel.</b> Entering one is a celebrated moment: new units and buildings, the Age card you can pay for a victory point, and your cities rebuilt in the new style.</sub>
 </p>
 
 <table align="center">
@@ -102,7 +102,7 @@ These clips are recorded from the running game.
 - **Three land unit classes and aircraft, no navy.** All fighting is on land. Until the World War era the melee line beats mounted units and mounted units beat ranged units, each by a bonus the forecast shows. Aircraft arrive with Flight in the Machine Age.
 - **Diplomacy with Peace, Alliance, Open Borders and War.** Offers can carry Gold, and you can give Gold to any empire you have met. An Alliance fights as one side, a call to arms is one decision card, and a public warning shows when rivals line up against a leader.
 - **Asymmetric peoples.** Each has its own rules, units or buildings, and a drawback that pays for them.
-- **A public victory race.** A team wins by holding its VP target for ten turns: 10 VP for one empire, 20 for a team of two. VP come from World Age cards (one random card per Age, 1 VP each, kept for good), rival original capitals while you hold them, world wonders and faction goals. A team also wins when it is the only one still holding an original capital of its own.
+- **A public victory race.** A team wins by holding its VP target for ten turns: 10 VP for one empire, 20 for a team of two. VP come from World Age cards (one random card per Age that you pay for, 1 VP in the early Ages and 2 VP from the Machine Age, kept for good), rival original capitals while you hold them, world wonders and faction goals. A team also wins when it is the only one still holding an original capital of its own.
 - **Solo or together.** Single Player is you against one to seven AI empires (five by default). Multiplayer is online: Host Game lists your game for others and Join Game shows publicly listed hosted games, including full and locked games. Every seat starts on its own team; give two seats the same team number to play together against the AI empires.
 - **Art and sound.** The painted art is AI-generated (see [How it was made](#how-it-was-made)). The music and sound effects are third-party works: CC0 recordings by Kenney and others; music, battle sounds and land sounds from 0 A.D. by Wildfire Games under CC BY-SA 3.0; later-era music from FreeCol (CC BY 4.0), Unknown Horizons and the Warzone 2100 soundtracks (CC BY-SA 3.0); music for the Aztecs by Alexandr Zhelanov under CC BY 3.0 and 4.0; three Freesound recordings under CC BY 4.0 and 3.0; and twelve music and sound files from The Battle for Wesnoth and Warzone 2100 under the GPL, version 2 or later. Credits are in the game.
 - **A post-game report.** The victory race over time, empires over time, an event timeline and a statistics table.
@@ -217,6 +217,6 @@ Issues and pull requests are welcome from anyone. The maintainer decides what me
 
 ## Licence
 
-The code is MIT licensed ([LICENSE](LICENSE)). The art is AI-generated and is offered under CC BY 4.0 to the extent rights exist ([LICENSE-ART](LICENSE-ART)). The music and sound effects are third-party works, some CC0, some CC BY-SA 3.0 (from 0 A.D. by Wildfire Games, https://www.wildfiregames.com/, from Unknown Horizons and from the Warzone 2100 soundtracks by LupusMechanicus), some CC BY 4.0 or 3.0 (from FreeCol, Alexandr Zhelanov and Freesound) and twelve under the GPL, version 2 or later (from The Battle for Wesnoth and Warzone 2100), credited in [app/public/audio/CREDITS.md](app/public/audio/CREDITS.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The interface bundles the Cormorant and Libre Franklin typefaces under the SIL Open Font License. Dependencies are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Legatum's source code is source-available under the [PolyForm Noncommercial License 1.0.0](LICENSE): free for personal, educational, hobbyist, modding and non-commercial self-hosting use; commercial use requires a separate licence from Sam Corcos. All original artwork, cinematics, game writing and the Legatum name and branding are **All Rights Reserved** ([LICENSE-ART](LICENSE-ART), to the extent rights exist). Commits on `master` prior to the commit that first applies this licence remain available under their original MIT (code) and CC BY 4.0 (art) licences. The music and sound effects are third-party works, some CC0, some CC BY-SA 3.0 (from 0 A.D. by Wildfire Games, https://www.wildfiregames.com/, from Unknown Horizons and from the Warzone 2100 soundtracks by LupusMechanicus), some CC BY 4.0 or 3.0 (from FreeCol, Alexandr Zhelanov and Freesound) and twelve under the GPL, version 2 or later (from The Battle for Wesnoth and Warzone 2100), credited in [app/public/audio/CREDITS.md](app/public/audio/CREDITS.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The interface bundles the Cormorant and Libre Franklin typefaces under the SIL Open Font License. Dependencies are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 Legatum is an independent project and is not affiliated with, endorsed by or derived from Sid Meier's Civilization, Take-Two Interactive Software, Inc. or Firaxis Games; "Civilization" is their trademark and is named only to describe the genre.

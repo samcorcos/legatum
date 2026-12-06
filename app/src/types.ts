@@ -350,6 +350,8 @@ export interface UnitView {
   siege_offer?: { price: Breakdown; blocker: string | null } | null;
   sight?: number | null;
   resting_heal?: Breakdown | null;
+  /** Own units only: Gold a turn of upkeep that disbanding this unit saves (0 when it pays none). */
+  disband_saves?: number;
   /** Own units only: pillage preview when this unit can legally pillage the tile it stands on. */
   pillage?: PillagePreview | null;
 }
@@ -516,7 +518,6 @@ export interface CityView {
   greece_captive_at_risk?: boolean;
   /** Own city only: Gold per turn saved by building its Revenue Office. */
   revenue_office_upkeep_savings?: number;
-  revenue_office_remittance_gain?: number;
   walls: boolean;
   /** Viewer's team breached this city's Walls during the ongoing war (last observed). */
   walls_breached?: boolean;
@@ -575,6 +576,10 @@ export interface PlayerPublic {
   /** Sakoku (Japan): the country is closed, with the turn ends it has been closed (public). Null while open. */
   sakoku_turns?: number | null;
   /** Egypt is building its Royal Tomb (public): none of its cities builds or grows while it does. Absent when not. */
+  /** A Levy Age card in force (public): these resources supply this empire nothing through turn `until`. */
+  levy?: { until: number; resources: Resource[] } | null;
+  /** A Treatise being paid (public): this empire's Science goes to it, not to research. */
+  treatise?: { era: number; price: number; paid: number } | null;
   tomb_work?: boolean;
   /** Turn ends of work this empire has put toward its Royal Tomb (public; kept across a pause, absent at 0). */
   tomb_turns?: number;
@@ -704,16 +709,38 @@ export interface ResearchView {
 }
 
 /** VP v2: the families an era objective can come from. */
-export type ObjectiveFamily = 'Build' | 'Expand' | 'Fight';
+export type ObjectiveFamily = 'Pay' | 'Fight';
+
+/** What a World Age card costs (core `objectives::Price`). */
+export type AgePrice =
+  | { price: 'Gold'; amount: number }
+  | { price: 'Science'; amount: number }
+  | { price: 'Veterans'; units: number; level: number }
+  | { price: 'Supply'; resources: Resource[]; turns: number }
+  | { price: 'People'; cities: number }
+  | { price: 'Captures'; cities: number };
+
+/** The kinds of World Age card (core `objectives::Objective`). */
+export type AgeCardKind =
+  | 'Tribute' | 'Treatise' | 'Triumph' | 'Levy' | 'Emigration' | 'HumbleTheMighty' | 'Breach';
 
 /** One public era objective (VP v2); `slot` is 0 Build, 1 Expand, 2 Fight, or in a World Age game always 0 (one card per Age). */
-interface ObjectiveView {
+export interface ObjectiveView {
   slot: number;
   family: ObjectiveFamily;
+  /** The card's short name ("Tribute"). */
+  name: string;
+  /** The card's rule at today's price. */
   text: string;
   target: number;
+  /** The VP the card is worth: 1, or 2 from the Machine Age on. */
+  vp: number;
+  /** What the card costs if paid in the current Age. Absent until the Age begins. */
+  price?: AgePrice | null;
+  /** What it will cost once the next Age begins, when that is dearer. */
+  next_price?: AgePrice | null;
   /** The rule behind the text, as the engine serializes it (the AI keys on it; the app only echoes it back to the engine). */
-  objective: { kind: string; [field: string]: unknown };
+  objective: { kind: AgeCardKind };
 }
 
 /** VP v2: an era's public objectives and who has entered and scored it. Era 1 has none, so the list starts at era 2. */
@@ -735,7 +762,16 @@ export interface ObjectiveProgress {
   era_scored: boolean;
   /** World Ages: the turn the Age began. */
   entered_turn?: number | null;
+  /** A paid card can be paid now; a capture card is met and scores at turn end. */
   ready?: boolean | null;
+  /** Why the viewer cannot pay the card now (paid cards only; absent when it can). */
+  blocker?: string | null;
+  /** Triumph: the units that may retire, most promoted first. */
+  veterans?: UnitId[];
+  /** Emigration: the cities that would be halved and the people each loses. */
+  cities?: [CityId, number][];
+  /** Levy: the viewer's units that would go unsupplied. */
+  units_hit?: number;
 }
 
 /** Own holding total for a World Age card. */
@@ -857,7 +893,41 @@ export interface WarCall {
   alliance_version: number;
   war_version: number;
 }
+/** Why a coalition launched (core `diplomacy::pact::LaunchReason`). */
+export type LaunchReason = 'Strength' | 'Hold' | 'Attacked';
+export type PactChange = { kind: 'Joined' } | { kind: 'Left' } | { kind: 'Launched'; reason: LaunchReason } | { kind: 'Dissolved' };
+/** The coalition against the race panel's coalition target (core `diplomacy::pact::PactView`, rules 97): standing, or open to start. */
+export interface PactView {
+  target: TeamId;
+  members: TeamId[];
+  /** The turn it launched: every member declared War on the target together. */
+  launched?: number;
+  /** The members' armies that can reach the target (full within 8 tiles of one of its cities, none from 16). */
+  strength: number;
+  target_strength: number;
+  /** The coalition launches when `strength` reaches this percent of `target_strength` (two members or more). */
+  launch_percent: number;
+  /** Why your team can't join; omitted when it may, or already belongs. */
+  join_blocked?: string;
+  /** One row per member before a launch: its army, tiles from its nearest city to one of the target's, and the points it adds to `strength`. */
+  parts?: PactPart[];
+}
+export interface PactPart {
+  team: TeamId;
+  army: number;
+  /** Tiles to the target's nearest city, sent only between 9 and 15 tiles, where `reach` already implies it. */
+  distance?: number;
+  /** Percent of `army` that reaches the target (0 when not `counted`). */
+  reach: number;
+  /** The side with no city to measure from: the member, else the target. */
+  no_city?: TeamId;
+  /** False when the member can't declare War on the target now: its army doesn't count. */
+  counted: boolean;
+  points: number;
+}
 export interface DiplomacyView {
+  /** The coalition against the race leader (rules 97). Omitted when there is none and nobody leads by enough. */
+  pact?: PactView;
   /** Calls to arms waiting for this team's answer. */
   calls?: WarCall[];
   /** Public: every betrayal still refusing Alliances. */
@@ -1074,7 +1144,7 @@ export interface PlayerView {
   standings: TeamStanding[];
   winner: TeamId | null;
   finished: boolean;
-  /** True once a single-player game has been resumed after victory ("One more turn"). */
+  /** True once a won game has been resumed after victory ("One more turn"). */
   continued_after_victory?: boolean;
   /** The game's public record (core `history::GameHistory`), present only once the game is finished. */
   history?: GameHistory | null;
@@ -1200,7 +1270,7 @@ export type Order =
   | { type: 'UpgradeAircraft'; plane: UnitId; to?: UnitKind }
   | { type: 'UpgradeUnit'; unit: UnitId }
   | { type: 'BuyTile'; city: CityId; tile: Hex }
-  /** Buy Siege for a land military unit in own territory: its attacks on a city ignore enemy Walls, for good (core `rules::siege`). */
+  /** Buy Siege for a land military unit in own territory: its attacks do full damage to enemy Walls up to its owner's Siege level, for good (core `rules::siege`). */
   | { type: 'UpgradeSiege'; unit: UnitId }
   /** Land military unit pillages an at-War empire's improved resource tile (core `Order::Pillage`). */
   | { type: 'Pillage'; unit: UnitId }
@@ -1208,7 +1278,9 @@ export type Order =
   /** Give Gold to a living teammate (core `rules::gifts`): it moves after this turn's purchases, capped at the Gold left then. */
   | { type: 'GiveGold'; to: PlayerId; amount: number }
   /** Byzantium only: buy a bordering rival non-capital city at the end of the turn (core `buy_city`). The Gold goes to the seller. */
-  | { type: 'BuyCity'; city: CityId };
+  | { type: 'BuyCity'; city: CityId }
+  /** Join (`join`) or leave the coalition against `against`, the race panel's coalition target (core `diplomacy::pact`, rules 97). */
+  | { type: 'Coalition'; against: TeamId; join: boolean };
 
 /**
  * A one-time empire action (core `orders::Action`, serde tag "action"). One order carries them
@@ -1227,6 +1299,8 @@ export type GameAction =
   | { action: 'ChooseFreeTechs'; techs: TechId[] }
   /** Sparta, Honour the Fallen: retire a veteran standing in an own Agoge city. */
   | { action: 'RetireVeteran'; unit: UnitId }
+  /** Pay a World Age card's price and take its VP (core `Action::PayAgeCard`, carried by `Order::Action`). `units`: the veterans to retire, for a Triumph only. */
+  | { action: 'PayAgeCard'; era: number; units?: UnitId[] }
   /** Celts, Call the warbands: raise a barbarian camp in the territory of every Celts city. */
   | { action: 'CallTheWild' };
 
@@ -1278,6 +1352,8 @@ export type Event =
   | { type: 'TreatyBreached'; treaty_id: number; by: TeamId; with: TeamId; player: PlayerId; cost: number; effective_turn: number }
   | { type: 'TreatyPayment'; player: PlayerId; gold: number; cause: string; treaty_id: number | null; effective_turn: number }
   | { type: 'AllianceBetrayed'; betrayal: Betrayal }
+  /** A coalition changed (core `Event::Coalition`): `team` joined or left, or (no team) it launched or dissolved. */
+  | { type: 'Coalition'; target: TeamId; team?: TeamId; change: PactChange }
   | { type: 'ProposalCreated'; proposal: PeaceProposal }
   | { type: 'ProposalAccepted' | 'ProposalRejected' | 'ProposalWithdrawn' | 'ProposalExpired'; proposal: PeaceProposal; effective_turn: number }
   | { type: 'ProposalInvalidated'; proposal: PeaceProposal; effective_turn: number; reason: string }
@@ -1343,6 +1419,7 @@ export type Event =
   | { type: 'TileClaimed'; city: CityId; owner: PlayerId; tile: Hex }
   | { type: 'TileReleased'; city: CityId; owner: PlayerId; tile: Hex }
   | { type: 'TileBought'; city: CityId; owner: PlayerId; tile: Hex; gold: number }
+  | { type: 'CityLooted'; city: CityId; owner: PlayerId; at: Hex; gold: number; population_lost: number }
   | { type: 'TilePillaged'; raider: PlayerId; unit: UnitId; unit_kind: UnitKind; owner: PlayerId; city: CityId | null; at: Hex; improvement: ImprovementKind; gold: number; healed: number }
   | { type: 'TilesReassigned'; from: CityId; to: CityId; owner: PlayerId; tiles: Hex[] }
   | { type: 'AircraftRebased'; plane: UnitId; owner: PlayerId; kind: UnitKind; from: CityId; to: CityId }
@@ -1352,7 +1429,12 @@ export type Event =
   /** `active`: the city was building it and stopped; otherwise the wonder was only queued or banked there. */
   | { type: 'WonderRaceLost'; city: CityId; owner: PlayerId; winner: PlayerId; building: BuildingKind; production: number; gold: number; active?: boolean }
   /** VP v2: an empire met one of `era`'s objectives (`slot` 0 Build, 1 Expand, 2 Fight) and earned its 1 permanent VP. Public. */
-  | { type: 'EraObjectiveScored'; player: PlayerId; era: number; slot: number; objective: string }
+  /** An empire scored an Age card. `vp` is what it was worth; `how` says what was paid or done ("Paid 320 Gold"). Public. */
+  | { type: 'EraObjectiveScored'; player: PlayerId; era: number; slot: number; objective: string; vp?: number; how?: string }
+  /** An empire starts paying a Treatise: its Science goes to the card until `price` is paid. Public. */
+  | { type: 'TreatiseBegun'; player: PlayerId; era: number; price: number; paid: number }
+  /** An empire's Levy ended. Public. */
+  | { type: 'LevyEnded'; player: PlayerId }
   /** World Ages: an Age began, so its card is open to every empire. `era` is 1-based; `first` entered it first. Public. */
   | { type: 'AgeBegan'; era: number; first: PlayerId }
   /** `again`: a Live goal regained (absent on a first completion). */

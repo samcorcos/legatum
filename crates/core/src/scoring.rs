@@ -166,7 +166,10 @@ pub fn vp(state: &GameState, p: PlayerId) -> Vec<(VpSource, u32)> {
     }
     for (era, record) in &state.player(p).eras {
         if record.scored.is_some() {
-            out.push((VpSource::EraObjective { era: *era }, 1));
+            out.push((
+                VpSource::EraObjective { era: *era },
+                crate::objectives::card_vp(*era),
+            ));
         }
     }
     for (capital, _) in capitals_held(state, p) {
@@ -1062,12 +1065,25 @@ mod continue_after_victory_tests {
         assert!(!s.can_continue_after_victory());
         assert!(s.continue_after_victory().is_err());
 
-        // Multiplayer (two human seats).
+        // Several human seats: the host may continue a game a living human won, whichever seat.
         s.winner = Some(TeamId(0));
         s.players[1].is_human = true;
         s.setup.players[1].is_human = true;
+        assert!(s.can_continue_after_victory());
+        s.winner = Some(TeamId(1));
+        assert!(s.can_continue_after_victory());
+        // ...but not when the winning team's human has fallen.
+        s.players[1].alive = false;
         assert!(!s.can_continue_after_victory());
         assert!(s.continue_after_victory().is_err());
+        s.players[1].alive = true;
+        s.players[1].is_human = false;
+        s.setup.players[1].is_human = false;
+        assert!(
+            !s.can_continue_after_victory(),
+            "an AI team's win cannot continue"
+        );
+        s.winner = Some(TeamId(0));
 
         // All-AI (zero human seats).
         s.players[0].is_human = false;
