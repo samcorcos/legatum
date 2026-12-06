@@ -205,20 +205,60 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   const strike = city ? cityStrikeWarning(f, city.name, unitLabel, fire?.fire) : null;
   const hpAfter = killedBeforeContact ? 0 : fire && !shared ? fire.hpAfter : Math.max(0, f.attacker_hp - taken);
   const defMax = city && !(defUnit && defUnit.military) ? city.max_hp : 100;
+  // When a combined field-unit forecast is active, show one ending-health figure for the combined
+  // sequence rather than projecting a conflicting single-attack ending health.
   const defAfter = intercept ? f.defender_hp
+    : !city && combined ? combined.hp_after
     : assault && city && !defUnit?.military ? assault.city_hp_after
     : Math.max(0, f.defender_hp - hpDealt);
+  const combinedDefDelta = !city && combined && !intercept && f.defender_hp > combined.hp_after
+    ? `−${f.defender_hp - combined.hp_after} combined`
+    : undefined;
   // The Walls bar pools the same way as the city's health: with other attacks queued on the city, core's assault says what is left of it.
   const pooledWalls = assault && city && !defUnit?.military && (assault.attacks > 1 || !f.walls) && (assault.walls_hp ?? 0) > 0;
   const wallsLoss = city && !(defUnit && defUnit.military) && !intercept
     ? pooledWalls && assault ? Math.max(0, (assault.walls_hp ?? 0) - (assault.walls_hp_after ?? 0)) : Math.min(f.walls?.hp ?? 0, ownWalls)
     : 0;
   const combinedInfo = !city && combined ? combinedSummary(combined) : null;
+  const youLose = f.attacker_hp - hpAfter;
+  const ownDefLoss = Math.min(f.defender_hp, hpDealt);
+  const combinedRawPotential = (() => {
+    if (!combinedRow || !combined || killedBeforeContact || skippedAfterLethal) return false;
+    if (combinedRow.attack_kind === 'Melee') {
+      if (!combined.killed) return false;
+      const rowIdx = combined.attacks.findIndex((a) => a.unit === unit.id);
+      const earlierMelee = combined.attacks
+        .slice(0, rowIdx)
+        .filter((a) => a.attack_kind === 'Melee')
+        .reduce((sum, a) => sum + a.damage_to_defender, 0);
+      const hpRemainingBefore = Math.max(0, combined.hp_after_ranged - earlierMelee);
+      return combinedRow.damage_to_defender > hpRemainingBefore;
+    }
+    return combined.killed_in_ranged
+      && (combined.ranged_damage + combined.city_fire_damage > combined.defender_hp
+        || combinedRow.damage_to_defender > combined.defender_hp);
+  })();
+  const combinedDetail = combinedRow && combined && !intercept && !killedBeforeContact && !skippedAfterLethal
+    ? loss >= 100
+      ? combinedRawPotential
+        ? `This attack deals up to ${dealt} damage (raw potential).`
+        : `This attack deals ${dealt} damage.`
+      : combinedRawPotential
+        ? youLose <= 0
+          ? `This attack deals up to ${dealt} damage (raw potential), you none.`
+          : `This attack deals up to ${dealt} damage (raw potential); you lose ${youLose} health.`
+        : youLose <= 0
+          ? `This attack deals ${dealt} damage, you none.`
+          : `This attack deals ${dealt} damage; you lose ${youLose} health.`
+    : null;
   const baseHeadline = forecastHeadline({
     win, loss, winLabel, unitLabel, defName, cityName: city?.name ?? null,
-    youLose: f.attacker_hp - hpAfter, theyLose: f.defender_hp - defAfter, ranged,
+    youLose, theyLose: !city && combined ? ownDefLoss : f.defender_hp - defAfter, ranged,
     wallsLose: wallsLoss, intercepted: !!intercept,
   });
+  const combinedTradeTone: ForecastHeadline['tradeTone'] = loss >= 100
+    ? 'bad'
+    : youLose > dealt ? 'bad' : dealt > youLose ? 'good' : 'even';
   // The card opens with what happens, in words (user, 2026-11-25: a new player read "Risky, 0% / 0%" and had no idea what it meant).
   const headline: ForecastHeadline = killedBeforeContact
     ? {
@@ -238,14 +278,20 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
             ? `This ${unitLabel} does not fight, but takes ${taken} health from enemy city fire.`
             : `This ${unitLabel} does not fight and takes no counterattack.`,
         }
-      : combinedRow && combinedInfo && combined!.killed && win < 100 && loss < 100 && !intercept
-        ? {
-            kind: 'win',
-            tone: 'good',
-            tradeTone: baseHeadline.tradeTone,
-            title: `Queued attacks destroy the ${defName} ${combinedInfo.qualifier}`,
-            detail: baseHeadline.detail,
-          }
+      : combinedRow && combinedInfo && combinedDetail
+        ? combined!.killed && win < 100 && loss < 100
+          ? {
+              kind: 'win',
+              tone: 'good',
+              tradeTone: combinedTradeTone,
+              title: `Queued attacks destroy the ${defName} ${combinedInfo.qualifier}`,
+              detail: combinedDetail,
+            }
+          : {
+              ...baseHeadline,
+              tradeTone: combinedTradeTone,
+              detail: combinedDetail,
+            }
         : baseHeadline;
   // Sparta kills heal (see `killHeals`); a melee winner advances onto the defender's tile, so what
   // waits there next turn is part of the headline (p881 horseman).
@@ -294,7 +340,7 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     assault: city && assault && (assault.garrison || assault.attacks > 1) ? assault : null,
     counterText,
     ownerName: ownerNameOf(view, defOwner),
-    defMax, defAfter, wallsLoss, headline,
+    defMax, defAfter, combinedDefDelta, wallsLoss, headline,
     // The headline already names the loss: the red risk row would only repeat it.
     risk: headline.kind === 'loss' ? null : risk,
     hpAfter, aftermath, lockWarning,
@@ -583,6 +629,7 @@ export function ForecastCard({
           hp={f.defender_hp}
           max={m.defMax}
           after={m.defAfter}
+          deltaText={m.combinedDefDelta}
           walls={city && !(m.defUnit && m.defUnit.military) && f.walls && (f.walls.max_hp ?? 0) > 0
             ? { hp: f.walls.hp ?? 0, max: f.walls.max_hp ?? 0, loss: m.wallsLoss } : undefined}
           right
@@ -672,6 +719,7 @@ function Side({
   hp,
   max,
   after,
+  deltaText,
   fire,
   attack,
   right,
@@ -688,6 +736,8 @@ function Side({
   hp: number;
   max: number;
   after: number;
+  /** Optional override for the health-loss delta label (e.g. "−58 combined"). */
+  deltaText?: string;
   /** The city's shot, when it is folded into this side's result. */
   fire?: number;
   attack?: number;
@@ -724,10 +774,10 @@ function Side({
         {shot > 0 && <div className="hp-lost hp-fire" style={{ width: `${(shot / max) * 100}%` }} />}
       </div>
       {/* Health in words, not colour alone (user, 2026-11-25: a new player read neither the bar colours nor "HP"). */}
-      <div className="fside-hp" data-testid={right ? undefined : 'forecast-attacker-hp'} data-after={after}>
+      <div className="fside-hp" data-testid={right ? 'forecast-defender-hp' : 'forecast-attacker-hp'} data-after={after}>
         <span className="fside-hp-word">Health</span> {hp} → {lost ? <b className="fside-lost">lost</b> : <b>{after}</b>}
       </div>
-      {!lost && hp > after && <div className="fside-lost fside-delta">−{hp - after} health</div>}
+      {!lost && hp > after && <div className="fside-lost fside-delta">{deltaText ?? `−${hp - after} health`}</div>}
       {fire !== undefined && <div className="fside-split">−{fire} city fire{attack ? `, −${attack} attack` : ''}</div>}
     </div>
   );

@@ -185,7 +185,7 @@ describe('Combined combat forecast UI (#953)', () => {
       { unit: u2.id, kind: 'Melee' },
     ]);
 
-    const why = advisorWhy(
+    const whySurvive = advisorWhy(
       { type: 'MoveUnit', unit: u2.id, to: enemy.pos },
       view,
       undefined,
@@ -193,7 +193,32 @@ describe('Combined combat forecast UI (#953)', () => {
       () => ({ ...singleShot, win_chance: 0 }),
       orders,
     );
-    expect(why).toContain('combined result');
+    expect(whySurvive).toContain('survives this attack alone');
+    expect(whySurvive).toContain('combined forecast');
+    expect(whySurvive).not.toMatch(/hover/i);
+
+    const whyKill = advisorWhy(
+      { type: 'MoveUnit', unit: u2.id, to: enemy.pos },
+      view,
+      undefined,
+      u2,
+      () => ({ ...singleShot, win_chance: 100 }),
+      orders,
+    );
+    expect(whyKill).toContain('This attack alone destroys the target');
+    expect(whyKill).toContain('combined forecast');
+    expect(whyKill).not.toMatch(/hover/i);
+
+    const whyNoOdds = advisorWhy(
+      { type: 'MoveUnit', unit: u2.id, to: enemy.pos },
+      view,
+      undefined,
+      u2,
+      undefined,
+      orders,
+    );
+    expect(whyNoOdds).toContain('combined forecast');
+    expect(whyNoOdds).not.toMatch(/hover/i);
   });
 
   it('qualifies air-supported combined forecasts as assuming the air strikes get through', () => {
@@ -534,8 +559,10 @@ describe('Combined combat forecast UI (#953)', () => {
     );
     expect(screen.getByTestId('forecast-headline').textContent).toBe('Queued attacks destroy the Spearman if it stays in reach');
     expect(screen.getByTestId('forecast-headline').textContent).not.toContain('You will destroy');
-    expect(screen.getByTestId('forecast-outcome').textContent).toContain('30 health');
-    expect(screen.getByTestId('forecast-outcome').textContent).not.toContain('58');
+    expect(screen.getByTestId('forecast-outcome').textContent).toBe('This attack deals 30 damage; you lose 30 health.');
+    expect(screen.getByTestId('forecast-outcome').textContent).not.toContain('raw potential');
+    expect(screen.getByTestId('forecast-defender-hp').textContent).toContain('58 → 0');
+    expect(screen.getByTestId('forecast-defender-hp').textContent).not.toContain('58 → 28');
     expect(screen.queryByTestId('forecast-aftermath')).toBeNull();
     expect(screen.getByTestId('forecast-combined-outcome').textContent).toContain('Destroyed if it stays in reach');
 
@@ -552,13 +579,13 @@ describe('Combined combat forecast UI (#953)', () => {
     );
     expect(screen.getByTestId('forecast-summary').textContent).toContain('Queued attacks destroy the Spearman if it stays in reach');
     expect(screen.getByTestId('forecast-summary').textContent).not.toContain('You will destroy');
-    expect(screen.getByTestId('forecast-summary').textContent).toContain('58 → 28');
-    expect(screen.getByTestId('forecast-summary').textContent).toContain('30 health');
-    expect(screen.getByTestId('forecast-summary').textContent).not.toContain('loses 58 health');
+    expect(screen.getByTestId('forecast-summary').textContent).toContain('This attack deals 30 damage; you lose 30 health.');
+    expect(screen.getByTestId('forecast-summary').textContent).toContain('58 → 0');
+    expect(screen.getByTestId('forecast-summary').textContent).not.toContain('58 → 28');
     expect(screen.queryByTestId('forecast-aftermath')).toBeNull();
     expect(screen.getByTestId('forecast-combined-summary').textContent).toContain('58 → 0');
 
-    // Selection 2: later Horseman (deals 31, takes 0 reply because wave 1 spent the counterattack).
+    // Selection 2: later Horseman (31 raw potential vs 28 remaining after wave 1, 0 reply).
     cleanup();
     render(
       <ForecastCard
@@ -572,9 +599,9 @@ describe('Combined combat forecast UI (#953)', () => {
     );
     expect(screen.getByTestId('forecast-headline').textContent).toBe('Queued attacks destroy the Spearman if it stays in reach');
     expect(screen.getByTestId('forecast-headline').textContent).not.toContain('Both units survive');
-    expect(screen.getByTestId('forecast-outcome').textContent).toContain('31 health');
-    expect(screen.getByTestId('forecast-outcome').textContent).toContain('you none');
-    expect(screen.getByTestId('forecast-outcome').textContent).not.toContain('58');
+    expect(screen.getByTestId('forecast-outcome').textContent).toContain('This attack deals up to 31 damage (raw potential), you none.');
+    expect(screen.getByTestId('forecast-defender-hp').textContent).toContain('58 → 0');
+    expect(screen.getByTestId('forecast-defender-hp').textContent).not.toContain('58 → 27');
     expect(screen.getByTestId('forecast-combined-outcome').textContent).toContain('Destroyed if it stays in reach');
 
     cleanup();
@@ -590,7 +617,8 @@ describe('Combined combat forecast UI (#953)', () => {
     );
     expect(screen.getByTestId('forecast-summary').textContent).toContain('Queued attacks destroy the Spearman if it stays in reach');
     expect(screen.getByTestId('forecast-summary').textContent).not.toContain('Both units survive');
-    expect(screen.getByTestId('forecast-summary').textContent).toContain('31 health');
+    expect(screen.getByTestId('forecast-summary').textContent).toContain('This attack deals up to 31 damage (raw potential), you none.');
+    expect(screen.getByTestId('forecast-summary').textContent).not.toContain('58 → 27');
     expect(screen.getByTestId('forecast-combined-summary').textContent).toContain('58 → 0');
   });
 
@@ -641,7 +669,8 @@ describe('Combined combat forecast UI (#953)', () => {
     expect(screen.getByTestId('forecast-headline').textContent).toBe(
       'Queued attacks destroy the Panzer if the air strikes get through and it stays in reach',
     );
-    expect(screen.getByTestId('forecast-outcome').textContent).toContain('35 health');
+    expect(screen.getByTestId('forecast-outcome').textContent).toContain('This attack deals up to 35 damage (raw potential); you lose 14 health.');
+    expect(screen.getByTestId('forecast-defender-hp').textContent).toContain('90 → 0');
     expect(screen.queryByTestId('forecast-aftermath')).toBeNull();
   });
 });

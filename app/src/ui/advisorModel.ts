@@ -205,12 +205,12 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
         if (enemyCity && enemyCity.hp > 0) return odds >= 100 ? `This attack drops ${enemyCity.name} to 0 health.` : `${enemyCity.name} keeps some health after this attack.`;
         if (hasOtherQueuedAttack) {
           return odds >= 100
-            ? 'This attack destroys the target. Hover it to check the combined result with your other queued attack.'
-            : 'The target survives this attack alone. Hover it to see the combined result with your other queued attack.';
+            ? 'This attack alone destroys the target. Check the combined forecast with your other queued attack.'
+            : 'The target survives this attack alone. Check the combined forecast with your other queued attack.';
         }
         return odds >= 100 ? 'This attack destroys the target.' : 'The target survives this attack.';
       }
-      if (hasOtherQueuedAttack) return 'Another unit already targets this enemy. Hover it to see the combined result.';
+      if (hasOtherQueuedAttack) return 'Another unit already targets this enemy. Check the combined forecast for the full result.';
       return `This attacks ${enemyCity?.name ?? 'an enemy unit'}.`;
     }
     const supported = supportedCity(view, unit, at);
