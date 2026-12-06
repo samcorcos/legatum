@@ -1358,6 +1358,15 @@ pub fn resting_heal(state: &GameState, u: &crate::state::Unit) -> Breakdown {
             data::HEAL_FIELD
         },
     );
+    // Replaceable Parts: field repairs away from home.
+    if !home
+        && state
+            .player(u.owner)
+            .techs
+            .contains(&TechId::ReplaceableParts)
+    {
+        result.add("Replaceable Parts", data::REPLACEABLE_PARTS_FIELD_HEAL);
+    }
     result
 }
 

@@ -69,6 +69,8 @@ pub fn era_scaled(design: i32, era: u8) -> i32 {
 }
 pub const HEAL_FIELD: i32 = 10;
 pub const HEAL_TERRITORY: i32 = 20;
+/// Replaceable Parts: a resting unit outside its own territory heals this much more.
+pub const REPLACEABLE_PARTS_FIELD_HEAL: i32 = 5;
 /// HP a city regains at the end of a turn, unless it took damage that turn or an at-war
 /// military unit is adjacent (`rules::cities::heal_cities`). Empty to full takes 10 turns.
 pub const CITY_HEAL: i32 = 20;
@@ -1002,7 +1004,10 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
             ("Roadworks link cities within 12 tiles", Other),
         ],
         SteamPower => &[("Mines on a resource +1 Production", Production)],
-        ReplaceableParts => &[("Riflemen can upgrade to Trench Infantry", Other)],
+        ReplaceableParts => &[
+            ("Riflemen can upgrade to Trench Infantry", Other),
+            ("Units heal 5 more outside your territory", Other),
+        ],
         AssemblyLine => &[("Factories +2 Production", Production)],
         Combustion => &[
             ("Cavalry can upgrade to Early Tanks", HorseUpgrade),

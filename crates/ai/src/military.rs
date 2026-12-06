@@ -2205,6 +2205,16 @@ impl Planner<'_> {
             data::HEAL_TERRITORY
         } else {
             data::HEAL_FIELD
+                + if self
+                    .view()
+                    .research
+                    .known
+                    .contains(&legatum_core::TechId::ReplaceableParts)
+                {
+                    data::REPLACEABLE_PARTS_FIELD_HEAL
+                } else {
+                    0
+                }
         };
         let regained = heal.min(data::UNIT_HP - u.hp).max(0);
         let cost = self
