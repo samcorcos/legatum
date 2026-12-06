@@ -201,7 +201,7 @@ impl SearchConfig {
     pub fn experimental_full() -> Self {
         Self {
             candidates: 3,
-            horizon: 20,
+            horizon: 15,
             samples: 2,
             rollout_policy: 3,
             stagger: true,
@@ -512,6 +512,7 @@ impl SearchHook<'_> {
                 *seed,
                 *variant,
                 self.brain.decisions,
+                self.config.value_fn,
             )
         });
         let mut out = vec![Vec::new(); pool.len()];
@@ -551,6 +552,7 @@ impl SearchHook<'_> {
                 *seed,
                 *variant,
                 self.brain.decisions,
+                self.config.value_fn,
             )
         });
         let mut out = vec![Vec::new(); pool.len()];
@@ -587,6 +589,7 @@ impl SearchHook<'_> {
                 *seed,
                 *variant,
                 self.brain.decisions,
+                self.config.value_fn,
             )
         });
         let mut out = vec![Vec::new(); postures.len()];
@@ -717,9 +720,22 @@ fn rollout_relative(
     seed: u64,
     variant: u8,
     decisions: crate::DecisionParams,
+    use_value_fn: bool,
 ) -> i32 {
     rollout_with(state, me, seat, horizon, seed, variant, move |state, me| {
-        determinize::chance_in_with(state, me, &decisions)
+        let base = determinize::chance_in_with(state, me, &decisions);
+        if !use_value_fn || state.finished || !state.player(me).alive {
+            return base;
+        }
+        let pub_view = legatum_core::public_view(state);
+        let leaf_view = legatum_core::player_view_detail(
+            state,
+            me,
+            &pub_view,
+            legatum_core::ViewDetail::Decisions,
+        );
+        let vf = value_fn::PositionFeatures::extract(&leaf_view).win_prob_bps();
+        (base + vf) / 2
     })
 }
 
@@ -1034,6 +1050,7 @@ impl SearchBrain {
                 *seed,
                 *variant,
                 hard.decisions,
+                self.config.value_fn,
             )
         });
         let mut per = vec![Vec::new(); Opening::ALL.len()];
