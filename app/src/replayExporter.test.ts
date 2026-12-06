@@ -332,5 +332,67 @@ describe('replayExporter', () => {
     handle.cancel();
     expect(onCancel2).toHaveBeenCalledOnce();
     expect(onComplete2).not.toHaveBeenCalled();
+
+    // 3. Stalled / backgrounded tab jumping past turns or skipping the final hold cancels with retry guidance
+    // and never reports success or triggers a download.
+    clock = 0;
+    frames.length = 0;
+    const onCompleteStall = vi.fn();
+    const onCancelStall = vi.fn();
+    const onErrorStall = vi.fn();
+    exportReplayVideo(
+      view,
+      pg,
+      { onComplete: onCompleteStall, onCancel: onCancelStall, onError: onErrorStall },
+      {
+        width: 640,
+        height: 360,
+        minTurnMs: 200,
+        maxTurnMs: 200,
+        targetBodyMs: 800,
+        finalHoldMs: 400,
+        suppressDownload: true,
+        now: () => clock,
+        scheduleFrame: (cb) => frames.push(cb),
+        cancelFrame: () => {},
+      },
+    );
+    // Single delayed callback after the deadline (reproducing a backgrounded tab jumping [1 -> 4]).
+    clock = 1250;
+    frames.shift()?.();
+    expect(onCompleteStall).not.toHaveBeenCalled();
+    expect(onCancelStall).not.toHaveBeenCalled();
+    expect(onErrorStall).toHaveBeenCalledOnce();
+    expect(onErrorStall.mock.calls[0][0]).toMatch(/keep this tab open/i);
+
+    // 4. Stepping through every turn cleanly but stalling across the entire final hold also aborts cleanly.
+    clock = 0;
+    frames.length = 0;
+    const onCompleteHoldSkip = vi.fn();
+    const onErrorHoldSkip = vi.fn();
+    exportReplayVideo(
+      view,
+      pg,
+      { onComplete: onCompleteHoldSkip, onError: onErrorHoldSkip },
+      {
+        width: 640,
+        height: 360,
+        minTurnMs: 200,
+        maxTurnMs: 200,
+        targetBodyMs: 800,
+        finalHoldMs: 400,
+        suppressDownload: true,
+        now: () => clock,
+        scheduleFrame: (cb) => frames.push(cb),
+        cancelFrame: () => {},
+      },
+    );
+    for (const t of [200, 400, 600, 1250]) {
+      clock = t;
+      frames.shift()?.();
+    }
+    expect(onCompleteHoldSkip).not.toHaveBeenCalled();
+    expect(onErrorHoldSkip).toHaveBeenCalledOnce();
+    expect(onErrorHoldSkip.mock.calls[0][0]).toMatch(/keep this tab open/i);
   });
 });

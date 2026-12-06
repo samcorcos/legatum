@@ -731,6 +731,59 @@ it('Map Replay offers Download video with progress and Cancel when supported and
     act(() => cancelBtn!.click());
     expect(host.querySelector('[data-testid="replay-export-btn"]')).not.toBeNull();
     expect(stopTrack).toHaveBeenCalled();
+
+    // Start a second export, then replace the replay with a different finished game having the SAME
+    // turn range (firstTurn=1, lastTurn=2): recorder must cancel AND progress UI must reset.
+    stopTrack.mockClear();
+    act(() => host.querySelector<HTMLButtonElement>('[data-testid="replay-export-btn"]')!.click());
+    expect(host.querySelector('[data-testid="replay-export-progress"]')).not.toBeNull();
+
+    act(() => useGame.setState({
+      views: useGame.getState().views!.map((v) => ({
+        ...v,
+        history: { ...v.history! },
+      })),
+    }));
+    expect(stopTrack).toHaveBeenCalled();
+    expect(host.querySelector('[data-testid="replay-export-progress"]')).toBeNull();
+    expect(host.querySelector('[data-testid="replay-export-btn"]')).not.toBeNull();
+
+    // Start export again, then toggle prefers-reduced-motion mid-export: the active recorder and
+    // progress/Cancel UI must stay intact (never hidden while still recording).
+    stopTrack.mockClear();
+    const listeners: Array<() => void> = [];
+    let reduced = false;
+    const origMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn((query: string) => ({
+      matches: query.includes('prefers-reduced-motion') ? reduced : false,
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: (_: string, cb: () => void) => { listeners.push(cb); },
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia;
+    try {
+      // Re-mount replay tab so useReducedMotion subscribes to our mocked matchMedia.
+      const raceTab = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((b) => b.textContent?.includes('Victory race'))!;
+      act(() => raceTab.click());
+      act(() => replayTab.click());
+
+      act(() => host.querySelector<HTMLButtonElement>('[data-testid="replay-export-btn"]')!.click());
+      expect(host.querySelector('[data-testid="replay-export-progress"]')).not.toBeNull();
+
+      reduced = true;
+      act(() => { listeners.forEach((cb) => cb()); });
+      expect(stopTrack).not.toHaveBeenCalled();
+      expect(host.querySelector('[data-testid="replay-export-progress"]')).not.toBeNull();
+      expect(host.querySelector('[data-testid="replay-export-cancel"]')).not.toBeNull();
+
+      act(() => host.querySelector<HTMLButtonElement>('[data-testid="replay-export-cancel"]')!.click());
+      expect(stopTrack).toHaveBeenCalled();
+    } finally {
+      window.matchMedia = origMatchMedia;
+    }
   } finally {
     Object.defineProperty(HTMLCanvasElement.prototype, 'captureStream', {
       configurable: true,

@@ -631,13 +631,37 @@ export function exportReplayVideo(
 
   let rafId: number | null = null;
   let stopped = false;
+  let abortedWithError = false;
+  let lastDrawnTurn = schedule.firstTurn;
+  let holdStartedAt: number | null = null;
   let recorder: TimelapseRecorderHandle;
+
+  const FOREGROUND_RETRY_MESSAGE =
+    'Export cancelled because this tab paused or fell behind. Keep this tab open and try again.';
+
+  const onVisibilityChange = () => {
+    if (typeof document !== 'undefined' && (document.hidden || document.visibilityState === 'hidden')) {
+      abortWithError(FOREGROUND_RETRY_MESSAGE);
+    }
+  };
 
   const stopLoop = () => {
     if (rafId !== null) {
       cancelFrame(rafId);
       rafId = null;
     }
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    }
+  };
+
+  const abortWithError = (message: string) => {
+    if (stopped) return;
+    stopped = true;
+    abortedWithError = true;
+    stopLoop();
+    recorder.cancel();
+    callbacks.onError?.(message);
   };
 
   recorder = startTimelapseRecording(
@@ -653,7 +677,7 @@ export function exportReplayVideo(
       onCancel: () => {
         stopLoop();
         stopped = true;
-        callbacks.onCancel?.();
+        if (!abortedWithError) callbacks.onCancel?.();
       },
       onError: (message) => {
         stopLoop();
@@ -664,12 +688,29 @@ export function exportReplayVideo(
     fps,
   );
 
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', onVisibilityChange);
+  }
+
   const startedAt = now();
   const tick = () => {
     rafId = null;
     if (stopped) return;
+    if (typeof document !== 'undefined' && (document.hidden || document.visibilityState === 'hidden')) {
+      abortWithError(FOREGROUND_RETRY_MESSAGE);
+      return;
+    }
     const elapsed = Math.max(0, now() - startedAt);
+    const previewSample = turnAtElapsedMs(schedule, elapsed);
+    if (previewSample.turn > lastDrawnTurn + 1) {
+      abortWithError(FOREGROUND_RETRY_MESSAGE);
+      return;
+    }
+    if (previewSample.holding && holdStartedAt === null) {
+      holdStartedAt = elapsed;
+    }
     const sample = renderAt(elapsed);
+    lastDrawnTurn = Math.max(lastDrawnTurn, sample.turn);
     callbacks.onProgress?.({
       progress: sample.progress,
       turn: sample.turn,
@@ -677,7 +718,15 @@ export function exportReplayVideo(
       holding: sample.holding,
     });
     if (elapsed >= schedule.totalDurationMs) {
+      const holdMet =
+        schedule.finalHoldMs <= 0
+        || (holdStartedAt !== null && elapsed - holdStartedAt >= schedule.finalHoldMs * 0.5);
+      if (lastDrawnTurn < schedule.lastTurn || !holdMet) {
+        abortWithError(FOREGROUND_RETRY_MESSAGE);
+        return;
+      }
       stopped = true;
+      stopLoop();
       recorder.stop(schedule.lastTurn);
       return;
     }

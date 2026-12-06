@@ -50,9 +50,17 @@ export function MapReplay({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const exportRef = useRef<ReplayExportHandle | null>(null);
   const exportSeqRef = useRef(0);
+  const motionOffRef = useRef(motionOff);
+  motionOffRef.current = motionOff;
 
-  // Cancel any in-flight video export if the component unmounts or the game changes.
+  // Tie replay reset, visible export progress/status reset, and recorder cancellation to the same
+  // `[view, pg]` lifecycle so replacing a replay with the same turn range never leaves stale progress UI.
   useEffect(() => {
+    setTurn(pg.firstTurn);
+    setPlaying(!motionOffRef.current && pg.lastTurn > pg.firstTurn);
+    setPointer(null);
+    setExportProgress(null);
+    setExportStatus(null);
     return () => {
       exportSeqRef.current += 1;
       exportRef.current?.cancel();
@@ -60,14 +68,10 @@ export function MapReplay({
     };
   }, [view, pg]);
 
-  // Reset to Turn 1 if a different finished game is loaded while this tab is mounted.
+  // Changing reduced-motion preference pauses live preview playback without cancelling or hiding an active export.
   useEffect(() => {
-    setTurn(pg.firstTurn);
-    setPlaying(!motionOff && pg.lastTurn > pg.firstTurn);
-    setPointer(null);
-    setExportProgress(null);
-    setExportStatus(null);
-  }, [pg.firstTurn, pg.lastTurn, motionOff]);
+    if (motionOff) setPlaying(false);
+  }, [motionOff]);
 
   useEffect(() => {
     const media = matchMedia(`(resolution: ${dpr}dppx)`);
