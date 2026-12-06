@@ -155,7 +155,7 @@ function decides what an attack on a hostile city's tile damages:
     supporter. Per hit, in resolution order: a hit of damage B with P of it past the city (all of
     it for a hit on the garrison or on a city already emptied that stage) gives each of the n
     living defenders P / n by integer division, the remainder to the garrison (without one, the
-    lowest unit id). Each takes that share of what the same attacker, with the same roll, deals
+    lowest unit id). Each takes that share of what the same attacker, deals
     to it directly, `floor(direct × share / B)` (its defence on the city's terrain, class bonuses;
     a supporter is never fortified), so damage is still judged against the unit type it hits.
     Overkill on one defender is wasted; later hits are shared among those still alive. A garrison
@@ -189,7 +189,7 @@ function decides what an attack on a hostile city's tile damages:
     (the "goes first" bullet above).
   - **Pooled reply.** Every living defender fights back: the city's melee defence while the city
     has HP (the garrison only once the city is at 0 HP, as before), plus each supporter's own
-    counterattack against the same strongest melee attacker with the same defender roll (its
+    counterattack against the same strongest melee attacker (its
     defence on the city's terrain, unfortified, class bonuses). The replies are added and split
     among the melee attackers as in "Split counterattack" (even, remainder to the strongest).
     Still once per turn per defender; ranged attacks still draw no reply; the wall strike is
@@ -231,7 +231,7 @@ function decides what an attack on a hostile city's tile damages:
   permanent team (**at war with each other or not**: since 2026-11-14, Tara, India and Sparta
   both at war with the Celts but at Peace with each other bounced off an empty city for three
   turns, because the rule had only run for claimants at war with each other), each unit's **force** is the damage its attack would deal to the city's HP at an
-  average (100%) roll, not limited by the HP left (the city may be at 0 HP with no garrison):
+  exact damage (no roll), not limited by the HP left (the city may be at 0 HP with no garrison):
   every unit that moved onto the tile this round (melee strength, including a shooter that
   stepped on) and every unit of those players that shot at the tile this turn (ranged
   strength, aircraft included), with the city's current defence, Walls and Siege as in
@@ -277,7 +277,7 @@ function decides what an attack on a hostile city's tile damages:
   + 1 == state.turn`, i.e. the city took battle damage in the turn that just resolved, and survives a
   save, unlike the turn report. The app's alerts (`app/src/siege.ts`) also read visible at-war military
   units (scouts excluded): beside the city, or ranged within their range, they can strike it next turn.
-  The capture forecast uses the same damage table and strengths as combat at an average (100%) roll; it
+  The capture forecast uses the same damage table and strengths as combat with no roll (exact since rules 103); it
   models "0 HP then the garrison then captured", so only a melee unit takes a city.
 - **Pursuit:** a unit pursuing a quarry that enters its own city with HP stops beside it, since
   it could only hit the city (`rules/movement.rs::movement_round`).
