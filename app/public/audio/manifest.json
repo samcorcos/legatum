@@ -1929,13 +1929,13 @@
     "events": [
       "fx:drone:1"
     ],
-    "title": "Drone engine (vtol-move.ogg)",
-    "author": "the Warzone 2100 Project",
-    "source": "https://archive.ubuntu.com/ubuntu/pool/universe/w/warzone2100/warzone2100-data_4.4.2-1build3_all.deb (usr/share/games/warzone2100/base.wz: audio/sfx/vehicle/vtol-move.ogg)",
-    "attribution": "\"Drone engine (vtol-move.ogg)\" by the Warzone 2100 Project (https://wz2100.net/), GPL v2 or later (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html), edited for Legatum",
+    "title": "Combat drone multi-rotor pass",
+    "author": "Legatum",
+    "source": "Original procedural multi-rotor synthesis (seed 601, four detuned rotor harmonics with Doppler pass-by)",
+    "attribution": "\"Combat drone multi-rotor pass\" by Legatum, CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)",
     "rationale": "A combat drone flies in.",
-    "license": "GPL-2.0-or-later",
-    "modified": "silence trimmed, cut to at most 2.5 s, 3 ms fade-in and 10 ms fade-out; static gain -3.4 dB (now -20.2 LUFS, -6.9 dBTP); mixed to mono, resampled to 44.1 kHz, encoded as AAC-LC 64 kb/s .m4a; metadata stripped",
-    "gain": 0.64
+    "license": "CC0-1.0",
+    "modified": "synthesised at 44.1 kHz mono (2.09 s, 3 ms fade-in and 10 ms fade-out); static gain -7.1 dB to -24.0 LUFS (-9.3 dBTP); encoded as AAC-LC 96 kb/s mono .m4a; metadata stripped",
+    "gain": 1
   }
 ]
