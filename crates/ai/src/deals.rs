@@ -31,8 +31,8 @@ use std::collections::BTreeSet;
 /// own [`PlayerView`] via [`DealRefusalReason::text_for_requester`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DealRefusalReason {
-    /// Requester broke an Alliance with the target while protected.
-    BrokenAlliance,
+    /// Requester betrayed the target (broken alliance or war default on a treaty).
+    BrokenPact,
     /// Requester is close to winning (`near_winner` veto in Alliance scoring).
     NearVictory,
     /// Requester is the strict public VP leader (`strict_leader(0)` veto in Open Borders).
@@ -48,24 +48,25 @@ pub enum DealRefusalReason {
 impl DealRefusalReason {
     /// Plain-language refusal reason if and only if the underlying fact is verifiable from
     /// `requester`'s own fogged [`PlayerView`]. Returns `None` when the fact depends on
-    /// information hidden from `requester` (such as a fogged target city).
+    /// information hidden from `requester` (such as a fogged target city) or when the
+    /// requester-visible facts do not establish the stated reason.
     pub fn text_for_requester(
         self,
         requester: &PlayerView,
         target_team: TeamId,
     ) -> Option<&'static str> {
         match self {
-            Self::BrokenAlliance => requester
+            Self::BrokenPact => requester
                 .diplomacy
                 .betrayals
                 .iter()
                 .any(|b| b.by == requester.team && b.against == target_team)
-                .then_some("They don't trust you after a broken alliance."),
+                .then_some("They do not trust you after a broken pact."),
             Self::NearVictory => requester
                 .standings
                 .iter()
                 .find(|s| s.team == requester.team)
-                .is_some_and(|s| s.target > 0 && s.vp > 0)
+                .is_some_and(|s| s.target > 0 && s.vp.saturating_mul(100) / s.target >= 60)
                 .then_some("You are too close to winning."),
             Self::VictoryLeader => {
                 let pct = |s: &legatum_core::view::TeamStanding| s.vp * 100 / s.target.max(1);
@@ -83,11 +84,35 @@ impl DealRefusalReason {
                 strict.then_some("You lead the victory race.")
             }
             Self::StrongerNearbyArmy => {
-                let near =
-                    nearest_known(requester, target_team).is_some_and(|d| d <= NEIGHBOUR_HEXES);
+                let target_cities: Vec<_> = requester
+                    .cities
+                    .iter()
+                    .filter(|c| requester.team_of(c.owner) == target_team)
+                    .map(|c| c.pos)
+                    .collect();
+                let own_cities_or_units = requester
+                    .cities
+                    .iter()
+                    .filter(|c| requester.team_of(c.owner) == requester.team)
+                    .map(|c| c.pos)
+                    .chain(
+                        requester
+                            .units
+                            .iter()
+                            .filter(|u| {
+                                !u.owner.is_barbarian()
+                                    && requester.team_of(u.owner) == requester.team
+                                    && u.military
+                                    && u.kind != UnitKind::Scout
+                            })
+                            .map(|u| u.pos),
+                    );
+                let near_city = own_cities_or_units
+                    .flat_map(|a| target_cities.iter().map(move |b| a.distance(*b)))
+                    .any(|d| d <= NEIGHBOUR_HEXES);
                 let stronger =
                     strength(requester, requester.team) > strength(requester, target_team);
-                (near && stronger).then_some("Your army nearby is too strong.")
+                (near_city && stronger).then_some("Your army nearby is too strong.")
             }
             Self::ForcesNearBorders => {
                 let near_unit = requester.units.iter().any(|u| {
@@ -136,8 +161,9 @@ pub enum DealSuggestion {
     /// Easy's seeded inattention (`difficulty::order_lapses`) drops the response order this turn,
     /// so the AI would not answer on this turn regardless of Gold.
     NoAnswer,
-    /// This AI policy does not support live deal quoting (for example Hard (experimental)
-    /// `SearchBrain`). Callers must show unavailable pricing rather than a refusal.
+    /// This AI policy does not support live deal quoting (for example custom or stub brains
+    /// inheriting the default `Brain::suggest_deal_gold` implementation). Callers must show
+    /// unavailable pricing rather than a refusal.
     Unavailable,
 }
 
@@ -1269,7 +1295,7 @@ impl Planner<'_> {
                     .betrayals
                     .iter()
                     .any(|b| b.by == from_team && b.against == v.team))
-            .then_some(DealRefusalReason::BrokenAlliance);
+            .then_some(DealRefusalReason::BrokenPact);
             return DealSuggestion::Refused { reason };
         }
         let open = TreatyBudget::of(v);
@@ -2133,7 +2159,7 @@ mod tests {
                 500
             ),
             DealSuggestion::Refused {
-                reason: Some(DealRefusalReason::BrokenAlliance),
+                reason: Some(DealRefusalReason::BrokenPact),
             },
             "AI must refuse Alliance quote when sender betrayed AI"
         );
@@ -3163,7 +3189,8 @@ mod tests {
         );
 
         // Requester-view regression: if the target's city is hidden in fog of war from the
-        // requester, neither ForcesNearBorders nor StrongerNearbyArmy may leak its presence.
+        // requester, neither ForcesNearBorders nor StrongerNearbyArmy may leak its presence,
+        // even if a wandering target unit is visible next to the requester's own city.
         req_visible.cities.retain(|c| c.owner != PlayerId(0));
         assert_eq!(
             DealRefusalReason::ForcesNearBorders.text_for_requester(&req_visible, TeamId(0)),
@@ -3178,18 +3205,137 @@ mod tests {
             None,
             "fogged target city must suppress nearby-army refusal text"
         );
+        // A wandering target unit near the requester's city does not establish that the target's
+        // borders/cities are nearby.
+        let req_city_pos = req_visible
+            .cities
+            .iter()
+            .find(|c| c.owner == PlayerId(1))
+            .unwrap()
+            .pos;
+        let mut s_scout = s.clone();
+        spawn_unit(
+            &mut s_scout,
+            PlayerId(0),
+            UnitKind::Scout,
+            Hex::from_offset(req_city_pos.q + 1, req_city_pos.r),
+        );
+        visibility::update_explored(&mut s_scout);
+        let mut req_wandering = player_view(&s_scout, PlayerId(1));
+        req_wandering.cities.retain(|c| c.owner != PlayerId(0));
+        for pl in &mut req_wandering.players {
+            pl.army = if pl.id == PlayerId(1) { 300 } else { 50 };
+        }
+        assert_eq!(
+            DealRefusalReason::StrongerNearbyArmy.text_for_requester(&req_wandering, TeamId(0)),
+            None,
+            "wandering target unit without a known target city must stay generic"
+        );
+
+        // NearVictory stays generic when requester-visible standings do not establish >= 60% VP.
+        let mut req_vp = player_view(&s, PlayerId(1));
+        if let Some(st) = req_vp.standings.iter_mut().find(|st| st.team == TeamId(1)) {
+            st.vp = st.target.saturating_mul(25) / 100;
+        }
+        assert_eq!(
+            DealRefusalReason::NearVictory.text_for_requester(&req_vp, TeamId(0)),
+            None,
+            "low VP progress must not claim requester is too close to winning"
+        );
+        if let Some(st) = req_vp.standings.iter_mut().find(|st| st.team == TeamId(1)) {
+            st.vp = st.target.saturating_mul(60) / 100;
+        }
+        assert_eq!(
+            DealRefusalReason::NearVictory.text_for_requester(&req_vp, TeamId(0)),
+            Some("You are too close to winning.")
+        );
+
+        // BrokenPact uses wording valid for either a broken alliance or a GPT war default.
+        assert_eq!(
+            DealRefusalReason::BrokenPact.text_for_requester(&req_vp, TeamId(0)),
+            None
+        );
+        req_vp
+            .diplomacy
+            .betrayals
+            .push(legatum_core::diplomacy::Betrayal {
+                by: TeamId(1),
+                against: TeamId(0),
+                turn: 10,
+                until: 35,
+            });
+        assert_eq!(
+            DealRefusalReason::BrokenPact.text_for_requester(&req_vp, TeamId(0)),
+            Some("They do not trust you after a broken pact.")
+        );
     }
 
     #[test]
-    fn unsupported_brain_returns_unavailable_instead_of_refused() {
-        use crate::Brain;
+    fn hard_search_brain_forwards_live_quotes_and_unsupported_policy_returns_unavailable() {
+        use crate::search::{SearchBrain, SearchConfig};
+        use crate::{Brain, ScriptedBrain};
+        use legatum_core::AiDifficulty;
+
+        struct UnsupportedStubBrain;
+        impl Brain for UnsupportedStubBrain {
+            fn plan(&mut self, _view: &PlayerView) -> Vec<Order> {
+                Vec::new()
+            }
+        }
 
         let s = three_player_state(false);
         let v = player_view(&s, PlayerId(0));
-        let brain = crate::RandomBrain::new(1, PlayerId(0));
+
+        // Promoted Hard (SearchBrain) forwards suggest_deal_gold to its inner Hard brain.
+        let inner_hard =
+            ScriptedBrain::with_difficulty(Faction::Athens, 7, PlayerId(0), AiDifficulty::Hard);
+        let expected =
+            inner_hard.suggest_deal_gold(&v, TeamId(1), TreatyKind::OpenBorders, 0, 500, 500);
+        let search_hard = SearchBrain::new(
+            ScriptedBrain::with_difficulty(Faction::Athens, 7, PlayerId(0), AiDifficulty::Hard),
+            SearchConfig::in_app(4),
+        );
+        let forwarded =
+            search_hard.suggest_deal_gold(&v, TeamId(1), TreatyKind::OpenBorders, 0, 500, 500);
+        assert_ne!(
+            forwarded,
+            DealSuggestion::Unavailable,
+            "promoted Hard (SearchBrain) must support live deal quoting"
+        );
+        assert_eq!(forwarded, expected);
+
+        // A genuinely unsupported policy inheriting the trait default returns Unavailable.
         assert_eq!(
-            brain.suggest_deal_gold(&v, TeamId(1), TreatyKind::Alliance, 0, 500, 500),
+            UnsupportedStubBrain.suggest_deal_gold(
+                &v,
+                TeamId(1),
+                TreatyKind::Alliance,
+                0,
+                500,
+                500
+            ),
             DealSuggestion::Unavailable
+        );
+        let random_brain = crate::RandomBrain::new(1, PlayerId(0));
+        assert_eq!(
+            random_brain.suggest_deal_gold(&v, TeamId(1), TreatyKind::Alliance, 0, 500, 500),
+            DealSuggestion::Unavailable
+        );
+    }
+
+    #[test]
+    fn unpriced_resource_bundle_proposals_remain_refused() {
+        let v = war_view(200);
+        let p = planner(&v);
+        let mut prop = peace_from_enemy(100);
+        prop.resources.push(legatum_core::diplomacy::ResourceTerm {
+            resource: legatum_core::Resource::Iron,
+            amount: 1,
+        });
+        assert_eq!(
+            p.deal_response_score(&prop, TeamId(1), Some(20)),
+            Some(-100),
+            "Rules 107 unpriced resource bundles must remain refused"
         );
     }
 }

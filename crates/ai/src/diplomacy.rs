@@ -1867,7 +1867,7 @@ impl Planner<'_> {
                             || progress(v, other) >= (self.decisions.ally_progress_limit as u32)
                     });
                 if betrayed(v, other, v.team) {
-                    return Err(TreatyVeto::Public(DealRefusalReason::BrokenAlliance));
+                    return Err(TreatyVeto::Public(DealRefusalReason::BrokenPact));
                 }
                 if near_winner {
                     return Err(TreatyVeto::Public(DealRefusalReason::NearVictory));
