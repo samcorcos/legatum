@@ -23,6 +23,7 @@ impl MapSize {
 #[derive(Clone, Copy, Debug)]
 pub struct Config {
     pub players: usize,
+    pub deals: bool,
     pub map_size: MapSize,
     pub factions: Option<[Faction; 8]>,
     /// Rotate explicit factions one seat per game for position-balanced smoke runs.
@@ -36,6 +37,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             players: 8,
+            deals: false,
             map_size: MapSize::Medium,
             factions: None,
             rotate_factions: false,

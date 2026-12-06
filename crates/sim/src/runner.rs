@@ -217,6 +217,7 @@ pub fn setup_for(seed: u64, opts: &RunOpts) -> GameSetup {
 
 fn setup_for_game(seed: u64, index: usize, opts: &RunOpts) -> GameSetup {
     let mut setup = GameSetup::all_ai(seed);
+    setup.deals = opts.lobby.deals;
     setup.players.truncate(opts.lobby.players);
     (setup.width, setup.height) = opts.lobby.map_size.dimensions();
     // One seat per faction, randomly assigned independently of map generation.
@@ -1247,6 +1248,22 @@ mod tests {
     fn runner_pins() -> RunnerPins {
         serde_json::from_str(include_str!("../tests/pins.json"))
             .expect("parse tests/pins.json; run tools/sim/repin.sh")
+    }
+
+    #[test]
+    fn deals_flag_reaches_the_recorded_setup_without_changing_map_or_roster() {
+        let mut opts = opening_opts();
+        let baseline = setup_for(449, &opts);
+        assert!(!baseline.deals);
+        opts.lobby.deals = true;
+        let candidate = setup_for(449, &opts);
+        assert!(candidate.deals);
+        let mut expected = baseline;
+        expected.deals = true;
+        assert_eq!(
+            serde_json::to_value(candidate).unwrap(),
+            serde_json::to_value(expected).unwrap()
+        );
     }
 
     #[test]
