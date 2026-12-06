@@ -24,6 +24,16 @@ export function neighbors(h: Hex): Hex[] {
   return DIRECTIONS.map((d) => ({ q: h.q + d.q, r: h.r + d.r }));
 }
 
+/** Direction index 0..5 (`DIRECTIONS`) if `b` is adjacent to `a`, else -1. */
+export function directionTo(a: Hex, b: Hex): number {
+  const dq = b.q - a.q;
+  const dr = b.r - a.r;
+  for (let d = 0; d < 6; d++) {
+    if (DIRECTIONS[d].q === dq && DIRECTIONS[d].r === dr) return d;
+  }
+  return -1;
+}
+
 export function distance(a: Hex, b: Hex): number {
   const dq = a.q - b.q;
   const dr = a.r - b.r;

@@ -173,6 +173,13 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
         {mc === null ? 'Land units can\'t enter' : t.road ? `Road · costs 1 move (${mc} off road)` : `Costs ${mc} ${mc === 1 ? 'move' : 'moves'}`}
         {def > 0 && ` · ${tileDefenceText(def)}`}
       </div>
+      {!!t.river && (
+        <div className="tilecard-row" data-testid="tile-river">
+          {city
+            ? 'River · +2 Food (fresh water) · −20% melee across'
+            : 'River · +1 Food (+2 for a city) · −20% melee across · +1 move without roads'}
+        </div>
+      )}
       {owner && (
         <div className="tilecard-row">
           <span className="swatch" style={{ background: playerColor(owner.id) }} />

@@ -12,7 +12,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 fortify (defender only) − wounded penalty (missing-HP/10 units, /20 cities, unless faction
 `ignores_wounds`). `UNIT_HP=100`, `CITY_HP=200`.
 
-**Melee**: stepping onto a hostile tile is the attack; both sides can take damage. **Meeting**
+**Melee**: stepping onto a hostile tile is the attack; both sides can take damage. **River crossing (rules 106, #1013):** melee attacks launched across a river edge (`Map::has_river_between`) lose `combat::RIVER_CROSSING_PENALTY_PERCENT` (20%) of base attack strength, rounded down (`combat::add_river_crossing_penalty_rules`, `rules/battle.rs::plan_fight_inner`, `forecast.rs::forecast_attack_mode`, `forecast/assault.rs::strengths`); ranged attacks shoot across rivers without penalty. **Meeting**
 engagements (both sides moving into the same tile) get no terrain/fortify bonus to either side. A
 unit that fought ends its turn — no further move or re-attack.
 

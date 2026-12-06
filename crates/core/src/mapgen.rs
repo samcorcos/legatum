@@ -219,6 +219,9 @@ fn try_generate(setup: &GameSetup, options: StartOptions, attempt: u64) -> Optio
         }
     }
 
+    // 4b. Rivers: deterministic downhill courses from highlands to the sea.
+    crate::rivers::generate(&mut map, &elevation, &moisture, seed, attempt);
+
     // 5. Starts and ruins.
     let (pass_comp, pass_sizes) = components(&map, passable);
     let home = largest(&pass_sizes)? as u32;
@@ -1010,6 +1013,7 @@ pub fn validate(map: &Map, starts: &[Hex]) -> Result<(), String> {
             }
         }
     }
+    crate::rivers::validate(map)?;
     crate::resources::placement::validate(map, starts)
 }
 
