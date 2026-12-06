@@ -20,7 +20,7 @@ function mockView(turn = 12): PlayerView {
     cities: [],
     players: [
       { id: 0, name: 'Rome', faction: 'Rome', team: 0, alive: true, vp: 18, gold: 40, science: 10, era: 1, tech: null, techs: [], city_count: 3, unit_count: 5 },
-      { id: 1, name: 'Persia', faction: 'Persia', team: 1, alive: true, vp: 24, gold: 50, science: 12, era: 1, tech: null, techs: [], city_count: 4, unit_count: 6 },
+      { id: 1, name: 'Sparta', faction: 'Sparta', team: 1, alive: true, vp: 24, gold: 50, science: 12, era: 1, tech: null, techs: [], city_count: 4, unit_count: 6 },
       { id: 2, name: 'Egypt', faction: 'Egypt', team: 2, alive: false, vp: 6, gold: 0, science: 0, era: 0, tech: null, techs: [], city_count: 0, unit_count: 0 },
     ],
     diplomacy: { relations: [], proposals: [], calls: [] },
@@ -28,6 +28,25 @@ function mockView(turn = 12): PlayerView {
     finished: false,
     winner: null,
   } as unknown as PlayerView;
+}
+
+function keyEvent(key: string): KeyboardEvent {
+  const ev = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+  Object.defineProperty(ev, 'target', { value: document.body });
+  return ev;
+}
+
+if (typeof window !== 'undefined' && typeof window.matchMedia !== 'function') {
+  window.matchMedia = () => ({
+    matches: false,
+    media: '',
+    onchange: null,
+    addListener: () => {},
+    removeListener: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    dispatchEvent: () => false,
+  }) as MediaQueryList;
 }
 
 afterEach(() => {
@@ -79,13 +98,13 @@ describe('Observer timelapse state & hotkeys', () => {
       observer: createObserverState(7, '{}', 'h'),
     });
 
-    handleGameKey(new KeyboardEvent('keydown', { key: 'f' }));
+    handleGameKey(keyEvent('f'));
     expect(useGame.getState().observer.fitWorldSeq).toBe(1);
 
-    handleGameKey(new KeyboardEvent('keydown', { key: 'h' }));
+    handleGameKey(keyEvent('h'));
     expect(useGame.getState().observer.cleanHud).toBe(true);
 
-    handleGameKey(new KeyboardEvent('keydown', { key: 'Escape' }));
+    handleGameKey(keyEvent('Escape'));
     expect(useGame.getState().observer.cleanHud).toBe(false);
   });
 });
@@ -109,9 +128,9 @@ describe('ObserverBar timelapse controls & Clean HUD pill', () => {
 
     const pill = getByTestId('obs-clean-pill');
     expect(pill.textContent).toContain('Turn 15');
-    // Persia (24 VP) leads Rome (18 VP); eliminated Egypt is excluded.
+    // Sparta (24 VP) leads Rome (18 VP); eliminated Egypt is excluded.
     const names = Array.from(pill.querySelectorAll('.obs-clean-name')).map((n) => n.textContent);
-    expect(names).toEqual(['Persia', 'Rome']);
+    expect(names).toEqual(['Sparta', 'Rome']);
   });
 });
 
@@ -125,11 +144,12 @@ describe('timelapseRecorder', () => {
     const stopTrack = vi.fn();
     const fakeStream = { getTracks: () => [{ stop: stopTrack }] } as unknown as MediaStream;
     const canvas = document.createElement('canvas');
-    (canvas as unknown as { captureStream: (fps?: number) => MediaStream }).captureStream = vi.fn(() => fakeStream);
 
+    const origCapture = (HTMLCanvasElement.prototype as unknown as { captureStream?: (fps?: number) => MediaStream }).captureStream;
     const origMR = globalThis.MediaRecorder;
     const origCreateUrl = URL.createObjectURL;
     const origRevokeUrl = URL.revokeObjectURL;
+    (HTMLCanvasElement.prototype as unknown as { captureStream: (fps?: number) => MediaStream }).captureStream = vi.fn(() => fakeStream);
     URL.createObjectURL = vi.fn(() => 'blob:mock-timelapse');
     URL.revokeObjectURL = vi.fn();
 
@@ -160,6 +180,7 @@ describe('timelapseRecorder', () => {
       expect(onStop).toHaveBeenCalledWith('legatum-timelapse-t3-t25.webm', 10);
       expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledTimes(1);
     } finally {
+      (HTMLCanvasElement.prototype as unknown as { captureStream?: (fps?: number) => MediaStream }).captureStream = origCapture;
       globalThis.MediaRecorder = origMR;
       URL.createObjectURL = origCreateUrl;
       URL.revokeObjectURL = origRevokeUrl;

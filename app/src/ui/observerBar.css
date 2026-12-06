@@ -149,8 +149,35 @@
 .game.observer-clean-hud .right-sidebar,
 .game.observer-clean-hud .command-docks,
 .game.observer-clean-hud .seat-frame,
-.game.observer-clean-hud .turn-report {
+.game.observer-clean-hud .turn-report,
+.game.observer-clean-hud .map-lenses {
   display: none !important;
+}
+
+@media (max-width: 1120px) {
+  .observer-bar:not(.clean):not(.spectator-bar) {
+    right: calc(var(--race-width, 320px) + 20px);
+    gap: 4px;
+    padding: 5px 7px;
+  }
+  .observer-bar:not(.clean):not(.spectator-bar) .obs-btn {
+    min-width: 26px;
+    padding: 0 6px;
+    font-size: 11px;
+  }
+  .observer-bar:not(.clean):not(.spectator-bar) .obs-play {
+    min-width: 30px;
+  }
+  .observer-bar:not(.clean):not(.spectator-bar) .obs-speed {
+    width: 46px;
+    padding: 0 4px;
+    font-size: 11px;
+  }
+  .observer-bar:not(.clean):not(.spectator-bar) .obs-perspective {
+    max-width: 96px;
+    padding: 0 4px;
+    font-size: 11px;
+  }
 }
 
 .observer-bar.clean {
