@@ -2,7 +2,7 @@
 // (`client.suggestDealGold`) for Buy (lowest cost first) and Sell (highest Gold offer first).
 // Reuses core's `view.diplomacy.actions` and the AI's fogged valuation without duplicating rules.
 import type { GameClient } from './client';
-import { bordersOpen, clampDealGold, dealsOn, freeExportableResource, freeGold, freeGpt, MAX_DEAL_GPT, spareSupplyOf, theirExportableResource } from './deals';
+import { bordersOpen, clampDealGold, dealsOn, eligibleTeamRecipients, freeExportableResource, freeGold, freeGpt, MAX_DEAL_GPT, pendingOutgoingResources, spareSupplyOf, theirExportableResource } from './deals';
 import { relationWith, sameDiplomaticAction, withoutOrdersTo } from './diplomacy';
 import { empireMembers, empireTitle, isTeamAlive } from './empires';
 import { hiddenEmpire, OUTSTANDING, pendingOfferReason, replacesText } from './offerStatus';
@@ -67,6 +67,21 @@ export function canQuoteDeal(client: Pick<GameClient, 'suggestDealGold' | 'reque
 export function aiDealTarget(view: PlayerView, team: TeamId): PlayerView['players'][number] | undefined {
   const living = empireMembers(view, team).filter((p) => p.alive);
   return living.length > 0 && living.every((p) => !p.is_human) ? living[0] : undefined;
+}
+
+/**
+ * The living AI seat on `team` that satisfies core's single-recipient rule for `resources`.
+ * Falls back to `aiDealTarget` when `resources` is empty or no member is eligible yet.
+ */
+export function aiDealTargetForTerms(
+  view: PlayerView,
+  team: TeamId,
+  resources: readonly ResourceTerm[] = [],
+): PlayerView['players'][number] | undefined {
+  const base = aiDealTarget(view, team);
+  if (!base || resources.length === 0) return base;
+  const eligible = eligibleTeamRecipients(view, team, resources);
+  return eligible.find((p) => !p.is_human) ?? base;
 }
 
 /** Synthesize the standalone Trade proposal action when deals are enabled (core omits empty Trade). */
@@ -423,6 +438,23 @@ function solveGptQuote(
   return { status: 'willing', gpt: hi };
 }
 
+/** True when `o` is a queued 1-unit standalone Trade for the exact same `team`, `resource`, and direction. */
+function isExactQueuedResourceTrade(o: Order, team: TeamId, resource: Resource, sign: 1 | -1): boolean {
+  if (o.type !== 'ProposeTreaty' || o.to !== team || o.kind !== 'Trade') return false;
+  const res = o.resources ?? [];
+  return res.length === 1 && res[0].resource === resource && res[0].amount === sign;
+}
+
+/** Describe a queued Trade order that a different Trade to the same empire would replace. */
+function describeReplacedTrade(o: Extract<Order, { type: 'ProposeTreaty' }>): string {
+  const res = o.resources ?? [];
+  if (res.length === 1) {
+    const r = res[0];
+    return `Replaces your queued ${r.amount > 0 ? 'sell' : 'buy'} ${r.resource} Trade offer`;
+  }
+  return 'Replaces your queued Trade offer';
+}
+
 /**
  * Build and rank met living empires for selling 1 unit of `resource` (highest-paying AI first)
  * or buying 1 unit of `resource` (cheapest AI first), in either Lump Gold or 30-turn GPT mode.
@@ -438,26 +470,19 @@ export function buildResourceTradeRows(
   const living = view.standings.filter((s) => s.team !== view.team && isTeamAlive(view, s.team));
   const metTeams = living.filter((s) => !hiddenEmpire(view, s.team, orders));
   const canQuery = typeof client?.suggestTradeGold === 'function';
-  const sign = side === 'sell' ? 1 : -1;
+  const sign: 1 | -1 = side === 'sell' ? 1 : -1;
   const terms: ResourceTerm[] = [{ resource, amount: sign }];
 
   const rows: ResourceTradeRow[] = [];
   for (const standing of metTeams) {
     const team = standing.team;
     const relation = relationWith(view, team);
-    const member = empireMembers(view, team).find((p) => p.alive);
-    const revealed = member !== undefined && spareSupplyOf(view, member.id, resource) !== undefined;
+    const revealed = eligibleTeamRecipients(view, team, [{ resource, amount: 1 }]).length > 0;
     const theirSpare = theirExportableResource(view, team, resource);
     const rest = withoutOrdersTo(view, orders, team);
     const ourSpare = freeExportableResource(view, rest, resource);
     const action = proposeAction(view, team, 'Trade');
-    const queuedOrder = orders.find(
-      (o) =>
-        o.type === 'ProposeTreaty' &&
-        o.to === team &&
-        o.kind === 'Trade' &&
-        (o.resources ?? []).some((t) => t.resource === resource && Math.sign(t.amount) === sign),
-    );
+    const queuedOrder = orders.find((o) => isExactQueuedResourceTrade(o, team, resource, sign));
 
     if (queuedOrder && queuedOrder.type === 'ProposeTreaty') {
       rows.push({
@@ -529,6 +554,7 @@ export function buildResourceTradeRows(
     }
 
     if (side === 'sell' && ourSpare <= 0) {
+      const pending = pendingOutgoingResources(view, resource);
       rows.push({
         team,
         relation,
@@ -540,7 +566,9 @@ export function buildResourceTradeRows(
         gpt: null,
         theirSpare,
         ourSpare,
-        reason: `Your spare ${resource} is already promised to another offer.`,
+        reason: pending > 0
+          ? `Your spare ${resource} is already pledged in an open offer.`
+          : `Your spare ${resource} is already promised to another offer.`,
         action,
         queuedOrder: undefined,
         canQuickOffer: false,
@@ -549,6 +577,17 @@ export function buildResourceTradeRows(
       });
       continue;
     }
+
+    const otherQueuedTrade = orders.find(
+      (o): o is Extract<Order, { type: 'ProposeTreaty' }> =>
+        o.type === 'ProposeTreaty' &&
+        o.to === team &&
+        o.kind === 'Trade' &&
+        !isExactQueuedResourceTrade(o, team, resource, sign),
+    );
+    const replaces = view.finished
+      ? null
+      : (replacesText(view, orders, action.order) ?? (otherQueuedTrade ? describeReplacedTrade(otherQueuedTrade) : null));
 
     const baseRow = {
       team,
@@ -562,9 +601,9 @@ export function buildResourceTradeRows(
       queuedOrder: undefined,
       canQuickOffer: false,
       canOpenDeal: !view.finished,
-      replaces: view.finished ? null : replacesText(view, orders, action.order),
+      replaces,
     };
-    const aiTarget = aiDealTarget(view, team);
+    const aiTarget = aiDealTargetForTerms(view, team, terms);
     if (!aiTarget) {
       rows.push({ ...baseRow, status: 'human', gold: null, gpt: null, reason: 'Human empire — negotiate directly.' });
       continue;

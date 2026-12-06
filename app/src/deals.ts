@@ -183,36 +183,84 @@ export function promisedResources(view: Pick<PlayerView, 'team' | 'diplomacy'>, 
   }, 0);
 }
 
+/** Units of `resource` already pledged in open outgoing proposals sent by the viewer (core `available_resource_for_new_deal`). */
+export function pendingOutgoingResources(view: Pick<PlayerView, 'me' | 'diplomacy'>, resource: Resource): number {
+  return (view.diplomacy?.proposals ?? []).reduce((n, p) => {
+    if (p.proposer !== view.me) return n;
+    const term = (p.resources ?? []).find((t) => t.resource === resource);
+    return n + Math.max(0, term?.amount ?? 0);
+  }, 0);
+}
+
 /** Publicly visible exportable spare supply of `resource` for `playerId`, or undefined if not mutually revealed. */
 export function spareSupplyOf(view: Pick<PlayerView, 'diplomacy'>, playerId: PlayerId | undefined, resource: Resource): number | undefined {
   if (playerId === undefined) return undefined;
   return view.diplomacy?.spare_supply?.[playerId]?.[resource];
 }
 
-/** Free exportable units of `resource` the viewer can still lease out this turn after queued orders. */
+/** Free exportable units of `resource` the viewer can still lease out this turn after open proposals and queued orders. */
 export function freeExportableResource(view: Pick<PlayerView, 'me' | 'team' | 'diplomacy'>, orders: readonly Order[], resource: Resource): number {
   const spare = spareSupplyOf(view, view.me, resource) ?? 0;
-  return Math.max(0, spare - promisedResources(view, orders, resource));
+  return Math.max(0, spare - pendingOutgoingResources(view, resource) - promisedResources(view, orders, resource));
 }
 
-/** Exportable spare units of `resource` held by `team`'s first living member. */
-export function theirExportableResource(view: Pick<PlayerView, 'players' | 'diplomacy'>, team: TeamId, resource: Resource): number {
-  const member = view.players.find((p) => p.team === team && p.alive)?.id;
-  return Math.max(0, spareSupplyOf(view, member, resource) ?? 0);
+/**
+ * Living members of `team` that individually satisfy core's single-recipient rule for `terms`:
+ * the same living member has revealed every resource in `terms` and holds enough public spare
+ * supply to cover every requested resource (`amount < 0`).
+ */
+export function eligibleTeamRecipients(
+  view: Pick<PlayerView, 'players' | 'diplomacy'>,
+  team: TeamId,
+  terms: readonly ResourceTerm[] = [],
+): PlayerView['players'][number][] {
+  const active = terms.filter((t) => t.amount !== 0);
+  return view.players.filter((p) => {
+    if (p.team !== team || !p.alive) return false;
+    return active.every((t) => {
+      const spare = spareSupplyOf(view, p.id, t.resource);
+      if (spare === undefined) return false;
+      return t.amount < 0 ? spare >= -t.amount : true;
+    });
+  });
 }
 
-/** Strategic resources mutually revealed between the viewer and `team` (present in `spare_supply[member]`). */
-export function mutuallyRevealedResources(view: Pick<PlayerView, 'players' | 'diplomacy'>, team: TeamId): Resource[] {
-  const member = view.players.find((p) => p.team === team && p.alive)?.id;
-  if (member === undefined) return [];
-  const bag = view.diplomacy?.spare_supply?.[member];
-  if (!bag) return [];
-  return STRATEGIC_RESOURCES.filter((r) => bag[r] !== undefined);
+/**
+ * Exportable spare units of `resource` available from `team`: the highest public spare held by any
+ * living member of `team` that is also eligible for `existingTerms` (matching core's single-recipient rule).
+ */
+export function theirExportableResource(
+  view: Pick<PlayerView, 'players' | 'diplomacy'>,
+  team: TeamId,
+  resource: Resource,
+  existingTerms: readonly ResourceTerm[] = [],
+): number {
+  const candidates = eligibleTeamRecipients(view, team, existingTerms);
+  let best = 0;
+  for (const p of candidates) {
+    const sp = spareSupplyOf(view, p.id, resource);
+    if (sp !== undefined && sp > best) best = sp;
+  }
+  return best;
+}
+
+/**
+ * Strategic resources mutually revealed with at least one living member of `team` that is also
+ * eligible for `existingTerms` (in canonical era order).
+ */
+export function mutuallyRevealedResources(
+  view: Pick<PlayerView, 'players' | 'diplomacy'>,
+  team: TeamId,
+  existingTerms: readonly ResourceTerm[] = [],
+): Resource[] {
+  const candidates = eligibleTeamRecipients(view, team, existingTerms);
+  if (candidates.length === 0) return [];
+  return STRATEGIC_RESOURCES.filter((r) => candidates.some((p) => spareSupplyOf(view, p.id, r) !== undefined));
 }
 
 /**
  * Forecasts for each strategic resource lease in an offer we are making: who supplies it, for 30 turns,
- * and whether both sides have enough exportable spare supply.
+ * and whether both sides (including a single living recipient on `team` for bundles) have enough spare supply.
  */
 export function offerResourcesForecast(
   view: Pick<PlayerView, 'me' | 'team' | 'players' | 'diplomacy'>,
@@ -221,18 +269,23 @@ export function offerResourcesForecast(
   orders: readonly Order[],
 ): DealForecast[] {
   const out: DealForecast[] = [];
+  const active: ResourceTerm[] = [];
   for (const raw of resources) {
     const amount = clampDealResource(raw.amount);
     if (amount === 0) continue;
+    active.push({ resource: raw.resource, amount });
     if (amount > 0) {
       const cap = freeExportableResource(view, orders, raw.resource);
+      const pending = pendingOutgoingResources(view, raw.resource);
       out.push({
         tone: 'cost',
         text: `You supply ${amount} ${raw.resource} for ${RESOURCE_DEAL_TURNS} turns. You have ${cap} spare.`,
         ...(amount > cap
           ? {
               error: cap === 0
-                ? `You have no spare ${raw.resource} to lease.`
+                ? (pending > 0
+                    ? `Your spare ${raw.resource} is already pledged in an open offer.`
+                    : `You have no spare ${raw.resource} to lease.`)
                 : `You have ${cap} spare ${raw.resource}, so offer at most ${cap}.`,
             }
           : {}),
@@ -252,6 +305,13 @@ export function offerResourcesForecast(
           : {}),
       });
     }
+  }
+  if (active.length > 0 && !out.some((f) => f.error) && eligibleTeamRecipients(view, team, active).length === 0) {
+    out.push({
+      tone: 'cost',
+      text: 'No single empire on that team can accept all these resource terms.',
+      error: 'No single empire on that team has revealed all these resources with enough spare supply.',
+    });
   }
   return out;
 }

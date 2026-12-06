@@ -194,21 +194,24 @@ export function DealTable({ view, team, initialKind, initialGold = 0, initialGpt
     });
   };
 
-  const revealed = deals ? mutuallyRevealedResources(view, team) : [];
+  const revealed = deals ? mutuallyRevealedResources(view, team, resources) : [];
   const inDeal = new Set(resources.map((t) => t.resource));
   const ourResources: SideResource[] = resources
     .filter((t) => t.amount > 0)
     .map((t) => ({ resource: t.resource, amount: t.amount, max: Math.max(t.amount, freeExportableResource(view, rest, t.resource), 1) }));
   const theirResources: SideResource[] = resources
     .filter((t) => t.amount < 0)
-    .map((t) => ({ resource: t.resource, amount: -t.amount, max: Math.max(-t.amount, theirExportableResource(view, team, t.resource), 1) }));
+    .map((t) => {
+      const otherTerms = resources.filter((x) => x.resource !== t.resource);
+      return { resource: t.resource, amount: -t.amount, max: Math.max(-t.amount, theirExportableResource(view, team, t.resource, otherTerms), 1) };
+    });
   const ourAddable: AddableResource[] = revealed
     .filter((r) => !inDeal.has(r))
     .map((r) => ({ resource: r, spare: freeExportableResource(view, rest, r) }))
     .filter((r) => r.spare > 0);
   const theirAddable: AddableResource[] = revealed
     .filter((r) => !inDeal.has(r))
-    .map((r) => ({ resource: r, spare: theirExportableResource(view, team, r) }))
+    .map((r) => ({ resource: r, spare: theirExportableResource(view, team, r, resources) }))
     .filter((r) => r.spare > 0);
 
   const takeIt = () => {
@@ -223,10 +226,20 @@ export function DealTable({ view, team, initialKind, initialGold = 0, initialGpt
   // What it brings with it: the wars an Alliance joins, its upkeep, the war a Peace ends.
   const consequences = action && !action.blocked_reason ? actionLines(action, view) : [];
   const joins = joinWarText(action, view);
-  const replaces = action && !action.blocked_reason ? replacesText(view, orders, action.order) : null;
-  const canAsk = quote.status === 'done' && quote.quote.acceptable && !quote.quote.no_answer && !emptyTradeError;
+  const queuedSameKindTrade = action && kind === 'Trade'
+    ? orders.find((o) => o.type === 'ProposeTreaty' && o.to === team && o.kind === 'Trade')
+    : undefined;
+  const currentTermsKey = `${gold}:${gpt}:${[...resources].sort((a, b) => a.resource.localeCompare(b.resource)).map((t) => `${t.resource}=${t.amount}`).join(',')}`;
+  const queuedTermsKey = queuedSameKindTrade && queuedSameKindTrade.type === 'ProposeTreaty'
+    ? `${queuedSameKindTrade.gold ?? 0}:${queuedSameKindTrade.gold_per_turn ?? 0}:${[...(queuedSameKindTrade.resources ?? [])].sort((a, b) => a.resource.localeCompare(b.resource)).map((t) => `${t.resource}=${t.amount}`).join(',')}`
+    : null;
+  const replaces = action && !action.blocked_reason
+    ? (replacesText(view, orders, action.order) ?? (queuedTermsKey !== null && queuedTermsKey !== currentTermsKey ? 'Replaces your queued Trade offer' : null))
+    : null;
+  const supplyError = resForecasts.some((f) => !!f.error);
+  const canAsk = quote.status === 'done' && quote.quote.acceptable && !quote.quote.no_answer && !emptyTradeError && !supplyError;
   // The primary follows their answer: What would it take? when they want more, nothing filled when they refuse.
-  const answer = quote.status !== 'done' ? null : canAsk ? (acceptsAt(quote.quote, gold) ? 'yes' : 'more') : 'no';
+  const answer = quote.status !== 'done' || supplyError ? null : canAsk ? (acceptsAt(quote.quote, gold) ? 'yes' : 'more') : 'no';
   const proposeTone = answer === 'more' || answer === 'no' ? 'quiet' : 'primary';
 
   return <Plate view={view} team={team} mode="deal" onClose={close}>
@@ -283,7 +296,7 @@ export function DealTable({ view, team, initialKind, initialGold = 0, initialGpt
           ? <p key={i} className="order-error dt-forecast" role="alert" data-testid="deal-forecast"><Amounts text={f.error} /></p>
           : <p key={i} className={`dt-forecast ${f.tone}`} data-testid="deal-forecast"><Amounts text={f.text} /></p>))}
 
-        {kind && !engineBlocked && <Verdict view={view} team={team} kind={kind} gold={gold} gpt={gpt} hasResources={resources.length > 0} quote={quote} retry={retry} />}
+        {kind && !engineBlocked && !supplyError && <Verdict view={view} team={team} kind={kind} gold={gold} gpt={gpt} hasResources={resources.length > 0} quote={quote} retry={retry} />}
           {engineBlocked && <p className="pt-blocked">{engineBlocked}</p>}
           {replaces && <p className="dt-note" data-testid="deal-replaces">{replaces}</p>}
           <div className="pt-actions">

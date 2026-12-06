@@ -66,9 +66,9 @@ function resourcePriceSummary(row: ResourceTradeRow): { tone: 'gain' | 'cost' | 
       return { tone: 'cost', headline: `−${row.gpt} Gold/turn`, detail: `${row.gpt * GPT_DEAL_TURNS} Gold over ${GPT_DEAL_TURNS} turns` };
     }
     if (row.gold !== null) {
-      if (row.gold < 0) return { tone: 'gain', headline: `+${-row.gold} Gold`, detail: 'They pay you now' };
+      if (row.gold < 0) return { tone: 'gain', headline: `+${-row.gold} Gold`, detail: 'They pay you on acceptance' };
       if (row.gold === 0) return { tone: 'free', headline: 'Free', detail: 'No Gold either way' };
-      return { tone: 'cost', headline: `−${row.gold} Gold`, detail: 'You pay now' };
+      return { tone: 'cost', headline: `−${row.gold} Gold`, detail: 'You pay on acceptance' };
     }
   }
   if (row.status === 'unaffordable') {

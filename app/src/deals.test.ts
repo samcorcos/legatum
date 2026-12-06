@@ -236,4 +236,62 @@ describe('strategic resource leases', () => {
       'They have 3 spare Niter, so ask for at most 3.',
     );
   });
+
+  it('subtracts open outgoing proposals from free spare and checks multi-seat team single-recipient rules', () => {
+    const teamView = {
+      team: 0,
+      me: 0,
+      economy: { gold: 100, gold_per_turn: { total: 12, parts: [] } },
+      players: [
+        { id: 0, team: 0, alive: true },
+        { id: 1, team: 1, alive: true },
+        { id: 2, team: 1, alive: true },
+      ],
+      courier_halls: [],
+      diplomacy: {
+        deals: true,
+        open_borders: [],
+        legacy: false,
+        relations: [{ a: 0, b: 1, state: 'Peace' }],
+        proposals: [
+          {
+            id: 7,
+            kind: 'Trade',
+            from: 0,
+            to: 2,
+            proposer: 0,
+            created_turn: 5,
+            respond_by: 7,
+            relation_version: 0,
+            resources: [{ resource: 'Iron', amount: 1 }],
+          },
+        ],
+        spare_supply: {
+          0: { Iron: 1 },
+          // Seat 1 only knows Iron (1 spare); seat 2 only knows Niter (2 spare).
+          1: { Iron: 1 },
+          2: { Niter: 2 },
+        },
+      },
+    } as unknown as PlayerView;
+
+    // 1 spare Iron already pledged in an open outgoing proposal -> 0 free.
+    expect(freeExportableResource(teamView, [], 'Iron')).toBe(0);
+    expect(offerResourcesForecast(teamView, 1, [{ resource: 'Iron', amount: 1 }], [])[0]?.error).toBe(
+      'Your spare Iron is already pledged in an open offer.',
+    );
+
+    // Seat 2's Niter is exposed even though seat 1 has not revealed Niter.
+    expect(mutuallyRevealedResources(teamView, 1)).toEqual(['Iron', 'Niter']);
+    expect(theirExportableResource(teamView, 1, 'Niter')).toBe(2);
+
+    // A bundle asking for both Iron (only seat 1) and Niter (only seat 2) fails core's single-recipient rule.
+    const bundleForecasts = offerResourcesForecast(
+      teamView,
+      1,
+      [{ resource: 'Iron', amount: -1 }, { resource: 'Niter', amount: -1 }],
+      [],
+    );
+    expect(bundleForecasts.some((f) => f.error?.includes('No single empire on that team'))).toBe(true);
+  });
 });

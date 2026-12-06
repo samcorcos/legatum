@@ -2,7 +2,7 @@
 // the leader screen and Quick deals). Local games ask the engine at once; online games ask the
 // host (`requestDealGold`) and show each price when it arrives.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { aiDealTarget, canQuoteDeal } from '../quickTrade';
+import { aiDealTarget, aiDealTargetForTerms, canQuoteDeal } from '../quickTrade';
 import { useGame } from '../store';
 import type { DealSuggestion, PlayerView, ResourceTerm, TeamId, TreatyKind } from '../types';
 
@@ -57,7 +57,7 @@ export function useDealQuote(
   resources: readonly ResourceTerm[] = [],
 ): [DealQuote, () => void] {
   const client = useGame((s) => s.client);
-  const target = aiDealTarget(view, team);
+  const target = aiDealTargetForTerms(view, team, resources);
   const needsTradeQuote = resources.length > 0 || kind === 'Trade';
   const local = typeof client?.suggestDealGold === 'function';
   const localTrade = typeof client?.suggestTradeGold === 'function';
