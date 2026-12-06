@@ -1805,7 +1805,7 @@ fn movement_round(
         }
         // A pursuit attacks the unit it was ordered to attack. A hostile civilian that moved
         // under a hostile escort is screened by it: the pursuer fights the escort under the
-        // ordinary combat rules (rules 101), and takes the civilian only if it wins and moves in.
+        // ordinary combat rules (rules 102), and takes the civilian only if it wins and moves in.
         // Under any other defender (a city, a military target's new stack) it stops beside it.
         if let Some(&(target, _)) = pursuit.chasing.get(&id)
             && to == goto
