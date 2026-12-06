@@ -673,4 +673,79 @@ describe('Combined combat forecast UI (#953)', () => {
     expect(screen.getByTestId('forecast-defender-hp').textContent).toContain('90 → 0');
     expect(screen.queryByTestId('forecast-aftermath')).toBeNull();
   });
+
+  it('keeps the Air Defence interception headline and leaves ending health to the conditional combined forecast when other attacks are queued', () => {
+    const bomber = makeUnit(1, 0, 'Bomber', 2, 6, { hp: 100 });
+    const tank = makeUnit(3, 0, 'Tank', 5, 6, { hp: 100 });
+    const enemy = makeUnit(10, 1, 'Tank', 6, 6, { hp: 90 });
+    const view = makeView([bomber, tank, enemy]);
+    const interceptedForecast: BattleForecast = {
+      ...singleShot,
+      ranged: true,
+      attacker_hp: 100,
+      defender_hp: 90,
+      win_chance: 0,
+      loss_chance: 0,
+      expected_damage_to_defender: 30,
+      expected_damage_to_attacker: 0,
+      air_defence: {
+        interceptor_strength: 40,
+        striker_strength: 30,
+        expected_damage_to_attacker: 18,
+        loss_chance: 0,
+      },
+    };
+    const combined: CombinedUnitForecast = {
+      defender: enemy.id,
+      defender_owner: 1,
+      defender_kind: 'Tank',
+      defender_hp: 90,
+      hp_after_ranged: 60,
+      hp_after: 25,
+      ranged_damage: 30,
+      city_fire_damage: 0,
+      melee_damage: 35,
+      killed_in_ranged: false,
+      killed: false,
+      total_reply: 14,
+      attacks: [
+        { unit: bomber.id, kind: 'Bomber', attack_kind: 'Air', hp: 100, damage_to_defender: 30, damage_to_attacker: 0 },
+        { unit: tank.id, kind: 'Tank', attack_kind: 'Melee', hp: 100, damage_to_defender: 35, damage_to_attacker: 14 },
+      ],
+    };
+
+    render(
+      <ForecastCard
+        forecast={interceptedForecast}
+        ranged
+        view={view}
+        unit={bomber}
+        target={enemy.pos}
+        combined={combined}
+      />,
+    );
+    expect(screen.getByTestId('forecast-headline').textContent).toBe('Air Defence stops the strike');
+    expect(screen.getByTestId('forecast-outcome').textContent).toContain('loses 18 health');
+    expect(screen.getByTestId('forecast-defender-hp').textContent).toBe('Health 90');
+    expect(screen.getByTestId('forecast-defender-hp').textContent).not.toContain('90 → 90');
+    expect(screen.getByTestId('forecast-combined').textContent).toContain('90 → 25');
+    expect(screen.getByTestId('forecast-combined-outcome').textContent).toContain('if the air strike gets through and it stays in reach');
+
+    cleanup();
+    render(
+      <ForecastSummary
+        forecast={interceptedForecast}
+        ranged
+        view={view}
+        unit={bomber}
+        target={enemy.pos}
+        combined={combined}
+      />,
+    );
+    expect(screen.getByTestId('forecast-summary').textContent).toContain('Air Defence stops the strike');
+    expect(screen.getByTestId('forecast-summary').textContent).toContain('100 → 82');
+    expect(screen.getByTestId('forecast-summary').textContent).not.toContain('90 → 90');
+    expect(screen.getByTestId('forecast-combined-summary').textContent).toContain('90 → 25');
+    expect(screen.getByTestId('forecast-combined-summary').textContent).toContain('if the air strike gets through and it stays in reach');
+  });
 });
