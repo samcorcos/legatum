@@ -20,6 +20,8 @@ import type {
   AlongsideAttack,
   BattleForecast,
   CityAssaultForecast,
+  CombinedAttackInput,
+  CombinedUnitForecast,
   DealSuggestion,
   Faction,
   GameSetup,
@@ -44,6 +46,7 @@ interface WasmGame {
   validate(p: number, ordersJson: string): string;
   forecast(p: number, unit: number, q: number, r: number, mode: AttackMode): string | null | undefined;
   assault(p: number, unit: number, q: number, r: number, mode: AttackMode, alongsideJson: string): string | null | undefined;
+  combined_forecast?(p: number, q: number, r: number, attacksJson: string, departingJson?: string): string | null | undefined;
   player_settlement_sites?(player: number, unit: number, reserved: string): string;
   player_settlement_site?(player: number, unit: number, q: number, r: number, reserved: string): string;
   player_site_blocker?(player: number, q: number, r: number): string;
@@ -356,6 +359,19 @@ export class WasmClient implements GameClient, TrainingEngine {
 
   assault(player: number, unit: number, target: Hex, mode: AttackMode, alongside: AlongsideAttack[]): CityAssaultForecast | null {
     const s = this.g.assault(player, unit, target.q, target.r, mode, JSON.stringify(alongside));
+    if (!s || s === 'null') return null;
+    return JSON.parse(s);
+  }
+
+  combinedForecast(player: number, target: Hex, attacks: CombinedAttackInput[], _queueRevision?: number, departing?: number[]): CombinedUnitForecast | null {
+    if (typeof this.g.combined_forecast !== 'function') return null;
+    const s = this.g.combined_forecast(
+      player,
+      target.q,
+      target.r,
+      JSON.stringify(attacks),
+      departing && departing.length > 0 ? JSON.stringify(departing) : undefined,
+    );
     if (!s || s === 'null') return null;
     return JSON.parse(s);
   }

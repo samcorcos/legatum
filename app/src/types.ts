@@ -76,6 +76,46 @@ export interface CityAssaultForecast {
   /** A melee attack is among the pooled ones. */
   can_capture: boolean;
 }
+export type CombinedAttackKind = 'Air' | 'Ranged' | 'Melee';
+export interface CombinedAttackInput {
+  unit: number;
+  kind: CombinedAttackKind;
+  /** Confirmed movement waypoints for a queued MoveUnitPath melee order. */
+  path?: Hex[];
+}
+export interface CombinedAttacker {
+  unit: number;
+  kind: UnitKind;
+  attack_kind: CombinedAttackKind;
+  hp: number;
+  damage_to_defender: number;
+  damage_to_attacker: number;
+  damage_before_contact?: number;
+  killed_before_contact?: boolean;
+  skipped_after_lethal_volley?: boolean;
+}
+export interface CombinedCityFire {
+  city: number;
+  city_name: string;
+  damage: number;
+}
+/** Wave-based combined forecast against a visible hostile field unit (core `forecast_combined_attack`). */
+export interface CombinedUnitForecast {
+  defender: number;
+  defender_owner: number;
+  defender_kind: UnitKind;
+  defender_hp: number;
+  hp_after_ranged: number;
+  hp_after: number;
+  ranged_damage: number;
+  city_fire_damage: number;
+  melee_damage: number;
+  killed_in_ranged: boolean;
+  killed: boolean;
+  total_reply: number;
+  attacks: CombinedAttacker[];
+  city_fire?: CombinedCityFire[];
+}
 export type BuildingKind =
   | 'RiceStorehouse'
   | 'Granary'

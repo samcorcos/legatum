@@ -692,5 +692,44 @@ describe('online game status', () => {
       vi.advanceTimersByTime(500);
       expect(sockets).toHaveLength(2);
     });
+
+    it('keeps combinedForecast off when connected to an older host that omits combined_forecast in welcome', () => {
+      const { client, sockets } = joined();
+      const target = { q: 6, r: 6 };
+      const attacks = [{ unit: 1, kind: 'Ranged' as const }, { unit: 2, kind: 'Ranged' as const }];
+      expect(client.combinedForecast(0, target, attacks, 1)).toBeNull();
+      expect(sockets[0].sent.filter((m) => m.type === 'combined_forecast')).toHaveLength(0);
+    });
+
+    it('keys combined_forecast replies to (turn, queue_revision) and ignores stale replies', () => {
+      const { client, sockets } = setup();
+      client.connect();
+      sockets[0].open();
+      sockets[0].push({ type: 'welcome', seat: 1, game_id: 'g1', orders: [], combined_forecast: true });
+      sockets[0].push({ type: 'view', view: view(1) });
+      const target = { q: 6, r: 6 };
+      const a1 = [{ unit: 1, kind: 'Ranged' as const }, { unit: 2, kind: 'Ranged' as const }];
+      const a2 = [...a1, { unit: 3, kind: 'Melee' as const }];
+      expect(client.combinedForecast(0, target, a1, 1)).toBeNull();
+      const req1 = sockets[0].sent.find((m) => m.type === 'combined_forecast') as { req_id: number; turn: number; queue_revision: number };
+      expect(req1).toMatchObject({ turn: 1, queue_revision: 1 });
+
+      // Queue advances to revision 2 before req1 replies: req1's late reply must be ignored.
+      expect(client.combinedForecast(0, target, a2, 2)).toBeNull();
+      const req2 = sockets[0].sent.filter((m) => m.type === 'combined_forecast')[1] as { req_id: number; turn: number; queue_revision: number };
+      expect(req2).toMatchObject({ turn: 1, queue_revision: 2 });
+
+      const stale = {
+        defender: 10, defender_owner: 1, defender_kind: 'Spearman' as const, defender_hp: 50,
+        hp_after_ranged: 20, hp_after: 20, ranged_damage: 30, city_fire_damage: 0, melee_damage: 0,
+        killed_in_ranged: false, killed: false, total_reply: 0, attacks: [],
+      };
+      sockets[0].push({ type: 'combined_forecast', req_id: req1.req_id, turn: 1, queue_revision: 1, forecast: stale });
+      expect(client.combinedForecast(0, target, a2, 2)).toBeNull();
+
+      const fresh = { ...stale, hp_after: 0, melee_damage: 25, killed: true };
+      sockets[0].push({ type: 'combined_forecast', req_id: req2.req_id, turn: 1, queue_revision: 2, forecast: fresh });
+      expect(client.combinedForecast(0, target, a2, 2)).toEqual(fresh);
+    });
   });
 });

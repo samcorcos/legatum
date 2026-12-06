@@ -5,6 +5,8 @@ import type {
   AlongsideAttack,
   BattleForecast,
   CityAssaultForecast,
+  CombinedAttackInput,
+  CombinedUnitForecast,
   DealSuggestion,
   Faction,
   GameSetup,
@@ -71,6 +73,8 @@ export interface GameClient {
   forecast(player: number, unit: number, target: Hex, mode: AttackMode): BattleForecast | null;
   /** The whole fight at an enemy city with your other queued attacks on it (core `forecast_city_assault`). */
   assault?(player: number, unit: number, target: Hex, mode: AttackMode, alongside: AlongsideAttack[]): CityAssaultForecast | null;
+  /** Wave-based combined forecast against a visible hostile field unit (core `forecast_combined_attack`). */
+  combinedForecast?(player: number, target: Hex, attacks: CombinedAttackInput[], queueRevision?: number, departing?: number[]): CombinedUnitForecast | null;
   /**
    * Ask an AI player the exact Gold threshold at which it accepts a treaty offer from `from` that
    * already carries `goldPerTurn` (10 turns; positive: `from` pays it; default none).

@@ -219,6 +219,7 @@ export class FixtureClient extends WasmClient {
   override validate(player: number, orders: Order[]): OrderError[] { this.sync(); return super.validate(player, orders); }
   override forecast(player: number, unit: number, target: Hex, mode: AttackMode): BattleForecast | null { this.sync(); return super.forecast(player, unit, target, mode); }
   override assault(player: number, unit: number, target: Hex, mode: AttackMode, alongside: AlongsideAttack[]): CityAssaultForecast | null { this.sync(); return super.assault(player, unit, target, mode, alongside); }
+  override combinedForecast(player: number, target: Hex, attacks: import('../types').CombinedAttackInput[], queueRevision?: number, departing?: number[]): import('../types').CombinedUnitForecast | null { this.sync(); return super.combinedForecast(player, target, attacks, queueRevision, departing); }
   override endTurn(orders: Record<number, Order[]>): TurnResult {
     this.sync();
     const players = this.fixture?.players ?? (JSON.parse(super.save()) as { players: { is_human: boolean }[] }).players.map((p, id) => ({ id, isHuman: p.is_human }));
