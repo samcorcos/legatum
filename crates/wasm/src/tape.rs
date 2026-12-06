@@ -120,6 +120,7 @@ impl Tape {
                                     | "RangedAttack"
                                     | "UpgradeUnit"
                                     | "UpgradeSiege"
+                                    | "PromoteUnit"
                                     | "Pillage"
                                     | "AirStrike"
                                     | "Rebase"

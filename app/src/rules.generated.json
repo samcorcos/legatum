@@ -10339,7 +10339,7 @@
     "perks": {
       "Barding": {
         "name": "Barding",
-        "summary": "+15% defense"
+        "summary": "+15% defence"
       },
       "Bombardment": {
         "name": "Bombardment",
@@ -10367,7 +10367,7 @@
       },
       "HoldTheLine": {
         "name": "Hold the Line",
-        "summary": "+15% defense in Hills, Forest, or cities"
+        "summary": "+15% defence in Hills, Forest, or cities"
       },
       "Outflank": {
         "name": "Outflank",
@@ -10375,7 +10375,7 @@
       },
       "Overwatch": {
         "name": "Overwatch",
-        "summary": "+15% defense"
+        "summary": "+15% defence"
       },
       "Pursuit": {
         "name": "Pursuit",
@@ -10387,7 +10387,7 @@
       },
       "Shieldwall": {
         "name": "Shieldwall",
-        "summary": "+15% defense"
+        "summary": "+15% defence"
       },
       "Shock": {
         "name": "Shock",
@@ -10566,7 +10566,7 @@
   "rocketArtilleryRange": 3,
   "rollMax": 100,
   "rollMin": 100,
-  "saveVersion": 109,
+  "saveVersion": 110,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,
