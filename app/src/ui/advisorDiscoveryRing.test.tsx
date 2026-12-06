@@ -36,6 +36,13 @@ it('rings the real Automate and production queue controls', () => {
   // With a mouse there is no + Queue button: the lesson rings the card's Build, which Shift+click queues.
   expect(targetElement({ kind: 'control', name: 'queueBuild', value: itemKey(item) })?.getAttribute('aria-label')).toMatch(/^Build /);
 });
+it('on a touch screen the queue lesson rings + Queue, not Build', () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)', addEventListener: () => {}, removeEventListener: () => {} }));
+  const city = view.cities.find((c) => c.owner === view.me)!;
+  render(<CityPanel city={city} view={view} />);
+  const item = city.detail!.options.find((o) => o.item.kind === 'Building')!.item;
+  expect(targetElement({ kind: 'control', name: 'queueBuild', value: itemKey(item) })?.getAttribute('aria-label')).toMatch(/^Queue /);
+});
 it('rings Heal and Auto-fire on real unit controls', () => {
   const city = view.cities.find((c) => c.owner === view.me)!;
   const original = view.units.find((u) => u.owner === view.me)!;

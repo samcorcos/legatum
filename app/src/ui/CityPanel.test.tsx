@@ -602,7 +602,7 @@ it('shows banked progress on cards and in the city, and what stays banked when s
   // The resumed item leaves the Banked line while it is the pending build.
   expect(container.querySelector('[data-testid="city-banked"]')).toBeNull();
   // The rule is one hover away on the picker title.
-  expect(document.body.textContent).toContain('Its progress stays banked with it in this city and resumes when you build it again');
+  expect(document.body.textContent).toContain('its progress stays banked and resumes if you build it again');
 });
 
 it('counts repeats on the Queue button and the queue list, inserting no line and stacking no badges', async () => {

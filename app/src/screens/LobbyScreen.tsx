@@ -281,11 +281,11 @@ export function Victory({ lobby }: { lobby: Lobby }) {
       {/* Equal targets (every team the same size) make the per-team list a copy of the seats table: one line says it. */}
       {uniform ? (
         <p className="lobby-victory-lede">
-          A team wins by reaching <Amount n={ts[0].target} unit="VP" /> and holding it for {HOLD_TURNS} turns; otherwise the most VP at turn {RULES.defaultTurnLimit}. Teammates share vision and victory.
+          A team wins by reaching <Amount n={ts[0].target} unit="VP" /> and holding it for {HOLD_TURNS} turns. If nobody does, the team with the most VP at turn {RULES.defaultTurnLimit} wins. Teammates share vision and victory.
         </p>
       ) : <>
       <p className="lobby-victory-lede">
-        A team wins by reaching its VP target and holding it for {HOLD_TURNS} turns; otherwise the most VP at turn {RULES.defaultTurnLimit}. Teammates share vision and victory.
+        A team wins by reaching its VP target and holding it for {HOLD_TURNS} turns. If nobody does, the team with the most VP at turn {RULES.defaultTurnLimit} wins. Teammates share vision and victory.
       </p>
       <div className="team-targets">
         {ts.map((t) => (

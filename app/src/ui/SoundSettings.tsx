@@ -26,7 +26,7 @@ export function SoundSettings() {
       // An older "off" switch reads as a slider at zero; moving it up turns that part back on.
       const value = prefs[part.on] ? Math.round(prefs[part.volume] * 100) : 0;
       return <div className="sound-row" key={part.volume}>
-        <span className="sound-part">{part.label}</span>
+        <span className="sound-part" data-off={prefs.muted || undefined}>{part.label}</span>
         <input type="range" min={0} max={100} step={5} aria-label={`${part.label} volume`}
           value={value} disabled={prefs.muted}
           onChange={(e) => {

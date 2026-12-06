@@ -81,8 +81,10 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'queueBuild': {
       const card = productionCard(target.value);
       const folded = card?.closest<HTMLDetailsElement>('details.unit-line');
-      // With a mouse there is no + Queue button: Shift+click on the card's Build queues it.
-      return folded && !folded.open ? folded.querySelector<HTMLElement>('summary') : card?.querySelector<HTMLElement>('button.queue-add, button.upgrade-queue, button.prod') ?? null;
+      if (folded && !folded.open) return folded.querySelector<HTMLElement>('summary');
+      // A touch screen queues with + Queue; with a mouse there is none, and Shift+click on the card's Build queues it.
+      // (querySelector returns the first match in document order, and Build comes before + Queue, so ask in turn.)
+      return card?.querySelector<HTMLElement>('button.queue-add, button.upgrade-queue') ?? card?.querySelector<HTMLElement>('button.prod') ?? null;
     }
     case 'ranged': return action(/^Ranged attack/i);
     case 'build': {

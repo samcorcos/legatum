@@ -4399,4 +4399,6 @@ dialog.gameover::backdrop {
 .cp-automation .btn[aria-pressed="true"], .cp-automation-inline .btn[aria-pressed="true"] { background: var(--primary-bg); color: var(--primary-ink); border-color: var(--primary-bg); }
 /* Queuing with a mouse is Shift+click on a card's Build: one quiet line beside the title says so (no + Queue button per card). */
 .city-panel .production-choose-block { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 10px; flex-wrap: wrap; }
+/* A Shift+click that can't queue says why in muted ink: a refusal never looks like the red action label. */
+.production-choice .prod-go.refused { color: var(--ink-2); font-weight: 500; }
 .cp-queue-hint { font: 500 11px/1.2 var(--sans); color: var(--ink-3, var(--ink-2)); white-space: nowrap; }
