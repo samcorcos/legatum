@@ -1,4 +1,5 @@
 import type { GameClient } from './client';
+import { useCombatFx } from './feel';
 import type { PlayerId, PlayerView, TurnResult } from './types';
 
 /** Omniscient God view ('god') or a specific AI empire's fogged seat (PlayerId). */
@@ -71,37 +72,39 @@ export function isTimelapseSpeed(obs: ObserverState): boolean {
 }
 
 export interface ObserverAnimTiming {
+  start: number;
   duration: number;
-  plan?: {
-    volley: number;
-    moves: Map<number, { t1: number }[]>;
-    clashes: { t: number }[];
-    total: number;
-  } | null;
+  plan?: { total: number } | null;
+  moments?: { total: number } | null;
+}
+
+export function isMapMotionDisabled(): boolean {
+  if (!useCombatFx.getState().enabled) return true;
+  return typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 }
 
 /**
  * Delay before advancing to the next turn during Observer playback.
- * When a turn has both ranged and melee/movement phases, wait for both phases to finish
- * at normal viewing speeds instead of cutting off movement right after the ranged volley.
+ * Uses the renderer's actual remaining animation timeline (`plan.total`, `moments.total`,
+ * `duration`, minus elapsed `now - anim.start`) so multi-phase ranged + movement/melee/death/capture
+ * turns play through cleanly at normal viewing speeds without stalling on already-finished
+ * animations or when Map animations / reduced motion are disabled.
  */
-export function observerStepDelayMs(speed: ObserverSpeed, anim: ObserverAnimTiming | null | undefined): number {
+export function observerStepDelayMs(
+  speed: ObserverSpeed,
+  anim: ObserverAnimTiming | null | undefined,
+  now: number = typeof performance !== 'undefined' ? performance.now() : Date.now(),
+  motionDisabled: boolean = isMapMotionDisabled(),
+): number {
   const base = OBSERVER_INTERVAL_MS[speed];
-  if (!anim || speed >= 8) return base;
-  let actionEnd = anim.duration;
-  if (anim.plan) {
-    actionEnd = Math.max(actionEnd, anim.plan.volley);
-    for (const steps of anim.plan.moves.values()) {
-      for (const s of steps) actionEnd = Math.max(actionEnd, s.t1);
-    }
-    for (const c of anim.plan.clashes) {
-      actionEnd = Math.max(actionEnd, c.t + 450);
-    }
-  }
-  if (actionEnd <= 0) return base;
-  if (speed <= 1) return Math.max(base, actionEnd + 180);
-  if (speed === 2) return Math.max(base, actionEnd + 80);
-  return Math.max(base, Math.min(actionEnd, 600));
+  if (!anim || speed >= 8 || motionDisabled) return base;
+  const totalMs = Math.max(anim.duration, anim.plan?.total ?? 0, anim.moments?.total ?? 0);
+  const elapsed = Math.max(0, now - anim.start);
+  const remaining = Math.max(0, totalMs - elapsed);
+  if (remaining <= 0) return base;
+  if (speed <= 1) return Math.max(base, remaining + 120);
+  if (speed === 2) return Math.max(base, remaining + 60);
+  return Math.max(base, Math.min(remaining, 600));
 }
 
 /** Read the active perspective's view from the engine without mutating state. */

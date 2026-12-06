@@ -93,25 +93,57 @@ describe('Observer timelapse state & hotkeys', () => {
     expect(isTimelapseSpeed({ ...obs, speed: 8 })).toBe(true);
   });
 
-  it('extends observer step delay for multi-phase ranged + movement/melee turns so movement is not cut off', () => {
+  it('uses actual remaining renderer timeline and keeps base cadence when completed or motion is disabled', () => {
+    const t0 = 10_000;
     // Quiet turn stays at the base interval (900ms at 1x).
-    expect(observerStepDelayMs(1, null)).toBe(900);
-    expect(observerStepDelayMs(1, { duration: 400, plan: null })).toBe(900);
+    expect(observerStepDelayMs(1, null, t0, false)).toBe(900);
+    expect(observerStepDelayMs(1, { start: t0, duration: 400, plan: null }, t0, false)).toBe(900);
 
-    // Two-phase combat turn (ranged volley 850ms + moves ending at 1550ms + melee clash at 1400ms -> 1850ms)
+    // Fresh two-phase combat turn uses renderer's actual plan.total (covering volley, moves, clashes, deaths, captures).
     const twoPhase = {
+      start: t0,
       duration: 500,
-      plan: {
-        volley: 850,
-        moves: new Map([[1, [{ t1: 1550 }]]]),
-        clashes: [{ t: 1400 }],
-        total: 2300,
-      },
+      plan: { total: 2300 },
     };
-    expect(observerStepDelayMs(1, twoPhase)).toBe(1850 + 180);
-    expect(observerStepDelayMs(2, twoPhase)).toBe(1850 + 80);
+    expect(observerStepDelayMs(1, twoPhase, t0, false)).toBe(2300 + 120);
+    expect(observerStepDelayMs(2, twoPhase, t0, false)).toBe(2300 + 60);
+    // Mid-animation only waits for the remaining time.
+    expect(observerStepDelayMs(2, twoPhase, t0 + 1500, false)).toBe(800 + 60);
+    // Completed 10-second-old animation immediately uses base cadence (400ms at 2x, 900ms at 1x).
+    expect(observerStepDelayMs(2, twoPhase, t0 + 10_000, false)).toBe(400);
+    expect(observerStepDelayMs(1, twoPhase, t0 + 10_000, false)).toBe(900);
+    // Motion disabled (Map animations Off or prefers-reduced-motion) always retains base cadence.
+    expect(observerStepDelayMs(2, twoPhase, t0, true)).toBe(400);
+    expect(observerStepDelayMs(1, twoPhase, t0, true)).toBe(900);
     // 8x timelapse skips animations and keeps 16ms cadence.
-    expect(observerStepDelayMs(8, twoPhase)).toBe(16);
+    expect(observerStepDelayMs(8, twoPhase, t0, false)).toBe(16);
+  });
+
+  it('resumes playback at normal 2x cadence (400ms) when the stored animation already finished', () => {
+    vi.useFakeTimers();
+    const stepSpy = vi.fn();
+    const origStep = useGame.getState().observerStepForward;
+    try {
+      const staleStart = performance.now() - 10_000;
+      useGame.setState({
+        screen: 'game',
+        views: [mockView(5)],
+        seat: 0,
+        observer: { ...createObserverState(5, '{}', 'h'), speed: 2, playing: false },
+        anim: { start: staleStart, duration: 1200, paths: new Map(), plan: { total: 2300 } as never, moments: null },
+        observerStepForward: stepSpy,
+      });
+
+      useGame.getState().observerPlay();
+      vi.advanceTimersByTime(399);
+      expect(stepSpy).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(stepSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      useGame.getState().observerPause();
+      useGame.setState({ observerStepForward: origStep, anim: null });
+      vi.useRealTimers();
+    }
   });
 
   it('handles F (fit world), H (clean HUD), and Escape (restore HUD) in observer mode', () => {
