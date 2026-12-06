@@ -90,7 +90,7 @@ AI-generated files use `"license": "LicenseRef-Legatum-Original"` plus `"generat
 
 **CI check:**
 1. Every file under `app/public/audio/` (except `licenses/`, the manifest and `CREDITS.md`) has exactly one manifest entry.
-2. `license` is in the allowlist: `CC0-1.0`, `CC-BY-3.0`, `CC-BY-4.0`, `CC-BY-SA-3.0`, `CC-BY-SA-4.0`, `GPL-2.0-or-later`, `GPL-3.0-or-later`, `LicenseRef-OGA-BY-3.0`, `LicenseRef-Legatum-Original`.
+2. `license` is in the allowlist: `CC0-1.0`, `Public-Domain`, `CC-BY-3.0`, `CC-BY-4.0`, `CC-BY-SA-3.0`, `CC-BY-SA-4.0`, `GPL-2.0-or-later`, `GPL-3.0-or-later`, `LicenseRef-OGA-BY-3.0`, `LicenseRef-Legatum-Original`.
 3. Any `license` matching `/NC|ND|Sampling/i` fails.
 4. Every BY, SA or GPL entry has a non-empty `attribution`, and a matching text exists in `licenses/`.
 5. `CREDITS.md` matches the output of regenerating it from the manifest.
@@ -148,23 +148,19 @@ Looked at and not used: the original Warzone 2100 soundtrack, Bos Wars, Advanced
 
 So at the defaults a battle sound sits about 6 dB over the music, a sting about 10 dB over it, and the land loop about 6 dB under it. 19 of the 107 files (clicks, order sounds, single hits) are too short for an integrated loudness figure; their peaks are between -1 and -8 dBTP. One fault was found and fixed: six 0 A.D. battle sounds (three bow releases, an arrow hit, the hoofbeats) had a `gain` that lifted their true peak to as much as +2 dBTP, which would clip with both sliders near full. `import_0ad.py` now caps each gain so the peak stays at or under -1 dBTP; those six are 1 to 3 dB quieter. This is measurement only. Whether the mix sounds right is a question for a person's ear.
 
-**Status (2026-11-25, fourth pass): GPL audio allowed, for the gaps CC sources left.** GPL audio from open-source games is allowed for these gaps, with the GPL noted in the credits. Built by `tools/audio/build_gpl.py`; every file is GPL-2.0-or-later and stays so after editing, and `licenses/GPL-2.0-or-later.txt` ships.
+**Status (2026-11-25, fourth pass — historical; superseded 2026-12-06 by seventh pass below):** GPL audio from open-source games was temporarily used for the gaps CC sources left (`tools/audio/build_gpl.py`, since removed).
 
-| Source | What we ship | Licence, and where it is stated |
+| Source (historical, replaced 2026-12-06) | What was shipped | Replacement |
 | --- | --- | --- |
-| The Battle for Wesnoth, `data/core/music/` (GitHub, exact paths) | 3 peace tracks (*Journey's End*, *Breaking the Chains*, *Nunc Dimittis*) and 3 war tracks (*Casualties of War*, *The City Falls*, *Weight of Revenge*), orchestral, for the Machine Age and the World War era (eras 6 and 7). The FreeCol and Unknown Horizons music now stops after the Industrial era | GPL v2+: per file in the game's `copyrights.csv`, with author and MD5; each download's MD5 was checked against it |
-| The Battle for Wesnoth, `data/core/sounds/` | the musket: `thunderstick.ogg` and `thunderstick-miss.ogg` by Richard Kettering (Jetrel), the game's black-powder gun. Plays for a musket volley and for a melee of musket-armed units | GPL v2+: `copyrights.csv` |
-| Warzone 2100, `base.wz` (Ubuntu package `warzone2100-data` 4.4.2-1build3) | the drone: `audio/sfx/vehicle/vtol-move.ogg`, the engine of an unmanned-era hover aircraft, for the Future era's Combat Drone as it flies in | GPL v2+: `debian/copyright`, `Files: *` |
+| The Battle for Wesnoth, `data/core/music/` | 3 peace tracks (*Journey's End*, *Breaking the Chains*, *Nunc Dimittis*) and 3 war tracks (*Casualties of War*, *The City Falls*, *Weight of Revenge*) | Replaced by 6 Public Domain / CC0 orchestral tracks (`tools/audio/build_pd_audio.py`) |
+| The Battle for Wesnoth, `data/core/sounds/` | `thunderstick.ogg`, `thunderstick-miss.ogg` (musket) | Replaced by `old musket bang.wav` by `bruno.auzet`, CC0-1.0 (`tools/audio/build_pd_audio.py`) |
+| Warzone 2100, `base.wz` | `audio/sfx/vehicle/vtol-move.ogg` (drone) | Replaced by original CC0-1.0 multi-rotor synthesis (`tools/audio/build_original_fx.py`) |
 
-Looked at and not used: Advanced Strategic Command's three tracks (22 kHz, 80 kb/s MP3s from 2002: too low a quality), Widelands' music (pastoral, for a medieval economy game; no Mesoamerican piece despite its Amazons tribe), Bos Wars (voice lines and science-fiction weapons), FreeCol's `sound/meet/aztec.ogg` (a 10 s sting, not music). Still missing after this pass (the fifth pass below adds the second): Mesoamerican music for the Aztecs, and the fall of a gunpowder-age unit. The Wesnoth pieces were written for a fantasy game; they were chosen by title, author and measurement, and nobody has listened to them in the game.
+Looked at and not used: Advanced Strategic Command's three tracks (22 kHz, 80 kb/s MP3s from 2002: too low a quality), Widelands' music (pastoral, for a medieval economy game; no Mesoamerican piece despite its Amazons tribe), Bos Wars (voice lines and science-fiction weapons), FreeCol's `sound/meet/aztec.ogg` (a 10 s sting, not music).
 
-**Status (2026-11-25, fifth pass): the fall of a gunpowder-age unit.** Built by `tools/audio/build_gpl.py`.
+**Status (2026-11-25, fifth pass — historical; superseded 2026-12-06 by seventh pass below):** falling gunpowder-age soldier cries (`human-die-1..3.ogg` from Wesnoth, GPL-2.0-or-later) were replaced on 2026-12-06 by CC0-1.0 Freesound recordings by `Blankened` (`tools/audio/build_pd_audio.py`).
 
-| Source | What we ship | Licence, and where it is stated |
-| --- | --- | --- |
-| The Battle for Wesnoth, `data/core/sounds/` | a falling soldier: `human-die-1.ogg` to `human-die-3.ogg` by Lari Nieminen (zookeeper), 44.1 kHz. Plays when a soldier of the gunpowder age or later falls (Musketman to Infantry, the gun-age horse, the Field Cannon's crew) | GPL v2+: `copyrights.csv`; each download's MD5 was checked against it |
-
-A destroyed machine (tank, artillery piece, aircraft, drone, Mechanised Infantry, Hunter-Killer) sounds the explosion recording already shipped. A Settler's loss stays silent. Looked at and not used: Warzone 2100's explosions and screams (11 to 16 kHz: too low a quality). Still missing after this pass (the sixth pass below adds it): Mesoamerican music for the Aztecs.
+A destroyed machine (tank, artillery piece, aircraft, drone, Mechanised Infantry, Hunter-Killer) sounds the explosion recording already shipped. A Settler's loss stays silent.
 
 **Status (2026-11-26, sixth pass): music in a Mesoamerican style for the Aztecs.** Built by `tools/audio/build_aztec.py`.
 
@@ -173,4 +169,14 @@ A destroyed machine (tank, artillery piece, aircraft, drone, Mechanised Infantry
 | OpenGameArt, *Forgotten Music of Aztecs* by Alexandr Zhelanov | *Great Pyramids*, *Life in Forest* and *Face to Face*, written for an online game about the Aztecs. 128 kb/s MP3, the only form published | CC BY 3.0: the page, with the attribution "Alexandr Zhelanov https://soundcloud.com/alexandr-zhelanov" |
 | OpenGameArt, *Ritual Traps* by Alexandr Zhelanov | *Ritual Traps*, "ethnic ancient aztecs\maya music style" in the author's words (the Ogg Vorbis file) | CC BY 4.0: the page, same attribution |
 
-The four are the Aztecs' peace music in every era and lead their playlist (*Great Pyramids* opens it); the two New World pieces from FreeCol stay behind them. A cloud session cannot reach opengameart.org, so the files were downloaded on another machine; the script checks each file's MD5. Nobody has listened to them in the game: they were chosen by title, the author's description and measurement. With this pass every gap named above has a recording.
+The four are the Aztecs' peace music in every era and lead their playlist (*Great Pyramids* opens it); the two New World pieces from FreeCol stay behind them.
+
+**Status (2026-12-06, seventh pass — #991): all 12 GPL-2.0-or-later audio files replaced (zero GPL audio shipped).** Built by `tools/audio/build_original_fx.py` and `tools/audio/build_pd_audio.py`; `tools/audio/build_gpl.py` and `app/public/audio/licenses/GPL-2.0-or-later.txt` removed.
+
+| Source | What we ship | Licence |
+| --- | --- | --- |
+| Original Legatum synthesis (`tools/audio/build_original_fx.py`) | `fx/drone.m4a` (seed 601 multi-rotor swarm pass) | CC0-1.0 |
+| Freesound (`bruno.auzet`, #538795) | `fx/musket-1.m4a` ("old musket bang.wav") | CC0-1.0 |
+| Freesound (`Blankened`, #577032 & #554443) | `fx/soldier-falls-1.m4a`, `fx/soldier-falls-2.m4a` ("MaleDeathSound13.wav", "Male Death Sound") | CC0-1.0 |
+| Musopen / Wikimedia Commons | 5 orchestral tracks for Machine Age & World War (Dvořák Sym. 9 II & IV, Brahms Sym. 3 II & Sym. 4 IV, Mussorgsky *Night on Bald Mountain*) | Public-Domain (`PD-old-100` + `PD-author\|Musopen`) |
+| Peabody Symphony Orchestra / Wikimedia Commons | `music/mahler-adagietto.m4a` (Mahler Sym. 5, IV. Adagietto) | CC0-1.0 |

@@ -1741,16 +1741,30 @@
     "rationale": "Waves when the view is over the sea."
   },
   {
-    "file": "music/journeys-end.m4a",
+    "file": "fx/drone.m4a",
     "events": [
-      "music:journeys-end"
+      "fx:drone:1"
     ],
-    "title": "Journey's End",
-    "author": "Mattias Westlund",
-    "source": "https://raw.githubusercontent.com/wesnoth/wesnoth/master/data/core/music/journeys_end.ogg",
-    "license": "GPL-2.0-or-later",
-    "attribution": "\"Journey's End\" by Mattias Westlund, from The Battle for Wesnoth (https://www.wesnoth.org/), GPL v2 or later (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html), edited for Legatum",
-    "modified": "leading 0.47 s and trailing 3.09 s below -60 dBFS trimmed; static gain -4.3 dB toward -20 LUFS with the true peak under -2 dBTP (now -20.1 LUFS, -4.3 dBTP); transcoded to AAC-LC 96 kb/s stereo .m4a; metadata stripped",
+    "title": "Combat drone multi-rotor pass",
+    "author": "Legatum",
+    "source": "https://github.com/samcorcos/legatum/blob/master/tools/audio/build_original_fx.py",
+    "attribution": "\"Combat drone multi-rotor pass\" by Legatum, CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)",
+    "rationale": "A combat drone flies in.",
+    "license": "CC0-1.0",
+    "modified": "synthesised at 44.1 kHz mono (2.09 s, 3 ms fade-in and 10 ms fade-out); static gain -7.1 dB to -24.0 LUFS (-9.3 dBTP); encoded as AAC-LC 96 kb/s mono .m4a; metadata stripped",
+    "gain": 1
+  },
+  {
+    "file": "music/new-world-largo.m4a",
+    "events": [
+      "music:new-world-largo"
+    ],
+    "title": "Symphony No. 9 \"From the New World\", II. Largo",
+    "author": "Antonín Dvořák (Musopen)",
+    "source": "https://commons.wikimedia.org/wiki/File:Antonin_Dvorak_-_symphony_no._9_in_e_minor_'from_the_new_world',_op._95_-_ii._largo.ogg",
+    "license": "Public-Domain",
+    "attribution": "\"Symphony No. 9 \"From the New World\", II. Largo\" by Antonín Dvořák (Musopen), Public Domain (Musopen / Wikimedia Commons), edited for Legatum",
+    "modified": "leading 0.02 s and trailing 0.00 s below -60 dBFS trimmed; cut to the first 240 s with a 6 s fade-out; static gain -2.2 dB toward -20 LUFS with the true peak under -2 dBTP (now -24.7 LUFS, -1.8 dBTP); transcoded to AAC-LC 96 kb/s stereo .m4a; metadata stripped",
     "rationale": "Peace music every people hears, in the Machine Age and the World War era.",
     "mood": "peace",
     "peoples": [],
@@ -1760,16 +1774,16 @@
     ]
   },
   {
-    "file": "music/breaking-the-chains.m4a",
+    "file": "music/mahler-adagietto.m4a",
     "events": [
-      "music:breaking-the-chains"
+      "music:mahler-adagietto"
     ],
-    "title": "Breaking the Chains",
-    "author": "Mattias Westlund",
-    "source": "https://raw.githubusercontent.com/wesnoth/wesnoth/master/data/core/music/breaking_the_chains.ogg",
-    "license": "GPL-2.0-or-later",
-    "attribution": "\"Breaking the Chains\" by Mattias Westlund, from The Battle for Wesnoth (https://www.wesnoth.org/), GPL v2 or later (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html), edited for Legatum",
-    "modified": "leading 0.40 s and trailing 2.71 s below -60 dBFS trimmed; static gain -2.4 dB toward -20 LUFS with the true peak under -2 dBTP (now -20.1 LUFS, -2.5 dBTP); transcoded to AAC-LC 96 kb/s stereo .m4a; metadata stripped",
+    "title": "Symphony No. 5, IV. Adagietto",
+    "author": "Gustav Mahler (Peabody Symphony Orchestra)",
+    "source": "https://commons.wikimedia.org/wiki/File:Mahler_Symphony_No._5,_IV._Adagietto.ogg",
+    "license": "CC0-1.0",
+    "attribution": "\"Symphony No. 5, IV. Adagietto\" by Gustav Mahler (Peabody Symphony Orchestra), CC0 1.0 (Wikimedia Commons), edited for Legatum",
+    "modified": "leading 0.00 s and trailing 0.00 s below -60 dBFS trimmed; cut to the first 240 s with a 6 s fade-out; static gain +11.4 dB toward -20 LUFS with the true peak under -2 dBTP (now -22.0 LUFS, -2.3 dBTP); transcoded to AAC-LC 96 kb/s stereo .m4a; metadata stripped",
     "rationale": "Peace music every people hears, in the Machine Age and the World War era.",
     "mood": "peace",
     "peoples": [],
@@ -1779,16 +1793,16 @@
     ]
   },
   {
-    "file": "music/nunc-dimittis.m4a",
+    "file": "music/brahms-symphony-3-andante.m4a",
     "events": [
-      "music:nunc-dimittis"
+      "music:brahms-symphony-3-andante"
     ],
-    "title": "Nunc Dimittis",
-    "author": "Jeremy Nicoll",
-    "source": "https://raw.githubusercontent.com/wesnoth/wesnoth/master/data/core/music/nunc_dimittis.ogg",
-    "license": "GPL-2.0-or-later",
-    "attribution": "\"Nunc Dimittis\" by Jeremy Nicoll, from The Battle for Wesnoth (https://www.wesnoth.org/), GPL v2 or later (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html), edited for Legatum",
-    "modified": "leading 0.43 s and trailing 1.02 s below -60 dBFS trimmed; static gain -3.3 dB toward -20 LUFS with the true peak under -2 dBTP (now -20.1 LUFS, -3.2 dBTP); transcoded to AAC-LC 96 kb/s stereo .m4a; metadata stripped",
+    "title": "Symphony No. 3 in F major, Op. 90, II. Andante",
+    "author": "Johannes Brahms (Musopen Symphony)",
+    "source": "https://commons.wikimedia.org/wiki/File:Brahms_-_Symphony_No._3_in_F_major,_Op._90_-_II._Andante_(Musopen_Symphony).flac",
+    "license": "Public-Domain",
+    "attribution": "\"Symphony No. 3 in F major, Op. 90, II. Andante\" by Johannes Brahms (Musopen Symphony), Public Domain (Musopen / Wikimedia Commons), edited for Legatum",
+    "modified": "leading 0.43 s and trailing 1.58 s below -60 dBFS trimmed; cut to the first 240 s with a 6 s fade-out; static gain +5.2 dB toward -20 LUFS with the true peak under -2 dBTP (now -22.1 LUFS, -1.8 dBTP); transcoded to AAC-LC 96 kb/s stereo .m4a; metadata stripped",
     "rationale": "Peace music every people hears, in the Machine Age and the World War era.",
     "mood": "peace",
     "peoples": [],
@@ -1798,16 +1812,16 @@
     ]
   },
   {
-    "file": "music/casualties-of-war.m4a",
+    "file": "music/new-world-allegro.m4a",
     "events": [
-      "music:casualties-of-war"
+      "music:new-world-allegro"
     ],
-    "title": "Casualties of War",
-    "author": "Tyler Johnson",
-    "source": "https://raw.githubusercontent.com/wesnoth/wesnoth/master/data/core/music/casualties_of_war.ogg",
-    "license": "GPL-2.0-or-later",
-    "attribution": "\"Casualties of War\" by Tyler Johnson, from The Battle for Wesnoth (https://www.wesnoth.org/), GPL v2 or later (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html), edited for Legatum",
-    "modified": "leading 0.29 s and trailing 1.27 s below -60 dBFS trimmed; cut to the first 240 s with a 6 s fade-out; static gain -3.9 dB toward -20 LUFS with the true peak under -2 dBTP (now -23.3 LUFS, -2.1 dBTP); transcoded to AAC-LC 96 kb/s stereo .m4a; metadata stripped",
+    "title": "Symphony No. 9 \"From the New World\", IV. Allegro con fuoco",
+    "author": "Antonín Dvořák (Musopen)",
+    "source": "https://commons.wikimedia.org/wiki/File:Antonin_Dvorak_-_symphony_no._9_in_e_minor_'from_the_new_world',_op._95_-_iv._allegro_con_fuoco.ogg",
+    "license": "Public-Domain",
+    "attribution": "\"Symphony No. 9 \"From the New World\", IV. Allegro con fuoco\" by Antonín Dvořák (Musopen), Public Domain (Musopen / Wikimedia Commons), edited for Legatum",
+    "modified": "leading 0.02 s and trailing 0.00 s below -60 dBFS trimmed; cut to the first 240 s with a 6 s fade-out; static gain -6.0 dB toward -20 LUFS with the true peak under -2 dBTP (now -20.1 LUFS, -4.1 dBTP); transcoded to AAC-LC 96 kb/s stereo .m4a; metadata stripped",
     "rationale": "Plays during an empire war, in the Machine Age and the World War era.",
     "mood": "war",
     "peoples": [],
@@ -1817,16 +1831,16 @@
     ]
   },
   {
-    "file": "music/the-city-falls.m4a",
+    "file": "music/night-on-bald-mountain.m4a",
     "events": [
-      "music:the-city-falls"
+      "music:night-on-bald-mountain"
     ],
-    "title": "The City Falls",
-    "author": "Doug Kaufman",
-    "source": "https://raw.githubusercontent.com/wesnoth/wesnoth/master/data/core/music/the_city_falls.ogg",
-    "license": "GPL-2.0-or-later",
-    "attribution": "\"The City Falls\" by Doug Kaufman, from The Battle for Wesnoth (https://www.wesnoth.org/), GPL v2 or later (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html), edited for Legatum",
-    "modified": "leading 0.46 s and trailing 0.52 s below -60 dBFS trimmed; cut to the first 240 s with a 6 s fade-out; static gain -3.3 dB toward -20 LUFS with the true peak under -2 dBTP (now -20.1 LUFS, -3.0 dBTP); transcoded to AAC-LC 96 kb/s stereo .m4a; metadata stripped",
+    "title": "Night on Bald Mountain",
+    "author": "Modest Mussorgsky (Musopen)",
+    "source": "https://commons.wikimedia.org/wiki/File:Modest_Mussorgsky_-_night_on_bald_mountain.ogg",
+    "license": "Public-Domain",
+    "attribution": "\"Night on Bald Mountain\" by Modest Mussorgsky (Musopen), Public Domain (Musopen / Wikimedia Commons), edited for Legatum",
+    "modified": "leading 0.02 s and trailing 0.00 s below -60 dBFS trimmed; cut to the first 240 s with a 6 s fade-out; static gain +0.3 dB toward -20 LUFS with the true peak under -2 dBTP (now -20.6 LUFS, -2.6 dBTP); transcoded to AAC-LC 96 kb/s stereo .m4a; metadata stripped",
     "rationale": "Plays during an empire war, in the Machine Age and the World War era.",
     "mood": "war",
     "peoples": [],
@@ -1836,16 +1850,16 @@
     ]
   },
   {
-    "file": "music/weight-of-revenge.m4a",
+    "file": "music/brahms-symphony-4-allegro.m4a",
     "events": [
-      "music:weight-of-revenge"
+      "music:brahms-symphony-4-allegro"
     ],
-    "title": "Weight of Revenge",
-    "author": "Doug Kaufman",
-    "source": "https://raw.githubusercontent.com/wesnoth/wesnoth/master/data/core/music/weight_of_revenge.ogg",
-    "license": "GPL-2.0-or-later",
-    "attribution": "\"Weight of Revenge\" by Doug Kaufman, from The Battle for Wesnoth (https://www.wesnoth.org/), GPL v2 or later (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html), edited for Legatum",
-    "modified": "leading 0.93 s and trailing 0.88 s below -60 dBFS trimmed; cut to the first 240 s with a 6 s fade-out; static gain -6.3 dB toward -20 LUFS with the true peak under -2 dBTP (now -20.1 LUFS, -5.5 dBTP); transcoded to AAC-LC 96 kb/s stereo .m4a; metadata stripped",
+    "title": "Symphony No. 4 in E minor, Op. 98, IV. Allegro energico e passionato",
+    "author": "Johannes Brahms (Musopen Symphony)",
+    "source": "https://commons.wikimedia.org/wiki/File:Brahms_-_Symphony_No._4_in_E_minor,_Op._98_-_IV._Allegro_energico_e_passionato_-_Pi%C3%B9_allegro_(Musopen_Symphony).flac",
+    "license": "Public-Domain",
+    "attribution": "\"Symphony No. 4 in E minor, Op. 98, IV. Allegro energico e passionato\" by Johannes Brahms (Musopen Symphony), Public Domain (Musopen / Wikimedia Commons), edited for Legatum",
+    "modified": "leading 0.22 s and trailing 0.38 s below -60 dBFS trimmed; cut to the first 240 s with a 6 s fade-out; static gain -2.6 dB toward -20 LUFS with the true peak under -2 dBTP (now -20.1 LUFS, -3.6 dBTP); transcoded to AAC-LC 96 kb/s stereo .m4a; metadata stripped",
     "rationale": "Plays during an empire war, in the Machine Age and the World War era.",
     "mood": "war",
     "peoples": [],
@@ -1859,83 +1873,41 @@
     "events": [
       "fx:musket:1"
     ],
-    "title": "Musket shot (thunderstick.ogg)",
-    "author": "Richard Kettering (Jetrel)",
-    "source": "https://raw.githubusercontent.com/wesnoth/wesnoth/master/data/core/sounds/thunderstick.ogg",
-    "attribution": "\"Musket shot (thunderstick.ogg)\" by Richard Kettering (Jetrel), from The Battle for Wesnoth (https://www.wesnoth.org/), GPL v2 or later (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html), edited for Legatum",
+    "title": "old musket bang.wav",
+    "author": "bruno.auzet",
+    "source": "https://freesound.org/people/bruno.auzet/sounds/538795/",
+    "license": "CC0-1.0",
+    "attribution": "\"old musket bang.wav\" by bruno.auzet (freesound.org), CC0 1.0, edited for Legatum",
+    "modified": "silence trimmed, cut to at most 2.5 s, 3 ms fade-in and 10 ms fade-out; static gain -1.2 dB (now -22.5 LUFS, -3.4 dBTP); mixed to mono, resampled to 44.1 kHz, encoded as AAC-LC 64 kb/s .m4a; metadata stripped",
     "rationale": "A musket fires.",
-    "license": "GPL-2.0-or-later",
-    "modified": "silence trimmed, cut to at most 2.5 s, 3 ms fade-in and 10 ms fade-out; static gain -8.0 dB (now -20.0 LUFS, -4.2 dBTP); mixed to mono, resampled to 44.1 kHz, encoded as AAC-LC 64 kb/s .m4a; metadata stripped",
-    "gain": 0.63
-  },
-  {
-    "file": "fx/musket-2.m4a",
-    "events": [
-      "fx:musket:2"
-    ],
-    "title": "Musket shot (thunderstick-miss.ogg)",
-    "author": "Richard Kettering (Jetrel)",
-    "source": "https://raw.githubusercontent.com/wesnoth/wesnoth/master/data/core/sounds/thunderstick-miss.ogg",
-    "attribution": "\"Musket shot (thunderstick-miss.ogg)\" by Richard Kettering (Jetrel), from The Battle for Wesnoth (https://www.wesnoth.org/), GPL v2 or later (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html), edited for Legatum",
-    "rationale": "A musket fires.",
-    "license": "GPL-2.0-or-later",
-    "modified": "silence trimmed, cut to at most 2.5 s, 3 ms fade-in and 10 ms fade-out; static gain +5.2 dB (now -31.4 LUFS, -5.1 dBTP); mixed to mono, resampled to 44.1 kHz, encoded as AAC-LC 64 kb/s .m4a; metadata stripped",
-    "gain": 1.6
+    "gain": 0.84
   },
   {
     "file": "fx/soldier-falls-1.m4a",
     "events": [
       "fx:fall:1"
     ],
-    "title": "Soldier falls (human-die-1.ogg)",
-    "author": "Lari Nieminen (zookeeper)",
-    "source": "https://raw.githubusercontent.com/wesnoth/wesnoth/master/data/core/sounds/human-die-1.ogg",
-    "attribution": "\"Soldier falls (human-die-1.ogg)\" by Lari Nieminen (zookeeper), from The Battle for Wesnoth (https://www.wesnoth.org/), GPL v2 or later (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html), edited for Legatum",
+    "title": "MaleDeathSound13.wav",
+    "author": "Blankened",
+    "source": "https://freesound.org/people/Blankened/sounds/577032/",
+    "license": "CC0-1.0",
+    "attribution": "\"MaleDeathSound13.wav\" by Blankened (freesound.org), CC0 1.0, edited for Legatum",
+    "modified": "silence trimmed, cut to at most 1.8 s, 3 ms fade-in and 10 ms fade-out; static gain -1.7 dB (now -20.1 LUFS, -7.5 dBTP); mixed to mono, resampled to 44.1 kHz, encoded as AAC-LC 64 kb/s .m4a; metadata stripped",
     "rationale": "A soldier of the gunpowder age or later falls.",
-    "license": "GPL-2.0-or-later",
-    "modified": "silence trimmed, cut to at most 1.5 s, 3 ms fade-in and 10 ms fade-out; static gain -4.1 dB (now -19.8 LUFS, -4.2 dBTP); mixed to mono, resampled to 44.1 kHz, encoded as AAC-LC 64 kb/s .m4a; metadata stripped",
-    "gain": 0.61
+    "gain": 0.63
   },
   {
     "file": "fx/soldier-falls-2.m4a",
     "events": [
       "fx:fall:2"
     ],
-    "title": "Soldier falls (human-die-2.ogg)",
-    "author": "Lari Nieminen (zookeeper)",
-    "source": "https://raw.githubusercontent.com/wesnoth/wesnoth/master/data/core/sounds/human-die-2.ogg",
-    "attribution": "\"Soldier falls (human-die-2.ogg)\" by Lari Nieminen (zookeeper), from The Battle for Wesnoth (https://www.wesnoth.org/), GPL v2 or later (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html), edited for Legatum",
-    "rationale": "A soldier of the gunpowder age or later falls.",
-    "license": "GPL-2.0-or-later",
-    "modified": "silence trimmed, cut to at most 1.5 s, 3 ms fade-in and 10 ms fade-out; static gain -4.1 dB (now -20.8 LUFS, -4.1 dBTP); mixed to mono, resampled to 44.1 kHz, encoded as AAC-LC 64 kb/s .m4a; metadata stripped",
-    "gain": 0.69
-  },
-  {
-    "file": "fx/soldier-falls-3.m4a",
-    "events": [
-      "fx:fall:3"
-    ],
-    "title": "Soldier falls (human-die-3.ogg)",
-    "author": "Lari Nieminen (zookeeper)",
-    "source": "https://raw.githubusercontent.com/wesnoth/wesnoth/master/data/core/sounds/human-die-3.ogg",
-    "attribution": "\"Soldier falls (human-die-3.ogg)\" by Lari Nieminen (zookeeper), from The Battle for Wesnoth (https://www.wesnoth.org/), GPL v2 or later (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html), edited for Legatum",
-    "rationale": "A soldier of the gunpowder age or later falls.",
-    "license": "GPL-2.0-or-later",
-    "modified": "silence trimmed, cut to at most 1.5 s, 3 ms fade-in and 10 ms fade-out; static gain -5.4 dB (now -20.0 LUFS, -5.4 dBTP); mixed to mono, resampled to 44.1 kHz, encoded as AAC-LC 64 kb/s .m4a; metadata stripped",
-    "gain": 0.63
-  },
-  {
-    "file": "fx/drone.m4a",
-    "events": [
-      "fx:drone:1"
-    ],
-    "title": "Combat drone multi-rotor pass",
-    "author": "Legatum",
-    "source": "https://github.com/samcorcos/legatum/blob/master/tools/audio/build_original_fx.py",
-    "attribution": "\"Combat drone multi-rotor pass\" by Legatum, CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)",
-    "rationale": "A combat drone flies in.",
+    "title": "Male Death Sound",
+    "author": "Blankened",
+    "source": "https://freesound.org/people/Blankened/sounds/554443/",
     "license": "CC0-1.0",
-    "modified": "synthesised at 44.1 kHz mono (2.09 s, 3 ms fade-in and 10 ms fade-out); static gain -7.1 dB to -24.0 LUFS (-9.3 dBTP); encoded as AAC-LC 96 kb/s mono .m4a; metadata stripped",
-    "gain": 1
+    "attribution": "\"Male Death Sound\" by Blankened (freesound.org), CC0 1.0, edited for Legatum",
+    "modified": "silence trimmed, cut to at most 1.5 s, 3 ms fade-in and 10 ms fade-out; static gain -6.4 dB (now -22.6 LUFS, -4.4 dBTP); mixed to mono, resampled to 44.1 kHz, encoded as AAC-LC 64 kb/s .m4a; metadata stripped",
+    "rationale": "A soldier of the gunpowder age or later falls.",
+    "gain": 0.85
   }
 ]

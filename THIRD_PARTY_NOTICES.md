@@ -4,12 +4,11 @@ Legatum's own code is source-available under the PolyForm Noncommercial License 
 original artwork, cinematics, game writing and brand are All Rights Reserved (`LICENSE-ART`). It builds on
 the open-source components and third-party media below, each under its own licence. Last audited 2026-12-05
 against `Cargo.lock` (92 external Rust crates), `app/package-lock.json` (186 npm packages) and
-`app/public/audio/manifest.json` (123 audio files). No shipped code dependency is GPL, LGPL-only or AGPL,
+`app/public/audio/manifest.json` (121 audio files: 120 third-party and 1 original Legatum CC0 drone sound). No shipped code dependency or audio file is GPL, LGPL-only or AGPL,
 none is unlicensed, and none comes from git or from a path outside this repository. (Note: `sharp`'s
 dev-only image-processing helper packages `@img/sharp-libvips-*` are LGPL-3.0-or-later and are build-time
-devDependencies only, never shipped in the web build. Eleven third-party audio files under
-`app/public/audio/` are GPL-2.0-or-later and 53 are CC BY-SA 3.0; they remain under their original licences
-and the 11 GPL files are flagged for replacement before any commercial release.)
+devDependencies only, never shipped in the web build. Fifty-three third-party audio files under
+`app/public/audio/` are CC BY-SA 3.0 and remain under their original licence.)
 
 Where a component offers a choice of licences, Legatum uses it under MIT or, where MIT is not offered, Apache-2.0.
 
@@ -77,16 +76,17 @@ Contributor Covenant 2.1 (CC BY 4.0), as it says.
 
 ## Audio
 
-The shipped music and sound effects (`app/public/audio/`, 123 files) are third-party works under five licences.
+The shipped music and sound effects (`app/public/audio/`, 121 files: 120 third-party works plus 1 original Legatum CC0 drone sound) span five licences (zero GPL).
 The per-file source, author and processing are in `app/public/audio/CREDITS.md` and
 `app/public/audio/manifest.json`, and the same credits appear in the game under How to Play → Credits.
 
-- **CC0 1.0** (44 files; no attribution required, courtesy credit is given): Kenney (kenney.nl: Music Jingles,
+- **CC0 1.0** (48 files; no attribution required, courtesy credit is given): Kenney (kenney.nl: Music Jingles,
   RPG Audio, Impact Sounds; 34 files), Breviceps ("Short Choir", freesound.org; 2 files), Bastianhallo ("Level up", freesound.org; 1 file), vitalezzz
-  ("Eclipse Legion", opengameart.org; the title piece and the war excerpt are edits of that one work), four Freesound recordings: qubodup ("Tanks Shooting", copied
-  from Unciv), conleec ("VHCL_S_Airplane_Prop_001.wav"), mffm ("Airliner Flyby.wav") and monotraum ("sea waves atmo.wav"), the last three as clips the ESC-50
-  dataset marks CC0 in its LICENSE file, and one original Legatum procedural multi-rotor synthesis (`fx/drone.m4a`). The licence
+  ("Eclipse Legion", opengameart.org; the title piece and the war excerpt are edits of that one work), seven Freesound recordings — qubodup ("Tanks Shooting", copied
+  from Unciv), conleec ("VHCL_S_Airplane_Prop_001.wav"), mffm ("Airliner Flyby.wav") and monotraum ("sea waves atmo.wav") (the last three as clips the ESC-50
+  dataset marks CC0 in its LICENSE file), bruno.auzet ("old musket bang.wav"), and Blankened ("MaleDeathSound13.wav" and "Male Death Sound") — one orchestral track from the Peabody Symphony Orchestra (Mahler Symphony No. 5, IV. Adagietto, Wikimedia Commons), and one original Legatum procedural multi-rotor synthesis (`fx/drone.m4a`, `tools/audio/build_original_fx.py`). The licence
   text is in `app/public/audio/licenses/CC0-1.0.txt`.
+- **Public Domain** (5 music tracks, for the Machine Age and the World War era): orchestral recordings dedicated to the public domain by Musopen (https://musopen.org/, via Wikimedia Commons): Antonín Dvořák's *Symphony No. 9 "From the New World"* (II. Largo and IV. Allegro con fuoco), Johannes Brahms's *Symphony No. 3* (II. Andante) and *Symphony No. 4* (IV. Allegro energico e passionato), and Modest Mussorgsky's *Night on Bald Mountain*. Trimmed, loudness-matched and re-encoded (`tools/audio/build_pd_audio.py`).
 - **CC BY-SA 3.0** (41 files: 16 music tracks, 3 land sounds, 22 battle sounds): from 0 A.D., Copyright Wildfire
   Games (https://www.wildfiregames.com/), licensed under Creative Commons Attribution-ShareAlike 3.0
   (https://creativecommons.org/licenses/by-sa/3.0/). They were trimmed, loudness-matched and re-encoded for Legatum
@@ -102,14 +102,6 @@ The per-file source, author and processing are in `app/public/audio/CREDITS.md` 
   Ubuntu's `warzone2100-music` package), licensed under Creative Commons Attribution-ShareAlike 3.0
   (https://creativecommons.org/licenses/by-sa/3.0/). Cut to the first four minutes, loudness-matched and re-encoded
   (`tools/audio/build_later.py`); the edited files stay under CC BY-SA 3.0.
-- **GPL version 2 or later** (11 files, for sounds no CC source covered):
-  6 music tracks for the Machine Age and the World War era from The Battle for Wesnoth (https://www.wesnoth.org/),
-  by Mattias Westlund, Jeremy Nicoll, Tyler Johnson and Doug Kaufman; two musket shots by Richard Kettering (Jetrel)
-  and three cries of a falling soldier by Lari Nieminen (zookeeper), also from The Battle for Wesnoth (author and licence of each file in the game's `copyrights.csv`). Trimmed,
-  loudness-matched and re-encoded (`tools/audio/build_gpl.py`, which names each source file); the edited files stay
-  under the GPL, version 2 or later. The licence text is in `app/public/audio/licenses/GPL-2.0-or-later.txt`. The
-  GPL covers these audio files only: they are separate works that the game plays, and it does not extend to
-  Legatum's code or art.
 - **CC BY 4.0** (11 files): 8 music tracks by Alexander Zhelanov and Stian Grenborgen from FreeCol
   (https://www.freecol.org/; Debian's copyright file for the game: `data/default/resources/music/default/*`),
   "Ritual Traps" by Alexandr Zhelanov (https://soundcloud.com/alexandr-zhelanov;
