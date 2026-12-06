@@ -15,7 +15,7 @@ async function whole(control: Locator) {
 export async function expectSidebarGlance(page: Page) {
   const sidebar = page.getByRole('complementary', { name: 'Empire sidebar' });
   await expect(sidebar).toBeVisible();
-  for (const selector of ['.race-headline', '.sidebar-objective', '.sidebar-goal > summary, .sidebar-goal-action .goal-action-btn', '.cta', '.minimap']) {
+  for (const selector of ['.race-headline', '.sidebar-objective', '.sidebar-goal > summary, .sidebar-goal-action .goal-action-btn', '.cta']) {
     const el = sidebar.locator(selector);
     if (!await el.count() || !await el.isVisible()) continue;
     // The next-Age objective sits below the always-open rivals table, so a short window scrolls to it.
@@ -24,15 +24,11 @@ export async function expectSidebarGlance(page: Page) {
     await sidebar.locator('.sidebar-scroll').evaluate(el => { el.scrollTop = 0; });
   }
   await sidebar.locator('.sidebar-scroll').evaluate(el => { el.scrollTop = 0; });
-  // No persistent panel on the bottom centre. The selection task owns the left side.
-  const mini = await sidebar.locator('.minimap').boundingBox();
+  // Minimap is pinned bottom-left with docked lenses; verify it stays inside the viewport when shown.
+  const mini = await page.locator('.minimap').boundingBox();
   if (mini) {
-    const col = (await sidebar.boundingBox())!;
-    expect(mini.x).toBeGreaterThanOrEqual(col.x);
-    expect(mini.y + mini.height).toBeLessThanOrEqual(col.y + col.height + 1);
-  } else {
-    expect(await page.evaluate(() => innerWidth <= 1100 && innerHeight <= 700 && !!document.querySelector('.unit-panel')),
-      'the minimap is hidden only beside an open unit panel on a short screen').toBe(true);
+    expect(mini.x).toBeGreaterThanOrEqual(0);
+    expect(mini.y + mini.height).toBeLessThanOrEqual(await page.evaluate(() => innerHeight + 1));
   }
   const overflows = await sidebar.evaluate(el => [...el.querySelectorAll<HTMLElement>('p, summary, .agc-name, .agc-tab-name, .agc-fact, .agc-reveal, .cta-label, .cta-sub, .sidebar-section-link, .goal-action-note, .goal-action-why, .siege-title, .siege-who, .siege-forecast')].filter(x => x.checkVisibility() && x.clientWidth > 0 && x.scrollWidth > x.clientWidth + 1).map(x => `${x.className}: ${x.scrollWidth}/${x.clientWidth}`));
   expect(overflows, 'no horizontally clipped sidebar text').toEqual([]);

@@ -182,8 +182,11 @@ export function borderSteps(view: PlayerView, kind: UnitKind, from: Hex): (a: He
   // A closed city is a wall, not a stepping stone: nobody stops in a foreign city at Peace, so
   // no exit route runs through one (core `path::exit_distances_around`).
   const cityTiles = new Set((view.cities ?? []).map((c) => index(c.pos)));
+  const canEmbark = view.research?.known?.includes('Currency') === true;
+  const passable = (terrain: PlayerView['tiles'][number]['terrain']) =>
+    (canEmbark && terrain === 'Coast') || moveCost(terrain ?? 'Grassland') !== null;
   view.tiles.forEach((t, i) => {
-    if (moveCost(t.terrain ?? 'Grassland') !== null && canEnter(view, kind, t.owner)) {
+    if (passable(t.terrain) && canEnter(view, kind, t.owner)) {
       dist[i] = 0; queue.push(i);
     }
   });
@@ -191,7 +194,7 @@ export function borderSteps(view: PlayerView, kind: UnitKind, from: Hex): (a: He
     const i = queue[head];
     for (const nb of neighbors(hexAt(i, view.width))) {
       const j = index(nb);
-      if (j < 0 || moveCost(view.tiles[j].terrain ?? 'Grassland') === null || cityTiles.has(j) || dist[j] <= dist[i] + 1) continue;
+      if (j < 0 || !passable(view.tiles[j].terrain) || cityTiles.has(j) || dist[j] <= dist[i] + 1) continue;
       dist[j] = dist[i] + 1; queue.push(j);
     }
   }

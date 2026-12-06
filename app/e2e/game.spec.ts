@@ -234,13 +234,14 @@ test('Research: an ordered queue advances through saved turns', async ({ page },
   await page.locator('.topbar .research-chip').click();
   const dialog = page.getByRole('dialog', { name: 'Research', exact: true });
   await dialog.locator('.tree-node[data-tech="BronzeWorking"]').click();
-  await dialog.locator('.tree-node[data-tech="Writing"]').click();
+  await dialog.locator('.tree-node[data-tech="Writing"]').click({ modifiers: ['Shift'] });
   await expect(dialog.locator('.tree-node[data-tech="BronzeWorking"] [role="progressbar"]')).toBeVisible();
   await expect(dialog.locator('.tree-node[data-tech="Writing"] [data-testid="tree-order-badge"]')).toHaveText('2');
   await dialog.locator('.tree-plan summary').click();
   await expect(dialog.locator('.tree-plan')).toContainText('Writing');
-  // A third tech queued, then dropped again from its card.
-  await dialog.locator('.tree-node[data-tech="Irrigation"]').click();
+  // A third tech queued via the card's + button, then dropped again from its card.
+  await dialog.locator('.tree-node[data-tech="Irrigation"]').hover();
+  await dialog.locator('[data-tech-add="Irrigation"]').click();
   await expect(dialog.locator('.tree-node[data-tech="Irrigation"] [data-testid="tree-order-badge"]')).toHaveText('3');
   await dialog.getByRole('button', { name: 'Remove Irrigation from the queue' }).click();
   await expect(dialog.getByTestId('tree-order-badge')).toHaveCount(2);

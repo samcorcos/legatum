@@ -1,5 +1,5 @@
 import type { Faction, Hex, Order, PlayerView, UnitKind } from '../types';
-import { RULES, TERRAIN_YIELDS, FACTION_ADJECTIVE, BUILDING_NAME, WORK_RADIUS, defenseBonus, eraName, moveCost, itemName, improvementName, isGreatWork, unitEraTier } from '../data';
+import { RULES, TERRAIN_YIELDS, FACTION_ADJECTIVE, BUILDING_NAME, WORK_RADIUS, defenseBonus, eraName, unitTileMoveCost, itemName, improvementName, isGreatWork, unitEraTier } from '../data';
 import { improvementKindFor, isDormant } from '../improvements';
 import { distance, hexEq, tileIndex } from '../hex';
 import { isCalmRouteNote } from '../path';
@@ -71,7 +71,7 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
   const adjusted = YIELD_KEYS.some((k) => terrainOnly[k] !== base[k]);
   const nile = faction === 'Egypt';
   const resource = t.resource ?? null;
-  const mc = moveCost(t.terrain);
+  const mc = unitTileMoveCost(view, t.terrain, t.road);
   const def = defenseBonus(t.terrain);
   const owner = t.owner !== null ? view.players.find((p) => p.id === t.owner) : null;
   const units = view.units.filter((u) => hexEq(u.pos, hex));

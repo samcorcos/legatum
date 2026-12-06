@@ -1,51 +1,59 @@
-/* Minimap (map/Minimap.tsx). Bottom-right corner in every non-phone layout:
-   - wide desktop (mouse, > 1280px): the unit command bar owns the bottom centre, so the minimap
-     takes the corner and the turn dock stacks directly above it (Civ 6: Next Turn over the minimap);
-   - 1280px and below, and touch tablets: the unit panel docks left and the bottom row is free,
-     so the minimap sits beside the turn dock and nothing above it moves.
-   Phones get a Map button beside the lens toggle that opens a larger overview. */
+/* Minimap (map/Minimap.tsx). Pinned to the bottom-left corner in every non-phone layout with the
+   compact Lens strip docked directly along its top edge (#992 Stage 1). When a unit or city panel
+   occupies `.left-dock`, the minimap+lens dock slides cleanly to the right of `.left-dock` so the
+   selection panel keeps full vertical height and both remain unobscured. Phones keep the Map button. */
 .game .minimap {
   position: absolute;
-  right: 16px;
-  bottom: 16px;
+  left: 16px;
+  right: auto;
+  bottom: var(--lens-bottom, max(16px, env(safe-area-inset-bottom)));
   z-index: 4;
-  /* The panel hugs the map: no margins beside it. Minimap.tsx fits the map into these. */
-  --minimap-max-w: 306px;
-  --minimap-max-h: 150px;
-  padding: 2px;
-}
-/* Collapse toggle: a small tab over the map's top-right corner, so it costs no column or row. */
-.minimap-toggle {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-width: 32px;
-  min-height: 32px;
-  padding: 0 8px;
-  color: var(--ink);
+  flex-direction: column;
+  width: max-content;
+  --minimap-max-w: 260px;
+  --minimap-max-h: 136px;
+  padding: 0;
+  overflow: visible;
   background: var(--tip-bg);
   border: var(--slip-border);
+  box-shadow: 0 2px 10px #0002;
+}
+.minimap-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 5px;
+  background: var(--tip-bg);
+  border-bottom: 1px solid var(--rule);
+}
+.minimap[data-collapsed='true'] .minimap-head {
+  border-bottom: 0;
+}
+.minimap-body {
+  padding: 3px;
+}
+/* Inline collapse chevron on the right end of the docked top lens strip. */
+.minimap-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 26px;
+  min-width: 26px;
+  height: 26px;
+  min-height: 26px;
+  padding: 0;
+  color: var(--ink);
+  background: var(--field);
+  border: 1px solid var(--rule);
   font: 600 12px/1 var(--sans);
   cursor: pointer;
 }
-.minimap:not([data-collapsed='true']) .minimap-toggle {
-  position: absolute;
-  top: 2px;
-  right: 2px;
-  z-index: 2;
-  width: 28px;
-  min-width: 28px;
-  height: 28px;
-  min-height: 28px;
-  padding: 0;
-  opacity: 0.88;
-}
-.minimap[data-collapsed='true'] { display: flex; }
-.minimap-toggle svg { width: 16px; height: 16px; flex: none; }
-.minimap[data-collapsed='true'] { padding: 0; }
+.minimap-toggle svg { width: 15px; height: 15px; flex: none; }
 @media (hover: hover) {
-  .minimap-toggle:hover { color: var(--accent); opacity: 1; }
+  .minimap-toggle:hover { color: var(--accent); border-color: var(--accent); }
 }
 .minimap-toggle:focus-visible,
 .minimap-button:focus-visible {
@@ -77,32 +85,77 @@
   z-index: 3;
 }
 
-/* Wide desktop: the minimap takes the corner and the turn dock stacks on it. The right column's
-   heights (race, turn dock, minimap) are shared in styles.css, "Right column". */
-@media (min-width: 1281px) and (pointer: fine) {
-  .game:has(.minimap) {
-    --minimap-space: calc(var(--minimap-height, 0px) + 12px);
+/* When a tall city panel is open in `.left-dock` on wide-enough viewports (>= 961px), slide the
+   minimap+lens dock cleanly to its right so `.city-panel` keeps full vertical height. Below 961px
+   (e.g. 800x600), keep the minimap pinned bottom-left and let `.left-dock` stack above it via
+   `--lens-height` so it never collides with the right rail. */
+@media (min-width: 961px) {
+  .game:has(.city-panel) .minimap {
+    left: calc(16px + var(--dock-width, 352px) + 12px);
   }
-  .game:has(.minimap) .seatbar {
-    bottom: calc(16px + var(--minimap-space));
+  .game:has(.city-panel) .left-dock {
+    bottom: var(--lens-bottom, max(16px, env(safe-area-inset-bottom)));
+  }
+  .game:has(.city-panel) .map-lenses[data-docked='true'] .lens-legend {
+    max-width: min(24rem, calc(100vw - var(--dock-width, 352px) - var(--race-width, 320px) - 56px));
   }
 }
-@media (min-width: 1281px) and (pointer: fine) and (max-height: 840px) {
-  .game .minimap { --minimap-max-h: 112px; }
+@media (min-width: 700px) and (max-width: 960px) {
+  /* Narrow desktop with a selected city + active Settle legend: flow the legend inside the
+     bottom-left dock in place of the minimap canvas so Minimap's ResizeObserver updates
+     `--lens-height` and `.city-panel` stacks cleanly above it without overlap. */
+  .game:has(.city-panel) .minimap:has(.lens-legend) {
+    width: var(--dock-width, 320px);
+    max-width: var(--dock-width, 320px);
+  }
+  .game:has(.city-panel) .minimap:has(.lens-legend) .minimap-head {
+    position: relative;
+    display: block;
+    border-bottom: 0;
+  }
+  .game:has(.city-panel) .minimap:has(.lens-legend) .lens-bar {
+    padding-right: 32px;
+  }
+  .game:has(.city-panel) .minimap:has(.lens-legend) .minimap-toggle {
+    position: absolute;
+    top: 4px;
+    right: 5px;
+  }
+  .game:has(.city-panel) .minimap:has(.lens-legend) .lens-legend {
+    position: static;
+    left: auto;
+    bottom: auto;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    margin-top: 5px;
+    padding: 6px 2px 2px;
+    border: 0;
+    border-top: 1px solid var(--rule);
+    box-shadow: none;
+    background: transparent;
+  }
+  .game:has(.city-panel) .minimap:has(.lens-legend) .minimap-body {
+    display: none;
+  }
 }
-@media (min-width: 1281px) and (pointer: fine) and (min-height: 1000px) {
-  .game .minimap { --minimap-max-h: 200px; }
+/* Keep an active Settle legend above the advisor card (z-index 65) on short windows. */
+.game .minimap:has(.lens-legend) {
+  z-index: 67;
 }
-/* 1280px and below, and touch tablets: the bottom row is free, so it sits beside the turn dock. */
+@media (max-height: 700px) {
+  .game .minimap { --minimap-max-w: 236px; --minimap-max-h: 108px; }
+}
+@media (min-height: 1000px) {
+  .game .minimap { --minimap-max-w: 280px; --minimap-max-h: 156px; }
+}
 @media (max-width: 1280px), (pointer: coarse) {
   .game .minimap {
-    right: calc(16px + 320px + 12px);
-    bottom: max(16px, env(safe-area-inset-bottom));
-    --minimap-max-w: 260px;
-    --minimap-max-h: 150px;
+    --minimap-max-w: 236px;
+    --minimap-max-h: 120px;
   }
   @media (pointer: coarse) {
-    .minimap:not([data-collapsed='true']) .minimap-toggle { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
+    .minimap-toggle { width: 36px; min-width: 36px; height: 36px; min-height: 36px; }
   }
 }
 

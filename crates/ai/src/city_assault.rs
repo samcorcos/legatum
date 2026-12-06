@@ -432,6 +432,10 @@ impl Planner<'_> {
             }
             // Budget one possible melee response per visible supporting defender.
             // The tile's defending side retaliates once across these movement rounds.
+            // Do not leak the attacker's private research (e.g. Currency) onto hostile
+            // responders: only grant Coast embarkation when that owner has a visibly
+            // embarked unit on Coast.
+            let attacker_research = projected.research.clone();
             let mut responses = BTreeMap::<usize, Vec<(UnitId, UnitId)>>::new();
             for enemy in enemies.iter().filter(|e| {
                 crate::composition::charges(e.kind) && e.pos != target && !fired.contains(&e.id)
@@ -439,8 +443,22 @@ impl Planner<'_> {
                 let Some(enemy) = projected.units.iter().find(|u| u.id == enemy.id) else {
                     continue;
                 };
+                let seen_embarked = self.view().units.iter().any(|u| {
+                    u.owner == enemy.owner
+                        && self
+                            .view()
+                            .tile(u.pos)
+                            .is_some_and(|t| t.terrain == Some(legatum_core::Terrain::Coast))
+                });
                 projected.me = enemy.owner;
                 projected.team = projected.team_of(enemy.owner);
+                projected.research.known.clear();
+                if seen_embarked {
+                    projected
+                        .research
+                        .known
+                        .push(legatum_core::data::EMBARK_TECH);
+                }
                 let attack = projected
                     .units
                     .iter()
@@ -462,6 +480,7 @@ impl Planner<'_> {
             }
             projected.me = me;
             projected.team = team;
+            projected.research = attacker_research;
             // Movement rounds are steps, not whole turns. A later arrival can fight a
             // garrison exposed, or capture a city emptied, in an earlier movement round.
             let mut melee_rounds = BTreeMap::<usize, Vec<(UnitId, Hex)>>::new();
@@ -647,13 +666,34 @@ fn response_round(view: &PlayerView, unit: &UnitView, target: Hex) -> Option<usi
         return None;
     }
     let path = view.movement_path(unit.owner, unit.kind, unit.pos, target)?;
+    let is_chariot = !unit.owner.is_barbarian()
+        && legatum_core::data::is_chariot_archer_rules(
+            view.rule_experiments.faction_rules_off,
+            view.made_by(unit),
+            unit.kind,
+        );
     let mut moves = unit.max_moves;
+    let mut prev = unit.pos;
     for &h in &path {
-        let cost = view.tile(h)?.move_cost()?;
+        let base = view.tile_move_cost_for(unit.owner, h)?;
+        let shore = view
+            .tile(prev)
+            .is_some_and(|t| t.terrain == Some(legatum_core::Terrain::Coast))
+            || view
+                .tile(h)
+                .is_some_and(|t| t.terrain == Some(legatum_core::Terrain::Coast));
+        let cost = if shore {
+            1
+        } else if is_chariot {
+            legatum_core::data::chariot_step_cost(base, unit.max_moves)
+        } else {
+            base
+        };
         if !legatum_core::rules::movement::can_step(moves, unit.max_moves, cost) {
             return None;
         }
         moves = (moves - cost).max(0);
+        prev = h;
     }
     (!path.is_empty()).then_some(path.len())
 }
@@ -990,5 +1030,91 @@ mod tests {
             p.orders
         );
         assert!(p.retreats.contains(&UnitId(1)));
+    }
+
+    #[test]
+    fn coast_assault_response_counts_embark_and_rough_disembark_steps() {
+        let mut view = ViewBuilder::new(26, 18)
+            .city(1, ME, Hex::new(3, 8), 2)
+            .city(9, ENEMY, CITY, 3)
+            .terrain(Hex::new(9, 8), legatum_core::Terrain::Coast)
+            .terrain(Hex::new(8, 8), legatum_core::Terrain::Hills)
+            .terrain(Hex::new(9, 7), legatum_core::Terrain::Mountains)
+            .terrain(Hex::new(9, 9), legatum_core::Terrain::Mountains)
+            .terrain(Hex::new(10, 7), legatum_core::Terrain::Mountains)
+            .terrain(Hex::new(10, 9), legatum_core::Terrain::Mountains)
+            .unit(1, ME, UnitKind::Spearman, Hex::new(8, 8))
+            .build();
+        view.research.known.push(legatum_core::TechId::Currency);
+        let unit = view.units.iter().find(|u| u.id == UnitId(1)).unwrap();
+        // Path (8,8) Hills -> (9,8) Coast (1) -> (10,8) CITY (1) = 2 moves = round 2.
+        assert_eq!(
+            response_round(&view, unit, CITY),
+            Some(2),
+            "coastal assault response across Coast must be recognized as feasible in round 2"
+        );
+    }
+
+    #[test]
+    fn hostile_responder_does_not_inherit_attacker_currency_to_embark() {
+        // Attacker has Currency, enemy does not (and has no visibly embarked unit).
+        // Enemy Knight on land at (12,6) is boxed in by Mountains except Coast at (12,7).
+        // It must NOT inherit the attacker's Currency to cross Coast and kill the fragile
+        // Warrior charging 0-HP CITY from (12,8) -> (11,8) -> (10,8).
+        let mut view = ViewBuilder::new(26, 18)
+            .city(9, ENEMY, CITY, 3)
+            .terrain(Hex::new(12, 7), legatum_core::Terrain::Coast)
+            .terrain(Hex::new(12, 8), legatum_core::Terrain::Hills)
+            .terrain(Hex::new(13, 6), legatum_core::Terrain::Mountains)
+            .terrain(Hex::new(11, 6), legatum_core::Terrain::Mountains)
+            .terrain(Hex::new(12, 5), legatum_core::Terrain::Mountains)
+            .terrain(Hex::new(13, 5), legatum_core::Terrain::Mountains)
+            .terrain(Hex::new(11, 7), legatum_core::Terrain::Mountains)
+            .unit_hp(1, ME, UnitKind::Spearman, Hex::new(12, 8), 10)
+            .unit(50, ENEMY, UnitKind::Knight, Hex::new(12, 6))
+            .build();
+        view.cities[0].hp = 0;
+        view.research.known.push(legatum_core::TechId::Currency);
+        let p = planner(&view);
+        let u = p.ctx.own_units[0];
+        assert_eq!(
+            p.city_assault_turn(&[(u, CITY)], CITY),
+            Some(0),
+            "enemy without embarkation evidence must not inherit attacker's Currency to cross Coast"
+        );
+    }
+
+    #[test]
+    fn visibly_embarked_hostile_responder_can_disembark_without_attacker_currency() {
+        // Attacker lacks Currency, but the enemy Knight is visibly embarked on Coast.
+        // Both multi-step Coast -> Coast -> Hills and adjacent Coast -> Hills disembarkation
+        // must be recognized as feasible hostile responses that stop the fragile Warrior.
+        for (enemy_pos, label) in [
+            (Hex::new(12, 6), "Coast -> Coast -> Hills (round 2)"),
+            (Hex::new(12, 7), "adjacent Coast -> Hills (round 1)"),
+        ] {
+            let mut view = ViewBuilder::new(26, 18)
+                .city(9, ENEMY, CITY, 3)
+                .terrain(Hex::new(12, 6), legatum_core::Terrain::Coast)
+                .terrain(Hex::new(12, 7), legatum_core::Terrain::Coast)
+                .terrain(Hex::new(12, 8), legatum_core::Terrain::Hills)
+                .terrain(Hex::new(13, 6), legatum_core::Terrain::Mountains)
+                .terrain(Hex::new(11, 6), legatum_core::Terrain::Mountains)
+                .terrain(Hex::new(12, 5), legatum_core::Terrain::Mountains)
+                .terrain(Hex::new(13, 5), legatum_core::Terrain::Mountains)
+                .terrain(Hex::new(11, 7), legatum_core::Terrain::Mountains)
+                .unit_hp(1, ME, UnitKind::Spearman, Hex::new(12, 8), 10)
+                .unit(50, ENEMY, UnitKind::Knight, enemy_pos)
+                .build();
+            view.cities[0].hp = 0;
+            assert!(view.research.known.is_empty());
+            let p = planner(&view);
+            let u = p.ctx.own_units[0];
+            assert_eq!(
+                p.city_assault_turn(&[(u, CITY)], CITY),
+                None,
+                "visibly embarked enemy must be able to disembark to respond ({label})"
+            );
+        }
     }
 }

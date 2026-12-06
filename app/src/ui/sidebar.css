@@ -6,6 +6,9 @@
   background: var(--panel); color: var(--ink); border: 1px solid var(--rule);
   box-shadow: 0 3px 16px #211b1724;
 }
+@media (min-width: 700px) and (max-width: 960px) {
+  .game .right-sidebar { width: 280px; }
+}
 :root .game .right-sidebar .seatbar {
   position: static; width: 100%; max-height: none; min-height: 0; flex: 1;
   display: flex; flex-direction: column; border: 0; box-shadow: none; background: none;
@@ -66,13 +69,8 @@ h3.sidebar-section-link { margin: 0 0 5px; }
 /* A sub-label that wraps above the key grows the button; it never clips the key (8.9.14 review). */
 :root .game .right-sidebar .cta { height: auto; padding-block: 6px; }
 .right-sidebar .ready-anyway { flex: none; min-height: 26px; padding: 4px; }
-:root .game .right-sidebar .minimap {
-  position: relative; inset: auto; width: auto; flex: none; border: 0; border-top: 1px solid var(--rule); box-shadow: none; background: none;
-  --minimap-max-w: 300px; --minimap-max-h: 144px; padding: 6px;
-}
 @media (max-height: 700px) {
   .game .right-sidebar { top: calc(var(--hud-height) + 10px); bottom: 10px; }
-  :root .game .right-sidebar .minimap { --minimap-max-h: 86px; padding: 4px; }
   :root .game .right-sidebar .vp .vhc-head { padding-top: 8px; }
   .right-sidebar .vhc-head h3 { font-size: 16px; }
   .right-sidebar .vhc-hold-text b { font-size: 21px; }
@@ -93,7 +91,6 @@ h3.sidebar-section-link { margin: 0 0 5px; }
   .game:has(.unit-panel) { --race-width: 200px; }
   .game:has(.unit-panel) .right-sidebar .sidebar-scroll { flex: none; height: 88px; overflow: hidden; }
   .game:has(.unit-panel) .right-sidebar:has(.sidebar-goal-action) .sidebar-scroll { height: 125px; }
-  .game:has(.unit-panel) .right-sidebar .minimap { display: none; }
   /* The slim rail is about 175 px wide inside the button: a long action name ("Kindle the New Fire") must not touch its edges. */
   .game:has(.unit-panel) .right-sidebar .cta-label { font-size: 19px; }
   /* Counts stack under the name (a float wrapped across the divider and the next row). */
