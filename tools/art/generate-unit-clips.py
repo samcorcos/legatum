@@ -1,18 +1,23 @@
 #!/usr/bin/env python3
-"""Generate Image-to-Video (I2V) treadmill clips for Legatum unit sprites via the Gemini / Veo API.
+"""Generate Image-to-Video (I2V) treadmill clips for Legatum unit sprites via Gemini Omni 1.2 Flash.
+
+Uses Google's Interactions API (`gemini-omni-1.2-flash`, `v1beta`) with $GEMINI_API_KEY
+against generativelanguage.googleapis.com (never prints or logs the key).
 
 Usage:
-  python3 tools/art/generate-unit-clips.py --list-models
-  python3 tools/art/generate-unit-clips.py --unit spearman --keyframe path/to/960.png --out-dir /tmp/clips --dry-run
-  python3 tools/art/generate-unit-clips.py --unit spearman --keyframe path/to/960.png --out-dir /tmp/clips --cycles idle move attack
+  python3 tools/art/generate-unit-clips.py --unit spearman --keyframe path/to/still.png --out-dir /tmp/clips --dry-run
+  python3 tools/art/generate-unit-clips.py --unit spearman --keyframe path/to/still.png --out-dir /tmp/clips --cycles idle move attack
 
-Uses $GEMINI_API_KEY against generativelanguage.googleapis.com (never prints or logs the key).
+Note: Gemini Omni 1.2 Flash outputs 16:9 or 9:16 at 24 fps (3-15s single-image; 3-10s first+last frame).
+This script pads any square #FF00FF keyframe horizontally with flat #FF00FF to 16:9 (1280x720) before
+submitting, and `tools/art/unit-sprite-sheet.py` crops/squares the decoded frames back cleanly.
 Raw MP4 clips stay out of git (write them to a scratch/tmp dir or upload to R2 per sources-manifest.json).
 """
 from __future__ import annotations
 
 import argparse
 import base64
+import io
 import json
 import os
 import sys
@@ -21,42 +26,43 @@ import urllib.error
 import urllib.request
 from typing import Dict, List, Optional
 
+from PIL import Image
+
 API_BASE = "https://generativelanguage.googleapis.com/v1beta"
+DEFAULT_MODEL = "gemini-omni-1.2-flash"
+KEY_RGB = (255, 0, 255)
 
 TECHNICAL_TAIL_PAINTERLY = (
+    "A single continuous shot, no scene cuts. "
     "Stays centred on the same spot and does not travel across the frame. "
-    "Locked static camera, flat solid magenta (#FF00FF) background with no glow or light on it, "
-    "no ground shadow, refined hand-painted historical miniature style matching the exact colours, "
-    "brushwork, armour and proportions of the first frame."
+    "Locked static camera, no zoom, no pan, flat solid bright magenta (#FF00FF) background "
+    "with no glow, no light spill, and no ground shadow. "
+    "Refined hand-painted historical miniature style matching the exact colours, brushwork, "
+    "armour, weapon, and proportions of the input frame. Silent, no music, no speech, no text."
 )
 
 FACING_LOCK_SE = (
     "Always faces diagonally toward the bottom-right corner of the frame "
     "(oblique three-quarter front view from slightly above, keeping the exact angle of the first frame), "
-    "never turning into a flat side profile."
-)
-
-NEGATIVE_BASE = (
-    "camera movement, zoom, pan, travelling across the frame, ground shadow, drop shadow, "
-    "glowing halo around the character, light spill on the background, background colour change, "
-    "extra characters, blur, motion blur smear, 3D CGI render, modern clothing, text, watermark"
+    "never turning into a flat side profile or facing the camera."
 )
 
 UNIT_PROMPTS: Dict[str, Dict[str, str]] = {
     "spearman": {
         "idle": (
-            "Stands idle in place, a subtle calm breathing loop: chest rises and falls slightly, "
-            "shield and spear shift a fraction, cloak hem settles gently. Both feet stay firmly planted."
+            "Animate this miniature standing idle in place in a subtle calm breathing loop: "
+            "chest rises and falls slightly, shield and upright spear shift a fraction, cloak hem settles gently. "
+            "Both feet stay firmly planted on the exact same spot."
         ),
         "move": (
             "Game sprite animation on a treadmill: the ancient bronze-armoured spearman immediately "
-            "marches in place and keeps marching for the whole clip, a steady rhythmic heel-to-toe stride, "
-            "shield held steady across the body, upright spear bobbing slightly with each step, "
-            "red cloak swaying naturally."
+            "marches in place and keeps marching steadily for the entire clip without slowing down or stopping. "
+            "Rhythmic heel-to-toe stride in place, bronze shield held steady across the body, upright wooden spear "
+            "bobbing slightly with each step, red cloak swaying naturally."
         ),
         "attack": (
-            "Performs one crisp forward spear thrust toward the bottom-right, bracing behind the bronze "
-            "shield, then smoothly withdraws back to the exact starting ready pose. "
+            "Perform one crisp forward spear thrust diagonally toward the bottom-right, bracing behind the bronze "
+            "shield, then smoothly withdraw back to the exact starting ready pose. "
             "Snappy anticipation, fast thrust, short controlled recovery."
         ),
     },
@@ -67,12 +73,12 @@ UNIT_PROMPTS: Dict[str, Dict[str, str]] = {
         ),
         "move": (
             "Game sprite animation on a treadmill: the Mongol horse archer's horse immediately canters in place "
-            "at a steady rhythmic pace for the whole clip, all four legs cycling naturally in a smooth four-beat gait, "
-            "mane and tail flowing, rider balanced smoothly in the saddle with composite bow steady."
+            "at a steady rhythmic pace for the entire clip without slowing down or stopping, all four legs cycling "
+            "naturally in a smooth four-beat gait, mane and tail flowing, rider balanced smoothly with composite bow steady."
         ),
         "attack": (
             "From the saddle, draws the composite bowstring smoothly back, looses one arrow diagonally along the "
-            "facing direction (never aiming sideways), and returns cleanly to the exact starting ready pose. "
+            "bottom-right facing direction (never aiming sideways), and returns cleanly to the exact starting ready pose. "
             "Horse stays steady beneath the rider."
         ),
     },
@@ -84,7 +90,7 @@ UNIT_PROMPTS: Dict[str, Dict[str, str]] = {
         ),
         "move": (
             "Game sprite animation on a treadmill: the Napoleonic artilleryman walks steadily in place beside "
-            "the wheeled brass field cannon as the carriage rolls forward at a slow, steady march pace, "
+            "the wheeled brass field cannon as the carriage rolls forward at a slow, steady march pace for the entire clip, "
             "wooden spoked wheels turning slowly and smoothly, slight natural bounce of the carriage."
         ),
         "attack": (
@@ -104,7 +110,7 @@ def api_key() -> str:
     return k
 
 
-def api_request(method: str, url: str, body: Optional[dict] = None) -> bytes:
+def api_request(method: str, url: str, body: Optional[dict] = None, timeout: int = 180) -> bytes:
     headers = {"x-goog-api-key": api_key()}
     data = None
     if body is not None:
@@ -112,54 +118,59 @@ def api_request(method: str, url: str, body: Optional[dict] = None) -> bytes:
         data = json.dumps(body).encode("utf-8")
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
     try:
-        with urllib.request.urlopen(req, timeout=120) as resp:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
             return resp.read()
     except urllib.error.HTTPError as err:
-        detail = err.read().decode("utf-8", errors="replace")[:600]
+        detail = err.read().decode("utf-8", errors="replace")[:800]
         raise RuntimeError(f"HTTP {err.code} from {url}: {detail}") from err
 
 
-def list_video_models() -> List[dict]:
-    raw = api_request("GET", f"{API_BASE}/models?pageSize=200")
-    models = json.loads(raw).get("models", [])
-    return [
-        {
-            "name": m.get("name"),
-            "displayName": m.get("displayName"),
-            "supportedGenerationMethods": m.get("supportedGenerationMethods", []),
-        }
-        for m in models
-        if "veo" in (m.get("name") or "").lower()
-        or "predictLongRunning" in (m.get("supportedGenerationMethods") or [])
-    ]
+def pad_keyframe_to_aspect(keyframe_path: str, aspect: str = "16:9") -> bytes:
+    """Pad a square #FF00FF keyframe to 16:9 (1280x720) or 9:16 (720x1280) with flat #FF00FF."""
+    im = Image.open(keyframe_path).convert("RGB")
+    target = (1280, 720) if aspect == "16:9" else (720, 1280)
+    tw, th = target
+    scale = min(tw / im.width, th / im.height)
+    nw = max(1, int(round(im.width * scale)))
+    nh = max(1, int(round(im.height * scale)))
+    resized = im.resize((nw, nh), Image.LANCZOS)
+    canvas = Image.new("RGB", target, KEY_RGB)
+    canvas.paste(resized, ((tw - nw) // 2, th - nh))
+    buf = io.BytesIO()
+    canvas.save(buf, format="PNG", optimize=True)
+    return buf.getvalue()
 
 
-def pick_default_model() -> str:
-    models = list_video_models()
-    preferred = [
-        "models/veo-3.1-generate-preview",
-        "models/veo-3.1-fast-generate-preview",
-        "models/veo-3.0-generate-001",
-        "models/veo-2.0-generate-001",
-    ]
-    names = {m["name"] for m in models}
-    for p in preferred:
-        if p in names:
-            return p
-    if models:
-        return models[0]["name"]
-    raise RuntimeError("No Veo / predictLongRunning video models found for this GEMINI_API_KEY.")
-
-
-def build_prompt(unit: str, cycle: str) -> tuple[str, str]:
+def build_prompt(unit: str, cycle: str, pin_end: bool) -> str:
     clause = UNIT_PROMPTS[unit][cycle]
-    prompt = f"{clause} {FACING_LOCK_SE} {TECHNICAL_TAIL_PAINTERLY}"
-    neg = NEGATIVE_BASE
-    if cycle == "move":
-        neg += ", slowing down, stopping, standing still, turning to a side profile, turning to face the camera"
-    elif cycle == "attack":
-        neg += ", aiming sideways, weapon pointing wrong direction"
-    return prompt, neg
+    frame_note = (
+        "Start from the first image and return seamlessly to the identical second image at the end of the clip. "
+        if pin_end
+        else "Start directly from the provided image and keep continuous motion through the end of the clip. "
+    )
+    return f"{frame_note}{clause} {FACING_LOCK_SE} {TECHNICAL_TAIL_PAINTERLY}"
+
+
+def extract_video_from_interaction(data: dict) -> Optional[dict]:
+    """Locate the generated video item inside an Interactions API response payload."""
+    # Check top-level outputs / steps / output_video shapes.
+    candidates: List[dict] = []
+    for key in ("outputs", "steps"):
+        items = data.get(key)
+        if isinstance(items, list):
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                if item.get("type") == "video":
+                    candidates.append(item)
+                content = item.get("content")
+                if isinstance(content, list):
+                    for part in content:
+                        if isinstance(part, dict) and part.get("type") == "video":
+                            candidates.append(part)
+                elif isinstance(content, dict) and content.get("type") == "video":
+                    candidates.append(content)
+    return candidates[-1] if candidates else None
 
 
 def generate_clip(
@@ -168,117 +179,121 @@ def generate_clip(
     cycle: str,
     keyframe_path: str,
     out_path: str,
-    duration_sec: int = 4,
-    aspect_ratio: str = "1:1",
+    duration_sec: int = 3,
+    resolution: str = "720p",
+    aspect_ratio: str = "16:9",
     pin_end: bool = False,
+    seed: Optional[int] = None,
     dry_run: bool = False,
 ) -> dict:
-    prompt, neg = build_prompt(unit, cycle)
-    with open(keyframe_path, "rb") as fh:
-        img_b64 = base64.b64encode(fh.read()).decode("ascii")
-    mime = "image/png" if keyframe_path.lower().endswith(".png") else "image/jpeg"
-
-    instance: dict = {
-        "prompt": prompt,
-        "image": {"bytesBase64Encoded": img_b64, "mimeType": mime},
-    }
-    if pin_end:
-        instance["lastFrame"] = {"bytesBase64Encoded": img_b64, "mimeType": mime}
-
-    payload = {
-        "instances": [instance],
-        "parameters": {
-            "aspectRatio": aspect_ratio,
-            "durationSeconds": duration_sec,
-            "negativePrompt": neg,
-            "sampleCount": 1,
-        },
-    }
+    prompt = build_prompt(unit, cycle, pin_end=pin_end)
     if dry_run:
-        summary = {
+        return {
             "model": model,
+            "endpoint": f"{API_BASE}/interactions",
             "unit": unit,
             "cycle": cycle,
             "out_path": out_path,
             "pin_end": pin_end,
-            "durationSeconds": duration_sec,
-            "aspectRatio": aspect_ratio,
+            "response_format": {
+                "type": "video",
+                "delivery": "uri",
+                "duration": f"{duration_sec}s",
+                "resolution": resolution,
+                "aspect_ratio": aspect_ratio,
+            },
             "prompt": prompt,
-            "negativePrompt": neg,
         }
-        return summary
 
-    url = f"{API_BASE}/{model}:predictLongRunning"
-    op = json.loads(api_request("POST", url, payload))
-    op_name = op.get("name")
-    if not op_name:
-        raise RuntimeError(f"Unexpected response from {url}: {json.dumps(op)[:400]}")
+    img_bytes = pad_keyframe_to_aspect(keyframe_path, aspect=aspect_ratio)
+    img_b64 = base64.b64encode(img_bytes).decode("ascii")
+    img_part = {"type": "image", "data": img_b64, "mime_type": "image/png"}
+    inputs: List[dict] = [img_part, img_part, {"type": "text", "text": prompt}] if pin_end else [img_part, {"type": "text", "text": prompt}]
 
-    print(f"[{unit}/{cycle}] started operation {op_name}", flush=True)
-    while not op.get("done"):
-        time.sleep(8)
-        op = json.loads(api_request("GET", f"{API_BASE}/{op_name}"))
-        if "error" in op:
-            raise RuntimeError(f"Operation failed: {json.dumps(op['error'])}")
+    payload: dict = {
+        "model": model,
+        "input": inputs,
+        "response_format": {
+            "type": "video",
+            "delivery": "uri",
+            "duration": f"{duration_sec}s",
+            "resolution": resolution,
+            "aspect_ratio": aspect_ratio,
+        },
+        "background": True,
+        "store": True,
+    }
+    if seed is not None:
+        payload["generation_config"] = {"seed": seed}
 
-    resp = op.get("response", {})
-    samples = (
-        resp.get("generateVideoResponse", {}).get("generatedSamples")
-        or resp.get("videos")
-        or []
-    )
-    if not samples:
-        raise RuntimeError(f"No video samples returned: {json.dumps(resp)[:500]}")
+    created = json.loads(api_request("POST", f"{API_BASE}/interactions", payload))
+    interaction_id = created.get("id")
+    if not interaction_id:
+        raise RuntimeError(f"Unexpected Interactions response: {json.dumps(created)[:500]}")
+    print(f"[{unit}/{cycle}] interaction {interaction_id} started (status={created.get('status')})", flush=True)
 
-    sample = samples[0]
-    video = sample.get("video", sample)
+    state = created
+    while state.get("status") not in ("completed", "failed", "cancelled"):
+        time.sleep(6)
+        state = json.loads(api_request("GET", f"{API_BASE}/interactions/{interaction_id}"))
+        print(f"[{unit}/{cycle}] status={state.get('status')}", flush=True)
+
+    if state.get("status") != "completed":
+        raise RuntimeError(f"Interaction {interaction_id} ended with status={state.get('status')}: {json.dumps(state)[:600]}")
+
+    vid = extract_video_from_interaction(state)
+    if not vid:
+        raise RuntimeError(f"No video output found in interaction {interaction_id}: {json.dumps(state)[:600]}")
+
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
-    if "bytesBase64Encoded" in video:
-        raw_mp4 = base64.b64decode(video["bytesBase64Encoded"])
-    elif "uri" in video:
-        raw_mp4 = api_request("GET", video["uri"])
+    if vid.get("data"):
+        raw_mp4 = base64.b64decode(vid["data"])
+    elif vid.get("uri"):
+        raw_mp4 = api_request("GET", vid["uri"])
     else:
-        raise RuntimeError(f"Unrecognized video payload keys: {list(video.keys())}")
+        raise RuntimeError(f"Video item missing data/uri: {list(vid.keys())}")
 
     with open(out_path, "wb") as fh:
         fh.write(raw_mp4)
-    return {"model": model, "unit": unit, "cycle": cycle, "out_path": out_path, "bytes": len(raw_mp4)}
+    return {
+        "model": model,
+        "interaction_id": interaction_id,
+        "unit": unit,
+        "cycle": cycle,
+        "out_path": out_path,
+        "bytes": len(raw_mp4),
+    }
 
 
 def main() -> int:
-    p = argparse.ArgumentParser(description="Generate unit animation clips via Gemini / Veo I2V")
-    p.add_argument("--list-models", action="store_true", help="List available Veo/video models and exit")
-    p.add_argument("--model", help="Explicit model name (default: auto-select best available Veo model)")
+    p = argparse.ArgumentParser(description="Generate unit animation clips via Gemini Omni 1.2 Flash Interactions API")
+    p.add_argument("--model", default=DEFAULT_MODEL, help=f"Model ID (default: {DEFAULT_MODEL})")
     p.add_argument("--unit", choices=sorted(UNIT_PROMPTS), default="spearman")
-    p.add_argument("--keyframe", help="960x960 #FF00FF reframed keyframe PNG")
-    p.add_argument("--out-dir", help="Directory for output MP4 clips")
+    p.add_argument("--keyframe", required=True, help="960x960 #FF00FF reframed keyframe PNG")
+    p.add_argument("--out-dir", required=True, help="Directory for output MP4 clips")
     p.add_argument("--cycles", nargs="+", choices=["idle", "move", "attack"], default=["idle", "move", "attack"])
-    p.add_argument("--duration", type=int, default=4, help="Clip duration in seconds (Veo supports 4/5/6/8)")
-    p.add_argument("--aspect", default="1:1", help="Aspect ratio (1:1 or 16:9 if model restricts)")
+    p.add_argument("--duration", type=int, default=3, help="Clip duration in seconds (3-10 for first/last frame)")
+    p.add_argument("--resolution", choices=["360p", "720p", "1080p", "4k"], default="720p")
+    p.add_argument("--aspect", choices=["16:9", "9:16"], default="16:9")
+    p.add_argument("--seed", type=int, default=42)
     p.add_argument("--dry-run", action="store_true")
     args = p.parse_args()
 
-    if args.list_models:
-        print(json.dumps(list_video_models(), indent=2))
-        return 0
-
-    if not args.keyframe or not args.out_dir:
-        p.error("--keyframe and --out-dir are required unless --list-models is set")
-
-    model = args.model or ("models/veo-3.1-generate-preview" if args.dry_run else pick_default_model())
     results = []
     for cycle in args.cycles:
         pin_end = cycle in ("idle", "attack")
         out_path = os.path.join(args.out_dir, f"{args.unit}_se_{cycle}.mp4")
         res = generate_clip(
-            model=model,
+            model=args.model,
             unit=args.unit,
             cycle=cycle,
             keyframe_path=args.keyframe,
             out_path=out_path,
             duration_sec=args.duration,
+            resolution=args.resolution,
             aspect_ratio=args.aspect,
             pin_end=pin_end,
+            seed=args.seed,
             dry_run=args.dry_run,
         )
         results.append(res)
