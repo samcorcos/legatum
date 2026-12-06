@@ -86,8 +86,8 @@ describe('scoreCheckFor wonderLine (one built world wonder per empire)', () => {
   it('shows at most one open wonder box and uses "or" when multiple unbuilt wonders are researched', () => {
     const line = wonderLineOf(makeView({ known: ['Masonry', 'Philosophy'] }));
     expect(line.boxes).toHaveLength(1);
-    expect(line.boxes[0]).toMatchObject({ state: 'open', span: 2 });
-    expect(line.open).toBe(2);
+    expect(line.boxes[0]).toMatchObject({ state: 'open', span: 1 });
+    expect(line.open).toBe(1);
     expect(line.how).toBe('Build the Marib Dam or Library of Alexandria');
     expect(line.detail).toContain('one world wonder');
   });
@@ -98,21 +98,21 @@ describe('scoreCheckFor wonderLine (one built world wonder per empire)', () => {
       greatWorks: [{ player: 0, completed: null, building: 'MaribDam', city: 1, progress: 120, cost: 360, production_per_turn: 48, turns: 5, blocker: null }],
     }));
     expect(line.boxes).toHaveLength(1);
-    expect(line.boxes[0]).toMatchObject({ state: 'open', span: 2 });
-    expect(line.open).toBe(2);
+    expect(line.boxes[0]).toMatchObject({ state: 'open', span: 1 });
+    expect(line.open).toBe(1);
     expect(line.how).toBe('Building the Marib Dam: 5 turns left');
   });
 
   it('shows no open buildable wonders once the empire has completed its world wonder', () => {
     const line = wonderLineOf(makeView({
       known: ['Masonry', 'Philosophy'],
-      vpSources: [[{ kind: 'GreatWork', of: 0 }, 2]],
+      vpSources: [[{ kind: 'GreatWork', of: 0 }, 1]],
       greatWorks: [{ player: 0, completed: 'GreatLibrary', building: null, city: null, progress: 0, cost: 400, production_per_turn: 0, turns: null, blocker: null }],
     }));
     expect(line.boxes).toHaveLength(1);
-    expect(line.boxes[0]).toMatchObject({ state: 'held', span: 2 });
+    expect(line.boxes[0]).toMatchObject({ state: 'held', span: 1 });
     expect(line.open).toBe(0);
-    expect(line.how).toBe('Capture a rival’s wonder');
+    expect(line.how).toBe('Hold your world wonder');
     expect(line.detail).toContain('Library of Alexandria');
     expect(line.detail).toContain('only one');
   });
@@ -125,28 +125,28 @@ describe('scoreCheckFor wonderLine (one built world wonder per empire)', () => {
     }));
     expect(line.boxes).toHaveLength(0);
     expect(line.open).toBe(0);
-    expect(line.how).toBe('Capture a rival’s wonder');
+    expect(line.how).toBe('Retake your world wonder');
     expect(line.detail).toContain('only one world wonder');
   });
 
-  it('still allows building one world wonder when holding only a captured rival wonder', () => {
+  it('still allows building one world wonder when holding a captured rival wonder without crediting rival VP', () => {
     const capturedTile = {
       owner: 0,
       landmark: { building: 'MaribDam' as BuildingKind, of: 1 },
     } as unknown as TileView;
     const line = wonderLineOf(makeView({
       known: ['Masonry', 'Philosophy'],
-      vpSources: [[{ kind: 'GreatWork', of: 1 }, 2]],
+      vpSources: [],
       greatWorks: [
         { player: 0, completed: null, building: null, city: null, progress: 0, cost: 0, production_per_turn: 0, turns: null, blocker: null },
         { player: 1, completed: 'MaribDam', building: null, city: null, progress: 0, cost: 360, production_per_turn: 0, turns: null, blocker: null },
       ],
       tiles: [capturedTile],
     }));
-    expect(line.boxes.map((b) => b.state)).toEqual(['held', 'open']);
-    expect(line.open).toBe(2);
+    expect(line.boxes.map((b) => b.state)).toEqual(['open']);
+    expect(line.open).toBe(1);
     expect(line.how).toBe('Build the Library of Alexandria');
-    expect(line.detail).toContain('Marib Dam');
-    expect(line.detail).toContain('still build one world wonder');
+    expect(line.detail).not.toContain('Marib Dam');
+    expect(line.detail).toContain('Its builder scores 1 VP while holding it.');
   });
 });

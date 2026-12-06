@@ -92,6 +92,28 @@ it('names the tile an improvement was built on, by bearing, never coordinates', 
   expect(formatEvent({ type: 'ItemBought', city: 1, owner: 0, item, gold: 80 }, ctx).text).toMatch(/bought Mine, 1\u00a0tile\u00a0.* for 80 Gold/);
 });
 
+it('reports Walls fortification upgrades by upgrade count and distinguishes repair at the cap', () => {
+  const item: ProductionItem = { kind: 'Building', building: 'UpgradeWalls' };
+  const firstUpgradeCtx: ReportContext = {
+    ...ctx,
+    cityWallsLevel: () => 5,
+    cityWallsUpgrades: (_id, when) => (when === 'before' ? 0 : 1),
+  };
+  expect(formatEvent({ type: 'ProductionCompleted', city: 1, owner: 0, item }, firstUpgradeCtx).text)
+    .toBe('Tithe Station fortified its Walls (+10%)');
+  expect(formatEvent({ type: 'ItemBought', city: 1, owner: 0, item, gold: 480 }, firstUpgradeCtx).text)
+    .toBe('Tithe Station bought Upgrade Walls (+10%) for 480 Gold');
+  const repairCtx: ReportContext = {
+    ...ctx,
+    cityWallsLevel: () => 5,
+    cityWallsUpgrades: () => 5,
+  };
+  expect(formatEvent({ type: 'ProductionCompleted', city: 1, owner: 0, item }, repairCtx).text)
+    .toBe('Tithe Station repaired its Walls');
+  const wonder = formatEvent({ type: 'MegaprojectStarted', city: 1, owner: 0, building: 'MaribDam' }, ctx);
+  expect(wonder.details).toEqual(['Only one empire can complete this world wonder. Its builder scores +1 VP while holding it.']);
+});
+
 const battle: Event = {
   type: 'Battle',
   attacker: 7,

@@ -1718,10 +1718,14 @@ pub fn era_walls_level(state: &GameState, owner: PlayerId) -> u8 {
     (state.era_of(owner) + 1).min(data::MAX_WALL_TIER)
 }
 
-/// Advance standing regular Walls to the owner's current era level (rules 106, #1010). A full bar
-/// stays full; a damaged bar keeps its current remaining HP (the newly added max HP arrives as
-/// damage), so an era advance never repairs damaged walls mid-siege.
-fn scale_walls_to_era(state: &mut GameState) {
+/// Sync standing regular Walls to the owner's current era level (rules 108, #1010).
+/// - When the tier rises (era advance or transfer to a more advanced owner), a full bar stays full
+///   and a damaged bar keeps its current remaining HP (newly added max HP arrives as damage), so an
+///   era advance never repairs damaged Walls mid-siege.
+/// - When the tier drops (e.g., a city bought by a less advanced owner), the Walls bar scales down
+///   to the new owner's era tier; a full bar stays full and a damaged bar is clamped to stay intact
+///   (`walls_damage <= new_max_hp - 1`).
+pub(crate) fn scale_walls_to_era(state: &mut GameState) {
     let ids: Vec<CityId> = state
         .cities
         .values()
@@ -1732,13 +1736,18 @@ fn scale_walls_to_era(state: &mut GameState) {
         let owner = state.cities[&id].owner;
         let level = era_walls_level(state, owner);
         let c = state.cities.get_mut(&id).expect("city exists");
-        if c.wall_tier() < level {
+        if c.wall_tier() != level {
             let before = c.walls_max_hp();
             c.walls_level = level;
             c.buildings.remove(&BuildingKind::Castle);
             c.buildings.remove(&BuildingKind::StarFort);
+            let after = c.walls_max_hp();
             if c.walls_damage > 0 {
-                c.walls_damage += c.walls_max_hp() - before;
+                if after > before {
+                    c.walls_damage += after - before;
+                } else {
+                    c.walls_damage = c.walls_damage.min(after.saturating_sub(1));
+                }
             }
         }
     }
