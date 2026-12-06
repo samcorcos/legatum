@@ -1,13 +1,13 @@
 // Client-side A* for the move preview. Mirrors crates/core/src/path.rs (ties on hex order) but
 // only walks tiles this player has explored; the core pathfinds for real every turn.
 import type { BattleForecast, Hex, Order, PlayerView, UnitView } from './types';
-import { distance, hexAt, hexEq, neighbors, tileIndex } from './hex';
+import { directionTo, distance, hexAt, hexEq, neighbors, tileIndex } from './hex';
 import { atWar, borderSteps, canEnter, neutralBlocker, relationWith } from './diplomacy';
 import { RAILWAY_MOVES, ROAD_MOVES, attacksInMelee, chariotStepCost, itemName, tileMoveCost } from './data';
 import { empireOfPlayer } from './empires';
 import { enemyReach } from './enemyReach';
 
-export type CostFn = (h: Hex) => number | null;
+export type CostFn = (h: Hex, from?: Hex) => number | null;
 
 /** Core `path::ROAD_SCALE`. */
 const ROAD_SCALE = 256;
@@ -87,7 +87,7 @@ export function findPath(
     for (const nb of neighbors(cur)) {
       const ni = tileIndex(nb, width, height);
       if (ni < 0) continue;
-      const step = cost(nb);
+      const step = cost(nb, cur);
       if (step === null || !canStep(cur, nb)) continue;
       const ng = curG + step * scale - (roads && roads(nb) ? 1 : 0);
       if (ng < g[ni]) {
@@ -117,16 +117,32 @@ export function chariotTerrainNote(view: PlayerView, mover: Mover, h: Hex): stri
   return cost != null && cost > 1 ? 'Entering takes your Chariot Archer’s whole turn.' : undefined;
 }
 
-/** Land movement over explored tiles of a view, for `mover` when given (core `GameState::unit_step_cost`). */
+/** True if adjacent hexes `a` and `b` are separated by a known river edge without roads bridging both sides. */
+export function hasUnbridgedRiver(view: PlayerView, a: Hex, b: Hex): boolean {
+  const dir = directionTo(a, b);
+  if (dir < 0) return false;
+  const ia = tileIndex(a, view.width, view.height);
+  const ib = tileIndex(b, view.width, view.height);
+  const ta = ia >= 0 ? view.tiles[ia] : undefined;
+  const tb = ib >= 0 ? view.tiles[ib] : undefined;
+  const hasRiver = !!((ta?.river ?? 0) & (1 << dir)) || !!((tb?.river ?? 0) & (1 << ((dir + 3) % 6)));
+  if (!hasRiver) return false;
+  return !(ta?.road && tb?.road);
+}
+
+/** Land movement over explored tiles of a view, for `mover` when given (core `GameState::unit_edge_cost`). */
 function viewCost(view: PlayerView, mover?: Mover): CostFn {
   const chariot = !!mover && isChariotArcher(view, mover);
-  return (h) => {
+  return (h, from) => {
     const i = tileIndex(h, view.width, view.height);
     if (i < 0) return null;
     const t = view.tiles[i];
     if (!t.explored || neutralBlocker(view, h)) return null;
-    const cost = tileMoveCost(t.terrain, t.road);
-    return chariot ? chariotStepCost(cost, mover.max_moves) : cost;
+    const base = tileMoveCost(t.terrain, t.road);
+    if (base === null) return null;
+    const river = from && hasUnbridgedRiver(view, from, h) ? 1 : 0;
+    const moved = chariot ? chariotStepCost(base, mover.max_moves) : base;
+    return moved === null ? null : moved + river;
   };
 }
 
@@ -218,10 +234,10 @@ export function routeAroundFriends(
   const around = (cross: boolean, avoidRisky: boolean, avoidReserved = false): { path: Hex[]; waits: boolean } | null => {
     const walls = new Set<number>();
     for (let tries = 0; tries < 6; tries++) {
-      const path = findPath(width, height, from, to, (h) => {
+      const path = findPath(width, height, from, to, (h, prev) => {
         const avoid = !hexEq(h, to) && (blocked(h) || (!cross && passable(h)) || walls.has(tileIndex(h, width, height)) || (avoidRisky && risky(h)) || (avoidReserved && reserved(h)));
         if (avoid) { pruned = true; return null; }
-        return cost(h);
+        return cost(h, prev);
       }, canStep, roads);
       if (!path) return null;
       const faults = crossingFaults(path, cost, blocked, passable, maxMoves, from, roads, roadBonus);
@@ -555,7 +571,12 @@ export function pathTurns(path: Hex[], cost: CostFn, maxMoves: number, movesLeft
     // Core `path_turns`: a hop across crossable friends is one atomic move that needs moves >= its whole cost.
     const k = crossable ? crossingEnd(path.slice(i), crossable) : null;
     const end = k === null ? i : i + k;
-    const c = path.slice(i, end + 1).reduce((sum, h) => sum + (cost(h) ?? 1), 0);
+    let prev = at;
+    let c = 0;
+    for (let j = i; j <= end; j++) {
+      c += cost(path[j], prev) ?? 1;
+      prev = path[j];
+    }
     const affordable = end === i ? (moves === maxMoves || moves >= c) && moves > 0 : moves >= c;
     if (!affordable) {
       if (out.length) out[out.length - 1].endsTurn = true;

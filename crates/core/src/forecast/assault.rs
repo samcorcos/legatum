@@ -9,6 +9,7 @@
 
 use super::{AttackMode, phalanx_neighbour, siege_cover};
 use crate::combat;
+use crate::hex::Hex;
 use crate::los;
 use crate::types::*;
 use crate::view::{CityView, PlayerView, UnitView};
@@ -108,11 +109,12 @@ struct Defenders {
     supporters: Vec<(UnitId, i32)>,
 }
 
-fn strengths(view: &PlayerView, u: &UnitView, ranged: bool) -> (i32, i32) {
+fn strengths(view: &PlayerView, u: &UnitView, target: Hex, ranged: bool) -> (i32, i32) {
     let faction = view.faction_of(u.owner);
     let made_by = view.made_by(u);
+    let across_river = !ranged && view.has_river_between(u.pos, target);
     let strength = |city| {
-        combat::attack_strength_rules(
+        let mut b = combat::attack_strength_rules(
             view.rule_experiments.faction_rules_off,
             faction,
             made_by,
@@ -124,8 +126,16 @@ fn strengths(view: &PlayerView, u: &UnitView, ranged: bool) -> (i32, i32) {
             phalanx_neighbour(view, u),
             u.unsupplied,
             city,
-        )
-        .total
+        );
+        combat::add_river_crossing_penalty_rules(
+            &mut b,
+            view.rule_experiments.faction_rules_off,
+            made_by,
+            u.kind,
+            ranged,
+            across_river,
+        );
+        b.total
     };
     (strength(true), strength(false))
 }
@@ -211,7 +221,7 @@ fn hit_for(
     ranged: bool,
     supporters: &[&UnitView],
 ) -> Hit {
-    let (to_city, mut to_garrison) = strengths(view, u, ranged);
+    let (to_city, mut to_garrison) = strengths(view, u, city.pos, ranged);
     let mut garrison_defense_bonus = 0;
     if let Some(garrison) = view
         .units
@@ -222,7 +232,7 @@ fn hit_for(
         to_garrison += attack;
         garrison_defense_bonus = defense;
     }
-    let (_, base_attack) = strengths(view, u, ranged);
+    let (_, base_attack) = strengths(view, u, city.pos, ranged);
     let vs_supporters = supporters
         .iter()
         .map(|s| {

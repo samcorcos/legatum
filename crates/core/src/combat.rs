@@ -254,6 +254,43 @@ pub fn add_mounted_city_penalty_rules(
     }
 }
 
+/// Melee attacks launched across a river edge lose this percent of base strength, rounded down.
+/// Ranged attacks shoot across rivers without penalty.
+pub const RIVER_CROSSING_PENALTY_PERCENT: i32 = crate::rivers::RIVER_MELEE_PENALTY_PERCENT;
+/// The breakdown line of the river-crossing melee penalty (states the percentage).
+pub const RIVER_CROSSING_LABEL: &str = "Attacking across a river (-20%)";
+
+/// Strength lost by a melee attack across a river edge (`RIVER_CROSSING_PENALTY_PERCENT` of base
+/// strength, rounded down); 0 for ranged shots.
+pub fn river_crossing_penalty_rules(
+    off: FactionRuleSet,
+    faction: Faction,
+    kind: UnitKind,
+    shot: bool,
+) -> i32 {
+    if shot {
+        return 0;
+    }
+    data::unit_stats_for_rules(off, faction, kind).strength * RIVER_CROSSING_PENALTY_PERCENT / 100
+}
+
+/// Add the river-crossing penalty to an attacker's breakdown when attacking across a river in melee.
+pub fn add_river_crossing_penalty_rules(
+    b: &mut Breakdown,
+    off: FactionRuleSet,
+    faction: Faction,
+    kind: UnitKind,
+    shot: bool,
+    across_river: bool,
+) {
+    if across_river {
+        let penalty = river_crossing_penalty_rules(off, faction, kind, shot);
+        if penalty != 0 {
+            b.add(RIVER_CROSSING_LABEL, -penalty);
+        }
+    }
+}
+
 /// Add `own`'s class bonus against `other` in a fight to a strength breakdown (nothing when it
 /// has none): `own` is of `faction`, the attacker's side when `attacker_side`, a ranged attack
 /// when `shot`.
