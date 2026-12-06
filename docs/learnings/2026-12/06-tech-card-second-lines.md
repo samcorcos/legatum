@@ -14,14 +14,13 @@ enough of a headline.
 - One commit per line, in a chain, lets each be measured alone with `ai-bench.yml`: candidate =
   commit i, baseline = commit i-1, the same search string on both arms. Nine runs of 1,408 paired
   games (all factions, 8 players, plain Hard) took about an hour of wall time on hosted runners.
-  Results: `docs/sim-results` is not written by this workflow; the tables are in the PR.
+  The workflow does not write `docs/sim-results`; the tables are in the pull request.
 - No line moved the tracked seat's win rate at p < 0.05. The largest were Horsemanship (16.7% to
   14.8%, McNemar p = 0.09) and Code of Laws (16.6% to 18.2%, p = 0.15). Per-faction moves at 128
   games each stayed within about 8 points either way, which is the noise at that size (one
   standard error is about 4 points).
-- The tracked seat's baseline win rate itself ran from 15.3% to 18.9% across the nine seed sets
-  with no rule change between adjacent baselines' code beyond one line. Compare arms within a
-  run, never across runs.
+- The tracked seat's baseline win rate itself ran from 15.3% to 18.9% across the nine seed
+  sets, far more than any one line moved it. Compare arms within a run, never across runs.
 - Dispatch pitfalls: an empty `baseline_search` or `candidate_search` sent by the REST dispatch
   falls back to the workflow defaults, which differ between the arms (k=0 against k=2), so the
   run measures search, not the change. Pass the same explicit string to both. The candidate
