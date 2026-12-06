@@ -1,5 +1,5 @@
 // The Mongol Keshig (user, 2026-10-17): its art beside the Horseman and the Cataphract it replaces, its build card, the Mongol faction sheet, the Iron
-// Working card (the Keshig upgrades to the Cataphract and loses the bow) and the two-option forecast, at the user's
+// Working card (the Keshig upgrades to the Cataphract and loses the bow) and the shoot-or-charge forecast, at the user's
 // laptop size and at 1440x900. KESHIG_SHOTS=<dir> picks where the shots go. WASM engine.
 import { test as base, expect, type Page } from '@playwright/test';
 import { createServer } from 'vite';

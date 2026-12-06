@@ -69,7 +69,7 @@ describe('the shoot-or-charge forecast', () => {
     const { v, keshig, target } = await scene('Spearman');
     const shot = forecast(keshig, target, true), charge = forecast(keshig, target, false);
     render(<ForecastCard forecast={charge} ranged={false} shot={shot} view={v} unit={keshig} target={target.pos} />);
-    expect(byTestId('forecast-shot-alt').textContent).toContain(`${shot.attacker_strength.total} vs ${shot.defender_strength.total}`);
+    expect(byTestId('forecast-shot-alt').textContent).toContain(`Strength ${shot.attacker_strength.total} vs ${shot.defender_strength.total}`);
     const spear = classBonusStrength(unitStatsFor('Byzantium', 'Spearman').strength);
     expect(shot.defender_strength.parts.some(([label]) => label === MELEE_VS_MOUNTED_LABEL)).toBe(false);
     expect(charge.defender_strength.parts).toContainEqual([MELEE_VS_MOUNTED_LABEL, spear]);
@@ -82,6 +82,13 @@ describe('the shoot-or-charge forecast', () => {
     const rider = classBonusStrength(unitStatsFor('Mongols', keshig.kind).strength);
     expect(forecast(keshig, target, false).attacker_strength.parts).toContainEqual([MOUNTED_VS_RANGED_LABEL, rider]);
     expect(forecast(keshig, target, true).attacker_strength.parts.some(([label]) => label === MOUNTED_VS_RANGED_LABEL)).toBe(false);
+  });
+
+  it('names the button and a tap on touch, never a key or a click', async () => {
+    const { v, keshig, target } = await scene();
+    render(<ForecastCard forecast={forecast(keshig, target, false)} ranged={false} shot={forecast(keshig, target, true)} touch view={v} unit={keshig} target={target.pos} />);
+    expect(byTestId('forecast-shot-alt').textContent).toContain('Ranged Attack, then tap');
+    expect(byTestId('forecast-shot-alt').textContent).not.toContain('click');
   });
 
   it('says a shot cannot take a city', async () => {

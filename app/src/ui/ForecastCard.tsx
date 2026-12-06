@@ -289,6 +289,7 @@ export function ForecastCard({
   routeWarning,
   bowNote,
   shot,
+  touch,
   assault,
 }: {
   forecast: BattleForecast;
@@ -303,6 +304,8 @@ export function ForecastCard({
   bowNote?: string;
   /** A unit that can also shoot this target (the Keshig): the card is the charge, with the shot as one line under its head. */
   shot?: BattleForecast;
+  /** Last input was touch: key hints name the button and a tap, never a keyboard key or a click. */
+  touch?: boolean;
   /** The whole fight at an enemy city with your other queued attacks on it (core `forecast_city_assault`). */
   assault?: CityAssaultForecast | null;
 }) {
@@ -320,15 +323,15 @@ export function ForecastCard({
   return (
     <div className="forecast" ref={placed.ref} style={placed.style} data-verdict={m.verdict}>
       <div className={`forecast-head ${m.tone}`}>
-        <span className="forecast-kind">{ranged ? 'Ranged strike' : shot ? <>Charge <span className="forecast-key">Right-click</span></> : 'Attack'}</span>
+        <span className="forecast-kind">{ranged ? 'Ranged strike' : shot ? <>Charge <span className="forecast-key">{touch ? 'Tap twice' : 'Right-click'}</span></> : 'Attack'}</span>
         <div className="forecast-verdict" data-testid="forecast-headline">{m.headline.title}</div>
         <div className={`forecast-outcome ${m.headline.tradeTone}`} data-testid="forecast-outcome">{tradeMark(m.headline.tradeTone)}{m.headline.detail}</div>
       </div>
       {shot && shotM && <div className="forecast-alt" data-testid="forecast-shot-alt">
         {/* The other order for the same target, in one line: one order a turn, so the player picks (pillar 5: nothing chosen silently). */}
-        <div className="forecast-alt-head"><b>Or shoot instead</b> <span className="forecast-key">R, then click</span></div>
+        <div className="forecast-alt-head"><b>Or shoot instead</b> <span className="forecast-key">{touch ? 'Ranged Attack, then tap' : 'R, then click'}</span></div>
         <div className="forecast-alt-line">
-          <b className="num">{shot.attacker_strength.total}</b> vs <b className="num">{shot.defender_strength.total}</b> · <span className={`forecast-alt-title ${shotM.tone}`}>{shotM.headline.title}.</span>{' '}
+          Strength <b className="num">{shot.attacker_strength.total}</b> vs <b className="num">{shot.defender_strength.total}</b> · <span className={`forecast-alt-title ${shotM.tone}`}>{shotM.headline.title}.</span>{' '}
           <span className={`forecast-outcome ${shotM.headline.tradeTone}`}>{tradeMark(shotM.headline.tradeTone)}{shotM.headline.detail}</span>
         </div>
         {city && <div className="forecast-alt-note">A shot can't take a city.</div>}
