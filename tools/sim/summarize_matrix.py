@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+"""Summarize paired legatum-sim shard JSONs from .github/workflows/ai-bench.yml."""
+
+from __future__ import annotations
+
+import argparse
+import glob
+import json
+import math
+import os
+import sys
+from collections import defaultdict
+
+
+def mcnemar_two_sided_p(gained: int, lost: int) -> float:
+    """Exact two-sided binomial p-value for paired discordant wins (gained vs lost)."""
+    n = gained + lost
+    if n == 0:
+        return 1.0
+    k = min(gained, lost)
+    p = sum(math.comb(n, i) for i in range(k + 1)) * (0.5**n) * 2.0
+    return min(1.0, p)
+
+
+def find_target_player(game: dict) -> dict:
+    """Return the rotated search seat (or seat 0 if neither side uses search)."""
+    for p in game["players"]:
+        if p.get("brain", "").startswith("scripted+") or p.get("search_events"):
+            return p
+    non_plain = [p for p in game["players"] if p.get("brain") != "scripted"]
+    if len(non_plain) == 1:
+        return non_plain[0]
+    with_ms = max(game["players"], key=lambda p: sum(p.get("decision_ms", [])))
+    if sum(with_ms.get("decision_ms", [])) > 0:
+        return with_ms
+    return game["players"][0]
+
+
+def load_prefix(directory: str, prefix: str) -> dict[int, dict]:
+    games: dict[int, dict] = {}
+    for path in sorted(glob.glob(os.path.join(directory, f"{prefix}_*.json"))):
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        for g in data.get("games", []):
+            games[int(g["seed"])] = g
+    return games
+
+
+def percentile(sorted_vals: list[float], pct: float) -> float:
+    if not sorted_vals:
+        return 0.0
+    idx = min(len(sorted_vals) - 1, max(0, int(math.ceil(pct * len(sorted_vals))) - 1))
+    return sorted_vals[idx]
+
+
+def summarize(
+    base: dict[int, dict],
+    cand: dict[int, dict],
+    baseline_label: str,
+    candidate_label: str,
+) -> str:
+    seeds = sorted(set(base) & set(cand))
+    if not seeds:
+        raise ValueError("No overlapping seeds found between base_*.json and cand_*.json")
+
+    bw = cw = gained = lost = 0
+    b_vp = c_vp = b_rk = c_rk = 0.0
+    b_el = c_el = b_panics = c_panics = 0
+    b_ms: list[float] = []
+    c_ms: list[float] = []
+    by_faction: dict[str, list[int]] = defaultdict(lambda: [0, 0, 0])  # [n, bw, cw]
+
+    for s in seeds:
+        bg, cg = base[s], cand[s]
+        if bg.get("panic"):
+            b_panics += 1
+        if cg.get("panic"):
+            c_panics += 1
+        bsp, csp = find_target_player(bg), find_target_player(cg)
+        if bsp["id"] != csp["id"]:
+            raise ValueError(f"Seed {s}: mismatched search seat ({bsp['id']} vs {csp['id']})")
+        b_win = bool(bsp.get("won"))
+        c_win = bool(csp.get("won"))
+        bw += int(b_win)
+        cw += int(c_win)
+        if c_win and not b_win:
+            gained += 1
+        elif b_win and not c_win:
+            lost += 1
+
+        b_tot_vp = sum(max(0, p.get("vp", 0)) for p in bg["players"]) or 1
+        c_tot_vp = sum(max(0, p.get("vp", 0)) for p in cg["players"]) or 1
+        b_vp += max(0, bsp.get("vp", 0)) / b_tot_vp
+        c_vp += max(0, csp.get("vp", 0)) / c_tot_vp
+        b_rk += bsp.get("rank", 0)
+        c_rk += csp.get("rank", 0)
+        b_el += int(not bsp.get("alive", True))
+        c_el += int(not csp.get("alive", True))
+        b_ms.extend(bsp.get("decision_ms", []))
+        c_ms.extend(csp.get("decision_ms", []))
+
+        fac = str(csp.get("faction", "Unknown"))
+        by_faction[fac][0] += 1
+        by_faction[fac][1] += int(b_win)
+        by_faction[fac][2] += int(c_win)
+
+    n = len(seeds)
+    rel_wr = ((cw - bw) / bw * 100.0) if bw else 0.0
+    abs_wr = (cw - bw) / n * 100.0
+    p_val = mcnemar_two_sided_p(gained, lost)
+    b_ms.sort()
+    c_ms.sort()
+
+    def ms_stats(vals: list[float]) -> str:
+        if not vals:
+            return "n/a"
+        avg = sum(vals) / len(vals)
+        return (
+            f"avg {avg:.1f}ms · p50 {percentile(vals, 0.50):.0f}ms · "
+            f"p95 {percentile(vals, 0.95):.0f}ms · max {vals[-1]:.0f}ms"
+        )
+
+    lines = [
+        "## Paired AI Benchmark Summary",
+        "",
+        f"- **Baseline:** `{baseline_label}`",
+        f"- **Candidate:** `{candidate_label}`",
+        f"- **Paired games:** `{n}` (seeds `{seeds[0]}..{seeds[-1]}`, panics: base `{b_panics}`, cand `{c_panics}`)",
+        "",
+        "| Metric | Baseline | Candidate | Delta |",
+        "|---|---:|---:|---:|",
+        f"| **Win rate** | {bw}/{n} ({bw / n * 100:.2f}%) | {cw}/{n} ({cw / n * 100:.2f}%) | **{rel_wr:+.1f}% rel** ({abs_wr:+.2f} pp) |",
+        f"| **Paired flips (McNemar)** | — | +{gained} / -{lost} | `p = {p_val:.4f}` |",
+        f"| **VP share** | {b_vp / n * 100:.2f}% | {c_vp / n * 100:.2f}% | {(c_vp - b_vp) / n * 100:+.2f} pp |",
+        f"| **Avg rank** | {b_rk / n:.2f} | {c_rk / n:.2f} | {(c_rk - b_rk) / n:+.2f} |",
+        f"| **Eliminations** | {b_el} | {c_el} | {c_el - b_el:+d} |",
+        f"| **Turn time** | {ms_stats(b_ms)} | {ms_stats(c_ms)} | — |",
+        "",
+        "### Per-Faction Breakdown",
+        "",
+        "| Faction | Games | Baseline | Candidate | Delta |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    for fac in sorted(by_faction):
+        fn, fbw, fcw = by_faction[fac]
+        f_delta = (fcw - fbw) / fn * 100.0
+        lines.append(
+            f"| {fac} | {fn} | {fbw}/{fn} ({fbw / fn * 100:.1f}%) | "
+            f"{fcw}/{fn} ({fcw / fn * 100:.1f}%) | {f_delta:+.1f} pp |"
+        )
+    lines.append("")
+    return "\n".join(lines)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--dir", required=True, help="Directory containing base_*.json and cand_*.json")
+    parser.add_argument("--baseline-label", default="baseline")
+    parser.add_argument("--candidate-label", default="candidate")
+    parser.add_argument("--out", required=True, help="Output Markdown path")
+    args = parser.parse_args()
+
+    base = load_prefix(args.dir, "base")
+    cand = load_prefix(args.dir, "cand")
+    md = summarize(base, cand, args.baseline_label, args.candidate_label)
+    with open(args.out, "w", encoding="utf-8") as f:
+        f.write(md)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
