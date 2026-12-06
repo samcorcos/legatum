@@ -64,7 +64,7 @@ export function OpenGamesList({ limit, onCount }: { limit?: number; onCount?: (n
       const kept = room.phase === 'playing' ? keptSeat(roomBase(relay, room.room)) : null;
       const g = useGame.getState();
       if (kept && g.screen === 'join') {
-        rememberSeat({ seat: kept.seat, name: kept.name, gameId: null, token: kept.token });
+        rememberSeat({ seat: kept.seat, name: kept.name, gameId: null, token: kept.token, room: kept.room });
         g.joinSeat(kept.seat, kept.name);
       }
     },

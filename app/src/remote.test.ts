@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MSG_STILL_TOO_FAST, MSG_TOO_FAST, MSG_TOO_MANY_WINDOWS, RemoteClient, fetchStatus, hostGame } from './remote';
+import { MSG_STILL_TOO_FAST, MSG_TOO_FAST, MSG_TOO_MANY_WINDOWS, RemoteClient, fetchStatus, hostGame, keptSeat, rememberSeat, rememberedSeat, rememberedSeatFor, roomOfWsUrl, setLocalEndpoint, setServerBase } from './remote';
 import { FakeSocket } from './test/fakeSocket';
 import type { PlayerView } from './types';
 
@@ -104,6 +104,8 @@ describe('RemoteClient', () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
+    setLocalEndpoint(null);
+    setServerBase('');
     const store = new Map<string, string>();
     vi.stubGlobal('sessionStorage', {
       getItem: (k: string) => store.get(k) ?? null,
@@ -113,6 +115,8 @@ describe('RemoteClient', () => {
   });
   afterEach(() => {
     vi.useRealTimers();
+    setLocalEndpoint(null);
+    setServerBase('');
     vi.unstubAllGlobals();
   });
 
@@ -131,7 +135,77 @@ describe('RemoteClient', () => {
     expect(client.state).toBe('open');
     expect(log).toContain('conn open');
     expect(log).toContain('view 1');
-    expect(JSON.parse(sessionStorage.getItem('legatum.lan.seat')!)).toEqual({ seat: 1, name: 'Ben', gameId: 'g1', token: 'seat-token' });
+    expect(JSON.parse(sessionStorage.getItem('legatum.lan.seat')!)).toEqual({ seat: 1, name: 'Ben', gameId: 'g1', token: 'seat-token', room: 'http://host' });
+  });
+
+  it('derives the credential room from the socket URL', () => {
+    expect(roomOfWsUrl('wss://r/rooms/a/ws')).toBe('https://r/rooms/a');
+    expect(roomOfWsUrl('ws://host/ws')).toBe('http://host');
+    expect(roomOfWsUrl('/ws')).toBe('');
+  });
+
+  it('matches legacy seat credentials only to the in-tab host room', () => {
+    const saved = { seat: 1, name: 'Ben', gameId: 'g1', token: 'legacy-token' };
+    rememberSeat(saved);
+    expect(rememberedSeatFor('')).toEqual(saved);
+    expect(rememberedSeatFor('https://relay.test/rooms/a')).toBeNull();
+  });
+
+  it('does not send a saved relay credential to a different room', () => {
+    rememberSeat({ seat: 1, name: 'Ben', gameId: 'g1', token: 'secret', room: 'https://relay.test/rooms/a' });
+    setServerBase('https://relay.test/rooms/b');
+    const socket = new FakeSocket('wss://relay.test/rooms/b/ws');
+    const client = new RemoteClient(1, 'Ben', socket.url, () => socket);
+    expect(client.token).toBeNull();
+    client.connect();
+    socket.open();
+    expect(socket.types()).not.toContain('join');
+    expect(socket.sent.some((frame) => JSON.stringify(frame).includes('secret'))).toBe(false);
+    client.disconnect(false);
+  });
+
+  it('reuses a saved relay credential only in its own room', () => {
+    rememberSeat({ seat: 1, name: 'Ben', gameId: 'g1', token: 'secret', room: 'https://relay.test/rooms/a' });
+    const socket = new FakeSocket('wss://relay.test/rooms/a/ws');
+    const client = new RemoteClient(1, 'Ben', socket.url, () => socket);
+    client.connect();
+    socket.open();
+    expect(socket.sent).toContainEqual({ type: 'join', seat: 1, name: 'Ben', token: 'secret' });
+    client.disconnect(false);
+  });
+
+  it('keeps a newly issued credential under its socket room, not the selected server base', () => {
+    const values = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => values.set(key, value),
+      removeItem: (key: string) => values.delete(key),
+    });
+    setServerBase('https://relay.test/rooms/other');
+    const socket = new FakeSocket('ws://host/ws');
+    const client = new RemoteClient(1, 'Ben', socket.url, () => socket);
+    client.connect();
+    socket.open();
+    socket.push({ type: 'seat_token', seat: 1, game_id: 'g1', token: 'issued-token' });
+    expect(rememberedSeat()?.room).toBe('http://host');
+    expect(keptSeat('http://host')).toMatchObject({ token: 'issued-token' });
+    client.disconnect(false);
+  });
+
+  it('scopes credentials to the in-tab host when the default factory routes there', () => {
+    setServerBase('https://relay.test/rooms/guest');
+    const socket = new FakeSocket('ws://in-tab/ws');
+    setLocalEndpoint({
+      fetch: async () => ({ ok: true, status: 200, text: async () => '' }),
+      socket: () => socket,
+    });
+    const client = new RemoteClient(1, 'Ben');
+    client.connect();
+    socket.open();
+    socket.push({ type: 'seat_token', seat: 1, game_id: 'g1', token: 'host-token' });
+    expect(rememberedSeat()).toMatchObject({ seat: 1, token: 'host-token', room: '' });
+    expect(rememberedSeatFor('')).toMatchObject({ token: 'host-token' });
+    client.disconnect(false);
   });
 
   it('claims a fresh direct-game seat once, then uses the credential after reconnect and reload', () => {
@@ -153,9 +227,9 @@ describe('RemoteClient', () => {
   });
 
   it('does not use another seat or unhanded-off room credential for a game join', () => {
-    sessionStorage.setItem('legatum.lan.seat', JSON.stringify({ seat: 3, name: 'Ben', token: 'secret', roomId: 'r1' }));
-    expect(new RemoteClient(1, 'Ben').token).toBeNull();
-    expect(new RemoteClient(3, 'Ben').token).toBeNull();
+    sessionStorage.setItem('legatum.lan.seat', JSON.stringify({ seat: 3, name: 'Ben', token: 'secret', room: 'http://host', roomId: 'r1' }));
+    expect(new RemoteClient(1, 'Ben', 'ws://host/ws').token).toBeNull();
+    expect(new RemoteClient(3, 'Ben', 'ws://host/ws').token).toBeNull();
   });
 
   it('only reassigns a rejected credential on an explicit reclaim, never during reconnect', () => {
@@ -457,7 +531,7 @@ describe('RemoteClient', () => {
     expect(sockets).toHaveLength(1);
     expect(client.state).toBe('closed');
     expect(JSON.parse(sessionStorage.getItem('legatum.lan.seat')!)).toMatchObject({ token: 'seat-token', autoJoin: false });
-    expect(new RemoteClient(1, 'Ben').token).toBe('seat-token');
+    expect(new RemoteClient(1, 'Ben', 'ws://host/ws').token).toBe('seat-token');
   });
 
   it('waits for the join snapshot before Ready and sends an explicit cancellation of retained orders', () => {

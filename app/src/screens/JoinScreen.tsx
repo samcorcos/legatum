@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useGame } from '../store';
-import { keptSeat, rememberSeat, rememberedSeat, serverBase } from '../remote';
+import { keptSeat, rememberSeat, rememberedSeatFor, serverBase } from '../remote';
 import { FACTION_INFO } from '../data';
 import { FACTION_SHEETS } from '../factionSheets';
 import { colorFactions, factionColor } from '../theme';
@@ -25,11 +25,12 @@ export function JoinScreen() {
   }, [refresh]);
   if (!net) return null;
   // This tab's seat, or else the seat this device held before a restart or a closed tab.
-  const kept = rememberedSeat() ? null : keptSeat(serverBase());
-  const mine = rememberedSeat() ?? (kept && { seat: kept.seat, name: kept.name, gameId: null, token: kept.token });
+  const saved = rememberedSeatFor(serverBase());
+  const kept = saved ? null : keptSeat(serverBase());
+  const mine = saved ?? (kept && { seat: kept.seat, name: kept.name, gameId: null, token: kept.token });
   const join = (seat: number, name: string) => {
     // Taking back a kept seat proves it with the kept credential, as a reload does.
-    if (kept && kept.seat === seat) rememberSeat({ seat, name: kept.name, gameId: null, token: kept.token });
+    if (kept && kept.seat === seat) rememberSeat({ seat, name: kept.name, gameId: null, token: kept.token, room: kept.room });
     joinSeat(seat, name);
   };
   const seats = net.status.seats;
