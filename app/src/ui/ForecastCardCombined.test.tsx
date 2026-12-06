@@ -477,11 +477,21 @@ describe('Combined combat forecast UI (#953)', () => {
     expect(departingFriendlyUnits(view, orders)).toEqual([hopper.id, departing.id]);
   });
 
-  it('aligns ForecastCard and ForecastSummary headlines with combined destruction on a 58-HP defender', () => {
+  it('aligns ForecastCard and ForecastSummary headlines with combined destruction for both selections on a 58-HP defender', () => {
     const wave1 = makeUnit(1, 0, 'Spearman', 5, 6, { hp: 100 });
     const horseman = makeUnit(2, 0, 'Horseman', 8, 6, { hp: 100, moves_left: 3, max_moves: 3 });
     const enemy = makeUnit(10, 1, 'Spearman', 6, 6, { hp: 58 });
     const view = makeView([wave1, horseman, enemy]);
+    const wave1Forecast: BattleForecast = {
+      ...singleShot,
+      ranged: false,
+      attacker_hp: 100,
+      defender_hp: 58,
+      win_chance: 0,
+      loss_chance: 0,
+      expected_damage_to_defender: 30,
+      expected_damage_to_attacker: 30,
+    };
     const horseForecast: BattleForecast = {
       ...singleShot,
       ranged: false,
@@ -511,6 +521,45 @@ describe('Combined combat forecast UI (#953)', () => {
       ],
     };
 
+    // Selection 1: first Spearman (deals 30, takes 30; later Horseman lands the finishing blow).
+    render(
+      <ForecastCard
+        forecast={wave1Forecast}
+        ranged={false}
+        view={view}
+        unit={wave1}
+        target={enemy.pos}
+        combined={combined}
+      />,
+    );
+    expect(screen.getByTestId('forecast-headline').textContent).toBe('Queued attacks destroy the Spearman if it stays in reach');
+    expect(screen.getByTestId('forecast-headline').textContent).not.toContain('You will destroy');
+    expect(screen.getByTestId('forecast-outcome').textContent).toContain('30 health');
+    expect(screen.getByTestId('forecast-outcome').textContent).not.toContain('58');
+    expect(screen.queryByTestId('forecast-aftermath')).toBeNull();
+    expect(screen.getByTestId('forecast-combined-outcome').textContent).toContain('Destroyed if it stays in reach');
+
+    cleanup();
+    render(
+      <ForecastSummary
+        forecast={wave1Forecast}
+        ranged={false}
+        view={view}
+        unit={wave1}
+        target={enemy.pos}
+        combined={combined}
+      />,
+    );
+    expect(screen.getByTestId('forecast-summary').textContent).toContain('Queued attacks destroy the Spearman if it stays in reach');
+    expect(screen.getByTestId('forecast-summary').textContent).not.toContain('You will destroy');
+    expect(screen.getByTestId('forecast-summary').textContent).toContain('58 → 28');
+    expect(screen.getByTestId('forecast-summary').textContent).toContain('30 health');
+    expect(screen.getByTestId('forecast-summary').textContent).not.toContain('loses 58 health');
+    expect(screen.queryByTestId('forecast-aftermath')).toBeNull();
+    expect(screen.getByTestId('forecast-combined-summary').textContent).toContain('58 → 0');
+
+    // Selection 2: later Horseman (deals 31, takes 0 reply because wave 1 spent the counterattack).
+    cleanup();
     render(
       <ForecastCard
         forecast={horseForecast}
@@ -521,8 +570,11 @@ describe('Combined combat forecast UI (#953)', () => {
         combined={combined}
       />,
     );
-    expect(screen.getByTestId('forecast-headline').textContent).toContain('destroy the Spearman');
+    expect(screen.getByTestId('forecast-headline').textContent).toBe('Queued attacks destroy the Spearman if it stays in reach');
     expect(screen.getByTestId('forecast-headline').textContent).not.toContain('Both units survive');
+    expect(screen.getByTestId('forecast-outcome').textContent).toContain('31 health');
+    expect(screen.getByTestId('forecast-outcome').textContent).toContain('you none');
+    expect(screen.getByTestId('forecast-outcome').textContent).not.toContain('58');
     expect(screen.getByTestId('forecast-combined-outcome').textContent).toContain('Destroyed if it stays in reach');
 
     cleanup();
@@ -536,8 +588,60 @@ describe('Combined combat forecast UI (#953)', () => {
         combined={combined}
       />,
     );
-    expect(screen.getByTestId('forecast-summary').textContent).toContain('destroy the Spearman');
+    expect(screen.getByTestId('forecast-summary').textContent).toContain('Queued attacks destroy the Spearman if it stays in reach');
     expect(screen.getByTestId('forecast-summary').textContent).not.toContain('Both units survive');
+    expect(screen.getByTestId('forecast-summary').textContent).toContain('31 health');
     expect(screen.getByTestId('forecast-combined-summary').textContent).toContain('58 → 0');
+  });
+
+  it('reuses air-strike conditional wording in the selected-unit headline for air-supported lethal combined attacks', () => {
+    const tank = makeUnit(3, 0, 'Tank', 5, 6, { hp: 100 });
+    const enemy = makeUnit(10, 1, 'Tank', 6, 6, { hp: 90 });
+    const view = makeView([tank, enemy]);
+    const tankForecast: BattleForecast = {
+      ...singleShot,
+      ranged: false,
+      attacker_hp: 100,
+      defender_hp: 90,
+      win_chance: 0,
+      loss_chance: 0,
+      expected_damage_to_defender: 35,
+      expected_damage_to_attacker: 14,
+    };
+    const combined: CombinedUnitForecast = {
+      defender: enemy.id,
+      defender_owner: 1,
+      defender_kind: 'Tank',
+      defender_hp: 90,
+      hp_after_ranged: 30,
+      hp_after: 0,
+      ranged_damage: 60,
+      city_fire_damage: 0,
+      melee_damage: 35,
+      killed_in_ranged: false,
+      killed: true,
+      total_reply: 14,
+      attacks: [
+        { unit: 1, kind: 'Bomber', attack_kind: 'Air', hp: 100, damage_to_defender: 30, damage_to_attacker: 0 },
+        { unit: 2, kind: 'Bomber', attack_kind: 'Air', hp: 100, damage_to_defender: 30, damage_to_attacker: 0 },
+        { unit: tank.id, kind: 'Tank', attack_kind: 'Melee', hp: 100, damage_to_defender: 35, damage_to_attacker: 14 },
+      ],
+    };
+
+    render(
+      <ForecastCard
+        forecast={tankForecast}
+        ranged={false}
+        view={view}
+        unit={tank}
+        target={enemy.pos}
+        combined={combined}
+      />,
+    );
+    expect(screen.getByTestId('forecast-headline').textContent).toBe(
+      'Queued attacks destroy the Panzer if the air strikes get through and it stays in reach',
+    );
+    expect(screen.getByTestId('forecast-outcome').textContent).toContain('35 health');
+    expect(screen.queryByTestId('forecast-aftermath')).toBeNull();
   });
 });

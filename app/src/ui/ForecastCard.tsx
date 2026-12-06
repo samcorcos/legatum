@@ -170,11 +170,10 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   // An air strike met by a visible Air Defence does not land (core forecast::AirDefenceForecast).
   const intercept = f.air_defence ?? null;
   // At a city the headline chance is the one that matters: capturing it this turn, from core's pooled assault.
-  // Against a field unit with a combined forecast, use the combined kill outcome so the headline and
-  // CombinedBlock below never contradict each other.
+  // Against a field unit, keep `win` as this unit's own kill chance so aftermath/advance and fortify lines
+  // stay accurate to the selected unit; the headline shares a combined kill explicitly below.
   const win = intercept ? 0
     : combinedMe && (killedBeforeContact || skippedAfterLethal) ? 0
-    : combinedRow && combined ? (combined.killed ? 100 : 0)
     : city && assault
       ? assault.can_capture ? assault.capture_chance : assault.garrison ? assault.garrison.destroyed_chance : fire?.win ?? f.win_chance
       : fire?.win ?? f.win_chance;
@@ -194,6 +193,7 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   const ownWalls = city && !defUnit?.military && !intercept ? fire ? fire.walls : f.walls?.expected_damage ?? 0 : 0;
   const dealt = intercept ? 0
     : combinedMe ? (killedBeforeContact || skippedAfterLethal ? 0 : combinedMe.damage_to_defender)
+    : combinedRow ? combinedRow.damage_to_defender
     : fire ? fire.dealt + fire.walls : f.expected_damage_to_defender;
   const hpDealt = intercept ? 0 : Math.max(0, dealt - ownWalls);
   const verdict = win >= 80 ? 'Decisive' : win >= 40 ? 'Favorable' : loss >= 40 ? 'Costly' : dealt > taken ? 'Advantage' : 'Risky';
@@ -206,7 +206,6 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   const hpAfter = killedBeforeContact ? 0 : fire && !shared ? fire.hpAfter : Math.max(0, f.attacker_hp - taken);
   const defMax = city && !(defUnit && defUnit.military) ? city.max_hp : 100;
   const defAfter = intercept ? f.defender_hp
-    : combinedRow && combined && !killedBeforeContact && !skippedAfterLethal ? combined.hp_after
     : assault && city && !defUnit?.military ? assault.city_hp_after
     : Math.max(0, f.defender_hp - hpDealt);
   // The Walls bar pools the same way as the city's health: with other attacks queued on the city, core's assault says what is left of it.
@@ -214,6 +213,12 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   const wallsLoss = city && !(defUnit && defUnit.military) && !intercept
     ? pooledWalls && assault ? Math.max(0, (assault.walls_hp ?? 0) - (assault.walls_hp_after ?? 0)) : Math.min(f.walls?.hp ?? 0, ownWalls)
     : 0;
+  const combinedInfo = !city && combined ? combinedSummary(combined) : null;
+  const baseHeadline = forecastHeadline({
+    win, loss, winLabel, unitLabel, defName, cityName: city?.name ?? null,
+    youLose: f.attacker_hp - hpAfter, theyLose: f.defender_hp - defAfter, ranged,
+    wallsLose: wallsLoss, intercepted: !!intercept,
+  });
   // The card opens with what happens, in words (user, 2026-11-25: a new player read "Risky, 0% / 0%" and had no idea what it meant).
   const headline: ForecastHeadline = killedBeforeContact
     ? {
@@ -233,11 +238,15 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
             ? `This ${unitLabel} does not fight, but takes ${taken} health from enemy city fire.`
             : `This ${unitLabel} does not fight and takes no counterattack.`,
         }
-      : forecastHeadline({
-          win, loss, winLabel, unitLabel, defName, cityName: city?.name ?? null,
-          youLose: f.attacker_hp - hpAfter, theyLose: f.defender_hp - defAfter, ranged,
-          wallsLose: wallsLoss, intercepted: !!intercept,
-        });
+      : combinedRow && combinedInfo && combined!.killed && win < 100 && loss < 100 && !intercept
+        ? {
+            kind: 'win',
+            tone: 'good',
+            tradeTone: baseHeadline.tradeTone,
+            title: `Queued attacks destroy the ${defName} ${combinedInfo.qualifier}`,
+            detail: baseHeadline.detail,
+          }
+        : baseHeadline;
   // Sparta kills heal (see `killHeals`); a melee winner advances onto the defender's tile, so what
   // waits there next turn is part of the headline (p881 horseman).
   const heals = faction === 'Sparta' && !!defUnit?.military && !(city && city.hp > 0);
@@ -392,7 +401,7 @@ export function combinedSummary(c: CombinedUnitForecast) {
           : undefined,
     });
   }
-  return { title, outcome, tone, rows, totalCount };
+  return { title, outcome, qualifier, tone, rows, totalCount };
 }
 
 function CombinedBlock({ combined, hideTitle }: { combined: CombinedUnitForecast; hideTitle?: boolean }) {
