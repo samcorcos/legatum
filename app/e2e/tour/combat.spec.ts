@@ -100,7 +100,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await selectThing(page, 'unit', setup.second);
     await centred(page, setup.second);
     await aim(page, await posOf(page, 'city', setup.open), forecast);
-    await expect(page.getByTestId('forecast-counter-split')).toContainText(/^1 other also attacking: you take about −\d+ instead of −\d+\.$/);
+    await expect(page.getByTestId('forecast-counter-split')).toContainText(/^1 other unit also attacks, so you share the counterattack\. You lose \d+ health(, not \d+| to it)\.$/);
     await expect(page.getByTestId('forecast-assault')).toContainText('2 attacks this turn');
     await expect(page.getByTestId('forecast-assault-garrison')).toContainText('garrison');
     await expectWhole(forecast);

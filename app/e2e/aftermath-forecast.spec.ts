@@ -69,10 +69,10 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     const card = await hoverForecast(page, scene.archerTile);
     const after = page.getByTestId('forecast-aftermath');
     await expect(after).toContainText("If it destroys the Archer");
-    await expect(after).toContainText("Nara's walls (about −");
+    await expect(after).toContainText("Nara's walls (−");
     await expect(after).toContainText('Units you cannot see in Nara are not counted.');
     await expect(after).toHaveAttribute('data-risk', 'Exposed');
-    await expect(page.getByTestId('forecast-fortify')).toContainText('The odds assume the Archer stays fortified (+6 strength). Firing loses it: chance above.');
+    await expect(page.getByTestId('forecast-fortify')).toContainText('This assumes the Archer stays fortified (+6 strength). If it fires first, it loses that bonus, and then you destroy it.');
     // The forecast still says 0% to kill, as the user saw, and now says why and what changes.
     await expect(card).toContainText('0%');
     const box = (await card.boundingBox())!;
@@ -93,8 +93,8 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await selectUnit(page, scene.horseman);
     const card = await hoverForecast(page, scene.archerTile);
     const after = page.getByTestId('forecast-aftermath');
-    // Exposed since the stronger riders (2026-10-31; Likely lost before), and still severe.
-    await expect(after).toHaveAttribute('data-risk', 'Exposed');
+    // Severe: two Spearmen can reach the tile (Likely lost on exact combat, rules 103).
+    await expect(after).toHaveAttribute('data-risk', 'Likely lost');
     await expect(after).toContainText('2 Spearmen');
     await expect(after).toContainText(`+${classBonusStrength(unitStatsFor('India', 'Spearman').strength)} vs mounted`);
     // Directly under the header, above the two sides.

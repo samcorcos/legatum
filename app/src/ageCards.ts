@@ -1,6 +1,6 @@
 // World Age cards as the player reads them: one public card per Age, and each card is a price. Everything here echoes
 // the core (`objectives::Objective`, `objectives::Price`, the viewer's `objective_progress`); the app adds no rule.
-import { ERA_COUNT, RULES, ageName, eraName, itemName } from './data';
+import { RULES, ageName, eraName, itemName } from './data';
 import { counted } from './plural';
 import type { AgeCardKind, AgePrice, GameAction, Order, OrderError, PlayerId, PlayerPublic, PlayerView, Resource, UnitId } from './types';
 
@@ -10,8 +10,6 @@ const TWO_VP_FROM_ERA = 6;
 export const cardVp = (era: number): number => (era >= TWO_VP_FROM_ERA ? 2 : 1);
 /** The first Age whose card is worth 2 VP, by name ("Machine Age"). */
 export const TWO_VP_AGE = ageName(eraName(TWO_VP_FROM_ERA - 1));
-/** Every VP the Age cards of one game can give an empire. */
-export const AGE_CARD_VP_TOTAL = Array.from({ length: Math.max(0, ERA_COUNT - 1) }, (_, i) => cardVp(i + 2)).reduce((a, b) => a + b, 0);
 /** A unit without its resource fights this much weaker. Read from the rules directly: importing it from `resources.ts` makes an import cycle through the order list. */
 export const UNSUPPLIED_PERCENT: number = RULES.supply.unsuppliedStrengthPercent;
 
@@ -29,9 +27,6 @@ export function cardHint(kind: string | undefined): string {
 
 /** A card's short name for compact places: "Tribute", "Humble the mighty". */
 export const cardName = (text: string): string => text.split(':')[0];
-
-/** A card's name and its plain ask, for places where the ask is not on screen nearby: "Tribute, pay 320 Gold". */
-export const cardNameAndAsk = (text: string): string => (text.includes(':') ? `${cardName(text)}, ${text.slice(text.indexOf(':') + 1).trim()}` : text);
 
 /** The card's rule as a sentence: "Pay 320 Gold." */
 export function cardAsk(text: string): string {
@@ -51,14 +46,6 @@ export function priceWords(price: AgePrice): string {
     case 'Supply': return price.resources.length === 1 ? `all your ${price.resources[0]}` : 'every strategic resource';
     case 'People': return price.cities === 1 ? 'half of your largest city' : `half of your ${price.cities} largest cities`;
     case 'Captures': return counted(price.cities, 'capture');
-  }
-}
-
-/** The meter of a capture card, in words. */
-export function cardMeter(objective: { kind: string }, current: number, target: number): { value: number; target: number; label: string } | null {
-  switch (objective.kind) {
-    case 'Breach': case 'HumbleTheMighty': return { value: current, target, label: `${Math.min(current, target)} of ${counted(target, 'capture')}` };
-    default: return null;
   }
 }
 

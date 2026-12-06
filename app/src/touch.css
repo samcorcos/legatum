@@ -190,7 +190,7 @@
   .game .vp { right: 8px; }
   .game .vp:not(.open) { height: 100px; max-height: 100px; border-width: 2px; }
   .game .vp:not(.open) > .ph, .game .vp:not(.open) > .hint { display: none; }
-  .game .vp:not(.open) .vp-label, .game .vp:not(.open) .vhc-holds, .game .vp:not(.open) .vhc-head { display: none; }
+  .game .vp:not(.open) .vhc-holds, .game .vp:not(.open) .vhc-head { display: none; }
   .game .vp:not(.open) .vp-foot { padding: 0; }
   .game .vp:not(.open) .vp-foot .link { min-height: 44px; }
   .game .advisor-card, .game .report { width: calc(100% - 16px); }

@@ -6,7 +6,7 @@
 use crate::bitset::BitSet;
 use crate::data::{self, *};
 use crate::economy::{self, PlayerIncome};
-use crate::events::Event;
+use crate::events::{Event, TileContestRule};
 use crate::game;
 use crate::hex::Hex;
 use crate::orders::{Order, OrderError};
@@ -1003,37 +1003,100 @@ pub fn projected_raze_lost_aircraft_from_view(
         .collect()
 }
 
+/// One empire's bid in a same-turn contest for a tile: its buying city and its place in the
+/// line of succession (`TileBid::rank`, lower wins).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct TileBid {
+    pub player: PlayerId,
+    pub city: CityId,
+    /// Whether the order could buy the tile at the start of the phase. A bid that could not
+    /// (not its city, not enough Gold, out of reach) ranks after every bid that could.
+    valid: bool,
+    distance: i32,
+    population: i32,
+    founded_turn: u32,
+    price: i32,
+    /// Place in the seeded draw, the very last resort.
+    draw: usize,
+}
+
+impl TileBid {
+    /// The line of succession: a valid bid first, then the closer city, the larger, the older,
+    /// the higher price, and only then the draw.
+    fn rank(&self) -> (bool, i32, i32, u32, i32, usize) {
+        (
+            !self.valid,
+            self.distance,
+            -self.population,
+            self.founded_turn,
+            -self.price,
+            self.draw,
+        )
+    }
+
+    /// The first rule on which `self` beats `loser`.
+    fn beats_by(&self, loser: &TileBid) -> TileContestRule {
+        if self.distance != loser.distance {
+            TileContestRule::Closer
+        } else if self.population != loser.population {
+            TileContestRule::Larger
+        } else if self.founded_turn != loser.founded_turn {
+            TileContestRule::Older
+        } else if self.price != loser.price {
+            TileContestRule::PaidMore
+        } else {
+            TileContestRule::Draw
+        }
+    }
+}
+
+/// A losing tile buy set aside by [`defer_contested_tile_buys`]: its empire, its order, and every
+/// bid on that tile in ranked order.
+pub(crate) type DeferredTileBuy = (PlayerId, Order, Vec<TileBid>);
+
 /// Orders split by [`defer_contested_tile_buys`]: each empire's kept list, then the deferred
-/// losing tile buys in drawn order.
-pub(crate) type ContestedTileBuys = (BTreeMap<PlayerId, Vec<Order>>, Vec<(PlayerId, Order)>);
+/// losing tile buys in ranked order.
+pub(crate) type ContestedTileBuys = (BTreeMap<PlayerId, Vec<Order>>, Vec<DeferredTileBuy>);
 
 /// City orders are applied one empire at a time, so without this the lower id would win every
 /// tile two empires buy in the same turn. For each tile that several empires order `BuyTile` on,
-/// a seeded draw (`purpose::TILE_CONTEST`) picks the order they are tried in: the winner's order
-/// keeps its place, each loser's (its first order for that tile) is taken out of its list and
-/// returned to be tried after every empire's city orders, in drawn order. A loser then fails the
-/// ordinary way ("already owned") unless the winner's own order failed. None when nothing is
-/// contested.
+/// a line of succession picks the order they are tried in (rules 103; before, a seeded draw): the
+/// buying city closest to the tile, then the larger city, then the older (earlier founding turn),
+/// then the higher price; a seeded draw (`purpose::TILE_CONTEST`) settles only a bid equal on all
+/// four. A bid that could not buy the tile anyway ranks last. Every city's order on the tile is a
+/// bid of its own, so a second city of either empire ranks by its own distance and size. The top
+/// bid keeps its place; every other order on that tile is taken out of its list and returned to
+/// be tried after every empire's city orders, in ranked order (`settle_deferred_tile_buy`), so
+/// if the top bid fails, the next-ranked bid gets the tile. None when nothing is contested.
 pub(crate) fn defer_contested_tile_buys(
     state: &GameState,
     orders: &BTreeMap<PlayerId, &[Order]>,
 ) -> Option<ContestedTileBuys> {
-    let mut bids: BTreeMap<Hex, Vec<(PlayerId, usize)>> = BTreeMap::new();
+    // Every city's order on a tile is a bid; the tile is contested when several empires bid.
+    let mut bids: BTreeMap<Hex, Vec<(PlayerId, usize, CityId)>> = BTreeMap::new();
     for (p, os) in orders {
         for (i, order) in os.iter().enumerate() {
-            if let Order::BuyTile { tile, .. } = order {
+            if let Order::BuyTile { tile, city } = order {
                 let tile_bids = bids.entry(*tile).or_default();
-                if !tile_bids.iter().any(|(q, _)| q == p) {
-                    tile_bids.push((*p, i));
+                if !tile_bids.iter().any(|(q, _, c)| q == p && c == city) {
+                    tile_bids.push((*p, i, *city));
                 }
             }
         }
     }
     let mut removed: BTreeSet<(PlayerId, usize)> = BTreeSet::new();
     let mut deferred = Vec::new();
-    for (tile, tile_bids) in bids.iter().filter(|(_, b)| b.len() > 1) {
-        let players: Vec<PlayerId> = tile_bids.iter().map(|(p, _)| *p).collect();
-        let ranked = rng::seeded_order(
+    for (tile, tile_bids) in bids.iter() {
+        let players: Vec<PlayerId> = tile_bids
+            .iter()
+            .map(|(p, _, _)| *p)
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        if players.len() < 2 {
+            continue;
+        }
+        let drawn = rng::seeded_order(
             state.dice_seed(),
             &[
                 u64::from(state.turn),
@@ -1043,10 +1106,35 @@ pub(crate) fn defer_contested_tile_buys(
             ],
             &players,
         );
-        for loser in &ranked[1..] {
-            let (_, i) = *tile_bids.iter().find(|(p, _)| p == loser).expect("bidder");
-            removed.insert((*loser, i));
-            deferred.push((*loser, orders[loser][i].clone()));
+        let mut ranked: Vec<(TileBid, usize)> = tile_bids
+            .iter()
+            .map(|&(player, i, city)| {
+                let draw = drawn.iter().position(|q| *q == player).expect("drawn");
+                let c = state.cities.get(&city).filter(|c| c.owner == player);
+                let bid = TileBid {
+                    player,
+                    city,
+                    valid: c.is_some_and(|c| buy_tile_blocker(state, c, *tile).is_none()),
+                    distance: c.map_or(i32::MAX, |c| c.pos.distance(*tile)),
+                    population: c.map_or(0, |c| c.population),
+                    founded_turn: c.map_or(u32::MAX, |c| c.founded_turn),
+                    price: c.map_or(0, |c| tile_price(c, *tile)),
+                    draw,
+                };
+                (bid, i)
+            })
+            .collect();
+        ranked.sort_by_key(|(bid, i)| (bid.rank(), *i));
+        let line: Vec<TileBid> = ranked.iter().map(|(bid, _)| *bid).collect();
+        for (bid, _) in &ranked[1..] {
+            // Every order this city gave on the tile waits (a repeat order fails as usual).
+            for (i, order) in orders[&bid.player].iter().enumerate() {
+                if matches!(order, Order::BuyTile { tile: t, city } if t == tile && *city == bid.city)
+                    && removed.insert((bid.player, i))
+                {
+                    deferred.push((bid.player, order.clone(), line.clone()));
+                }
+            }
         }
     }
     if deferred.is_empty() {
@@ -1065,6 +1153,43 @@ pub(crate) fn defer_contested_tile_buys(
         })
         .collect();
     Some((kept, deferred))
+}
+
+/// Try a tile buy set aside by [`defer_contested_tile_buys`]. If a higher-ranked bidder's city
+/// bought the tile, the loser gets `Event::TileBuyLost` naming the deciding rule and spends no
+/// Gold; otherwise (every higher bid failed) the order is applied the ordinary way.
+pub(crate) fn settle_deferred_tile_buy(
+    state: &mut GameState,
+    (player, order, ranked): DeferredTileBuy,
+    evacuated: &mut BTreeSet<(PlayerId, UnitId)>,
+    events: &mut Vec<Event>,
+) {
+    if let Order::BuyTile { city, tile } = order {
+        let holder = state.map.get(tile).and_then(|t| t.city);
+        let winner = ranked.iter().find(|b| Some(b.city) == holder);
+        let loser = ranked.iter().find(|b| b.player == player && b.city == city);
+        if let (Some(winner), Some(loser)) = (winner, loser)
+            && winner.player != player
+            && loser.valid
+        {
+            events.push(Event::TileBuyLost {
+                city,
+                owner: player,
+                tile,
+                winner: winner.player,
+                winner_city: winner.city,
+                rule: winner.beats_by(loser),
+            });
+            return;
+        }
+    }
+    apply_city_orders_with_evacuations(
+        state,
+        player,
+        std::slice::from_ref(&order),
+        evacuated,
+        events,
+    );
 }
 
 /// Apply a player's SetProduction, SetResearch and BuyItem orders in list order

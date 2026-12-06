@@ -1,0 +1,3 @@
+# Walls share is applied once, inside `combat::city_hit`
+
+Since breakable Walls, `combat::city_hit` applies the Walls damage percent to the bar while it stands and full damage to the city's health once it breaks. Any forecast that also scales the hit by the Walls percent before calling `city_hit` halves the damage twice. The city-fire forecast did this through `BattleForecast::city_percent` (now removed) and showed half the real Walls damage. Pass only the attacker's city-health share (`city_hp_percent`) into `damage_to_city_hp`, and keep the Walls share and the health share apart in what the card shows.

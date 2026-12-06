@@ -25,4 +25,13 @@ describe('background fetch of the small paintings', () => {
     expect(most).toBeLessThanOrEqual(4);
     expect(inFlightWarmCount()).toBe(0);
   });
+
+  it('resolves cleanly without throwing if Image is removed before a deferred callback fires', async () => {
+    let scheduled: (() => void) | undefined;
+    const done = warmImages(['a.png', 'b.png'], (cb) => { scheduled = cb; });
+    vi.stubGlobal('Image', undefined);
+    scheduled?.();
+    await expect(done).resolves.toBeUndefined();
+    expect(inFlightWarmCount()).toBe(0);
+  });
 });

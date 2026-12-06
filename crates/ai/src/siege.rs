@@ -691,7 +691,7 @@ mod tests {
             state_json["setup"]["seed"] = serde_json::json!(7732777812994077u64);
             let mut state: legatum_core::GameState = serde_json::from_value(state_json).unwrap();
             legatum_core::eras::grant_split_techs(&mut state);
-            // The recorded view's research options predate rules 103 (Railways now needs Steam
+            // The recorded view's research options predate rules 104 (Railways now needs Steam
             // Power), so the research order is left out of the legality check and the replay.
             let orders: Vec<Order> = orders
                 .into_iter()

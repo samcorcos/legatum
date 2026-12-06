@@ -288,7 +288,9 @@ pub fn visible_events(
                     at: pos,
                     ..
                 } => teammates.contains(raider) || teammates.contains(owner) || at(*pos),
-                Event::TilesReassigned { owner, .. } => teammates.contains(owner),
+                Event::TilesReassigned { owner, .. } | Event::TileBuyLost { owner, .. } => {
+                    teammates.contains(owner)
+                }
                 Event::BarbarianCampSpawned { .. } => false,
                 Event::BarbarianCampDiscovered { team, .. } => *team == before.team,
                 Event::BarbarianScoutSpotted { owner, at: pos, .. } => {

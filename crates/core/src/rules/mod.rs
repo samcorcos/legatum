@@ -421,7 +421,7 @@ pub fn resolve_turn(
             !surprise.contains(&crate::diplomacy::pair(team, other))
         });
     }
-    // Same-turn bids on one tile are tried in a seeded order, not by empire id.
+    // Same-turn bids on one tile are tried in their line of succession, not by empire id.
     let first_bought_unit = s.next_unit_id;
     let mut evacuated: BTreeSet<(PlayerId, UnitId)> = BTreeSet::new();
     match cities::defer_contested_tile_buys(&s, &orders) {
@@ -446,14 +446,8 @@ pub fn resolve_turn(
                     &mut events,
                 );
             }
-            for (p, order) in deferred {
-                cities::apply_city_orders_with_evacuations(
-                    &mut s,
-                    p,
-                    std::slice::from_ref(&order),
-                    &mut evacuated,
-                    &mut events,
-                );
+            for lost in deferred {
+                cities::settle_deferred_tile_buy(&mut s, lost, &mut evacuated, &mut events);
             }
         }
     }

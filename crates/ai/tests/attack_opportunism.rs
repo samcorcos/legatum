@@ -226,16 +226,15 @@ fn mongols_keep_the_population_one_capture_before_the_india_counterattacks_with_
 fn mongols_still_holds_hymnal_when_the_india_counterattacks() {
     // Counterfactual: the user's own orders for T24-T29 against the current Mongols AI.
     // Everyone else replays the archive. In the archive the empty city fell on T29.
-    // About keeping and defending the city, so gene `raze_value` (default 1 since 2026-10-31,
-    // which now keeps this fresh population-1 capture on T24; see the previous test) is pinned to 0.
+    // About keeping and defending the city. Gene `raze_value` stays at its shipped default 1, which
+    // keeps this fresh capture (see the previous test). It was pinned to 0 until combat lost its dice
+    // (rules 103); the old pressure gate then razes Hymnal on a power estimate, so the test follows
+    // the shipped path instead.
     let mut state = after_the_capture();
     for t in archived_turns().iter().skip(3) {
         assert_eq!(t.turn, state.turn);
         let mut orders = t.orders.clone();
-        orders.insert(
-            MONGOLS,
-            brain_orders_with(&state, MONGOLS, |b| b.decisions.raze_value = 0),
-        );
+        orders.insert(MONGOLS, brain_orders(&state, MONGOLS));
         state = resolve_turn(&state, &orders).0;
     }
     assert_eq!(state.turn, 30);
@@ -258,7 +257,6 @@ fn mongols_still_holds_hymnal_with_capture_hold_and_strike_kill() {
         orders.insert(
             MONGOLS,
             brain_orders_with(&state, MONGOLS, |b| {
-                b.decisions.raze_value = 0;
                 b.decisions.capture_hold = 1;
                 b.decisions.strike_kill = 1;
             }),

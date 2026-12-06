@@ -285,12 +285,12 @@ fn assault_exposure_uses_arrival_terrain_and_clears_marching_fortification() {
         ])
     };
     // One defender gets one attack, not one attack per staged Spearman. The engine's
-    // expected 29 damage leaves one Spearman at 71 HP (12 power), the other at 20.
-    assert_eq!(remaining(&view), 32);
+    // exact 30 damage leaves one Spearman at 70 HP (11 power), the other at 20.
+    assert_eq!(remaining(&view), 31);
     for u in view.units.iter_mut().filter(|u| u.owner == ME) {
         u.fortify = data::FORTIFY_MAX;
     }
-    assert_eq!(remaining(&view), 32, "movement clears fortification");
+    assert_eq!(remaining(&view), 31, "movement clears fortification");
     for spot in spots {
         let i = view.index(spot).unwrap();
         view.tiles[i].terrain = Some(Terrain::Hills);

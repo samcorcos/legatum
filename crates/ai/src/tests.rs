@@ -1724,13 +1724,13 @@ fn an_archer_uses_melee_to_occupy_an_empty_zero_hp_city() {
 
 #[test]
 fn ranged_target_uses_exact_kill_odds_instead_of_uncapped_base_damage() {
-    // Both base-damage estimates suggest a kill. Two equally threatening Spearmen; only the
-    // one in the open is a guaranteed kill across all rolls, so exact odds must decide.
+    // Uncapped base damage suggests both die. Two equally threatening Spearmen on 30 health;
+    // only the one in the open is a kill (the hills one keeps a little), so the forecast decides.
     let view = ViewBuilder::new(20, 16)
         .terrain(off(8, 9), Terrain::Hills)
         .unit(1, ME, UnitKind::Archer, off(8, 8))
-        .unit_hp(50, ENEMY, UnitKind::Spearman, off(9, 8), 22)
-        .unit_hp(51, ENEMY, UnitKind::Spearman, off(8, 9), 22)
+        .unit_hp(50, ENEMY, UnitKind::Spearman, off(9, 8), 30)
+        .unit_hp(51, ENEMY, UnitKind::Spearman, off(8, 9), 30)
         .build();
     let a = forecast_attack_mode(&view, UnitId(1), off(9, 8), AttackMode::Ranged).unwrap();
     let b = forecast_attack_mode(&view, UnitId(1), off(8, 9), AttackMode::Ranged).unwrap();
@@ -1751,17 +1751,16 @@ fn ranged_target_uses_exact_kill_odds_instead_of_uncapped_base_damage() {
 
 #[test]
 fn ranged_target_weighs_kill_odds_by_the_threat_removed() {
-    // A possible kill on the Pikeman removes more expected threat. Both targets share the
-    // same HP, but a surviving Pikeman hits the Archer harder than a surviving Spearman.
+    // Both shots kill; the Pikeman kill removes more threat (it hits the Archer harder).
     let view = ViewBuilder::new(20, 16)
         .unit(1, ME, UnitKind::Archer, off(8, 8))
-        .unit_hp(50, ENEMY, UnitKind::Spearman, off(9, 8), 20)
-        .unit_hp(51, ENEMY, UnitKind::Pikeman, off(8, 9), 20)
+        .unit_hp(50, ENEMY, UnitKind::Spearman, off(9, 8), 10)
+        .unit_hp(51, ENEMY, UnitKind::Pikeman, off(8, 9), 10)
         .build();
     let a = forecast_attack_mode(&view, UnitId(1), off(9, 8), AttackMode::Ranged).unwrap();
     let b = forecast_attack_mode(&view, UnitId(1), off(8, 9), AttackMode::Ranged).unwrap();
     assert_eq!(a.win_chance, 100, "the Spearman is a certain kill");
-    assert!((1..100).contains(&b.win_chance), "the Pikeman may survive");
+    assert_eq!(b.win_chance, 100, "the Pikeman is a certain kill too");
     assert_eq!(
         order_for(&scripted(&view), 1),
         Some(&Order::RangedAttack {

@@ -68,7 +68,7 @@ pub const ORDINARY_BUILDINGS: [BuildingKind; 5] = [
 ];
 
 /// The full research queue ordered, if any.
-/// A view recorded before rules 103: the empire keeps what its four split technologies gave
+/// A view recorded before rules 104: the empire keeps what its four split technologies gave
 /// (`legatum_core::eras::grant_split_techs`, for a view).
 pub fn grant_split_techs(view: &mut PlayerView) {
     for (old, new) in legatum_core::eras::SPLIT_TECHS {

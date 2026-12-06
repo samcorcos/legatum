@@ -169,7 +169,7 @@ describe('every wall ring has a closed court for the town to stand in', () => {
   // Mirrors `courtMask`: a flood fill of clear ground from the oval's centre on the cut row. If a repaint made the
   // centre opaque or opened a gap to the canvas edge, the runtime clip would silently switch off.
   const dir = (d: string) => fileURLToPath(new URL(`../assets/${d}/`, import.meta.url));
-  const files = [...readdirSync(dir('cities')).filter((f) => /^[a-z]+-walls(-128|-64)?\.png$/.test(f)).map((f) => `${dir('cities')}${f}`),
+  const files = [...readdirSync(dir('cities')).filter((f) => /^[a-z]+-walls(?:-(?:hamlet|town|city|metropolis))?(-128|-64)?\.png$/.test(f)).map((f) => `${dir('cities')}${f}`),
     ...readdirSync(dir('construction')).filter((f) => /^[a-z]+-walls-stage1(-128|-64)?\.png$/.test(f)).map((f) => `${dir('construction')}${f}`)];
   it('finds the rings and footings at every size', () => expect(files.length).toBeGreaterThanOrEqual(CITY_ERAS.length * 2 * 3));
   for (const file of files) it(file.replace(/^.*assets\//, ''), () => {

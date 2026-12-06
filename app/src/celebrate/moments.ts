@@ -1,5 +1,5 @@
 import type { UnitIntroCard } from './unitIntroModel';
-import type { BuildingKind, CityView, Event, Faction, Hex, PlayerId, PlayerView, ProductionItem, Resource, RuinReward, TeamId, TreatyKind, UnitKind } from '../types';
+import type { BuildingKind, CityView, Event, Faction, Hex, PlayerId, PlayerView, ProductionItem, Resource, RuinReward, TeamId, TileContestRule, TreatyKind, UnitKind } from '../types';
 import { ageName, BUILDING_NAME, BUILDING_STATS, FACTION_GOAL, factionGoalVp, RULES, TECH_NAME, isGreatWork, itemName, theName, wallLevelLabel } from '../data';
 import { TECH_QUOTE } from '../techQuotes';
 import { claimedTile, growthUnlocks } from '../milestones';
@@ -169,6 +169,24 @@ export function meetingsForTurn(before: PlayerView | null, after: PlayerView, ba
 const GOAL_BUILDING: Partial<Record<Faction, BuildingKind>> = { Germany: 'Forge', Athens: 'Library' };
 /** The painted scene a goal with no building shows: Switzerland's Reserve, the Celts' Warbands, the Aztecs' New Fire. */
 const GOAL_ART: Partial<Record<Faction, string>> = { Switzerland: 'goal-reserve', Celts: 'goal-warbands', Aztecs: 'goal-newfire', Egypt: 'goal-royaltomb' };
+
+/** Why the other empire got the tile, after "… bought it the same turn, and": the rule that decided it. */
+export const TILE_CONTEST_REASON: Record<TileContestRule, string> = {
+  Closer: 'its city is closer',
+  Larger: 'its city is just as close but larger',
+  Older: 'its city is just as close and as large, but older',
+  PaidMore: 'its city paid a higher price',
+  Draw: 'a random draw broke an exact tie',
+};
+
+/** "Rome bought it the same turn, and its city is closer": the reason a tile purchase failed. */
+export function tileBuyLostReason(winner: string, rule: TileContestRule): string {
+  const reason = TILE_CONTEST_REASON[rule];
+  return `${winner} bought it the same turn, and ${winner === 'you' ? reason.replace('its city', 'your city') : reason}`;
+}
+
+/** What a failed tile purchase leaves you to do. */
+export const TILE_BUY_LOST_NEXT = 'You keep your Gold and can buy another tile next turn.';
 
 export function ruinText(reward: RuinReward, cityName: (id: number) => string, faction?: Faction): { title: string; effect: string; lore: string; details: string[]; tier: Tier; deltas: Moment['deltas']; gains: Gain[]; emblem: Emblem } {
   const text: ReturnType<typeof ruinText> = (() => { switch (reward.kind) {
@@ -358,6 +376,13 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         push(i, e.owner, { tier: unlocked ? 'notable' : 'minor', at: cities.get(e.city)?.pos ?? null, kicker: 'A city grows',
           title: `${cityName(e.city)} grew to ${e.population}`, effect: unlocked ? `Unlocks ${unlocked}` : `Population ${e.population}`,
           lore: unlocked ? 'More hands, and new work for them.' : '', details: [], deltas: [{ counter: 'population', amount: 1 }], emblem: 'growth' }); break;
+      }
+      case 'TileBuyLost': {
+        // Only your own failed purchase: the card says who got the tile, the rule that decided it, and
+        // the next step, all in the effect line so short windows keep it.
+        if (e.owner !== viewer) break;
+        push(i, e.owner, { tier: 'notable', at: e.tile, kicker: 'Tile purchase', title: `${cityName(e.city)} did not get the tile`,
+          effect: `${tileBuyLostReason(Empire(e.winner), e.rule)}. ${TILE_BUY_LOST_NEXT}`, lore: '', details: [], deltas: [], loss: true }); break;
       }
       case 'TileClaimed': {
         // Only the viewer's own claims: a minor slip over the new tile names what it adds.

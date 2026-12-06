@@ -579,6 +579,12 @@ export function planTurns(view: PlayerView, path: Hex[], from: Hex, maxMoves: nu
   return pathTurns(path, viewCost(view, mover), maxMoves, maxMoves + (roads?.(from) ? bonus : 0), from, roads, bonus, crossable);
 }
 
+/** `planTurns` for a unit part-way through this turn: the first turn starts with the moves it has left, as core's
+ * `path_turns` does when the order resolves. */
+export function planTurnsFromNow(view: PlayerView, path: Hex[], unit: Mover & Pick<UnitView, 'pos' | 'moves_left'>): PathStep[] {
+  return pathTurns(path, viewCost(view, unit), unit.max_moves, unit.moves_left, unit.pos, viewRoads(view), roadMoves(view));
+}
+
 /** "+1 move" / "+2 moves (Railways)": the extra moves a unit gets for starting a turn on a road, from the same rule the planner uses. */
 export function roadBonusText(view: PlayerView): string {
   const n = roadMoves(view);

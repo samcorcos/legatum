@@ -14,8 +14,11 @@ const DAMAGE_TABLE: [i32; 101] = [
     189, 197, 205, 213, 222,
 ];
 
-pub const ROLL_MIN: i32 = 80;
-pub const ROLL_MAX: i32 = 120;
+/// Combat is deterministic (rules 103): every hit deals exactly its base damage. The roll range is
+/// kept as a single value, 100%, so code that loops over it still compiles; a later cleanup removes it.
+/// Through rules 102 each side rolled 80-120%, a Civ 6 carry-over from the first engine commit.
+pub const ROLL_MIN: i32 = 100;
+pub const ROLL_MAX: i32 = 100;
 
 /// The class bonus (user, 2026-10-10: "melee beats horse, ranged beats melee, horse beats ranged"):
 /// a side in a fight against the class it beats gains this percent of its unit's base strength,

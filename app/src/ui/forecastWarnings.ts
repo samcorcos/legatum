@@ -95,9 +95,8 @@ export function occupationTileLine(view: PlayerView, unit: UnitView): string | n
  */
 export function attackerRisk(f: BattleForecast, unitName: string): string | null {
   if (f.ranged) return null;
-  const worst = damage(f.defender_strength.total, f.attacker_strength.total, 120);
-  if (f.loss_chance <= 0 && worst < f.attacker_hp) return null;
-  return `Your ${unitName} could be destroyed (${f.loss_chance > 0 ? `${f.loss_chance}%` : 'under 1%'} chance).`;
+  if (f.loss_chance <= 0) return null;
+  return `Your ${unitName} will be destroyed.`;
 }
 
 /**
@@ -108,27 +107,29 @@ export function attackerRisk(f: BattleForecast, unitName: string): string | null
 export function cityStrikeWarning(f: BattleForecast, cityName: string, unitName: string, fire?: number): { text: string; details: string; deadly: boolean } | null {
   const cs = f.city_strike;
   if (!cs) return null;
-  const deadly = damage(cs.city_strength.total, cs.attacker_defense.total, 120) >= f.attacker_hp;
+  const deadly = damage(cs.city_strength.total, cs.attacker_defense.total, 100) >= f.attacker_hp;
   return {
-    text: `${cityName} will fire back: about −${fire ?? Math.min(cs.damage, f.attacker_hp)} health to your ${unitName}${deadly ? ', and it could destroy it' : ''}. It fires at the weakest unit in range.`,
-    details: `City ${formatBreakdown(cs.city_strength)} vs your defence ${formatBreakdown(cs.attacker_defense)}; rolls 80–120%, before movement, separate from the attack above.`,
+    text: `${cityName} will fire back: −${fire ?? Math.min(cs.damage, f.attacker_hp)} health to your ${unitName}${deadly ? ', which destroys it' : ''}. It fires at the weakest unit in range.`,
+    details: `City ${formatBreakdown(cs.city_strength)} vs your defence ${formatBreakdown(cs.attacker_defense)}; before movement, separate from the attack above.`,
     deadly,
   };
 }
 
 /** What the attack really costs once a walled city's shot is counted (playtest-6 H1, pillar 5). */
 export interface FireOutcome {
-  /** Mean HP the city's shot takes, over its 80-120% rolls. */
+  /** Health the city's shot takes (combat has no roll since rules 103). */
   fire: number;
-  /** Mean HP lost in the attack itself, after the shot (0 for a ranged strike). */
+  /** Health lost in the attack itself, after the shot (0 for a ranged strike). */
   attack: number;
-  /** Mean HP the attacker ends the turn with. */
+  /** Health the attacker ends the turn with. */
   hpAfter: number;
   win: number;
   loss: number;
-  /** Mean damage dealt to the defender. */
+  /** Damage to the defender's health (a city's, after its Walls bar took its share). */
   dealt: number;
-  /** Any outcome destroys the attacker, even when the chance rounds down to 0%. */
+  /** Damage to the city's Walls bar (0 without Walls). */
+  walls: number;
+  /** The attacker is destroyed. */
   canDie: boolean;
 }
 
@@ -192,8 +193,8 @@ export function assaultSummary(a: CityAssaultForecast, cityName: string, garriso
     rows.push({ key: 'garrison', label: `${garrisonName ?? 'Garrison'} garrison`, hp: g.hp, after: g.hp_after, ...(g.destroyed_chance > 0 ? { note: g.destroyed_chance >= 100 ? 'destroyed' : `${g.destroyed_chance}% destroyed` } : {}) });
   }
   const left = g && g.hp_after > 0
-    ? `its ${garrisonName ?? 'garrison'} survives with about ${g.hp_after} health`
-    : a.city_hp_after > 0 ? `${cityName} keeps about ${a.city_hp_after} health` : '';
+    ? `its ${garrisonName ?? 'garrison'} survives with ${g.hp_after} health`
+    : a.city_hp_after > 0 ? `${cityName} keeps ${a.city_hp_after} health` : '';
   let capture: string;
   let captureTone: 'good' | 'bad' | 'plain';
   if (!a.can_capture) {
@@ -202,9 +203,6 @@ export function assaultSummary(a: CityAssaultForecast, cityName: string, garriso
   } else if (a.capture_chance >= 100) {
     capture = `${cityName} is captured this turn.`;
     captureTone = 'good';
-  } else if (a.capture_chance > 0) {
-    capture = `${cityName} is captured this turn in ${a.capture_chance}% of outcomes; otherwise ${left || `${cityName} holds`}.`;
-    captureTone = 'plain';
   } else {
     capture = `${cityName} is not captured this turn${left ? `: ${left}` : ''}.`;
     captureTone = 'bad';
@@ -231,8 +229,9 @@ export function wallsLine(f: BattleForecast, cityName: string, _unitLabel: strin
   const nextTech = !w.built_in && w.covered < w.tier ? NEXT_SIEGE_TECH[w.covered] : undefined;
   const next = nextTech ? ` ${nextTech} reaches level ${['', 'I', 'II', 'III'][w.covered + 1]}.` : '';
   // The Walls bar (breakable Walls): what this hit takes off it, and the chance it breaks them.
-  // The before → after sits in the defender's Walls row; this line keeps only the chance to break them.
-  const bar = (w.max_hp ?? 0) > 0 && (w.break_chance ?? 0) > 0 ? ` ${w.break_chance}% chance to break them.` : '';
+  // The before → after sits in the defender's Walls row; this line says only whether the hit breaks them.
+  // Combat is exact (rules 103), so the hit either breaks them or not.
+  const bar = (w.max_hp ?? 0) > 0 && (w.break_chance ?? 0) >= 100 ? ' This hit breaks them.' : '';
   const siege = `${w.built_in ? 'built-in ' : ''}Siege`;
   if (w.covered > 0) return { text: w.percent >= 100
     ? `Walls ${level}: ${siege} does full damage to ${cityName}'s Walls.${bar}`

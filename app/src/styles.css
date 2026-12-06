@@ -2970,19 +2970,6 @@ dialog.settings-modal {
 .fside-hp-word { font: 600 10px/1 var(--sans); letter-spacing: 0.12em; text-transform: uppercase; color: var(--label-color); margin-right: 2px; }
 .fside-lost { color: var(--bad); font-weight: 600; }
 .fside-delta { margin-top: 1px; font-size: 12px; }
-.forecast-odds {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  padding: 8px 16px;
-  font-size: 12px;
-  color: var(--ink-2);
-  border-top: 1px solid var(--rule);
-  border-bottom: 1px solid var(--rule);
-}
-.forecast-odds b {
-  font: 600 18px/1 var(--num-font);
-}
 .forecast-bd {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -3045,7 +3032,6 @@ dialog.settings-modal {
 .forecast-assault-capture.good { color: var(--good); }
 .forecast-assault-capture.bad { color: var(--bad); }
 /* The rows and the sides above already say what each side loses: the line of expected damage gives way to them. */
-.forecast:has(.forecast-assault) .forecast-dealt { display: none; }
 /* Siege makes a walled target easier to attack: use the positive status colour. */
 .forecast-walls { font-weight: 500; font-size: 12px; }
 .forecast-walls.good { border-left-color: var(--good); }
@@ -3089,7 +3075,6 @@ dialog.settings-modal {
   .forecast-head { gap: 2px; padding: 6px 16px 4px; }
   .forecast-sides { padding: 6px 16px; }
   .forecast-bd { padding: 5px 16px; gap: 12px; }
-  .forecast-odds { padding-block: 4px; }
   .forecast-bd .bd-total { min-height: 24px; line-height: 24px; }
   /* The whole-fight card is the tallest: its strength tables give up a few pixels a row at short windows. */
   .forecast:has(.forecast-assault) .forecast-bd .bd-row { min-height: 19px; line-height: 19px; }
@@ -3114,7 +3099,6 @@ dialog.settings-modal {
   .forecast-assault-title { margin-bottom: 2px; }
   .forecast-assault-row { line-height: 1.25; }
   .forecast-assault-capture { margin-top: 2px; font-size: 12px; line-height: 1.2; }
-  .forecast:has(.forecast-assault) .forecast-odds { padding: 6px 16px; }
   /* The aftermath and fortification lines are headline-level, so they stay; they buy their room with width and tighter margins. */
   .forecast { width: 368px; }
   .forecast-aftermath.severe, .forecast-fortify { margin-top: 4px; }
@@ -3136,7 +3120,6 @@ dialog.settings-modal {
   .forecast:is(:has([data-testid='forecast-occupation-lock']), :has(.forecast-assault):has(.fside-walls-bar)) .forecast-counter { padding-top: 0; padding-bottom: 4px; }
   .forecast:is(:has([data-testid='forecast-occupation-lock']), :has(.forecast-assault):has(.fside-walls-bar)):has(.forecast-assault) .forecast-bd { padding: 6px 16px; }
   .forecast:is(:has([data-testid='forecast-occupation-lock']), :has(.forecast-assault):has(.fside-walls-bar)):has(.forecast-assault) .forecast-bd .bd-total { min-height: 18px; line-height: 18px; }
-  .forecast:is(:has([data-testid='forecast-occupation-lock']), :has(.forecast-assault):has(.fside-walls-bar)):has(.forecast-assault) .forecast-odds { padding: 3px 16px; }
   /* With a pooled counterattack line too it was still 1-2 px over at 1000x600, cutting off its last line: the feet give up 2 px each. */
   .forecast:is(:has([data-testid='forecast-occupation-lock']), :has(.forecast-assault):has(.fside-walls-bar)):has(.forecast-assault) .forecast-foot { padding-bottom: 2px; }
   /* A capture card at a city without Walls also drops the "cannot fire back" foot: no city-fire line shows, and the CI runner's

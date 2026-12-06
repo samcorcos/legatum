@@ -161,7 +161,7 @@ fn visibly_clearing_the_threat_allows_a_healthy_defender_to_reoccupy() {
         .values_mut()
         .filter(|c| c.pos == CITY)
         .for_each(|c| c.hp = 0);
-    state.units.get_mut(&ARCHER).unwrap().hp = 60;
+    state.units.get_mut(&ARCHER).unwrap().hp = 50;
     let mut state = advance(&state, false);
     assert_eq!(state.units[&ARCHER].pos, SUPPORT);
     assert!(player_view(&state, ME).tile(ENEMY_POS).unwrap().visible);
@@ -215,7 +215,7 @@ fn hidden_enemy_changes_cannot_change_defense_orders() {
 }
 
 #[test]
-fn fortified_spearman_retreats_before_wounds_make_later_attack_rounds_lethal() {
+fn fortified_spearman_holds_its_city_but_retreats_from_the_field() {
     use legatum_core::events::Defender;
     use legatum_core::game::{blank_game, spawn_unit};
     use legatum_core::rules::cities::found_city;
@@ -223,7 +223,7 @@ fn fortified_spearman_retreats_before_wounds_make_later_attack_rounds_lethal() {
 
     let enemy = PlayerId(0);
     let city = Hex::new(6, 8);
-    // All three attacks roll maximum damage in their respective movement rounds.
+    // Three attacks in two movement rounds; combat is exact (rules 103).
     let mut setup = GameSetup::all_ai(113833);
     setup.width = 24;
     setup.height = 16;
@@ -269,7 +269,7 @@ fn fortified_spearman_retreats_before_wounds_make_later_attack_rounds_lethal() {
         0,
     )
     .total;
-    assert_eq!(3 * combat::damage(attack, defense, combat::ROLL_MAX), 96);
+    assert_eq!(3 * combat::damage(attack, defense, combat::ROLL_MIN), 81);
 
     let attack_orders: Vec<_> = attackers
         .into_iter()
@@ -300,13 +300,14 @@ fn fortified_spearman_retreats_before_wounds_make_later_attack_rounds_lethal() {
             _ => None,
         })
         .collect();
-    assert_eq!(hits, [(23, 32, 68), (20, 36, 0), (20, 36, 0)]);
-    assert!(!held.units.contains_key(&defender));
+    // Wounds weaken it for the second round, but it survives on 15.
+    assert_eq!(hits, [(23, 27, 73), (21, 29, 15), (21, 29, 15)]);
+    assert_eq!(held.units[&defender].hp, 15);
 
     let orders = decide(&state);
     assert!(validate_orders(&state, ME, &orders).is_empty());
-    // A garrison holds its city: only maximum rolls kill it, so the city is not
-    // certain to fall and the Spearman keeps absorbing the attacks.
+    // A garrison holds its city: the attacks cannot kill it, so the Spearman keeps
+    // absorbing them.
     assert!(
         !orders.iter().any(|order| matches!(order,
             Order::MoveUnit { unit, to } if *unit == defender && *to != city
@@ -314,8 +315,8 @@ fn fortified_spearman_retreats_before_wounds_make_later_attack_rounds_lethal() {
         "the garrison must hold its city: {orders:?}"
     );
 
-    // The same fortified Spearman in the field, beside the city, retreats before the
-    // later rounds can become lethal (the retreat-before-worst-case forecast).
+    // The same fortified Spearman in the field, beside the city, retreats rather than
+    // be worn down to 15 health.
     let field = Hex::new(5, 8);
     state.units.get_mut(&defender).unwrap().pos = field;
     legatum_core::visibility::update_explored(&mut state);
@@ -325,6 +326,6 @@ fn fortified_spearman_retreats_before_wounds_make_later_attack_rounds_lethal() {
         orders.iter().any(|order| matches!(order,
             Order::MoveUnit { unit, to } if *unit == defender && *to != field && *to != city
         )),
-        "a field unit must retreat before the later attacks become lethal: {orders:?}"
+        "a field unit must retreat before the attacks wear it down: {orders:?}"
     );
 }

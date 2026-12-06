@@ -141,6 +141,23 @@ pub struct SwarmLoss {
 }
 
 /// The turn report. Every outcome of resolution is an event, with the numbers that decided it.
+/// The rule that decided a same-turn contest for one tile between two empires' `BuyTile`
+/// orders (rules 103), from the first that differs: the closer city, the larger, the older, the
+/// one paying more Gold, and only then a seeded draw.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum TileContestRule {
+    /// The winner's city is closer to the tile.
+    Closer,
+    /// Just as close, and the winner's city has more population.
+    Larger,
+    /// Just as close and as large, and the winner's city was founded on an earlier turn.
+    Older,
+    /// Just as close, as large and as old, and the winner's price was higher.
+    PaidMore,
+    /// Equal on every rule above: a seeded draw decided it.
+    Draw,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type")]
 pub enum Event {
@@ -569,6 +586,16 @@ pub enum Event {
         owner: PlayerId,
         tile: Hex,
         gold: i32,
+    },
+    /// A city's `BuyTile` lost a same-turn contest for the tile: `winner_city` (another
+    /// empire's) bought it, decided by `rule`. The loser spends no Gold (rules 103).
+    TileBuyLost {
+        city: CityId,
+        owner: PlayerId,
+        tile: Hex,
+        winner: PlayerId,
+        winner_city: CityId,
+        rule: TileContestRule,
     },
     /// A city lost population (a Settler, starvation or capture) and gave up a grown tile.
     TileReleased {

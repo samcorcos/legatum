@@ -150,7 +150,7 @@ pub static TECHS: [TechDef; TechId::ALL.len()] = {
     ]
 };
 
-/// Rules 103 split four crowded technologies: each new one took unlocks from the older one beside
+/// Rules 104 split four crowded technologies: each new one took unlocks from the older one beside
 /// it here (old, new).
 pub const SPLIT_TECHS: [(TechId, TechId); 4] = [
     (TechId::IronWorking, TechId::Horsemanship),
@@ -159,7 +159,7 @@ pub const SPLIT_TECHS: [(TechId, TechId); 4] = [
     (TechId::ReplaceableParts, TechId::AssemblyLine),
 ];
 
-/// For a position recorded before rules 103: an empire that knew the old technology of a split
+/// For a position recorded before rules 104: an empire that knew the old technology of a split
 /// also knows the new one, so it keeps every unlock and bonus it had. Never used on a live game.
 pub fn grant_split_techs(state: &mut GameState) {
     for player in &mut state.players {

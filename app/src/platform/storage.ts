@@ -66,7 +66,6 @@ export function safeRemoveItem(kind: StorageKind, key: string): boolean {
 
 export const localGet = (key: string): string | null => safeGetItem('local', key);
 export const localSet = (key: string, value: string): StorageWriteResult => safeSetItem('local', key, value);
-export const localRemove = (key: string): boolean => safeRemoveItem('local', key);
 
 export const sessionGet = (key: string): string | null => safeGetItem('session', key);
 export const sessionSet = (key: string, value: string): StorageWriteResult => safeSetItem('session', key, value);

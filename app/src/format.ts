@@ -3,7 +3,7 @@ import { RESOURCE_INFO, fixClause, idleCountText, idleEntries, withThe } from '.
 import { WONDER_INFO, wonderBonusSentence } from './wonders';
 import { diplomaticTeams, offerLabel } from './diplomacy';
 import { ALLIANCE_SHARES, allianceTerms } from './treaties';
-import { ruinText } from './celebrate/moments';
+import { ruinText, TILE_BUY_LOST_NEXT, tileBuyLostReason } from './celebrate/moments';
 import { STOP_REASON } from './automation';
 // Turn report: events -> human-readable lines, grouped and filterable. Battles are explained
 // with the numbers that decided them (pillar 5: no hidden math).
@@ -452,7 +452,7 @@ function cityShotLine(e: Battle, city: number, ctx: ReportContext, mine: Mine): 
     players: [e.attacker_owner, d.owner],
     details: [
       `Strength ${formatBreakdown(e.attacker_strength)} vs ${formatBreakdown(e.defender_strength)}`,
-      `Dealt ${e.damage_to_defender} damage (roll ${e.attacker_roll}%). The target couldn't hit back.`,
+      `Dealt ${e.damage_to_defender} damage. The target couldn't hit back.`,
       CITY_STRIKE_RULE,
     ],
     weight: mine(e.attacker_owner) || mine(d.owner) ? 2 : 1,
@@ -516,8 +516,8 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
   const toAtk = hpLoss(e.damage_to_attacker, e.attacker_owner, d.owner, mine);
   const details = [`Strength ${formatBreakdown(e.attacker_strength)} vs ${formatBreakdown(e.defender_strength)}`,
     e.ranged
-      ? `Dealt ${e.damage_to_defender} damage (roll ${e.attacker_roll}%). A ranged attack, so the target couldn't hit back.`
-      : `Dealt ${e.damage_to_defender} (roll ${e.attacker_roll}%), took ${e.damage_to_attacker} (roll ${e.defender_roll}%).`];
+      ? `Dealt ${e.damage_to_defender} damage. A ranged attack, so the target couldn't hit back.`
+      : `Dealt ${e.damage_to_defender}, took ${e.damage_to_attacker}.`];
   if (e.meeting) details.push('Both units were moving and met head-on, so neither got a terrain or fortify bonus.');
   const involved = mine(e.attacker_owner) || mine(d.owner);
   const base = {
@@ -1325,6 +1325,14 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         tone: toneFor(e.owner),
       });
     }
+    case 'TileBuyLost':
+      return line('economy', `${possessive(ctx, e.owner)} tile purchase near ${ctx.cityName(e.city)} failed: ${tileBuyLostReason(e.winner === ctx.me ? 'you' : who(ctx, e.winner), e.rule)}.`, {
+        at: e.tile,
+        players: [e.owner],
+        details: e.owner === ctx.me ? [TILE_BUY_LOST_NEXT] : [],
+        weight: e.owner === ctx.me ? 2 : 0,
+        tone: toneFor(e.owner, false),
+      });
     case 'TileReleased':
       return line('cities', `${ctx.cityName(e.city)} gave up a tile${e.tile ? ` ${at(ctx, e.tile)}` : ''} as its population fell`, {
         at: e.tile,

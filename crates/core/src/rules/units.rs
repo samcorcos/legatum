@@ -1138,6 +1138,12 @@ pub fn apply_unit_orders(
     plan
 }
 
+/// The fixed reward slot (0..=23) of the ruin on `pos` in the game with `seed`: Gold below 9,
+/// Science 9..=17, population 18..=19, a Scout 20..=23 (each falls back to Gold).
+pub fn ruin_roll(seed: u64, pos: Hex) -> i64 {
+    Rng::derive(seed, &[purpose::RUINS, pos.q as u64, pos.r as u64]).range(0, 23)
+}
+
 /// Explore the ruin under `unit`; Athens also gain 20 Science.
 pub fn explore_ruin(state: &mut GameState, unit: UnitId, events: &mut Vec<Event>) {
     let (owner, pos) = {
@@ -1152,11 +1158,9 @@ pub fn explore_ruin(state: &mut GameState, unit: UnitId, events: &mut Vec<Event>
         Some(t) if t.ruin => t.ruin = false,
         _ => return,
     }
-    let roll = Rng::derive(
-        state.dice_seed(),
-        &[state.turn as u64, purpose::RUINS, unit.0 as u64],
-    )
-    .range(0, 23);
+    // The reward is fixed per ruin at map generation: it depends only on the game seed and the
+    // ruin's tile, never on the turn or on which unit steps in (rules 103). It stays hidden.
+    let roll = ruin_roll(state.setup.seed, pos);
     let nearest_city = state
         .cities_of(owner)
         .filter(|c| c.population < crate::validation::MAX_POPULATION)

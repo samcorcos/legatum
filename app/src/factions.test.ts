@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FACTIONS, FACTION_INFO, FACTION_PIECES, factionDescription, factionGoalVp, itemDescription, itemName, techCardEffectsFor, unitStatsFor, RULES } from './data';
+import { FACTIONS, FACTION_INFO, FACTION_PIECES, factionGoalVp, itemDescription, itemName, techCardEffectsFor, unitStatsFor, RULES } from './data';
 import { iconUrl } from './icons';
 import { buildSetup, newLobby, setSlot } from './lobby';
 
@@ -31,7 +31,6 @@ describe('faction content and setup', () => {
       expect(info.rule).toContain(info.unique);
       expect(info.rule).toContain(info.weakness);
       expect(info.goal).toContain(f === 'Egypt' || f === 'Rome' ? `Whoever holds that city scores ${factionGoalVp(f)} VP` : f === 'Byzantium' ? `You hold ${factionGoalVp(f)} VP while they stand` : f === 'India' ? `Whoever holds its city scores ${factionGoalVp(f)} VP` : `+${factionGoalVp(f)} ${f === 'Switzerland' || f === 'Germany' || f === 'Celts' ? 'VP while held' : f === 'Mongols' ? 'VP while you hold the Yam Relay Station' : 'VP once, kept for good'}`);
-      expect(factionDescription(f)).toContain(info.goal);
       const piece = FACTION_PIECES[f];
       if (piece) expect(itemName(piece.item, f)).toBe(piece.name);
       expect(iconUrl(`faction-${f.toLowerCase()}`)).toBeTruthy();
@@ -119,11 +118,11 @@ describe('faction content and setup', () => {
 
 describe('faction-accurate items', () => {
   it('never gives the Mongols Walls', async () => {
-    const { availableToPlayer, factionUnavailableReason } = await import('./data');
+    const { availableToPlayer, factionExcludedBuilding } = await import('./data');
     const walls = { kind: 'Building', building: 'Walls' } as const;
     expect(availableToPlayer('Mongols', walls)).toBe(false);
     expect(availableToPlayer('Mongols', { kind: 'Building', building: 'UpgradeWalls' })).toBe(false);
-    expect(factionUnavailableReason(walls, 'Mongols')).toBe('The Mongols never build Walls');
+    expect(factionExcludedBuilding('Mongols', 'Walls')).toBe('The Mongols never build Walls');
   });
 
   it('counts Upgrade Walls and Air Defence as buildable for everyone else, like core', async () => {

@@ -137,16 +137,16 @@ export function attackAftermath(view: PlayerView, unit: UnitView, target: Hex, f
   };
 }
 
-/** "If it destroys the Archer, your Horseman moves into its tile: next turn Nara's walls (about −42) and 2 Spearmen (about −63 each, +8 vs mounted) can reach it. Likely lost." */
+/** "If it destroys the Archer, your Horseman moves into its tile: next turn Nara's walls (−42) and 2 Spearmen (−63 each, +8 vs mounted) can reach it. Likely lost." */
 function aftermathLine(unitName: string, defenderName: string, sources: AftermathSource[], risk: AftermathRisk, unseen: string[] = [], firesFirstWin: number | null = null): string {
   // The card's own word for the event is "destroy"; when the forecast says 0%, the line carries the chance it does hold under.
-  const condition = firesFirstWin ? ` (${firesFirstWin}% if it fires first)` : '';
+  const condition = firesFirstWin ? ' (if it fires first)' : '';
   const move = `If it destroys the ${defenderName}${condition}, your ${unitName} moves into its tile`;
   const word = risk === 'Safe' ? 'Safe as far as you can see' : risk;
   const hidden = unseen.length ? ` Units you cannot see in ${unseen.join(' and ')} are not counted.` : '';
   if (!sources.length) return `${move}: no visible enemy can reach it next turn.${hidden} ${word}.`;
   const part = (s: AftermathSource) => {
-    const note = `about −${s.each}${s.count > 1 ? ' each' : ''}${s.bonus ? `, ${s.bonus}` : ''}`;
+    const note = `−${s.each}${s.count > 1 ? ' each' : ''}${s.bonus ? `, ${s.bonus}` : ''}`;
     return `${s.count > 1 ? `${s.count} ` : s.kind === 'unit' ? `${/^[aeiou]/i.test(s.label) ? 'an' : 'a'} ` : ''}${s.label} (${note})`;
   };
   const parts = sources.map(part);

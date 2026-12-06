@@ -58,8 +58,9 @@ fn the_camp_attack_is_one_attack_then_the_spearman_needs_orders() {
         attacks.push(spearman_attacks(&events));
         state = next;
         if i == 0 {
-            // The recorded battle, unchanged: 100 -> 68 HP against the guard's 100 -> 80.
-            assert_eq!(attacks[0], vec![(68, 80)]);
+            // The recorded battle at exact damage (rules 103): 100 -> 62 HP against the guard's
+            // 100 -> 76 (the recorded rolls gave 68 and 80).
+            assert_eq!(attacks[0], vec![(62, 76)]);
             let u = &state.units[&SPEARMAN];
             assert_eq!(
                 (u.pos, u.goto, u.attack_target),

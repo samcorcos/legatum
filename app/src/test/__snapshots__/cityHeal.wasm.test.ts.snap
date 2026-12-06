@@ -14,7 +14,7 @@ exports[`city healing core behavior > a city damaged this turn does not heal; th
     },
     "attacker_hp_after": 100,
     "attacker_owner": 1,
-    "attacker_roll": 98,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -25,13 +25,13 @@ exports[`city healing core behavior > a city damaged this turn does not heal; th
       "total": 15,
     },
     "damage_to_attacker": 0,
-    "damage_to_defender": 34,
+    "damage_to_defender": 35,
     "defender": {
       "city": 0,
       "kind": "City",
       "owner": 0,
     },
-    "defender_hp_after": 66,
+    "defender_hp_after": 65,
     "defender_roll": 0,
     "defender_strength": {
       "parts": [

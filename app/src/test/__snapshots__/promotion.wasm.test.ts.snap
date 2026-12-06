@@ -3,7 +3,7 @@
 exports[`WASM promotion behavior > wasm matches the fixtureClient exactly 1`] = `
 {
   "forecastAfter": {
-    "attacker_hp": 72,
+    "attacker_hp": 70,
     "attacker_strength": {
       "parts": [
         [
@@ -16,12 +16,12 @@ exports[`WASM promotion behavior > wasm matches the fixtureClient exactly 1`] = 
         ],
         [
           "Wounded",
-          -2,
+          -3,
         ],
       ],
-      "total": 20,
+      "total": 19,
     },
-    "defender_hp": 75,
+    "defender_hp": 70,
     "defender_strength": {
       "parts": [
         [
@@ -30,13 +30,13 @@ exports[`WASM promotion behavior > wasm matches the fixtureClient exactly 1`] = 
         ],
         [
           "Wounded",
-          -2,
+          -3,
         ],
       ],
-      "total": 18,
+      "total": 17,
     },
-    "expected_damage_to_attacker": 27,
-    "expected_damage_to_defender": 31,
+    "expected_damage_to_attacker": 28,
+    "expected_damage_to_defender": 32,
     "loss_chance": 0,
     "ranged": false,
     "win_chance": 0,
@@ -62,8 +62,8 @@ exports[`WASM promotion behavior > wasm matches the fixtureClient exactly 1`] = 
       ],
       "total": 20,
     },
-    "expected_damage_to_attacker": 29,
-    "expected_damage_to_defender": 29,
+    "expected_damage_to_attacker": 30,
+    "expected_damage_to_defender": 30,
     "loss_chance": 0,
     "ranged": false,
     "win_chance": 0,
@@ -74,7 +74,7 @@ exports[`WASM promotion behavior > wasm matches the fixtureClient exactly 1`] = 
     "soldier": 4,
   },
   "lines": [
-    "Your Spearman attacked Byzantium's Spearman at this tile, from 1 tile W: defender −25 health, attacker −28 health (72 health left). Needs orders.",
+    "Your Spearman attacked Byzantium's Spearman at this tile, from 1 tile W: defender −30 health, attacker −30 health (70 health left). Needs orders.",
     "Your Spearman was promoted to level 1 (+10% strength)",
   ],
   "melee": [
@@ -88,9 +88,9 @@ exports[`WASM promotion behavior > wasm matches the fixtureClient exactly 1`] = 
         "q": 4,
         "r": 4,
       },
-      "attacker_hp_after": 72,
+      "attacker_hp_after": 70,
       "attacker_owner": 0,
-      "attacker_roll": 84,
+      "attacker_roll": 100,
       "attacker_strength": {
         "parts": [
           [
@@ -100,16 +100,16 @@ exports[`WASM promotion behavior > wasm matches the fixtureClient exactly 1`] = 
         ],
         "total": 20,
       },
-      "damage_to_attacker": 28,
-      "damage_to_defender": 25,
+      "damage_to_attacker": 30,
+      "damage_to_defender": 30,
       "defender": {
         "kind": "Unit",
         "owner": 1,
         "unit": 6,
         "unit_kind": "Spearman",
       },
-      "defender_hp_after": 75,
-      "defender_roll": 95,
+      "defender_hp_after": 70,
+      "defender_roll": 100,
       "defender_strength": {
         "parts": [
           [
@@ -137,7 +137,7 @@ exports[`WASM promotion behavior > wasm matches the fixtureClient exactly 1`] = 
   ],
   "mine": [
     {
-      "hp": 82,
+      "hp": 80,
       "id": 4,
       "level": 1,
       "xp": 17,
@@ -151,7 +151,7 @@ exports[`WASM promotion behavior > wasm matches the fixtureClient exactly 1`] = 
       "xp_next": 16,
     },
     {
-      "hp": 52,
+      "hp": 42,
       "id": 6,
       "level": 0,
       "xp": null,
@@ -171,7 +171,7 @@ exports[`WASM promotion behavior > wasm matches the fixtureClient exactly 1`] = 
       },
       "attacker_hp_after": 100,
       "attacker_owner": 0,
-      "attacker_roll": 86,
+      "attacker_roll": 100,
       "attacker_strength": {
         "parts": [
           [
@@ -182,14 +182,14 @@ exports[`WASM promotion behavior > wasm matches the fixtureClient exactly 1`] = 
         "total": 15,
       },
       "damage_to_attacker": 0,
-      "damage_to_defender": 23,
+      "damage_to_defender": 28,
       "defender": {
         "kind": "Unit",
         "owner": 1,
         "unit": 6,
         "unit_kind": "Spearman",
       },
-      "defender_hp_after": 52,
+      "defender_hp_after": 42,
       "defender_roll": 0,
       "defender_strength": {
         "parts": [
@@ -199,10 +199,10 @@ exports[`WASM promotion behavior > wasm matches the fixtureClient exactly 1`] = 
           ],
           [
             "Wounded",
-            -2,
+            -3,
           ],
         ],
-        "total": 18,
+        "total": 17,
       },
       "meeting": false,
       "ranged": true,
@@ -220,7 +220,7 @@ exports[`WASM promotion behavior > wasm matches the fixtureClient exactly 1`] = 
       ],
       "total": 15,
     },
-    "defender_hp": 75,
+    "defender_hp": 70,
     "defender_strength": {
       "parts": [
         [
@@ -229,20 +229,20 @@ exports[`WASM promotion behavior > wasm matches the fixtureClient exactly 1`] = 
         ],
         [
           "Wounded",
-          -2,
+          -3,
         ],
       ],
-      "total": 18,
+      "total": 17,
     },
     "expected_damage_to_attacker": 0,
-    "expected_damage_to_defender": 26,
+    "expected_damage_to_defender": 28,
     "loss_chance": 0,
     "ranged": true,
     "win_chance": 0,
   },
   "theirs": [
     {
-      "hp": 82,
+      "hp": 80,
       "id": 4,
       "level": 1,
       "xp": null,
@@ -256,7 +256,7 @@ exports[`WASM promotion behavior > wasm matches the fixtureClient exactly 1`] = 
       "xp_next": null,
     },
     {
-      "hp": 52,
+      "hp": 42,
       "id": 6,
       "level": 0,
       "xp": 5,

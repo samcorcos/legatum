@@ -3,10 +3,10 @@
 // from data joins this list in the same change.
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
-  BUILDING_KINDS, CLASS_NOTE, DECADENCE_FOOD_RULE, DECADENCE_RULE, FACTIONS, FACTION_GOAL, FACTION_INFO,
-  IMPROVEMENT_KINDS, GREAT_WORK_DESC, GREAT_WORK_RULE, POWER_RULE, SWARM_GOAL,
-  TECHS, TECH_NAME, TECH_STATS, UNIT_KINDS, availableToFaction, decadenceCurveText,
-  factionDescription, factionExcludedBuilding, factionGoalTerms, factionUnavailableReason, greatWorkRules, itemCardText,
+  BUILDING_KINDS, CLASS_NOTE, DECADENCE_FOOD_RULE, FACTIONS, FACTION_GOAL, FACTION_INFO,
+  IMPROVEMENT_KINDS, GREAT_WORK_RULE, POWER_RULE, SWARM_GOAL,
+  TECHS, TECH_NAME, UNIT_KINDS, availableToFaction, decadenceCurveText,
+  factionExcludedBuilding, factionGoalTerms, greatWorkRules, itemCardText,
   itemDescription, itemName, itemSummary, techCardEffectsFor,
 } from '../data';
 import { unlockSentence } from '../celebrate/unlockCard';
@@ -80,17 +80,17 @@ export function itemText(): TextGroup[] {
     const where = `${itemName(item, f)} (${f ?? 'no faction'})`;
     out.push({ label: `${where} description`, blocks: [itemDescription(item, f), itemCardText(item, f), itemSummary(item, f)] });
     if (f && availableToFaction(f, item)) out.push({ label: `${where} unlock sentence`, blocks: [unlockSentence(item, f)] });
-    const why = f && [factionUnavailableReason(item, f), item.kind === 'Building' ? factionExcludedBuilding(f, item.building) : null].filter((s): s is string => !!s);
-    if (why && why.length) out.push({ label: `${where} refusal`, blocks: why });
+    const why = f && item.kind === 'Building' ? factionExcludedBuilding(f, item.building) : null;
+    if (why) out.push({ label: `${where} refusal`, blocks: [why] });
   }
   return out;
 }
 
-/** Every technology blurb, quote and per-faction effect. */
+/** Every technology quote and per-faction effect. */
 export function techText(): TextGroup[] {
   const out: TextGroup[] = [];
   for (const t of TECHS) {
-    out.push({ label: `tech ${TECH_NAME[t]}`, blocks: [TECH_STATS[t].blurb, TECH_QUOTE[t]] });
+    out.push({ label: `tech ${TECH_NAME[t]}`, blocks: [TECH_QUOTE[t]] });
     for (const f of FACTIONS) out.push({ label: `tech ${TECH_NAME[t]} for ${f}`, blocks: techCardEffectsFor(f, t) });
   }
   return out;
@@ -102,7 +102,7 @@ export function factionText(): TextGroup[] {
   for (const f of FACTIONS) {
     const info = FACTION_INFO[f];
     const sheet = FACTION_SHEETS[f];
-    out.push({ label: `${f} info`, blocks: [info.name, info.motto, info.rule, info.ability, info.unique, info.goal, info.weakness, factionDescription(f), factionGoalTerms(f)] });
+    out.push({ label: `${f} info`, blocks: [info.name, info.motto, info.rule, info.ability, info.unique, info.goal, info.weakness, factionGoalTerms(f)] });
     out.push({ label: `${f} sheet`, blocks: [sheet.identity, sheet.lore, sheet.lose, sheet.counteredBy, ...sheet.pairs.flatMap((p) => [p.strength, p.price ?? ''])].filter((line): line is string => !!line) });
   }
   for (const [name, goal] of [...Object.entries(FACTION_GOAL), ['Swarm', SWARM_GOAL]] as const) {
@@ -125,7 +125,7 @@ export function guideText(): TextGroup[] {
 /** Decadence, eras, Great Works and the combat rules shown in tooltips. */
 export function victoryText(): TextGroup[] {
   return [
-    { label: 'victory rules', blocks: [POWER_RULE, DECADENCE_RULE, DECADENCE_FOOD_RULE, decadenceCurveText(), GREAT_WORK_DESC, GREAT_WORK_RULE] },
+    { label: 'victory rules', blocks: [POWER_RULE, DECADENCE_FOOD_RULE, decadenceCurveText(), GREAT_WORK_RULE] },
     ...[undefined, ...FACTIONS].map((f) => ({ label: `great work rules ${f ?? ''}`, blocks: [greatWorkRules(f)] })),
     { label: 'combat rules', blocks: [CITY_STRIKE_RULE, CITY_HEAL_RULE] },
   ];
