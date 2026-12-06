@@ -20,7 +20,6 @@ test.describe('AI-vs-AI observer timelapse & layout at 1000x600', () => {
     await page.goto('/?client=wasm');
     await page.getByRole('button', { name: /^Single Player/ }).click();
     await setMapSeed(page, '424242');
-    await page.locator('summary', { hasText: /Advanced settings/i }).click();
     await page.getByText(/Watch all AI empires/i).click();
     await page.getByRole('button', { name: /Watch AI vs AI/i }).click();
 
