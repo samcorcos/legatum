@@ -19,7 +19,7 @@ let root: Root;
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   // These tests drive the touch-screen + Queue buttons; the desktop Shift+click path has its own tests.
-  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)', addEventListener() {}, removeEventListener() {} }));
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('coarse'), addEventListener() {}, removeEventListener() {} }));
   container = document.body.appendChild(document.createElement('div'));
   root = createRoot(container);
   useGame.setState(useGame.getInitialState(), true);
@@ -730,6 +730,21 @@ it('auto-selects the nearest unclaimed tile for non-resource terrain improvement
     expect(queued.queue[0]).toEqual({ kind: 'Improvement', improvement: 'Farm', tile: nearGrass });
     expect(queued.queue[1]).not.toEqual(queued.queue[0]);
   }
+});
+
+it('a Shift+click on an unplaced wonder with a full queue says Queue full and never opens the map', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  const { client, city } = await greatWorkCity('India');
+  const view = client.view(0);
+  const wonderOpt = city.detail!.options.find((o) => o.item.kind === 'Wonder')!;
+  if (wonderOpt.item.kind !== 'Wonder') return;
+  const full = Array.from({ length: 50 }, () => ({ kind: 'Unit' as const, unit: 'Scout' as const }));
+  act(() => useGame.setState({ selection: { kind: 'city', id: city.id }, orders: [[{ type: 'SetProductionQueue', city: city.id, queue: full }]] }));
+  act(() => root.render(<CityPanel city={city} view={view} />));
+  const card = container.querySelector<HTMLElement>(`.cp-great-works .production-choice[data-item^="w:${wonderOpt.item.building}:"]`)!;
+  act(() => card.querySelector<HTMLButtonElement>('button.prod')!.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true })));
+  expect(useGame.getState().place ?? null).toBeNull();
+  expect(card.querySelector('.prod-go')!.textContent).toContain('Queue full');
 });
 
 it('keeps the city selected after placing a world wonder so Great Works stays visible', async () => {

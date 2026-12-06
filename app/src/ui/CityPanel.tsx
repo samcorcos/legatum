@@ -160,8 +160,8 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   }, [place]);
   /** The Queue button just pressed says "Queued #2" for a moment, in place (no layout change). */
   const [flash, setFlash] = useState<{ city: number; key: string; label: string } | null>(null);
-  // Shift+click Build queues with a mouse; only a touch screen, which has no Shift, keeps a + Queue button per card.
-  const touch = useCoarsePointer();
+  // Shift+click Build queues with a mouse; a device with a touch screen (even beside a trackpad) keeps a + Queue button per card.
+  const touch = useCoarsePointer(true);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(flashTimer.current), []);
   // Queueing grows the queue list above the build cards. Whatever the pointer was on keeps its place: the panel
@@ -565,7 +565,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
       : undefined;
     useGame.getState().set({ place: null });
     if (!o) return;
-    if (place.intent === 'queue') append(o.item);
+    if (place.intent === 'queue') { if (queue.length < 50) append(o.item); else refuseQueue(o.item, 'Queue full'); }
     else if (place.intent === 'buy') buy(o.item, null);
     // Placing a world wonder keeps the city panel open so the player sees it in Great Works.
     else if (!buildNow(o.item) && o.item.kind !== 'Wonder') advanceAfterBuild();
@@ -658,7 +658,8 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
     // A tile-chosen build (Yam Relay Station, world wonders) opens the map placement picker; terrain improvements auto-pick.
     const unplaced = !!site && !siteChosen(o);
     const placingHere = !!site && placing(site.building);
-    const openPlace = (intent: 'build' | 'queue' | 'buy') => startPlace(site!.building, intent);
+    // A full queue refuses before the map opens, so a tile is never picked for an order the core would reject.
+    const openPlace = (intent: 'build' | 'queue' | 'buy') => { if (intent === 'queue' && queue.length >= 50) refuseQueue(o.item, 'Queue full'); else startPlace(site!.building, intent); };
     const tile = imp?.tile ?? (unplaced ? undefined : site?.tile);
     const picked = !!tile && !!improve.pick && hexEq(improve.pick, tile);
     // Map-first: an improvement card lights its target tile on the map while hovered or focused.

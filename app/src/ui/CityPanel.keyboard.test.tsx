@@ -114,7 +114,7 @@ it('Shift+click and + Queue keep the city open to continue editing the plan', ()
   expect(useGame.getState().selection).toEqual(selection);
   expect(useGame.getState().techOpen).toBe(false);
   // A touch screen's + Queue keeps the city open too.
-  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)', addEventListener() {}, removeEventListener() {} }));
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('coarse'), addEventListener() {}, removeEventListener() {} }));
   act(() => root.render(<CityPanel key="touch" city={useGame.getState().views![0].cities[0]} view={useGame.getState().views![0]} />));
   act(() => host.querySelector<HTMLButtonElement>('.queue-add')!.click());
   expect(useGame.getState().selection).toEqual(selection);

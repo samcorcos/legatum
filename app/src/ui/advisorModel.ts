@@ -40,6 +40,8 @@ export interface AdvisorContext {
   discoveryTurn?: number;
   yieldsVisible?: boolean;
   touch: boolean;
+  /** A touch screen is present beside a mouse or trackpad, so the city panel's + Queue buttons show too. */
+  touchQueue?: boolean;
   techOpen?: boolean;
   mode?: string;
   local?: Parameters<typeof pendingDecisions>[3];

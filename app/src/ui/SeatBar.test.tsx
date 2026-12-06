@@ -89,7 +89,7 @@ it('the incoming-offer primary action and End Turn review open the same inbox', 
 it('touch turn controls omit Return hints for both pending decisions and a completed plan', () => {
   const client = soloFixture();
   act(() => root.unmount());
-  vi.spyOn(window, 'matchMedia').mockImplementation((query) => Object.assign(new EventTarget(), { matches: query === '(pointer: coarse)' }) as MediaQueryList);
+  vi.spyOn(window, 'matchMedia').mockImplementation((query) => Object.assign(new EventTarget(), { matches: query.includes('coarse') }) as MediaQueryList);
   root = createRoot(host);
   act(() => root.render(<SeatBar />));
   expect(host.querySelector('.cta-label')?.textContent).toContain('units need orders');
