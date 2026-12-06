@@ -70,7 +70,8 @@ export function strikeOutcome(f: BattleForecast, city: boolean): string {
   }
   const walls = city ? Math.min(f.walls?.expected_damage ?? 0, f.expected_damage_to_defender) : 0;
   const health = f.expected_damage_to_defender - walls;
-  return [walls > 0 ? `−${walls} Walls` : null, health > 0 || walls === 0 ? `−${health} ${city ? 'city health' : 'health'}` : null]
+  if (walls === 0 && health <= 0) return 'No damage';
+  return [walls > 0 ? `−${walls} Walls` : null, health > 0 ? `−${health} ${city ? 'city health' : 'health'}` : null]
     .filter(Boolean).join(' · ');
 }
 

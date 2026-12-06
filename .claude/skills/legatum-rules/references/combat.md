@@ -290,13 +290,13 @@ damage first. The hit that empties its health carries on to the garrison with th
 the win line says what a win does (`forecastWinLabel`), and the Guide's combat entry explains it.
 Split counterattack and overflow in the UI (`app/src/ui/ForecastCard.tsx::forecastModel`): with
 other friendly melee orders on the same defender this turn, the forecast says "2 other units also
-attack, so the counterattack is shared: you lose 7 health, not 21" and counts the share in HP, loss and risk.
+attack, so you share the counterattack. You lose 7 health, not 21." (or "You lose N health to it." when the pooled share is not smaller) and counts the share in HP, loss and risk.
 A queued partner shares the counterattack, and counts in the whole-fight block, only when it reaches the target
 this turn: next to it with moves left, or on its route (a confirmed path's stored waypoints, else the planned way
 there) inside the moves it has left (`battlePreview.ts::reachesThisTurn`), and only with its own forecast
 (`PartnerForecast`, `map/battlePreview.ts`); then the share is exact. At a city the share is core's pooled
 assault reply (`CityAssaultForecast.reply`, after the city fire), plus this unit's own city fire; until that
-arrives the card says it shows the lone fight ("this card shows it as if you attacked alone"), never a guessed
+arrives the card says it shows the lone fight ("Until your share is known, this card shows this attack alone."), never a guessed
 split. An air strike Air Defence stops shows no Walls line, and the target picker lists a walled city's Walls
 apart from its health ("−40 Walls · −20 city health"; a certain result reads "Drops it to 0 health",
 `AirWing.tsx::strikeOutcome`). The

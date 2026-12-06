@@ -324,7 +324,7 @@ it('shows a queued three-unit counterattack split and full cost when alone', () 
   const partners = [{ unit: second.id, forecast: f }, { unit: third.id, forecast: f }];
   // With every partner's forecast the share is exact: 30 split 3 ways, and this unit (lowest id of three equals) is the strongest.
   const shared = forecastModel(f, false, view, attacker, target, orders, null, partners);
-  expect(shared.counterText).toBe('2 other units also attack, so the counterattack is shared: you lose 10 health, not 30.');
+  expect(shared.counterText).toBe('2 other units also attack, so you share the counterattack. You lose 10 health, not 30.');
   expect(shared.taken).toBe(10);
   expect(shared.hpAfter).toBe(90);
   const alone = forecastModel(f, false, view, attacker, target, []);
@@ -615,7 +615,7 @@ it('at a city, the shared counterattack comes from the pooled assault, after the
   expect(m.fire).not.toBeNull();
   expect(m.taken).toBe(m.fire!.fire + 17);
   expect(m.hpAfter).toBe(100 - m.fire!.fire - 17);
-  expect(m.counterText).toBe(`1 other unit also attacks, so the counterattack is shared: you lose 17 health, not ${m.fire!.attack}.`);
+  expect(m.counterText).toBe(`1 other unit also attacks, so you share the counterattack. You lose 17 health, not ${m.fire!.attack}.`);
   expect(m.loss).toBe(0);
   expect(m.risk).toBeNull();
   // A share that, with the shot, uses up its health: a certain loss, said once.
@@ -625,6 +625,9 @@ it('at a city, the shared counterattack comes from the pooled assault, after the
   expect(dead.headline.kind).toBe('loss');
   // The pooled assault not worked out yet: the card shows the lone fight and says so, never a guessed split.
   const pending = forecastModel(f, false, view, attacker, target, orders, null, partners);
-  expect(pending.counterText).toBe('1 other unit also attacks, so the counterattack is shared: this card shows it as if you attacked alone.');
+  expect(pending.counterText).toBe('1 other unit also attacks, so you share the counterattack. Until your share is known, this card shows this attack alone.');
   expect(pending.taken).toBe(m.fire!.fire + m.fire!.attack);
+  // A pooled share no smaller than the lone one (the garrison and supporters reply too): no "not N" comparison.
+  const more = forecastModel(f, false, view, attacker, target, orders, { ...assault, reply: m.fire!.attack + 5 }, partners);
+  expect(more.counterText).toBe(`1 other unit also attacks, so you share the counterattack. You lose ${m.fire!.attack + 5} health to it.`);
 });

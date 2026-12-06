@@ -54,5 +54,6 @@ describe('an air strike on a walled city', () => {
     expect(strikeOutcome({ ...strike, walls: undefined }, false)).toBe('−60 health');
     expect(strikeOutcome({ ...strike, win_chance: 100 }, true)).toBe('Drops it to 0 health');
     expect(strikeOutcome({ ...strike, win_chance: 100, walls: undefined }, false)).toBe('Destroys it');
+    expect(strikeOutcome({ ...strike, expected_damage_to_defender: 0, walls: undefined }, false)).toBe('No damage');
   });
 });

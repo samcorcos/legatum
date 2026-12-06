@@ -211,9 +211,10 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     // The whole-fight block earns its room when a garrison stands under the city or other attacks are pooled; a lone attack on an empty city is already the card above.
     assault: city && assault && (assault.garrison || assault.attacks > 1) ? assault : null,
     counterText: attackers === 1 ? null
-      : `${mates.length} other unit${mates.length === 1 ? '' : 's'} also attack${mates.length === 1 ? 's' : ''}, so the counterattack is shared: ${sharedCounter === null
-        ? 'this card shows it as if you attacked alone.'
-        : `you lose ${Math.min(sharedCounter, f.attacker_hp)} health, not ${fullCounter}.`}`,
+      : `${mates.length} other unit${mates.length === 1 ? '' : 's'} also attack${mates.length === 1 ? 's' : ''}, so you share the counterattack. ${sharedCounter === null
+        ? 'Until your share is known, this card shows this attack alone.'
+        : sharedCounter >= fullCounter ? `You lose ${Math.min(sharedCounter, f.attacker_hp)} health to it.`
+        : `You lose ${Math.min(sharedCounter, f.attacker_hp)} health, not ${fullCounter}.`}`,
     ownerName: ownerNameOf(view, defOwner),
     defMax, defAfter, wallsLoss, headline,
     // The headline already names the loss: the red risk row would only repeat it.
