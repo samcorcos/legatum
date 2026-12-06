@@ -140,5 +140,11 @@ describe('deal Gold per turn (GPT)', () => {
     expect(gptForViewer(view(0), { from: 0, gold_per_turn: 10 })).toBe(-10);
     expect(sentOfferGold({ gold_per_turn: 5 })).toBe('You pay 5 Gold a turn for 30 turns if they accept.');
     expect(sentOfferGold({ gold_per_turn: -5 })).toBe('You ask them for 5 Gold a turn for 30 turns.');
+    expect(incomingOfferHeadline('Sparta', {
+      kind: 'Trade',
+      gold_per_turn: -5,
+      resources: [{ resource: 'Iron', amount: 1 }],
+    })).toBe('Sparta offers 1 Iron for 30 turns for 5 Gold a turn for 30 turns');
+    expect(incomingOfferHeadline('Sparta', { kind: 'Trade', gold: 50 })).toBe('Sparta offers 50 Gold');
   });
 });

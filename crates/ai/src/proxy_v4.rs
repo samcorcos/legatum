@@ -831,6 +831,7 @@ impl Diplomat<'_> {
                 continue;
             }
             let accept = p.gold >= 0
+                && p.resources.is_empty()
                 && match p.kind {
                     TreatyKind::Peace => self.wants_peace(p.from),
                     TreatyKind::Alliance => self.alliance_useful(p.from, reserve),

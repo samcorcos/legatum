@@ -1136,11 +1136,18 @@ fn resolver_enforces_evolving_capacity_and_validation_rolls_back_rejected_orders
     let mut s = game(4, true);
     for p in &mut s.players {
         p.techs.insert(TechId::IronWorking);
+        p.techs.insert(TechId::Gunpowder);
     }
     grant_iron_deposit(&mut s, PlayerId(0), h(2, 2)); // 2 spare Iron
+    let niter_idx = s.map.index(h(2, 3)).expect("on map");
+    s.map.tiles[niter_idx].terrain = Terrain::Plains;
+    s.map.tiles[niter_idx].resource = Some(Resource::Niter);
+    s.map.tiles[niter_idx].owner = Some(PlayerId(0)); // 2 spare Niter
 
-    // In indexed validation, a rejected over-capacity order (3 > 2) must not consume reservations
-    // for a subsequent valid order (2 <= 2).
+    // Order 0 (valid): reserves all 2 Niter.
+    // Order 1 (individually valid: 2 Iron + 2 Niter, fails cumulatively on Niter after
+    // tentatively reserving 2 Iron): must roll back its tentative Iron reservation.
+    // Order 2 (valid): offers the 2 Iron — must succeed because Order 1 rolled back.
     let errs = validate_orders(
         &s,
         PlayerId(0),
@@ -1151,12 +1158,28 @@ fn resolver_enforces_evolving_capacity_and_validation_rolls_back_rejected_orders
                 0,
                 0,
                 vec![diplomacy::ResourceTerm {
-                    resource: Resource::Iron,
-                    amount: 3,
+                    resource: Resource::Niter,
+                    amount: 2,
                 }],
             ),
             propose_trade(
                 2,
+                TreatyKind::Trade,
+                0,
+                0,
+                vec![
+                    diplomacy::ResourceTerm {
+                        resource: Resource::Iron,
+                        amount: 2,
+                    },
+                    diplomacy::ResourceTerm {
+                        resource: Resource::Niter,
+                        amount: 2,
+                    },
+                ],
+            ),
+            propose_trade(
+                3,
                 TreatyKind::Trade,
                 0,
                 0,
@@ -1167,8 +1190,118 @@ fn resolver_enforces_evolving_capacity_and_validation_rolls_back_rejected_orders
             ),
         ],
     );
-    assert_eq!(errs.len(), 1, "only index 0 should fail: {errs:?}");
-    assert_eq!(errs[0].index, 0);
+    assert_eq!(
+        errs.len(),
+        1,
+        "only index 1 should fail cumulatively: {errs:?}"
+    );
+    assert_eq!(errs[0].index, 1);
+
+    // Requested resource check uses public spare (does not leak target's private outgoing
+    // reservations) and requires a single living recipient on the target team to cover all
+    // requested resources.
+    let mut team_s = game(4, true);
+    team_s.players[2].team = TeamId(1); // P1 and P2 share TeamId(1)
+    for p in &mut team_s.players {
+        p.techs.insert(TechId::IronWorking);
+        p.techs.insert(TechId::Gunpowder);
+    }
+    grant_iron_deposit(&mut team_s, PlayerId(1), h(3, 2)); // P1 has 2 Iron, 0 Niter
+    let p2_niter = team_s.map.index(h(3, 3)).expect("on map");
+    team_s.map.tiles[p2_niter].terrain = Terrain::Plains;
+    team_s.map.tiles[p2_niter].resource = Some(Resource::Niter);
+    team_s.map.tiles[p2_niter].owner = Some(PlayerId(2)); // P2 has 0 Iron, 2 Niter
+    // Split across teammates: neither P1 nor P2 alone can supply both Iron and Niter.
+    let split_errs = errors(
+        &team_s,
+        0,
+        &[propose_trade(
+            1,
+            TreatyKind::Trade,
+            0,
+            0,
+            vec![
+                diplomacy::ResourceTerm {
+                    resource: Resource::Iron,
+                    amount: -1,
+                },
+                diplomacy::ResourceTerm {
+                    resource: Resource::Niter,
+                    amount: -1,
+                },
+            ],
+        )],
+    );
+    assert!(
+        split_errs.iter().any(|e| e.contains("No single empire")),
+        "split team supply must be rejected: {split_errs:?}"
+    );
+    // Private outgoing reservation on P1 does not block P0 from proposing a request against P1's
+    // public spare Iron, while P1 accepting still enforces P1's private reservation.
+    let (with_pending, _) = step(
+        &team_s,
+        &[(
+            1,
+            vec![propose_trade(
+                3,
+                TreatyKind::Trade,
+                0,
+                0,
+                vec![diplomacy::ResourceTerm {
+                    resource: Resource::Iron,
+                    amount: 2,
+                }],
+            )],
+        )],
+    );
+    assert!(
+        errors(
+            &with_pending,
+            0,
+            &[propose_trade(
+                1,
+                TreatyKind::Trade,
+                0,
+                0,
+                vec![diplomacy::ResourceTerm {
+                    resource: Resource::Iron,
+                    amount: -2,
+                }],
+            )],
+        )
+        .is_empty(),
+        "proposing must check public spare, not target's private outgoing proposals"
+    );
+    let (with_req, _) = step(
+        &with_pending,
+        &[(
+            0,
+            vec![propose_trade(
+                1,
+                TreatyKind::Trade,
+                0,
+                0,
+                vec![diplomacy::ResourceTerm {
+                    resource: Resource::Iron,
+                    amount: -2,
+                }],
+            )],
+        )],
+    );
+    let req_id = with_req
+        .diplomacy
+        .as_ref()
+        .unwrap()
+        .proposals
+        .iter()
+        .find(|p| p.proposer == PlayerId(0))
+        .expect("proposal created")
+        .id;
+    let accept_errs = errors(&with_req, 1, &[accept(req_id)]);
+    assert!(
+        accept_errs.iter().any(|e| e.contains("0 spare Iron")),
+        "target's own accept path must still enforce private reservations: {accept_errs:?}"
+    );
 
     // Signed range check must handle i32::MIN without overflow.
     let min_errs = errors(

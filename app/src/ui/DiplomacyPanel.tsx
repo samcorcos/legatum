@@ -142,8 +142,8 @@ export function actionLines(action: DiplomaticAction, view: PlayerView): ForYou[
   const o = action.order;
   switch (o.type) {
     case 'ProposeTreaty':
-      // Open Borders: the definition above the button already says what they do.
-      if (o.kind === 'OpenBorders') return [];
+      // Open Borders and Trade: the definition above the button already says what they do.
+      if (o.kind === 'OpenBorders' || o.kind === 'Trade') return [];
       return o.kind === 'Alliance' ? [...warLines(action, view, false), ...allianceCosts(action, view)]
         : [...agreeLines(action, view), { tone: 'note', text: `If accepted, Peace starts the turn after, guaranteed for ${TREATY_TERMS.guaranteeTurns} turns. Borders close.` }];
     case 'BreakTreaty':
@@ -151,10 +151,23 @@ export function actionLines(action: DiplomaticAction, view: PlayerView): ForYou[
       return [...betrayalLines(action, view),
         ...(!action.betrayal && action.cost === 0 ? [{ tone: 'note' as const, text: `Free: the ${allianceTerms(view.cities.filter((c) => c.owner === view.me).length).protectedTurns}-turn protected window has passed` }] : []),
         { tone: 'note', text: `The Alliance ends turn ${action.effective_turn}: no more shared sight or open borders` }];
-    case 'DeclareWar':
+    case 'DeclareWar': {
+      const allied = relationWith(view, o.against)?.state === 'Alliance';
       return action.betrayal
-        ? [...betrayalLines(action, view), ...warLines(action, view), { tone: 'note', text: `War begins turn ${action.effective_turn}; the Alliance ends` }]
+        ? [
+            ...betrayalLines(action, view),
+            ...warLines(action, view),
+            {
+              tone: 'note',
+              text: allied
+                ? `War begins turn ${action.effective_turn}; the Alliance ends`
+                : action.effective_turn === view.turn
+                  ? 'War starts now: attacks you order this turn happen this turn; active deals end'
+                  : `War begins turn ${action.effective_turn}; active deals end`,
+            },
+          ]
         : [...warLines(action, view), { tone: 'note', text: action.effective_turn === view.turn ? 'War starts now: attacks you order this turn happen this turn' : `War begins turn ${action.effective_turn}` }];
+    }
     default:
       return [];
   }
@@ -356,6 +369,13 @@ export function goldTerm(p: PeaceProposal, view: PlayerView): ForYou[] {
  * attack, the protected window), then gains (green +).
  */
 export function offerForecast(p: PeaceProposal, view: PlayerView, accept: DiplomaticAction | undefined): ForYou[] {
+  if (p.kind === 'Trade') {
+    const terms = goldTerm(p, view);
+    return [
+      ...(terms.length ? terms : [{ tone: 'note' as const, text: 'No terms specified' }]),
+      { tone: 'note', text: 'Diplomatic relations do not change; no truce is created' },
+    ];
+  }
   if (p.kind === 'OpenBorders') return [
     ...goldTerm(p, view),
     { tone: 'gain', text: 'Your units may enter their land', icon: 'mark-move' },
@@ -669,7 +689,7 @@ function SentOffer({ p, view, forecastView, orders }: { p: PeaceProposal; view: 
     <div className="sent-top">
       {lead && <PortraitRoundel faction={lead.faction} size={44} />}
       <div className="sent-top-text">
-        <strong className="empire-line"><EmpireMark view={view} team={ours ? p.to : other} size={22} />{scope ? `${ours ? 'Offered' : 'Agreed to'} ${scope.title}` : ours ? `${offerLabel(p)} offered to ${empireTitle(view, p.to)}` : `You agreed to Peace with ${empireTitle(view, other)}`}</strong>
+        <strong className="empire-line"><EmpireMark view={view} team={ours ? p.to : other} size={22} />{scope ? `${ours ? 'Offered' : 'Agreed to'} ${scope.title}` : ours ? `${offerLabel(p)} offered to ${empireTitle(view, p.to)}` : `You agreed to ${offerLabel(p)} with ${empireTitle(view, other)}`}</strong>
         {scope && <p className="offer-scope">{[scope.reason, 'Both teams must agree.'].filter(Boolean).join(' ')}</p>}
         <p>{ours ? `Awaiting their reply by turn ${p.respond_by}.` : `Waiting for the others by turn ${p.respond_by}.`}{waiting.length > 1 || (!ours && waiting.length) ? ` Still to agree: ${names(view, waiting)}.` : ''}{p.kind === 'Alliance' && ' If they accept, you pay upkeep for your cities (one per city, minimum one).'}{gold && ` ${gold}`}</p>
       </div>

@@ -58,9 +58,12 @@ export function withDealTerms(order: Order, gold: number, goldPerTurn = 0): Orde
   };
 }
 
-/** The treaty as a noun in a sentence: "Peace", "an Alliance", "Open Borders". */
+/** The treaty as a noun in a sentence: "Peace", "an Alliance", "Open Borders", "a Trade deal". */
 export const treatyNoun = (kind: TreatyKind | null | undefined): string =>
-  kind === 'Alliance' ? 'an Alliance' : kind === 'OpenBorders' ? 'Open Borders' : 'Peace';
+  kind === 'Alliance' ? 'an Alliance'
+    : kind === 'OpenBorders' ? 'Open Borders'
+    : kind === 'Trade' ? 'a Trade deal'
+    : 'Peace';
 
 /**
  * Gold already promised by queued orders: gifts, offers we pay for (`gold > 0`), and accepting an
@@ -120,7 +123,7 @@ export function offerGoldForecast(view: PlayerView, gold: number, orders: Order[
 }
 
 /**
- * The forecast under the Gold/turn field of an offer we are making: who pays, for 10 turns,
+ * The forecast under the Gold/turn field of an offer we are making: who pays, for 30 turns,
  * and whether it fits inside our positive net Gold/turn solvency cap.
  */
 export function offerGptForecast(view: PlayerView, goldPerTurn: number, orders: Order[]): DealForecast | null {
@@ -180,13 +183,19 @@ function formatTerms(lump: number, gpt: number, resources: { resource: string; a
 
 /**
  * An incoming offer's headline with its Gold, GPT, and/or resource leases: "Sparta offers Peace and 40 Gold.",
- * "Sparta asks 10 Gold a turn for 30 turns for Peace.", or "Sparta offers Peace." without extra terms.
+ * "Sparta asks 10 Gold a turn for 30 turns for Peace.", or "Sparta offers 1 Iron for 30 turns for 5 Gold a turn for 30 turns".
  */
 export function incomingOfferHeadline(empire: string, p: Pick<PeaceProposal, 'gold' | 'gold_per_turn' | 'resources' | 'kind'>): string {
   const g = p.gold ?? 0, gpt = p.gold_per_turn ?? 0, what = treatyNoun(p.kind);
   const res = p.resources ?? [];
   const offers = formatTerms(Math.max(0, g), Math.max(0, gpt), res.filter((r) => r.amount > 0));
   const asks = formatTerms(Math.max(0, -g), Math.max(0, -gpt), res.filter((r) => r.amount < 0).map((r) => ({ resource: r.resource, amount: -r.amount })));
+  if (p.kind === 'Trade') {
+    if (offers && asks) return `${empire} offers ${offers} for ${asks}`;
+    if (offers) return `${empire} offers ${offers}`;
+    if (asks) return `${empire} asks ${asks}`;
+    return `${empire} offers ${what}`;
+  }
   if (offers && asks) return `${empire} offers ${what} and ${offers} for ${asks}`;
   if (offers) return `${empire} offers ${what} and ${offers}`;
   if (asks) return `${empire} asks ${asks} for ${what}`;

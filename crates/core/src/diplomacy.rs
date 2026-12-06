@@ -2936,6 +2936,7 @@ fn check_resource_terms_propose(
     terms: &[ResourceTerm],
 ) -> Result<(), String> {
     let mut seen = BTreeSet::new();
+    let mut requested = Vec::new();
     let proposer_techs = &state.player(player).techs;
     for term in terms {
         if !crate::resources::is_strategic(term.resource) {
@@ -2980,20 +2981,42 @@ fn check_resource_terms_propose(
                 ));
             }
         } else {
-            let need = -term.amount;
-            let best_other = state
+            requested.push((term.resource, -term.amount));
+        }
+    }
+    if !requested.is_empty() {
+        // Use public, mutually revealed spare supply (excluding private outgoing proposal
+        // reservations, which stay on the recipient's accept path) and require a single
+        // living member of `other` to be able to cover every requested resource.
+        for &(res, need) in &requested {
+            let best_public = state
                 .players
                 .iter()
-                .filter(|p| p.team == other && p.alive)
-                .map(|p| available_resource_for_new_deal(state, p.id, term.resource))
+                .filter(|p| p.team == other && p.alive && crate::resources::known_to(res, &p.techs))
+                .map(|p| crate::resources::exportable_spare(state, p.id, res))
                 .max()
                 .unwrap_or(0);
-            if best_other < need {
+            if best_public < need {
+                let rname = crate::resources::name(res);
                 return Err(format!(
-                    "This offer asks for {need} {rname}; {} has {best_other} spare {rname} to export",
+                    "This offer asks for {need} {rname}; {} has {best_public} spare {rname} to export",
                     empire_label(state, other)
                 ));
             }
+        }
+        let single_supplier_covers_all = state.players.iter().any(|p| {
+            p.team == other
+                && p.alive
+                && requested.iter().all(|&(res, need)| {
+                    crate::resources::known_to(res, &p.techs)
+                        && crate::resources::exportable_spare(state, p.id, res) >= need
+                })
+        });
+        if !single_supplier_covers_all {
+            return Err(format!(
+                "No single empire on {} has enough spare supply to export all requested resources",
+                empire_label(state, other)
+            ));
         }
     }
     Ok(())

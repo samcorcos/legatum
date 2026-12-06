@@ -819,7 +819,7 @@ export interface Relation {
   declarers: TeamId[];
 }
 /** `OpenBorders` exists only with deals on (core `GameSetup::deals`, rules 61). */
-export type TreatyKind = 'Peace' | 'Alliance' | 'OpenBorders';
+export type TreatyKind = 'Peace' | 'Alliance' | 'OpenBorders' | 'Trade';
 
 export interface DealSuggestion {
   acceptable: boolean;
