@@ -135,6 +135,9 @@ faction_rules! {
     // Mongols' 33% discount on pre-Modern horse-mounted units (#463): Horseman through Cavalry
     // cost 67% Production to train and Gold to buy (naturally expiring at Early Tank).
     MongolsHorseDiscount => ("mongols_horse_discount", Mongols, Strength),
+    // Feed the warbands (rules 101): the Celts pay Gold each turn for every barbarian camp near
+    // one of their cities (`economy::warband_feed`), the price of barbarian peace.
+    CeltsFeedWarbands => ("celts_feed_warbands", Celts, Drawback),
 }
 
 impl FactionRule {

@@ -197,11 +197,14 @@ export function TopBar() {
         )}
         {!godView && !observer.active && !phone && <PointReadyChip view={view} orders={orders ?? []} errors={errors ?? []} />}
         <Tip content={<>{turnTip}<TrainingTip /></>} className="turn">
-          <span className="turn-label">Turn</span>
-          <b data-testid="turn-number">{view.turn}</b>
-          {!continued && lastTurn - view.turn <= FINAL_TURNS && <span className="turn-of" data-testid="turn-of">of {lastTurn}</span>}
+          <b className="turn-year" data-testid="turn-year">{calendarLabel(view.turn)}</b>
+          <span className="turn-meta">
+            <span className="turn-sep" aria-hidden="true">·</span>
+            <span className="turn-label">Turn</span>
+            <span className="turn-number" data-testid="turn-number">{view.turn}</span>
+            {!continued && lastTurn - view.turn <= FINAL_TURNS && <span className="turn-of" data-testid="turn-of">of {lastTurn}</span>}
+          </span>
           {continued && <span className="turn-continued" data-testid="continued-badge">Post-victory</span>}
-          <span className="turn-year" data-testid="turn-year">· {calendarLabel(view.turn)}</span>
           <TrainingLine />
         </Tip>
         {!godView && <CitiesButton />}

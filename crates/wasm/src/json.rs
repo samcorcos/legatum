@@ -228,7 +228,8 @@ pub fn carries_rules_49_fields(v: &Value) -> bool {
 /// changes a field before the Walls migration, and a capture counted under the older rules stays counted.
 /// Rules 100 makes World Age cards prices: an Age an older state already scored stays scored (an
 /// Age of the Machine Age or later now counts 2 VP), the card of every Age is drawn again from
-/// the new kinds, and the new `Player` fields take their defaults (no Treatise or Levy).
+/// the new kinds, and the new `Player` fields take their defaults (no Treatise or Levy). Rules
+/// 101 adds the Celts' warband upkeep, a rule with no field.
 pub fn upgrade_value_from_50(v: Value) -> Result<GameState, String> {
     state_from_value(v, false)
 }
@@ -497,9 +498,10 @@ mod tests {
         // states read unchanged).
         // Rules 100: World Age cards are prices paid by an order (#915); the new `Player` fields
         // are optional, so older states read unchanged.
-        // Rules 101: a pursuit fights the escort screening a fleeing civilian (#939); save shape
+        // Rules 101: the Celts feed the warbands (an upkeep line); save shape unchanged.
+        // Rules 102: a pursuit fights the escort screening a fleeing civilian (#939); save shape
         // unchanged.
-        assert_eq!(legatum_core::RULES_VERSION, 101);
+        assert_eq!(legatum_core::RULES_VERSION, 102);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);

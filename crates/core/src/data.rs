@@ -1160,6 +1160,11 @@ pub fn is_walls_line(building: BuildingKind) -> bool {
     building == BuildingKind::UpgradeWalls || building_family(building) == BuildingKind::Walls
 }
 
+/// Feed the warbands (Celts, rules 101): Gold a turn per barbarian camp within
+/// `CELTS_WARBAND_FEED_RADIUS` tiles of a Celtic city (`economy::warband_feed_camps`).
+pub const CELTS_WARBAND_FEED_GOLD: i32 = 6;
+pub const CELTS_WARBAND_FEED_RADIUS: i32 = 3;
+
 /// Whether `faction` may never have the Walls line (rules 57, user 2026-11-22: "no walls ever"):
 /// the Mongols, unless the ablation switch turns the rule off. Every wall level, every era.
 pub fn never_walls(off: FactionRuleSet, faction: Faction) -> bool {
