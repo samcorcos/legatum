@@ -185,17 +185,6 @@ impl SearchConfig {
         }
     }
 
-    /// Opt-in Hard (experimental) Layer 2 + Layer 3 config: Joint-Army Tactical Search
-    /// calibrated with the offline-fitted Position Value Function + macro production scorer.
-    pub fn experimental_value_fn() -> Self {
-        Self {
-            candidates: 0,
-            joint_tactics: true,
-            value_fn: true,
-            ..Self::default()
-        }
-    }
-
     /// Opt-in Hard (experimental) full stack (Layer 1 + Layer 2 + Layer 3): Strategic Win-Plan,
     /// Joint-Army Tactical Search, and Calibrated Position Value Function.
     pub fn experimental_full() -> Self {
