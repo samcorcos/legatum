@@ -16,7 +16,7 @@ import { MAX_CACHED_LEVELS, cacheLimit, evictionPlan, fallbackLevels, showLanded
 import { drawFeatureArt, drawOrganicSprite, getTerrainVariant, isOrganic, organicSide } from './terrainVariant';
 import { drawGroundFeature, groundTexture, GROUND_KINDS, improvementGroundTexture, type GroundKind, type ImprovementGroundKind } from './groundTerrain';
 import { buildForest, drawTree, rockTexture, treesReady, type Forest } from './forest';
-import { mineClears, mineLayout, minePiecesReady } from './minePieces';
+import { mineClears, mineSite, minePiecesReady } from './minePieces';
 import { BANNER_SHIFT, millLogs, millPiecesReady, millSawmill, millTreePick, millTreeRole, type MillPiece } from './millPieces';
 import { encodeTerrain, reliefPending, requestRelief, takeRelief } from './reliefJobs';
 import { ROCK_DETAIL_TEXELS, highlands, reliefSig, rockDetailTile, type ReliefPatch } from './relief';
@@ -1571,6 +1571,7 @@ export class TerrainCache {
       yield this.settle(canvas);
       this.chunkZoom = zoom;
       // Remembered towns sit under the fog wash with their land; towns in sight are drawn after the territory tint (below).
+      this.drawMines(g, tiles, false);
       const waiting = traceCityArt(() => this.drawTowns(g, tiles, s, false));
       // 10. Fog: desaturate and wash explored-but-unseen hexes.
       const fog = new Path2D();
@@ -1598,6 +1599,7 @@ export class TerrainCache {
       this.chunkZoom = zoom;
       // 11. Current territory above the fog tint; the later hatch still marks unseen land.
       this.drawTerritory(g, tiles, x0, y0, s, px);
+      this.drawMines(g, tiles, true);
       // Towns in sight above the territory tint: under it a town came out paler than the farms round it (improvements are
       // drawn later, in screen space), and at a 0.18 seat-colour tint a grown city read as a few grey roofs.
       for (const k of traceCityArt(() => this.drawTowns(g, tiles, s, true))) waiting.add(k);
@@ -2152,6 +2154,29 @@ export class TerrainCache {
     return city(1) ? -BANNER_SHIFT : city(2) ? BANNER_SHIFT : 0;
   }
 
+  /**
+   * Mines stand on their hills as one composed site each (minePieces.ts). Like towns, those in sight are drawn
+   * above the territory tint, which otherwise greys them; remembered ones sit under the fog wash with their land.
+   */
+  private drawMines(g: Ctx2D, tiles: number[], sight: boolean) {
+    // Only the organic terrain draws mines into their land; elsewhere the disc stays (improvementArt.ts::fieldsOnly).
+    if (!this.plans || !minePiecesReady()) return;
+    const spots: { x: number; y: number; site: NonNullable<ReturnType<typeof mineSite>> }[] = [];
+    for (const i of tiles) {
+      if (!this.mineHill(i) || this.tiles[i].visible !== sight) continue;
+      const site = mineSite(i, this.millShift(i));
+      if (site) spots.push({ x: centerX(i, this.w) + site.dx, y: centerY(i, this.w) + site.dy, site });
+    }
+    if (!spots.length) return;
+    spots.sort((a, b) => a.y - b.y);
+    g.save();
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'high';
+    g.globalAlpha = (sight ? 1 : this.style.fog.glyph) * this.artFade;
+    for (const { x, y, site } of spots) g.drawImage(site.piece.img, x - site.piece.w / 2, y - site.piece.h, site.piece.w, site.piece.h);
+    g.restore();
+  }
+
   /** Painted trees anchored on the chunk's tiles, back to front. */
   private drawForest(g: Ctx2D, forest: Forest, tiles: number[], s: number, far: boolean) {
     const picked: number[] = [];
@@ -2188,26 +2213,13 @@ export class TerrainCache {
         buildings.push({ y: foot, draw: () => piece(saw, x, foot, alpha) });
       }
     }
-    // Mines stand on their hills: one small working and a few spoil heaps (minePieces.ts).
-    const mines = minePiecesReady();
-    if (mines) {
-      for (const i of tiles) {
-        if (!this.mineHill(i)) continue;
-        const cx = centerX(i, this.w), cy = centerY(i, this.w);
-        const alpha = (this.tiles[i].visible ? 1 : fog) * this.artFade;
-        for (const spot of mineLayout(i, this.millShift(i))) {
-          const x = cx + spot.dx, y = cy + spot.dy;
-          buildings.push({ y, draw: () => piece(spot.piece, x, y, alpha) });
-        }
-      }
-    }
     buildings.sort((a, b) => a.y - b.y);
     let next = 0;
     for (const k of picked) {
       const tr = forest.trees[k];
       while (next < buildings.length && buildings[next].y <= tr.y) buildings[next++].draw();
       const alpha = (this.tiles[tr.tile].visible ? 1 : fog) * this.artFade;
-      if (mines && this.mineHill(tr.tile) && mineClears(tr.x - centerX(tr.tile, this.w), tr.y - centerY(tr.tile, this.w), this.millShift(tr.tile))) continue;
+      if (this.mineHill(tr.tile) && minePiecesReady() && mineClears(tr.x - centerX(tr.tile, this.w), tr.y - centerY(tr.tile, this.w), this.millShift(tr.tile))) continue;
       if (mills && this.millWood(tr.tile)) {
         // Keyed by the tree's position, so a re-bake after distant land is explored draws the same mill.
         const pick = millTreePick(tr.x, tr.y);

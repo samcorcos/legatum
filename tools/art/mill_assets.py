@@ -24,9 +24,8 @@ SHEETS = {
     'logs-sheet.png': (4, 2, 96, [1, 2, 3, 4, 5, 6, 7, 8], 'mill', 'logs'),
     # The first sawmill turns a water wheel; a forest hex has no stream for it, so it is left out.
     'sawmill-sheet.png': (2, 2, 160, [2, 3, 4], 'mill', 'sawmill'),
-    # The squared stone blocks (7) belong to a quarry, not a mine.
-    'heaps-sheet.png': (4, 2, 96, [1, 2, 3, 4, 5, 6, 8], 'mine', 'heap'),
-    'minehead-sheet.png': (2, 2, 160, [1, 2, 3, 4], 'mine', 'works'),
+    # One composed mining site per hex (a working with its spoil, track and scree), painted like the towns.
+    'sites-sheet.png': (2, 2, 256, [1, 2, 3, 4], 'mine', 'site'),
 }
 
 
