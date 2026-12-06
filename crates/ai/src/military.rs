@@ -1041,11 +1041,10 @@ impl Planner<'_> {
             // Gene `roman_hunt_radius`: an active war or opening march needs the army together,
             // so the hunt leaves recruits to it; only when no unwalled opening target exists
             // (e.g. neighbours walled up early) and Rome has <=3 cities, farm nearby Barbarians.
-            let at_war_rival = self
-                .ctx
-                .enemy_cities
+            let at_war_rival = v
+                .players
                 .iter()
-                .any(|c| !c.owner.is_barbarian() && v.at_war(v.me, c.owner));
+                .any(|p| p.id != v.me && p.alive && !p.id.is_barbarian() && v.at_war(v.me, p.id));
             let has_open_target = self.rome_opening_city().is_some_and(|c| !c.walls);
             if roman
                 && hunt_radius > 0

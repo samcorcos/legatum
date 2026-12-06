@@ -182,11 +182,10 @@ impl Planner<'_> {
         if veterans.is_empty() {
             return;
         }
-        let at_war_any = self
-            .ctx
-            .enemy_cities
+        let at_war_any = v
+            .players
             .iter()
-            .any(|c| !c.owner.is_barbarian() && v.at_war(v.me, c.owner));
+            .any(|p| p.id != v.me && p.alive && !p.id.is_barbarian() && v.at_war(v.me, p.id));
         let mut military_left = self
             .ctx
             .own_units
@@ -223,14 +222,14 @@ impl Planner<'_> {
             if planned_cities >= 6 || (v.turn > 130 && planned_cities >= 5) {
                 break;
             }
-            // Never dissolve our standing army into undefended cities (keep at least 3-4 soldiers
-            // once we have 2+ cities, and even more when actively at war).
+            // Never dissolve our standing army into undefended cities (keep at least 1 soldier
+            // when founding city 2 at peace, 2-3 soldiers at 2+ cities, and more during active war).
             let min_army = if at_war_any {
                 planned_cities + 1
             } else {
-                planned_cities.clamp(2, 3)
+                planned_cities.clamp(1, 3)
             };
-            if planned_cities >= 2 && military_left <= min_army {
+            if military_left <= min_army {
                 break;
             }
             if self.rome_founder_kept(u).is_some() {

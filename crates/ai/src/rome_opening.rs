@@ -112,7 +112,7 @@ impl Planner<'_> {
                 self.ctx.own_units.iter().any(|u| {
                     u.military && u.ranged > 0 && u.hp >= 50 && u.pos.distance(city.pos) <= 3
                 });
-            return melee.len() >= 4 || has_legionary || staged_ranged;
+            return staged_near >= 4 || has_legionary || staged_ranged;
         }
         true
     }
@@ -533,11 +533,19 @@ mod tests {
         planner.choose_rome_opening();
         assert!(!planner.rome_opening_ready(planner.rome_opening_city().unwrap()));
 
-        // Adding a 4th melee unit makes the ranged-garrisoned assault ready.
+        // A 4th melee unit 7 hexes away at home must NOT satisfy the ranged-garrison threshold.
         let mut fourth = view.units[0].clone();
         fourth.id = UnitId(4);
-        fourth.pos = off(7, 8);
+        fourth.pos = off(3, 8);
         view.units.push(fourth);
+        let mut planner = Planner::new(&view, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
+        planner.difficulty = AiDifficulty::Hard;
+        planner.decisions.rome_opening_march = 1;
+        planner.choose_rome_opening();
+        assert!(!planner.rome_opening_ready(planner.rome_opening_city().unwrap()));
+
+        // Moving the 4th melee unit into the staging area makes the ranged-garrisoned assault ready.
+        view.units.iter_mut().find(|u| u.id.0 == 4).unwrap().pos = off(7, 8);
         let mut planner = Planner::new(&view, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
         planner.difficulty = AiDifficulty::Hard;
         planner.decisions.rome_opening_march = 1;
