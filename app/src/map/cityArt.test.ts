@@ -334,3 +334,51 @@ it('keeps painted walled-metropolis alpha off blocked Coast/Mountain neighbors b
     }
   }
 });
+
+it('keeps painted unwalled city variants (including industrial-metropolis-v3 beside NE coast) off blocked neighbours at 100% one-world house scale', () => {
+  const apothem = (HEX_SIZE * Math.sqrt(3)) / 2;
+  const targetWorldHouse = cityScaleData.targetHouseHeightPx * cityScaleData.globalScaleFactor;
+  const gx = (CITY_GROUND.x0 + CITY_GROUND.x1) / 2;
+  const cases: { label: string; blocked: number[] }[] = [
+    { label: 'east coast', blocked: [0] },
+    { label: 'southeast coast', blocked: [1] },
+    { label: 'northwest mountain', blocked: [4] },
+    { label: 'northeast coast', blocked: [5] },
+    { label: 'three coast peninsula', blocked: [0, 1, 5] },
+    { label: 'isthmus', blocked: [0, 3] },
+    { label: '1-hex island', blocked: [0, 1, 2, 3, 4, 5] },
+  ];
+  for (const era of ['medieval', 'industrial', 'modern', 'future'] as const) {
+    const eraIdx = CITY_ERAS.indexOf(era);
+    for (const cityId of [0, 1, 2]) {
+      for (const { label, blocked } of cases) {
+        const p = placeCity(eraIdx, 'metropolis', false, blocked, cityId);
+        const stem = cityStem(eraIdx, p.tier, cityId)!;
+        const base = baseCityStem(stem) as keyof typeof cityScaleData.sprites;
+        const { houseHeightPx } = cityScaleData.sprites[base];
+        expect(p.townScale, `${stem} ${label} townScale`).toBe(cityDrawScale(stem));
+        expect(houseHeightPx * p.townScale, `${stem} ${label} world house height`).toBeCloseTo(targetWorldHouse, 1);
+
+        const png = alphaOf(fileURLToPath(new URL(`../assets/cities/${stem}.png`, import.meta.url)));
+        const drawSize = CITY_WORLD * p.townScale;
+        const drop = cityDrawDrop();
+        for (const dir of blocked) {
+          const a = (dir * Math.PI) / 3;
+          const nx = Math.cos(a);
+          const ny = Math.sin(a);
+          let maxProj = -Infinity;
+          for (let py = 0; py < png.height; py += 2) {
+            for (let px = 0; px < png.width; px += 2) {
+              if (png.alpha[py * png.width + px] < 128) continue;
+              const wx = p.dx + ((px - gx) / 512) * drawSize;
+              const wy = p.dy + drop + ((py - CITY_GROUND.middle) / 512) * drawSize;
+              const proj = wx * nx + wy * ny;
+              if (proj > maxProj) maxProj = proj;
+            }
+          }
+          expect(maxProj, `${stem} ${label} dir=${dir}`).toBeLessThanOrEqual(apothem + 2.5);
+        }
+      }
+    }
+  }
+});

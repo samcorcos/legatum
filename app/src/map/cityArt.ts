@@ -331,10 +331,11 @@ export function cityPlacement(
   }
   const footprintScale = hasRing ? baseRingScale : baseTownScale;
   const k = cityWorld / CITY_CANVAS;
-  // Support ellipse of the 512 px city/ring canvas at scale 1.0: ground oval width and south/north wall extents.
+  // Support ellipse of the 512 px city/ring canvas at scale 1.0: ground oval width and south/north painted extents
+  // (walled rings top out near y=125; unwalled city variants with spires/smokestacks reach y=40).
   const rx = ((CITY_GROUND.x1 - CITY_GROUND.x0) / 2 + 1) * k;
   const rySouth = (CITY_GROUND.bottom - CITY_GROUND.middle + 2) * k;
-  const ryNorth = (CITY_GROUND.middle - 125) * k;
+  const ryNorth = (CITY_GROUND.middle - (hasRing ? 125 : 40)) * k;
   const supportOf = (nx: number, ny: number) => Math.hypot(rx * nx, (ny >= 0 ? rySouth : ryNorth) * ny);
 
   let vx = 0, vy = 0, maxOverhang = 0;

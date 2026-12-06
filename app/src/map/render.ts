@@ -1711,8 +1711,13 @@ export function referenceBannerCovers(view: PlayerView, look: LookId, siege: Rea
     const spec = bannerSpec(view, c, faction ? `glyph-${faction.toLowerCase()}` : null, false);
     const meters = c.owner === view.me && c.visible ? bannerMeters(c, faction) : [];
     const at = { x: world.x * LANDMARK_REF_ZOOM, y: world.y * LANDMARK_REF_ZOOM };
+    const tile = tileIndex(c.pos, view.width, view.height);
+    const era = Math.max(0, (view.players.find((pl) => pl.id === c.owner)?.era ?? 1) - 1);
+    const hasWall = Boolean(cityRing(view, c));
+    const p = placeCity(era, cityTier(c.population), hasWall, blockedCityDirs(tile, view.tiles, view.width, view.height), c.id);
+    const townAt = { x: (world.x + p.dx) * LANDMARK_REF_ZOOM, y: (world.y + p.dy) * LANDMARK_REF_ZOOM };
     // The painted town too, so a wonder beside a city never stands on its towers (UI review, 2026-11-22).
-    return [bannerBlock(c, spec, meters, at, hexPx, fs, look, 1, siege, cityDrawScale(cityStem(Math.max(0, (view.players.find((pl) => pl.id === c.owner)?.era ?? 1) - 1), cityTier(c.population)))).cover, townCover(at, hexPx)];
+    return [bannerBlock(c, spec, meters, at, hexPx, fs, look, 1, siege, p.townScale).cover, townCover(townAt, hexPx, hasWall ? p.ringScale : p.townScale)];
   }).flat();
   refCoverMemo.set(view, { look, siege, covers });
   return covers;
@@ -2045,9 +2050,15 @@ function drawRoute(
  */
 export function cityArtCovers(view: PlayerView, toScreen: (p: { x: number; y: number }) => { x: number; y: number }, zoom: number, hexPx: number): (Cover & { tile: number })[] {
   if (isFar(hexPx)) return [];
+  const eraOf = new Map(view.players.map((p) => [p.id, Math.max(0, (p.era ?? 1) - 1)]));
   return view.cities.flatMap((c) => {
     const tile = tileIndex(c.pos, view.width, view.height);
     if (tile < 0 || !view.tiles[tile]?.explored) return [];
-    return [{ ...townCover(toScreen(hexToPixel(c.pos, HEX_SIZE)), HEX_SIZE * zoom), tile }];
+    const hasWall = Boolean(cityRing(view, c));
+    const blocked = blockedCityDirs(tile, view.tiles, view.width, view.height);
+    const p = placeCity(eraOf.get(c.owner) ?? 0, cityTier(c.population), hasWall, blocked, c.id);
+    const base = hexToPixel(c.pos, HEX_SIZE);
+    const footprintScale = hasWall ? p.ringScale : p.townScale;
+    return [{ ...townCover(toScreen({ x: base.x + p.dx, y: base.y + p.dy }), HEX_SIZE * zoom, footprintScale), tile }];
   });
 }
