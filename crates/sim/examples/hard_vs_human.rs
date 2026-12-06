@@ -1945,6 +1945,7 @@ mod tests {
         // no win on this tape.
         // Barbarians with goals (rules 99) give four cities at T50 and three at T62, no win.
         // Age cards as prices (rules 100, #915) give an elimination win at T228.
+        // Four split technologies (rules 103) leave the checkpoints and no win on this tape.
         assert_eq!(
             first_map_game(true),
             json!({
@@ -1953,9 +1954,9 @@ mod tests {
                 "cities_t62": 3,
                 "vp_t100": 0,
                 "vp_t60": 0,
-                "win": true,
-                "win_turn": 228,
-                "win_type": "elimination",
+                "win": false,
+                "win_turn": null,
+                "win_type": null,
             })
         );
     }
@@ -2000,6 +2001,7 @@ mod tests {
         // at T100 and no win.
         // Barbarians with goals (rules 99) give the seat two VP at T100 and no win.
         // Age cards as prices (rules 100, #915) give one VP at T60 and T100, no win.
+        // Four split technologies (rules 103) keep the checkpoints and give an elimination win at T182.
         assert_eq!(
             first_map_game(false),
             json!({
@@ -2008,9 +2010,9 @@ mod tests {
                 "cities_t62": 4,
                 "vp_t100": 1,
                 "vp_t60": 1,
-                "win": false,
-                "win_turn": null,
-                "win_type": null,
+                "win": true,
+                "win_turn": 182,
+                "win_type": "elimination",
             })
         );
     }

@@ -439,8 +439,8 @@ mod tests {
         }
         d.yields.total.production = 12;
         // With every earlier technology known but Industrialization, commit to the Highland Park
-        // Ford Plant route: the Forge already built leaves the Factory, Industrialization and
-        // Replaceable Parts.
+        // Ford Plant route: the Forge already built leaves the Factory, Industrialization,
+        // Replaceable Parts and Assembly Line.
         d.producing = Some(ProductionItem::Building {
             building: BuildingKind::HighlandParkFordPlant,
         });
@@ -450,7 +450,11 @@ mod tests {
         assert_eq!(plan.steps, vec![(CityId(1), BuildingKind::Factory)]);
         assert_eq!(
             plan.research,
-            BTreeSet::from([TechId::Industrialization, TechId::ReplaceableParts])
+            BTreeSet::from([
+                TechId::Industrialization,
+                TechId::ReplaceableParts,
+                TechId::AssemblyLine
+            ])
         );
     }
 }

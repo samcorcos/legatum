@@ -190,7 +190,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     pairs: [
       { strength: 'Your military units, Scouts too, get +1 move.', price: 'Your units get no terrain defence. You never build or upgrade Walls.', strengthIcon: 'mark-move', priceIcon: 'fortify' },
       { strength: 'Horse-mounted units cost 33% less Production and Gold.', strengthDetail: 'Horse-mounted units (Horseman through Cavalry) cost 33% less Production and Gold.', strengthIcon: 'unit-horseman' },
-      { strength: `Iron Working unlocks it. A Cataphract that can shoot, ${keshig.ranged} ranged strength, ${keshig.range} tiles.`, price: `A Keshig costs ${Math.floor((keshig.cost * RULES.mongolsHorseCostPercent) / 100)} Production.`, strengthIcon: 'unit-keshig', priceIcon: 'yield-production', onCard: true },
+      { strength: `Horsemanship unlocks it. A Cataphract that can shoot, ${keshig.ranged} ranged strength, ${keshig.range} tiles.`, price: `A Keshig costs ${Math.floor((keshig.cost * RULES.mongolsHorseCostPercent) / 100)} Production.`, strengthIcon: 'unit-keshig', priceIcon: 'yield-production', onCard: true },
       { strength: 'A city with a Market at least 8 tiles from your capital earns +2 Gold more.', strengthIcon: 'building-market' },
     ],
     counteredBy: 'Attack their cities, which never have Walls. Hold behind Walls with Spearmen and Archers.',

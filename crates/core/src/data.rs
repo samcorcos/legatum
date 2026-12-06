@@ -462,7 +462,7 @@ pub fn design_stats(kind: UnitKind) -> UnitStats {
             0,
             0,
             true,
-            Some(TechId::IronWorking),
+            Some(TechId::Horsemanship),
             Some(UnitKind::Knight),
         ),
         UnitKind::Knight => (
@@ -851,20 +851,15 @@ pub fn building_stats(kind: BuildingKind) -> BuildingStats {
         // Modern), 4 (Future).
         MaribDam => (360, Yields::new(1, 0, 0, 0), 0, Some(TechId::Masonry)),
         GreatLibrary => (400, Yields::new(0, 0, 0, 1), 0, Some(TechId::Philosophy)),
-        GrandCanal => (400, Yields::new(0, 0, 2, 0), 0, Some(TechId::Machinery)),
+        GrandCanal => (400, Yields::new(0, 0, 2, 0), 0, Some(TechId::Guilds)),
         VenetianArsenal => (
             600,
             Yields::new(0, 2, 0, 0),
             0,
             Some(TechId::MilitaryEngineering),
         ),
-        SuezCanal => (600, Yields::new(0, 0, 2, 0), 0, Some(TechId::Railways)),
-        HighlandParkFordPlant => (
-            720,
-            Yields::new(0, 3, 0, 0),
-            0,
-            Some(TechId::ReplaceableParts),
-        ),
+        SuezCanal => (600, Yields::new(0, 0, 2, 0), 0, Some(TechId::SteamPower)),
+        HighlandParkFordPlant => (720, Yields::new(0, 3, 0, 0), 0, Some(TechId::AssemblyLine)),
         BletchleyPark => (780, Yields::new(0, 0, 0, 3), 0, Some(TechId::Electronics)),
         KennedySpaceCenter => (
             840,
@@ -942,23 +937,21 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
             ("Units can equip Siege: full damage to Walls level I", Siege),
         ],
         Engineering => &[("Archers can upgrade to Composite Archers", Other)],
-        IronWorking => &[
-            (
-                "Mines upgrade: Deep Mine (+1 Gold on Copper, +1 Production on Iron and Coal)",
-                Other,
-            ),
-            ("Horsemen can upgrade to Cataphracts", HorseUpgrade),
-        ],
+        IronWorking => &[(
+            "Mines upgrade: Deep Mine (+1 Gold on Copper, +1 Production on Iron and Coal)",
+            Other,
+        )],
+        Horsemanship => &[("Horsemen can upgrade to Cataphracts", HorseUpgrade)],
         Feudalism => &[("Phalangites can upgrade to Pikemen", Other)],
         Machinery => &[
             ("Composite Archers can upgrade to Crossbowmen", Other),
             ("Siege: full damage to Walls up to level II", Siege),
-            ("+1 Production per Workshop family", Production),
             (
                 "Can build Lumber Mills on Forest (+1 Production)",
                 Production,
             ),
         ],
+        Guilds => &[("+1 Production per Workshop family", Production)],
         CropRotation => &[
             (
                 "Wheat Farms and Pastures upgrade: Irrigated Farm, Ranch (+1 Food)",
@@ -980,7 +973,7 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
             ("+1 Gold per Market family", Other),
         ],
         Chivalry => &[("Cataphracts can upgrade to Knights", HorseUpgrade)],
-        Rifling => &[("Musketmen can upgrade to Riflemen", Other)],
+        Rifling => &[("Musketmen can upgrade to Riflemen: Siege built in", Other)],
         MilitaryScience => &[
             ("Cuirassiers can upgrade to Cavalry", HorseUpgrade),
             ("Land units cost 10% less Production", Other),
@@ -989,24 +982,28 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
         Railways => &[
             ("Units that start a turn on a road get +2 moves", Other),
             ("Roadworks link cities within 12 tiles", Other),
-            ("Mines on a resource +1 Production", Production),
         ],
-        ReplaceableParts => &[
-            ("Riflemen can upgrade to Trench Infantry", Other),
-            ("Factories +2 Production", Production),
-        ],
+        SteamPower => &[("Mines on a resource +1 Production", Production)],
+        ReplaceableParts => &[("Riflemen can upgrade to Trench Infantry", Other)],
+        AssemblyLine => &[("Factories +2 Production", Production)],
         Combustion => &[
             ("Cavalry can upgrade to Early Tanks", HorseUpgrade),
             ("Oil Wells +1 Gold", Other),
         ],
-        Steel => &[("Field Cannons can upgrade to Howitzers", Other)],
+        Steel => &[(
+            "Field Cannons can upgrade to Howitzers: fire over terrain at targets your team can see",
+            Other,
+        )],
         MassMobilisation => &[("Trench Infantry can upgrade to Infantry", Other)],
         Rocketry => &[("Howitzers can upgrade to Artillery", Other)],
         ArmouredWarfare => &[("Early Tanks can upgrade to Tanks", Other)],
         AirPower => &[("Each Biplane can upgrade to either one, your choice", Other)],
-        MechanisedWarfare => &[("Infantry can upgrade to Mechanised Infantry", Other)],
+        MechanisedWarfare => &[(
+            "Infantry can upgrade to Mechanised Infantry: 3 moves",
+            Other,
+        )],
         CompositeArmour => &[("Tanks can upgrade to Main Battle Tanks", Other)],
-        GuidedMissiles => &[("Artillery can upgrade to Rocket Artillery", Other)],
+        GuidedMissiles => &[("Artillery can upgrade to Rocket Artillery: range 3", Other)],
         JetEngines => &[
             ("Fighters can upgrade to Jet Fighters", Other),
             ("Bombers can upgrade to Jet Bombers", Other),

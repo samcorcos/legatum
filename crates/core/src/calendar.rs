@@ -95,6 +95,7 @@ const TECH_REAL_YEARS: &[(TechId, i32)] = &[
     (TechId::Electricity, 1879),
     (TechId::ReplaceableParts, 1800),
     (TechId::Flight, 1903),
+    (TechId::AssemblyLine, 1913),
     (TechId::ArmouredWarfare, 1916),
     (TechId::Rocketry, 1926),
     (TechId::JetEngines, 1939),

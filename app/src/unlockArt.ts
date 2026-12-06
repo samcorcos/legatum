@@ -129,7 +129,6 @@ export function effectArtSlugOrUnit(tech: TechId, label: string): { slug: string
   if (tech === 'Combustion') return { slug: improvementArtSlug('OilWell') };
   if (tech === 'MilitaryScience') return { slug: 'effect-militaryengineering' };
   if (tech === 'Philosophy') return { slug: buildingArtSlug('GreatLibrary') };
-  if (tech === 'ReplaceableParts') return { slug: buildingArtSlug('Factory') };
   if (tech === 'CodeOfLaws') return { slug: 'effect-codeoflaws-claim' };
   return { slug: `effect-${tech.toLowerCase()}` };
 }

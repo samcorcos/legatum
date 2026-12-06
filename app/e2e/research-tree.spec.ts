@@ -63,7 +63,7 @@ for (const size of SIZES) {
     // gate-allow: negative assertion proves the obsolete view toggle is absent.
     await expect(page.getByRole('group', { name: 'Research view' })).toHaveCount(0);
     expect(await panel.boundingBox()).toEqual({ x: 0, y: 0, ...size });
-    await expect(tree.locator('.tree-node')).toHaveCount(45);
+    await expect(tree.locator('.tree-node')).toHaveCount(49);
     const node = (id: string) => tree.locator(`.tree-node[data-tech="${id}"]`);
     await expect(node('Irrigation')).toBeInViewport({ ratio: .98 });
     // Five rows always fit: the tree never scrolls vertically, and every card shows all its benefits.
