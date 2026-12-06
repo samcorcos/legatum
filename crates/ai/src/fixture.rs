@@ -927,6 +927,14 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
                 );
                 assert!(acted.insert(*unit), "two unit orders for {unit:?}");
             }
+            Order::PromoteUnit { unit, perk } => {
+                let u = own_unit(*unit);
+                assert!(
+                    u.promotion_choices.is_some_and(|c| c.contains(perk)),
+                    "promotion {perk:?} not available for {unit:?}"
+                );
+                assert!(acted.insert(*unit), "two unit orders for {unit:?}");
+            }
             Order::Pillage { unit } => {
                 let u = own_unit(*unit);
                 assert!(u.pillage.is_some(), "pillage not available for {unit:?}");

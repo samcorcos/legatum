@@ -558,6 +558,10 @@ mod tests {
             },
             Order::UpgradeUnit { unit: UnitId(21) },
             Order::UpgradeSiege { unit: UnitId(22) },
+            Order::PromoteUnit {
+                unit: UnitId(31),
+                perk: legatum_core::VeteranPerk::Shieldwall,
+            },
             Order::Pillage { unit: UnitId(30) },
             Order::AirStrike {
                 plane: UnitId(23),
@@ -590,7 +594,7 @@ mod tests {
         ]
     }
 
-    const ORDER_VARIANTS: usize = 35;
+    const ORDER_VARIANTS: usize = 36;
 
     fn variant_index(order: &Order) -> usize {
         match order {
@@ -629,6 +633,7 @@ mod tests {
             Order::BuyCity { .. } => 32,
             Order::Pillage { .. } => 33,
             Order::Coalition { .. } => 34,
+            Order::PromoteUnit { .. } => 35,
         }
     }
 
