@@ -920,6 +920,7 @@ pub(crate) fn suggest_deal_with_resources(
             gold: 0,
             affordable: false,
             no_answer: false,
+            unavailable: false,
             reason: None,
         };
     };
@@ -976,6 +977,8 @@ pub(crate) fn suggest_deal_with_resources(
         }
     }
     let ai_view = player_view(&session.state, to_id);
+    let requester_view = player_view(&session.state, from_id);
+    let to_team = ai_view.team;
     let from_team = ai_view.team_of(from_id);
     let max_payer_gold = ai_view
         .players
@@ -998,6 +1001,7 @@ pub(crate) fn suggest_deal_with_resources(
             gold,
             affordable,
             no_answer: false,
+            unavailable: false,
             reason: None,
         },
         legatum_ai::DealSuggestion::Refused { reason } => DealSuggestionJson {
@@ -1005,13 +1009,25 @@ pub(crate) fn suggest_deal_with_resources(
             gold: 0,
             affordable: false,
             no_answer: false,
-            reason,
+            unavailable: false,
+            reason: reason
+                .and_then(|r| r.text_for_requester(&requester_view, to_team))
+                .map(str::to_owned),
         },
         legatum_ai::DealSuggestion::NoAnswer => DealSuggestionJson {
             acceptable: false,
             gold: 0,
             affordable: false,
             no_answer: true,
+            unavailable: false,
+            reason: None,
+        },
+        legatum_ai::DealSuggestion::Unavailable => DealSuggestionJson {
+            acceptable: false,
+            gold: 0,
+            affordable: false,
+            no_answer: false,
+            unavailable: true,
             reason: None,
         },
     }
@@ -1024,6 +1040,8 @@ pub(crate) struct DealSuggestionJson {
     affordable: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     no_answer: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    unavailable: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     reason: Option<String>,
 }

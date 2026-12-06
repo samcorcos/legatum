@@ -51,7 +51,7 @@ pub use exploration::{EXPLORE_MIN_HP, explore_step};
 mod conquest;
 mod contest;
 pub mod deals;
-pub use deals::DealSuggestion;
+pub use deals::{DealRefusalReason, DealSuggestion};
 mod decision_trace;
 pub mod designer;
 mod development;
@@ -270,7 +270,7 @@ pub trait Brain: Send {
         _max_payer_gold: i32,
         _max_receiver_gold: i32,
     ) -> DealSuggestion {
-        DealSuggestion::Refused { reason: None }
+        DealSuggestion::Unavailable
     }
 
     /// Read-only valuation query: exact Gold threshold at which this AI accepts an incoming

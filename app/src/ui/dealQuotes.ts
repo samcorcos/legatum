@@ -11,8 +11,8 @@ export type DealQuote =
   | { status: 'done'; quote: DealSuggestion }
   | { status: 'asking' }
   | { status: 'failed' }
-  /** No price can be asked here: a human empire, no engine, or a host that can't count Gold a turn or resources. */
-  | { status: 'none'; reason: 'human' | 'no_quotes' | 'gpt' | 'resources' };
+  /** No price can be asked here: a human empire, no engine, an AI policy without live quotes, or a host that can't count Gold a turn or resources. */
+  | { status: 'none'; reason: 'human' | 'no_quotes' | 'unsupported' | 'gpt' | 'resources' };
 
 /** Online prices wait this long after the last change before asking, so typing asks once. */
 const ASK_DELAY_MS = 250;
@@ -95,16 +95,21 @@ export function useDealQuote(
   };
   if (!target) return [{ status: 'none', reason: 'human' }, retry];
   if (!kind || view.finished) return [{ status: 'none', reason: 'no_quotes' }, retry];
-  if (localQuote) return [{ status: 'done', quote: localQuote }, retry];
+  if (localQuote) {
+    return localQuote.unavailable
+      ? [{ status: 'none', reason: 'unsupported' }, retry]
+      : [{ status: 'done', quote: localQuote }, retry];
+  }
   if (needsTradeQuote) return [{ status: 'none', reason: 'resources' }, retry];
   if (!online) return [{ status: 'none', reason: 'no_quotes' }, retry];
   if (!gptOk) return [{ status: 'none', reason: 'gpt' }, retry];
   const answer = key ? answers.get(key) : undefined;
   if (answer === undefined) return [{ status: 'asking' }, retry];
   if (answer === null) return [{ status: 'failed' }, retry];
+  if (answer.unavailable) return [{ status: 'none', reason: 'unsupported' }, retry];
   return [{ status: 'done', quote: answer }, retry];
 }
 
 /** Whether they take an offer of `gold` (positive: we pay) given its price. */
 export const acceptsAt = (quote: DealSuggestion, gold: number): boolean =>
-  quote.acceptable && !quote.no_answer && gold >= quote.gold;
+  quote.acceptable && !quote.no_answer && !quote.unavailable && gold >= quote.gold;

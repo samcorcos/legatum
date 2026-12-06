@@ -203,15 +203,15 @@ it('the live answer and What would it take? follow their price, and stay quiet f
   expect(host.querySelector<HTMLInputElement>('[data-testid=deal-they-give] input')?.value).toBe('120');
   expect(verdict()?.getAttribute('data-verdict')).toBe('yes');
 
-  // A refusal at any Gold disables the button and says so, surfacing the reason when given.
+  // A genuine refusal disables the button and uses bounded neutral wording, surfacing a public reason when given.
   price = { acceptable: false, gold: 0, affordable: false };
   act(() => useGame.setState({ views: [{ ...view }] }));
-  expect(verdict()?.textContent).toBe('Athens refuses Peace right now, whatever the Gold.');
+  expect(verdict()?.textContent).toBe('Athens won’t take Peace on these terms right now.');
   expect(inTable('What would it take?')!.disabled).toBe(true);
 
-  price = { acceptable: false, gold: 0, affordable: false, reason: 'They are pressing the war.' };
+  price = { acceptable: false, gold: 0, affordable: false, reason: 'You lead the victory race.' };
   act(() => useGame.setState({ views: [{ ...view }] }));
-  expect(verdict()?.textContent).toBe('Athens refuses Peace right now. They are pressing the war.');
+  expect(verdict()?.textContent).toBe('Athens refuses Peace right now. You lead the victory race.');
   expect(inTable('What would it take?')!.disabled).toBe(true);
 
   // A human empire answers for itself.

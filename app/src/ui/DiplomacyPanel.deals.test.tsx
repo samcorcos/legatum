@@ -265,3 +265,25 @@ it('Trade agreement: blocks empty Trade, adds mutually revealed Iron lease, quer
     { type: 'ProposeTreaty', to: 1, kind: 'Trade', gold: -40, resources: [{ resource: 'Iron', amount: 1 }] },
   ]);
 });
+
+it('unsupported quoting shows unavailable pricing rather than a refusal, and reason-less refusals stay bounded', async () => {
+  await start({ gold: 200 });
+  stubQuotes((_f, _t, kind) => kind === 'OpenBorders'
+    ? { acceptable: false, gold: 0, affordable: false, unavailable: true }
+    : { acceptable: false, gold: 0, affordable: false });
+  render();
+  // Leader screen cell treats unavailable quoting as no_quotes (clickable), not refused.
+  const openCell = container.querySelector('[data-testid=leader-agree] [data-status=no_quotes]');
+  expect(openCell?.textContent).toContain('No price');
+  act(() => button('Make a deal')!.click());
+  act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-kind-OpenBorders]')!.click());
+  expect(verdict()!.textContent).toBe('Live price quotes aren’t available for Athens in this mode.');
+  expect(verdict()!.getAttribute('data-verdict')).toBeNull();
+  expect(inTable('What would it take?')!.disabled).toBe(true);
+  expect(inTable('Propose deal')!.classList.contains('primary')).toBe(true);
+  // Genuine reason-less refusal uses bounded language rather than "whatever the Gold".
+  act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-kind-Alliance]')!.click());
+  expect(verdict()!.textContent).toBe('Athens won’t take Alliance on these terms right now.');
+  expect(verdict()!.getAttribute('data-verdict')).toBe('no');
+  expect(inTable('Propose deal')!.classList.contains('primary')).toBe(false);
+});

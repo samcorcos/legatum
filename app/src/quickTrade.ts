@@ -270,6 +270,9 @@ export function buildQuickTradeRows(
     if (!quote) {
       return { ...row, status: 'no_quotes', reason: quote === null ? NO_HOST_REPLY : ASKING_FOR_PRICE };
     }
+    if (quote.unavailable) {
+      return { ...row, status: 'no_quotes', reason: 'Live quotes unavailable here.' };
+    }
     if (quote.no_answer) {
       return { ...row, status: 'no_answer', reason: 'Would not answer right now.' };
     }

@@ -713,12 +713,24 @@ impl Planner<'_> {
         budget: &TreatyBudget,
         oath_target: Option<TeamId>,
     ) -> Option<i32> {
+        self.response_base_score_with_veto(other, kind, order, budget, oath_target)
+            .ok()
+    }
+
+    pub(crate) fn response_base_score_with_veto(
+        &self,
+        other: TeamId,
+        kind: TreatyKind,
+        order: &Order,
+        budget: &TreatyBudget,
+        oath_target: Option<TeamId>,
+    ) -> Result<i32, crate::deals::TreatyVeto> {
         if (oath_target == Some(other) && kind == TreatyKind::Alliance)
             || (kind == TreatyKind::Peace && !self.wants_peace(other))
         {
-            Some(-100)
+            Ok(-100)
         } else {
-            self.treaty_score(other, kind, order, budget)
+            self.treaty_score_with_veto(other, kind, order, budget)
         }
     }
 
@@ -1713,17 +1725,28 @@ impl Planner<'_> {
         order: &Order,
         budget: &TreatyBudget,
     ) -> Option<i32> {
+        self.treaty_score_with_veto(other, kind, order, budget).ok()
+    }
+
+    pub(crate) fn treaty_score_with_veto(
+        &self,
+        other: TeamId,
+        kind: TreatyKind,
+        order: &Order,
+        budget: &TreatyBudget,
+    ) -> Result<i32, crate::deals::TreatyVeto> {
+        use crate::deals::{DealRefusalReason, TreatyVeto};
         // Deals (rules 61, 107): Open Borders and standalone Trade (`deals.rs`).
         if kind == TreatyKind::OpenBorders {
-            return self.open_borders_score(other);
+            return self.open_borders_score_with_veto(other);
         }
         if kind == TreatyKind::Trade {
-            return self.deals_on().then_some(0);
+            return self.deals_on().then_some(0).ok_or(TreatyVeto::Private);
         }
         // The walled Roman opening has no open victim city left to win. Rome's side
         // offers and accepts at once; the defender's ordinary score is untouched.
         if kind == TreatyKind::Peace && self.rome_walled_peace(other) {
-            return Some(0);
+            return Ok(0);
         }
         // Apply the same campaign assessment to incoming peace as to our own offers.
         // Otherwise an opponent can end a live siege by proposing peace, only for us
@@ -1734,10 +1757,10 @@ impl Planner<'_> {
                     .conquest_city()
                     .is_some_and(|c| self.view().team_of(c.owner) == other))
         {
-            return None;
+            return Err(TreatyVeto::Private);
         }
         if kind == TreatyKind::Peace && self.runaway_rival_peace(other) {
-            return Some(100);
+            return Ok(100);
         }
         // A search chose Peace with this team (it rolled out the alternatives and found nothing
         // better to do with the war): the older heuristics below must not refuse what the
@@ -1754,7 +1777,7 @@ impl Planner<'_> {
             && self.strike_against(other).is_some()
             && (kind != TreatyKind::Peace || !self.endangered())
         {
-            return None;
+            return Err(TreatyVeto::Private);
         }
         if kind == TreatyKind::Peace
             && !plan_peace
@@ -1763,13 +1786,13 @@ impl Planner<'_> {
             && !self.endangered()
             && !self.overextended_multifront(other)
         {
-            return None;
+            return Err(TreatyVeto::Private);
         }
         if kind == TreatyKind::Alliance && self.containment_target() == Some(other) {
-            return None;
+            return Err(TreatyVeto::Private);
         }
         if kind == TreatyKind::Peace && self.primitive_persist_siege(other) {
-            return None;
+            return Err(TreatyVeto::Private);
         }
         let v = self.view();
         if self.strategy == Some(crate::Strategy::Rush) {
@@ -1786,7 +1809,7 @@ impl Planner<'_> {
                             .any(|h| h.pos.distance(c.pos) <= 14)
                 })
             {
-                return None;
+                return Err(TreatyVeto::Private);
             }
         }
         let leader = self.diplomatic_target();
@@ -1843,8 +1866,14 @@ impl Planner<'_> {
                         lead < progress(v, other) + 10
                             || progress(v, other) >= (self.decisions.ally_progress_limit as u32)
                     });
-                if near_winner || betrayed(v, other, v.team) || !affordable {
-                    return None;
+                if betrayed(v, other, v.team) {
+                    return Err(TreatyVeto::Public(DealRefusalReason::BrokenAlliance));
+                }
+                if near_winner {
+                    return Err(TreatyVeto::Public(DealRefusalReason::NearVictory));
+                }
+                if !affordable {
+                    return Err(TreatyVeto::Private);
                 }
                 let penalty = if cost.affordable {
                     cost.penalty
@@ -1911,80 +1940,9 @@ impl Planner<'_> {
                         .peace_siege_cost(other)
                         .max(self.peace_prize_cost(other))
             }
-            TreatyKind::OpenBorders | TreatyKind::Trade => return None,
+            TreatyKind::OpenBorders | TreatyKind::Trade => return Err(TreatyVeto::Private),
         };
-        Some(score)
-    }
-
-    /// Plain-language refusal reason for a deal that `suggest_deal_gold` rejected at any Gold.
-    /// Uses only public or own-relationship facts (never leaks hidden AI internals).
-    pub(crate) fn deal_refusal_reason(
-        &self,
-        other: TeamId,
-        kind: TreatyKind,
-        gold_per_turn: i32,
-    ) -> &'static str {
-        let v = self.view();
-        match kind {
-            TreatyKind::OpenBorders => {
-                if let Some(reason) = self.borders_threat_reason(other, crate::deals::Threat::Open)
-                {
-                    return reason;
-                }
-                if gold_per_turn < 0 {
-                    return "They won't pay Gold per turn for this.";
-                }
-                "They see no gain in this deal right now."
-            }
-            TreatyKind::Alliance => {
-                if betrayed(v, other, v.team) {
-                    return "They don't trust you after a broken alliance.";
-                }
-                let cost = treaty_cost(v, kind, other);
-                let shared_leader = self.shared_leader_war(other);
-                let hold_coalition = self.partner_fights_rival_hold(other);
-                let near_winner = !hold_coalition
-                    && progress(v, other) >= (self.decisions.ally_offer_progress as u32)
-                    && shared_leader.is_none_or(|lead| {
-                        lead < progress(v, other) + 10
-                            || progress(v, other) >= (self.decisions.ally_progress_limit as u32)
-                    });
-                if near_winner {
-                    return "You are too close to winning.";
-                }
-                if self.containment_target() == Some(other) {
-                    return "They see you as a threat.";
-                }
-                let affordable = cost.affordable
-                    || ((shared_leader.is_some() || hold_coalition)
-                        && cost.treasury >= 0
-                        && v.economy.bankruptcy.is_none());
-                if !affordable {
-                    return "They cannot afford the Alliance upkeep.";
-                }
-                if gold_per_turn < 0 {
-                    return "They won't pay Gold per turn for this.";
-                }
-                "They see no gain in this deal right now."
-            }
-            TreatyKind::Peace => {
-                if !self.wants_peace(other)
-                    || self.primitive_persist_siege(other)
-                    || self.winning_war(other)
-                    || (self.hard_defense()
-                        && self.diplomatic_target() == Some(other)
-                        && !self.endangered()
-                        && !self.overextended_multifront(other))
-                    || (self.strike_against(other).is_some() && !self.endangered())
-                {
-                    return "They are pressing the war.";
-                }
-                if gold_per_turn < 0 {
-                    return "They won't pay that much Gold per turn.";
-                }
-                "They see no gain in this deal right now."
-            }
-        }
+        Ok(score)
     }
 
     /// Gene `dead_war_peace`: a war nobody fights. The war with `team` is at least the gene's

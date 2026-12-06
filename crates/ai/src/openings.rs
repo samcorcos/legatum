@@ -958,9 +958,7 @@ impl Brain for OpeningBrain {
         };
         let mut p = copy.build_opening_planner(&affordable, strategy);
         if kind == legatum_core::diplomacy::TreatyKind::Alliance && p.rushing() {
-            return crate::DealSuggestion::Refused {
-                reason: Some("They see no gain in this deal right now.".into()),
-            };
+            return crate::DealSuggestion::Refused { reason: None };
         }
         p.suggest_deal_gold(
             from_team,

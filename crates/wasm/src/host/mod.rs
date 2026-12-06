@@ -1131,6 +1131,7 @@ impl Host {
                         gold: 0,
                         affordable: false,
                         no_answer: false,
+                        unavailable: false,
                         reason: None,
                     }
                 };

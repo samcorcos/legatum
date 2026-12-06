@@ -40,7 +40,10 @@ export function priceSummary(row: TradeRow): { tone: 'gain' | 'cost' | 'free' | 
   if (row.status === 'wont_pay') return { tone: 'muted', headline: 'Won’t pay Gold', detail: row.reason ?? undefined };
   if (row.status === 'human') return { tone: 'muted', headline: 'Human player', detail: 'Make a deal to ask' };
   if (row.status === 'no_answer') return { tone: 'muted', headline: 'No answer', detail: row.reason ?? undefined };
-  if (row.status === 'refused') return { tone: 'muted', headline: 'Refuses' };
+  if (row.status === 'refused') {
+    const detail = row.reason && row.reason !== 'Would not accept right now.' ? row.reason : undefined;
+    return { tone: 'muted', headline: 'Refuses', detail };
+  }
   if (row.status === 'no_quotes' && row.reason === ASKING_FOR_PRICE) return { tone: 'muted', headline: ASKING_FOR_PRICE };
   if (row.status === 'no_quotes' && row.reason === NO_HOST_REPLY) return { tone: 'muted', headline: 'No price yet', detail: NO_HOST_REPLY };
   if (row.status === 'no_quotes') return { tone: 'muted', headline: 'No price', detail: row.reason ?? undefined };
