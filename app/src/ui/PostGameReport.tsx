@@ -13,11 +13,14 @@ import { PortraitFrame, PortraitRoundel, Ribbon } from './premium';
 import type { RevealTone } from './GameReveal';
 import { useGame } from '../store';
 import { playTimeReportLine, playTimeSummary } from '../playTime';
+import { hasMapReplay } from '../mapReplay';
+import { MapReplay } from './MapReplay';
 
-type Tab = 'race' | 'growth' | 'timeline' | 'stats';
+type Tab = 'race' | 'map' | 'growth' | 'timeline' | 'stats';
 export const POSTGAME_ARMY_TEXT = 'highest army points reached';
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'race', label: 'Victory race', icon: 'vp' },
+  { id: 'map', label: 'Map replay', icon: 'emblem-founded' },
   { id: 'growth', label: 'Empires over time', icon: 'emblem-growth' },
   { id: 'timeline', label: 'Timeline', icon: 'emblem-milestone' },
   { id: 'stats', label: 'Statistics', icon: 'title-most-advanced' },
@@ -216,21 +219,24 @@ export function PostGameReport({
 }) {
   const client = useGame((s) => s.client);
   const playTime = playTimeSummary(client?.archive?.());
+  const tabs = useMemo(() => (hasMapReplay(view) ? TABS : TABS.filter((t) => t.id !== 'map')), [view]);
   const [tab, setTab] = useState<Tab>('race');
+  const activeTab: Tab = tabs.some((t) => t.id === tab) ? tab : 'race';
   const [focus, setFocus] = useState<PlayerId | null>(null);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const onTabKey = (e: KeyboardEvent, i: number) => {
     const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
     if (!d) return;
     e.preventDefault();
-    const j = (i + d + TABS.length) % TABS.length;
-    setTab(TABS[j].id);
+    const j = (i + d + tabs.length) % tabs.length;
+    setTab(tabs[j].id);
     tabRefs.current[j]?.focus();
   };
   let body: ReactNode;
-  if (tab === 'race') body = <RaceTab pg={pg} view={view} focus={focus} onFocus={setFocus} />;
-  else if (tab === 'growth') body = <GrowthTab pg={pg} view={view} focus={focus} onFocus={setFocus} />;
-  else if (tab === 'timeline') body = <TimelineTab pg={pg} view={view} />;
+  if (activeTab === 'race') body = <RaceTab pg={pg} view={view} focus={focus} onFocus={setFocus} />;
+  else if (activeTab === 'map') body = <MapReplay pg={pg} view={view} focus={focus} onFocus={setFocus} />;
+  else if (activeTab === 'growth') body = <GrowthTab pg={pg} view={view} focus={focus} onFocus={setFocus} />;
+  else if (activeTab === 'timeline') body = <TimelineTab pg={pg} view={view} />;
   else body = <StatsTab pg={pg} playTime={playTime} />;
   const lead: ReportEmpire | undefined = pg.empires.find((e) => e.id === hero[0]?.id);
   return (
@@ -249,9 +255,9 @@ export function PostGameReport({
           {pg.partial && <p className="pg-partial">The record starts on turn {pg.firstTurn}: this game was saved before Legatum kept a history.</p>}
         </div>
         <div className="pg-tabs" role="tablist" aria-label="Report">
-          {TABS.map((t, i) => (
-            <button key={t.id} ref={(el) => { tabRefs.current[i] = el; }} role="tab" type="button" aria-selected={tab === t.id} tabIndex={tab === t.id ? 0 : -1}
-              className={`pg-tab-btn ${tab === t.id ? 'on' : ''}`} onClick={() => setTab(t.id)} onKeyDown={(e) => onTabKey(e, i)} data-tab={t.id}>
+          {tabs.map((t, i) => (
+            <button key={t.id} ref={(el) => { tabRefs.current[i] = el; }} role="tab" type="button" aria-selected={activeTab === t.id} tabIndex={activeTab === t.id ? 0 : -1}
+              className={`pg-tab-btn ${activeTab === t.id ? 'on' : ''}`} onClick={() => setTab(t.id)} onKeyDown={(e) => onTabKey(e, i)} data-tab={t.id}>
               <Glyph name={t.icon} size={15} /> {t.label}
             </button>
           ))}

@@ -103,7 +103,7 @@ AI war, peace and targeting in `ai::diplomacy`, `ai::plan`).
 - `GameState.history: history::GameHistory`, skipped while empty. `history::record(prev, &mut s, &events)` runs in `rules::resolve_turn` just before
   `s.turn += 1`, after scoring, so a winning turn's `GameWon` is recorded; `resolve_tactical_turn` does not
   record. Integer data only, no map iteration order.
-- `GameHistory { first_turn, empires, chronicle }`. `empires[p]` (indexed by player id, barbarians excluded)
+- `GameHistory { first_turn, empires, chronicle, owner_deltas, city_events }`. `empires[p]` (indexed by player id, barbarians excluded)
   holds one entry per resolved turn, entry `i` being the state after turn `first_turn + i`: `vp`
   (`scoring::vp_total`), `cities`, `population`, `science` (the turn's `science_history.last()`), `gold`,
   `army` (`scoring::title_metric` StrongestArmy), `techs`, `era` (`objectives::era_of`, 1-based),
@@ -112,8 +112,13 @@ AI war, peace and targeting in `ai::diplomacy`, `ai::plan`).
   (map tiles with `Tile::owner` = the empire after the turn). `era`, `production` and `territory` are
   omitted when empty. `first_turn` is 1 for a game recorded from its start. History that no longer lines
   up with the turn (series length or empire count) restarts at the current turn instead of failing; a
-  later-added series (`era`, `production`, `territory`) that is empty in a record begun before it existed
-  stays empty for that game instead of restarting the record.
+  later-added series (`era`, `production`, `territory`, `owner_deltas`) that is empty in a record begun
+  before it existed stays empty for that game instead of restarting the record.
+- `owner_deltas` (rules 108, #1015) holds one `Vec<(u16, Option<PlayerId>)>` per resolved turn listing
+  only tiles whose `Tile::owner` changed on that turn; `city_events` holds `history::CityHistoryEvent`
+  (`Founded`, `Transferred`, `Removed`) with tile indices and `original_capital` flags, diffed directly
+  from `prev.cities` vs `s.cities` (`history::record_map_deltas`). Both are omitted when empty and power
+  the post-game report's **Map replay** tab (`app/src/ui/MapReplay.tsx`).
 - The post-game report's "Empires over time" chart offers Cities, Territory, Population, Production,
   Science, Techs, Gold and Military (`app/src/postgame.ts` `GROWTH_METRICS`), hiding a series the record
   lacks; the Statistics table adds Production made over the whole game when it is recorded.
@@ -122,7 +127,9 @@ AI war, peace and targeting in `ai::diplomacy`, `ai::plan`).
   `Peace`, `Era`, `GreatWork`, `Wonder`, `Objective`, `Goal` (first completion
   only), `Eliminated`, `HoldStarted`, `HoldBroken`, `Won`, `Drawn`. Events of barbarians are skipped, except
   a capture or razing where only one side is a barbarian.
-- **Hidden until the game ends:** `PlayerView.history` is `Some` only when `state.finished` and the view is
-  `ViewDetail::Full` (`view::player_view_cached`); it is `None` for the Decisions and Map views and during
-  play, so rivals' numbers stay private. The online host (in the host's tab) sends views as they are.
+- **Hidden until the game ends:** `PlayerView.history` is `Some` and `PlayerView.replay_terrain` (the
+  full row-major terrain array for the map replay) is populated only when `state.finished` and the view
+  is `ViewDetail::Full` (`view::player_view_cached`); both stay `None`/empty for the Decisions and Map
+  views and during play, so rivals' numbers and unexplored terrain stay private. The online host (in the
+  host's tab) sends views as they are.
 - **No backfill:** a save from another rules version is refused outright (`wasm::json::parse_state`), so history is never reconstructed from telemetry. A compatible archive is kept when its last tape hash matches the loaded state (`wasm::Session::from_save_json`: "saved archive does not match game state" otherwise); its tape hashes include the history.

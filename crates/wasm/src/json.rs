@@ -429,7 +429,7 @@ mod tests {
     }
 
     #[test]
-    fn rules_107_saves_round_trip_and_a_version_106_save_is_refused() {
+    fn rules_108_saves_round_trip_and_a_version_107_save_is_refused() {
         // Rules 47: held shots at fallen cities; 48: Egypt's Nile and its Grow project. The save
         // shape only gains the project value, so a city growing on the Nile round-trips at 48,
         // and a 47 save is refused rather than migrated. Rules 49: Egypt starts knowing the Bronze
@@ -522,7 +522,9 @@ mod tests {
         // Rules 108: VP pacing & auto-scaling Walls (#1010): World Wonders worth 1 VP builder-only,
         // World Age cards 1 VP through World War and 2 VP from Modern Era, standing Walls auto-scale
         // with owner's era and UpgradeWalls adds +10% stackable fortification (up to +50%).
-        assert_eq!(legatum_core::RULES_VERSION, 108);
+        // Rules 109: Post-game map replay records `GameHistory::owner_deltas` and
+        // `GameHistory::city_events` (optional fields; no rule change).
+        assert_eq!(legatum_core::RULES_VERSION, 109);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);
@@ -545,7 +547,7 @@ mod tests {
         );
         assert_eq!(state.cities[&city].producing, Some(grow), "{events:?}");
         let save = state_to_json(&state);
-        assert!(save.contains("\"save_version\":108"));
+        assert!(save.contains("\"save_version\":109"));
         assert!(!save.contains("capitals_taken"));
         assert!(
             state
@@ -556,12 +558,12 @@ mod tests {
         assert!(save.contains("\"Grow\""));
         assert_eq!(parse_state(&save).unwrap(), state);
         let mut old: Value = serde_json::from_str(&save).unwrap();
-        old["save_version"] = Value::from(107);
+        old["save_version"] = Value::from(108);
         assert!(
             parse_state(&old.to_string())
                 .unwrap_err()
                 .contains(&format!(
-                    "incompatible rules version: saved Some(107), current {}",
+                    "incompatible rules version: saved Some(108), current {}",
                     legatum_core::RULES_VERSION
                 ))
         );

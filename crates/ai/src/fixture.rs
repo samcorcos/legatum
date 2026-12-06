@@ -243,6 +243,7 @@ impl ViewBuilder {
             view: PlayerView {
                 added_city_upkeep: 0,
                 army_breakdown: Vec::new(),
+                replay_terrain: Vec::new(),
                 rule_experiments: legatum_core::experiments::RuleExperiments::default(),
                 ai_alliances: false,
                 // Existing tactical fixtures explicitly model the legacy all-war rules.

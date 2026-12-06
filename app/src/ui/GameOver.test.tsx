@@ -468,3 +468,71 @@ it('lets the online host continue a game a guest won, and only the host', () => 
     setLocalEndpoint(null);
   }
 });
+
+it('Map Replay exposes proper radiogroup keyboard navigation, native empire buttons, and stable chronicle keys', () => {
+  act(() => useGame.setState({
+    outcomeDismissed: false,
+    views: useGame.getState().views!.map((v) => ({
+      ...v,
+      replay_terrain: new Array(v.width * v.height).fill('Plains'),
+      history: {
+        first_turn: 1,
+        empires: v.players.map((p) => ({
+          vp: [0, 1, 2 + p.id],
+          cities: [1, 1, 2],
+          population: [1, 2, 3],
+          science: [1, 2, 3],
+          gold: [10, 20, 30],
+          army: [5, 6, 7],
+          techs: [0, 1, 1],
+          era: [1, 1, 2],
+        })),
+        chronicle: [
+          { kind: 'Founded', turn: 1, player: 0, city: 'Kyoto' },
+          { kind: 'Era', turn: 2, player: 0, era: 2, first: true },
+          { kind: 'Won', turn: 3, team: v.team, reason: 'Ada held 10 of 10 VP for 10 turns' },
+        ],
+        owner_deltas: [[[0, 0]], [[1, 0]], [[2, 0]]],
+        city_events: [{ kind: 'Founded', turn: 1, tile: 0, owner: 0, name: 'Kyoto', capital: true }],
+      },
+    })),
+  }));
+  act(() => button('See the game report')!.click());
+  const replayTab = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((b) => b.textContent?.includes('Map replay'))!;
+  expect(replayTab).toBeDefined();
+  act(() => replayTab.click());
+  expect(host.querySelector('[data-testid="map-replay"]')).not.toBeNull();
+
+  // Radiogroup: single tab stop (roving tabindex) + arrow-key selection.
+  const radios = [...host.querySelectorAll<HTMLButtonElement>('.mr-speeds [role="radio"]')];
+  expect(radios).toHaveLength(3);
+  expect(radios.map((r) => r.tabIndex)).toEqual([0, -1, -1]);
+  radios[0].focus();
+  key(radios[0], 'ArrowRight');
+  expect(radios.map((r) => r.getAttribute('aria-checked'))).toEqual(['false', 'true', 'false']);
+  expect(radios.map((r) => r.tabIndex)).toEqual([-1, 0, -1]);
+  expect(document.activeElement).toBe(radios[1]);
+  key(radios[1], 'End');
+  expect(radios[2].getAttribute('aria-checked')).toBe('true');
+  expect(document.activeElement).toBe(radios[2]);
+
+  // Empire filter buttons keep native button semantics inside <li> items.
+  const empireList = host.querySelector('ul.mr-empires');
+  expect(empireList).not.toBeNull();
+  const empireButtons = [...empireList!.querySelectorAll<HTMLButtonElement>('li > button.mr-emp')];
+  expect(empireButtons.length).toBe(useGame.getState().views![0].players.length);
+  for (const btn of empireButtons) {
+    expect(btn.getAttribute('role')).toBeNull();
+    expect(btn.getAttribute('aria-pressed')).toBe('false');
+  }
+
+  // Chronicle button stays mounted (preserving focus) when stepping forward prepends a newer event.
+  const firstEvBtn = host.querySelector<HTMLButtonElement>('[data-testid="replay-chronicle"] .mr-ev-btn')!;
+  expect(firstEvBtn.textContent).toContain('Kyoto');
+  firstEvBtn.focus();
+  const nextBtn = host.querySelector<HTMLButtonElement>('button[aria-label="Next turn"]')!;
+  act(() => nextBtn.click());
+  const buttonsAfter = [...host.querySelectorAll<HTMLButtonElement>('[data-testid="replay-chronicle"] .mr-ev-btn')];
+  expect(buttonsAfter).toHaveLength(2);
+  expect(buttonsAfter[1]).toBe(firstEvBtn);
+});
