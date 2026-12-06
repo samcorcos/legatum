@@ -2150,7 +2150,7 @@ export class TerrainCache {
       const l = forest.byTile.get(i);
       if (l) for (const k of l) picked.push(k);
     }
-    if (!picked.length) return;
+    // No early return on a chunk without tree sprites: a Lumber Mill there still draws its sawmill.
     picked.sort((a, b) => a - b);
     const fog = this.style.fog.glyph;
     g.save();
