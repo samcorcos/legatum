@@ -4592,14 +4592,13 @@ impl Planner<'_> {
             })
             .collect();
         // Highest mean; ties keep the running plan (first), then the analytic order.
-        let best = (0..pool.len())
+        let chosen = (0..pool.len())
             .max_by_key(|i| (means[*i] + beyond[*i], std::cmp::Reverse(*i)))
             .expect("two or more options");
         let analytic = pool
             .iter()
             .position(|p| p.kind.same_objective(&analytic_pick.kind))
             .unwrap_or(0);
-        let chosen = best;
         self.search_event = Some(crate::search::SearchEvent {
             turn: v.turn,
             chance: WinFacts::of(v).with_relative(&self.decisions).chance(),

@@ -196,20 +196,11 @@ impl SearchConfig {
         }
     }
 
-    /// Opt-in Hard (experimental) full stack (Layer 1 + Layer 2 + Layer 3 + 20-turn fitted-plan
-    /// rollouts with holds, multi-front targets, triggers, collapse replans, and fast r=4 policy).
+    /// Opt-in Hard (experimental) full stack (Layer 1 + Layer 2 + Layer 3): Strategic Win-Plan,
+    /// Joint-Army Tactical Search, and Calibrated Position Value Function.
     pub fn experimental_full() -> Self {
         Self {
-            candidates: 3,
-            horizon: 20,
-            samples: 2,
-            rollout_policy: 3,
-            stagger: true,
-            fitted_plan: true,
-            holds: true,
-            fronts: true,
-            triggers: true,
-            collapse: true,
+            candidates: 0,
             joint_tactics: true,
             value_fn: true,
             win_plan: true,
@@ -512,7 +503,6 @@ impl SearchHook<'_> {
                 *seed,
                 *variant,
                 self.brain.decisions,
-                self.config.value_fn,
             )
         });
         let mut out = vec![Vec::new(); pool.len()];
@@ -552,7 +542,6 @@ impl SearchHook<'_> {
                 *seed,
                 *variant,
                 self.brain.decisions,
-                self.config.value_fn,
             )
         });
         let mut out = vec![Vec::new(); pool.len()];
@@ -589,7 +578,6 @@ impl SearchHook<'_> {
                 *seed,
                 *variant,
                 self.brain.decisions,
-                self.config.value_fn,
             )
         });
         let mut out = vec![Vec::new(); postures.len()];
@@ -720,7 +708,6 @@ fn rollout_relative(
     seed: u64,
     variant: u8,
     decisions: crate::DecisionParams,
-    _use_value_fn: bool,
 ) -> i32 {
     rollout_with(state, me, seat, horizon, seed, variant, move |state, me| {
         determinize::chance_in_with(state, me, &decisions)
@@ -1038,7 +1025,6 @@ impl SearchBrain {
                 *seed,
                 *variant,
                 hard.decisions,
-                self.config.value_fn,
             )
         });
         let mut per = vec![Vec::new(); Opening::ALL.len()];
