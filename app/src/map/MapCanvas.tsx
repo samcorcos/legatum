@@ -53,7 +53,7 @@ import { gameplayFocusAllowed, gameplayKeyAllowed } from '../gameplayKeys';
 import { useReducedMotion } from '../ui/useReducedMotion';
 import { usePhoneLayout } from '../ui/usePhoneLayout';
 import { motionStill } from '../ui/motion';
-import { observerAnimElapsedMs } from '../observer';
+import { observerAnimElapsedMs, rebaseCueStart } from '../observer';
 import { feel, useCombatFx } from '../feel';
 import { captureTime, fxLive, fxUnits, stepPos, type FxGhost } from './combatFx';
 import { IDLE_FPS } from './idleLife';
@@ -173,7 +173,12 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   // A battle is heard as it is drawn: the sounds are scheduled against the same plan and clock.
   useEffect(() => {
     if (!anim?.plan || still) return;
-    playBattleSounds(battleSoundCues(anim.plan), performance.now() - anim.start);
+    playBattleSounds(
+      battleSoundCues(anim.plan),
+      observerAnimElapsedMs(anim, performance.now()),
+      anim.rate ?? 1,
+      anim.offset !== undefined,
+    );
     return cancelBattleSounds;
   }, [anim, still]);
   useLandSound();
@@ -190,6 +195,14 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     const list = battleCues(report.events[seat] ?? [], v);
     return list.length ? { list, start: performance.now() } : null;
   }, [report, seat]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Preserve monotonic cue age if combat playback snaps off mid-turn (e.g. 4× → 8× while paused
+  // or Map animations turned off), so already-faded battle cues never resurrect on the same report.
+  const lastCueClock = useRef<{ cues: typeof cues; anim: typeof anim } | null>(null);
+  const activeCueAnim = !still && anim?.plan ? anim : null;
+  if (cues && lastCueClock.current?.cues === cues && lastCueClock.current.anim && !activeCueAnim) {
+    cues.start = rebaseCueStart(cues.start, lastCueClock.current.anim, performance.now());
+  }
+  lastCueClock.current = cues ? { cues, anim: activeCueAnim } : null;
   // A clicked combat line in the turn report: an arrow from the attacker, for a few seconds.
   const reportArrow = useGame((s) => s.reportArrow);
   const arrow = useMemo(() => (reportArrow ? { from: reportArrow.from, to: reportArrow.to, start: performance.now() } : null), [reportArrow]);

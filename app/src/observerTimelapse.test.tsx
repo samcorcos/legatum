@@ -2,8 +2,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { fitWorldCamera, FIT_MIN_ZOOM, MAX_ZOOM, MIN_ZOOM, zoomCamera } from './map/gestures';
-import { cuesAt } from './map/cues';
-import { createObserverState, INACTIVE_OBSERVER, isTimelapseSpeed, OBSERVER_SPEEDS, observerAnimElapsedMs, observerAnimRate, observerStepDelayMs } from './observer';
+import { CUE_FADE_MS, CUE_HOLD_MS, cuesAt } from './map/cues';
+import { createObserverState, INACTIVE_OBSERVER, isTimelapseSpeed, OBSERVER_SPEEDS, observerAnimElapsedMs, observerAnimRate, observerStepDelayMs, rebaseCueStart } from './observer';
 import { timelapseFilename, startTimelapseRecording } from './timelapseRecorder';
 import { ObserverBar } from './ui/ObserverBar';
 import { handleGameKey } from './screens/gameKeyHandler';
@@ -250,6 +250,39 @@ describe('Observer timelapse state & hotkeys', () => {
     const atBoundary = cuesAt(cues, observerAnimElapsedMs(anim, 1_000 + stepDelay), false, delay);
     expect(atBoundary).toHaveLength(1);
     expect(atBoundary[0].alpha).toBe(1);
+  });
+
+  it('keeps an already-faded 4x battle cue gone when switching to 8x while paused on the same turn', () => {
+    let now = 1_000;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const hex = { q: 2, r: 3 };
+    const cues = [{ hex, text: '−24', tone: 'bad' as const, alpha: 1, rise: 0 }];
+    const cueStart = 1_000;
+    try {
+      useGame.setState({
+        screen: 'game',
+        views: [mockView(9)],
+        seat: 0,
+        observer: { ...createObserverState(9, '{}', 'h'), speed: 4, playing: false },
+        anim: { start: 1_000, duration: 500, rate: 4, paths: new Map(), plan: { total: 1600 } as never, moments: null },
+      });
+
+      // Wait 1,300ms wall time at 4x (5,200ms scaled > CUE_HOLD_MS + CUE_FADE_MS = 5,000ms): cue has faded.
+      now = 2_300;
+      const prevAnim = useGame.getState().anim!;
+      const elapsedAt4x = observerAnimElapsedMs(prevAnim, now);
+      expect(elapsedAt4x).toBeGreaterThan(CUE_HOLD_MS + CUE_FADE_MS);
+      expect(cuesAt(cues, elapsedAt4x, false)).toEqual([]);
+
+      // Switching to 8x while paused clears `anim`, so MapCanvas rebases `cues.start` before falling back to wall time.
+      useGame.getState().observerSetSpeed(8);
+      expect(useGame.getState().anim).toBeNull();
+      const rebasedStart = rebaseCueStart(cueStart, prevAnim, now);
+      expect(cuesAt(cues, now - rebasedStart, false)).toEqual([]);
+      expect(cuesAt(cues, now + 500 - rebasedStart, false)).toEqual([]);
+    } finally {
+      useGame.setState({ anim: null });
+    }
   });
 
   it('handles F (fit world), H (clean HUD), and Escape (restore HUD) in observer mode', () => {

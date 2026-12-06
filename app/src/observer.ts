@@ -97,6 +97,19 @@ export function observerAnimElapsedMs(
   return (anim.offset ?? 0) + Math.max(0, (now - anim.start) * rate);
 }
 
+/**
+ * Preserves monotonic battle-cue age when a rate-scaled combat animation snaps off on the same turn
+ * (e.g. switching 4× → 8× timelapse while paused or disabling Map animations), so already-faded cues
+ * never resurrect against wall-clock `cues.start`.
+ */
+export function rebaseCueStart(
+  cueStart: number,
+  prevAnim: Pick<ObserverAnimTiming, 'start' | 'offset' | 'rate'>,
+  now: number,
+): number {
+  return Math.min(cueStart, now - observerAnimElapsedMs(prevAnim, now));
+}
+
 export function isMapMotionDisabled(): boolean {
   if (!useCombatFx.getState().enabled) return true;
   return typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
