@@ -38,6 +38,7 @@ export function AgeCardStack({ view, orders = [], errors = [], onPay, onCancel }
   const refusal = agePaymentRefusal(orders, errors);
   const me = view.players.find((p) => p.id === view.me);
   const effects = me ? ageEffects(me, '', true).filter((e) => e.kind !== 'treatise') : [];
+  if (!cards.length && !effects.length) return null;
   const newest = Math.max(0, ...cards.map((c) => c.era));
   return <section className="sidebar-objective age-cards" data-testid="era-hud" aria-label="Age cards">
     <h3 className="sidebar-section-link age">Age cards</h3>
@@ -47,7 +48,6 @@ export function AgeCardStack({ view, orders = [], errors = [], onPay, onCancel }
         <b>{e.label}</b><span>{counted(turnsLeft(until, view.turn), 'turn')} left</span>
       </Tip>;
     })}
-    {!cards.length && <p className="agc-none">The first Age card is revealed when any empire enters the {eraName(1)} era.</p>}
     {lead && <AgeCardFace card={lead} onPay={onPay} onCancel={onCancel} refusal={refusal?.era === lead.era ? refusal.message : null} />}
     {open.filter((c) => c !== lead).reverse().map((c) => <AgeCardTab key={c.era} card={c} onOpen={setPicked} />)}
     {cards.length > 0 && !open.length && <p className="agc-none">Every Age card so far is scored.</p>}
