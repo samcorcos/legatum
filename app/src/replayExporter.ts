@@ -379,21 +379,21 @@ export function drawExportFrame(
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalAlpha = 1;
 
-  // 3. Top-left Turn/Era & top-4 living empire standings card
+  // 3. Top-left Turn/Era & top-4 living empire standings card (sized for phone-downscaled legibility)
   const standings = standingsAtTurn(view, pg, turnState.turn, turnState, 4);
   const pad = Math.round(28 * s);
-  const cardPadX = Math.round(22 * s);
-  const cardPadY = Math.round(18 * s);
-  const cardW = Math.round(360 * s);
-  const headerH = Math.round(62 * s);
-  const rowH = Math.round(34 * s);
-  const victoryH = holding ? Math.round(34 * s) : 0;
+  const cardPadX = Math.round(26 * s);
+  const cardPadY = Math.round(22 * s);
+  const cardW = Math.round(460 * s);
+  const headerH = Math.round(86 * s);
+  const rowH = Math.round(44 * s);
+  const victoryH = holding ? Math.round(46 * s) : 0;
   const cardH = cardPadY * 2 + headerH + standings.length * rowH + victoryH;
 
   ctx.fillStyle = CARD_BG;
   ctx.fillRect(pad, pad, cardW, cardH);
   ctx.strokeStyle = CARD_BORDER;
-  ctx.lineWidth = Math.max(1.5, 2.5 * s);
+  ctx.lineWidth = Math.max(2, 3 * s);
   ctx.strokeRect(pad, pad, cardW, cardH);
 
   // Turn + Era header
@@ -401,95 +401,106 @@ export function drawExportFrame(
   ctx.fillStyle = INK_DARK;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
-  ctx.font = `700 ${Math.round(34 * s)}px ${DISPLAY_FONT}`;
+  ctx.font = `700 ${Math.round(46 * s)}px ${DISPLAY_FONT}`;
   ctx.fillText(`Turn ${turnState.turn}`, pad + cardPadX, pad + cardPadY);
 
   ctx.fillStyle = INK_MUTED;
   ctx.textAlign = 'right';
-  ctx.font = `600 ${Math.round(20 * s)}px ${SANS_FONT}`;
-  ctx.fillText(`/ ${pg.lastTurn}`, pad + cardW - cardPadX, pad + cardPadY + Math.round(10 * s));
+  ctx.font = `600 ${Math.round(26 * s)}px ${SANS_FONT}`;
+  ctx.fillText(`/ ${pg.lastTurn}`, pad + cardW - cardPadX, pad + cardPadY + Math.round(14 * s));
 
   ctx.fillStyle = ACCENT_GILT;
   ctx.textAlign = 'left';
-  ctx.font = `700 ${Math.round(16 * s)}px ${SANS_FONT}`;
-  ctx.fillText(eraText, pad + cardPadX, pad + cardPadY + Math.round(38 * s));
+  ctx.font = `700 ${Math.round(22 * s)}px ${SANS_FONT}`;
+  ctx.fillText(eraText, pad + cardPadX, pad + cardPadY + Math.round(52 * s));
 
   // Divider rule
   const ruleY = pad + cardPadY + headerH - Math.round(6 * s);
   ctx.strokeStyle = CARD_RULE;
-  ctx.lineWidth = Math.max(1, 1.5 * s);
+  ctx.lineWidth = Math.max(1.5, 2 * s);
   ctx.beginPath();
   ctx.moveTo(pad + cardPadX, ruleY);
   ctx.lineTo(pad + cardW - cardPadX, ruleY);
   ctx.stroke();
 
   // Top-4 standings rows
-  const dotR = Math.max(4, 7 * s);
-  const vpReserve = Math.round(88 * s);
-  const nameMaxW = cardW - cardPadX * 2 - dotR * 2 - Math.round(18 * s) - vpReserve;
+  const dotR = Math.max(5, 9 * s);
+  const vpReserve = Math.round(118 * s);
+  const nameMaxW = cardW - cardPadX * 2 - dotR * 2 - Math.round(22 * s) - vpReserve;
 
   standings.forEach((row, i) => {
-    const ry = pad + cardPadY + headerH + i * rowH + Math.round(4 * s);
-    const cy = ry + Math.round(12 * s);
+    const ry = pad + cardPadY + headerH + i * rowH + Math.round(6 * s);
+    const cy = ry + Math.round(16 * s);
 
     ctx.beginPath();
     ctx.arc(pad + cardPadX + dotR, cy, dotR, 0, Math.PI * 2);
     ctx.fillStyle = row.color;
     ctx.fill();
     ctx.strokeStyle = INK_DARK;
-    ctx.lineWidth = Math.max(1, 1.5 * s);
+    ctx.lineWidth = Math.max(1.5, 2 * s);
     ctx.stroke();
 
     ctx.fillStyle = INK_DARK;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.font = `600 ${Math.round(21 * s)}px ${SANS_FONT}`;
+    ctx.font = `700 ${Math.round(28 * s)}px ${SANS_FONT}`;
     const label = fitText(ctx, row.label, nameMaxW);
-    ctx.fillText(label, pad + cardPadX + dotR * 2 + Math.round(12 * s), cy);
+    ctx.fillText(label, pad + cardPadX + dotR * 2 + Math.round(14 * s), cy);
 
     ctx.textAlign = 'right';
-    ctx.font = `700 ${Math.round(21 * s)}px ${SANS_FONT}`;
+    ctx.font = `700 ${Math.round(28 * s)}px ${SANS_FONT}`;
     ctx.fillText(`${row.vp} VP`, pad + cardW - cardPadX, cy);
   });
 
   if (holding) {
-    const vy = pad + cardPadY + headerH + standings.length * rowH + Math.round(16 * s);
+    const vy = pad + cardPadY + headerH + standings.length * rowH + Math.round(24 * s);
     ctx.fillStyle = ACCENT_GILT;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.font = `700 ${Math.round(18 * s)}px ${DISPLAY_FONT}`;
+    ctx.font = `700 ${Math.round(24 * s)}px ${DISPLAY_FONT}`;
     ctx.fillText(fitText(ctx, winnerHeadline(pg), cardW - cardPadX * 2), pad + cardPadX, vy);
   }
 
-  // 4. Subtle top-right LEGATUM wordmark
+  // 4. Subtle top-right LEGATUM wordmark inside a high-contrast ink pill (never straddles the map frame)
   ctx.save();
-  ctx.fillStyle = 'rgba(245, 237, 217, 0.72)';
-  ctx.textAlign = 'right';
-  ctx.textBaseline = 'top';
   ctx.font = `700 ${Math.round(24 * s)}px ${DISPLAY_FONT}`;
-  ctx.fillText('L E G A T U M', width - pad, pad + Math.round(4 * s));
+  const markText = 'L E G A T U M';
+  const markPadX = Math.round(18 * s);
+  const markW = Math.round(ctx.measureText(markText).width + markPadX * 2);
+  const markH = Math.round(44 * s);
+  const markX = width - pad - markW;
+  const markY = pad;
+  ctx.fillStyle = 'rgba(27, 22, 16, 0.84)';
+  ctx.fillRect(markX, markY, markW, markH);
+  ctx.strokeStyle = MAT_BORDER;
+  ctx.lineWidth = Math.max(1.5, 2 * s);
+  ctx.strokeRect(markX, markY, markW, markH);
+  ctx.fillStyle = '#f5edd9';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(markText, markX + markW / 2, markY + markH / 2 + Math.round(1 * s));
   ctx.restore();
 
   // 5. Synchronized bottom Chronicle ticker banner (recorded events only)
   if (ticker) {
-    const bannerH = Math.round(64 * s);
-    const bannerW = Math.min(width - pad * 2, Math.round(1380 * s));
+    const bannerH = Math.round(86 * s);
+    const bannerW = Math.min(width - pad * 2, Math.round(1520 * s));
     const bannerX = Math.round((width - bannerW) / 2);
     const bannerY = height - pad - bannerH;
 
     ctx.fillStyle = CARD_BG;
     ctx.fillRect(bannerX, bannerY, bannerW, bannerH);
     ctx.strokeStyle = ticker.major ? ACCENT_GILT : CARD_BORDER;
-    ctx.lineWidth = Math.max(1.5, (ticker.major ? 3 : 2) * s);
+    ctx.lineWidth = Math.max(2, (ticker.major ? 3.5 : 2.5) * s);
     ctx.strokeRect(bannerX, bannerY, bannerW, bannerH);
 
     // Turn pill
-    const pillPadX = Math.round(18 * s);
+    const pillPadX = Math.round(20 * s);
     const turnTag = `T${ticker.turn}`;
-    ctx.font = `700 ${Math.round(22 * s)}px ${SANS_FONT}`;
-    const pillW = Math.max(Math.round(78 * s), Math.round(ctx.measureText(turnTag).width + 24 * s));
+    ctx.font = `700 ${Math.round(28 * s)}px ${SANS_FONT}`;
+    const pillW = Math.max(Math.round(98 * s), Math.round(ctx.measureText(turnTag).width + 32 * s));
     ctx.fillStyle = ticker.major ? ACCENT_GILT : INK_DARK;
-    ctx.fillRect(bannerX + pillPadX, bannerY + Math.round(12 * s), pillW, bannerH - Math.round(24 * s));
+    ctx.fillRect(bannerX + pillPadX, bannerY + Math.round(14 * s), pillW, bannerH - Math.round(28 * s));
 
     ctx.fillStyle = '#fffaf0';
     ctx.textAlign = 'center';
@@ -497,12 +508,12 @@ export function drawExportFrame(
     ctx.fillText(turnTag, bannerX + pillPadX + pillW / 2, bannerY + bannerH / 2 + Math.round(1 * s));
 
     // Headline text
-    const textX = bannerX + pillPadX + pillW + Math.round(18 * s);
+    const textX = bannerX + pillPadX + pillW + Math.round(22 * s);
     const textMaxW = bannerW - (textX - bannerX) - pillPadX;
     ctx.fillStyle = INK_DARK;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.font = `600 ${Math.round(25 * s)}px ${SANS_FONT}`;
+    ctx.font = `700 ${Math.round(32 * s)}px ${SANS_FONT}`;
     ctx.fillText(fitText(ctx, ticker.text, textMaxW), textX, bannerY + bannerH / 2 + Math.round(1 * s));
   }
 }
@@ -577,7 +588,9 @@ export function exportReplayVideo(
   const renderAt = (elapsedMs: number): ExportTurnSample => {
     const sample = turnAtElapsedMs(schedule, elapsedMs);
     const ticker = activeTickerAtElapsedMs(schedule, elapsedMs);
-    const drawKey = `${sample.turn}|${sample.holding ? 1 : 0}|${ticker ? `${ticker.turn}:${ticker.text}` : ''}`;
+    // Keep periodic canvas writes during the final hold so MediaRecorder encodes the full hold duration.
+    const holdPulse = sample.holding ? Math.floor(elapsedMs / 250) : 0;
+    const drawKey = `${sample.turn}|${sample.holding ? 1 : 0}|${holdPulse}|${ticker ? `${ticker.turn}:${ticker.text}` : ''}`;
     if (drawKey !== lastDrawnKey) {
       lastDrawnKey = drawKey;
       drawExportFrame(exportCtx, baseCanvas, view, pg, stateFor(sample.turn), {

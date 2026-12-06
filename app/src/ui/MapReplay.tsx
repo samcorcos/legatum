@@ -49,10 +49,12 @@ export function MapReplay({
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const exportRef = useRef<ReplayExportHandle | null>(null);
+  const exportSeqRef = useRef(0);
 
   // Cancel any in-flight video export if the component unmounts or the game changes.
   useEffect(() => {
     return () => {
+      exportSeqRef.current += 1;
       exportRef.current?.cancel();
       exportRef.current = null;
     };
@@ -178,23 +180,30 @@ export function MapReplay({
     if (exportRef.current || !canExport) return;
     setPlaying(false);
     setExportStatus(null);
+    const seq = ++exportSeqRef.current;
     try {
       exportRef.current = exportReplayVideo(
         view,
         pg,
         {
-          onProgress: (p) => setExportProgress(p),
+          onProgress: (p) => {
+            if (exportSeqRef.current !== seq) return;
+            setExportProgress(p);
+          },
           onComplete: (filename, bytes) => {
+            if (exportSeqRef.current !== seq) return;
             exportRef.current = null;
             setExportProgress(null);
             setExportStatus(bytes > 0 ? `Saved ${filename}` : 'Video export produced no frames.');
           },
           onCancel: () => {
+            if (exportSeqRef.current !== seq) return;
             exportRef.current = null;
             setExportProgress(null);
             setExportStatus(null);
           },
           onError: (message) => {
+            if (exportSeqRef.current !== seq) return;
             exportRef.current = null;
             setExportProgress(null);
             setExportStatus(message);
@@ -203,12 +212,14 @@ export function MapReplay({
         { focus, reduceMotion: motionOff },
       );
     } catch (err) {
+      if (exportSeqRef.current !== seq) return;
       exportRef.current = null;
       setExportProgress(null);
       setExportStatus(err instanceof Error ? err.message : 'Could not export the replay video.');
     }
   };
   const cancelExport = () => {
+    exportSeqRef.current += 1;
     exportRef.current?.cancel();
     exportRef.current = null;
     setExportProgress(null);
