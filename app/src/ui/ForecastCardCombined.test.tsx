@@ -476,4 +476,68 @@ describe('Combined combat forecast UI (#953)', () => {
     ];
     expect(departingFriendlyUnits(view, orders)).toEqual([hopper.id, departing.id]);
   });
+
+  it('aligns ForecastCard and ForecastSummary headlines with combined destruction on a 58-HP defender', () => {
+    const wave1 = makeUnit(1, 0, 'Spearman', 5, 6, { hp: 100 });
+    const horseman = makeUnit(2, 0, 'Horseman', 8, 6, { hp: 100, moves_left: 3, max_moves: 3 });
+    const enemy = makeUnit(10, 1, 'Spearman', 6, 6, { hp: 58 });
+    const view = makeView([wave1, horseman, enemy]);
+    const horseForecast: BattleForecast = {
+      ...singleShot,
+      ranged: false,
+      attacker_hp: 100,
+      defender_hp: 58,
+      win_chance: 0,
+      loss_chance: 0,
+      expected_damage_to_defender: 28,
+      expected_damage_to_attacker: 30,
+    };
+    const combined: CombinedUnitForecast = {
+      defender: enemy.id,
+      defender_owner: 1,
+      defender_kind: 'Spearman',
+      defender_hp: 58,
+      hp_after_ranged: 58,
+      hp_after: 0,
+      ranged_damage: 0,
+      city_fire_damage: 0,
+      melee_damage: 61,
+      killed_in_ranged: false,
+      killed: true,
+      total_reply: 30,
+      attacks: [
+        { unit: wave1.id, kind: 'Spearman', attack_kind: 'Melee', hp: 100, damage_to_defender: 30, damage_to_attacker: 30 },
+        { unit: horseman.id, kind: 'Horseman', attack_kind: 'Melee', hp: 100, damage_to_defender: 31, damage_to_attacker: 0 },
+      ],
+    };
+
+    render(
+      <ForecastCard
+        forecast={horseForecast}
+        ranged={false}
+        view={view}
+        unit={horseman}
+        target={enemy.pos}
+        combined={combined}
+      />,
+    );
+    expect(screen.getByTestId('forecast-headline').textContent).toContain('destroy the Spearman');
+    expect(screen.getByTestId('forecast-headline').textContent).not.toContain('Both units survive');
+    expect(screen.getByTestId('forecast-combined-outcome').textContent).toContain('Destroyed if it stays in reach');
+
+    cleanup();
+    render(
+      <ForecastSummary
+        forecast={horseForecast}
+        ranged={false}
+        view={view}
+        unit={horseman}
+        target={enemy.pos}
+        combined={combined}
+      />,
+    );
+    expect(screen.getByTestId('forecast-summary').textContent).toContain('destroy the Spearman');
+    expect(screen.getByTestId('forecast-summary').textContent).not.toContain('Both units survive');
+    expect(screen.getByTestId('forecast-combined-summary').textContent).toContain('58 → 0');
+  });
 });

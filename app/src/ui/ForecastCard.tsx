@@ -142,12 +142,13 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   const mates = ranged ? [] : partners ?? [];
   const attackers = mates.length + 1;
   const fullCounter = fire ? fire.attack : f.expected_damage_to_attacker;
-  // When core's combined wave forecast includes this melee unit, use its exact contact-round
-  // retaliation and any visible Wave 1 pre-contact city fire so the selected-unit headline never
-  // contradicts the combined block below.
-  const combinedMe = !city && !ranged && combined
-    ? combined.attacks.find((a) => a.unit === unit.id && a.attack_kind === 'Melee') ?? null
+  // When core's combined wave forecast includes this unit, align the card's headline outcome and
+  // defender health with the combined result (just as pooled city assaults do), plus exact
+  // contact-round retaliation and pre-contact city fire for melee units.
+  const combinedRow = !city && combined
+    ? combined.attacks.find((a) => a.unit === unit.id) ?? null
     : null;
+  const combinedMe = !ranged && combinedRow?.attack_kind === 'Melee' ? combinedRow : null;
   const preContactDamage = combinedMe?.damage_before_contact ?? 0;
   const killedBeforeContact = !!combinedMe?.killed_before_contact;
   const skippedAfterLethal = !!combinedMe?.skipped_after_lethal_volley;
@@ -169,8 +170,11 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   // An air strike met by a visible Air Defence does not land (core forecast::AirDefenceForecast).
   const intercept = f.air_defence ?? null;
   // At a city the headline chance is the one that matters: capturing it this turn, from core's pooled assault.
+  // Against a field unit with a combined forecast, use the combined kill outcome so the headline and
+  // CombinedBlock below never contradict each other.
   const win = intercept ? 0
     : combinedMe && (killedBeforeContact || skippedAfterLethal) ? 0
+    : combinedRow && combined ? (combined.killed ? 100 : 0)
     : city && assault
       ? assault.can_capture ? assault.capture_chance : assault.garrison ? assault.garrison.destroyed_chance : fire?.win ?? f.win_chance
       : fire?.win ?? f.win_chance;
@@ -201,7 +205,10 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   const strike = city ? cityStrikeWarning(f, city.name, unitLabel, fire?.fire) : null;
   const hpAfter = killedBeforeContact ? 0 : fire && !shared ? fire.hpAfter : Math.max(0, f.attacker_hp - taken);
   const defMax = city && !(defUnit && defUnit.military) ? city.max_hp : 100;
-  const defAfter = intercept ? f.defender_hp : assault && city && !defUnit?.military ? assault.city_hp_after : Math.max(0, f.defender_hp - hpDealt);
+  const defAfter = intercept ? f.defender_hp
+    : combinedRow && combined && !killedBeforeContact && !skippedAfterLethal ? combined.hp_after
+    : assault && city && !defUnit?.military ? assault.city_hp_after
+    : Math.max(0, f.defender_hp - hpDealt);
   // The Walls bar pools the same way as the city's health: with other attacks queued on the city, core's assault says what is left of it.
   const pooledWalls = assault && city && !defUnit?.military && (assault.attacks > 1 || !f.walls) && (assault.walls_hp ?? 0) > 0;
   const wallsLoss = city && !(defUnit && defUnit.military) && !intercept
