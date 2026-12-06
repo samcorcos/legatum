@@ -203,7 +203,7 @@ impl SearchConfig {
             candidates: 3,
             horizon: 20,
             samples: 2,
-            rollout_policy: 4,
+            rollout_policy: 3,
             stagger: true,
             fitted_plan: true,
             holds: true,

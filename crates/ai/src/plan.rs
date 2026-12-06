@@ -4599,15 +4599,17 @@ impl Planner<'_> {
             .iter()
             .position(|p| p.kind.same_objective(&analytic_pick.kind))
             .unwrap_or(0);
-        // Under Layer 1 (`win_plan`), require a clear +3.5 pp rollout edge before overriding an
-        // analytic Campaign/Contain war commitment so 2-sample noise does not abort early rushes.
+        // Under Layer 1 (`win_plan`), require a clear rollout edge before overriding an analytic
+        // Campaign/Contain war commitment (+6.5 pp early game to protect Sparta/Aztecs rushes,
+        // +3.5 pp mid/late game).
+        let war_margin = if v.turn <= 60 { 650 } else { 350 };
         let chosen = if hook.config.win_plan
             && best != analytic
             && matches!(
                 pool[analytic].kind,
                 PlanKind::Campaign { .. } | PlanKind::Contain { .. }
             )
-            && (means[best] + beyond[best]) - (means[analytic] + beyond[analytic]) < 350
+            && (means[best] + beyond[best]) - (means[analytic] + beyond[analytic]) < war_margin
         {
             analytic
         } else {

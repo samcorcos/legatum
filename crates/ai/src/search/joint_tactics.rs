@@ -37,26 +37,25 @@ use std::collections::{BTreeMap, BTreeSet};
 /// RNG stream for Layer 2 joint-army tactical search.
 const JOINT_STREAM: u64 = 0x4A54_A002;
 /// Engagement distance for theater detection.
-const ENGAGE_DIST: i32 = 3;
-/// Radius of the local tactical arena cutout (11x11 hexes).
-const ARENA_WINDOW: i32 = 5;
+const ENGAGE_DIST: i32 = 4;
+/// Radius of the local tactical arena cutout (13x13 hexes).
+const ARENA_WINDOW: i32 = 6;
 /// Maximum theaters searched in one turn.
-const MAX_THEATERS: usize = 2;
+const MAX_THEATERS: usize = 3;
 /// Maximum friendly combat units searched per theater.
-const MAX_THEATER_UNITS: usize = 7;
+const MAX_THEATER_UNITS: usize = 10;
 /// Default total arena rollout budget per turn.
-const DEFAULT_BUDGET: usize = 140;
-/// Screening CRN samples during coordinate descent (1 Hard-foe + 1 Sortie-foe).
+const DEFAULT_BUDGET: usize = 180;
+/// Screening samples during coordinate descent (1 Hard-foe + 1 Sortie-foe; combat is deterministic).
 const SCREEN_SAMPLES: usize = 2;
-/// Search CRN samples for squad restarts and descent confirmation (2 Hard-foe + 2 Sortie-foe).
-const SEARCH_SAMPLES: usize = 4;
-/// Disjoint out-of-sample confirmation samples (6 Hard-foe + 6 Sortie-foe) to eliminate
-/// winner's curse when deciding whether to override Hard's orders.
-const CONFIRM_SAMPLES: usize = 12;
-/// Rollout horizon in turns (Turn 1 candidate + Turn 2 strength-aware tactical continuation).
-const HORIZON: u32 = 2;
-/// Minimum Production-equivalent improvement over Hard on fresh confirmation seeds.
-const MIN_GAIN: i64 = 20;
+/// Search samples for squad restarts and descent (1 Hard-foe + 1 Sortie-foe; combat is deterministic).
+const SEARCH_SAMPLES: usize = 2;
+/// Exact confirmation samples (1 Hard-foe + 1 Sortie-foe) under deterministic Rules 103 combat.
+const CONFIRM_SAMPLES: usize = 2;
+/// Rollout horizon in turns (Turn 1 candidate + Turn 2..3 exact deterministic tactical continuation).
+const HORIZON: u32 = 3;
+/// Minimum Production-equivalent improvement over Hard on deterministic confirmation.
+const MIN_GAIN: i64 = 10;
 /// Maximum age (in turns) of remembered fog threats included in the arena.
 const MAX_THREAT_AGE: u32 = 2;
 
@@ -1676,17 +1675,9 @@ pub(crate) fn choose(
             let n = CONFIRM_SAMPLES as i64;
             let mean_d = sum_d / n;
             final_gain = mean_d;
-            let ss: i128 = diffs
-                .iter()
-                .map(|&d| {
-                    let e = i128::from(d - mean_d);
-                    e * e
-                })
-                .sum();
-            // Sample variance = ss / (n - 1). Require mean_d >= MIN_GAIN and
-            // mean_d^2 * n >= 2 * (ss / (n - 1)), i.e. t >= sqrt(2) ~= 1.41.
-            let lhs = i128::from(mean_d) * i128::from(mean_d) * i128::from(n) * i128::from(n - 1);
-            mean_d >= MIN_GAIN && lhs >= 2 * ss
+            // Under deterministic Rules 103 combat, require non-regression against both
+            // Hard-foe and Sortie-foe responses plus a clear average gain >= MIN_GAIN.
+            mean_d >= MIN_GAIN && diffs.iter().all(|&d| d >= 0)
         } else {
             false
         };
