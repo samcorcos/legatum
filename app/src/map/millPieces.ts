@@ -7,9 +7,16 @@ const base = () => `${(import.meta as { env?: { BASE_URL?: string } }).env?.BASE
 const LOG_COUNT = 8;
 const SAWMILL_COUNT = 3;
 
-/** World widths: a log stack is about a tree's crown across; the sawmill sits at the towns' building scale. */
-export const LOGS_W = HEX_SIZE * 0.3;
-export const SAWMILL_W = HEX_SIZE * 0.62;
+/**
+ * World widths. The sawmill keeps the towns' world scale (worldScale.json: a door about 1.5 world units, a
+ * house about 7 tall): its sprites' doors are about 17 px of the 160 px canvas. A log stack is a little
+ * narrower than a tree's crown.
+ */
+export const SAWMILL_W = HEX_SIZE * 0.4;
+export const SAWMILL_DOOR_PX = 17;
+export const LOGS_W = HEX_SIZE * 0.22;
+/** How far a sawmill steps sideways, away from a city banner, on a hex just above a city (its NW or NE neighbour). */
+export const BANNER_SHIFT = HEX_SIZE * 0.22;
 
 export type MillPiece = { img: HTMLImageElement; w: number; h: number };
 const logs: MillPiece[] = [];
@@ -43,11 +50,11 @@ export const millLogs = () => logs;
 
 /**
  * What one of a mill hex's own trees becomes, by its world offset from the hex centre: cleared where the
- * sawmill stands, a log stack for about a third of those round it, otherwise a tree as before.
+ * sawmill stands, a log stack for about half of those round it, otherwise a tree as before.
  */
-export function millTreeRole(dx: number, dy: number, pick: number): 'tree' | 'clear' | 'logs' {
+export function millTreeRole(dx: number, dy: number, pick: number, shift = 0): 'tree' | 'clear' | 'logs' {
+  if (Math.hypot((dx - shift) / 1.35, dy) < HEX_SIZE * 0.26) return 'clear';
   const r = Math.hypot(dx / 1.35, dy);
-  if (r < HEX_SIZE * 0.34) return 'clear';
-  if (r < HEX_SIZE * 0.62 && pick < 0.38) return 'logs';
+  if (r < HEX_SIZE * 0.66 && pick < 0.5) return 'logs';
   return 'tree';
 }

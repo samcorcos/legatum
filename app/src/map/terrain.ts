@@ -16,7 +16,7 @@ import { MAX_CACHED_LEVELS, cacheLimit, evictionPlan, fallbackLevels, showLanded
 import { drawFeatureArt, drawOrganicSprite, getTerrainVariant, isOrganic, organicSide } from './terrainVariant';
 import { drawGroundFeature, groundTexture, GROUND_KINDS, improvementGroundTexture, type GroundKind, type ImprovementGroundKind } from './groundTerrain';
 import { buildForest, drawTree, rockTexture, treesReady, type Forest } from './forest';
-import { millLogs, millPiecesReady, millSawmill, millTreeRole, type MillPiece } from './millPieces';
+import { BANNER_SHIFT, millLogs, millPiecesReady, millSawmill, millTreeRole, type MillPiece } from './millPieces';
 import { encodeTerrain, reliefPending, requestRelief, takeRelief } from './reliefJobs';
 import { ROCK_DETAIL_TEXELS, highlands, reliefSig, rockDetailTile, type ReliefPatch } from './relief';
 import { ORGANIC_REACH, SMALL_REGION, computeRegions, organicKind, organicSig, planOrganic, type Plan, type Regions } from './organicTerrain';
@@ -2134,6 +2134,15 @@ export class TerrainCache {
     return this.impGround[tile] === IMP_LUMBER && this.tiles[tile].terrain === 'Forest' && bakesFields(this.chunkZoom);
   }
 
+  /**
+   * A mill hex just above a city (its NW or NE neighbour) sits beside the city's banner; its sawmill steps
+   * sideways, away from the city, so the banner does not cover it (as `improvementLayout` moves a disc).
+   */
+  private millShift(tile: number): number {
+    const city = (e: number) => { const j = neighborIndex(tile, e, this.w, this.h); return j >= 0 && this.cityAt.has(j); };
+    return city(1) ? -BANNER_SHIFT : city(2) ? BANNER_SHIFT : 0;
+  }
+
   /** Painted trees anchored on the chunk's tiles, back to front. */
   private drawForest(g: Ctx2D, forest: Forest, tiles: number[], s: number, far: boolean) {
     const picked: number[] = [];
@@ -2166,7 +2175,8 @@ export class TerrainCache {
         const alpha = (this.tiles[i].visible ? 1 : fog) * this.artFade;
         const saw = millSawmill(i);
         const foot = cy + saw.h * 0.4;
-        buildings.push({ y: foot, draw: () => piece(saw, cx, foot, alpha) });
+        const x = cx + this.millShift(i);
+        buildings.push({ y: foot, draw: () => piece(saw, x, foot, alpha) });
       }
       buildings.sort((a, b) => a.y - b.y);
     }
@@ -2176,7 +2186,7 @@ export class TerrainCache {
       while (next < buildings.length && buildings[next].y <= tr.y) buildings[next++].draw();
       const alpha = (this.tiles[tr.tile].visible ? 1 : fog) * this.artFade;
       if (mills && this.millWood(tr.tile)) {
-        const role = millTreeRole(tr.x - centerX(tr.tile, this.w), tr.y - centerY(tr.tile, this.w), rnd(k, tr.tile, 311));
+        const role = millTreeRole(tr.x - centerX(tr.tile, this.w), tr.y - centerY(tr.tile, this.w), rnd(k, tr.tile, 311), this.millShift(tr.tile));
         if (role === 'clear') continue;
         if (role === 'logs') {
           const l = millLogs();

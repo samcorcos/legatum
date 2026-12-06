@@ -11,6 +11,7 @@ import type { Camera } from './render';
 import { improvementWorldScale } from './worldScale';
 import { improvementGroundTexture } from './groundTerrain';
 import { millPiecesReady } from './millPieces';
+import { isOrganic } from './terrainVariant';
 
 const ART_MIN = 22;
 
@@ -110,7 +111,8 @@ export function fieldsOnly(kind: ImprovementKind, pillaged: boolean, upgraded = 
   if (pillaged) return false;
   if (kind === 'Farm') return !!improvementGroundTexture(upgraded ? 'irrigated-farm' : 'farm');
   // A Lumber Mill is drawn into the forest itself (sawmill and log stacks among the trees, `millPieces.ts`).
-  if (kind === 'LumberMill') return forest && millPiecesReady();
+  // The forest pass that draws it runs only on the organic terrain (not with `?terrain=current` or `?organic=0`).
+  if (kind === 'LumberMill') return forest && millPiecesReady() && isOrganic();
   return false;
 }
 
