@@ -213,7 +213,6 @@ impl ViewBuilder {
                 is_human: false,
                 difficulty: AiDifficulty::Normal,
                 search: false,
-                experimental: false,
                 alive: true,
                 vp: 0,
                 vp_sources: Vec::new(),
@@ -266,6 +265,8 @@ impl ViewBuilder {
                     deals: false,
                     open_borders: Default::default(),
                     gpt_deals: Vec::new(),
+                    resource_deals: Vec::new(),
+                    spare_supply: Default::default(),
                 }
                 .into(),
                 turn: 20,

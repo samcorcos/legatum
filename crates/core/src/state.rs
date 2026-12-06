@@ -37,11 +37,10 @@ pub struct PlayerSetup {
     /// and hashes from before it existed are unchanged.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub search: bool,
-    /// Hard (experimental): this Hard AI plays the opt-in search stack
-    /// (`legatum_ai::search::SearchConfig::experimental_full`: win plan, joint army tactics and
-    /// the fitted position value), deciding only from its own view. An AI choice, not a rule: it
-    /// changes only which orders the seat submits. Ignored unless the seat is an AI at Hard
-    /// without `search`. Omitted when false, so saves, tapes and hashes are unchanged.
+    /// Retired 2026-12-06 (#1018): Hard now uses the 3-layer search stack by default.
+    /// Kept on `PlayerSetup` so historical saves and tapes with `"experimental":true`
+    /// preserve their canonical JSON hash and replay their recorded turns bit-identically.
+    /// New setups leave this false (omitted on serialize); `make_brain` ignores it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub experimental: bool,
 }

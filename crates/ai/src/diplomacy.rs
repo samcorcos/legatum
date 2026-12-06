@@ -956,6 +956,7 @@ impl Planner<'_> {
                                 kind,
                                 gold,
                                 gold_per_turn,
+                                resources: Vec::new(),
                             }
                         };
                         offers.push((std::cmp::Reverse(score), to, kind, order));
@@ -1874,7 +1875,7 @@ impl Planner<'_> {
                         .peace_siege_cost(other)
                         .max(self.peace_prize_cost(other))
             }
-            TreatyKind::OpenBorders => return None,
+            TreatyKind::OpenBorders | TreatyKind::Trade => return None,
         };
         Some(score)
     }
@@ -1989,6 +1990,7 @@ impl Planner<'_> {
             kind: TreatyKind::Peace,
             gold: 0,
             gold_per_turn: 0,
+            resources: Vec::new(),
         };
         let age = v
             .diplomacy
@@ -3439,6 +3441,7 @@ mod tests {
             kind: TreatyKind::Peace,
             gold: 0,
             gold_per_turn: 0,
+            resources: Vec::new(),
         };
         p.decisions.peace_withdraw_price = 0;
         let flat = p
@@ -3469,6 +3472,7 @@ mod tests {
             kind: TreatyKind::Peace,
             gold: 0,
             gold_per_turn: 0,
+            resources: Vec::new(),
         };
         let score = |plan: Option<PlanKind>, gene: i32| {
             let mut p = Planner::new(&v, Knobs::new(50, 50, 50, 50, 100), Faction::Celts, 1);
@@ -4058,6 +4062,7 @@ mod tests {
             kind: TreatyKind::Alliance,
             gold: 0,
             gold_per_turn: 0,
+            resources: Vec::new(),
         };
         let score = |price: bool| {
             let mut p = Planner::new(&v, Knobs::for_faction(Faction::India), Faction::India, 1);
@@ -4122,6 +4127,7 @@ mod tests {
             kind: TreatyKind::Alliance,
             gold: 0,
             gold_per_turn: 0,
+            resources: Vec::new(),
         };
         let score = |v: &PlayerView, gene| {
             let mut p = Planner::new(v, Knobs::for_faction(Faction::India), Faction::India, 1);
@@ -4187,6 +4193,7 @@ mod tests {
             kind: TreatyKind::Alliance,
             gold: 0,
             gold_per_turn: 0,
+            resources: Vec::new(),
         };
         let eval_with = |view: &PlayerView, gene: i32| {
             let mut p = Planner::new(view, Knobs::for_faction(Faction::Celts), Faction::Celts, 1);
@@ -4454,6 +4461,7 @@ mod peace_strong_tests {
                         kind: TreatyKind::Alliance,
                         gold: 0,
                         gold_per_turn: 0,
+                        resources: Vec::new(),
                     }],
                 )]),
             );
@@ -4648,6 +4656,7 @@ mod multifront_tests {
                         kind: TreatyKind::Peace,
                         gold: 0,
                         gold_per_turn: 0,
+                        resources: Vec::new(),
                     }
                 } else {
                     Order::DeclareWar {
@@ -4758,6 +4767,7 @@ mod multifront_tests {
             kind: TreatyKind::Peace,
             gold: 0,
             gold_per_turn: 0,
+            resources: Vec::new(),
         };
         let offer = PeaceProposal {
             id: ProposalId(11),
@@ -4770,6 +4780,7 @@ mod multifront_tests {
             relation_version: 1,
             gold: 0,
             gold_per_turn: 0,
+            resources: Vec::new(),
             consents: vec![TeamId(1)],
             needs: vec![TeamId(0)],
             required_teams: vec![TeamId(0), TeamId(1)],
@@ -5120,6 +5131,7 @@ mod multifront_tests {
             relation_version: 1,
             gold: 0,
             gold_per_turn: 0,
+            resources: Vec::new(),
             consents: vec![TeamId(1)],
             needs: vec![TeamId(0)],
             required_teams: vec![TeamId(0), TeamId(1)],

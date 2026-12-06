@@ -707,3 +707,34 @@ describe('a lost same-turn tile purchase', () => {
     expect(map([{ ...lost, owner: 1, winner: 0 }])).toEqual([]);
   });
 });
+
+it('an accepted standalone Trade deal keeps borders and relations unchanged instead of claiming Open Borders', () => {
+  const rival = view.players.find((p) => p.team !== view.team)!;
+  const accepted: Event = {
+    type: 'ProposalAccepted',
+    proposal: {
+      id: 42,
+      kind: 'Trade',
+      from: rival.team,
+      to: view.team,
+      proposer: rival.id,
+      gold: 0,
+      gold_per_turn: -5,
+      resources: [{ resource: 'Iron', amount: 1 }],
+      created_turn: view.turn - 1,
+      respond_by: view.turn + 1,
+      relation_version: 0,
+      required_teams: [view.team],
+      consents: [rival.team, view.team],
+    },
+    effective_turn: view.turn,
+  };
+  const [card] = map([accepted]);
+  expect(card).toMatchObject({
+    tier: 'notable',
+    effect: 'Trade terms are now active; borders and relations are unchanged.',
+    treaty: { kind: 'Trade' },
+  });
+  expect(card.title).toMatch(/^Trade deal with /);
+  expect(card.effect).not.toContain('enter each other');
+});

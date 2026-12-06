@@ -17,6 +17,7 @@ import { FACTION_INFO } from '../data';
 import { playerColor } from '../theme';
 import { ALLIANCE_SHARES, allianceTerms } from '../treaties';
 import { empireTitle } from '../empires';
+import { offerDecisionLabel } from '../turnFlow';
 
 let container: HTMLDivElement, root: Root;
 beforeEach(async () => {
@@ -384,5 +385,42 @@ it('shows an empire on the map from its known location', () => {
   act(() => (where.querySelector('button') as HTMLButtonElement).click());
   expect(useGame.getState().focus?.hex).toEqual({ q: mine.pos.q + 6, r: mine.pos.r });
   expect(useGame.getState().diplomacyOpen).toBe(false);
+});
+
+it('renders standalone Trade offers without Peace or truce fallbacks in pending decisions and Rules details', () => {
+  const view = structuredClone(useGame.getState().views![0]);
+  const tradeProposal = {
+    id: 77,
+    kind: 'Trade' as const,
+    from: 1,
+    to: 0,
+    proposer: 1,
+    gold: -30,
+    gold_per_turn: 0,
+    resources: [{ resource: 'Iron' as const, amount: 1 }],
+    created_turn: view.turn,
+    respond_by: view.turn + 2,
+    relation_version: 0,
+    required_teams: [0],
+    consents: [1],
+  };
+  view.diplomacy.proposals = [tradeProposal];
+  view.diplomacy.actions = [
+    { order: { type: 'RespondToProposal', proposal: 77, accept: true }, cost: 0, effective_turn: view.turn + 1, blocked_reason: null },
+    { order: { type: 'RespondToProposal', proposal: 77, accept: false }, cost: 0, effective_turn: view.turn + 1, blocked_reason: null },
+  ];
+  expect(offerDecisionLabel(view, tradeProposal)).toContain('Trade offer with');
+  expect(offerDecisionLabel(view, tradeProposal)).not.toContain('Peace');
+
+  useGame.setState({ views: [view], diplomacyTeam: 1 });
+  act(() => root.render(<DiplomacyPanel />));
+  const card = container.querySelector('.offer-card')!;
+  expect(card.textContent).toContain('You get 1 Iron for 30 turns.');
+  expect(card.textContent).toContain('You pay 30 Gold.');
+  expect(card.textContent).toContain('Diplomatic relations do not change; no truce is created');
+  expect(card.textContent).not.toContain('Peace guaranteed');
+  const rules = card.querySelector<HTMLDetailsElement>('details.rules-details')!;
+  expect(rules.textContent).toContain('without changing diplomatic relations or creating a truce');
+  expect(rules.textContent).not.toContain('Borders close');
 });
 

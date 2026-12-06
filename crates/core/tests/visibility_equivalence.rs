@@ -459,6 +459,7 @@ fn tape_order(n: &[i32]) -> Order {
             },
             gold: 0,
             gold_per_turn: 0,
+            resources: Vec::new(),
         },
         11 => Order::RespondToProposal {
             proposal: ProposalId(n[1] as u32),
@@ -493,6 +494,7 @@ fn numeric_diplomacy_rows_preserve_alliances_and_response_receipts() {
                 kind: TreatyKind::Alliance,
                 gold: 0,
                 gold_per_turn: 0,
+                resources: Vec::new(),
             },
         ),
         (

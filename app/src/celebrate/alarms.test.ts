@@ -60,6 +60,10 @@ describe('alarmsForTurn', () => {
     expect(alarms[1].broke).toBeDefined();
     // Someone else's betrayal is not yours to be alarmed by.
     expect(alarmsForTurn([betrayed(1, 2)], prev, view)).toEqual([]);
+    // A GPT war-default betrayal without an Alliance break uses a generic betrayal headline.
+    const defaultBetrayal = alarmsForTurn([betrayed(1, 0)], prev, view);
+    expect(defaultBetrayal).toMatchObject([{ kind: 'breach', team: 1, allianceBreach: false }]);
+    expect(alarmHeadline(view, defaultBetrayal)).toMatch(/ betrayed you$/);
   });
 
   it('every declaration on you shares one screen', () => {

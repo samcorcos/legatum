@@ -125,8 +125,9 @@ export function treatyMoment(events: readonly Event[], index: number, viewer: Pl
     .find((r) => [r.a, r.b].includes(other) && [r.a, r.b].includes(after.team)) : undefined;
   const effect = kind === 'Peace' ? (peace ? `No War between you through turn ${peace.guarantee_until - 1}.` : 'The war between you is over.')
     : kind === 'Alliance' ? 'You defend each other, share sight and cross each other’s borders.'
+    : kind === 'Trade' ? 'Trade terms are now active; borders and relations are unchanged.'
     : 'Your units may enter each other’s land.';
-  const title = `${kind === 'OpenBorders' ? 'Open Borders' : kind} with ${name}`;
+  const title = `${kind === 'OpenBorders' ? 'Open Borders' : kind === 'Trade' ? 'Trade deal' : kind} with ${name}`;
   // The Alliance upkeep that starts now, priced as Diplomacy prices it (one Gold a turn per city, minimum one).
   const upkeep = kind === 'Alliance' ? allianceTerms(after.cities.filter((c) => c.owner === viewer).length).upkeep : 0;
   // An Alliance is a big moment (the framed card); Peace and Open Borders stay small. No kicker: the title names the event.

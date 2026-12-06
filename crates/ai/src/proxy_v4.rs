@@ -831,11 +831,12 @@ impl Diplomat<'_> {
                 continue;
             }
             let accept = p.gold >= 0
+                && p.resources.is_empty()
                 && match p.kind {
                     TreatyKind::Peace => self.wants_peace(p.from),
                     TreatyKind::Alliance => self.alliance_useful(p.from, reserve),
                     // Deals (rules 61): the proxies do not use them.
-                    TreatyKind::OpenBorders => false,
+                    TreatyKind::OpenBorders | TreatyKind::Trade => false,
                 };
             let yes = Order::RespondToProposal {
                 proposal: p.id,
@@ -885,6 +886,7 @@ impl Diplomat<'_> {
                 kind: TreatyKind::Alliance,
                 gold: 0,
                 gold_per_turn: 0,
+                resources: Vec::new(),
             };
             let order = if target == Some(team) {
                 Order::DeclareWar {
@@ -897,6 +899,7 @@ impl Diplomat<'_> {
                     kind: TreatyKind::Peace,
                     gold: 0,
                     gold_per_turn: 0,
+                    resources: Vec::new(),
                 }
             } else if leave_target == Some(team) {
                 leave(team)

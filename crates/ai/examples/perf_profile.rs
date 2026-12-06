@@ -164,6 +164,7 @@ fn decode(encoded: impl AsRef<[i32]>) -> Order {
             },
             gold: 0,
             gold_per_turn: 0,
+            resources: Vec::new(),
         },
         11 => Order::RespondToProposal {
             proposal: legatum_core::diplomacy::ProposalId(a as u32),
@@ -518,6 +519,7 @@ mod codec_tests {
                 kind,
                 gold: 0,
                 gold_per_turn: 0,
+                resources: Vec::new(),
             };
             assert_round_trip(order);
         }
