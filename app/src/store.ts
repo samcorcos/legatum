@@ -78,6 +78,7 @@ import { PING_MIN_GAP_MS, pingAvailable, withPing, type TeamPing } from './teamP
 import {
   createObserverState,
   INACTIVE_OBSERVER,
+  isTimelapseSpeed,
   OBSERVER_INTERVAL_MS,
   observerEventsFor,
   readObserverView,
@@ -446,6 +447,9 @@ export interface State {
   observerStepForward(): void;
   observerStepBack(): void;
   observerSetPerspective(perspective: ObserverPerspective): void;
+  observerToggleCleanHud(): void;
+  observerSetCleanHud(clean: boolean): void;
+  observerFitWorld(): void;
   set(p: Partial<State>): void;
 }
 
@@ -1208,17 +1212,19 @@ export const useGame = create<State>((set, get) => {
       reportOpen: readOnly
         ? get().reportOpen
         : lines[seat].some((l) => l.weight > 0 && l.category !== 'movement' && l.players.some((p) => team.includes(p))),
-      anim: paths.size || plan || moments ? { start: performance.now(), duration: glide, paths, plan, moments } : null,
+      anim: !isTimelapseSpeed(obs) && (paths.size || plan || moments) ? { start: performance.now(), duration: glide, paths, plan, moments } : null,
       busy: null,
       // Order feedback describes the turn that just resolved; a new turn starts without it.
       error: null,
       lastHash: result.hash,
     });
     const client = get().client;
-    playTurnFeedback(feedbackForTurn(events[seat], next[seat], prev[seat]), () => {
-      const s = get();
-      return s.screen === 'game' && s.client === client && s.seat === seat && s.views === next;
-    }, soundHooksForMoments(get().report?.moments?.[seat] ?? [], events[seat]));
+    if (!isTimelapseSpeed(obs)) {
+      playTurnFeedback(feedbackForTurn(events[seat], next[seat], prev[seat]), () => {
+        const s = get();
+        return s.screen === 'game' && s.client === client && s.seat === seat && s.views === next;
+      }, soundHooksForMoments(get().report?.moments?.[seat] ?? [], events[seat]));
+    }
     const sel = get().selection;
     if (sel?.kind === 'city' && !next[seat].cities.some((c) => c.id === sel.id)) set({ selection: null });
     if (sel?.kind === 'unit' && !next[seat].units.some((u) => u.id === sel.id)) set({ selection: null });
@@ -2758,6 +2764,31 @@ export const useGame = create<State>((set, get) => {
         techOpen: perspective === 'god' ? false : get().techOpen,
         citiesOpen: perspective === 'god' ? false : get().citiesOpen,
       });
+    },
+
+    observerToggleCleanHud: () => {
+      const { observer } = get();
+      if (!observer.active) return;
+      const cleanHud = !observer.cleanHud;
+      set({
+        observer: { ...observer, cleanHud },
+        ...(cleanHud ? { selection: null, reportOpen: false, techOpen: false, citiesOpen: false, diplomacyOpen: false, vpExpanded: false } : {}),
+      });
+    },
+
+    observerSetCleanHud: (cleanHud) => {
+      const { observer } = get();
+      if (!observer.active || !!observer.cleanHud === cleanHud) return;
+      set({
+        observer: { ...observer, cleanHud },
+        ...(cleanHud ? { selection: null, reportOpen: false, techOpen: false, citiesOpen: false, diplomacyOpen: false, vpExpanded: false } : {}),
+      });
+    },
+
+    observerFitWorld: () => {
+      const { observer } = get();
+      if (!observer.active) return;
+      set({ observer: { ...observer, fitWorldSeq: (observer.fitWorldSeq ?? 0) + 1 } });
     },
 
   };
