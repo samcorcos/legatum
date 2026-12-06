@@ -725,7 +725,8 @@ fn building_prices_purchases_and_settler_sequence_apply_once() {
                 (b != BuildingKind::GreatLibrary
                     && data::building_family(b) != BuildingKind::Walls
                     && data::available_to_faction(f, building(b)))
-                .then_some(cost * 2)
+                // Every technology is known, Banking included: 180%.
+                .then_some(cost * 180 / 100)
             );
         }
     }
@@ -1553,7 +1554,6 @@ fn no_faction_ever_researches_a_tech_that_gives_it_nothing() {
     assert_eq!(
         skips,
         vec![
-            (Faction::Aztecs, TechId::Horsemanship),
             (Faction::Aztecs, TechId::Chivalry),
             (Faction::Egypt, TechId::BronzeWorking),
             (Faction::Egypt, TechId::AssemblyLine),
@@ -1637,15 +1637,14 @@ fn research_cards_show_only_what_helps_the_faction() {
     for f in Faction::ALL {
         for tech in TechId::ALL {
             // Chivalry lost Castle; without the proposed Gold bonus, Aztecs skip it. Horsemanship
-            // holds only the Cataphract, a horse unit the Aztecs never field.
+            // also adds Production to Pastures, so the Aztecs research it.
             let has = data::tech_has_benefit(rules, f, tech);
             // The Nile: Egypt has no Production, so Bronze Working (Workshops) gives it nothing.
             // Industrialization still reveals Coal, which its Industrial-era units need.
             // Assembly Line's wonder needs a Factory, which Egypt can never build.
             let skipped = (f == Faction::Egypt
                 && matches!(tech, TechId::BronzeWorking | TechId::AssemblyLine))
-                || (f == Faction::Aztecs
-                    && matches!(tech, TechId::Horsemanship | TechId::Chivalry));
+                || (f == Faction::Aztecs && tech == TechId::Chivalry);
             assert_eq!(has, !skipped, "{f:?} {tech:?}");
         }
     }

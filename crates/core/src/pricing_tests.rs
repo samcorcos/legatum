@@ -100,6 +100,12 @@ fn every_buildable_buys_at_its_faction_percent_of_the_production_cost() {
             } else {
                 200
             };
+            // Banking takes a tenth off.
+            let pct = if s.player(P0).techs.contains(&TechId::Banking) {
+                pct * 90 / 100
+            } else {
+                pct
+            };
             let buy = economy::buy_cost(&s, &s.cities[&city]);
             if data::is_great_work_item(item) || economy::is_unbuyable(item) {
                 assert_eq!(buy, None);
