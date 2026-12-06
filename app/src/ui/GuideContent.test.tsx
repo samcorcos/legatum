@@ -97,7 +97,7 @@ it('names every scoring category and the current-era research queue controls', (
   expect(controls).toContain('Click a technology to switch your research path to it, with anything it needs queued ahead of it. Shift+click or click + to add it to your queue.');
   expect(controls).not.toContain('Shift+click researches');
   expect(cities).toContain('Clicking a new technology switches your research path to it; Shift+click or the card’s + button adds it (and anything it needs) to the end of your queue instead.');
-  expect(cities).toContain('hover over a card to preview the path a click would switch to and when it would finish, or hover its + button (or hold Shift) to preview adding it to your queue.');
+  expect(cities).toContain('hover a card to preview the path a click would switch to and when it would finish. Hover its + button, or hold Shift, to preview adding it to your queue.');
   expect(cities).not.toContain('Each click on a new technology adds it to the end of the queue.');
 });
 
