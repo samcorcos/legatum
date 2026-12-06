@@ -87,6 +87,8 @@ pub const PROMOTION_STRENGTH_PERCENT: i32 = 10;
 /// plus these bonuses, rounded half up and capped (Civ 6).
 pub const XP_MELEE_BONUS: i32 = 2;
 pub const XP_RANGED_BONUS: i32 = 1;
+/// Ballistics: extra XP for a land unit each time it shoots at a unit.
+pub const BALLISTICS_XP_BONUS: i32 = 1;
 pub const XP_INITIATOR_BONUS: i32 = 1;
 pub const XP_UNIT_FIGHT_CAP: i32 = 8;
 /// Attacking a city; the attack that drops it to 0 HP earns `XP_CITY_DEFEATED` instead.
@@ -991,7 +993,10 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
             ("Cuirassiers can upgrade to Cavalry", HorseUpgrade),
             ("Land units cost 10% less Production", Other),
         ],
-        Cannonry => &[("Arquebusiers can upgrade to Field Cannons", Other)],
+        Cannonry => &[
+            ("Arquebusiers can upgrade to Field Cannons", Other),
+            ("Ranged units earn 1 more XP per shot at a unit", Other),
+        ],
         Railways => &[
             ("Units that start a turn on a road get +2 moves", Other),
             ("Roadworks link cities within 12 tiles", Other),

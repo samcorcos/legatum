@@ -111,6 +111,19 @@ pub fn strength_label(level: u8) -> String {
 
 /// XP from one unit-vs-unit fight for the side with base strength `own`.
 pub fn unit_fight_xp(own: i32, enemy: i32, enemy_died: bool, ranged: bool, initiator: bool) -> u32 {
+    unit_fight_xp_with(own, enemy, enemy_died, ranged, initiator, 0)
+}
+
+/// `unit_fight_xp` plus `extra` XP: Ballistics gives a land unit `data::BALLISTICS_XP_BONUS` for
+/// each shot it fires at a unit.
+pub fn unit_fight_xp_with(
+    own: i32,
+    enemy: i32,
+    enemy_died: bool,
+    ranged: bool,
+    initiator: bool,
+    extra: i32,
+) -> u32 {
     if own <= 0 || enemy <= 0 {
         return 0;
     }
@@ -125,6 +138,7 @@ pub fn unit_fight_xp(own: i32, enemy: i32, enemy_died: bool, ranged: bool, initi
     if initiator {
         tenths += 10 * i64::from(data::XP_INITIATOR_BONUS);
     }
+    tenths += 10 * i64::from(extra);
     ((tenths + 5) / 10).min(i64::from(data::XP_UNIT_FIGHT_CAP)) as u32
 }
 
@@ -198,9 +212,26 @@ pub(crate) fn combat_xp(
                 let a_base = base(state, f.attacker, ranged);
                 let d_base = base(state, d, false);
                 let barbarian = |id: UnitId| state.units[&id].owner.is_barbarian();
+                // Ballistics: gunnery tables. The shooter learns faster.
+                let gunnery = ranged && {
+                    let owner = state.units[&f.attacker].owner;
+                    !owner.is_barbarian()
+                        && state.player(owner).techs.contains(&crate::types::TechId::Cannonry)
+                };
                 raw.push((
                     f.attacker,
-                    unit_fight_xp(a_base, d_base, dies(d), ranged, true),
+                    unit_fight_xp_with(
+                        a_base,
+                        d_base,
+                        dies(d),
+                        ranged,
+                        true,
+                        if gunnery {
+                            data::BALLISTICS_XP_BONUS
+                        } else {
+                            0
+                        },
+                    ),
                     barbarian(d),
                 ));
                 raw.push((
