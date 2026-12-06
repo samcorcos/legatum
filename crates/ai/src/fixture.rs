@@ -521,6 +521,8 @@ impl ViewBuilder {
             level: 0,
             xp: None,
             xp_next: None,
+            promotions: Vec::new(),
+            promotion_choices: None,
             occupation_lock: None,
             upgrade_cost: None,
             pillage: None,

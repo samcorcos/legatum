@@ -2,7 +2,7 @@
 import { pledgesWithWar } from './rivalWin';
 import { atWar, peacefulAt, peacefulRangedAt, queueDiplomacy, unqueuedTeams, warDeclaration, warQueuedNow } from './diplomacy';
 import { isReadOnlyObserver, useGame } from './store';
-import type { Hex, Order, PlayerView, TeamId, UnitView } from './types';
+import type { Hex, Order, PlayerView, TeamId, UnitView, VeteranPerk } from './types';
 import { clearUnitOrder, pendingUnitOrder, setAirOrder, setUnitOrder, unitsNeedingOrders } from './orders';
 import { distance, hexEq } from './hex';
 import { shotBlockReason } from './los';
@@ -413,6 +413,13 @@ export function siegeSelected() {
   if (!u?.siege_offer) return;
   if (u.siege_offer.blocker && pendingUnitOrder(st().orders[st().seat], u.id)?.type !== 'UpgradeSiege') { refuse(u.siege_offer.blocker); return; }
   issue({ type: 'UpgradeSiege', unit: u.id }, false);
+}
+
+/** Choose a binary A/B veteran specialization for the selected unit (core `Order::PromoteUnit`). */
+export function promoteSelected(perk: VeteranPerk) {
+  const u = selectedOwnUnit();
+  if (!u?.promotion_choices?.includes(perk)) return;
+  issue({ type: 'PromoteUnit', unit: u.id, perk }, false);
 }
 
 /** Pillage the enemy improved resource tile the selected unit stands on (core `Order::Pillage`). */

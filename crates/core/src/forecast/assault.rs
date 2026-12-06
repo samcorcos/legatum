@@ -112,7 +112,7 @@ fn strengths(view: &PlayerView, u: &UnitView, ranged: bool) -> (i32, i32) {
     let faction = view.faction_of(u.owner);
     let made_by = view.made_by(u);
     let strength = |city| {
-        combat::attack_strength_rules(
+        let mut b = combat::attack_strength_rules(
             view.rule_experiments.faction_rules_off,
             faction,
             made_by,
@@ -124,8 +124,19 @@ fn strengths(view: &PlayerView, u: &UnitView, ranged: bool) -> (i32, i32) {
             phalanx_neighbour(view, u),
             u.unsupplied,
             city,
-        )
-        .total
+        );
+        combat::add_attack_perk_bonuses(
+            &mut b,
+            view.rule_experiments.faction_rules_off,
+            faction,
+            made_by,
+            u.kind,
+            &u.promotions,
+            ranged,
+            city,
+            false,
+        );
+        b.total
     };
     (strength(true), strength(false))
 }
@@ -192,6 +203,16 @@ fn defense_on_city(view: &PlayerView, city: &CityView, u: &UnitView, fortify: i3
         terrain,
         fortify,
         u.level,
+    );
+    combat::add_defense_perk_bonuses(
+        &mut d,
+        view.rule_experiments.faction_rules_off,
+        view.faction_of(u.owner),
+        made_by,
+        u.kind,
+        &u.promotions,
+        terrain,
+        true,
     );
     combat::add_phalanx_rules(
         &mut d,

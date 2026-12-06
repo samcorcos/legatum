@@ -107,6 +107,16 @@ fn unit_defense_on(
         fortify,
         promotion::level_for_rules(off, faction, u.xp),
     );
+    combat::add_defense_perk_bonuses(
+        &mut strength,
+        off,
+        faction,
+        made_by,
+        u.kind,
+        &u.promotions,
+        terrain,
+        state.city_at(u.pos).is_some(),
+    );
     combat::add_phalanx_rules(
         &mut strength,
         off,
@@ -167,6 +177,10 @@ fn plan_fight_inner(
         )
     };
     let a = &state.units[&attacker];
+    let target_wounded = match target {
+        Target::Unit(d) => state.units[&d].hp < data::UNIT_HP,
+        Target::City(_) => false,
+    };
     let mut attacker_strength = combat::attack_strength_rules(
         state.setup.rule_experiments.faction_rules_off,
         state.player(a.owner).faction,
@@ -179,6 +193,17 @@ fn plan_fight_inner(
         has_phalanx_neighbour(state, a),
         crate::resources::unit_unsupplied(state, a),
         matches!(target, Target::City(_)),
+    );
+    combat::add_attack_perk_bonuses(
+        &mut attacker_strength,
+        state.setup.rule_experiments.faction_rules_off,
+        state.player(a.owner).faction,
+        state.made_by(a),
+        a.kind,
+        &a.promotions,
+        kind == FightKind::Ranged,
+        matches!(target, Target::City(_)),
+        target_wounded,
     );
     let rules = state.setup.rule_experiments;
     let covered = siege_cover(state, a);
@@ -223,6 +248,17 @@ fn plan_fight_inner(
             };
             let mut strength = strength;
             if kind == FightKind::Meeting {
+                combat::add_attack_perk_bonuses(
+                    &mut strength,
+                    state.setup.rule_experiments.faction_rules_off,
+                    state.player(d.owner).faction,
+                    state.made_by(d),
+                    d.kind,
+                    &d.promotions,
+                    false,
+                    false,
+                    a.hp < data::UNIT_HP,
+                );
                 combat::add_phalanx_rules(
                     &mut strength,
                     state.setup.rule_experiments.faction_rules_off,
@@ -1354,6 +1390,16 @@ pub fn resolve_ranged(
                     state.player(u.owner).faction,
                     u.xp,
                 ),
+            );
+            combat::add_defense_perk_bonuses(
+                &mut defense,
+                state.setup.rule_experiments.faction_rules_off,
+                state.player(u.owner).faction,
+                state.made_by(u),
+                u.kind,
+                &u.promotions,
+                state.map.get(u.pos).map_or(Terrain::Plains, |t| t.terrain),
+                state.city_at(u.pos).is_some(),
             );
             combat::add_phalanx_rules(
                 &mut defense,

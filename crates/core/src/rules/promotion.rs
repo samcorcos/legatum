@@ -36,6 +36,246 @@ pub const MAX_LEVEL: u8 = data::PROMOTION_XP.len() as u8;
 pub const SPARTA_MAX_LEVEL: u8 = MAX_LEVEL + 1;
 const IRON_GUARD_XP: i32 = 318;
 
+/// Ground combat units unlock one binary A/B specialization at each of the first 3 levels.
+pub const MAX_VETERAN_TIERS: u8 = 3;
+/// Instant health restored when choosing an A/B veteran specialization (capped at `UNIT_HP`).
+pub const PROMOTION_HEAL_HP: i32 = 20;
+
+/// All 18 veteran specializations, in class/tier order (exported to the UI via `rules.generated.json`).
+pub const ALL_PERKS: [VeteranPerk; 18] = [
+    VeteranPerk::Shieldwall,
+    VeteranPerk::Shock,
+    VeteranPerk::HoldTheLine,
+    VeteranPerk::Breacher,
+    VeteranPerk::Stalwart,
+    VeteranPerk::Vanguard,
+    VeteranPerk::Volley,
+    VeteranPerk::Siegecraft,
+    VeteranPerk::Overwatch,
+    VeteranPerk::Deadeye,
+    VeteranPerk::FieldBattery,
+    VeteranPerk::Bombardment,
+    VeteranPerk::Charge,
+    VeteranPerk::Raider,
+    VeteranPerk::Barding,
+    VeteranPerk::Breakthrough,
+    VeteranPerk::Pursuit,
+    VeteranPerk::Outflank,
+];
+
+/// Binary A/B specialization choices for a ground combat class at tier 1..=3.
+pub fn tier_choices(class: UnitClass, tier: u8) -> Option<[VeteranPerk; 2]> {
+    use UnitClass::*;
+    use VeteranPerk::*;
+    match (class, tier) {
+        (Melee, 1) => Some([Shieldwall, Shock]),
+        (Melee, 2) => Some([HoldTheLine, Breacher]),
+        (Melee, 3) => Some([Stalwart, Vanguard]),
+        (Ranged, 1) => Some([Volley, Siegecraft]),
+        (Ranged, 2) => Some([Overwatch, Deadeye]),
+        (Ranged, 3) => Some([FieldBattery, Bombardment]),
+        (Mounted, 1) => Some([Charge, Raider]),
+        (Mounted, 2) => Some([Barding, Breakthrough]),
+        (Mounted, 3) => Some([Pursuit, Outflank]),
+        _ => None,
+    }
+}
+
+/// Short display name of a veteran specialization.
+pub fn perk_name(perk: VeteranPerk) -> &'static str {
+    use VeteranPerk::*;
+    match perk {
+        Shieldwall => "Shieldwall",
+        Shock => "Shock",
+        HoldTheLine => "Hold the Line",
+        Breacher => "Breacher",
+        Stalwart => "Stalwart",
+        Vanguard => "Vanguard",
+        Volley => "Volley",
+        Siegecraft => "Siegecraft",
+        Overwatch => "Overwatch",
+        Deadeye => "Deadeye",
+        FieldBattery => "Field Battery",
+        Bombardment => "Bombardment",
+        Charge => "Charge",
+        Raider => "Raider",
+        Barding => "Barding",
+        Breakthrough => "Breakthrough",
+        Pursuit => "Pursuit",
+        Outflank => "Outflank",
+    }
+}
+
+/// One-line plain-language effect of a veteran specialization.
+pub fn perk_summary(perk: VeteranPerk) -> &'static str {
+    use VeteranPerk::*;
+    match perk {
+        Shieldwall => "+15% defense",
+        Shock => "+15% attack vs units",
+        HoldTheLine => "+15% defense in Hills, Forest, or cities",
+        Breacher => "+20% attack vs cities",
+        Stalwart => "+10 rest healing per turn",
+        Vanguard => "+1 movement",
+        Volley => "+15% ranged attack vs units",
+        Siegecraft => "+20% ranged attack vs cities",
+        Overwatch => "+15% defense",
+        Deadeye => "+15% ranged attack vs wounded units",
+        FieldBattery => "+1 movement",
+        Bombardment => "+15% ranged attack",
+        Charge => "+15% attack vs units",
+        Raider => "+1 movement",
+        Barding => "+15% defense",
+        Breakthrough => "+20% attack vs cities",
+        Pursuit => "+15% attack vs wounded units",
+        Outflank => "+15% attack",
+    }
+}
+
+/// The next binary A/B promotion pair ready for a unit, or None if not eligible.
+pub fn next_choices_for_rules(
+    off: FactionRuleSet,
+    faction: Faction,
+    kind: UnitKind,
+    xp: u32,
+    chosen: &[VeteranPerk],
+) -> Option<[VeteranPerk; 2]> {
+    let class = data::unit_class(kind)?;
+    if class == UnitClass::Air {
+        return None;
+    }
+    let eligible_tiers = level_for_rules(off, faction, xp).min(MAX_VETERAN_TIERS);
+    let next_tier = (chosen.len() as u8) + 1;
+    if next_tier > eligible_tiers {
+        return None;
+    }
+    tier_choices(class, next_tier)
+}
+
+/// Validate `Order::PromoteUnit { unit, perk }`.
+pub fn check_promote(
+    state: &GameState,
+    player: PlayerId,
+    id: UnitId,
+    perk: VeteranPerk,
+) -> Result<(), String> {
+    let u = state
+        .units
+        .get(&id)
+        .ok_or_else(|| format!("Unknown unit {}", id.0))?;
+    if u.owner != player {
+        return Err("Not your unit".into());
+    }
+    let Some(class) = data::unit_class(u.kind) else {
+        return Err(format!(
+            "{} cannot take veteran promotions",
+            data::unit_name(u.kind)
+        ));
+    };
+    if class == UnitClass::Air {
+        return Err("Aircraft do not take ground veteran promotions".into());
+    }
+    let off = state.setup.rule_experiments.faction_rules_off;
+    let faction = state.player(player).faction;
+    let Some(choices) = next_choices_for_rules(off, faction, u.kind, u.xp, &u.promotions) else {
+        return Err("No veteran promotion ready".into());
+    };
+    if !choices.contains(&perk) {
+        return Err(format!(
+            "{} is not an available promotion (choose {} or {})",
+            perk_name(perk),
+            perk_name(choices[0]),
+            perk_name(choices[1])
+        ));
+    }
+    Ok(())
+}
+
+/// Extra movement points granted by chosen veteran specializations.
+pub fn movement_bonus(perks: &[VeteranPerk]) -> i32 {
+    perks
+        .iter()
+        .filter(|p| {
+            matches!(
+                p,
+                VeteranPerk::Vanguard | VeteranPerk::FieldBattery | VeteranPerk::Raider
+            )
+        })
+        .count() as i32
+}
+
+/// Extra rest healing HP per turn granted by chosen veteran specializations.
+pub fn rest_heal_bonus(perks: &[VeteranPerk]) -> i32 {
+    if perks.contains(&VeteranPerk::Stalwart) {
+        10
+    } else {
+        0
+    }
+}
+
+fn perk_pct(base: i32, pct: i32) -> i32 {
+    base * pct / 100
+}
+
+/// Combat breakdown lines added by an attacker's chosen veteran specializations.
+pub fn attack_perk_bonuses(
+    base: i32,
+    perks: &[VeteranPerk],
+    ranged: bool,
+    vs_city: bool,
+    target_wounded: bool,
+) -> Vec<(String, i32)> {
+    use VeteranPerk::*;
+    let mut out = Vec::new();
+    for &perk in perks {
+        let pct = match perk {
+            Shock if !ranged && !vs_city => 15,
+            Breacher if !ranged && vs_city => 20,
+            Volley if ranged && !vs_city => 15,
+            Siegecraft if ranged && vs_city => 20,
+            Deadeye if ranged && !vs_city && target_wounded => 15,
+            Bombardment if ranged => 15,
+            Charge if !ranged && !vs_city => 15,
+            Breakthrough if !ranged && vs_city => 20,
+            Pursuit if !ranged && !vs_city && target_wounded => 15,
+            Outflank if !ranged => 15,
+            _ => 0,
+        };
+        if pct != 0 {
+            let bonus = perk_pct(base, pct);
+            if bonus != 0 {
+                out.push((format!("{} (+{pct}%)", perk_name(perk)), bonus));
+            }
+        }
+    }
+    out
+}
+
+/// Combat breakdown lines added by a defender's chosen veteran specializations.
+pub fn defense_perk_bonuses(
+    base: i32,
+    perks: &[VeteranPerk],
+    terrain: Terrain,
+    in_city: bool,
+) -> Vec<(String, i32)> {
+    use VeteranPerk::*;
+    let mut out = Vec::new();
+    let rough_or_city = in_city || matches!(terrain, Terrain::Hills | Terrain::Forest);
+    for &perk in perks {
+        let pct = match perk {
+            Shieldwall | Overwatch | Barding => 15,
+            HoldTheLine if rough_or_city => 15,
+            _ => 0,
+        };
+        if pct != 0 {
+            let bonus = perk_pct(base, pct);
+            if bonus != 0 {
+                out.push((format!("{} (+{pct}%)", perk_name(perk)), bonus));
+            }
+        }
+    }
+    out
+}
+
 /// Cumulative XP to reach `level` (1..=MAX_LEVEL).
 pub fn threshold(level: u8) -> Option<u32> {
     let i = usize::from(level).checked_sub(1)?;
@@ -533,5 +773,118 @@ mod tests {
         assert!(json.contains("\"xp\":12"));
         let back: crate::state::Unit = serde_json::from_str(&json).unwrap();
         assert_eq!(back.xp, 12);
+    }
+
+    #[test]
+    fn promote_unit_validates_heals_and_persists_across_upgrade() {
+        let mut s = game(&[0, 1]);
+        let a = unit(&mut s, 0, UnitKind::Phalangite, hex(3, 3));
+        // Before reaching level 1, no promotion is ready.
+        assert!(check_promote(&s, PlayerId(0), a, VeteranPerk::Shieldwall).is_err());
+
+        // Reach level 1 and take damage.
+        s.units.get_mut(&a).unwrap().xp = threshold(1).unwrap();
+        s.units.get_mut(&a).unwrap().hp = 70;
+        // Wrong class or wrong tier perk is refused.
+        assert!(check_promote(&s, PlayerId(0), a, VeteranPerk::Volley).is_err());
+        assert!(check_promote(&s, PlayerId(0), a, VeteranPerk::Breacher).is_err());
+        // Valid Tier 1 choice succeeds.
+        assert!(check_promote(&s, PlayerId(0), a, VeteranPerk::Shock).is_ok());
+
+        let os = orders(
+            0,
+            vec![Order::PromoteUnit {
+                unit: a,
+                perk: VeteranPerk::Shock,
+            }],
+        );
+        let (mut next, events) = resolve_units(&s, &os);
+        assert!(events.iter().any(|e| matches!(
+            e,
+            Event::UnitSpecialized {
+                unit,
+                perk: VeteranPerk::Shock,
+                healed: 20,
+                ..
+            } if *unit == a
+        )));
+        assert_eq!(next.units[&a].promotions, vec![VeteranPerk::Shock]);
+        assert_eq!(next.units[&a].hp, 90);
+        // No second tier ready yet until level 2.
+        assert!(check_promote(&next, PlayerId(0), a, VeteranPerk::Breacher).is_err());
+
+        // Upgrade carries over chosen veteran perks.
+        next.player_mut(PlayerId(0)).gold = 500;
+        next.player_mut(PlayerId(0)).techs.extend([
+            TechId::BronzeWorking,
+            TechId::IronWorking,
+            TechId::Feudalism,
+        ]);
+        for h in hex(3, 3).within(1) {
+            if let Some(t) = next.map.get_mut(h) {
+                t.owner = Some(PlayerId(0));
+            }
+        }
+        next.map.get_mut(hex(3, 4)).unwrap().resource = Some(crate::Resource::Iron);
+        let (upgraded, _) = resolve_units(&next, &orders(0, vec![Order::UpgradeUnit { unit: a }]));
+        assert_eq!(upgraded.units[&a].kind, UnitKind::Pikeman);
+        assert_eq!(upgraded.units[&a].promotions, vec![VeteranPerk::Shock]);
+    }
+
+    #[test]
+    fn veteran_perks_apply_in_combat_forecast_movement_and_healing() {
+        let mut s = game(&[0, 1]);
+        let a = unit(&mut s, 0, UnitKind::Spearman, hex(3, 3));
+        let d = unit(&mut s, 1, UnitKind::Spearman, hex(3, 4));
+        s.units.get_mut(&a).unwrap().xp = threshold(3).unwrap();
+        s.units.get_mut(&a).unwrap().promotions = vec![
+            VeteranPerk::Shock,
+            VeteranPerk::Breacher,
+            VeteranPerk::Vanguard,
+        ];
+        s.units.get_mut(&d).unwrap().xp = threshold(1).unwrap();
+        s.units.get_mut(&d).unwrap().promotions = vec![VeteranPerk::Shieldwall];
+
+        // Vanguard adds +1 movement to unit_moves_of and UnitView::max_moves.
+        assert_eq!(s.unit_moves_of(&s.units[&a]), 3);
+        let view = crate::view::player_view(&s, PlayerId(0));
+        let av = view.units.iter().find(|u| u.id == a).unwrap();
+        assert_eq!(av.max_moves, 3);
+        assert_eq!(av.promotions, s.units[&a].promotions);
+        assert_eq!(av.promotion_choices, None);
+
+        // Forecast and battle resolution both include Shock (+15%) and Shieldwall (+15%).
+        let f = crate::forecast::forecast_attack_mode(
+            &view,
+            a,
+            hex(3, 4),
+            crate::forecast::AttackMode::Melee,
+        )
+        .expect("forecast");
+        assert!(
+            f.attacker_strength
+                .parts
+                .iter()
+                .any(|(l, v)| l == "Shock (+15%)" && *v == 3),
+            "{:?}",
+            f.attacker_strength.parts
+        );
+        assert!(
+            f.defender_strength
+                .parts
+                .iter()
+                .any(|(l, v)| l == "Shieldwall (+15%)" && *v == 3),
+            "{:?}",
+            f.defender_strength.parts
+        );
+
+        let fight = super::super::battle::plan_fight(&s, 0, a, Target::Unit(d), FightKind::Melee);
+        assert_eq!(fight.attacker_strength.total, f.attacker_strength.total);
+        assert_eq!(fight.defender_strength.total, f.defender_strength.total);
+
+        // Stalwart adds +10 rest healing in open land.
+        s.units.get_mut(&a).unwrap().promotions = vec![VeteranPerk::Stalwart];
+        let heal = super::super::units::resting_heal(&s, &s.units[&a]);
+        assert!(heal.parts.iter().any(|(l, v)| l == "Stalwart" && *v == 10));
     }
 }
