@@ -3,6 +3,8 @@ import { rnd } from './noise';
 
 export type GroundKind = 'Grassland' | 'Plains' | 'Desert';
 export const GROUND_KINDS: GroundKind[] = ['Grassland', 'Plains', 'Desert'];
+export type WaterKind = 'Coast' | 'Ocean';
+export const WATER_KINDS: WaterKind[] = ['Coast', 'Ocean'];
 export type ImprovementGroundKind = 'farm' | 'irrigated-farm' | 'pasture';
 export const IMPROVEMENT_GROUND_KINDS: ImprovementGroundKind[] = ['farm', 'irrigated-farm', 'pasture'];
 const root = () => `${(import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/'}terrain/ground/`;
@@ -46,6 +48,10 @@ export async function loadGroundArt(): Promise<void> {
     const file = kind === 'Plains' ? 'texture-1024.png' : 'texture-variety-1024.png';
     jobs.push(load(`${root()}${dir}/${file}`).then((img) => { images.set(`${kind}:texture`, img); }));
   }
+  for (const kind of WATER_KINDS) {
+    const dir = kind.toLowerCase();
+    jobs.push(load(`${root()}${dir}/texture-1024.png`).then((img) => { images.set(`water:${kind}`, img); }));
+  }
   for (const kind of IMPROVEMENT_GROUND_KINDS) {
     jobs.push(load(`${root()}improvements/${kind}-512.png`).then((img) => { images.set(`imp:${kind}`, img); }));
   }
@@ -57,6 +63,7 @@ export async function loadGroundArt(): Promise<void> {
 }
 
 export function groundTexture(kind: GroundKind): HTMLImageElement | undefined { return images.get(`${kind}:texture`); }
+export function waterTexture(kind: WaterKind): HTMLImageElement | undefined { return images.get(`water:${kind}`); }
 export function improvementGroundTexture(kind: ImprovementGroundKind): HTMLImageElement | undefined { return images.get(`imp:${kind}`); }
 
 /** Context is translated to the tile centre and scaled to radius-27 coordinates. */
