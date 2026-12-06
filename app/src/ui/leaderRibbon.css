@@ -51,6 +51,10 @@
   background: var(--panel-2);
   border-color: var(--rule-2);
 }
+.lr-medallion:hover .lr-vp small,
+.lr-medallion:focus-visible .lr-vp small {
+  color: var(--ink);
+}
 .lr-medallion:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
@@ -180,6 +184,10 @@
 .lr-unmet:focus-visible {
   background: var(--panel-2);
   border-color: var(--accent);
+  color: var(--ink);
+}
+.lr-unmet:hover .lr-unmet-sub,
+.lr-unmet:focus-visible .lr-unmet-sub {
   color: var(--ink);
 }
 .lr-unmet:focus-visible {

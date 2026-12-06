@@ -256,7 +256,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     if (aiDealRivals.length >= 2) {
       const instruction = ctx.touch
         ? 'Open Diplomacy from the menu, then tap Quick deals.'
-        : 'Click Diplomacy in the right sidebar, then open Quick deals.';
+        : 'Open Rivals in the leader ribbon, click Diplomacy, then open Quick deals.';
       return lesson(
         'quickTrade',
         'Compare prices in Quick deals',

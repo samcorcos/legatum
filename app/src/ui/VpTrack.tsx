@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './bits';
 import { relationWith, warDeclaration } from '../diplomacy';
 import { coalitionTarget, PACT_AGAINST_YOU_RULE, pactAgainstYouLine } from '../rivalWin';
-import { Tip } from './Tip';
+import { Tip, tipOpen } from './Tip';
 import { CoalitionStrip, PactBreakdown } from './RivalWin';
 import { pendingDecisions } from '../turnFlow';
 import { isReadOnlyObserver, useGame } from '../store';
@@ -33,13 +33,39 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
   // Wars declared on you in the turn that just resolved read "War · new" until the next one.
   const newWars = useGame((s) => s.report?.alarms?.[s.seat]);
   const panel = useRef<HTMLElement>(null);
+  const drawerRef = useRef<HTMLDivElement>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
   const [rivalsOpen, setRivalsOpen] = useState(false);
   const model = useMemo(() => (view ? buildVpModel(view) : null), [view]);
+
+  const restoreOpenerFocus = () => {
+    const opener = openerRef.current?.isConnected
+      ? openerRef.current
+      : panel.current?.querySelector<HTMLElement>('[data-testid="leader-ribbon-toggle"]');
+    opener?.focus({ preventScroll: true });
+  };
 
   useEffect(() => {
     if (!rivalsOpen) return;
     const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (document.querySelector('dialog[open], [data-game-overlay]') || tipOpen()) return;
       if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        const active = document.activeElement;
+        const wasInDrawer = !!(drawerRef.current && active instanceof Node && drawerRef.current.contains(active));
+        setRivalsOpen(false);
+        if (wasInDrawer) restoreOpenerFocus();
+        return;
+      }
+      if (e.key === 'Enter' && !e.shiftKey) {
+        const target = e.target as HTMLElement | null;
+        if (drawerRef.current && target && drawerRef.current.contains(target) && target.closest('button, a, summary, input, select, textarea')) {
+          return;
+        }
+        e.preventDefault();
+        e.stopPropagation();
         setRivalsOpen(false);
       }
     };
@@ -48,10 +74,10 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
         setRivalsOpen(false);
       }
     };
-    window.addEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
     window.addEventListener('pointerdown', onPointerDown, true);
     return () => {
-      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('pointerdown', onPointerDown, true);
     };
   }, [rivalsOpen]);
@@ -128,17 +154,23 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
       onOpen={onRowClick}
       observerPerspective={activePerspective}
       rivalsOpen={rivalsOpen}
-      onToggleRivals={() => { setRivalsOpen((o) => !o); feel.select(); }}
+      onToggleRivals={(trigger) => {
+        setRivalsOpen((open) => {
+          if (!open) openerRef.current = trigger ?? null;
+          return !open;
+        });
+        feel.select();
+      }}
       onOpenScoreLedger={() => { setRivalsOpen(false); set({ vpExpanded: true }); feel.select(); }}
       incomingDiplomacy={finished || readOnly ? 0 : incoming}
     />
     {rivalsOpen && (
-      <div id="leader-ribbon-drawer" className="lr-popover paper-grain" data-testid="leader-ribbon-popover" role="region" aria-label="Rivals ledger">
+      <div ref={drawerRef} id="leader-ribbon-drawer" className="lr-popover paper-grain" data-testid="leader-ribbon-popover" role="region" aria-label="Rivals ledger">
         <header className="lr-popover-head vhc-head">
           <h3>Victory race</h3>
           <div className="lr-popover-head-actions">
             <button type="button" className="link" aria-haspopup="dialog" onClick={() => { setRivalsOpen(false); set({ vpExpanded: true }); }}>Score ledger</button>
-            <button type="button" className="lr-popover-close" aria-label="Close Rivals table" onClick={() => setRivalsOpen(false)}>×</button>
+            <button type="button" className="lr-popover-close" aria-label="Close Rivals table" onClick={() => { setRivalsOpen(false); restoreOpenerFocus(); }}>×</button>
           </div>
         </header>
         {!victoryClosed && model!.holds.length > 0 && (

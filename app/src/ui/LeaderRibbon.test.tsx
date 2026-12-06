@@ -3,6 +3,8 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
+import { handleGameKey } from '../screens/gameKeyHandler';
+import { targetElement } from './Advisor';
 import { VpTrack } from './VpTrack';
 import { useGame } from '../store';
 import type { PlayerView } from '../types';
@@ -87,4 +89,102 @@ it('opens the Score ledger modal directly from the ribbon Ledger button', () => 
   act(() => root.render(<div className="game"><VpTrack /></div>));
   act(() => host.querySelector<HTMLButtonElement>('[data-testid="leader-ribbon-ledger"]')!.click());
   expect(useGame.getState().vpExpanded).toBe(true);
+});
+
+it('Escape from inside the Rivals drawer consumes the event, keeps the selected city, and restores focus to the opener', () => {
+  const city = base.cities.find((c) => c.owner === base.me)!;
+  act(() => {
+    useGame.setState({ selection: { kind: 'city', id: city.id } });
+    root.render(<div className="game"><div data-game-map="" tabIndex={-1} /><VpTrack /></div>);
+  });
+  window.addEventListener('keydown', handleGameKey);
+  try {
+    const opener = host.querySelector<HTMLButtonElement>('[data-testid="leader-ribbon-toggle"]')!;
+    act(() => opener.click());
+    const closeBtn = host.querySelector<HTMLButtonElement>('.lr-popover-close')!;
+    act(() => closeBtn.focus());
+    expect(document.activeElement).toBe(closeBtn);
+
+    act(() => {
+      closeBtn.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    });
+    expect(host.querySelector('[data-testid="leader-ribbon-popover"]')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+    expect(useGame.getState().selection).toEqual({ kind: 'city', id: city.id });
+  } finally {
+    window.removeEventListener('keydown', handleGameKey);
+  }
+});
+
+it('Escape when canvas owns focus closes the Rivals drawer without clearing the selected city', () => {
+  const city = base.cities.find((c) => c.owner === base.me)!;
+  act(() => {
+    useGame.setState({ selection: { kind: 'city', id: city.id } });
+    root.render(<div className="game"><div data-game-map="" tabIndex={-1} /><VpTrack /></div>);
+  });
+  window.addEventListener('keydown', handleGameKey);
+  try {
+    const opener = host.querySelector<HTMLButtonElement>('[data-testid="leader-ribbon-mine"]')!;
+    act(() => opener.click());
+    const map = host.querySelector<HTMLElement>('[data-game-map]')!;
+    act(() => map.focus());
+    expect(document.activeElement).toBe(map);
+
+    act(() => {
+      map.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    });
+    expect(host.querySelector('[data-testid="leader-ribbon-popover"]')).toBeNull();
+    expect(useGame.getState().selection).toEqual({ kind: 'city', id: city.id });
+  } finally {
+    window.removeEventListener('keydown', handleGameKey);
+  }
+});
+
+it('Return from the map while the Rivals drawer is open dismisses the drawer without advancing the turn or readying the seat', () => {
+  act(() => {
+    useGame.setState({ ready: [false], selection: null });
+    root.render(<div className="game"><div data-game-map="" tabIndex={-1} /><VpTrack /></div>);
+  });
+  window.addEventListener('keydown', handleGameKey);
+  try {
+    act(() => host.querySelector<HTMLButtonElement>('[data-testid="leader-ribbon-toggle"]')!.click());
+    expect(host.querySelector('[data-testid="leader-ribbon-popover"]')).not.toBeNull();
+    const map = host.querySelector<HTMLElement>('[data-game-map]')!;
+    act(() => map.focus());
+
+    act(() => {
+      map.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    });
+    expect(host.querySelector('[data-testid="leader-ribbon-popover"]')).toBeNull();
+    expect(useGame.getState().ready[0]).toBe(false);
+    expect(useGame.getState().views?.[0].turn).toBe(base.turn);
+  } finally {
+    window.removeEventListener('keydown', handleGameKey);
+  }
+});
+
+it('Advisor diplomacy anchor targets the Rivals toggle when closed, and rivalRow skips portraits clipped outside .lr-track', () => {
+  const metTeam = base.players.find((p) => p.team !== base.team && p.alive)!.team;
+  const view: PlayerView = { ...base, diplomacy: { ...base.diplomacy, met: [metTeam] } };
+  act(() => {
+    useGame.setState({ views: [view] });
+    root.render(<div className="game"><VpTrack /></div>);
+  });
+
+  // Closed HUD: diplomacy anchor targets the Rivals drawer toggle (not a single rival portrait).
+  const toggle = host.querySelector<HTMLButtonElement>('[data-testid="leader-ribbon-toggle"]')!;
+  const rivalBtn = host.querySelector<HTMLButtonElement>(`[data-testid="leader-ribbon-team-${metTeam}"]`)!;
+  const track = host.querySelector<HTMLElement>('.lr-track')!;
+  vi.spyOn(toggle, 'getClientRects').mockReturnValue([{ left: 200, right: 230, top: 10, bottom: 34, width: 30, height: 24 }] as unknown as DOMRectList);
+  vi.spyOn(rivalBtn, 'getClientRects').mockReturnValue([{ left: 240, right: 280, top: 10, bottom: 50, width: 40, height: 40 }] as unknown as DOMRectList);
+  expect(targetElement({ kind: 'control', name: 'diplomacy' })).toBe(toggle);
+
+  // Clipped portrait in .lr-track (scrolled beyond track right edge) falls back to the actionable toggle.
+  vi.spyOn(track, 'getBoundingClientRect').mockReturnValue({ left: 0, right: 100, top: 0, bottom: 60, width: 100, height: 60 } as DOMRect);
+  vi.spyOn(rivalBtn, 'getBoundingClientRect').mockReturnValue({ left: 150, right: 194, top: 4, bottom: 48, width: 44, height: 44 } as DOMRect);
+  expect(targetElement({ kind: 'control', name: 'rivalRow', value: String(metTeam) })).toBe(toggle);
+
+  // Visible portrait inside .lr-track is selected directly.
+  vi.spyOn(rivalBtn, 'getBoundingClientRect').mockReturnValue({ left: 48, right: 92, top: 4, bottom: 48, width: 44, height: 44 } as DOMRect);
+  expect(targetElement({ kind: 'control', name: 'rivalRow', value: String(metTeam) })).toBe(rivalBtn);
 });

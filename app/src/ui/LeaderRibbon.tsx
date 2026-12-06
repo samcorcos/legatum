@@ -1,3 +1,4 @@
+import type { MouseEvent } from 'react';
 import type { PlayerView } from '../types';
 import type { VpModel, VpRow } from '../vpModel';
 import { empireTitle } from '../empires';
@@ -38,7 +39,7 @@ export function LeaderRibbon({
   onOpen: (team: number) => void;
   observerPerspective?: 'god' | number;
   rivalsOpen: boolean;
-  onToggleRivals: () => void;
+  onToggleRivals: (trigger?: HTMLElement | null) => void;
   onOpenScoreLedger: () => void;
   incomingDiplomacy: number;
 }) {
@@ -111,11 +112,11 @@ export function LeaderRibbon({
             </div>
           );
 
-          const handleClick = () => {
+          const handleClick = (e: MouseEvent<HTMLButtonElement>) => {
             if (observing) {
               onOpen(row.team);
             } else if (row.isMine || unmet) {
-              onToggleRivals();
+              onToggleRivals(e.currentTarget);
             } else {
               onOpen(row.team);
             }
@@ -191,7 +192,7 @@ export function LeaderRibbon({
               className="lr-unmet"
               data-testid="leader-ribbon-unmet"
               aria-label={`${unmetZeroRows.length} unmet ${unmetZeroRows.length === 1 ? 'empire' : 'empires'}: 0 of ${unmetTarget} VP each. Toggle Rivals ledger`}
-              onClick={onToggleRivals}
+              onClick={(e) => onToggleRivals(e.currentTarget)}
             >
               <span className="lr-unmet-ring" aria-hidden="true">+{unmetZeroRows.length}</span>
               <span className="lr-unmet-sub">unmet</span>
@@ -209,7 +210,7 @@ export function LeaderRibbon({
             aria-expanded={rivalsOpen}
             aria-controls="leader-ribbon-drawer"
             aria-label={rivalsOpen ? 'Hide Rivals table' : 'Expand Rivals table'}
-            onClick={onToggleRivals}
+            onClick={(e) => onToggleRivals(e.currentTarget)}
           >
             <span className="lr-toggle-chev" aria-hidden="true">{rivalsOpen ? '▴' : '▾'}</span>
             {incomingDiplomacy > 0 && <span className="lr-diplo-badge" aria-label={`${incomingDiplomacy} incoming offers`}>{incomingDiplomacy}</span>}

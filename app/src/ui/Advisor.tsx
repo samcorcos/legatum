@@ -53,14 +53,23 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
       : first('.seatbar .cta', '.phone-turn-dock button[aria-label^="Next decision"]');
     case 'race': return first('.game .panel.vp .leader-ribbon', '.game .panel.vp .rivals', '.phone-vp-strip');
     // Phones have no persistent Diplomacy control; the lesson stays readable without a ring.
-    case 'diplomacy': return first('.game .panel.vp .rivals-foot button', '.game .panel.vp .leader-ribbon button[data-rival-team]', '.game .panel.vp .rivals button.rv-row', '.game .panel.vp .lr-toggle');
+    case 'diplomacy': return first('.game .panel.vp .rivals-foot button', '.game .panel.vp [data-testid="leader-ribbon-toggle"]');
     case 'coalition': return first('.game .panel.vp [data-testid="pledge-coalition"]', '.game .panel.vp [data-testid="join-coalition"]', '.game .panel.vp [data-testid="coalition-strip"]', '.phone-vp-strip');
     case 'rivalRow': {
+      const visibleInTrack = (e: HTMLElement) => {
+        if (!e.getClientRects().length) return false;
+        const track = e.closest<HTMLElement>('.lr-track');
+        if (!track) return true;
+        const tr = track.getBoundingClientRect();
+        if (tr.width <= 0) return true;
+        const r = e.getBoundingClientRect();
+        return r.left >= tr.left - 1 && r.right <= tr.right + 1;
+      };
       const exact = target.value
         ? [...document.querySelectorAll<HTMLElement>('.game .panel.vp .leader-ribbon button[data-rival-team], .game .panel.vp .rivals button.rv-row')]
-          .find((e) => e.dataset.rivalTeam === target.value && e.getClientRects().length) ?? null
+          .find((e) => e.dataset.rivalTeam === target.value && visibleInTrack(e)) ?? null
         : null;
-      return exact ?? first('.game .panel.vp .rivals button.rv-row', '.game .panel.vp .rivals-foot button');
+      return exact ?? first('.game .panel.vp .rivals button.rv-row', '.game .panel.vp .rivals-foot button', '.game .panel.vp [data-testid="leader-ribbon-toggle"]');
     }
     case 'found': return action(/^Found City/i);
     case 'pillage': return action(/^Pillage/i);
