@@ -386,18 +386,17 @@ describe('one decision at a time', () => {
     expect(advisorWhy({ type: 'SetProduction', city: city.id, item: { kind: 'Unit', unit: 'Settler' } }, view, city))
       .toBe('A Settler founds a new city, and more cities grow your empire.');
     const upgrade: Order = { type: 'SetProduction', city: city.id, item: { kind: 'Building', building: 'UpgradeWalls' } };
-    expect(advisorWhy(upgrade, view, city)).toBe(`Upgrade Walls adds 50 to ${city.name}'s Walls.`);
-    const walled = { ...city, walls: true, walls_level: 2 };
+    expect(advisorWhy(upgrade, view, city)).toBe(`Upgrade Walls adds +10% to ${city.name}'s Walls.`);
+    const walled = { ...city, walls: true, walls_level: 2, walls_upgrades: 2 };
     view.cities = view.cities.map((c) => (c.id === city.id ? walled : c));
-    expect(advisorSuggestion(ctx([], null, [upgrade]), ['welcome'], [])?.title).toBe(`Build Upgrade Walls (to III) in ${city.name}`);
-    // Breakable Walls (rules 62): a damaged bar below the era cap still upgrades, and the build restores it.
-    const era = view.players.find((p) => p.id === view.me)!.era;
-    const damaged = { ...walled, walls_level: Math.max(1, era - 1), walls_hp: 60, walls_max_hp: 100 };
+    expect(advisorSuggestion(ctx([], null, [upgrade]), ['welcome'], [])?.title).toBe(`Build Upgrade Walls (+30%) in ${city.name}`);
+    // Breakable Walls: a damaged bar below max fortification (+50%) still upgrades, and the build restores it.
+    const damaged = { ...walled, walls_hp: 60, walls_max_hp: 100 };
     view.cities = view.cities.map((c) => (c.id === city.id ? damaged : c));
     expect(advisorWhy(upgrade, view, damaged)).toBe(`${city.name}'s Walls are damaged. This build restores them right away.`);
-    if (era > 1) expect(advisorSuggestion(ctx([], null, [upgrade]), ['welcome'], [])?.title).toMatch(/^Build Upgrade Walls \(to [IVX]+\) in /);
-    // At the era cap the same build is Repair Walls.
-    const capped = { ...damaged, walls_level: era };
+    expect(advisorSuggestion(ctx([], null, [upgrade]), ['welcome'], [])?.title).toBe(`Build Upgrade Walls (+30%) in ${city.name}`);
+    // At max fortification (+50%) the same build is Repair Walls.
+    const capped = { ...damaged, walls_upgrades: 5 };
     view.cities = view.cities.map((c) => (c.id === city.id ? capped : c));
     expect(advisorSuggestion(ctx([], null, [upgrade]), ['welcome'], [])?.title).toBe(`Build Repair Walls in ${city.name}`);
     // Under attack, Walls work waits.

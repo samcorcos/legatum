@@ -96,7 +96,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   const repairing = wallsRepairing(city, view.players.find((p) => p.id === city.owner)?.era ?? 1);
   const isUpgradeWalls = (item: ProductionItem): boolean => item.kind === 'Building' && item.building === 'UpgradeWalls';
   const summaryOf = (item: ProductionItem, faction?: Faction): string => !isUpgradeWalls(item) ? itemSummary(item, faction)
-    : repairing ? `Repairs the Walls to ${city.walls_max_hp}` : '+10% Walls HP (stacks up to +50%)';
+    : repairing ? `Repairs the Walls to ${city.walls_max_hp}` : '+10% Walls health (stacks up to +50%)';
   const descriptionOf = (item: ProductionItem, faction?: Faction): string => !isUpgradeWalls(item) ? itemDescription(item, faction)
     : repairing ? `Restores the Walls to ${city.walls_max_hp} right away. Standing Walls otherwise repair +${WALLS_REPAIR_PER_TURN} a turn after ${WALLS_QUIET_TURNS} quiet turns.`
     : 'Adds +10% to this city\'s era-scaled Walls bar (up to +50%) and repairs damaged Walls right away.';

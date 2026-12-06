@@ -253,7 +253,9 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     expect([option.cost, option.buy_cost]).toEqual([240, 480]);
     expect(core.validate(0, [{ type: 'BuyItem', city: a.id, item }])).toHaveLength(0);
     core.endTurn({ 0: [{ type: 'BuyItem', city: a.id, item }] });
-    expect(core.view(0).cities.find((c) => c.id === a.id)!.walls_level).toBe(2);
+    const updated = core.view(0).cities.find((c) => c.id === a.id)!;
+    expect(updated.walls_upgrades).toBe(1);
+    expect(updated.walls_level).toBe(6);
   });
 
   it.each(['Switzerland', 'India', 'Mongols'] as const)('Great Work purchase quotes in the city option list match native for %s', (faction) => {
