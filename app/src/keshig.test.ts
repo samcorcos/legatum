@@ -45,7 +45,7 @@ describe('the Keshig piece', () => {
 
   it('is on the faction sheet as a strength with its real cost as the price', () => {
     const pair = FACTION_SHEETS.Mongols.pairs.find((p) => p.strengthIcon === 'unit-keshig')!;
-    expect(pair.strength).toBe(`Iron Working unlocks it. A Cataphract that can shoot, ${keshig.ranged} ranged strength, ${keshig.range} tiles.`);
+    expect(pair.strength).toBe(`Horsemanship unlocks it. A Cataphract that can shoot, ${keshig.ranged} ranged strength, ${keshig.range} tiles.`);
     expect(pair.price).toBe(`A Keshig costs ${Math.floor((keshig.cost * RULES.mongolsHorseCostPercent) / 100)} Production.`);
     expect(iconUrl('unit-keshig')).toBeTruthy();
   });
@@ -61,8 +61,8 @@ describe('the Keshig piece', () => {
 
 describe('the Keshig upgrade wording', () => {
   it('says Mongol Horsemen upgrade into Keshigs and the Keshig upgrades to the Knight without its bow, only for the Mongols', () => {
-    expect(techCardEffectsFor('Mongols', 'IronWorking')).toContain('Horsemen can upgrade to Keshigs');
-    expect(techCardEffectsFor('India', 'IronWorking')).toContain('Horsemen can upgrade to Cataphracts');
+    expect(techCardEffectsFor('Mongols', 'Horsemanship')).toContain('Horsemen can upgrade to Keshigs');
+    expect(techCardEffectsFor('India', 'Horsemanship')).toContain('Horsemen can upgrade to Cataphracts');
     expect(techCardEffectsFor('Mongols', 'Chivalry')).toContain('Keshigs can upgrade to Knights and lose the bow');
     expect(techCardEffectsFor('India', 'Chivalry')).toContain('Cataphracts can upgrade to Knights');
   });

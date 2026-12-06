@@ -148,7 +148,7 @@
     "GrandCanal": {
       "cityStrength": 0,
       "cost": 400,
-      "requires": "Machinery",
+      "requires": "Guilds",
       "warBuilding": false,
       "yields": {
         "food": 0,
@@ -172,7 +172,7 @@
     "HighlandParkFordPlant": {
       "cityStrength": 0,
       "cost": 720,
-      "requires": "ReplaceableParts",
+      "requires": "AssemblyLine",
       "warBuilding": false,
       "yields": {
         "food": 0,
@@ -304,7 +304,7 @@
     "SuezCanal": {
       "cityStrength": 0,
       "cost": 600,
-      "requires": "Railways",
+      "requires": "SteamPower",
       "warBuilding": false,
       "yields": {
         "food": 0,
@@ -1613,7 +1613,7 @@
       "GrandCanal": {
         "cityStrength": 0,
         "cost": 400,
-        "requires": "Machinery",
+        "requires": "Guilds",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -1637,7 +1637,7 @@
       "HighlandParkFordPlant": {
         "cityStrength": 0,
         "cost": 720,
-        "requires": "ReplaceableParts",
+        "requires": "AssemblyLine",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -1769,7 +1769,7 @@
       "SuezCanal": {
         "cityStrength": 0,
         "cost": 600,
-        "requires": "Railways",
+        "requires": "SteamPower",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -1975,7 +1975,7 @@
       "GrandCanal": {
         "cityStrength": 0,
         "cost": 400,
-        "requires": "Machinery",
+        "requires": "Guilds",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -1999,7 +1999,7 @@
       "HighlandParkFordPlant": {
         "cityStrength": 0,
         "cost": 720,
-        "requires": "ReplaceableParts",
+        "requires": "AssemblyLine",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -2131,7 +2131,7 @@
       "SuezCanal": {
         "cityStrength": 0,
         "cost": 600,
-        "requires": "Railways",
+        "requires": "SteamPower",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -2337,7 +2337,7 @@
       "GrandCanal": {
         "cityStrength": 0,
         "cost": 400,
-        "requires": "Machinery",
+        "requires": "Guilds",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -2361,7 +2361,7 @@
       "HighlandParkFordPlant": {
         "cityStrength": 0,
         "cost": 720,
-        "requires": "ReplaceableParts",
+        "requires": "AssemblyLine",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -2493,7 +2493,7 @@
       "SuezCanal": {
         "cityStrength": 0,
         "cost": 600,
-        "requires": "Railways",
+        "requires": "SteamPower",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -2699,7 +2699,7 @@
       "GrandCanal": {
         "cityStrength": 0,
         "cost": 400,
-        "requires": "Machinery",
+        "requires": "Guilds",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -2723,7 +2723,7 @@
       "HighlandParkFordPlant": {
         "cityStrength": 0,
         "cost": 720,
-        "requires": "ReplaceableParts",
+        "requires": "AssemblyLine",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -2855,7 +2855,7 @@
       "SuezCanal": {
         "cityStrength": 0,
         "cost": 600,
-        "requires": "Railways",
+        "requires": "SteamPower",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -3061,7 +3061,7 @@
       "GrandCanal": {
         "cityStrength": 0,
         "cost": 400,
-        "requires": "Machinery",
+        "requires": "Guilds",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -3085,7 +3085,7 @@
       "HighlandParkFordPlant": {
         "cityStrength": 0,
         "cost": 720,
-        "requires": "ReplaceableParts",
+        "requires": "AssemblyLine",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -3217,7 +3217,7 @@
       "SuezCanal": {
         "cityStrength": 0,
         "cost": 600,
-        "requires": "Railways",
+        "requires": "SteamPower",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -3423,7 +3423,7 @@
       "GrandCanal": {
         "cityStrength": 0,
         "cost": 400,
-        "requires": "Machinery",
+        "requires": "Guilds",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -3447,7 +3447,7 @@
       "HighlandParkFordPlant": {
         "cityStrength": 0,
         "cost": 720,
-        "requires": "ReplaceableParts",
+        "requires": "AssemblyLine",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -3579,7 +3579,7 @@
       "SuezCanal": {
         "cityStrength": 0,
         "cost": 600,
-        "requires": "Railways",
+        "requires": "SteamPower",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -3785,7 +3785,7 @@
       "GrandCanal": {
         "cityStrength": 0,
         "cost": 400,
-        "requires": "Machinery",
+        "requires": "Guilds",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -3809,7 +3809,7 @@
       "HighlandParkFordPlant": {
         "cityStrength": 0,
         "cost": 720,
-        "requires": "ReplaceableParts",
+        "requires": "AssemblyLine",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -3941,7 +3941,7 @@
       "SuezCanal": {
         "cityStrength": 0,
         "cost": 600,
-        "requires": "Railways",
+        "requires": "SteamPower",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -4147,7 +4147,7 @@
       "GrandCanal": {
         "cityStrength": 0,
         "cost": 400,
-        "requires": "Machinery",
+        "requires": "Guilds",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -4171,7 +4171,7 @@
       "HighlandParkFordPlant": {
         "cityStrength": 0,
         "cost": 720,
-        "requires": "ReplaceableParts",
+        "requires": "AssemblyLine",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -4303,7 +4303,7 @@
       "SuezCanal": {
         "cityStrength": 0,
         "cost": 600,
-        "requires": "Railways",
+        "requires": "SteamPower",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -4509,7 +4509,7 @@
       "GrandCanal": {
         "cityStrength": 0,
         "cost": 400,
-        "requires": "Machinery",
+        "requires": "Guilds",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -4533,7 +4533,7 @@
       "HighlandParkFordPlant": {
         "cityStrength": 0,
         "cost": 720,
-        "requires": "ReplaceableParts",
+        "requires": "AssemblyLine",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -4665,7 +4665,7 @@
       "SuezCanal": {
         "cityStrength": 0,
         "cost": 600,
-        "requires": "Railways",
+        "requires": "SteamPower",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -4871,7 +4871,7 @@
       "GrandCanal": {
         "cityStrength": 0,
         "cost": 400,
-        "requires": "Machinery",
+        "requires": "Guilds",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -4895,7 +4895,7 @@
       "HighlandParkFordPlant": {
         "cityStrength": 0,
         "cost": 720,
-        "requires": "ReplaceableParts",
+        "requires": "AssemblyLine",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -5027,7 +5027,7 @@
       "SuezCanal": {
         "cityStrength": 0,
         "cost": 600,
-        "requires": "Railways",
+        "requires": "SteamPower",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -5233,7 +5233,7 @@
       "GrandCanal": {
         "cityStrength": 0,
         "cost": 400,
-        "requires": "Machinery",
+        "requires": "Guilds",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -5257,7 +5257,7 @@
       "HighlandParkFordPlant": {
         "cityStrength": 0,
         "cost": 720,
-        "requires": "ReplaceableParts",
+        "requires": "AssemblyLine",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -5389,7 +5389,7 @@
       "SuezCanal": {
         "cityStrength": 0,
         "cost": 600,
-        "requires": "Railways",
+        "requires": "SteamPower",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -5684,7 +5684,7 @@
         "moves": 4,
         "range": 0,
         "ranged": 0,
-        "requires": "IronWorking",
+        "requires": "Horsemanship",
         "strength": 31,
         "upgradesTo": "Knight"
       },
@@ -6046,7 +6046,7 @@
         "moves": 4,
         "range": 0,
         "ranged": 0,
-        "requires": "IronWorking",
+        "requires": "Horsemanship",
         "strength": 31,
         "upgradesTo": "Knight"
       },
@@ -6408,7 +6408,7 @@
         "moves": 4,
         "range": 0,
         "ranged": 0,
-        "requires": "IronWorking",
+        "requires": "Horsemanship",
         "strength": 31,
         "upgradesTo": "Knight"
       },
@@ -6770,7 +6770,7 @@
         "moves": 4,
         "range": 0,
         "ranged": 0,
-        "requires": "IronWorking",
+        "requires": "Horsemanship",
         "strength": 31,
         "upgradesTo": "Knight"
       },
@@ -7132,7 +7132,7 @@
         "moves": 4,
         "range": 0,
         "ranged": 0,
-        "requires": "IronWorking",
+        "requires": "Horsemanship",
         "strength": 31,
         "upgradesTo": "Knight"
       },
@@ -7494,7 +7494,7 @@
         "moves": 4,
         "range": 0,
         "ranged": 0,
-        "requires": "IronWorking",
+        "requires": "Horsemanship",
         "strength": 31,
         "upgradesTo": "Knight"
       },
@@ -7856,7 +7856,7 @@
         "moves": 4,
         "range": 0,
         "ranged": 0,
-        "requires": "IronWorking",
+        "requires": "Horsemanship",
         "strength": 31,
         "upgradesTo": "Knight"
       },
@@ -8218,7 +8218,7 @@
         "moves": 5,
         "range": 2,
         "ranged": 17,
-        "requires": "IronWorking",
+        "requires": "Horsemanship",
         "strength": 31,
         "upgradesTo": "Knight"
       },
@@ -8580,7 +8580,7 @@
         "moves": 4,
         "range": 0,
         "ranged": 0,
-        "requires": "IronWorking",
+        "requires": "Horsemanship",
         "strength": 31,
         "upgradesTo": "Knight"
       },
@@ -8942,7 +8942,7 @@
         "moves": 4,
         "range": 0,
         "ranged": 0,
-        "requires": "IronWorking",
+        "requires": "Horsemanship",
         "strength": 31,
         "upgradesTo": "Knight"
       },
@@ -9304,7 +9304,7 @@
         "moves": 4,
         "range": 0,
         "ranged": 0,
-        "requires": "IronWorking",
+        "requires": "Horsemanship",
         "strength": 31,
         "upgradesTo": "Knight"
       },
@@ -10490,7 +10490,7 @@
   "rocketArtilleryRange": 3,
   "rollMax": 100,
   "rollMin": 100,
-  "saveVersion": 104,
+  "saveVersion": 105,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,
@@ -10642,7 +10642,7 @@
       "GrandCanal": {
         "cityStrength": 0,
         "cost": 400,
-        "requires": "Machinery",
+        "requires": "Guilds",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -10666,7 +10666,7 @@
       "HighlandParkFordPlant": {
         "cityStrength": 0,
         "cost": 720,
-        "requires": "ReplaceableParts",
+        "requires": "AssemblyLine",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -10798,7 +10798,7 @@
       "SuezCanal": {
         "cityStrength": 0,
         "cost": 600,
-        "requires": "Railways",
+        "requires": "SteamPower",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -11004,7 +11004,7 @@
       "GrandCanal": {
         "cityStrength": 0,
         "cost": 400,
-        "requires": "Machinery",
+        "requires": "Guilds",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -11028,7 +11028,7 @@
       "HighlandParkFordPlant": {
         "cityStrength": 0,
         "cost": 720,
-        "requires": "ReplaceableParts",
+        "requires": "AssemblyLine",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -11160,7 +11160,7 @@
       "SuezCanal": {
         "cityStrength": 0,
         "cost": 600,
-        "requires": "Railways",
+        "requires": "SteamPower",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -11366,7 +11366,7 @@
       "GrandCanal": {
         "cityStrength": 0,
         "cost": 400,
-        "requires": "Machinery",
+        "requires": "Guilds",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -11390,7 +11390,7 @@
       "HighlandParkFordPlant": {
         "cityStrength": 0,
         "cost": 720,
-        "requires": "ReplaceableParts",
+        "requires": "AssemblyLine",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -11522,7 +11522,7 @@
       "SuezCanal": {
         "cityStrength": 0,
         "cost": 600,
-        "requires": "Railways",
+        "requires": "SteamPower",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -11728,7 +11728,7 @@
       "GrandCanal": {
         "cityStrength": 0,
         "cost": 400,
-        "requires": "Machinery",
+        "requires": "Guilds",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -11752,7 +11752,7 @@
       "HighlandParkFordPlant": {
         "cityStrength": 0,
         "cost": 720,
-        "requires": "ReplaceableParts",
+        "requires": "AssemblyLine",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -11884,7 +11884,7 @@
       "SuezCanal": {
         "cityStrength": 0,
         "cost": 600,
-        "requires": "Railways",
+        "requires": "SteamPower",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -12090,7 +12090,7 @@
       "GrandCanal": {
         "cityStrength": 0,
         "cost": 400,
-        "requires": "Machinery",
+        "requires": "Guilds",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -12114,7 +12114,7 @@
       "HighlandParkFordPlant": {
         "cityStrength": 0,
         "cost": 720,
-        "requires": "ReplaceableParts",
+        "requires": "AssemblyLine",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -12246,7 +12246,7 @@
       "SuezCanal": {
         "cityStrength": 0,
         "cost": 600,
-        "requires": "Railways",
+        "requires": "SteamPower",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -12452,7 +12452,7 @@
       "GrandCanal": {
         "cityStrength": 0,
         "cost": 400,
-        "requires": "Machinery",
+        "requires": "Guilds",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -12476,7 +12476,7 @@
       "HighlandParkFordPlant": {
         "cityStrength": 0,
         "cost": 720,
-        "requires": "ReplaceableParts",
+        "requires": "AssemblyLine",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -12608,7 +12608,7 @@
       "SuezCanal": {
         "cityStrength": 0,
         "cost": 600,
-        "requires": "Railways",
+        "requires": "SteamPower",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -12814,7 +12814,7 @@
       "GrandCanal": {
         "cityStrength": 0,
         "cost": 400,
-        "requires": "Machinery",
+        "requires": "Guilds",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -12838,7 +12838,7 @@
       "HighlandParkFordPlant": {
         "cityStrength": 0,
         "cost": 720,
-        "requires": "ReplaceableParts",
+        "requires": "AssemblyLine",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -12970,7 +12970,7 @@
       "SuezCanal": {
         "cityStrength": 0,
         "cost": 600,
-        "requires": "Railways",
+        "requires": "SteamPower",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -13176,7 +13176,7 @@
       "GrandCanal": {
         "cityStrength": 0,
         "cost": 400,
-        "requires": "Machinery",
+        "requires": "Guilds",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -13200,7 +13200,7 @@
       "HighlandParkFordPlant": {
         "cityStrength": 0,
         "cost": 720,
-        "requires": "ReplaceableParts",
+        "requires": "AssemblyLine",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -13332,7 +13332,7 @@
       "SuezCanal": {
         "cityStrength": 0,
         "cost": 600,
-        "requires": "Railways",
+        "requires": "SteamPower",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -13538,7 +13538,7 @@
       "GrandCanal": {
         "cityStrength": 0,
         "cost": 400,
-        "requires": "Machinery",
+        "requires": "Guilds",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -13562,7 +13562,7 @@
       "HighlandParkFordPlant": {
         "cityStrength": 0,
         "cost": 720,
-        "requires": "ReplaceableParts",
+        "requires": "AssemblyLine",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -13694,7 +13694,7 @@
       "SuezCanal": {
         "cityStrength": 0,
         "cost": 600,
-        "requires": "Railways",
+        "requires": "SteamPower",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -13900,7 +13900,7 @@
       "GrandCanal": {
         "cityStrength": 0,
         "cost": 400,
-        "requires": "Machinery",
+        "requires": "Guilds",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -13924,7 +13924,7 @@
       "HighlandParkFordPlant": {
         "cityStrength": 0,
         "cost": 720,
-        "requires": "ReplaceableParts",
+        "requires": "AssemblyLine",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -14056,7 +14056,7 @@
       "SuezCanal": {
         "cityStrength": 0,
         "cost": 600,
-        "requires": "Railways",
+        "requires": "SteamPower",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -14262,7 +14262,7 @@
       "GrandCanal": {
         "cityStrength": 0,
         "cost": 400,
-        "requires": "Machinery",
+        "requires": "Guilds",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -14286,7 +14286,7 @@
       "HighlandParkFordPlant": {
         "cityStrength": 0,
         "cost": 720,
-        "requires": "ReplaceableParts",
+        "requires": "AssemblyLine",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -14418,7 +14418,7 @@
       "SuezCanal": {
         "cityStrength": 0,
         "cost": 600,
-        "requires": "Railways",
+        "requires": "SteamPower",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -14593,7 +14593,7 @@
         "moves": 4,
         "range": 0,
         "ranged": 0,
-        "requires": "IronWorking",
+        "requires": "Horsemanship",
         "strength": 31,
         "upgradesTo": "Knight"
       },
@@ -14955,7 +14955,7 @@
         "moves": 4,
         "range": 0,
         "ranged": 0,
-        "requires": "IronWorking",
+        "requires": "Horsemanship",
         "strength": 31,
         "upgradesTo": "Knight"
       },
@@ -15317,7 +15317,7 @@
         "moves": 4,
         "range": 0,
         "ranged": 0,
-        "requires": "IronWorking",
+        "requires": "Horsemanship",
         "strength": 31,
         "upgradesTo": "Knight"
       },
@@ -15679,7 +15679,7 @@
         "moves": 4,
         "range": 0,
         "ranged": 0,
-        "requires": "IronWorking",
+        "requires": "Horsemanship",
         "strength": 31,
         "upgradesTo": "Knight"
       },
@@ -16041,7 +16041,7 @@
         "moves": 4,
         "range": 0,
         "ranged": 0,
-        "requires": "IronWorking",
+        "requires": "Horsemanship",
         "strength": 31,
         "upgradesTo": "Knight"
       },
@@ -16403,7 +16403,7 @@
         "moves": 4,
         "range": 0,
         "ranged": 0,
-        "requires": "IronWorking",
+        "requires": "Horsemanship",
         "strength": 31,
         "upgradesTo": "Knight"
       },
@@ -16765,7 +16765,7 @@
         "moves": 4,
         "range": 0,
         "ranged": 0,
-        "requires": "IronWorking",
+        "requires": "Horsemanship",
         "strength": 31,
         "upgradesTo": "Knight"
       },
@@ -17127,7 +17127,7 @@
         "moves": 5,
         "range": 0,
         "ranged": 0,
-        "requires": "IronWorking",
+        "requires": "Horsemanship",
         "strength": 31,
         "upgradesTo": "Knight"
       },
@@ -17489,7 +17489,7 @@
         "moves": 4,
         "range": 0,
         "ranged": 0,
-        "requires": "IronWorking",
+        "requires": "Horsemanship",
         "strength": 31,
         "upgradesTo": "Knight"
       },
@@ -17851,7 +17851,7 @@
         "moves": 4,
         "range": 0,
         "ranged": 0,
-        "requires": "IronWorking",
+        "requires": "Horsemanship",
         "strength": 31,
         "upgradesTo": "Knight"
       },
@@ -18213,7 +18213,7 @@
         "moves": 4,
         "range": 0,
         "ranged": 0,
-        "requires": "IronWorking",
+        "requires": "Horsemanship",
         "strength": 31,
         "upgradesTo": "Knight"
       },
@@ -18583,6 +18583,7 @@
     "Athens": {
       "AirPower": true,
       "ArmouredWarfare": true,
+      "AssemblyLine": true,
       "AutonomousSystems": true,
       "Banking": true,
       "BronzeWorking": true,
@@ -18602,7 +18603,9 @@
       "FusionPower": true,
       "GreenRevolution": true,
       "GuidedMissiles": true,
+      "Guilds": true,
       "Gunpowder": true,
+      "Horsemanship": true,
       "Industrialization": true,
       "IronWorking": true,
       "Irrigation": true,
@@ -18624,12 +18627,14 @@
       "Robotics": true,
       "Rocketry": true,
       "StealthTechnology": true,
+      "SteamPower": true,
       "Steel": true,
       "Writing": true
     },
     "Aztecs": {
       "AirPower": true,
       "ArmouredWarfare": true,
+      "AssemblyLine": true,
       "AutonomousSystems": true,
       "Banking": true,
       "BronzeWorking": true,
@@ -18649,7 +18654,9 @@
       "FusionPower": true,
       "GreenRevolution": true,
       "GuidedMissiles": true,
+      "Guilds": true,
       "Gunpowder": true,
+      "Horsemanship": false,
       "Industrialization": true,
       "IronWorking": true,
       "Irrigation": true,
@@ -18671,12 +18678,14 @@
       "Robotics": true,
       "Rocketry": true,
       "StealthTechnology": true,
+      "SteamPower": true,
       "Steel": true,
       "Writing": true
     },
     "Byzantium": {
       "AirPower": true,
       "ArmouredWarfare": true,
+      "AssemblyLine": true,
       "AutonomousSystems": true,
       "Banking": true,
       "BronzeWorking": true,
@@ -18696,7 +18705,9 @@
       "FusionPower": true,
       "GreenRevolution": true,
       "GuidedMissiles": true,
+      "Guilds": true,
       "Gunpowder": true,
+      "Horsemanship": true,
       "Industrialization": true,
       "IronWorking": true,
       "Irrigation": true,
@@ -18718,12 +18729,14 @@
       "Robotics": true,
       "Rocketry": true,
       "StealthTechnology": true,
+      "SteamPower": true,
       "Steel": true,
       "Writing": true
     },
     "Celts": {
       "AirPower": true,
       "ArmouredWarfare": true,
+      "AssemblyLine": true,
       "AutonomousSystems": true,
       "Banking": true,
       "BronzeWorking": true,
@@ -18743,7 +18756,9 @@
       "FusionPower": true,
       "GreenRevolution": true,
       "GuidedMissiles": true,
+      "Guilds": true,
       "Gunpowder": true,
+      "Horsemanship": true,
       "Industrialization": true,
       "IronWorking": true,
       "Irrigation": true,
@@ -18765,12 +18780,14 @@
       "Robotics": true,
       "Rocketry": true,
       "StealthTechnology": true,
+      "SteamPower": true,
       "Steel": true,
       "Writing": true
     },
     "Egypt": {
       "AirPower": true,
       "ArmouredWarfare": true,
+      "AssemblyLine": false,
       "AutonomousSystems": true,
       "Banking": true,
       "BronzeWorking": false,
@@ -18790,7 +18807,9 @@
       "FusionPower": true,
       "GreenRevolution": true,
       "GuidedMissiles": true,
+      "Guilds": true,
       "Gunpowder": true,
+      "Horsemanship": true,
       "Industrialization": true,
       "IronWorking": true,
       "Irrigation": true,
@@ -18812,12 +18831,14 @@
       "Robotics": true,
       "Rocketry": true,
       "StealthTechnology": true,
+      "SteamPower": true,
       "Steel": true,
       "Writing": true
     },
     "Germany": {
       "AirPower": true,
       "ArmouredWarfare": true,
+      "AssemblyLine": true,
       "AutonomousSystems": true,
       "Banking": true,
       "BronzeWorking": true,
@@ -18837,7 +18858,9 @@
       "FusionPower": true,
       "GreenRevolution": true,
       "GuidedMissiles": true,
+      "Guilds": true,
       "Gunpowder": true,
+      "Horsemanship": true,
       "Industrialization": true,
       "IronWorking": true,
       "Irrigation": true,
@@ -18859,12 +18882,14 @@
       "Robotics": true,
       "Rocketry": true,
       "StealthTechnology": true,
+      "SteamPower": true,
       "Steel": true,
       "Writing": true
     },
     "India": {
       "AirPower": true,
       "ArmouredWarfare": true,
+      "AssemblyLine": true,
       "AutonomousSystems": true,
       "Banking": true,
       "BronzeWorking": true,
@@ -18884,7 +18909,9 @@
       "FusionPower": true,
       "GreenRevolution": true,
       "GuidedMissiles": true,
+      "Guilds": true,
       "Gunpowder": true,
+      "Horsemanship": true,
       "Industrialization": true,
       "IronWorking": true,
       "Irrigation": true,
@@ -18906,12 +18933,14 @@
       "Robotics": true,
       "Rocketry": true,
       "StealthTechnology": true,
+      "SteamPower": true,
       "Steel": true,
       "Writing": true
     },
     "Mongols": {
       "AirPower": true,
       "ArmouredWarfare": true,
+      "AssemblyLine": true,
       "AutonomousSystems": true,
       "Banking": true,
       "BronzeWorking": true,
@@ -18931,7 +18960,9 @@
       "FusionPower": true,
       "GreenRevolution": true,
       "GuidedMissiles": true,
+      "Guilds": true,
       "Gunpowder": true,
+      "Horsemanship": true,
       "Industrialization": true,
       "IronWorking": true,
       "Irrigation": true,
@@ -18953,12 +18984,14 @@
       "Robotics": true,
       "Rocketry": true,
       "StealthTechnology": true,
+      "SteamPower": true,
       "Steel": true,
       "Writing": true
     },
     "Rome": {
       "AirPower": true,
       "ArmouredWarfare": true,
+      "AssemblyLine": true,
       "AutonomousSystems": true,
       "Banking": true,
       "BronzeWorking": true,
@@ -18978,7 +19011,9 @@
       "FusionPower": true,
       "GreenRevolution": true,
       "GuidedMissiles": true,
+      "Guilds": true,
       "Gunpowder": true,
+      "Horsemanship": true,
       "Industrialization": true,
       "IronWorking": true,
       "Irrigation": true,
@@ -19000,12 +19035,14 @@
       "Robotics": true,
       "Rocketry": true,
       "StealthTechnology": true,
+      "SteamPower": true,
       "Steel": true,
       "Writing": true
     },
     "Sparta": {
       "AirPower": true,
       "ArmouredWarfare": true,
+      "AssemblyLine": true,
       "AutonomousSystems": true,
       "Banking": true,
       "BronzeWorking": true,
@@ -19025,7 +19062,9 @@
       "FusionPower": true,
       "GreenRevolution": true,
       "GuidedMissiles": true,
+      "Guilds": true,
       "Gunpowder": true,
+      "Horsemanship": true,
       "Industrialization": true,
       "IronWorking": true,
       "Irrigation": true,
@@ -19047,12 +19086,14 @@
       "Robotics": true,
       "Rocketry": true,
       "StealthTechnology": true,
+      "SteamPower": true,
       "Steel": true,
       "Writing": true
     },
     "Switzerland": {
       "AirPower": true,
       "ArmouredWarfare": true,
+      "AssemblyLine": true,
       "AutonomousSystems": true,
       "Banking": true,
       "BronzeWorking": true,
@@ -19072,7 +19113,9 @@
       "FusionPower": true,
       "GreenRevolution": true,
       "GuidedMissiles": true,
+      "Guilds": true,
       "Gunpowder": true,
+      "Horsemanship": true,
       "Industrialization": true,
       "IronWorking": true,
       "Irrigation": true,
@@ -19094,6 +19137,7 @@
       "Robotics": true,
       "Rocketry": true,
       "StealthTechnology": true,
+      "SteamPower": true,
       "Steel": true,
       "Writing": true
     }
@@ -19105,6 +19149,9 @@
       ],
       "ArmouredWarfare": [
         "Early Tanks can upgrade to Tanks"
+      ],
+      "AssemblyLine": [
+        "Factories +2 Production"
       ],
       "AutonomousSystems": [
         "Rocket Artillery can upgrade to Combat Drones",
@@ -19155,16 +19202,21 @@
         "Can build Aquaculture on Coast (+1 Food)"
       ],
       "GuidedMissiles": [
-        "Artillery can upgrade to Rocket Artillery"
+        "Artillery can upgrade to Rocket Artillery: range 3"
+      ],
+      "Guilds": [
+        "+1 Production per Workshop family"
       ],
       "Gunpowder": [
         "Pikemen can upgrade to Musketmen",
         "Crossbowmen can upgrade to Arquebusiers"
       ],
+      "Horsemanship": [
+        "Horsemen can upgrade to Cataphracts"
+      ],
       "Industrialization": [],
       "IronWorking": [
-        "Mines upgrade: Deep Mine (+1 Gold on Copper, +1 Production on Iron and Coal)",
-        "Horsemen can upgrade to Cataphracts"
+        "Mines upgrade: Deep Mine (+1 Gold on Copper, +1 Production on Iron and Coal)"
       ],
       "Irrigation": [
         "+1 Food in every city",
@@ -19177,7 +19229,6 @@
       "Machinery": [
         "Composite Archers can upgrade to Crossbowmen",
         "Siege: full damage to Walls up to level II",
-        "+1 Production per Workshop family",
         "Can build Lumber Mills on Forest (+1 Production)"
       ],
       "Masonry": [
@@ -19191,7 +19242,7 @@
         "Units can equip Siege: full damage to Walls level I"
       ],
       "MechanisedWarfare": [
-        "Infantry can upgrade to Mechanised Infantry"
+        "Infantry can upgrade to Mechanised Infantry: 3 moves"
       ],
       "Metallurgy": [
         "Knights can upgrade to Cuirassiers",
@@ -19213,19 +19264,17 @@
       ],
       "Railways": [
         "Units that start a turn on a road get +2 moves",
-        "Roadworks link cities within 12 tiles",
-        "Mines on a resource +1 Production"
+        "Roadworks link cities within 12 tiles"
       ],
       "RecursiveAi": [
         "Reveal the whole map to your team; units still need sight",
         "+20% Production in every city"
       ],
       "ReplaceableParts": [
-        "Riflemen can upgrade to Trench Infantry",
-        "Factories +2 Production"
+        "Riflemen can upgrade to Trench Infantry"
       ],
       "Rifling": [
-        "Musketmen can upgrade to Riflemen"
+        "Musketmen can upgrade to Riflemen: Siege built in"
       ],
       "Robotics": [
         "Mechanised Infantry can upgrade to Hunter-Killers"
@@ -19239,8 +19288,11 @@
         "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
         "Hangars hold 3 aircraft"
       ],
+      "SteamPower": [
+        "Mines on a resource +1 Production"
+      ],
       "Steel": [
-        "Field Cannons can upgrade to Howitzers"
+        "Field Cannons can upgrade to Howitzers: fire over terrain at targets your team can see"
       ],
       "Writing": []
     },
@@ -19250,6 +19302,9 @@
       ],
       "ArmouredWarfare": [
         "Early Tanks can upgrade to Tanks"
+      ],
+      "AssemblyLine": [
+        "Factories +2 Production"
       ],
       "AutonomousSystems": [
         "Rocket Artillery can upgrade to Combat Drones",
@@ -19297,11 +19352,166 @@
         "Can build Aquaculture on Coast (+1 Food)"
       ],
       "GuidedMissiles": [
-        "Artillery can upgrade to Rocket Artillery"
+        "Artillery can upgrade to Rocket Artillery: range 3"
+      ],
+      "Guilds": [
+        "+1 Production per Workshop family"
       ],
       "Gunpowder": [
         "Pikemen can upgrade to Musketmen",
         "Crossbowmen can upgrade to Arquebusiers"
+      ],
+      "Horsemanship": [],
+      "Industrialization": [],
+      "IronWorking": [
+        "Mines upgrade: Deep Mine (+1 Gold on Copper, +1 Production on Iron and Coal)"
+      ],
+      "Irrigation": [
+        "+1 Food in every city",
+        "Can build Farms on Grassland and Plains (+1 Food)"
+      ],
+      "JetEngines": [
+        "Fighters can upgrade to Jet Fighters",
+        "Bombers can upgrade to Jet Bombers"
+      ],
+      "Machinery": [
+        "Composite Archers can upgrade to Crossbowmen",
+        "Siege: full damage to Walls up to level II",
+        "Can build Lumber Mills on Forest (+1 Production)"
+      ],
+      "Masonry": [
+        "Quarries upgrade: Deep Quarry (+1 Production)"
+      ],
+      "MassMobilisation": [
+        "Trench Infantry can upgrade to Infantry"
+      ],
+      "Mathematics": [
+        "Spearmen can upgrade to Phalangites",
+        "Units can equip Siege: full damage to Walls level I"
+      ],
+      "MechanisedWarfare": [
+        "Infantry can upgrade to Mechanised Infantry: 3 moves"
+      ],
+      "Metallurgy": [
+        "Siege: full damage to Walls up to level III"
+      ],
+      "MilitaryEngineering": [
+        "Upgrade Gold costs -50%"
+      ],
+      "MilitaryScience": [
+        "Land units cost 10% less Production"
+      ],
+      "Philosophy": [
+        "+1 Science in every city"
+      ],
+      "PrintingPress": [
+        "+1 Science per Library family",
+        "+1 Gold per Market family"
+      ],
+      "Railways": [
+        "Units that start a turn on a road get +2 moves",
+        "Roadworks link cities within 12 tiles"
+      ],
+      "RecursiveAi": [
+        "Reveal the whole map to your team; units still need sight",
+        "+20% Production in every city"
+      ],
+      "ReplaceableParts": [
+        "Riflemen can upgrade to Trench Infantry"
+      ],
+      "Rifling": [
+        "Musketmen can upgrade to Riflemen: Siege built in"
+      ],
+      "Robotics": [
+        "Mechanised Infantry can upgrade to Hunter-Killers"
+      ],
+      "Rocketry": [
+        "Howitzers can upgrade to Artillery"
+      ],
+      "StealthTechnology": [
+        "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
+        "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
+        "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
+        "Hangars hold 3 aircraft"
+      ],
+      "SteamPower": [
+        "Mines on a resource +1 Production"
+      ],
+      "Steel": [
+        "Field Cannons can upgrade to Howitzers: fire over terrain at targets your team can see"
+      ],
+      "Writing": []
+    },
+    "Byzantium": {
+      "AirPower": [
+        "Each Biplane can upgrade to either one, your choice"
+      ],
+      "ArmouredWarfare": [
+        "Early Tanks can upgrade to Tanks"
+      ],
+      "AssemblyLine": [
+        "Factories +2 Production"
+      ],
+      "AutonomousSystems": [
+        "Rocket Artillery can upgrade to Combat Drones",
+        "Main Battle Tanks can upgrade to Autonomous Armour"
+      ],
+      "Banking": [],
+      "BronzeWorking": [
+        "Can build Mines on bare Hills (+1 Production)"
+      ],
+      "Cannonry": [
+        "Arquebusiers can upgrade to Field Cannons"
+      ],
+      "Chivalry": [
+        "Cataphracts can upgrade to Knights"
+      ],
+      "CodeOfLaws": [
+        "Every city claims its best available ring-2 tile"
+      ],
+      "Combustion": [
+        "Cavalry can upgrade to Early Tanks",
+        "Oil Wells +1 Gold"
+      ],
+      "CompositeArmour": [
+        "Tanks can upgrade to Main Battle Tanks"
+      ],
+      "CropRotation": [
+        "Wheat Farms and Pastures upgrade: Irrigated Farm, Ranch (+1 Food)",
+        "+1 Food per Granary family"
+      ],
+      "Currency": [
+        "Units can embark onto Coast"
+      ],
+      "Education": [],
+      "Electricity": [],
+      "Electronics": [],
+      "Engineering": [
+        "Archers can upgrade to Composite Archers"
+      ],
+      "Feudalism": [
+        "Phalangites can upgrade to Pikemen"
+      ],
+      "Flight": [],
+      "FusionPower": [
+        "+5 Production in every city",
+        "Factories and Research Labs need no Coal or Oil"
+      ],
+      "GreenRevolution": [
+        "Can build Aquaculture on Coast (+1 Food)"
+      ],
+      "GuidedMissiles": [
+        "Artillery can upgrade to Rocket Artillery: range 3"
+      ],
+      "Guilds": [
+        "+1 Production per Workshop family"
+      ],
+      "Gunpowder": [
+        "Pikemen can upgrade to Musketmen",
+        "Crossbowmen can upgrade to Arquebusiers"
+      ],
+      "Horsemanship": [
+        "Horsemen can upgrade to Cataphracts"
       ],
       "Industrialization": [],
       "IronWorking": [
@@ -19318,7 +19528,6 @@
       "Machinery": [
         "Composite Archers can upgrade to Crossbowmen",
         "Siege: full damage to Walls up to level II",
-        "+1 Production per Workshop family",
         "Can build Lumber Mills on Forest (+1 Production)"
       ],
       "Masonry": [
@@ -19332,150 +19541,7 @@
         "Units can equip Siege: full damage to Walls level I"
       ],
       "MechanisedWarfare": [
-        "Infantry can upgrade to Mechanised Infantry"
-      ],
-      "Metallurgy": [
-        "Siege: full damage to Walls up to level III"
-      ],
-      "MilitaryEngineering": [
-        "Upgrade Gold costs -50%"
-      ],
-      "MilitaryScience": [
-        "Land units cost 10% less Production"
-      ],
-      "Philosophy": [
-        "+1 Science in every city"
-      ],
-      "PrintingPress": [
-        "+1 Science per Library family",
-        "+1 Gold per Market family"
-      ],
-      "Railways": [
-        "Units that start a turn on a road get +2 moves",
-        "Roadworks link cities within 12 tiles",
-        "Mines on a resource +1 Production"
-      ],
-      "RecursiveAi": [
-        "Reveal the whole map to your team; units still need sight",
-        "+20% Production in every city"
-      ],
-      "ReplaceableParts": [
-        "Riflemen can upgrade to Trench Infantry",
-        "Factories +2 Production"
-      ],
-      "Rifling": [
-        "Musketmen can upgrade to Riflemen"
-      ],
-      "Robotics": [
-        "Mechanised Infantry can upgrade to Hunter-Killers"
-      ],
-      "Rocketry": [
-        "Howitzers can upgrade to Artillery"
-      ],
-      "StealthTechnology": [
-        "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
-        "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
-        "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
-        "Hangars hold 3 aircraft"
-      ],
-      "Steel": [
-        "Field Cannons can upgrade to Howitzers"
-      ],
-      "Writing": []
-    },
-    "Byzantium": {
-      "AirPower": [
-        "Each Biplane can upgrade to either one, your choice"
-      ],
-      "ArmouredWarfare": [
-        "Early Tanks can upgrade to Tanks"
-      ],
-      "AutonomousSystems": [
-        "Rocket Artillery can upgrade to Combat Drones",
-        "Main Battle Tanks can upgrade to Autonomous Armour"
-      ],
-      "Banking": [],
-      "BronzeWorking": [
-        "Can build Mines on bare Hills (+1 Production)"
-      ],
-      "Cannonry": [
-        "Arquebusiers can upgrade to Field Cannons"
-      ],
-      "Chivalry": [
-        "Cataphracts can upgrade to Knights"
-      ],
-      "CodeOfLaws": [
-        "Every city claims its best available ring-2 tile"
-      ],
-      "Combustion": [
-        "Cavalry can upgrade to Early Tanks",
-        "Oil Wells +1 Gold"
-      ],
-      "CompositeArmour": [
-        "Tanks can upgrade to Main Battle Tanks"
-      ],
-      "CropRotation": [
-        "Wheat Farms and Pastures upgrade: Irrigated Farm, Ranch (+1 Food)",
-        "+1 Food per Granary family"
-      ],
-      "Currency": [
-        "Units can embark onto Coast"
-      ],
-      "Education": [],
-      "Electricity": [],
-      "Electronics": [],
-      "Engineering": [
-        "Archers can upgrade to Composite Archers"
-      ],
-      "Feudalism": [
-        "Phalangites can upgrade to Pikemen"
-      ],
-      "Flight": [],
-      "FusionPower": [
-        "+5 Production in every city",
-        "Factories and Research Labs need no Coal or Oil"
-      ],
-      "GreenRevolution": [
-        "Can build Aquaculture on Coast (+1 Food)"
-      ],
-      "GuidedMissiles": [
-        "Artillery can upgrade to Rocket Artillery"
-      ],
-      "Gunpowder": [
-        "Pikemen can upgrade to Musketmen",
-        "Crossbowmen can upgrade to Arquebusiers"
-      ],
-      "Industrialization": [],
-      "IronWorking": [
-        "Mines upgrade: Deep Mine (+1 Gold on Copper, +1 Production on Iron and Coal)",
-        "Horsemen can upgrade to Cataphracts"
-      ],
-      "Irrigation": [
-        "+1 Food in every city",
-        "Can build Farms on Grassland and Plains (+1 Food)"
-      ],
-      "JetEngines": [
-        "Fighters can upgrade to Jet Fighters",
-        "Bombers can upgrade to Jet Bombers"
-      ],
-      "Machinery": [
-        "Composite Archers can upgrade to Crossbowmen",
-        "Siege: full damage to Walls up to level II",
-        "+1 Production per Workshop family",
-        "Can build Lumber Mills on Forest (+1 Production)"
-      ],
-      "Masonry": [
-        "Quarries upgrade: Deep Quarry (+1 Production)"
-      ],
-      "MassMobilisation": [
-        "Trench Infantry can upgrade to Infantry"
-      ],
-      "Mathematics": [
-        "Spearmen can upgrade to Phalangites",
-        "Units can equip Siege: full damage to Walls level I"
-      ],
-      "MechanisedWarfare": [
-        "Infantry can upgrade to Mechanised Infantry"
+        "Infantry can upgrade to Mechanised Infantry: 3 moves"
       ],
       "Metallurgy": [
         "Knights can upgrade to Cuirassiers",
@@ -19497,19 +19563,17 @@
       ],
       "Railways": [
         "Units that start a turn on a road get +2 moves",
-        "Roadworks link cities within 12 tiles",
-        "Mines on a resource +1 Production"
+        "Roadworks link cities within 12 tiles"
       ],
       "RecursiveAi": [
         "Reveal the whole map to your team; units still need sight",
         "+20% Production in every city"
       ],
       "ReplaceableParts": [
-        "Riflemen can upgrade to Trench Infantry",
-        "Factories +2 Production"
+        "Riflemen can upgrade to Trench Infantry"
       ],
       "Rifling": [
-        "Musketmen can upgrade to Riflemen"
+        "Musketmen can upgrade to Riflemen: Siege built in"
       ],
       "Robotics": [
         "Mechanised Infantry can upgrade to Hunter-Killers"
@@ -19523,8 +19587,11 @@
         "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
         "Hangars hold 3 aircraft"
       ],
+      "SteamPower": [
+        "Mines on a resource +1 Production"
+      ],
       "Steel": [
-        "Field Cannons can upgrade to Howitzers"
+        "Field Cannons can upgrade to Howitzers: fire over terrain at targets your team can see"
       ],
       "Writing": []
     },
@@ -19535,6 +19602,9 @@
       "ArmouredWarfare": [
         "Early Tanks can upgrade to Tanks"
       ],
+      "AssemblyLine": [
+        "Factories +2 Production"
+      ],
       "AutonomousSystems": [
         "Rocket Artillery can upgrade to Combat Drones",
         "Main Battle Tanks can upgrade to Autonomous Armour"
@@ -19584,16 +19654,21 @@
         "Can build Aquaculture on Coast (+1 Food)"
       ],
       "GuidedMissiles": [
-        "Artillery can upgrade to Rocket Artillery"
+        "Artillery can upgrade to Rocket Artillery: range 3"
+      ],
+      "Guilds": [
+        "+1 Production per Workshop family"
       ],
       "Gunpowder": [
         "Pikemen can upgrade to Musketmen",
         "Crossbowmen can upgrade to Arquebusiers"
       ],
+      "Horsemanship": [
+        "Horsemen can upgrade to Cataphracts"
+      ],
       "Industrialization": [],
       "IronWorking": [
-        "Mines upgrade: Deep Mine (+1 Gold on Copper, +1 Production on Iron and Coal)",
-        "Horsemen can upgrade to Cataphracts"
+        "Mines upgrade: Deep Mine (+1 Gold on Copper, +1 Production on Iron and Coal)"
       ],
       "Irrigation": [
         "+1 Food in every city",
@@ -19606,7 +19681,6 @@
       "Machinery": [
         "Composite Archers can upgrade to Crossbowmen",
         "Siege: full damage to Walls up to level II",
-        "+1 Production per Workshop family",
         "Can build Lumber Mills on Forest (+1 Production)"
       ],
       "Masonry": [
@@ -19620,7 +19694,7 @@
         "Units can equip Siege: full damage to Walls level I"
       ],
       "MechanisedWarfare": [
-        "Infantry can upgrade to Mechanised Infantry"
+        "Infantry can upgrade to Mechanised Infantry: 3 moves"
       ],
       "Metallurgy": [
         "Knights can upgrade to Cuirassiers",
@@ -19642,19 +19716,17 @@
       ],
       "Railways": [
         "Units that start a turn on a road get +2 moves",
-        "Roadworks link cities within 12 tiles",
-        "Mines on a resource +1 Production"
+        "Roadworks link cities within 12 tiles"
       ],
       "RecursiveAi": [
         "Reveal the whole map to your team; units still need sight",
         "+20% Production in every city"
       ],
       "ReplaceableParts": [
-        "Riflemen can upgrade to Trench Infantry",
-        "Factories +2 Production"
+        "Riflemen can upgrade to Trench Infantry"
       ],
       "Rifling": [
-        "Musketmen can upgrade to Riflemen"
+        "Musketmen can upgrade to Riflemen: Siege built in"
       ],
       "Robotics": [
         "Mechanised Infantry can upgrade to Hunter-Killers"
@@ -19668,8 +19740,11 @@
         "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
         "Hangars hold 3 aircraft"
       ],
+      "SteamPower": [
+        "Mines on a resource +1 Production"
+      ],
       "Steel": [
-        "Field Cannons can upgrade to Howitzers"
+        "Field Cannons can upgrade to Howitzers: fire over terrain at targets your team can see"
       ],
       "Writing": []
     },
@@ -19680,6 +19755,7 @@
       "ArmouredWarfare": [
         "Early Tanks can upgrade to Tanks"
       ],
+      "AssemblyLine": [],
       "AutonomousSystems": [
         "Rocket Artillery can upgrade to Combat Drones",
         "Main Battle Tanks can upgrade to Autonomous Armour"
@@ -19726,16 +19802,19 @@
         "Can build Aquaculture on Coast (+1 Food)"
       ],
       "GuidedMissiles": [
-        "Artillery can upgrade to Rocket Artillery"
+        "Artillery can upgrade to Rocket Artillery: range 3"
       ],
+      "Guilds": [],
       "Gunpowder": [
         "Pikemen can upgrade to Musketmen",
         "Crossbowmen can upgrade to Arquebusiers"
       ],
+      "Horsemanship": [
+        "Horsemen can upgrade to Cataphracts"
+      ],
       "Industrialization": [],
       "IronWorking": [
-        "Mines upgrade: Deep Mine (+1 Gold on Copper, +1 Production on Iron and Coal)",
-        "Horsemen can upgrade to Cataphracts"
+        "Mines upgrade: Deep Mine (+1 Gold on Copper, +1 Production on Iron and Coal)"
       ],
       "Irrigation": [
         "+1 Food in every city",
@@ -19758,7 +19837,7 @@
         "Units can equip Siege: full damage to Walls level I"
       ],
       "MechanisedWarfare": [
-        "Infantry can upgrade to Mechanised Infantry"
+        "Infantry can upgrade to Mechanised Infantry: 3 moves"
       ],
       "Metallurgy": [
         "Knights can upgrade to Cuirassiers",
@@ -19789,7 +19868,7 @@
         "Riflemen can upgrade to Trench Infantry"
       ],
       "Rifling": [
-        "Musketmen can upgrade to Riflemen"
+        "Musketmen can upgrade to Riflemen: Siege built in"
       ],
       "Robotics": [
         "Mechanised Infantry can upgrade to Hunter-Killers"
@@ -19803,8 +19882,9 @@
         "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
         "Hangars hold 3 aircraft"
       ],
+      "SteamPower": [],
       "Steel": [
-        "Field Cannons can upgrade to Howitzers"
+        "Field Cannons can upgrade to Howitzers: fire over terrain at targets your team can see"
       ],
       "Writing": []
     },
@@ -19815,6 +19895,9 @@
       "ArmouredWarfare": [
         "Early Tanks can upgrade to Tanks"
       ],
+      "AssemblyLine": [
+        "Factories +2 Production"
+      ],
       "AutonomousSystems": [
         "Rocket Artillery can upgrade to Combat Drones",
         "Main Battle Tanks can upgrade to Autonomous Armour"
@@ -19864,16 +19947,21 @@
         "Can build Aquaculture on Coast (+1 Food)"
       ],
       "GuidedMissiles": [
-        "Artillery can upgrade to Rocket Artillery"
+        "Artillery can upgrade to Rocket Artillery: range 3"
+      ],
+      "Guilds": [
+        "+1 Production per Workshop family"
       ],
       "Gunpowder": [
         "Pikemen can upgrade to Musketmen",
         "Crossbowmen can upgrade to Arquebusiers"
       ],
+      "Horsemanship": [
+        "Horsemen can upgrade to Cataphracts"
+      ],
       "Industrialization": [],
       "IronWorking": [
-        "Mines upgrade: Deep Mine (+1 Gold on Copper, +1 Production on Iron and Coal)",
-        "Horsemen can upgrade to Cataphracts"
+        "Mines upgrade: Deep Mine (+1 Gold on Copper, +1 Production on Iron and Coal)"
       ],
       "Irrigation": [
         "+1 Food in every city",
@@ -19886,7 +19974,6 @@
       "Machinery": [
         "Composite Archers can upgrade to Crossbowmen",
         "Siege: full damage to Walls up to level II",
-        "+1 Production per Workshop family",
         "Can build Lumber Mills on Forest (+1 Production)"
       ],
       "Masonry": [
@@ -19900,7 +19987,7 @@
         "Units can equip Siege: full damage to Walls level I"
       ],
       "MechanisedWarfare": [
-        "Infantry can upgrade to Mechanised Infantry"
+        "Infantry can upgrade to Mechanised Infantry: 3 moves"
       ],
       "Metallurgy": [
         "Knights can upgrade to Cuirassiers",
@@ -19922,19 +20009,17 @@
       ],
       "Railways": [
         "Units that start a turn on a road get +2 moves",
-        "Roadworks link cities within 12 tiles",
-        "Mines on a resource +1 Production"
+        "Roadworks link cities within 12 tiles"
       ],
       "RecursiveAi": [
         "Reveal the whole map to your team; units still need sight",
         "+20% Production in every city"
       ],
       "ReplaceableParts": [
-        "Riflemen can upgrade to Trench Infantry",
-        "Factories +2 Production"
+        "Riflemen can upgrade to Trench Infantry"
       ],
       "Rifling": [
-        "Musketmen can upgrade to Riflemen"
+        "Musketmen can upgrade to Riflemen: Siege built in"
       ],
       "Robotics": [
         "Mechanised Infantry can upgrade to Hunter-Killers"
@@ -19948,8 +20033,11 @@
         "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
         "Hangars hold 3 aircraft"
       ],
+      "SteamPower": [
+        "Mines on a resource +1 Production"
+      ],
       "Steel": [
-        "Field Cannons can upgrade to Howitzers"
+        "Field Cannons can upgrade to Howitzers: fire over terrain at targets your team can see"
       ],
       "Writing": []
     },
@@ -19960,6 +20048,9 @@
       "ArmouredWarfare": [
         "Early Tanks can upgrade to Tanks"
       ],
+      "AssemblyLine": [
+        "Factories +2 Production"
+      ],
       "AutonomousSystems": [
         "Rocket Artillery can upgrade to Combat Drones",
         "Main Battle Tanks can upgrade to Autonomous Armour"
@@ -20009,16 +20100,21 @@
         "Can build Aquaculture on Coast (+1 Food)"
       ],
       "GuidedMissiles": [
-        "Artillery can upgrade to Rocket Artillery"
+        "Artillery can upgrade to Rocket Artillery: range 3"
+      ],
+      "Guilds": [
+        "+1 Production per Workshop family"
       ],
       "Gunpowder": [
         "Pikemen can upgrade to Musketmen",
         "Crossbowmen can upgrade to Arquebusiers"
       ],
+      "Horsemanship": [
+        "Horsemen can upgrade to Cataphracts"
+      ],
       "Industrialization": [],
       "IronWorking": [
-        "Mines upgrade: Deep Mine (+1 Gold on Copper, +1 Production on Iron and Coal)",
-        "Horsemen can upgrade to Cataphracts"
+        "Mines upgrade: Deep Mine (+1 Gold on Copper, +1 Production on Iron and Coal)"
       ],
       "Irrigation": [
         "+1 Food in every city",
@@ -20031,7 +20127,6 @@
       "Machinery": [
         "Composite Archers can upgrade to Crossbowmen",
         "Siege: full damage to Walls up to level II",
-        "+1 Production per Workshop family",
         "Can build Lumber Mills on Forest (+1 Production)"
       ],
       "Masonry": [
@@ -20045,7 +20140,7 @@
         "Units can equip Siege: full damage to Walls level I"
       ],
       "MechanisedWarfare": [
-        "Infantry can upgrade to Mechanised Infantry"
+        "Infantry can upgrade to Mechanised Infantry: 3 moves"
       ],
       "Metallurgy": [
         "Knights can upgrade to Cuirassiers",
@@ -20067,19 +20162,17 @@
       ],
       "Railways": [
         "Units that start a turn on a road get +2 moves",
-        "Roadworks link cities within 12 tiles",
-        "Mines on a resource +1 Production"
+        "Roadworks link cities within 12 tiles"
       ],
       "RecursiveAi": [
         "Reveal the whole map to your team; units still need sight",
         "+20% Production in every city"
       ],
       "ReplaceableParts": [
-        "Riflemen can upgrade to Trench Infantry",
-        "Factories +2 Production"
+        "Riflemen can upgrade to Trench Infantry"
       ],
       "Rifling": [
-        "Musketmen can upgrade to Riflemen"
+        "Musketmen can upgrade to Riflemen: Siege built in"
       ],
       "Robotics": [
         "Mechanised Infantry can upgrade to Hunter-Killers"
@@ -20093,8 +20186,11 @@
         "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
         "Hangars hold 3 aircraft"
       ],
+      "SteamPower": [
+        "Mines on a resource +1 Production"
+      ],
       "Steel": [
-        "Field Cannons can upgrade to Howitzers"
+        "Field Cannons can upgrade to Howitzers: fire over terrain at targets your team can see"
       ],
       "Writing": []
     },
@@ -20105,6 +20201,9 @@
       "ArmouredWarfare": [
         "Early Tanks can upgrade to Tanks"
       ],
+      "AssemblyLine": [
+        "Factories +2 Production"
+      ],
       "AutonomousSystems": [
         "Rocket Artillery can upgrade to Combat Drones",
         "Main Battle Tanks can upgrade to Autonomous Armour"
@@ -20154,16 +20253,21 @@
         "Can build Aquaculture on Coast (+1 Food)"
       ],
       "GuidedMissiles": [
-        "Artillery can upgrade to Rocket Artillery"
+        "Artillery can upgrade to Rocket Artillery: range 3"
+      ],
+      "Guilds": [
+        "+1 Production per Workshop family"
       ],
       "Gunpowder": [
         "Pikemen can upgrade to Musketmen",
         "Crossbowmen can upgrade to Arquebusiers"
       ],
+      "Horsemanship": [
+        "Horsemen can upgrade to Cataphracts"
+      ],
       "Industrialization": [],
       "IronWorking": [
-        "Mines upgrade: Deep Mine (+1 Gold on Copper, +1 Production on Iron and Coal)",
-        "Horsemen can upgrade to Cataphracts"
+        "Mines upgrade: Deep Mine (+1 Gold on Copper, +1 Production on Iron and Coal)"
       ],
       "Irrigation": [
         "+1 Food in every city",
@@ -20176,7 +20280,6 @@
       "Machinery": [
         "Composite Archers can upgrade to Crossbowmen",
         "Siege: full damage to Walls up to level II",
-        "+1 Production per Workshop family",
         "Can build Lumber Mills on Forest (+1 Production)"
       ],
       "Masonry": [
@@ -20190,7 +20293,7 @@
         "Units can equip Siege: full damage to Walls level I"
       ],
       "MechanisedWarfare": [
-        "Infantry can upgrade to Mechanised Infantry"
+        "Infantry can upgrade to Mechanised Infantry: 3 moves"
       ],
       "Metallurgy": [
         "Knights can upgrade to Cuirassiers",
@@ -20212,19 +20315,17 @@
       ],
       "Railways": [
         "Units that start a turn on a road get +2 moves",
-        "Roadworks link cities within 12 tiles",
-        "Mines on a resource +1 Production"
+        "Roadworks link cities within 12 tiles"
       ],
       "RecursiveAi": [
         "Reveal the whole map to your team; units still need sight",
         "+20% Production in every city"
       ],
       "ReplaceableParts": [
-        "Riflemen can upgrade to Trench Infantry",
-        "Factories +2 Production"
+        "Riflemen can upgrade to Trench Infantry"
       ],
       "Rifling": [
-        "Musketmen can upgrade to Riflemen"
+        "Musketmen can upgrade to Riflemen: Siege built in"
       ],
       "Robotics": [
         "Mechanised Infantry can upgrade to Hunter-Killers"
@@ -20238,8 +20339,11 @@
         "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
         "Hangars hold 3 aircraft"
       ],
+      "SteamPower": [
+        "Mines on a resource +1 Production"
+      ],
       "Steel": [
-        "Field Cannons can upgrade to Howitzers"
+        "Field Cannons can upgrade to Howitzers: fire over terrain at targets your team can see"
       ],
       "Writing": []
     },
@@ -20250,6 +20354,9 @@
       "ArmouredWarfare": [
         "Early Tanks can upgrade to Tanks"
       ],
+      "AssemblyLine": [
+        "Factories +2 Production"
+      ],
       "AutonomousSystems": [
         "Rocket Artillery can upgrade to Combat Drones",
         "Main Battle Tanks can upgrade to Autonomous Armour"
@@ -20299,16 +20406,21 @@
         "Can build Aquaculture on Coast (+1 Food)"
       ],
       "GuidedMissiles": [
-        "Artillery can upgrade to Rocket Artillery"
+        "Artillery can upgrade to Rocket Artillery: range 3"
+      ],
+      "Guilds": [
+        "+1 Production per Workshop family"
       ],
       "Gunpowder": [
         "Pikemen can upgrade to Musketmen",
         "Crossbowmen can upgrade to Arquebusiers"
       ],
+      "Horsemanship": [
+        "Horsemen can upgrade to Cataphracts"
+      ],
       "Industrialization": [],
       "IronWorking": [
-        "Mines upgrade: Deep Mine (+1 Gold on Copper, +1 Production on Iron and Coal)",
-        "Horsemen can upgrade to Cataphracts"
+        "Mines upgrade: Deep Mine (+1 Gold on Copper, +1 Production on Iron and Coal)"
       ],
       "Irrigation": [
         "+1 Food in every city",
@@ -20321,7 +20433,6 @@
       "Machinery": [
         "Composite Archers can upgrade to Crossbowmen",
         "Siege: full damage to Walls up to level II",
-        "+1 Production per Workshop family",
         "Can build Lumber Mills on Forest (+1 Production)"
       ],
       "Masonry": [
@@ -20335,7 +20446,7 @@
         "Units can equip Siege: full damage to Walls level I"
       ],
       "MechanisedWarfare": [
-        "Infantry can upgrade to Mechanised Infantry"
+        "Infantry can upgrade to Mechanised Infantry: 3 moves"
       ],
       "Metallurgy": [
         "Knights can upgrade to Cuirassiers",
@@ -20357,19 +20468,17 @@
       ],
       "Railways": [
         "Units that start a turn on a road get +2 moves",
-        "Roadworks link cities within 12 tiles",
-        "Mines on a resource +1 Production"
+        "Roadworks link cities within 12 tiles"
       ],
       "RecursiveAi": [
         "Reveal the whole map to your team; units still need sight",
         "+20% Production in every city"
       ],
       "ReplaceableParts": [
-        "Riflemen can upgrade to Trench Infantry",
-        "Factories +2 Production"
+        "Riflemen can upgrade to Trench Infantry"
       ],
       "Rifling": [
-        "Musketmen can upgrade to Riflemen"
+        "Musketmen can upgrade to Riflemen: Siege built in"
       ],
       "Robotics": [
         "Mechanised Infantry can upgrade to Hunter-Killers"
@@ -20383,8 +20492,11 @@
         "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
         "Hangars hold 3 aircraft"
       ],
+      "SteamPower": [
+        "Mines on a resource +1 Production"
+      ],
       "Steel": [
-        "Field Cannons can upgrade to Howitzers"
+        "Field Cannons can upgrade to Howitzers: fire over terrain at targets your team can see"
       ],
       "Writing": []
     },
@@ -20395,6 +20507,9 @@
       "ArmouredWarfare": [
         "Early Tanks can upgrade to Tanks"
       ],
+      "AssemblyLine": [
+        "Factories +2 Production"
+      ],
       "AutonomousSystems": [
         "Rocket Artillery can upgrade to Combat Drones",
         "Main Battle Tanks can upgrade to Autonomous Armour"
@@ -20444,16 +20559,21 @@
         "Can build Aquaculture on Coast (+1 Food)"
       ],
       "GuidedMissiles": [
-        "Artillery can upgrade to Rocket Artillery"
+        "Artillery can upgrade to Rocket Artillery: range 3"
+      ],
+      "Guilds": [
+        "+1 Production per Workshop family"
       ],
       "Gunpowder": [
         "Pikemen can upgrade to Musketmen",
         "Crossbowmen can upgrade to Arquebusiers"
       ],
+      "Horsemanship": [
+        "Horsemen can upgrade to Cataphracts"
+      ],
       "Industrialization": [],
       "IronWorking": [
-        "Mines upgrade: Deep Mine (+1 Gold on Copper, +1 Production on Iron and Coal)",
-        "Horsemen can upgrade to Cataphracts"
+        "Mines upgrade: Deep Mine (+1 Gold on Copper, +1 Production on Iron and Coal)"
       ],
       "Irrigation": [
         "+1 Food in every city",
@@ -20466,7 +20586,6 @@
       "Machinery": [
         "Composite Archers can upgrade to Crossbowmen",
         "Siege: full damage to Walls up to level II",
-        "+1 Production per Workshop family",
         "Can build Lumber Mills on Forest (+1 Production)"
       ],
       "Masonry": [
@@ -20480,7 +20599,7 @@
         "Units can equip Siege: full damage to Walls level I"
       ],
       "MechanisedWarfare": [
-        "Infantry can upgrade to Mechanised Infantry"
+        "Infantry can upgrade to Mechanised Infantry: 3 moves"
       ],
       "Metallurgy": [
         "Knights can upgrade to Cuirassiers",
@@ -20502,19 +20621,17 @@
       ],
       "Railways": [
         "Units that start a turn on a road get +2 moves",
-        "Roadworks link cities within 12 tiles",
-        "Mines on a resource +1 Production"
+        "Roadworks link cities within 12 tiles"
       ],
       "RecursiveAi": [
         "Reveal the whole map to your team; units still need sight",
         "+20% Production in every city"
       ],
       "ReplaceableParts": [
-        "Riflemen can upgrade to Trench Infantry",
-        "Factories +2 Production"
+        "Riflemen can upgrade to Trench Infantry"
       ],
       "Rifling": [
-        "Musketmen can upgrade to Riflemen"
+        "Musketmen can upgrade to Riflemen: Siege built in"
       ],
       "Robotics": [
         "Mechanised Infantry can upgrade to Hunter-Killers"
@@ -20528,8 +20645,11 @@
         "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
         "Hangars hold 3 aircraft"
       ],
+      "SteamPower": [
+        "Mines on a resource +1 Production"
+      ],
       "Steel": [
-        "Field Cannons can upgrade to Howitzers"
+        "Field Cannons can upgrade to Howitzers: fire over terrain at targets your team can see"
       ],
       "Writing": []
     },
@@ -20540,6 +20660,9 @@
       "ArmouredWarfare": [
         "Early Tanks can upgrade to Tanks"
       ],
+      "AssemblyLine": [
+        "Factories +2 Production"
+      ],
       "AutonomousSystems": [
         "Rocket Artillery can upgrade to Combat Drones",
         "Main Battle Tanks can upgrade to Autonomous Armour"
@@ -20589,16 +20712,21 @@
         "Can build Aquaculture on Coast (+1 Food)"
       ],
       "GuidedMissiles": [
-        "Artillery can upgrade to Rocket Artillery"
+        "Artillery can upgrade to Rocket Artillery: range 3"
+      ],
+      "Guilds": [
+        "+1 Production per Workshop family"
       ],
       "Gunpowder": [
         "Pikemen can upgrade to Musketmen",
         "Crossbowmen can upgrade to Arquebusiers"
       ],
+      "Horsemanship": [
+        "Horsemen can upgrade to Cataphracts"
+      ],
       "Industrialization": [],
       "IronWorking": [
-        "Mines upgrade: Deep Mine (+1 Gold on Copper, +1 Production on Iron and Coal)",
-        "Horsemen can upgrade to Cataphracts"
+        "Mines upgrade: Deep Mine (+1 Gold on Copper, +1 Production on Iron and Coal)"
       ],
       "Irrigation": [
         "+1 Food in every city",
@@ -20611,7 +20739,6 @@
       "Machinery": [
         "Composite Archers can upgrade to Crossbowmen",
         "Siege: full damage to Walls up to level II",
-        "+1 Production per Workshop family",
         "Can build Lumber Mills on Forest (+1 Production)"
       ],
       "Masonry": [
@@ -20625,7 +20752,7 @@
         "Units can equip Siege: full damage to Walls level I"
       ],
       "MechanisedWarfare": [
-        "Infantry can upgrade to Mechanised Infantry"
+        "Infantry can upgrade to Mechanised Infantry: 3 moves"
       ],
       "Metallurgy": [
         "Knights can upgrade to Cuirassiers",
@@ -20647,19 +20774,17 @@
       ],
       "Railways": [
         "Units that start a turn on a road get +2 moves",
-        "Roadworks link cities within 12 tiles",
-        "Mines on a resource +1 Production"
+        "Roadworks link cities within 12 tiles"
       ],
       "RecursiveAi": [
         "Reveal the whole map to your team; units still need sight",
         "+20% Production in every city"
       ],
       "ReplaceableParts": [
-        "Riflemen can upgrade to Trench Infantry",
-        "Factories +2 Production"
+        "Riflemen can upgrade to Trench Infantry"
       ],
       "Rifling": [
-        "Musketmen can upgrade to Riflemen"
+        "Musketmen can upgrade to Riflemen: Siege built in"
       ],
       "Robotics": [
         "Mechanised Infantry can upgrade to Hunter-Killers"
@@ -20673,8 +20798,11 @@
         "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
         "Hangars hold 3 aircraft"
       ],
+      "SteamPower": [
+        "Mines on a resource +1 Production"
+      ],
       "Steel": [
-        "Field Cannons can upgrade to Howitzers"
+        "Field Cannons can upgrade to Howitzers: fire over terrain at targets your team can see"
       ],
       "Writing": []
     }
@@ -20690,10 +20818,12 @@
     "Mathematics",
     "Engineering",
     "IronWorking",
+    "Horsemanship",
     "CodeOfLaws",
     "Philosophy",
     "Feudalism",
     "Machinery",
+    "Guilds",
     "Chivalry",
     "Education",
     "CropRotation",
@@ -20706,10 +20836,12 @@
     "MilitaryScience",
     "Cannonry",
     "Industrialization",
+    "SteamPower",
     "Railways",
     "ReplaceableParts",
     "Combustion",
     "Steel",
+    "AssemblyLine",
     "Flight",
     "Electricity",
     "MassMobilisation",
@@ -20744,6 +20876,14 @@
       "prerequisites": [
         "Combustion",
         "Steel"
+      ]
+    },
+    "AssemblyLine": {
+      "cost": 408,
+      "era": 5,
+      "name": "Assembly Line",
+      "prerequisites": [
+        "ReplaceableParts"
       ]
     },
     "AutonomousSystems": {
@@ -20785,7 +20925,7 @@
       "era": 2,
       "name": "Chivalry",
       "prerequisites": [
-        "IronWorking",
+        "Horsemanship",
         "Feudalism"
       ]
     },
@@ -20912,6 +21052,15 @@
         "Electronics"
       ]
     },
+    "Guilds": {
+      "cost": 130,
+      "era": 2,
+      "name": "Guilds",
+      "prerequisites": [
+        "Currency",
+        "Feudalism"
+      ]
+    },
     "Gunpowder": {
       "cost": 216,
       "era": 3,
@@ -20919,6 +21068,14 @@
       "prerequisites": [
         "Machinery",
         "IronWorking"
+      ]
+    },
+    "Horsemanship": {
+      "cost": 58,
+      "era": 1,
+      "name": "Horsemanship",
+      "prerequisites": [
+        "BronzeWorking"
       ]
     },
     "Industrialization": {
@@ -21046,7 +21203,7 @@
       "era": 4,
       "name": "Railways",
       "prerequisites": [
-        "Industrialization",
+        "SteamPower",
         "MilitaryEngineering"
       ]
     },
@@ -21103,6 +21260,14 @@
         "JetEngines",
         "CompositeArmour",
         "Electronics"
+      ]
+    },
+    "SteamPower": {
+      "cost": 372,
+      "era": 4,
+      "name": "Steam Power",
+      "prerequisites": [
+        "Industrialization"
       ]
     },
     "Steel": {
@@ -21375,7 +21540,7 @@
       "moves": 4,
       "range": 0,
       "ranged": 0,
-      "requires": "IronWorking",
+      "requires": "Horsemanship",
       "siegeBonus": 0,
       "strength": 31,
       "upgradesTo": "Knight"

@@ -62,12 +62,14 @@ export type ClientMsg =
   | { type: 'deal_quote'; req_id: number; to: number; kind: TreatyKind; gold_per_turn?: number }
   | { type: 'ping' }
   /** Team map ping; sent only when the host's welcome said `map_pings`. */
-  | { type: 'map_ping'; hex: Hex };
+  | { type: 'map_ping'; hex: Hex }
+  /** Eliminated-team observer perspective switch (`null` = full map, `number` = empire fog view). */
+  | { type: 'observer_perspective'; perspective: number | null };
 
 export type ServerMsg =
   | { type: 'seat_token'; seat: number; game_id: string; token: string }
-  | { type: 'welcome'; seat: number; game_id: string; orders: Order[]; map_pings?: boolean; deal_quotes?: boolean; deal_quote_gpt?: boolean }
-  | { type: 'view'; view: PlayerView }
+  | { type: 'welcome'; seat: number; game_id: string; orders: Order[]; map_pings?: boolean; deal_quotes?: boolean; deal_quote_gpt?: boolean; observer_perspectives?: boolean }
+  | { type: 'view'; view: PlayerView; observer?: boolean; perspective?: number | null }
   | { type: 'seats'; seats: SeatStatus[]; turn_seconds_left?: number | null }
   | { type: 'validation'; errors: OrderError[] }
   | { type: 'turn'; turn: number; events: Event[]; hash: string; finished: boolean; winner: TeamId | null }
@@ -200,9 +202,14 @@ export const MSG_STILL_TOO_FAST = 'You are still sending too much, too fast. Wai
 
 export type ConnState = 'connecting' | 'open' | 'reconnecting' | 'closed' | 'taken';
 
+export interface RemoteViewMeta {
+  observer: boolean;
+  perspective: number | null;
+}
+
 export interface RemoteEvents {
   /** `resetOrders` also covers a game/turn change missed while disconnected, without a turn report. */
-  view(view: PlayerView, turn: TurnResult | null, resetOrders: boolean): void;
+  view(view: PlayerView, turn: TurnResult | null, resetOrders: boolean, meta?: RemoteViewMeta): void;
   seats(seats: SeatStatus[], secondsLeft?: number | null): void;
   validation(errors: OrderError[], orders?: Order[]): void;
   /** A forecast reply arrived (the cache changed). */
@@ -361,6 +368,10 @@ export class RemoteClient implements GameClient {
   private hostDealQuotes = false;
   /** The host's quote counts an offer's Gold a turn (`deal_quote_gpt`). */
   private hostDealQuoteGpt = false;
+  /** The host supports `observer_perspective` for eliminated-team seats. */
+  private hostObserverPerspectives = false;
+  /** The host unlocked full-map observer mode for this seat on the latest `view`. */
+  private observerUnlocked = false;
   private dealQuotes = new Map<number, { resolve: (q: DealSuggestion) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }>();
 
   constructor(
@@ -425,6 +436,16 @@ export class RemoteClient implements GameClient {
   /** One-shot host action: take a remote player out of a seat and keep it closed. */
   removeSeat(seat: number): boolean {
     return this.state === 'open' && this.send({ type: 'game_remove', seat });
+  }
+
+  /** Whether this eliminated-team seat can ask the host to switch observer perspective now. */
+  canSwitchObserverPerspective(): boolean {
+    return this.state === 'open' && this.hostObserverPerspectives && this.observerUnlocked;
+  }
+
+  /** Switch observer perspective on the host (`null` = full-map omniscient view, `number` = empire fog view). */
+  setObserverPerspective(perspective: number | null): boolean {
+    return this.canSwitchObserverPerspective() && this.send({ type: 'observer_perspective', perspective });
   }
 
   /** Stop reconnecting; an explicit leave retains the credential for a manual rejoin. */
@@ -552,6 +573,8 @@ export class RemoteClient implements GameClient {
         this.hostPings = msg.map_pings === true;
         this.hostDealQuotes = msg.deal_quotes === true;
         this.hostDealQuoteGpt = msg.deal_quote_gpt === true;
+        this.hostObserverPerspectives = msg.observer_perspectives === true;
+        this.observerUnlocked = false;
         this.attempts = 0;
         // Restore the server snapshot with the following view, before enabling Ready.
         this.welcomeOrders = decodeOrders(msg.orders);
@@ -569,6 +592,8 @@ export class RemoteClient implements GameClient {
         const resetOrders = !this.cachedView || this.viewGameId !== this.gameId || this.cachedView.turn !== msg.view.turn;
         this.cachedView = msg.view;
         this.viewGameId = this.gameId;
+        this.observerUnlocked = msg.observer === true;
+        const meta: RemoteViewMeta = { observer: this.observerUnlocked, perspective: msg.perspective ?? null };
         this.forecasts.clear();
         this.forecastReq.clear();
         this.assaults.clear();
@@ -589,7 +614,7 @@ export class RemoteClient implements GameClient {
         }
         if (resync || resetOrders) this.errors = [];
         if (resetOrders && !turn) this.lastTurn = null;
-        this.listeners.view?.(msg.view, turn, resetOrders);
+        this.listeners.view?.(msg.view, turn, resetOrders, meta);
         this.awaitingView = false;
         if (resync) {
           // The UI now shows exactly the pending list that Ready will use.

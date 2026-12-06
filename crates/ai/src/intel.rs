@@ -203,10 +203,11 @@ mod athens_8947_tests {
 
     #[test]
     fn celtic_t61_sends_an_idle_unit_to_refresh_eleusis() {
-        let view: PlayerView = serde_json::from_reader(GzDecoder::new(
+        let mut view: PlayerView = serde_json::from_reader(GzDecoder::new(
             include_bytes!("fixtures/athens-8947/T61-p4.view.json.gz").as_slice(),
         ))
         .unwrap();
+        crate::fixture::grant_split_techs(&mut view);
         let memory: crate::OpponentMemory = serde_json::from_reader(GzDecoder::new(
             include_bytes!("fixtures/athens-8947/T61-p4.memory.json.gz").as_slice(),
         ))

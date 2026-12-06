@@ -72,6 +72,7 @@ fn germany_214_a_defensive_fighter_intercepts_the_recorded_bombing() {
         load(include_bytes!("../fixtures/japan-1026/T214.state.json.gz"));
     json["setup"]["seed"] = serde_json::json!(3_811_224_394_289_556u64);
     let mut state: legatum_core::GameState = serde_json::from_value(json).unwrap();
+    legatum_core::eras::grant_split_techs(&mut state);
     // Explicit intervention: the one German aircraft was built as a Fighter, not a Bomber.
     state
         .aircraft
@@ -279,7 +280,8 @@ fn germany_214_evacuates_its_actual_bomber_before_cologne_falls() {
     let mut json: serde_json::Value =
         load(include_bytes!("../fixtures/japan-1026/T214.state.json.gz"));
     json["setup"]["seed"] = serde_json::json!(3_811_224_394_289_556u64);
-    let state: legatum_core::GameState = serde_json::from_value(json).unwrap();
+    let mut state: legatum_core::GameState = serde_json::from_value(json).unwrap();
+    legatum_core::eras::grant_split_techs(&mut state);
     let view = legatum_core::player_view(&state, PlayerId(2));
     for enabled in [false, true] {
         let air = air_orders_with_policy(&view, true, true, &[], 0, enabled);
