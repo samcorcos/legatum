@@ -133,7 +133,13 @@ function Verdict({ view, team, kind, gold, gpt, hasResources, quote, retry }: {
   const q = quote.quote;
   const treaty = treatyLabel(kind);
   if (q.no_answer) return <p className="dt-verdict no" role="status" data-testid="deal-verdict" data-verdict="no">{name} won’t answer any {treaty} offer this turn.</p>;
-  if (!q.acceptable) return <p className="dt-verdict no" role="status" data-testid="deal-verdict" data-verdict="no">{name} refuses {treaty} right now, whatever the Gold.</p>;
+  if (!q.acceptable) {
+    return <p className="dt-verdict no" role="status" data-testid="deal-verdict" data-verdict="no">
+      {q.reason
+        ? <><strong>{name} refuses {treaty} right now.</strong> {q.reason}</>
+        : `${name} refuses ${treaty} right now, whatever the Gold.`}
+    </p>;
+  }
   const price = q.gold > 0 ? `you pay ${q.gold} Gold` : q.gold < 0 ? `they pay you up to ${-q.gold} Gold` : 'no Gold either way';
   const withTerms = hasResources
     ? ', with the terms on the table'

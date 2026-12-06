@@ -868,6 +868,8 @@ export interface DealSuggestion {
   affordable: boolean;
   /** True when Easy's seeded inattention would drop the AI's response order this turn. */
   no_answer?: boolean;
+  /** Plain-language explanation when the AI refuses the deal at any Gold. */
+  reason?: string;
 }
 /** What `BreakTreaty` ends: `Security` an Alliance, `OpenBorders` Open Borders (deals). */
 export type Agreement = 'Security' | 'OpenBorders';

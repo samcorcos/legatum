@@ -941,7 +941,7 @@ impl Brain for OpeningBrain {
         max_receiver_gold: i32,
     ) -> crate::DealSuggestion {
         if view.finished {
-            return crate::DealSuggestion::Refused;
+            return crate::DealSuggestion::Refused { reason: None };
         }
         let affordable = crate::supply::affordable(view);
         let mut copy = self.rollout_copy();
@@ -958,7 +958,9 @@ impl Brain for OpeningBrain {
         };
         let mut p = copy.build_opening_planner(&affordable, strategy);
         if kind == legatum_core::diplomacy::TreatyKind::Alliance && p.rushing() {
-            return crate::DealSuggestion::Refused;
+            return crate::DealSuggestion::Refused {
+                reason: Some("They see no gain in this deal right now.".into()),
+            };
         }
         p.suggest_deal_gold(
             from_team,

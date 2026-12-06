@@ -274,7 +274,7 @@ export function buildQuickTradeRows(
       return { ...row, status: 'no_answer', reason: 'Would not answer right now.' };
     }
     if (!quote.acceptable) {
-      return { ...row, status: 'refused', reason: 'Would not accept right now.' };
+      return { ...row, status: 'refused', reason: quote.reason ?? 'Would not accept right now.' };
     }
 
     const gold = clampDealGold(quote.gold);

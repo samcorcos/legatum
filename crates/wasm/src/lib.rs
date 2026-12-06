@@ -920,6 +920,7 @@ pub(crate) fn suggest_deal_with_resources(
             gold: 0,
             affordable: false,
             no_answer: false,
+            reason: None,
         };
     };
     let clamped_gpt = gold_per_turn.clamp(
@@ -997,18 +998,21 @@ pub(crate) fn suggest_deal_with_resources(
             gold,
             affordable,
             no_answer: false,
+            reason: None,
         },
-        legatum_ai::DealSuggestion::Refused => DealSuggestionJson {
+        legatum_ai::DealSuggestion::Refused { reason } => DealSuggestionJson {
             acceptable: false,
             gold: 0,
             affordable: false,
             no_answer: false,
+            reason,
         },
         legatum_ai::DealSuggestion::NoAnswer => DealSuggestionJson {
             acceptable: false,
             gold: 0,
             affordable: false,
             no_answer: true,
+            reason: None,
         },
     }
 }
@@ -1020,6 +1024,8 @@ pub(crate) struct DealSuggestionJson {
     affordable: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     no_answer: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reason: Option<String>,
 }
 
 fn parse_treaty_kind(s: &str) -> Result<legatum_core::diplomacy::TreatyKind, String> {

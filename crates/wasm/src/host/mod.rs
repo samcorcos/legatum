@@ -1131,6 +1131,7 @@ impl Host {
                         gold: 0,
                         affordable: false,
                         no_answer: false,
+                        reason: None,
                     }
                 };
                 self.send(connection, &ServerMessage::DealQuote { req_id, quote });

@@ -270,7 +270,7 @@ pub trait Brain: Send {
         _max_payer_gold: i32,
         _max_receiver_gold: i32,
     ) -> DealSuggestion {
-        DealSuggestion::Refused
+        DealSuggestion::Refused { reason: None }
     }
 
     /// Read-only valuation query: exact Gold threshold at which this AI accepts an incoming

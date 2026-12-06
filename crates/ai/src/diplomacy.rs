@@ -1916,6 +1916,77 @@ impl Planner<'_> {
         Some(score)
     }
 
+    /// Plain-language refusal reason for a deal that `suggest_deal_gold` rejected at any Gold.
+    /// Uses only public or own-relationship facts (never leaks hidden AI internals).
+    pub(crate) fn deal_refusal_reason(
+        &self,
+        other: TeamId,
+        kind: TreatyKind,
+        gold_per_turn: i32,
+    ) -> &'static str {
+        let v = self.view();
+        match kind {
+            TreatyKind::OpenBorders => {
+                if let Some(reason) = self.borders_threat_reason(other, crate::deals::Threat::Open)
+                {
+                    return reason;
+                }
+                if gold_per_turn < 0 {
+                    return "They won't pay Gold per turn for this.";
+                }
+                "They see no gain in this deal right now."
+            }
+            TreatyKind::Alliance => {
+                if betrayed(v, other, v.team) {
+                    return "They don't trust you after a broken alliance.";
+                }
+                let cost = treaty_cost(v, kind, other);
+                let shared_leader = self.shared_leader_war(other);
+                let hold_coalition = self.partner_fights_rival_hold(other);
+                let near_winner = !hold_coalition
+                    && progress(v, other) >= (self.decisions.ally_offer_progress as u32)
+                    && shared_leader.is_none_or(|lead| {
+                        lead < progress(v, other) + 10
+                            || progress(v, other) >= (self.decisions.ally_progress_limit as u32)
+                    });
+                if near_winner {
+                    return "You are too close to winning.";
+                }
+                if self.containment_target() == Some(other) {
+                    return "They see you as a threat.";
+                }
+                let affordable = cost.affordable
+                    || ((shared_leader.is_some() || hold_coalition)
+                        && cost.treasury >= 0
+                        && v.economy.bankruptcy.is_none());
+                if !affordable {
+                    return "They cannot afford the Alliance upkeep.";
+                }
+                if gold_per_turn < 0 {
+                    return "They won't pay Gold per turn for this.";
+                }
+                "They see no gain in this deal right now."
+            }
+            TreatyKind::Peace => {
+                if !self.wants_peace(other)
+                    || self.primitive_persist_siege(other)
+                    || self.winning_war(other)
+                    || (self.hard_defense()
+                        && self.diplomatic_target() == Some(other)
+                        && !self.endangered()
+                        && !self.overextended_multifront(other))
+                    || (self.strike_against(other).is_some() && !self.endangered())
+                {
+                    return "They are pressing the war.";
+                }
+                if gold_per_turn < 0 {
+                    return "They won't pay that much Gold per turn.";
+                }
+                "They see no gain in this deal right now."
+            }
+        }
+    }
+
     /// Gene `dead_war_peace`: a war nobody fights. The war with `team` is at least the gene's
     /// age, the plan fights someone else (or nobody), no campaign or strike is aimed at `team`,
     /// none of our units stands within two hexes of its cities and its army does not endanger
