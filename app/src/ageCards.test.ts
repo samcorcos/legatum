@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FixtureClient } from './test/fixtureEngine';
 import { withV2, withWorldAges } from './test/vpV2Fixture';
 import {
-  AGE_CARD_VP_TOTAL, ageCards, ageEffects, agePaymentRefusal, cancelAgePayment, cardAsk, cardHint, cardMeter, cardName, cardNameAndAsk, cardVp,
+  ageCards, ageEffects, agePaymentRefusal, cancelAgePayment, cardAsk, cardHint, cardName, cardVp,
   nextPriceLine, payAgeCard, payLabel, paymentWords, pendingAgePayment, pointsReady, priceWords, readyCard, riskLine, turnsLeft,
 } from './ageCards';
 import type { AgePrice, Order, PlayerView } from './types';
@@ -17,7 +17,6 @@ describe('Age card wording', () => {
   it('names a card and says its rule as a sentence', () => {
     expect(cardName('Tribute: pay 320 Gold')).toBe('Tribute');
     expect(cardName('Humble the mighty: capture a city from a rival ahead of you on VP')).toBe('Humble the mighty');
-    expect(cardNameAndAsk('Tribute: pay 320 Gold')).toBe('Tribute, pay 320 Gold');
     expect(cardAsk('Tribute: pay 320 Gold')).toBe('Pay 320 Gold.');
     expect(cardAsk('Treatise: spend 360 Science. Research waits until it is paid')).toBe('Spend 360 Science. Research waits until it is paid.');
   });
@@ -37,13 +36,9 @@ describe('Age card wording', () => {
 
   it('a card is worth 1 VP, then 2 VP from the Machine Age on: 12 VP across the eight Ages', () => {
     expect([2, 3, 4, 5, 6, 7, 8, 9].map(cardVp)).toEqual([1, 1, 1, 1, 2, 2, 2, 2]);
-    expect(AGE_CARD_VP_TOTAL).toBe(12);
   });
 
-  it('only the two capture cards count captures', () => {
-    expect(cardMeter({ kind: 'Breach' }, 0, 1)?.label).toBe('0 of 1 capture');
-    expect(cardMeter({ kind: 'HumbleTheMighty' }, 3, 2)?.label).toBe('2 of 2 captures');
-    expect(cardMeter({ kind: 'Tribute' }, 100, 450)).toBeNull();
+  it('only the two capture cards carry the capture hint', () => {
     expect(cardHint('Breach')).toBe('Captures count after the Age begins. Capitals and wonder cities do not count.');
     expect(cardHint('Tribute')).toBe('');
   });
