@@ -1555,7 +1555,23 @@ mod tests {
 
     #[test]
     fn legacy_plain_and_experimental_hard_saves_and_tapes_load_and_replay() {
-        for legacy_experimental in [false, true] {
+        use std::collections::BTreeMap;
+        // Historical Rules 106 setups (before #1022): plain Hard (no `experimental` key) and
+        // opt-in Hard (experimental) (`"experimental":true`). Both must preserve their canonical
+        // `initial_hash` and replay recorded legacy plain-Hard turns bit-identically, while
+        // continuing a loaded live save adopts the promoted Hard AI.
+        for (legacy_experimental, pinned_initial, pinned_turn3) in [
+            (
+                false,
+                9_501_222_461_237_690_340u64,
+                9_243_386_594_821_795_822u64,
+            ),
+            (
+                true,
+                12_409_133_385_214_938_776u64,
+                9_662_157_703_861_066_578u64,
+            ),
+        ] {
             let mut setup = GameSetup::all_ai(7_100_010);
             setup.players.truncate(2);
             (setup.width, setup.height) = (40, 26);
@@ -1571,9 +1587,28 @@ mod tests {
             let parsed: GameSetup = serde_json::from_str(&setup_json).unwrap();
             assert_eq!(parsed, setup);
 
-            let mut game =
-                Game::from_setup_json(&json::setup_to_value(&parsed).to_string()).unwrap();
-            let initial_hash = game.session.state.hash();
+            // Simulate the historical build's plain ScriptedBrain Hard recording 3 turns.
+            let mut legacy_state = legatum_core::new_game(&parsed);
+            let initial_hash = legacy_state.hash();
+            assert_eq!(
+                initial_hash, pinned_initial,
+                "canonical initial_hash must match Rules 106 historical pin (experimental={legacy_experimental})"
+            );
+            let mut legacy_brains: BTreeMap<_, Box<dyn legatum_ai::Brain>> = legacy_state
+                .players
+                .iter()
+                .map(|p| {
+                    let seed = session::brain_seed(parsed.seed, p.id);
+                    let b: Box<dyn legatum_ai::Brain> =
+                        Box::new(legatum_ai::ScriptedBrain::with_difficulty(
+                            p.faction,
+                            seed,
+                            p.id,
+                            legatum_core::AiDifficulty::Hard,
+                        ));
+                    (p.id, b)
+                })
+                .collect();
             let mut tape = crate::tape::Tape {
                 version: crate::tape::TAPE_VERSION,
                 setup: parsed.clone(),
@@ -1581,33 +1616,43 @@ mod tests {
                 turns: Vec::new(),
             };
             for _ in 0..3 {
-                let orders = game.session.ai_orders();
-                let turn = game.session.state.turn;
-                game.session.step(&orders);
+                let turn = legacy_state.turn;
+                let orders: session::OrderMap = legacy_brains
+                    .iter_mut()
+                    .map(|(&pid, b)| {
+                        let view = legatum_core::player_view(&legacy_state, pid);
+                        (pid, b.orders(&view))
+                    })
+                    .collect();
+                legacy_state = legatum_core::resolve_turn(&legacy_state, &orders).0;
                 tape.turns.push(crate::tape::TapeTurn {
                     turn,
                     orders,
-                    hash: game.session.state.hash().to_string(),
+                    hash: legacy_state.hash().to_string(),
                 });
             }
-            // Recorded turns replay bit-identically with matching initial_hash.
+            assert_eq!(
+                legacy_state.hash(),
+                pinned_turn3,
+                "turn-3 hash must match Rules 106 historical pin (experimental={legacy_experimental})"
+            );
+
+            // Recorded historical turns replay bit-identically with matching initial_hash.
             let tape_json = tape.to_json();
             let round_tripped = crate::tape::Tape::from_json(&tape_json).unwrap();
             let replayed = crate::tape::replay_checked(&round_tripped).unwrap();
             assert!(replayed.first_mismatch(&round_tripped).is_none());
-            assert_eq!(replayed.initial_hash, initial_hash);
-            assert_eq!(
-                replayed.hashes.last().copied(),
-                Some(game.session.state.hash())
-            );
+            assert_eq!(replayed.initial_hash, pinned_initial);
+            assert_eq!(replayed.hashes.last().copied(), Some(pinned_turn3));
 
-            // Saving and reloading continues cleanly under the promoted Hard AI.
-            let saved = game.save_json();
+            // Loading a historical save preserves its exact state hash and continues live play
+            // under the promoted Hard AI.
+            let saved = json::state_to_json(&legacy_state);
             let mut reloaded = Game::from_save_json(&saved).unwrap();
-            assert_eq!(reloaded.session.state.hash(), game.session.state.hash());
+            assert_eq!(reloaded.session.state.hash(), pinned_turn3);
             let next_orders = reloaded.session.ai_orders();
             reloaded.session.step(&next_orders);
-            assert_eq!(reloaded.session.state.turn, game.session.state.turn + 1);
+            assert_eq!(reloaded.session.state.turn, legacy_state.turn + 1);
         }
     }
 

@@ -23,7 +23,11 @@ players are offered **Easy, Normal and Hard**, and all three plan only from the 
 `PlayerView`. Hard is the default: `make_brain` wraps every non-Training Hard seat in
 `SearchBrain` with `SearchConfig::experimental_full()` (win plan, joint army tactics and the fitted
 position value, `crates/ai/src/search/`). A browser that remembers the retired `HardExperimental`
-preference opens on Hard.
+preference opens on Hard. `PlayerSetup::experimental` stays as a retired `serde(default,
+skip_serializing_if)` compatibility field (omitted on new setups, ignored by `make_brain`):
+historical Rules 106 tapes (plain Hard or `"experimental": true`) preserve their `initial_hash` and
+replay their recorded orders bit-identically, while continuing a loaded old Hard save adopts the
+promoted Hard opponent policy for subsequent turns.
 
 **Training is a research tool, not a level a player can choose:**
 its battle study reads the true state, including units the seat cannot see, so no production build
