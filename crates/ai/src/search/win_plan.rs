@@ -874,6 +874,84 @@ fn refine_gold_spending(
         }
     }
 
+    // Case 1.5: High-ROI resource improvement or half-price pillage repair buy at peace.
+    // Connecting strategic supply (Iron/Horses/Niter/Coal/Oil) or high-yield bonus resources
+    // immediately pays far higher ROI per Gold than waiting for a 380+ Gold building buy.
+    if available_gold >= 160 && ctx.threatened_cities == 0 {
+        let mut best_imp: Option<(i64, i32, legatum_core::CityId, ProductionItem)> = None;
+        for c in view.cities.iter().filter(|c| c.owner == me) {
+            if cities_with_buy.contains(&c.id) {
+                continue;
+            }
+            let Some(detail) = c.detail.as_ref() else {
+                continue;
+            };
+            for opt in &detail.options {
+                if !matches!(opt.item, ProductionItem::Improvement { .. }) {
+                    continue;
+                }
+                if detail.producing == Some(opt.item) {
+                    continue;
+                }
+                let Some(imp) = opt.improvement.as_ref() else {
+                    continue;
+                };
+                let Some(cost) = opt.buy_cost else {
+                    continue;
+                };
+                let is_strategic = imp
+                    .resource
+                    .is_some_and(|r| Resource::STRATEGIC.contains(&r));
+                let low_spare = imp
+                    .resource
+                    .is_some_and(|r| spare_supply.get(&r).copied().unwrap_or(0) <= 1);
+                let reserve = if is_strategic && low_spare {
+                    90
+                } else if imp.repair {
+                    100
+                } else {
+                    150
+                };
+                if opt.buy_block.is_some()
+                    || opt.resource_blocker.is_some()
+                    || available_gold - cost < reserve
+                {
+                    continue;
+                }
+                let yield_val = i64::from(
+                    imp.gain.food * 2
+                        + imp.gain.production * 3
+                        + imp.gain.gold * 2
+                        + imp.gain.science * 3,
+                );
+                let mut val = yield_val * 25;
+                if is_strategic {
+                    val += if low_spare { 360 } else { 140 };
+                } else if imp.resource.is_some() {
+                    val += 80;
+                } else if !imp.repair {
+                    // Only buy non-resource terrain improvements when repairing pillage.
+                    continue;
+                }
+                if imp.repair {
+                    val = val * 135 / 100;
+                }
+                if val < 140 {
+                    continue;
+                }
+                let roi = val * 1000 / i64::from(cost.max(1));
+                let cand = (roi, cost, c.id, opt.item);
+                if best_imp.is_none_or(|b| cand.0 > b.0) {
+                    best_imp = Some(cand);
+                }
+            }
+        }
+        if let Some((_, _, city, item)) = best_imp {
+            orders.push(Order::BuyItem { city, item });
+            return;
+        }
+    }
+
     // Case 2: Large treasury surplus at peace -> invest in highest-ROI Science/Production building.
     let econ_buy_reserve = 220;
     if available_gold >= 380 && ctx.threatened_cities == 0 {
