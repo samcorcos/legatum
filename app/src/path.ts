@@ -611,15 +611,9 @@ export function pathTurns(path: Hex[], cost: CostFn, maxMoves: number, movesLeft
     const end = k === null ? i : i + k;
     let prev = at;
     let c = 0;
-<<<<<<< HEAD
-    for (const h of path.slice(i, end + 1)) {
-      c += cost(h, prev) ?? 1;
-      prev = h;
-=======
     for (let j = i; j <= end; j++) {
       c += cost(path[j], prev) ?? 1;
       prev = path[j];
->>>>>>> 23931e0fd (Core/UI: tactical rivers, fresh-water city bonuses, and natural map rendering (#1013))
     }
     const affordable = end === i ? (moves === maxMoves || moves >= c) && moves > 0 : moves >= c;
     if (!affordable) {

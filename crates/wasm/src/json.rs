@@ -199,7 +199,9 @@ pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
         | Some(81) | Some(82) | Some(83) | Some(84) | Some(85) | Some(86) | Some(87) | Some(88)
         | Some(89) | Some(90) | Some(91) | Some(92) | Some(93) | Some(94) | Some(95) | Some(96)
         | Some(97) | Some(98) | Some(99) | Some(100) | Some(101) | Some(102) | Some(103)
-        | Some(104) | Some(105) | Some(106) | Some(107) | Some(108) => upgrade_value_from_50(v),
+        | Some(104) | Some(105) | Some(106) | Some(107) | Some(108) | Some(109) => {
+            upgrade_value_from_50(v)
+        }
         Some(49) => upgrade_value_from_49(v),
         Some(n) if n == u64::from(legatum_core::RULES_VERSION) => parse_state(json),
         Some(n) => Err(format!(
@@ -524,7 +526,9 @@ mod tests {
         // with owner's era and UpgradeWalls adds +10% stackable fortification (up to +50%).
         // Rules 109: Post-game map replay records `GameHistory::owner_deltas` and
         // `GameHistory::city_events` (optional fields; no rule change).
-        assert_eq!(legatum_core::RULES_VERSION, 109);
+        // Rules 110: Tactical rivers & fresh-water city bonuses (#1013): hex-edge river generation,
+        // fresh-water food bonuses, -20% melee river crossing penalty, and +1 unbridged move cost.
+        assert_eq!(legatum_core::RULES_VERSION, 110);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);
@@ -547,7 +551,7 @@ mod tests {
         );
         assert_eq!(state.cities[&city].producing, Some(grow), "{events:?}");
         let save = state_to_json(&state);
-        assert!(save.contains("\"save_version\":109"));
+        assert!(save.contains("\"save_version\":110"));
         assert!(!save.contains("capitals_taken"));
         assert!(
             state
@@ -558,12 +562,12 @@ mod tests {
         assert!(save.contains("\"Grow\""));
         assert_eq!(parse_state(&save).unwrap(), state);
         let mut old: Value = serde_json::from_str(&save).unwrap();
-        old["save_version"] = Value::from(108);
+        old["save_version"] = Value::from(109);
         assert!(
             parse_state(&old.to_string())
                 .unwrap_err()
                 .contains(&format!(
-                    "incompatible rules version: saved Some(108), current {}",
+                    "incompatible rules version: saved Some(109), current {}",
                     legatum_core::RULES_VERSION
                 ))
         );
