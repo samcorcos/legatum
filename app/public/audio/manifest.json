@@ -1931,7 +1931,7 @@
     ],
     "title": "Combat drone multi-rotor pass",
     "author": "Legatum",
-    "source": "Original procedural multi-rotor synthesis (seed 601, four detuned rotor harmonics with Doppler pass-by)",
+    "source": "https://github.com/samcorcos/legatum/blob/master/tools/audio/build_original_fx.py",
     "attribution": "\"Combat drone multi-rotor pass\" by Legatum, CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)",
     "rationale": "A combat drone flies in.",
     "license": "CC0-1.0",
