@@ -280,12 +280,12 @@ export function ObserverBar() {
           </button>
         </Tip>
 
-        <Tip hoverOnly placement="top" content={observer.cleanHud ? 'Show full HUD (H)' : 'Hide HUD for timelapse (H)'}>
+        <Tip hoverOnly placement="top" content={observer.cleanHud ? 'Show panels (H)' : 'Hide panels (H)'}>
           <button
             type="button"
             className={`btn quiet obs-btn${observer.cleanHud ? ' active' : ''}`}
             onClick={toggleCleanHud}
-            aria-label={observer.cleanHud ? 'Show full HUD' : 'Hide HUD for timelapse'}
+            aria-label={observer.cleanHud ? 'Show panels' : 'Hide panels'}
             aria-pressed={observer.cleanHud}
             data-testid="obs-clean-hud"
           >
@@ -294,12 +294,12 @@ export function ObserverBar() {
         </Tip>
 
         {canRecord && (
-          <Tip hoverOnly placement="top" content={recording ? 'Stop recording and save .webm' : 'Record clean map timelapse (.webm)'}>
+          <Tip hoverOnly placement="top" content={recording ? 'Stop recording and save video' : 'Record a map video'}>
             <button
               type="button"
               className={`btn quiet obs-btn obs-rec${recording ? ' recording' : ''}`}
               onClick={toggleRecording}
-              aria-label={recording ? 'Stop timelapse recording' : 'Record map timelapse'}
+              aria-label={recording ? 'Stop recording' : 'Record map video'}
               aria-pressed={recording}
               data-testid="obs-record"
             >

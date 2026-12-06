@@ -59,7 +59,7 @@ export function startTimelapseRecording(
   fps = 30,
 ): TimelapseRecorderHandle {
   if (!isTimelapseRecordingSupported()) {
-    throw new Error('This browser cannot record canvas video.');
+    throw new Error('This browser cannot record video.');
   }
   const stream = canvas.captureStream(fps);
   const mimeType = pickTimelapseMimeType();
