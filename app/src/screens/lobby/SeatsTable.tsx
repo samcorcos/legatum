@@ -39,6 +39,8 @@ export function SeatsTable({
   room?: RoomView;
 }) {
   const colored = slotColorFactions(lobby);
+  // Single Player: only your own seat has a name, so it sits beside "You" and the faction gets the width.
+  const compact = lobby.mode === 'solo';
   return (
     <section className="lobby-card lobby-seats">
       <div className="lobby-card-head">
@@ -47,11 +49,11 @@ export function SeatsTable({
           {activeCount(lobby)} of {MAX_PLAYERS} seats
         </span>
       </div>
-      <div className="seat-table" role="table" aria-label="Seats">
+      <div className={`seat-table ${compact ? 'compact' : ''}`} role="table" aria-label="Seats">
         <div className="seat-row head" role="row">
           <span />
           <span className="lbl">Seat</span>
-          <span className="lbl">{room ? 'Player' : 'Name'}</span>
+          {!compact && <span className="lbl">{room ? 'Player' : 'Name'}</span>}
           <span className="lbl">Faction</span>
           <span className="lbl">Team</span>
           <span />
@@ -67,6 +69,7 @@ export function SeatsTable({
             onChange={onChange ? (patch) => onChange(setSlot(lobby, i, patch)) : undefined}
             onRemove={() => onChange?.(removeSlot(lobby, i))}
             room={room}
+            compact={compact}
           />
         ))}
       </div>
@@ -114,6 +117,7 @@ function SeatRow({
   onChange,
   onRemove,
   room,
+  compact = false,
 }: {
   index: number;
   slot: Slot;
@@ -123,6 +127,7 @@ function SeatRow({
   onChange?: (patch: Partial<Slot>) => void;
   onRemove: () => void;
   room?: RoomView;
+  compact?: boolean;
 }) {
   const closed = slot.kind === 'closed';
   const kinds = slotKinds(mode);
@@ -153,7 +158,7 @@ function SeatRow({
   return (
     <div className={`seat-row ${closed ? 'closed' : ''} ${mine ? 'mine' : ''}`} role="row" style={{ ['--pc' as string]: color }}>
       <span className="seat-swatch" aria-hidden />
-      <span>
+      <span className={compact ? 'seat-who' : undefined}>
         {mine ? (
           <span className="seat-you">You</span>
         ) : slot.kind === 'you' ? (
@@ -175,8 +180,9 @@ function SeatRow({
             ))}
           </select>
         )}
+        {compact && nameCell}
       </span>
-      <span>{nameCell}</span>
+      {!compact && <span>{nameCell}</span>}
       <span>
         {/* Every player picks their faction in their own seat's row; everyone else sees it there. */}
         {!closed && (mine && room?.onMyFaction ? (
