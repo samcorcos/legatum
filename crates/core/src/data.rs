@@ -216,6 +216,8 @@ pub const RAILWAY_MOVES: i32 = 2;
 
 pub const UNIT_SIGHT: i32 = 2;
 pub const CITY_SIGHT: i32 = 3;
+/// Flight: every city of an empire that knows it sees this much farther (spotter aircraft).
+pub const FLIGHT_CITY_SIGHT: i32 = 1;
 
 /// Extra Food in every India city from its city network.
 pub const INDIA_NETWORK_FOOD: i32 = 1;
@@ -1076,7 +1078,8 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
             Other,
         )],
         Banking => &[("Buying with Gold costs 10% less", Other)],
-        Currency | Writing | Industrialization | Flight | Electricity | Electronics => &[],
+        Flight => &[("Cities see 1 tile farther", Other)],
+        Currency | Writing | Industrialization | Electricity | Electronics => &[],
     }
 }
 
