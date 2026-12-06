@@ -449,8 +449,9 @@ export function previewRoute(view: PlayerView, from: Hex, to: Hex, orders: Order
     // unit's route, and even an earlier unit's second step, cannot preempt this first step.
     if (u.id < mover.id && !reservedBy.has(index(route[0]))) {
       const first = route[0];
+      const friendTerrain = viewCost(view, u);
       const available = u.max_moves + (roads?.(u.pos) ? roadMoves(view) : 0);
-      const transit = !hexEq(first, target) && available > (terrain(first) ?? available)
+      const transit = !hexEq(first, target) && available > (friendTerrain(first, u.pos) ?? available)
         && !attacksInPlace(view, { pos: first, military: u.military }, target);
       (transit ? reserved : persistent).add(index(first));
       reservedBy.set(index(first), u);
@@ -492,8 +493,13 @@ export function previewRoute(view: PlayerView, from: Hex, to: Hex, orders: Order
     }
     const atDestination = friends.get(index(to));
     if (atDestination?.stays) return { path, risk: { hex: to, unit: atDestination.unit, stays: true, destination: true }, ...through };
-    const direct = find(from, to, (h) => !hexEq(h, to) && hostiles.has(index(h)) ? null : terrain(h));
-    const cost = (p: Hex[]) => p.reduce((sum, h) => sum + (terrain(h) ?? 1), 0);
+    const direct = find(from, to, (h, prev) => !hexEq(h, to) && hostiles.has(index(h)) ? null : terrain(h, prev));
+    const cost = (p: Hex[]) => {
+      let prev = from;
+      let sum = 0;
+      for (const h of p) { sum += terrain(h, prev) ?? 1; prev = h; }
+      return sum;
+    };
     if (direct && cost(direct) < cost(path)) {
       for (const h of direct.slice(0, -1)) {
         const f = friends.get(index(h));
@@ -520,7 +526,7 @@ export function previewRoute(view: PlayerView, from: Hex, to: Hex, orders: Order
   if (options.exact) return guard(risk(options.exact), false);
   if (ownOrder?.type === 'MoveUnitPath' && hexEq(ownOrder.to, to)) return guard(risk(ownOrder.path), false);
   if (!ownOrder && hexEq(mover.goto, to) && mover.path?.length) return guard(risk(mover.path), false);
-  return guard(risk(plan() ?? find(from, to, (h) => !hexEq(h, to) && hostiles.has(index(h)) ? null : terrain(h))), true);
+  return guard(risk(plan() ?? find(from, to, (h, prev) => !hexEq(h, to) && hostiles.has(index(h)) ? null : terrain(h, prev))), true);
 }
 
 /**

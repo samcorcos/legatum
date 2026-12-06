@@ -239,4 +239,40 @@ describe('Coast-only unit embarkation v1 (UI, path, reach, UnitPanel)', () => {
     view.units[0] = { ...view.units[0], pos: at(0, 2, W), max_moves: 3, moves_left: 3 };
     expect(enemyReach(view).threatened(myShore, 1, true)).toBe(false);
   });
+
+  it('treats an earlier friend disembarking onto rough land as transit (not persistent stop) in previewRoute', () => {
+    const W = 6;
+    const H = 6;
+    const friendCoast = at(1, 2, W);
+    const roughLanding = at(2, 2, W);
+    const beyond = at(3, 2, W);
+    const followerStart = at(1, 1, W);
+    const followerDest = at(2, 3, W);
+    const view = makeGridView(W, H, (c, r) => {
+      if (c === 1 && r === 2) return 'Coast';
+      if (c === 2 && r === 2) return 'Hills';
+      if (c === 3 && r === 2) return 'Grassland';
+      if ((c === 1 && r === 1) || (c === 2 && r === 3)) return 'Grassland';
+      return 'Mountains';
+    }, ['Currency']);
+    // Earlier friend (id 1, 2 moves) disembarks from Coast (1,2) -> Hills (2,2) (1 move!) -> Grassland (3,2) (1 move),
+    // so it passes through Hills (2,2) in transit rather than stopping there.
+    view.units = [
+      {
+        id: 1, owner: view.me, kind: 'Spearman', pos: friendCoast, hp: 100,
+        moves_left: 2, max_moves: 2, strength: 20, ranged: 0, range: 0,
+        military: true, fortify: 0, level: 0, goto: null, upgrade_cost: null,
+      },
+      {
+        id: 2, owner: view.me, kind: 'Spearman', pos: followerStart, hp: 100,
+        moves_left: 2, max_moves: 2, strength: 20, ranged: 0, range: 0,
+        military: true, fortify: 0, level: 0, goto: null, upgrade_cost: null,
+      },
+    ];
+    const orders = [{ type: 'MoveUnit' as const, unit: 1, to: beyond }];
+    const preview = previewRoute(view, followerStart, followerDest, orders, 2);
+    expect(preview.path).toEqual([roughLanding, followerDest]);
+    expect(preview.risk?.reserved).toBe(true);
+    expect(preview.risk?.persistent).toBeUndefined();
+  });
 });

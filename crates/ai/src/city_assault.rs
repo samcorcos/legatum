@@ -647,13 +647,34 @@ fn response_round(view: &PlayerView, unit: &UnitView, target: Hex) -> Option<usi
         return None;
     }
     let path = view.movement_path(unit.owner, unit.kind, unit.pos, target)?;
+    let is_chariot = !unit.owner.is_barbarian()
+        && legatum_core::data::is_chariot_archer_rules(
+            view.rule_experiments.faction_rules_off,
+            view.made_by(unit),
+            unit.kind,
+        );
     let mut moves = unit.max_moves;
+    let mut prev = unit.pos;
     for &h in &path {
-        let cost = view.tile(h)?.move_cost()?;
+        let base = view.tile_move_cost_for(unit.owner, h)?;
+        let shore = view
+            .tile(prev)
+            .is_some_and(|t| t.terrain == Some(legatum_core::Terrain::Coast))
+            || view
+                .tile(h)
+                .is_some_and(|t| t.terrain == Some(legatum_core::Terrain::Coast));
+        let cost = if shore {
+            1
+        } else if is_chariot {
+            legatum_core::data::chariot_step_cost(base, unit.max_moves)
+        } else {
+            base
+        };
         if !legatum_core::rules::movement::can_step(moves, unit.max_moves, cost) {
             return None;
         }
         moves = (moves - cost).max(0);
+        prev = h;
     }
     (!path.is_empty()).then_some(path.len())
 }
@@ -990,5 +1011,28 @@ mod tests {
             p.orders
         );
         assert!(p.retreats.contains(&UnitId(1)));
+    }
+
+    #[test]
+    fn coast_assault_response_counts_embark_and_rough_disembark_steps() {
+        let mut view = ViewBuilder::new(26, 18)
+            .city(1, ME, Hex::new(3, 8), 2)
+            .city(9, ENEMY, CITY, 3)
+            .terrain(Hex::new(9, 8), legatum_core::Terrain::Coast)
+            .terrain(Hex::new(8, 8), legatum_core::Terrain::Hills)
+            .terrain(Hex::new(9, 7), legatum_core::Terrain::Mountains)
+            .terrain(Hex::new(9, 9), legatum_core::Terrain::Mountains)
+            .terrain(Hex::new(10, 7), legatum_core::Terrain::Mountains)
+            .terrain(Hex::new(10, 9), legatum_core::Terrain::Mountains)
+            .unit(1, ME, UnitKind::Spearman, Hex::new(8, 8))
+            .build();
+        view.research.known.push(legatum_core::TechId::Currency);
+        let unit = view.units.iter().find(|u| u.id == UnitId(1)).unwrap();
+        // Path (8,8) Hills -> (9,8) Coast (1) -> (10,8) CITY (1) = 2 moves = round 2.
+        assert_eq!(
+            response_round(&view, unit, CITY),
+            Some(2),
+            "coastal assault response across Coast must be recognized as feasible in round 2"
+        );
     }
 }
