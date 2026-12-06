@@ -978,6 +978,7 @@ impl Host {
                 deal_quotes: true,
                 deal_quote_gpt: true,
                 observer_perspectives: true,
+                combined_forecast: true,
             };
             let view = game.seat_view_message(&game.seats[seat]);
             // The joined name is part of the saved history; save only when it changed.

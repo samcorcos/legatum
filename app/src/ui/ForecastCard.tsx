@@ -277,15 +277,21 @@ export function combinedSummary(c: CombinedUnitForecast) {
   const rangedCount = c.attacks.filter((a) => a.attack_kind === 'Ranged' || a.attack_kind === 'Air').length;
   const meleeCount = c.attacks.filter((a) => a.attack_kind === 'Melee').length;
   const title = `Combined (${totalCount} attacks)`;
+  const airCount = c.attacks.filter((a) => a.attack_kind === 'Air').length;
+  const qualifier = airCount > 1
+    ? 'if the air strikes get through and it stays in reach'
+    : airCount === 1
+      ? 'if the air strike gets through and it stays in reach'
+      : 'if it stays in reach';
   const outcome = c.killed_in_ranged
-    ? 'Destroyed in ranged wave if it stays in reach'
+    ? `Destroyed in ranged wave ${qualifier}`
     : c.killed
-      ? 'Destroyed if it stays in reach'
-      : `Survives at ${c.hp_after} health if it stays in reach`;
+      ? `Destroyed ${qualifier}`
+      : `Survives at ${c.hp_after} health ${qualifier}`;
   const tone: 'good' | 'mid' = c.killed ? 'good' : 'mid';
   const rows: { key: string; label: string; detail: string; note?: string }[] = [];
   if (rangedCount > 0) {
-    const hasAir = c.attacks.some((a) => a.attack_kind === 'Air');
+    const hasAir = airCount > 0;
     const hasRanged = c.attacks.some((a) => a.attack_kind === 'Ranged');
     const waveLabel = hasAir && hasRanged ? 'Air & ranged wave' : hasAir ? 'Air strike wave' : 'Ranged wave';
     rows.push({
@@ -305,6 +311,7 @@ export function combinedSummary(c: CombinedUnitForecast) {
     });
   }
   if (meleeCount > 0) {
+    const replyingAttackers = c.attacks.filter((a) => a.attack_kind === 'Melee' && a.damage_to_attacker > 0).length;
     rows.push({
       key: 'melee',
       label: `Melee wave (${meleeCount})`,
@@ -312,7 +319,7 @@ export function combinedSummary(c: CombinedUnitForecast) {
       note: c.killed_in_ranged
         ? '(ranged wave already destroys target)'
         : c.total_reply > 0
-          ? `(reply −${c.total_reply}${meleeCount > 1 ? ' split' : ''})`
+          ? `(reply −${c.total_reply}${replyingAttackers > 1 ? ' split' : ''})`
           : undefined,
     });
   }
@@ -364,7 +371,7 @@ export function CombinedForecastCard({
         </div>
       </div>
       <CombinedBlock combined={combined} hideTitle />
-      <div className="forecast-foot forecast-note">Simultaneous turn: rival moves or healing can still change the result.</div>
+      <div className="forecast-foot forecast-note">Simultaneous turn: rival moves, fire, or healing can still change the result.</div>
     </div>
   );
 }

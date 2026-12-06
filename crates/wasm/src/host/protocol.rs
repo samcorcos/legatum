@@ -164,6 +164,10 @@ pub(crate) enum ServerMessage {
         /// entire team (human and AI) is eliminated.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         observer_perspectives: bool,
+        /// This host answers `combined_forecast` requests. Omitted when false so older hosts
+        /// without combined forecast keep the feature off on newer guests.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        combined_forecast: bool,
     },
     SeatToken {
         seat: usize,

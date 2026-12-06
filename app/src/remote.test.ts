@@ -693,8 +693,20 @@ describe('online game status', () => {
       expect(sockets).toHaveLength(2);
     });
 
-    it('keys combined_forecast replies to (turn, queue_revision) and ignores stale replies', () => {
+    it('keeps combinedForecast off when connected to an older host that omits combined_forecast in welcome', () => {
       const { client, sockets } = joined();
+      const target = { q: 6, r: 6 };
+      const attacks = [{ unit: 1, kind: 'Ranged' as const }, { unit: 2, kind: 'Ranged' as const }];
+      expect(client.combinedForecast(0, target, attacks, 1)).toBeNull();
+      expect(sockets[0].sent.filter((m) => m.type === 'combined_forecast')).toHaveLength(0);
+    });
+
+    it('keys combined_forecast replies to (turn, queue_revision) and ignores stale replies', () => {
+      const { client, sockets } = setup();
+      client.connect();
+      sockets[0].open();
+      sockets[0].push({ type: 'welcome', seat: 1, game_id: 'g1', orders: [], combined_forecast: true });
+      sockets[0].push({ type: 'view', view: view(1) });
       const target = { q: 6, r: 6 };
       const a1 = [{ unit: 1, kind: 'Ranged' as const }, { unit: 2, kind: 'Ranged' as const }];
       const a2 = [...a1, { unit: 3, kind: 'Melee' as const }];

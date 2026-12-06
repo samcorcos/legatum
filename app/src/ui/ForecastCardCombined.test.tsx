@@ -195,4 +195,30 @@ describe('Combined combat forecast UI (#953)', () => {
     );
     expect(why).toContain('combined result');
   });
+
+  it('qualifies air-supported combined forecasts as assuming the air strikes get through', () => {
+    const combined: CombinedUnitForecast = {
+      defender: 10,
+      defender_owner: 1,
+      defender_kind: 'Tank',
+      defender_hp: 90,
+      hp_after_ranged: 30,
+      hp_after: 0,
+      ranged_damage: 60,
+      city_fire_damage: 0,
+      melee_damage: 35,
+      killed_in_ranged: false,
+      killed: true,
+      total_reply: 14,
+      attacks: [
+        { unit: 1, kind: 'Bomber', attack_kind: 'Air', hp: 100, damage_to_defender: 30, damage_to_attacker: 0 },
+        { unit: 2, kind: 'Bomber', attack_kind: 'Air', hp: 100, damage_to_defender: 30, damage_to_attacker: 0 },
+        { unit: 3, kind: 'Tank', attack_kind: 'Melee', hp: 100, damage_to_defender: 35, damage_to_attacker: 14 },
+      ],
+    };
+    const s = combinedSummary(combined);
+    expect(s.outcome).toContain('if the air strikes get through');
+    expect(s.rows[0].label).toBe('Air strike wave (2)');
+    expect(s.rows[1].note).toBe('(reply −14)');
+  });
 });

@@ -71,7 +71,7 @@ export type ClientMsg =
 
 export type ServerMsg =
   | { type: 'seat_token'; seat: number; game_id: string; token: string }
-  | { type: 'welcome'; seat: number; game_id: string; orders: Order[]; map_pings?: boolean; deal_quotes?: boolean; deal_quote_gpt?: boolean; observer_perspectives?: boolean }
+  | { type: 'welcome'; seat: number; game_id: string; orders: Order[]; map_pings?: boolean; deal_quotes?: boolean; deal_quote_gpt?: boolean; observer_perspectives?: boolean; combined_forecast?: boolean }
   | { type: 'view'; view: PlayerView; observer?: boolean; perspective?: number | null }
   | { type: 'seats'; seats: SeatStatus[]; turn_seconds_left?: number | null }
   | { type: 'validation'; errors: OrderError[] }
@@ -377,6 +377,8 @@ export class RemoteClient implements GameClient {
   private hostDealQuoteGpt = false;
   /** The host supports `observer_perspective` for eliminated-team seats. */
   private hostObserverPerspectives = false;
+  /** The host answers `combined_forecast` requests (omitted on older hosts). */
+  private hostCombinedForecast = false;
   /** The host unlocked full-map observer mode for this seat on the latest `view`. */
   private observerUnlocked = false;
   private dealQuotes = new Map<number, { resolve: (q: DealSuggestion) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }>();
@@ -581,6 +583,7 @@ export class RemoteClient implements GameClient {
         this.hostDealQuotes = msg.deal_quotes === true;
         this.hostDealQuoteGpt = msg.deal_quote_gpt === true;
         this.hostObserverPerspectives = msg.observer_perspectives === true;
+        this.hostCombinedForecast = msg.combined_forecast === true;
         this.observerUnlocked = false;
         this.attempts = 0;
         // Restore the server snapshot with the following view, before enabling Ready.
@@ -847,6 +850,7 @@ export class RemoteClient implements GameClient {
   }
 
   combinedForecast(_player: number, target: Hex, attacks: CombinedAttackInput[], queueRevision = 0): CombinedUnitForecast | null {
+    if (!this.hostCombinedForecast) return null;
     const turn = this.cachedView?.turn ?? 0;
     if (queueRevision > this.combinedQueueRev) {
       this.combinedQueueRev = queueRevision;
