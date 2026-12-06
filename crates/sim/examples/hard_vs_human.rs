@@ -1948,6 +1948,7 @@ mod tests {
         // Combat without dice (rules 103) leaves no win on this tape.
         // Four split technologies (rules 104) give three cities at T50, two at T62 and an
         // elimination win at T135.
+        // Coast embarkation (rules 105, #967) leaves no win on this tape.
         assert_eq!(
             first_map_game(true),
             json!({
@@ -1956,9 +1957,9 @@ mod tests {
                 "cities_t62": 2,
                 "vp_t100": 0,
                 "vp_t60": 0,
-                "win": true,
-                "win_turn": 135,
-                "win_type": "elimination",
+                "win": false,
+                "win_turn": null,
+                "win_type": null,
             })
         );
     }

@@ -25,7 +25,7 @@ pub fn invariants(state: &GameState) -> Result<(), String> {
     let mut classes = BTreeMap::new();
     let mut teams = BTreeMap::new();
     for unit in state.units.values() {
-        if state.map.move_cost(unit.pos).is_none() {
+        if state.unit_step_cost(unit, unit.pos).is_none() {
             return Err(format!(
                 "unit position: {:?} at {:?} is not passable",
                 unit.id, unit.pos
