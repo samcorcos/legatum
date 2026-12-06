@@ -1,10 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fileURLToPath } from 'node:url';
 import { alphaOf } from '../test/pngAlpha';
-import { CITY_ERAS, CITY_GROUND, CITY_TIERS, WALLED_TOWN_SCALE, baseCityStem, cityArtArrivals, cityArtEpoch, cityBannerRise, cityDrawDrop, cityDrawScale, cityImage, cityPlacement, cityRing, citySprawlOffset, cityStem, cityTier, cityUrl, markStem, missingCityArt, resolveWallRing, ringEraOf, spriteSize, traceCityArt, wallDrawScale, wallStem, wallTierOf } from './cityArt';
+import { CITY_ERAS, CITY_GROUND, CITY_TIERS, CITY_WORLD, WALLED_TOWN_SCALE, baseCityStem, cityArtArrivals, cityArtEpoch, cityBannerRise, cityDrawDrop, cityDrawScale, cityImage, cityPlacement, cityRing, cityStem, cityTier, cityUrl, markStem, missingCityArt, placeCity, resolveWallRing, ringEraOf, spriteSize, traceCityArt, wallDrawScale, wallStem, wallTierOf } from './cityArt';
 import cityScaleData from './cityScale.json';
 import { HEX_SIZE, HEX_W } from './grid';
-import { CITY_WORLD } from './terrain';
 
 const only = (...stems: string[]) => (stem: string, size: 64 | 128 | 512) => size === 512 && stems.includes(stem);
 
@@ -79,18 +78,37 @@ describe('city art', () => {
     }
   });
 
-  it('nudges sprawling cities gently away from adjacent water/mountain hexes while keeping small tiers and islands centered', () => {
+  it('nudges sprawling cities away from blocked neighbours while keeping townScale and ringScale equal to inland values everywhere', () => {
     // Small settlements that fit inside the hex stay centered even beside water/mountains.
-    expect(citySprawlOffset(0.65, [0, 1])).toEqual({ dx: 0, dy: 0 });
-    expect(citySprawlOffset(0.72, [0])).toEqual({ dx: 0, dy: 0 });
+    expect(cityPlacement(0.65, false, [0, 1])).toMatchObject({ dx: 0, dy: 0, fits: true });
+    expect(cityPlacement(0.72, false, [0])).toMatchObject({ dx: 0, dy: 0, fits: true });
     // Sprawling metropolis with water/mountains to the East shifts gently West toward open land.
-    const eastBlocked = citySprawlOffset(1.37, [0]);
+    const eastBlocked = cityPlacement(1.37, false, [0]);
     expect(eastBlocked.dx).toBeLessThan(-5);
     expect(eastBlocked.dx).toBeGreaterThanOrEqual(-14);
     expect(eastBlocked.dy).toBeCloseTo(0);
     // Opposing barriers (isthmus / 1-hex island) cancel cleanly to (0, 0).
-    expect(citySprawlOffset(1.37, [0, 3])).toEqual({ dx: 0, dy: 0 });
-    expect(citySprawlOffset(1.37, [0, 1, 2, 3, 4, 5])).toEqual({ dx: 0, dy: 0 });
+    expect(cityPlacement(1.37, false, [0, 3])).toMatchObject({ dx: 0, dy: 0 });
+    expect(cityPlacement(1.37, false, [0, 1, 2, 3, 4, 5])).toMatchObject({ dx: 0, dy: 0 });
+
+    // One world scale: townScale and ringScale NEVER shrink below inland values for any blocked-neighbour set.
+    const baseScale = cityDrawScale('medieval-metropolis');
+    const inlandWalled = cityPlacement(baseScale, true, []);
+    const inlandUnwalled = cityPlacement(baseScale, false, []);
+    const blockedSets: { label: string; dirs: number[] }[] = [
+      { label: 'single Coast', dirs: [0] },
+      { label: 'three Coast', dirs: [0, 1, 5] },
+      { label: 'isthmus', dirs: [0, 3] },
+      { label: '1-hex island', dirs: [0, 1, 2, 3, 4, 5] },
+    ];
+    for (const { label, dirs } of blockedSets) {
+      const walled = cityPlacement(baseScale, true, dirs);
+      expect(walled.townScale, `walled ${label} townScale`).toBe(inlandWalled.townScale);
+      expect(walled.ringScale, `walled ${label} ringScale`).toBe(inlandWalled.ringScale);
+      const unwalled = cityPlacement(baseScale, false, dirs);
+      expect(unwalled.townScale, `unwalled ${label} townScale`).toBe(inlandUnwalled.townScale);
+      expect(unwalled.ringScale, `unwalled ${label} ringScale`).toBe(inlandUnwalled.ringScale);
+    }
   });
   it('sizes follow the art bands: 1-3, 4-7, 8-12, 13+', () => {
     expect([1, 3, 4, 7, 8, 12, 13, 30].map(cityTier)).toEqual(['hamlet', 'hamlet', 'town', 'town', 'city', 'city', 'metropolis', 'metropolis']);
@@ -262,25 +280,38 @@ it('uses the dedicated Theodosian double-wall ring and footings for Walls of Con
   expect(cityRing({ ...baseView, cities: [building] } as never, building as never)).toBe('constantinople-walls-footings');
 });
 
-it('keeps painted walled-metropolis alpha off blocked Coast/Mountain neighbors while leaving inland cities uncapped', () => {
+it('keeps painted walled-metropolis alpha off blocked Coast/Mountain neighbors by stepping down tier at 100% one-world house scale', () => {
   const apothem = (HEX_SIZE * Math.sqrt(3)) / 2;
+  const targetWorldHouse = cityScaleData.targetHouseHeightPx * cityScaleData.globalScaleFactor;
   const cases: { label: string; blocked: number[] }[] = [
     { label: 'east coast', blocked: [0] },
     { label: 'southeast coast', blocked: [1] },
+    { label: 'three coast peninsula', blocked: [0, 1, 5] },
     { label: 'northwest mountain', blocked: [4] },
+    { label: 'isthmus', blocked: [0, 3] },
     { label: '1-hex island', blocked: [0, 1, 2, 3, 4, 5] },
   ];
   for (const era of ['medieval', 'renaissance', 'industrial', 'future'] as const) {
+    const eraIdx = CITY_ERAS.indexOf(era);
     const baseScale = cityDrawScale(`${era}-metropolis`);
-    const inland = cityPlacement(baseScale, true, [], CITY_WORLD);
+    const inland = placeCity(eraIdx, 'metropolis', true, []);
+    expect(inland.tier).toBe('metropolis');
     expect(inland.dx).toBe(0);
     expect(inland.dy).toBe(0);
     expect(inland.townScale).toBeCloseTo(baseScale);
     expect(inland.ringScale).toBeCloseTo(wallDrawScale(baseScale));
 
-    const png = alphaOf(fileURLToPath(new URL(`../assets/cities/${era}-walls-metropolis.png`, import.meta.url)));
     for (const { label, blocked } of cases) {
-      const p = cityPlacement(baseScale, true, blocked, CITY_WORLD);
+      const p = placeCity(eraIdx, 'metropolis', true, blocked);
+      const displayStem = `${era}-${p.tier}` as keyof typeof cityScaleData.sprites;
+      const { houseHeightPx } = cityScaleData.sprites[displayStem];
+      // Every coastal/peninsula/isthmus/island site keeps 100% exact inland one-world house scale (never shrunk).
+      expect(p.townScale, `${era} ${label} townScale`).toBe(cityDrawScale(displayStem));
+      expect(p.ringScale, `${era} ${label} ringScale`).toBe(wallDrawScale(p.townScale));
+      expect(houseHeightPx * p.townScale, `${era} ${label} world house height`).toBeCloseTo(targetWorldHouse, 1);
+
+      const ringStem = resolveWallRing(eraIdx, false, false, false, p.tier)!;
+      const png = alphaOf(fileURLToPath(new URL(`../assets/cities/${ringStem}.png`, import.meta.url)));
       const drawSize = CITY_WORLD * p.ringScale;
       const drop = cityDrawDrop();
       for (const dir of blocked) {
@@ -298,7 +329,7 @@ it('keeps painted walled-metropolis alpha off blocked Coast/Mountain neighbors w
           }
         }
         // Dense painted masonry stays within the city's hex edge (allow <= 2.5 world px for anti-aliased corner bevels).
-        expect(maxProj, `${era} ${label} dir=${dir}`).toBeLessThanOrEqual(apothem + 2.5);
+        expect(maxProj, `${era} ${label} (${ringStem}) dir=${dir}`).toBeLessThanOrEqual(apothem + 2.5);
       }
     }
   }

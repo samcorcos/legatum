@@ -8,7 +8,7 @@
 // grid, glyphs, towns, fog, territory, fog hatch, unexplored veil, known edge.
 import type { CityView, PlayerView, Terrain } from '../types';
 import { PLAYER_BORDER_DASH, rgba } from '../theme';
-import { CITY_CANVAS, CITY_ERAS, CITY_GROUND, WALLED_TOWN_SCALE, townOval, cityArtArrivals, cityDrawDrop, cityDrawScale, cityPlacement, drawCityCanvas, cityArtEpoch, cityImage, cityStem, cityTier, isBuildingConstantinopleWalls, resolveWallRing, walledTown, markStem, ringEraOf, spriteSize, traceCityArt, wallDrawScale } from './cityArt';
+import { CITY_CANVAS, CITY_ERAS, CITY_GROUND, CITY_WORLD, WALLED_TOWN_SCALE, blockedCityDirs, townOval, cityArtArrivals, cityDrawDrop, drawCityCanvas, cityArtEpoch, cityImage, cityStem, cityTier, isBuildingConstantinopleWalls, placeCity, resolveWallRing, walledTown, markStem, ringEraOf, spriteSize, traceCityArt, wallDrawScale, type CityTier } from './cityArt';
 import { sitesOf } from './constructionSites';
 import { mapBorderColor, mapPlayerColor, type BorderSpec, type MapStyle } from './style';
 import { getBorderVariant, type BorderVariant } from './borderVariant';
@@ -106,7 +106,7 @@ const MARGIN = 96;
 /** Padding (device px) around the band/veil scratch so blurs don't fade at chunk seams. */
 const PAD = 72;
 /** Reference world size for a city master. Detailed towns use their measured per-sprite scale. */
-export const CITY_WORLD = 92;
+export { CITY_WORLD };
 export const CITY_DROP = 18;
 /** A town's footprint about its hex centre (world units): the land art and ruins beside a town keep clear of it. */
 export const TOWN_OVAL = townOval(CITY_WORLD, cityDrawDrop());
@@ -521,15 +521,8 @@ export class TerrainCache {
       ) => {
         const c = cMap.get(idx);
         if (!c || !srcTiles.length) return;
-        const blocked: number[] = [];
-        for (let e = 0; e < 6; e++) {
-          const nb = neighborIndex(idx, e, this.w, this.h);
-          if (nb < 0) { blocked.push(e); continue; }
-          const nt = srcTiles[nb];
-          if (nt?.explored && (isWater(nt.terrain) || nt.terrain === 'Mountains')) blocked.push(e);
-        }
-        const stem = cityStem(eMap.get(c.owner) ?? 0, cityTier(c.population), c.id);
-        const p = cityPlacement(cityDrawScale(stem), wMap.has(idx), blocked, CITY_WORLD);
+        const blocked = blockedCityDirs(idx, srcTiles, this.w, this.h);
+        const p = placeCity(eMap.get(c.owner) ?? 0, cityTier(c.population), wMap.has(idx), blocked, c.id);
         const fp = wMap.has(idx) ? p.ringScale : p.townScale;
         const halfW = CITY_WORLD * fp * 0.5;
         const cx = centerX(idx, this.w) + p.dx;
@@ -2357,24 +2350,20 @@ export class TerrainCache {
     const tier = cityTier(this.hold.pop.get(i) ?? ci.population);
     g.imageSmoothingEnabled = true;
     g.imageSmoothingQuality = 'high';
-    const stem = far ? markStem(tier) : cityStem(era, tier, ci.id);
-    const rstem = this.ringStem(i);
-    const baseTownScale = far ? 1 : cityDrawScale(stem);
-    let townScale = baseTownScale;
-    let ringScale = wallDrawScale(baseTownScale);
+    const hasWall = this.wallAt.has(i);
+    let displayTier = tier;
+    let townScale = 1;
+    let ringScale = wallDrawScale(1);
     if (!far) {
-      const blocked: number[] = [];
-      for (let e = 0; e < 6; e++) {
-        const nb = neighborIndex(i, e, this.w, this.h);
-        if (nb < 0) { blocked.push(e); continue; }
-        const nt = this.tiles[nb];
-        if (nt?.explored && (isWater(nt.terrain) || nt.terrain === 'Mountains')) blocked.push(e);
-      }
-      const p = cityPlacement(baseTownScale, Boolean(rstem), blocked, CITY_WORLD);
+      const blocked = blockedCityDirs(i, this.tiles, this.w, this.h);
+      const p = placeCity(era, tier, hasWall, blocked, ci.id);
+      displayTier = p.tier;
       townScale = p.townScale;
       ringScale = p.ringScale;
       if (p.dx !== 0 || p.dy !== 0) g.translate(p.dx, p.dy);
     }
+    const stem = far ? markStem(tier) : cityStem(era, displayTier, ci.id);
+    const rstem = this.ringStem(i, far ? undefined : displayTier);
     const drop = far ? CITY_DROP : cityDrawDrop();
     const size = spriteSize(CITY_WORLD * s * (far ? 1 : Math.max(townScale, ringScale)));
     const img = stem ? cityImage(stem, size) : null;
@@ -2397,11 +2386,11 @@ export class TerrainCache {
    * The wall ring a town shows: finished Walls drawn by their level (`ringEraOf`) or dedicated special ring (`constantinople-walls`),
    * else the footings of Walls being built (also while a finishing moment holds the finished ring back), else none.
    */
-  ringStem(i: number): string | null {
+  ringStem(i: number, tierOverride?: CityTier): string | null {
     const wall = this.wallAt.get(i);
     if (!wall) return null;
     const population = this.hold.pop.get(i) ?? this.cityAt.get(i)?.population;
-    const tier = population === undefined ? undefined : cityTier(population);
+    const tier = tierOverride ?? (population === undefined ? undefined : cityTier(population));
     return resolveWallRing(wall.ring, wall.bastion, wall.constantinople, wall.building || this.hold.walls.has(i), tier);
   }
 

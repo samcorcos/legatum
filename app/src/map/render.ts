@@ -19,8 +19,8 @@ import { iconEpoch, tintedIcon } from '../icons';
 import type { LookId } from '../brand/look';
 import { SELECT_HALO, SELECT_INK, selectionBreath, selectionBurst } from './selectionMark';
 import { MAP_STYLES, mapBorderColor, mapPlayerColor, type MapStyle } from './style';
-import { cityBannerRise, cityDrawDrop, cityDrawScale, cityPlacement, cityStem, cityTier } from './cityArt';
-import { CITY_DROP, CITY_WORLD, TerrainCache, TOWN_OVAL } from './terrain';
+import { blockedCityDirs, cityBannerRise, cityDrawDrop, cityDrawScale, cityStem, cityTier, placeCity } from './cityArt';
+import { CITY_DROP, TerrainCache, TOWN_OVAL } from './terrain';
 import { getBorderVariant } from './borderVariant';
 import { getTerrainVariant } from './terrainVariant';
 import { BANNER_BOTTOM, CITY_UNIT_DROP, HEX_SIZE, K, PIP_HALF, sealRadius, boundary, centerX, centerY, hexPath, isFar, neighborIndex, tokenHalf, tracePolylines } from './grid';
@@ -567,20 +567,12 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     city: (id) => {
       const c = view.cities.find((x) => x.id === id);
       if (!c) return null;
-      const ring = cityRing(view, c);
+      const baseRing = cityRing(view, c);
       const tile = tileIndex(c.pos, view.width, view.height);
-      const blocked: number[] = [];
-      if (tile >= 0) {
-        for (let e = 0; e < 6; e++) {
-          const nb = neighborIndex(tile, e, view.width, view.height);
-          if (nb < 0) { blocked.push(e); continue; }
-          const nt = view.tiles[nb];
-          if (nt?.explored && (nt.terrain === 'Ocean' || nt.terrain === 'Coast' || nt.terrain === 'Mountains')) blocked.push(e);
-        }
-      }
+      const blocked = blockedCityDirs(tile, view.tiles, view.width, view.height);
       const era = Math.max(0, (view.players.find((p) => p.id === c.owner)?.era ?? 1) - 1);
-      const stem = cityStem(era, cityTier(c.population), c.id);
-      const placement = cityPlacement(cityDrawScale(stem), Boolean(ring), blocked, CITY_WORLD);
+      const placement = placeCity(era, cityTier(c.population), Boolean(baseRing), blocked, c.id);
+      const ring = baseRing ? cityRing(view, c, placement.tier) : null;
       return { population: c.population, owner: c.owner, ring, placement };
     },
     unitAt: (id) => { const u = view.units.find((x) => x.id === id); return u ? inp.unitPos.get(id) ?? hexToPixel(u.pos, HEX_SIZE) : null; },
