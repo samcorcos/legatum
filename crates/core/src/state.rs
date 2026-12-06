@@ -508,8 +508,10 @@ pub struct City {
     /// Completed Walls level, 0 when unwalled. A captured city retains it.
     #[serde(default, skip_serializing_if = "is_zero_u8")]
     pub walls_level: u8,
-    /// Damage the Walls bar has taken (`combat::walls_hp`). It never heals on its own: the next
-    /// completed Walls build restores it, and a bar that reaches 0 destroys the Walls.
+    /// Damage the Walls bar has taken (`combat::walls_hp`). Standing Walls repair passively after
+    /// `combat::WALLS_QUIET_TURNS` quiet turns with no adjacent at-war military unit
+    /// (`rules::cities::repair_walls`), or immediately via a completed Walls build; a bar that
+    /// reaches 0 destroys the Walls.
     #[serde(default, skip_serializing_if = "is_zero_i32")]
     pub walls_damage: i32,
     /// Empire that breached this city's Walls during the current war (`Event::WallsBreached`).

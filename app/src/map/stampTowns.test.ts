@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { TerrainCache } from './terrain';
+import { CITY_GROUND, cityDrawDrop, cityDrawScale, cityPlacement } from './cityArt';
+import { worldOf } from './momentFx';
+import { wallGlintBox } from './momentFxDraw';
+import { CITY_WORLD, TerrainCache } from './terrain';
 
 describe('TerrainCache.stampTowns HiDPI transform', () => {
   it('applies CSS-pixel dpr scaling before translating and scaling towns (regression #484)', () => {
@@ -113,5 +116,78 @@ describe('TerrainCache wall ring selection and cache invalidation', () => {
     TerrainCache.prototype.update.call(cache as unknown as TerrainCache, building as never);
     expect(TerrainCache.prototype.ringStem.call(cache as unknown as TerrainCache, 0)).toBe('constantinople-walls-footings');
     expect(TerrainCache.prototype.ringStem.call(cache as unknown as TerrainCache, 1)).toBe('constantinople-walls-footings');
+  });
+
+  it('invalidates a neighboring chunk at the 0.85 cache level when revealing an East Coast shifts a walled Metropolis westward across the chunk edge', () => {
+    const w = 14, h = 4;
+    const westChunk = { level: 3, cx: 0, cy: 0, stale: false, canvas: null, used: 0 };
+    const eastChunk = { level: 3, cx: 1, cy: 0, stale: false, canvas: null, used: 0 };
+    const chunks = new Map([
+      ['3:0:0', westChunk],
+      ['3:1:0', eastChunk],
+    ]);
+    const cache = {
+      w,
+      h,
+      organic: false,
+      tiles: [] as unknown[],
+      cityAt: new Map(),
+      wallAt: new Map(),
+      ownerEra: new Map(),
+      sig: new Int32Array(w * h),
+      hold: { towns: new Set<number>(), walls: new Set<number>(), pop: new Map(), era: new Map(), owner: new Map(), sig: '' },
+      chunks,
+      cancelJob: vi.fn(),
+      rebuildRelief: vi.fn(),
+      rebuildFields: vi.fn(),
+      staleNear: (TerrainCache.prototype as unknown as { staleNear: (r: [number, number, number, number][]) => void }).staleNear,
+    };
+    const makeMapView = (eastExplored: boolean) => {
+      const tiles = Array.from({ length: w * h }, () => ({ explored: true, visible: true, terrain: 'Grassland', owner: 0 }));
+      // City at (q=10, r=1) sits at wx=654.71, east of the lv=3 (0.85) chunk boundary at wx=602.35.
+      // Its East neighbor (q=11, r=1) sits at wx=717.07 (114.7 world px east of 602.35), strictly outside
+      // a single-tile staleNear margin (HEX_SIZE * 2.4 = 86.4) from chunk 3:0,0.
+      tiles[1 * w + 11] = { explored: eastExplored, visible: eastExplored, terrain: eastExplored ? 'Coast' : 'Grassland', owner: 0 };
+      return {
+        width: w,
+        height: h,
+        me: 0,
+        players: [{ id: 0, faction: 'Byzantium', era: 2 }],
+        tiles,
+        cities: [{ id: 1, owner: 0, pos: { q: 10, r: 1 }, population: 14, visible: true, walls: true, walls_level: 3 }],
+      };
+    };
+
+    const cacheView = cache as unknown as TerrainCache;
+    TerrainCache.prototype.update.call(cacheView, makeMapView(false) as never);
+    westChunk.stale = false;
+    eastChunk.stale = false;
+
+    // Revealing the East Coast tile shifts the walled Metropolis westward into chunk 3:0,0; both chunks must invalidate.
+    TerrainCache.prototype.update.call(cacheView, makeMapView(true) as never);
+    expect(eastChunk.stale).toBe(true);
+    expect(westChunk.stale).toBe(true);
+  });
+
+  it('aligns wallGlintBox with the shared shifted cityPlacement box', () => {
+    const baseScale = cityDrawScale('medieval-metropolis');
+    const placement = cityPlacement(baseScale, true, [0], CITY_WORLD);
+    expect(placement.dx).toBeLessThan(0);
+
+    const at = { q: 10, r: 1 };
+    const zoom = 1.5;
+    const box = wallGlintBox(
+      at,
+      { population: 14, owner: 0, ring: 'medieval-walls-metropolis', placement },
+      1,
+      { toScreen: (p) => ({ x: p.x * zoom, y: p.y * zoom }), zoom, eraOf: () => 2 },
+    );
+
+    const w = worldOf(at);
+    const drawSize = CITY_WORLD * placement.ringScale * zoom;
+    const groundCenter = (CITY_GROUND.x0 + CITY_GROUND.x1) / 2;
+    expect(box.s).toBeCloseTo(drawSize, 5);
+    expect(box.x).toBeCloseTo((w.x + placement.dx) * zoom - (groundCenter / 512) * drawSize, 5);
+    expect(box.y).toBeCloseTo((w.y + placement.dy + cityDrawDrop()) * zoom - (CITY_GROUND.middle / 512) * drawSize, 5);
   });
 });

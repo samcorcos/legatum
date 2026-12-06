@@ -1,11 +1,19 @@
-//! Breakable Walls (2026-11-25; rules 62): the Walls bar takes hits before the city's HP,
-//! never heals, breaks for good, and is rebuilt only with Production while not under attack.
+//! Breakable Walls (2026-11-25; rules 62) with passive repair for standing Walls (rules 105,
+//! #863): the Walls bar takes hits before the city's HP, standing Walls passively repair
+//! `WALLS_REPAIR_PER_TURN` (20) HP/turn after `WALLS_QUIET_TURNS` (5) quiet turns with no adjacent
+//! at-war military unit, while breached Walls stay down and are rebuilt only with Production while
+//! not under attack.
 use crate::rules::battle::{self, FightKind, Target};
 use crate::rules::test_support::{city, game as fixture, hex, unit};
 use crate::{combat, economy, events::Event, rules::cities, *};
 
 const P0: PlayerId = PlayerId(0);
 const P1: PlayerId = PlayerId(1);
+
+fn quiet_turn(s: &mut GameState) {
+    cities::process_cities(s, &mut Vec::new());
+    s.turn += 1;
+}
 
 fn walls(level: u8) -> ProductionItem {
     ProductionItem::Building {
@@ -88,21 +96,202 @@ fn breaking_the_bar_destroys_the_walls_and_the_city_stops_firing() {
 }
 
 #[test]
-fn a_hit_the_bar_absorbs_leaves_the_city_hp_and_the_bar_never_heals() {
+fn standing_walls_repair_after_five_quiet_turns_and_reset_on_hit() {
+    assert_eq!(combat::WALLS_QUIET_TURNS, 5);
+    assert_eq!(combat::WALLS_REPAIR_PER_TURN, 20);
     let mut s = fixture(&[0, 1]);
-    let c = walled(&mut s, 1);
+    s.turn = 10;
+    let c = walled(&mut s, 3); // 200 max HP
+    let a = unit(&mut s, 0, UnitKind::Spearman, hex(4, 3));
+    let mut fight = battle::plan_fight(&s, 1, a, Target::City(c), FightKind::Melee);
+    fight.damage_to_defender = 110; // 55 damage to walls
+    fight.damage_to_attacker = 0;
+    battle::apply_fights(&mut s, &[fight], &mut Vec::new());
+    assert_eq!(s.cities[&c].hp, data::CITY_HP);
+    assert_eq!(s.cities[&c].walls_damage, 55);
+    assert_eq!(s.cities[&c].walls_hp(), 145);
+    s.units.clear();
+
+    // Turn of the hit (turn 10) and four quiet turns (11..=14): no passive repair yet.
+    quiet_turn(&mut s);
+    assert_eq!(s.cities[&c].walls_damage, 55, "turn of the hit");
+    for q in 1..combat::WALLS_QUIET_TURNS {
+        let view = view::player_view(&s, P1);
+        let d = view
+            .cities
+            .iter()
+            .find(|cv| cv.id == c)
+            .unwrap()
+            .detail
+            .as_ref()
+            .unwrap();
+        assert_eq!(d.walls_repair_in, Some(combat::WALLS_QUIET_TURNS - q));
+        assert!(!d.walls_repair_blocked);
+        quiet_turn(&mut s);
+        assert_eq!(s.cities[&c].walls_damage, 55, "quiet turn {q}");
+    }
+
+    // Start of turn 15 (the 5th quiet turn): view reports 0 turns wait; end of turn repairs +20.
+    let view = view::player_view(&s, P1);
+    let d = view
+        .cities
+        .iter()
+        .find(|cv| cv.id == c)
+        .unwrap()
+        .detail
+        .as_ref()
+        .unwrap();
+    assert_eq!(d.walls_repair_in, Some(0));
+    quiet_turn(&mut s);
+    assert_eq!(
+        s.cities[&c].walls_damage, 35,
+        "repaired +20 on 5th quiet turn"
+    );
+
+    // A new hit resets the 5-turn quiet timer.
+    s.cities.get_mut(&c).unwrap().last_attacked_turn = Some(s.turn);
+    for _ in 0..combat::WALLS_QUIET_TURNS {
+        quiet_turn(&mut s);
+        assert_eq!(s.cities[&c].walls_damage, 35, "timer reset by new hit");
+    }
+    quiet_turn(&mut s);
+    assert_eq!(
+        s.cities[&c].walls_damage, 15,
+        "resumes +20 after 5 more quiet turns"
+    );
+
+    // Max HP cap: 15 remaining damage heals to 0, never overshoots.
+    quiet_turn(&mut s);
+    assert_eq!(s.cities[&c].walls_damage, 0);
+    assert_eq!(s.cities[&c].walls_hp(), combat::walls_max_hp(3));
+    let view = view::player_view(&s, P1);
+    let d = view
+        .cities
+        .iter()
+        .find(|cv| cv.id == c)
+        .unwrap()
+        .detail
+        .as_ref()
+        .unwrap();
+    assert_eq!(d.walls_repair_in, None);
+    assert!(!d.walls_repair_blocked);
+}
+
+#[test]
+fn adjacent_enemy_pauses_wall_repair_without_resetting_quiet_timer() {
+    let mut s = fixture(&[0, 1]);
+    s.turn = 10;
+    let c = walled(&mut s, 2); // 150 max HP
+    {
+        let city = s.cities.get_mut(&c).unwrap();
+        city.walls_damage = 60;
+        city.last_attacked_turn = Some(10);
+    }
+    // Wait until turn 15 (5th quiet turn), when repair would otherwise fire.
+    s.turn = 15;
+    let enemy = unit(&mut s, 0, UnitKind::Spearman, hex(4, 3));
+    let view = view::player_view(&s, P1);
+    let d = view
+        .cities
+        .iter()
+        .find(|cv| cv.id == c)
+        .unwrap()
+        .detail
+        .as_ref()
+        .unwrap();
+    assert!(d.walls_repair_blocked);
+    quiet_turn(&mut s);
+    assert_eq!(
+        s.cities[&c].walls_damage, 60,
+        "paused while enemy is adjacent"
+    );
+
+    // Once the enemy leaves without attacking, repair resumes on the very next turn.
+    s.units.remove(&enemy);
+    let view = view::player_view(&s, P1);
+    let d = view
+        .cities
+        .iter()
+        .find(|cv| cv.id == c)
+        .unwrap()
+        .detail
+        .as_ref()
+        .unwrap();
+    assert!(!d.walls_repair_blocked);
+    assert_eq!(d.walls_repair_in, Some(0));
+    quiet_turn(&mut s);
+    assert_eq!(s.cities[&c].walls_damage, 40, "resumes after enemy leaves");
+}
+
+#[test]
+fn breached_regular_walls_never_passively_rebuild() {
+    let mut s = fixture(&[0, 1]);
+    s.turn = 10;
+    let c = walled(&mut s, 2);
+    s.cities.get_mut(&c).unwrap().walls_damage = combat::walls_max_hp(2) - 5;
     let a = unit(&mut s, 0, UnitKind::Spearman, hex(4, 3));
     let mut fight = battle::plan_fight(&s, 1, a, Target::City(c), FightKind::Melee);
     fight.damage_to_defender = 40;
     fight.damage_to_attacker = 0;
     battle::apply_fights(&mut s, &[fight], &mut Vec::new());
-    assert_eq!(s.cities[&c].hp, data::CITY_HP);
-    assert_eq!(s.cities[&c].walls_hp(), 80);
-    // Turns pass without attacks: the city's HP would heal, the bar does not.
-    s.turn += 5;
+    assert_eq!(s.cities[&c].wall_tier(), 0);
     s.units.clear();
-    cities::process_cities(&mut s, &mut Vec::new());
-    assert_eq!(s.cities[&c].walls_hp(), 80);
+
+    for _ in 0..15 {
+        quiet_turn(&mut s);
+    }
+    assert_eq!(
+        s.cities[&c].wall_tier(),
+        0,
+        "breached regular walls never rebuild"
+    );
+    assert_eq!(s.cities[&c].walls_hp(), 0);
+}
+
+#[test]
+fn siege_gap_repairs_standing_walls_while_adjacent_siege_hold_pauses_repair() {
+    // Paired siege-pacing test: same initial damaged walled city (level II, 150 max HP, 90 HP left).
+    // Case A: attacker withdraws for a 5-turn gap -> walls repair +20 on turn 5 and +20 on turn 6.
+    // Case B: attacker stays adjacent holding the siege without attacking for 6 turns -> 0 repair.
+    let setup_siege = || {
+        let mut s = fixture(&[0, 1]);
+        s.turn = 10;
+        let c = walled(&mut s, 2); // 150 max HP
+        let a = unit(&mut s, 0, UnitKind::Spearman, hex(4, 3));
+        let mut fight = battle::plan_fight(&s, 1, a, Target::City(c), FightKind::Melee);
+        fight.damage_to_defender = 120; // 60 damage to walls -> 90/150 left
+        fight.damage_to_attacker = 0;
+        battle::apply_fights(&mut s, &[fight], &mut Vec::new());
+        assert_eq!(s.cities[&c].walls_hp(), 90);
+        (s, c, a)
+    };
+
+    // Case A: 5-turn gap with no adjacent enemy.
+    let (mut gap, c_gap, a_gap) = setup_siege();
+    gap.units.remove(&a_gap);
+    for _ in 0..5 {
+        quiet_turn(&mut gap); // turn 10 (hit) + 4 quiet turns (11..=14)
+    }
+    assert_eq!(
+        gap.cities[&c_gap].walls_hp(),
+        90,
+        "no repair before 5th quiet turn"
+    );
+    quiet_turn(&mut gap); // turn 15 (5th quiet turn)
+    assert_eq!(gap.cities[&c_gap].walls_hp(), 110, "+20 on 5th quiet turn");
+    quiet_turn(&mut gap); // turn 16 (6th quiet turn)
+    assert_eq!(gap.cities[&c_gap].walls_hp(), 130, "+20 on 6th quiet turn");
+
+    // Case B: adjacent enemy holds the siege for the exact same turns without attacking.
+    let (mut hold, c_hold, _a_hold) = setup_siege();
+    for _ in 0..7 {
+        quiet_turn(&mut hold); // turns 10..=16 with adjacent enemy present
+    }
+    assert_eq!(
+        hold.cities[&c_hold].walls_hp(),
+        90,
+        "adjacent enemy holding the siege pauses passive wall repair"
+    );
 }
 
 #[test]

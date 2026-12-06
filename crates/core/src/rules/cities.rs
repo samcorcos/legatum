@@ -1706,8 +1706,42 @@ pub(crate) fn process_cities_recorded(
     crate::scoring::refresh_decadence(state);
 
     heal_cities(state);
+    repair_walls(state);
     constantinople_walls_turn(state);
     production
+}
+
+/// Whether standing regular Walls in `c` have gone enough quiet turns without a hit to repair
+/// passively this turn (`City::last_attacked_turn`, set by any attack that damages the city's
+/// Walls or HP).
+pub fn walls_repair_quiet(state: &GameState, c: &City) -> bool {
+    c.last_attacked_turn
+        .is_none_or(|t| t + crate::combat::WALLS_QUIET_TURNS <= state.turn)
+}
+
+/// Passive repair for damaged standing regular Walls at the end of each turn (rules 105, #863):
+/// once the city has gone `WALLS_QUIET_TURNS` (5) turns without a hit (`walls_repair_quiet`) and
+/// no at-war military unit stands adjacent (`heal_blocked_by_adjacent_enemy`), standing Walls
+/// (`wall_tier() > 0 && walls_damage > 0`) regain `WALLS_REPAIR_PER_TURN` (20) HP, capped at full
+/// wall HP. Breached regular Walls (`wall_tier() == 0`) never rebuild passively; Walls of
+/// Constantinople use [`constantinople_walls_turn`].
+fn repair_walls(state: &mut GameState) {
+    let ids: Vec<CityId> = state
+        .cities
+        .values()
+        .filter(|c| {
+            !c.has_constantinople_walls()
+                && c.wall_tier() > 0
+                && c.walls_damage > 0
+                && walls_repair_quiet(state, c)
+                && !heal_blocked_by_adjacent_enemy(state, c)
+        })
+        .map(|c| c.id)
+        .collect();
+    for id in ids {
+        let c = state.cities.get_mut(&id).expect("city exists");
+        c.walls_damage = (c.walls_damage - crate::combat::WALLS_REPAIR_PER_TURN).max(0);
+    }
 }
 
 /// The Walls level the Walls of Constantinople keep for `owner`: its era's cap (Ancient I ..
@@ -1724,13 +1758,15 @@ pub fn constantinople_walls_quiet(state: &GameState, c: &City) -> bool {
         .is_none_or(|t| t + crate::combat::CONSTANTINOPLE_WALLS_QUIET_TURNS <= state.turn)
 }
 
-/// The Walls of Constantinople at the end of each turn (rules 81, #487), after city healing:
+/// The Walls of Constantinople at the end of each turn (rules 81, #487; quiet wait raised to 5 in
+/// rules 105, #863), after city healing:
 /// - **Era:** standing Walls rise to the owner's era level (`constantinople_walls_level`). A full
 ///   bar stays full; a damaged one keeps its current strength (the new levels arrive as damage),
 ///   so an era change never repairs it.
-/// - **Recovery:** once the city has gone two turns without a hit (`constantinople_walls_quiet`),
-///   the bar regains `CONSTANTINOPLE_WALLS_RECOVERY_PERCENT` of its full size each turn. Breached
-///   Walls (knocked down, level 0) rise again at the era's level holding that much.
+/// - **Recovery:** once the city has gone `CONSTANTINOPLE_WALLS_QUIET_TURNS` turns without a hit
+///   (`constantinople_walls_quiet`), the bar regains `CONSTANTINOPLE_WALLS_RECOVERY_PERCENT` of
+///   its full size each turn. Breached Walls (knocked down, level 0) rise again at the era's level
+///   holding that much.
 fn constantinople_walls_turn(state: &mut GameState) {
     use crate::combat::CONSTANTINOPLE_WALLS_RECOVERY_PERCENT as RECOVERY;
     let ids: Vec<CityId> = state

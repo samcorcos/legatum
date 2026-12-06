@@ -11,9 +11,13 @@
 // era's; the Modern era (`contemporary`) has no sprites yet and falls back to the nearest finished era, the World War one.
 import type { CityView, PlayerView } from '../types';
 import { sitesOf } from './constructionSites';
+import { HEX_SIZE, neighborIndex } from './grid';
 import cityScaleData from './cityScale.json';
 
 export { wallTierOf } from '../data';
+
+/** World-unit width of a 512 px city-art canvas at scale 1.0. */
+export const CITY_WORLD = 92;
 
 export const CITY_ERAS = ['ancient', 'classical', 'medieval', 'renaissance', 'industrial', 'machine', 'modern', 'contemporary', 'future'] as const;
 export const CITY_TIERS = ['hamlet', 'town', 'city', 'metropolis'] as const;
@@ -154,10 +158,10 @@ export function resolveWallRing(era: number, bastion: boolean, constantinople: b
 }
 
 /** The wall ring a city's town stands in on the map (finished Walls, else footings while Walls are built), as the terrain cache draws it. */
-export function cityRing(view: PlayerView, c: CityView): string | null {
+export function cityRing(view: PlayerView, c: CityView, tierOverride?: CityTier): string | null {
   const owner = view.players.find((p) => p.id === c.owner);
   const bastion = owner?.faction === 'Switzerland';
-  const tier = cityTier(c.population);
+  const tier = tierOverride ?? cityTier(c.population);
   if (c.visible && c.walls) return resolveWallRing(ringEraOf(c.walls_level ?? 1), bastion, Boolean(c.constantinople_walls), false, tier);
   const wallSite = sitesOf(view).find((s) => s.walls && s.city === c.id);
   if (!wallSite) return null;
@@ -256,8 +260,140 @@ export const CITY_GROUND = { x0: 18, x1: 493, bottom: 454, middle: 335 };
  * ring's back half is drawn first, then the town, then the front half (`WALL_CUT`). Every era's ring leaves this much room.
  */
 export const WALLED_TOWN_SCALE = 0.78;
-/** Keep the ring within 1.7 hex widths (unwalled metropolises are ~1.46); Cities keep full scale and Metropolises grow past them. */
-export const wallDrawScale = (townScale: number) => Math.min(1.22, townScale / WALLED_TOWN_SCALE);
+/**
+ * Every walled tier keeps its full architectural ("human doorway") scale (`townScale`), letting large walled
+ * metropolises sprawl further onto adjacent land hexes instead of shrinking their buildings inside a capped ring (#893).
+ */
+export const wallDrawScale = (townScale: number) => townScale / WALLED_TOWN_SCALE;
+
+const S3 = Math.sqrt(3) / 2;
+/** Unit direction vectors for hex edges 0..5 (E, SE, SW, W, NW, NE) in world coordinates (+x right, +y down). */
+const HEX_DIR_VEC: readonly [number, number][] = [
+  [1, 0],
+  [0.5, S3],
+  [-0.5, S3],
+  [-1, 0],
+  [-0.5, -S3],
+  [0.5, -S3],
+];
+
+/** Distance from a hex centre to each of its six flat edges (`HEX_W / 2`). */
+const HEX_APOTHEM = HEX_SIZE * S3;
+/** Maximum inland nudge (world units) for a sprawling city beside Water or Mountains. */
+const MAX_SPRAWL_SHIFT = 14;
+
+/** Hex edges 0..5 (E..NE) around `tileIdx` that cannot receive city sprawl (off-map, or explored water/Mountains). */
+export function blockedCityDirs(
+  tileIdx: number,
+  tiles: readonly { explored?: boolean; terrain?: string | null }[],
+  w: number,
+  h: number,
+): number[] {
+  const blocked: number[] = [];
+  if (tileIdx < 0 || !tiles.length) return blocked;
+  for (let e = 0; e < 6; e++) {
+    const nb = neighborIndex(tileIdx, e, w, h);
+    if (nb < 0) { blocked.push(e); continue; }
+    const nt = tiles[nb];
+    if (nt?.explored && (nt.terrain === 'Ocean' || nt.terrain === 'Coast' || nt.terrain === 'Mountains')) blocked.push(e);
+  }
+  return blocked;
+}
+
+/** Rendered placement of a city and its optional wall ring in world units about the city's hex centre. */
+export interface CityPlacement {
+  dx: number;
+  dy: number;
+  townScale: number;
+  ringScale: number;
+  /** Whether the footprint at `(dx, dy)` stays inside the hex edge of every blocked neighbour without shrinking. */
+  fits: boolean;
+  /** Displayed footprint tier when placed on a constrained coastal/island site (always at full one-world house scale). */
+  tier?: CityTier;
+}
+
+/**
+ * Shared rendered placement for a city at a fixed one-world architectural scale: `townScale` and `ringScale`
+ * are NEVER shrunk below the inland scale (`baseTownScale`, `wallDrawScale(baseTownScale)`). When blocked
+ * neighbours (`Coast`, `Ocean`, `Mountains`, or off-map) are present, the city nudges gently toward open land
+ * (up to `MAX_SPRAWL_SHIFT` world units) and reports `fits` so callers can step down to a smaller footprint tier
+ * (showing less city at the exact same house scale) rather than shrinking buildings or walls.
+ */
+export function cityPlacement(
+  baseTownScale: number,
+  hasRing: boolean,
+  blockedDirs: readonly number[],
+  cityWorld = CITY_WORLD,
+): CityPlacement {
+  const baseRingScale = wallDrawScale(baseTownScale);
+  if (blockedDirs.length === 0) {
+    return { dx: 0, dy: 0, townScale: baseTownScale, ringScale: baseRingScale, fits: true };
+  }
+  const footprintScale = hasRing ? baseRingScale : baseTownScale;
+  const k = cityWorld / CITY_CANVAS;
+  // Support ellipse of the 512 px city/ring canvas at scale 1.0: ground oval width and south/north painted extents
+  // (walled rings top out near y=125; unwalled city variants with spires/smokestacks reach y=40).
+  const rx = ((CITY_GROUND.x1 - CITY_GROUND.x0) / 2 + 1) * k;
+  const rySouth = (CITY_GROUND.bottom - CITY_GROUND.middle + 2) * k;
+  const ryNorth = (CITY_GROUND.middle - (hasRing ? 125 : 40)) * k;
+  const supportOf = (nx: number, ny: number) => Math.hypot(rx * nx, (ny >= 0 ? rySouth : ryNorth) * ny);
+
+  let vx = 0, vy = 0, maxOverhang = 0;
+  for (const e of blockedDirs) {
+    const d = HEX_DIR_VEC[e];
+    if (!d) continue;
+    vx -= d[0];
+    vy -= d[1];
+    const overhang = supportOf(d[0], d[1]) * footprintScale - HEX_APOTHEM;
+    if (overhang > maxOverhang) maxOverhang = overhang;
+  }
+  if (maxOverhang <= 0) {
+    return { dx: 0, dy: 0, townScale: baseTownScale, ringScale: baseRingScale, fits: true };
+  }
+  let dx = 0, dy = 0;
+  const len = Math.hypot(vx, vy);
+  if (len >= 1e-4) {
+    const shift = Math.min(MAX_SPRAWL_SHIFT, maxOverhang);
+    dx = (vx / len) * shift;
+    dy = (vy / len) * shift;
+  }
+  let fits = true;
+  for (const e of blockedDirs) {
+    const d = HEX_DIR_VEC[e];
+    if (!d) continue;
+    const avail = HEX_APOTHEM - (dx * d[0] + dy * d[1]);
+    const need = supportOf(d[0], d[1]) * footprintScale;
+    if (need > avail + 1e-6) { fits = false; break; }
+  }
+  return { dx, dy, townScale: baseTownScale, ringScale: baseRingScale, fits };
+}
+
+/**
+ * Pick the largest footprint tier (`<= tier`) that fits cleanly off blocked neighbours at 100% one-world house
+ * scale (never shrinking houses or walls). Inland cities always keep their full `tier`.
+ */
+export function placeCity(
+  era: number,
+  tier: CityTier,
+  hasRing: boolean,
+  blockedDirs: readonly number[],
+  cityId?: number,
+  cityWorld = CITY_WORLD,
+): CityPlacement & { tier: CityTier } {
+  const start = CITY_TIERS.indexOf(tier);
+  if (blockedDirs.length === 0 || start <= 0) {
+    const stem = cityStem(era, tier, cityId);
+    return { ...cityPlacement(cityDrawScale(stem), hasRing, blockedDirs, cityWorld), tier };
+  }
+  for (let i = start; i >= 0; i--) {
+    const candidate = CITY_TIERS[i];
+    const stem = cityStem(era, candidate, cityId);
+    const p = cityPlacement(cityDrawScale(stem), hasRing, blockedDirs, cityWorld);
+    if (p.fits || i === 0) return { ...p, tier: candidate };
+  }
+  const stem = cityStem(era, 'hamlet', cityId);
+  return { ...cityPlacement(cityDrawScale(stem), hasRing, blockedDirs, cityWorld), tier: 'hamlet' };
+}
 /** Where a wall ring is cut into back and front (canvas y): the ground oval's middle. */
 export const WALL_CUT = CITY_GROUND.middle;
 /**
