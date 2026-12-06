@@ -16,6 +16,7 @@ import { MAX_CACHED_LEVELS, cacheLimit, evictionPlan, fallbackLevels, showLanded
 import { drawFeatureArt, drawOrganicSprite, getTerrainVariant, isOrganic, organicSide } from './terrainVariant';
 import { drawGroundFeature, groundTexture, GROUND_KINDS, improvementGroundTexture, type GroundKind, type ImprovementGroundKind } from './groundTerrain';
 import { buildForest, drawTree, rockTexture, treesReady, type Forest } from './forest';
+import { BANNER_SHIFT, millLogs, millPiecesReady, millSawmill, millTreePick, millTreeRole, type MillPiece } from './millPieces';
 import { encodeTerrain, reliefPending, requestRelief, takeRelief } from './reliefJobs';
 import { ROCK_DETAIL_TEXELS, highlands, reliefSig, rockDetailTile, type ReliefPatch } from './relief';
 import { ORGANIC_REACH, SMALL_REGION, computeRegions, organicKind, organicSig, planOrganic, type Plan, type Regions } from './organicTerrain';
@@ -2128,6 +2129,20 @@ export class TerrainCache {
     }
   }
 
+  /** A standing Lumber Mill drawn into its forest at this level (where the foreground hides its disc). */
+  private millWood(tile: number): boolean {
+    return this.impGround[tile] === IMP_LUMBER && this.tiles[tile].terrain === 'Forest' && bakesFields(this.chunkZoom);
+  }
+
+  /**
+   * A mill hex just above a city (its NW or NE neighbour) sits beside the city's banner; its sawmill steps
+   * sideways, away from the city, so the banner does not cover it (as `improvementLayout` moves a disc).
+   */
+  private millShift(tile: number): number {
+    const city = (e: number) => { const j = neighborIndex(tile, e, this.w, this.h); return j >= 0 && this.cityAt.has(j); };
+    return city(1) ? -BANNER_SHIFT : city(2) ? BANNER_SHIFT : 0;
+  }
+
   /** Painted trees anchored on the chunk's tiles, back to front. */
   private drawForest(g: Ctx2D, forest: Forest, tiles: number[], s: number, far: boolean) {
     const picked: number[] = [];
@@ -2135,23 +2150,55 @@ export class TerrainCache {
       const l = forest.byTile.get(i);
       if (l) for (const k of l) picked.push(k);
     }
-    if (!picked.length) return;
+    // No early return on a chunk without tree sprites: a Lumber Mill there still draws its sawmill.
     picked.sort((a, b) => a - b);
     const fog = this.style.fog.glyph;
     g.save();
     g.imageSmoothingEnabled = true;
     g.imageSmoothingQuality = 'high';
+    // Lumber Mills stand in the wood itself: a sawmill among the trees, some trees felled into log stacks.
+    const piece = (p: MillPiece, x: number, y: number, alpha: number) => {
+      g.globalAlpha = alpha;
+      // The same soft ground shadow as a tree's, so the piece stands on the forest floor.
+      g.fillStyle = 'rgba(46, 52, 30, 0.2)';
+      g.beginPath();
+      g.ellipse(x + p.w * 0.06, y - p.h * 0.06, p.w * 0.55, p.h * 0.2, 0, 0, Math.PI * 2);
+      g.fill();
+      g.drawImage(p.img, x - p.w / 2, y - p.h, p.w, p.h);
+    };
+    const buildings: { y: number; draw: () => void }[] = [];
+    const mills = millPiecesReady();
+    if (mills) {
+      for (const i of tiles) {
+        if (!this.millWood(i)) continue;
+        const cx = centerX(i, this.w), cy = centerY(i, this.w);
+        const alpha = (this.tiles[i].visible ? 1 : fog) * this.artFade;
+        const saw = millSawmill(i);
+        const foot = cy + saw.h * 0.4;
+        const x = cx + this.millShift(i);
+        buildings.push({ y: foot, draw: () => piece(saw, x, foot, alpha) });
+      }
+      buildings.sort((a, b) => a.y - b.y);
+    }
+    let next = 0;
     for (const k of picked) {
       const tr = forest.trees[k];
-      if (this.impGround[tr.tile] === IMP_LUMBER) {
-        const dx = tr.x - centerX(tr.tile, this.w);
-        const dy = tr.y - centerY(tr.tile, this.w);
-        const ang = Math.atan2(dy, dx);
-        const gladeR = HEX_SIZE * (0.46 + 0.08 * Math.sin(ang * 3 + tr.tile * 1.7));
-        if (dx * dx + dy * dy < gladeR * gladeR) continue;
+      while (next < buildings.length && buildings[next].y <= tr.y) buildings[next++].draw();
+      const alpha = (this.tiles[tr.tile].visible ? 1 : fog) * this.artFade;
+      if (mills && this.millWood(tr.tile)) {
+        // Keyed by the tree's position, so a re-bake after distant land is explored draws the same mill.
+        const pick = millTreePick(tr.x, tr.y);
+        const role = millTreeRole(tr.x - centerX(tr.tile, this.w), tr.y - centerY(tr.tile, this.w), pick.pick, this.millShift(tr.tile));
+        if (role === 'clear') continue;
+        if (role === 'logs') {
+          const l = millLogs();
+          piece(l[pick.log % l.length], tr.x, tr.y + 1, alpha);
+          continue;
+        }
       }
-      drawTree(g, tr, s, far, (this.tiles[tr.tile].visible ? 1 : fog) * this.artFade);
+      drawTree(g, tr, s, far, alpha);
     }
+    while (next < buildings.length) buildings[next++].draw();
     g.restore();
   }
 

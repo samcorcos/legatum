@@ -10,6 +10,8 @@ import { tileIndex } from '../hex';
 import type { Camera } from './render';
 import { improvementWorldScale } from './worldScale';
 import { improvementGroundTexture } from './groundTerrain';
+import { millPiecesReady } from './millPieces';
+import { isOrganic } from './terrainVariant';
 
 const ART_MIN = 22;
 
@@ -104,9 +106,14 @@ export function onImprovementArtLoad(cb: () => void): () => void {
  * and keeps the disc, so the scorch mark still has something to sit on; so does a Farm whose field
  * texture has not loaded.
  */
-export function fieldsOnly(kind: ImprovementKind, pillaged: boolean, upgraded = false): boolean {
-  // Until (or unless) the fields' texture has loaded the terrain cannot paint them, so the disc stays.
-  return kind === 'Farm' && !pillaged && !!improvementGroundTexture(upgraded ? 'irrigated-farm' : 'farm');
+export function fieldsOnly(kind: ImprovementKind, pillaged: boolean, upgraded = false, forest = true): boolean {
+  // Until (or unless) the art has loaded the terrain cannot paint it, so the disc stays.
+  if (pillaged) return false;
+  if (kind === 'Farm') return !!improvementGroundTexture(upgraded ? 'irrigated-farm' : 'farm');
+  // A Lumber Mill is drawn into the forest itself (sawmill and log stacks among the trees, `millPieces.ts`).
+  // The forest pass that draws it runs only on the organic terrain (not with `?terrain=current` or `?organic=0`).
+  if (kind === 'LumberMill') return forest && millPiecesReady() && isOrganic();
+  return false;
 }
 
 /** True when a painted PNG exists for this improvement kind (both resource and bare-terrain tiles use it). */
@@ -317,7 +324,7 @@ export function drawImprovements(ctx: CanvasRenderingContext2D, view: PlayerView
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   for (let i = 0; i < view.tiles.length; i++) {
     const t = view.tiles[i], imp = t.improvement;
-    if (!imp || !t.explored || fieldsOnly(imp.kind, !!imp.pillaged, !!imp.upgraded)) continue;
+    if (!imp || !t.explored || fieldsOnly(imp.kind, !!imp.pillaged, !!imp.upgraded, t.terrain === 'Forest')) continue;
     const x = (centerX(i, W) - cam.x) * cam.zoom + width / 2;
     const y = (centerY(i, W) - cam.y) * cam.zoom + height / 2;
     if (x < -r * 2 || x > width + r * 2 || y < -r * 2 || y > height + r * 2) continue;
