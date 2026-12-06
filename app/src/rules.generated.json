@@ -10543,9 +10543,9 @@
   "signalFreeTechs": 3,
   "siteBands": {
     "floors": [
-      170,
-      205,
-      250,
+      165,
+      200,
+      260,
       315
     ],
     "names": [

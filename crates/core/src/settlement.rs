@@ -169,10 +169,10 @@ impl SiteBand {
 /// `site_potential` began counting water yields (`Coast`/`Ocean`) and `Fish`, from 385,566 legal
 /// sites across generated standard maps (11 factions, fully explored, no borders): the median site
 /// scores 222, the 10th percentile 153, the 90th 311 and the 99th 384. These floors keep the
-/// original target split (~17% Poor, ~21% Fair, ~29% Good, ~24% Great, ~9% Exceptional).
+/// original target split (~15% Poor, ~20% Fair, ~37% Good, ~19% Great, ~9% Exceptional).
 /// `site_band_floors_split_generated_maps` pins the shape. Change them only with a new
 /// calibration; the app reads them from `rules.generated.json` (`ui_rules` test).
-pub const SITE_BAND_FLOORS: [i32; 4] = [170, 205, 250, 315];
+pub const SITE_BAND_FLOORS: [i32; 4] = [165, 200, 260, 315];
 
 /// A visible foreign border is evidence of a city within the work radius (claims can reach
 /// farther, but most land a city claims lies within the radius it works). Mark sites that
