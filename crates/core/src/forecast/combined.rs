@@ -1,0 +1,758 @@
+//! Wave-based combined combat forecast against a visible hostile field unit (#953).
+//!
+//! Models Legatum's simultaneous turn waves (`rules::air::resolve_ranged_phase`,
+//! `rules::battle::resolve_ranged`, and `rules::movement`):
+//!
+//! 1. **Wave 1 (Ranged / Air / Automatic City Fire):** All surviving air strikes, ranged shots,
+//!    and automatic friendly city fire plan from the same start-of-turn snapshot, with no
+//!    retaliation. Automatic city fire is reported separately when visible information establishes
+//!    that the city targets this unit.
+//! 2. **Wave 2 (Melee):** Runs only if the target survives Wave 1 (`hp_after_ranged > 0`).
+//!    Volley damage carries into the melee snapshot (weakening the defender's combat strength and
+//!    counterattack). Simultaneous melee attackers share one counterattack (`split_counterattacks`),
+//!    computed against the strongest melee attacker and split evenly with integer division
+//!    (remainder to the strongest). A lethal Wave 1 leaves no melee damage and no counterattack
+//!    against this target.
+//!
+//! Strictly viewer-scoped (`&PlayerView` only): never inspects hidden aircraft, rival orders, or
+//! unseen tiles/units. Scoped to hostile visible field units; enemy cities keep
+//! [`super::forecast_city_assault`].
+
+use super::{
+    AttackMode, city_strike_target, forecast_air_strike, forecast_attack_mode,
+    forecast_city_strike, is_enemy,
+};
+use crate::combat;
+use crate::hex::Hex;
+use crate::types::*;
+use crate::view::{PlayerView, UnitView};
+use serde::{Deserialize, Serialize};
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BinaryHeap};
+
+/// Attack kind for one of the viewer's attacks targeting a visible hostile field unit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum CombinedAttackKind {
+    Air,
+    Ranged,
+    Melee,
+}
+
+/// One of the viewer's attacks on the target tile (queued order or hovered candidate).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct CombinedAttackInput {
+    pub unit: UnitId,
+    pub kind: CombinedAttackKind,
+}
+
+/// One of the viewer's units participating in the combined forecast.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CombinedAttacker {
+    pub unit: UnitId,
+    pub kind: UnitKind,
+    pub attack_kind: CombinedAttackKind,
+    pub hp: i32,
+    /// Damage this attack deals to the target in its wave (0 when melee is skipped after a lethal
+    /// ranged/air/city wave).
+    pub damage_to_defender: i32,
+    /// Counterattack damage this unit takes in the melee wave (0 for air/ranged, or when Wave 1
+    /// already destroyed the target).
+    pub damage_to_attacker: i32,
+    /// True when this melee attacker does not fight the target because Wave 1 already destroyed it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub skipped_after_lethal_volley: bool,
+}
+
+/// Automatic friendly city fire that targets this unit in Wave 1 (`rules::battle::resolve_ranged`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CombinedCityFire {
+    pub city: CityId,
+    pub city_name: String,
+    pub damage: i32,
+}
+
+/// Wave-based combined forecast against a visible hostile field unit.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CombinedUnitForecast {
+    pub defender: UnitId,
+    pub defender_owner: PlayerId,
+    pub defender_kind: UnitKind,
+    pub defender_hp: i32,
+    /// Target HP left after Wave 1 (air strikes, ranged shots, and automatic city fire from the
+    /// common start-of-turn snapshot).
+    pub hp_after_ranged: i32,
+    /// Target HP left after Wave 1 + Wave 2 (melee against the surviving target, if any).
+    pub hp_after: i32,
+    /// Total raw damage dealt by the viewer's air + ranged units in Wave 1.
+    pub ranged_damage: i32,
+    /// Total damage dealt by automatic friendly city fire in Wave 1 (reported separately).
+    pub city_fire_damage: i32,
+    /// Total raw damage dealt by the viewer's melee units in Wave 2 (0 if Wave 1 was lethal).
+    pub melee_damage: i32,
+    /// True if Wave 1 alone destroys the target.
+    pub killed_in_ranged: bool,
+    /// True if the combined waves destroy the target (assuming it stays in reach).
+    pub killed: bool,
+    /// Total counterattack damage dealt across simultaneous melee attackers (0 if no melee or Wave 1
+    /// was lethal).
+    pub total_reply: i32,
+    /// Participating viewer attacks in wave order (Air, Ranged, Melee).
+    pub attacks: Vec<CombinedAttacker>,
+    /// Friendly cities whose automatic ranged-phase fire targets this unit from visible information.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub city_fire: Vec<CombinedCityFire>,
+}
+
+/// Whether `u` can reach `target` for a melee attack this turn using only tiles explored in `view`
+/// and the engine's step rule (`rules::movement::can_step`).
+fn melee_reaches_this_turn(view: &PlayerView, u: &UnitView, target: Hex) -> bool {
+    if u.moves_left <= 0 || u.pos == target {
+        return false;
+    }
+    let Some(target_tile) = view.tile(target) else {
+        return false;
+    };
+    let Some(target_cost) = target_tile.move_cost() else {
+        return false;
+    };
+    if u.pos.distance(target) == 1 {
+        return crate::rules::movement::can_step(u.moves_left, u.max_moves, target_cost);
+    }
+
+    let mut best: BTreeMap<Hex, i32> = BTreeMap::new();
+    let mut heap: BinaryHeap<(i32, Hex)> = BinaryHeap::new();
+    best.insert(u.pos, u.moves_left);
+    heap.push((u.moves_left, u.pos));
+
+    while let Some((moves, cur)) = heap.pop() {
+        if moves <= 0 || best.get(&cur).copied().unwrap_or(-1) > moves {
+            continue;
+        }
+        for next in cur.neighbors() {
+            let Some(tile) = view.tile(next) else {
+                continue;
+            };
+            if !tile.explored {
+                continue;
+            }
+            let Some(cost) = tile.move_cost() else {
+                continue;
+            };
+            if !crate::rules::movement::can_step(moves, u.max_moves, cost) {
+                continue;
+            }
+            if next == target {
+                return true;
+            }
+            // Cannot walk through a visible enemy military unit or hostile city on the way.
+            let blocked_by_enemy = view
+                .units
+                .iter()
+                .any(|o| o.pos == next && o.military && is_enemy(view, o.owner))
+                || view
+                    .cities
+                    .iter()
+                    .any(|c| c.pos == next && is_enemy(view, c.owner));
+            if blocked_by_enemy {
+                continue;
+            }
+            let rem = (moves - cost).max(0);
+            if rem > 0 && rem > best.get(&next).copied().unwrap_or(-1) {
+                best.insert(next, rem);
+                heap.push((rem, next));
+            }
+        }
+    }
+    false
+}
+
+/// Forecast the combined wave outcome of `attacks` (queued + optional hovered candidate) and
+/// automatic friendly city fire against the visible hostile field unit at `target`.
+///
+/// Deduplicates `attacks` by `UnitId` with last-entry-wins semantics so a hovered replacement order
+/// for an already-queued unit is counted once. Returns `None` if `target` holds a known enemy city
+/// (use [`super::forecast_city_assault`]), has no visible hostile military unit, or has zero legal
+/// reachable attacks/city fire.
+pub fn forecast_combined_attack(
+    view: &PlayerView,
+    target: Hex,
+    attacks: &[CombinedAttackInput],
+) -> Option<CombinedUnitForecast> {
+    // Scoped to hostile visible field units; enemy cities keep `forecast_city_assault`.
+    if view
+        .cities
+        .iter()
+        .any(|c| c.pos == target && is_enemy(view, c.owner))
+    {
+        return None;
+    }
+    let defender = view
+        .units
+        .iter()
+        .find(|u| u.pos == target && is_enemy(view, u.owner) && u.military && u.hp > 0)?;
+
+    // Deduplicate by unit id (last entry wins so a hovered replacement order counts once).
+    let mut dedup: Vec<CombinedAttackInput> = Vec::with_capacity(attacks.len());
+    for &inp in attacks {
+        if let Some(pos) = dedup.iter().position(|e| e.unit == inp.unit) {
+            dedup[pos] = inp;
+        } else {
+            dedup.push(inp);
+        }
+    }
+
+    // Partition valid, reachable-this-turn viewer attacks into waves: Air, Ranged, Melee.
+    let mut wave_air: Vec<(UnitId, UnitKind, i32, i32)> = Vec::new();
+    let mut wave_ranged: Vec<(UnitId, UnitKind, i32, i32)> = Vec::new();
+    let mut wave_melee: Vec<UnitId> = Vec::new();
+
+    for inp in dedup {
+        match inp.kind {
+            CombinedAttackKind::Air => {
+                let Some(plane) = view
+                    .aircraft
+                    .iter()
+                    .find(|a| a.id == inp.unit && a.owner == view.me)
+                else {
+                    continue;
+                };
+                let Some(bf) = forecast_air_strike(view, inp.unit, target) else {
+                    continue;
+                };
+                let raw = combat::damage(
+                    bf.attacker_strength.total,
+                    bf.defender_strength.total,
+                    combat::ROLL_MIN,
+                );
+                wave_air.push((plane.id, plane.kind, plane.hp, raw));
+            }
+            CombinedAttackKind::Ranged => {
+                let Some(u) = view
+                    .units
+                    .iter()
+                    .find(|u| u.id == inp.unit && u.owner == view.me && u.military && u.moves_left > 0)
+                else {
+                    continue;
+                };
+                let Some(bf) = forecast_attack_mode(view, inp.unit, target, AttackMode::Ranged)
+                else {
+                    continue;
+                };
+                if !bf.ranged {
+                    continue;
+                }
+                let raw = combat::damage(
+                    bf.attacker_strength.total,
+                    bf.defender_strength.total,
+                    combat::ROLL_MIN,
+                );
+                wave_ranged.push((u.id, u.kind, u.hp, raw));
+            }
+            CombinedAttackKind::Melee => {
+                let Some(u) = view
+                    .units
+                    .iter()
+                    .find(|u| u.id == inp.unit && u.owner == view.me && u.military && u.moves_left > 0)
+                else {
+                    continue;
+                };
+                if !melee_reaches_this_turn(view, u, target) {
+                    continue;
+                }
+                let Some(bf) = forecast_attack_mode(view, inp.unit, target, AttackMode::Melee)
+                else {
+                    continue;
+                };
+                if bf.ranged {
+                    continue;
+                }
+                wave_melee.push(u.id);
+            }
+        }
+    }
+
+    // Automatic friendly city fire in Wave 1: only viewer-owned walled cities whose visible
+    // lowest-(hp, id) target in range 1..=2 is this defender.
+    let mut city_fire: Vec<CombinedCityFire> = Vec::new();
+    for city in view.cities.iter().filter(|c| c.owner == view.me) {
+        if city_strike_target(view, city) != Some(defender.id) {
+            continue;
+        }
+        if let Some(cs) = forecast_city_strike(view, city, defender, target) {
+            city_fire.push(CombinedCityFire {
+                city: city.id,
+                city_name: city.name.clone(),
+                damage: cs.damage,
+            });
+        }
+    }
+    city_fire.sort_by_key(|c| c.city);
+
+    let total_sources = wave_air.len() + wave_ranged.len() + wave_melee.len() + city_fire.len();
+    if total_sources == 0 {
+        return None;
+    }
+
+    // Wave 1: Air + Ranged + Automatic City Fire from the common start-of-turn snapshot.
+    let mut out_attacks: Vec<CombinedAttacker> =
+        Vec::with_capacity(wave_air.len() + wave_ranged.len() + wave_melee.len());
+    let mut ranged_damage = 0i32;
+
+    for (unit, kind, hp, raw) in wave_air {
+        ranged_damage += raw;
+        out_attacks.push(CombinedAttacker {
+            unit,
+            kind,
+            attack_kind: CombinedAttackKind::Air,
+            hp,
+            damage_to_defender: raw,
+            damage_to_attacker: 0,
+            skipped_after_lethal_volley: false,
+        });
+    }
+    for (unit, kind, hp, raw) in wave_ranged {
+        ranged_damage += raw;
+        out_attacks.push(CombinedAttacker {
+            unit,
+            kind,
+            attack_kind: CombinedAttackKind::Ranged,
+            hp,
+            damage_to_defender: raw,
+            damage_to_attacker: 0,
+            skipped_after_lethal_volley: false,
+        });
+    }
+
+    let city_fire_damage: i32 = city_fire.iter().map(|c| c.damage).sum();
+    let hp_after_ranged = (defender.hp - ranged_damage - city_fire_damage).max(0);
+    let killed_in_ranged = hp_after_ranged == 0;
+
+    // Wave 2: Melee against the surviving defender (if any).
+    let mut melee_damage = 0i32;
+    let mut total_reply = 0i32;
+
+    if !wave_melee.is_empty() {
+        if killed_in_ranged {
+            // Lethal volley: no melee damage against the dead target and no counterattack.
+            for id in wave_melee {
+                if let Some(u) = view.units.iter().find(|u| u.id == id) {
+                    out_attacks.push(CombinedAttacker {
+                        unit: u.id,
+                        kind: u.kind,
+                        attack_kind: CombinedAttackKind::Melee,
+                        hp: u.hp,
+                        damage_to_defender: 0,
+                        damage_to_attacker: 0,
+                        skipped_after_lethal_volley: true,
+                    });
+                }
+            }
+        } else {
+            // Nonlethal volley: build the post-Wave-1 snapshot with the defender at hp_after_ranged.
+            let mut after_ranged_view = view.clone();
+            let mut units = view.units.to_vec();
+            if let Some(d) = units.iter_mut().find(|u| u.id == defender.id) {
+                d.hp = hp_after_ranged;
+            }
+            after_ranged_view.units = units.into();
+
+            struct PlannedMelee {
+                unit: UnitId,
+                kind: UnitKind,
+                hp: i32,
+                att_strength: i32,
+                raw_to_def: i32,
+                raw_reply: i32,
+            }
+            let mut planned: Vec<PlannedMelee> = Vec::with_capacity(wave_melee.len());
+            for id in wave_melee {
+                let Some(u) = after_ranged_view.units.iter().find(|u| u.id == id) else {
+                    continue;
+                };
+                let Some(bf) =
+                    forecast_attack_mode(&after_ranged_view, id, target, AttackMode::Melee)
+                else {
+                    continue;
+                };
+                let raw_to_def = combat::damage(
+                    bf.attacker_strength.total,
+                    bf.defender_strength.total,
+                    combat::ROLL_MIN,
+                );
+                let raw_reply = combat::damage(
+                    bf.defender_strength.total,
+                    bf.attacker_strength.total,
+                    combat::ROLL_MIN,
+                );
+                planned.push(PlannedMelee {
+                    unit: u.id,
+                    kind: u.kind,
+                    hp: u.hp,
+                    att_strength: bf.attacker_strength.total,
+                    raw_to_def,
+                    raw_reply,
+                });
+            }
+
+            if !planned.is_empty() {
+                // Shared counterattack (`rules::battle::split_counterattacks`): computed once
+                // against the strongest melee attacker (highest attack strength, then lowest id),
+                // split evenly by integer division with the remainder to the strongest.
+                let strongest_idx = planned
+                    .iter()
+                    .enumerate()
+                    .max_by_key(|(_, m)| (m.att_strength, Reverse(m.unit)))
+                    .map(|(i, _)| i)
+                    .expect("nonempty planned melee");
+                let shared_reply = planned[strongest_idx].raw_reply;
+                let n = planned.len() as i32;
+
+                for (i, m) in planned.iter().enumerate() {
+                    let share =
+                        (shared_reply / n + if i == strongest_idx { shared_reply % n } else { 0 })
+                            .min(m.hp);
+                    melee_damage += m.raw_to_def;
+                    total_reply += share;
+                    out_attacks.push(CombinedAttacker {
+                        unit: m.unit,
+                        kind: m.kind,
+                        attack_kind: CombinedAttackKind::Melee,
+                        hp: m.hp,
+                        damage_to_defender: m.raw_to_def,
+                        damage_to_attacker: share,
+                        skipped_after_lethal_volley: false,
+                    });
+                }
+            }
+        }
+    }
+
+    let hp_after = (hp_after_ranged - melee_damage).max(0);
+    Some(CombinedUnitForecast {
+        defender: defender.id,
+        defender_owner: defender.owner,
+        defender_kind: defender.kind,
+        defender_hp: defender.hp,
+        hp_after_ranged,
+        hp_after,
+        ranged_damage,
+        city_fire_damage,
+        melee_damage,
+        killed_in_ranged,
+        killed: hp_after == 0,
+        total_reply,
+        attacks: out_attacks,
+        city_fire,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Order;
+    use crate::data::KESHIG_KIND;
+    use crate::game::spawn_unit;
+    use crate::rules::resolve_tactical_turn;
+    use crate::state::GameState;
+    use crate::view::player_view;
+    use crate::view::tests::{P0, P2, add_city, at, test_state};
+    use crate::visibility;
+    use std::collections::BTreeMap;
+
+    fn flat_state(f0: Faction, f1: Faction) -> GameState {
+        let mut s = test_state(16, 16);
+        s.player_mut(P0).faction = f0;
+        s.player_mut(P2).faction = f1;
+        s
+    }
+
+    fn view0(s: &mut GameState) -> PlayerView {
+        visibility::update_explored(s);
+        player_view(s, P0)
+    }
+
+    fn spawn(s: &mut GameState, owner: PlayerId, kind: UnitKind, pos: Hex, hp: i32) -> UnitId {
+        let id = spawn_unit(s, owner, kind, pos);
+        s.units.get_mut(&id).unwrap().hp = hp;
+        id
+    }
+
+    fn spawn_city(s: &mut GameState, owner: PlayerId, pos: Hex, walls: bool) -> CityId {
+        let id = add_city(s, owner, pos, 3);
+        if walls {
+            s.cities
+                .get_mut(&id)
+                .unwrap()
+                .buildings
+                .insert(BuildingKind::Walls);
+        }
+        id
+    }
+
+    #[test]
+    fn four_keshigs_vs_31hp_musketman_single_ranged_wave_matches_resolver_oracle() {
+        let mut s = flat_state(Faction::Mongols, Faction::Germany);
+        let target = at(6, 6);
+        let defender = spawn(&mut s, P2, UnitKind::Musketman, target, 31);
+        let k1 = spawn(&mut s, P0, KESHIG_KIND, at(5, 6), 100);
+        let k2 = spawn(&mut s, P0, KESHIG_KIND, at(7, 6), 100);
+        let k3 = spawn(&mut s, P0, KESHIG_KIND, at(6, 5), 100);
+        let k4 = spawn(&mut s, P0, KESHIG_KIND, at(6, 7), 100);
+
+        let view = view0(&mut s);
+        let inputs = [k1, k2, k3, k4].map(|unit| CombinedAttackInput {
+            unit,
+            kind: CombinedAttackKind::Ranged,
+        });
+        let f = forecast_combined_attack(&view, target, &inputs).expect("combined forecast");
+
+        assert_eq!(f.defender, defender);
+        assert_eq!(f.defender_hp, 31);
+        assert_eq!(f.attacks.len(), 4);
+        assert!(f.killed_in_ranged);
+        assert!(f.killed);
+        assert_eq!(f.hp_after_ranged, 0);
+        assert_eq!(f.hp_after, 0);
+        assert_eq!(f.melee_damage, 0);
+        assert_eq!(f.total_reply, 0);
+        // All 4 shots plan from the same 31-HP snapshot, so each deals identical damage.
+        let d0 = f.attacks[0].damage_to_defender;
+        assert!(
+            d0 > 0 && d0 < 31,
+            "single Keshig should not one-shot 31 HP: {d0}"
+        );
+        assert!(f.attacks.iter().all(|a| a.damage_to_defender == d0));
+        assert_eq!(f.ranged_damage, d0 * 4);
+
+        // Tactical resolver oracle: defender is destroyed in the ranged wave.
+        let orders_p0: Vec<Order> = [k1, k2, k3, k4]
+            .into_iter()
+            .map(|unit| Order::RangedAttack { unit, target })
+            .collect();
+        let mut map = BTreeMap::new();
+        map.insert(P0, orders_p0);
+        let (oracle, _) = resolve_tactical_turn(&s, &map);
+        assert!(!oracle.units.contains_key(&defender));
+    }
+
+    #[test]
+    fn mixed_ranged_and_melee_nonlethal_volley_carries_damage_into_melee_matching_oracle() {
+        let mut s = flat_state(Faction::Rome, Faction::Germany);
+        let target = at(6, 6);
+        let defender = spawn(&mut s, P2, UnitKind::Spearman, target, 100);
+        let archer = spawn(&mut s, P0, UnitKind::Archer, at(4, 6), 100);
+        let m1 = spawn(&mut s, P0, UnitKind::Spearman, at(5, 6), 100);
+        let m2 = spawn(&mut s, P0, UnitKind::Spearman, at(7, 6), 100);
+
+        let view = view0(&mut s);
+        let inputs = [
+            CombinedAttackInput {
+                unit: archer,
+                kind: CombinedAttackKind::Ranged,
+            },
+            CombinedAttackInput {
+                unit: m1,
+                kind: CombinedAttackKind::Melee,
+            },
+            CombinedAttackInput {
+                unit: m2,
+                kind: CombinedAttackKind::Melee,
+            },
+        ];
+        let f = forecast_combined_attack(&view, target, &inputs).expect("combined forecast");
+
+        assert!(!f.killed_in_ranged);
+        assert!(f.hp_after_ranged > 0 && f.hp_after_ranged < 100);
+        assert!(f.melee_damage > 0);
+        assert!(f.total_reply > 0);
+        assert!(f.attacks.iter().all(|a| !a.skipped_after_lethal_volley));
+
+        // Oracle check: resolve_tactical_turn matches defender HP after and both melee replies!
+        let orders_p0 = vec![
+            Order::RangedAttack {
+                unit: archer,
+                target,
+            },
+            Order::MoveUnit {
+                unit: m1,
+                to: target,
+            },
+            Order::MoveUnit {
+                unit: m2,
+                to: target,
+            },
+        ];
+        let mut map = BTreeMap::new();
+        map.insert(P0, orders_p0);
+        let (oracle, _) = resolve_tactical_turn(&s, &map);
+
+        let oracle_def_hp = oracle.units.get(&defender).map_or(0, |u| u.hp);
+        assert_eq!(f.hp_after, oracle_def_hp);
+        assert_eq!(f.killed, oracle_def_hp == 0);
+        for a in f
+            .attacks
+            .iter()
+            .filter(|a| a.attack_kind == CombinedAttackKind::Melee)
+        {
+            let oracle_hp = oracle.units.get(&a.unit).map_or(0, |u| u.hp);
+            assert_eq!(a.hp - a.damage_to_attacker, oracle_hp);
+        }
+    }
+
+    #[test]
+    fn mixed_ranged_and_melee_lethal_volley_leaves_zero_melee_damage_and_reply() {
+        let mut s = flat_state(Faction::Rome, Faction::Germany);
+        let target = at(6, 6);
+        let defender = spawn(&mut s, P2, UnitKind::Archer, target, 20);
+        let a1 = spawn(&mut s, P0, UnitKind::Archer, at(4, 6), 100);
+        let m1 = spawn(&mut s, P0, UnitKind::Spearman, at(5, 6), 100);
+
+        let view = view0(&mut s);
+        let inputs = [
+            CombinedAttackInput {
+                unit: a1,
+                kind: CombinedAttackKind::Ranged,
+            },
+            CombinedAttackInput {
+                unit: m1,
+                kind: CombinedAttackKind::Melee,
+            },
+        ];
+        let f = forecast_combined_attack(&view, target, &inputs).expect("combined forecast");
+
+        assert!(f.killed_in_ranged);
+        assert!(f.killed);
+        assert_eq!(f.hp_after_ranged, 0);
+        assert_eq!(f.hp_after, 0);
+        assert_eq!(f.melee_damage, 0);
+        assert_eq!(f.total_reply, 0);
+        let melee_row = f.attacks.iter().find(|a| a.unit == m1).expect("melee row");
+        assert!(melee_row.skipped_after_lethal_volley);
+        assert_eq!(melee_row.damage_to_defender, 0);
+        assert_eq!(melee_row.damage_to_attacker, 0);
+
+        // Oracle check: defender dies in ranged wave, melee takes 0 damage.
+        let orders_p0 = vec![
+            Order::RangedAttack { unit: a1, target },
+            Order::MoveUnit {
+                unit: m1,
+                to: target,
+            },
+        ];
+        let mut map = BTreeMap::new();
+        map.insert(P0, orders_p0);
+        let (oracle, _) = resolve_tactical_turn(&s, &map);
+        assert!(!oracle.units.contains_key(&defender));
+        assert_eq!(oracle.units[&m1].hp, 100);
+    }
+
+    #[test]
+    fn automatic_city_fire_is_reported_separately_and_respects_lowest_hp_selection() {
+        let mut s = flat_state(Faction::Rome, Faction::Germany);
+        let city = spawn_city(&mut s, P0, at(5, 6), true);
+        let target = at(6, 6);
+        let defender = spawn(&mut s, P2, UnitKind::Spearman, target, 80);
+        let archer = spawn(&mut s, P0, UnitKind::Archer, at(4, 6), 100);
+
+        let inputs = [CombinedAttackInput {
+            unit: archer,
+            kind: CombinedAttackKind::Ranged,
+        }];
+        // Case A: defender is the only (hence weakest) enemy in range -> city fires at it.
+        let view_a = view0(&mut s);
+        let fa = forecast_combined_attack(&view_a, target, &inputs).expect("forecast A");
+        assert_eq!(fa.city_fire.len(), 1);
+        assert_eq!(fa.city_fire[0].city, city);
+        assert!(fa.city_fire_damage > 0);
+        assert_eq!(
+            fa.hp_after_ranged,
+            (80 - fa.ranged_damage - fa.city_fire_damage).max(0)
+        );
+
+        // Oracle check for Case A:
+        let orders_p0 = vec![Order::RangedAttack {
+            unit: archer,
+            target,
+        }];
+        let mut map = BTreeMap::new();
+        map.insert(P0, orders_p0);
+        let (oracle, _) = resolve_tactical_turn(&s, &map);
+        assert_eq!(oracle.units.get(&defender).map_or(0, |u| u.hp), fa.hp_after);
+
+        // Case B: a weaker visible enemy in range 2 draws the automatic shot instead.
+        let _weaker = spawn(&mut s, P2, UnitKind::Spearman, at(5, 7), 40);
+        let view_b = view0(&mut s);
+        let fb = forecast_combined_attack(&view_b, target, &inputs).expect("forecast B");
+        assert!(fb.city_fire.is_empty());
+        assert_eq!(fb.city_fire_damage, 0);
+        assert_eq!(fb.hp_after_ranged, (80 - fb.ranged_damage).max(0));
+    }
+
+    #[test]
+    fn queued_replacement_counts_unit_once_and_unreachable_attacks_are_excluded() {
+        let mut s = flat_state(Faction::Mongols, Faction::Germany);
+        let target = at(6, 6);
+        let _defender = spawn(&mut s, P2, UnitKind::Spearman, target, 100);
+        let keshig = spawn(&mut s, P0, KESHIG_KIND, at(5, 6), 100);
+        let far_spear = spawn(&mut s, P0, UnitKind::Spearman, at(1, 1), 100);
+        let far_archer = spawn(&mut s, P0, UnitKind::Archer, at(1, 2), 100);
+
+        let view = view0(&mut s);
+        // Keshig already queued Melee, hovered Ranged replaces it; far units cannot reach this turn.
+        let inputs = [
+            CombinedAttackInput {
+                unit: keshig,
+                kind: CombinedAttackKind::Melee,
+            },
+            CombinedAttackInput {
+                unit: far_spear,
+                kind: CombinedAttackKind::Melee,
+            },
+            CombinedAttackInput {
+                unit: far_archer,
+                kind: CombinedAttackKind::Ranged,
+            },
+            CombinedAttackInput {
+                unit: keshig,
+                kind: CombinedAttackKind::Ranged,
+            },
+        ];
+        let f = forecast_combined_attack(&view, target, &inputs).expect("combined forecast");
+        assert_eq!(f.attacks.len(), 1);
+        assert_eq!(f.attacks[0].unit, keshig);
+        assert_eq!(f.attacks[0].attack_kind, CombinedAttackKind::Ranged);
+        assert_eq!(f.melee_damage, 0);
+    }
+
+    #[test]
+    fn unseen_state_invariance_and_enemy_city_exclusion() {
+        let mut s = flat_state(Faction::Rome, Faction::Germany);
+        let target = at(6, 6);
+        let _defender = spawn(&mut s, P2, UnitKind::Spearman, target, 100);
+        let a1 = spawn(&mut s, P0, UnitKind::Archer, at(5, 6), 100);
+        let m1 = spawn(&mut s, P0, UnitKind::Spearman, at(6, 5), 100);
+        let inputs = [
+            CombinedAttackInput {
+                unit: a1,
+                kind: CombinedAttackKind::Ranged,
+            },
+            CombinedAttackInput {
+                unit: m1,
+                kind: CombinedAttackKind::Melee,
+            },
+        ];
+
+        let base = forecast_combined_attack(&view0(&mut s), target, &inputs).expect("base");
+
+        // Add hidden enemy units far in the fog (out of P0's vision): forecast must be identical.
+        spawn(&mut s, P2, UnitKind::Spearman, at(14, 14), 10);
+        spawn(&mut s, P2, UnitKind::Knight, at(15, 14), 100);
+        let with_hidden =
+            forecast_combined_attack(&view0(&mut s), target, &inputs).expect("with hidden");
+        assert_eq!(base, with_hidden);
+
+        // Enemy city on target returns None (cities keep `forecast_city_assault`).
+        spawn_city(&mut s, P2, target, false);
+        assert!(forecast_combined_attack(&view0(&mut s), target, &inputs).is_none());
+    }
+}
