@@ -52,8 +52,8 @@ const SCREEN_SAMPLES: usize = 2;
 const SEARCH_SAMPLES: usize = 2;
 /// Exact confirmation samples (1 Hard-foe + 1 Sortie-foe) under deterministic Rules 103 combat.
 const CONFIRM_SAMPLES: usize = 2;
-/// Rollout horizon in turns (Turn 1 candidate + Turn 2..3 exact deterministic tactical continuation).
-const HORIZON: u32 = 3;
+/// Rollout horizon in turns (Turn 1 candidate + Turn 2 exact deterministic tactical continuation).
+const HORIZON: u32 = 2;
 /// Minimum Production-equivalent improvement over Hard on deterministic confirmation.
 const MIN_GAIN: i64 = 20;
 /// Maximum age (in turns) of remembered fog threats included in the arena.
