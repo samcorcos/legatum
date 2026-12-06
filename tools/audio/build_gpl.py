@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Adds the GPL audio: Machine Age and World War music, the musket, the drone and a falling soldier.
+"""Adds the GPL audio: Machine Age and World War music, the musket and a falling soldier.
 
 GPL audio from open-source games is allowed for the gaps no CC source a
 cloud session can reach would fill (docs/design/sound-sources.md). Each file is GPL-2.0-or-later
@@ -8,11 +8,9 @@ and stays so after editing; the licence text is app/public/audio/licenses/GPL-2.
   Battle for Wesnoth music  GPL v2+  per file in the game's copyrights.csv (author and MD5 of each file)
   Battle for Wesnoth sound  GPL v2+  thunderstick.ogg and thunderstick-miss.ogg by Richard Kettering (Jetrel);
                                      human-die-1.ogg to human-die-3.ogg by Lari Nieminen (zookeeper)
-  Warzone 2100 sound        GPL v2+  audio/sfx/vehicle/vtol-move.ogg in base.wz (Ubuntu package
-                                     warzone2100-data 4.4.2-1build3, debian/copyright: Files: *)
 
 Run (python3 -I) last, after build_audio.py, import_0ad.py and build_later.py:
-  python3 -I tools/audio/build_gpl.py <wesnoth music dir> <wesnoth sounds dir> <dir with vtol-move.ogg>
+  python3 -I tools/audio/build_gpl.py <wesnoth music dir> <wesnoth sounds dir>
   node app/scripts/audio-credits.mjs
 The directories hold the downloaded files (not in git).
 """
@@ -22,7 +20,7 @@ import numpy as np
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import build_0ad as b  # shared decode, trim, loudness and encode helpers
 
-WES_MUSIC, WES_SOUND, WZ_SOUND = (pathlib.Path(p) for p in sys.argv[1:4])
+WES_MUSIC, WES_SOUND = (pathlib.Path(p) for p in sys.argv[1:3])
 AUDIO = pathlib.Path(__file__).resolve().parents[2] / 'app/public/audio'
 TMP = pathlib.Path('/tmp/gpl-audio'); TMP.mkdir(exist_ok=True)
 SR = b.SR
@@ -30,7 +28,6 @@ LIC = 'GPL-2.0-or-later'
 GPL = 'GPL v2 or later (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html)'
 WES = 'The Battle for Wesnoth (https://www.wesnoth.org/)'
 WES_RAW = 'https://raw.githubusercontent.com/wesnoth/wesnoth/master/data/core/%s'
-WZ_SRC = 'https://archive.ubuntu.com/ubuntu/pool/universe/w/warzone2100/warzone2100-data_4.4.2-1build3_all.deb (usr/share/games/warzone2100/base.wz: audio/sfx/vehicle/vtol-move.ogg)'
 # Eras are 1-based: 6 is the Machine Age, 7 the World War era. Orchestral scores for the two.
 WARS = [6, 7]
 CUT_S = 240
@@ -105,9 +102,5 @@ for n in (1, 2, 3):
         'title': f'Soldier falls (human-die-{n}.ogg)', 'author': 'Lari Nieminen (zookeeper)', 'source': WES_RAW % f'sounds/human-die-{n}.ogg',
         'attribution': f'"Soldier falls (human-die-{n}.ogg)" by Lari Nieminen (zookeeper), from {WES}, {GPL}, edited for Legatum',
         'rationale': 'A soldier of the gunpowder age or later falls.'}))
-manifest.append(one_shot('drone', 'drone', 1, WZ_SOUND / 'vtol-move.ogg', 2.5, {
-    'title': 'Drone engine (vtol-move.ogg)', 'author': 'the Warzone 2100 Project', 'source': WZ_SRC,
-    'attribution': f'"Drone engine (vtol-move.ogg)" by the Warzone 2100 Project (https://wz2100.net/), {GPL}, edited for Legatum',
-    'rationale': 'A combat drone flies in.'}))
 (AUDIO / 'manifest.json').write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + '\n')
 print(len(manifest), 'manifest entries')
