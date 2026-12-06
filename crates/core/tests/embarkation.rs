@@ -396,3 +396,121 @@ fn embarkation_respects_closed_foreign_coast_borders_at_peace() {
         Some(vec![foreign_coast])
     );
 }
+
+#[test]
+fn disembark_onto_rough_land_and_chariot_archer_costs_one_move() {
+    let mut s = two_player_map(10, 6, Terrain::Grassland);
+    s.players[0].faction = Faction::Egypt;
+    s.player_mut(P0).techs.insert(TechId::Currency);
+
+    let coast_a = h(3, 2);
+    let hills = h(4, 2);
+    let plain_after_hills = h(5, 2);
+    let coast_b = h(3, 4);
+    let forest = h(4, 4);
+    let plain_after_forest = h(5, 4);
+
+    s.map.get_mut(coast_a).unwrap().terrain = Terrain::Coast;
+    s.map.get_mut(hills).unwrap().terrain = Terrain::Hills;
+    s.map.get_mut(coast_b).unwrap().terrain = Terrain::Coast;
+    s.map.get_mut(forest).unwrap().terrain = Terrain::Forest;
+
+    // 2-move Spearman disembarking from Coast onto Hills (normally cost 2) pays 1 move and continues onto Plains.
+    let spear = spawn_unit(&mut s, P0, UnitKind::Spearman, coast_a);
+    // Egyptian Chariot Archer (3 moves; normally whole turn on Forest) disembarking from Coast onto Forest pays 1 move and continues onto Plains.
+    let chariot = spawn_unit(&mut s, P0, UnitKind::Archer, coast_b);
+    reveal_all(&mut s);
+
+    assert_eq!(s.unit_step_cost(&s.units[&spear], hills), Some(1));
+    assert_eq!(s.unit_step_cost(&s.units[&chariot], forest), Some(1));
+
+    let mut orders = BTreeMap::new();
+    orders.insert(
+        P0,
+        vec![
+            Order::MoveUnit {
+                unit: spear,
+                to: plain_after_hills,
+            },
+            Order::MoveUnit {
+                unit: chariot,
+                to: plain_after_forest,
+            },
+        ],
+    );
+    let (s, _) = resolve_turn(&s, &orders);
+    assert_eq!(
+        s.units[&spear].pos, plain_after_hills,
+        "Spearman should disembark onto Hills for 1 move and reach the plain behind it in 1 turn"
+    );
+    assert_eq!(
+        s.units[&chariot].pos, plain_after_forest,
+        "Egyptian Chariot Archer should disembark onto Forest for 1 move (no whole-turn surcharge) and reach the plain behind it in 1 turn"
+    );
+}
+
+#[test]
+fn equal_arrival_turn_prefers_land_over_shorter_mp_coast_route() {
+    // Two routes from start (2, 2) to dest (3, 3):
+    // - Land via Hills: 2 + 1 = 3 MP
+    // - Water via Coast: 1 + 1 = 2 MP
+    // A 3-move unit (Scout) arrives in 1 turn on BOTH routes, so it must stay on land.
+    // A 2-move unit (Spearman) arrives in 1 turn via Coast vs 2 turns via Hills, so it embarks.
+    let mut s = two_player_map(8, 8, Terrain::Mountains);
+    s.player_mut(P0).techs.insert(TechId::Currency);
+
+    let start = h(2, 2);
+    let dest = h(3, 3);
+    let common: Vec<Hex> = start
+        .neighbors()
+        .into_iter()
+        .filter(|n| n.distance(dest) == 1)
+        .collect();
+    assert_eq!(common.len(), 2);
+    let coast_hex = common[0];
+    let hills_hex = common[1];
+
+    s.map.get_mut(start).unwrap().terrain = Terrain::Grassland;
+    s.map.get_mut(dest).unwrap().terrain = Terrain::Grassland;
+    s.map.get_mut(coast_hex).unwrap().terrain = Terrain::Coast;
+    s.map.get_mut(hills_hex).unwrap().terrain = Terrain::Hills;
+
+    // 3-move Scout: 3 MP via Hills = 1 turn, 2 MP via Coast = 1 turn -> stays on land.
+    let mut s_scout = s.clone();
+    let scout = spawn_unit(&mut s_scout, P0, UnitKind::Scout, start);
+    assert_eq!(s_scout.unit_moves_of(&s_scout.units[&scout]), 3);
+    reveal_all(&mut s_scout);
+    let mut orders = BTreeMap::new();
+    orders.insert(
+        P0,
+        vec![Order::MoveUnit {
+            unit: scout,
+            to: dest,
+        }],
+    );
+    let (after_scout, _) = resolve_turn(&s_scout, &orders);
+    assert_eq!(after_scout.units[&scout].pos, dest);
+    assert_eq!(
+        after_scout.units[&scout].moves_left, 0,
+        "Scout should have taken the 3-MP Hills land route (0 moves left) rather than the 2-MP Coast route (1 move left)"
+    );
+
+    // 2-move Spearman: 3 MP via Hills = 2 turns, 2 MP via Coast = 1 turn -> embarks onto Coast.
+    let mut s_spear = s;
+    let spear = spawn_unit(&mut s_spear, P0, UnitKind::Spearman, start);
+    assert_eq!(s_spear.unit_moves_of(&s_spear.units[&spear]), 2);
+    reveal_all(&mut s_spear);
+    let mut orders2 = BTreeMap::new();
+    orders2.insert(
+        P0,
+        vec![Order::MoveUnit {
+            unit: spear,
+            to: dest,
+        }],
+    );
+    let (after_spear, _) = resolve_turn(&s_spear, &orders2);
+    assert_eq!(
+        after_spear.units[&spear].pos, dest,
+        "2-move Spearman should embark onto Coast to arrive in 1 turn instead of 2"
+    );
+}

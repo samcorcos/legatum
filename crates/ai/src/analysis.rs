@@ -123,8 +123,11 @@ pub struct Ctx<'a> {
     /// Connected components of explored, passable land. Unknown shortcuts are not proof of
     /// reachability: the engine validates a move against the real terrain, even in fog.
     pub(crate) land_region: Vec<Option<usize>>,
-    /// `move_cost` per tile (the passability behind `land_region`).
-    move_costs: Vec<Option<i32>>,
+    /// Connected components of explored tiles passable to our units (`move_costs.is_some()`):
+    /// matches `land_region` before Currency and includes Coast crossings once embarked.
+    pub(crate) move_region: Vec<Option<usize>>,
+    /// `move_cost` per tile (the passability behind `move_region`).
+    pub(crate) move_costs: Vec<Option<i32>>,
     /// `view.passage_allowed(me, Spearman, owner)` for every owner (the view is fixed for this
     /// context): where our armed units may stand.
     entry: legatum_core::view::EntryTable,
@@ -303,6 +306,7 @@ impl<'a> Ctx<'a> {
             frontier: Vec::new(),
             site_score: LazySites::new(view),
             land_region: vec![None; n],
+            move_region: vec![None; n],
             move_costs: Vec::new(),
             entry: view.entry_table(me, legatum_core::UnitKind::Spearman),
         };
@@ -388,11 +392,12 @@ impl<'a> Ctx<'a> {
                 t.move_cost()
             })
             .collect();
-        // Same land passability as the parent's: the same land components, so the same labels.
+        // Same passability as the parent's: the same components, so the same labels.
         if let Some(p) = parent
             && p.move_costs == move_costs
         {
             self.land_region = p.land_region.clone();
+            self.move_region = p.move_region.clone();
             self.move_costs = move_costs;
             return;
         }
@@ -417,16 +422,42 @@ impl<'a> Ctx<'a> {
                 }
             }
         }
+        if can_embark {
+            for start in 0..n {
+                if self.move_region[start].is_some() || move_costs[start].is_none() {
+                    continue;
+                }
+                self.move_region[start] = Some(start);
+                stack.push(start);
+                while let Some(i) = stack.pop() {
+                    for &j in &table[i] {
+                        let j = j as usize;
+                        if j == OFF_MAP {
+                            continue;
+                        }
+                        if self.move_region[j].is_none() && move_costs[j].is_some() {
+                            self.move_region[j] = Some(start);
+                            stack.push(j);
+                        }
+                    }
+                }
+            }
+        } else {
+            self.move_region = self.land_region.clone();
+        }
         self.move_costs = move_costs;
     }
 
     /// The land region of `h` (None off the map or off known passable land).
+    #[cfg(test)]
     pub fn region(&self, h: Hex) -> Option<usize> {
         self.view.index(h).and_then(|i| self.land_region[i])
     }
 
+    /// Whether `to` is reachable from `from` over explored passable tiles (including Coast once
+    /// `Currency` is known).
     pub fn reachable(&self, from: Hex, to: Hex) -> bool {
-        let region = |h| self.view.index(h).and_then(|i| self.land_region[i]);
+        let region = |h| self.view.index(h).and_then(|i| self.move_region[i]);
         region(from).is_some_and(|r| region(to) == Some(r))
     }
 
@@ -894,6 +925,70 @@ mod embarkation_tests {
             ctx_closed.move_cost(coast),
             None,
             "AI Ctx must respect closed foreign Coast borders at Peace"
+        );
+    }
+
+    #[test]
+    fn hard_planner_moves_and_lands_embarked_unit_across_coast() {
+        let setup = GameSetup::standard(1, [Faction::Germany, Faction::India]);
+        let mut s = new_game(&setup);
+        let me = PlayerId(0);
+        let foe = PlayerId(2);
+        s.player_mut(me).techs.insert(TechId::Currency);
+        // Put Germany at war with PlayerId(2) so the Hard planner actively deploys our embarked unit.
+        let my_team = s.team_of(me);
+        let foe_team = s.team_of(foe);
+        if let Some(dip) = s.diplomacy.as_mut() {
+            for r in &mut dip.relations {
+                if (r.a == my_team && r.b == foe_team) || (r.b == my_team && r.a == foe_team) {
+                    r.state = legatum_core::diplomacy::RelationState::War;
+                }
+            }
+        }
+        // Build a small disconnected island separated by Coast from a Coast-embarked unit.
+        let coast = Hex::new(12, 25);
+        let shore = Hex::new(12, 26);
+        let start = Hex::new(13, 24);
+        assert_eq!(s.map.get(coast).unwrap().terrain, Terrain::Coast);
+        assert!(s.map.get(shore).unwrap().terrain.is_land());
+        assert!(s.map.get(start).unwrap().terrain.is_land());
+
+        for hex in s.map.hexes().collect::<Vec<_>>() {
+            let i = s.map.index(hex).unwrap();
+            s.players[0].explored.set(i);
+        }
+        let embarked = spawn_unit(&mut s, me, UnitKind::Spearman, coast);
+        let view = player_view(&s, me);
+        let ctx = Ctx::new(&view);
+
+        // Ctx::land_region stays strictly land-only, while Ctx::reachable connects Coast <-> land after Currency.
+        assert_eq!(ctx.region(coast), None);
+        assert!(
+            ctx.reachable(coast, shore),
+            "embarked unit on Coast must reach adjacent land via Ctx::reachable"
+        );
+        assert!(
+            ctx.reachable(start, shore),
+            "land regions connected by Coast must be reachable after Currency"
+        );
+
+        // Run the actual Hard AI planner on this view and verify it issues a valid move/landing order for the embarked unit.
+        use crate::Brain;
+        let orders =
+            crate::ScriptedBrain::with_difficulty(Faction::Germany, 1, me, AiDifficulty::Hard)
+                .orders(&view);
+        let moved = orders.iter().any(|o| match *o {
+            Order::MoveUnit { unit, to } => unit == embarked && to != coast,
+            Order::MoveUnitPath { unit, to, .. } => unit == embarked && to != coast,
+            _ => false,
+        });
+        assert!(
+            moved,
+            "Hard AI planner must move/land an embarked unit instead of trapping it on Coast; orders={orders:?}"
+        );
+        assert!(
+            validate_orders(&s, me, &orders).is_empty(),
+            "Hard AI orders for embarked unit must validate cleanly"
         );
     }
 }

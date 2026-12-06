@@ -2023,7 +2023,8 @@ impl Planner<'_> {
             return false;
         };
         !self.ctx.occupied[i]
-            && self.ctx.land_region[i].is_some_and(|r| self.ctx.region(u.pos) == Some(r))
+            && self.ctx.move_costs[i].is_some()
+            && self.ctx.reachable(u.pos, h)
             && !self.mil_dest.contains(&h)
     }
 

@@ -527,13 +527,21 @@ impl Planner<'_> {
                 let risky = |i: usize| i != pos_idx && (round_flags[i] & R_LEAVING) != 0;
                 let reserved = |i: usize| reserved_soft.contains(&i);
                 let can_embark = view.can_embark_coast(u.owner);
-                let tile_cost_at = |bi: usize| -> Option<i32> {
+                let step_cost_at = |ai: usize, bi: usize| -> Option<i32> {
                     if can_embark && map.tiles[bi].terrain == legatum_core::Terrain::Coast {
                         return Some(1);
                     }
-                    map.move_cost_at(bi)
+                    let land = map.move_cost_at(bi)?;
+                    if map.tiles[ai].terrain == legatum_core::Terrain::Coast {
+                        return Some(1);
+                    }
+                    Some(land)
                 };
-                let tile_cost = |h: Hex| -> Option<i32> { map.index(h).and_then(tile_cost_at) };
+                let step_cost_hex = |a: Hex, b: Hex| -> Option<i32> {
+                    map.index(a)
+                        .zip(map.index(b))
+                        .and_then(|(ai, bi)| step_cost_at(ai, bi))
+                };
                 let cost = |ai: usize, bi: usize| -> Option<i32> {
                     if (hostile_flags[bi] & H_NEUTRAL_BLOCKED) != 0 {
                         return None;
@@ -546,7 +554,7 @@ impl Planner<'_> {
                     if !border_ok {
                         return None;
                     }
-                    tile_cost_at(bi)
+                    step_cost_at(ai, bi)
                 };
                 let route = if let Some(path) = paths.get(&id) {
                     // Confirmed routes do not repath around parked units. Match the
@@ -585,18 +593,15 @@ impl Planner<'_> {
                     return Some(id);
                 };
                 let mut step = route[0];
-                let mut step_cost = tile_cost(step).expect("path is passable");
+                let mut step_cost = step_cost_hex(pos, step).expect("path is passable");
                 // The resolver's hop across friends that stay: it lands beyond them when it
                 // can pay for the crossing, waits a turn when it cannot, and otherwise steps
                 // into the friend (a conflict below).
                 if step != goto
                     && route.len() > 1
-                    && let Some((landing, total)) = hop(
-                        &route,
-                        pos,
-                        |_, h| tile_cost(h),
-                        |h| map.index(h).is_some_and(passable),
-                    )
+                    && let Some((landing, total)) = hop(&route, pos, step_cost_hex, |h| {
+                        map.index(h).is_some_and(passable)
+                    })
                 {
                     let li = view.index(landing).expect("on map");
                     let foe =

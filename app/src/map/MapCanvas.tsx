@@ -1432,7 +1432,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
             <button className="btn" onClick={() => { useGame.getState().setMode('normal'); clickHex(touchInfo.hex); clearTouch(); }}>Select here</button>
             {ownSel && hexEq(ownSel.pos, touchInfo.hex) && <>
         {isFounderCandidate(view, ownSel) && <button className="btn" disabled={!!foundCityUnitBlocker(view, ownSel)} aria-describedby={foundCityUnitBlocker(view, ownSel) ? 'map-found-why' : undefined} title={foundCityUnitBlocker(view, ownSel) ?? (ownSel.kind !== 'Settler' ? 'Consumes this veteran; combat can wound it before founding' : undefined)} onClick={() => { foundCitySelected(); clearTouch(); }}>Found City</button>}
-              <button className="btn" onClick={() => { sleepSelected(); clearTouch(); }}>{ownSel.military && ownSel.kind !== 'Scout' ? 'Fortify' : 'Sleep'}</button>
+              <button className="btn" onClick={() => { sleepSelected(); clearTouch(); }}>{ownSel.military && ownSel.kind !== 'Scout' && view.tiles[tileIndex(ownSel.pos, view.width, view.height)]?.terrain !== 'Coast' ? 'Fortify' : 'Sleep'}</button>
               <button className="btn" onClick={() => { skipSelected(); clearTouch(); }}>Skip this turn</button>
               {ownSel.ranged > 0 && <button className="btn" onClick={() => { toggleRangedMode(); clearTouch(); }}>Ranged Attack</button>}
               <button className="btn" onClick={() => { cancelSelected(); clearTouch(); }}>Cancel order</button>

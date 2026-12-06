@@ -1638,7 +1638,11 @@ impl PlayerView {
             if can_embark && map.tiles[bi].terrain == Terrain::Coast {
                 return Some(1);
             }
-            map.move_cost_at(bi)
+            let land = map.move_cost_at(bi)?;
+            if map.tiles[ai].terrain == Terrain::Coast {
+                return Some(1);
+            }
+            Some(land)
         })
     }
 

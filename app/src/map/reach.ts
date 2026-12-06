@@ -29,8 +29,9 @@ export function reachTiles(view: PlayerView, u: Pick<UnitView, 'pos' | 'max_move
       if (nb < 0 || !canStep(hexAt(i, W), hexAt(nb, W))) continue;
       const t = view.tiles[nb];
       if (!t.explored || neutralBlocker(view, hexAt(nb, W))) continue;
-      const cost = unitTileMoveCost(view, t.terrain, t.road, u.owner);
-      if (cost === null) continue;
+      const baseCost = unitTileMoveCost(view, t.terrain, t.road, u.owner);
+      if (baseCost === null) continue;
+      const cost = view.tiles[i].terrain === 'Coast' ? 1 : baseCost;
       // The core's rule: one step is always allowed at full moves; otherwise moves >= cost.
       if (!(mv === u.max_moves || mv >= cost)) continue;
       const left = Math.max(0, mv - cost);

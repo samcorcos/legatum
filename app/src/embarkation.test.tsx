@@ -151,4 +151,92 @@ describe('Coast-only unit embarkation v1 (UI, path, reach, UnitPanel)', () => {
     expect(buttons.some((t) => t.startsWith('Sleep'))).toBe(true);
     expect(getByTestId('embarked-note').textContent).toContain('Embarked on Coast');
   });
+
+  it('charges 1 move to disembark onto rough land and for Egyptian Chariot Archers', async () => {
+    const W = 6;
+    const H = 6;
+    const coast = at(2, 2, W);
+    const hills = at(3, 2, W);
+    const beyond = at(4, 2, W);
+    const view = makeGridView(W, H, (c, r) => {
+      if (c === 2 && r === 2) return 'Coast';
+      if (c === 3 && r === 2) return 'Hills';
+      return 'Grassland';
+    }, ['Currency']);
+    view.players[0].faction = 'Egypt';
+    view.units = [{
+      id: 1, owner: view.me, kind: 'Archer', pos: coast, hp: 100,
+      moves_left: 3, max_moves: 3, strength: 15, ranged: 18, range: 2,
+      military: true, fortify: 0, level: 0, goto: null, upgrade_cost: null,
+    }];
+
+    const reach = reachTiles(view, view.units[0]);
+    expect(reach.has(tileIndex(hills, W, H))).toBe(true);
+    expect(reach.has(tileIndex(beyond, W, H))).toBe(true);
+    const { planTurns } = await import('./path');
+    const preview = previewRoute(view, coast, beyond, [], 1);
+    expect(preview.path).toEqual([hills, beyond]);
+    expect(planTurns(view, preview.path!, coast, 3, undefined, view.units[0]).at(-1)?.turn).toBe(1);
+  });
+
+  it('prefers land whenever both routes arrive in the same number of turns', () => {
+    const W = 6;
+    const H = 6;
+    const start = at(2, 2, W);
+    const dest = at(3, 3, W);
+    const candidates = [at(2, 3, W), at(3, 2, W)].sort((a, b) => a.q - b.q || a.r - b.r);
+    const coastHex = candidates[0];
+    const hillsHex = candidates[1];
+
+    const view = makeGridView(W, H, (c, r) => {
+      const h = at(c, r, W);
+      if (h.q === start.q && h.r === start.r) return 'Grassland';
+      if (h.q === dest.q && h.r === dest.r) return 'Grassland';
+      if (h.q === coastHex.q && h.r === coastHex.r) return 'Coast';
+      if (h.q === hillsHex.q && h.r === hillsHex.r) return 'Hills';
+      return 'Mountains';
+    }, ['Currency']);
+
+    // 3-move Scout: 3 MP via Hills = 1 turn, 2 MP via Coast = 1 turn -> prefers Hills land route.
+    view.units = [{
+      id: 1, owner: view.me, kind: 'Scout', pos: start, hp: 100,
+      moves_left: 3, max_moves: 3, strength: 10, ranged: 0, range: 0,
+      military: true, fortify: 0, level: 0, goto: null, upgrade_cost: null,
+    }];
+    expect(previewRoute(view, start, dest, [], 1).path).toEqual([hillsHex, dest]);
+
+    // 2-move Spearman: 3 MP via Hills = 2 turns, 2 MP via Coast = 1 turn -> embarks onto Coast.
+    view.units[0] = { ...view.units[0], kind: 'Spearman', moves_left: 2, max_moves: 2 };
+    expect(previewRoute(view, start, dest, [], 1).path).toEqual([coastHex, dest]);
+  });
+
+  it('projects Coast approach threats in route-risk overlay for visibly embarked enemies only', async () => {
+    const { enemyReach } = await import('./enemyReach');
+    const W = 6;
+    const H = 6;
+    const enemyCoast = at(1, 2, W);
+    const myShore = at(3, 2, W);
+    const view = makeGridView(W, H, (c, r) => {
+      if (r === 2 && (c === 1 || c === 2)) return 'Coast';
+      return 'Grassland';
+    }, []);
+    view.players.push({
+      id: 1, name: 'Foe', faction: 'India', team: 1, alive: true, ai: true,
+      vp: 0, cities: 1, units: 1, techs: 0, gold_tier: 'Modest', era: 'Ancient',
+      score: 10, eliminated_turn: null,
+    } as unknown as PlayerView['players'][number]);
+    view.diplomacy = { relations: [{ a: 0, b: 1, state: 'War', since: 1 }], offers: [], deals: [], pact: null } as unknown as PlayerView['diplomacy'];
+
+    // Visibly embarked enemy (2 moves) on (1,2) Coast can step to (2,2) Coast and strike (3,2) shore.
+    view.units = [{
+      id: 9, owner: 1, kind: 'Spearman', pos: enemyCoast, hp: 100,
+      moves_left: 2, max_moves: 2, strength: 20, ranged: 0, range: 0,
+      military: true, fortify: 0, level: 0, goto: null, upgrade_cost: null,
+    }];
+    expect(enemyReach(view).threatened(myShore, 1, true)).toBe(true);
+
+    // Non-embarked enemy on land (0,2) must NOT project through Coast (no hidden research leak).
+    view.units[0] = { ...view.units[0], pos: at(0, 2, W), max_moves: 3, moves_left: 3 };
+    expect(enemyReach(view).threatened(myShore, 1, true)).toBe(false);
+  });
 });

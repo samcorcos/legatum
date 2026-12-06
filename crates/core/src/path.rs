@@ -526,34 +526,43 @@ pub fn route_around_friends_indexed(
     // Which tiles a search treats as walls: the blocked ones; friends that stay unless
     // `cross`; the first tile of any crossing that cannot be made (unless that friend is
     // waited for); risky ones when asked. Also whether the route waits behind a friend.
-    let around =
-        |cross: bool, avoid_risky: bool, avoid_reserved: bool| -> Option<(Vec<Hex>, bool)> {
-            let mut walls: Vec<usize> = Vec::new();
-            // Every retry walls a new tile, so this ends; the cap keeps a crowded route cheap.
-            for _ in 0..6 {
-                let path = find_path_by_index(map, from, to, |ai, bi| {
-                    cost(ai, bi).filter(|_| {
-                        let avoid = bi != to_idx
-                            && (blocked(bi)
-                                || (!cross && passable(bi))
-                                || walls.contains(&bi)
-                                || (avoid_risky && risky(bi))
-                                || (avoid_reserved && reserved(bi)));
-                        if avoid {
-                            pruned.set(true);
-                        }
-                        !avoid
-                    })
-                })?;
-                let faults =
-                    crossing_faults(&path, from, cost_hex, blocked_hex, passable_hex, max_moves);
-                match faults.iter().find(|f| !waiting(idx(**f))) {
-                    None => return Some((path, !faults.is_empty())),
-                    Some(&first) => walls.push(idx(first)),
-                }
+    let around = |cross: bool,
+                  avoid_risky: bool,
+                  avoid_reserved: bool,
+                  avoid_coast: bool|
+     -> Option<(Vec<Hex>, bool)> {
+        let mut walls: Vec<usize> = Vec::new();
+        // Every retry walls a new tile, so this ends; the cap keeps a crowded route cheap.
+        for _ in 0..6 {
+            let path = find_path_by_index(map, from, to, |ai, bi| {
+                cost(ai, bi).filter(|_| {
+                    if avoid_coast
+                        && bi != to_idx
+                        && map.tiles[bi].terrain == crate::types::Terrain::Coast
+                    {
+                        return false;
+                    }
+                    let avoid = bi != to_idx
+                        && (blocked(bi)
+                            || (!cross && passable(bi))
+                            || walls.contains(&bi)
+                            || (avoid_risky && risky(bi))
+                            || (avoid_reserved && reserved(bi)));
+                    if avoid {
+                        pruned.set(true);
+                    }
+                    !avoid
+                })
+            })?;
+            let faults =
+                crossing_faults(&path, from, cost_hex, blocked_hex, passable_hex, max_moves);
+            match faults.iter().find(|f| !waiting(idx(**f))) {
+                None => return Some((path, !faults.is_empty())),
+                Some(&first) => walls.push(idx(first)),
             }
-            None
-        };
+        }
+        None
+    };
     let walk = |p: &[Hex], waits: bool| {
         let mut prev = idx(from);
         path_turns(
@@ -571,9 +580,9 @@ pub fn route_around_friends_indexed(
         )
     };
     let mut cross = true;
-    let mut found = around(true, false, false);
+    let mut found = around(true, false, false, false);
     if found.is_none() {
-        found = around(false, false, false);
+        found = around(false, false, false, false);
         cross = false;
     }
     // Passing through friends that stay usually wins; walking round them only when that
@@ -582,7 +591,7 @@ pub fn route_around_friends_indexed(
     if cross
         && let Some((through, waits)) = &found
         && interior(through).iter().any(|h| passable(idx(*h)))
-        && let Some((round, _)) = around(false, false, false)
+        && let Some((round, _)) = around(false, false, false, false)
     {
         let (round_turns, through_turns) = (walk(&round, false), walk(through, *waits));
         if if *waits {
@@ -604,19 +613,32 @@ pub fn route_around_friends_indexed(
     // budget and the next round can follow the friend through the pass. The comparison is
     // in turns; a one-round pause only matters if it makes arrival a later turn.
     if interior(&path).iter().any(|h| reserved(idx(*h)))
-        && let Some((free, free_waits)) = around(cross, false, true)
+        && let Some((free, free_waits)) = around(cross, false, true, false)
         && walk(&free, free_waits) < walk(&path, waits)
     {
         path = free;
         waits = free_waits;
     }
-    if !interior(&path).iter().any(|h| risky(idx(*h))) {
-        return Some(path);
+    let mut avoided_risky = false;
+    if interior(&path).iter().any(|h| risky(idx(*h)))
+        && let Some((free, free_waits)) = around(cross, true, false, false)
+        && walk(&free, free_waits) <= walk(&path, waits)
+    {
+        path = free;
+        waits = free_waits;
+        avoided_risky = true;
     }
-    match around(cross, true, false) {
-        Some((free, free_waits)) if walk(&free, free_waits) <= walk(&path, waits) => Some(free),
-        _ => Some(path),
+    // Stay on land whenever a land-only route arrives in the same or fewer turns (#967).
+    if map.tiles[to_idx].terrain != crate::types::Terrain::Coast
+        && interior(&path)
+            .iter()
+            .any(|h| map.tiles[idx(*h)].terrain == crate::types::Terrain::Coast)
+        && let Some((land, land_waits)) = around(cross, avoided_risky, false, true)
+        && walk(&land, land_waits) <= walk(&path, waits)
+    {
+        return Some(land);
     }
+    Some(path)
 }
 
 /// A route without its goal.
