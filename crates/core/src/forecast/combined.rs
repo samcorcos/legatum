@@ -112,8 +112,36 @@ pub struct CombinedUnitForecast {
     pub city_fire: Vec<CombinedCityFire>,
 }
 
-/// Which movement round (1-indexed step count) `u` reaches `target` along an explicit confirmed
-/// `MoveUnitPath`, using only tiles explored in `view` and `rules::movement::can_step`.
+/// Whether `h` holds a visible same-team military unit (other than `u`) that `u` crosses in an
+/// atomic hop (`rules::movement` / `path::hop`) rather than ending a round on.
+fn crossable_friendly_military(view: &PlayerView, u: &UnitView, target: Hex, h: Hex) -> bool {
+    if h == target {
+        return false;
+    }
+    let my_team = view
+        .players
+        .iter()
+        .find(|p| p.id == u.owner)
+        .map(|p| p.team);
+    view.units.iter().any(|o| {
+        o.pos == h
+            && o.id != u.id
+            && o.military
+            && o.hp > 0
+            && (o.owner == u.owner
+                || my_team.is_some()
+                    && view
+                        .players
+                        .iter()
+                        .find(|p| p.id == o.owner)
+                        .map(|p| p.team)
+                        == my_team)
+    })
+}
+
+/// Which movement round (1-indexed step count) `u` reaches `target` along an explicit path,
+/// using only tiles explored in `view`, `rules::movement::can_step`, and atomic friendly hops
+/// (`path::crossing_end` / `path::path_turns`).
 /// Returns `(arrival_round, round_positions)` where `round_positions[r - 1]` is the unit's tile
 /// at the start of movement round `r` (so `round_positions[0] == u.pos` and the last entry is the
 /// pre-contact origin hex from which the unit attacks `target`).
@@ -129,42 +157,79 @@ fn melee_arrival_round_for_path(
     let mut cur = u.pos;
     let mut rem = u.moves_left;
     let mut positions = vec![u.pos];
-    for (idx, &next) in path.iter().enumerate() {
-        if rem <= 0 || cur.distance(next) != 1 {
+    let mut round = 0usize;
+    let mut i = 0usize;
+
+    while i < path.len() {
+        if rem <= 0 {
             return None;
         }
-        let tile = view.tile(next)?;
-        if !tile.explored {
+        // Atomic hop across any contiguous run of visible same-team military units, matching
+        // `rules::movement` / `path::path_turns`.
+        let end = crate::path::crossing_end(&path[i..], |h| {
+            crossable_friendly_military(view, u, target, h)
+        })
+        .map_or(i, |k| i + k);
+        // A hop needs an unobstructed landing tile; it cannot jump directly onto an enemy target.
+        if end > i && path[end] == target {
             return None;
         }
-        let step_cost = tile.move_cost()?;
-        if !crate::rules::movement::can_step(rem, u.max_moves, step_cost) {
+
+        let mut prev = cur;
+        let mut hop_cost = 0i32;
+        for (step_idx, &next) in path[i..=end].iter().enumerate() {
+            if prev.distance(next) != 1 {
+                return None;
+            }
+            let tile = view.tile(next)?;
+            if !tile.explored {
+                return None;
+            }
+            let step_cost = tile.move_cost()?;
+            // Enemy units/cities block intermediate tiles and hop landings (only a non-hop final
+            // step may enter `target`).
+            let entering_target = end == i && step_idx == 0 && next == target;
+            if !entering_target {
+                let blocked_by_enemy = view
+                    .units
+                    .iter()
+                    .any(|o| o.pos == next && o.military && is_enemy(view, o.owner))
+                    || view
+                        .cities
+                        .iter()
+                        .any(|c| c.pos == next && is_enemy(view, c.owner));
+                if blocked_by_enemy {
+                    return None;
+                }
+            }
+            hop_cost += step_cost;
+            prev = next;
+        }
+
+        let affordable = if end == i {
+            crate::rules::movement::can_step(rem, u.max_moves, hop_cost)
+        } else {
+            rem >= hop_cost
+        };
+        if !affordable {
             return None;
         }
-        let round = idx + 1;
-        if next == target {
+
+        round += 1;
+        let landing = path[end];
+        if landing == target {
             return Some((round, positions));
         }
-        let blocked_by_enemy = view
-            .units
-            .iter()
-            .any(|o| o.pos == next && o.military && is_enemy(view, o.owner))
-            || view
-                .cities
-                .iter()
-                .any(|c| c.pos == next && is_enemy(view, c.owner));
-        if blocked_by_enemy {
-            return None;
-        }
-        rem = (rem - step_cost).max(0);
-        cur = next;
+        rem = (rem - hop_cost).max(0);
+        cur = landing;
         positions.push(cur);
+        i = end + 1;
     }
     None
 }
 
 /// Which movement round (1-indexed step count) `u` reaches `target` for a melee attack this turn,
-/// using only tiles explored in `view` and the engine's step rule (`rules::movement::can_step`).
+/// using only tiles explored in `view` and the engine's step/hop rules.
 /// Returns `(arrival_round, round_positions)` where `round_positions[r - 1]` is the unit's tile
 /// at the start of movement round `r`, or `None` if `u` cannot reach `target` this turn.
 fn melee_arrival_round(view: &PlayerView, u: &UnitView, target: Hex) -> Option<(usize, Vec<Hex>)> {
@@ -179,7 +244,7 @@ fn melee_arrival_round(view: &PlayerView, u: &UnitView, target: Hex) -> Option<(
     }
 
     // Minimize (cost_spent, steps) to match the engine's cheapest-path movement and tie-break on
-    // fewest steps.
+    // fewest steps, then evaluate exact round/hop timing with `melee_arrival_round_for_path`.
     let mut best: BTreeMap<Hex, (i32, usize)> = BTreeMap::new();
     let mut parent: BTreeMap<Hex, Hex> = BTreeMap::new();
     let mut heap: BinaryHeap<Reverse<(i32, usize, Hex)>> = BinaryHeap::new();
@@ -239,16 +304,18 @@ fn melee_arrival_round(view: &PlayerView, u: &UnitView, target: Hex) -> Option<(
             }
         }
     }
-    let (_, steps, origin) = best_target?;
-    let mut positions = vec![origin];
+    let (_, _, origin) = best_target?;
+    let mut route = vec![target, origin];
     let mut cur = origin;
     while cur != u.pos {
         let prev = parent.get(&cur).copied()?;
-        positions.push(prev);
+        if prev != u.pos {
+            route.push(prev);
+        }
         cur = prev;
     }
-    positions.reverse();
-    Some((steps, positions))
+    route.reverse();
+    melee_arrival_round_for_path(view, u, target, &route)
 }
 
 /// Forecast the combined wave outcome of `attacks` (queued + optional hovered candidate) and
@@ -1512,5 +1579,82 @@ mod tests {
         assert!(!oracle.units.contains_key(&doomed_r1));
         assert_eq!(oracle.units.get(&defender).map_or(0, |u| u.hp), f.hp_after);
         assert_eq!(oracle.units.get(&second_r2).map_or(0, |u| u.hp), 100);
+    }
+
+    #[test]
+    fn friendly_hop_over_stationary_unit_shares_round_two_contact_matching_oracle() {
+        // Horseman at (3,6) hops over a stationary friendly Spearman at (4,6) to (5,6) in round 1
+        // and attacks the defender at (6,6) in round 2 — making contact in the SAME round 2 as a
+        // second Horseman approaching from (8,6) through (7,6). Both share the defender's single
+        // counterattack in round 2.
+        let mut s = flat_state(Faction::Rome, Faction::Germany);
+        let target = at(6, 6);
+        let defender = spawn(&mut s, P2, UnitKind::Spearman, target, 100);
+        let hopper = spawn(&mut s, P0, UnitKind::Horseman, at(3, 6), 100);
+        let _stationary = spawn(&mut s, P0, UnitKind::Spearman, at(4, 6), 100);
+        let partner = spawn(&mut s, P0, UnitKind::Horseman, at(8, 6), 100);
+        let hop_path = vec![at(4, 6), at(5, 6), target];
+        let partner_path = vec![at(7, 6), target];
+
+        // Confirmed MoveUnitPath forecast:
+        let f = forecast_combined_attack(
+            &view0(&mut s),
+            target,
+            &[
+                CombinedAttackInput {
+                    unit: hopper,
+                    kind: CombinedAttackKind::Melee,
+                    path: hop_path.clone(),
+                },
+                CombinedAttackInput {
+                    unit: partner,
+                    kind: CombinedAttackKind::Melee,
+                    path: partner_path.clone(),
+                },
+            ],
+        )
+        .expect("friendly hop forecast");
+
+        let a_hop = f.attacks.iter().find(|a| a.unit == hopper).expect("hopper");
+        let a_partner = f
+            .attacks
+            .iter()
+            .find(|a| a.unit == partner)
+            .expect("partner");
+        assert!(a_hop.damage_to_attacker > 0);
+        assert!(a_partner.damage_to_attacker > 0);
+        assert_eq!(
+            f.total_reply,
+            a_hop.damage_to_attacker + a_partner.damage_to_attacker
+        );
+
+        let mut map = BTreeMap::new();
+        map.insert(
+            P0,
+            vec![
+                Order::MoveUnitPath {
+                    unit: hopper,
+                    to: target,
+                    path: hop_path,
+                    stop_on_block: false,
+                },
+                Order::MoveUnitPath {
+                    unit: partner,
+                    to: target,
+                    path: partner_path,
+                    stop_on_block: false,
+                },
+            ],
+        );
+        let (oracle, _) = resolve_tactical_turn(&s, &map);
+        assert_eq!(oracle.units.get(&defender).map_or(0, |u| u.hp), f.hp_after);
+        assert_eq!(
+            100 - oracle.units.get(&hopper).map_or(0, |u| u.hp),
+            a_hop.damage_to_attacker
+        );
+        assert_eq!(
+            100 - oracle.units.get(&partner).map_or(0, |u| u.hp),
+            a_partner.damage_to_attacker
+        );
     }
 }

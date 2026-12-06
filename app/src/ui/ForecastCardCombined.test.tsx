@@ -250,4 +250,78 @@ describe('Combined combat forecast UI (#953)', () => {
     const hoveredRanged = combinedAttacksAt(view, enemy.pos, orders, { unit: horse.id, kind: 'Ranged' });
     expect(hoveredRanged[hoveredRanged.length - 1]).toEqual({ unit: horse.id, kind: 'Ranged' });
   });
+
+  it('aligns selected unit headline retaliation with combined contact rounds instead of splitting across staggered partners', () => {
+    const r1 = makeUnit(1, 0, 'Spearman', 5, 6, { hp: 100 });
+    const r2 = makeUnit(2, 0, 'Horseman', 8, 6, { hp: 15, moves_left: 3, max_moves: 3 });
+    const enemy = makeUnit(10, 1, 'Spearman', 6, 6, { hp: 100 });
+    const view = makeView([r1, r2, enemy]);
+    const meleeForecast: BattleForecast = {
+      ...singleShot,
+      ranged: false,
+      attacker_hp: 15,
+      defender_hp: 100,
+      expected_damage_to_defender: 28,
+      expected_damage_to_attacker: 30,
+      loss_chance: 100,
+    };
+    const partnerForecast: BattleForecast = {
+      ...singleShot,
+      ranged: false,
+      attacker_hp: 100,
+      defender_hp: 100,
+      expected_damage_to_defender: 30,
+      expected_damage_to_attacker: 30,
+      loss_chance: 0,
+    };
+    const combined: CombinedUnitForecast = {
+      defender: enemy.id,
+      defender_owner: 1,
+      defender_kind: 'Spearman',
+      defender_hp: 100,
+      hp_after_ranged: 100,
+      hp_after: 38,
+      ranged_damage: 0,
+      city_fire_damage: 0,
+      melee_damage: 62,
+      killed_in_ranged: false,
+      killed: false,
+      total_reply: 30,
+      attacks: [
+        { unit: r1.id, kind: 'Spearman', attack_kind: 'Melee', hp: 100, damage_to_defender: 30, damage_to_attacker: 30 },
+        { unit: r2.id, kind: 'Horseman', attack_kind: 'Melee', hp: 15, damage_to_defender: 32, damage_to_attacker: 0 },
+      ],
+    };
+
+    // Late-round attacker (r2, 15 HP): combined gives 0 reply, so headline must NOT show a loss/injury.
+    render(
+      <ForecastCard
+        forecast={meleeForecast}
+        ranged={false}
+        view={view}
+        unit={r2}
+        target={enemy.pos}
+        partners={[{ unit: r1.id, forecast: partnerForecast }]}
+        combined={combined}
+      />,
+    );
+    expect(screen.getByTestId('forecast-headline').textContent).not.toContain('destroyed');
+    expect(screen.getByTestId('forecast-outcome').textContent).toContain('you none');
+    expect(screen.getByTestId('forecast-counter-split').textContent).toContain('0 health in reply');
+
+    // Solo round-1 attacker (r1) with a round-2 partner: headline must show full 30 counterattack, not a split.
+    cleanup();
+    render(
+      <ForecastCard
+        forecast={partnerForecast}
+        ranged={false}
+        view={view}
+        unit={r1}
+        target={enemy.pos}
+        partners={[{ unit: r2.id, forecast: meleeForecast }]}
+        combined={combined}
+      />,
+    );
+    expect(screen.getByTestId('forecast-counter-split').textContent).toContain('full counterattack (30 health)');
+  });
 });

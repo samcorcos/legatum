@@ -129,7 +129,7 @@ export function tradeMark(t: ForecastHeadline['tradeTone']): string {
 /** Another of your units queued to attack the same tile in melee, with its own core forecast there. */
 export type PartnerForecast = { unit: number; forecast: BattleForecast };
 
-export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerView, unit: UnitView, target: Hex, _orders: Order[], assault: CityAssaultForecast | null = null, partners: readonly PartnerForecast[] | null = null) {
+export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerView, unit: UnitView, target: Hex, _orders: Order[], assault: CityAssaultForecast | null = null, partners: readonly PartnerForecast[] | null = null, combined: CombinedUnitForecast | null = null) {
   const { city, unit: defUnit, owner: defOwner, name: defName } = defenderAt(view, target);
   const faction = view.players.find((p) => p.id === unit.owner)?.faction;
   const unitLabel = itemName({ kind: 'Unit', unit: unit.kind }, faction);
@@ -142,6 +142,12 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   const mates = ranged ? [] : partners ?? [];
   const attackers = mates.length + 1;
   const fullCounter = fire ? fire.attack : f.expected_damage_to_attacker;
+  // When core's combined wave forecast includes this melee unit, use its exact contact-round
+  // retaliation so a later-round attacker (0 reply) or solo first-round attacker never contradicts
+  // the combined block below.
+  const combinedMe = !city && !ranged && combined
+    ? combined.attacks.find((a) => a.unit === unit.id && a.attack_kind === 'Melee') ?? null
+    : null;
   // At a city, core's pooled assault gives this attacker's exact share of the counterattack after the city's shot
   // (which can wound or remove an attacker first). Elsewhere, core replies once against the strongest melee
   // attacker (highest attack strength, then lowest unit id), uncapped by health, and splits it evenly; the
@@ -150,10 +156,13 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     || (y.forecast.attacker_strength.total === x.forecast.attacker_strength.total && y.unit < x.unit) ? y : x);
   const reply = damage(strongest.forecast.defender_strength.total, strongest.forecast.attacker_strength.total, 100);
   // null: the shared share is not known yet (the city's pooled assault has not arrived), so the card shows the lone fight.
-  const sharedCounter: number | null = attackers === 1 ? fullCounter
+  const sharedCounter: number | null = combinedMe ? combinedMe.damage_to_attacker
+    : attackers === 1 ? fullCounter
     : city ? assault?.reply ?? null
     : Math.trunc(reply / attackers) + (strongest.unit === unit.id ? reply % attackers : 0);
-  const shared = attackers > 1 && sharedCounter !== null;
+  const shared = combinedMe
+    ? attackers > 1 || combinedMe.damage_to_attacker !== fullCounter || !!combinedMe.skipped_after_lethal_volley
+    : attackers > 1 && sharedCounter !== null;
   // An air strike met by a visible Air Defence does not land (core forecast::AirDefenceForecast).
   const intercept = f.air_defence ?? null;
   // At a city the headline chance is the one that matters: capturing it this turn, from core's pooled assault.
@@ -173,7 +182,7 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   const hpDealt = intercept ? 0 : Math.max(0, dealt - ownWalls);
   const verdict = win >= 80 ? 'Decisive' : win >= 40 ? 'Favorable' : loss >= 40 ? 'Costly' : dealt > taken ? 'Advantage' : 'Risky';
   const risk = shared
-    ? loss > 0 ? fire ? `Your ${unitLabel} will be destroyed (city fire included).` : `Your ${unitLabel} will be destroyed: it loses ${sharedCounter} health to the shared counterattack.` : null
+    ? loss > 0 ? fire ? `Your ${unitLabel} will be destroyed (city fire included).` : `Your ${unitLabel} will be destroyed: it loses ${sharedCounter} health to the counterattack.` : null
     : fire
       ? fire.canDie ? `Your ${unitLabel} will be destroyed (city fire included).` : null
       : attackerRisk(f, unitLabel);
@@ -206,15 +215,29 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   // Occupation lock experiment: a capture that can happen this turn also locks the capturing unit and freezes the city.
   const lockWarning = city && assault?.can_capture && assault.capture_chance > 0 ? occupationLockWarning(view, unit, city) : null;
   const elsewhereName = elsewhere ? itemName({ kind: 'Unit', unit: elsewhere.kind }, view.players.find((p) => p.id === elsewhere.owner)?.faction) : null;
+  const combinedReplyingCount = combinedMe
+    ? combined!.attacks.filter((a) => a.attack_kind === 'Melee' && a.damage_to_attacker > 0).length
+    : 0;
+  const counterText = combinedMe
+    ? combinedMe.skipped_after_lethal_volley
+      ? 'Your earlier attacks already destroy the target, so this unit takes no counterattack.'
+      : combinedMe.damage_to_attacker === 0
+        ? 'An earlier contact round spends the counterattack, so this unit takes 0 health in reply.'
+        : combinedReplyingCount <= 1
+          ? attackers > 1
+            ? `This unit makes first contact alone and takes the full counterattack (${Math.min(combinedMe.damage_to_attacker, f.attacker_hp)} health).`
+            : null
+          : `${combinedReplyingCount - 1} other unit${combinedReplyingCount - 1 === 1 ? '' : 's'} also make${combinedReplyingCount - 1 === 1 ? 's' : ''} contact in this round, so you share the counterattack. ${combinedMe.damage_to_attacker >= fullCounter ? `You lose ${Math.min(combinedMe.damage_to_attacker, f.attacker_hp)} health to it.` : `You lose ${Math.min(combinedMe.damage_to_attacker, f.attacker_hp)} health, not ${fullCounter}.`}`
+    : attackers === 1 ? null
+      : `${mates.length} other unit${mates.length === 1 ? '' : 's'} also attack${mates.length === 1 ? 's' : ''}, so you share the counterattack. ${sharedCounter === null
+        ? 'Until your share is known, this card shows this attack alone.'
+        : sharedCounter >= fullCounter ? `You lose ${Math.min(sharedCounter, f.attacker_hp)} health to it.`
+        : `You lose ${Math.min(sharedCounter, f.attacker_hp)} health, not ${fullCounter}.`}`;
   return {
     city, defUnit, defOwner, defName, unitLabel, fire, win, winLabel, loss, taken, dealt, verdict, tone: headline.tone, strike,
     // The whole-fight block earns its room when a garrison stands under the city or other attacks are pooled; a lone attack on an empty city is already the card above.
     assault: city && assault && (assault.garrison || assault.attacks > 1) ? assault : null,
-    counterText: attackers === 1 ? null
-      : `${mates.length} other unit${mates.length === 1 ? '' : 's'} also attack${mates.length === 1 ? 's' : ''}, so you share the counterattack. ${sharedCounter === null
-        ? 'Until your share is known, this card shows this attack alone.'
-        : sharedCounter >= fullCounter ? `You lose ${Math.min(sharedCounter, f.attacker_hp)} health to it.`
-        : `You lose ${Math.min(sharedCounter, f.attacker_hp)} health, not ${fullCounter}.`}`,
+    counterText,
     ownerName: ownerNameOf(view, defOwner),
     defMax, defAfter, wallsLoss, headline,
     // The headline already names the loss: the red risk row would only repeat it.
@@ -435,7 +458,7 @@ export function ForecastCard({
   partners?: readonly PartnerForecast[] | null;
 }) {
   const orders = useGame((s) => s.orders[s.seat]);
-  const m = forecastModel(f, ranged, view, unit, target, orders, assault, partners);
+  const m = forecastModel(f, ranged, view, unit, target, orders, assault, partners, combined);
   const shotM = shot ? forecastModel(shot, true, view, unit, target, orders) : null;
   const { city, fire, strike } = m;
   const spartaKill = killHeals(view, unit, m);
@@ -557,7 +580,7 @@ export function ForecastCard({
  */
 export function ForecastSummary({ forecast: f, ranged, view, unit, target, assault, combined, partners }: { forecast: BattleForecast; ranged: boolean; view: PlayerView; unit: UnitView; target: Hex; assault?: CityAssaultForecast | null; combined?: CombinedUnitForecast | null; partners?: readonly PartnerForecast[] | null }) {
   const orders = useGame((s) => s.orders[s.seat]);
-  const m = forecastModel(f, ranged, view, unit, target, orders, assault, partners);
+  const m = forecastModel(f, ranged, view, unit, target, orders, assault, partners, combined);
   const spartaKill = killHeals(view, unit, m);
   const combinedText = !m.city && combined ? combinedSummary(combined) : null;
   return (
