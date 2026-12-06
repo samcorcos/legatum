@@ -4599,30 +4599,7 @@ impl Planner<'_> {
             .iter()
             .position(|p| p.kind.same_objective(&analytic_pick.kind))
             .unwrap_or(0);
-        // Under Layer 1 (`win_plan`), guard only against rollout war-optimism on brand-new
-        // non-Contain `Campaign` declarations (under `r=3`, rivals re-plan every 3rd turn
-        // inside rollouts). Never block `Contain` (anti-leader wars) or non-war switches.
-        let best_new_campaign = match pool[best].kind {
-            PlanKind::Campaign { against, .. } => !v.teams_at_war(v.team, against),
-            _ => false,
-        };
-        let analytic_same_war = match (&pool[best].kind, &pool[analytic].kind) {
-            (
-                PlanKind::Campaign { against: a, .. },
-                PlanKind::Campaign { against: b, .. } | PlanKind::Contain { against: b },
-            ) => a == b,
-            _ => false,
-        };
-        let chosen = if hook.config.win_plan
-            && best != analytic
-            && best_new_campaign
-            && !analytic_same_war
-            && (means[best] + beyond[best]) - (means[analytic] + beyond[analytic]) < 300
-        {
-            analytic
-        } else {
-            best
-        };
+        let chosen = best;
         self.search_event = Some(crate::search::SearchEvent {
             turn: v.turn,
             chance: WinFacts::of(v).with_relative(&self.decisions).chance(),

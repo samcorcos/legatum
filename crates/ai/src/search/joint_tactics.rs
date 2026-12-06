@@ -45,11 +45,11 @@ const MAX_THEATERS: usize = 3;
 /// Maximum friendly combat units searched per theater.
 const MAX_THEATER_UNITS: usize = 10;
 /// Default total arena rollout budget per turn.
-const DEFAULT_BUDGET: usize = 180;
-/// Screening samples during coordinate descent (1 Hard-foe + 1 Sortie-foe; combat is deterministic).
-const SCREEN_SAMPLES: usize = 2;
-/// Search samples for squad restarts and descent (1 Hard-foe + 1 Sortie-foe; combat is deterministic).
-const SEARCH_SAMPLES: usize = 2;
+const DEFAULT_BUDGET: usize = 280;
+/// Screening samples during coordinate descent (1 Hard-foe; combat is deterministic under Rules 103).
+const SCREEN_SAMPLES: usize = 1;
+/// Search samples for squad restarts and descent (1 Hard-foe; combat is deterministic under Rules 103).
+const SEARCH_SAMPLES: usize = 1;
 /// Exact confirmation samples (1 Hard-foe + 1 Sortie-foe) under deterministic Rules 103 combat.
 const CONFIRM_SAMPLES: usize = 2;
 /// Rollout horizon in turns (Turn 1 candidate + Turn 2..3 exact deterministic tactical continuation).

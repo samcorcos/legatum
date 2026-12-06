@@ -201,11 +201,8 @@ impl SearchConfig {
     pub fn experimental_full() -> Self {
         Self {
             candidates: 3,
-            horizon: 15,
-            samples: 3,
-            openings: true,
-            opening_horizon: 40,
-            economy: true,
+            horizon: 20,
+            samples: 2,
             rollout_policy: 3,
             stagger: true,
             fitted_plan: true,
@@ -723,22 +720,10 @@ fn rollout_relative(
     seed: u64,
     variant: u8,
     decisions: crate::DecisionParams,
-    use_value_fn: bool,
+    _use_value_fn: bool,
 ) -> i32 {
     rollout_with(state, me, seat, horizon, seed, variant, move |state, me| {
-        let base = determinize::chance_in_with(state, me, &decisions);
-        if !use_value_fn || state.finished || !state.player(me).alive {
-            return base;
-        }
-        let pub_view = legatum_core::public_view(state);
-        let leaf_view = legatum_core::player_view_detail(
-            state,
-            me,
-            &pub_view,
-            legatum_core::ViewDetail::Decisions,
-        );
-        let vf = value_fn::PositionFeatures::extract(&leaf_view).win_prob_bps();
-        (base + vf) / 2
+        determinize::chance_in_with(state, me, &decisions)
     })
 }
 
