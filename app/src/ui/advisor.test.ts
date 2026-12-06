@@ -350,7 +350,7 @@ describe('one decision at a time', () => {
   });
 
   it.each([
-    ['Coast', 'Sleep', 'Put your Spearman to sleep', 'Sleeping keeps this unit in place until you give another order.'],
+    ['Coast', 'Sleep', 'Put your Spearman to sleep', 'Sleeping keeps this unit in place. A nearby enemy can wake it.'],
     ['Grassland', 'Fortify', 'Fortify your Spearman', 'Fortified units defend better and heal.'],
   ] as const)('teaches %s idle orders with the actual unit control', async (terrain, action, title, why) => {
     const { view, unit, plan, ctx } = await opening();
