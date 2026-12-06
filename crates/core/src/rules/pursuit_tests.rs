@@ -219,7 +219,10 @@ fn g2_target_that_leaves_sight_ends_the_order_and_says_so() {
 }
 
 #[test]
-fn g2_pursuit_never_attacks_an_escort_it_was_not_ordered_to_attack() {
+fn g2_pursuit_fights_the_escort_that_screens_a_fleeing_civilian() {
+    // The playtest case: a Settler stepped under its escort; the pursuer fights the escort
+    // under the ordinary combat rules instead of stopping beside it. A surviving escort keeps
+    // the Settler, and the pursuer's order ends after that one attack (G18).
     let mut s = game(&[0, 1]);
     let (a, m, b) = line(hex(3, 5), 0);
     let c = m.neighbor(1);
@@ -230,15 +233,203 @@ fn g2_pursuit_never_attacks_an_escort_it_was_not_ordered_to_attack() {
         &s,
         &two(vec![move_to(spearman, b)], vec![move_to(settler, c)]),
     );
+    assert_eq!(battles_on(&events, escort), vec![c], "{events:?}");
+    assert!(next.units[&escort].hp < 100);
+    assert_eq!(next.units[&settler].owner, PlayerId(1));
+    assert_eq!(next.units[&settler].pos, c);
+    assert_eq!(next.units[&spearman].pos, m);
+    let u = &next.units[&spearman];
+    assert_eq!(
+        (u.goto, u.attack_target),
+        (None, None),
+        "one attack per order"
+    );
+    assert!(
+        pursuit(&events, spearman).is_none(),
+        "the battle explains the stop, not a 'couldn't reach it' line: {events:?}"
+    );
+}
+
+#[test]
+fn g2_pursuit_that_beats_the_escort_moves_in_and_takes_the_civilian() {
+    let mut s = game(&[0, 1]);
+    let (a, m, b) = line(hex(3, 5), 0);
+    let c = m.neighbor(1);
+    let spearman = unit(&mut s, 0, UnitKind::Spearman, a);
+    let settler = unit(&mut s, 1, UnitKind::Settler, b);
+    let escort = unit(&mut s, 1, UnitKind::Scout, c);
+    s.units.get_mut(&escort).unwrap().hp = 1;
+    let (next, events) = resolve_units(
+        &s,
+        &two(vec![move_to(spearman, b)], vec![move_to(settler, c)]),
+    );
+    assert_eq!(battles_on(&events, escort), vec![c], "{events:?}");
+    assert!(!next.units.contains_key(&escort));
+    assert_eq!(next.units[&spearman].pos, c);
+    assert_eq!(
+        next.units[&settler].owner,
+        PlayerId(0),
+        "captured: {events:?}"
+    );
+}
+
+fn move_blocked(events: &[Event], attacker: UnitId) -> Option<&str> {
+    events.iter().find_map(|e| match e {
+        Event::MoveBlocked { unit, reason, .. } if *unit == attacker => Some(reason.as_str()),
+        _ => None,
+    })
+}
+
+#[test]
+fn g2_escorted_civilian_that_steps_into_its_city_is_sheltered_and_the_report_says_so() {
+    // The city shields what stands in it: no attack, and the report names the shelter rather
+    // than a generic "couldn't reach it".
+    let mut s = game(&[0, 1]);
+    let (a, m, b) = line(hex(3, 5), 0);
+    let c = m.neighbor(1);
+    city(&mut s, 1, c, 1);
+    let spearman = unit(&mut s, 0, UnitKind::Spearman, a);
+    let settler = unit(&mut s, 1, UnitKind::Settler, b);
+    let escort = unit(&mut s, 1, UnitKind::Spearman, c);
+    let (next, events) = resolve_units(
+        &s,
+        &two(vec![move_to(spearman, b)], vec![move_to(settler, c)]),
+    );
+    assert!(battles_on(&events, escort).is_empty(), "{events:?}");
     assert!(
         !events.iter().any(|e| matches!(e, Event::Battle { .. })),
         "{events:?}"
     );
-    assert_eq!(next.units[&escort].hp, 100);
     assert_eq!(next.units[&settler].owner, PlayerId(1));
+    assert_eq!(next.units[&spearman].pos, m);
+    assert_eq!(pursuit(&events, spearman), None, "{events:?}");
+    assert_eq!(
+        move_blocked(&events, spearman),
+        Some("The Swiss Settler took shelter in a city before your Spearman reached it.")
+    );
+    let u = &next.units[&spearman];
+    assert_eq!((u.goto, u.attack_target), (None, None));
+}
+
+#[test]
+fn g2_escort_beyond_this_turns_moves_is_approached_not_fought() {
+    let mut s = game(&[0, 1]);
+    let (a, _, b) = line(hex(2, 5), 0);
+    let c = b.neighbor(0);
+    let spearman = unit(&mut s, 0, UnitKind::Spearman, a);
+    let settler = unit(&mut s, 1, UnitKind::Settler, b);
+    let escort = unit(&mut s, 1, UnitKind::Spearman, c);
+    let (next, events) = resolve_units(
+        &s,
+        &two(vec![move_to(spearman, b)], vec![move_to(settler, c)]),
+    );
+    assert!(battles_on(&events, escort).is_empty(), "{events:?}");
+    assert_eq!(next.units[&settler].pos, c);
+    assert_eq!(
+        next.units[&spearman].pos, b,
+        "followed into the vacated tile"
+    );
     assert_eq!(
         pursuit(&events, spearman),
         Some((PursuitOutcome::Followed, Some(c)))
+    );
+    let u = &next.units[&spearman];
+    assert_eq!(
+        (u.goto, u.attack_target),
+        (None, None),
+        "one turn only (G18)"
+    );
+}
+
+#[test]
+fn g2_escorted_civilian_that_leaves_sight_ends_the_order_and_says_so() {
+    let mut s = game(&[0, 1]);
+    let (a, _, b) = line(hex(1, 5), 0);
+    // The Settler takes a road through a Forest to its escort; the trees hide it from the
+    // pursuer, which follows into the tile it left.
+    lay_road(&mut s, b, 0, 2);
+    set_terrain(&mut s, b.neighbor(0), Terrain::Forest);
+    let gone = b.neighbor(0).neighbor(0);
+    let spearman = unit(&mut s, 0, UnitKind::Spearman, a);
+    let settler = unit(&mut s, 1, UnitKind::Settler, b);
+    let escort = unit(&mut s, 1, UnitKind::Spearman, gone);
+    let (next, events) = resolve_units(
+        &s,
+        &two(vec![move_to(spearman, b)], vec![move_to(settler, gone)]),
+    );
+    assert_eq!(next.units[&settler].pos, gone, "{events:?}");
+    assert!(battles_on(&events, escort).is_empty(), "{events:?}");
+    assert_eq!(
+        pursuit(&events, spearman),
+        Some((PursuitOutcome::LostSight, None)),
+        "{events:?}"
+    );
+    let u = &next.units[&spearman];
+    assert_eq!((u.goto, u.attack_target), (None, None), "no dangling route");
+}
+
+#[test]
+fn g2_escort_of_a_team_at_peace_is_never_fought() {
+    // Only a hostile escort screens: a unit of a team at Peace is never attacked by a pursuit.
+    let mut s = game(&[0, 1, 2]);
+    for r in &mut s.diplomacy.as_mut().unwrap().relations {
+        if r.a == TeamId(2) || r.b == TeamId(2) {
+            r.state = RelationState::Peace;
+        }
+    }
+    let (a, m, b) = line(hex(3, 5), 0);
+    let c = m.neighbor(1);
+    let spearman = unit(&mut s, 0, UnitKind::Spearman, a);
+    let settler = unit(&mut s, 1, UnitKind::Settler, b);
+    let neutral = unit(&mut s, 2, UnitKind::Spearman, c);
+    let orders = BTreeMap::from([
+        (PlayerId(0), vec![move_to(spearman, b)]),
+        (PlayerId(1), vec![move_to(settler, c)]),
+    ]);
+    let (next, events) = resolve_units(&s, &orders);
+    assert!(battles_on(&events, neutral).is_empty(), "{events:?}");
+    assert_eq!(next.units[&neutral].hp, 100);
+}
+
+#[test]
+fn g2_pursuit_that_kills_the_escort_but_cannot_move_in_reports_only_the_battle() {
+    // The escort falls, but a third side's attacker contests the tile, so the pursuer does not
+    // enter: no capture, and the battle (not a "couldn't reach it" line) explains the stop.
+    let mut s = game(&[0, 1, 2]);
+    let (a, m, b) = line(hex(3, 5), 0);
+    let c = m.neighbor(1);
+    let spearman = unit(&mut s, 0, UnitKind::Spearman, a);
+    let settler = unit(&mut s, 1, UnitKind::Settler, b);
+    let escort = unit(&mut s, 1, UnitKind::Scout, c);
+    s.units.get_mut(&escort).unwrap().hp = 1;
+    let rival = unit(&mut s, 2, UnitKind::Spearman, c.neighbor(1).neighbor(1));
+    let orders = BTreeMap::from([
+        (PlayerId(0), vec![move_to(spearman, b)]),
+        (PlayerId(1), vec![move_to(settler, c)]),
+        (PlayerId(2), vec![move_to(rival, c)]),
+    ]);
+    let (next, events) = resolve_units(&s, &orders);
+    assert_eq!(battles_on(&events, escort), vec![c, c], "{events:?}");
+    assert!(!next.units.contains_key(&escort));
+    assert_eq!(
+        next.units[&spearman].pos, m,
+        "the contested tile stays empty"
+    );
+    assert_eq!(
+        (next.units[&settler].owner, next.units[&settler].pos),
+        (PlayerId(1), c),
+        "no capture without moving in"
+    );
+    assert_eq!(
+        pursuit(&events, spearman),
+        None,
+        "the battle explains the stop: {events:?}"
+    );
+    let u = &next.units[&spearman];
+    assert_eq!(
+        (u.goto, u.attack_target),
+        (None, None),
+        "one attack per order"
     );
 }
 

@@ -42,6 +42,7 @@ Maintained by the `legatum-ops-supervisor` agent; the lead may edit it too. Keep
 - Never run `terraform apply` or any AWS write yourself; the lead asks the user first. Only the launcher scripts start servers (user, 2026-10-06).
 - Cost tracks benchmark volume, so the lever is gate size, not cleanup (2026-11-01 audit).
 - Build a narrow Rust harness for a subsystem study; never write a second rules implementation (user, 2026-10-10).
+- **GitHub Actions AI benchmark matrix (user, 2026-12-05):** for large paired `legatum-sim` proofs (`N = 300+` held-out or `--all-factions --players 8`), dispatch `.github/workflows/ai-bench.yml` (`gh workflow run ai-bench.yml`) to fan out across up to 16 free 4-vCPU `ubuntu-latest` runners (~6–8 min) instead of grinding sequentially on a 2-core agent VM; see `.claude/skills/legatum-ai-bench/SKILL.md`.
 
 ## Decided and rejected
 

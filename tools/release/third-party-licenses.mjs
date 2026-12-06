@@ -121,12 +121,14 @@ function main() {
   }
   if (missing.length) throw new Error(`no licence text for ${missing.length} component(s):\n  ${missing.join('\n  ')}`);
 
-  const rule ='='.repeat(100);
+  const rootLicence = normalise(fs.readFileSync(path.join(ROOT, 'LICENSE'), 'utf8'));
+  const rule = '='.repeat(100);
   const lines = [];
-  lines.push('Legatum: third-party licence notices', '');
-  lines.push(`This web build includes the open-source components listed below, each under its own licence.`);
-  lines.push("Legatum's own code is MIT licensed and its original artwork is CC BY 4.0: https://github.com/samcorcos/legatum");
-  lines.push('Music and sound effects are CC0 1.0; their credits are in the game under How to Play, Credits.', '');
+  lines.push('Legatum: licence and third-party notices', '');
+  lines.push("Legatum's own code is source-available under the PolyForm Noncommercial License 1.0.0 (full text and historical MIT notice below) and its original artwork, cinematics, writing and brand are All Rights Reserved: https://github.com/samcorcos/legatum");
+  lines.push('Music and sound effects are third-party works under their own licences; their credits are in the game under How to Play, Credits.');
+  lines.push('This web build also includes the open-source components listed below, each under its own licence.', '');
+  lines.push(rule, 'Legatum — LICENSE (PolyForm-Noncommercial-1.0.0 + historical MIT notice)', rule, '', rootLicence, '');
   const mpl = list.filter((c) => c.kind === 'crate' && spdxIds(c.licence).includes('MPL-2.0') && !/\bOR\b/i.test(c.licence ?? ''));
   if (mpl.length) {
     lines.push('Mozilla Public License 2.0', '');

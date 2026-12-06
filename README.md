@@ -36,7 +36,7 @@
 
 Legatum is a turn-based strategy game in the tradition of Civilization VI. You found cities, research through nine eras, raise armies, make and break alliances, and race your rivals for victory points. A full game takes three to six hours.
 
-It is open source and in active development. It runs in the browser on a laptop or desktop, solo or online with friends. There is no stable release yet; see [Status](#status).
+It is source-available (free for personal and non-commercial use) and in active development. It runs in the browser on a laptop or desktop, solo or online with friends. There is no stable release yet; see [Status](#status).
 
 ## Why it's different
 
@@ -217,6 +217,6 @@ Issues and pull requests are welcome from anyone. The maintainer decides what me
 
 ## Licence
 
-The code is MIT licensed ([LICENSE](LICENSE)). The art is AI-generated and is offered under CC BY 4.0 to the extent rights exist ([LICENSE-ART](LICENSE-ART)). The music and sound effects are third-party works, some CC0, some CC BY-SA 3.0 (from 0 A.D. by Wildfire Games, https://www.wildfiregames.com/, from Unknown Horizons and from the Warzone 2100 soundtracks by LupusMechanicus), some CC BY 4.0 or 3.0 (from FreeCol, Alexandr Zhelanov and Freesound) and twelve under the GPL, version 2 or later (from The Battle for Wesnoth and Warzone 2100), credited in [app/public/audio/CREDITS.md](app/public/audio/CREDITS.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The interface bundles the Cormorant and Libre Franklin typefaces under the SIL Open Font License. Dependencies are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Legatum's source code is source-available under the [PolyForm Noncommercial License 1.0.0](LICENSE): free for personal, educational, hobbyist, modding and non-commercial self-hosting use; commercial use requires a separate licence from Sam Corcos. All original artwork, cinematics, game writing and the Legatum name and branding are **All Rights Reserved** ([LICENSE-ART](LICENSE-ART), to the extent rights exist). Commits on `master` prior to the commit that first applies this licence remain available under their original MIT (code) and CC BY 4.0 (art) licences. The music and sound effects are third-party works, some CC0, some CC BY-SA 3.0 (from 0 A.D. by Wildfire Games, https://www.wildfiregames.com/, from Unknown Horizons and from the Warzone 2100 soundtracks by LupusMechanicus), some CC BY 4.0 or 3.0 (from FreeCol, Alexandr Zhelanov and Freesound) and twelve under the GPL, version 2 or later (from The Battle for Wesnoth and Warzone 2100), credited in [app/public/audio/CREDITS.md](app/public/audio/CREDITS.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The interface bundles the Cormorant and Libre Franklin typefaces under the SIL Open Font License. Dependencies are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 Legatum is an independent project and is not affiliated with, endorsed by or derived from Sid Meier's Civilization, Take-Two Interactive Software, Inc. or Firaxis Games; "Civilization" is their trademark and is named only to describe the genre.

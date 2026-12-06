@@ -296,6 +296,12 @@ describe('event formatting', () => {
     expect(result).toMatchObject({ category: 'orders', text: reason, tone: 'bad', weight: 2 });
   });
 
+  it('reports a pursued civilian sheltering in a city as the order result', () => {
+    const reason = 'The Swiss Settler took shelter in a city before your Spearman reached it.';
+    const result = formatEvent({ type: 'MoveBlocked', unit: 7, owner: 0, at: { q: 1, r: 1 }, toward: { q: 2, r: 1 }, reason }, ctx);
+    expect(result).toMatchObject({ category: 'orders', text: reason, tone: 'bad', weight: 2 });
+  });
+
   it('G2: a move onto a unit of a team at Peace is an Orders headline naming it, never hidden movement', () => {
     const l = formatEvent({ type: 'MoveBlocked', unit: 7, owner: 0, at: { q: 1, r: 1 }, toward: { q: 2, r: 1 },
       reason: `${PEACE_BLOCK_PREFIX}Saint Veyra's Scout` }, ctx);

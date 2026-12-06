@@ -254,6 +254,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
       <p>The matchup is a number, never hidden. While both units are from before the {RULES.eraNames[RULES.triangleEndsAtEraTier]} era, the melee line gets +{CLASS_BONUS_PERCENT}% of its strength before bonuses against mounted. Mounted gets the same bonus charging ranged units, but none when they shoot at it. The forecast lists it as its own line. The growing era steps can outweigh a counter's bonus; a counter one era behind is reliable only in the early eras. Ranged has no class bonus: its range is its edge. A horse (Horseman to Cavalry) is stronger than its era's melee line, and it costs more. Charging a city costs a horse {MOUNTED_CITY_PENALTY_PERCENT}% of its strength before bonuses, as its own forecast line; armour, from the Early Tank on, pays nothing. Units upgrade along their line as research opens each era.</p>
       <p><b>Outrider:</b> a horse can ride away from a melee attacker that didn't start the turn beside it; armour, from the Early Tank on, cannot. A horse that stays is attacked; one that moves escapes. A melee unit that started beside it still strikes if it leaves. Ranged fire, city strikes and mounted attacks work as before.</p>
       <p><b>Harrying:</b> a horse (Horseman to Cavalry, including a charging Keshig) pursues a fleeing target past its normal moves. The target must be visible and reachable at turn start. The horse keeps chasing until it overtakes and strikes the target. Pursuit stops if the target enters a healthy friendly city, the path is blocked, sight is lost, or the target dies. Ordinary travel and Keshig ranged shots never trigger Harrying. Armour from the Early Tank on does not have it.</p>
+      <p><b>Escorts:</b> if your unit pursues an enemy Settler or other civilian onto a tile guarded by an enemy military unit, your unit attacks the guard instead. If it wins and moves in, it captures the civilian. If the guard survives, the order ends. In a city, your unit stops and does not attack.</p>
       <p>Every military miniature wears its era on its base as a Roman numeral tab (I for Ancient up to IX for Future). Each era’s unit has its own figure, so a newer unit of the same class is easy to tell apart at a glance.</p>
       <p>Select one of your military units, and every enemy it could attack this turn shows a chip. A red rising triangle with a number means the enemy is that much stronger in that fight. A green falling triangle means it is weaker. The chip counts the class bonus but not terrain or fortification. Zoomed out, you see only the triangle. The attack forecast gives the full numbers and warns you first when a newer unit outclasses yours.</p>
       <p>No army wins by one class alone. Spearmen hold off horse but die to arrows, archers behind a spear screen are hard to reach on foot, and horse catch archers that stand alone. Watch what your rivals field and change your mix to answer it.</p>
@@ -474,7 +475,7 @@ function Credits() {
   const wildfire = <>0 A.D. by <a href="https://www.wildfiregames.com/" target="_blank" rel="noreferrer">Wildfire Games</a>, <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noreferrer">CC BY-SA 3.0</a></>;
   return <>
     <h3>Artwork</h3>
-    <p>Legatum’s original artwork is offered under CC BY 4.0 to the extent rights exist. The Niter, Oil and Silicon resource medallions were generated with an OpenAI image model, selected and resized for the game. Their prompts and provenance are in the resource art README.</p>
+    <p>Legatum’s original artwork, cinematics, writing and branding are All Rights Reserved (to the extent rights exist; see LICENSE-ART). The Niter, Oil and Silicon resource medallions were generated with an OpenAI image model, selected and resized for the game. Their prompts and provenance are in the resource art README.</p>
     <h3>Music</h3>
     <p>{title.attribution}. The full piece plays on the title screen and during peaceful play; an intense excerpt plays during an empire war. <a href={title.source} target="_blank" rel="noreferrer">Source</a></p>
     <p>The peoples’ music and the war drums are from {wildfire}, edited for Legatum.</p>
@@ -501,8 +502,8 @@ function Credits() {
     <details><summary>Full sound credits</summary><ul>{SOUND_MANIFEST.map((e) => <li key={e.file}>
       {e.title} — {e.attribution} ({e.license}). <a href={e.source} target="_blank" rel="noreferrer">Source</a>
     </li>)}</ul></details>
-    <h3>Open-source software</h3>
-    <p>Legatum’s code is MIT licensed. The game is built on open-source software and bundles the Cormorant and Libre Franklin typefaces under the SIL Open Font License.</p>
+    <h3>Software and licence</h3>
+    <p>Legatum’s code is source-available under the PolyForm Noncommercial License 1.0.0 (free for personal and non-commercial use; commercial use requires a licence). The game is built on open-source software and bundles the Cormorant and Libre Franklin typefaces under the SIL Open Font License.</p>
     <OpenSourceLicences />
     <p>Legatum is not affiliated with or endorsed by Take-Two Interactive or Firaxis Games. Civilization is a trademark of its owners and is mentioned only to describe the style of game.</p>
   </>;
