@@ -267,7 +267,12 @@ test('a visitor plays: title, a people, turns, a second city, save and load, wit
   expect(missing.status()).toBe(404);
   expect(await missing.text()).toContain('There is nothing at this address');
   expect((await request.get('/api/status')).status()).toBe(404);
-  expect(await (await request.get('/THIRD_PARTY_LICENSES.txt')).text()).toContain('SIL OPEN FONT LICENSE Version 1.1');
+  const licencesText = await (await request.get('/THIRD_PARTY_LICENSES.txt')).text();
+  expect(licencesText).toContain('SIL OPEN FONT LICENSE Version 1.1');
+  expect(licencesText).toContain('PolyForm Noncommercial License 1.0.0');
+  expect(licencesText).toContain('Required Notice: Copyright (c) 2026 Sam Corcos');
+  expect(licencesText).toContain('Copyright (c) 2026 Sam Corcos and contributors');
+  expect(licencesText).toContain('Permission is hereby granted, free of charge, to any person obtaining a copy');
 
   // Title: the build label carries the app version; online play is offered when the build has a relay.
   await page.addInitScript(() => localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] })));
