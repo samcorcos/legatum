@@ -724,24 +724,15 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
   `settler_pipeline` limit still caps simultaneous Settlers; `settler_chain_priority` controls
   the extra production score. The normal Walls and defense genes and threat gates still apply
   (`production.rs::choose_item`).
-- **Settler trip risk (Hard multiplayer)**: `peace_settler_capture` (default 0 since the 2026-10-24 gate, which found opponents softer at 100 (docs/sim-results/ai-quality/gate-1024); re-gated 2026-11-03 with `settler_safety` 1 after `settler_stalk`: rivals-only +3.12 pp softer, seat-only -4.39 pp, docs/sim-results/ai-quality/settler-safety-1103; range
-  0–200) activates the route and escort policy; 0 restores the prior Hard policy. An
-  enemy already at War or a barbarian contributes 100 exposure. A rival at Peace with a
-  legal surprise declaration contributes its estimated declaration chance, scaled by the
-  gene: the chance is higher for a remote rival whose cities cannot readily be struck in
-  return, for a human or aggressive faction, and for the immediate gain of a free Settler;
-  it is zero for an ally or a blocked declaration. With `snipe_read` a rival with a recent
-  surprise war is at least that gene's percent, with `peace_settler_capture` 0 or not. The chance is multiplied by route
-  interception reach, then by twice the site's value to price our lost city and their gained
-  city. A peaceful Scout also counts when this chance reaches the escort threshold, because
-  Scouts can capture civilians after declaring War. Remembered threats, camps and known borders
-  still add smaller priors. A candidate
-  at `settler_risk_avoid` exposure (default 100) becomes a last resort; at
-  `settler_risk_escort` (default 40) the Settler seeks a guard, waits or detours rather than
-  finish a move within capture reach. Both thresholds are genes. The separate
-  `settler_safety` gene can still activate the route policy when `peace_settler_capture` is
-  zero (`civilians.rs::settler_trip_risk,peace_settler_capture_chance,move_settler`,
-  `hard_defense.rs::prepare_hard_defense,guard_exposed_settlers`).
+- **Settler trip risk (Hard)**: a route's exposure is the sum of 100 per enemy at War or
+  barbarian unit in reach, 50 per rival unit whose owner could legally declare a surprise war,
+  and 50 per remembered threat or barbarian camp near the route, or the fog risk of unseen tiles
+  beside it if larger (`fog_route_risk`). On Hard a site at `settler_risk_avoid` exposure
+  (default 100) becomes a last resort, and smaller exposure discounts its value
+  (`civilians.rs::settler_trip_risk,choose_site`). The multiplayer route, intercept, escort and
+  recall policy behind gene `settler_safety` (never on by default) was removed in the AI
+  simplification campaign (#961); `hard_defense.rs::guard_exposed_settlers` keeps the escort
+  policy used on every board.
 
 **UI note (2026-10-03, claude/attack-at-peace):** ranged targeting of a unit or city at Peace asks "Declare War?" (the declaration and the attack resolve the same turn at plain Peace). Clicking a foreign city opens its card with Declare War, Diplomacy and Attack with <selected unit>. Core's error for a real target at Peace reads "you are not at War with its owner; declare War first" (`rules/battle.rs`).
 

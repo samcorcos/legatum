@@ -455,7 +455,6 @@ impl ScriptedBrain {
         p.prepare_hard_defense();
         p.note_city_sightings();
         p.start_second_front();
-        p.choose_short_objective();
         p.review_operation();
         p.update_roster();
         p.reconcile_campaign();
@@ -1283,9 +1282,6 @@ pub(crate) struct Planner<'a> {
     pub(crate) exposure_memo: std::cell::RefCell<Vec<Option<(i32, i32)>>>,
     /// `safe_campaign_tile` per tile index (it reads the same fixed facts as `exposure_key`).
     pub(crate) safe_memo: std::cell::RefCell<Vec<Option<bool>>>,
-    /// Visible military tiles from which a rival could intercept a Settler next turn.
-    /// The player view is fixed for this planning pass.
-    pub(crate) settler_intercept: std::cell::OnceCell<Vec<bool>>,
     /// Gene `buy_hold`: this pass's held Gold (`gold_hold.rs`), computed once.
     pub(crate) held_gold: std::cell::Cell<Option<i32>>,
     /// The one fund chosen from this turn's fogged view and routed plan.
@@ -1474,7 +1470,6 @@ impl<'a> Planner<'a> {
             age_card_savings: 0,
             exposure_memo: Default::default(),
             safe_memo: Default::default(),
-            settler_intercept: Default::default(),
         }
     }
 
