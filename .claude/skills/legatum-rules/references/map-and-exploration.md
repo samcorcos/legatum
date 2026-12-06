@@ -33,7 +33,7 @@ with no worthwhile founding site may take a nearby own-border ruin on a short, s
 threatened city garrison retains its high defensive value (`crates/ai/src/military.rs::collect_ruins`,
 `crates/ai/src/civilians.rs::idle_settler_ruin`, `crates/ai/src/civilians.rs::choose_frontier`).
 
-**Vision**: unit sight is 2 by default, city sight 3; Hills give either source +1 sight. The Mongol
+**Vision**: unit sight is 2 by default, city sight 3 (4 with Flight); Hills give either source +1 sight. The Mongol
 Scout no longer sees further (the Mongol Outrider and its sight 3 were removed with the Keshig, 2026-10-17):
 every unit sees `data::UNIT_SIGHT` (2). No technology extends sight (Salvage Protocols was removed).
 Each team always sees every tile owned by any of its members and every tile within one hex of that

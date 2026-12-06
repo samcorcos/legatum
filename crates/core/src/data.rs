@@ -1001,7 +1001,7 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
         ],
         Cannonry => &[
             ("Arquebusiers can upgrade to Field Cannons", Other),
-            ("Ranged units earn promotions faster", Other),
+            ("Ranged units earn 1 more experience per shot", Other),
         ],
         Railways => &[
             ("Units that start a turn on a road get +2 moves", Other),
@@ -1073,10 +1073,7 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
         Philosophy => &[("+1 Science in every city", CityScience)],
         BronzeWorking => &[("Can build Mines on bare Hills (+1 Production)", Production)],
         GreenRevolution => &[("Can build Aquaculture on Coast (+1 Food)", Other)],
-        Education => &[(
-            "Technologies another empire knows cost a further 5% less",
-            Other,
-        )],
+        Education => &[("Technologies others know cost 5% less", Other)],
         Banking => &[("Buying with Gold costs 10% less", Other)],
         Flight => &[("Cities see 1 tile farther", Other)],
         Electricity => &[("+1 Science per University family", CityScience)],

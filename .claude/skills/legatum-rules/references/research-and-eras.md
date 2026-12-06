@@ -44,7 +44,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 | Renaissance | Printing Press | 248 | **+1 Science per Library and +1 Gold per Market** |
 | Industrial | Rifling | 344 | Rifleman (Musketmen upgrade to it). Every Industrial or later land unit has **Siege built in** (covers Walls through the unit’s era tier; `data::built_in_siege`) |
 | Industrial | Military Science | 352 | Cavalry (Cuirassiers upgrade to it; Siege built in); land units cost 10% less Production |
-| Industrial | Ballistics (`Cannonry`) | 356 | Field Cannon (Arquebusiers upgrade to it; Siege built in); **a land unit earns 1 more XP for each shot at a unit** (rules 106, `data::BALLISTICS_XP_BONUS`, `promotion::unit_fight_xp_with`; the per-fight cap still applies; not aircraft) |
+| Industrial | Ballistics (`Cannonry`) | 356 | Field Cannon (Arquebusiers upgrade to it; Siege built in); **a ranged land unit earns 1 more XP for each shot at a unit** (rules 106, `data::BALLISTICS_XP_BONUS`, `promotion::unit_fight_xp_with`; the per-fight cap still applies; not aircraft) |
 | Industrial | Industrialization | 368 | Factory; Coal visible |
 | Industrial | Steam Power (`SteamPower`, needs Industrialization) | 372 | Suez Canal (world wonder); Mines on a resource +1 Production |
 | Industrial | Railways (needs Steam Power and Military Engineering) | 376 | **A unit that starts its turn on a road gets +2 moves (was +1)**; Roadworks link cities within 12 hexes (was 8) |

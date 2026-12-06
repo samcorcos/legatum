@@ -414,7 +414,7 @@ melee infantry unit (`UnitClass::Melee`) with a damaging Battle against the vict
 stage) joins the sharing, as if it had damaged the garrison itself.
 
 **Promotions**: automatic, **no choice of tree** (`rules/promotion.rs`). Ordinarily 5 levels,
-each +10% of base melee/ranged strength; XP from fights (ratio-based, capped at 8) and city
+each +10% of base melee/ranged strength; XP from fights (ratio-based, capped at 8; Ballistics adds 1 for each shot a non-aircraft ranged unit fires at a unit, rules 106, `promotion::unit_fight_xp_with`) and city
 attacks (3, or 10 for the kill). All Sparta military spawn at level 1, gain XP 50% faster
 (rounded up after the ordinary XP calculation), and alone may reach level 6, Iron Guard,
 at 318 XP. This applies to Oathbearers once, not as a second strength bonus

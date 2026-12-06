@@ -32,6 +32,15 @@ enough of a headline.
   equivalence test, the AI's rest value, three AI price estimates. The first three now go
   through the per-empire function; the AI price estimates still assume 200% (noted in
   `docs/status/state-of-the-ai.md`).
-- A second line needs a painting (`unlockArt.test.ts` requires one per effect row). Each borrows
-  an existing painting that shows the rule and is not the card's own unit or building; dedicated
-  paintings are owed.
+- Code of Laws is a Classical technology everyone researches, so from the mid-game the free
+  city count is 6 again for nearly every empire (rules 87 had nudged it from 6 to 5; 5 now
+  applies only before Code of Laws). The upkeep lever was first measured at 6 free
+  (`docs/learnings/2026-11/26-city-upkeep-catch-up.md`: Rome won 20 of 32 from turn 80 with 6
+  free, against 32 of 32 with no upkeep), so that evidence covers the state after Code of Laws.
+  It was not re-run here: the recorded positions are not in the repository.
+- A second line needs a painting (`unlockArt.test.ts` requires one per effect row). Seven borrow
+  an existing painting that shows the rule and is not the card's own unit or building. A
+  building's painting means that building, so Walls for city sight and a Granary for healing
+  were rejected in art review: Flight's and Mass Mobilisation's rows are listed as owed and draw
+  their icon. Dedicated paintings are owed for those two first, then Ballistics, Replaceable
+  Parts, Education and Banking.
