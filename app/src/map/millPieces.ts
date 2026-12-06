@@ -2,6 +2,7 @@
 // stacks, painted in the tree library's style (terrain/library/mill, cut by tools/art/mill_assets.py).
 import { HEX_SIZE } from './grid';
 import { treesReady } from './forest';
+import { rnd } from './noise';
 
 const base = () => `${(import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/'}terrain/library/mill/`;
 const LOG_COUNT = 8;
@@ -57,4 +58,13 @@ export function millTreeRole(dx: number, dy: number, pick: number, shift = 0): '
   const r = Math.hypot(dx / 1.35, dy);
   if (r < HEX_SIZE * 0.66 && pick < 0.5) return 'logs';
   return 'tree';
+}
+
+/**
+ * A tree's stable picks on a mill hex, keyed by its world position (not its index in the forest list, which
+ * shifts when distant land is explored): the 0..1 roll for `millTreeRole` and which log stack it becomes.
+ */
+export function millTreePick(x: number, y: number): { pick: number; log: number } {
+  const ix = Math.round(x * 4), iy = Math.round(y * 4);
+  return { pick: rnd(ix, iy, 311), log: Math.floor(rnd(ix, iy, 313) * LOG_COUNT) };
 }

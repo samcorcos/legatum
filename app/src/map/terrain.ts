@@ -16,7 +16,7 @@ import { MAX_CACHED_LEVELS, cacheLimit, evictionPlan, fallbackLevels, showLanded
 import { drawFeatureArt, drawOrganicSprite, getTerrainVariant, isOrganic, organicSide } from './terrainVariant';
 import { drawGroundFeature, groundTexture, GROUND_KINDS, improvementGroundTexture, type GroundKind, type ImprovementGroundKind } from './groundTerrain';
 import { buildForest, drawTree, rockTexture, treesReady, type Forest } from './forest';
-import { BANNER_SHIFT, millLogs, millPiecesReady, millSawmill, millTreeRole, type MillPiece } from './millPieces';
+import { BANNER_SHIFT, millLogs, millPiecesReady, millSawmill, millTreePick, millTreeRole, type MillPiece } from './millPieces';
 import { encodeTerrain, reliefPending, requestRelief, takeRelief } from './reliefJobs';
 import { ROCK_DETAIL_TEXELS, highlands, reliefSig, rockDetailTile, type ReliefPatch } from './relief';
 import { ORGANIC_REACH, SMALL_REGION, computeRegions, organicKind, organicSig, planOrganic, type Plan, type Regions } from './organicTerrain';
@@ -2186,11 +2186,13 @@ export class TerrainCache {
       while (next < buildings.length && buildings[next].y <= tr.y) buildings[next++].draw();
       const alpha = (this.tiles[tr.tile].visible ? 1 : fog) * this.artFade;
       if (mills && this.millWood(tr.tile)) {
-        const role = millTreeRole(tr.x - centerX(tr.tile, this.w), tr.y - centerY(tr.tile, this.w), rnd(k, tr.tile, 311), this.millShift(tr.tile));
+        // Keyed by the tree's position, so a re-bake after distant land is explored draws the same mill.
+        const pick = millTreePick(tr.x, tr.y);
+        const role = millTreeRole(tr.x - centerX(tr.tile, this.w), tr.y - centerY(tr.tile, this.w), pick.pick, this.millShift(tr.tile));
         if (role === 'clear') continue;
         if (role === 'logs') {
           const l = millLogs();
-          piece(l[k % l.length], tr.x, tr.y + 1, alpha);
+          piece(l[pick.log % l.length], tr.x, tr.y + 1, alpha);
           continue;
         }
       }

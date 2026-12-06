@@ -2,7 +2,9 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, it } from 'vitest';
 import { HEX_SIZE } from './grid';
-import { LOGS_W, SAWMILL_DOOR_PX, SAWMILL_W, millTreeRole } from './millPieces';
+import { LOGS_W, SAWMILL_DOOR_PX, SAWMILL_W, millTreePick, millTreeRole } from './millPieces';
+import { buildForest } from './forest';
+import type { Terrain } from '../types';
 
 const dir = resolve(__dirname, '../../public/terrain/library/mill');
 
@@ -25,4 +27,17 @@ it('draws the sawmill at the towns\' world scale: a door about 1.5 world units (
   expect((SAWMILL_DOOR_PX * SAWMILL_W) / 160).toBeGreaterThan(1.3);
   expect((SAWMILL_DOOR_PX * SAWMILL_W) / 160).toBeLessThan(1.8);
   expect(LOGS_W).toBeLessThan(SAWMILL_W);
+});
+
+it('keeps a mill\'s felled trees and log art unchanged when distant forest is explored and the tree list is rebuilt', () => {
+  const w = 24, h = 24;
+  const mill = 18 * w + 12, far = 3 * w + 12;
+  const looks = (revealFar: boolean) => {
+    const terrainAt = (i: number): Terrain | null => (i === mill || (revealFar && i === far) ? 'Forest' : 'Grassland');
+    const forest = buildForest({ w, h, terrainAt, isCity: () => false });
+    return (forest.byTile.get(mill) ?? []).map((k) => { const t = forest.trees[k]; return `${t.x},${t.y}:${JSON.stringify(millTreePick(t.x, t.y))}`; }).sort();
+  };
+  const before = looks(false);
+  expect(before.length).toBeGreaterThan(10);
+  expect(looks(true)).toEqual(before);
 });
