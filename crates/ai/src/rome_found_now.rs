@@ -20,8 +20,9 @@
 //! - **wounded**: a wounded veteran is a city waiting on its health. It rests, or steps out of
 //!   reach (gene `roman_veteran_retreat`); a siege keeps it only above `SIEGE_MIN_HP`, and a
 //!   fallen enemy city in reach is entered.
-//! - **replacements**: melee replacements are prioritized while below 6 cities and not
-//!   funding-capped (`production.rs`), leaving mature cities free for economy and combined arms.
+//! - **replacements**: melee replacements are prioritized while below 5 cities (through turn 90,
+//!   in the capital or pop 3+ cities, subject to army and funding gates in `production.rs`),
+//!   leaving mature cities free for economy and combined arms.
 //!
 //! Gene `rome_recruit_captures` (with `rome_found_now`) keeps veterans out of the occupation
 //! lock: the move into a fallen city goes to a recruit when one can make it
