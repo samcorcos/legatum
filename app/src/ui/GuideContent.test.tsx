@@ -91,10 +91,14 @@ it('teaches the exported era curve, pre-Modern class bonus, Keshig upgrade and b
 it('names every scoring category and the current-era research queue controls', () => {
   const victory = renderToStaticMarkup(<GuideContent section="victory" />);
   const controls = renderToStaticMarkup(<GuideContent section="controls" />);
+  const cities = renderToStaticMarkup(<GuideContent section="cities" />);
   expect(victory).toContain('members’ faction goals, scored Age cards, sacked capitals (Celts only), held rival original capitals, and held world wonders');
   expect(victory).toContain('You lose points when you lose a held goal, capital or wonder');
-  expect(controls).toContain('Click a technology to queue it, with anything it needs queued ahead of it');
+  expect(controls).toContain('Click a technology to switch your research path to it, with anything it needs queued ahead of it. Shift+click or click + to add it to your queue.');
   expect(controls).not.toContain('Shift+click researches');
+  expect(cities).toContain('Clicking a new technology switches your research path to it; Shift+click or the card’s + button adds it (and anything it needs) to the end of your queue instead.');
+  expect(cities).toContain('hover a card to preview the path a click would switch to and when it would finish. Hover its + button, or hold Shift, to preview adding it to your queue.');
+  expect(cities).not.toContain('Each click on a new technology adds it to the end of the queue.');
 });
 
 it('locates city totals, next-tile yields, and city comparison', () => {

@@ -1554,11 +1554,56 @@ impl PlayerView {
                 .any(|r| r.between(a, b) && crate::diplomacy::shares_sight(r))
     }
 
+    /// Whether `owner` can embark onto Coast in this viewer-scoped view. Techs of other empires
+    /// are hidden, so only `self.me` checks `self.techs` (zero fog/info leakage).
+    #[inline]
+    pub fn can_embark_coast(&self, owner: PlayerId) -> bool {
+        owner == self.me && self.research.known.contains(&crate::data::EMBARK_TECH)
+    }
+
+    /// Movement cost for `owner` entering explored tile `index` (Coast costs 1 when embarked).
+    #[inline]
+    pub fn tile_move_cost_at_for(&self, owner: PlayerId, index: usize) -> Option<i32> {
+        let t = &self.tiles[index];
+        if t.terrain == Some(Terrain::Coast) && self.can_embark_coast(owner) {
+            return Some(1);
+        }
+        t.move_cost()
+    }
+
+    /// Movement cost for `owner` entering explored tile `h` (Coast costs 1 when embarked).
+    #[inline]
+    pub fn tile_move_cost_for(&self, owner: PlayerId, h: Hex) -> Option<i32> {
+        self.index(h)
+            .and_then(|i| self.tile_move_cost_at_for(owner, i))
+    }
+
     /// `path::exit_distances` over this view's map with every known city a wall (a unit stranded
     /// in closed land never routes out through a foreign city: it could not stop there).
     pub fn exit_distances(&self, map: &crate::state::Map, open: impl Fn(Hex) -> bool) -> Vec<i32> {
+        self.exit_distances_for(map, self.me, open)
+    }
+
+    /// `exit_distances` for `owner`, allowing Coast exit tiles when `owner` can embark.
+    pub fn exit_distances_for(
+        &self,
+        map: &crate::state::Map,
+        owner: PlayerId,
+        open: impl Fn(Hex) -> bool,
+    ) -> Vec<i32> {
+        let can_embark = self.can_embark_coast(owner);
         let cities: std::collections::BTreeSet<Hex> = self.cities.iter().map(|c| c.pos).collect();
-        crate::path::exit_distances_around(map, open, |h| cities.contains(&h))
+        crate::path::exit_distances_with_passable(
+            map,
+            |h| {
+                map.index(h).is_some_and(|i| {
+                    (can_embark && map.tiles[i].terrain == Terrain::Coast)
+                        || map.move_cost_at(i).is_some()
+                })
+            },
+            open,
+            |h| cities.contains(&h),
+        )
     }
 
     /// Only known owners constrain this route; unknown terrain is potentially passable.
@@ -1577,10 +1622,12 @@ impl PlayerView {
     pub fn movement_path_with(&self, entry: &EntryTable, from: Hex, to: Hex) -> Option<Vec<Hex>> {
         let map = self.tiles.terrain_map(self.width, self.height);
         let tiles = self.tiles.as_slice();
+        let can_embark = self.can_embark_coast(entry.player);
         let open_idx = |i: usize| entry.can_enter(self, tiles[i].owner);
         let from_idx = self.index(from)?;
-        let exits = (!open_idx(from_idx))
-            .then(|| self.exit_distances(map, |h| self.index(h).is_some_and(open_idx)));
+        let exits = (!open_idx(from_idx)).then(|| {
+            self.exit_distances_for(map, entry.player, |h| self.index(h).is_some_and(open_idx))
+        });
         let exits_ref = exits.as_deref();
         crate::path::find_path_by_index(map, from, to, |ai, bi| {
             let border_ok =
@@ -1588,7 +1635,14 @@ impl PlayerView {
             if !border_ok {
                 return None;
             }
-            map.move_cost_at(bi)
+            if can_embark && map.tiles[bi].terrain == Terrain::Coast {
+                return Some(1);
+            }
+            let land = map.move_cost_at(bi)?;
+            if map.tiles[ai].terrain == Terrain::Coast {
+                return Some(1);
+            }
+            Some(land)
         })
     }
 
@@ -2383,7 +2437,11 @@ pub fn player_view_cached(
             players: public.players.clone(),
             economy: Default::default(),
             supply: Vec::new(),
-            research: Default::default(),
+            research: ResearchView {
+                known: player.techs.iter().copied().collect(),
+                ..Default::default()
+            }
+            .into(),
             army_breakdown: Vec::new(),
             eras: Default::default(),
             objective_progress: Vec::new(),

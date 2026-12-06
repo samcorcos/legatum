@@ -414,7 +414,6 @@ pub fn play(
                             .count()
                     })
                     .unwrap_or(0);
-                let short = m.as_ref().map(|m| m.campaigns.short.current.clone());
                 let op = m
                     .as_ref()
                     .and_then(|m| m.campaigns.operation.as_ref())
@@ -425,7 +424,7 @@ pub fn play(
                     .map(|os| os.iter().map(|o| format!("{o:?}")).collect())
                     .unwrap_or_default();
                 eprintln!(
-                    "PT {} run {run} T{} plan {:?} camp {:?} last {:?} army {} nearest {:?} shots {} dipl {:?} short {:?} op {:?}",
+                    "PT {} run {run} T{} plan {:?} camp {:?} last {:?} army {} nearest {:?} shots {} dipl {:?} op {:?}",
                     file.id,
                     state.turn,
                     plan,
@@ -435,7 +434,6 @@ pub fn play(
                     near,
                     shots,
                     decl,
-                    short,
                     op
                 );
                 if std::env::var_os("WAR_PLAN_TRACE_ORDERS").is_some() {

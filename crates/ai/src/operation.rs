@@ -27,8 +27,7 @@
 //!
 //! Gene `operations` (default 0) turns the executor on directly for offline `operation_search`
 //! (`search::OracleNode::advance_committed`). In live Hard play, `runaway_coalition` (bits 2/8/16,
-//! `runaway.rs`) creates and honours second-front strike operations, and `short_objective`
-//! (`short_objective.rs`) creates and honours pinned-plan operations.
+//! `runaway.rs`) creates and honours second-front strike operations.
 
 use crate::campaign::Campaign;
 use crate::opportunity::legal_declaration;
@@ -181,10 +180,7 @@ impl Planner<'_> {
     pub(crate) fn operation(&self) -> Option<&Operation> {
         self.campaigns.operation.as_ref().filter(|op| {
             // Gene `runaway_coalition` bits 2 and 8 commit second-front strikes (`runaway.rs`).
-            // Gene `short_objective` holds its objective as a pinned operation.
-            (self.decisions.operations > 0
-                || self.decisions.runaway_coalition & 26 != 0
-                || self.decisions.short_objective > 0)
+            (self.decisions.operations > 0 || self.decisions.runaway_coalition & 26 != 0)
                 && op.running()
         })
     }
@@ -1332,7 +1328,6 @@ mod tests {
     fn assembly_capture_does_not_enable_operations_but_honors_coalition_operations() {
         let v = capture_view();
         let mut p = planner(&v, 0, strike(&v));
-        p.decisions.short_objective = 0;
         p.decisions.operation_assembly_capture = 1;
         p.execute_operation();
         assert!(p.orders.is_empty());

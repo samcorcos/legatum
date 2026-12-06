@@ -91,6 +91,11 @@ export function miniatureImage(kind: UnitKind, faction?: Faction): HTMLImageElem
   return load(`m|${slug}`, miniatures.get(slug));
 }
 
+/** The painted wooden coastal transport boat hull (256 px) drawn beneath embarked units on Coast (#967). */
+export function embarkHullImage(): HTMLImageElement | null {
+  return load('m|transport-hull', miniatures.get('transport-hull'));
+}
+
 /**
  * Barbarians' own painted raiders (`barbarian-<slug>`) for every kind with a matching painting.
  * Any other kind keeps its ordinary figure on the barbarian base.

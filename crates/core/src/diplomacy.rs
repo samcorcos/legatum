@@ -36,7 +36,7 @@ pub enum TreatyKind {
     /// Peace. No vision, no war duties, no upkeep; either side ends it for free
     /// (`Agreement::OpenBorders`), and War or an Alliance ends it.
     OpenBorders,
-    /// Deals (rules 106, `GameSetup::deals`): standalone exchange of Gold, 30-turn Gold per turn,
+    /// Deals (rules 107, `GameSetup::deals`): standalone exchange of Gold, 30-turn Gold per turn,
     /// and/or 30-turn strategic resource supply leases with no diplomatic-state change.
     Trade,
 }

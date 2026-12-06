@@ -1205,16 +1205,59 @@ impl GameState {
         self.unit_stats_of(u).moves
     }
 
-    /// What `u` pays to enter `h`: `Map::move_cost` under its own unit rules, or `None` when
-    /// impassable. An Egyptian Chariot Archer pays its whole turn for Forest or Hills without a
-    /// road (`data::chariot_step_cost`). Movement resolution and route previews both use this.
-    pub fn unit_step_cost(&self, u: &Unit, h: Hex) -> Option<i32> {
-        let cost = self.map.move_cost(h)?;
+    /// Whether `owner` has researched Coast embarkation (`data::EMBARK_TECH`).
+    /// Barbarians never embark.
+    #[inline]
+    pub fn can_embark_coast(&self, owner: PlayerId) -> bool {
+        !owner.is_barbarian() && self.player(owner).techs.contains(&crate::data::EMBARK_TECH)
+    }
+
+    /// Movement cost for `owner` entering tile `index`, allowing Coast (cost 1, no road bonus)
+    /// once `owner` knows `Currency`. Generic `Map::move_cost` stays strictly land-only.
+    #[inline]
+    pub fn tile_move_cost_at_for(&self, owner: PlayerId, index: usize) -> Option<i32> {
+        let t = &self.map.tiles[index];
+        if t.terrain == Terrain::Coast && self.can_embark_coast(owner) {
+            return Some(1);
+        }
+        self.map.move_cost_at(index)
+    }
+
+    /// Movement cost for `owner` entering `h`, allowing Coast once `owner` knows `Currency`.
+    #[inline]
+    pub fn tile_move_cost_for(&self, owner: PlayerId, h: Hex) -> Option<i32> {
+        self.map
+            .index(h)
+            .and_then(|i| self.tile_move_cost_at_for(owner, i))
+    }
+
+    /// What `u` pays to step from `from` into `to`: `tile_move_cost_for` under its own unit rules,
+    /// or `None` when impassable. Both shore transitions (embarking onto Coast or disembarking from
+    /// Coast onto any passable land, including rough terrain and Egyptian Chariot Archers) cost 1
+    /// move. Movement resolution and route previews both use this.
+    pub fn unit_step_cost_from(&self, u: &Unit, from: Hex, to: Hex) -> Option<i32> {
+        let cost = self.tile_move_cost_for(u.owner, to)?;
+        if self
+            .map
+            .get(from)
+            .is_some_and(|t| t.terrain == Terrain::Coast)
+            || self
+                .map
+                .get(to)
+                .is_some_and(|t| t.terrain == Terrain::Coast)
+        {
+            return Some(1);
+        }
         Some(if self.is_chariot_archer(u) {
             crate::data::chariot_step_cost(cost, self.unit_moves_of(u))
         } else {
             cost
         })
+    }
+
+    /// What `u` pays to enter `h` from its current position (`unit_step_cost_from(u, u.pos, h)`).
+    pub fn unit_step_cost(&self, u: &Unit, h: Hex) -> Option<i32> {
+        self.unit_step_cost_from(u, u.pos, h)
     }
 
     /// Whether `u` is an Egyptian Chariot Archer (`data::is_chariot_archer_rules`).

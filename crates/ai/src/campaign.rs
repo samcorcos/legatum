@@ -128,12 +128,6 @@ pub struct CampaignMemory {
     /// log can be read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub operation: Option<crate::operation::Operation>,
-    /// Gene `short_objective` (`short_objective.rs`): the short-horizon objective held.
-    #[serde(
-        default,
-        skip_serializing_if = "crate::short_objective::ShortMemory::is_empty"
-    )]
-    pub short: crate::short_objective::ShortMemory,
 }
 
 /// Observer-only version of the campaign's visible capture gate. It uses exactly the

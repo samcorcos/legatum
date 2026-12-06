@@ -103,11 +103,19 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'closeResearch': return first('dialog.tech-modal[open] button[aria-label="Close research"]');
     case 'researchQueue': return first('dialog.tech-modal[open] .tree-node.available')
       ?? first('dialog.tech-modal[open] .tree-node.researching');
-    case 'queueTech':
+    case 'queueTech': {
+      const modal = document.querySelector<HTMLElement>('dialog.tech-modal[open]');
+      // On touch, + is always visible and the step says "Tap +", so ring the + button instead of the card (which replaces the path).
+      if (globalThis.matchMedia?.('(hover: none), (pointer: coarse)')?.matches) {
+        const add = [...(modal?.querySelectorAll<HTMLElement>('button.tn-add-queue') ?? [])].find((el) => el.dataset.techAdd === target.value);
+        if (add) return add;
+      }
+      const node = [...(modal?.querySelectorAll<HTMLElement>('.tree-node') ?? [])].find((el) => el.dataset.tech === target.value);
+      return node ?? null;
+    }
     case 'tech': {
       const modal = document.querySelector<HTMLElement>('dialog.tech-modal[open]');
       const node = [...(modal?.querySelectorAll<HTMLElement>('.tree-node') ?? [])].find((el) => el.dataset.tech === target.value);
-      // A click on the card queues it, so every research step rings the card its text names.
       return node ?? null;
     }
   }
