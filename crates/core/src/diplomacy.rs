@@ -2984,10 +2984,11 @@ fn check_resource_terms_propose(
             requested.push((term.resource, -term.amount));
         }
     }
-    if !requested.is_empty() {
+    if !terms.is_empty() {
         // Use public, mutually revealed spare supply (excluding private outgoing proposal
         // reservations, which stay on the recipient's accept path) and require a single
-        // living member of `other` to be able to cover every requested resource.
+        // living member of `other` to know every resource in the offer and cover every
+        // requested resource.
         for &(res, need) in &requested {
             let best_public = state
                 .players
@@ -3004,17 +3005,19 @@ fn check_resource_terms_propose(
                 ));
             }
         }
-        let single_supplier_covers_all = state.players.iter().any(|p| {
+        let single_recipient_eligible = state.players.iter().any(|p| {
             p.team == other
                 && p.alive
+                && terms
+                    .iter()
+                    .all(|t| crate::resources::known_to(t.resource, &p.techs))
                 && requested.iter().all(|&(res, need)| {
-                    crate::resources::known_to(res, &p.techs)
-                        && crate::resources::exportable_spare(state, p.id, res) >= need
+                    crate::resources::exportable_spare(state, p.id, res) >= need
                 })
         });
-        if !single_supplier_covers_all {
+        if !single_recipient_eligible {
             return Err(format!(
-                "No single empire on {} has enough spare supply to export all requested resources",
+                "No single empire on {} has revealed all resources and enough spare supply to accept this offer",
                 empire_label(state, other)
             ));
         }

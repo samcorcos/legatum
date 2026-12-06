@@ -1236,6 +1236,43 @@ fn resolver_enforces_evolving_capacity_and_validation_rolls_back_rejected_orders
         split_errs.iter().any(|e| e.contains("No single empire")),
         "split team supply must be rejected: {split_errs:?}"
     );
+    // Mixed-direction split: P1 has & knows Iron (not Niter), P2 knows Niter (not Iron).
+    // Offering Niter + requesting Iron must fail because neither teammate alone can accept.
+    let mut mixed_s = game(4, true);
+    mixed_s.players[2].team = TeamId(1);
+    mixed_s.players[0].techs.insert(TechId::IronWorking);
+    mixed_s.players[0].techs.insert(TechId::Gunpowder);
+    mixed_s.players[1].techs.insert(TechId::IronWorking);
+    mixed_s.players[2].techs.insert(TechId::Gunpowder);
+    grant_iron_deposit(&mut mixed_s, PlayerId(1), h(3, 2)); // P1 has 2 Iron, does not know Niter
+    let p0_niter = mixed_s.map.index(h(2, 3)).expect("on map");
+    mixed_s.map.tiles[p0_niter].terrain = Terrain::Plains;
+    mixed_s.map.tiles[p0_niter].resource = Some(Resource::Niter);
+    mixed_s.map.tiles[p0_niter].owner = Some(PlayerId(0)); // P0 has 2 Niter
+    let mixed_errs = errors(
+        &mixed_s,
+        0,
+        &[propose_trade(
+            1,
+            TreatyKind::Trade,
+            0,
+            0,
+            vec![
+                diplomacy::ResourceTerm {
+                    resource: Resource::Niter,
+                    amount: 1,
+                },
+                diplomacy::ResourceTerm {
+                    resource: Resource::Iron,
+                    amount: -1,
+                },
+            ],
+        )],
+    );
+    assert!(
+        mixed_errs.iter().any(|e| e.contains("No single empire")),
+        "mixed-direction split across teammates must be rejected: {mixed_errs:?}"
+    );
     // Private outgoing reservation on P1 does not block P0 from proposing a request against P1's
     // public spare Iron, while P1 accepting still enforces P1's private reservation.
     let (with_pending, _) = step(

@@ -277,20 +277,21 @@ impl Plan<'_> {
             if p.to != v.team {
                 continue;
             }
-            let accept = match self.profile {
-                ProxyProfile::V6 => {
-                    p.kind == TreatyKind::Peace
-                        && self.phase == Phase::Consolidate
-                        && !self.goal_pending(Faction::Sparta)
-                }
-                ProxyProfile::V7 | ProxyProfile::V8Sparta => {
-                    p.kind == TreatyKind::Peace && self.stalled.contains(&p.from)
-                }
-                ProxyProfile::V8Mongols => {
-                    p.kind == TreatyKind::Peace
-                        && (self.phase == Phase::Settle || self.stalled.contains(&p.from))
-                }
-            };
+            let accept = p.resources.is_empty()
+                && match self.profile {
+                    ProxyProfile::V6 => {
+                        p.kind == TreatyKind::Peace
+                            && self.phase == Phase::Consolidate
+                            && !self.goal_pending(Faction::Sparta)
+                    }
+                    ProxyProfile::V7 | ProxyProfile::V8Sparta => {
+                        p.kind == TreatyKind::Peace && self.stalled.contains(&p.from)
+                    }
+                    ProxyProfile::V8Mongols => {
+                        p.kind == TreatyKind::Peace
+                            && (self.phase == Phase::Settle || self.stalled.contains(&p.from))
+                    }
+                };
             let order = Order::RespondToProposal {
                 proposal: p.id,
                 accept,

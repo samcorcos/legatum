@@ -595,7 +595,11 @@ function OfferCard({ p, view, forecastView, orders, current, ending }: {
     </details>
     {leader && members.length === 1 && <p className="offer-quote">“{FACTION_INFO[leader.faction].motto}”</p>}
     <details className="rules-details"><summary>Rules details</summary>
-      {kind === 'OpenBorders'
+      {kind === 'Trade'
+        ? <>
+          <p>Respond by turn {p.respond_by}. If you accept, the trade terms take effect in turn {start} without changing diplomatic relations or creating a truce. If either side cannot cover the terms then, the offer ends and nothing is signed.</p>
+        </>
+        : kind === 'OpenBorders'
         ? <>
           <p>Respond by turn {p.respond_by}. If you accept, the borders open in turn {start}.{p.gold ? ' The Gold moves then. If the payer cannot pay, the offer ends.' : ''}</p>
         </>

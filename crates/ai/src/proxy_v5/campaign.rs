@@ -91,7 +91,9 @@ impl Plan<'_> {
             }
             let order = Order::RespondToProposal {
                 proposal: p.id,
-                accept: p.kind == TreatyKind::Peace && self.phase == Phase::Consolidate,
+                accept: p.kind == TreatyKind::Peace
+                    && p.resources.is_empty()
+                    && self.phase == Phase::Consolidate,
                 explanation: None,
             };
             if self.legal(&order) {
