@@ -108,37 +108,42 @@ struct Defenders {
     supporters: Vec<(UnitId, i32)>,
 }
 
-fn strengths(view: &PlayerView, u: &UnitView, ranged: bool) -> (i32, i32) {
+/// Strength of `u` attacking a city (`city = true`) or a unit (`city = false`, with
+/// `defender_wounded` matching `rules/battle.rs::plan_fight_inner`).
+fn attack_strength(
+    view: &PlayerView,
+    u: &UnitView,
+    ranged: bool,
+    city: bool,
+    defender_wounded: bool,
+) -> i32 {
     let faction = view.faction_of(u.owner);
     let made_by = view.made_by(u);
-    let strength = |city| {
-        let mut b = combat::attack_strength_rules(
-            view.rule_experiments.faction_rules_off,
-            faction,
-            made_by,
-            u.kind,
-            u.hp,
-            u.level,
-            ranged,
-            false,
-            phalanx_neighbour(view, u),
-            u.unsupplied,
-            city,
-        );
-        combat::add_attack_perk_bonuses(
-            &mut b,
-            view.rule_experiments.faction_rules_off,
-            faction,
-            made_by,
-            u.kind,
-            &u.promotions,
-            ranged,
-            city,
-            false,
-        );
-        b.total
-    };
-    (strength(true), strength(false))
+    let mut b = combat::attack_strength_rules(
+        view.rule_experiments.faction_rules_off,
+        faction,
+        made_by,
+        u.kind,
+        u.hp,
+        u.level,
+        ranged,
+        false,
+        phalanx_neighbour(view, u),
+        u.unsupplied,
+        city,
+    );
+    combat::add_attack_perk_bonuses(
+        &mut b,
+        view.rule_experiments.faction_rules_off,
+        faction,
+        made_by,
+        u.kind,
+        &u.promotions,
+        ranged,
+        city,
+        defender_wounded,
+    );
+    b.total
 }
 
 /// Class bonuses of attacker `u` against defender `d`: (to the attack, to the defence).
@@ -232,7 +237,8 @@ fn hit_for(
     ranged: bool,
     supporters: &[&UnitView],
 ) -> Hit {
-    let (to_city, mut to_garrison) = strengths(view, u, ranged);
+    let to_city = attack_strength(view, u, ranged, true, false);
+    let mut to_garrison = attack_strength(view, u, ranged, false, false);
     let mut garrison_defense_bonus = 0;
     if let Some(garrison) = view
         .units
@@ -240,16 +246,16 @@ fn hit_for(
         .find(|g| g.owner == city.owner && g.pos == city.pos && g.military)
     {
         let (attack, defense) = class_bonuses(view, u, garrison, ranged);
-        to_garrison += attack;
+        to_garrison =
+            attack_strength(view, u, ranged, false, garrison.hp < crate::data::UNIT_HP) + attack;
         garrison_defense_bonus = defense;
     }
-    let (_, base_attack) = strengths(view, u, ranged);
     let vs_supporters = supporters
         .iter()
         .map(|s| {
             let (attack, defense) = class_bonuses(view, u, s, ranged);
             (
-                base_attack + attack,
+                attack_strength(view, u, ranged, false, s.hp < crate::data::UNIT_HP) + attack,
                 defense_on_city(view, city, s, 0) + defense,
             )
         })
@@ -652,4 +658,110 @@ pub fn forecast_city_assault_supported(
         capture_chance: (captured * 100 / rolls) as u32,
         can_capture,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::game::spawn_unit;
+    use crate::types::VeteranPerk;
+    use crate::view::player_view;
+    use crate::view::tests::{P0, P2, add_city, at, test_state};
+    use crate::{Order, UnitKind, resolve_turn, visibility};
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn assault_forecast_matches_resolution_for_deadeye_vs_wounded_garrison() {
+        let mut s = test_state(16, 12);
+        let city_pos = at(6, 5);
+        let cid = add_city(&mut s, P2, city_pos, 1);
+        s.cities.get_mut(&cid).unwrap().hp = 10;
+
+        let gid = spawn_unit(&mut s, P2, UnitKind::Spearman, city_pos);
+        s.units.get_mut(&gid).unwrap().hp = 60;
+
+        let aid = spawn_unit(&mut s, P0, UnitKind::Archer, at(4, 5));
+        {
+            let atk = s.units.get_mut(&aid).unwrap();
+            atk.xp = 30;
+            atk.promotions = vec![VeteranPerk::Volley, VeteranPerk::Deadeye];
+        }
+
+        visibility::update_explored(&mut s);
+        let view = player_view(&s, P0);
+        let forecast = forecast_city_assault(&view, aid, city_pos, AttackMode::Ranged, &[])
+            .expect("assault forecast");
+        let forecast_gar_hp = forecast.garrison.expect("garrison forecast").hp_after;
+        assert!(
+            forecast_gar_hp < 60,
+            "overflow should hit the wounded garrison"
+        );
+
+        let orders = BTreeMap::from([(
+            P0,
+            vec![Order::RangedAttack {
+                unit: aid,
+                target: city_pos,
+            }],
+        )]);
+        let (next, _) = resolve_turn(&s, &orders);
+        let resolved_gar_hp = next.units.get(&gid).map_or(0, |u| u.hp);
+        assert_eq!(
+            forecast_gar_hp, resolved_gar_hp,
+            "Deadeye assault forecast must match resolution against wounded garrison"
+        );
+    }
+
+    #[test]
+    fn assault_forecast_matches_resolution_for_incoming_hold_the_line_supporter() {
+        let mut s = test_state(16, 12);
+        let city_pos = at(6, 5);
+        let cid = add_city(&mut s, P2, city_pos, 1);
+        s.cities.get_mut(&cid).unwrap().hp = 120;
+
+        // Supporter starts on non-city Plains adjacent to city and marches into the city.
+        let sid = spawn_unit(&mut s, P2, UnitKind::Spearman, at(7, 5));
+        {
+            let sup = s.units.get_mut(&sid).unwrap();
+            sup.xp = 30;
+            sup.promotions = vec![VeteranPerk::Shieldwall, VeteranPerk::HoldTheLine];
+        }
+
+        let aid = spawn_unit(&mut s, P0, UnitKind::Pikeman, at(5, 5));
+
+        visibility::update_explored(&mut s);
+        let view = player_view(&s, P0);
+        let forecast =
+            forecast_city_assault_supported(&view, aid, city_pos, AttackMode::Melee, &[], &[sid])
+                .expect("assault forecast");
+        let forecast_sup_hp = forecast
+            .supporters
+            .iter()
+            .find(|x| x.unit == sid)
+            .expect("supporter in forecast")
+            .hp_after;
+
+        let orders = BTreeMap::from([
+            (
+                P0,
+                vec![Order::MoveUnit {
+                    unit: aid,
+                    to: city_pos,
+                }],
+            ),
+            (
+                P2,
+                vec![Order::MoveUnit {
+                    unit: sid,
+                    to: city_pos,
+                }],
+            ),
+        ]);
+        let (next, _) = resolve_turn(&s, &orders);
+        let resolved_sup_hp = next.units.get(&sid).map_or(0, |u| u.hp);
+        assert_eq!(
+            forecast_sup_hp, resolved_sup_hp,
+            "Hold the Line supporter defending on city tile must match between forecast and resolution"
+        );
+    }
 }

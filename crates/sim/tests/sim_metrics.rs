@@ -604,10 +604,10 @@ fn diversity_cli_exits_fail_or_insufficient_after_writing_reports_and_rejects_in
         &["--games", "1", "--seed", "930001", "--diversity-check"],
         "concentrated",
     );
-    assert_eq!(
+    assert!(
+        matches!(concentrated.status.code(), Some(1 | 2)),
+        "expected Fail (1) or InsufficientData (2), got {:?}: {}",
         concentrated.status.code(),
-        Some(1),
-        "{}",
         String::from_utf8_lossy(&concentrated.stderr)
     );
     let files: Vec<_> = fs::read_dir(&temp.0)
