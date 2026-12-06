@@ -27,6 +27,7 @@ fn main() {
         kind: TreatyKind::Peace,
         gold: 0,
         gold_per_turn: 0,
+        resources: Vec::new(),
     };
     for turn in 1..=12 {
         let orders = match turn {

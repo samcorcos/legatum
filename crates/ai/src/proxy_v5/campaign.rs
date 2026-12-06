@@ -105,6 +105,7 @@ impl Plan<'_> {
                     kind: TreatyKind::Peace,
                     gold: 0,
                     gold_per_turn: 0,
+                    resources: Vec::new(),
                 };
                 if p.alive && p.team != v.team && v.at_war(v.me, p.id) && self.legal(&order) {
                     self.orders.push(order);

@@ -976,6 +976,7 @@ mod tests {
                     kind: TreatyKind::Peace,
                     gold: 0,
                     gold_per_turn: 0,
+                    resources: Vec::new(),
                 },
             ),
             (

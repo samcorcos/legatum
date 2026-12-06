@@ -266,6 +266,8 @@ impl ViewBuilder {
                     deals: false,
                     open_borders: Default::default(),
                     gpt_deals: Vec::new(),
+                    resource_deals: Vec::new(),
+                    spare_supply: Default::default(),
                 }
                 .into(),
                 turn: 20,

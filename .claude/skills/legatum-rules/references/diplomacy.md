@@ -162,9 +162,9 @@ says whether it is on.
   Otherwise the Gold moves and `Event::GoldGiven { from, to, amount }` follows `ProposalAccepted`. A Peace pays only when
   the Peace is made. `DiplomaticAction::cost` quotes the Gold the ordering empire would pay (an accept of an offer that
   asks for Gold). Deal Gold moves after income, so it is not part of this turn's Swiss interest.
-- **Gold per turn (GPT) in offers.** `Order::ProposeTreaty { to, kind, gold, gold_per_turn }` and
-  `PeaceProposal::gold_per_turn` (omitted when 0, at most `MAX_DEAL_GPT = 999` either way) commit a **10-turn**
-  per-turn transfer (`data::GPT_DEAL_TURNS = 10`, stored as `ActiveGptDeal` in `DiplomacyState::gpt_deals`, validated
+- **Gold per turn (GPT) in offers.** `Order::ProposeTreaty { to, kind, gold, gold_per_turn, resources }` and
+  `PeaceProposal::gold_per_turn` (omitted when 0, at most `MAX_DEAL_GPT = 999` either way) commit a **30-turn**
+  per-turn transfer (`data::GPT_DEAL_TURNS = 30`, raised from 10 in rules 106 / #1008; stored as `ActiveGptDeal` in `DiplomacyState::gpt_deals`, validated
   in `validation.rs` for distinct known empires and positive bounded amount/duration, and exposed for the viewer's team
   in `DiplomacyView::gpt_deals`). Solvency cap (`diplomacy::available_gpt`): outgoing GPT cannot exceed the payer's
   positive net Gold per turn (checked at proposal, acceptance, cumulative same-turn orders, and boundary resolution).
@@ -173,10 +173,25 @@ says whether it is on.
   after upkeep in deal order (so payer and recipient always move the exact same amount, zero Gold is minted on
   insolvency, and incoming GPT offsets recipient upkeep before bankruptcy is checked), then decrement `turns_left` and
   expire at 0. Active GPT deals cancel immediately if **War** breaks out
-  between the two teams or either empire is **eliminated**. The AI (`crates/ai/src/deals.rs`) values 10-turn GPT at an
-  **80% discount rate** (`GPT_DISCOUNT_PERCENT = 80`: `1 GPT × 10 turns = 8 lump-sum Gold`), tracks cumulative same-turn
+  between the two teams or either empire is **eliminated**. **War-default betrayal (rules 106, #1008):** declaring War
+  on a team to whom you currently owe active net GPT (`diplomacy::owes_gpt_to`) records a visible 20-turn `Betrayal`
+  (`diplomacy::record_gpt_war_betrayal`, `Event::AllianceBetrayed`, flagged on `DiplomaticAction::betrayal` via `betrays_in`).
+  The AI (`crates/ai/src/deals.rs`) values GPT at an **80% discount rate** (`GPT_DISCOUNT_PERCENT = 80`), tracks cumulative same-turn
   commitments (`Planner::gpt_committed`) across incoming responses, outgoing offers, and projected funding, and preserves
   visible `gpt_deals` during search determinization.
+- **Strategic resource supply leases & standalone Trade (rules 106, #1008).** `TreatyKind::Trade` allows standalone
+  deals between met living teams not at War (requiring at least one non-zero Gold, GPT, or resource term; no diplomatic-state
+  change; 5-turn `DEAL_OFFER_COOLDOWN_TURNS` on rejection). `Order::ProposeTreaty::resources` and `PeaceProposal::resources`
+  (`Vec<ResourceTerm>`, omitted when empty, at most `MAX_DEAL_RESOURCE = 99` either way) lease strategic resource supply
+  for **30 turns** (`data::RESOURCE_DEAL_TURNS = 30`, stored as `ActiveResourceDeal` in `DiplomacyState::resource_deals`
+  and exposed for the viewer's team in `DiplomacyView::resource_deals`), usable standalone or bundled into Peace, Alliance,
+  or Open Borders. Both empires must have revealed the resource, and the supplier must have sufficient own `exportable_spare`
+  (imported supply cannot be re-exported; cumulative same-turn and pending outgoing proposals are checked). `resources::supplied`
+  applies `resources::effective_resource_transfers` capped at each supplier's non-levied deposit supply in insertion order
+  so supply is never minted, and `SupplyView::supplied` lists active imports and exports. Active leases decrement at each
+  turn boundary, cancel immediately on War, elimination, or supplier Levy, and refresh `resources::update_supply` after
+  `diplomacy::resolve_boundary` so expiry/cancellation naturally idles newest users. `DiplomacyView::spare_supply` exposes
+  each met living empire's `exportable_spare` for mutually revealed strategic resources when deals are on.
 - **Open Borders** (`TreatyKind::OpenBorders`, no upkeep, no breach cost). Offered and accepted only between two teams
   that have met, are at Peace (not War, not Alliance) and don't already have them; never with a closed country
   (Sakoku, `closed_refusal`: "a closed country can't open its borders"; `vow_conflict` likewise). State:
