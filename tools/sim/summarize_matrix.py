@@ -102,12 +102,35 @@ def percentile(sorted_vals: list[float], pct: float) -> float:
     return sorted_vals[idx]
 
 
+U64_MAX = (1 << 64) - 1
+
+
+def plan_shard_seeds(seed_start: int, shards: int, games_per_shard: int) -> list[dict[str, str | int]]:
+    """Compute unsigned-safe decimal seed ranges for each shard, rejecting u64 overflow."""
+    if shards < 1 or games_per_shard < 1:
+        raise ValueError(f"shards ({shards}) and games_per_shard ({games_per_shard}) must be >= 1")
+    if seed_start < 0 or seed_start > U64_MAX:
+        raise ValueError(f"seed_start must be 0..{U64_MAX}, got {seed_start}")
+    seed_end = seed_start + shards * games_per_shard - 1
+    if seed_end > U64_MAX:
+        raise ValueError(f"seed range {seed_start}..{seed_end} exceeds u64::MAX ({U64_MAX})")
+    return [
+        {
+            "shard": i,
+            "seed": str(seed_start + i * games_per_shard),
+            "seed_end": str(seed_start + (i + 1) * games_per_shard - 1),
+        }
+        for i in range(shards)
+    ]
+
+
 def summarize(
     base: dict[int, dict],
     cand: dict[int, dict],
     baseline_label: str,
     candidate_label: str,
     expected_seeds: list[int] | None = None,
+    all_factions: bool = False,
 ) -> str:
     if expected_seeds is not None:
         expected_set = set(expected_seeds)
@@ -178,8 +201,8 @@ def summarize(
         by_faction[fac][2] += int(c_win)
 
     n = scored
-    rel_wr = ((cw - bw) / bw * 100.0) if bw else 0.0
     abs_wr = ((cw - bw) / n * 100.0) if n else 0.0
+    rel_text = f"**{(cw - bw) / bw * 100.0:+.1f}% rel**" if bw > 0 else "n/a rel"
     p_val = mcnemar_two_sided_p(gained, lost)
     b_ms.sort()
     c_ms.sort()
@@ -207,7 +230,7 @@ def summarize(
     if n > 0:
         lines.extend(
             [
-                f"| **Win rate** | {bw}/{n} ({bw / n * 100:.2f}%) | {cw}/{n} ({cw / n * 100:.2f}%) | **{rel_wr:+.1f}% rel** ({abs_wr:+.2f} pp) |",
+                f"| **Win rate** | {bw}/{n} ({bw / n * 100:.2f}%) | {cw}/{n} ({cw / n * 100:.2f}%) | {rel_text} ({abs_wr:+.2f} pp) |",
                 f"| **Paired flips (McNemar)** | — | +{gained} / -{lost} | `p = {p_val:.4f}` |",
                 f"| **VP share** | {b_vp / n * 100:.2f}% | {c_vp / n * 100:.2f}% | {(c_vp - b_vp) / n * 100:+.2f} pp |",
                 f"| **Avg rank** | {b_rk / n:.2f} | {c_rk / n:.2f} | {(c_rk - b_rk) / n:+.2f} |",
@@ -218,11 +241,16 @@ def summarize(
     else:
         lines.append("| **Win rate** | n/a (all panicked) | n/a (all panicked) | — |")
 
+    lines.extend(["", "### Per-Faction Breakdown", ""])
+    if all_factions:
+        lines.extend(
+            [
+                "_Note: under `--all-factions --search-rotation`, lineup rotation and search-seat rotation move together, so each target faction faces the same 7-opponent lineup in every shard rather than varied opponent mixes._",
+                "",
+            ]
+        )
     lines.extend(
         [
-            "",
-            "### Per-Faction Breakdown",
-            "",
             "| Faction | Games | Baseline | Candidate | Delta |",
             "|---|---:|---:|---:|---:|",
         ]
@@ -246,17 +274,26 @@ def main() -> int:
     parser.add_argument("--expected-shards", type=int, default=None)
     parser.add_argument("--seed-start", type=int, default=None)
     parser.add_argument("--games-per-shard", type=int, default=None)
+    parser.add_argument("--all-factions", action="store_true")
     parser.add_argument("--out", required=True, help="Output Markdown path")
     args = parser.parse_args()
 
     expected_seeds: list[int] | None = None
     if args.expected_shards is not None and args.seed_start is not None and args.games_per_shard is not None:
+        plan_shard_seeds(args.seed_start, args.expected_shards, args.games_per_shard)
         total = args.expected_shards * args.games_per_shard
         expected_seeds = list(range(args.seed_start, args.seed_start + total))
 
     base = load_prefix(args.dir, "base", expected_shards=args.expected_shards)
     cand = load_prefix(args.dir, "cand", expected_shards=args.expected_shards)
-    md = summarize(base, cand, args.baseline_label, args.candidate_label, expected_seeds=expected_seeds)
+    md = summarize(
+        base,
+        cand,
+        args.baseline_label,
+        args.candidate_label,
+        expected_seeds=expected_seeds,
+        all_factions=args.all_factions,
+    )
     with open(args.out, "w", encoding="utf-8") as f:
         f.write(md)
     return 0

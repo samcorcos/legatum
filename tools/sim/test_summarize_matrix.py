@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from summarize_matrix import load_prefix, mcnemar_two_sided_p, summarize
+from summarize_matrix import load_prefix, mcnemar_two_sided_p, plan_shard_seeds, summarize
 
 
 def make_game(
@@ -111,6 +111,27 @@ class SummarizeMatrixTest(unittest.TestCase):
         cand = {1: make_game(1, 0, ["Mongols", "Athens"], 0, [5])}
         with self.assertRaisesRegex(ValueError, "roster mismatch"):
             summarize(base, cand, "base", "cand", expected_seeds=[1])
+
+    def test_high_u64_seeds_and_overflow_rejection(self) -> None:
+        high = 18446744073709551614
+        plan = plan_shard_seeds(high, shards=2, games_per_shard=1)
+        self.assertEqual(plan[0]["seed"], "18446744073709551614")
+        self.assertEqual(plan[1]["seed"], "18446744073709551615")
+        with self.assertRaisesRegex(ValueError, "exceeds u64::MAX"):
+            plan_shard_seeds(high, shards=1, games_per_shard=3)
+        with self.assertRaisesRegex(ValueError, "seed_start must be"):
+            plan_shard_seeds(-1, shards=1, games_per_shard=1)
+
+    def test_zero_baseline_wins_shows_na_rel_and_all_factions_note(self) -> None:
+        factions = ["Mongols", "Rome"]
+        base = {1: make_game(1, 0, factions, winner_seat=1, ms=[5])}
+        cand = {1: make_game(1, 0, factions, winner_seat=0, ms=[8])}
+        md = summarize(base, cand, "base", "cand", expected_seeds=[1], all_factions=True)
+        self.assertIn("0/1 (0.00%)", md)
+        self.assertIn("1/1 (100.00%)", md)
+        self.assertIn("n/a rel (+100.00 pp)", md)
+        self.assertNotIn("+0.0% rel", md)
+        self.assertIn("same 7-opponent lineup", md)
 
 
 if __name__ == "__main__":
