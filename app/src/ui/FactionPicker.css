@@ -333,6 +333,17 @@
 .fs-lower.one .fs-facts {
   align-self: center;
 }
+/* Byzantium has one short unit card and a compact goal/counter column. Let the card
+   take its natural height and centre both columns in the available lower space. */
+.fs-sheet[data-faction='Byzantium'] .fs-lower.one {
+  align-items: center;
+  align-content: center;
+}
+.fs-sheet[data-faction='Byzantium'] .fs-cards[data-count='1'],
+.fs-sheet[data-faction='Byzantium'] .fs-cards[data-count='1'] .pc {
+  height: auto;
+  max-height: none;
+}
 .fs-cards[data-count='3'] {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }

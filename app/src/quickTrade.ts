@@ -153,7 +153,7 @@ export function buildQuickTradeRows(
   const metTeams = living.filter((s) => !hiddenEmpire(view, s.team, orders));
   const canQuery = typeof client?.suggestDealGold === 'function' || !!hostQuote;
 
-  const rows: TradeRow[] = metTeams.map((standing) => {
+  const rows = metTeams.map((standing): TradeRow => {
     const team = standing.team;
     const relation = relationWith(view, team);
     const action = view.diplomacy.actions.find(
@@ -195,120 +195,50 @@ export function buildQuickTradeRows(
       };
     }
 
-    const replaces = view.finished ? null : replacesText(view, orders, action.order);
-    const joinWar = joinWarText(action, view);
+    const row = {
+      team,
+      relation,
+      action,
+      gold: null,
+      queuedOrder: undefined,
+      canQuickOffer: false,
+      canOpenDeal: !view.finished,
+      replaces: view.finished ? null : replacesText(view, orders, action.order),
+      joinWar: joinWarText(action, view),
+    };
     const aiTarget = aiDealTarget(view, team);
 
     if (!aiTarget) {
-      return {
-        team,
-        relation,
-        status: 'human',
-        gold: null,
-        reason: 'Human empire — negotiate directly.',
-        action,
-        queuedOrder: undefined,
-        canQuickOffer: false,
-        canOpenDeal: !view.finished,
-        replaces,
-        joinWar,
-      };
+      return { ...row, status: 'human', reason: 'Human empire — negotiate directly.' };
     }
 
     if (!canQuery) {
-      return {
-        team,
-        relation,
-        status: 'no_quotes',
-        gold: null,
-        reason: 'Live quotes unavailable here.',
-        action,
-        queuedOrder: undefined,
-        canQuickOffer: false,
-        canOpenDeal: !view.finished,
-        replaces,
-        joinWar,
-      };
+      return { ...row, status: 'no_quotes', reason: 'Live quotes unavailable here.' };
     }
 
     const quote = typeof client?.suggestDealGold === 'function'
       ? client.suggestDealGold(view.me, aiTarget.id, kind)
       : hostQuote!(aiTarget.id);
     if (!quote) {
-      return {
-        team,
-        relation,
-        status: 'no_quotes',
-        gold: null,
-        reason: quote === null ? NO_HOST_REPLY : ASKING_FOR_PRICE,
-        action,
-        queuedOrder: undefined,
-        canQuickOffer: false,
-        canOpenDeal: !view.finished,
-        replaces,
-        joinWar,
-      };
+      return { ...row, status: 'no_quotes', reason: quote === null ? NO_HOST_REPLY : ASKING_FOR_PRICE };
     }
     if (quote.no_answer) {
-      return {
-        team,
-        relation,
-        status: 'no_answer',
-        gold: null,
-        reason: 'Would not answer right now.',
-        action,
-        queuedOrder: undefined,
-        canQuickOffer: false,
-        canOpenDeal: !view.finished,
-        replaces,
-        joinWar,
-      };
+      return { ...row, status: 'no_answer', reason: 'Would not answer right now.' };
     }
     if (!quote.acceptable) {
-      return {
-        team,
-        relation,
-        status: 'refused',
-        gold: null,
-        reason: 'Would not accept right now.',
-        action,
-        queuedOrder: undefined,
-        canQuickOffer: false,
-        canOpenDeal: !view.finished,
-        replaces,
-        joinWar,
-      };
+      return { ...row, status: 'refused', reason: 'Would not accept right now.' };
     }
 
     const gold = clampDealGold(quote.gold);
     if (side === 'sell') {
       if (gold < 0) {
-        return {
-          team,
-          relation,
-          status: 'willing',
-          gold,
-          reason: null,
-          action,
-          queuedOrder: undefined,
-          canQuickOffer: !view.finished,
-          canOpenDeal: !view.finished,
-          replaces,
-          joinWar,
-        };
+        return { ...row, status: 'willing', gold, reason: null, canQuickOffer: row.canOpenDeal };
       }
       return {
-        team,
-        relation,
+        ...row,
         status: 'wont_pay',
         gold,
         reason: gold === 0 ? 'Accepts for free.' : `Asks ${gold} Gold.`,
-        action,
-        queuedOrder: undefined,
-        canQuickOffer: false,
-        canOpenDeal: !view.finished,
-        replaces,
-        joinWar,
       };
     }
 
@@ -318,33 +248,14 @@ export function buildQuickTradeRows(
     const affordable = gold <= 0 || (quote.affordable && gold <= have);
     if (!affordable) {
       return {
-        team,
-        relation,
+        ...row,
         status: 'unaffordable',
         gold,
         reason: `Need ${gold - Math.max(0, have)} more Gold (you have ${Math.max(0, have)}).`,
-        action,
-        queuedOrder: undefined,
-        canQuickOffer: false,
-        canOpenDeal: !view.finished,
-        replaces,
-        joinWar,
       };
     }
 
-    return {
-      team,
-      relation,
-      status: 'willing',
-      gold,
-      reason: null,
-      action,
-      queuedOrder: undefined,
-      canQuickOffer: !view.finished,
-      canOpenDeal: !view.finished,
-      replaces,
-      joinWar,
-    };
+    return { ...row, status: 'willing', gold, reason: null, canQuickOffer: row.canOpenDeal };
   });
 
   const ranks = side === 'buy' ? BUY_RANK : SELL_RANK;

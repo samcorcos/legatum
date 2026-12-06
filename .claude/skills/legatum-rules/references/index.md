@@ -27,9 +27,9 @@ The reference was one file, `game-rules.md`, until 2026-11-22. It is now one fil
 | `barbarians.md` | Barbarian camps and raids, Wild camps, barbarians and the Celts, yield denial |
 | `factions.md` | Every faction's rules and goals, special units, Byzantium's Buy a city and the fall of Constantinople |
 | `experiments.md` | Simulator-only rule experiments (research cost, faction-rule ablation); World Ages and decadence experiments are in `victory-and-scoring.md`, `walls-cost` is in `units.md` |
-| `ai-hard-genes.md` | AI-only genes and decision rules with their defaults (Hard defence, purchases, campaigns, Settlers, Peace, coalitions, faction playbooks) |
-| `ai-architecture.md` | How the AI is built: views, ScriptedBrain, difficulty, openings, threat response, conquest, proxies, victory goals |
 | `coach-questions.md` | The app-side Coach questions option (no rules change) |
 | `history.md` | Save compatibility history and the rules-version log |
+
+(AI genes, defaults, and module structure live directly in `crates/ai/src/params.rs`, `crates/ai/src/`, and `docs/status/state-of-the-ai.md`.)
 
 When a rule changes, edit the system file that holds it (search the folder with grep if unsure), keep citations as `file::function`, and add a line to `history.md` only for version bumps or compatibility notes.
