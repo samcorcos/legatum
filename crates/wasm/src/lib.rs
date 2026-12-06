@@ -2542,7 +2542,7 @@ mod bicycle_two_tests {
             assert!(
                 view.players[0]
                     .vp_sources
-                    .contains(&(VpSource::GreatWork { of: PlayerId(0) }, 2))
+                    .contains(&(VpSource::GreatWork { of: PlayerId(0) }, 1))
             );
             assert!(!view.cities.iter().filter_map(|c|c.detail.as_ref()).flat_map(|d|&d.options).any(|o|matches!(o.item,ProductionItem::Wonder{building:b,..} if data::is_great_work(b))));
         }

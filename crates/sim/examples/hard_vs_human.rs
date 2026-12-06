@@ -2006,13 +2006,14 @@ mod tests {
         // Age cards as prices (rules 100, #915) give one VP at T60 and T100, no win.
         // Combat without dice (rules 103) leaves three cities at T62 and no VP at T100.
         // Four split technologies (rules 104) give four cities at T62, three VP at T100 and no win.
+        // VP pacing & auto-scaling Walls (rules 108, #1010) give two VP at T100 and no win.
         assert_eq!(
             first_map_game(false),
             json!({
                 "cities_t30": 2,
                 "cities_t50": 4,
                 "cities_t62": 4,
-                "vp_t100": 3,
+                "vp_t100": 2,
                 "vp_t60": 0,
                 "win": false,
                 "win_turn": null,

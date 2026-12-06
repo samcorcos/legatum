@@ -275,7 +275,7 @@ mod tests {
         v.cities[0]
             .great_works
             .push(legatum_core::BuildingKind::GreatLibrary);
-        assert_eq!(super::held_vp_at_city(&v.cities[0]), 2);
+        assert_eq!(super::held_vp_at_city(&v.cities[0]), 1);
         assert!(!razes(&v, 1), "a safe held Great Work is worth keeping");
         let mut threatened = view(&[
             (20, Hex::new(9, 8)),

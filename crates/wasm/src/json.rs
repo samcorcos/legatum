@@ -519,7 +519,10 @@ mod tests {
         // unchanged.
         // Rules 107: 30-turn GPT & strategic resource supply leases, TreatyKind::Trade, public
         // spare supply, and GPT war-default betrayal (#1008); new fields default empty.
-        assert_eq!(legatum_core::RULES_VERSION, 107);
+        // Rules 108: VP pacing & auto-scaling Walls (#1010): World Wonders worth 1 VP builder-only,
+        // World Age cards 1 VP through World War and 2 VP from Modern Era, standing Walls auto-scale
+        // with owner's era and UpgradeWalls adds +10% stackable fortification (up to +50%).
+        assert_eq!(legatum_core::RULES_VERSION, 108);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);
@@ -542,7 +545,7 @@ mod tests {
         );
         assert_eq!(state.cities[&city].producing, Some(grow), "{events:?}");
         let save = state_to_json(&state);
-        assert!(save.contains("\"save_version\":107"));
+        assert!(save.contains("\"save_version\":108"));
         assert!(!save.contains("capitals_taken"));
         assert!(
             state
@@ -553,12 +556,12 @@ mod tests {
         assert!(save.contains("\"Grow\""));
         assert_eq!(parse_state(&save).unwrap(), state);
         let mut old: Value = serde_json::from_str(&save).unwrap();
-        old["save_version"] = Value::from(106);
+        old["save_version"] = Value::from(107);
         assert!(
             parse_state(&old.to_string())
                 .unwrap_err()
                 .contains(&format!(
-                    "incompatible rules version: saved Some(106), current {}",
+                    "incompatible rules version: saved Some(107), current {}",
                     legatum_core::RULES_VERSION
                 ))
         );

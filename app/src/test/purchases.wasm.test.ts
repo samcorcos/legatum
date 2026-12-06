@@ -753,9 +753,9 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     ]);
     expect(reports.flatMap(completions)).toEqual([{ type: 'ProductionCompleted', city: a.id, owner: 0, item }]);
     expect(nativeReports.flat().filter((e) => e.type === 'GreatWorkCompleted')).toEqual([
-      { type: 'GreatWorkCompleted', player: 0, of: 0, building, vp: 2, again: false },
+      { type: 'GreatWorkCompleted', player: 0, of: 0, building, vp: 1, again: false },
     ]);
-    expect(core.view(0).players[0].vp_sources).toContainEqual([{ kind: 'GreatWork', of: 0 }, 2]);
+    expect(core.view(0).players[0].vp_sources).toContainEqual([{ kind: 'GreatWork', of: 0 }, 1]);
     expect(failures(reports[1])).toHaveLength(1);
     expect(state.players[0].greatWorkCompleted).toBe(building);
   });

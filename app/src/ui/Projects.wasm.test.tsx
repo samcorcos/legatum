@@ -76,7 +76,7 @@ describe.skipIf(!available)('Bicycle victory routes through the WASM app boundar
       client.load(client.save());
       const after = client.view(0);
       expect(after.great_works![0].completed).toBe(building as BuildingKind);
-      expect(after.players[0].vp_sources).toContainEqual([{ kind: 'GreatWork', of: 0 }, 2]);
+      expect(after.players[0].vp_sources).toContainEqual([{ kind: 'GreatWork', of: 0 }, 1]);
       expect(client.validate(0, [{ type: 'SetProduction', city: ids[1] as CityId, item }])).toHaveLength(1);
     } finally {
       act(() => root.unmount()); container.remove(); vi.unstubAllGlobals();
