@@ -143,11 +143,14 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   const attackers = mates.length + 1;
   const fullCounter = fire ? fire.attack : f.expected_damage_to_attacker;
   // When core's combined wave forecast includes this melee unit, use its exact contact-round
-  // retaliation so a later-round attacker (0 reply) or solo first-round attacker never contradicts
-  // the combined block below.
+  // retaliation and any visible Wave 1 pre-contact city fire so the selected-unit headline never
+  // contradicts the combined block below.
   const combinedMe = !city && !ranged && combined
     ? combined.attacks.find((a) => a.unit === unit.id && a.attack_kind === 'Melee') ?? null
     : null;
+  const preContactDamage = combinedMe?.damage_before_contact ?? 0;
+  const killedBeforeContact = !!combinedMe?.killed_before_contact;
+  const skippedAfterLethal = !!combinedMe?.skipped_after_lethal_volley;
   // At a city, core's pooled assault gives this attacker's exact share of the counterattack after the city's shot
   // (which can wound or remove an attacker first). Elsewhere, core replies once against the strongest melee
   // attacker (highest attack strength, then lowest unit id), uncapped by health, and splits it evenly; the
@@ -161,33 +164,42 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     : city ? assault?.reply ?? null
     : Math.trunc(reply / attackers) + (strongest.unit === unit.id ? reply % attackers : 0);
   const shared = combinedMe
-    ? attackers > 1 || combinedMe.damage_to_attacker !== fullCounter || !!combinedMe.skipped_after_lethal_volley
+    ? attackers > 1 || combinedMe.damage_to_attacker !== fullCounter || preContactDamage > 0 || killedBeforeContact || skippedAfterLethal
     : attackers > 1 && sharedCounter !== null;
   // An air strike met by a visible Air Defence does not land (core forecast::AirDefenceForecast).
   const intercept = f.air_defence ?? null;
   // At a city the headline chance is the one that matters: capturing it this turn, from core's pooled assault.
-  const win = intercept ? 0 : city && assault
-    ? assault.can_capture ? assault.capture_chance : assault.garrison ? assault.garrison.destroyed_chance : fire?.win ?? f.win_chance
-    : fire?.win ?? f.win_chance;
+  const win = intercept ? 0
+    : combinedMe && (killedBeforeContact || skippedAfterLethal) ? 0
+    : city && assault
+      ? assault.can_capture ? assault.capture_chance : assault.garrison ? assault.garrison.destroyed_chance : fire?.win ?? f.win_chance
+      : fire?.win ?? f.win_chance;
   const winLabel = city && assault
     ? assault.can_capture ? 'capture the city' : assault.garrison ? 'destroy the garrison' : 'drop it to 0 health'
     : forecastWinLabel(f, !!city, ranged, !attacksInMelee(unit.kind));
   // An upper bound never becomes certain death: only an exact share decides the loss.
-  const taken = intercept ? intercept.expected_damage_to_attacker : (fire?.fire ?? 0) + (sharedCounter ?? fullCounter);
-  const loss = intercept ? intercept.loss_chance : shared ? (taken >= f.attacker_hp ? 100 : 0) : fire?.loss ?? f.loss_chance;
+  const taken = intercept ? intercept.expected_damage_to_attacker
+    : combinedMe ? preContactDamage + combinedMe.damage_to_attacker
+    : (fire?.fire ?? 0) + (sharedCounter ?? fullCounter);
+  const loss = intercept ? intercept.loss_chance
+    : killedBeforeContact ? 100
+    : shared ? (taken >= f.attacker_hp ? 100 : 0)
+    : fire?.loss ?? f.loss_chance;
   // Core's expected_damage_to_defender is the Walls bar's share plus the city's health loss; the city fire
   // projection reports the two apart. `dealt` is the whole hit, `hpDealt` only what reaches the health.
   const ownWalls = city && !defUnit?.military && !intercept ? fire ? fire.walls : f.walls?.expected_damage ?? 0 : 0;
-  const dealt = intercept ? 0 : fire ? fire.dealt + fire.walls : f.expected_damage_to_defender;
+  const dealt = intercept ? 0
+    : combinedMe ? (killedBeforeContact || skippedAfterLethal ? 0 : combinedMe.damage_to_defender)
+    : fire ? fire.dealt + fire.walls : f.expected_damage_to_defender;
   const hpDealt = intercept ? 0 : Math.max(0, dealt - ownWalls);
   const verdict = win >= 80 ? 'Decisive' : win >= 40 ? 'Favorable' : loss >= 40 ? 'Costly' : dealt > taken ? 'Advantage' : 'Risky';
   const risk = shared
-    ? loss > 0 ? fire ? `Your ${unitLabel} will be destroyed (city fire included).` : `Your ${unitLabel} will be destroyed: it loses ${sharedCounter} health to the counterattack.` : null
+    ? loss > 0 ? (fire || preContactDamage > 0) ? `Your ${unitLabel} will be destroyed (city fire included).` : `Your ${unitLabel} will be destroyed: it loses ${sharedCounter} health to the counterattack.` : null
     : fire
       ? fire.canDie ? `Your ${unitLabel} will be destroyed (city fire included).` : null
       : attackerRisk(f, unitLabel);
   const strike = city ? cityStrikeWarning(f, city.name, unitLabel, fire?.fire) : null;
-  const hpAfter = fire && !shared ? fire.hpAfter : Math.max(0, f.attacker_hp - taken);
+  const hpAfter = killedBeforeContact ? 0 : fire && !shared ? fire.hpAfter : Math.max(0, f.attacker_hp - taken);
   const defMax = city && !(defUnit && defUnit.military) ? city.max_hp : 100;
   const defAfter = intercept ? f.defender_hp : assault && city && !defUnit?.military ? assault.city_hp_after : Math.max(0, f.defender_hp - hpDealt);
   // The Walls bar pools the same way as the city's health: with other attacks queued on the city, core's assault says what is left of it.
@@ -196,11 +208,29 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     ? pooledWalls && assault ? Math.max(0, (assault.walls_hp ?? 0) - (assault.walls_hp_after ?? 0)) : Math.min(f.walls?.hp ?? 0, ownWalls)
     : 0;
   // The card opens with what happens, in words (user, 2026-11-25: a new player read "Risky, 0% / 0%" and had no idea what it meant).
-  const headline = forecastHeadline({
-    win, loss, winLabel, unitLabel, defName, cityName: city?.name ?? null,
-    youLose: f.attacker_hp - hpAfter, theyLose: f.defender_hp - defAfter, ranged,
-    wallsLose: wallsLoss, intercepted: !!intercept,
-  });
+  const headline: ForecastHeadline = killedBeforeContact
+    ? {
+        kind: 'loss',
+        tone: 'bad',
+        tradeTone: 'bad',
+        title: `Your ${unitLabel} will be destroyed`,
+        detail: `Enemy city fire destroys your ${unitLabel} (−${preContactDamage} health) before it reaches the ${defName}.`,
+      }
+    : skippedAfterLethal
+      ? {
+          kind: 'survive',
+          tone: 'good',
+          tradeTone: taken > 0 ? 'bad' : 'even',
+          title: `Earlier attacks destroy the ${defName}`,
+          detail: taken > 0
+            ? `This ${unitLabel} does not fight, but takes ${taken} health from enemy city fire.`
+            : `This ${unitLabel} does not fight and takes no counterattack.`,
+        }
+      : forecastHeadline({
+          win, loss, winLabel, unitLabel, defName, cityName: city?.name ?? null,
+          youLose: f.attacker_hp - hpAfter, theyLose: f.defender_hp - defAfter, ranged,
+          wallsLose: wallsLoss, intercepted: !!intercept,
+        });
   // Sparta kills heal (see `killHeals`); a melee winner advances onto the defender's tile, so what
   // waits there next turn is part of the headline (p881 horseman).
   const heals = faction === 'Sparta' && !!defUnit?.military && !(city && city.hp > 0);
@@ -210,24 +240,31 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   const unfortified = fortified > 0
     ? exactOdds(f.attacker_strength.total, f.defender_strength.total - fortified, Math.max(1, f.attacker_hp - (fire?.fire ?? 0)), f.defender_hp, false).win
     : null;
-  // A unit its own fight destroys never advances, so it has no aftermath.
-  const aftermath = ranged || loss >= 100 ? null : attackAftermath(view, unit, target, f, hpAfter, heals, win > 0 || (unfortified ?? 0) > 0, unfortified);
+  // A unit its own fight destroys (or that is skipped after lethal earlier waves) never advances, so it has no aftermath.
+  const aftermath = ranged || loss >= 100 || skippedAfterLethal ? null : attackAftermath(view, unit, target, f, hpAfter, heals, win > 0 || (unfortified ?? 0) > 0, unfortified);
   // Occupation lock experiment: a capture that can happen this turn also locks the capturing unit and freezes the city.
   const lockWarning = city && assault?.can_capture && assault.capture_chance > 0 ? occupationLockWarning(view, unit, city) : null;
   const elsewhereName = elsewhere ? itemName({ kind: 'Unit', unit: elsewhere.kind }, view.players.find((p) => p.id === elsewhere.owner)?.faction) : null;
   const combinedReplyingCount = combinedMe
     ? combined!.attacks.filter((a) => a.attack_kind === 'Melee' && a.damage_to_attacker > 0).length
     : 0;
+  const hpBeforeReply = Math.max(0, f.attacker_hp - preContactDamage);
   const counterText = combinedMe
-    ? combinedMe.skipped_after_lethal_volley
-      ? 'Your earlier attacks already destroy the target, so this unit takes no counterattack.'
-      : combinedMe.damage_to_attacker === 0
-        ? 'An earlier contact round spends the counterattack, so this unit takes 0 health in reply.'
-        : combinedReplyingCount <= 1
-          ? attackers > 1
-            ? `This unit makes first contact alone and takes the full counterattack (${Math.min(combinedMe.damage_to_attacker, f.attacker_hp)} health).`
-            : null
-          : `${combinedReplyingCount - 1} other unit${combinedReplyingCount - 1 === 1 ? '' : 's'} also make${combinedReplyingCount - 1 === 1 ? 's' : ''} contact in this round, so you share the counterattack. ${combinedMe.damage_to_attacker >= fullCounter ? `You lose ${Math.min(combinedMe.damage_to_attacker, f.attacker_hp)} health to it.` : `You lose ${Math.min(combinedMe.damage_to_attacker, f.attacker_hp)} health, not ${fullCounter}.`}`
+    ? killedBeforeContact
+      ? `Enemy city fire destroys this unit (−${preContactDamage} health) before contact, so it deals 0 damage.`
+      : skippedAfterLethal
+        ? preContactDamage > 0
+          ? `Your earlier attacks already destroy the target, so this unit does not fight (takes −${preContactDamage} health from enemy city fire).`
+          : 'Your earlier attacks already destroy the target, so this unit does not fight and takes no counterattack.'
+        : combinedMe.damage_to_attacker === 0
+          ? preContactDamage > 0
+            ? `Enemy city fire deals −${preContactDamage} health before contact; an earlier contact round spends the counterattack (0 health in reply).`
+            : 'An earlier contact round spends the counterattack, so this unit takes 0 health in reply.'
+          : combinedReplyingCount <= 1
+            ? attackers > 1 || preContactDamage > 0
+              ? `${preContactDamage > 0 ? `Enemy city fire deals −${preContactDamage} health before contact. ` : ''}This unit makes first contact alone and takes the full counterattack (${Math.min(combinedMe.damage_to_attacker, hpBeforeReply)} health).`
+              : null
+            : `${preContactDamage > 0 ? `Enemy city fire deals −${preContactDamage} health before contact. ` : ''}${combinedReplyingCount - 1} other unit${combinedReplyingCount - 1 === 1 ? '' : 's'} also make${combinedReplyingCount - 1 === 1 ? 's' : ''} contact in this round, so you share the counterattack. ${combinedMe.damage_to_attacker >= fullCounter ? `You lose ${Math.min(combinedMe.damage_to_attacker, hpBeforeReply)} health to it.` : `You lose ${Math.min(combinedMe.damage_to_attacker, hpBeforeReply)} health, not ${fullCounter}.`}`
     : attackers === 1 ? null
       : `${mates.length} other unit${mates.length === 1 ? '' : 's'} also attack${mates.length === 1 ? 's' : ''}, so you share the counterattack. ${sharedCounter === null
         ? 'Until your share is known, this card shows this attack alone.'
@@ -235,6 +272,8 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
         : `You lose ${Math.min(sharedCounter, f.attacker_hp)} health, not ${fullCounter}.`}`;
   return {
     city, defUnit, defOwner, defName, unitLabel, fire, win, winLabel, loss, taken, dealt, verdict, tone: headline.tone, strike,
+    preContactDamage,
+    combinedReply: combinedMe?.damage_to_attacker ?? 0,
     // The whole-fight block earns its room when a garrison stands under the city or other attacks are pooled; a lone attack on an empty city is already the card above.
     assault: city && assault && (assault.garrison || assault.attacks > 1) ? assault : null,
     counterText,
@@ -512,8 +551,8 @@ export function ForecastCard({
           hp={f.attacker_hp}
           max={100}
           after={m.hpAfter}
-          fire={fire?.fire}
-          attack={fire ? fire.attack : undefined}
+          fire={fire?.fire ?? (m.preContactDamage > 0 ? m.preContactDamage : undefined)}
+          attack={fire ? fire.attack : m.preContactDamage > 0 ? m.combinedReply : undefined}
           lost={m.headline.kind === 'loss'}
         />
         <div className="forecast-vs">vs</div>

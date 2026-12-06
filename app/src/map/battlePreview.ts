@@ -82,6 +82,26 @@ export function combinedAttacksAt(
   return out;
 }
 
+/** Viewer military units with a queued non-attack move away from their starting tile this turn. */
+export function departingFriendlyUnits(view: PlayerView, orders: readonly Order[]): number[] {
+  const isHostileAt = (h: Hex) =>
+    view.units.some((v) => hexEq(v.pos, h) && v.military && v.hp > 0 && atWar(view, v.owner))
+    || view.cities.some((c) => hexEq(c.pos, h) && atWar(view, c.owner));
+  const out: number[] = [];
+  for (const o of orders) {
+    if (o.type !== 'MoveUnit' && o.type !== 'MoveUnitPath') continue;
+    const u = view.units.find((v) => v.id === o.unit && v.owner === view.me && v.military && v.moves_left > 0);
+    if (!u || hexEq(o.to, u.pos)) continue;
+    if (o.type === 'MoveUnitPath' && o.path.length === 0) continue;
+    const firstStep = o.type === 'MoveUnitPath' ? o.path[0] : (distance(u.pos, o.to) === 1 ? o.to : null);
+    // An adjacent attack on a visible hostile military unit or city fights in place rather than
+    // vacating `u.pos` before round-1 movement.
+    if (firstStep && isHostileAt(firstStep)) continue;
+    out.push(u.id);
+  }
+  return out;
+}
+
 export function useBattlePreview(
   client: Pick<GameClient, 'forecast' | 'assault' | 'combinedForecast'> | null | undefined,
   view: PlayerView | null,
@@ -142,8 +162,9 @@ export function useBattlePreview(
       : null;
     const attacks = combinedAttacksAt(view, target, orders ?? [], hovered);
     if (attacks.length === 0) return null;
+    const departing = departingFriendlyUnits(view, orders ?? []);
     try {
-      const res = client.combinedForecast(view.me, target, attacks, queueRev);
+      const res = client.combinedForecast(view.me, target, attacks, queueRev, departing);
       if (!res) return null;
       const sources = res.attacks.length + (res.city_fire?.length ?? 0);
       return sources >= 2 ? res : null;

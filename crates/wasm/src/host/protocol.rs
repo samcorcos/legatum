@@ -67,6 +67,8 @@ pub(crate) enum ClientMessage {
         target: Hex,
         #[serde(default)]
         attacks: Vec<CombinedAttackInput>,
+        #[serde(default)]
+        departing: Vec<UnitId>,
     },
     /// What Gold would make AI player `to` accept the sender's `kind` offer ("What would it
     /// take?"). Read-only; only sent when the host's `welcome` said `deal_quotes`.

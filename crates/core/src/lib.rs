@@ -117,7 +117,7 @@ pub use forecast::{
     CombinedAttackInput, CombinedAttackKind, CombinedAttacker, CombinedCityFire,
     CombinedUnitForecast, GarrisonForecast, city_attack_target, city_fires, city_strike_target,
     forecast_attack, forecast_attack_mode, forecast_city_assault, forecast_city_strike,
-    forecast_combined_attack,
+    forecast_combined_attack, forecast_combined_attack_with_departing,
 };
 pub use game::{new_game, try_new_game};
 pub use hex::Hex;

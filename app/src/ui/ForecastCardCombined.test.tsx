@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import { CombinedForecastCard, ForecastCard, ForecastSummary, combinedSummary } from './ForecastCard';
-import { combinedAttacksAt } from '../map/battlePreview';
+import { combinedAttacksAt, departingFriendlyUnits } from '../map/battlePreview';
 import { advisorWhy } from './advisorModel';
 import type { BattleForecast, CombinedUnitForecast, Order, PlayerView, UnitView } from '../types';
 
@@ -323,5 +323,157 @@ describe('Combined combat forecast UI (#953)', () => {
       />,
     );
     expect(screen.getByTestId('forecast-counter-split').textContent).toContain('full counterattack (30 health)');
+  });
+
+  it('shows pre-contact city-fire destruction instead of survival or spent-reply copy', () => {
+    const doomed = makeUnit(1, 0, 'Spearman', 5, 6, { hp: 5 });
+    const survivor = makeUnit(2, 0, 'Spearman', 6, 5, { hp: 100 });
+    const enemy = makeUnit(10, 1, 'Spearman', 6, 6, { hp: 100 });
+    const view = makeView([doomed, survivor, enemy]);
+    const doomedForecast: BattleForecast = {
+      ...singleShot,
+      ranged: false,
+      attacker_hp: 5,
+      defender_hp: 100,
+      expected_damage_to_defender: 20,
+      expected_damage_to_attacker: 30,
+      loss_chance: 100,
+    };
+    const combined: CombinedUnitForecast = {
+      defender: enemy.id,
+      defender_owner: 1,
+      defender_kind: 'Spearman',
+      defender_hp: 100,
+      hp_after_ranged: 100,
+      hp_after: 70,
+      ranged_damage: 0,
+      city_fire_damage: 0,
+      melee_damage: 30,
+      killed_in_ranged: false,
+      killed: false,
+      total_reply: 30,
+      attacks: [
+        {
+          unit: doomed.id,
+          kind: 'Spearman',
+          attack_kind: 'Melee',
+          hp: 5,
+          damage_to_defender: 0,
+          damage_to_attacker: 0,
+          damage_before_contact: 5,
+          killed_before_contact: true,
+        },
+        {
+          unit: survivor.id,
+          kind: 'Spearman',
+          attack_kind: 'Melee',
+          hp: 100,
+          damage_to_defender: 30,
+          damage_to_attacker: 30,
+        },
+      ],
+    };
+
+    render(
+      <ForecastCard
+        forecast={doomedForecast}
+        ranged={false}
+        view={view}
+        unit={doomed}
+        target={enemy.pos}
+        combined={combined}
+      />,
+    );
+    expect(screen.getByTestId('forecast-headline').textContent).toContain('will be destroyed');
+    expect(screen.getByTestId('forecast-outcome').textContent).toContain('city fire');
+    expect(screen.getByTestId('forecast-outcome').textContent).toContain('−5 health');
+    expect(screen.getByTestId('forecast-attacker-hp').textContent).toContain('lost');
+    expect(screen.getByTestId('forecast-counter-split').textContent).toContain('city fire destroys this unit');
+    expect(screen.getByTestId('forecast-counter-split').textContent).not.toContain('earlier contact round');
+
+    cleanup();
+    render(
+      <ForecastSummary
+        forecast={doomedForecast}
+        ranged={false}
+        view={view}
+        unit={doomed}
+        target={enemy.pos}
+        combined={combined}
+      />,
+    );
+    expect(screen.getByTestId('forecast-summary').textContent).toContain('will be destroyed');
+    expect(screen.getByTestId('forecast-summary').textContent).toContain('lost');
+  });
+
+  it('does not present standalone melee hit as part of combined result on a skipped-after-lethal row', () => {
+    const archer = makeUnit(1, 0, 'Archer', 4, 6, { hp: 100 });
+    const melee = makeUnit(2, 0, 'Spearman', 5, 6, { hp: 100 });
+    const enemy = makeUnit(10, 1, 'Spearman', 6, 6, { hp: 40 });
+    const view = makeView([archer, melee, enemy]);
+    const meleeForecast: BattleForecast = {
+      ...singleShot,
+      ranged: false,
+      attacker_hp: 100,
+      defender_hp: 40,
+      expected_damage_to_defender: 28,
+      expected_damage_to_attacker: 22,
+      loss_chance: 0,
+    };
+    const combined: CombinedUnitForecast = {
+      defender: enemy.id,
+      defender_owner: 1,
+      defender_kind: 'Spearman',
+      defender_hp: 40,
+      hp_after_ranged: 0,
+      hp_after: 0,
+      ranged_damage: 45,
+      city_fire_damage: 0,
+      melee_damage: 0,
+      killed_in_ranged: true,
+      killed: true,
+      total_reply: 0,
+      attacks: [
+        { unit: archer.id, kind: 'Archer', attack_kind: 'Ranged', hp: 100, damage_to_defender: 45, damage_to_attacker: 0 },
+        {
+          unit: melee.id,
+          kind: 'Spearman',
+          attack_kind: 'Melee',
+          hp: 100,
+          damage_to_defender: 0,
+          damage_to_attacker: 0,
+          skipped_after_lethal_volley: true,
+        },
+      ],
+    };
+
+    render(
+      <ForecastCard
+        forecast={meleeForecast}
+        ranged={false}
+        view={view}
+        unit={melee}
+        target={enemy.pos}
+        combined={combined}
+      />,
+    );
+    expect(screen.getByTestId('forecast-headline').textContent).toContain('Earlier attacks destroy');
+    expect(screen.getByTestId('forecast-outcome').textContent).toContain('does not fight');
+    expect(screen.getByTestId('forecast-outcome').textContent).not.toContain('28');
+    expect(screen.getByTestId('forecast-counter-split').textContent).toContain('does not fight');
+  });
+
+  it('identifies departing friendly units without counting adjacent attacks in place', () => {
+    const hopper = makeUnit(1, 0, 'Horseman', 3, 6, { moves_left: 3, max_moves: 3 });
+    const departing = makeUnit(2, 0, 'Spearman', 4, 6);
+    const adjacentAttacker = makeUnit(3, 0, 'Spearman', 5, 6);
+    const enemy = makeUnit(10, 1, 'Spearman', 6, 6);
+    const view = makeView([hopper, departing, adjacentAttacker, enemy]);
+    const orders: Order[] = [
+      { type: 'MoveUnitPath', unit: hopper.id, to: enemy.pos, path: [{ q: 4, r: 6 }, { q: 5, r: 6 }, enemy.pos] },
+      { type: 'MoveUnit', unit: departing.id, to: { q: 4, r: 5 } },
+      { type: 'MoveUnit', unit: adjacentAttacker.id, to: enemy.pos },
+    ];
+    expect(departingFriendlyUnits(view, orders)).toEqual([hopper.id, departing.id]);
   });
 });

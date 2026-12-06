@@ -30,7 +30,11 @@ use crate::types::*;
 use crate::view::{PlayerView, UnitView};
 use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BinaryHeap};
+use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
+
+fn is_zero(v: &i32) -> bool {
+    *v == 0
+}
 
 /// Attack kind for one of the viewer's attacks targeting a visible hostile field unit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -66,6 +70,13 @@ pub struct CombinedAttacker {
     /// the target already fell, or in later contact rounds after the defender's counterattack was
     /// spent).
     pub damage_to_attacker: i32,
+    /// Damage this unit takes from visible hostile Wave 1 city fire before melee contact.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub damage_before_contact: i32,
+    /// True when visible hostile Wave 1 city fire destroys this melee attacker before it can make
+    /// contact.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub killed_before_contact: bool,
     /// True when this melee attacker does not fight the target because an earlier wave or contact
     /// round already destroyed it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -112,9 +123,17 @@ pub struct CombinedUnitForecast {
     pub city_fire: Vec<CombinedCityFire>,
 }
 
-/// Whether `h` holds a visible same-team military unit (other than `u`) that `u` crosses in an
-/// atomic hop (`rules::movement` / `path::hop`) rather than ending a round on.
-fn crossable_friendly_military(view: &PlayerView, u: &UnitView, target: Hex, h: Hex) -> bool {
+/// Whether `h` holds a visible same-team military unit (other than `u`) that stays put on `h`
+/// through Wave 1 and round-1 movement, so `u` crosses it in an atomic hop (`rules::movement` /
+/// `path::hop`) rather than stepping onto `h` as a normal round.
+fn crossable_friendly_military(
+    view: &PlayerView,
+    u: &UnitView,
+    target: Hex,
+    h: Hex,
+    unit_hp: &BTreeMap<UnitId, i32>,
+    departing: &BTreeSet<UnitId>,
+) -> bool {
     if h == target {
         return false;
     }
@@ -127,7 +146,8 @@ fn crossable_friendly_military(view: &PlayerView, u: &UnitView, target: Hex, h: 
         o.pos == h
             && o.id != u.id
             && o.military
-            && o.hp > 0
+            && unit_hp.get(&o.id).copied().unwrap_or(o.hp) > 0
+            && !departing.contains(&o.id)
             && (o.owner == u.owner
                 || my_team.is_some()
                     && view
@@ -150,6 +170,8 @@ fn melee_arrival_round_for_path(
     u: &UnitView,
     target: Hex,
     path: &[Hex],
+    unit_hp: &BTreeMap<UnitId, i32>,
+    departing: &BTreeSet<UnitId>,
 ) -> Option<(usize, Vec<Hex>)> {
     if u.moves_left <= 0 || path.is_empty() {
         return None;
@@ -164,10 +186,10 @@ fn melee_arrival_round_for_path(
         if rem <= 0 {
             return None;
         }
-        // Atomic hop across any contiguous run of visible same-team military units, matching
-        // `rules::movement` / `path::path_turns`.
+        // Atomic hop across any contiguous run of visible stationary same-team military units,
+        // matching `rules::movement` / `path::path_turns`.
         let end = crate::path::crossing_end(&path[i..], |h| {
-            crossable_friendly_military(view, u, target, h)
+            crossable_friendly_military(view, u, target, h, unit_hp, departing)
         })
         .map_or(i, |k| i + k);
         // A hop needs an unobstructed landing tile; it cannot jump directly onto an enemy target.
@@ -232,7 +254,13 @@ fn melee_arrival_round_for_path(
 /// using only tiles explored in `view` and the engine's step/hop rules.
 /// Returns `(arrival_round, round_positions)` where `round_positions[r - 1]` is the unit's tile
 /// at the start of movement round `r`, or `None` if `u` cannot reach `target` this turn.
-fn melee_arrival_round(view: &PlayerView, u: &UnitView, target: Hex) -> Option<(usize, Vec<Hex>)> {
+fn melee_arrival_round(
+    view: &PlayerView,
+    u: &UnitView,
+    target: Hex,
+    unit_hp: &BTreeMap<UnitId, i32>,
+    departing: &BTreeSet<UnitId>,
+) -> Option<(usize, Vec<Hex>)> {
     if u.moves_left <= 0 || u.pos == target {
         return None;
     }
@@ -315,7 +343,7 @@ fn melee_arrival_round(view: &PlayerView, u: &UnitView, target: Hex) -> Option<(
         cur = prev;
     }
     route.reverse();
-    melee_arrival_round_for_path(view, u, target, &route)
+    melee_arrival_round_for_path(view, u, target, &route, unit_hp, departing)
 }
 
 /// Forecast the combined wave outcome of `attacks` (queued + optional hovered candidate) and
@@ -329,6 +357,18 @@ pub fn forecast_combined_attack(
     view: &PlayerView,
     target: Hex,
     attacks: &[CombinedAttackInput],
+) -> Option<CombinedUnitForecast> {
+    forecast_combined_attack_with_departing(view, target, attacks, &[])
+}
+
+/// Like [`forecast_combined_attack`], but also accepts `departing`: viewer units with queued
+/// non-attack moves away from their starting tiles this turn so friendly-hop timing does not treat
+/// vacating tiles as stationary occupancy.
+pub fn forecast_combined_attack_with_departing(
+    view: &PlayerView,
+    target: Hex,
+    attacks: &[CombinedAttackInput],
+    departing: &[UnitId],
 ) -> Option<CombinedUnitForecast> {
     // Scoped to hostile visible field units; enemy cities keep `forecast_city_assault`.
     if view
@@ -350,6 +390,48 @@ pub fn forecast_combined_attack(
             dedup[pos] = inp.clone();
         } else {
             dedup.push(inp.clone());
+        }
+    }
+
+    // Visible automatic hostile city fire during Wave 1 against any visible unit: computed before
+    // Wave 2 movement so units destroyed in Wave 1 neither trigger friendly hops nor fight/grant
+    // adjacency bonuses (such as Spartan phalanx) in Wave 2.
+    let mut incoming_city_fire: BTreeMap<UnitId, i32> = BTreeMap::new();
+    let mut unit_hp: BTreeMap<UnitId, i32> = BTreeMap::new();
+    for city in view.cities.iter().filter(|c| is_enemy(view, c.owner)) {
+        let Some(hit_id) = city_strike_target(view, city) else {
+            continue;
+        };
+        if let Some(u) = view.units.iter().find(|u| u.id == hit_id)
+            && let Some(cs) = forecast_city_strike(view, city, u, u.pos)
+        {
+            *incoming_city_fire.entry(hit_id).or_default() += cs.damage;
+        }
+    }
+    for (&id, &dmg) in &incoming_city_fire {
+        if let Some(u) = view.units.iter().find(|u| u.id == id) {
+            unit_hp.insert(id, (u.hp - dmg).max(0));
+        }
+    }
+
+    // Friendly units leaving their starting tile in round 1 (from queued non-attack moves or
+    // multi-step melee approaches in `dedup`) are NOT stationary occupancy for atomic hops.
+    let mut departing_set: BTreeSet<UnitId> = departing.iter().copied().collect();
+    for inp in &dedup {
+        if inp.kind == CombinedAttackKind::Melee
+            && let Some(u) = view
+                .units
+                .iter()
+                .find(|u| u.id == inp.unit && u.owner == view.me && u.military && u.moves_left > 0)
+        {
+            let steps_out = if let Some(&first) = inp.path.first() {
+                first != target
+            } else {
+                u.pos.distance(target) > 1
+            };
+            if steps_out {
+                departing_set.insert(u.id);
+            }
         }
     }
 
@@ -408,9 +490,16 @@ pub fn forecast_combined_attack(
                     continue;
                 };
                 let arrival = if inp.path.is_empty() {
-                    melee_arrival_round(view, u, target)
+                    melee_arrival_round(view, u, target, &unit_hp, &departing_set)
                 } else {
-                    melee_arrival_round_for_path(view, u, target, &inp.path)
+                    melee_arrival_round_for_path(
+                        view,
+                        u,
+                        target,
+                        &inp.path,
+                        &unit_hp,
+                        &departing_set,
+                    )
                 };
                 let Some((arrival_round, positions)) = arrival else {
                     continue;
@@ -465,6 +554,8 @@ pub fn forecast_combined_attack(
             hp,
             damage_to_defender: raw,
             damage_to_attacker: 0,
+            damage_before_contact: 0,
+            killed_before_contact: false,
             skipped_after_lethal_volley: false,
         });
     }
@@ -477,6 +568,8 @@ pub fn forecast_combined_attack(
             hp,
             damage_to_defender: raw,
             damage_to_attacker: 0,
+            damage_before_contact: 0,
+            killed_before_contact: false,
             skipped_after_lethal_volley: false,
         });
     }
@@ -484,30 +577,6 @@ pub fn forecast_combined_attack(
     let city_fire_damage: i32 = city_fire.iter().map(|c| c.damage).sum();
     let hp_after_ranged = (defender.hp - ranged_damage - city_fire_damage).max(0);
     let killed_in_ranged = hp_after_ranged == 0;
-
-    // Visible automatic hostile city fire during Wave 1 against any visible viewer unit:
-    // wounds or removes casualties before Wave 2 melee (so fallen units neither fight nor grant
-    // adjacency bonuses such as Spartan phalanx to surviving neighbours). Also tracks surviving
-    // HP / casualties across subsequent melee contact rounds.
-    let mut unit_hp: BTreeMap<UnitId, i32> = BTreeMap::new();
-    if !melee_by_round.is_empty() {
-        let mut incoming_city_fire: BTreeMap<UnitId, i32> = BTreeMap::new();
-        for city in view.cities.iter().filter(|c| is_enemy(view, c.owner)) {
-            let Some(hit_id) = city_strike_target(view, city) else {
-                continue;
-            };
-            if let Some(u) = view.units.iter().find(|u| u.id == hit_id)
-                && let Some(cs) = forecast_city_strike(view, city, u, u.pos)
-            {
-                *incoming_city_fire.entry(hit_id).or_default() += cs.damage;
-            }
-        }
-        for (id, dmg) in incoming_city_fire {
-            if let Some(u) = view.units.iter().find(|u| u.id == id) {
-                unit_hp.insert(id, (u.hp - dmg).max(0));
-            }
-        }
-    }
 
     // Wave 2: Melee resolved round-by-round in arrival-round order.
     let mut melee_damage = 0i32;
@@ -520,6 +589,11 @@ pub fn forecast_combined_attack(
             // Target already fell in Wave 1 or an earlier melee contact round.
             for &id in round_ids {
                 if let Some(u) = view.units.iter().find(|u| u.id == id) {
+                    let pre_dmg = incoming_city_fire
+                        .get(&u.id)
+                        .copied()
+                        .unwrap_or(0)
+                        .min(u.hp);
                     out_attacks.push(CombinedAttacker {
                         unit: u.id,
                         kind: u.kind,
@@ -527,6 +601,8 @@ pub fn forecast_combined_attack(
                         hp: u.hp,
                         damage_to_defender: 0,
                         damage_to_attacker: 0,
+                        damage_before_contact: pre_dmg,
+                        killed_before_contact: pre_dmg >= u.hp,
                         skipped_after_lethal_volley: true,
                     });
                 }
@@ -567,20 +643,26 @@ pub fn forecast_combined_attack(
             kind: UnitKind,
             start_hp: i32,
             hp_before_round: i32,
+            pre_contact_dmg: i32,
             att_strength: i32,
             raw_to_def: i32,
             raw_reply: i32,
         }
         let mut planned: Vec<PlannedMelee> = Vec::with_capacity(round_ids.len());
-        let mut fell_before_contact: Vec<(UnitId, UnitKind, i32)> = Vec::new();
+        let mut fell_before_contact: Vec<(UnitId, UnitKind, i32, i32)> = Vec::new();
 
         for &id in round_ids {
             let Some(orig_u) = view.units.iter().find(|u| u.id == id) else {
                 continue;
             };
+            let pre_contact_dmg = incoming_city_fire
+                .get(&id)
+                .copied()
+                .unwrap_or(0)
+                .min(orig_u.hp);
             let hp_now = unit_hp.get(&id).copied().unwrap_or(orig_u.hp);
             if hp_now <= 0 {
-                fell_before_contact.push((orig_u.id, orig_u.kind, orig_u.hp));
+                fell_before_contact.push((orig_u.id, orig_u.kind, orig_u.hp, pre_contact_dmg));
                 continue;
             }
             let Some(bf) = forecast_attack_mode(&round_view, id, target, AttackMode::Melee) else {
@@ -601,13 +683,14 @@ pub fn forecast_combined_attack(
                 kind: orig_u.kind,
                 start_hp: orig_u.hp,
                 hp_before_round: hp_now,
+                pre_contact_dmg,
                 att_strength: bf.attacker_strength.total,
                 raw_to_def,
                 raw_reply,
             });
         }
 
-        for (unit, kind, hp) in fell_before_contact {
+        for (unit, kind, hp, pre_contact_dmg) in fell_before_contact {
             out_attacks.push(CombinedAttacker {
                 unit,
                 kind,
@@ -615,6 +698,8 @@ pub fn forecast_combined_attack(
                 hp,
                 damage_to_defender: 0,
                 damage_to_attacker: 0,
+                damage_before_contact: pre_contact_dmg,
+                killed_before_contact: true,
                 skipped_after_lethal_volley: false,
             });
         }
@@ -660,6 +745,8 @@ pub fn forecast_combined_attack(
                 hp: m.start_hp,
                 damage_to_defender: m.raw_to_def,
                 damage_to_attacker: share,
+                damage_before_contact: m.pre_contact_dmg,
+                killed_before_contact: false,
                 skipped_after_lethal_volley: false,
             });
         }
@@ -1314,6 +1401,10 @@ mod tests {
             .expect("survivor");
         assert_eq!(a_doomed.damage_to_defender, 0);
         assert_eq!(a_doomed.damage_to_attacker, 0);
+        assert!(a_doomed.killed_before_contact);
+        assert_eq!(a_doomed.damage_before_contact, 5);
+        assert!(!a_survivor.killed_before_contact);
+        assert_eq!(a_survivor.damage_before_contact, 0);
         assert!(a_survivor.damage_to_defender > 0);
         assert_eq!(f.total_reply, a_survivor.damage_to_attacker);
 
@@ -1647,6 +1738,159 @@ mod tests {
             ],
         );
         let (oracle, _) = resolve_tactical_turn(&s, &map);
+        assert_eq!(oracle.units.get(&defender).map_or(0, |u| u.hp), f.hp_after);
+        assert_eq!(
+            100 - oracle.units.get(&hopper).map_or(0, |u| u.hp),
+            a_hop.damage_to_attacker
+        );
+        assert_eq!(
+            100 - oracle.units.get(&partner).map_or(0, |u| u.hp),
+            a_partner.damage_to_attacker
+        );
+    }
+
+    #[test]
+    fn departing_friend_does_not_trigger_hop_matching_oracle() {
+        // Same setup as `friendly_hop_over_stationary_unit_shares_round_two_contact_matching_oracle`,
+        // except the friendly Spearman at (4,6) has a queued move out to (4,5). Because (4,6) is
+        // vacating in round 1, the Horseman at (3,6) steps onto (4,6) in round 1, (5,6) in round 2,
+        // and attacks (6,6) in round 3 — after `partner` already took the full counterattack in
+        // round 2.
+        let mut s = flat_state(Faction::Rome, Faction::Germany);
+        let target = at(6, 6);
+        let defender = spawn(&mut s, P2, UnitKind::Spearman, target, 100);
+        let hopper = spawn(&mut s, P0, UnitKind::Horseman, at(3, 6), 100);
+        let departing_friend = spawn(&mut s, P0, UnitKind::Spearman, at(4, 6), 100);
+        let partner = spawn(&mut s, P0, UnitKind::Horseman, at(8, 6), 100);
+        let hop_path = vec![at(4, 6), at(5, 6), target];
+        let partner_path = vec![at(7, 6), target];
+
+        let f = forecast_combined_attack_with_departing(
+            &view0(&mut s),
+            target,
+            &[
+                CombinedAttackInput {
+                    unit: hopper,
+                    kind: CombinedAttackKind::Melee,
+                    path: hop_path.clone(),
+                },
+                CombinedAttackInput {
+                    unit: partner,
+                    kind: CombinedAttackKind::Melee,
+                    path: partner_path.clone(),
+                },
+            ],
+            &[departing_friend],
+        )
+        .expect("departing friend forecast");
+
+        let a_hop = f.attacks.iter().find(|a| a.unit == hopper).expect("hopper");
+        let a_partner = f
+            .attacks
+            .iter()
+            .find(|a| a.unit == partner)
+            .expect("partner");
+        assert_eq!(a_hop.damage_to_attacker, 0);
+        assert!(a_partner.damage_to_attacker > 0);
+        assert_eq!(f.total_reply, a_partner.damage_to_attacker);
+
+        let mut map = BTreeMap::new();
+        map.insert(
+            P0,
+            vec![
+                Order::MoveUnitPath {
+                    unit: hopper,
+                    to: target,
+                    path: hop_path,
+                    stop_on_block: false,
+                },
+                Order::MoveUnit {
+                    unit: departing_friend,
+                    to: at(4, 5),
+                },
+                Order::MoveUnitPath {
+                    unit: partner,
+                    to: target,
+                    path: partner_path,
+                    stop_on_block: false,
+                },
+            ],
+        );
+        let (oracle, _) = resolve_tactical_turn(&s, &map);
+        assert_eq!(oracle.units.get(&defender).map_or(0, |u| u.hp), f.hp_after);
+        assert_eq!(
+            100 - oracle.units.get(&hopper).map_or(0, |u| u.hp),
+            a_hop.damage_to_attacker
+        );
+        assert_eq!(
+            100 - oracle.units.get(&partner).map_or(0, |u| u.hp),
+            a_partner.damage_to_attacker
+        );
+    }
+
+    #[test]
+    fn wave_one_city_fire_killed_friend_does_not_trigger_hop_matching_oracle() {
+        // Same setup, except the friend at (4,6) is low-health and destroyed by visible Wave 1
+        // hostile city fire before movement starts. Because (4,6) is empty before movement,
+        // `hopper` advances step-by-step and arrives in round 3 (taking 0 reply), matching oracle.
+        let mut s = flat_state(Faction::Rome, Faction::Germany);
+        let target = at(6, 6);
+        let _enemy_city = spawn_city(&mut s, P2, at(4, 4), true);
+        let defender = spawn(&mut s, P2, UnitKind::Spearman, target, 100);
+        let hopper = spawn(&mut s, P0, UnitKind::Horseman, at(3, 6), 100);
+        let doomed_friend = spawn(&mut s, P0, UnitKind::Spearman, at(4, 6), 5);
+        let partner = spawn(&mut s, P0, UnitKind::Horseman, at(8, 6), 100);
+        let hop_path = vec![at(4, 6), at(5, 6), target];
+        let partner_path = vec![at(7, 6), target];
+
+        let f = forecast_combined_attack(
+            &view0(&mut s),
+            target,
+            &[
+                CombinedAttackInput {
+                    unit: hopper,
+                    kind: CombinedAttackKind::Melee,
+                    path: hop_path.clone(),
+                },
+                CombinedAttackInput {
+                    unit: partner,
+                    kind: CombinedAttackKind::Melee,
+                    path: partner_path.clone(),
+                },
+            ],
+        )
+        .expect("wave-1 killed friend forecast");
+
+        let a_hop = f.attacks.iter().find(|a| a.unit == hopper).expect("hopper");
+        let a_partner = f
+            .attacks
+            .iter()
+            .find(|a| a.unit == partner)
+            .expect("partner");
+        assert_eq!(a_hop.damage_to_attacker, 0);
+        assert!(a_partner.damage_to_attacker > 0);
+        assert_eq!(f.total_reply, a_partner.damage_to_attacker);
+
+        let mut map = BTreeMap::new();
+        map.insert(
+            P0,
+            vec![
+                Order::MoveUnitPath {
+                    unit: hopper,
+                    to: target,
+                    path: hop_path,
+                    stop_on_block: false,
+                },
+                Order::MoveUnitPath {
+                    unit: partner,
+                    to: target,
+                    path: partner_path,
+                    stop_on_block: false,
+                },
+            ],
+        );
+        let (oracle, _) = resolve_tactical_turn(&s, &map);
+        assert!(!oracle.units.contains_key(&doomed_friend));
         assert_eq!(oracle.units.get(&defender).map_or(0, |u| u.hp), f.hp_after);
         assert_eq!(
             100 - oracle.units.get(&hopper).map_or(0, |u| u.hp),

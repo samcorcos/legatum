@@ -60,7 +60,7 @@ export type ClientMsg =
   | { type: 'ready'; game_id: string; turn: number; ready: boolean }
   | { type: 'forecast'; req_id: number; unit: number; target: Hex; mode: AttackMode }
   | { type: 'assault'; req_id: number; unit: number; target: Hex; mode: AttackMode; alongside: AlongsideAttack[] }
-  | { type: 'combined_forecast'; req_id: number; turn: number; queue_revision: number; target: Hex; attacks: CombinedAttackInput[] }
+  | { type: 'combined_forecast'; req_id: number; turn: number; queue_revision: number; target: Hex; attacks: CombinedAttackInput[]; departing?: number[] }
   /** "What would it take?": sent only when the host's welcome said `deal_quotes`. */
   | { type: 'deal_quote'; req_id: number; to: number; kind: TreatyKind; gold_per_turn?: number }
   | { type: 'ping' }
@@ -849,7 +849,7 @@ export class RemoteClient implements GameClient {
     return null;
   }
 
-  combinedForecast(_player: number, target: Hex, attacks: CombinedAttackInput[], queueRevision = 0): CombinedUnitForecast | null {
+  combinedForecast(_player: number, target: Hex, attacks: CombinedAttackInput[], queueRevision = 0, departing: number[] = []): CombinedUnitForecast | null {
     if (!this.hostCombinedForecast) return null;
     const turn = this.cachedView?.turn ?? 0;
     if (queueRevision > this.combinedQueueRev) {
@@ -858,12 +858,12 @@ export class RemoteClient implements GameClient {
       this.combinedReq.clear();
     }
     const rev = this.combinedQueueRev;
-    const key = `${turn}:${rev}:${target.q},${target.r}:${attacks.map((a) => `${a.kind[0]}${a.unit}${a.path?.length ? `@${a.path.map((h) => `${h.q}.${h.r}`).join(';')}` : ''}`).join(',')}`;
+    const key = `${turn}:${rev}:${target.q},${target.r}:${attacks.map((a) => `${a.kind[0]}${a.unit}${a.path?.length ? `@${a.path.map((h) => `${h.q}.${h.r}`).join(';')}` : ''}`).join(',')}:${departing.join(',')}`;
     if (this.combinedForecasts.has(key)) return this.combinedForecasts.get(key) ?? null;
     if (![...this.combinedReq.values()].some((p) => p.key === key)) {
       const req_id = this.nextReq++;
       this.combinedReq.set(req_id, { key, turn, queue_revision: rev });
-      this.send({ type: 'combined_forecast', req_id, turn, queue_revision: rev, target, attacks });
+      this.send({ type: 'combined_forecast', req_id, turn, queue_revision: rev, target, attacks, ...(departing.length > 0 ? { departing } : {}) });
     }
     return null;
   }

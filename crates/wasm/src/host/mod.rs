@@ -20,7 +20,7 @@ use crate::session::{BrainKind, Session};
 use events::visible_events;
 use legatum_core::{
     GameSetup, GameState, Order, PlayerId, forecast_attack_mode, forecast_city_assault,
-    forecast_combined_attack, player_view, validate_orders,
+    forecast_combined_attack_with_departing, player_view, validate_orders,
 };
 use protocol::{ClientMessage, ServerMessage};
 use serde::Serialize;
@@ -1083,10 +1083,11 @@ impl Host {
                 queue_revision,
                 target,
                 attacks,
+                departing,
             } => {
                 let forecast = if turn == game.session.state.turn {
                     let view = player_view(&game.session.state, game.seats[seat_index].player);
-                    forecast_combined_attack(&view, target, &attacks)
+                    forecast_combined_attack_with_departing(&view, target, &attacks, &departing)
                 } else {
                     None
                 };

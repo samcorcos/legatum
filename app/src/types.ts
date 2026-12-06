@@ -90,6 +90,8 @@ export interface CombinedAttacker {
   hp: number;
   damage_to_defender: number;
   damage_to_attacker: number;
+  damage_before_contact?: number;
+  killed_before_contact?: boolean;
   skipped_after_lethal_volley?: boolean;
 }
 export interface CombinedCityFire {
