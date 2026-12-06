@@ -5,7 +5,7 @@ import { drawCounterFlights, EFFECT_MS, FLIGHT_MS, type MapCelebration } from '.
 import { visibleTilePoint } from '../celebrate/visibleTile';
 import { itemName } from '../data';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { isEliminated, useGame } from '../store';
+import { isReadOnlyObserver, useGame } from '../store';
 import type { Hex, PlayerView } from '../types';
 import { distance, hexEq, hexToPixel, pixelToHex, tileIndex, within } from '../hex';
 import { chariotTerrainNote, joinRoute, planTurns, previewPath, previewRoute, routeMovesLeft, roadBonusNote, routeTurnsText, routeRiskText, routeDangerText, isCalmRouteNote, type PathStep, type RouteRisk } from '../path';
@@ -204,11 +204,12 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const wildOpen = useGame((s) => s.goalDialog === 'CallTheWild' || !!(s.orders[s.seat] ?? []).find((o) => o.type === 'Action' && o.action.action === 'CallTheWild'));
   const retireWeighing = useGame((s) => s.goalDialog === 'RetireVeteran');
 
+  const readOnly = useGame(isReadOnlyObserver);
   const selUnit = useMemo(() => {
     if (!view || selection?.kind !== 'unit') return null;
     return view.units.find((u) => u.id === selection.id) ?? null;
   }, [view, selection]);
-  const ownSel = selUnit && view && !view.finished && !isEliminated(view) && selUnit.owner === view.me ? selUnit : null;
+  const ownSel = selUnit && view && !view.finished && !readOnly && selUnit.owner === view.me ? selUnit : null;
   const goalPreview = useMemo(() => {
     if (!view || view.finished) return null;
     if (swarmOpen) return swarmPreview(view);
@@ -1141,11 +1142,11 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     if (!v || tileIndex(h, v.width, v.height) < 0) return;
     // Ping mode: this click marks the tile for the team instead of selecting or ordering.
     if (s.pingMode) { s.sendPing(h); return; }
-    if (allowRanged && s.mode === 'ranged' && !v.finished && !isEliminated(v)) {
+    if (allowRanged && s.mode === 'ranged' && !v.finished && !isReadOnlyObserver(s)) {
       rangedSelected(h);
       return;
     }
-    if (allowRanged && s.mode === 'move' && !v.finished && !isEliminated(v)) {
+    if (allowRanged && s.mode === 'move' && !v.finished && !isReadOnlyObserver(s)) {
       moveSelected(h);
       return;
     }

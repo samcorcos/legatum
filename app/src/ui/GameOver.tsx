@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { canResolveToEnd, isSeatEliminated, seatPlayerId, useGame } from '../store';
+import { canResolveToEnd, isSeatEliminated, seatPlayerId, seatSpectator, useGame } from '../store';
 import { canStepBack } from '../observer';
 import { hostingHere } from '../remote';
-import { empireOfPlayer } from '../empires';
 import { buildTracks, type TeamTrack } from '../vp';
 import { closeTips } from './Tip';
 import { FACTION_INFO } from '../data';
@@ -46,8 +45,11 @@ export function winReason(winner: TeamTrack, tracks: TeamTrack[], holdTurns: num
  */
 export function GameOver() {
   const view = useGame((s) => (s.views ? s.views[s.seat] : null));
+  const seatCount = useGame((s) => s.views?.length ?? 0);
+  const seat = useGame((s) => s.seat);
   const observer = useGame((s) => s.observer);
-  const spectator = useGame((s) => s.spectator);
+  const rawSpectator = useGame((s) => s.spectator);
+  const spectator = seatSpectator(rawSpectator, seat, seatCount);
   const observerActive = observer.active;
   const observerStepBack = useGame((s) => s.observerStepBack);
   const watchAsSpectator = useGame((s) => s.watchAsSpectator);
@@ -61,7 +63,7 @@ export function GameOver() {
     return won?.type === 'GameWon' ? won.reason : undefined;
   });
   const eliminationTurns = useGame((s) => s.eliminationTurns);
-  const eliminationConquerors = useGame((s) => s.eliminationConquerors);
+  const eliminationRanks = useGame((s) => s.eliminationRanks);
   const resolveToEnd = useGame((s) => s.resolveToEnd);
   const continueAfterVictory = useGame((s) => s.continueAfterVictory);
   const client = useGame((s) => s.client);
@@ -73,7 +75,7 @@ export function GameOver() {
   const titleId = useId();
   const myId = view ? seatPlayerId(view, spectator) : null;
   const eliminationTurn = myId !== null ? eliminationTurns[myId] : undefined;
-  const conquerorId = myId !== null ? eliminationConquerors[myId] : undefined;
+  const eliminationRank = myId !== null ? eliminationRanks[myId] : undefined;
   // In AI-vs-AI observer mode, an eliminated watched faction (or faction 0 under God view) never triggers human Defeat.
   const defeated = !observerActive && !!view && !view.finished && isSeatEliminated(view, spectator);
   const visible = !!view && (view.finished ? !dismissed : defeated && myId !== null && !defeatDismissed.includes(myId));
@@ -147,19 +149,19 @@ export function GameOver() {
   const title = defeated ? 'Defeat'
     : observerActive ? (draw ? 'Draw' : winner ? `${heroTitle} wins` : 'Game over')
     : won ? 'Victory' : draw ? 'Draw' : 'Defeat';
-  const conquerorName = conquerorId !== undefined ? empireOfPlayer(view, conquerorId) : null;
   const reason = defeated
-    ? (conquerorName ? `Conquered by ${conquerorName}. No cities or settlers remain.` : null)
+    ? null
     : winner ? winReason(winner, tracks, HOLD_TURNS, gameWon, observerActive) : 'No team prevailed.';
   const tone: RevealTone = defeated ? 'fallen' : observerActive ? (draw ? 'draw' : 'victory') : won ? 'victory' : draw ? 'draw' : 'lost';
   // A loss says where you finished and by how much, so a close defeat reads as a story.
+  // For mid-game defeat, only show rank when recorded at the actual elimination transition (never infer from a later turn).
   const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
   const tiedWithMine = !!mine && tracks.some((t) => t.team !== mine.team && t.vp === mine.vp);
   const finish = !observerActive && mine
     ? (tone === 'lost' && winner
         ? `${mine.members.length > 1 ? 'Your team' : 'You'} finished ${tiedWithMine ? 'tied for ' : ''}${ordinal(mine.rank)}${winner.vp > mine.vp ? `, ${winner.vp - mine.vp} VP short` : ''}.`
-        : defeated
-          ? `${mine.members.length > 1 ? 'Your team' : 'You'} stood ${tiedWithMine ? 'tied for ' : ''}${ordinal(mine.rank)} at elimination.`
+        : defeated && eliminationRank
+          ? `${mine.members.length > 1 ? 'Your team' : 'You'} stood ${eliminationRank.tied ? 'tied for ' : ''}${ordinal(eliminationRank.rank)} at elimination.`
           : null)
     : null;
   const kicker = defeated && eliminationTurn !== undefined ? `Eliminated on turn ${eliminationTurn}` : `Turn ${view.turn}`;

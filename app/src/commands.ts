@@ -1,7 +1,7 @@
 // Player commands shared by the map, the action bar and keyboard shortcuts.
 import { pledgesWithWar } from './rivalWin';
 import { atWar, peacefulAt, peacefulRangedAt, queueDiplomacy, unqueuedTeams, warDeclaration, warQueuedNow } from './diplomacy';
-import { isEliminated, useGame } from './store';
+import { isReadOnlyObserver, useGame } from './store';
 import type { Hex, Order, PlayerView, TeamId, UnitView } from './types';
 import { clearUnitOrder, pendingUnitOrder, setAirOrder, setUnitOrder, unitsNeedingOrders } from './orders';
 import { distance, hexEq } from './hex';
@@ -27,7 +27,7 @@ function seatView(): PlayerView | null {
 export function selectedOwnUnit(): UnitView | null {
   const s = st();
   const v = seatView();
-  if (!v || v.finished || isEliminated(v) || s.selection?.kind !== 'unit') return null;
+  if (!v || v.finished || isReadOnlyObserver(s) || s.selection?.kind !== 'unit') return null;
   const id = s.selection.id;
   const u = v.units.find((x) => x.id === id);
   return u && u.owner === v.me ? u : null;
