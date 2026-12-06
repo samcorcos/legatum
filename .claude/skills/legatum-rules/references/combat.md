@@ -7,7 +7,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## 4. Combat
 
-**Formula**: `base_damage = round(30·e^((own_str−other_str)/25))` from the table `combat::DAMAGE_TABLE` (the strength gap is clamped to ±50, so base damage runs from 4 to 222), with no roll: combat is deterministic (rules 102; through rules 102 each side rolled
+**Formula**: `base_damage = round(30·e^((own_str−other_str)/25))` from the table `combat::DAMAGE_TABLE` (the strength gap is clamped to ±50, so base damage runs from 4 to 222), with no roll: combat is deterministic (rules 102; through rules 101 each side rolled
 80–120%, a Civ 6 carry-over from the first engine commit that no decision ever chose), so the same fight always deals the same damage and the forecast is exact (chances are 0 or 100). Strength = base + promotion + terrain defense (defender only) +
 fortify (defender only) − wounded penalty (missing-HP/10 units, /20 cities, unless faction
 `ignores_wounds`). `UNIT_HP=100`, `CITY_HP=200`.
@@ -116,7 +116,7 @@ function decides what an attack on a hostile city's tile damages:
   `rules/movement.rs`, "If this very stage broke the city"). Otherwise, when one team's units
   walk into a fallen, empty city together, the eligible melee unit with the most HP takes it;
   among equally healthy units the strongest (`movement.rs::contest_strength`, meeting strength
-  with promotions), then the lowest unit id (rules 102; rules 102 and before drew it by seed,
+  with promotions), then the lowest unit id (rules 102; rules 101 and before drew it by seed,
   `purpose::CITY_CAPTURE`, now retired). A round that starts with the city at 0 HP hits its
   garrison directly.
 - **Reinforcing your own city goes first** (user decision 2026-10-04, from a turn-107 bounce;

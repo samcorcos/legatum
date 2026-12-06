@@ -173,7 +173,7 @@ ordinary runs allocate no decision records.
   `withdraw_failed_campaign`) then: strikes enemy field units within 3 of an own city, weakest
   first, with shots (resolved before moves) and then melee units whose forecast loss chance is
   at most 30% and who survive the reply, only when their damage reaches 100% of the
-  target's HP (115% until rules 102, a margin against the old damage roll; `door.rs::DOOR_KILL_MARGIN`) and the target's cost times `door_defense`% covers the HP cost to the strikers;
+  target's HP (115% before rules 102, a margin against the old damage roll; `door.rs::DOOR_KILL_MARGIN`) and the target's cost times `door_defense`% covers the HP cost to the strikers;
   sends the nearest free unit that reaches an empty threatened city this turn into it (never
   another city's garrison: measured, walking units in over 2-3 turns or emptying quiet cities
   cost Japan T142 84% to 67%); and, with or without a front, assaults
