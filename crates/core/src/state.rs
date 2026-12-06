@@ -37,13 +37,6 @@ pub struct PlayerSetup {
     /// and hashes from before it existed are unchanged.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub search: bool,
-    /// Hard (experimental): this Hard AI plays the opt-in search stack
-    /// (`legatum_ai::search::SearchConfig::experimental_full`: win plan, joint army tactics and
-    /// the fitted position value), deciding only from its own view. An AI choice, not a rule: it
-    /// changes only which orders the seat submits. Ignored unless the seat is an AI at Hard
-    /// without `search`. Omitted when false, so saves, tapes and hashes are unchanged.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub experimental: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -131,7 +124,6 @@ impl GameSetup {
                 is_human: true,
                 difficulty: AiDifficulty::Normal,
                 search: false,
-                experimental: false,
             },
             PlayerSetup {
                 name: "Player 2".into(),
@@ -140,7 +132,6 @@ impl GameSetup {
                 is_human: true,
                 difficulty: AiDifficulty::Normal,
                 search: false,
-                experimental: false,
             },
         ];
         // Keep existing seeded rosters stable. Egypt and Rome enter AI seats when explicitly
@@ -158,7 +149,6 @@ impl GameSetup {
                 is_human: false,
                 difficulty: AiDifficulty::Normal,
                 search: false,
-                experimental: false,
             });
         }
         Self {
@@ -186,7 +176,6 @@ impl GameSetup {
                 is_human: false,
                 difficulty: AiDifficulty::Normal,
                 search: false,
-                experimental: false,
             })
             .collect();
         Self {

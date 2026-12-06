@@ -98,8 +98,7 @@ pub struct Metadata {
     pub complete_history: bool,
     pub parent_game_id: Option<String>,
     /// `training` for a game with a Training-mode AI seat (searched battles): it is training
-    /// data, kept out of the coach's "Hard in his seat" and verdict tables. `experimental` for a
-    /// game with a Hard (experimental) AI seat, which is not shipped Hard either. Omitted otherwise.
+    /// data, kept out of the coach's "Hard in his seat" and verdict tables. Omitted otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<String>,
 }
@@ -325,8 +324,6 @@ impl Recording {
                     let seats = || state.setup.players.iter().filter(hard_ai);
                     if seats().any(|p| p.search) {
                         Some("training".to_string())
-                    } else if seats().any(|p| p.experimental) {
-                        Some("experimental".to_string())
                     } else {
                         None
                     }
