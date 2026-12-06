@@ -63,6 +63,8 @@ const MemoWhyCard = lazyPanel(
   () => import('../ui/WhyCard').then((m) => ({ default: m.WhyCard })),
 );
 
+import { Minimap } from '../map/Minimap';
+import { usePhoneLayout } from '../ui/usePhoneLayout';
 import { PingControl } from '../ui/PingControl';
 import { TopBar } from '../ui/TopBar';
 import { VpTrack } from '../ui/VpTrack';
@@ -119,9 +121,11 @@ const MemoObserverBar = memo(ObserverBar);
 const MemoGameErrorToast = memo(GameErrorToast);
 
 const RightSidebar = memo(function RightSidebar() {
+  const phone = usePhoneLayout();
   return (
     <aside className="right-sidebar paper-grain" aria-label="Empire sidebar">
       <SeatBar race={<VpTrack />} />
+      {phone && <Minimap />}
       <PingControl />
     </aside>
   );

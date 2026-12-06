@@ -152,7 +152,7 @@ for (const size of [{ width: 1024, height: 768 }, { width: 1366, height: 1024 }]
       await expect(page.locator('.seatbar .cta').first()).toBeInViewport();
       const before = await camera(page);
       const c = (await panel.getByTestId('minimap-canvas').boundingBox())!;
-      // Bottom-left: the hide toggle sits over the top-right corner.
+      // Bottom-left: the hide toggle sits in the top lens strip.
       await page.touchscreen.tap(c.x + c.width * 0.1, c.y + c.height * 0.85);
       await expect.poll(async () => { const now = await camera(page); return Math.hypot(now.x - before.x, now.y - before.y); }).toBeGreaterThan(100);
     } finally {
@@ -160,3 +160,48 @@ for (const size of [{ width: 1024, height: 768 }, { width: 1366, height: 1024 }]
     }
   });
 }
+
+test('phone 390x844: World map overview button stays anchored in viewport, opens dialog, and closes cleanly', async ({ browser, baseURL, watchErrors }) => {
+  const { context, page } = await start(browser, baseURL, watchErrors, { width: 390, height: 844 }, true);
+  try {
+    const btn = page.getByRole('button', { name: 'World map overview' });
+    await expect(btn).toBeVisible();
+    const box = (await btn.boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(844);
+    await btn.tap();
+    const dialog = page.getByRole('dialog', { name: 'World map' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByTestId('minimap-canvas')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Close' }).tap();
+    await expect(dialog).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});
+
+test('narrow desktop 800x600 with city selected: minimap collapse toggle is unobscured by hit-test and clear of right sidebar', async ({ browser, baseURL, watchErrors }) => {
+  const { context, page } = await start(browser, baseURL, watchErrors, { width: 800, height: 600 }, false);
+  try {
+    await page.evaluate(() => {
+      const s = (window as unknown as GameWindow).legatum.getState();
+      const v = s.views![s.seat];
+      const c = v.cities.find((x) => x.owner === v.me)!;
+      s.select({ kind: 'city', id: c.id });
+    });
+    const panel = page.getByRole('region', { name: 'Minimap' });
+    await expect(panel).toBeVisible();
+    const toggle = panel.getByRole('button', { name: 'Hide minimap' });
+    const hitSelf = await toggle.evaluate((el) => {
+      const b = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+      return Boolean(hit && (hit === el || el.contains(hit)));
+    });
+    expect(hitSelf, 'Hide minimap button receives pointer hits at 800x600 with capital selected').toBe(true);
+    expect(await overlaps(page)).toEqual([]);
+    await toggle.click();
+    await expect(panel.getByRole('button', { name: 'Show minimap' })).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});

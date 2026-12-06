@@ -85,14 +85,17 @@
   z-index: 3;
 }
 
-/* When a tall city panel is open in `.left-dock`, slide the minimap+lens dock cleanly to its right
-   so `.city-panel` keeps full vertical height and neither overlaps. Unit panels stay stacked cleanly
-   above the pinned bottom-left minimap (via `--lens-height`) so clicking units never jumps the minimap. */
-.game:has(.city-panel) .minimap {
-  left: calc(16px + var(--dock-width, 352px) + 12px);
-}
-.game:has(.city-panel) .left-dock {
-  bottom: var(--lens-bottom, max(16px, env(safe-area-inset-bottom)));
+/* When a tall city panel is open in `.left-dock` on wide-enough viewports (>= 961px), slide the
+   minimap+lens dock cleanly to its right so `.city-panel` keeps full vertical height. Below 961px
+   (e.g. 800x600), keep the minimap pinned bottom-left and let `.left-dock` stack above it via
+   `--lens-height` so it never collides with the right rail. */
+@media (min-width: 961px) {
+  .game:has(.city-panel) .minimap {
+    left: calc(16px + var(--dock-width, 352px) + 12px);
+  }
+  .game:has(.city-panel) .left-dock {
+    bottom: var(--lens-bottom, max(16px, env(safe-area-inset-bottom)));
+  }
 }
 /* Keep an active Settle legend above the advisor card (z-index 65) on short windows. */
 .game .minimap:has(.lens-legend) {

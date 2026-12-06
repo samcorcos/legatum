@@ -1401,7 +1401,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
           setTapPreview(null);
           setTouchInfo({ hex, context: false, placement: 'bottom' });
         }} />;
-        return phone ? <>{lensEl}<Minimap /></> : <Minimap lenses={lensEl} />;
+        return phone ? lensEl : <Minimap lenses={lensEl} />;
       })()}
       {touchInfo && view && (
         <section ref={inspectorRef} className={`map-touch-card at-${touchInfo.placement}`} data-settlement={!!inspectedSite} data-overlay-slot="map-preview" aria-label={touchInfo.context ? 'Tile actions' : 'Destination preview'}>
