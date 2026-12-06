@@ -125,6 +125,7 @@ fn arena(scenario: Scenario, seed: u64) -> (GameState, Vec<UnitId>, Hex) {
             bought: None,
             buildings: Default::default(),
             walls_level: 0,
+            walls_upgrades: 0,
             walls_damage: 0,
             hp: data::CITY_HP,
             tiles_claimed: 0,

@@ -95,7 +95,7 @@ export interface AgeBoard {
 }
 
 /** The Ages from which a card is worth 2 VP (core `objectives::TWO_VP_FROM_ERA`); the view gives each revealed card's own VP. */
-const TWO_VP_FROM_ERA = 6;
+const TWO_VP_FROM_ERA = 8;
 
 /** An empire by name, or "Unknown empire" when this seat has not met it. */
 const metName = (view: PlayerView, id: PlayerId) => unmetTeam(view, view.players.find((p) => p.id === id)?.team ?? -1) ? UNKNOWN_EMPIRE : empireOfPlayer(view, id);

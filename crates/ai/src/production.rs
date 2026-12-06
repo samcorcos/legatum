@@ -4960,14 +4960,22 @@ impl Planner<'_> {
                             self.byz_capital_walls_value(c) + k.military * 2
                         }
                         BuildingKind::UpgradeWalls => {
-                            // It also repairs a damaged Walls bar, which never heals by itself.
+                            // Walls auto-scale with era; UpgradeWalls adds +10% HP (up to +50%)
+                            // and repairs damaged Walls. Repair damaged walls and fortify
+                            // threatened frontier cities without spamming upgrades in safe cities.
                             let missing = (c.walls_max_hp - c.walls_hp).max(0);
                             if threatened {
-                                500 + k.military + missing
+                                if missing > 0 {
+                                    500 + k.military + missing
+                                } else if c.walls_upgrades < 2 {
+                                    380 + k.military - i32::from(c.walls_upgrades) * 80
+                                } else {
+                                    120 + k.military / 2
+                                }
                             } else if missing > 0 {
                                 150 + 2 * missing
                             } else {
-                                20
+                                0
                             }
                         }
                         // The Rice Storehouse stays with Japan when it becomes playable again.

@@ -572,6 +572,7 @@ impl ViewBuilder {
         let is_capital = !self.view.cities.iter().any(|c| c.owner == owner);
         self.view.cities.push(CityView {
             walls_level: 0,
+            walls_upgrades: 0,
             walls_hp: 0,
             walls_max_hp: 0,
             citadel: false,

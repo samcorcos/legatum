@@ -35,7 +35,7 @@ pub(crate) fn held_vp_at_city(city: &CityView) -> i32 {
     let goals = city.detail.as_ref().map_or(0, |detail| {
         i32::from(detail.buildings.contains(&BuildingKind::YamRelayStation))
     });
-    (city.great_works.len() as i32 + goals) * 2
+    city.great_works.len() as i32 * legatum_core::scoring::GREAT_WORK_VP as i32 + goals * 2
 }
 
 impl Planner<'_> {

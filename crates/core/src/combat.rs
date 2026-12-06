@@ -494,6 +494,22 @@ pub fn walls_hp_with(level: u8, damage: i32, constantinople: bool) -> i32 {
     (walls_max_hp_with(level, constantinople) - damage).max(0)
 }
 
+/// The Walls bar of a city at era `level`, with `upgrades` stackable +10% `UpgradeWalls`
+/// fortifications (rules 106, #1010), and optional `constantinople` walls.
+pub fn walls_max_hp_upgraded(level: u8, upgrades: u8, constantinople: bool) -> i32 {
+    let base = walls_max_hp_with(level, constantinople);
+    if base == 0 || upgrades == 0 {
+        base
+    } else {
+        base * (100 + crate::data::WALL_UPGRADE_BONUS_PERCENT * i32::from(upgrades)) / 100
+    }
+}
+
+/// Remaining Walls bar with `upgrades` stackable fortifications and `damage` taken.
+pub fn walls_hp_upgraded(level: u8, upgrades: u8, damage: i32, constantinople: bool) -> i32 {
+    (walls_max_hp_upgraded(level, upgrades, constantinople) - damage).max(0)
+}
+
 /// The Walls of Constantinople's bar at Walls levels I to IX (rules 81, #487): level = Byzantium's
 /// era (Ancient I .. Future IX). Each is about what a strong army of that era (three shooters and
 /// three melee units with Siege) takes off in four turns, so a breach takes about 3 to 5 turns;

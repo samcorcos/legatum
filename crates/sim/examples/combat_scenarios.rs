@@ -454,6 +454,7 @@ fn arena(c: &Case, seed: u64) -> (GameState, Option<CityId>, Option<Hex>) {
                 bought: None,
                 buildings,
                 walls_level: u8::from(c.walls),
+                walls_upgrades: 0,
                 walls_damage: 0,
                 hp: c.city_hp,
                 tiles_claimed: 0,

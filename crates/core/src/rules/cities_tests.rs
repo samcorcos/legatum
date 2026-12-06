@@ -91,7 +91,7 @@ fn walls_upgrade_one_level_at_a_time_with_era_caps_and_gold_quotes() {
         economy::production_blocker(&state, city(&state, id), upgrade, true),
         Some("Build Walls first.".into())
     );
-    // Before Walls, the forecast quotes the first upgrade (to level II), not a level-I price.
+    // Before Walls, the forecast quotes the first upgrade (240 Production).
     assert_eq!(
         economy::city_production_cost(&state, city(&state, id), upgrade),
         240
@@ -103,15 +103,11 @@ fn walls_upgrade_one_level_at_a_time_with_era_caps_and_gold_quotes() {
         &mut Vec::new()
     ));
     assert_eq!(city(&state, id).wall_tier(), 1);
+    assert_eq!(city(&state, id).walls_upgrades, 0);
+    assert_eq!(city(&state, id).walls_max_hp(), 100);
     state.player_mut(P0).gold = 10_000;
-    for level in 2..=9_u8 {
-        for tech in TechId::ALL {
-            if crate::eras::era_of_tech(tech) < level - 1 {
-                state.player_mut(P0).techs.insert(tech);
-            }
-        }
-        assert_eq!(state.era_of(P0), level - 1);
-        let cost = 80 * (i32::from(level) + 1);
+    for stack in 0..data::MAX_WALL_UPGRADES {
+        let cost = 80 * (i32::from(stack) + 3);
         assert_eq!(
             economy::city_production_cost(&state, city(&state, id), upgrade),
             cost
@@ -129,22 +125,23 @@ fn walls_upgrade_one_level_at_a_time_with_era_caps_and_gold_quotes() {
             economy::buy_check::<String>(&state, city(&state, id), upgrade, gold_cost).is_none()
         );
         assert!(complete_item(&mut state, id, upgrade, &mut Vec::new()));
-        assert_eq!(city(&state, id).wall_tier(), level);
+        assert_eq!(city(&state, id).walls_upgrades, stack + 1);
         assert_eq!(
-            economy::production_blocker(&state, city(&state, id), upgrade, true),
-            Some(if level == data::MAX_WALL_TIER {
-                format!(
-                    "Walls are at level {}, the top level.",
-                    data::wall_level_label(level)
-                )
-            } else {
-                format!(
-                    "Walls are at level {}, the most you can have until you reach the next era.",
-                    data::wall_level_label(level)
-                )
-            })
+            city(&state, id).walls_max_hp(),
+            100 * (100 + 10 * i32::from(stack + 1)) / 100
         );
     }
+    assert_eq!(
+        economy::production_blocker(&state, city(&state, id), upgrade, true),
+        Some("Walls are at maximum fortification (+50%).".into())
+    );
+    // Advancing to Future era auto-scales the base tier while keeping the +50% upgrade bonus.
+    for tech in TechId::ALL {
+        state.player_mut(P0).techs.insert(tech);
+    }
+    scale_walls_to_era(&mut state);
+    assert_eq!(city(&state, id).wall_tier(), 9);
+    assert_eq!(city(&state, id).walls_max_hp(), 500 * 150 / 100);
     assert!(!city(&state, id).buildings.contains(&BuildingKind::Castle));
     assert!(!city(&state, id).buildings.contains(&BuildingKind::StarFort));
     crate::rules::battle::capture_city(&mut state, id, P1, &mut Vec::new());

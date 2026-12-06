@@ -63,7 +63,7 @@ impl Planner<'_> {
         {
             0
         } else {
-            2
+            legatum_core::scoring::GREAT_WORK_VP
         }
     }
 
@@ -141,27 +141,31 @@ impl Planner<'_> {
             })
     }
 
-    /// A built Great Work's two public points move with its tile. City capture normally takes
-    /// that tile too; a Celtic sack only denies the holder the points.
+    /// A built Great Work's 1 VP scores only for its builder while held (rules 106, #1010):
+    /// capturing a rival's own wonder denies their 1 VP; recapturing our own restores our 1 VP.
     pub(crate) fn work_in_city_value(&self, city: &legatum_core::view::CityView) -> i32 {
         if self.view().same_team(self.view().me, city.owner) {
             return 0;
         }
-        self.view()
-            .tiles
-            .iter()
-            .filter(|t| {
-                t.owner == Some(city.owner)
-                    && t.landmark.is_some_and(|s| {
-                        s.city == city.id && legatum_core::data::is_great_work(s.building)
-                    })
-            })
-            .count() as i32
-            * if self.faction == Faction::Celts {
-                100
-            } else {
-                200
+        let mut value = 0;
+        for t in &self.view().tiles {
+            if t.owner != Some(city.owner) {
+                continue;
             }
+            let Some(s) = t.landmark else {
+                continue;
+            };
+            if s.city != city.id || !legatum_core::data::is_great_work(s.building) {
+                continue;
+            }
+            if s.of == city.owner {
+                value += 50;
+            }
+            if s.of == self.ctx.me && !self.sacks_city(city) {
+                value += 100;
+            }
+        }
+        value
     }
 
     pub(crate) fn wonder_guard_city(&self, city: &legatum_core::view::CityView) -> bool {
@@ -233,19 +237,23 @@ impl Planner<'_> {
         if city.constantinople_walls && v.team_of(city.owner) != v.team {
             denied += goal_vp(Faction::Byzantium);
         }
-        let works = v
-            .tiles
-            .iter()
-            .filter(|t| {
-                t.owner == Some(city.owner)
-                    && t.landmark.is_some_and(|s| {
-                        s.city == city.id && legatum_core::data::is_great_work(s.building)
-                    })
-            })
-            .count() as i32;
-        denied += works * 2;
-        if !self.sacks_city(city) {
-            own += works * 2;
+        let gw_vp = legatum_core::scoring::GREAT_WORK_VP as i32;
+        for t in &v.tiles {
+            if t.owner != Some(city.owner) {
+                continue;
+            }
+            let Some(s) = t.landmark else {
+                continue;
+            };
+            if s.city != city.id || !legatum_core::data::is_great_work(s.building) {
+                continue;
+            }
+            if s.of == city.owner {
+                denied += gw_vp;
+            }
+            if s.of == self.ctx.me && !self.sacks_city(city) {
+                own += gw_vp;
+            }
         }
         (own, denied)
     }

@@ -552,6 +552,7 @@ mod tests {
                 last_purchase_turn: None,
                 buildings: Default::default(),
                 walls_level: 0,
+                walls_upgrades: 0,
                 walls_damage: 0,
                 hp: data::CITY_HP / 3,
                 grown_tiles: vec![],
