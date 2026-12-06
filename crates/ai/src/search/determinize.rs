@@ -66,7 +66,6 @@ pub(crate) fn setup_for(view: &PlayerView, seed: u64) -> GameSetup {
                 },
                 // Rollout seats are plain scripted Hard: search never nests.
                 search: false,
-                experimental: false,
             })
             .collect(),
         turn_limit: view.turn_limit,

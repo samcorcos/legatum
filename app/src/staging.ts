@@ -28,8 +28,6 @@ interface StagingSeat {
   difficulty: AiDifficulty;
   /** Training (saved as `search`); servers from before it existed omit it (read as off). */
   search?: boolean;
-  /** Hard (experimental) (saved as `experimental`); omitted when off. */
-  experimental?: boolean;
 }
 
 export interface StagingConfig {
@@ -97,7 +95,7 @@ export function configFromLobby(l: Lobby): StagingConfig {
     ...(l.turnTimerSeconds ? { turn_timer_seconds: l.turnTimerSeconds } : {}),
     // Deals are on in every new game, online too (the host's WASM passes it to the setup).
     deals: true,
-    seats: l.slots.map((s) => ({ kind: KIND[s.kind], name: s.name, faction: s.faction, team: s.team, difficulty: s.kind === 'ai' ? l.difficulty : s.difficulty, ...(s.kind === 'ai' && levelOf(l) === 'Training' ? { search: true } : {}), ...(s.kind === 'ai' && levelOf(l) === 'HardExperimental' ? { experimental: true } : {}) })),
+    seats: l.slots.map((s) => ({ kind: KIND[s.kind], name: s.name, faction: s.faction, team: s.team, difficulty: s.kind === 'ai' ? l.difficulty : s.difficulty, ...(s.kind === 'ai' && levelOf(l) === 'Training' ? { search: true } : {}) })),
   };
 }
 
@@ -109,7 +107,7 @@ export function lobbyFromStaging(st: StagingState, includeOccupants = true): Lob
   const mapSize = (Object.keys(MAP_SIZES) as MapSizeId[]).find((k) => MAP_SIZES[k].width === c.width && MAP_SIZES[k].height === c.height) ?? { width: c.width, height: c.height };
   const aiLevels = c.seats.filter((s) => s.kind === 'ai').map((s) => levelOf(s));
   // Older online rooms could mix seat levels. Use their hardest AI level throughout.
-  const rank: Record<AiLevel, number> = { Easy: 0, Normal: 1, Hard: 2, HardExperimental: 3, Training: 4 };
+  const rank: Record<AiLevel, number> = { Easy: 0, Normal: 1, Hard: 2, Training: 3 };
   const level = aiLevels.reduce<AiLevel>((hardest, current) => rank[current] > rank[hardest] ? current : hardest, aiLevels[0] ?? 'Hard');
   return setDifficulty({
     mode: 'host',
@@ -119,7 +117,7 @@ export function lobbyFromStaging(st: StagingState, includeOccupants = true): Lob
     ...levelFields(level),
     slots: c.seats.map((s, i) => {
       const o = includeOccupants ? st.occupants[i] : null;
-      return { kind: SLOT_KIND[s.kind], name: o?.name ?? s.name, faction: o?.faction ?? s.faction, team: s.team, difficulty: s.difficulty, ...(levelOf(s) === 'Training' ? { search: true } : {}), ...(levelOf(s) === 'HardExperimental' ? { experimental: true } : {}) };
+      return { kind: SLOT_KIND[s.kind], name: o?.name ?? s.name, faction: o?.faction ?? s.faction, team: s.team, difficulty: s.difficulty, ...(levelOf(s) === 'Training' ? { search: true } : {}) };
     }),
   }, level);
 }

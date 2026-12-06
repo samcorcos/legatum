@@ -568,8 +568,6 @@ export interface PlayerPublic {
   /** Public game setup; an omitted difficulty means Normal in older views. */
   difficulty?: AiDifficulty;
   search?: boolean;
-  /** Hard (experimental): the opt-in search AI. Omitted when false. */
-  experimental?: boolean;
   team: TeamId;
   is_human: boolean;
   alive: boolean;
@@ -1582,8 +1580,6 @@ export interface PlayerSetup {
   difficulty?: AiDifficulty;
   /** Training (AI at Hard only): its battles are searched. Omitted when false. */
   search?: boolean;
-  /** Hard (experimental) (AI at Hard only): the opt-in search AI. Omitted when false. */
-  experimental?: boolean;
 }
 
 export interface GameSetup {
