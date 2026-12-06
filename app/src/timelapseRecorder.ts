@@ -12,7 +12,7 @@ const MIME_CANDIDATES = [
 ] as const;
 
 export interface TimelapseRecorderCallbacks {
-  onStop?: (filename: string, bytes: number, blob?: Blob) => void;
+  onStop?: (filename: string, bytes: number) => void;
   onCancel?: () => void;
   onError?: (message: string) => void;
   /** Skip triggering an automatic browser download on stop (e.g. in tests). */
@@ -122,7 +122,7 @@ export function startTimelapseRecording(
     const blob = new Blob(chunks, { type: actualMime });
     const filename = timelapseFilename(startTurn, finalTurn, actualMime);
     if (blob.size > 0 && !callbacks.suppressDownload) downloadBlob(blob, filename);
-    callbacks.onStop?.(filename, blob.size, blob);
+    callbacks.onStop?.(filename, blob.size);
   };
 
   try {

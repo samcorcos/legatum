@@ -363,7 +363,7 @@ describe('replayExporter', () => {
     expect(onCompleteStall).not.toHaveBeenCalled();
     expect(onCancelStall).not.toHaveBeenCalled();
     expect(onErrorStall).toHaveBeenCalledOnce();
-    expect(onErrorStall.mock.calls[0][0]).toMatch(/keep this tab open/i);
+    expect(onErrorStall.mock.calls[0][0]).toMatch(/keep this tab in front/i);
 
     // 4. Stepping through every turn cleanly but stalling across the entire final hold also aborts cleanly.
     clock = 0;
@@ -393,7 +393,7 @@ describe('replayExporter', () => {
     }
     expect(onCompleteHoldSkip).not.toHaveBeenCalled();
     expect(onErrorHoldSkip).toHaveBeenCalledOnce();
-    expect(onErrorHoldSkip.mock.calls[0][0]).toMatch(/keep this tab open/i);
+    expect(onErrorHoldSkip.mock.calls[0][0]).toMatch(/keep this tab in front/i);
 
     // 5. Delayed first victory frame (995ms) must hold for the full configured finalHoldMs (400ms -> 1395ms)
     // and never complete prematurely at the original 1200ms wall-clock deadline.

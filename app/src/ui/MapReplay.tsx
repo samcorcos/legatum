@@ -198,7 +198,7 @@ export function MapReplay({
             if (exportSeqRef.current !== seq) return;
             exportRef.current = null;
             setExportProgress(null);
-            setExportStatus(bytes > 0 ? `Saved ${filename}` : 'Video export produced no frames.');
+            setExportStatus(bytes > 0 ? `Saved ${filename}` : 'No video was saved. Try again.');
           },
           onCancel: () => {
             if (exportSeqRef.current !== seq) return;

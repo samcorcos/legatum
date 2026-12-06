@@ -90,7 +90,7 @@ export interface ExportProgress {
 
 export interface ExportReplayCallbacks {
   onProgress?: (progress: ExportProgress) => void;
-  onComplete?: (filename: string, bytes: number, blob?: Blob) => void;
+  onComplete?: (filename: string, bytes: number) => void;
   onCancel?: () => void;
   onError?: (message: string) => void;
 }
@@ -564,7 +564,7 @@ export function exportReplayVideo(
   baseCanvas.width = Math.max(1, Math.round(layout.w));
   baseCanvas.height = Math.max(1, Math.round(layout.h));
   const baseCtx = baseCanvas.getContext('2d');
-  if (!baseCtx) throw new Error('Could not initialize export terrain canvas.');
+  if (!baseCtx) throw new Error('Could not start the video export.');
   drawReplayTerrain(baseCtx, view.width, replayTerrain(view), layout, 1);
 
   // Offscreen 16:9 export canvas
@@ -572,7 +572,7 @@ export function exportReplayVideo(
   exportCanvas.width = width;
   exportCanvas.height = height;
   const exportCtx = exportCanvas.getContext('2d');
-  if (!exportCtx) throw new Error('Could not initialize export video canvas.');
+  if (!exportCtx) throw new Error('Could not start the video export.');
 
   const stateCache = new Map<number, ReplayTurnState>();
   const stateFor = (turn: number) => {
@@ -636,8 +636,7 @@ export function exportReplayVideo(
   let holdStartedAt: number | null = null;
   let recorder: TimelapseRecorderHandle;
 
-  const FOREGROUND_RETRY_MESSAGE =
-    'Export cancelled because this tab paused or fell behind. Keep this tab open and try again.';
+  const FOREGROUND_RETRY_MESSAGE = 'Keep this tab in front and try again.';
 
   const onVisibilityChange = () => {
     if (typeof document !== 'undefined' && (document.hidden || document.visibilityState === 'hidden')) {
@@ -669,10 +668,10 @@ export function exportReplayVideo(
     schedule.firstTurn,
     {
       suppressDownload: opts.suppressDownload,
-      onStop: (filename, bytes, blob) => {
+      onStop: (filename, bytes) => {
         stopLoop();
         stopped = true;
-        callbacks.onComplete?.(filename, bytes, blob);
+        callbacks.onComplete?.(filename, bytes);
       },
       onCancel: () => {
         stopLoop();
