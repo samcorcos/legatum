@@ -20,11 +20,23 @@ test.describe('AI-vs-AI observer timelapse & layout at 1000x600', () => {
     await page.goto('/?client=wasm');
     await page.getByRole('button', { name: /^Single Player/ }).click();
     await setMapSeed(page, '424242');
-    await page.getByText(/Watch all AI empires/i).click();
+    await page.getByLabel('Seat 1 type').selectOption('ai');
     await page.getByRole('button', { name: /Watch AI vs AI/i }).click();
 
     await expect(page.getByTestId('observer-bar')).toBeVisible({ timeout: 60_000 });
     await expect(page.locator('.loading-screen')).toHaveCount(0);
+
+    // 0. Clicking 1x speed select keeps focus on the select (regression: returnFocusAfterPointer used to steal focus)
+    const speedSel = page.getByTestId('obs-speed');
+    await speedSel.click();
+    await expect(speedSel).toBeFocused();
+    await speedSel.selectOption('4');
+    await expect(speedSel).toHaveValue('4');
+
+    // ArrowRight pans the map instead of stepping the turn forward.
+    await page.locator('[data-game-map]').focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByTestId('turn-number')).toHaveText('1');
 
     // 1. Select a visible city in ordinary Observer mode: minimap shifts right and lifts above the toolbar.
     const selectedCityId = await page.evaluate(() => {

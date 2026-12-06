@@ -189,7 +189,7 @@ export function newLobby(mode: LobbyMode, seed: string): Lobby {
   return lobby;
 }
 
-/** Edit one seat. */
+/** Edit one seat. In a solo lobby, making every active seat AI automatically enters observer mode. */
 export function setSlot(l: Lobby, i: number, patch: Partial<Slot>): Lobby {
   const slots = l.slots.map((s, j) => {
     if (j !== i) return s;
@@ -197,6 +197,10 @@ export function setSlot(l: Lobby, i: number, patch: Partial<Slot>): Lobby {
     if (patch.kind && patch.kind !== s.kind && isDefaultName(s.name)) next.name = defaultName(patch.kind, i);
     return next;
   });
+  if (l.mode === 'solo') {
+    const observer = !slots.some((s) => humanKind(s.kind));
+    return { ...l, slots, observer, training: observer ? false : l.training };
+  }
   return { ...l, slots };
 }
 
@@ -225,18 +229,7 @@ export function setDifficulty(l: Lobby, level: AiLevel): Lobby {
 /** Toggle AI-vs-AI observer mode (solo lobby only): switches seat 0 between You and AI. */
 export function setObserver(l: Lobby, observer: boolean): Lobby {
   if (l.mode !== 'solo' || !!l.observer === observer) return l;
-  const slots = l.slots.map((s, i) => {
-    if (i !== 0) return s;
-    const kind: SlotKind = observer ? 'ai' : 'you';
-    const next: Slot = {
-      ...s,
-      kind,
-      ...(observer ? levelFields(levelOf(l)) : {}),
-    };
-    if (isDefaultName(s.name)) next.name = defaultName(kind, 0);
-    return next;
-  });
-  return { ...l, observer, training: observer ? false : l.training, slots };
+  return setSlot(l, 0, { kind: observer ? 'ai' : 'you' });
 }
 
 export function activeCount(l: Lobby): number {

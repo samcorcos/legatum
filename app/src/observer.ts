@@ -70,6 +70,40 @@ export function isTimelapseSpeed(obs: ObserverState): boolean {
   return obs.active && obs.speed >= 8;
 }
 
+export interface ObserverAnimTiming {
+  duration: number;
+  plan?: {
+    volley: number;
+    moves: Map<number, { t1: number }[]>;
+    clashes: { t: number }[];
+    total: number;
+  } | null;
+}
+
+/**
+ * Delay before advancing to the next turn during Observer playback.
+ * When a turn has both ranged and melee/movement phases, wait for both phases to finish
+ * at normal viewing speeds instead of cutting off movement right after the ranged volley.
+ */
+export function observerStepDelayMs(speed: ObserverSpeed, anim: ObserverAnimTiming | null | undefined): number {
+  const base = OBSERVER_INTERVAL_MS[speed];
+  if (!anim || speed >= 8) return base;
+  let actionEnd = anim.duration;
+  if (anim.plan) {
+    actionEnd = Math.max(actionEnd, anim.plan.volley);
+    for (const steps of anim.plan.moves.values()) {
+      for (const s of steps) actionEnd = Math.max(actionEnd, s.t1);
+    }
+    for (const c of anim.plan.clashes) {
+      actionEnd = Math.max(actionEnd, c.t + 450);
+    }
+  }
+  if (actionEnd <= 0) return base;
+  if (speed <= 1) return Math.max(base, actionEnd + 180);
+  if (speed === 2) return Math.max(base, actionEnd + 80);
+  return Math.max(base, Math.min(actionEnd, 600));
+}
+
 /** Read the active perspective's view from the engine without mutating state. */
 export function readObserverView(client: GameClient, perspective: ObserverPerspective): PlayerView {
   if (perspective === 'god') {

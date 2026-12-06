@@ -79,8 +79,8 @@ import {
   createObserverState,
   INACTIVE_OBSERVER,
   isTimelapseSpeed,
-  OBSERVER_INTERVAL_MS,
   observerEventsFor,
+  observerStepDelayMs,
   readObserverView,
   type ObserverPerspective,
   type ObserverSnapshot,
@@ -793,7 +793,7 @@ export const useGame = create<State>((set, get) => {
   };
   const scheduleObserverStep = () => {
     clearObserverTimer();
-    const { observer, screen, views } = get();
+    const { observer, screen, views, anim } = get();
     if (!observer.active || !observer.playing || screen !== 'game' || views?.[0]?.finished) return;
     playbackTimer = setTimeout(() => {
       playbackTimer = null;
@@ -801,7 +801,7 @@ export const useGame = create<State>((set, get) => {
       if (!cur.observer.active || !cur.observer.playing || cur.screen !== 'game') return;
       cur.observerStepForward();
       if (!observerStepping && get().observer.playing && !get().views?.[0]?.finished) scheduleObserverStep();
-    }, OBSERVER_INTERVAL_MS[observer.speed]);
+    }, observerStepDelayMs(observer.speed, anim));
   };
 
   // Pending end-turn commit timing bound to a monotonic game generation so game replacement cannot

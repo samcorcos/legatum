@@ -1100,7 +1100,6 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       if (!gameplayKeyAllowed(e)) return;
       const k = e.key.toLowerCase();
       if (!panKeys.includes(k)) return;
-      if ((k === 'arrowleft' || k === 'arrowright') && useGame.getState().observer.active) return;
       e.preventDefault();
       if (!keys.size) raf = requestAnimationFrame(tick);
       keys.add(k);

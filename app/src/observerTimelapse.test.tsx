@@ -2,10 +2,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { fitWorldCamera, FIT_MIN_ZOOM, MAX_ZOOM, MIN_ZOOM, zoomCamera } from './map/gestures';
-import { createObserverState, INACTIVE_OBSERVER, isTimelapseSpeed, OBSERVER_SPEEDS } from './observer';
+import { createObserverState, INACTIVE_OBSERVER, isTimelapseSpeed, OBSERVER_SPEEDS, observerStepDelayMs } from './observer';
 import { timelapseFilename, startTimelapseRecording } from './timelapseRecorder';
 import { ObserverBar } from './ui/ObserverBar';
 import { handleGameKey } from './screens/gameKeyHandler';
+import { returnFocusAfterPointer } from './gameplayKeys';
+import { newLobby, setSlot } from './lobby';
 import { useGame, INACTIVE_SPECTATOR } from './store';
 import type { PlayerView } from './types';
 
@@ -91,6 +93,27 @@ describe('Observer timelapse state & hotkeys', () => {
     expect(isTimelapseSpeed({ ...obs, speed: 8 })).toBe(true);
   });
 
+  it('extends observer step delay for multi-phase ranged + movement/melee turns so movement is not cut off', () => {
+    // Quiet turn stays at the base interval (900ms at 1x).
+    expect(observerStepDelayMs(1, null)).toBe(900);
+    expect(observerStepDelayMs(1, { duration: 400, plan: null })).toBe(900);
+
+    // Two-phase combat turn (ranged volley 850ms + moves ending at 1550ms + melee clash at 1400ms -> 1850ms)
+    const twoPhase = {
+      duration: 500,
+      plan: {
+        volley: 850,
+        moves: new Map([[1, [{ t1: 1550 }]]]),
+        clashes: [{ t: 1400 }],
+        total: 2300,
+      },
+    };
+    expect(observerStepDelayMs(1, twoPhase)).toBe(1850 + 180);
+    expect(observerStepDelayMs(2, twoPhase)).toBe(1850 + 80);
+    // 8x timelapse skips animations and keeps 16ms cadence.
+    expect(observerStepDelayMs(8, twoPhase)).toBe(16);
+  });
+
   it('handles F (fit world), H (clean HUD), and Escape (restore HUD) in observer mode', () => {
     useGame.setState({
       views: [mockView(7)],
@@ -139,6 +162,52 @@ describe('ObserverBar timelapse controls & Clean HUD pill', () => {
     // Sparta (24 VP) leads Rome (18 VP); eliminated Egypt is excluded.
     const names = Array.from(pill.querySelectorAll('.obs-clean-name')).map((n) => n.textContent);
     expect(names).toEqual(['Sparta', 'Rome']);
+  });
+
+  it('switching Seat 1 to AI in Single Player lobby automatically enables observer mode', () => {
+    const solo = newLobby('solo', '42');
+    expect(solo.observer).toBeFalsy();
+    const allAi = setSlot(solo, 0, { kind: 'ai' });
+    expect(allAi.observer).toBe(true);
+    expect(allAi.training).toBe(false);
+    expect(allAi.slots[0].kind).toBe('ai');
+    const back = setSlot(allAi, 0, { kind: 'you' });
+    expect(back.observer).toBe(false);
+    expect(back.slots[0].kind).toBe('you');
+  });
+
+  it('clicking 1x speed or God view select inside its label does not steal focus back to the map', () => {
+    const map = document.createElement('canvas');
+    map.setAttribute('data-game-map', '');
+    map.tabIndex = 0;
+    document.body.appendChild(map);
+
+    useGame.setState({
+      views: [mockView(4)],
+      seat: 0,
+      observer: createObserverState(4, '{}', 'h'),
+    });
+    const { getByTestId } = render(<ObserverBar />);
+    const speedSel = getByTestId('obs-speed') as HTMLSelectElement;
+    const perspSel = getByTestId('obs-perspective') as HTMLSelectElement;
+
+    try {
+      speedSel.focus();
+      expect(document.activeElement).toBe(speedSel);
+      const speedClick = new MouseEvent('click', { bubbles: true, detail: 1 });
+      Object.defineProperty(speedClick, 'target', { value: speedSel });
+      returnFocusAfterPointer(speedClick);
+      expect(document.activeElement).toBe(speedSel);
+
+      perspSel.focus();
+      expect(document.activeElement).toBe(perspSel);
+      const perspClick = new MouseEvent('click', { bubbles: true, detail: 1 });
+      Object.defineProperty(perspClick, 'target', { value: perspSel });
+      returnFocusAfterPointer(perspClick);
+      expect(document.activeElement).toBe(perspSel);
+    } finally {
+      map.remove();
+    }
   });
 });
 
