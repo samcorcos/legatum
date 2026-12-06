@@ -128,6 +128,17 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     }
   }
 }
+
+/** Adjust a rivalRow instruction when the named portrait is clipped and the ring falls back to the Rivals toggle. */
+export function stepInstruction(step: { instruction: string; target?: AdvisorTarget }, resolved: HTMLElement | null): string {
+  if (step.target?.kind === 'control' && step.target.name === 'rivalRow' && resolved?.dataset.testid === 'leader-ribbon-toggle') {
+    return step.instruction
+      .replace(/^Click (.+?) in the leader ribbon, then /, 'Open Rivals in the leader ribbon, click $1, then ')
+      .replace(/^Click (.+?) in the leader ribbon/, 'Open Rivals in the leader ribbon, then click $1');
+  }
+  return step.instruction;
+}
+
 function targetRect(target: AdvisorTarget): { x: number; y: number; width: number; height: number; tile: boolean } | null {
   if (!target) return null;
   if (target.kind === 'tile') {
@@ -437,9 +448,10 @@ export function Advisor() {
       : cardTop !== null || cardLeft !== null
         ? { ...(cardTop !== null ? { top: cardTop, bottom: 'auto' } : {}), ...(cardLeft !== null ? { left: cardLeft } : {}) }
         : undefined;
+  const resolvedStepTarget = step?.target?.kind === 'control' ? targetElement(step.target) : null;
   const content = <>
     {/* Inside a dialog, only ring a control in that dialog: anything behind it can't be clicked. */}
-    <AdvisorRing target={modal && !(step?.target?.kind === 'control' && modal.contains(targetElement(step.target))) ? null : step?.target ?? null} still={!animationsOn} placed={inPlacement && step?.target?.kind === 'tile'} />
+    <AdvisorRing target={modal && !(step?.target?.kind === 'control' && modal.contains(resolvedStepTarget)) ? null : step?.target ?? null} still={!animationsOn} placed={inPlacement && step?.target?.kind === 'tile'} />
     <aside ref={card} className={`advisor-card${welcome ? ' welcome' : ''}${modal ? ' in-dialog' : ''}${inPlacement ? ' in-placement' : ''}`}
       style={cardStyle}
       data-overlay-slot="story-hint" data-testid="advisor" data-advisor-id={suggestion.id} aria-label="Advisor" onKeyDown={(e) => e.stopPropagation()}>
@@ -451,7 +463,7 @@ export function Advisor() {
         {suggestion.detail && suggestion.current === 0 && <p className="advisor-detail">{suggestion.detail}</p>}
       </div>
       {step && <div className="advisor-step">{suggestion.steps.length > 1 && <span className="advisor-count">Step {suggestion.current + 1} of {suggestion.steps.length}</span>}
-        <strong>{step.instruction}</strong>{step.key && <Kbd>{step.key}</Kbd>}{modal && <span className="advisor-dialog-why">{suggestion.why}</span>}
+        <strong>{stepInstruction(step, resolvedStepTarget)}</strong>{step.key && <Kbd>{step.key}</Kbd>}{modal && <span className="advisor-dialog-why">{suggestion.why}</span>}
       </div>}
       <div className="advisor-actions">
         {welcome ? <button className="btn primary" onClick={() => markSeen('welcome')}>Continue {!touch && <Kbd>Return</Kbd>}</button>

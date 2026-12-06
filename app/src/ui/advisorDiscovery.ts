@@ -218,7 +218,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       : 'Open Diplomacy to check relations, offer Peace or an Alliance, or declare War.';
     const instruction = ctx.touch
       ? `Tap ${rivalName} in the rivals list, or open Diplomacy from the menu.`
-      : `Click ${rivalName} in the right sidebar to open Diplomacy.`;
+      : `Click ${rivalName} in the leader ribbon to open Diplomacy.`;
     return lesson('diplomacy', `Talk to ${rivalName}`, why, [{ instruction, target: control('rivalRow', String(metRival)) }], 0);
   }
   if (!ctx.selection && dealsOn(v) && !available('diplomacy') && available('deals')) {
@@ -236,7 +236,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       const canQuote = !!ctx.canSuggestDeal && members.length > 0 && members.every((p) => !p.is_human);
       const instruction = ctx.touch
         ? `Tap ${rivalName} in the rivals list, then Make a deal.`
-        : `Click ${rivalName} in the right sidebar, then Make a deal.`;
+        : `Click ${rivalName} in the leader ribbon, then Make a deal.`;
       const why = canQuote
         ? (peaceOnly
             ? 'Offer Peace with Gold or Gold a turn on either side. Press What would it take? to see the price they accept.'

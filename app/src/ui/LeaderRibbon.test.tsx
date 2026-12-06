@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import { handleGameKey } from '../screens/gameKeyHandler';
-import { targetElement } from './Advisor';
+import { stepInstruction, targetElement } from './Advisor';
 import { VpTrack } from './VpTrack';
 import { useGame } from '../store';
 import type { PlayerView } from '../types';
@@ -179,14 +179,28 @@ it('Advisor diplomacy anchor targets the Rivals toggle when closed, and rivalRow
   vi.spyOn(rivalBtn, 'getClientRects').mockReturnValue([{ left: 240, right: 280, top: 10, bottom: 50, width: 40, height: 40 }] as unknown as DOMRectList);
   expect(targetElement({ kind: 'control', name: 'diplomacy' })).toBe(toggle);
 
-  // Clipped portrait in .lr-track (scrolled beyond track right edge) falls back to the actionable toggle.
+  // Clipped portrait in .lr-track (scrolled beyond track right edge) falls back to the actionable toggle and updates instruction copy.
   vi.spyOn(track, 'getBoundingClientRect').mockReturnValue({ left: 0, right: 100, top: 0, bottom: 60, width: 100, height: 60 } as DOMRect);
   vi.spyOn(rivalBtn, 'getBoundingClientRect').mockReturnValue({ left: 150, right: 194, top: 4, bottom: 48, width: 44, height: 44 } as DOMRect);
-  expect(targetElement({ kind: 'control', name: 'rivalRow', value: String(metTeam) })).toBe(toggle);
+  const clippedTarget = targetElement({ kind: 'control', name: 'rivalRow', value: String(metTeam) });
+  expect(clippedTarget).toBe(toggle);
+  expect(stepInstruction(
+    { instruction: 'Click Byzantium in the leader ribbon to open Diplomacy.', target: { kind: 'control', name: 'rivalRow', value: String(metTeam) } },
+    clippedTarget,
+  )).toBe('Open Rivals in the leader ribbon, then click Byzantium to open Diplomacy.');
+  expect(stepInstruction(
+    { instruction: 'Click Byzantium in the leader ribbon, then Make a deal.', target: { kind: 'control', name: 'rivalRow', value: String(metTeam) } },
+    clippedTarget,
+  )).toBe('Open Rivals in the leader ribbon, click Byzantium, then Make a deal.');
 
-  // Visible portrait inside .lr-track is selected directly.
+  // Visible portrait inside .lr-track is selected directly and keeps direct leader-ribbon copy.
   vi.spyOn(rivalBtn, 'getBoundingClientRect').mockReturnValue({ left: 48, right: 92, top: 4, bottom: 48, width: 44, height: 44 } as DOMRect);
-  expect(targetElement({ kind: 'control', name: 'rivalRow', value: String(metTeam) })).toBe(rivalBtn);
+  const visibleTarget = targetElement({ kind: 'control', name: 'rivalRow', value: String(metTeam) });
+  expect(visibleTarget).toBe(rivalBtn);
+  expect(stepInstruction(
+    { instruction: 'Click Byzantium in the leader ribbon to open Diplomacy.', target: { kind: 'control', name: 'rivalRow', value: String(metTeam) } },
+    visibleTarget,
+  )).toBe('Click Byzantium in the leader ribbon to open Diplomacy.');
 });
 
 it('Return from the map while Rivals and a hover tooltip are both open still dismisses Rivals and consumes gameplay Return', () => {
