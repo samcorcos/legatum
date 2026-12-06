@@ -1395,6 +1395,10 @@ pub struct PlayerView {
     /// play, so it is set only once the game is finished (and only in the `Full` view).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub history: Option<crate::history::GameHistory>,
+    /// Full map terrain for the post-game map replay, in row-major tile order. Present only once
+    /// the game is finished and the view is `Full` (zero fog-of-war leakage during live play).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub replay_terrain: Vec<Terrain>,
 }
 
 /// A barbarian camp as the viewer knows it: seen now, or remembered where last seen.
@@ -2408,6 +2412,7 @@ pub fn player_view_cached(
             finished: state.finished,
             continued_after_victory: state.continued_after_victory,
             history: None,
+            replay_terrain: Vec::new(),
         };
     };
 
@@ -2601,6 +2606,11 @@ pub fn player_view_cached(
         finished: state.finished,
         continued_after_victory: state.continued_after_victory,
         history: (state.finished && full).then(|| state.history.clone()),
+        replay_terrain: if state.finished && full {
+            state.map.tiles.iter().map(|t| t.terrain).collect()
+        } else {
+            Vec::new()
+        },
     }
 }
 
