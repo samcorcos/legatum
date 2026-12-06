@@ -13,7 +13,7 @@ const icons = (tech: Parameters<typeof techCardUnlocks>[1], faction: Faction = '
 describe('tech card effect icons', () => {
   it('draw the building, unit or yield an effect names', () => {
     expect(icons('Irrigation')).toEqual(['yield-food', 'yield-food']);
-    expect(icons('CodeOfLaws')).toEqual(['effect-insight']);
+    expect(icons('CodeOfLaws')).toEqual(['effect-insight', 'yield-gold']);
     // The Phalangite is an item on the view's unlock list; the upgrade and Siege lines are effects.
     expect(icons('Mathematics')).toEqual(['ui-siege', 'unit-spearman']);
     expect(icons('Feudalism')).toEqual(['unit-phalangite']);
@@ -98,7 +98,7 @@ describe('faction-accurate tech cards', () => {
     expect(techHasBenefit('Mongols', 'Masonry')).toBe(true);
     // The Nile: Egypt has no Production, so Bronze Working's Workshop does nothing for it: Egypt skips it.
     // Chivalry lost the Castle to Walls levels (rules 58); the Aztecs cannot ride, so they skip it until it gets an Aztec benefit (asked Sam, 2026-11-25).
-    const noBenefit = new Set<string>(['Egypt BronzeWorking', 'Egypt AssemblyLine', 'Aztecs Chivalry', 'Aztecs Horsemanship']);
+    const noBenefit = new Set<string>(['Egypt BronzeWorking', 'Egypt AssemblyLine', 'Aztecs Chivalry']);
     // Egypt's cards drop the lines that only add Production.
     expect(techCardUnlocks(research, 'Masonry', 'Egypt')).toEqual([]);
     // ...and its building and wonder tiles drop their Production yield (the Marib Dam' +1 Production).

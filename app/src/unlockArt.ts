@@ -117,6 +117,16 @@ export function effectArtSlugOrUnit(tech: TechId, label: string): { slug: string
   if (/^Can build Aquaculture\b/.test(label)) return { slug: improvementArtSlug('Aquaculture') };
   if (/^Mines upgrade/.test(label)) return { slug: improvementArtSlug('Mine', true) };
   if (/^Quarries upgrade/.test(label)) return { slug: improvementArtSlug('Quarry', true) };
+  // The second lines of rules 106 reuse a painting that shows the rule, never the card's own unit or building.
+  if (/^Pastures \+1/.test(label)) return { slug: improvementArtSlug('Pasture') };
+  if (/free of upkeep$/.test(label)) return { slug: 'effect-codeoflaws-buy' };
+  if (tech === 'Education') return { slug: 'project-science' };
+  if (tech === 'Banking') return { slug: 'project-gold' };
+  if (tech === 'Cannonry') return { slug: 'effect-metallurgy' };
+  if (tech === 'ReplaceableParts') return { slug: 'effect-militaryengineering' };
+  if (tech === 'Flight') return { slug: buildingArtSlug('Walls') };
+  if (tech === 'MassMobilisation') return { slug: buildingArtSlug('Granary') };
+  if (/\bUniversity\b/.test(label)) return { slug: buildingArtSlug('University') };
   // One painting per rule: a row names its own building or improvement, so two rows of a card never share an image.
   if (/\bGranary\b/.test(label)) return { slug: buildingArtSlug('Granary') };
   if (/\bWorkshop\b/.test(label)) return { slug: buildingArtSlug('Workshop') };
