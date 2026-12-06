@@ -4,6 +4,8 @@ const ground = vi.hoisted(() => ({ loaded: true }));
 vi.mock('./groundTerrain', () => ({ improvementGroundTexture: () => (ground.loaded ? {} : undefined) }));
 const mill = vi.hoisted(() => ({ loaded: false }));
 vi.mock('./millPieces', () => ({ millPiecesReady: () => mill.loaded }));
+const mine = vi.hoisted(() => ({ loaded: false }));
+vi.mock('./minePieces', () => ({ minePiecesReady: () => mine.loaded }));
 const organic = vi.hoisted(() => ({ on: true }));
 vi.mock('./terrainVariant', () => ({ isOrganic: () => organic.on }));
 import { counterFootprint, fieldsOnly, hasPaintedImprovementArt, improvementBounds, improvementDetail, improvementLayout, improvementSize, improvementStem, MIN_IMPROVEMENT_SCALE, missingImprovementArt } from './improvementArt';
@@ -145,13 +147,25 @@ it('draws no disc on a standing Farm: its painted fields carry it; a pillaged Fa
 
 it('draws no disc on a standing Lumber Mill in a forest once its sawmill and log art has loaded', () => {
   mill.loaded = true;
-  expect(fieldsOnly('LumberMill', false, false, true)).toBe(true);
+  expect(fieldsOnly('LumberMill', false, false, 'Forest')).toBe(true);
   // Pillaged, off forest, or without the art the terrain cannot draw it into the wood, so the disc stays.
-  expect(fieldsOnly('LumberMill', true, false, true)).toBe(false);
-  expect(fieldsOnly('LumberMill', false, false, false)).toBe(false);
+  expect(fieldsOnly('LumberMill', true, false, 'Forest')).toBe(false);
+  expect(fieldsOnly('LumberMill', false, false, 'Grassland')).toBe(false);
   organic.on = false;
-  expect(fieldsOnly('LumberMill', false, false, true)).toBe(false);
+  expect(fieldsOnly('LumberMill', false, false, 'Forest')).toBe(false);
   organic.on = true;
   mill.loaded = false;
-  expect(fieldsOnly('LumberMill', false, false, true)).toBe(false);
+  expect(fieldsOnly('LumberMill', false, false, 'Forest')).toBe(false);
+});
+
+it('draws no disc on a standing Mine on Hills once its working and spoil-heap art has loaded', () => {
+  mine.loaded = true;
+  expect(fieldsOnly('Mine', false, false, 'Hills')).toBe(true);
+  // Pillaged, on other terrain, or without the art, the Mine keeps its disc.
+  expect(fieldsOnly('Mine', true, false, 'Hills')).toBe(false);
+  expect(fieldsOnly('Mine', false, false, 'Plains')).toBe(false);
+  // A Deep Mine keeps its own disc painting until it has pieces of its own.
+  expect(fieldsOnly('Mine', false, true, 'Hills')).toBe(false);
+  mine.loaded = false;
+  expect(fieldsOnly('Mine', false, false, 'Hills')).toBe(false);
 });

@@ -49,8 +49,8 @@ it('labels retired Hold and Heal orders from the turn-200 tape after decoding', 
   const orders = decodeOrders([{ type: 'HoldUnit', unit: 999 }, { type: 'HealUnit', unit: 998 }]);
   act(() => useGame.setState({ orders: [orders, [], []] }));
   const labels = [...host.querySelectorAll('.order-item span')].map((row) => row.textContent);
-  expect(labels).toContain('Unit 999: waiting until woken');
-  expect(labels).toContain('Unit 998: waiting until woken');
+  expect(labels).toContain('Unit 999: sleeping until woken');
+  expect(labels).toContain('Unit 998: sleeping until woken');
 });
 
 function soloFixture() {
@@ -89,7 +89,7 @@ it('the incoming-offer primary action and End Turn review open the same inbox', 
 it('touch turn controls omit Return hints for both pending decisions and a completed plan', () => {
   const client = soloFixture();
   act(() => root.unmount());
-  vi.spyOn(window, 'matchMedia').mockImplementation((query) => Object.assign(new EventTarget(), { matches: query === '(pointer: coarse)' }) as MediaQueryList);
+  vi.spyOn(window, 'matchMedia').mockImplementation((query) => Object.assign(new EventTarget(), { matches: query.includes('coarse') }) as MediaQueryList);
   root = createRoot(host);
   act(() => root.render(<SeatBar />));
   expect(host.querySelector('.cta-label')?.textContent).toContain('units need orders');

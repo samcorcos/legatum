@@ -696,3 +696,14 @@ it('the turn report names an empire you have not met as "an unknown empire", cap
   expect(text).toMatch(/^An unknown empire completed the Marib Dam first/);
   expect(ctx.playerFaction?.(rival.id)).toBeUndefined();
 });
+
+describe('a lost same-turn tile purchase', () => {
+  it('gets a card naming the empire that got the tile and the rule that decided it, for the loser only', () => {
+    const city = view.cities.find((c) => c.owner === 0)!;
+    const lost: Event = { type: 'TileBuyLost', city: city.id, owner: 0, tile: { q: 3, r: 3 }, winner: 1, winner_city: 99, rule: 'Closer' };
+    const [card] = map([lost]);
+    expect(card).toMatchObject({ tier: 'notable', loss: true, at: { q: 3, r: 3 }, title: `${city.name} did not get the tile`,
+      effect: `${empireOfPlayer(view, 1)} bought it the same turn, and its city is closer. You keep your Gold and can buy another tile next turn.`, details: [] });
+    expect(map([{ ...lost, owner: 1, winner: 0 }])).toEqual([]);
+  });
+});

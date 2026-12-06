@@ -120,6 +120,10 @@ describe('feature discovery', () => {
     expect(discoverySuggestion({ ...ctx, placingBuild: { city: city.id, building: 'GreatLibrary', intent: 'build' } }, seen, [], {})).toBeNull();
     d.producing = { kind: 'Building', building: 'Granary' }; d.production_queue = [];
     expect(discoverySuggestion(ctx, seen, [], {})).toMatchObject({ id: 'productionQueue', steps: [{ target: { name: 'queueBuild' } }] });
+    // The instruction names the control the player has: Shift+click with a mouse, + Queue when a touch screen is there too.
+    expect(discoverySuggestion(ctx, seen, [], {})?.steps[0].instruction).toMatch(/^Hold Shift and click Build on .+ to add it to the queue\.$/);
+    expect(discoverySuggestion({ ...ctx, touchQueue: true }, seen, [], {})?.steps[0].instruction).toMatch(/^Click \+ Queue beside .+\.$/);
+    expect(discoverySuggestion({ ...ctx, touch: true, touchQueue: true }, seen, [], {})?.steps[0].instruction).toMatch(/^Tap \+ Queue beside .+\.$/);
     d.producing = { kind: 'Project', project: 'Gold' };
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('productionQueue');
   });

@@ -193,10 +193,11 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     if (available('projects') && !d.producing && !economicBuild && goldProject) return lesson('projects', 'Keep an idle city earning',
       'Projects earn a yield every turn instead of finishing a building. They keep running until you choose something else.',
       [{ instruction: `${click} Run ${itemName(goldProject.item, faction)}.`, target: control('build', itemKey(goldProject.item)) }], 0);
-    const next = d.options.find((o) => o.turns >= 0 && !o.resource_blocker && itemKey(o.item) !== (d.producing ? itemKey(d.producing) : ''));
+    // Shift+click on a Gold, Science or Food project runs it rather than queueing it, so the lesson names a build or Grow.
+    const next = d.options.find((o) => o.turns >= 0 && !o.resource_blocker && !(o.item.kind === 'Project' && !isGrow(o.item)) && itemKey(o.item) !== (d.producing ? itemKey(d.producing) : ''));
     if (available('productionQueue') && d.producing && d.producing.kind !== 'Project' && (d.production_queue?.length ?? 0) <= 1 && next) return lesson('productionQueue', 'Plan the next build',
       'Queue a build to start it automatically after the current one finishes.',
-      [{ instruction: `${click} + Queue beside ${itemName(next.item, faction)}.`, target: control('queueBuild', itemKey(next.item)) }], 0);
+      [{ instruction: ctx.touch ? `Tap + Queue beside ${itemName(next.item, faction)}.` : ctx.touchQueue ? `Click + Queue beside ${itemName(next.item, faction)}.` : `Hold Shift and click Build on ${itemName(next.item, faction)} to add it to the queue.`, target: control('queueBuild', itemKey(next.item)) }], 0);
   }
   if (ctx.placingBuild) return null;
   if (city?.detail && city.detail.resistance === 0 && city.occupation_lock == null && !cityAutomationFocus(city.id, v, ctx.orders) && !cityOrder(city.id) && v.turn >= 12 && available('mapYields') && safe(city.pos)) return lesson('mapYields', 'See what each tile yields',

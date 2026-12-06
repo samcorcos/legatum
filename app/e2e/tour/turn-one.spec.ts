@@ -78,12 +78,12 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await selectThing(page, 'city', setup.own);
     const panel = page.locator('.city-panel');
     const cards = panel.locator('.production-choice:not([data-unavailable])');
-    await cards.nth(0).getByRole('button', { name: /^Queue / }).click();
-    await cards.nth(1).getByRole('button', { name: /^Queue / }).click();
-    await expect(cards.nth(1).locator('.queue-add')).toContainText('Queued #2');
+    await cards.nth(0).locator('button.prod').click({ modifiers: ['Shift'] });
+    await cards.nth(1).locator('button.prod').click({ modifiers: ['Shift'] });
+    await expect(cards.nth(1).locator('.prod-go')).toContainText('Queued #2');
     await shot(page, size, '11b-city-queued-flash');
-    await cards.nth(2).getByRole('button', { name: /^Queue / }).click();
-    await expect(cards.nth(2).locator('.queue-add')).toHaveText(/^\+ Queue$/, { timeout: 3000 });
+    await cards.nth(2).locator('button.prod').click({ modifiers: ['Shift'] });
+    await expect(cards.nth(2).locator('.prod-go')).not.toContainText('#', { timeout: 3000 });
     await panel.evaluate((el) => { el.scrollTop = 0; });
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, '11c-city-queue-section');

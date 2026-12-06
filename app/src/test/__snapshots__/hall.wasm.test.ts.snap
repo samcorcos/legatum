@@ -2421,7 +2421,7 @@ exports[`Yam Relay Station and the Mongols goal: WASM behavior > does not halve 
     "total": 14,
   },
   "expected_damage_to_attacker": 0,
-  "expected_damage_to_defender": 30,
+  "expected_damage_to_defender": 31,
   "loss_chance": 0,
   "ranged": true,
   "win_chance": 0,
@@ -2442,7 +2442,7 @@ exports[`Yam Relay Station and the Mongols goal: WASM behavior > does not halve 
     },
     "attacker_hp_after": 100,
     "attacker_owner": 0,
-    "attacker_roll": 114,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -2453,13 +2453,13 @@ exports[`Yam Relay Station and the Mongols goal: WASM behavior > does not halve 
       "total": 15,
     },
     "damage_to_attacker": 0,
-    "damage_to_defender": 35,
+    "damage_to_defender": 31,
     "defender": {
       "city": 2,
       "kind": "City",
       "owner": 1,
     },
-    "defender_hp_after": 165,
+    "defender_hp_after": 169,
     "defender_roll": 0,
     "defender_strength": {
       "parts": [
@@ -2481,7 +2481,7 @@ exports[`Yam Relay Station and the Mongols goal: WASM behavior > does not halve 
 ]
 `;
 
-exports[`Yam Relay Station and the Mongols goal: WASM behavior > does not halve a Mongols Archer hit on an open city (only Walls do) 3`] = `165`;
+exports[`Yam Relay Station and the Mongols goal: WASM behavior > does not halve a Mongols Archer hit on an open city (only Walls do) 3`] = `169`;
 
 exports[`Yam Relay Station and the Mongols goal: WASM behavior > does not halve a Mongols Spearman hit on an open city (only Walls do) 1`] = `
 {
@@ -2509,8 +2509,8 @@ exports[`Yam Relay Station and the Mongols goal: WASM behavior > does not halve 
     ],
     "total": 14,
   },
-  "expected_damage_to_attacker": 23,
-  "expected_damage_to_defender": 37,
+  "expected_damage_to_attacker": 24,
+  "expected_damage_to_defender": 38,
   "loss_chance": 0,
   "ranged": false,
   "win_chance": 0,
@@ -2529,9 +2529,9 @@ exports[`Yam Relay Station and the Mongols goal: WASM behavior > does not halve 
       "q": 5,
       "r": 8,
     },
-    "attacker_hp_after": 79,
+    "attacker_hp_after": 76,
     "attacker_owner": 0,
-    "attacker_roll": 116,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -2541,15 +2541,15 @@ exports[`Yam Relay Station and the Mongols goal: WASM behavior > does not halve 
       ],
       "total": 20,
     },
-    "damage_to_attacker": 21,
-    "damage_to_defender": 44,
+    "damage_to_attacker": 24,
+    "damage_to_defender": 38,
     "defender": {
       "city": 2,
       "kind": "City",
       "owner": 1,
     },
-    "defender_hp_after": 156,
-    "defender_roll": 90,
+    "defender_hp_after": 162,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -2570,7 +2570,7 @@ exports[`Yam Relay Station and the Mongols goal: WASM behavior > does not halve 
 ]
 `;
 
-exports[`Yam Relay Station and the Mongols goal: WASM behavior > does not halve a Mongols Spearman hit on an open city (only Walls do) 3`] = `156`;
+exports[`Yam Relay Station and the Mongols goal: WASM behavior > does not halve a Mongols Spearman hit on an open city (only Walls do) 3`] = `162`;
 
 exports[`Yam Relay Station and the Mongols goal: WASM behavior > greys out Mongols Walls and upgrades with core-matching reasons 1`] = `
 {

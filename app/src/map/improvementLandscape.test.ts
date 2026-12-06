@@ -67,6 +67,13 @@ describe('TerrainCache painted improvement ground', () => {
     expect(improvementGroundCode(tile({ terrain: 'Forest', improvement: { kind: 'LumberMill', upgraded: false, pillaged: true } }))).toBe(0);
   });
 
+  it('gives only a plain Mine on Hills a ground code: upgrading to a Deep Mine changes it back so the chunk re-bakes with the disc', () => {
+    const mine = improvementGroundCode(tile({ terrain: 'Hills', improvement: { kind: 'Mine', upgraded: false } }));
+    expect(mine).not.toBe(0);
+    expect(improvementGroundCode(tile({ terrain: 'Hills', improvement: { kind: 'Mine', upgraded: true } }))).toBe(0);
+    expect(improvementGroundCode(tile({ terrain: 'Plains', improvement: { kind: 'Mine', upgraded: false } }))).toBe(0);
+  });
+
   it('invalidates TerrainCache chunks when a tile builds, upgrades, or loses an improvement', () => {
     const staleNear = vi.fn();
     const cache = {

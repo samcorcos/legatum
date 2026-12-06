@@ -84,9 +84,10 @@ exports[`WASM agree on fog-safe decisions, moves, ruin finds, and stopping 3`] =
     },
     "owner": 0,
     "reward": {
-      "amount": 25,
-      "kind": "Science",
-      "research": null,
+      "affordable": null,
+      "amount": 40,
+      "balance": 10040,
+      "kind": "Gold",
     },
     "type": "RuinExplored",
     "unit": 0,

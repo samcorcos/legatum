@@ -40,6 +40,8 @@ export interface AdvisorContext {
   discoveryTurn?: number;
   yieldsVisible?: boolean;
   touch: boolean;
+  /** A touch screen is present beside a mouse or trackpad, so the city panel's + Queue buttons show too. */
+  touchQueue?: boolean;
   techOpen?: boolean;
   mode?: string;
   local?: Parameters<typeof pendingDecisions>[3];
@@ -181,16 +183,24 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
     }
     return 'Pillaging stops the enemy tile’s improvement bonus until repaired.';
   }
-  if (order.type === 'SleepUnit') return unit?.military && unit.kind !== 'Scout' ? 'Fortified units defend better and heal.' : 'Waiting keeps this unit in place until you give another order.';
+  if (order.type === 'SleepUnit') return unit?.military && unit.kind !== 'Scout' ? 'Fortified units defend better and heal.' : 'Sleeping keeps this unit in place until you give another order.';
   if (order.type === 'SkipUnit') return 'This unit can wait until the next turn.';
   if ((order.type === 'MoveUnit' || order.type === 'MoveUnitPath' || order.type === 'RangedAttack') && unit) {
     const at = order.type === 'RangedAttack' ? order.target : order.to;
     const enemy = view.units.find((u) => hexEq(u.pos, at) && otherSide(view, u.owner));
     const enemyCity = view.cities.find((c) => hexEq(c.pos, at) && otherSide(view, c.owner));
     if (enemy || enemyCity) {
+      // An empty city at 0 health is taken by walking in; a shot can't take it.
+      if (enemyCity && enemyCity.hp <= 0 && !enemy) return order.type === 'RangedAttack' ? `${enemyCity.name} has no health left to shoot at.` : `Walking in captures ${enemyCity.name}.`;
       let odds: number | undefined;
       try { odds = forecast?.(unit.id, at, order.type === 'RangedAttack' ? 'Ranged' : 'Melee')?.win_chance; } catch { /* No forecast is safer than guessed odds. */ }
-      if (odds !== undefined && odds !== null) return `You have about a ${odds}% chance to win this battle.`;
+      // Combat is exact (rules 103): the forecast's chance is 0 or 100. For a city with health it is the chance to drop
+      // that health to 0, not to capture the city (a shot never captures, and a capture needs the pooled assault
+      // forecast), so the line says only that.
+      if (odds !== undefined && odds !== null) {
+        if (enemyCity && enemyCity.hp > 0) return odds >= 100 ? `This attack drops ${enemyCity.name} to 0 health.` : `${enemyCity.name} keeps some health after this attack.`;
+        return odds >= 100 ? 'This attack destroys the target.' : 'The target survives this attack.';
+      }
       return `This attacks ${enemyCity?.name ?? 'an enemy unit'}.`;
     }
     const supported = supportedCity(view, unit, at);
@@ -275,7 +285,7 @@ function unitSuggestion(ctx: AdvisorContext, unit: UnitView, order?: Order): Sug
         : ctx.touch ? `Tap the ${targetName}, then tap it again.` : `Right-click the ${targetName}. On a trackpad, click with two fingers.`, target: tile(at) }] };
   }
   const actions: Partial<Record<Order['type'], { title: string; instruction: string; key?: string; target: AdvisorTarget }>> = {
-    SleepUnit: { title: `Fortify your ${name}`, instruction: unit.military && unit.kind !== 'Scout' ? `${ctx.touch ? 'Tap' : 'Click'} Fortify.` : `${ctx.touch ? 'Tap' : 'Click'} Wait.`, key: 'F', target: control('fortify') },
+    SleepUnit: { title: unit.military && unit.kind !== 'Scout' ? `Fortify your ${name}` : `Put your ${name} to sleep`, instruction: unit.military && unit.kind !== 'Scout' ? `${ctx.touch ? 'Tap' : 'Click'} Fortify.` : `${ctx.touch ? 'Tap' : 'Click'} Sleep.`, key: 'F', target: control('fortify') },
     SkipUnit: { title: `Skip your ${name}`, instruction: 'Press Space to skip this turn.', key: 'Space', target: control('skip') },
     FoundCity: { title: 'Found a new city', instruction: `${ctx.touch ? 'Tap' : 'Click'} Found City.`, key: 'B', target: control('found') },
     Pillage: { title: `Pillage with your ${name}`, instruction: `${ctx.touch ? 'Tap' : 'Click'} Pillage.`, key: 'Shift+P', target: control('pillage') },

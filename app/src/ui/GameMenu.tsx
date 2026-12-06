@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { currentCampaign, hostedSaveText, saveFile, useGame, type SaveFile } from '../store';
 import { EarlierTurnDialog } from './EarlierTurnDialog';
 import { openGuide } from './guideState';
@@ -11,7 +11,6 @@ import { loadErrorMessage, parseSaveFile } from '../saveErrors';
 import { exportRetainedHistories } from '../platform/archive';
 import { onlinePlayTimeKey, startActivePlayClock } from '../activePlayTime';
 import { RemoteClient } from '../remote';
-import { archivePlaySeconds, formatPlayDuration } from '../playTime';
 
 export function saveGameToFile() {
   const { client, views } = useGame.getState();
@@ -54,7 +53,6 @@ export function GameMenu() {
   const [open, setOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [earlier, setEarlier] = useState(false);
-  const [activeSeconds, setActiveSeconds] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const playClock = useRef<ReturnType<typeof startActivePlayClock> | null>(null);
@@ -65,26 +63,18 @@ export function GameMenu() {
   const kind = useGame((s) => s.client?.kind);
   const leaveOnline = useGame((s) => s.leaveOnline);
   const hostHere = useGame((s) => !!s.net?.status.is_local);
-  const client = useGame((s) => s.client);
   const turn = useGame((s) => s.views?.[s.seat]?.turn);
   // God view hides the top bar's Research slot (and T), so the menu is its way into the read-only tree.
   const godView = useGame((s) => s.observer.active && s.observer.perspective === 'god');
   const onlineKey = useGame((s) => s.client instanceof RemoteClient && s.client.gameId !== null
     ? onlinePlayTimeKey(s.client.gameId, s.client.seat) : undefined);
   const onlineConnected = useGame((s) => s.net?.conn === 'open');
-  const archivedSeconds = useMemo(() => client?.kind === 'remote' ? 0 : archivePlaySeconds(client?.archive?.()), [client, turn]);
+  // The active-play clock feeds each turn's recorded play time (store.ts) and the post-game report; the menu shows none of it.
   useEffect(() => {
-    if (kind === 'remote' && !onlineKey) {
-      setActiveSeconds(0);
-      return;
-    }
+    if (kind === 'remote' && !onlineKey) return;
     const clock = startActivePlayClock(onlineKey);
     playClock.current = clock;
-    const tick = () => setActiveSeconds(clock.seconds());
-    tick();
-    const timer = window.setInterval(tick, 1000);
     return () => {
-      window.clearInterval(timer);
       clock.dispose();
       playClock.current = null;
     };
@@ -131,9 +121,6 @@ export function GameMenu() {
       {earlier && turn !== undefined && <EarlierTurnDialog campaign={currentCampaign()} current={turn} onClose={() => { setEarlier(false); trigger.current?.focus(); }} />}
       {open && (
         <div className="menu-pop" id="game-menu">
-          <p className="menu-foot" aria-label="Active play time">
-            {kind === 'remote' ? 'Active play in this browser' : 'Active play'}: {formatPlayDuration(archivedSeconds + activeSeconds)}
-          </p>
           {kind !== 'remote' && (
             <>
               <button onClick={() => (saveGameToFile(), setOpen(false))}>Save to file…</button>

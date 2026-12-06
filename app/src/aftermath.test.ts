@@ -43,7 +43,7 @@ describe('the aftermath of a melee win', () => {
     expect(spearmen.bonus).toBe(`+${SPEAR} vs mounted`);
     expect(a.risk).toBe('Likely lost');
     expect(a.severe).toBe(true);
-    expect(a.line).toMatch(/^If it destroys the Archer, your Horseman moves into its tile: next turn Nara's walls \(about −\d+\) and 2 Spearmen \(about −\d+ each, \+\d+ vs mounted\) can reach it\. Likely lost\.$/);
+    expect(a.line).toMatch(/^If it destroys the Archer, your Horseman moves into its tile: next turn Nara's walls \(−\d+\) and 2 Spearmen \(−\d+ each, \+\d+ vs mounted\) can reach it\. Likely lost\.$/);
     expect(a.line).toContain(`+${SPEAR} vs mounted`);
   });
 

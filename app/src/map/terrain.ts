@@ -16,6 +16,7 @@ import { MAX_CACHED_LEVELS, cacheLimit, evictionPlan, fallbackLevels, showLanded
 import { drawFeatureArt, drawOrganicSprite, getTerrainVariant, isOrganic, organicSide } from './terrainVariant';
 import { drawGroundFeature, groundTexture, GROUND_KINDS, improvementGroundTexture, waterTexture, type GroundKind, type ImprovementGroundKind } from './groundTerrain';
 import { buildForest, drawTree, rockTexture, treesReady, type Forest } from './forest';
+import { mineLayout, minePiecesReady, type MineSpot } from './minePieces';
 import { BANNER_SHIFT, millLogs, millPiecesReady, millSawmill, millTreePick, millTreeRole, type MillPiece } from './millPieces';
 import { encodeTerrain, reliefPending, requestRelief, takeRelief } from './reliefJobs';
 import { ROCK_DETAIL_TEXELS, highlands, reliefSig, rockDetailTile, type ReliefPatch } from './relief';
@@ -263,6 +264,7 @@ const IMP_FARM = 1;
 const IMP_IRRIGATED = 2;
 const IMP_PASTURE = 3;
 const IMP_LUMBER = 4;
+const IMP_MINE = 5;
 
 const IMP_GROUND_LAYERS: readonly [number, ImprovementGroundKind][] = [
   [IMP_FARM, 'farm'],
@@ -304,6 +306,8 @@ export function improvementGroundCode(t: PlayerView['tiles'][number]): number {
     case 'Farm': return t.improvement.upgraded ? IMP_IRRIGATED : IMP_FARM;
     case 'Pasture': return IMP_PASTURE;
     case 'LumberMill': return IMP_LUMBER;
+    // Only a plain Mine on Hills is drawn into its land (minePieces.ts); elsewhere, and a Deep Mine, keep the disc.
+    case 'Mine': return t.terrain === 'Hills' && !t.improvement.upgraded ? IMP_MINE : IMP_NONE;
     default: return IMP_NONE;
   }
 }
@@ -1615,6 +1619,7 @@ export class TerrainCache {
       yield this.settle(canvas);
       this.chunkZoom = zoom;
       // Remembered towns sit under the fog wash with their land; towns in sight are drawn after the territory tint (below).
+      this.drawMines(g, tiles, false);
       const waiting = traceCityArt(() => this.drawTowns(g, tiles, s, false));
       // 10. Fog: desaturate and wash explored-but-unseen hexes.
       const fog = new Path2D();
@@ -1642,6 +1647,7 @@ export class TerrainCache {
       this.chunkZoom = zoom;
       // 11. Current territory above the fog tint; the later hatch still marks unseen land.
       this.drawTerritory(g, tiles, x0, y0, s, px);
+      this.drawMines(g, tiles, true);
       // Towns in sight above the territory tint: under it a town came out paler than the farms round it (improvements are
       // drawn later, in screen space), and at a 0.18 seat-colour tint a grown city read as a few grey roofs.
       for (const k of traceCityArt(() => this.drawTowns(g, tiles, s, true))) waiting.add(k);
@@ -2195,6 +2201,11 @@ export class TerrainCache {
     return this.impGround[tile] === IMP_LUMBER && this.tiles[tile].terrain === 'Forest' && bakesFields(this.chunkZoom);
   }
 
+  /** A standing Mine on Hills drawn into its hills at this level (where the foreground hides its disc). */
+  private mineHill(tile: number): boolean {
+    return this.impGround[tile] === IMP_MINE && this.tiles[tile].terrain === 'Hills' && bakesFields(this.chunkZoom);
+  }
+
   /**
    * A mill hex just above a city (its NW or NE neighbour) sits beside the city's banner; its sawmill steps
    * sideways, away from the city, so the banner does not cover it (as `improvementLayout` moves a disc).
@@ -2202,6 +2213,30 @@ export class TerrainCache {
   private millShift(tile: number): number {
     const city = (e: number) => { const j = neighborIndex(tile, e, this.w, this.h); return j >= 0 && this.cityAt.has(j); };
     return city(1) ? -BANNER_SHIFT : city(2) ? BANNER_SHIFT : 0;
+  }
+
+  /**
+   * Mines stand on their hills as loose pieces: a working, spoil heaps and details (minePieces.ts). Like towns, those in sight are drawn
+   * above the territory tint, which otherwise greys them; remembered ones sit under the fog wash with their land.
+   */
+  private drawMines(g: Ctx2D, tiles: number[], sight: boolean) {
+    // Only the organic terrain draws mines into their land; elsewhere the disc stays (improvementArt.ts::fieldsOnly).
+    if (!this.plans || !minePiecesReady()) return;
+    const spots: { x: number; y: number; spot: MineSpot }[] = [];
+    for (const i of tiles) {
+      if (!this.mineHill(i) || this.tiles[i].visible !== sight) continue;
+      const cx = centerX(i, this.w), cy = centerY(i, this.w);
+      for (const spot of mineLayout(i, this.millShift(i))) spots.push({ x: cx + spot.dx, y: cy + spot.dy, spot });
+    }
+    if (!spots.length) return;
+    spots.sort((a, b) => a.y - b.y);
+    g.save();
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'high';
+    g.globalAlpha = (sight ? 1 : this.style.fog.glyph) * this.artFade;
+    // Each piece's foot sits at its spot; the sprites carry their own contact shadows.
+    for (const { x, y, spot: { piece: p } } of spots) g.drawImage(p.img, x - p.w / 2, y - p.h, p.w, p.h);
+    g.restore();
   }
 
   /** Painted trees anchored on the chunk's tiles, back to front. */
@@ -2239,8 +2274,8 @@ export class TerrainCache {
         const x = cx + this.millShift(i);
         buildings.push({ y: foot, draw: () => piece(saw, x, foot, alpha) });
       }
-      buildings.sort((a, b) => a.y - b.y);
     }
+    buildings.sort((a, b) => a.y - b.y);
     let next = 0;
     for (const k of picked) {
       const tr = forest.trees[k];
@@ -2370,7 +2405,9 @@ export class TerrainCache {
   ringStem(i: number): string | null {
     const wall = this.wallAt.get(i);
     if (!wall) return null;
-    return resolveWallRing(wall.ring, wall.bastion, wall.constantinople, wall.building || this.hold.walls.has(i));
+    const population = this.hold.pop.get(i) ?? this.cityAt.get(i)?.population;
+    const tier = population === undefined ? undefined : cityTier(population);
+    return resolveWallRing(wall.ring, wall.bastion, wall.constantinople, wall.building || this.hold.walls.has(i), tier);
   }
 
   /**

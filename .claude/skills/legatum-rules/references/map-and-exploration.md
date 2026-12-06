@@ -18,6 +18,12 @@ preference: a lean toward each faction's style was measured and left out
 The 24 equally likely roll slots pay Gold (9 slots, 40), Science (9 slots, 25), +1 population
 (2 slots, if a city exists), or a free Scout (4 slots, if a spawn tile exists); unavailable
 population or Scout rewards fall back to Gold (`crates/core/src/rules/units.rs::explore_ruin`).
+Since rules 103 each ruin's slot is fixed when the map is made: it is drawn from the game seed and
+the ruin's tile alone (`rules/units.rs::ruin_roll`, `rng::purpose::RUINS`), never the turn, the
+continuation dice stream or which unit enters, so a seed always hides the same rewards. Players
+and the AI still cannot see a ruin's reward before it is found (the AI values every ruin with the
+same `ruin_bonus`). The fallbacks still depend on the finder (a city to grow, a free tile for the
+Scout).
 Athens receive the same reward as everyone else, plus 20 stored Science on every ruin
 (`crates/core/src/rules/units.rs::explore_ruin`).
 The scripted AI sends a nearby idle military unit to a known safe ruin when its `ruin_bonus`

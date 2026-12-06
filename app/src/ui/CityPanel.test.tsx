@@ -18,6 +18,8 @@ let container: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  // These tests drive the touch-screen + Queue buttons; the desktop Shift+click path has its own tests.
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('coarse'), addEventListener() {}, removeEventListener() {} }));
   container = document.body.appendChild(document.createElement('div'));
   root = createRoot(container);
   useGame.setState(useGame.getInitialState(), true);
@@ -427,6 +429,21 @@ it('Build replaces the current item; Queue and Shift+click append without spendi
   expect(client.debugState().cities[0].prod).toBe(before);
 });
 
+it('with a mouse, Shift+click Build queues: no + Queue buttons, a heading hint, and the card says Queued', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  const { city } = await renderCity();
+  expect(container.querySelector('button.queue-add')).toBeNull();
+  expect(container.querySelector('[data-testid="queue-hint"]')?.textContent).toBe('Shift+click to queue');
+  const shift = (label: string) => act(() => container.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!
+    .dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true })));
+  act(() => container.querySelector<HTMLButtonElement>('[aria-label="Build Spearman"]')!.click());
+  shift('Build Scout');
+  expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProductionQueue', city: city.id, queue: [
+    { kind: 'Unit', unit: 'Spearman' }, { kind: 'Unit', unit: 'Scout' },
+  ] }]);
+  expect(container.querySelector('[data-item="u:Scout"] .prod-go')?.textContent).toContain('Queued #2');
+});
+
 it('memoizes speculative validation and keeps the city head to its Gold line', async () => {
   const { client, city, view } = await renderCity();
   const validate = vi.spyOn(client, 'validate');
@@ -585,7 +602,7 @@ it('shows banked progress on cards and in the city, and what stays banked when s
   // The resumed item leaves the Banked line while it is the pending build.
   expect(container.querySelector('[data-testid="city-banked"]')).toBeNull();
   // The rule is one hover away on the picker title.
-  expect(document.body.textContent).toContain('Its progress stays banked with it in this city and resumes when you build it again');
+  expect(document.body.textContent).toContain('its progress stays banked.');
 });
 
 it('counts repeats on the Queue button and the queue list, inserting no line and stacking no badges', async () => {
@@ -713,6 +730,21 @@ it('auto-selects the nearest unclaimed tile for non-resource terrain improvement
     expect(queued.queue[0]).toEqual({ kind: 'Improvement', improvement: 'Farm', tile: nearGrass });
     expect(queued.queue[1]).not.toEqual(queued.queue[0]);
   }
+});
+
+it('a Shift+click on an unplaced wonder with a full queue says Queue full and never opens the map', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  const { client, city } = await greatWorkCity('India');
+  const view = client.view(0);
+  const wonderOpt = city.detail!.options.find((o) => o.item.kind === 'Wonder')!;
+  if (wonderOpt.item.kind !== 'Wonder') return;
+  const full = Array.from({ length: 50 }, () => ({ kind: 'Unit' as const, unit: 'Scout' as const }));
+  act(() => useGame.setState({ selection: { kind: 'city', id: city.id }, orders: [[{ type: 'SetProductionQueue', city: city.id, queue: full }]] }));
+  act(() => root.render(<CityPanel city={city} view={view} />));
+  const card = container.querySelector<HTMLElement>(`.cp-great-works .production-choice[data-item^="w:${wonderOpt.item.building}:"]`)!;
+  act(() => card.querySelector<HTMLButtonElement>('button.prod')!.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true })));
+  expect(useGame.getState().place ?? null).toBeNull();
+  expect(card.querySelector('.prod-go')!.textContent).toContain('Queue full');
 });
 
 it('keeps the city selected after placing a world wonder so Great Works stays visible', async () => {

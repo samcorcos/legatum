@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import {
-  DEFAULT_DECADENCE_SLOPE, ERA_NAMES, ageName, BUILDING_KINDS, BUILDING_STATS, DECADENCE_RULE, RULES, decadenceCurveText, decadencePercent, decadenceRules, isProductionBuilding, itemName, pluralUnit,
+  DEFAULT_DECADENCE_SLOPE, ERA_NAMES, ageName, BUILDING_KINDS, BUILDING_STATS, RULES, decadenceCurveText, decadencePercent, decadenceRules, isProductionBuilding, itemName, pluralUnit,
 } from './data';
 
 it('writes unit plurals the way the turn report and alarms say them', () => {
@@ -32,12 +32,6 @@ it('writes the decadence rate from the same function, never typed numbers', () =
   const text = decadenceCurveText();
   for (const l of [30, 60, 100, 200]) expect(text).toContain(`${l}% ahead cuts ${decadencePercent(l)}%`);
   expect(text).toContain("no maximum");
-});
-
-it('the decadence rule says it slows growth and names the three cut yields and their reasons', () => {
-  expect(DECADENCE_RULE).toContain('slows your growth');
-  expect(DECADENCE_RULE).not.toMatch(/cuts your Food/);
-  for (const w of ['smaller families', 'Production', 'sloth', 'Gold', 'luxury', 'Science', 'complacency']) expect(DECADENCE_RULE).toContain(w);
 });
 
 it('reads the decadence slope from the rule switches', () => {
