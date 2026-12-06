@@ -40,6 +40,8 @@ export interface AdvisorContext {
   discoveryTurn?: number;
   yieldsVisible?: boolean;
   touch: boolean;
+  /** Narrow/phone layout (< 700px) where the desktop leader ribbon is hidden, even when using a mouse. */
+  phone?: boolean;
   /** A touch screen is present beside a mouse or trackpad, so the city panel's + Queue buttons show too. */
   touchQueue?: boolean;
   techOpen?: boolean;

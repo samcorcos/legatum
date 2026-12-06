@@ -4,7 +4,9 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import { handleGameKey } from '../screens/gameKeyHandler';
-import { stepInstruction, targetElement } from './Advisor';
+import { Advisor, stepInstruction, targetElement } from './Advisor';
+import { discoverySuggestion } from './advisorDiscovery';
+import { useAdvisor } from './advisorModel';
 import { VpTrack } from './VpTrack';
 import { useGame } from '../store';
 import type { PlayerView } from '../types';
@@ -265,5 +267,92 @@ it('Return on a focused native button outside Rivals (e.g. Ready anyway) is not 
     expect(onReadyAnyway).toHaveBeenCalledTimes(1);
   } finally {
     window.removeEventListener('keydown', handleGameKey);
+  }
+});
+
+it('chooses narrow-layout diplomacy copy below 700px for both mouse and touch, and leader-ribbon copy at >=700px', () => {
+  const metTeam = base.players.find((p) => p.team !== base.team && p.alive)!.team;
+  const view: PlayerView = { ...base, turn: 8, diplomacy: { ...base.diplomacy, met: [base.team, metTeam] } };
+  const baseCtx = { view, orders: [], selection: null, humans: 1, canSuggestDeal: true };
+  const seen = ['welcome', 'move', 'build', 'research', 'endTurn', 'cities', 'mapYields', 'autoExplore'];
+
+  // Narrow (<700px) with mouse: never mentions leader ribbon, uses Click.
+  const narrowMouse = discoverySuggestion({ ...baseCtx, phone: true, touch: false }, seen, [], {});
+  expect(narrowMouse?.id).toBe('diplomacy');
+  expect(narrowMouse?.steps[0].instruction).toContain('Click ');
+  expect(narrowMouse?.steps[0].instruction).not.toContain('leader ribbon');
+
+  // Narrow (<700px) with touch: never mentions leader ribbon, uses Tap.
+  const narrowTouch = discoverySuggestion({ ...baseCtx, phone: true, touch: true }, seen, [], {});
+  expect(narrowTouch?.id).toBe('diplomacy');
+  expect(narrowTouch?.steps[0].instruction).toContain('Tap ');
+  expect(narrowTouch?.steps[0].instruction).not.toContain('leader ribbon');
+
+  // Wide (>=700px) with mouse: mentions leader ribbon with Click.
+  const wideMouse = discoverySuggestion({ ...baseCtx, phone: false, touch: false }, seen, [], {});
+  expect(wideMouse?.id).toBe('diplomacy');
+  expect(wideMouse?.steps[0].instruction).toContain('Click ');
+  expect(wideMouse?.steps[0].instruction).toContain('leader ribbon');
+
+  // Wide (>=700px) with touch: mentions leader ribbon with Tap.
+  const wideTouch = discoverySuggestion({ ...baseCtx, phone: false, touch: true }, seen, [], {});
+  expect(wideTouch?.id).toBe('diplomacy');
+  expect(wideTouch?.steps[0].instruction).toContain('Tap ');
+  expect(wideTouch?.steps[0].instruction).toContain('leader ribbon');
+});
+
+it('updates the rendered Advisor card instruction in lockstep when the live ring switches from portrait to Rivals toggle and drawer row', () => {
+  const metTeam = base.players.find((p) => p.team !== base.team && p.alive)!.team;
+  const view: PlayerView = { ...base, turn: 8, diplomacy: { ...base.diplomacy, met: [base.team, metTeam] } };
+  const rafQueue: FrameRequestCallback[] = [];
+  const origRaf = globalThis.requestAnimationFrame;
+  const origCancelRaf = globalThis.cancelAnimationFrame;
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { rafQueue.push(cb); return rafQueue.length; });
+  vi.stubGlobal('cancelAnimationFrame', () => {});
+  const flushRaf = () => {
+    const batch = rafQueue.splice(0, rafQueue.length);
+    for (const cb of batch) cb(performance.now());
+  };
+
+  try {
+    const city = view.cities.find((c) => c.owner === view.me)!;
+    const readyView: PlayerView = {
+      ...view,
+      research: { ...view.research, current: 'Irrigation', queue: ['Irrigation'] },
+      cities: view.cities.map((c) => (c.id === city.id ? { ...c, producing: { kind: 'Unit', unit: 'Scout' } } : c)),
+    };
+    const skipOrders = readyView.units.filter((u) => u.owner === readyView.me).map((u) => ({ type: 'SkipUnit' as const, unit: u.id }));
+    act(() => {
+      useAdvisor.setState({ enabled: true, seen: ['welcome', 'report', 'howToWin', 'move', 'build', 'research', 'endTurn', 'cities', 'mapYields', 'autoExplore'], skipped: [], skippedTurn: 0 });
+      useGame.setState({ views: [readyView], orders: [skipOrders], selection: null, diplomacyOpen: false, techOpen: false, reportOpen: false });
+      root.render(<div className="game"><div data-game-map="" tabIndex={-1} /><VpTrack /><Advisor /></div>);
+    });
+
+    const toggle = host.querySelector<HTMLButtonElement>('[data-testid="leader-ribbon-toggle"]')!;
+    const rivalBtn = host.querySelector<HTMLButtonElement>(`[data-testid="leader-ribbon-team-${metTeam}"]`)!;
+    const track = host.querySelector<HTMLElement>('.lr-track')!;
+    const trackRect = vi.spyOn(track, 'getBoundingClientRect').mockReturnValue({ left: 0, right: 200, top: 0, bottom: 60, width: 200, height: 60 } as DOMRect);
+    const rivalRect = vi.spyOn(rivalBtn, 'getBoundingClientRect').mockReturnValue({ left: 48, right: 92, top: 4, bottom: 48, width: 44, height: 44 } as DOMRect);
+    vi.spyOn(toggle, 'getClientRects').mockReturnValue([{ left: 210, right: 240, top: 10, bottom: 34, width: 30, height: 24 }] as unknown as DOMRectList);
+    vi.spyOn(rivalBtn, 'getClientRects').mockReturnValue([{ left: 48, right: 92, top: 4, bottom: 48, width: 44, height: 44 }] as unknown as DOMRectList);
+
+    act(() => flushRaf());
+    expect(host.querySelector('.advisor-step strong')?.textContent).toMatch(/^Click .+ in the leader ribbon to open Diplomacy\.$/);
+
+    // Clip the portrait outside .lr-track without re-rendering Advisor props: rAF updates the card copy immediately.
+    trackRect.mockReturnValue({ left: 0, right: 100, top: 0, bottom: 60, width: 100, height: 60 } as DOMRect);
+    rivalRect.mockReturnValue({ left: 150, right: 194, top: 4, bottom: 48, width: 44, height: 44 } as DOMRect);
+    act(() => flushRaf());
+    expect(host.querySelector('.advisor-step strong')?.textContent).toMatch(/^Open Rivals in the leader ribbon, then click .+ to open Diplomacy\.$/);
+
+    // Open Rivals drawer: the ring targets the drawer row and the card copy updates immediately to "in Rivals".
+    act(() => toggle.click());
+    const drawerRow = host.querySelector<HTMLButtonElement>(`.rivals button.rv-row[data-rival-team="${metTeam}"]`)!;
+    vi.spyOn(drawerRow, 'getClientRects').mockReturnValue([{ left: 40, right: 300, top: 80, bottom: 112, width: 260, height: 32 }] as unknown as DOMRectList);
+    act(() => flushRaf());
+    expect(host.querySelector('.advisor-step strong')?.textContent).toMatch(/^Click .+ in Rivals to open Diplomacy\.$/);
+  } finally {
+    vi.stubGlobal('requestAnimationFrame', origRaf);
+    vi.stubGlobal('cancelAnimationFrame', origCancelRaf);
   }
 });
