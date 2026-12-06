@@ -897,9 +897,10 @@ pub(crate) fn suggest_deal_with_resources(
         -legatum_core::diplomacy::MAX_DEAL_GPT,
         legatum_core::diplomacy::MAX_DEAL_GPT,
     );
-    // Requester-side core legality: refuse if `from_id` cannot legally cover its outgoing GPT or
-    // outgoing strategic resource leases under core rules.
-    if clamped_gpt > 0
+    // Requester-side core legality: refuse if `from_id` cannot legally cover its outgoing GPT
+    // (for standalone Trade) or outgoing strategic resource leases under core rules.
+    if kind == legatum_core::diplomacy::TreatyKind::Trade
+        && clamped_gpt > 0
         && clamped_gpt > legatum_core::diplomacy::available_gpt(&session.state, from_id)
     {
         return DealSuggestionJson {
