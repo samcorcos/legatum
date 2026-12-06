@@ -14,7 +14,7 @@ import { mapBorderColor, mapPlayerColor, type BorderSpec, type MapStyle } from '
 import { getBorderVariant, type BorderVariant } from './borderVariant';
 import { MAX_CACHED_LEVELS, cacheLimit, evictionPlan, fallbackLevels, showLanded, stageFits, gestureLevel, affectedChunkKeys } from './chunkCache';
 import { drawFeatureArt, drawOrganicSprite, getTerrainVariant, isOrganic, organicSide } from './terrainVariant';
-import { drawGroundFeature, groundTexture, GROUND_KINDS, improvementGroundTexture, waterTexture, type GroundKind, type ImprovementGroundKind } from './groundTerrain';
+import { drawGroundFeature, groundTexture, GROUND_KINDS, improvementGroundTexture, requestWaterTexture, waterArtArrivals, waterArtEpoch, waterTexture, type GroundKind, type ImprovementGroundKind } from './groundTerrain';
 import { buildForest, drawTree, rockTexture, treesReady, type Forest } from './forest';
 import { mineLayout, minePiecesReady, type MineSpot } from './minePieces';
 import { BANNER_SHIFT, millLogs, millPiecesReady, millSawmill, millTreePick, millTreeRole, type MillPiece } from './millPieces';
@@ -156,6 +156,7 @@ interface Job extends Queued {
   steps: Generator<void, void, void>;
   out: { awaits: Set<string> | null };
   artEpoch: number;
+  waterEpoch: number;
 }
 
 interface Chunk {
@@ -336,6 +337,7 @@ export class TerrainCache {
   /** Per-tile improvement ground code (0=none, 1=farm, 2=irrigated-farm, 3=pasture, 4=lumber-mill) baked into chunks. */
   private impGround: Uint8Array;
   private artEpoch = 0;
+  private waterEpoch = waterArtEpoch();
   private chunks = new Map<string, Chunk>();
   /** Multiplier on the forest, hill and mountain art (sprites and region wash): 1, or `ART_FADE` under a lens that paints its own tint and icons. */
   private artFade = 1;
@@ -361,7 +363,7 @@ export class TerrainCache {
   private sampleTileIdx: Int32Array;
   private field: Float32Array;
   private edgeSum: Int32Array;
-  private soft: { color: Soft; relief: Soft; shallow: Soft; shallowMask: Soft; under: Soft | null; ground: Map<GroundKind, Soft>; groundExtent: Soft } | null = null;
+  private soft: { color: Soft; relief: Soft; shallow: Soft; shallowMask: Soft | null; under: Soft | null; ground: Map<GroundKind, Soft>; groundExtent: Soft } | null = null;
   // Scratch canvases reused by every chunk.
   private scratch: { land: AnyCanvas; ground: AnyCanvas; rock: AnyCanvas; mask: AnyCanvas; lines: AnyCanvas; band: AnyCanvas } | null = null;
   private patterns = new Map<string, CanvasPattern | null>();
@@ -824,7 +826,7 @@ export class TerrainCache {
     }
 
     // Shallows: coast hexes, blurred into the deep (solid color fallback + organic white alpha mask for painted Coast).
-    const shallowMask = mk('shallowMask', SC_SOFT);
+    const shallowMask = getTerrainVariant() === 'current' ? null : mk('shallowMask', SC_SOFT);
     {
       const g = ctx2d(shallow.canvas);
       g.setTransform(shallow.scale, 0, 0, shallow.scale, -ox * shallow.scale, -oy * shallow.scale);
@@ -837,16 +839,18 @@ export class TerrainCache {
       g.fill();
       blurCanvas(shallow.canvas, 12 * K * shallow.scale);
 
-      const mg = ctx2d(shallowMask.canvas);
-      mg.setTransform(shallowMask.scale, 0, 0, shallowMask.scale, -ox * shallowMask.scale, -oy * shallowMask.scale);
-      mg.beginPath();
-      for (let i = 0; i < n; i++) {
-        const t = tiles[i];
-        if (t.explored && t.terrain === 'Coast') wobblyHex(mg, centerX(i, this.w), centerY(i, this.w), HEX_SIZE * 1.06);
+      if (shallowMask) {
+        const mg = ctx2d(shallowMask.canvas);
+        mg.setTransform(shallowMask.scale, 0, 0, shallowMask.scale, -ox * shallowMask.scale, -oy * shallowMask.scale);
+        mg.beginPath();
+        for (let i = 0; i < n; i++) {
+          const t = tiles[i];
+          if (t.explored && t.terrain === 'Coast') wobblyHex(mg, centerX(i, this.w), centerY(i, this.w), HEX_SIZE * 1.06);
+        }
+        mg.fillStyle = '#fff';
+        mg.fill();
+        blurCanvas(shallowMask.canvas, 10 * K * shallowMask.scale);
       }
-      mg.fillStyle = '#fff';
-      mg.fill();
-      blurCanvas(shallowMask.canvas, 10 * K * shallowMask.scale);
     }
     const ground = new Map<GroundKind, Soft>();
     for (const kind of GROUND_KINDS) {
@@ -946,9 +950,14 @@ export class TerrainCache {
     // for is in; no other chunk does. (A pan or zoom loads sprites for a while, and repainting every chunk on each arrival
     // kept a big view busy for tens of seconds on a slow machine.)
     const artEpoch = cityArtEpoch();
-    if (artEpoch !== this.artEpoch) {
-      const arrived = cityArtArrivals(this.artEpoch);
+    const wEpoch = waterArtEpoch();
+    if (artEpoch !== this.artEpoch || wEpoch !== this.waterEpoch) {
+      const arrived = [
+        ...(artEpoch !== this.artEpoch ? cityArtArrivals(this.artEpoch) : []),
+        ...(wEpoch !== this.waterEpoch ? waterArtArrivals(this.waterEpoch) : []),
+      ];
       this.artEpoch = artEpoch;
+      this.waterEpoch = wEpoch;
       this.epochs++;
       for (const ch of this.chunks.values()) {
         if (!ch.awaits || ch.stale) continue;
@@ -1269,7 +1278,7 @@ export class TerrainCache {
         const canvas = this.spare ?? makeCanvas(CHUNK, CHUNK);
         this.spare = null;
         const out = { awaits: null };
-        this.job = { ...next, canvas, out, artEpoch: cityArtEpoch(), steps: this.paintChunk(canvas, next.lv, next.cx, next.cy, out) };
+        this.job = { ...next, canvas, out, artEpoch: cityArtEpoch(), waterEpoch: waterArtEpoch(), steps: this.paintChunk(canvas, next.lv, next.cx, next.cy, out) };
       }
       const job: Job = this.job;
       if (!stageFits(ran, force, spent, this.stageMs, job.ring ? budgetMs : limit)) break;
@@ -1314,9 +1323,10 @@ export class TerrainCache {
     ch.awaits = job.out.awaits;
     ch.used = this.frame;
     this.renders++;
-    // Sprites that arrived while the chunk was being painted: it may have drawn a town without one.
-    if (ch.awaits && job.artEpoch !== cityArtEpoch()) {
-      for (const key of cityArtArrivals(job.artEpoch)) ch.awaits.delete(key);
+    // Sprites or lazy water textures that arrived while the chunk was being painted: it may have drawn without one.
+    if (ch.awaits && (job.artEpoch !== cityArtEpoch() || job.waterEpoch !== waterArtEpoch())) {
+      if (job.artEpoch !== cityArtEpoch()) for (const key of cityArtArrivals(job.artEpoch)) ch.awaits.delete(key);
+      if (job.waterEpoch !== waterArtEpoch()) for (const key of waterArtArrivals(job.waterEpoch)) ch.awaits.delete(key);
       if (!ch.awaits.size) ch.stale = ch.byArt = true;
     }
     this.failedAt.delete(job.key);
@@ -1357,59 +1367,79 @@ export class TerrainCache {
 
     if (anyExplored) {
       const sc = this.scratchCanvases();
+      const useWaterArt = getTerrainVariant() !== 'current';
+      let anyWater = false;
+      let anyCoast = false;
+      for (const i of tiles) {
+        const t = this.tiles[i];
+        if (!t.explored) continue;
+        if (t.terrain === 'Coast') { anyWater = true; anyCoast = true; break; }
+        if (t.terrain === 'Ocean') anyWater = true;
+      }
+      const waterAwaits: string[] = [];
       world(g);
-      // 1. Deep water: base tone, world-space painterly ocean watercolor, and subtle macro mottle.
+      // 1. Deep water: base tone, world-space painterly ocean watercolor (only where water is present), and subtle macro mottle.
       g.fillStyle = S.deep;
       g.fillRect(x0, y0, cw, cw);
-      const oceanTex = waterTexture('Ocean');
-      if (oceanTex) {
-        const oceanPat = this.pattern(g, 'water:Ocean', () => oceanTex);
-        if (oceanPat) {
-          g.globalAlpha = 0.92 * this.artFade;
-          g.fillStyle = oceanPat;
+      let oceanTex: HTMLImageElement | undefined;
+      if (anyWater && useWaterArt) {
+        oceanTex = requestWaterTexture('Ocean');
+        if (oceanTex) {
+          const oceanPat = this.pattern(g, 'water:Ocean', () => oceanTex!);
+          if (oceanPat) {
+            g.globalAlpha = 0.92 * this.artFade;
+            g.fillStyle = oceanPat;
+            g.fillRect(x0, y0, cw, cw);
+            g.globalAlpha = 1;
+          }
+        } else {
+          waterAwaits.push('water:Ocean');
+        }
+      }
+      if (anyWater) {
+        const mot = this.pattern(g, 'mottle', mottleCanvas);
+        if (mot) {
+          mot.setTransform(new DOMMatrix([4, 0, 0, 4, 0, 0]));
+          g.globalCompositeOperation = S.mottleBlend;
+          g.globalAlpha = S.seaMottle * (oceanTex ? 0.55 : 1);
+          g.fillStyle = mot;
           g.fillRect(x0, y0, cw, cw);
+          g.globalCompositeOperation = 'source-over';
           g.globalAlpha = 1;
         }
       }
-      const mot = this.pattern(g, 'mottle', mottleCanvas);
-      if (mot) {
-        mot.setTransform(new DOMMatrix([4, 0, 0, 4, 0, 0]));
-        g.globalCompositeOperation = S.mottleBlend;
-        g.globalAlpha = S.seaMottle * (oceanTex ? 0.55 : 1);
-        g.fillStyle = mot;
-        g.fillRect(x0, y0, cw, cw);
-        g.globalCompositeOperation = 'source-over';
-        g.globalAlpha = 1;
-      }
-      // 2. Shallows: world-space painterly coast watercolor masked by the organic Coast field.
-      const coastTex = waterTexture('Coast');
-      if (coastTex) {
-        if (this.artFade < 1) {
-          g.globalAlpha = 0.9 * (1 - this.artFade);
+      // 2. Shallows: only needed when the chunk (or its margin) contains explored Coast tiles.
+      if (anyCoast) {
+        const coastTex = useWaterArt && this.soft!.shallowMask ? requestWaterTexture('Coast') : undefined;
+        if (coastTex && this.soft!.shallowMask) {
+          if (this.artFade < 1) {
+            g.globalAlpha = 0.9 * (1 - this.artFade);
+            this.drawSoft(g, this.soft!.shallow, x0, y0, cw);
+          }
+          const wg = ctx2d(sc.ground);
+          wg.setTransform(1, 0, 0, 1, 0, 0);
+          wg.globalAlpha = 1;
+          wg.globalCompositeOperation = 'source-over';
+          wg.clearRect(0, 0, CHUNK, CHUNK);
+          wg.setTransform(s, 0, 0, s, -x0 * s, -y0 * s);
+          const coastPat = this.pattern(wg, 'water:Coast', () => coastTex);
+          if (coastPat) {
+            wg.fillStyle = coastPat;
+            wg.fillRect(x0, y0, cw, cw);
+            wg.globalCompositeOperation = 'destination-in';
+            this.drawSoft(wg, this.soft!.shallowMask, x0, y0, cw);
+            g.setTransform(1, 0, 0, 1, 0, 0);
+            g.globalAlpha = 0.94 * this.artFade;
+            g.drawImage(sc.ground as CanvasImageSource, 0, 0);
+            world(g);
+          }
+        } else {
+          if (useWaterArt && this.soft!.shallowMask) waterAwaits.push('water:Coast');
+          g.globalAlpha = 0.9;
           this.drawSoft(g, this.soft!.shallow, x0, y0, cw);
         }
-        const wg = ctx2d(sc.ground);
-        wg.setTransform(1, 0, 0, 1, 0, 0);
-        wg.globalAlpha = 1;
-        wg.globalCompositeOperation = 'source-over';
-        wg.clearRect(0, 0, CHUNK, CHUNK);
-        wg.setTransform(s, 0, 0, s, -x0 * s, -y0 * s);
-        const coastPat = this.pattern(wg, 'water:Coast', () => coastTex);
-        if (coastPat) {
-          wg.fillStyle = coastPat;
-          wg.fillRect(x0, y0, cw, cw);
-          wg.globalCompositeOperation = 'destination-in';
-          this.drawSoft(wg, this.soft!.shallowMask, x0, y0, cw);
-          g.setTransform(1, 0, 0, 1, 0, 0);
-          g.globalAlpha = 0.94 * this.artFade;
-          g.drawImage(sc.ground as CanvasImageSource, 0, 0);
-          world(g);
-        }
-      } else {
-        g.globalAlpha = 0.9;
-        this.drawSoft(g, this.soft!.shallow, x0, y0, cw);
+        g.globalAlpha = 1;
       }
-      g.globalAlpha = 1;
 
       // 3. Coastline mask, shoreline shallows/foam, coast ink and cartographic swell lines.
       this.coastPixels(sc.mask, sc.lines, x0, y0, s);
@@ -1651,6 +1681,7 @@ export class TerrainCache {
       // Towns in sight above the territory tint: under it a town came out paler than the farms round it (improvements are
       // drawn later, in screen space), and at a 0.18 seat-colour tint a grown city read as a few grey roofs.
       for (const k of traceCityArt(() => this.drawTowns(g, tiles, s, true))) waiting.add(k);
+      for (const k of waterAwaits) waiting.add(k);
       out.awaits = waiting.size ? waiting : null;
       // 12. Fog hatch and the edge of current vision.
       if (anyFog) {
@@ -2178,8 +2209,8 @@ export class TerrainCache {
           break;
         }
         case 'Ocean': {
-          // Painted ocean watercolor replaces the isolated vector squiggle; keep it only as fallback.
-          if (waterTexture('Ocean') || rr(5) >= 0.22) break;
+          // Painted ocean watercolor replaces the isolated vector squiggle; keep it in ?terrain=current or as fallback.
+          if ((getTerrainVariant() !== 'current' && waterTexture('Ocean')) || rr(5) >= 0.22) break;
           const ox = (rr(6) - 0.5) * R * 0.8;
           const oy = (rr(7) - 0.5) * R * 0.6;
           g.strokeStyle = S.wave;

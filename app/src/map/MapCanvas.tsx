@@ -18,6 +18,7 @@ import { onReliefLoad } from './reliefJobs';
 import { onImprovementArtLoad } from './improvementArt';
 import { onLandmarkArtLoad } from './landmarks';
 import { onWonderArtLoad } from './wonderArt';
+import { onWaterArtLoad } from './groundTerrain';
 import { cancelSelected, enemyAt, peacefulAt, peacefulRangedAt, rangedEnemyAt, warQueuedNow, foundCitySelected, sleepSelected, skipSelected, moveSelected, rangedSelected, routeClears, selectedOwnUnit, toggleRangedMode, addWaypointSelected, finishWaypoints, routeStops, waypointRoute } from '../commands';
 import { pointerIntent, previewDestination } from './intent';
 import { foundCityBlocker, foundCityUnitBlocker, isFounderCandidate, settlementSite } from '../settlement';
@@ -682,6 +683,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     const offImprovementArt = onImprovementArtLoad(() => (dirty.current = true));
     const offLandmarkArt = onLandmarkArtLoad(() => (dirty.current = true));
     const offWonderArt = onWonderArtLoad(() => (dirty.current = true));
+    const offWaterArt = onWaterArtLoad(() => (dirty.current = true));
     void document.fonts?.ready.then(() => (dirty.current = true));
     // Where a tile is in the viewport, for DOM overlays that point at the map (the advisor's ring).
     setMapProjector((h: Hex) => {
@@ -738,6 +740,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       offImprovementArt();
       offLandmarkArt();
       offWonderArt();
+      offWaterArt();
       ro.disconnect();
       cancelAnimationFrame(resizeFrame);
     };

@@ -40,17 +40,13 @@ function load(url: string): Promise<HTMLImageElement> {
   });
 }
 
-/** Called beside the feature sprite loader, before the first map draw. */
+/** Called beside the feature sprite loader, before the first map draw. Water art loads lazily on map render. */
 export async function loadGroundArt(): Promise<void> {
   const jobs: Promise<void>[] = [];
   for (const kind of GROUND_KINDS) {
     const dir = kind.toLowerCase();
     const file = kind === 'Plains' ? 'texture-1024.png' : 'texture-variety-1024.png';
     jobs.push(load(`${root()}${dir}/${file}`).then((img) => { images.set(`${kind}:texture`, img); }));
-  }
-  for (const kind of WATER_KINDS) {
-    const dir = kind.toLowerCase();
-    jobs.push(load(`${root()}${dir}/texture-1024.png`).then((img) => { images.set(`water:${kind}`, img); }));
   }
   for (const kind of IMPROVEMENT_GROUND_KINDS) {
     jobs.push(load(`${root()}improvements/${kind}-512.png`).then((img) => { images.set(`imp:${kind}`, img); }));
@@ -60,6 +56,37 @@ export async function loadGroundArt(): Promise<void> {
     ['dune', 'desert/256/desert-1.png'],
   ]) jobs.push(load(`${root()}${url}`).then((img) => { images.set(name, img); }));
   await Promise.allSettled(jobs);
+}
+
+const waterLoading = new Set<WaterKind>();
+const waterArrived: string[] = [];
+const waterListeners = new Set<() => void>();
+
+export function waterArtEpoch(): number { return waterArrived.length; }
+export function waterArtArrivals(since: number): string[] { return waterArrived.slice(since); }
+export function onWaterArtLoad(cb: () => void): () => void {
+  waterListeners.add(cb);
+  return () => { waterListeners.delete(cb); };
+}
+
+/**
+ * Returns a painted water texture if decoded, otherwise starts a one-time lazy WebP fetch
+ * and returns undefined so the caller keeps the solid water fallback until arrival.
+ */
+export function requestWaterTexture(kind: WaterKind): HTMLImageElement | undefined {
+  const key = `water:${kind}`;
+  const existing = images.get(key);
+  if (existing) return existing;
+  if (waterLoading.has(kind) || typeof Image === 'undefined') return undefined;
+  waterLoading.add(kind);
+  load(`${root()}${kind.toLowerCase()}/texture-1024.webp`)
+    .then((img) => {
+      images.set(key, img);
+      waterArrived.push(key);
+      for (const cb of waterListeners) cb();
+    })
+    .catch(() => { /* keep solid water fallback */ });
+  return undefined;
 }
 
 export function groundTexture(kind: GroundKind): HTMLImageElement | undefined { return images.get(`${kind}:texture`); }
