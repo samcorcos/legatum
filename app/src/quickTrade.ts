@@ -270,7 +270,7 @@ export function buildQuickTradeRows(
         relation,
         status: 'refused',
         gold: null,
-        reason: 'Would not accept right now.',
+        reason: quote.reason ?? 'Would not accept right now.',
         action,
         queuedOrder: undefined,
         canQuickOffer: false,

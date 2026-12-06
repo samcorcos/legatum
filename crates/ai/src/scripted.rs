@@ -806,7 +806,7 @@ impl ScriptedBrain {
         max_receiver_gold: i32,
     ) -> crate::DealSuggestion {
         if view.finished {
-            return crate::DealSuggestion::Refused;
+            return crate::DealSuggestion::Refused { reason: None };
         }
         let affordable = crate::supply::affordable(view);
         let mut copy = self.quote_copy();

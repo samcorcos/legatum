@@ -271,7 +271,7 @@ pub trait Brain: Send {
         _max_payer_gold: i32,
         _max_receiver_gold: i32,
     ) -> DealSuggestion {
-        DealSuggestion::Refused
+        DealSuggestion::Refused { reason: None }
     }
 
     /// Every brain sees only production it has strategic supply for and never starts more

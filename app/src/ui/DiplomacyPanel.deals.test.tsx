@@ -195,15 +195,15 @@ it('the live answer: below their price they want more; What would it take? fills
   expect(orders()).toEqual([{ type: 'ProposeTreaty', to: 1, kind: 'Alliance', gold: 52, gold_per_turn: 1 }]);
 });
 
-it('a refusal or a lapse says so, whatever the Gold, and leaves the terms alone', async () => {
+it('a refusal or a lapse says so, surfaces any refusal reason, and leaves the terms alone', async () => {
   await start({ gold: 200 });
   stubQuotes((_f, _t, kind) => kind === 'Alliance'
     ? { acceptable: false, gold: 0, affordable: false, no_answer: true }
-    : { acceptable: false, gold: 0, affordable: false });
+    : { acceptable: false, gold: 0, affordable: false, reason: 'You lead the victory race.' });
   render();
   act(() => button('Make a deal')!.click());
   act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-kind-OpenBorders]')!.click());
-  expect(verdict()!.textContent).toBe('Athens refuses Open Borders right now, whatever the Gold.');
+  expect(verdict()!.textContent).toBe('Athens refuses Open Borders right now. You lead the victory race.');
   expect(inTable('What would it take?')!.disabled).toBe(true);
   expect(inTable('Propose deal')!.classList.contains('primary')).toBe(false);
   act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-kind-Alliance]')!.click());
