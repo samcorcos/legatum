@@ -287,20 +287,26 @@ fn melee_arrival_round(
             .then(|| (1, vec![u.pos]));
     }
 
-    // Minimize (cost_spent, steps) to match the engine's cheapest-path movement and tie-break on
-    // fewest steps, then evaluate exact round/hop timing with `melee_arrival_round_for_path`.
-    let mut best: BTreeMap<Hex, (i32, usize)> = BTreeMap::new();
+    // Minimize (cost_spent, tie, steps) to match `path::find_path_by_index` /
+    // `PlayerView::movement_path_with` (preferring land over Coast and roads over off-road on
+    // equal-cost routes), then evaluate exact round/hop timing with `melee_arrival_round_for_path`.
+    let mut best: BTreeMap<Hex, (i32, i32, usize)> = BTreeMap::new();
     let mut parent: BTreeMap<Hex, Hex> = BTreeMap::new();
-    let mut heap: BinaryHeap<Reverse<(i32, usize, Hex)>> = BinaryHeap::new();
-    let mut best_target: Option<(i32, usize, Hex)> = None;
-    best.insert(u.pos, (0, 0));
-    heap.push(Reverse((0, 0, u.pos)));
+    let mut heap: BinaryHeap<Reverse<(i32, i32, usize, Hex)>> = BinaryHeap::new();
+    let mut best_target: Option<(i32, i32, usize, Hex)> = None;
+    best.insert(u.pos, (0, 0, 0));
+    heap.push(Reverse((0, 0, 0, u.pos)));
 
-    while let Some(Reverse((cost_spent, steps, cur))) = heap.pop() {
-        if best.get(&cur).is_some_and(|&b| b < (cost_spent, steps)) {
+    while let Some(Reverse((cost_spent, tie, steps, cur))) = heap.pop() {
+        if best
+            .get(&cur)
+            .is_some_and(|&b| b < (cost_spent, tie, steps))
+        {
             continue;
         }
-        if best_target.is_some_and(|(bc, bs, _)| (cost_spent, steps) >= (bc, bs)) {
+        // Every step costs at least 1, so once `cost_spent >= bc` no further expansion can beat
+        // `best_target` on cost.
+        if best_target.is_some_and(|(bc, _, _, _)| cost_spent >= bc) {
             break;
         }
         let rem_before = u.moves_left - cost_spent;
@@ -315,10 +321,15 @@ fn melee_arrival_round(
                 continue;
             }
             let next_cost = cost_spent + step_cost;
+            let next_tile = view.tile(next).expect("explored tile");
+            let next_tie = tie + i32::from(next_tile.terrain == Some(Terrain::Coast))
+                - i32::from(next_tile.road != 0);
             let next_steps = steps + 1;
             if next == target {
-                if best_target.is_none_or(|(bc, bs, _)| (next_cost, next_steps) < (bc, bs)) {
-                    best_target = Some((next_cost, next_steps, cur));
+                if best_target
+                    .is_none_or(|(bc, bt, bs, _)| (next_cost, next_tie, next_steps) < (bc, bt, bs))
+                {
+                    best_target = Some((next_cost, next_tie, next_steps, cur));
                 }
                 continue;
             }
@@ -335,14 +346,18 @@ fn melee_arrival_round(
                 continue;
             }
             let rem_after = u.moves_left - next_cost;
-            if rem_after > 0 && best.get(&next).is_none_or(|&b| (next_cost, next_steps) < b) {
-                best.insert(next, (next_cost, next_steps));
+            if rem_after > 0
+                && best
+                    .get(&next)
+                    .is_none_or(|&b| (next_cost, next_tie, next_steps) < b)
+            {
+                best.insert(next, (next_cost, next_tie, next_steps));
                 parent.insert(next, cur);
-                heap.push(Reverse((next_cost, next_steps, next)));
+                heap.push(Reverse((next_cost, next_tie, next_steps, next)));
             }
         }
     }
-    let (_, _, origin) = best_target?;
+    let (_, _, _, origin) = best_target?;
     let mut route = vec![target, origin];
     let mut cur = origin;
     while cur != u.pos {
@@ -2020,6 +2035,107 @@ mod tests {
             )
             .is_none(),
             "Ocean tiles must remain impassable in combined forecasts even with Currency"
+        );
+    }
+
+    #[test]
+    fn combined_forecast_pathless_prefers_land_over_coast_matching_phalanx_and_oracle() {
+        let mut s = flat_state(Faction::Sparta, Faction::Rome);
+        s.player_mut(P0).techs.insert(TechId::Currency);
+        let hoplite_pos = Hex::new(4, 4);
+        let coast_mid = Hex::new(4, 5);
+        let land_mid = Hex::new(5, 4);
+        let ally_pos = Hex::new(6, 4);
+        let target = Hex::new(5, 5);
+        let archer_pos = Hex::new(5, 7);
+        s.map.get_mut(coast_mid).unwrap().terrain = Terrain::Coast;
+
+        let hoplite = spawn(&mut s, P0, UnitKind::Spearman, hoplite_pos, 100);
+        spawn(&mut s, P0, UnitKind::Spearman, ally_pos, 100);
+        let archer = spawn(&mut s, P0, UnitKind::Archer, archer_pos, 100);
+        let defender = spawn(&mut s, P2, UnitKind::Spearman, target, 100);
+
+        let v = view0(&mut s);
+        let pathless = forecast_combined_attack(
+            &v,
+            target,
+            &[
+                CombinedAttackInput {
+                    unit: archer,
+                    kind: CombinedAttackKind::Ranged,
+                    path: vec![],
+                },
+                CombinedAttackInput {
+                    unit: hoplite,
+                    kind: CombinedAttackKind::Melee,
+                    path: vec![],
+                },
+            ],
+        )
+        .expect("pathless combined forecast");
+
+        let explicit_land = forecast_combined_attack(
+            &v,
+            target,
+            &[
+                CombinedAttackInput {
+                    unit: archer,
+                    kind: CombinedAttackKind::Ranged,
+                    path: vec![],
+                },
+                CombinedAttackInput {
+                    unit: hoplite,
+                    kind: CombinedAttackKind::Melee,
+                    path: vec![land_mid, target],
+                },
+            ],
+        )
+        .expect("explicit land combined forecast");
+
+        let explicit_coast = forecast_combined_attack(
+            &v,
+            target,
+            &[
+                CombinedAttackInput {
+                    unit: archer,
+                    kind: CombinedAttackKind::Ranged,
+                    path: vec![],
+                },
+                CombinedAttackInput {
+                    unit: hoplite,
+                    kind: CombinedAttackKind::Melee,
+                    path: vec![coast_mid, target],
+                },
+            ],
+        )
+        .expect("explicit coast combined forecast");
+
+        assert!(
+            explicit_land.melee_damage > explicit_coast.melee_damage,
+            "land approach via (5,4) must gain phalanx support over Coast (4,5)"
+        );
+        assert_eq!(pathless.hp_after, explicit_land.hp_after);
+        assert_eq!(pathless.melee_damage, explicit_land.melee_damage);
+        assert_eq!(pathless.total_reply, explicit_land.total_reply);
+
+        let mut map = BTreeMap::new();
+        map.insert(
+            P0,
+            vec![
+                Order::RangedAttack {
+                    unit: archer,
+                    target,
+                },
+                Order::MoveUnit {
+                    unit: hoplite,
+                    to: target,
+                },
+            ],
+        );
+        let (oracle, _) = resolve_tactical_turn(&s, &map);
+        assert_eq!(
+            oracle.units.get(&defender).map_or(0, |u| u.hp),
+            pathless.hp_after
         );
     }
 }
