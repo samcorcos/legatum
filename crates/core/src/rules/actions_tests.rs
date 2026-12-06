@@ -984,10 +984,9 @@ fn celts_feed_every_camp_near_their_cities_and_the_rule_switches_off() {
     // The Gold breakdown the player opens names it on its own line, not under unit upkeep.
     let income = crate::economy::player_income(&now, A).gold;
     assert!(
-        income
-            .parts
-            .iter()
-            .any(|(label, gold)| label == "Feeding the warbands (2 camps \u{d7} 6 Gold)" && *gold == -12),
+        income.parts.iter().any(|(label, gold)| label
+            == "Feeding the warbands (2 camps \u{d7} 6 Gold)"
+            && *gold == -12),
         "{income:?}"
     );
     let unit_line = |st: &GameState| {
@@ -1000,7 +999,10 @@ fn celts_feed_every_camp_near_their_cities_and_the_rule_switches_off() {
     };
     assert_eq!(unit_line(&now), unit_line(&s));
     let before = crate::economy::upkeep_breakdown(&s, A).total;
-    assert_eq!(with.total - before, 2 * crate::data::CELTS_WARBAND_FEED_GOLD);
+    assert_eq!(
+        with.total - before,
+        2 * crate::data::CELTS_WARBAND_FEED_GOLD
+    );
     // A camp beyond 3 tiles of every Celtic city costs nothing.
     let far = now.barbarians.as_mut().unwrap();
     far.camps.truncate(1);
