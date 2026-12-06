@@ -1367,6 +1367,15 @@ pub fn resting_heal(state: &GameState, u: &crate::state::Unit) -> Breakdown {
     {
         result.add("Replaceable Parts", data::REPLACEABLE_PARTS_FIELD_HEAL);
     }
+    // Mass Mobilisation: replacements reach a unit at home.
+    if home
+        && state
+            .player(u.owner)
+            .techs
+            .contains(&TechId::MassMobilisation)
+    {
+        result.add("Mass Mobilisation", data::MASS_MOBILISATION_HOME_HEAL);
+    }
     result
 }
 

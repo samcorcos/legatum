@@ -69,6 +69,8 @@ pub fn era_scaled(design: i32, era: u8) -> i32 {
 }
 pub const HEAL_FIELD: i32 = 10;
 pub const HEAL_TERRITORY: i32 = 20;
+/// Mass Mobilisation: a resting unit in its own territory heals this much more.
+pub const MASS_MOBILISATION_HOME_HEAL: i32 = 10;
 /// Replaceable Parts: a resting unit outside its own territory heals this much more.
 pub const REPLACEABLE_PARTS_FIELD_HEAL: i32 = 5;
 /// HP a city regains at the end of a turn, unless it took damage that turn or an at-war
@@ -1017,7 +1019,10 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
             "Field Cannons can upgrade to Howitzers: fire over terrain at targets your team can see",
             Other,
         )],
-        MassMobilisation => &[("Trench Infantry can upgrade to Infantry", Other)],
+        MassMobilisation => &[
+            ("Trench Infantry can upgrade to Infantry", Other),
+            ("Units heal 10 more in your territory", Other),
+        ],
         Rocketry => &[("Howitzers can upgrade to Artillery", Other)],
         ArmouredWarfare => &[("Early Tanks can upgrade to Tanks", Other)],
         AirPower => &[("Each Biplane can upgrade to either one, your choice", Other)],
