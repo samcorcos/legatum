@@ -1,27 +1,27 @@
-//! Gene `rome_found_now` (with `roman_founders`): Hard Rome turns every veteran into a city.
+//! Gene `rome_found_now` (with `roman_founders`): Hard Rome turns spare veterans into safe cities
+//! while keeping a defensible standing army.
 //!
 //! Rome has no Settlers: a full-health melee unit of level 1 or higher founds a city, and the
-//! unit is the whole price. The older founding path sent at most one veteran a turn, only
-//! after the opening march, only below six cities and only while the army outnumbered the
-//! cities, and it put each veteran through the Settler's site search (quality floors, trip
-//! and army-near gates). A veteran that failed any of those went back to the army and was
-//! parked as a guard. This pass replaces that path:
-//! - **who**: every full-health melee veteran without an order, except the garrison of a city
-//!   with an at-war unit within `GARRISON_ALARM` hexes, a unit a live siege still needs, and
-//!   the Colonia's reserved founder (gene `rome_colonia`).
-//! - **where**: the known legal site it reaches soonest (any land the rules allow, so cities
-//!   pack at the minimum spacing), the better land first among equals. Only a site an at-war
-//!   army in view could take straight back is left out.
+//! unit is the whole price. This pass replaces the older one-per-turn Settler-search path:
+//! - **who**: full-health melee veterans without an order, up to a 6-city cap (5 after turn 130),
+//!   while preserving a standing-army floor (at least 1 soldier for city 2 and 2–3 at 2+ cities
+//!   at peace, `planned_cities + 1` while at public War even if rival cities are in fog). Skips
+//!   the garrison of a city with an at-war unit within `GARRISON_ALARM` hexes, a unit a live
+//!   siege still needs, and the Colonia's reserved founder (gene `rome_colonia`).
+//! - **where**: a known legal site within `MAX_TRAVEL_TURNS` (balanced by site score and travel
+//!   time), excluding war-front tiles (within 3 hexes of an at-war enemy city or 2 hexes of an
+//!   at-war military unit), low-score sites once established (`own_cities >= 3`), and sites an
+//!   at-war army in view could immediately break (`MAX_FRESH_CITY_LOSS`).
 //! - **commitment**: the chosen site is remembered (`CampaignMemory::rome_found_sites`) and
 //!   kept until the unit founds there or the site stops being legal, reachable or holdable,
 //!   so a veteran never trades sites back and forth.
 //! - **claims**: the pass runs before the military passes, so guard, garrison and staging
 //!   passes find the veteran already ordered.
 //! - **wounded**: a wounded veteran is a city waiting on its health. It rests, or steps out of
-//!   reach (gene `roman_veteran_retreat`), at any city count and during the opening march; a
-//!   siege keeps it only above `SIEGE_MIN_HP`, and a fallen enemy city in reach is entered.
-//! - **replacements**: melee is trained for the next founders at any city count
-//!   (`production.rs`).
+//!   reach (gene `roman_veteran_retreat`); a siege keeps it only above `SIEGE_MIN_HP`, and a
+//!   fallen enemy city in reach is entered.
+//! - **replacements**: melee replacements are prioritized while below 6 cities and not
+//!   funding-capped (`production.rs`), leaving mature cities free for economy and combined arms.
 //!
 //! Gene `rome_recruit_captures` (with `rome_found_now`) keeps veterans out of the occupation
 //! lock: the move into a fallen city goes to a recruit when one can make it
