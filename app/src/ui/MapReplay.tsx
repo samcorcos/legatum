@@ -35,7 +35,7 @@ export function MapReplay({
   const [speed, setSpeed] = useState<Speed>(1);
   const [dpr, setDpr] = useState(() => Math.min(2, globalThis.devicePixelRatio || 1));
   const [boxSize, setBoxSize] = useState({ w: 560, h: 320 });
-  const [tip, setTip] = useState<{ city: string; owner: string; capital: boolean; x: number; y: number } | null>(null);
+  const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
 
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -44,6 +44,7 @@ export function MapReplay({
   useEffect(() => {
     setTurn(pg.firstTurn);
     setPlaying(!motionOff && pg.lastTurn > pg.firstTurn);
+    setPointer(null);
   }, [pg.firstTurn, pg.lastTurn, motionOff]);
 
   useEffect(() => {
@@ -116,6 +117,20 @@ export function MapReplay({
   const timelineIndex = useMemo(() => new Map(pg.timeline.map((ev, i) => [ev, i])), [pg.timeline]);
   const empireById = useMemo(() => new Map(pg.empires.map((e) => [e.id, e])), [pg.empires]);
 
+  const tip = useMemo(() => {
+    if (!pointer) return null;
+    const hit = replayCityNear(turnState.cities, view.width, layout, pointer.x, pointer.y);
+    if (!hit) return null;
+    const emp = empireById.get(hit.city.owner);
+    return {
+      city: hit.city.name,
+      owner: emp?.label ?? `Empire ${hit.city.owner + 1}`,
+      capital: hit.city.capital,
+      x: hit.x,
+      y: hit.y,
+    };
+  }, [pointer, turnState.cities, view.width, layout, empireById]);
+
   const atEnd = turn >= pg.lastTurn;
   const togglePlay = () => {
     if (playing) {
@@ -164,18 +179,11 @@ export function MapReplay({
                 style={{ width: layout.w, height: layout.h }}
                 onPointerMove={(e) => {
                   const rect = e.currentTarget.getBoundingClientRect();
-                  const hit = replayCityNear(turnState.cities, view.width, layout, e.clientX - rect.left, e.clientY - rect.top);
-                  if (!hit) { setTip(null); return; }
-                  const emp = empireById.get(hit.city.owner);
-                  setTip({
-                    city: hit.city.name,
-                    owner: emp?.label ?? `Empire ${hit.city.owner + 1}`,
-                    capital: hit.city.capital,
-                    x: hit.x,
-                    y: hit.y,
-                  });
+                  const x = e.clientX - rect.left;
+                  const y = e.clientY - rect.top;
+                  setPointer((prev) => (prev && prev.x === x && prev.y === y ? prev : { x, y }));
                 }}
-                onPointerLeave={() => setTip(null)}
+                onPointerLeave={() => setPointer(null)}
               />
               {tip && (
                 <div className="mr-tip" aria-hidden="true" style={{ left: tip.x, top: tip.y }}>

@@ -11,6 +11,9 @@ import { coopVsAiSetup } from '../gameSetup';
 import { FakeSocket } from '../test/fakeSocket';
 import { useCombatFx } from '../feel';
 import { RemoteClient, setLocalEndpoint } from '../remote';
+import { hexAt, hexToPixel } from '../hex';
+import { minimapLayout, worldToMini } from '../map/minimapView';
+import { HEX_SIZE } from '../map/render';
 import type { SaveFile } from '../store';
 
 let root: Root;
@@ -535,4 +538,87 @@ it('Map Replay exposes proper radiogroup keyboard navigation, native empire butt
   const buttonsAfter = [...host.querySelectorAll<HTMLButtonElement>('[data-testid="replay-chronicle"] .mr-ev-btn')];
   expect(buttonsAfter).toHaveLength(2);
   expect(buttonsAfter[1]).toBe(firstEvBtn);
+});
+
+it('Map Replay updates a stationary hover tooltip across capture and clears it on raze', () => {
+  const baseView = useGame.getState().views![0];
+  expect(baseView.players.length).toBeGreaterThanOrEqual(2);
+  const p0 = baseView.players[0];
+  const p1 = baseView.players[1];
+
+  act(() => useGame.setState({
+    outcomeDismissed: false,
+    views: useGame.getState().views!.map((v) => ({
+      ...v,
+      replay_terrain: new Array(v.width * v.height).fill('Plains'),
+      history: {
+        first_turn: 1,
+        empires: v.players.map((p) => ({
+          vp: [0, 1, 2 + p.id],
+          cities: [1, 1, 0],
+          population: [1, 2, 1],
+          science: [1, 2, 3],
+          gold: [10, 20, 30],
+          army: [5, 6, 7],
+          techs: [0, 1, 1],
+          era: [1, 1, 2],
+        })),
+        chronicle: [
+          { kind: 'Founded', turn: 1, player: p0.id, city: 'Kyoto' },
+          { kind: 'Captured', turn: 2, city: 'Kyoto', from: p0.id, by: p1.id },
+          { kind: 'Won', turn: 3, team: v.team, reason: 'Ada held 10 of 10 VP for 10 turns' },
+        ],
+        owner_deltas: [[[0, p0.id]], [[0, p1.id]], [[0, null]]],
+        city_events: [
+          { kind: 'Founded', turn: 1, tile: 0, owner: p0.id, name: 'Kyoto', capital: true },
+          { kind: 'Transferred', turn: 2, tile: 0, owner: p1.id },
+          { kind: 'Removed', turn: 3, tile: 0 },
+        ],
+      },
+    })),
+  }));
+
+  act(() => button('See the game report')!.click());
+  const replayTab = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((b) => b.textContent?.includes('Map replay'))!;
+  act(() => replayTab.click());
+
+  const canvas = host.querySelector<HTMLCanvasElement>('[data-testid="map-replay-canvas"]')!;
+  const view = useGame.getState().views![0];
+  const layout = minimapLayout(view, 220, 160);
+  vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
+    left: 0,
+    top: 0,
+    right: layout.w,
+    bottom: layout.h,
+    width: layout.w,
+    height: layout.h,
+    x: 0,
+    y: 0,
+    toJSON: () => ({}),
+  });
+
+  const w = hexToPixel(hexAt(0, view.width), HEX_SIZE);
+  const p = worldToMini(layout, w.x, w.y);
+
+  // Hover over Kyoto on Turn 1 and keep the pointer stationary across turns 2 and 3.
+  act(() => {
+    canvas.dispatchEvent(new PointerEvent('pointermove', { clientX: p.x, clientY: p.y, bubbles: true }));
+  });
+  const tipTurn1 = host.querySelector('.mr-tip');
+  expect(tipTurn1).not.toBeNull();
+  expect(tipTurn1!.textContent).toContain('Kyoto');
+  expect(tipTurn1!.textContent).toContain('You');
+
+  // Turn 2: Kyoto is captured by player 1 while pointer stays still.
+  const nextBtn = host.querySelector<HTMLButtonElement>('button[aria-label="Next turn"]')!;
+  act(() => nextBtn.click());
+  const tipTurn2 = host.querySelector('.mr-tip');
+  expect(tipTurn2).not.toBeNull();
+  expect(tipTurn2!.textContent).toContain('Kyoto');
+  expect(tipTurn2!.textContent).toContain(p1.faction);
+  expect(tipTurn2!.textContent).not.toContain('You');
+
+  // Turn 3: Kyoto is razed while pointer stays still; tooltip must clear.
+  act(() => nextBtn.click());
+  expect(host.querySelector('.mr-tip')).toBeNull();
 });
