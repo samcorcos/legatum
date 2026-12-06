@@ -85,7 +85,7 @@ pub struct TileImprovement {
     /// The upgraded form (Deep Mine...): known only for the viewer's own tiles.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub upgraded: bool,
-    /// Railways +1 Production bonus on Mines / Quartz Mines: known only for the viewer's own tiles.
+    /// Steam Power's +1 Production bonus on Mines / Quartz Mines (the field keeps its first name): known only for the viewer's own tiles.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub railways: bool,
     /// Pillaged: yields no resource bonus and no improved-deposit supply bonus until repaired.
@@ -1725,7 +1725,7 @@ fn improvement_view(
         && crate::improvements::upgraded(kind, |tech| state.player(me).techs.contains(&tech));
     let railways = has_resource
         && matches!(kind, ImprovementKind::Mine | ImprovementKind::QuartzMine)
-        && state.player(me).techs.contains(&TechId::Railways);
+        && state.player(me).techs.contains(&TechId::SteamPower);
     Some(TileImprovement {
         kind,
         upgraded,
@@ -2604,10 +2604,17 @@ pub fn player_view_cached(
     }
 }
 
-/// Omniscient view for AI-vs-AI observer mode: every tile explored and visible, all units,
-/// camps, aircraft and cities (with each city's owner detail), and every empire marked as met.
+/// Omniscient view for AI-vs-AI observer mode (anchored on seat 0).
 pub fn observer_view(state: &GameState) -> PlayerView {
-    let mut view = player_view(state, PlayerId(0));
+    observer_view_for(state, PlayerId(0))
+}
+
+/// Omniscient view for observer mode anchored on `perspective`: every tile explored and visible,
+/// all units, camps, aircraft and cities (with each city's owner detail), and every empire marked
+/// as met. `view.me` and `view.team` stay bound to `perspective` so an eliminated non-zero seat
+/// keeps its own identity instead of looking like seat 0.
+pub fn observer_view_for(state: &GameState, perspective: PlayerId) -> PlayerView {
+    let mut view = player_view(state, perspective);
     let tiles: Vec<TileView> = state
         .map
         .tiles
@@ -2627,7 +2634,7 @@ pub fn observer_view(state: &GameState) -> PlayerView {
                 resource: t.resource,
                 improvement: improvement_view(
                     state,
-                    t.owner.unwrap_or(PlayerId(0)),
+                    t.owner.unwrap_or(perspective),
                     t,
                     Some((t.improved, t.terrain_improvement, t.pillaged)),
                 ),
@@ -4679,7 +4686,7 @@ pub(crate) mod tests {
         techs.insert(TechId::CropRotation);
         techs.insert(TechId::BronzeWorking);
         techs.insert(TechId::IronWorking);
-        techs.insert(TechId::Railways);
+        techs.insert(TechId::SteamPower);
         visibility::update_explored(&mut s);
 
         let v = player_view(&s, P0);

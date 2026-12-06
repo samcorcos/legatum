@@ -3,7 +3,7 @@ import { CelebrationProvider, MomentLane } from '../celebrate/MomentLane';
 import { PeopleIntro } from '../celebrate/PeopleIntro';
 import { lazy, memo, Suspense, useEffect, useState, type ComponentType } from 'react';
 import { warmDiplomacyArt, warmSmallArt, warmTechTreeArt } from '../artWarm';
-import { isEliminated, useGame } from '../store';
+import { isReadOnlyObserver, isSeatEliminated, seatSpectator, useGame } from '../store';
 import { MapCanvas } from '../map/MapCanvas';
 
 // Heavy non-initial dialogs stay out of the initial GameScreen chunk until first opened; once
@@ -39,7 +39,7 @@ const MemoDiplomacyPanel = lazyPanel(
 const MemoPeaceTalks = lazyPanel(
   () => useGame((s) => {
     const v = s.views?.[s.seat];
-    return !!s.diplomacyTakeover || (!!v && (v.diplomacy.proposals.length > 0 || (v.diplomacy.calls?.length ?? 0) > 0));
+    return !isReadOnlyObserver(s) && (!!s.diplomacyTakeover || (!!v && (v.diplomacy.proposals.length > 0 || (v.diplomacy.calls?.length ?? 0) > 0)));
   }),
   () => import('../celebrate/PeaceTalks').then((m) => ({ default: m.PeaceTalks })),
 );
@@ -50,7 +50,7 @@ const MemoObjectiveSheet = lazyPanel(
 const MemoGameOver = lazyPanel(
   () => useGame((s) => {
     const v = s.views?.[s.seat];
-    return !!v && (v.finished || isEliminated(v));
+    return !!v && (v.finished || isSeatEliminated(v, seatSpectator(s.spectator, s.seat, s.views?.length ?? 0)));
   }),
   () => import('../ui/GameOver').then((m) => ({ default: m.GameOver })),
 );
@@ -175,7 +175,7 @@ const BusyOverlay = memo(function BusyOverlay() {
 
 export function GameScreen() {
   const me = useGame((s) => s.views?.[s.seat]?.me ?? null);
-  const observerActive = useGame((s) => s.observer.active);
+  const observerActive = useGame(isReadOnlyObserver);
   const conn = useGame((s) => (s.client?.kind === 'remote' ? s.net?.conn : null));
   const away = useGame((s) => awayLine(awayPlayers(s), 'until'));
   const credentialRejected = useGame((s) => s.client?.kind === 'remote' && s.net?.credentialRejected);

@@ -54,12 +54,14 @@ describe('tech card effect icons', () => {
   it('say which unit line upgrades, with that unit as the icon', () => {
     expect(techCardUnlocks(research, 'Chivalry', 'India').map((u) => u.label)).toEqual(['Cataphracts can upgrade to Knights']);
     expect(icons('Chivalry')).toEqual(['unit-cataphract']);
-    expect(techCardUnlocks(research, 'Rifling', 'India').map((u) => u.label)).toEqual(['Musketmen can upgrade to Riflemen']);
+    expect(techCardUnlocks(research, 'Rifling', 'India').map((u) => u.label)).toEqual(['Musketmen can upgrade to Riflemen: Siege built in']);
     // The Mongols buy Siege from the Medieval era, so their cards carry the Siege lines too.
     expect(techCardUnlocks(research, 'Metallurgy', 'Mongols').map((u) => u.label)).toEqual(['Siege: full damage to Walls up to level III', 'Knights can upgrade to Cuirassiers']);
     expect(techCardUnlocks(research, 'Metallurgy', 'India').map((u) => u.label)).toEqual(['Siege: full damage to Walls up to level III', 'Knights can upgrade to Cuirassiers']);
-    expect(techCardUnlocks(research, 'Machinery', 'India').map((u) => u.label)).toEqual(['Siege: full damage to Walls up to level II', '+1 Production for each Workshop, Forge and Factory', 'Can build Lumber Mills on Forest (+1 Production)', 'Composite Archers can upgrade to Crossbowmen']);
-    expect(icons('Machinery')).toEqual(['ui-siege', 'building-workshop', 'building-mill', 'unit-compositearcher']);
+    expect(techCardUnlocks(research, 'Machinery', 'India').map((u) => u.label)).toEqual(['Siege: full damage to Walls up to level II', 'Can build Lumber Mills on Forest (+1 Production)', 'Composite Archers can upgrade to Crossbowmen']);
+    expect(icons('Machinery')).toEqual(['ui-siege', 'building-mill', 'unit-compositearcher']);
+    expect(techCardUnlocks(research, 'Guilds', 'India').map((u) => u.label)).toEqual(['+1 Production for each Workshop, Forge and Factory']);
+    expect(icons('Guilds')).toEqual(['building-workshop']);
   });
 });
 
@@ -96,7 +98,7 @@ describe('faction-accurate tech cards', () => {
     expect(techHasBenefit('Mongols', 'Masonry')).toBe(true);
     // The Nile: Egypt has no Production, so Bronze Working's Workshop does nothing for it: Egypt skips it.
     // Chivalry lost the Castle to Walls levels (rules 58); the Aztecs cannot ride, so they skip it until it gets an Aztec benefit (asked Sam, 2026-11-25).
-    const noBenefit = new Set<string>(['Egypt BronzeWorking', 'Aztecs Chivalry']);
+    const noBenefit = new Set<string>(['Egypt BronzeWorking', 'Egypt AssemblyLine', 'Aztecs Chivalry', 'Aztecs Horsemanship']);
     // Egypt's cards drop the lines that only add Production.
     expect(techCardUnlocks(research, 'Masonry', 'Egypt')).toEqual([]);
     // ...and its building and wonder tiles drop their Production yield (the Marib Dam' +1 Production).
@@ -104,7 +106,7 @@ describe('faction-accurate tech cards', () => {
       yields: { food: 0, production: 1, gold: 0, science: 0 }, city_strength: 0, unit_strength: 0, upgrade_cost: null }] } as unknown as ResearchView;
     expect(techCardUnlocks(pyramids, 'Masonry', 'Egypt')[0].yields).toEqual([]);
     expect(techCardUnlocks(pyramids, 'Masonry', 'India')[0].yields).toEqual([['production', 1]]);
-    expect(techCardUnlocks(research, 'Machinery', 'Egypt').map((u) => u.label)).not.toContain('+1 Production for each Workshop, Forge and Factory');
+    expect(techCardUnlocks(research, 'Guilds', 'Egypt').map((u) => u.label)).not.toContain('+1 Production for each Workshop, Forge and Factory');
     for (const faction of FACTIONS) for (const tech of TECHS) expect(techHasBenefit(faction, tech), `${faction} ${tech}`).toBe(!noBenefit.has(`${faction} ${tech}`));
   });
 });

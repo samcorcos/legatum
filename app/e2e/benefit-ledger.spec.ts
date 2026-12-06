@@ -53,7 +53,7 @@ for (const size of sizes) for (const [era, name] of eras.entries()) {
         expect(await art.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
       }
       if (tech === 'Feudalism') await expect(ledger).toContainText('From Phalangite');
-      if (tech === 'Machinery') await expect(ledger).toContainText('Grand Canal');
+      if (tech === 'Guilds') await expect(ledger).toContainText('Grand Canal');
       if (tech === 'Education') await expect(ledger).toContainText('University');
       if (tech === 'StealthTechnology') {
         await expect(ledger).toContainText('Stealth Bomber'); await expect(ledger).toContainText('Stealth Fighter');

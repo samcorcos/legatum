@@ -140,7 +140,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await loadFixture(page, coreFixture(ancient), 2);
     await page.locator('.topbar .research-chip').click();
     const research = page.locator('dialog.tech-modal');
-    await expect(research.locator('.tree-node')).toHaveCount(45);
+    await expect(research.locator('.tree-node')).toHaveCount(49);
     await expect(research.getByTestId('tree-order-badge')).toHaveText(['1', '2']);
     await research.locator('.tree-node[data-tech="Writing"]').click();
     await research.locator('.tree-inspector summary').filter({ hasText: /^Research cost$/ }).click();

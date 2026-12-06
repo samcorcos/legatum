@@ -222,7 +222,7 @@ const ZERO: Yields = { food: 0, production: 0, gold: 0, science: 0 };
 /** A resource's worked-tile bonus (the view only lists resources the viewer knows). */
 const resourceBonus = (r: Resource | null | undefined): Yields => (r ? RESOURCE_INFO[r].bonus : ZERO);
 
-/** An improved resource's bonus, with the upgrade's extra yield and Railways Mine bonus when applicable. */
+/** An improved resource's bonus, with the upgrade's extra yield and Steam Power's Mine bonus when applicable. */
 function improvedTileBonus(r: Resource, upgraded: boolean, railways = false): Yields {
   const b = resourceBonus(r), up = upgraded ? improvementUpgradeYields(r) : ZERO;
   const rails = railways && improvementRailwaysBonus(r) ? 1 : 0;
@@ -244,7 +244,7 @@ export function improvedTerrainBonus(kind: ImprovementKind, upgraded: boolean, _
 export function tileYields(faction: Faction, tile: Pick<TileView, 'terrain' | 'resource' | 'improvement' | 'landmark'>): Yields {
   if (tile.landmark) return { food: 0, production: 0, gold: 0, science: 0 };
   if (!tile.terrain) return ZERO;
-  // An improvement yields its bonus once built and not pillaged (plus upgrade and Railways on Mines).
+  // An improvement yields its bonus once built and not pillaged (plus upgrade and Steam Power on Mines).
   const t = terrainYields(faction, tile.terrain);
   const imp = tile.improvement;
   const b = !imp || imp.pillaged

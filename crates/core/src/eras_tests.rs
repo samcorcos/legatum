@@ -715,7 +715,7 @@ fn every_seats_view_shows_each_empires_era_and_the_research_view_the_firsts() {
         (v1.research.era, v1.research.era_name.as_str()),
         (4, "Industrial")
     );
-    assert_eq!((v1.research.era_total, v1.research.era_known), (5, 0));
+    assert_eq!((v1.research.era_total, v1.research.era_known), (6, 0));
     // The era survives the wire format.
     let json = serde_json::to_string(&v0.players[1]).unwrap();
     assert!(json.contains("\"era\":5"), "{json}");
@@ -1069,10 +1069,10 @@ fn the_buildings_and_their_unlock_techs_follow_the_new_tree() {
         (B::Forge, TechId::IronWorking),
         (B::GreatLibrary, TechId::Philosophy),
         (B::MaribDam, TechId::Masonry),
-        (B::GrandCanal, TechId::Machinery),
+        (B::GrandCanal, TechId::Guilds),
         (B::VenetianArsenal, TechId::MilitaryEngineering),
-        (B::SuezCanal, TechId::Railways),
-        (B::HighlandParkFordPlant, TechId::ReplaceableParts),
+        (B::SuezCanal, TechId::SteamPower),
+        (B::HighlandParkFordPlant, TechId::AssemblyLine),
         (B::BletchleyPark, TechId::Electronics),
         (B::KennedySpaceCenter, TechId::GuidedMissiles),
         (B::Fab18, TechId::Robotics),
@@ -1197,11 +1197,9 @@ fn earlier_tech_effects_change_city_yields_and_unit_costs() {
     ]
     .into();
     let before = yields(&s);
-    s.player_mut(P0).techs.extend([
-        TechId::CropRotation,
-        TechId::Machinery,
-        TechId::PrintingPress,
-    ]);
+    s.player_mut(P0)
+        .techs
+        .extend([TechId::CropRotation, TechId::Guilds, TechId::PrintingPress]);
     let after = yields(&s);
     assert_eq!(after.food, before.food + 1);
     assert_eq!(after.production, before.production + 1);
@@ -1213,7 +1211,7 @@ fn earlier_tech_effects_change_city_yields_and_unit_costs() {
         .buildings
         .insert(BuildingKind::Factory);
     let factory = yields(&s).production;
-    s.player_mut(P0).techs.insert(TechId::ReplaceableParts);
+    s.player_mut(P0).techs.insert(TechId::AssemblyLine);
     assert_eq!(yields(&s).production, factory + 2);
     let spearman = ProductionItem::Unit {
         unit: UnitKind::Spearman,
@@ -1248,7 +1246,7 @@ fn improvement_steps_follow_their_techs() {
     let iron = [TechId::IronWorking];
     assert_eq!(
         knows(&iron, Resource::Iron).production + 1,
-        knows(&[TechId::IronWorking, TechId::Railways], Resource::Iron).production
+        knows(&[TechId::IronWorking, TechId::SteamPower], Resource::Iron).production
     );
     // Combustion reveals Oil and upgrades its well in one step: hidden, then the +1 Gold step.
     assert_eq!(knows(&[], Resource::Oil), crate::Yields::ZERO);

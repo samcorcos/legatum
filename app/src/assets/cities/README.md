@@ -11,8 +11,8 @@ To give neighbouring cities of the same `(era, tier)` distinct architectural ide
 - **Eras/tiers without variants** (such as `hamlet`, `machine`, and `contemporary`) fall back automatically to the base `<era>-<tier>` sprite.
 
 
-## Medieval wall-ring prototype
+## Size-specific wall rings (`-town`, `-city`, `-metropolis`)
 
-Medieval towns, cities and metropolises use `medieval-walls-town`, `medieval-walls-city` and `medieval-walls-metropolis` in the same 512 px frame, with 128 px and 64 px derivatives. Towns have lower curtain walls, slimmer towers and a simple front gate. Cities and metropolises have more wall bays around a larger, transparent court. Hamlets use the original compact ring. Other eras, specialized ring art and construction footings retain their existing sprites when a size-specific variant is absent.
+Medieval through Future eras (`medieval`, `renaissance`, `industrial`, `machine`, `modern`, `contemporary`, `future`, including Switzerland's Renaissance Bastion ring) ship dedicated `<era>-walls-town`, `<era>-walls-city`, and `<era>-walls-metropolis` rings in the shared 512 px frame with 128 px and 64 px Lanczos derivatives (Medieval prototype in #874; Renaissance through Future in #865). Towns have lower curtain walls, slimmer towers/bastions, and a modest human-scale front gate; Cities and Metropolises expand circumference with finer, smaller-scale towers/bastions and longer curtain-wall bays around a wide transparent court so masonry scale stays proportional as cities grow. Hamlets, Ancient/Classical eras, specialized ring art (`constantinople-walls`), and construction footings retain their existing base rings when a size-specific variant is absent.
 
-The prototype reuses the established ring centre, ground registration, front/back split and width cap. See `medieval-walls-size-prototype.prompt.txt` for the artwork prompts and asset preparation.
+All size-specific rings reuse the established ring centre, ground registration (`x=18..493`, `bottom=454`), front/back split (`WALL_CUT = 335`), and closed transparent courtyard. See `medieval-walls-size-prototype.prompt.txt` and `walls-size-tiers.prompt.txt` for the artwork prompts and asset preparation.

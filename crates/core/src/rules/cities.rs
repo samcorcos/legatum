@@ -1719,7 +1719,7 @@ pub fn walls_repair_quiet(state: &GameState, c: &City) -> bool {
         .is_none_or(|t| t + crate::combat::WALLS_QUIET_TURNS <= state.turn)
 }
 
-/// Passive repair for damaged standing regular Walls at the end of each turn (rules 104, #863):
+/// Passive repair for damaged standing regular Walls at the end of each turn (rules 105, #863):
 /// once the city has gone `WALLS_QUIET_TURNS` (5) turns without a hit (`walls_repair_quiet`) and
 /// no at-war military unit stands adjacent (`heal_blocked_by_adjacent_enemy`), standing Walls
 /// (`wall_tier() > 0 && walls_damage > 0`) regain `WALLS_REPAIR_PER_TURN` (20) HP, capped at full
@@ -1759,7 +1759,7 @@ pub fn constantinople_walls_quiet(state: &GameState, c: &City) -> bool {
 }
 
 /// The Walls of Constantinople at the end of each turn (rules 81, #487; quiet wait raised to 5 in
-/// rules 104, #863), after city healing:
+/// rules 105, #863), after city healing:
 /// - **Era:** standing Walls rise to the owner's era level (`constantinople_walls_level`). A full
 ///   bar stays full; a damaged one keeps its current strength (the new levels arrive as damage),
 ///   so an era change never repairs it.

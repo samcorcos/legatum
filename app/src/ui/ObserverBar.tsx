@@ -6,14 +6,65 @@ import './observerBar.css';
 
 export function ObserverBar() {
   const observer = useGame((s) => s.observer);
+  const spectator = useGame((s) => s.spectator);
   const view = useGame((s) => (s.views ? s.views[s.seat] : null));
+  const report = useGame((s) => s.report);
+  const reportOpen = useGame((s) => s.reportOpen);
+  const set = useGame((s) => s.set);
   const togglePlay = useGame((s) => s.observerTogglePlay);
   const stepBack = useGame((s) => s.observerStepBack);
   const stepForward = useGame((s) => s.observerStepForward);
   const setSpeed = useGame((s) => s.observerSetSpeed);
   const setPerspective = useGame((s) => s.observerSetPerspective);
+  const setSpectatorPerspective = useGame((s) => s.setSpectatorPerspective);
 
-  if (!observer.active || !view) return null;
+  if (!view) return null;
+
+  if (!observer.active) {
+    if (!spectator.unlocked || view.finished) return null;
+    const specValue = spectator.perspective === 'god' ? 'god' : String(spectator.perspective);
+    const onSpecPerspectiveChange = (raw: string) => {
+      const next: ObserverPerspective = raw === 'god' ? 'god' : Number(raw);
+      setSpectatorPerspective(next);
+    };
+    return (
+      <div className="observer-bar spectator-bar paper-grain" role="toolbar" aria-label="Spectator controls" data-testid="spectator-bar">
+        <span className="spec-label">Spectating</span>
+        <span className="obs-sep" aria-hidden="true" />
+        <label className="obs-view-wrap">
+          <span className="sr-only">View perspective</span>
+          <select
+            className="obs-select obs-perspective spec-perspective"
+            aria-label="View perspective"
+            value={specValue}
+            onChange={(e) => onSpecPerspectiveChange(e.target.value)}
+            data-testid="spectator-perspective"
+          >
+            <option value="god">All Empires (Full Map)</option>
+            {view.players.map((p) => (
+              <option key={p.id} value={String(p.id)}>
+                {empireOfPlayer(view, p.id)}{p.alive ? '' : ' (eliminated)'}
+              </option>
+            ))}
+          </select>
+        </label>
+        {report && (
+          <>
+            <span className="obs-sep" aria-hidden="true" />
+            <button
+              type="button"
+              className={`btn quiet obs-btn${reportOpen ? ' active' : ''}`}
+              onClick={() => set({ reportOpen: !reportOpen })}
+              aria-pressed={reportOpen}
+              data-testid="spectator-events"
+            >
+              Events
+            </button>
+          </>
+        )}
+      </div>
+    );
+  }
 
   const backEnabled = canStepBack(observer);
   const forwardDisabled = view.finished && observer.cursor >= observer.history.length - 1;

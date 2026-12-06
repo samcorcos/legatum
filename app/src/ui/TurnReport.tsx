@@ -42,7 +42,7 @@ export function LastTurnButton({ className = '' }: { className?: string }) {
   const report = useGame((s) => s.report);
   const open = useGame((s) => s.reportOpen);
   const seat = useGame((s) => s.seat);
-  const godView = useGame((s) => s.observer.active && s.observer.perspective === 'god');
+  const godView = useGame((s) => (s.observer.active && s.observer.perspective === 'god') || (s.spectator.unlocked && s.spectator.perspective === 'god'));
   const touch = useCoarsePointer();
   const views = useGame((s) => s.views);
   const counts = useMemo(() => {
@@ -97,7 +97,7 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
   const history = useGame((s) => s.reportHistory);
   const reportFocus = useGame((s) => s.reportFocus);
   const requested = useGame((s) => s.reportOpen);
-  const godView = useGame((s) => s.observer.active && s.observer.perspective === 'god');
+  const godView = useGame((s) => (s.observer.active && s.observer.perspective === 'god') || (s.spectator.unlocked && s.spectator.perspective === 'god'));
   const { holding } = useCelebration();
   const open = requested && !holding;
   const seat = useGame((s) => s.seat);

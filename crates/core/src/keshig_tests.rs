@@ -36,7 +36,7 @@ fn the_keshig_is_a_classical_cataphract_with_a_bow_and_the_mongol_horseman_is_or
             KESHIG_RANGE
         )
     );
-    assert_eq!(k.requires, Some(TechId::IronWorking));
+    assert_eq!(k.requires, Some(TechId::Horsemanship));
     assert_eq!(k.moves, data::MOUNTED_MOVES + 1, "the Mongol +1 move");
     assert!(k.cost > c.cost, "the bow costs Production");
     assert_eq!(k.upgrades_to, Some(UnitKind::Knight));
@@ -248,6 +248,7 @@ fn mongols_horse_discount_exact_integer_costs_and_early_tank_boundary() {
     for p in [PlayerId(0), PlayerId(1)] {
         for tech in [
             TechId::IronWorking,
+            TechId::Horsemanship,
             TechId::Chivalry,
             TechId::Metallurgy,
             TechId::Combustion,

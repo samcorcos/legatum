@@ -328,7 +328,8 @@ fn can_found(state: &GameState, owner: PlayerId, pos: Hex) -> bool {
         && state
             .map
             .get(pos)
-            .is_some_and(|t| t.owner.is_none_or(|p| p == owner))
+            // A natural wonder's tile is never a city site.
+            .is_some_and(|t| t.wonder.is_none() && t.owner.is_none_or(|p| p == owner))
         && state
             .cities
             .values()

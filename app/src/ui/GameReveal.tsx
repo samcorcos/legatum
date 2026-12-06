@@ -120,7 +120,7 @@ export function GameReveal({
           {fallen ? (
             <div className="gr-reason">
               <p>Your empire has fallen</p>
-              <p>No cities or settlers remain.</p>
+              <p>{reason ?? 'No cities or settlers remain.'}{finish && <span className="gr-finish"> {finish}</span>}</p>
             </div>
           ) : (
             <p className="gr-reason">{reason && <Amounts text={reason} />}{finish && <span className="gr-finish"> {finish}</span>}</p>

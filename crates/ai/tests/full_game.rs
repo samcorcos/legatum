@@ -27,6 +27,8 @@ struct Summary {
     /// How often each (units, tile) bounce happened.
     bounce_counts: BTreeMap<(Vec<UnitId>, Hex), u32>,
     max_bounce_repeats: u32,
+    /// (turn, player) of every same-turn founding clash, unscripted seats included.
+    found_clashes: std::collections::BTreeSet<(u32, u8)>,
 }
 
 /// Tuning experiments: `KNOBS_INDIA=80,45,40,50,70` (expansion, military, science, economy,
@@ -118,6 +120,11 @@ fn play(seed: u64, turns: u32, random_seats: &[u8]) -> Summary {
             })
         };
         for e in events {
+            if let Event::OrderFailed { player, reason } = &e
+                && reason.contains("another settler tried to found too close")
+            {
+                s.found_clashes.insert((turn, player.0));
+            }
             match e {
                 Event::OrderFailed { player, reason }
                     if scripted(player) && shot_at_razed_city(player, &reason) => {}
@@ -211,12 +218,17 @@ fn scripted_orders_all_validate_and_succeed_in_a_real_game() {
             if !f.contains("another settler tried to found too close") {
                 return false;
             }
-            let turn = f.split(" player").next().unwrap_or_default();
-            let players: std::collections::BTreeSet<&str> = s
-                .failed
+            // The unscripted seat's half of a clash is not in `failed`, so count every seat.
+            let turn: u32 = f
+                .strip_prefix("turn ")
+                .and_then(|r| r.split(' ').next())
+                .and_then(|t| t.parse().ok())
+                .unwrap_or_default();
+            let players: std::collections::BTreeSet<u8> = s
+                .found_clashes
                 .iter()
-                .filter(|g| g.starts_with(turn) && g.contains("another settler tried to found"))
-                .filter_map(|g| g.split(" player ").nth(1).and_then(|r| r.split(':').next()))
+                .filter(|(t, _)| *t == turn)
+                .map(|(_, p)| *p)
                 .collect();
             players.len() >= 2
         };

@@ -1553,8 +1553,10 @@ fn no_faction_ever_researches_a_tech_that_gives_it_nothing() {
     assert_eq!(
         skips,
         vec![
+            (Faction::Aztecs, TechId::Horsemanship),
             (Faction::Aztecs, TechId::Chivalry),
             (Faction::Egypt, TechId::BronzeWorking),
+            (Faction::Egypt, TechId::AssemblyLine),
         ]
     );
     // The Nile takes all Production, so Egypt's cards drop the lines that only add Production
@@ -1587,13 +1589,16 @@ fn a_new_game_gives_each_faction_its_skipped_techs() {
     let s = game::try_new_game(&setup).unwrap();
     assert_eq!(
         s.player(P).techs.iter().copied().collect::<Vec<_>>(),
-        vec![TechId::BronzeWorking]
+        vec![TechId::BronzeWorking, TechId::AssemblyLine]
     );
     assert!(s.player(PlayerId(1)).techs.is_empty());
     assert!(s.player(PlayerId(2)).techs.is_empty());
     // Egypt's research screen counts four Ancient technologies, without Bronze Working.
     let v = legatum_core::view::player_view(&s, P);
-    assert_eq!(v.research.skipped, vec![TechId::BronzeWorking]);
+    assert_eq!(
+        v.research.skipped,
+        vec![TechId::BronzeWorking, TechId::AssemblyLine]
+    );
     assert_eq!(
         (v.research.era, v.research.era_total, v.research.era_known),
         (0, 4, 0)
@@ -1631,12 +1636,16 @@ fn research_cards_show_only_what_helps_the_faction() {
     let rules = Default::default();
     for f in Faction::ALL {
         for tech in TechId::ALL {
-            // Chivalry lost Castle; without the proposed Gold bonus, Aztecs skip it.
+            // Chivalry lost Castle; without the proposed Gold bonus, Aztecs skip it. Horsemanship
+            // holds only the Cataphract, a horse unit the Aztecs never field.
             let has = data::tech_has_benefit(rules, f, tech);
             // The Nile: Egypt has no Production, so Bronze Working (Workshops) gives it nothing.
             // Industrialization still reveals Coal, which its Industrial-era units need.
-            let skipped = (f == Faction::Egypt && tech == TechId::BronzeWorking)
-                || (f == Faction::Aztecs && tech == TechId::Chivalry);
+            // Assembly Line's wonder needs a Factory, which Egypt can never build.
+            let skipped = (f == Faction::Egypt
+                && matches!(tech, TechId::BronzeWorking | TechId::AssemblyLine))
+                || (f == Faction::Aztecs
+                    && matches!(tech, TechId::Horsemanship | TechId::Chivalry));
             assert_eq!(has, !skipped, "{f:?} {tech:?}");
         }
     }

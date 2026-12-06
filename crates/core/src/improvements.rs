@@ -237,7 +237,7 @@ pub fn resource_yields(resource: Resource, knows: impl Fn(TechId) -> bool) -> Yi
     if upgraded(kind_for(resource), &knows) {
         y += upgrade_yields(resource);
     }
-    if railways_boosts_resource(resource) && knows(TechId::Railways) {
+    if railways_boosts_resource(resource) && knows(TechId::SteamPower) {
         y.production += 1;
     }
     y

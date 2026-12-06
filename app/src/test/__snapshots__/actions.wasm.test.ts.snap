@@ -2040,6 +2040,7 @@ exports[`one-time actions core behavior > validates and spends the free technolo
       "Currency",
       "Writing",
       "IronWorking",
+      "Horsemanship",
     ],
     "from": 0,
     "pending": 1,

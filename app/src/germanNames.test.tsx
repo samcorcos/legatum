@@ -28,9 +28,9 @@ it('the supply users name the viewer\'s Forge-slot building', () => {
   expect(missingText('Iron')).toContain('Forges');
 });
 
-it('the Machinery rule uses the viewer\'s own name', () => {
-  expect(techCardEffectsFor('Germany', 'Machinery')).toContain('+1 Production for each Workshop, Ruhr Foundry and Factory');
-  expect(techCardEffectsFor('India', 'Machinery')).toContain('+1 Production for each Workshop, Forge and Factory');
+it('the Guilds rule uses the viewer\'s own name', () => {
+  expect(techCardEffectsFor('Germany', 'Guilds')).toContain('+1 Production for each Workshop, Ruhr Foundry and Factory');
+  expect(techCardEffectsFor('India', 'Guilds')).toContain('+1 Production for each Workshop, Forge and Factory');
 });
 
 it('Iron Working tells Germany its deposits supply twice as much', () => {

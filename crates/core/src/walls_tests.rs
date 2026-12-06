@@ -1,4 +1,4 @@
-//! Breakable Walls (2026-11-25; rules 62) with passive repair for standing Walls (rules 104,
+//! Breakable Walls (2026-11-25; rules 62) with passive repair for standing Walls (rules 105,
 //! #863): the Walls bar takes hits before the city's HP, standing Walls passively repair
 //! `WALLS_REPAIR_PER_TURN` (20) HP/turn after `WALLS_QUIET_TURNS` (5) quiet turns with no adjacent
 //! at-war military unit, while breached Walls stay down and are rebuilt only with Production while

@@ -68,11 +68,12 @@ describe.skipIf(!available)('the unlock card for every technology', () => {
       'Can build Farms on Grassland and Plains (+1 Food)',
     ]);
     expect(sentence('India', 'CodeOfLaws')).toEqual([]);
-    expect(sentence('India', 'IronWorking')).toEqual(['Upgrade a Workshop to a Forge in a city of 4 or more: +3 Production', 'Train a Cataphract in any city: 31 strength, 4 moves']);
+    expect(sentence('India', 'IronWorking')).toEqual(['Upgrade a Workshop to a Forge in a city of 4 or more: +3 Production']);
+    expect(sentence('India', 'Horsemanship')).toEqual(['Train a Cataphract in any city: 31 strength, 4 moves']);
     expect(sentence('India', 'Feudalism')[1]).toMatch(/^Train a Pikeman in any city: 29 strength, 2 moves/);
     expect(sentence('India', 'Philosophy')[0]).toBe('Build it on a chosen tile: +1 Science in its city, and its holder scores +2 VP. Needs a Library in the same city.');
-    expect(sentence('India', 'Railways')).toContain('Build it on a chosen tile: +2 Gold in its city, and its holder scores +2 VP. Needs a Bank in the same city and a second in another city.');
-    expect(sentence('India', 'ReplaceableParts')).toContain('Build it on a chosen tile: +3 Production in its city, and its holder scores +2 VP. Needs a Factory in the same city.');
+    expect(sentence('India', 'SteamPower')).toContain('Build it on a chosen tile: +2 Gold in its city, and its holder scores +2 VP. Needs a Bank in the same city and a second in another city.');
+    expect(sentence('India', 'AssemblyLine')).toContain('Build it on a chosen tile: +3 Production in its city, and its holder scores +2 VP. Needs a Factory in the same city.');
     // A tech that upgrades an improvement says so, as an effect tile (no item behind it).
     const names = (faction: Faction, tech: TechId) => unlockCardFor(views.get(faction)!, tech).tiles.map((t) => t.name);
     expect(names('India', 'CropRotation')).toContain('Wheat Farms and Pastures upgrade: Irrigated Farm, Ranch (+1 Food)');

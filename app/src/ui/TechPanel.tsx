@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef } from 'react';
-import { useGame } from '../store';
+import { isReadOnlyObserver, useGame } from '../store';
 import { feel } from '../feel';
 import type { TechId } from '../types';
 import { effectiveResearchQueue, pendingResearchQueue, setResearchQueue } from '../orders';
@@ -13,7 +13,7 @@ import './research.css';
 
 export function TechPanel() {
   const open = useGame((s) => s.techOpen);
-  const observerActive = useGame((s) => s.observer.active);
+  const observerActive = useGame(isReadOnlyObserver);
   const view = useGame((s) => s.views ? s.views[s.seat] : null);
   const orders = useGame((s) => s.orders[s.seat]);
   const set = useGame((s) => s.set);
