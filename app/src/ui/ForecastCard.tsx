@@ -127,15 +127,9 @@ export function tradeMark(t: ForecastHeadline['tradeTone']): string {
  * (playtest-6 H1, pillar 5): the attacker's HP result, the odds and the verdict all count it.
  */
 /** Another of your units queued to attack the same tile in melee, with its own core forecast there. */
-/** A queued partner shares this turn's counterattack only when it stands next to the target with moves left;
- * one still on its way arrives later and changes nothing now. */
-export function strikesThisTurn(u: Pick<UnitView, 'pos' | 'moves_left'>, target: Hex): boolean {
-  return distance(u.pos, target) === 1 && u.moves_left > 0;
-}
-
 export type PartnerForecast = { unit: number; forecast: BattleForecast };
 
-export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerView, unit: UnitView, target: Hex, orders: Order[], assault: CityAssaultForecast | null = null, partners: readonly PartnerForecast[] | null = null) {
+export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerView, unit: UnitView, target: Hex, _orders: Order[], assault: CityAssaultForecast | null = null, partners: readonly PartnerForecast[] | null = null) {
   const { city, unit: defUnit, owner: defOwner, name: defName } = defenderAt(view, target);
   const faction = view.players.find((p) => p.id === unit.owner)?.faction;
   const unitLabel = itemName({ kind: 'Unit', unit: unit.kind }, faction);
@@ -143,24 +137,23 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   const shotTarget = city && f.city_strike ? cityShotTarget(view, city) : null;
   const elsewhere = shotTarget && shotTarget.id !== unit.id ? shotTarget : null;
   const fire = elsewhere ? null : cityFireOutcome(f, faction, unit.kind);
-  const otherMelee = ranged ? [] : orders.filter((o) => (o.type === 'MoveUnit' || o.type === 'MoveUnitPath')
-    && o.unit !== unit.id && hexEq(o.to, target) && view.units.some((u) => u.id === o.unit && u.owner === unit.owner && strikesThisTurn(u, target)));
-  const attackers = otherMelee.length + 1;
+  // Your other melee attacks on this tile that land this turn, each with its own core forecast (useBattlePreview
+  // counts a partner only if it reaches the target this turn). Without them the card shows this attack alone.
+  const mates = ranged ? [] : partners ?? [];
+  const attackers = mates.length + 1;
   const fullCounter = fire ? fire.attack : f.expected_damage_to_attacker;
-  // Core computes the defender's one reply, uncapped by health, against the strongest melee attacker (highest attack
-  // strength, then lowest unit id), and splits it evenly; the strongest also takes the remainder (rules/battle.rs
-  // split_counterattacks). With every partner's own forecast the group's reply is exact. Without them, the reply
-  // against this unit is the most it can be (a stronger attacker draws a smaller one), so the share is an upper bound.
-  const group = [{ unit: unit.id, forecast: f }, ...otherMelee.map((o) => 'unit' in o ? partners?.find((p) => p.unit === o.unit) : undefined)];
-  const known = group.every((g): g is PartnerForecast => !!g);
-  const strongest = known
-    ? (group as PartnerForecast[]).reduce((a, b) => b.forecast.attacker_strength.total > a.forecast.attacker_strength.total
-      || (b.forecast.attacker_strength.total === a.forecast.attacker_strength.total && b.unit < a.unit) ? b : a)
-    : group[0]!;
+  // At a city, core's pooled assault gives this attacker's exact share of the counterattack after the city's shot
+  // (which can wound or remove an attacker first). Elsewhere, core replies once against the strongest melee
+  // attacker (highest attack strength, then lowest unit id), uncapped by health, and splits it evenly; the
+  // strongest also takes the remainder (rules/battle.rs split_counterattacks).
+  const strongest = [{ unit: unit.id, forecast: f }, ...mates].reduce((x, y) => y.forecast.attacker_strength.total > x.forecast.attacker_strength.total
+    || (y.forecast.attacker_strength.total === x.forecast.attacker_strength.total && y.unit < x.unit) ? y : x);
   const reply = damage(strongest.forecast.defender_strength.total, strongest.forecast.attacker_strength.total, 100);
-  const counterExact = attackers === 1 || known;
-  const sharedCounter = attackers === 1 ? fullCounter : fire ? Math.trunc(fullCounter / attackers)
-    : Math.trunc(reply / attackers) + (!known || strongest.unit === unit.id ? reply % attackers : 0);
+  // null: the shared share is not known yet (the city's pooled assault has not arrived), so the card shows the lone fight.
+  const sharedCounter: number | null = attackers === 1 ? fullCounter
+    : city ? assault?.reply ?? null
+    : Math.trunc(reply / attackers) + (strongest.unit === unit.id ? reply % attackers : 0);
+  const shared = attackers > 1 && sharedCounter !== null;
   // An air strike met by a visible Air Defence does not land (core forecast::AirDefenceForecast).
   const intercept = f.air_defence ?? null;
   // At a city the headline chance is the one that matters: capturing it this turn, from core's pooled assault.
@@ -171,25 +164,21 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     ? assault.can_capture ? 'capture the city' : assault.garrison ? 'destroy the garrison' : 'drop it to 0 health'
     : forecastWinLabel(f, !!city, ranged, !attacksInMelee(unit.kind));
   // An upper bound never becomes certain death: only an exact share decides the loss.
-  const loss = intercept ? intercept.loss_chance : attackers > 1 && !fire
-    ? (counterExact && sharedCounter >= f.attacker_hp ? 100 : 0)
-    : fire?.loss ?? f.loss_chance;
-  const taken = intercept ? intercept.expected_damage_to_attacker : (fire?.fire ?? 0) + sharedCounter;
+  const taken = intercept ? intercept.expected_damage_to_attacker : (fire?.fire ?? 0) + (sharedCounter ?? fullCounter);
+  const loss = intercept ? intercept.loss_chance : shared ? (taken >= f.attacker_hp ? 100 : 0) : fire?.loss ?? f.loss_chance;
   // Core's expected_damage_to_defender is the Walls bar's share plus the city's health loss; the city fire
   // projection reports the two apart. `dealt` is the whole hit, `hpDealt` only what reaches the health.
   const ownWalls = city && !defUnit?.military && !intercept ? fire ? fire.walls : f.walls?.expected_damage ?? 0 : 0;
   const dealt = intercept ? 0 : fire ? fire.dealt + fire.walls : f.expected_damage_to_defender;
   const hpDealt = intercept ? 0 : Math.max(0, dealt - ownWalls);
   const verdict = win >= 80 ? 'Decisive' : win >= 40 ? 'Favorable' : loss >= 40 ? 'Costly' : dealt > taken ? 'Advantage' : 'Risky';
-  const risk = fire
-    ? fire.canDie ? `Your ${unitLabel} will be destroyed (city fire included).` : null
-    : attackers > 1
-      ? loss > 0 ? `Your ${unitLabel} will be destroyed: it loses ${sharedCounter} health to the shared counterattack.`
-        : !counterExact && sharedCounter >= f.attacker_hp ? `Your ${unitLabel} may be destroyed: it could lose up to ${sharedCounter} health to the shared counterattack.` : null
+  const risk = shared
+    ? loss > 0 ? fire ? `Your ${unitLabel} will be destroyed (city fire included).` : `Your ${unitLabel} will be destroyed: it loses ${sharedCounter} health to the shared counterattack.` : null
+    : fire
+      ? fire.canDie ? `Your ${unitLabel} will be destroyed (city fire included).` : null
       : attackerRisk(f, unitLabel);
   const strike = city ? cityStrikeWarning(f, city.name, unitLabel, fire?.fire) : null;
-  // An inexact share is an upper bound: the health row never shows it as a certain death.
-  const hpAfter = fire && attackers === 1 ? fire.hpAfter : Math.max(counterExact ? 0 : 1, f.attacker_hp - taken);
+  const hpAfter = fire && !shared ? fire.hpAfter : Math.max(0, f.attacker_hp - taken);
   const defMax = city && !(defUnit && defUnit.military) ? city.max_hp : 100;
   const defAfter = intercept ? f.defender_hp : assault && city && !defUnit?.military ? assault.city_hp_after : Math.max(0, f.defender_hp - hpDealt);
   // The Walls bar pools the same way as the city's health: with other attacks queued on the city, core's assault says what is left of it.
@@ -221,7 +210,10 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     city, defUnit, defOwner, defName, unitLabel, fire, win, winLabel, loss, taken, dealt, verdict, tone: headline.tone, strike,
     // The whole-fight block earns its room when a garrison stands under the city or other attacks are pooled; a lone attack on an empty city is already the card above.
     assault: city && assault && (assault.garrison || assault.attacks > 1) ? assault : null,
-    counterText: otherMelee.length > 0 ? `${otherMelee.length} other unit${otherMelee.length === 1 ? '' : 's'} also attack${otherMelee.length === 1 ? 's' : ''}, so the counterattack is shared: you lose ${counterExact ? '' : 'at most '}${Math.min(sharedCounter, f.attacker_hp)} health, not ${fullCounter}.` : null,
+    counterText: attackers === 1 ? null
+      : `${mates.length} other unit${mates.length === 1 ? '' : 's'} also attack${mates.length === 1 ? 's' : ''}, so the counterattack is shared: ${sharedCounter === null
+        ? 'this card shows it as if you attacked alone.'
+        : `you lose ${Math.min(sharedCounter, f.attacker_hp)} health, not ${fullCounter}.`}`,
     ownerName: ownerNameOf(view, defOwner),
     defMax, defAfter, wallsLoss, headline,
     // The headline already names the loss: the red risk row would only repeat it.
@@ -340,7 +332,8 @@ export function ForecastCard({
   const placed = usePlacedCard<HTMLDivElement>(anchor);
   const faction = view.players.find((p) => p.id === unit.owner)?.faction;
   const defFaction = view.players.find((p) => p.id === m.defOwner)?.faction;
-  const walls = city ? wallsLine(f, city.name, m.unitLabel, siegeTier(view.research.known), m.dealt) : null;
+  // A strike Air Defence stops never reaches the Walls: no Walls line, so no "This hit breaks them".
+  const walls = city && !f.air_defence ? wallsLine(f, city.name, m.unitLabel, siegeTier(view.research.known), m.dealt) : null;
   const outriderEscapes = !ranged && !!m.defUnit
     && outriderBlocks(unit.kind as UnitKind, m.defUnit.kind as UnitKind, distance(unit.pos, target));
   return (
@@ -470,7 +463,7 @@ export function ForecastSummary({ forecast: f, ranged, view, unit, target, assau
       {m.lockWarning && <div className="forecast-summary-shield" data-testid="forecast-occupation-lock">{m.lockWarning}</div>}
       {m.city && !m.assault && f.garrison && <div className="forecast-summary-shield">{garrisonHeadline(f, view, m.city.name, ranged)}</div>}
       {/* The touch card has no room to spare: it names the walls only when Siege changes the fight; the numbers above already show the halving. */}
-      {m.city && f.walls && f.walls.covered > 0 && <div className="forecast-summary-shield" data-testid="forecast-walls">{wallsLine(f, m.city.name, m.unitLabel, siegeTier(view.research.known))!.text}</div>}
+      {m.city && !f.air_defence && f.walls && f.walls.covered > 0 && <div className="forecast-summary-shield" data-testid="forecast-walls">{wallsLine(f, m.city.name, m.unitLabel, siegeTier(view.research.known))!.text}</div>}
       {m.counterText && <div className="forecast-summary-shield">{m.counterText}</div>}
       {m.fire && m.city && <div className="forecast-summary-fire bad">City fire: {m.city.name} {f.walls && f.walls.covered > 0 ? 'still ' : ''}fires first, −{m.fire.fire} health</div>}
       {spartaKill && <div className="forecast-summary-line" data-testid="forecast-sparta-kill-heal">A kill restores up to 100 health, shared by your surviving melee infantry that hit the target.</div>}

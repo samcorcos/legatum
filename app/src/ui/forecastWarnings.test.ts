@@ -3,7 +3,7 @@ import { FixtureClient } from '../test/fixtureEngine';
 import type { CityView, Order, PlayerView } from '../types';
 import { cityOccupiedLine, occupationLead, occupationLockWarning, occupationNote, occupationRangedRefusal, occupationRefusal, occupationSelectionNotice, occupationTileLine, assaultSummary, civilianCaptureRace, reinforcementNote, attackerRisk, bankruptcyWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, cityProductionWarning, disbandUnitLabel, forecastWinLabel, garrisonHeadline, idleCitiesNeedingProduction, idleProductionWarning, productionStallText, wallsLine, woundedNearEnemies } from './forecastWarnings';
 import type { BattleForecast, UnitView } from '../types';
-import { distance, neighbors } from '../hex';
+import { neighbors } from '../hex';
 import { ownerName } from '../barbarians';
 import { damage, exactOdds, siegeCover, wallDamagePercent } from '../combat';
 import { BUILT_IN_SIEGE_NOTE, builtInSiege, itemName } from '../data';
@@ -313,6 +313,8 @@ it('shows a queued three-unit counterattack split and full cost when alone', () 
   const target = neighbors(attacker.pos)[0];
   const second = { ...attacker, id: attacker.id + 100 };
   const third = { ...attacker, id: attacker.id + 101 };
+  // Cases share the view: clear any city an earlier case put on this tile, so this is a field fight.
+  view.cities = view.cities.filter((c) => !(c.pos.q === target.q && c.pos.r === target.r));
   view.units.push(second, third, { ...attacker, id: 999, owner: 1, pos: target });
   // Equal strength: the reply is the base 30 damage (combat::damage, no roll since rules 102).
   const f: BattleForecast = { attacker_strength: { total: 20, parts: [] }, defender_strength: { total: 20, parts: [] },
@@ -328,30 +330,17 @@ it('shows a queued three-unit counterattack split and full cost when alone', () 
   const alone = forecastModel(f, false, view, attacker, target, []);
   expect(alone.counterText).toBeNull();
   expect(alone.taken).toBe(30);
-  // Without the partners' forecasts the share is only a bound, and says so.
-  expect(forecastModel(f, false, view, attacker, target, orders).counterText).toBe('2 other units also attack, so the counterattack is shared: you lose at most 10 health, not 30.');
-});
-
-it('a partner still on its way, or out of moves, does not share this turn\'s counterattack', () => {
-  const attacker = view.units.find((u) => u.owner === view.me && u.military)!;
-  const target = neighbors(attacker.pos)[0];
-  const far = neighbors(neighbors(target).find((h) => distance(h, attacker.pos) === 2)!).find((h) => distance(h, target) === 2)!;
-  const away = { ...attacker, id: attacker.id + 500, pos: far };
-  const spent = { ...attacker, id: attacker.id + 501, moves_left: 0 };
-  view.units.push(away, spent, { ...attacker, id: 997, owner: 1, pos: target });
-  const f: BattleForecast = { attacker_strength: { total: 20, parts: [] }, defender_strength: { total: 20, parts: [] },
-    win_chance: 0, loss_chance: 0, expected_damage_to_attacker: 30, expected_damage_to_defender: 30,
-    attacker_hp: 100, defender_hp: 100, ranged: false };
-  const orders: Order[] = [{ type: 'MoveUnit', unit: away.id, to: target }, { type: 'MoveUnit', unit: spent.id, to: target }];
-  const m = forecastModel(f, false, view, attacker, target, orders, null, [{ unit: away.id, forecast: f }, { unit: spent.id, forecast: f }]);
-  expect(m.counterText).toBeNull();
-  expect(m.taken).toBe(30);
+  // No partner forecasts (none reach the target this turn, or none were worked out): the lone fight, with no guessed split.
+  const none = forecastModel(f, false, view, attacker, target, orders, null, []);
+  expect(none.counterText).toBeNull();
+  expect(none.taken).toBe(30);
 });
 
 it('a wounded attacker beside a stronger one takes its share of the reply the stronger one draws, never a guessed death', () => {
   const attacker = view.units.find((u) => u.owner === view.me && u.military)!;
   const target = neighbors(attacker.pos)[0];
   const strong = { ...attacker, id: attacker.id + 300 };
+  view.cities = view.cities.filter((c) => !(c.pos.q === target.q && c.pos.r === target.r));
   view.units.push(strong, { ...attacker, id: 998, owner: 1, pos: target });
   const order: Order[] = [{ type: 'MoveUnit', unit: strong.id, to: target }];
   // This unit is weak and on 20 health; the reply against it alone would kill it.
@@ -370,12 +359,6 @@ it('a wounded attacker beside a stronger one takes its share of the reply the st
   expect(m.headline.kind).not.toBe('loss');
   expect(m.hpAfter).toBe(20 - Math.trunc(replyStrong / 2));
   expect(m.risk).toBeNull();
-  // Without the stronger unit's forecast: an upper bound, so "may be destroyed", never "will be", and no certain 0 health.
-  const blind = forecastModel(weak, false, view, attacker, target, order);
-  expect(blind.loss).toBe(0);
-  expect(blind.headline.kind).not.toBe('loss');
-  expect(blind.hpAfter).toBeGreaterThan(0);
-  expect(blind.risk).toMatch(/may be destroyed/);
   // The odd remainder goes to the strongest only.
   const odd = forecastModel({ ...weak, defender_strength: { total: 21, parts: [] } }, false, view, attacker, target, order, null,
     [{ unit: strong.id, forecast: { ...strongF, defender_strength: { total: 21, parts: [] } } }]);
@@ -610,4 +593,38 @@ describe('the carried hit at a city', () => {
     expect(rows[1].note).toBeUndefined();
     expect(assaultSummary({ ...a, garrison: { ...a.garrison, carried: 0 } }, 'Lugano', 'Spearman').rows[0].note).toBeUndefined();
   });
+});
+
+it('at a city, the shared counterattack comes from the pooled assault, after the city fire', () => {
+  const attacker = view.units.find((u) => u.owner === view.me && u.military)!;
+  const target = neighbors(attacker.pos)[0];
+  view.units = view.units.filter((u) => !(u.pos.q === target.q && u.pos.r === target.r));
+  view.cities = view.cities.filter((c) => !(c.pos.q === target.q && c.pos.r === target.r));
+  view.cities.push({ ...city, id: city.id + 700, owner: 1, name: 'Ambracia', pos: target, hp: 200, max_hp: 200, walls: true });
+  const partner = { ...attacker, id: attacker.id + 700 };
+  view.units.push(partner);
+  const strike = { city: city.id + 700, damage: damage(26, 20, 100), city_strength: { total: 26, parts: [] }, attacker_defense: { total: 20, parts: [] } };
+  const f = { ranged: false, attacker_strength: { total: 20, parts: [['Spearman', 20]] }, defender_strength: { total: 26, parts: [] },
+    win_chance: 0, loss_chance: 0, expected_damage_to_attacker: damage(26, 20, 100), expected_damage_to_defender: damage(20, 26, 100),
+    attacker_hp: 100, defender_hp: 200, city_strike: strike } as unknown as BattleForecast;
+  const orders: Order[] = [{ type: 'MoveUnit', unit: partner.id, to: target }];
+  const partners = [{ unit: partner.id, forecast: f }];
+  const assault = { attacks: 2, city_hp: 200, city_hp_after: 150, capture_chance: 0, can_capture: true, garrison: null, reply: 17 };
+  const m = forecastModel(f, false, view, attacker, target, orders, assault, partners);
+  // The city shoots this unit first, then it takes core's exact share of the pooled reply.
+  expect(m.fire).not.toBeNull();
+  expect(m.taken).toBe(m.fire!.fire + 17);
+  expect(m.hpAfter).toBe(100 - m.fire!.fire - 17);
+  expect(m.counterText).toBe(`1 other unit also attacks, so the counterattack is shared: you lose 17 health, not ${m.fire!.attack}.`);
+  expect(m.loss).toBe(0);
+  expect(m.risk).toBeNull();
+  // A share that, with the shot, uses up its health: a certain loss, said once.
+  const dead = forecastModel(f, false, view, attacker, target, orders, { ...assault, reply: 100 - m.fire!.fire }, partners);
+  expect(dead.loss).toBe(100);
+  expect(dead.hpAfter).toBe(0);
+  expect(dead.headline.kind).toBe('loss');
+  // The pooled assault not worked out yet: the card shows the lone fight and says so, never a guessed split.
+  const pending = forecastModel(f, false, view, attacker, target, orders, null, partners);
+  expect(pending.counterText).toBe('1 other unit also attacks, so the counterattack is shared: this card shows it as if you attacked alone.');
+  expect(pending.taken).toBe(m.fire!.fire + m.fire!.attack);
 });

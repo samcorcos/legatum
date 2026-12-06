@@ -291,11 +291,15 @@ the win line says what a win does (`forecastWinLabel`), and the Guide's combat e
 Split counterattack and overflow in the UI (`app/src/ui/ForecastCard.tsx::forecastModel`): with
 other friendly melee orders on the same defender this turn, the forecast says "2 other units also
 attack, so the counterattack is shared: you lose 7 health, not 21" and counts the share in HP, loss and risk.
-A queued partner shares the counterattack only when it stands next to the target with moves left
-(`ForecastCard.tsx::strikesThisTurn`); with every partner's own forecast (`PartnerForecast`,
-`map/battlePreview.ts`) the share is exact, without them the card says "at most". A queued charge
-counts in the whole-fight block only when it reaches the target this turn
-(`battlePreview.ts::reachesThisTurn`). The
+A queued partner shares the counterattack, and counts in the whole-fight block, only when it reaches the target
+this turn: next to it with moves left, or on its route (a confirmed path's stored waypoints, else the planned way
+there) inside the moves it has left (`battlePreview.ts::reachesThisTurn`), and only with its own forecast
+(`PartnerForecast`, `map/battlePreview.ts`); then the share is exact. At a city the share is core's pooled
+assault reply (`CityAssaultForecast.reply`, after the city fire), plus this unit's own city fire; until that
+arrives the card says it shows the lone fight ("this card shows it as if you attacked alone"), never a guessed
+split. An air strike Air Defence stops shows no Walls line, and the target picker lists a walled city's Walls
+apart from its health ("−40 Walls · −20 city health"; a certain result reads "Drops it to 0 health",
+`AirWing.tsx::strikeOutcome`). The
 city assault block shows the pooled hits and the part that carries to the garrison (`forecastWarnings.ts::assaultSummary`, "carries −M to the garrison"). The turn report
 (`app/src/format.ts::formatEvents`) gives one line per combined assault, named by place, and only
 that line says destroyed: "… was destroyed at Tessitura in a combined assault by your 3

@@ -23,6 +23,7 @@ function upgradeEffect(to: UnitKind): string {
   }
 }
 import { Amounts } from './Amounts';
+import { forecastWinLabel } from './forecastWarnings';
 import { Bar, Icon, Tip } from './index';
 import { Action, UnitBadge } from './UnitAction';
 import { PromotionLine } from './UnitPanel';
@@ -60,6 +61,19 @@ const revealPicker = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: '
  * (lit tiles on the map), keeping a Fighter on guard, and a rebase to another city of yours with room. One order per aircraft per turn; a
  * Fighter that strikes has used its turn and does not intercept.
  */
+/** What a strike that lands does, for the target picker: a certain result named as the card names it ("Drops it to 0
+ * health" at a city), else the damage, with a walled city's Walls apart from its health. */
+export function strikeOutcome(f: BattleForecast, city: boolean): string {
+  if (f.win_chance >= 100) {
+    const label = forecastWinLabel(f, city, true, true);
+    return `${label.replace(/^destroy/, 'Destroys').replace(/^drop/, 'Drops')}`;
+  }
+  const walls = city ? Math.min(f.walls?.expected_damage ?? 0, f.expected_damage_to_defender) : 0;
+  const health = f.expected_damage_to_defender - walls;
+  return [walls > 0 ? `−${walls} Walls` : null, health > 0 || walls === 0 ? `−${health} ${city ? 'city health' : 'health'}` : null]
+    .filter(Boolean).join(' · ');
+}
+
 export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerView; planeId: number }) {
   const { scroll, overflow } = useScrollHint();
   useLayoutEffect(() => { if (scroll.current) scroll.current.scrollTop = 0; }, [planeId, scroll]);
@@ -237,7 +251,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
                 <span className="air-forecast">{t.peace ? 'At Peace: Declare War and strike'
                   : !t.forecast ? 'War declared this turn: the strike happens once the war begins'
                   : t.forecast.air_defence ? <>Air Defence stops the strike: your {name} loses <Amounts text={`${t.forecast.air_defence.expected_damage_to_attacker} health`} />{t.forecast.air_defence.loss_chance > 0 ? ' and is destroyed' : ''} · its strength {t.forecast.air_defence.interceptor_strength} against your {t.forecast.air_defence.striker_strength}</>
-                  : t.forecast.win_chance >= 100 ? 'Destroys it' : <><Amounts text={`−${t.forecast.expected_damage_to_defender} health`} />{t.forecast.city_hp_percent != null ? ` · ${name}s deal ${t.forecast.city_hp_percent}% damage to city health` : ''}</>}</span>
+                  : <><Amounts text={strikeOutcome(t.forecast, view.cities.some((c) => hexEq(c.pos, t.at)))} />{t.forecast.win_chance < 100 && t.forecast.city_hp_percent != null ? ` · ${name}s deal ${t.forecast.city_hp_percent}% damage to city health` : ''}</>}</span>
               </button>
             </li>);
         })()}
