@@ -26,6 +26,11 @@ fn walls(level: u8) -> ProductionItem {
 }
 
 fn walled(s: &mut GameState, level: u8) -> CityId {
+    for era in 0..level.saturating_sub(1) {
+        for tech in crate::eras::era_techs(era) {
+            s.player_mut(P1).techs.insert(tech);
+        }
+    }
     let id = city(s, 1, hex(5, 3), 3);
     let c = s.cities.get_mut(&id).unwrap();
     c.buildings.insert(BuildingKind::Walls);

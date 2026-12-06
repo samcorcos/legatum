@@ -147,7 +147,7 @@ exports[`eras: core behavior > Railways, Code of Laws, Printing Press and Walls 
 exports[`eras: core behavior > Railways, Code of Laws, Printing Press and Walls levels resolve the same 4`] = `
 [
   30,
-  3,
+  1,
   true,
 ]
 `;
