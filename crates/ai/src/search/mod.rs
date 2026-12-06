@@ -196,11 +196,20 @@ impl SearchConfig {
         }
     }
 
-    /// Opt-in Hard (experimental) full stack (Layer 1 + Layer 2 + Layer 3): Strategic Win-Plan,
-    /// Joint-Army Tactical Search, and Calibrated Position Value Function.
+    /// Opt-in Hard (experimental) full stack (Layer 1 + Layer 2 + Layer 3 + 20-turn fitted-plan
+    /// rollouts with holds, multi-front targets, triggers, collapse replans, and fast r=4 policy).
     pub fn experimental_full() -> Self {
         Self {
-            candidates: 0,
+            candidates: 3,
+            horizon: 20,
+            samples: 2,
+            rollout_policy: 4,
+            stagger: true,
+            fitted_plan: true,
+            holds: true,
+            fronts: true,
+            triggers: true,
+            collapse: true,
             joint_tactics: true,
             value_fn: true,
             win_plan: true,

@@ -4592,13 +4592,27 @@ impl Planner<'_> {
             })
             .collect();
         // Highest mean; ties keep the running plan (first), then the analytic order.
-        let chosen = (0..pool.len())
+        let best = (0..pool.len())
             .max_by_key(|i| (means[*i] + beyond[*i], std::cmp::Reverse(*i)))
             .expect("two or more options");
         let analytic = pool
             .iter()
             .position(|p| p.kind.same_objective(&analytic_pick.kind))
             .unwrap_or(0);
+        // Under Layer 1 (`win_plan`), require a clear +3.5 pp rollout edge before overriding an
+        // analytic Campaign/Contain war commitment so 2-sample noise does not abort early rushes.
+        let chosen = if hook.config.win_plan
+            && best != analytic
+            && matches!(
+                pool[analytic].kind,
+                PlanKind::Campaign { .. } | PlanKind::Contain { .. }
+            )
+            && (means[best] + beyond[best]) - (means[analytic] + beyond[analytic]) < 350
+        {
+            analytic
+        } else {
+            best
+        };
         self.search_event = Some(crate::search::SearchEvent {
             turn: v.turn,
             chance: WinFacts::of(v).with_relative(&self.decisions).chance(),
