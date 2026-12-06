@@ -142,7 +142,7 @@ increment 1, the Production line). Nothing is stored and nothing is paid:
   [labels, newest first], held: ["Forge in Bern"], spare}>`; `ProductionOption.supply_need` and
   `resource_blocker`; `UnitView.upgrade_need` (own) and `unsupplied` (any visible unit, so a rival's forecast
   is right); `CityDetail.idle_buildings: [{building, resource}]`. The top bar shows "Iron 5 / 6" (used /
-  supplied) with the breakdown tooltip; numbers come from the view only. Until the current era's resource is revealed (`resources.rs` era resource; `revealed` false in `SupplyView`), the bar shows a muted chip "Niter: revealed by Gunpowder" instead (Coal by Industrialization, Oil by Combustion, Silicon by Autonomous Systems), with a tooltip of the units and key building that resource feeds that era (`app/src/ui/SupplyChips.tsx::chipSupplies`, `resources.ts::resourceUsersThisEra`). Only the current era's unrevealed resource gets one.
+  supplied) with the breakdown tooltip; numbers come from the view only. Only revealed resources get a chip (`app/src/ui/SupplyChips.tsx::chipSupplies`); which technology reveals the next one is on the tech tree's "Reveals …" line (2026-12-06; the muted "Niter: revealed by Gunpowder" chip was removed).
 - **Map (2026-10-22):** every start gets a Copper deposit 2 hexes out and an Iron deposit 3-5 hexes out (each
   nearer to it than to any other start) and 2 bonus resources exactly 2 hexes out (ring 1 stays bare, see Balanced founding sites); Niter, Coal, Oil and Silicon sit
   only in the borderlands (at least 4 hexes from every start, at most 1.5x farther from the nearest rival start

@@ -24,6 +24,8 @@ describe.skipIf(!available)('production controls on the Rust engine', () => {
   });
   beforeEach(() => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    // A touch screen keeps the + Queue buttons these tests press.
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('coarse'), addEventListener() {}, removeEventListener() {} }));
     useGame.setState(useGame.getInitialState(), true);
     container = document.body.appendChild(document.createElement('div'));
     root = createRoot(container);

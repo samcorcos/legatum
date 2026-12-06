@@ -50,7 +50,7 @@ it('collapses to the compact toggle on desktop while a city is selected, and res
 
 it.each([false, true])('keeps the settle legend visible and recommendations score-free (phone: %s)', (phone) => {
   const matchMedia = vi.spyOn(window, 'matchMedia').mockImplementation((query) => Object.assign(new EventTarget(), {
-    matches: phone && (query === '(max-width: 699px)' || query === '(pointer: coarse)'),
+    matches: phone && (query === '(max-width: 699px)' || query.includes('coarse')),
   }) as MediaQueryList);
   const host = document.body.appendChild(document.createElement('div'));
   const root = createRoot(host), inspect = vi.fn();

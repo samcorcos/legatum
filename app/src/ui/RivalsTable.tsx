@@ -64,6 +64,13 @@ export function RivalsTable({ view, model, relationOf, onOpen, observerPerspecti
   const mine = model.rows.find((r) => r.isMine);
   const myArmy = mine ? teamStats(view, mine).army : 0;
   const target = model.rows[0]?.target ?? 10;
+  // Unmet empires with no VP fold together, but only with others that share their target (team sizes can differ).
+  const unmetGroups = new Map<number, typeof model.rows>();
+  if (!observing) for (const row of model.rows) {
+    if (!row.unmet || row.vp !== 0 || row.isMine || relationOf(row)?.declared) continue;
+    unmetGroups.set(row.target, [...(unmetGroups.get(row.target) ?? []), row]);
+  }
+  const foldOf = (row: (typeof model.rows)[number]) => { const group = unmetGroups.get(row.target); return group && group.length > 1 && group.includes(row) ? group : null; };
   return (
     <div className="rivals" role="table" aria-label="Rivals">
       <div className="rv-grid rv-head" role="row">
@@ -75,6 +82,17 @@ export function RivalsTable({ view, model, relationOf, onOpen, observerPerspecti
         <span role="columnheader" aria-label="Science per turn" className="rv-x"><Tip hoverOnly placement="top" className="rv-head-tip" content={COLUMN_TIPS.science}><Icon name="yield-science" size={13} /></Tip></span>
       </div>
       {model.rows.map((row) => {
+        // Unmet empires with no VP say nothing apart: they fold into one line where the first of them ranks.
+        const folded = foldOf(row);
+        if (folded) {
+          if (row !== folded[0]) return null;
+          return <div key={`unmet-fold-${row.target}`} className="rv-grid rv-row unmet rv-unmet-fold" role="row" data-testid="rivals-unmet-fold"
+            aria-label={`${folded.length} empires not met yet: 0 of ${row.target} VP each`}>
+            <span className="rv-who" role="cell"><span className="rv-crests"><span className="rv-unknown" aria-hidden="true">?</span></span><span className="rv-name-col"><span className="rv-name">{folded.length} empires</span></span></span>
+            <span className="rv-num rv-vp" role="cell"><b>0</b><small>/{row.target}</small></span>
+            <span className="rv-hidden rv-x" role="cell">Not met yet</span>
+          </div>;
+        }
         const s = teamStats(view, row);
         const rel = row.isMine ? null : relationOf(row);
         // A War names the enemy even before contact (`unmetTeam`), and so does your own declaration queued this turn.

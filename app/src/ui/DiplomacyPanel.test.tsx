@@ -37,12 +37,11 @@ afterEach(() => { act(() => root.unmount()); container.remove(); vi.unstubAllGlo
 const button = (prefix: string) => [...container.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.startsWith(prefix))!;
 const labelled = (label: string) => [...container.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.getAttribute('aria-label') === label);
 
-it('shows the recorded AI level in diplomacy and the victory race', () => {
+it('leaves out the AI level in diplomacy and the victory race when every AI plays the same level', () => {
   act(() => root.render(<><VpTrack /><DiplomacyPanel /></>));
-  expect([...container.querySelectorAll('.empire-pick-level')].map((e) => e.textContent)).toContain('AI · Normal');
-  // The rival's name carries its AI level in a hover tooltip.
+  expect(container.querySelectorAll('.empire-pick-level')).toHaveLength(0);
   const tips = [...container.querySelectorAll('.rivals button.rv-row .rv-name')].map((e) => document.getElementById(e.closest('.tip-trigger')?.getAttribute('aria-describedby') ?? '')?.textContent);
-  expect(tips).toContain('AI · Normal. Click to open Diplomacy.');
+  expect(tips).toContain('Click to open Diplomacy.');
 });
 
 it('a compact sent-offer action becomes a ready line with a separate Cancel', () => {

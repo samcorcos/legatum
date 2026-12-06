@@ -189,7 +189,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     // Escape cancels the placement; Build opens it again.
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('city-placement')).toBeHidden();
-    await yam.locator('button.queue-add').click();
+    await card.locator('button.prod').click({ modifiers: ['Shift'] });
     await expect(page.getByTestId('city-placement')).toContainText('Queue the Yam Relay Station');
     await page.getByTestId('city-placement').getByRole('button', { name: /Cancel.*Esc/ }).click();
     await expect(page.getByTestId('city-placement')).toBeHidden();

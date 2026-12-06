@@ -1,5 +1,5 @@
-// Clicking + Queue confirms in place: nothing under the pointer moves, so a second click in a row (on the
-// same card or the next one) lands on its target. The queue is its own visible, editable section.
+// Shift+click on Build queues and confirms in place: nothing under the pointer moves, so a second click in a row (on the
+// same card or the next one) lands on its target. (A touch screen has a + Queue button instead; same flash.) The queue is its own visible, editable section.
 // Runs the real engine (WASM) on an injected save.
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -41,6 +41,9 @@ const queueOrder = (page: Page) => page.evaluate(() => {
   return queue.map((i) => i.kind === 'Unit' ? `u:${i.unit}` : i.kind === 'Building' ? `b:${i.building}` : i.kind);
 });
 
+/** Shift+click on the card's Build: how a mouse queues. */
+const shiftClick = (card: Locator) => card.locator('button.prod').click({ modifiers: ['Shift'] });
+
 /** The same box, give or take sub-pixel rounding from scrolling. */
 const same = (a: { x: number; y: number; width: number; height: number } | null, b: typeof a, what: string) => {
   expect(a && b, what).toBeTruthy();
@@ -61,7 +64,7 @@ async function expectBadgeClear(card: Locator) {
 }
 
 for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) {
-  test(`two Queue clicks in a row both register and nothing moves between them at ${size.width}x${size.height}`, async ({ page }) => {
+  test(`two Shift+clicks in a row both register and nothing moves between them at ${size.width}x${size.height}`, async ({ page }) => {
     const panel = await openCity(page, size);
     const cards = panel.locator('.production-choice:not([data-unavailable])');
     expect(await cards.count()).toBeGreaterThanOrEqual(3);
@@ -82,9 +85,9 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     const box = (card: typeof first) => card.boundingBox();
     const before = { first: await box(first), second: await box(second), third: await box(third) };
 
-    await first.getByRole('button', { name: /^Queue /, exact: false }).click();
-    // The confirmation is on the button, the card keeps its place and height, and no line was inserted.
-    await expect(first.locator('.queue-add')).toContainText('Queued #1');
+    await shiftClick(first);
+    // The confirmation is on the card's Build label, the card keeps its place and height, and no line was inserted.
+    await expect(first.locator('.prod-go')).toContainText('Queued #1');
     await expect(first.locator('.production-notice')).toHaveCount(0);
     await expect(first.locator('.queue-badge')).toHaveText('1');
     await expectBadgeClear(first);
@@ -94,15 +97,15 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     for (const k of ['first', 'second', 'third'] as const) same(between[k], before[k], `${k} card moved after the first click`);
 
     // The very next click, with no wait, on the neighbouring card.
-    await second.getByRole('button', { name: /^Queue /, exact: false }).click();
-    await expect(second.locator('.queue-add')).toContainText('Queued #2');
+    await shiftClick(second);
+    await expect(second.locator('.prod-go')).toContainText('Queued #2');
     const after = { first: await box(first), second: await box(second), third: await box(third) };
     for (const k of ['first', 'second', 'third'] as const) same(after[k], before[k], `${k} card moved after the second click`);
     await expect(panel.getByTestId('production-queue').locator('li')).toHaveCount(1);
     expect(await queueOrder(page)).toEqual([firstItem, secondItem]);
 
-    // The button settles back after a moment, at the same size.
-    await expect(first.locator('.queue-add')).toHaveText(/^\+ Queue$/, { timeout: 3000 });
+    // The label settles back after a moment, at the same size.
+    await expect(first.locator('.prod-go')).not.toContainText('#', { timeout: 3000 });
     same(await box(third), before.third, 'third card after the button settled');
 
     // The queue section is plainly editable: icon, name, turns, reorder and remove, all visible without hover.
@@ -123,9 +126,9 @@ test('queueing the same unit twice counts up on its card and the queue, with no 
   await scout.scrollIntoViewIfNeeded();
   const next = panel.locator('.production-choice').nth(1);
   const before = await next.boundingBox();
-  await scout.getByRole('button', { name: 'Queue Scout' }).click();
-  await scout.getByRole('button', { name: 'Queue Scout' }).click();
-  await expect(scout.locator('.queue-add')).toContainText('Queued ×2');
+  await shiftClick(scout);
+  await shiftClick(scout);
+  await expect(scout.locator('.prod-go')).toContainText('Queued ×2');
   await expect(scout.locator('.queue-badge')).toHaveText('×2');
   await expectBadgeClear(scout);
   same(await next.boundingBox(), before, 'next card');
@@ -147,7 +150,7 @@ for (const size of [{ name: '1000x600', width: 1000, height: 600 }, { name: '144
       await page.screenshot({ path: `${dir}${name}.png`, animations: 'disabled' });
     };
     const cards = panel.locator('.production-choice:not([data-unavailable])');
-    const queueNth = async (n: number) => cards.nth(n).getByRole('button', { name: /^Queue /, exact: false }).click();
+    const queueNth = async (n: number) => shiftClick(cards.nth(n));
     await snap('01-idle');
     await queueNth(0); await queueNth(1);
     await snap('02-two-queued');

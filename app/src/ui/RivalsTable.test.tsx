@@ -229,3 +229,20 @@ it('marks a rival under a Levy, with the resource and the last turn in the hover
   expect(chips[0].getAttribute('aria-label')).toMatch(/: Levy: no Iron until turn 143\. .+ units that use it fight 25% weaker\.$/);
   expect(chips[0].closest('.rv-status')).not.toBeNull();
 });
+
+it('folds unmet 0-VP rivals into one row per shared VP target, never under another team\'s target', () => {
+  const model = buildVpModel(view);
+  const mine = model.rows.find((r) => r.isMine)!;
+  const rival = model.rows.find((r) => !r.isMine)!;
+  const unknown = (team: number, target: number) => ({ ...rival, team, unmet: true, vp: 0, target, label: 'Unknown' });
+  const rows = [mine, unknown(91, 10), unknown(92, 10), unknown(93, 10), unknown(94, 14)];
+  act(() => root.render(<RivalsTable view={view} model={{ ...model, rows }} relationOf={() => null} onOpen={() => {}} />));
+  const folds = [...host.querySelectorAll<HTMLElement>('[data-testid="rivals-unmet-fold"]')];
+  expect(folds).toHaveLength(1);
+  expect(folds[0].textContent).toContain('3 empires');
+  expect(folds[0].querySelector('.rv-vp')!.textContent).toBe('0/10');
+  // The lone team with a larger target keeps its own row and its own target.
+  const single = [...host.querySelectorAll<HTMLElement>('.rv-row.unmet:not(.rv-unmet-fold)')];
+  expect(single).toHaveLength(1);
+  expect(single[0].querySelector('.rv-vp')!.textContent).toBe('0/14');
+});
