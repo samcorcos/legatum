@@ -71,6 +71,7 @@ fn offer(s: &GameState, from: u8, to: u8, kind: TreatyKind) -> GameState {
                 kind,
                 gold: 0,
                 gold_per_turn: 0,
+                resources: Vec::new(),
             }],
         )]),
     )

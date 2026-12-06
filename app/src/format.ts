@@ -870,7 +870,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const them = b.by === ctx.teamId ? 'you' : 'them';
       return diplomacyLine(`${cap(sideName(b.by))} betrayed ${sideName(b.against)}: ${sideName(b.against)} won't ally with ${them} until turn ${b.until}`, {
         weight: 2,
-        details: [`Leaving an Alliance within ${terms.protectedTurns} turns of signing, or declaring war on an ally, is a betrayal: the betrayed team won't ally with the betrayer for ${b.until - b.turn} turns.`],
+        details: [`Leaving an Alliance within ${terms.protectedTurns} turns of signing, declaring war on an ally, or declaring war on an empire you owe Gold a turn to is a betrayal: the betrayed team won't ally with the betrayer for ${b.until - b.turn} turns.`],
         // Betrayed, you lost an ally; betraying, you're shut out of an Alliance with them. Both cost you.
         tone: b.against === ctx.teamId || b.by === ctx.teamId ? 'bad' : 'neutral',
       });

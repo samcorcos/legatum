@@ -86,7 +86,7 @@ The same setup and orders must yield the same state on every platform, native an
 - **Seeded RNG streams, one per purpose.** `crates/core/src/rng.rs` implements SplitMix64 and `Rng::derive(seed, &[turn, purpose, entity ids...])`. Each draw is a function of the game seed, the turn, a purpose constant (`MAPGEN`, `COMBAT`, `RUINS`, `AI`, `CITY_CAPTURE`, `BARBARIANS`, `OBJECTIVES` and others) and the entities involved, so the result never depends on the order in which systems call it. AI seats get their own seed from `brain_seed` in `session.rs`.
 - **No iteration-order dependence.** State uses ordered collections (`BTreeMap`, `BTreeSet`) and sorted vectors. Ties break on ids or hex order, never on hash order.
 - **A canonical hash.** `GameState::hash` (`crates/core/src/state.rs`) is FNV-1a 64 over the state's JSON serialization. 64-bit seeds and hashes cross the JavaScript boundary as decimal strings (`crates/wasm/src/json.rs`).
-- **Hidden information stays hidden.** Clients and the brains of Easy, Normal, Hard and Hard (experimental) seats receive a `PlayerView`, not the state. AI difficulty changes decisions, not resources or rules. Two research tools read the true state and are listed under [AI layers](#ai-layers).
+- **Hidden information stays hidden.** Clients and the brains of Easy, Normal and Hard seats receive a `PlayerView`, not the state. AI difficulty changes decisions, not resources or rules. Two research tools read the true state and are listed under [AI layers](#ai-layers).
 
 How the rules are enforced by tests:
 
@@ -123,7 +123,7 @@ The game state lives in a Zustand store (`app/src/store.ts`); the map is a 2D ca
 
 ## AI layers
 
-All brains implement `Brain` (`crates/ai/src/lib.rs`): `orders(&mut self, &PlayerView) -> Vec<Order>`. The brains behind the game's four levels (Easy, Normal, Hard and Hard (experimental)) are deterministic functions of their view and seed, and keep only view-derived memory. `make_brain` in `session.rs` picks the implementation for a seat. The last two rows of the table are research tools that read the true state; each needs its own setup flag, which no level sets.
+All brains implement `Brain` (`crates/ai/src/lib.rs`): `orders(&mut self, &PlayerView) -> Vec<Order>`. The brains behind the game's three levels (Easy, Normal and Hard) are deterministic functions of their view and seed, and keep only view-derived memory. `make_brain` in `session.rs` picks the implementation for a seat (wrapping Hard in `SearchBrain` with `SearchConfig::experimental_full()`). The last two rows of the table are research tools that read the true state; each needs its own setup flag, which no level sets.
 
 | Layer | Where | Role |
 | --- | --- | --- |
@@ -131,9 +131,9 @@ All brains implement `Brain` (`crates/ai/src/lib.rs`): `orders(&mut self, &Playe
 | Scripted | `scripted.rs`, `production.rs`, `military.rs`, `research.rs`, `diplomacy.rs` and others | The main AI. Per-faction knobs (expansion, military, science, economy, aggression) steer production, research, expansion, settling, defence and diplomacy. `difficulty.rs` scales the knobs for Easy, Normal and Hard without touching resources or rules. |
 | Plans | `plan.rs`, `campaign.rs`, `threat.rs`, `opponents.rs` | Hard reviews strategic plans (build economy, make peace, run a campaign against a target, contain a leader, snipe, hold) and tracks rivals and threats from public information. |
 | Openings | `openings.rs`, `tuned_openings.rs`, `hard_v2.rs` | Named opening policies (Rush, GreedyExpand, Snowball, Economic) with tunable genomes; Hard v2 is an opt-in experiment. |
-| Search | `search/` | `SearchBrain` wraps the scripted brain. At plan review points it builds sampled worlds from its own `PlayerView` (`determinize`), plays each candidate plan forward on the real engine with `resolve_turn`, scores outcomes with a win-chance estimate (`crates/ai/src/winchance.rs`) and adopts the best plan. Rollouts are seeded, so games replay exactly. |
+| Search | `search/` | `SearchBrain` wraps the scripted brain. Default Hard uses the 3-layer stack (`SearchConfig::experimental_full`: win plan, joint army tactics on contested fronts, fitted position value); plan-level lookahead is also available via `--search`. Rollouts are seeded, so games replay exactly. |
 | Search diagnostic | `search/` with `SearchConfig::omniscient` | Simulator only. An upper-bound measurement that gives the search the true state instead of sampled worlds. The app never sets it. |
-| Battle study | `training.rs` | A Hard seat with the setup's `search` flag plays plain Hard, except that each battle is cut from the true state into a small arena, including units the seat cannot see, and searched. The results are saved as training data. It is a research tool: the app's level pickers offer Easy, Normal, Hard and Hard (experimental) only, and list it only in a development build opened with `?training=1` (`app/src/lobby.ts`). The search is capped by wall-clock time, so such a game replays from its recorded orders but not from its seed alone. |
+| Battle study | `training.rs` | A Hard seat with the setup's `search` flag plays plain Hard, except that each battle is cut from the true state into a small arena, including units the seat cannot see, and searched. The results are saved as training data. It is a research tool: the app's level pickers offer Easy, Normal and Hard only, and list it only in a development build opened with `?training=1` (`app/src/lobby.ts`). The search is capped by wall-clock time, so such a game replays from its recorded orders but not from its seed alone. |
 | Tunable parameters | `params.rs` | `AiParams` is a JSON file of decision knobs. It cannot express rules, costs or vision. |
 | Benchmark opponents | `proxy*.rs` | Fixed scripted policies modelled on human play, used as reference opponents by the runner. |
 

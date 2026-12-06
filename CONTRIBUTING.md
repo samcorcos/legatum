@@ -145,7 +145,7 @@ change) or to CI, build scripts, dependencies, network or security code always w
    state hash reads and that old saves lack can be added without a bump. Current-version fixtures in
    `crates/wasm/tests/fixtures/saves/` guard the round trip.
 5. **No hidden maths, no AI bonuses.** A number shown to a player should open into a breakdown. An AI
-   seat at any player level (Easy, Normal, Hard or Hard (experimental)) plans from its own `PlayerView` and plays under the same rules as a
+   seat at any player level (Easy, Normal, or Hard) plans from its own `PlayerView` and plays under the same rules as a
    human: a level may change how it decides, never its yields, costs, combat strength or sight.
 6. **Delete, don't comment out.** Remove dead code and old experiments; git has the history.
 7. **Rules docs follow code.** If you change a rule or mechanic, update the matching file under `.claude/skills/legatum-rules/references/` (`index.md` lists them) in the same change.

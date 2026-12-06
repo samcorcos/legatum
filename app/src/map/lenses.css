@@ -2,6 +2,10 @@
 /* Named bottom-left map-tools slot. The measurement is only the persistent dock,
    never the phone's out-of-flow chooser. */
 .map-lenses { position: absolute; bottom: var(--lens-bottom, 16px); left: 16px; z-index: 4; width: max-content; max-width: min(26rem, calc(100% - 32px)); color: var(--ink); background: var(--tip-bg); border: var(--slip-border); padding: 6px 10px; box-shadow: 0 2px 10px #0002; }
+/* Docked along the top edge of the bottom-left Minimap frame (#992 Stage 1). */
+.game .map-lenses[data-docked='true'] { position: static; left: auto; bottom: auto; padding: 0; border: 0; box-shadow: none; background: transparent; width: auto; max-width: none; }
+.game .map-lenses[data-docked='true'] .lens-bar { flex-wrap: nowrap; }
+.game .map-lenses[data-docked='true'] .lens-legend { position: absolute; left: -1px; bottom: calc(100% + 6px); width: max-content; min-width: calc(100% + 2px); max-width: min(24rem, calc(100vw - 32px)); padding: 8px 10px; color: var(--ink); background: var(--tip-bg); border: var(--slip-border); box-shadow: 0 2px 10px #0002; z-index: 67; }
 /* Two exclusive lenses and the Yields checkbox share one row. */
 .lens-bar { display: flex; flex-wrap: wrap; align-items: stretch; gap: 3px; }
 .overlay-tip { display: block; }

@@ -157,3 +157,23 @@ it('the Settle legend names the selected unit, and a Colonia founder is shown it
     expect(host.querySelector('[data-testid="settle-top-key"]')?.textContent).toBe('Top three for this Settler, marked on the map:');
   } finally { act(() => root.unmount()); host.remove(); }
 });
+
+it('docked mode keeps the compact single-row strip open with no popover, puts the Yields legend in tooltip, and shows Settle legend', () => {
+  const media = Object.assign(new EventTarget(), { matches: false }) as MediaQueryList;
+  const matchMedia = vi.spyOn(window, 'matchMedia').mockReturnValue(media);
+  const m = mount({ docked: true, collapsed: true });
+  try {
+    expect(m.host.querySelector('.lens-toggle')).toBeNull();
+    expect(m.host.querySelector('.lens-sheet-head')).toBeNull();
+    expect(m.host.querySelector('.map-lenses')!.getAttribute('data-docked')).toBe('true');
+    expect([...m.host.querySelectorAll('.lens-bar button')].map((b) => b.textContent)).toEqual(['Default', 'Settle', 'YieldsY']);
+    const yieldsBtn = checkbox(m.host, 'Yields');
+    expect(yieldsBtn.getAttribute('title')).toContain('One icon per point');
+    act(() => yieldsBtn.click());
+    expect(getOverlays().yields).toBe(true);
+    expect(m.host.querySelector('.lens-yield-line')).toBeNull();
+    act(() => radio(m.host, 'Settle').click());
+    expect(m.lens).toBe('settle');
+    expect(m.host.querySelector('.settle-legend')).not.toBeNull();
+  } finally { m.done(); matchMedia.mockRestore(); }
+});
