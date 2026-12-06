@@ -50,6 +50,23 @@ def banded_subjects(sheet: Image.Image, cols: int, rows: int):
         yield from subjects(band, cols, 1)
 
 
+def pale(r: int, g: int, b: int) -> bool:
+    """Near-white and unsaturated: what is left of a painted 'soft contact shadow' after the white key."""
+    return 0.299 * r + 0.587 * g + 0.114 * b > 205 and max(r, g, b) - min(r, g, b) < 40
+
+
+def umber_shadow(im: Image.Image) -> Image.Image:
+    """Repaint the pale smear the generator leaves at a piece's foot as a faint dark umber contact shadow,
+    so the piece sits on the hill instead of on a white underline."""
+    px = im.load()
+    for y in range(im.height):
+        for x in range(im.width):
+            r, g, b, a = px[x, y]
+            if a and pale(r, g, b):
+                px[x, y] = (62, 48, 34, a * 2 // 5)
+    return im
+
+
 def cut(raw: Path):
     for name, (cols, rows, width, keep, folder, stem) in SHEETS.items():
         if not (raw / name).exists():
@@ -82,6 +99,7 @@ def cut(raw: Path):
             canvas = Image.new('RGBA', (s.width + 8, s.height + 6))
             canvas.alpha_composite(s, (4, 2))
             canvas.putalpha(canvas.getchannel('A').point(lambda a: 0 if a < 4 else a))
+            canvas = umber_shadow(canvas)
             canvas.save(out / f'{stem}-{n:02d}.png', optimize=True)
         print(f'mine {stem}: {len(keep)}')
 
