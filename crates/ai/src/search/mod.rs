@@ -201,13 +201,13 @@ impl SearchConfig {
     pub fn experimental_full() -> Self {
         Self {
             candidates: 3,
-            horizon: 15,
+            horizon: 20,
             samples: 2,
             rollout_policy: 3,
             stagger: true,
             fitted_plan: true,
             holds: true,
-            fronts: true,
+            fronts: false,
             triggers: true,
             collapse: true,
             joint_tactics: true,

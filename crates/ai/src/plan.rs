@@ -4599,17 +4599,33 @@ impl Planner<'_> {
             .iter()
             .position(|p| p.kind.same_objective(&analytic_pick.kind))
             .unwrap_or(0);
-        // Under Layer 1 (`win_plan`), require a clear rollout edge before overriding an analytic
-        // Campaign/Contain war commitment (+6.5 pp early game to protect Sparta/Aztecs rushes,
-        // +3.5 pp mid/late game).
-        let war_margin = if v.turn <= 60 { 650 } else { 350 };
+        // Under Layer 1 (`win_plan`), guard against rollout war-optimism bias (under `r=3`,
+        // rivals re-plan only every 3rd turn inside rollouts, making new war declarations look
+        // artificially easy) and 2-sample determinization noise:
+        // - Starting a brand-new war (`Campaign`/`Contain` against a team we are not yet at war
+        //   with) when the analytic pick does not declare that war requires >= +500 bps (+5 pp).
+        // - Any other switch away from the analytic pick requires >= +150 bps (+1.5 pp).
+        let best_new_war = match pool[best].kind {
+            PlanKind::Campaign { against, .. } | PlanKind::Contain { against } => {
+                !v.teams_at_war(v.team, against)
+            }
+            _ => false,
+        };
+        let analytic_same_war = match (&pool[best].kind, &pool[analytic].kind) {
+            (
+                PlanKind::Campaign { against: a, .. } | PlanKind::Contain { against: a },
+                PlanKind::Campaign { against: b, .. } | PlanKind::Contain { against: b },
+            ) => a == b,
+            _ => false,
+        };
+        let required_margin = if best_new_war && !analytic_same_war {
+            500
+        } else {
+            150
+        };
         let chosen = if hook.config.win_plan
             && best != analytic
-            && matches!(
-                pool[analytic].kind,
-                PlanKind::Campaign { .. } | PlanKind::Contain { .. }
-            )
-            && (means[best] + beyond[best]) - (means[analytic] + beyond[analytic]) < war_margin
+            && (means[best] + beyond[best]) - (means[analytic] + beyond[analytic]) < required_margin
         {
             analytic
         } else {
