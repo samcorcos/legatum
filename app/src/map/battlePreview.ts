@@ -64,7 +64,12 @@ export function combinedAttacksAt(
       out.push(o.type === 'MoveUnitPath' ? { unit: o.unit, kind: 'Melee', path: o.path } : { unit: o.unit, kind: 'Melee' });
     }
   }
-  if (hovered) out.push(hovered);
+  if (hovered) {
+    const existing = !hovered.path?.length
+      ? out.find((e) => e.unit === hovered.unit && e.kind === hovered.kind && e.path?.length)
+      : undefined;
+    out.push(existing ? { ...hovered, path: existing.path } : hovered);
+  }
   return out;
 }
 

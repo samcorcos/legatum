@@ -114,17 +114,21 @@ pub struct CombinedUnitForecast {
 
 /// Which movement round (1-indexed step count) `u` reaches `target` along an explicit confirmed
 /// `MoveUnitPath`, using only tiles explored in `view` and `rules::movement::can_step`.
+/// Returns `(arrival_round, round_positions)` where `round_positions[r - 1]` is the unit's tile
+/// at the start of movement round `r` (so `round_positions[0] == u.pos` and the last entry is the
+/// pre-contact origin hex from which the unit attacks `target`).
 fn melee_arrival_round_for_path(
     view: &PlayerView,
     u: &UnitView,
     target: Hex,
     path: &[Hex],
-) -> Option<usize> {
+) -> Option<(usize, Vec<Hex>)> {
     if u.moves_left <= 0 || path.is_empty() {
         return None;
     }
     let mut cur = u.pos;
     let mut rem = u.moves_left;
+    let mut positions = vec![u.pos];
     for (idx, &next) in path.iter().enumerate() {
         if rem <= 0 || cur.distance(next) != 1 {
             return None;
@@ -139,7 +143,7 @@ fn melee_arrival_round_for_path(
         }
         let round = idx + 1;
         if next == target {
-            return Some(round);
+            return Some((round, positions));
         }
         let blocked_by_enemy = view
             .units
@@ -154,14 +158,16 @@ fn melee_arrival_round_for_path(
         }
         rem = (rem - step_cost).max(0);
         cur = next;
+        positions.push(cur);
     }
     None
 }
 
 /// Which movement round (1-indexed step count) `u` reaches `target` for a melee attack this turn,
 /// using only tiles explored in `view` and the engine's step rule (`rules::movement::can_step`).
-/// Returns `None` if `u` cannot reach `target` this turn.
-fn melee_arrival_round(view: &PlayerView, u: &UnitView, target: Hex) -> Option<usize> {
+/// Returns `(arrival_round, round_positions)` where `round_positions[r - 1]` is the unit's tile
+/// at the start of movement round `r`, or `None` if `u` cannot reach `target` this turn.
+fn melee_arrival_round(view: &PlayerView, u: &UnitView, target: Hex) -> Option<(usize, Vec<Hex>)> {
     if u.moves_left <= 0 || u.pos == target {
         return None;
     }
@@ -169,14 +175,15 @@ fn melee_arrival_round(view: &PlayerView, u: &UnitView, target: Hex) -> Option<u
     let target_cost = target_tile.move_cost()?;
     if u.pos.distance(target) == 1 {
         return crate::rules::movement::can_step(u.moves_left, u.max_moves, target_cost)
-            .then_some(1);
+            .then(|| (1, vec![u.pos]));
     }
 
     // Minimize (cost_spent, steps) to match the engine's cheapest-path movement and tie-break on
     // fewest steps.
     let mut best: BTreeMap<Hex, (i32, usize)> = BTreeMap::new();
+    let mut parent: BTreeMap<Hex, Hex> = BTreeMap::new();
     let mut heap: BinaryHeap<Reverse<(i32, usize, Hex)>> = BinaryHeap::new();
-    let mut best_target: Option<(i32, usize)> = None;
+    let mut best_target: Option<(i32, usize, Hex)> = None;
     best.insert(u.pos, (0, 0));
     heap.push(Reverse((0, 0, u.pos)));
 
@@ -184,7 +191,7 @@ fn melee_arrival_round(view: &PlayerView, u: &UnitView, target: Hex) -> Option<u
         if best.get(&cur).is_some_and(|&b| b < (cost_spent, steps)) {
             continue;
         }
-        if best_target.is_some_and(|bt| (cost_spent, steps) >= bt) {
+        if best_target.is_some_and(|(bc, bs, _)| (cost_spent, steps) >= (bc, bs)) {
             break;
         }
         let rem_before = u.moves_left - cost_spent;
@@ -207,8 +214,8 @@ fn melee_arrival_round(view: &PlayerView, u: &UnitView, target: Hex) -> Option<u
             let next_cost = cost_spent + step_cost;
             let next_steps = steps + 1;
             if next == target {
-                if best_target.is_none_or(|bt| (next_cost, next_steps) < bt) {
-                    best_target = Some((next_cost, next_steps));
+                if best_target.is_none_or(|(bc, bs, _)| (next_cost, next_steps) < (bc, bs)) {
+                    best_target = Some((next_cost, next_steps, cur));
                 }
                 continue;
             }
@@ -227,11 +234,21 @@ fn melee_arrival_round(view: &PlayerView, u: &UnitView, target: Hex) -> Option<u
             let rem_after = u.moves_left - next_cost;
             if rem_after > 0 && best.get(&next).is_none_or(|&b| (next_cost, next_steps) < b) {
                 best.insert(next, (next_cost, next_steps));
+                parent.insert(next, cur);
                 heap.push(Reverse((next_cost, next_steps, next)));
             }
         }
     }
-    best_target.map(|(_, steps)| steps)
+    let (_, steps, origin) = best_target?;
+    let mut positions = vec![origin];
+    let mut cur = origin;
+    while cur != u.pos {
+        let prev = parent.get(&cur).copied()?;
+        positions.push(prev);
+        cur = prev;
+    }
+    positions.reverse();
+    Some((steps, positions))
 }
 
 /// Forecast the combined wave outcome of `attacks` (queued + optional hovered candidate) and
@@ -274,6 +291,7 @@ pub fn forecast_combined_attack(
     let mut wave_air: Vec<(UnitId, UnitKind, i32, i32)> = Vec::new();
     let mut wave_ranged: Vec<(UnitId, UnitKind, i32, i32)> = Vec::new();
     let mut melee_by_round: BTreeMap<usize, Vec<UnitId>> = BTreeMap::new();
+    let mut melee_positions: BTreeMap<UnitId, Vec<Hex>> = BTreeMap::new();
     let mut melee_count = 0usize;
 
     for inp in dedup {
@@ -322,12 +340,12 @@ pub fn forecast_combined_attack(
                 }) else {
                     continue;
                 };
-                let arrival_round = if inp.path.is_empty() {
+                let arrival = if inp.path.is_empty() {
                     melee_arrival_round(view, u, target)
                 } else {
                     melee_arrival_round_for_path(view, u, target, &inp.path)
                 };
-                let Some(arrival_round) = arrival_round else {
+                let Some((arrival_round, positions)) = arrival else {
                     continue;
                 };
                 let Some(bf) = forecast_attack_mode(view, inp.unit, target, AttackMode::Melee)
@@ -338,6 +356,7 @@ pub fn forecast_combined_attack(
                     continue;
                 }
                 melee_by_round.entry(arrival_round).or_default().push(u.id);
+                melee_positions.insert(u.id, positions);
                 melee_count += 1;
             }
         }
@@ -428,7 +447,7 @@ pub fn forecast_combined_attack(
     let mut current_hp = hp_after_ranged;
     let mut counterattack_spent = false;
 
-    for round_ids in melee_by_round.values() {
+    for (&round, round_ids) in &melee_by_round {
         if current_hp == 0 {
             // Target already fell in Wave 1 or an earlier melee contact round.
             for &id in round_ids {
@@ -448,18 +467,28 @@ pub fn forecast_combined_attack(
         }
 
         // Snapshot for this contact round: defender at current_hp, surviving units at their
-        // post-Wave-1 HP, and Wave-1 casualties removed from the unit list so adjacency bonuses
-        // (such as `phalanx_neighbour`) do not count fallen units.
+        // post-Wave-1 HP, Wave-1 casualties removed from the unit list, and each melee attacker
+        // advanced to its known position at the start of this round (its pre-contact origin hex
+        // for units making contact now) so positional modifiers like `phalanx_neighbour` reflect
+        // the actual contact geometry.
         let mut round_view = view.clone();
         let mut units: Vec<UnitView> = Vec::with_capacity(view.units.len());
         for mut u in view.units.iter().cloned() {
             if u.id == defender.id {
                 u.hp = current_hp;
-            } else if let Some(&hp) = post_wave1_hp.get(&u.id) {
-                if hp <= 0 {
-                    continue;
+            } else {
+                if let Some(&hp) = post_wave1_hp.get(&u.id) {
+                    if hp <= 0 {
+                        continue;
+                    }
+                    u.hp = hp;
                 }
-                u.hp = hp;
+                if let Some(positions) = melee_positions.get(&u.id)
+                    && let Some(&pos_now) =
+                        positions.get((round - 1).min(positions.len().saturating_sub(1)))
+                {
+                    u.pos = pos_now;
+                }
             }
             units.push(u);
         }
@@ -1258,6 +1287,156 @@ mod tests {
         assert_eq!(
             100 - oracle.units.get(&survivor).map_or(0, |u| u.hp),
             a_survivor.damage_to_attacker
+        );
+    }
+
+    #[test]
+    fn later_melee_round_updates_pre_contact_position_for_phalanx_matching_oracle() {
+        let target = at(6, 6);
+        let direct_pos = at(5, 6);
+        let detour_start = at(7, 6);
+        let detour_mid = detour_start
+            .neighbors()
+            .into_iter()
+            .find(|&h| h.distance(target) == 1 && h.distance(direct_pos) >= 2)
+            .expect("detour mid adjacent to target and detour_start, not direct_pos");
+        let detour_path = vec![detour_mid, target];
+
+        // Case A (leaving phalanx): stationary Hoplite stands adjacent to detour_start, not
+        // detour_mid. At turn start `detour` has a phalanx neighbour, but after stepping to
+        // detour_mid in round 1 it attacks in round 2 without phalanx support.
+        let leave_buddy_pos = detour_start
+            .neighbors()
+            .into_iter()
+            .find(|&h| {
+                h != target
+                    && h != detour_mid
+                    && h.distance(detour_mid) >= 2
+                    && h.distance(direct_pos) >= 2
+                    && h.distance(target) >= 2
+            })
+            .expect("leave buddy hex");
+        let mut s_leave = flat_state(Faction::Sparta, Faction::Germany);
+        let def_a = spawn(&mut s_leave, P2, UnitKind::Spearman, target, 100);
+        let dir_a = spawn(&mut s_leave, P0, UnitKind::Spearman, direct_pos, 100);
+        let det_a = spawn(&mut s_leave, P0, UnitKind::Spearman, detour_start, 100);
+        let _buddy_a = spawn(&mut s_leave, P0, UnitKind::Spearman, leave_buddy_pos, 100);
+
+        let f_leave = forecast_combined_attack(
+            &view0(&mut s_leave),
+            target,
+            &[
+                CombinedAttackInput {
+                    unit: dir_a,
+                    kind: CombinedAttackKind::Melee,
+                    path: Vec::new(),
+                },
+                CombinedAttackInput {
+                    unit: det_a,
+                    kind: CombinedAttackKind::Melee,
+                    path: detour_path.clone(),
+                },
+            ],
+        )
+        .expect("leave phalanx forecast");
+
+        let mut map_a = BTreeMap::new();
+        map_a.insert(
+            P0,
+            vec![
+                Order::MoveUnit {
+                    unit: dir_a,
+                    to: target,
+                },
+                Order::MoveUnitPath {
+                    unit: det_a,
+                    to: target,
+                    path: detour_path.clone(),
+                    stop_on_block: false,
+                },
+            ],
+        );
+        let (oracle_a, _) = resolve_tactical_turn(&s_leave, &map_a);
+        assert_eq!(
+            oracle_a.units.get(&def_a).map_or(0, |u| u.hp),
+            f_leave.hp_after
+        );
+
+        // Case B (gaining phalanx): stationary Hoplite stands adjacent to detour_mid, not
+        // detour_start. `detour` gains phalanx support at detour_mid before round-2 contact,
+        // dealing strictly more damage than Case A.
+        let gain_buddy_pos = detour_mid
+            .neighbors()
+            .into_iter()
+            .find(|&h| {
+                h != target
+                    && h != detour_start
+                    && h.distance(detour_start) >= 2
+                    && h.distance(direct_pos) >= 2
+                    && h.distance(target) >= 2
+            })
+            .expect("gain buddy hex");
+        let mut s_gain = flat_state(Faction::Sparta, Faction::Germany);
+        let def_b = spawn(&mut s_gain, P2, UnitKind::Spearman, target, 100);
+        let dir_b = spawn(&mut s_gain, P0, UnitKind::Spearman, direct_pos, 100);
+        let det_b = spawn(&mut s_gain, P0, UnitKind::Spearman, detour_start, 100);
+        let _buddy_b = spawn(&mut s_gain, P0, UnitKind::Spearman, gain_buddy_pos, 100);
+
+        let f_gain = forecast_combined_attack(
+            &view0(&mut s_gain),
+            target,
+            &[
+                CombinedAttackInput {
+                    unit: dir_b,
+                    kind: CombinedAttackKind::Melee,
+                    path: Vec::new(),
+                },
+                CombinedAttackInput {
+                    unit: det_b,
+                    kind: CombinedAttackKind::Melee,
+                    path: detour_path.clone(),
+                },
+            ],
+        )
+        .expect("gain phalanx forecast");
+
+        let d_leave = f_leave
+            .attacks
+            .iter()
+            .find(|a| a.unit == det_a)
+            .expect("det_a")
+            .damage_to_defender;
+        let d_gain = f_gain
+            .attacks
+            .iter()
+            .find(|a| a.unit == det_b)
+            .expect("det_b")
+            .damage_to_defender;
+        assert!(
+            d_gain > d_leave,
+            "gaining phalanx at pre-contact waypoint should deal more damage ({d_gain} > {d_leave})"
+        );
+
+        let mut map_b = BTreeMap::new();
+        map_b.insert(
+            P0,
+            vec![
+                Order::MoveUnit {
+                    unit: dir_b,
+                    to: target,
+                },
+                Order::MoveUnitPath {
+                    unit: det_b,
+                    to: target,
+                    path: detour_path,
+                    stop_on_block: false,
+                },
+            ],
+        );
+        let (oracle_b, _) = resolve_tactical_turn(&s_gain, &map_b);
+        assert_eq!(
+            oracle_b.units.get(&def_b).map_or(0, |u| u.hp),
+            f_gain.hp_after
         );
     }
 }
