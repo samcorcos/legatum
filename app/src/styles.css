@@ -1434,7 +1434,6 @@ dialog.settings-modal {
 .tilecard-unit .rank-insignia,
 .fside-name .rank-insignia,
 .forecast-summary .rank-insignia,
-.dual-line .rank-insignia,
 .rline-main .rank-insignia { vertical-align: middle; margin-right: 4px; }
 .fside-name .rank-insignia { margin-bottom: 2px; }
 .up-status {
@@ -3013,6 +3012,17 @@ dialog.settings-modal {
 }
 /* A route note (following a friend) is information: plain ink on a quiet rule, never the accent bar. */
 .forecast-shield.route-note { border-left-color: var(--rule-2); font-weight: 400; color: var(--ink-2); }
+/* A unit with a bow and a charge (the Keshig): the card is the charge; the shot is this one strip under the head, with its key. */
+.forecast-key { margin-left: 6px; padding: 1px 5px; border: 1px solid var(--frame); border-radius: 3px; background: var(--panel-3); font: 600 10px/1.2 var(--sans); letter-spacing: 0.04em; text-transform: none; color: var(--ink-2); }
+.forecast-alt { padding: 6px 16px 7px; border-bottom: 1px solid var(--rule); font-size: 13px; line-height: 1.3; color: var(--ink); }
+.forecast-alt-head { display: flex; align-items: baseline; margin-bottom: 2px; }
+.forecast-alt-head b { font: 600 12px/1.2 var(--sans); }
+.forecast-alt-head .forecast-key { margin-left: auto; }
+.forecast-alt-line .num { font-family: var(--num-font); font-weight: 600; }
+.forecast-alt-title { font-weight: 600; }
+.forecast-alt-title.good { color: var(--good); }
+.forecast-alt-title.bad { color: var(--bad); }
+.forecast-alt-note { font-size: 12px; color: var(--ink-2); }
 /* The whole fight at a city (core CityAssaultForecast): the city, the garrison under it, your unit, and whether it is captured this turn.
    Each row is a label and its HP before and after; the capture sentence is coloured and also says it in words. */
 .forecast-assault { margin: 0 16px 8px; padding: 6px 8px; border-left: 3px solid var(--accent); background: var(--paper-2, transparent); }
