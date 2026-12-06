@@ -517,6 +517,7 @@ fn rome_founds_at_once_with_a_spare_veteran_on_a_safe_site() {
         .unit(2, ME, UnitKind::Spearman, Hex::new(6, 8))
         .gold(0)
         .build();
+    view.diplomacy.legacy = false;
     view.units[0].level = 1;
     let mut p = planner(&view);
     p.difficulty = AiDifficulty::Hard;
