@@ -34,8 +34,8 @@ describe('Age card wording', () => {
     expect(words({ price: 'Captures', cities: 2 })).toBe('2 captures');
   });
 
-  it('a card is worth 1 VP, then 2 VP from the Machine Age on: 12 VP across the eight Ages', () => {
-    expect([2, 3, 4, 5, 6, 7, 8, 9].map(cardVp)).toEqual([1, 1, 1, 1, 2, 2, 2, 2]);
+  it('a card is worth 1 VP, then 2 VP from the Modern Age on: 10 VP across the eight Ages', () => {
+    expect([2, 3, 4, 5, 6, 7, 8, 9].map(cardVp)).toEqual([1, 1, 1, 1, 1, 1, 2, 2]);
   });
 
   it('only the two capture cards carry the capture hint', () => {

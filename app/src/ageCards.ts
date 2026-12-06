@@ -5,10 +5,10 @@ import { counted } from './plural';
 import type { AgeCardKind, AgePrice, GameAction, Order, OrderError, PlayerId, PlayerPublic, PlayerView, Resource, UnitId } from './types';
 
 /** From this Age on a card is worth 2 VP (core `objectives::TWO_VP_FROM_ERA`). */
-const TWO_VP_FROM_ERA = 6;
+export const TWO_VP_FROM_ERA = 8;
 /** What an Age's card is worth (core `objectives::card_vp`): 1 VP, or 2 VP for the later Ages. */
 export const cardVp = (era: number): number => (era >= TWO_VP_FROM_ERA ? 2 : 1);
-/** The first Age whose card is worth 2 VP, by name ("Machine Age"). */
+/** The first Age whose card is worth 2 VP, by name ("Modern Age"). */
 export const TWO_VP_AGE = ageName(eraName(TWO_VP_FROM_ERA - 1));
 /** A unit without its resource fights this much weaker. Read from the rules directly: importing it from `resources.ts` makes an import cycle through the order list. */
 export const UNSUPPLIED_PERCENT: number = RULES.supply.unsuppliedStrengthPercent;

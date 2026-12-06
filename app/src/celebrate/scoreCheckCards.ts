@@ -5,6 +5,7 @@
 import type { BuildingKind, Faction, PlayerId, PlayerView } from '../types';
 import { BUILDING_NAME, BUILDING_STATS, ERA_COUNT, FACTION_GOAL, GREAT_WORK_ICON, GREAT_WORKS, TECH_NAME, buildingIconName, effectiveTurnLimit, eraName, factionGoalVp, isGreatWork, theName } from '../data';
 import { UNMET_NAME, buildVpModel } from '../vpModel';
+import { TWO_VP_FROM_ERA } from '../ageCards';
 import { ageCards, cardStatus, priceLabel, scoresByItself, type AgeCardState } from './ageCardText';
 import { empireOfPlayer, UNKNOWN_EMPIRE, unmetTeam } from '../empires';
 import { distance } from '../hex';
@@ -93,9 +94,6 @@ export interface AgeBoard {
   /** Older cards already paid: "Classical Age", with the VP kept. */
   paid: { age: string; name: string; vp: number; turn: number }[];
 }
-
-/** The Ages from which a card is worth 2 VP (core `objectives::TWO_VP_FROM_ERA`); the view gives each revealed card's own VP. */
-const TWO_VP_FROM_ERA = 8;
 
 /** An empire by name, or "Unknown empire" when this seat has not met it. */
 const metName = (view: PlayerView, id: PlayerId) => unmetTeam(view, view.players.find((p) => p.id === id)?.team ?? -1) ? UNKNOWN_EMPIRE : empireOfPlayer(view, id);
@@ -276,14 +274,17 @@ function wonderLine(view: PlayerView): SheetLine {
     }),
     ...(openBox ? [openBox] : []),
   ];
-  const how = ownBuilt ? (heldVp > 0 ? 'Hold your world wonder' : 'Retake your world wonder')
+  const ownSurviving = ownWork?.completed ? !!landmarkOf(ownWork.completed) : false;
+  const how = ownBuilt ? (heldVp > 0 ? 'Hold your world wonder' : ownSurviving ? 'Retake your world wonder' : 'One world wonder per empire')
     : building ? `Building ${theName(BUILDING_NAME[building.building!])}${building.turns != null ? `: ${plural(building.turns, 'turn')} left` : ''}`
     : open.length ? `Build the ${or(open.slice(0, 2).map((b) => BUILDING_NAME[b]))}`
     : later.length ? `Next: ${theName(BUILDING_NAME[later[0]])} (needs ${TECH_NAME[BUILDING_STATS[later[0]].requires as never]})`
     : 'Every world wonder is built';
   const keep = heldNames.length ? `You hold the ${and(heldNames)}: lose its city and you lose its 1 VP.` : '';
   const detail = ownBuilt
-    ? (keep ? `${keep} Each empire may build only one; capturing a rival’s wonder denies their 1 VP.` : 'Each empire may build only one world wonder. Retake your wonder’s city to restore its 1 VP; capturing a rival’s denies theirs.')
+    ? (keep ? `${keep} Each empire may build only one; capturing a rival’s wonder denies their 1 VP.`
+      : ownSurviving ? 'Each empire may build only one world wonder. Retake your wonder’s city to restore its 1 VP; capturing a rival’s denies theirs.'
+      : 'Each empire may build only one world wonder. Capturing a rival’s wonder denies their 1 VP.')
     : (open.length || later.length)
       ? (keep ? `${keep} You can still build one world wonder.` : 'Each empire may build one world wonder; only one of each exists. Its builder scores 1 VP while holding it.')
       : (keep || 'Every world wonder is built. Capturing a rival’s wonder denies their 1 VP.');

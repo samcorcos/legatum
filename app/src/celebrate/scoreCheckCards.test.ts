@@ -117,16 +117,31 @@ describe('scoreCheckFor wonderLine (one built world wonder per empire)', () => {
     expect(line.detail).toContain('only one');
   });
 
-  it('still forbids building another wonder if the empire completed one and later lost its city', () => {
-    const line = wonderLineOf(makeView({
+  it('still forbids building another wonder if the empire completed one and later lost or had it razed', () => {
+    const razed = wonderLineOf(makeView({
       known: ['Masonry', 'Philosophy'],
       vpSources: [],
       greatWorks: [{ player: 0, completed: 'GreatLibrary', building: null, city: null, progress: 0, cost: 400, production_per_turn: 0, turns: null, blocker: null }],
     }));
-    expect(line.boxes).toHaveLength(0);
-    expect(line.open).toBe(0);
-    expect(line.how).toBe('Retake your world wonder');
-    expect(line.detail).toContain('only one world wonder');
+    expect(razed.boxes).toHaveLength(0);
+    expect(razed.open).toBe(0);
+    expect(razed.how).toBe('One world wonder per empire');
+    expect(razed.detail).not.toContain('Retake');
+
+    const capturedTile = {
+      owner: 1,
+      landmark: { building: 'GreatLibrary' as BuildingKind, of: 0 },
+    } as unknown as TileView;
+    const lost = wonderLineOf(makeView({
+      known: ['Masonry', 'Philosophy'],
+      vpSources: [],
+      greatWorks: [{ player: 0, completed: 'GreatLibrary', building: null, city: null, progress: 0, cost: 400, production_per_turn: 0, turns: null, blocker: null }],
+      tiles: [capturedTile],
+    }));
+    expect(lost.boxes).toHaveLength(0);
+    expect(lost.open).toBe(0);
+    expect(lost.how).toBe('Retake your world wonder');
+    expect(lost.detail).toContain('Retake your wonder’s city');
   });
 
   it('still allows building one world wonder when holding a captured rival wonder without crediting rival VP', () => {
