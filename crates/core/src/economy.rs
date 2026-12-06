@@ -970,6 +970,15 @@ pub fn warband_feed_camps(state: &GameState, p: PlayerId) -> i32 {
         .count() as i32
 }
 
+/// The breakdown label for the Celts' warband upkeep.
+pub fn warband_feed_label(camps: i32) -> String {
+    format!(
+        "Feeding the warbands ({camps} camp{} × {} Gold)",
+        if camps == 1 { "" } else { "s" },
+        data::CELTS_WARBAND_FEED_GOLD
+    )
+}
+
 /// Military upkeep, treaty upkeep and city upkeep.
 pub fn upkeep(state: &GameState, p: PlayerId) -> i32 {
     upkeep_breakdown(state, p).total
@@ -1016,11 +1025,7 @@ pub(crate) fn upkeep_breakdown_with_military(
     let camps = warband_feed_camps(state, p);
     if camps > 0 {
         b.add(
-            format!(
-                "Feeding the warbands ({camps} camp{} x {} Gold)",
-                if camps == 1 { "" } else { "s" },
-                data::CELTS_WARBAND_FEED_GOLD
-            ),
+            warband_feed_label(camps),
             camps * data::CELTS_WARBAND_FEED_GOLD,
         );
     }
@@ -1233,9 +1238,17 @@ pub(crate) fn base_player_income(state: &GameState, p: crate::types::PlayerId) -
         );
     }
     let treaties = treaty_upkeep(state, p);
-    gold.add("Unit upkeep", administration + treaties.total - upkeep);
+    let feed_camps = warband_feed_camps(state, p);
+    let feed = feed_camps * data::CELTS_WARBAND_FEED_GOLD;
+    gold.add(
+        "Unit upkeep",
+        administration + treaties.total + feed - upkeep,
+    );
     for (label, amount) in treaties.parts {
         gold.add(format!("Treaty upkeep: {label}"), -amount);
+    }
+    if feed > 0 {
+        gold.add(warband_feed_label(feed_camps), -feed);
     }
     let (gross, offset, offices) = city_upkeep_charge_and_offset(state, p);
     if gross > 0 {
