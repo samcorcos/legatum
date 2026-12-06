@@ -420,8 +420,9 @@ pub fn forecast_combined_attack(
 
     // Visible automatic hostile city fire during Wave 1 against any visible viewer unit:
     // wounds or removes casualties before Wave 2 melee (so fallen units neither fight nor grant
-    // adjacency bonuses such as Spartan phalanx to surviving neighbours).
-    let mut post_wave1_hp: BTreeMap<UnitId, i32> = BTreeMap::new();
+    // adjacency bonuses such as Spartan phalanx to surviving neighbours). Also tracks surviving
+    // HP / casualties across subsequent melee contact rounds.
+    let mut unit_hp: BTreeMap<UnitId, i32> = BTreeMap::new();
     if !melee_by_round.is_empty() {
         let mut incoming_city_fire: BTreeMap<UnitId, i32> = BTreeMap::new();
         for city in view.cities.iter().filter(|c| is_enemy(view, c.owner)) {
@@ -436,7 +437,7 @@ pub fn forecast_combined_attack(
         }
         for (id, dmg) in incoming_city_fire {
             if let Some(u) = view.units.iter().find(|u| u.id == id) {
-                post_wave1_hp.insert(id, (u.hp - dmg).max(0));
+                unit_hp.insert(id, (u.hp - dmg).max(0));
             }
         }
     }
@@ -467,17 +468,17 @@ pub fn forecast_combined_attack(
         }
 
         // Snapshot for this contact round: defender at current_hp, surviving units at their
-        // post-Wave-1 HP, Wave-1 casualties removed from the unit list, and each melee attacker
-        // advanced to its known position at the start of this round (its pre-contact origin hex
-        // for units making contact now) so positional modifiers like `phalanx_neighbour` reflect
-        // the actual contact geometry.
+        // current HP, known casualties (from Wave 1 or earlier melee counterattacks) removed from
+        // the unit list, and each melee attacker advanced to its known position at the start of
+        // this round (its pre-contact origin hex for units making contact now) so positional
+        // modifiers like `phalanx_neighbour` reflect the actual contact geometry.
         let mut round_view = view.clone();
         let mut units: Vec<UnitView> = Vec::with_capacity(view.units.len());
         for mut u in view.units.iter().cloned() {
             if u.id == defender.id {
                 u.hp = current_hp;
             } else {
-                if let Some(&hp) = post_wave1_hp.get(&u.id) {
+                if let Some(&hp) = unit_hp.get(&u.id) {
                     if hp <= 0 {
                         continue;
                     }
@@ -498,7 +499,7 @@ pub fn forecast_combined_attack(
             unit: UnitId,
             kind: UnitKind,
             start_hp: i32,
-            post_wave1_hp: i32,
+            hp_before_round: i32,
             att_strength: i32,
             raw_to_def: i32,
             raw_reply: i32,
@@ -510,7 +511,7 @@ pub fn forecast_combined_attack(
             let Some(orig_u) = view.units.iter().find(|u| u.id == id) else {
                 continue;
             };
-            let hp_now = post_wave1_hp.get(&id).copied().unwrap_or(orig_u.hp);
+            let hp_now = unit_hp.get(&id).copied().unwrap_or(orig_u.hp);
             if hp_now <= 0 {
                 fell_before_contact.push((orig_u.id, orig_u.kind, orig_u.hp));
                 continue;
@@ -532,7 +533,7 @@ pub fn forecast_combined_attack(
                 unit: orig_u.id,
                 kind: orig_u.kind,
                 start_hp: orig_u.hp,
-                post_wave1_hp: hp_now,
+                hp_before_round: hp_now,
                 att_strength: bf.attacker_strength.total,
                 raw_to_def,
                 raw_reply,
@@ -581,7 +582,8 @@ pub fn forecast_combined_attack(
                 } else {
                     0
                 })
-            .min(m.post_wave1_hp);
+            .min(m.hp_before_round);
+            unit_hp.insert(m.unit, (m.hp_before_round - share).max(0));
             round_damage += m.raw_to_def;
             total_reply += share;
             out_attacks.push(CombinedAttacker {
@@ -1438,5 +1440,77 @@ mod tests {
             oracle_b.units.get(&def_b).map_or(0, |u| u.hp),
             f_gain.hp_after
         );
+    }
+
+    #[test]
+    fn first_round_counterattack_hoplite_casualty_removes_phalanx_bonus_in_round_two() {
+        // A low-health Spartan Hoplite attacks in round 1 and is destroyed by the defender's
+        // counterattack. A second Spartan Hoplite arrives in round 2 onto a hex adjacent to where
+        // the fallen Hoplite stood: because the round-1 casualty is removed from the round-2
+        // snapshot, the round-2 Hoplite must NOT receive a phantom phalanx bonus.
+        let target = at(6, 6);
+        let r1_pos = at(5, 6);
+        let r2_mid = r1_pos
+            .neighbors()
+            .into_iter()
+            .find(|&h| h.distance(target) == 1)
+            .expect("common neighbor of r1_pos and target");
+        let r2_start = r2_mid
+            .neighbors()
+            .into_iter()
+            .find(|&h| {
+                h != target && h != r1_pos && h.distance(r1_pos) >= 2 && h.distance(target) == 2
+            })
+            .expect("r2 start 2 steps from target via r2_mid");
+        let r2_path = vec![r2_mid, target];
+
+        let mut s = flat_state(Faction::Sparta, Faction::Germany);
+        let defender = spawn(&mut s, P2, UnitKind::Spearman, target, 100);
+        let doomed_r1 = spawn(&mut s, P0, UnitKind::Spearman, r1_pos, 5);
+        let second_r2 = spawn(&mut s, P0, UnitKind::Spearman, r2_start, 100);
+
+        let f = forecast_combined_attack(
+            &view0(&mut s),
+            target,
+            &[
+                CombinedAttackInput {
+                    unit: doomed_r1,
+                    kind: CombinedAttackKind::Melee,
+                    path: Vec::new(),
+                },
+                CombinedAttackInput {
+                    unit: second_r2,
+                    kind: CombinedAttackKind::Melee,
+                    path: r2_path.clone(),
+                },
+            ],
+        )
+        .expect("counterattack casualty forecast");
+
+        let a1 = f.attacks.iter().find(|a| a.unit == doomed_r1).expect("r1");
+        let a2 = f.attacks.iter().find(|a| a.unit == second_r2).expect("r2");
+        assert_eq!(a1.damage_to_attacker, 5);
+        assert_eq!(a2.damage_to_attacker, 0);
+
+        let mut map = BTreeMap::new();
+        map.insert(
+            P0,
+            vec![
+                Order::MoveUnit {
+                    unit: doomed_r1,
+                    to: target,
+                },
+                Order::MoveUnitPath {
+                    unit: second_r2,
+                    to: target,
+                    path: r2_path,
+                    stop_on_block: false,
+                },
+            ],
+        );
+        let (oracle, _) = resolve_tactical_turn(&s, &map);
+        assert!(!oracle.units.contains_key(&doomed_r1));
+        assert_eq!(oracle.units.get(&defender).map_or(0, |u| u.hp), f.hp_after);
+        assert_eq!(oracle.units.get(&second_r2).map_or(0, |u| u.hp), 100);
     }
 }

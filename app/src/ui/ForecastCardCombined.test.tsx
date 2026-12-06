@@ -241,6 +241,11 @@ describe('Combined combat forecast UI (#953)', () => {
     const hoveredSame = combinedAttacksAt(view, enemy.pos, orders, { unit: horse.id, kind: 'Melee' });
     expect(hoveredSame[hoveredSame.length - 1]).toEqual({ unit: horse.id, kind: 'Melee', path: detourPath });
 
+    // Hovering an adjacent unit whose confirmed MoveUnitPath detour cannot reach this turn must
+    // not re-inject a pathless direct melee attack.
+    const hoveredUnreachableDetour = combinedAttacksAt(view, enemy.pos, orders, { unit: slow.id, kind: 'Melee' });
+    expect(hoveredUnreachableDetour).toEqual([{ unit: horse.id, kind: 'Melee', path: detourPath }]);
+
     // Switching attack mode (e.g. Ranged hover over a queued Melee detour) still replaces without path.
     const hoveredRanged = combinedAttacksAt(view, enemy.pos, orders, { unit: horse.id, kind: 'Ranged' });
     expect(hoveredRanged[hoveredRanged.length - 1]).toEqual({ unit: horse.id, kind: 'Ranged' });

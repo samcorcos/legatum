@@ -65,10 +65,19 @@ export function combinedAttacksAt(
     }
   }
   if (hovered) {
-    const existing = !hovered.path?.length
-      ? out.find((e) => e.unit === hovered.unit && e.kind === hovered.kind && e.path?.length)
-      : undefined;
-    out.push(existing ? { ...hovered, path: existing.path } : hovered);
+    if (!hovered.path?.length && hovered.kind === 'Melee') {
+      const queued = orders.find(
+        (o): o is Extract<Order, { type: 'MoveUnitPath' }> =>
+          o.type === 'MoveUnitPath' && o.unit === hovered.unit && hexEq(o.to, target),
+      );
+      if (queued) {
+        if (reachesThisTurn(view, hovered.unit, target, orders)) {
+          out.push({ ...hovered, path: queued.path });
+        }
+        return out;
+      }
+    }
+    out.push(hovered);
   }
   return out;
 }
