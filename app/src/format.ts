@@ -399,17 +399,22 @@ export function wallsBarRule(repairItem = 'Upgrade Walls', city?: CityView): str
     ? `Hits land on the Walls first. The Walls of Constantinople mend ${CONSTANTINOPLE_WALLS_RECOVERY_PERCENT}% of the full bar a turn after ${CONSTANTINOPLE_WALLS_QUIET_TURNS} quiet turns, even from a breach.`
     : `Hits land on the Walls first. Standing Walls repair +${WALLS_REPAIR_PER_TURN} a turn after ${WALLS_QUIET_TURNS} quiet turns with no enemy military unit next to the city; ${repairItem} repairs them right away. Broken Walls never regrow.`;
   const d = city?.detail;
+  const breachedConstantinople = constantinople && (city?.walls_max_hp ?? 0) === 0;
   const damaged = city && (city.walls_max_hp ?? 0) > 0 && (city.walls_hp ?? 0) < (city.walls_max_hp ?? 0);
-  if (!d || !damaged) return base;
+  if (!d || (!damaged && !breachedConstantinople)) return base;
   if (d.walls_repair_blocked) return `${base} Repair paused: an enemy military unit is next to the city.`;
   if (d.walls_repair_in === 0) {
+    if (breachedConstantinople) {
+      return `${base} Rebuilding at ${CONSTANTINOPLE_WALLS_RECOVERY_PERCENT}% this turn.`;
+    }
     const rate = constantinople
       ? Math.floor(((city.walls_max_hp ?? 0) * CONSTANTINOPLE_WALLS_RECOVERY_PERCENT) / 100)
       : WALLS_REPAIR_PER_TURN;
     return `${base} ${constantinople ? 'Mending' : 'Repairing'} +${rate} a turn.`;
   }
   if (typeof d.walls_repair_in === 'number' && d.walls_repair_in > 0) {
-    return `${base} Repair starts ${d.walls_repair_in === 1 ? 'next turn' : `in ${d.walls_repair_in} turns`}.`;
+    const verb = breachedConstantinople ? 'Rebuild' : 'Repair';
+    return `${base} ${verb} starts ${d.walls_repair_in === 1 ? 'next turn' : `in ${d.walls_repair_in} turns`}.`;
   }
   return base;
 }

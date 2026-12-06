@@ -249,6 +249,52 @@ fn breached_regular_walls_never_passively_rebuild() {
 }
 
 #[test]
+fn siege_gap_repairs_standing_walls_while_adjacent_siege_hold_pauses_repair() {
+    // Paired siege-pacing test: same initial damaged walled city (level II, 150 max HP, 90 HP left).
+    // Case A: attacker withdraws for a 5-turn gap -> walls repair +20 on turn 5 and +20 on turn 6.
+    // Case B: attacker stays adjacent holding the siege without attacking for 6 turns -> 0 repair.
+    let setup_siege = || {
+        let mut s = fixture(&[0, 1]);
+        s.turn = 10;
+        let c = walled(&mut s, 2); // 150 max HP
+        let a = unit(&mut s, 0, UnitKind::Spearman, hex(4, 3));
+        let mut fight = battle::plan_fight(&s, 1, a, Target::City(c), FightKind::Melee);
+        fight.damage_to_defender = 120; // 60 damage to walls -> 90/150 left
+        fight.damage_to_attacker = 0;
+        battle::apply_fights(&mut s, &[fight], &mut Vec::new());
+        assert_eq!(s.cities[&c].walls_hp(), 90);
+        (s, c, a)
+    };
+
+    // Case A: 5-turn gap with no adjacent enemy.
+    let (mut gap, c_gap, a_gap) = setup_siege();
+    gap.units.remove(&a_gap);
+    for _ in 0..5 {
+        quiet_turn(&mut gap); // turn 10 (hit) + 4 quiet turns (11..=14)
+    }
+    assert_eq!(
+        gap.cities[&c_gap].walls_hp(),
+        90,
+        "no repair before 5th quiet turn"
+    );
+    quiet_turn(&mut gap); // turn 15 (5th quiet turn)
+    assert_eq!(gap.cities[&c_gap].walls_hp(), 110, "+20 on 5th quiet turn");
+    quiet_turn(&mut gap); // turn 16 (6th quiet turn)
+    assert_eq!(gap.cities[&c_gap].walls_hp(), 130, "+20 on 6th quiet turn");
+
+    // Case B: adjacent enemy holds the siege for the exact same turns without attacking.
+    let (mut hold, c_hold, _a_hold) = setup_siege();
+    for _ in 0..7 {
+        quiet_turn(&mut hold); // turns 10..=16 with adjacent enemy present
+    }
+    assert_eq!(
+        hold.cities[&c_hold].walls_hp(),
+        90,
+        "adjacent enemy holding the siege pauses passive wall repair"
+    );
+}
+
+#[test]
 fn walls_are_not_rebuilt_or_repaired_while_the_city_is_under_attack() {
     let mut s = fixture(&[0, 1]);
     s.player_mut(P1).techs.insert(TechId::Masonry);

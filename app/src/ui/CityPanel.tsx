@@ -233,26 +233,33 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
         {capKicker('bottom')}
       </div>
       <div className="cp-name">{city.name}</div>
-      {city.visible && <div className={(city.walls_max_hp ?? 0) > 0 ? 'cp-meta cp-meta-walls' : 'cp-meta'}>
-        <span className="cp-population" title={`${city.population} population`}>
-          <span className="cp-pop">{city.population}</span> population
-        </span>
-        <Tip content={cityStrengthRule(city, owner?.faction, owner ? owner.era - 1 : 0)}>
-          <span className="lbl">Strength</span>
-          <b>{city.strength}</b>
-        </Tip>
-        {(city.walls_max_hp ?? 0) > 0 && <span className="cp-break" aria-hidden="true" />}
-        {(city.walls_max_hp ?? 0) > 0 && <Tip content={wallsBarRule(`${wallsRepairing(city, owner?.era ?? 1) ? 'Repair' : 'Upgrade'} ${baseItemName({ kind: 'Building', building: 'Walls' }, owner?.faction)}`, city)}>
-          <span className="lbl">Walls</span>
-          <b data-testid="city-walls-bar">{city.walls_hp ?? 0}</b>
-          <span className="muted">/{city.walls_max_hp}</span>
-        </Tip>}
-        <Tip content={`City health. ${CITY_HEAL_RULE}`}>
-          <span className="lbl">Health</span>
-          <b>{city.hp}</b>
-          <span className="muted"> / {city.max_hp}</span>
-        </Tip>
-      </div>}
+      {city.visible && (() => {
+        const hasWallsBar = (city.walls_max_hp ?? 0) > 0;
+        const breachedConstantinople = Boolean(city.constantinople_walls) && !hasWallsBar;
+        const showWallsMeta = hasWallsBar || breachedConstantinople;
+        return <div className={showWallsMeta ? 'cp-meta cp-meta-walls' : 'cp-meta'}>
+          <span className="cp-population" title={`${city.population} population`}>
+            <span className="cp-pop">{city.population}</span> population
+          </span>
+          <Tip content={cityStrengthRule(city, owner?.faction, owner ? owner.era - 1 : 0)}>
+            <span className="lbl">Strength</span>
+            <b>{city.strength}</b>
+          </Tip>
+          {showWallsMeta && <span className="cp-break" aria-hidden="true" />}
+          {showWallsMeta && <Tip content={wallsBarRule(`${wallsRepairing(city, owner?.era ?? 1) ? 'Repair' : 'Upgrade'} ${baseItemName({ kind: 'Building', building: 'Walls' }, owner?.faction)}`, city)}>
+            <span className="lbl">Walls</span>
+            {hasWallsBar ? <>
+              <b data-testid="city-walls-bar">{city.walls_hp ?? 0}</b>
+              <span className="muted">/{city.walls_max_hp}</span>
+            </> : <b data-testid="city-walls-bar">Breached</b>}
+          </Tip>}
+          <Tip content={`City health. ${CITY_HEAL_RULE}`}>
+            <span className="lbl">Health</span>
+            <b>{city.hp}</b>
+            <span className="muted"> / {city.max_hp}</span>
+          </Tip>
+        </div>;
+      })()}
       {yieldsRow}
     </div>
   );
