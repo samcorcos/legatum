@@ -80,6 +80,8 @@ export type CombinedAttackKind = 'Air' | 'Ranged' | 'Melee';
 export interface CombinedAttackInput {
   unit: number;
   kind: CombinedAttackKind;
+  /** Confirmed movement waypoints for a queued MoveUnitPath melee order. */
+  path?: Hex[];
 }
 export interface CombinedAttacker {
   unit: number;

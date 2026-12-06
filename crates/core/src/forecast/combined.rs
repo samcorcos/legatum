@@ -41,10 +41,15 @@ pub enum CombinedAttackKind {
 }
 
 /// One of the viewer's attacks on the target tile (queued order or hovered candidate).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct CombinedAttackInput {
     pub unit: UnitId,
     pub kind: CombinedAttackKind,
+    /// Confirmed movement waypoints for a queued `MoveUnitPath` melee order (empty for direct
+    /// `MoveUnit`, ranged/air, or hovered attacks). When present, arrival round follows these
+    /// waypoints step-by-step instead of re-pathing directly from the unit's current tile.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub path: Vec<Hex>,
 }
 
 /// One of the viewer's units participating in the combined forecast.
@@ -105,6 +110,52 @@ pub struct CombinedUnitForecast {
     /// Friendly cities whose automatic ranged-phase fire targets this unit from visible information.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub city_fire: Vec<CombinedCityFire>,
+}
+
+/// Which movement round (1-indexed step count) `u` reaches `target` along an explicit confirmed
+/// `MoveUnitPath`, using only tiles explored in `view` and `rules::movement::can_step`.
+fn melee_arrival_round_for_path(
+    view: &PlayerView,
+    u: &UnitView,
+    target: Hex,
+    path: &[Hex],
+) -> Option<usize> {
+    if u.moves_left <= 0 || path.is_empty() {
+        return None;
+    }
+    let mut cur = u.pos;
+    let mut rem = u.moves_left;
+    for (idx, &next) in path.iter().enumerate() {
+        if rem <= 0 || cur.distance(next) != 1 {
+            return None;
+        }
+        let tile = view.tile(next)?;
+        if !tile.explored {
+            return None;
+        }
+        let step_cost = tile.move_cost()?;
+        if !crate::rules::movement::can_step(rem, u.max_moves, step_cost) {
+            return None;
+        }
+        let round = idx + 1;
+        if next == target {
+            return Some(round);
+        }
+        let blocked_by_enemy = view
+            .units
+            .iter()
+            .any(|o| o.pos == next && o.military && is_enemy(view, o.owner))
+            || view
+                .cities
+                .iter()
+                .any(|c| c.pos == next && is_enemy(view, c.owner));
+        if blocked_by_enemy {
+            return None;
+        }
+        rem = (rem - step_cost).max(0);
+        cur = next;
+    }
+    None
 }
 
 /// Which movement round (1-indexed step count) `u` reaches `target` for a melee attack this turn,
@@ -210,11 +261,11 @@ pub fn forecast_combined_attack(
 
     // Deduplicate by unit id (last entry wins so a hovered replacement order counts once).
     let mut dedup: Vec<CombinedAttackInput> = Vec::with_capacity(attacks.len());
-    for &inp in attacks {
+    for inp in attacks {
         if let Some(pos) = dedup.iter().position(|e| e.unit == inp.unit) {
-            dedup[pos] = inp;
+            dedup[pos] = inp.clone();
         } else {
-            dedup.push(inp);
+            dedup.push(inp.clone());
         }
     }
 
@@ -271,7 +322,12 @@ pub fn forecast_combined_attack(
                 }) else {
                     continue;
                 };
-                let Some(arrival_round) = melee_arrival_round(view, u, target) else {
+                let arrival_round = if inp.path.is_empty() {
+                    melee_arrival_round(view, u, target)
+                } else {
+                    melee_arrival_round_for_path(view, u, target, &inp.path)
+                };
+                let Some(arrival_round) = arrival_round else {
                     continue;
                 };
                 let Some(bf) = forecast_attack_mode(view, inp.unit, target, AttackMode::Melee)
@@ -343,25 +399,16 @@ pub fn forecast_combined_attack(
     let hp_after_ranged = (defender.hp - ranged_damage - city_fire_damage).max(0);
     let killed_in_ranged = hp_after_ranged == 0;
 
-    // Visible automatic hostile city fire during Wave 1 against our melee attackers:
-    // wounds or destroys melee attackers before Wave 2 contact.
-    let mut pre_contact_hp: BTreeMap<UnitId, i32> = BTreeMap::new();
-    for ids in melee_by_round.values() {
-        for &id in ids {
-            if let Some(u) = view.units.iter().find(|u| u.id == id) {
-                pre_contact_hp.insert(id, u.hp);
-            }
-        }
-    }
-    if !pre_contact_hp.is_empty() {
+    // Visible automatic hostile city fire during Wave 1 against any visible viewer unit:
+    // wounds or removes casualties before Wave 2 melee (so fallen units neither fight nor grant
+    // adjacency bonuses such as Spartan phalanx to surviving neighbours).
+    let mut post_wave1_hp: BTreeMap<UnitId, i32> = BTreeMap::new();
+    if !melee_by_round.is_empty() {
         let mut incoming_city_fire: BTreeMap<UnitId, i32> = BTreeMap::new();
         for city in view.cities.iter().filter(|c| is_enemy(view, c.owner)) {
             let Some(hit_id) = city_strike_target(view, city) else {
                 continue;
             };
-            if !pre_contact_hp.contains_key(&hit_id) {
-                continue;
-            }
             if let Some(u) = view.units.iter().find(|u| u.id == hit_id)
                 && let Some(cs) = forecast_city_strike(view, city, u, u.pos)
             {
@@ -369,8 +416,8 @@ pub fn forecast_combined_attack(
             }
         }
         for (id, dmg) in incoming_city_fire {
-            if let Some(hp) = pre_contact_hp.get_mut(&id) {
-                *hp = (*hp - dmg).max(0);
+            if let Some(u) = view.units.iter().find(|u| u.id == id) {
+                post_wave1_hp.insert(id, (u.hp - dmg).max(0));
             }
         }
     }
@@ -400,16 +447,21 @@ pub fn forecast_combined_attack(
             continue;
         }
 
-        // Snapshot for this contact round: defender at current_hp, melee attackers at their
-        // post-Wave-1 HP (accounting for any visible automatic enemy city fire).
+        // Snapshot for this contact round: defender at current_hp, surviving units at their
+        // post-Wave-1 HP, and Wave-1 casualties removed from the unit list so adjacency bonuses
+        // (such as `phalanx_neighbour`) do not count fallen units.
         let mut round_view = view.clone();
-        let mut units = view.units.to_vec();
-        for u in &mut units {
+        let mut units: Vec<UnitView> = Vec::with_capacity(view.units.len());
+        for mut u in view.units.iter().cloned() {
             if u.id == defender.id {
                 u.hp = current_hp;
-            } else if let Some(&hp) = pre_contact_hp.get(&u.id) {
+            } else if let Some(&hp) = post_wave1_hp.get(&u.id) {
+                if hp <= 0 {
+                    continue;
+                }
                 u.hp = hp;
             }
+            units.push(u);
         }
         round_view.units = units.into();
 
@@ -429,7 +481,7 @@ pub fn forecast_combined_attack(
             let Some(orig_u) = view.units.iter().find(|u| u.id == id) else {
                 continue;
             };
-            let hp_now = pre_contact_hp.get(&id).copied().unwrap_or(orig_u.hp);
+            let hp_now = post_wave1_hp.get(&id).copied().unwrap_or(orig_u.hp);
             if hp_now <= 0 {
                 fell_before_contact.push((orig_u.id, orig_u.kind, orig_u.hp));
                 continue;
@@ -594,6 +646,7 @@ mod tests {
         let inputs = [k1, k2, k3, k4].map(|unit| CombinedAttackInput {
             unit,
             kind: CombinedAttackKind::Ranged,
+            path: Vec::new(),
         });
         let f = forecast_combined_attack(&view, target, &inputs).expect("combined forecast");
 
@@ -640,14 +693,17 @@ mod tests {
             CombinedAttackInput {
                 unit: archer,
                 kind: CombinedAttackKind::Ranged,
+                path: Vec::new(),
             },
             CombinedAttackInput {
                 unit: m1,
                 kind: CombinedAttackKind::Melee,
+                path: Vec::new(),
             },
             CombinedAttackInput {
                 unit: m2,
                 kind: CombinedAttackKind::Melee,
+                path: Vec::new(),
             },
         ];
         let f = forecast_combined_attack(&view, target, &inputs).expect("combined forecast");
@@ -703,10 +759,12 @@ mod tests {
             CombinedAttackInput {
                 unit: a1,
                 kind: CombinedAttackKind::Ranged,
+                path: Vec::new(),
             },
             CombinedAttackInput {
                 unit: m1,
                 kind: CombinedAttackKind::Melee,
+                path: Vec::new(),
             },
         ];
         let f = forecast_combined_attack(&view, target, &inputs).expect("combined forecast");
@@ -748,6 +806,7 @@ mod tests {
         let inputs = [CombinedAttackInput {
             unit: archer,
             kind: CombinedAttackKind::Ranged,
+            path: Vec::new(),
         }];
         // Case A: defender is the only (hence weakest) enemy in range -> city fires at it.
         let view_a = view0(&mut s);
@@ -794,18 +853,22 @@ mod tests {
             CombinedAttackInput {
                 unit: keshig,
                 kind: CombinedAttackKind::Melee,
+                path: Vec::new(),
             },
             CombinedAttackInput {
                 unit: far_spear,
                 kind: CombinedAttackKind::Melee,
+                path: Vec::new(),
             },
             CombinedAttackInput {
                 unit: far_archer,
                 kind: CombinedAttackKind::Ranged,
+                path: Vec::new(),
             },
             CombinedAttackInput {
                 unit: keshig,
                 kind: CombinedAttackKind::Ranged,
+                path: Vec::new(),
             },
         ];
         let f = forecast_combined_attack(&view, target, &inputs).expect("combined forecast");
@@ -826,10 +889,12 @@ mod tests {
             CombinedAttackInput {
                 unit: a1,
                 kind: CombinedAttackKind::Ranged,
+                path: Vec::new(),
             },
             CombinedAttackInput {
                 unit: m1,
                 kind: CombinedAttackKind::Melee,
+                path: Vec::new(),
             },
         ];
 
@@ -862,10 +927,12 @@ mod tests {
             CombinedAttackInput {
                 unit: r1,
                 kind: CombinedAttackKind::Melee,
+                path: Vec::new(),
             },
             CombinedAttackInput {
                 unit: r2,
                 kind: CombinedAttackKind::Melee,
+                path: Vec::new(),
             },
         ];
         let f = forecast_combined_attack(&view, target, &inputs).expect("staggered forecast");
@@ -909,10 +976,12 @@ mod tests {
                 CombinedAttackInput {
                     unit: m1,
                     kind: CombinedAttackKind::Melee,
+                    path: Vec::new(),
                 },
                 CombinedAttackInput {
                     unit: m2,
                     kind: CombinedAttackKind::Melee,
+                    path: Vec::new(),
                 },
             ],
         )
@@ -962,10 +1031,12 @@ mod tests {
             CombinedAttackInput {
                 unit: m1,
                 kind: CombinedAttackKind::Melee,
+                path: Vec::new(),
             },
             CombinedAttackInput {
                 unit: m2,
                 kind: CombinedAttackKind::Melee,
+                path: Vec::new(),
             },
         ];
         let f = forecast_combined_attack(&view0(&mut s), target, &inputs)
@@ -1002,10 +1073,12 @@ mod tests {
                 CombinedAttackInput {
                     unit: low,
                     kind: CombinedAttackKind::Melee,
+                    path: Vec::new(),
                 },
                 CombinedAttackInput {
                     unit: healthy,
                     kind: CombinedAttackKind::Melee,
+                    path: Vec::new(),
                 },
             ],
         )
@@ -1041,6 +1114,150 @@ mod tests {
         assert_eq!(
             100 - oracle2.units.get(&healthy).map_or(0, |u| u.hp),
             a_healthy.damage_to_attacker
+        );
+    }
+
+    #[test]
+    fn confirmed_detour_path_delays_melee_contact_round_matching_oracle() {
+        // Both attackers start adjacent to the stationary target, but `detour` has a confirmed
+        // 2-step MoveUnitPath ([at(7, 5), target]). The resolver resolves `direct` in round 1
+        // (taking the full unsplit counterattack) and `detour` in round 2 (meeting the wounded
+        // defender with 0 counterattack).
+        let mut s = flat_state(Faction::Rome, Faction::Germany);
+        let target = at(6, 6);
+        let defender = spawn(&mut s, P2, UnitKind::Spearman, target, 100);
+        let direct = spawn(&mut s, P0, UnitKind::Spearman, at(5, 6), 100);
+        let detour_pos = at(7, 6);
+        let detour = spawn(&mut s, P0, UnitKind::Horseman, detour_pos, 100);
+        let detour_mid = detour_pos
+            .neighbors()
+            .into_iter()
+            .find(|&h| h.distance(target) == 1)
+            .expect("common neighbor");
+        let detour_path = vec![detour_mid, target];
+
+        let view = view0(&mut s);
+        let inputs = [
+            CombinedAttackInput {
+                unit: direct,
+                kind: CombinedAttackKind::Melee,
+                path: Vec::new(),
+            },
+            CombinedAttackInput {
+                unit: detour,
+                kind: CombinedAttackKind::Melee,
+                path: detour_path.clone(),
+            },
+        ];
+        let f = forecast_combined_attack(&view, target, &inputs).expect("detour forecast");
+        let a_direct = f.attacks.iter().find(|a| a.unit == direct).expect("direct");
+        let a_detour = f.attacks.iter().find(|a| a.unit == detour).expect("detour");
+        assert!(a_direct.damage_to_attacker > 0);
+        assert_eq!(a_detour.damage_to_attacker, 0);
+        assert_eq!(f.total_reply, a_direct.damage_to_attacker);
+
+        let mut map = BTreeMap::new();
+        map.insert(
+            P0,
+            vec![
+                Order::MoveUnit {
+                    unit: direct,
+                    to: target,
+                },
+                Order::MoveUnitPath {
+                    unit: detour,
+                    to: target,
+                    path: detour_path,
+                    stop_on_block: false,
+                },
+            ],
+        );
+        let (oracle, _) = resolve_tactical_turn(&s, &map);
+        assert_eq!(oracle.units.get(&defender).map_or(0, |u| u.hp), f.hp_after);
+        assert_eq!(
+            100 - oracle.units.get(&direct).map_or(0, |u| u.hp),
+            a_direct.damage_to_attacker
+        );
+        assert_eq!(oracle.units.get(&detour).map_or(0, |u| u.hp), 100);
+    }
+
+    #[test]
+    fn spartan_pre_contact_hoplite_casualty_removes_phalanx_bonus_matching_oracle() {
+        // Two adjacent Spartan Hoplites (Spearmen) attack the same enemy. A visible enemy walled
+        // city destroys the low-health Hoplite in Wave 1 before melee contact; removing that
+        // casualty from the post-volley unit list ensures `phalanx_neighbour` does not grant the
+        // surviving Hoplite a phalanx bonus.
+        let mut s = flat_state(Faction::Sparta, Faction::Germany);
+        let target = at(6, 6);
+        let _enemy_city = spawn_city(&mut s, P2, at(4, 6), true);
+        let defender = spawn(&mut s, P2, UnitKind::Spearman, target, 100);
+        let doomed = spawn(&mut s, P0, UnitKind::Spearman, at(5, 6), 5);
+        let survivor = spawn(&mut s, P0, UnitKind::Spearman, at(6, 5), 100);
+
+        let inputs = [
+            CombinedAttackInput {
+                unit: doomed,
+                kind: CombinedAttackKind::Melee,
+                path: Vec::new(),
+            },
+            CombinedAttackInput {
+                unit: survivor,
+                kind: CombinedAttackKind::Melee,
+                path: Vec::new(),
+            },
+        ];
+        let f = forecast_combined_attack(&view0(&mut s), target, &inputs)
+            .expect("spartan pre-contact forecast");
+        let a_doomed = f.attacks.iter().find(|a| a.unit == doomed).expect("doomed");
+        let a_survivor = f
+            .attacks
+            .iter()
+            .find(|a| a.unit == survivor)
+            .expect("survivor");
+        assert_eq!(a_doomed.damage_to_defender, 0);
+        assert_eq!(a_doomed.damage_to_attacker, 0);
+        assert!(a_survivor.damage_to_defender > 0);
+        assert_eq!(f.total_reply, a_survivor.damage_to_attacker);
+
+        // Compare against a lone Spartan Hoplite with no phalanx neighbour: damage must match
+        // identically, proving the Wave-1 casualty did not grant a phalanx bonus.
+        let mut s_lone = flat_state(Faction::Sparta, Faction::Germany);
+        let _def_lone = spawn(&mut s_lone, P2, UnitKind::Spearman, target, 100);
+        let lone = spawn(&mut s_lone, P0, UnitKind::Spearman, at(6, 5), 100);
+        let f_lone = forecast_combined_attack(
+            &view0(&mut s_lone),
+            target,
+            &[CombinedAttackInput {
+                unit: lone,
+                kind: CombinedAttackKind::Melee,
+                path: Vec::new(),
+            }],
+        )
+        .expect("lone spartan forecast");
+        assert_eq!(a_survivor.damage_to_defender, f_lone.melee_damage);
+        assert_eq!(a_survivor.damage_to_attacker, f_lone.total_reply);
+
+        // Tactical resolver oracle must match both defender HP and surviving Hoplite HP.
+        let mut map = BTreeMap::new();
+        map.insert(
+            P0,
+            vec![
+                Order::MoveUnit {
+                    unit: doomed,
+                    to: target,
+                },
+                Order::MoveUnit {
+                    unit: survivor,
+                    to: target,
+                },
+            ],
+        );
+        let (oracle, _) = resolve_tactical_turn(&s, &map);
+        assert!(!oracle.units.contains_key(&doomed));
+        assert_eq!(oracle.units.get(&defender).map_or(0, |u| u.hp), f.hp_after);
+        assert_eq!(
+            100 - oracle.units.get(&survivor).map_or(0, |u| u.hp),
+            a_survivor.damage_to_attacker
         );
     }
 }

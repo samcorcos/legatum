@@ -40,8 +40,8 @@ export interface BattlePreview {
 export function reachesThisTurn(view: PlayerView, unitId: number, target: Hex, orders: readonly Order[]): boolean {
   const u = view.units.find((v) => v.id === unitId);
   if (!u || u.moves_left <= 0) return false;
-  if (distance(u.pos, target) === 1) return true;
   const order = orders.find((o) => (o.type === 'MoveUnit' || o.type === 'MoveUnitPath') && o.unit === unitId && hexEq(o.to, target));
+  if (distance(u.pos, target) === 1 && order?.type !== 'MoveUnitPath') return true;
   const path = order?.type === 'MoveUnitPath' ? order.path : previewPath(view, u.pos, target, [...orders], u.id);
   if (!path || path.length === 0) return false;
   return planTurnsFromNow(view, path, u).every((step) => step.turn === 1);
@@ -61,7 +61,7 @@ export function combinedAttacksAt(
     } else if (o.type === 'RangedAttack' && hexEq(o.target, target)) {
       out.push({ unit: o.unit, kind: 'Ranged' });
     } else if ((o.type === 'MoveUnit' || o.type === 'MoveUnitPath') && hexEq(o.to, target) && reachesThisTurn(view, o.unit, target, orders)) {
-      out.push({ unit: o.unit, kind: 'Melee' });
+      out.push(o.type === 'MoveUnitPath' ? { unit: o.unit, kind: 'Melee', path: o.path } : { unit: o.unit, kind: 'Melee' });
     }
   }
   if (hovered) out.push(hovered);

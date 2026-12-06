@@ -858,7 +858,7 @@ export class RemoteClient implements GameClient {
       this.combinedReq.clear();
     }
     const rev = this.combinedQueueRev;
-    const key = `${turn}:${rev}:${target.q},${target.r}:${attacks.map((a) => `${a.kind[0]}${a.unit}`).join(',')}`;
+    const key = `${turn}:${rev}:${target.q},${target.r}:${attacks.map((a) => `${a.kind[0]}${a.unit}${a.path?.length ? `@${a.path.map((h) => `${h.q}.${h.r}`).join(';')}` : ''}`).join(',')}`;
     if (this.combinedForecasts.has(key)) return this.combinedForecasts.get(key) ?? null;
     if (![...this.combinedReq.values()].some((p) => p.key === key)) {
       const req_id = this.nextReq++;
