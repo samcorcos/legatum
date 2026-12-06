@@ -156,6 +156,14 @@
   display: none !important;
 }
 
+/* When a city panel shifts the desktop minimap right into the bottom-center band, lift the minimap
+   above the observer toolbar so neither control covers the other (notably at 1000×600). */
+@media (min-width: 961px) {
+  .game:has(.observer-bar:not(.clean)):has(.city-panel) .minimap {
+    bottom: calc(var(--lens-bottom, max(16px, env(safe-area-inset-bottom))) + 52px);
+  }
+}
+
 @media (max-width: 1120px) {
   .observer-bar:not(.clean):not(.spectator-bar) {
     right: calc(var(--race-width, 320px) + 12px);
