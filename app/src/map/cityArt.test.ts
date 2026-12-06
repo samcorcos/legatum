@@ -172,15 +172,20 @@ describe('city art', () => {
     expect(wallStem(3, false, only())).toBeNull();
   });
 
-  it('uses size-specific Medieval rings and falls back for other eras and footings', () => {
-    const rings = CITY_TIERS.map((tier) => resolveWallRing(2, false, false, false, tier));
-    expect(rings).toEqual(['medieval-walls', 'medieval-walls-town', 'medieval-walls-city', 'medieval-walls-metropolis']);
-    for (const ring of rings.slice(1)) for (const size of [64, 128, 512] as const) {
-      expect(cityUrl(ring!, size), `${ring} at ${size}`).toBeTruthy();
+  it('uses size-specific rings for Medieval through Future eras (including Bastion) and falls back for Ancient, Classical, Constantinople, and footings', () => {
+    for (const eraIdx of [2, 3, 4, 5, 6, 7, 8] as const) {
+      const era = CITY_ERAS[eraIdx];
+      const rings = CITY_TIERS.map((tier) => resolveWallRing(eraIdx, false, false, false, tier));
+      expect(rings, era).toEqual([`${era}-walls`, `${era}-walls-town`, `${era}-walls-city`, `${era}-walls-metropolis`]);
+      for (const ring of rings.slice(1)) for (const size of [64, 128, 512] as const) {
+        expect(cityUrl(ring!, size), `${ring} at ${size}`).toBeTruthy();
+      }
     }
-    expect(resolveWallRing(3, false, false, false, 'metropolis')).toBe('renaissance-walls');
+    expect(resolveWallRing(0, false, false, false, 'metropolis')).toBe('ancient-walls');
+    expect(resolveWallRing(1, false, false, false, 'metropolis')).toBe('classical-walls');
     expect(resolveWallRing(2, false, false, true, 'city')).toBe('medieval-walls-footings');
-    expect(resolveWallRing(2, true, false, false, 'city')).toBe('renaissance-walls');
+    expect(resolveWallRing(2, true, false, false, 'city')).toBe('renaissance-walls-city');
+    expect(resolveWallRing(2, true, false, false, 'metropolis')).toBe('renaissance-walls-metropolis');
     expect(resolveWallRing(2, false, true, false, 'city')).toBe('constantinople-walls');
   });
 
