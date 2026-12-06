@@ -809,6 +809,11 @@ impl Planner<'_> {
                         if signed_for_us < 0 {
                             *self.resource_committed.entry(term.resource).or_insert(0) +=
                                 -signed_for_us;
+                        } else if signed_for_us > 0 {
+                            *self
+                                .resource_bought_committed
+                                .entry(term.resource)
+                                .or_insert(0) += signed_for_us;
                         }
                     }
                 }
@@ -1254,6 +1259,11 @@ impl Planner<'_> {
                         if term.amount > 0 {
                             *self.resource_committed.entry(term.resource).or_insert(0) +=
                                 term.amount;
+                        } else if term.amount < 0 {
+                            *self
+                                .resource_bought_committed
+                                .entry(term.resource)
+                                .or_insert(0) += -term.amount;
                         }
                     }
                 }

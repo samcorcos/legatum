@@ -1318,6 +1318,8 @@ pub(crate) struct Planner<'a> {
     pub gpt_committed: i32,
     /// Outgoing strategic resource supply committed this turn by accepted demands or outgoing offers.
     pub(crate) resource_committed: BTreeMap<legatum_core::Resource, i32>,
+    /// Incoming strategic resource supply already accepted or requested this turn (for marginal bid pricing).
+    pub(crate) resource_bought_committed: BTreeMap<legatum_core::Resource, i32>,
     /// A funded objective may save toward its next purchase after emergency defense.
     pub faction_goal_savings: i32,
     /// Gold set aside for the Siege the war on a walled city still needs (`siege_buy.rs`).
@@ -1513,6 +1515,7 @@ impl<'a> Planner<'a> {
             gold_left: view.economy.gold,
             gpt_committed: 0,
             resource_committed: BTreeMap::new(),
+            resource_bought_committed: BTreeMap::new(),
             faction_goal_savings: 0,
             siege_savings: 0,
             city_buy_savings: 0,

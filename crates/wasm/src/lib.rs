@@ -893,6 +893,57 @@ pub(crate) fn suggest_deal_with_resources(
             no_answer: false,
         };
     };
+    let clamped_gpt = gold_per_turn.clamp(
+        -legatum_core::diplomacy::MAX_DEAL_GPT,
+        legatum_core::diplomacy::MAX_DEAL_GPT,
+    );
+    // Requester-side core legality: refuse if `from_id` cannot legally cover its outgoing GPT or
+    // outgoing strategic resource leases under core rules.
+    if clamped_gpt > 0
+        && clamped_gpt > legatum_core::diplomacy::available_gpt(&session.state, from_id)
+    {
+        return DealSuggestionJson {
+            acceptable: false,
+            gold: 0,
+            affordable: false,
+            no_answer: false,
+        };
+    }
+    if !resources.is_empty() {
+        let mut seen = std::collections::BTreeSet::new();
+        let from_techs = &session.state.player(from_id).techs;
+        for t in resources {
+            if !legatum_core::resources::is_strategic(t.resource)
+                || t.amount == 0
+                || !(-legatum_core::diplomacy::MAX_DEAL_RESOURCE
+                    ..=legatum_core::diplomacy::MAX_DEAL_RESOURCE)
+                    .contains(&t.amount)
+                || !seen.insert(t.resource)
+                || !legatum_core::resources::known_to(t.resource, from_techs)
+            {
+                return DealSuggestionJson {
+                    acceptable: false,
+                    gold: 0,
+                    affordable: false,
+                    no_answer: false,
+                };
+            }
+            if t.amount > 0
+                && legatum_core::diplomacy::available_resource_for_new_deal(
+                    &session.state,
+                    from_id,
+                    t.resource,
+                ) < t.amount
+            {
+                return DealSuggestionJson {
+                    acceptable: false,
+                    gold: 0,
+                    affordable: false,
+                    no_answer: false,
+                };
+            }
+        }
+    }
     let ai_view = player_view(&session.state, to_id);
     let from_team = ai_view.team_of(from_id);
     let max_payer_gold = ai_view
@@ -906,10 +957,7 @@ pub(crate) fn suggest_deal_with_resources(
         &ai_view,
         from_team,
         kind,
-        gold_per_turn.clamp(
-            -legatum_core::diplomacy::MAX_DEAL_GPT,
-            legatum_core::diplomacy::MAX_DEAL_GPT,
-        ),
+        clamped_gpt,
         resources,
         max_payer_gold,
         max_receiver_gold,

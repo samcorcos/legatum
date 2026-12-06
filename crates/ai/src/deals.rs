@@ -270,29 +270,17 @@ impl Planner<'_> {
     }
 
     /// Exportable spare supply of `resource` available to this AI seat for new outgoing deals,
-    /// matching core `exportable_spare` minus pending outgoing proposals and same-turn commitments.
+    /// reading core-computed `DiplomacyView::spare_supply` minus pending outgoing proposals and
+    /// same-turn commitments.
     pub(crate) fn available_resource(&self, resource: Resource) -> i32 {
         let v = self.view();
-        if v.players
-            .iter()
-            .find(|p| p.id == v.me)
-            .and_then(|p| p.levy.as_ref())
-            .is_some_and(|l| l.resources.contains(&resource))
-        {
-            return 0;
-        }
-        let spare = v
-            .supply
-            .iter()
-            .find(|s| s.resource == resource && s.revealed)
-            .map_or(0, |s| s.spare);
-        let imported: i32 = v
+        let base_exportable = v
             .diplomacy
-            .resource_deals
-            .iter()
-            .filter(|d| d.to == v.me && d.resource == resource)
-            .map(|d| d.amount)
-            .sum();
+            .spare_supply
+            .get(&v.me)
+            .and_then(|m| m.get(&resource))
+            .copied()
+            .unwrap_or(0);
         let pending: i32 = v
             .diplomacy
             .proposals
@@ -303,11 +291,12 @@ impl Planner<'_> {
             .map(|t| t.amount)
             .sum();
         let committed = self.resource_committed.get(&resource).copied().unwrap_or(0);
-        (spare - imported - pending - committed).max(0)
+        (base_exportable - pending - committed).max(0)
     }
 
-    /// Maximum lump-sum Gold this AI will pay for `amount` units of `resource` over 30 turns.
-    /// Returns `0` when the AI has no unmet demand (refuses to pay for unwanted surplus).
+    /// Maximum lump-sum Gold this AI will pay for `amount` additional units of `resource` over 30
+    /// turns, priced marginally after pending outgoing buy proposals and same-turn accepted buys.
+    /// Returns `0` when the AI has no remaining unmet demand (refuses to pay for unwanted surplus).
     pub(crate) fn resource_buy_gold(&self, resource: Resource, amount: i32) -> i32 {
         if amount <= 0 {
             return 0;
@@ -321,11 +310,27 @@ impl Planner<'_> {
         {
             return 0;
         }
-        let gain_ppt = supply_value::own_gain(v, resource, amount);
-        if gain_ppt <= 0 {
+        let pending_imports: i32 = v
+            .diplomacy
+            .proposals
+            .iter()
+            .filter(|p| p.proposer == v.me)
+            .flat_map(|p| p.resources.iter())
+            .filter(|t| t.resource == resource && t.amount < 0)
+            .map(|t| -t.amount)
+            .sum();
+        let already_incoming = pending_imports
+            + self
+                .resource_bought_committed
+                .get(&resource)
+                .copied()
+                .unwrap_or(0);
+        let marginal_ppt = supply_value::own_gain(v, resource, already_incoming + amount)
+            - supply_value::own_gain(v, resource, already_incoming);
+        if marginal_ppt <= 0 {
             return 0;
         }
-        (gain_ppt * RESOURCE_BUY_GOLD_PER_PPT).min(MAX_RESOURCE_BUY_UNIT_GOLD * amount)
+        (marginal_ppt * RESOURCE_BUY_GOLD_PER_PPT).min(MAX_RESOURCE_BUY_UNIT_GOLD * amount)
     }
 
     /// Whether `other` is a living Ally currently at War with a third team not allied to us.
@@ -452,19 +457,26 @@ impl Planner<'_> {
     }
 
     /// Net lump-sum Gold value to this AI of `p.resources` (`None` = refuse outright because of
-    /// unrevealed resource, insufficient exportable supply, or threat/leader refusal).
+    /// invalid/duplicate terms, unrevealed resource, insufficient exportable supply, or threat/leader refusal).
     fn resource_terms_value_gold(&self, p: &PeaceProposal, other: TeamId) -> Option<i32> {
         let v = self.view();
+        let mut seen = BTreeSet::new();
         let mut net = 0i32;
         for term in &p.resources {
+            if !legatum_core::resources::is_strategic(term.resource)
+                || term.amount == 0
+                || !(-legatum_core::diplomacy::MAX_DEAL_RESOURCE
+                    ..=legatum_core::diplomacy::MAX_DEAL_RESOURCE)
+                    .contains(&term.amount)
+                || !seen.insert(term.resource)
+            {
+                return None;
+            }
             let signed_for_us = if p.from == other {
                 term.amount
             } else {
                 -term.amount
             };
-            if signed_for_us == 0 {
-                continue;
-            }
             let revealed = v
                 .supply
                 .iter()
@@ -516,16 +528,19 @@ impl Planner<'_> {
             if !self.deals_on() {
                 return Some(-100);
             }
-            let receives_resource = p.resources.iter().any(|t| {
-                let signed_for_us = if p.from == other { t.amount } else { -t.amount };
-                signed_for_us > 0
-            });
+            if lump_pays_us == 0 && gpt_pays_us == 0 && p.resources.is_empty() {
+                return Some(-100);
+            }
             if lump_pays_us < 0 {
                 let lump_cost = -lump_pays_us;
                 if lump_cost > self.trade_lump_cap() || lump_cost > self.deal_gold() {
                     return Some(-100);
                 }
-                if !receives_resource && !self.loan_allowed(other) {
+                // Apply lending safeguards to any cash paid beyond the actual value of inbound
+                // goods so bundling zero-value surplus resources cannot bypass `loan_allowed`.
+                let goods_value = resource_net.max(0);
+                let loan_portion = (lump_cost - goods_value).max(0);
+                if loan_portion > 0 && !self.loan_allowed(other) {
                     return Some(-100);
                 }
             }
@@ -600,7 +615,7 @@ impl Planner<'_> {
             if !v.players.iter().any(|p| p.team == to && p.alive) {
                 return false;
             }
-            if !v.diplomacy.met.contains(&to) {
+            if !v.diplomacy.met.contains(&to) || !crate::diplomacy::offer_slot_open(v, to) {
                 return false;
             }
             if v.diplomacy
@@ -1054,6 +1069,37 @@ impl Planner<'_> {
         let v = self.view();
         if v.diplomacy.legacy || from_team == v.team {
             return DealSuggestion::Refused;
+        }
+        if !resources.is_empty() {
+            let mut seen = BTreeSet::new();
+            for term in resources {
+                if !legatum_core::resources::is_strategic(term.resource)
+                    || term.amount == 0
+                    || !(-legatum_core::diplomacy::MAX_DEAL_RESOURCE
+                        ..=legatum_core::diplomacy::MAX_DEAL_RESOURCE)
+                        .contains(&term.amount)
+                    || !seen.insert(term.resource)
+                {
+                    return DealSuggestion::Refused;
+                }
+            }
+            // Requester-side legality from public `spare_supply`: at least one living member of
+            // `from_team` must have mutually revealed every resource in the offer and have enough
+            // public spare supply for every resource `from_team` proposes to export (`amount > 0`).
+            let requester_can_propose = v.players.iter().any(|p| {
+                p.team == from_team
+                    && p.alive
+                    && resources.iter().all(|t| {
+                        v.diplomacy
+                            .spare_supply
+                            .get(&p.id)
+                            .and_then(|m| m.get(&t.resource))
+                            .is_some_and(|&sp| t.amount <= 0 || sp >= t.amount)
+                    })
+            });
+            if !requester_can_propose {
+                return DealSuggestion::Refused;
+            }
         }
         let probe = Order::ProposeTreaty {
             to: from_team,
@@ -2160,11 +2206,16 @@ mod tests {
     fn resource_bid_strictly_below_ask_and_refuses_unwanted_surplus() {
         let mut s = peaceful_deals_game(3);
         let p0 = PlayerId(0);
-        // Give P0 2 spare Iron (unmet == 0 because P0 doesn't need more than 2 spare).
-        let idx = s.map.index(Hex::from_offset(3, 9)).unwrap();
-        s.map.tiles[idx].terrain = Terrain::Hills;
-        s.map.tiles[idx].resource = Some(Resource::Iron);
-        s.map.tiles[idx].owner = Some(p0);
+        let p1 = PlayerId(1);
+        // Give P0 2 spare Iron and P1 2 spare Iron (P2 has 0 Iron).
+        let idx0 = s.map.index(Hex::from_offset(3, 9)).unwrap();
+        s.map.tiles[idx0].terrain = Terrain::Hills;
+        s.map.tiles[idx0].resource = Some(Resource::Iron);
+        s.map.tiles[idx0].owner = Some(p0);
+        let idx1 = s.map.index(Hex::from_offset(10, 9)).unwrap();
+        s.map.tiles[idx1].terrain = Terrain::Hills;
+        s.map.tiles[idx1].resource = Some(Resource::Iron);
+        s.map.tiles[idx1].owner = Some(p1);
         visibility::update_explored(&mut s);
 
         let v = player_view(&s, p0);
@@ -2175,7 +2226,7 @@ mod tests {
         assert!(ask >= RESOURCE_ASK_FLOOR_GOLD, "ask={ask}");
         assert!(p.resource_buy_gold(Resource::Iron, 1) < ask);
 
-        // Quoting offering 1 Iron to P0 when P0 already has spare: P0 refuses to pay even 1 Gold.
+        // Quoting offering 1 Iron from P1 (who actually has Iron) to P0: P0 refuses to pay even 1 Gold.
         let sell_to_ai = p.suggest_deal_gold_with_resources(
             TeamId(1),
             TreatyKind::Trade,
@@ -2191,6 +2242,51 @@ mod tests {
             sell_to_ai,
             DealSuggestion::Accepted {
                 gold: 0,
+                affordable: true
+            }
+        );
+
+        // Quoting offering 1 Iron from P2 (who has 0 Iron) is refused by requester-side legality.
+        assert_eq!(
+            p.suggest_deal_gold_with_resources(
+                TeamId(2),
+                TreatyKind::Trade,
+                0,
+                &[ResourceTerm {
+                    resource: Resource::Iron,
+                    amount: 1,
+                }],
+                500,
+                500,
+            ),
+            DealSuggestion::Refused
+        );
+
+        // Duplicate or zero resource terms are refused; empty Trade is never accepted at 0 Gold.
+        assert_eq!(
+            p.suggest_deal_gold_with_resources(
+                TeamId(1),
+                TreatyKind::Trade,
+                0,
+                &[
+                    ResourceTerm {
+                        resource: Resource::Iron,
+                        amount: 1,
+                    },
+                    ResourceTerm {
+                        resource: Resource::Iron,
+                        amount: 1,
+                    },
+                ],
+                500,
+                500,
+            ),
+            DealSuggestion::Refused
+        );
+        assert_eq!(
+            p.suggest_deal_gold_with_resources(TeamId(1), TreatyKind::Trade, 0, &[], 500, 500),
+            DealSuggestion::Accepted {
+                gold: 1,
                 affordable: true
             }
         );
@@ -2490,5 +2586,182 @@ mod tests {
             quoted - 1,
             p_under.orders
         );
+    }
+
+    #[test]
+    fn bundling_zero_value_resource_cannot_bypass_loan_safeguard() {
+        let mut s = peaceful_deals_game(3);
+        let p0 = PlayerId(0);
+        let p1 = PlayerId(1);
+        // Both P0 and P1 have 2 spare Iron (so Iron is worth 0 Gold to P0).
+        let idx0 = s.map.index(Hex::from_offset(3, 9)).unwrap();
+        s.map.tiles[idx0].terrain = Terrain::Hills;
+        s.map.tiles[idx0].resource = Some(Resource::Iron);
+        s.map.tiles[idx0].owner = Some(p0);
+        let idx1 = s.map.index(Hex::from_offset(10, 9)).unwrap();
+        s.map.tiles[idx1].terrain = Terrain::Hills;
+        s.map.tiles[idx1].resource = Some(Resource::Iron);
+        s.map.tiles[idx1].owner = Some(p1);
+        // P1 betrayed P0 -> loans to P1 are disallowed.
+        s.diplomacy
+            .as_mut()
+            .unwrap()
+            .betrayals
+            .push(legatum_core::diplomacy::Betrayal {
+                by: TeamId(1),
+                against: TeamId(0),
+                turn: 5,
+                until: 25,
+            });
+        visibility::update_explored(&mut s);
+
+        let v = player_view(&s, p0);
+        let mut p = planner(&v);
+        // P1 offers 1 unwanted Iron (worth 0 to P0) + 10 GPT trying to borrow lump Gold:
+        // P0 must lend 0 Gold (cannot bypass `loan_allowed` via zero-value goods).
+        assert_eq!(
+            p.suggest_deal_gold_with_resources(
+                TeamId(1),
+                TreatyKind::Trade,
+                10,
+                &[ResourceTerm {
+                    resource: Resource::Iron,
+                    amount: 1,
+                }],
+                500,
+                500,
+            ),
+            DealSuggestion::Accepted {
+                gold: 0,
+                affordable: true
+            }
+        );
+    }
+
+    #[test]
+    fn multiple_pending_resource_offers_price_marginal_demand_only() {
+        let mut s = peaceful_deals_game(3);
+        let p0 = PlayerId(0);
+        let p1 = PlayerId(1);
+        let p2 = PlayerId(2);
+        // P0 has 0 Iron and 1 unsupplied Forge (exact unmet demand = 1 Iron).
+        let p0_city = s.cities.values().find(|c| c.owner == p0).unwrap().id;
+        s.cities
+            .get_mut(&p0_city)
+            .unwrap()
+            .buildings
+            .insert(legatum_core::BuildingKind::Forge);
+        // Both P1 and P2 have 2 spare Iron to sell.
+        for (pid, x) in [(p1, 10), (p2, 17)] {
+            let idx = s.map.index(Hex::from_offset(x, 9)).unwrap();
+            s.map.tiles[idx].terrain = Terrain::Hills;
+            s.map.tiles[idx].resource = Some(Resource::Iron);
+            s.map.tiles[idx].owner = Some(pid);
+        }
+        legatum_core::resources::update_supply(&mut s, &mut Vec::new());
+        visibility::update_explored(&mut s);
+
+        let v0 = player_view(&s, p0);
+        let bid = planner(&v0).resource_buy_gold(Resource::Iron, 1);
+        assert!(bid > 0);
+        assert_eq!(
+            supply_value::own_gain(&v0, Resource::Iron, 2)
+                - supply_value::own_gain(&v0, Resource::Iron, 1),
+            0,
+            "second Iron must have 0 marginal value"
+        );
+
+        // Both P1 and P2 offer 1 Iron for `bid` Gold in the same turn.
+        let mut orders = std::collections::BTreeMap::new();
+        for pid in [p1, p2] {
+            orders.insert(
+                pid,
+                vec![Order::ProposeTreaty {
+                    to: TeamId(0),
+                    kind: TreatyKind::Trade,
+                    gold: -bid,
+                    gold_per_turn: 0,
+                    resources: vec![ResourceTerm {
+                        resource: Resource::Iron,
+                        amount: 1,
+                    }],
+                }],
+            );
+        }
+        let (s_offers, _) = rules::resolve_turn(&s, &orders);
+        let v_offers = player_view(&s_offers, p0);
+        let mut p = planner(&v_offers);
+        p.plan_diplomacy();
+        let accepted = p
+            .orders
+            .iter()
+            .filter(|o| matches!(o, Order::RespondToProposal { accept: true, .. }))
+            .count();
+        let declined = p
+            .orders
+            .iter()
+            .filter(|o| matches!(o, Order::RespondToProposal { accept: false, .. }))
+            .count();
+        assert_eq!(
+            accepted, 1,
+            "AI must buy only 1 Iron for 1 unmet demand: {:?}",
+            p.orders
+        );
+        assert_eq!(
+            declined, 1,
+            "AI must decline the second redundant Iron offer: {:?}",
+            p.orders
+        );
+    }
+
+    #[test]
+    fn proactive_trade_honors_offer_slot_open_for_human_teams() {
+        let mut s = peaceful_deals_game(3);
+        let p0 = PlayerId(0);
+        let p1 = PlayerId(1);
+        // Make P1 a human team so AI offer slots rotate between P0 (rank 0) and P2 (rank 1).
+        s.players[1].is_human = true;
+        let idx = s.map.index(Hex::from_offset(3, 9)).unwrap();
+        s.map.tiles[idx].terrain = Terrain::Hills;
+        s.map.tiles[idx].resource = Some(Resource::Iron);
+        s.map.tiles[idx].owner = Some(p0);
+        // Make P1 a warring ally so P0 wants to send proactive Iron aid whenever P1's slot is open.
+        if let Some(d) = s.diplomacy.as_mut() {
+            if let Some(r) = d
+                .relations
+                .iter_mut()
+                .find(|r| r.between(TeamId(0), TeamId(1)))
+            {
+                r.state = RelationState::Alliance;
+            }
+            if let Some(r) = d
+                .relations
+                .iter_mut()
+                .find(|r| r.between(TeamId(1), TeamId(2)))
+            {
+                r.state = RelationState::War;
+            }
+        }
+        // Turn 7: 7 % 2 == 1 -> P0 (rank 0) slot is CLOSED for human P1.
+        s.turn = 7;
+        visibility::update_explored(&mut s);
+        let v_closed = player_view(&s, p0);
+        assert!(!crate::diplomacy::offer_slot_open(&v_closed, TeamId(1)));
+        let offers_closed = planner(&v_closed).plan_trade_offers(&BTreeSet::new());
+        assert!(
+            !offers_closed.iter().any(|(_, to, _, _)| *to == TeamId(1)),
+            "must not send proactive Trade to human when offer slot is closed: {offers_closed:?}"
+        );
+
+        // Turn 6: 6 % 2 == 0 -> P0 (rank 0) slot is OPEN for human P1.
+        s.turn = 6;
+        let v_open = player_view(&s, p0);
+        assert!(crate::diplomacy::offer_slot_open(&v_open, TeamId(1)));
+        let offers_open = planner(&v_open).plan_trade_offers(&BTreeSet::new());
+        assert!(
+            offers_open.iter().any(|(_, to, _, _)| *to == TeamId(1)),
+            "must send proactive Trade to human when offer slot is open: {offers_open:?}"
+        );
+        let _ = p1;
     }
 }
