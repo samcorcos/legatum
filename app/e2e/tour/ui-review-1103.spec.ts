@@ -81,18 +81,18 @@ for (const size of SIZES) test.describe(`ui review 1103 ${size.name}`, () => {
     await shot(page, size, 'm1-wonder-completed-moment');
   });
 
-  test('wonder capture: the captor and the loser', async ({ page, browser, baseURL }) => {
+  test('wonder capture: the builder regains and loses', async ({ page, browser, baseURL }) => {
     test.setTimeout(180_000);
     const f = wonderCapture('captured');
     await loadFixture(page, f.game, 12);
     await frameHall(page, f.cityPos, 1.25);
     await stageHallReport(page, [
       { type: 'CityCaptured', city: f.c, from: f.builder, to: f.captor },
-      { type: 'GreatWorkLost', player: f.builder, of: f.builder, building: 'MaribDam', vp: 2 },
-      { type: 'GreatWorkCompleted', player: f.captor, of: f.builder, building: 'MaribDam', vp: 2, again: true },
+      { type: 'GreatWorkCompleted', player: f.captor, of: f.captor, building: 'MaribDam', vp: 1, again: true },
     ]);
-    await expect(page.locator('.moment-card')).toContainText('World wonder taken');
+    await expect(page.locator('.moment-card')).toContainText('World wonder regained');
     await expect(page.locator('.moment-card')).toContainText(f.cityName);
+    await expect(page.locator('.moment-card')).toContainText('denies your point without awarding VP to the captor');
     await page.waitForTimeout(600);
     await shot(page, size, 'm2-wonder-city-captured-by-you');
     const context = await soloContext(browser, { baseURL, viewport: { width: size.width, height: size.height } });
@@ -103,8 +103,7 @@ for (const size of SIZES) test.describe(`ui review 1103 ${size.name}`, () => {
       await frameHall(p, l.cityPos, 1.25);
       await stageHallReport(p, [
         { type: 'CityCaptured', city: l.c, from: l.builder, to: l.captor },
-        { type: 'GreatWorkLost', player: l.builder, of: l.builder, building: 'MaribDam', vp: 2 },
-        { type: 'GreatWorkCompleted', player: l.captor, of: l.builder, building: 'MaribDam', vp: 2, again: true },
+        { type: 'GreatWorkLost', player: l.builder, of: l.builder, building: 'MaribDam', vp: 1 },
       ]);
       await expect(p.locator('.moment-card')).toContainText('World wonder lost');
       await expect(p.locator('.moment-card')).toContainText(l.cityName);

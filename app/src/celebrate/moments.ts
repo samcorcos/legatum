@@ -15,6 +15,7 @@ import { scoreCheckFor, type ScoreCheckCard } from './scoreCheckCards';
 import { eraName } from '../ui/eraResearch';
 import { cardTitle, howSentence } from './ageCardText';
 import { KEPT, heldWith, vpCardFor, type VpCard, type VpGain } from './vpCards';
+const wonderHeldWith = (city: string): string => `Hold ${city} to keep the point. Losing it denies your point without awarding VP to the captor.`;
 import { WONDER_INFO, wonderArt, wonderBonusSentence } from '../wonders';
 import { isAircraft, readyNotice } from '../airText';
 import { revealedByTech } from '../resources';
@@ -446,7 +447,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
             title: itemName(e.item, faction(e.owner)), effect: [vp === undefined ? null : `${signedVp(vp)} while you hold it`, gives, 'only one in the world'].filter(Boolean).join(' · '),
             lore: 'Let those who follow know what these hands have made.', details: [],
             deltas: vp === undefined ? [] : [{ counter: 'vp', amount: vp }], emblem: 'greatwork',
-            gain: { name: itemName(e.item, faction(e.owner)), how: `${You(e.owner)} built ${theName(itemName(e.item, faction(e.owner)))} in ${cityName(e.city)}.`, keep: heldWith(cityName(e.city)) } });
+            gain: { name: itemName(e.item, faction(e.owner)), how: `${You(e.owner)} built ${theName(itemName(e.item, faction(e.owner)))} in ${cityName(e.city)}.`, keep: wonderHeldWith(cityName(e.city)) } });
         } else if (e.item.kind === 'Building' || e.item.kind === 'Wonder') push(i, e.owner, { tier: isGreatWork(e.item.building) ? 'legendary' : 'minor', at: e.item.kind === 'Wonder' ? e.item.tile : cities.get(e.city)?.pos ?? null,
           ...wallsTitle(e.item, cities.get(e.city), faction(e.owner), cityName(e.city)), lore: 'Let those who follow know what these hands have made.', details: [], deltas: [], emblem: 'greatwork' });
         // An aircraft never stands on the map, so its card is where the player learns what it does.
@@ -691,7 +692,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
             lore: gain ? 'The banners changed. The wonder returns to its builder.' : 'What was built there answers to another now.',
             details: [WONDER_ONLY_ONE, gain ? `Hold ${cityName(e.city)} to keep your builder point.` : `Retake ${cityName(e.city)} to restore your builder point.`],
             deltas: [{ counter: 'vp', amount: gain ? vp : -vp }], loss: !gain, emblem: 'greatwork',
-            ...(gain ? { gain: { name: names.join(' and '), how: `${You(e.to)} regained ${cityName(e.city)}, where ${names.map(theName).join(' and ')} ${names.length === 1 ? 'stands' : 'stand'}.`, keep: heldWith(cityName(e.city)) } } : {}) });
+            ...(gain ? { gain: { name: names.join(' and '), how: `${You(e.to)} regained ${cityName(e.city)}, where ${names.map(theName).join(' and ')} ${names.length === 1 ? 'stands' : 'stand'}.`, keep: wonderHeldWith(cityName(e.city)) } } : {}) });
           break;
         }
         if (team.has(e.to) && !team.has(e.from)) {
@@ -746,7 +747,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
           lore: gain ? 'The wonder is yours again.' : 'What was built there is gone from your hands.',
           details: [WONDER_ONLY_ONE, ...(razed && !gain ? ['It can never be built again.'] : [])],
           deltas: [{ counter: 'vp', amount: gain ? e.vp : -e.vp }], loss: !gain, emblem: 'greatwork',
-          ...(gain ? { gain: { name: BUILDING_NAME[e.building], how: `${You(e.player)} hold${e.player === viewer ? '' : 's'} ${theName(BUILDING_NAME[e.building])} again.`, keep: heldWith(site !== undefined ? cityName(site) : 'its city') } } : {}) });
+          ...(gain ? { gain: { name: BUILDING_NAME[e.building], how: `${You(e.player)} hold${e.player === viewer ? '' : 's'} ${theName(BUILDING_NAME[e.building])} again.`, keep: wonderHeldWith(site !== undefined ? cityName(site) : 'its city') } } : {}) });
         break;
       }
       case 'CityRazed': {

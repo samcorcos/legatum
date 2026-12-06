@@ -591,6 +591,7 @@ describe('world wonder moments', () => {
     expect(card.wonder).toBe(building);
     expect(filmUrl(`wonders/${card.wonder}`)).toContain(`/wonders/${building}/`);
     expect(worldWonderHistory(building)?.title).toBe(card.title);
+    expect(card.vp?.keep).toBe(`Hold ${c.name} to keep the point. Losing it denies your point without awarding VP to the captor.`);
   });
 
   it('regaining your own wonder city is one card naming the wonder and the 1 VP regained', () => {
@@ -602,6 +603,7 @@ describe('world wonder moments', () => {
     expect(moments).toHaveLength(1);
     expect(moments[0]).toMatchObject({ tier: 'legendary', title: 'Marib Dam', kicker: 'World wonder regained', place: c.name, effect: `+1 VP · regained from ${empireOfPlayer(view, r.id)}`, deltas: [{ counter: 'vp', amount: 1 }] });
     expect(moments[0].details).toContain(`Hold ${c.name} to keep your builder point.`);
+    expect(moments[0].vp?.keep).toBe(`Hold ${c.name} to keep the point. Losing it denies your point without awarding VP to the captor.`);
     expect(moments[0].loss).toBeFalsy();
   });
 
@@ -622,6 +624,7 @@ describe('world wonder moments', () => {
       { type: 'GreatWorkCompleted', player: 0, of: 0, building: 'MaribDam', vp: 1, again: true },
     ], 0, view, view);
     expect(card).toMatchObject({ kicker: 'World wonder regained', title: 'Marib Dam', place: c.name });
+    expect(card.vp?.keep).toBe(`Hold ${c.name} to keep the point. Losing it denies your point without awarding VP to the captor.`);
   });
 
   it('losing your own wonder city is one loss card with the signed 1 VP', () => {
