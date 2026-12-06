@@ -53,14 +53,13 @@ test('desktop minimap: visible in the corner, click and drag move the map, short
     const panel = page.getByRole('region', { name: 'Minimap' });
     const canvas = panel.getByTestId('minimap-canvas');
     await expect(canvas).toBeVisible();
-    // Bottom-right corner, under the turn dock, and clear of every other overlay.
+    // Bottom-left corner with docked lens controls along the top edge, clear of every other overlay.
     const box = (await panel.boundingBox())!;
-    expect(box.x + box.width).toBeGreaterThan(1440 - 24);
+    expect(box.x).toBeLessThanOrEqual(24);
     expect(box.y + box.height).toBeLessThanOrEqual(900 - 8);
-    const dock = (await page.locator('[data-overlay-slot="turn-dock"]').boundingBox())!;
-    expect(dock.y + dock.height).toBeLessThanOrEqual(box.y);
     expect(await overlaps(page)).toEqual([]);
     await expect(canvas).toHaveCSS('cursor', 'pointer');
+    await expect(panel.locator('.lens-bar button')).toHaveText(['Default', 'Settle', 'YieldsY']);
 
     // Click: the main map jumps there.
     const c = (await canvas.boundingBox())!;
@@ -87,10 +86,11 @@ test('desktop minimap: visible in the corner, click and drag move the map, short
     await page.keyboard.up('ArrowUp');
     expect((await camera(page)).y).toBeLessThan(right.y - 20);
 
-    // Collapse is remembered on this device.
+    // Collapse is remembered on this device, and the docked Lens strip stays accessible while collapsed.
     await panel.getByRole('button', { name: 'Hide minimap' }).click();
     await expect(canvas).toHaveCount(0);
     await expect(panel.getByRole('button', { name: 'Show minimap' })).toBeVisible();
+    await expect(panel.locator('.lens-bar button')).toHaveText(['Default', 'Settle', 'YieldsY']);
     await page.reload();
     await page.getByRole('button', { name: /^Continue/ }).click();
     await expect(page.getByTestId('turn-number')).toHaveText('1');

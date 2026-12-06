@@ -63,7 +63,6 @@ const MemoWhyCard = lazyPanel(
   () => import('../ui/WhyCard').then((m) => ({ default: m.WhyCard })),
 );
 
-import { Minimap } from '../map/Minimap';
 import { PingControl } from '../ui/PingControl';
 import { TopBar } from '../ui/TopBar';
 import { VpTrack } from '../ui/VpTrack';
@@ -123,7 +122,6 @@ const RightSidebar = memo(function RightSidebar() {
   return (
     <aside className="right-sidebar paper-grain" aria-label="Empire sidebar">
       <SeatBar race={<VpTrack />} />
-      <Minimap />
       <PingControl />
     </aside>
   );
