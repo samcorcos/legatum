@@ -188,3 +188,68 @@ it('Advisor diplomacy anchor targets the Rivals toggle when closed, and rivalRow
   vi.spyOn(rivalBtn, 'getBoundingClientRect').mockReturnValue({ left: 48, right: 92, top: 4, bottom: 48, width: 44, height: 44 } as DOMRect);
   expect(targetElement({ kind: 'control', name: 'rivalRow', value: String(metTeam) })).toBe(rivalBtn);
 });
+
+it('Return from the map while Rivals and a hover tooltip are both open still dismisses Rivals and consumes gameplay Return', () => {
+  act(() => {
+    useGame.setState({ ready: [false], selection: null });
+    root.render(<div className="game"><div data-game-map="" tabIndex={-1} /><VpTrack /></div>);
+  });
+  window.addEventListener('keydown', handleGameKey);
+  try {
+    act(() => host.querySelector<HTMLButtonElement>('[data-testid="leader-ribbon-toggle"]')!.click());
+    expect(host.querySelector('[data-testid="leader-ribbon-popover"]')).not.toBeNull();
+
+    // Open a real Tip tooltip by hovering the "+N unmet" chip's tip trigger.
+    const unmet = host.querySelector<HTMLButtonElement>('[data-testid="leader-ribbon-unmet"]')!;
+    const trigger = unmet.closest<HTMLElement>('.tip-trigger')!;
+    act(() => {
+      trigger.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    });
+    expect(document.querySelector('.tip-bubble')).not.toBeNull();
+
+    const map = host.querySelector<HTMLElement>('[data-game-map]')!;
+    act(() => map.focus());
+    const ev = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    act(() => { map.dispatchEvent(ev); });
+
+    expect(ev.defaultPrevented).toBe(true);
+    expect(host.querySelector('[data-testid="leader-ribbon-popover"]')).toBeNull();
+    expect(useGame.getState().selection).toBeNull();
+    expect(useGame.getState().ready[0]).toBe(false);
+  } finally {
+    window.removeEventListener('keydown', handleGameKey);
+  }
+});
+
+it('Return on a focused native button outside Rivals (e.g. Ready anyway) is not consumed and preserves native activation', () => {
+  const onReadyAnyway = vi.fn();
+  act(() => {
+    root.render(
+      <div className="game">
+        <div data-game-map="" tabIndex={-1} />
+        <VpTrack />
+        <button type="button" className="ready-anyway" onClick={onReadyAnyway}>Ready anyway</button>
+      </div>,
+    );
+  });
+  window.addEventListener('keydown', handleGameKey);
+  try {
+    act(() => host.querySelector<HTMLButtonElement>('[data-testid="leader-ribbon-toggle"]')!.click());
+    expect(host.querySelector('[data-testid="leader-ribbon-popover"]')).not.toBeNull();
+
+    const readyBtn = host.querySelector<HTMLButtonElement>('.ready-anyway')!;
+    act(() => readyBtn.focus());
+    expect(document.activeElement).toBe(readyBtn);
+
+    const ev = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    act(() => { readyBtn.dispatchEvent(ev); });
+
+    // Rivals must not intercept or swallow Return on a focused native button outside the drawer.
+    expect(ev.defaultPrevented).toBe(false);
+    expect(host.querySelector('[data-testid="leader-ribbon-popover"]')).not.toBeNull();
+    act(() => readyBtn.click());
+    expect(onReadyAnyway).toHaveBeenCalledTimes(1);
+  } finally {
+    window.removeEventListener('keydown', handleGameKey);
+  }
+});

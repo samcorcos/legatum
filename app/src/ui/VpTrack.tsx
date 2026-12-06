@@ -49,8 +49,9 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
     if (!rivalsOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (document.querySelector('dialog[open], [data-game-overlay]') || tipOpen()) return;
+      if (document.querySelector('dialog[open], [data-game-overlay]')) return;
       if (e.key === 'Escape') {
+        if (tipOpen()) return;
         e.preventDefault();
         e.stopPropagation();
         const active = document.activeElement;
@@ -61,9 +62,9 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
       }
       if (e.key === 'Enter' && !e.shiftKey) {
         const target = e.target as HTMLElement | null;
-        if (drawerRef.current && target && drawerRef.current.contains(target) && target.closest('button, a, summary, input, select, textarea')) {
-          return;
-        }
+        // Only intercept gameplay Return on the map/page surface; preserve native Return on any focused control.
+        const onGameSurface = target === document.body || target === document.documentElement || !!target?.matches?.('[data-game-map]');
+        if (!onGameSurface) return;
         e.preventDefault();
         e.stopPropagation();
         setRivalsOpen(false);
