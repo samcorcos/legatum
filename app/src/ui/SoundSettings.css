@@ -6,3 +6,12 @@
 .sound-settings input[type='range']:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 /* The settings dialog sizes its checkboxes at 18px; keep the sliders usable there. */
 .settings-body .sound-settings input[type='range'] { width: 140px; height: 24px; }
+/* Effects and Music have no switch of their own (a slider at zero is off): their name reads like the Sound label. */
+.sound-settings .sound-part { flex: 1 1 auto; font-size: 12px; }
+.settings-body .sound-settings .sound-part {
+  display: flex; align-items: center; min-height: 32px;
+  font: 600 var(--label-size) / 1 var(--sans); letter-spacing: var(--label-track); text-transform: uppercase; color: var(--label-color);
+}
+
+/* Muted: the part labels grey out with their sliders. */
+.settings-body .sound-settings .sound-part[data-off] { color: var(--muted); }

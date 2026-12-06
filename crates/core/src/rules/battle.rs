@@ -5,19 +5,17 @@
 //! unmodified state, then [`apply_fights`] sums the damage per unit and city and applies it at
 //! once, so kill order never matters and mutual kills are possible.
 //!
-//! Rolls: `Rng::derive(seed, [turn, COMBAT, stage, key(attacker), key(target)])`, attacker roll
-//! drawn first, then defender roll, each in 80..=120. Stage 0 is the ranged phase; movement
-//! round `r` is stage `1 + r`. Unit keys are the unit id; city keys are `1 << 32 | city id`.
+//! Combat is deterministic (rules 103): no dice, every hit deals its base damage (`combat::ROLL_MIN`,
+//! 100%). Stage 0 is the ranged phase; movement round `r` is stage `1 + r`.
 
 use super::{hostile, is_military, is_threat, promotion};
 use crate::bitset::BitSet;
-use crate::combat::{self, ROLL_MAX, ROLL_MIN};
+use crate::combat::{self, ROLL_MIN};
 use crate::data::{self, CAPTURE_RESISTANCE_TURNS};
 use crate::events::{Attacker, Defender, Event};
 use crate::experiments::FactionRule;
 use crate::hex::Hex;
 use crate::los;
-use crate::rng::{Rng, purpose};
 use crate::state::GameState;
 use crate::types::*;
 use crate::visibility;
@@ -64,47 +62,9 @@ pub struct Fight {
     pub defender_leaving: bool,
 }
 
-fn key(t: Target) -> u64 {
-    match t {
-        Target::Unit(u) => u.0 as u64,
-        Target::City(c) => (1u64 << 32) | c.0 as u64,
-    }
-}
-
-#[cfg(test)]
-thread_local! {
-    /// Tests only: every combat roll is the average (100), for turn-by-turn worked examples.
-    pub(crate) static AVERAGE_ROLLS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-#[cfg(test)]
-fn average_rolls() -> bool {
-    AVERAGE_ROLLS.with(|c| c.get())
-}
-
-#[cfg(not(test))]
-fn average_rolls() -> bool {
-    false
-}
-
-/// The two rolls (attacker, defender) for a fight, derived from its identity only.
-pub fn rolls(state: &GameState, stage: u64, attacker: UnitId, target: Target) -> (i32, i32) {
-    if average_rolls() {
-        return (100, 100);
-    }
-    let mut rng = Rng::derive(
-        state.dice_seed(),
-        &[
-            state.turn as u64,
-            purpose::COMBAT,
-            stage,
-            attacker.0 as u64,
-            key(target),
-        ],
-    );
-    let a = rng.range(ROLL_MIN as i64, ROLL_MAX as i64) as i32;
-    let d = rng.range(ROLL_MIN as i64, ROLL_MAX as i64) as i32;
-    (a, d)
+/// The two rolls (attacker, defender) for a fight: always 100%, since combat has no dice (rules 103).
+pub fn rolls() -> (i32, i32) {
+    (ROLL_MIN, ROLL_MIN)
 }
 
 /// Whether another Spartan Hoplite of `u`'s empire stands on a tile next to it in this snapshot:
@@ -192,7 +152,7 @@ pub fn plan_fight_on(
 /// fortification: a relief unit not yet in the city it is about to hold.
 fn plan_fight_inner(
     state: &GameState,
-    stage: u64,
+    _stage: u64, // unused since combat lost its dice (rules 103); removed in the roll cleanup
     attacker: UnitId,
     target: Target,
     kind: FightKind,
@@ -307,7 +267,7 @@ fn plan_fight_inner(
             kind == FightKind::Ranged,
         );
     }
-    let (attacker_roll, mut defender_roll) = rolls(state, stage, attacker, target);
+    let (attacker_roll, mut defender_roll) = rolls();
     let normal_damage = combat::damage(
         attacker_strength.total,
         defender_strength.total,
@@ -1409,21 +1369,7 @@ pub fn resolve_ranged(
                 false,
                 crate::resources::unit_unsupplied(state, u),
             );
-            let mut rng = Rng::derive(
-                state.dice_seed(),
-                &[
-                    u64::from(state.turn),
-                    purpose::COMBAT,
-                    STAGE_RANGED,
-                    key(Target::City(city.id)),
-                    key(Target::Unit(u.id)),
-                ],
-            );
-            let roll = if average_rolls() {
-                100
-            } else {
-                rng.range(i64::from(ROLL_MIN), i64::from(ROLL_MAX)) as i32
-            };
+            let roll = ROLL_MIN;
             let damage = combat::damage(attack.total, defense.total, roll);
             shots.push(CityShot {
                 city: city.id,
@@ -2777,8 +2723,8 @@ mod tests {
             assert_eq!(defender_strength.total, 8);
             assert_eq!(*damage_to_defender, combat::damage(15, 8, *attacker_roll));
         }
-        let (ra, _) = rolls(&s, STAGE_RANGED, a, Target::Unit(b));
-        let (rb, _) = rolls(&s, STAGE_RANGED, b, Target::Unit(a));
+        let (ra, _) = rolls();
+        let (rb, _) = rolls();
         // Healing does not apply: both fought.
         assert_eq!(next.units[&b].hp, 100 - combat::damage(15, 8, ra));
         assert_eq!(next.units[&a].hp, 100 - combat::damage(15, 8, rb));

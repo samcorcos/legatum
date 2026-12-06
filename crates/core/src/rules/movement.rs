@@ -92,7 +92,7 @@ use crate::data;
 use crate::events::{Event, PursuitOutcome};
 use crate::hex::Hex;
 use crate::path;
-use crate::rng::{Rng, purpose};
+use crate::rng::purpose;
 use crate::state::{GameState, Unit};
 use crate::types::*;
 use crate::visibility;
@@ -855,10 +855,10 @@ fn attacking_in_place(
 }
 
 /// Whether `id`'s melee attack this round is sure to leave its own tile free (issue 892): its
-/// goto holds an enemy military unit (a city still at HP never counts) that it kills even on
-/// its lowest roll, while the defender's highest roll cannot kill it. The odds are the same as
-/// the attack forecast's (a 100% kill chance with a 0% loss chance), so the route a player is
-/// shown is the route resolution plans. The real rolls are never consulted.
+/// goto holds an enemy military unit (a city still at HP never counts) that it kills while the
+/// defender's return blow cannot kill it. Combat is exact (rules 103), so this is the attack
+/// forecast's own answer (a 100% kill chance with a 0% loss chance), and the route a player is
+/// shown is the route resolution plans.
 fn sure_to_clear(state: &GameState, occ: &BTreeMap<Hex, Occ>, id: UnitId) -> bool {
     let u = &state.units[&id];
     if !is_military(u.kind) || !data::attacks_in_melee(u.kind) {
@@ -2384,25 +2384,18 @@ fn movement_round(
                 continue;
             }
         }
-        let mut eligible: Vec<_> = rivals
+        // Otherwise the healthiest eligible unit takes it; among equally healthy units the
+        // strongest (meeting strength, promotions included), then the lowest unit id (rules 103;
+        // before, a seeded draw).
+        let chosen = rivals
             .into_iter()
             .filter(|r| !pinned.contains(r) && data::attacks_in_melee(state.units[r].kind))
-            .collect();
-        let best_hp = eligible.iter().map(|r| state.units[r].hp).max();
-        eligible.retain(|r| Some(state.units[r].hp) == best_hp);
-        eligible.sort_by_key(|r| intents[r].from);
-        if !eligible.is_empty() {
-            let mut rng = Rng::derive(
-                state.dice_seed(),
-                &[
-                    state.turn as u64,
-                    purpose::CITY_CAPTURE,
-                    tile.q as u64,
-                    tile.r as u64,
-                ],
-            );
-            let chosen = rng.range(0, eligible.len() as i64 - 1) as usize;
-            team_captors.insert(*tile, eligible[chosen]);
+            .max_by_key(|r| {
+                let u = &state.units[r];
+                (u.hp, contest_strength(state, u), std::cmp::Reverse(*r))
+            });
+        if let Some(chosen) = chosen {
+            team_captors.insert(*tile, chosen);
         }
     }
     // Units of teams not at war contesting one tile: the strongest side moves in, the others

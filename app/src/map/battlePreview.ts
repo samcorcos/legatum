@@ -6,7 +6,9 @@ import { distance, hexEq } from '../hex';
 import { attacksInMelee } from '../data';
 import { enemyAt, rangedEnemyAt } from '../commands';
 import { shotBlockReason } from '../los';
+import { planTurnsFromNow, previewPath } from '../path';
 import { atWar } from '../diplomacy';
+import type { PartnerForecast } from '../ui/ForecastCard';
 
 export interface BattlePreview {
   /** Why a ranged shot at the target is blocked (line of sight), in ranged mode. */
@@ -16,6 +18,21 @@ export interface BattlePreview {
   /** A mounted archer out of ranged mode: why the shot is not on offer beside its charge. */
   shotWhy: string | null;
   shotForecast: BattleForecast | null;
+  /** Your other units queued to attack the target in melee, each with its own forecast there (the shared counterattack). */
+  partners: PartnerForecast[];
+}
+
+/** A queued charge counts in the whole fight only if it reaches the target this turn: next to it with moves left, or on
+ * its route (the stored waypoints of a confirmed path, else the planned way there) with every step inside the moves it
+ * has left. One still on its way arrives later and changes nothing now. */
+export function reachesThisTurn(view: PlayerView, unitId: number, target: Hex, orders: readonly Order[]): boolean {
+  const u = view.units.find((v) => v.id === unitId);
+  if (!u || u.moves_left <= 0) return false;
+  if (distance(u.pos, target) === 1) return true;
+  const order = orders.find((o) => (o.type === 'MoveUnit' || o.type === 'MoveUnitPath') && o.unit === unitId && hexEq(o.to, target));
+  const path = order?.type === 'MoveUnitPath' ? order.path : previewPath(view, u.pos, target, [...orders], u.id);
+  if (!path || path.length === 0) return false;
+  return planTurnsFromNow(view, path, u).every((step) => step.turn === 1);
 }
 
 export function useBattlePreview(
@@ -47,7 +64,7 @@ export function useBattlePreview(
     if (!view.cities.some((c) => hexEq(c.pos, target) && atWar(view, c.owner))) return null;
     const alongside: AlongsideAttack[] = (orders ?? []).flatMap((o): AlongsideAttack[] => {
       if (o.type === 'RangedAttack') return o.unit !== ownSel.id && hexEq(o.target, target) ? [{ unit: o.unit, mode: 'Ranged' }] : [];
-      if (o.type === 'MoveUnit' || o.type === 'MoveUnitPath') return o.unit !== ownSel.id && hexEq(o.to, target) ? [{ unit: o.unit, mode: 'Melee' }] : [];
+      if (o.type === 'MoveUnit' || o.type === 'MoveUnitPath') return o.unit !== ownSel.id && hexEq(o.to, target) && reachesThisTurn(view, o.unit, target, orders ?? []) ? [{ unit: o.unit, mode: 'Melee' }] : [];
       return [];
     });
     try {
@@ -77,5 +94,22 @@ export function useBattlePreview(
     }
   }, [client, view, ownSel, target, mode, forecastTick, bow, shotWhy, forecast]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { blockedShot, forecast, assault, shotWhy, shotForecast };
+  // Core splits one counterattack among every melee attacker on the tile, aimed at the strongest of them: their
+  // own forecasts make the selected unit's share exact (ForecastCard forecastModel). A partner counts on the same
+  // terms as in the city assault above: it reaches the target this turn.
+  const partners: PartnerForecast[] = useMemo(() => {
+    if (!client || !view || !ownSel || !forecast || forecast.ranged || !target) return [];
+    return (orders ?? []).flatMap((o): PartnerForecast[] => {
+      if ((o.type !== 'MoveUnit' && o.type !== 'MoveUnitPath') || o.unit === ownSel.id || !hexEq(o.to, target)) return [];
+      if (!reachesThisTurn(view, o.unit, target, orders ?? [])) return [];
+      try {
+        const f = client.forecast(view.me, o.unit, target, 'Melee');
+        return f && !f.ranged ? [{ unit: o.unit, forecast: f }] : [];
+      } catch {
+        return [];
+      }
+    });
+  }, [client, view, ownSel, forecast, target, orders, forecastTick]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return { blockedShot, forecast, assault, shotWhy, shotForecast, partners };
 }

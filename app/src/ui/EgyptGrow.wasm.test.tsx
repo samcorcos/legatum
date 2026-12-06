@@ -22,6 +22,8 @@ beforeAll(async () => {
 // The Nile: an Egyptian city that builds doesn't grow, so its panel offers Grow, and its prices read in Food.
 it.skipIf(!available)('offers Egypt a Grow button that sets the Grow project, and prices builds in Food', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  // A touch screen keeps the + Queue button this test presses.
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('coarse'), addEventListener() {}, removeEventListener() {} }));
   useGame.setState(useGame.getInitialState(), true);
   const client = makeClient();
   const setup = await client.standardSetup('42', 'Egypt', 'Rome', 'Ada', 'Bo');
@@ -61,5 +63,6 @@ it.skipIf(!available)('offers Egypt a Grow button that sets the Grow project, an
   } finally {
     act(() => root.unmount());
     container.remove();
+    vi.unstubAllGlobals();
   }
 });

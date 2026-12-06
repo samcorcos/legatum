@@ -330,7 +330,7 @@ export function healForecast(u: UnitView): string | null {
   return `Heals ${u.resting_heal.total} health a turn ${home ? 'in your territory' : `here${sources ? ` (${sources})` : ''}`}: full in ${turns} ${turns === 1 ? 'turn' : 'turns'}.`;
 }
 
-/** Rest like Fortify or Wait, but wake and ask for orders the turn HP is full (H). */
+/** Rest like Fortify or Sleep, but wake and ask for orders the turn HP is full (H). */
 export function healSelected() {
   const u = selectedOwnUnit();
   if (!u) return;

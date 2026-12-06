@@ -48,9 +48,10 @@ exports[`matches WASM reward events and consequences (city false): Athens 3`] = 
     },
     "owner": 0,
     "reward": {
-      "amount": 25,
-      "kind": "Science",
-      "research": null,
+      "affordable": null,
+      "amount": 40,
+      "balance": 10040,
+      "kind": "Gold",
     },
     "type": "RuinExplored",
     "unit": 0,
@@ -67,8 +68,9 @@ exports[`matches WASM reward events and consequences (city false): Athens 4`] = 
     },
     "owner": 0,
     "reward": {
-      "kind": "FreeScout",
-      "unit": 4,
+      "amount": 25,
+      "kind": "Science",
+      "research": null,
     },
     "type": "RuinExplored",
     "unit": 0,
@@ -103,8 +105,10 @@ exports[`matches WASM reward events and consequences (city false): Athens 6`] = 
     },
     "owner": 0,
     "reward": {
-      "kind": "FreeScout",
-      "unit": 4,
+      "affordable": null,
+      "amount": 40,
+      "balance": 10040,
+      "kind": "Gold",
     },
     "type": "RuinExplored",
     "unit": 0,
@@ -160,9 +164,10 @@ exports[`matches WASM reward events and consequences (city false): Byzantium 3`]
     },
     "owner": 0,
     "reward": {
-      "amount": 25,
-      "kind": "Science",
-      "research": null,
+      "affordable": null,
+      "amount": 40,
+      "balance": 10040,
+      "kind": "Gold",
     },
     "type": "RuinExplored",
     "unit": 0,
@@ -179,8 +184,9 @@ exports[`matches WASM reward events and consequences (city false): Byzantium 4`]
     },
     "owner": 0,
     "reward": {
-      "kind": "FreeScout",
-      "unit": 4,
+      "amount": 25,
+      "kind": "Science",
+      "research": null,
     },
     "type": "RuinExplored",
     "unit": 0,
@@ -215,8 +221,10 @@ exports[`matches WASM reward events and consequences (city false): Byzantium 6`]
     },
     "owner": 0,
     "reward": {
-      "kind": "FreeScout",
-      "unit": 4,
+      "affordable": null,
+      "amount": 40,
+      "balance": 10040,
+      "kind": "Gold",
     },
     "type": "RuinExplored",
     "unit": 0,
@@ -272,9 +280,10 @@ exports[`matches WASM reward events and consequences (city false): India 3`] = `
     },
     "owner": 0,
     "reward": {
-      "amount": 25,
-      "kind": "Science",
-      "research": null,
+      "affordable": null,
+      "amount": 40,
+      "balance": 10040,
+      "kind": "Gold",
     },
     "type": "RuinExplored",
     "unit": 0,
@@ -291,8 +300,9 @@ exports[`matches WASM reward events and consequences (city false): India 4`] = `
     },
     "owner": 0,
     "reward": {
-      "kind": "FreeScout",
-      "unit": 4,
+      "amount": 25,
+      "kind": "Science",
+      "research": null,
     },
     "type": "RuinExplored",
     "unit": 0,
@@ -327,8 +337,10 @@ exports[`matches WASM reward events and consequences (city false): India 6`] = `
     },
     "owner": 0,
     "reward": {
-      "kind": "FreeScout",
-      "unit": 4,
+      "affordable": null,
+      "amount": 40,
+      "balance": 10040,
+      "kind": "Gold",
     },
     "type": "RuinExplored",
     "unit": 0,
@@ -371,10 +383,16 @@ exports[`matches WASM reward events and consequences (city true): Athens 2`] = `
     },
     "owner": 0,
     "reward": {
-      "affordable": null,
-      "amount": 40,
-      "balance": 60,
-      "kind": "Gold",
+      "amount": 1,
+      "city": 1,
+      "kind": "Population",
+      "population": 3,
+      "yields": {
+        "food": 2,
+        "gold": 0,
+        "production": 2,
+        "science": 0,
+      },
     },
     "type": "RuinExplored",
     "unit": 0,
@@ -383,6 +401,32 @@ exports[`matches WASM reward events and consequences (city true): Athens 2`] = `
 `;
 
 exports[`matches WASM reward events and consequences (city true): Athens 3`] = `
+[
+  {
+    "at": {
+      "q": 2,
+      "r": 4,
+    },
+    "owner": 0,
+    "reward": {
+      "amount": 1,
+      "city": 1,
+      "kind": "Population",
+      "population": 3,
+      "yields": {
+        "food": 2,
+        "gold": 0,
+        "production": 2,
+        "science": 0,
+      },
+    },
+    "type": "RuinExplored",
+    "unit": 0,
+  },
+]
+`;
+
+exports[`matches WASM reward events and consequences (city true): Athens 4`] = `
 [
   {
     "at": {
@@ -401,24 +445,6 @@ exports[`matches WASM reward events and consequences (city true): Athens 3`] = `
         "tech": "BronzeWorking",
         "turns_saved": 0,
       },
-    },
-    "type": "RuinExplored",
-    "unit": 0,
-  },
-]
-`;
-
-exports[`matches WASM reward events and consequences (city true): Athens 4`] = `
-[
-  {
-    "at": {
-      "q": 2,
-      "r": 4,
-    },
-    "owner": 0,
-    "reward": {
-      "kind": "FreeScout",
-      "unit": 4,
     },
     "type": "RuinExplored",
     "unit": 0,
@@ -453,8 +479,10 @@ exports[`matches WASM reward events and consequences (city true): Athens 6`] = `
     },
     "owner": 0,
     "reward": {
-      "kind": "FreeScout",
-      "unit": 4,
+      "affordable": null,
+      "amount": 40,
+      "balance": 60,
+      "kind": "Gold",
     },
     "type": "RuinExplored",
     "unit": 0,
@@ -497,10 +525,16 @@ exports[`matches WASM reward events and consequences (city true): Byzantium 2`] 
     },
     "owner": 0,
     "reward": {
-      "affordable": null,
-      "amount": 40,
-      "balance": 60,
-      "kind": "Gold",
+      "amount": 1,
+      "city": 1,
+      "kind": "Population",
+      "population": 3,
+      "yields": {
+        "food": 2,
+        "gold": 0,
+        "production": 2,
+        "science": 0,
+      },
     },
     "type": "RuinExplored",
     "unit": 0,
@@ -509,6 +543,32 @@ exports[`matches WASM reward events and consequences (city true): Byzantium 2`] 
 `;
 
 exports[`matches WASM reward events and consequences (city true): Byzantium 3`] = `
+[
+  {
+    "at": {
+      "q": 2,
+      "r": 4,
+    },
+    "owner": 0,
+    "reward": {
+      "amount": 1,
+      "city": 1,
+      "kind": "Population",
+      "population": 3,
+      "yields": {
+        "food": 2,
+        "gold": 0,
+        "production": 2,
+        "science": 0,
+      },
+    },
+    "type": "RuinExplored",
+    "unit": 0,
+  },
+]
+`;
+
+exports[`matches WASM reward events and consequences (city true): Byzantium 4`] = `
 [
   {
     "at": {
@@ -527,24 +587,6 @@ exports[`matches WASM reward events and consequences (city true): Byzantium 3`] 
         "tech": "BronzeWorking",
         "turns_saved": 1,
       },
-    },
-    "type": "RuinExplored",
-    "unit": 0,
-  },
-]
-`;
-
-exports[`matches WASM reward events and consequences (city true): Byzantium 4`] = `
-[
-  {
-    "at": {
-      "q": 2,
-      "r": 4,
-    },
-    "owner": 0,
-    "reward": {
-      "kind": "FreeScout",
-      "unit": 4,
     },
     "type": "RuinExplored",
     "unit": 0,
@@ -579,8 +621,10 @@ exports[`matches WASM reward events and consequences (city true): Byzantium 6`] 
     },
     "owner": 0,
     "reward": {
-      "kind": "FreeScout",
-      "unit": 4,
+      "affordable": null,
+      "amount": 40,
+      "balance": 60,
+      "kind": "Gold",
     },
     "type": "RuinExplored",
     "unit": 0,
@@ -623,10 +667,16 @@ exports[`matches WASM reward events and consequences (city true): India 2`] = `
     },
     "owner": 0,
     "reward": {
-      "affordable": null,
-      "amount": 40,
-      "balance": 60,
-      "kind": "Gold",
+      "amount": 1,
+      "city": 1,
+      "kind": "Population",
+      "population": 3,
+      "yields": {
+        "food": 2,
+        "gold": 0,
+        "production": 2,
+        "science": 0,
+      },
     },
     "type": "RuinExplored",
     "unit": 0,
@@ -635,6 +685,32 @@ exports[`matches WASM reward events and consequences (city true): India 2`] = `
 `;
 
 exports[`matches WASM reward events and consequences (city true): India 3`] = `
+[
+  {
+    "at": {
+      "q": 2,
+      "r": 4,
+    },
+    "owner": 0,
+    "reward": {
+      "amount": 1,
+      "city": 1,
+      "kind": "Population",
+      "population": 3,
+      "yields": {
+        "food": 2,
+        "gold": 0,
+        "production": 2,
+        "science": 0,
+      },
+    },
+    "type": "RuinExplored",
+    "unit": 0,
+  },
+]
+`;
+
+exports[`matches WASM reward events and consequences (city true): India 4`] = `
 [
   {
     "at": {
@@ -653,24 +729,6 @@ exports[`matches WASM reward events and consequences (city true): India 3`] = `
         "tech": "BronzeWorking",
         "turns_saved": 1,
       },
-    },
-    "type": "RuinExplored",
-    "unit": 0,
-  },
-]
-`;
-
-exports[`matches WASM reward events and consequences (city true): India 4`] = `
-[
-  {
-    "at": {
-      "q": 2,
-      "r": 4,
-    },
-    "owner": 0,
-    "reward": {
-      "kind": "FreeScout",
-      "unit": 4,
     },
     "type": "RuinExplored",
     "unit": 0,
@@ -705,8 +763,10 @@ exports[`matches WASM reward events and consequences (city true): India 6`] = `
     },
     "owner": 0,
     "reward": {
-      "kind": "FreeScout",
-      "unit": 4,
+      "affordable": null,
+      "amount": 40,
+      "balance": 60,
+      "kind": "Gold",
     },
     "type": "RuinExplored",
     "unit": 0,

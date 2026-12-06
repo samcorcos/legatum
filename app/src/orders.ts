@@ -215,10 +215,10 @@ export function coord(h: { q: number; r: number }): string {
   return `${c},${r}`;
 }
 
-/** One sentence for a Fortify, Wait or Heal order, pending or standing: the unit card, the order list and the tile card all use it. */
+/** One sentence for a Fortify, Sleep or Heal order, pending or standing: the unit card, the order list and the tile card all use it. */
 export function sleepOrderText(unit: { military?: boolean; kind: string } | undefined, untilHealed: boolean): string {
   if (untilHealed) return 'Healing until full health, then asks for orders';
-  return unit?.military && unit.kind !== 'Scout' ? 'Fortified until woken' : 'Waiting until woken';
+  return unit?.military && unit.kind !== 'Scout' ? 'Fortified until woken' : 'Sleeping until woken';
 }
 
 /** A short human description of an order, for the pending orders list. */

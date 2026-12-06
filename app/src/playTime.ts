@@ -40,7 +40,3 @@ export function formatPlayDuration(seconds: number) {
 export function playTimeReportLine(summary: PlayTimeSummary) {
   return `Played: ${formatPlayDuration(summary.seconds)} over ${summary.sessions} ${summary.sessions === 1 ? 'session' : 'sessions'} · about ${summary.minutesPerTurn.toFixed(1)} min a turn`;
 }
-
-export function archivePlaySeconds(archiveJson?: string) {
-  return playTimeSummary(archiveJson)?.seconds ?? 0;
-}

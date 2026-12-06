@@ -53,17 +53,12 @@ function scrollPaneTo(el: Element) {
 for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
 
-  test('the unrevealed era resource is a muted research target', async ({ page }) => {
+  test('an unrevealed era resource has no top-bar chip', async ({ page }) => {
     const s = improvementCity({ techs: known([0, 1, 2, 3]) });
     await loadFixture(page, coreFixture(s), 12);
-    const coal = page.locator('.topbar .supply-coal');
-    await expect(coal).toContainText('Coal: revealed by Industrialization');
-    await expect(coal).toHaveClass(/supply-unrevealed/);
-    await expect(coal).not.toHaveClass(/supply-short|supply-missing/);
+    await expect(page.locator('.topbar .supply-coal')).toHaveCount(0);
     expect(await page.locator('.topbar .research-chip b, .topbar .research-chip-plan > span').evaluateAll((els) => els.every((el) => el.scrollWidth <= el.clientWidth + 1))).toBe(true);
-    await coal.hover();
-    await expect(page.locator('[role="tooltip"]:not([hidden])')).toContainText('Riflemen, Field Cannons, Cavalry and Factories');
-    await shot(page, size, 'e19-coal-research-target');
+    await shot(page, size, 'e19-no-unrevealed-chip');
   });
 
   test('Iron Working reveals Iron; Copper is bonus; Silicon names the Quartz Mine', async ({ page }) => {

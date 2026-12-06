@@ -158,7 +158,7 @@ exports[`city strike core behavior > a Soldier arriving one movement round later
     },
     "attacker_hp_after": 0,
     "attacker_owner": 0,
-    "attacker_roll": 115,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -172,8 +172,8 @@ exports[`city strike core behavior > a Soldier arriving one movement round later
       ],
       "total": 14,
     },
-    "damage_to_attacker": 52,
-    "damage_to_defender": 21,
+    "damage_to_attacker": 48,
+    "damage_to_defender": 19,
     "defender": {
       "kind": "Unit",
       "owner": 1,
@@ -181,7 +181,7 @@ exports[`city strike core behavior > a Soldier arriving one movement round later
       "unit_kind": "Pikeman",
     },
     "defender_hp_after": 0,
-    "defender_roll": 110,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -364,7 +364,7 @@ exports[`city strike core behavior > a city at 1 HP fires 1 times 1`] = `
     },
     "attacker_hp_after": 1,
     "attacker_owner": 0,
-    "attacker_roll": 111,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -387,14 +387,14 @@ exports[`city strike core behavior > a city at 1 HP fires 1 times 1`] = `
       "total": 22,
     },
     "damage_to_attacker": 0,
-    "damage_to_defender": 35,
+    "damage_to_defender": 32,
     "defender": {
       "kind": "Unit",
       "owner": 1,
       "unit": 3,
       "unit_kind": "Spearman",
     },
-    "defender_hp_after": 65,
+    "defender_hp_after": 68,
     "defender_roll": 0,
     "defender_strength": {
       "parts": [
@@ -451,7 +451,7 @@ exports[`city strike core behavior > a city at 1 HP fires 1 times 4`] = `
   },
   {
     "fortify": 0,
-    "hp": 65,
+    "hp": 68,
     "id": 3,
     "pos": {
       "q": 7,
@@ -498,8 +498,8 @@ exports[`city strike core behavior > a city with HP takes melee and ranged attac
     ],
     "total": 16,
   },
-  "expected_damage_to_attacker": 25,
-  "expected_damage_to_defender": 34,
+  "expected_damage_to_attacker": 26,
+  "expected_damage_to_defender": 35,
   "garrison": {
     "hp": 100,
     "kind": "Archer",
@@ -540,7 +540,7 @@ exports[`city strike core behavior > a city with HP takes melee and ranged attac
     "total": 16,
   },
   "expected_damage_to_attacker": 0,
-  "expected_damage_to_defender": 28,
+  "expected_damage_to_defender": 29,
   "garrison": {
     "hp": 100,
     "kind": "Archer",
@@ -568,7 +568,7 @@ exports[`city strike core behavior > a city with HP takes melee and ranged attac
     },
     "attacker_hp_after": 100,
     "attacker_owner": 0,
-    "attacker_roll": 113,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -579,13 +579,13 @@ exports[`city strike core behavior > a city with HP takes melee and ranged attac
       "total": 15,
     },
     "damage_to_attacker": 0,
-    "damage_to_defender": 32,
+    "damage_to_defender": 29,
     "defender": {
       "city": 0,
       "kind": "City",
       "owner": 1,
     },
-    "defender_hp_after": 168,
+    "defender_hp_after": 171,
     "defender_roll": 0,
     "defender_strength": {
       "parts": [
@@ -614,9 +614,9 @@ exports[`city strike core behavior > a city with HP takes melee and ranged attac
       "q": 9,
       "r": 8,
     },
-    "attacker_hp_after": 71,
+    "attacker_hp_after": 75,
     "attacker_owner": 0,
-    "attacker_roll": 86,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -626,15 +626,15 @@ exports[`city strike core behavior > a city with HP takes melee and ranged attac
       ],
       "total": 20,
     },
-    "damage_to_attacker": 29,
-    "damage_to_defender": 31,
+    "damage_to_attacker": 25,
+    "damage_to_defender": 37,
     "defender": {
       "city": 0,
       "kind": "City",
       "owner": 1,
     },
-    "defender_hp_after": 137,
-    "defender_roll": 118,
+    "defender_hp_after": 134,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -673,7 +673,7 @@ exports[`city strike core behavior > a city with HP takes melee and ranged attac
   },
   {
     "fortify": 0,
-    "hp": 71,
+    "hp": 75,
     "id": 4,
     "pos": {
       "q": 9,
@@ -697,7 +697,7 @@ exports[`city strike core behavior > a city with HP takes melee and ranged attac
 exports[`city strike core behavior > a city with HP takes melee and ranged attacks; its garrison is safe and forecast as safe 5`] = `
 [
   {
-    "hp": 137,
+    "hp": 134,
     "id": 0,
     "owner": 1,
   },
@@ -732,7 +732,7 @@ exports[`city strike core behavior > a city with HP takes melee and ranged attac
 exports[`city strike core behavior > a city with HP takes melee and ranged attacks; its garrison is safe and forecast as safe 7`] = `
 [
   {
-    "hp": 137,
+    "hp": 134,
     "id": 0,
     "owner": 1,
   },
@@ -751,9 +751,9 @@ exports[`city strike core behavior > a combined melee round breaks the city, kil
       "q": 9,
       "r": 8,
     },
-    "attacker_hp_after": 93,
+    "attacker_hp_after": 94,
     "attacker_owner": 0,
-    "attacker_roll": 86,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -763,15 +763,15 @@ exports[`city strike core behavior > a combined melee round breaks the city, kil
       ],
       "total": 20,
     },
-    "damage_to_attacker": 7,
-    "damage_to_defender": 43,
+    "damage_to_attacker": 6,
+    "damage_to_defender": 50,
     "defender": {
       "city": 0,
       "kind": "City",
       "owner": 1,
     },
     "defender_hp_after": 0,
-    "defender_roll": 118,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -803,9 +803,9 @@ exports[`city strike core behavior > a combined melee round breaks the city, kil
       "q": 10,
       "r": 7,
     },
-    "attacker_hp_after": 93,
+    "attacker_hp_after": 94,
     "attacker_owner": 0,
-    "attacker_roll": 103,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -815,15 +815,15 @@ exports[`city strike core behavior > a combined melee round breaks the city, kil
       ],
       "total": 20,
     },
-    "damage_to_attacker": 7,
-    "damage_to_defender": 51,
+    "damage_to_attacker": 6,
+    "damage_to_defender": 50,
     "defender": {
       "city": 0,
       "kind": "City",
       "owner": 1,
     },
     "defender_hp_after": 0,
-    "defender_roll": 87,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -855,9 +855,9 @@ exports[`city strike core behavior > a combined melee round breaks the city, kil
       "q": 11,
       "r": 8,
     },
-    "attacker_hp_after": 93,
+    "attacker_hp_after": 94,
     "attacker_owner": 0,
-    "attacker_roll": 119,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -867,15 +867,15 @@ exports[`city strike core behavior > a combined melee round breaks the city, kil
       ],
       "total": 20,
     },
-    "damage_to_attacker": 7,
-    "damage_to_defender": 59,
+    "damage_to_attacker": 6,
+    "damage_to_defender": 50,
     "defender": {
       "city": 0,
       "kind": "City",
       "owner": 1,
     },
     "defender_hp_after": 0,
-    "defender_roll": 109,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -924,7 +924,7 @@ exports[`city strike core behavior > a combined melee round breaks the city, kil
   },
   {
     "fortify": 0,
-    "hp": 93,
+    "hp": 94,
     "id": 4,
     "pos": {
       "q": 10,
@@ -934,7 +934,7 @@ exports[`city strike core behavior > a combined melee round breaks the city, kil
   },
   {
     "fortify": 0,
-    "hp": 93,
+    "hp": 94,
     "id": 5,
     "pos": {
       "q": 10,
@@ -944,7 +944,7 @@ exports[`city strike core behavior > a combined melee round breaks the city, kil
   },
   {
     "fortify": 0,
-    "hp": 93,
+    "hp": 94,
     "id": 6,
     "pos": {
       "q": 11,
@@ -1002,9 +1002,9 @@ exports[`city strike core behavior > a fallen city's 1-HP garrison splits one re
       "q": 9,
       "r": 8,
     },
-    "attacker_hp_after": 14,
+    "attacker_hp_after": 16,
     "attacker_owner": 0,
-    "attacker_roll": 115,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -1018,8 +1018,8 @@ exports[`city strike core behavior > a fallen city's 1-HP garrison splits one re
       ],
       "total": 14,
     },
-    "damage_to_attacker": 26,
-    "damage_to_defender": 21,
+    "damage_to_attacker": 24,
+    "damage_to_defender": 19,
     "defender": {
       "kind": "Unit",
       "owner": 1,
@@ -1027,7 +1027,7 @@ exports[`city strike core behavior > a fallen city's 1-HP garrison splits one re
       "unit_kind": "Pikeman",
     },
     "defender_hp_after": 0,
-    "defender_roll": 110,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -1059,9 +1059,9 @@ exports[`city strike core behavior > a fallen city's 1-HP garrison splits one re
       "q": 10,
       "r": 7,
     },
-    "attacker_hp_after": 14,
+    "attacker_hp_after": 16,
     "attacker_owner": 0,
-    "attacker_roll": 116,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -1075,8 +1075,8 @@ exports[`city strike core behavior > a fallen city's 1-HP garrison splits one re
       ],
       "total": 14,
     },
-    "damage_to_attacker": 26,
-    "damage_to_defender": 22,
+    "damage_to_attacker": 24,
+    "damage_to_defender": 19,
     "defender": {
       "kind": "Unit",
       "owner": 1,
@@ -1084,7 +1084,7 @@ exports[`city strike core behavior > a fallen city's 1-HP garrison splits one re
       "unit_kind": "Pikeman",
     },
     "defender_hp_after": 0,
-    "defender_roll": 97,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -1133,21 +1133,21 @@ exports[`city strike core behavior > a fallen city's 1-HP garrison splits one re
   },
   {
     "fortify": 0,
-    "hp": 14,
+    "hp": 16,
     "id": 3,
     "pos": {
-      "q": 9,
+      "q": 10,
       "r": 8,
     },
     "xp": 6,
   },
   {
     "fortify": 0,
-    "hp": 14,
+    "hp": 16,
     "id": 4,
     "pos": {
       "q": 10,
-      "r": 8,
+      "r": 7,
     },
     "xp": 6,
   },
@@ -1201,9 +1201,9 @@ exports[`city strike core behavior > a garrison stepping out of a breaking city 
       "q": 9,
       "r": 8,
     },
-    "attacker_hp_after": 79,
+    "attacker_hp_after": 82,
     "attacker_owner": 0,
-    "attacker_roll": 86,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -1213,15 +1213,15 @@ exports[`city strike core behavior > a garrison stepping out of a breaking city 
       ],
       "total": 20,
     },
-    "damage_to_attacker": 21,
-    "damage_to_defender": 43,
+    "damage_to_attacker": 18,
+    "damage_to_defender": 50,
     "defender": {
       "city": 0,
       "kind": "City",
       "owner": 1,
     },
     "defender_hp_after": 0,
-    "defender_roll": 118,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -1260,7 +1260,7 @@ exports[`city strike core behavior > a garrison stepping out of a breaking city 
   },
   {
     "fortify": 0,
-    "hp": 79,
+    "hp": 82,
     "id": 4,
     "pos": {
       "q": 10,
@@ -1330,7 +1330,7 @@ exports[`city strike core behavior > a unit shot by a Ranger and the city togeth
     },
     "attacker_hp_after": 100,
     "attacker_owner": 0,
-    "attacker_roll": 102,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -1381,7 +1381,7 @@ exports[`city strike core behavior > a unit shot by a Ranger and the city togeth
     },
     "attacker_hp_after": 20,
     "attacker_owner": 0,
-    "attacker_roll": 111,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -1404,7 +1404,7 @@ exports[`city strike core behavior > a unit shot by a Ranger and the city togeth
       "total": 18,
     },
     "damage_to_attacker": 0,
-    "damage_to_defender": 37,
+    "damage_to_defender": 34,
     "defender": {
       "kind": "Unit",
       "owner": 1,
@@ -1517,7 +1517,7 @@ exports[`city strike core behavior > a volley that breaks the city spills into t
     },
     "attacker_hp_after": 100,
     "attacker_owner": 0,
-    "attacker_roll": 111,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -1528,7 +1528,7 @@ exports[`city strike core behavior > a volley that breaks the city spills into t
       "total": 15,
     },
     "damage_to_attacker": 0,
-    "damage_to_defender": 45,
+    "damage_to_defender": 41,
     "defender": {
       "city": 0,
       "kind": "City",
@@ -1569,7 +1569,7 @@ exports[`city strike core behavior > a volley that breaks the city spills into t
     },
     "attacker_hp_after": 100,
     "attacker_owner": 0,
-    "attacker_roll": 113,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -1580,7 +1580,7 @@ exports[`city strike core behavior > a volley that breaks the city spills into t
       "total": 15,
     },
     "damage_to_attacker": 0,
-    "damage_to_defender": 46,
+    "damage_to_defender": 41,
     "defender": {
       "city": 0,
       "kind": "City",
@@ -1794,9 +1794,9 @@ exports[`city strike core behavior > an unwalled city never fires, and its attac
     ],
     "total": 16,
   },
-  "expected_damage_to_attacker": 29,
-  "expected_damage_to_defender": 26,
-  "loss_chance": 78,
+  "expected_damage_to_attacker": 30,
+  "expected_damage_to_defender": 27,
+  "loss_chance": 100,
   "ranged": false,
   "win_chance": 0,
 }
@@ -1824,8 +1824,8 @@ exports[`city strike core behavior > at 0 HP the garrison is the forecast defend
     ],
     "total": 20,
   },
-  "expected_damage_to_attacker": 29,
-  "expected_damage_to_defender": 29,
+  "expected_damage_to_attacker": 30,
+  "expected_damage_to_defender": 30,
   "garrison": {
     "hp": 100,
     "kind": "Spearman",
@@ -1862,7 +1862,7 @@ exports[`city strike core behavior > at 0 HP the garrison is the forecast defend
     "total": 20,
   },
   "expected_damage_to_attacker": 0,
-  "expected_damage_to_defender": 24,
+  "expected_damage_to_defender": 25,
   "garrison": {
     "hp": 100,
     "kind": "Spearman",
@@ -1890,7 +1890,7 @@ exports[`city strike core behavior > at 0 HP the garrison is the forecast defend
     },
     "attacker_hp_after": 100,
     "attacker_owner": 0,
-    "attacker_roll": 102,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -2022,7 +2022,7 @@ exports[`city strike core behavior > breaks an HP tie by the lowest unit id 1`] 
     },
     "attacker_hp_after": 200,
     "attacker_owner": 0,
-    "attacker_roll": 111,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -2041,14 +2041,14 @@ exports[`city strike core behavior > breaks an HP tie by the lowest unit id 1`] 
       "total": 31,
     },
     "damage_to_attacker": 0,
-    "damage_to_defender": 58,
+    "damage_to_defender": 53,
     "defender": {
       "kind": "Unit",
       "owner": 1,
       "unit": 3,
       "unit_kind": "Spearman",
     },
-    "defender_hp_after": 12,
+    "defender_hp_after": 17,
     "defender_roll": 0,
     "defender_strength": {
       "parts": [
@@ -2109,7 +2109,7 @@ exports[`city strike core behavior > breaks an HP tie by the lowest unit id 4`] 
   },
   {
     "fortify": 0,
-    "hp": 12,
+    "hp": 17,
     "id": 3,
     "pos": {
       "q": 6,
@@ -2156,7 +2156,7 @@ exports[`city strike core behavior > fires once at the lowest-HP unit in range, 
     },
     "attacker_hp_after": 200,
     "attacker_owner": 0,
-    "attacker_roll": 85,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -2175,14 +2175,14 @@ exports[`city strike core behavior > fires once at the lowest-HP unit in range, 
       "total": 31,
     },
     "damage_to_attacker": 0,
-    "damage_to_defender": 34,
+    "damage_to_defender": 40,
     "defender": {
       "kind": "Unit",
       "owner": 1,
       "unit": 4,
       "unit_kind": "Spearman",
     },
-    "defender_hp_after": 26,
+    "defender_hp_after": 20,
     "defender_roll": 0,
     "defender_strength": {
       "parts": [
@@ -2261,7 +2261,7 @@ exports[`city strike core behavior > fires once at the lowest-HP unit in range, 
   },
   {
     "fortify": 3,
-    "hp": 26,
+    "hp": 20,
     "id": 4,
     "pos": {
       "q": 8,
@@ -2350,14 +2350,14 @@ exports[`city strike core behavior > forecasts the city firing back when attacki
     ],
     "total": 31,
   },
-  "expected_damage_to_attacker": 49,
-  "expected_damage_to_defender": 8,
+  "expected_damage_to_attacker": 50,
+  "expected_damage_to_defender": 9,
   "loss_chance": 0,
   "ranged": false,
   "walls": {
     "break_chance": 0,
     "covered": 0,
-    "expected_damage": 8,
+    "expected_damage": 9,
     "hp": 100,
     "max_hp": 100,
     "percent": 50,
@@ -2594,7 +2594,7 @@ exports[`city strike core behavior > several cities hit one unit, and a unit kil
     },
     "attacker_hp_after": 0,
     "attacker_owner": 1,
-    "attacker_roll": 111,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -2609,7 +2609,7 @@ exports[`city strike core behavior > several cities hit one unit, and a unit kil
       "total": 6,
     },
     "damage_to_attacker": 0,
-    "damage_to_defender": 6,
+    "damage_to_defender": 5,
     "defender": {
       "city": 0,
       "kind": "City",
@@ -2652,7 +2652,7 @@ exports[`city strike core behavior > several cities hit one unit, and a unit kil
     },
     "attacker_hp_after": 200,
     "attacker_owner": 0,
-    "attacker_roll": 85,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -2671,7 +2671,7 @@ exports[`city strike core behavior > several cities hit one unit, and a unit kil
       "total": 31,
     },
     "damage_to_attacker": 0,
-    "damage_to_defender": 91,
+    "damage_to_defender": 108,
     "defender": {
       "kind": "Unit",
       "owner": 1,
@@ -2711,7 +2711,7 @@ exports[`city strike core behavior > several cities hit one unit, and a unit kil
     },
     "attacker_hp_after": 200,
     "attacker_owner": 0,
-    "attacker_roll": 101,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -2864,7 +2864,7 @@ exports[`city strike core behavior > several cities hit one unit, and a unit kil
     },
     "attacker_hp_after": 200,
     "attacker_owner": 0,
-    "attacker_roll": 111,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -2883,14 +2883,14 @@ exports[`city strike core behavior > several cities hit one unit, and a unit kil
       "total": 31,
     },
     "damage_to_attacker": 0,
-    "damage_to_defender": 52,
+    "damage_to_defender": 47,
     "defender": {
       "kind": "Unit",
       "owner": 1,
       "unit": 3,
       "unit_kind": "Spearman",
     },
-    "defender_hp_after": 1,
+    "defender_hp_after": 6,
     "defender_roll": 0,
     "defender_strength": {
       "parts": [
@@ -2919,7 +2919,7 @@ exports[`city strike core behavior > several cities hit one unit, and a unit kil
     },
     "attacker_hp_after": 200,
     "attacker_owner": 0,
-    "attacker_roll": 101,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -2945,7 +2945,7 @@ exports[`city strike core behavior > several cities hit one unit, and a unit kil
       "unit": 3,
       "unit_kind": "Spearman",
     },
-    "defender_hp_after": 1,
+    "defender_hp_after": 6,
     "defender_roll": 0,
     "defender_strength": {
       "parts": [
@@ -3007,7 +3007,7 @@ exports[`city strike core behavior > several cities hit one unit, and a unit kil
   },
   {
     "fortify": 0,
-    "hp": 1,
+    "hp": 6,
     "id": 3,
     "pos": {
       "q": 7,
@@ -3047,7 +3047,7 @@ exports[`city strike core behavior > supporting melee attacks take retaliation a
     },
     "attacker_hp_after": 100,
     "attacker_owner": 0,
-    "attacker_roll": 113,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -3058,7 +3058,7 @@ exports[`city strike core behavior > supporting melee attacks take retaliation a
       "total": 15,
     },
     "damage_to_attacker": 0,
-    "damage_to_defender": 9,
+    "damage_to_defender": 8,
     "defender": {
       "city": 0,
       "kind": "City",
@@ -3099,7 +3099,7 @@ exports[`city strike core behavior > supporting melee attacks take retaliation a
     },
     "attacker_hp_after": 100,
     "attacker_owner": 0,
-    "attacker_roll": 82,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -3110,7 +3110,7 @@ exports[`city strike core behavior > supporting melee attacks take retaliation a
       "total": 15,
     },
     "damage_to_attacker": 0,
-    "damage_to_defender": 6,
+    "damage_to_defender": 8,
     "defender": {
       "city": 0,
       "kind": "City",
@@ -3153,7 +3153,7 @@ exports[`city strike core behavior > supporting melee attacks take retaliation a
     },
     "attacker_hp_after": 200,
     "attacker_owner": 1,
-    "attacker_roll": 111,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -3172,14 +3172,14 @@ exports[`city strike core behavior > supporting melee attacks take retaliation a
       "total": 31,
     },
     "damage_to_attacker": 0,
-    "damage_to_defender": 52,
+    "damage_to_defender": 47,
     "defender": {
       "kind": "Unit",
       "owner": 0,
       "unit": 3,
       "unit_kind": "Spearman",
     },
-    "defender_hp_after": 48,
+    "defender_hp_after": 53,
     "defender_roll": 0,
     "defender_strength": {
       "parts": [
@@ -3206,7 +3206,7 @@ exports[`city strike core behavior > supporting melee attacks take retaliation a
     },
     "attacker_hp_after": 0,
     "attacker_owner": 0,
-    "attacker_roll": 82,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -3215,20 +3215,20 @@ exports[`city strike core behavior > supporting melee attacks take retaliation a
         ],
         [
           "Wounded",
-          -5,
+          -4,
         ],
       ],
-      "total": 15,
+      "total": 16,
     },
-    "damage_to_attacker": 27,
-    "damage_to_defender": 6,
+    "damage_to_attacker": 23,
+    "damage_to_defender": 8,
     "defender": {
       "city": 0,
       "kind": "City",
       "owner": 1,
     },
     "defender_hp_after": 200,
-    "defender_roll": 91,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -3260,9 +3260,9 @@ exports[`city strike core behavior > supporting melee attacks take retaliation a
       "q": 10,
       "r": 7,
     },
-    "attacker_hp_after": 72,
+    "attacker_hp_after": 76,
     "attacker_owner": 0,
-    "attacker_roll": 86,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -3272,15 +3272,15 @@ exports[`city strike core behavior > supporting melee attacks take retaliation a
       ],
       "total": 20,
     },
-    "damage_to_attacker": 28,
-    "damage_to_defender": 8,
+    "damage_to_attacker": 24,
+    "damage_to_defender": 9,
     "defender": {
       "city": 0,
       "kind": "City",
       "owner": 1,
     },
     "defender_hp_after": 200,
-    "defender_roll": 118,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -3314,7 +3314,7 @@ exports[`city strike core behavior > supporting melee attacks take retaliation a
     },
     "attacker_hp_after": 0,
     "attacker_owner": 1,
-    "attacker_roll": 120,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -3328,8 +3328,8 @@ exports[`city strike core behavior > supporting melee attacks take retaliation a
       ],
       "total": 20,
     },
-    "damage_to_attacker": 23,
-    "damage_to_defender": 44,
+    "damage_to_attacker": 26,
+    "damage_to_defender": 35,
     "defender": {
       "kind": "Unit",
       "owner": 0,
@@ -3337,7 +3337,7 @@ exports[`city strike core behavior > supporting melee attacks take retaliation a
       "unit_kind": "Spearman",
     },
     "defender_hp_after": 0,
-    "defender_roll": 92,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -3346,10 +3346,10 @@ exports[`city strike core behavior > supporting melee attacks take retaliation a
         ],
         [
           "Wounded",
-          -5,
+          -4,
         ],
       ],
-      "total": 15,
+      "total": 16,
     },
     "meeting": false,
     "ranged": false,
@@ -3392,7 +3392,7 @@ exports[`city strike core behavior > supporting melee attacks take retaliation a
   },
   {
     "fortify": 0,
-    "hp": 72,
+    "hp": 76,
     "id": 4,
     "pos": {
       "q": 10,
@@ -3472,7 +3472,7 @@ exports[`city strike core behavior > three Soldiers split one counterattack from
     },
     "attacker_hp_after": 93,
     "attacker_owner": 0,
-    "attacker_roll": 87,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -3483,7 +3483,7 @@ exports[`city strike core behavior > three Soldiers split one counterattack from
       "total": 20,
     },
     "damage_to_attacker": 7,
-    "damage_to_defender": 37,
+    "damage_to_defender": 43,
     "defender": {
       "kind": "Unit",
       "owner": 1,
@@ -3491,7 +3491,7 @@ exports[`city strike core behavior > three Soldiers split one counterattack from
       "unit_kind": "Spearman",
     },
     "defender_hp_after": 0,
-    "defender_roll": 82,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -3519,9 +3519,9 @@ exports[`city strike core behavior > three Soldiers split one counterattack from
       "q": 10,
       "r": 7,
     },
-    "attacker_hp_after": 95,
+    "attacker_hp_after": 93,
     "attacker_owner": 0,
-    "attacker_roll": 99,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -3531,8 +3531,8 @@ exports[`city strike core behavior > three Soldiers split one counterattack from
       ],
       "total": 20,
     },
-    "damage_to_attacker": 5,
-    "damage_to_defender": 42,
+    "damage_to_attacker": 7,
+    "damage_to_defender": 43,
     "defender": {
       "kind": "Unit",
       "owner": 1,
@@ -3540,7 +3540,7 @@ exports[`city strike core behavior > three Soldiers split one counterattack from
       "unit_kind": "Spearman",
     },
     "defender_hp_after": 0,
-    "defender_roll": 84,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -3568,9 +3568,9 @@ exports[`city strike core behavior > three Soldiers split one counterattack from
       "q": 11,
       "r": 8,
     },
-    "attacker_hp_after": 95,
+    "attacker_hp_after": 93,
     "attacker_owner": 0,
-    "attacker_roll": 98,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -3580,8 +3580,8 @@ exports[`city strike core behavior > three Soldiers split one counterattack from
       ],
       "total": 20,
     },
-    "damage_to_attacker": 5,
-    "damage_to_defender": 42,
+    "damage_to_attacker": 7,
+    "damage_to_defender": 43,
     "defender": {
       "kind": "Unit",
       "owner": 1,
@@ -3589,7 +3589,7 @@ exports[`city strike core behavior > three Soldiers split one counterattack from
       "unit_kind": "Spearman",
     },
     "defender_hp_after": 0,
-    "defender_roll": 101,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -3644,7 +3644,7 @@ exports[`city strike core behavior > three Soldiers split one counterattack from
   },
   {
     "fortify": 0,
-    "hp": 95,
+    "hp": 93,
     "id": 5,
     "pos": {
       "q": 10,
@@ -3654,7 +3654,7 @@ exports[`city strike core behavior > three Soldiers split one counterattack from
   },
   {
     "fortify": 0,
-    "hp": 95,
+    "hp": 93,
     "id": 6,
     "pos": {
       "q": 11,
@@ -3720,9 +3720,9 @@ exports[`reinforcement core behavior > a city with HP absorbs first and overflow
       "q": 9,
       "r": 8,
     },
-    "attacker_hp_after": 84,
+    "attacker_hp_after": 82,
     "attacker_owner": 0,
-    "attacker_roll": 82,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -3732,15 +3732,15 @@ exports[`reinforcement core behavior > a city with HP absorbs first and overflow
       ],
       "total": 20,
     },
-    "damage_to_attacker": 16,
-    "damage_to_defender": 41,
+    "damage_to_attacker": 18,
+    "damage_to_defender": 50,
     "defender": {
       "city": 0,
       "kind": "City",
       "owner": 1,
     },
     "defender_hp_after": 0,
-    "defender_roll": 91,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -3779,7 +3779,7 @@ exports[`reinforcement core behavior > a city with HP absorbs first and overflow
   },
   {
     "fortify": 0,
-    "hp": 84,
+    "hp": 82,
     "id": 3,
     "pos": {
       "q": 9,
@@ -3814,7 +3814,7 @@ exports[`reinforcement core behavior > a city with HP absorbs first and overflow
   },
   {
     "fortify": 0,
-    "hp": 79,
+    "hp": 73,
     "id": 4,
     "pos": {
       "q": 10,
@@ -3847,9 +3847,9 @@ exports[`reinforcement core behavior > a garrison killed by overflow is a Sparta
       "q": 9,
       "r": 8,
     },
-    "attacker_hp_after": 32,
+    "attacker_hp_after": 33,
     "attacker_owner": 0,
-    "attacker_roll": 86,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -3867,15 +3867,15 @@ exports[`reinforcement core behavior > a garrison killed by overflow is a Sparta
       ],
       "total": 27,
     },
-    "damage_to_attacker": 8,
-    "damage_to_defender": 57,
+    "damage_to_attacker": 7,
+    "damage_to_defender": 67,
     "defender": {
       "city": 0,
       "kind": "City",
       "owner": 1,
     },
     "defender_hp_after": 0,
-    "defender_roll": 118,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -3907,9 +3907,9 @@ exports[`reinforcement core behavior > a garrison killed by overflow is a Sparta
       "q": 10,
       "r": 7,
     },
-    "attacker_hp_after": 33,
+    "attacker_hp_after": 34,
     "attacker_owner": 0,
-    "attacker_roll": 103,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -3927,15 +3927,15 @@ exports[`reinforcement core behavior > a garrison killed by overflow is a Sparta
       ],
       "total": 27,
     },
-    "damage_to_attacker": 7,
-    "damage_to_defender": 69,
+    "damage_to_attacker": 6,
+    "damage_to_defender": 67,
     "defender": {
       "city": 0,
       "kind": "City",
       "owner": 1,
     },
     "defender_hp_after": 0,
-    "defender_roll": 87,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -4104,9 +4104,9 @@ exports[`reinforcement core behavior > a unit beats a same-round capture of its 
       "q": 9,
       "r": 8,
     },
-    "attacker_hp_after": 69,
+    "attacker_hp_after": 70,
     "attacker_owner": 0,
-    "attacker_roll": 118,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -4116,16 +4116,16 @@ exports[`reinforcement core behavior > a unit beats a same-round capture of its 
       ],
       "total": 20,
     },
-    "damage_to_attacker": 31,
-    "damage_to_defender": 35,
+    "damage_to_attacker": 30,
+    "damage_to_defender": 30,
     "defender": {
       "kind": "Unit",
       "owner": 1,
       "unit": 4,
       "unit_kind": "Spearman",
     },
-    "defender_hp_after": 65,
-    "defender_roll": 105,
+    "defender_hp_after": 70,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -4156,7 +4156,7 @@ exports[`reinforcement core behavior > a unit beats a same-round capture of its 
   },
   {
     "fortify": 0,
-    "hp": 69,
+    "hp": 70,
     "id": 3,
     "pos": {
       "q": 9,
@@ -4191,7 +4191,7 @@ exports[`reinforcement core behavior > a unit beats a same-round capture of its 
   },
   {
     "fortify": 0,
-    "hp": 65,
+    "hp": 70,
     "id": 4,
     "pos": {
       "q": 10,
@@ -4224,9 +4224,9 @@ exports[`reinforcement core behavior > allies and ranged units get no priority; 
       "q": 9,
       "r": 8,
     },
-    "attacker_hp_after": 71,
+    "attacker_hp_after": 70,
     "attacker_owner": 2,
-    "attacker_roll": 116,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -4236,16 +4236,16 @@ exports[`reinforcement core behavior > allies and ranged units get no priority; 
       ],
       "total": 20,
     },
-    "damage_to_attacker": 29,
-    "damage_to_defender": 34,
+    "damage_to_attacker": 30,
+    "damage_to_defender": 30,
     "defender": {
       "kind": "Unit",
       "owner": 1,
       "unit": 5,
       "unit_kind": "Spearman",
     },
-    "defender_hp_after": 66,
-    "defender_roll": 97,
+    "defender_hp_after": 70,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -4301,7 +4301,7 @@ exports[`reinforcement core behavior > allies and ranged units get no priority; 
   },
   {
     "fortify": 0,
-    "hp": 66,
+    "hp": 70,
     "id": 5,
     "pos": {
       "q": 11,
@@ -4336,7 +4336,7 @@ exports[`reinforcement core behavior > allies and ranged units get no priority; 
   },
   {
     "fortify": 0,
-    "hp": 71,
+    "hp": 70,
     "id": 4,
     "pos": {
       "q": 9,
@@ -4371,7 +4371,7 @@ exports[`reinforcement core behavior > allies and ranged units get no priority; 
     },
     "attacker_hp_after": 81,
     "attacker_owner": 0,
-    "attacker_roll": 118,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -4382,15 +4382,15 @@ exports[`reinforcement core behavior > allies and ranged units get no priority; 
       "total": 20,
     },
     "damage_to_attacker": 19,
-    "damage_to_defender": 56,
+    "damage_to_defender": 48,
     "defender": {
       "kind": "Unit",
       "owner": 1,
       "unit": 4,
       "unit_kind": "Archer",
     },
-    "defender_hp_after": 44,
-    "defender_roll": 105,
+    "defender_hp_after": 52,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -4456,7 +4456,7 @@ exports[`reinforcement core behavior > allies and ranged units get no priority; 
   },
   {
     "fortify": 0,
-    "hp": 44,
+    "hp": 52,
     "id": 4,
     "pos": {
       "q": 11,
@@ -4610,9 +4610,9 @@ exports[`reinforcement core behavior > an earlier-round capture means the reinfo
       "q": 11,
       "r": 8,
     },
-    "attacker_hp_after": 69,
+    "attacker_hp_after": 70,
     "attacker_owner": 1,
-    "attacker_roll": 107,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -4622,16 +4622,16 @@ exports[`reinforcement core behavior > an earlier-round capture means the reinfo
       ],
       "total": 20,
     },
-    "damage_to_attacker": 31,
-    "damage_to_defender": 32,
+    "damage_to_attacker": 30,
+    "damage_to_defender": 30,
     "defender": {
       "kind": "Unit",
       "owner": 0,
       "unit": 3,
       "unit_kind": "Spearman",
     },
-    "defender_hp_after": 68,
-    "defender_roll": 106,
+    "defender_hp_after": 70,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -4662,7 +4662,7 @@ exports[`reinforcement core behavior > an earlier-round capture means the reinfo
   },
   {
     "fortify": 0,
-    "hp": 68,
+    "hp": 70,
     "id": 3,
     "pos": {
       "q": 10,
@@ -4697,7 +4697,7 @@ exports[`reinforcement core behavior > an earlier-round capture means the reinfo
   },
   {
     "fortify": 0,
-    "hp": 69,
+    "hp": 70,
     "id": 4,
     "pos": {
       "q": 11,
@@ -4754,9 +4754,9 @@ exports[`reinforcement core behavior > overflow can still kill the new garrison 
       "q": 9,
       "r": 8,
     },
-    "attacker_hp_after": 84,
+    "attacker_hp_after": 82,
     "attacker_owner": 0,
-    "attacker_roll": 82,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -4766,15 +4766,15 @@ exports[`reinforcement core behavior > overflow can still kill the new garrison 
       ],
       "total": 20,
     },
-    "damage_to_attacker": 16,
-    "damage_to_defender": 41,
+    "damage_to_attacker": 18,
+    "damage_to_defender": 50,
     "defender": {
       "city": 0,
       "kind": "City",
       "owner": 1,
     },
     "defender_hp_after": 0,
-    "defender_roll": 91,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -4843,7 +4843,7 @@ exports[`reinforcement core behavior > overflow can still kill the new garrison 
   },
   {
     "fortify": 0,
-    "hp": 84,
+    "hp": 82,
     "id": 3,
     "pos": {
       "q": 10,
@@ -4925,9 +4925,9 @@ exports[`reinforcement core behavior > two equal reinforcers: the lower unit id 
       "q": 9,
       "r": 8,
     },
-    "attacker_hp_after": 38,
+    "attacker_hp_after": 40,
     "attacker_owner": 0,
-    "attacker_roll": 118,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -4937,16 +4937,16 @@ exports[`reinforcement core behavior > two equal reinforcers: the lower unit id 
       ],
       "total": 20,
     },
-    "damage_to_attacker": 62,
-    "damage_to_defender": 18,
+    "damage_to_attacker": 60,
+    "damage_to_defender": 15,
     "defender": {
       "kind": "Unit",
       "owner": 1,
       "unit": 4,
       "unit_kind": "Spearman",
     },
-    "defender_hp_after": 82,
-    "defender_roll": 105,
+    "defender_hp_after": 85,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -4991,7 +4991,7 @@ exports[`reinforcement core behavior > two equal reinforcers: the lower unit id 
   },
   {
     "fortify": 0,
-    "hp": 38,
+    "hp": 40,
     "id": 3,
     "pos": {
       "q": 9,
@@ -5026,7 +5026,7 @@ exports[`reinforcement core behavior > two equal reinforcers: the lower unit id 
   },
   {
     "fortify": 0,
-    "hp": 82,
+    "hp": 85,
     "id": 4,
     "pos": {
       "q": 10,
@@ -5036,7 +5036,7 @@ exports[`reinforcement core behavior > two equal reinforcers: the lower unit id 
   },
   {
     "fortify": 0,
-    "hp": 83,
+    "hp": 85,
     "id": 5,
     "pos": {
       "q": 10,

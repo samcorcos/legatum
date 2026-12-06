@@ -63,7 +63,7 @@ These clips are recorded from the running game.
 
 <p align="center">
   <img src="docs/media/loop-war.webp" alt="A turn resolves on a border at turn 203: riflemen and archers attack, smoke rises, and three units are destroyed." width="880">
-  <br><sub><b>Every order resolves at once.</b> Ranged fire, then movement and melee, for every empire together. Before you commit, a forecast card shows both strengths, the expected damage and your odds.</sub>
+  <br><sub><b>Every order resolves at once.</b> Ranged fire, then movement and melee, for every empire together. Before you commit, a forecast card shows both strengths and the exact damage each side takes.</sub>
 </p>
 
 <p align="center">

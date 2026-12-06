@@ -94,7 +94,8 @@ it('mouse Build leaves the city reachable through Cities for inspection, queues 
   expect(useGame.getState().selection).toEqual({ kind: 'city', id: city.id });
   act(() => root.render(<CityPanel city={city} view={view} />));
   expect(host.querySelector('button.prod[aria-pressed="true"]')).not.toBeNull();
-  expect(host.querySelector('.queue-add')).not.toBeNull();
+  // With a mouse the queue is Shift+click on Build, named by the heading hint.
+  expect(host.querySelector('[data-testid="queue-hint"]')).not.toBeNull();
   expect(host.querySelector('.btn-buy')).not.toBeNull();
 });
 
@@ -107,11 +108,14 @@ it('the Cities count is your cities; known foreign cities are counted separately
   expect(host.querySelectorAll('.city-list-items button')).toHaveLength(mine + 1);
 });
 
-it('Shift+click and Queue keep the city open to continue editing the plan', () => {
+it('Shift+click and + Queue keep the city open to continue editing the plan', () => {
   const selection = useGame.getState().selection;
   choose(1, true);
   expect(useGame.getState().selection).toEqual(selection);
   expect(useGame.getState().techOpen).toBe(false);
+  // A touch screen's + Queue keeps the city open too.
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('coarse'), addEventListener() {}, removeEventListener() {} }));
+  act(() => root.render(<CityPanel key="touch" city={useGame.getState().views![0].cities[0]} view={useGame.getState().views![0]} />));
   act(() => host.querySelector<HTMLButtonElement>('.queue-add')!.click());
   expect(useGame.getState().selection).toEqual(selection);
   expect(useGame.getState().techOpen).toBe(false);

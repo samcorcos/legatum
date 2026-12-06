@@ -221,7 +221,7 @@ for (const size of SIZES) {
       // Return opened the strike picker with the targets listed; nothing blocks the Bomber's shot.
       await expect(bomber.getByRole('button', { name: /^Strike/ })).toHaveAttribute('aria-expanded', 'true');
       const row = bomber.locator('.air-target').first();
-      await expect(row).toContainText(/Destroys it|about −\d+ health/);
+      await expect(row).toContainText(/Destroys it|Drops it to 0 health|−\d+ Walls|−\d+ (city )?health/);
       await shot(page, size.name, 'forest-picker');
       await row.click();
       await expect(bomber).toContainText('Striking this turn');
@@ -253,7 +253,7 @@ for (const size of SIZES) {
       await expect(bomber.getByRole('button', { name: /^Strike/ })).toHaveClass(/primary/);
       // The targets are ringed on the map and listed with their forecasts.
       await expect.poll(async () => (await page.evaluate(() => (window as unknown as GameWindow).legatumMap.air))?.candidates.length).toBe(3);
-      await expect(bomber.locator('.air-target').first()).toContainText(/Destroys it|about −\d+ health/);
+      await expect(bomber.locator('.air-target').first()).toContainText(/Destroys it|Drops it to 0 health|−\d+ Walls|−\d+ (city )?health/);
       await shot(page, size.name, 'picker-open');
       // Hovering a ringed target on the map shows the same forecast card a ground unit's shot does.
       // The expanded aircraft card can cover the first candidate at 1440x900; hover a target actually exposed on the canvas.

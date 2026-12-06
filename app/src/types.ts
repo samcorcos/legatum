@@ -296,6 +296,8 @@ export type StandingOrder = 'Sleep' | 'Heal' | 'AutoFire';
 export type ExploreStopReason = 'Complete' | 'Threatened' | 'Damaged' | 'Blocked';
 
 /** Core `PursuitOutcome`: how an attack order on a unit ended this turn (it lasts one turn, G18). */
+/** The rule that settled two empires buying one tile on the same turn: closer city, larger, older, higher price, then a draw. */
+export type TileContestRule = 'Closer' | 'Larger' | 'Older' | 'PaidMore' | 'Draw';
 export type PursuitOutcome = 'Followed' | 'Attacked' | 'LostSight' | 'AwaitingWar' | 'OutOfReach';
 
 export interface UnitView {
@@ -1419,6 +1421,8 @@ export type Event =
   | { type: 'TileClaimed'; city: CityId; owner: PlayerId; tile: Hex }
   | { type: 'TileReleased'; city: CityId; owner: PlayerId; tile: Hex }
   | { type: 'TileBought'; city: CityId; owner: PlayerId; tile: Hex; gold: number }
+  /** A same-turn purchase of this tile lost to another empire's city, decided by `rule`; no Gold was spent. */
+  | { type: 'TileBuyLost'; city: CityId; owner: PlayerId; tile: Hex; winner: PlayerId; winner_city: CityId; rule: TileContestRule }
   | { type: 'CityLooted'; city: CityId; owner: PlayerId; at: Hex; gold: number; population_lost: number }
   | { type: 'TilePillaged'; raider: PlayerId; unit: UnitId; unit_kind: UnitKind; owner: PlayerId; city: CityId | null; at: Hex; improvement: ImprovementKind; gold: number; healed: number }
   | { type: 'TilesReassigned'; from: CityId; to: CityId; owner: PlayerId; tiles: Hex[] }

@@ -41,8 +41,10 @@ pub(crate) const DOOR_TURNS: i32 = 3;
 pub(crate) const DOOR_GUARD_RADIUS: i32 = 2;
 /// Enemy units this close to one of our cities are focused-strike targets.
 const DOOR_STRIKE_RADIUS: i32 = 3;
-/// A focused strike needs this percent of the target's HP in expected damage.
-const DOOR_KILL_MARGIN: i32 = 115;
+/// A focused strike needs this percent of the target's HP in damage. Combat has no roll since
+/// rules 103, so the forecast is exact and the strike needs only the kill (was 115, a margin
+/// against the 80-120% roll).
+const DOOR_KILL_MARGIN: i32 = 100;
 /// A striker with a higher forecast chance of dying stays out.
 const DOOR_STRIKER_LOSS: u32 = 30;
 
@@ -764,7 +766,7 @@ impl Planner<'_> {
             return;
         }
         let need = remaining * DOOR_KILL_MARGIN / 100;
-        // Shots first: they resolve before any move, and their low rolls weaken the target
+        // Shots first: they resolve before any move, and their damage weakens the target
         // for the melee forecasts below (`melee_forecast` reads the queued volleys).
         let mut shots: Vec<(i32, &UnitView)> = self
             .free(army)

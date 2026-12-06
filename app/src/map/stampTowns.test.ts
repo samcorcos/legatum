@@ -74,7 +74,7 @@ describe('TerrainCache wall ring selection and cache invalidation', () => {
     const { cache, staleNear } = makeCache();
     const generic = makeView([{ id: 1, owner: 0, pos: { q: 0, r: 0 }, population: 6, visible: true, walls: true, walls_level: 3 }]);
     TerrainCache.prototype.update.call(cache as unknown as TerrainCache, generic as never);
-    expect(TerrainCache.prototype.ringStem.call(cache as unknown as TerrainCache, 0)).toBe('medieval-walls');
+    expect(TerrainCache.prototype.ringStem.call(cache as unknown as TerrainCache, 0)).toBe('medieval-walls-town');
     expect(staleNear).toHaveBeenCalledTimes(1);
 
     // Same walls_level (3), now marked as Walls of Constantinople: must dirty the cache and switch ring stem.
@@ -88,6 +88,20 @@ describe('TerrainCache wall ring selection and cache invalidation', () => {
     expect(TerrainCache.prototype.ringStem.call(cache as unknown as TerrainCache, 0)).toBe('constantinople-walls-footings');
     cache.hold.walls.delete(0);
     expect(TerrainCache.prototype.ringStem.call(cache as unknown as TerrainCache, 0)).toBe('constantinople-walls');
+  });
+
+  it('switches Medieval rings as population grows and uses the held size during growth', () => {
+    const { cache, staleNear } = makeCache();
+    const cacheView = cache as unknown as TerrainCache;
+    const ring = () => TerrainCache.prototype.ringStem.call(cacheView, 0);
+    const city = { id: 1, owner: 0, pos: { q: 0, r: 0 }, visible: true, walls: true, walls_level: 3 };
+    for (const [population, expected] of [[3, 'medieval-walls'], [4, 'medieval-walls-town'], [8, 'medieval-walls-city'], [13, 'medieval-walls-metropolis']] as const) {
+      TerrainCache.prototype.update.call(cacheView, makeView([{ ...city, population }]) as never);
+      expect(ring()).toBe(expected);
+    }
+    expect(staleNear).toHaveBeenCalledTimes(4);
+    cache.hold.pop.set(0, 12);
+    expect(ring()).toBe('medieval-walls-city');
   });
 
   it('selects constantinople-walls-footings while WallsOfConstantinople is under construction (own production and public rival stage)', () => {

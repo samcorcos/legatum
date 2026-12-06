@@ -65,7 +65,7 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     }
     case 'found': return action(/^Found City/i);
     case 'pillage': return action(/^Pillage/i);
-    case 'fortify': return action(/^(Fortify|Wait)/i);
+    case 'fortify': return action(/^(Fortify|Sleep)/i);
     case 'skip': return action(/^Skip/i);
     case 'explore': return action(/^Auto-explore/i);
     case 'heal': return action(/^Heal/i);
@@ -81,7 +81,10 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'queueBuild': {
       const card = productionCard(target.value);
       const folded = card?.closest<HTMLDetailsElement>('details.unit-line');
-      return folded && !folded.open ? folded.querySelector<HTMLElement>('summary') : card?.querySelector<HTMLElement>('button.queue-add, button.upgrade-queue') ?? null;
+      if (folded && !folded.open) return folded.querySelector<HTMLElement>('summary');
+      // A touch screen queues with + Queue; with a mouse there is none, and Shift+click on the card's Build queues it.
+      // (querySelector returns the first match in document order, and Build comes before + Queue, so ask in turn.)
+      return card?.querySelector<HTMLElement>('button.queue-add, button.upgrade-queue') ?? card?.querySelector<HTMLElement>('button.prod') ?? null;
     }
     case 'ranged': return action(/^Ranged attack/i);
     case 'build': {
@@ -235,6 +238,7 @@ function usePractice() {
 export function Advisor() {
   const card = useRef<HTMLElement>(null);
   const touch = useCoarsePointer();
+  const touchQueue = useCoarsePointer(true);
   const view = useGame((s) => s.views?.[s.seat]);
   const seat = useGame((s) => s.seat);
   const orders = useGame((s) => s.orders);
@@ -279,7 +283,7 @@ export function Advisor() {
     ?? document.querySelector<HTMLElement>('.phone-turn-dock button[aria-label^="Next decision"]')?.textContent?.trim() ?? undefined;
   // Nothing to plan while the card is hidden (a takeover, the Guide, a paused game): the plan runs the engine.
   const advice = view && !hidden ? advisorSuggestion({ view, orders: orders[seat] ?? [], errors: errors[seat], selection,
-    humans: humans.length, remote: client?.kind === 'remote', canPing: useGame.getState().canPing(), canSuggestDeal: canQuoteDeal(client), discoveryTurn, yieldsVisible: overlays.yields, touch, techOpen, mode, turnLabel, placingTile, placingBuild, local: useGame.getState(),
+    humans: humans.length, remote: client?.kind === 'remote', canPing: useGame.getState().canPing(), canSuggestDeal: canQuoteDeal(client), discoveryTurn, yieldsVisible: overlays.yields, touch, touchQueue, techOpen, mode, turnLabel, placingTile, placingBuild, local: useGame.getState(),
     researchQueueDrained: report?.events[seat]?.some((event) => event.type === 'ResearchQueueAdvanced' && event.player === view.me && event.next === null),
     events: report?.turn === view.turn - 1 ? report.events[seat] : [],
     eraUp: eraEntryFromReport(report, view, seat, reportHistory),

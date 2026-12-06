@@ -30,7 +30,8 @@ function charge(horse: UnitView, archer: UnitView): BattleForecast {
 async function scene() {
   const v = await arenaView('Sparta');
   const horse = addUnit(v, 0, 'Horseman', at(8, 5));
-  const archer = addUnit(v, 2, 'Archer', at(10, 5), { fortify: 6 });
+  // Wounded (85 health): it survives the charge while fortified, and falls if it fires first.
+  const archer = addUnit(v, 2, 'Archer', at(10, 5), { fortify: 6, hp: 85 });
   addCity(v, 2, 'Nara', at(12, 5));
   addUnit(v, 2, 'Spearman', at(10, 7));
   addUnit(v, 2, 'Spearman', at(11, 6));
@@ -66,9 +67,34 @@ describe('forecastModel', () => {
     const f = charge(horse, archer);
     const m = forecastModel(f, false, v, horse, target, []);
     expect(m.fortify).toEqual({ bonus: 6, win: expect.any(Number), shoots: true });
-    expect(m.fortify!.win).toBeGreaterThan(m.win);
+    expect(m.win).toBe(0);
+    expect(m.fortify!.win).toBe(100);
     const loose = exactOdds(f.attacker_strength.total, f.defender_strength.total - 6, f.attacker_hp, f.defender_hp, false);
     expect(m.fortify!.win).toBe(loose.win);
+  });
+
+  it('a charge that kills and is killed says both die, with no advance and no aftermath (desktop and compact)', async () => {
+    const { v, horse, archer, target } = await scene();
+    const f = { ...charge(horse, archer), win_chance: 100, loss_chance: 100 };
+    const m = forecastModel(f, false, v, horse, target, []);
+    expect(m.headline).toMatchObject({ kind: 'loss', title: 'Both units will be destroyed' });
+    expect(m.aftermath).toBeNull();
+    render(<ForecastSummary forecast={f} ranged={false} view={v} unit={horse} target={target} />);
+    expect(container.textContent).toContain('Both units will be destroyed');
+    expect(container.textContent).toContain('lost');
+    expect(container.querySelector('[data-testid="forecast-aftermath"]')).toBeNull();
+  });
+
+  it('an air strike met by a visible Air Defence promises no damage to the city', async () => {
+    const { v, horse, target } = await scene();
+    const city = addCity(v, 2, 'Nara', target);
+    const f: BattleForecast = { ...charge(horse, addUnit(v, 2, 'Spearman', at(target.q + 1, target.r))), ranged: true, win_chance: 100, expected_damage_to_defender: 40,
+      air_defence: { interceptor_strength: 40, striker_strength: 30, expected_damage_to_attacker: 18, loss_chance: 0 } };
+    const m = forecastModel(f, true, v, horse, city.pos, []);
+    expect(m.win).toBe(0);
+    expect(m.dealt).toBe(0);
+    expect(m.taken).toBe(18);
+    expect(m.headline).toMatchObject({ title: 'Air Defence stops the strike', detail: 'Your Horseman loses 18 health; Nara takes no damage.' });
   });
 
   it('has neither for a ranged shot or an unfortified defender', async () => {
@@ -123,13 +149,13 @@ describe('ForecastCard', () => {
     render(<ForecastCard forecast={charge(horse, archer)} ranged={false} view={v} unit={horse} target={target} />);
     const line = byTestId('forecast-aftermath');
     expect(line.getAttribute('data-risk')).toBe('Likely lost');
-    expect(line.textContent).toMatch(/Nara's walls \(about −\d+\) and 2 Spearmen \(about −\d+ each, \+\d+ vs mounted\) can reach it\. Likely lost\.$/);
+    expect(line.textContent).toMatch(/Nara's walls \(−\d+\) and 2 Spearmen \(−\d+ each, \+\d+ vs mounted\) can reach it\. Likely lost\.$/);
     expect(line.textContent).toContain(`+${classBonusStrength(unitStatsFor('India', 'Spearman').strength)} vs mounted`);
     const card = container.querySelector('.forecast')!;
     // Header, then the aftermath, before the sides.
     expect(card.children[0].className).toContain('forecast-head');
     expect(card.children[1]).toBe(line);
-    expect(byTestId('forecast-fortify').textContent).toMatch(/^The odds assume the Archer stays fortified \(\+6 strength\)\. Firing loses it: chance above\.$/);
+    expect(byTestId('forecast-fortify').textContent).toMatch(/^This assumes the Archer stays fortified \(\+6 strength\)\. If it fires first, it loses that bonus, and then you destroy it\.$/);
   });
 
   it('shows a Safe aftermath below the sides, quietly', async () => {

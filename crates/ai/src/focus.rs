@@ -467,25 +467,14 @@ mod tests {
     use super::kill_chance;
 
     #[test]
-    fn kill_chance_counts_every_roll_combination() {
-        let sure = vec![vec![50; 41]];
+    fn kill_chance_counts_every_attack() {
+        // Combat has no roll (rules 103): each attack deals one damage value.
+        let sure = vec![vec![50]];
         assert_eq!(kill_chance(50, &sure), 10_000);
         assert_eq!(kill_chance(51, &sure), 0);
-        // Two attacks of 30 each always kill 60 HP; one never does.
-        let thirty = vec![30; 41];
+        // Two attacks of 30 each kill 60 HP; one does not.
+        let thirty = vec![30];
         assert_eq!(kill_chance(60, &[thirty.clone(), thirty.clone()]), 10_000);
         assert_eq!(kill_chance(60, &[thirty]), 0);
-        // Damage 1..=41 by roll: exactly half the single rolls reach 21 or more.
-        let ramp: Vec<i32> = (1..=41).collect();
-        assert_eq!(
-            kill_chance(21, std::slice::from_ref(&ramp)),
-            21 * 10_000 / 41
-        );
-        // Order of the attacks does not matter.
-        let other: Vec<i32> = (10..=50).collect();
-        assert_eq!(
-            kill_chance(55, &[ramp.clone(), other.clone()]),
-            kill_chance(55, &[other, ramp])
-        );
     }
 }

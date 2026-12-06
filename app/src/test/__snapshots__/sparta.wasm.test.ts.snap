@@ -12,9 +12,9 @@ exports[`Sparta WASM behavior > heals after a military kill 1`] = `
       "q": 5,
       "r": 4,
     },
-    "attacker_hp_after": 32,
+    "attacker_hp_after": 29,
     "attacker_owner": 0,
-    "attacker_roll": 113,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -28,8 +28,8 @@ exports[`Sparta WASM behavior > heals after a military kill 1`] = `
       ],
       "total": 22,
     },
-    "damage_to_attacker": 8,
-    "damage_to_defender": 96,
+    "damage_to_attacker": 11,
+    "damage_to_defender": 85,
     "defender": {
       "kind": "Unit",
       "owner": 1,
@@ -37,7 +37,7 @@ exports[`Sparta WASM behavior > heals after a military kill 1`] = `
       "unit_kind": "Scout",
     },
     "defender_hp_after": 0,
-    "defender_roll": 81,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -66,7 +66,7 @@ exports[`Sparta WASM behavior > heals after a military kill 1`] = `
     "unit_kind": "Scout",
   },
   {
-    "hp_healed": 68,
+    "hp_healed": 71,
     "player": 0,
     "type": "SpartaKillHeal",
     "unit": 2,

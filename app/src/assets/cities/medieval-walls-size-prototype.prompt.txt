@@ -1,0 +1,10 @@
+Medieval Walls size prototype, OpenAI image generation edit, 2026-12-04.
+Reference: medieval-walls.png. The second edit also used the first output to match the palette.
+
+Metropolis: Edit the compact medieval fortification ring into a larger-perimeter ring for the same painted historical atlas. Keep the muted weathered beige limestone, the square crenellated towers, the oblique orthographic angle and the upper-left lighting. Increase the perimeter by adding narrow wall bays and smaller-looking towers. Keep the same physical height and diameter for each tower, crenelation and gatehouse. Fit the wider ring in the same image so each tower's fraction of the image is smaller. Use ten to twelve towers and one small arched front gatehouse. Leave the entire courtyard and everything outside the wall transparent. No city buildings, floor, text, landscaping or detached items. Crop nothing.
+
+City: Make the ring between the compact reference and the wide metropolis image. Use approximately eight crenellated towers and additional narrow curtain-wall bays in the same warm limestone, light and oblique perspective. Use a low human-scale arched gate at front centre. The wall must fully surround one open, transparent courtyard. Keep the full ring on a transparent background without a base disc or landscape.
+
+Preparation: remove near-invisible and saturated red/yellow fringe pixels, retain the connected masonry silhouette, and resize proportionally to the shared wall width on the 512 px transparent canvas. Register x=18 and the foot of the ring at y=454. Resize the registered canvas with Lanczos for the 128 px and 64 px assets.
+
+Town: Edit the original compact ring using the lighter City ring for palette and detail. Keep the oblique historical-atlas perspective and complete transparent courtyard. Use a modest compact footprint, six slender square towers, a low curtain, and one simple human-scale front gate without a pair of oversized gatehouse towers. Keep the ring closed and match the warm limestone, upper-left light, and ground registration of the other Medieval rings.

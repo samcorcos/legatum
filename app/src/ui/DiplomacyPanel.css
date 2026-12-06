@@ -599,17 +599,4 @@ dialog.diplomacy-takeover::backdrop {
     width: 100%;
     justify-content: space-between;
   }
-  .trade-row,
-  .trade-row.trade-status-queued {
-    grid-template-columns: 1fr;
-    gap: 10px;
-  }
-  .trade-price {
-    align-items: flex-start;
-    text-align: left;
-  }
-  .trade-actions,
-  .trade-queued-wrap {
-    justify-content: flex-start;
-  }
 }

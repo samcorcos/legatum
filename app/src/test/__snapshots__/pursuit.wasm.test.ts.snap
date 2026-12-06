@@ -16,9 +16,9 @@ exports[`G2 attack pursuit core behavior > G18: a meeting that both survive ends
       "q": 1,
       "r": 5,
     },
-    "attacker_hp_after": 69,
+    "attacker_hp_after": 70,
     "attacker_owner": 0,
-    "attacker_roll": 118,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -28,16 +28,16 @@ exports[`G2 attack pursuit core behavior > G18: a meeting that both survive ends
       ],
       "total": 20,
     },
-    "damage_to_attacker": 31,
-    "damage_to_defender": 35,
+    "damage_to_attacker": 30,
+    "damage_to_defender": 30,
     "defender": {
       "kind": "Unit",
       "owner": 1,
       "unit": 4,
       "unit_kind": "Spearman",
     },
-    "defender_hp_after": 65,
-    "defender_roll": 105,
+    "defender_hp_after": 70,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -71,7 +71,7 @@ exports[`G2 attack pursuit core behavior > G18: a meeting that both survive ends
   {
     "attack_target": null,
     "goto": null,
-    "hp": 69,
+    "hp": 70,
     "id": 3,
     "needs_orders": false,
     "path": [],
@@ -100,7 +100,7 @@ exports[`G2 attack pursuit core behavior > G18: a meeting that both survive ends
   {
     "attack_target": null,
     "goto": null,
-    "hp": 65,
+    "hp": 70,
     "id": 4,
     "needs_orders": false,
     "path": [],
@@ -526,9 +526,9 @@ exports[`G2 attack pursuit core behavior > G18: an attack whose defender survive
       "q": 3,
       "r": 5,
     },
-    "attacker_hp_after": 51,
+    "attacker_hp_after": 53,
     "attacker_owner": 0,
-    "attacker_roll": 118,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -538,16 +538,16 @@ exports[`G2 attack pursuit core behavior > G18: an attack whose defender survive
       ],
       "total": 20,
     },
-    "damage_to_attacker": 49,
-    "damage_to_defender": 22,
+    "damage_to_attacker": 47,
+    "damage_to_defender": 19,
     "defender": {
       "kind": "Unit",
       "owner": 1,
       "unit": 4,
       "unit_kind": "Spearman",
     },
-    "defender_hp_after": 78,
-    "defender_roll": 105,
+    "defender_hp_after": 81,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -589,7 +589,7 @@ exports[`G2 attack pursuit core behavior > G18: an attack whose defender survive
   {
     "attack_target": null,
     "goto": null,
-    "hp": 51,
+    "hp": 53,
     "id": 3,
     "needs_orders": false,
     "path": [],
@@ -618,7 +618,7 @@ exports[`G2 attack pursuit core behavior > G18: an attack whose defender survive
   {
     "attack_target": null,
     "goto": null,
-    "hp": 78,
+    "hp": 81,
     "id": 4,
     "needs_orders": false,
     "path": [],
@@ -653,7 +653,7 @@ exports[`G2 attack pursuit core behavior > G18: an attack whose defender survive
   {
     "attack_target": null,
     "goto": null,
-    "hp": 61,
+    "hp": 63,
     "id": 3,
     "needs_orders": false,
     "path": [],
@@ -682,7 +682,7 @@ exports[`G2 attack pursuit core behavior > G18: an attack whose defender survive
   {
     "attack_target": null,
     "goto": null,
-    "hp": 88,
+    "hp": 91,
     "id": 4,
     "needs_orders": false,
     "path": [],
@@ -717,7 +717,7 @@ exports[`G2 attack pursuit core behavior > G18: an attack whose defender survive
   {
     "attack_target": null,
     "goto": null,
-    "hp": 71,
+    "hp": 73,
     "id": 3,
     "needs_orders": false,
     "path": [],
@@ -746,7 +746,7 @@ exports[`G2 attack pursuit core behavior > G18: an attack whose defender survive
   {
     "attack_target": null,
     "goto": null,
-    "hp": 98,
+    "hp": 100,
     "id": 4,
     "needs_orders": false,
     "path": [],
@@ -792,7 +792,7 @@ exports[`G2 attack pursuit core behavior > G20: declaring War at plain Peace att
     },
     "attacker_hp_after": 84,
     "attacker_owner": 0,
-    "attacker_roll": 118,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -803,16 +803,16 @@ exports[`G2 attack pursuit core behavior > G20: declaring War at plain Peace att
       "total": 20,
     },
     "damage_to_attacker": 16,
-    "damage_to_defender": 64,
+    "damage_to_defender": 55,
     "defender": {
       "kind": "Unit",
       "owner": 1,
       "unit": 4,
       "unit_kind": "Scout",
     },
-    "defender_hp_after": 36,
+    "defender_hp_after": 45,
     "defender_leaving": true,
-    "defender_roll": 105,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -901,7 +901,7 @@ exports[`G2 attack pursuit core behavior > G20: declaring War at plain Peace att
   {
     "attack_target": null,
     "goto": null,
-    "hp": 36,
+    "hp": 45,
     "id": 4,
     "needs_orders": false,
     "path": [],
@@ -960,7 +960,7 @@ exports[`G2 attack pursuit core behavior > G20: declaring War with a move onto t
     },
     "attacker_hp_after": 74,
     "attacker_owner": 0,
-    "attacker_roll": 110,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -971,14 +971,14 @@ exports[`G2 attack pursuit core behavior > G20: declaring War with a move onto t
       "total": 20,
     },
     "damage_to_attacker": 26,
-    "damage_to_defender": 38,
+    "damage_to_defender": 35,
     "defender": {
       "city": 0,
       "kind": "City",
       "owner": 1,
     },
-    "defender_hp_after": 162,
-    "defender_roll": 102,
+    "defender_hp_after": 165,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -1165,9 +1165,9 @@ exports[`G2 attack pursuit core behavior > G21: a unit attacked while pulling ba
       "q": 3,
       "r": 5,
     },
-    "attacker_hp_after": 76,
+    "attacker_hp_after": 77,
     "attacker_owner": 0,
-    "attacker_roll": 118,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -1177,17 +1177,17 @@ exports[`G2 attack pursuit core behavior > G21: a unit attacked while pulling ba
       ],
       "total": 20,
     },
-    "damage_to_attacker": 24,
-    "damage_to_defender": 47,
+    "damage_to_attacker": 23,
+    "damage_to_defender": 40,
     "defender": {
       "kind": "Unit",
       "owner": 1,
       "unit": 4,
       "unit_kind": "Archer",
     },
-    "defender_hp_after": 53,
+    "defender_hp_after": 60,
     "defender_leaving": true,
-    "defender_roll": 105,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -1264,7 +1264,7 @@ exports[`G2 attack pursuit core behavior > G21: a unit attacked while pulling ba
   {
     "attack_target": null,
     "goto": null,
-    "hp": 76,
+    "hp": 77,
     "id": 3,
     "needs_orders": false,
     "path": [],
@@ -1293,7 +1293,7 @@ exports[`G2 attack pursuit core behavior > G21: a unit attacked while pulling ba
   {
     "attack_target": null,
     "goto": null,
-    "hp": 53,
+    "hp": 60,
     "id": 4,
     "needs_orders": false,
     "path": [],
@@ -1444,9 +1444,9 @@ exports[`G2 attack pursuit core behavior > a pursuit fights the escort that scre
       "q": 3,
       "r": 5,
     },
-    "attacker_hp_after": 68,
+    "attacker_hp_after": 70,
     "attacker_owner": 0,
-    "attacker_roll": 112,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -1456,16 +1456,16 @@ exports[`G2 attack pursuit core behavior > a pursuit fights the escort that scre
       ],
       "total": 20,
     },
-    "damage_to_attacker": 32,
-    "damage_to_defender": 33,
+    "damage_to_attacker": 30,
+    "damage_to_defender": 30,
     "defender": {
       "kind": "Unit",
       "owner": 1,
       "unit": 5,
       "unit_kind": "Spearman",
     },
-    "defender_hp_after": 67,
-    "defender_roll": 108,
+    "defender_hp_after": 70,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -1499,7 +1499,7 @@ exports[`G2 attack pursuit core behavior > a pursuit fights the escort that scre
   {
     "attack_target": null,
     "goto": null,
-    "hp": 68,
+    "hp": 70,
     "id": 3,
     "needs_orders": false,
     "path": [],
@@ -1540,7 +1540,7 @@ exports[`G2 attack pursuit core behavior > a pursuit fights the escort that scre
   {
     "attack_target": null,
     "goto": null,
-    "hp": 67,
+    "hp": 70,
     "id": 5,
     "needs_orders": false,
     "path": [],
@@ -1740,9 +1740,9 @@ exports[`G2 attack pursuit core behavior > a target that sidesteps within reach 
       "q": 3,
       "r": 5,
     },
-    "attacker_hp_after": 82,
+    "attacker_hp_after": 84,
     "attacker_owner": 0,
-    "attacker_roll": 119,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -1752,16 +1752,16 @@ exports[`G2 attack pursuit core behavior > a target that sidesteps within reach 
       ],
       "total": 20,
     },
-    "damage_to_attacker": 18,
-    "damage_to_defender": 65,
+    "damage_to_attacker": 16,
+    "damage_to_defender": 55,
     "defender": {
       "kind": "Unit",
       "owner": 1,
       "unit": 4,
       "unit_kind": "Scout",
     },
-    "defender_hp_after": 35,
-    "defender_roll": 117,
+    "defender_hp_after": 45,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -1812,7 +1812,7 @@ exports[`G2 attack pursuit core behavior > a target that sidesteps within reach 
   {
     "attack_target": null,
     "goto": null,
-    "hp": 82,
+    "hp": 84,
     "id": 3,
     "needs_orders": false,
     "path": [],
@@ -1841,7 +1841,7 @@ exports[`G2 attack pursuit core behavior > a target that sidesteps within reach 
   {
     "attack_target": null,
     "goto": null,
-    "hp": 35,
+    "hp": 45,
     "id": 4,
     "needs_orders": false,
     "path": [],
@@ -2114,9 +2114,9 @@ exports[`G2 attack pursuit core behavior > war on an ally holds the attack this 
       "q": 4,
       "r": 4,
     },
-    "attacker_hp_after": 85,
+    "attacker_hp_after": 84,
     "attacker_owner": 0,
-    "attacker_roll": 83,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -2126,16 +2126,16 @@ exports[`G2 attack pursuit core behavior > war on an ally holds the attack this 
       ],
       "total": 20,
     },
-    "damage_to_attacker": 15,
-    "damage_to_defender": 45,
+    "damage_to_attacker": 16,
+    "damage_to_defender": 55,
     "defender": {
       "kind": "Unit",
       "owner": 1,
       "unit": 4,
       "unit_kind": "Scout",
     },
-    "defender_hp_after": 55,
-    "defender_roll": 94,
+    "defender_hp_after": 45,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -2169,7 +2169,7 @@ exports[`G2 attack pursuit core behavior > war on an ally holds the attack this 
   {
     "attack_target": null,
     "goto": null,
-    "hp": 85,
+    "hp": 84,
     "id": 3,
     "needs_orders": false,
     "path": [],
@@ -2198,7 +2198,7 @@ exports[`G2 attack pursuit core behavior > war on an ally holds the attack this 
   {
     "attack_target": null,
     "goto": null,
-    "hp": 55,
+    "hp": 45,
     "id": 4,
     "needs_orders": false,
     "path": [],

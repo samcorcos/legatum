@@ -18,7 +18,7 @@ import { playerColor, playerInk } from './theme';
 import { buildTracks, teamHold, type TeamHold } from './vp';
 import { sakokuLine, sakokuStatus, type SakokuStatus } from './sakoku';
 import { goalCities, GOAL_CITY_TITLE, goalCityKindOf, tombPublicLine, tombStatus, type TombStatus } from './goalCities';
-import { aiLevel } from './aiLevel';
+import { shownAiLevel } from './aiLevel';
 import { ageEffects, cardName, cardVp, type AgeEffect } from './ageCards';
 
 /** How every score screen names an empire this seat has not met. */
@@ -322,7 +322,7 @@ export function buildVpModel(view: PlayerView): VpModel {
     const kept = [...works, ...capitalSources, ...eras, ...goals].filter((s) => s.owners.includes(p.id) && !s.live);
     const live = [...works, ...capitalSources, ...goals].filter((s) => s.owners.includes(p.id) && s.live);
     return {
-      id: p.id, team: p.team, name: nameOf(p.id), faction: p.faction, aiLevel: aiLevel(p), color: playerColor(p.id), ink: playerInk(p.id),
+      id: p.id, team: p.team, name: nameOf(p.id), faction: p.faction, aiLevel: shownAiLevel(p, [...alive, ...fallen]), color: playerColor(p.id), ink: playerInk(p.id),
       isMe: p.id === me, unmet: hidden(p.id), isMine: team.has(p.id), power: p.power ?? 0, lead: p.lead_percent ?? 0, decadence: p.decadence_percent ?? 0, gold: p.gold ?? 0, capitalStands: p.capital_stands ?? true, sakoku: sakokuStatus(p), tomb: p.goal_rule === 'Tomb' ? tombStatus(p) : null, effects: hidden(p.id) ? [] : ageEffects(p, nameOf(p.id), p.id === me), held: [...kept, ...live], goal,
     };
   });
@@ -331,7 +331,7 @@ export function buildVpModel(view: PlayerView): VpModel {
     const p = fallen.find((x) => x.id === id);
     if (!p) return undefined;
     const goal = byId.get(goalId(p.id))!;
-    return { id: p.id, team: p.team, name: nameOf(p.id), faction: p.faction, aiLevel: aiLevel(p), color: playerColor(p.id), ink: playerInk(p.id), isMe: false, unmet: hidden(p.id), isMine: false, power: 0, lead: 0, decadence: 0, gold: 0, capitalStands: p.capital_stands ?? true, held: [], goal };
+    return { id: p.id, team: p.team, name: nameOf(p.id), faction: p.faction, aiLevel: shownAiLevel(p, [...alive, ...fallen]), color: playerColor(p.id), ink: playerInk(p.id), isMe: false, unmet: hidden(p.id), isMine: false, power: 0, lead: 0, decadence: 0, gold: 0, capitalStands: p.capital_stands ?? true, held: [], goal };
   };
 
   const rows: VpRow[] = buildTracks(view, { aliveOnly: true }).map((t) => {

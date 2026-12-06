@@ -170,11 +170,10 @@ describe('G18 combat warnings', () => {
     expected_damage_to_attacker: 30, expected_damage_to_defender: 30, attacker_hp: 100, defender_hp: 100, ranged: false, ...over,
   });
 
-  it('warns on the forecast card when the attacker could be destroyed, including chances that round to 0%', () => {
+  it('warns on the forecast card when the attacker will be destroyed (combat is exact)', () => {
     expect(attackerRisk(forecast({}), 'Spearman')).toBeNull();
-    expect(attackerRisk(forecast({ loss_chance: 35, attacker_hp: 36 }), 'Spearman')).toBe('Your Spearman could be destroyed (35% chance).');
-    // Worst roll (120%) of 20 vs 20 deals 36: a 36 HP attacker can die even when the chance rounds down to 0%.
-    expect(attackerRisk(forecast({ attacker_hp: 36 }), 'Spearman')).toBe('Your Spearman could be destroyed (under 1% chance).');
+    expect(attackerRisk(forecast({ loss_chance: 100, attacker_hp: 30 }), 'Spearman')).toBe('Your Spearman will be destroyed.');
+    expect(attackerRisk(forecast({ attacker_hp: 31 }), 'Spearman')).toBeNull();
     expect(attackerRisk(forecast({ ranged: true, loss_chance: 0, attacker_hp: 1 }), 'Archer')).toBeNull();
   });
 
@@ -197,12 +196,12 @@ describe('city strike forecast', () => {
     attacker_defense: { total: 16, parts: [['Spearman', 20], ['Wounded', -4]] } } } as unknown as BattleForecast;
   it('says the city fires back, how hard, and at whom, with both breakdowns', () => {
     const w = cityStrikeWarning(f, 'Redoubt', 'Spearman')!;
-    expect(w.text).toBe('Redoubt will fire back: about −21 health to your Spearman. It fires at the weakest unit in range.');
+    expect(w.text).toBe('Redoubt will fire back: −21 health to your Spearman. It fires at the weakest unit in range.');
     expect(w.details).toContain('City 16 (City 10, Population +6) vs your defence 16 (Spearman 20, Wounded −4)');
     expect(w.deadly).toBe(false);
   });
   it('warns when the shot could destroy the attacker, and is silent without a shot', () => {
-    expect(cityStrikeWarning({ ...f, attacker_hp: 20 }, 'Redoubt', 'Spearman')).toMatchObject({ deadly: true, text: expect.stringContaining('about −20 health to your Spearman, and it could destroy it') });
+    expect(cityStrikeWarning({ ...f, attacker_hp: 20 }, 'Redoubt', 'Spearman')).toMatchObject({ deadly: true, text: expect.stringContaining('−20 health to your Spearman, which destroys it') });
     expect(cityStrikeWarning({ ...f, city_strike: undefined }, 'Redoubt', 'Spearman')).toBeNull();
   });
 });
@@ -217,13 +216,11 @@ describe('walled city fire folded into the forecast (playtest-6 H1)', () => {
     attacker_hp: 100, defender_hp: 200, city_strike: strike,
   } as unknown as BattleForecast;
 
-  it('takes the shot first, then fights at the wounded strength, over every roll', () => {
+  it('takes the shot first, then fights at the wounded strength', () => {
     const out = cityFireOutcome(f, 'India', 'Spearman')!;
     expect(out).toEqual(JSON.parse(Game.combat_projection(JSON.stringify({ op: 'cityFireOutcome', forecast: f, faction: 'India', kind: 'Spearman' }))));
-    // Mean shot over the city's 41 rolls.
-    let shots = 0;
-    for (let r = 80; r <= 120; r++) shots += damage(26, 20, r);
-    expect(out.fire).toBe(Math.trunc(shots / 41));
+    // The shot's exact damage (combat has no roll).
+    expect(out.fire).toBe(damage(26, 20, 100));
     // Wounded by the shot, the Spearman attacks weaker: it takes more and deals less than without it.
     expect(out.attack).toBeGreaterThan(f.expected_damage_to_attacker);
     expect(out.dealt).toBeLessThan(f.expected_damage_to_defender);
@@ -248,16 +245,18 @@ describe('walled city fire folded into the forecast (playtest-6 H1)', () => {
   });
 
   it('shows Wall-reduced fire damage in the card and derives the Siege hint from it', () => {
-    const walled = { ...f, ranged: true, walls: { tier: 1, covered: 0, percent: 50, built_in: false } } as BattleForecast;
+    const walled = { ...f, ranged: true, walls: { tier: 1, covered: 0, percent: 50, built_in: false, hp: 100, max_hp: 100 } } as BattleForecast;
     const out = cityFireOutcome(walled, 'India', 'Archer')!;
-    expect(out.dealt).toBe(exactOdds(20, 26, 100, 200, false, 50).expToDef);
-    expect(wallsLine(walled, 'Athens', 'Archer', 1, out.dealt)?.text)
-      .toBe(`Walls I take this hit at half damage: ${out.dealt} damage, or ${out.dealt * 2} with Siege.`);
+    // The standing Walls bar takes the whole half-damage hit; the city's health takes none.
+    expect(out.walls).toBe(exactOdds(20, 26, 100, 200, false, 50).expToDef);
+    expect(out.dealt).toBe(0);
+    expect(wallsLine(walled, 'Athens', 'Archer', 1, out.walls)?.text)
+      .toBe(`Walls I take this hit at half damage: ${out.walls} damage, or ${out.walls * 2} with Siege.`);
     const attacker = view.units.find((u) => u.owner === view.me && u.military)!;
     const target = neighbors(attacker.pos)[0];
     view.units = [attacker];
     view.cities.push({ ...city, id: city.id + 100, owner: 1, name: 'Athens', pos: target, walls: true });
-    expect(forecastModel(walled, true, view, attacker, target, []).dealt).toBe(out.dealt);
+    expect(forecastModel(walled, true, view, attacker, target, []).dealt).toBe(out.dealt + out.walls);
   });
 
   it('ignores wounds for Sparta line infantry, and is null without a shot', () => {
@@ -314,18 +313,84 @@ it('shows a queued three-unit counterattack split and full cost when alone', () 
   const target = neighbors(attacker.pos)[0];
   const second = { ...attacker, id: attacker.id + 100 };
   const third = { ...attacker, id: attacker.id + 101 };
+  // Cases share the view: clear any city an earlier case put on this tile, so this is a field fight.
+  view.cities = view.cities.filter((c) => !(c.pos.q === target.q && c.pos.r === target.r));
   view.units.push(second, third, { ...attacker, id: 999, owner: 1, pos: target });
+  // Equal strength: the reply is the base 30 damage (combat::damage, no roll since rules 103).
   const f: BattleForecast = { attacker_strength: { total: 20, parts: [] }, defender_strength: { total: 20, parts: [] },
-    win_chance: 0, loss_chance: 0, expected_damage_to_attacker: 21, expected_damage_to_defender: 30,
+    win_chance: 0, loss_chance: 0, expected_damage_to_attacker: 30, expected_damage_to_defender: 30,
     attacker_hp: 100, defender_hp: 100, ranged: false };
   const orders: Order[] = [{ type: 'MoveUnit', unit: second.id, to: target }, { type: 'MoveUnit', unit: third.id, to: target }];
-  const shared = forecastModel(f, false, view, attacker, target, orders);
-  expect(shared.counterText).toBe('2 others also attacking: you take about −7 instead of −21.');
-  expect(shared.taken).toBe(7);
-  expect(shared.hpAfter).toBe(93);
+  const partners = [{ unit: second.id, forecast: f }, { unit: third.id, forecast: f }];
+  // With every partner's forecast the share is exact: 30 split 3 ways, and this unit (lowest id of three equals) is the strongest.
+  const shared = forecastModel(f, false, view, attacker, target, orders, null, partners);
+  expect(shared.counterText).toBe('2 other units also attack, so you share the counterattack. You lose 10 health, not 30.');
+  expect(shared.taken).toBe(10);
+  expect(shared.hpAfter).toBe(90);
   const alone = forecastModel(f, false, view, attacker, target, []);
   expect(alone.counterText).toBeNull();
-  expect(alone.taken).toBe(21);
+  expect(alone.taken).toBe(30);
+  // No partner forecasts (none reach the target this turn, or none were worked out): the lone fight, with no guessed split.
+  const none = forecastModel(f, false, view, attacker, target, orders, null, []);
+  expect(none.counterText).toBeNull();
+  expect(none.taken).toBe(30);
+});
+
+it('a wounded attacker beside a stronger one takes its share of the reply the stronger one draws, never a guessed death', () => {
+  const attacker = view.units.find((u) => u.owner === view.me && u.military)!;
+  const target = neighbors(attacker.pos)[0];
+  const strong = { ...attacker, id: attacker.id + 300 };
+  view.cities = view.cities.filter((c) => !(c.pos.q === target.q && c.pos.r === target.r));
+  view.units.push(strong, { ...attacker, id: 998, owner: 1, pos: target });
+  const order: Order[] = [{ type: 'MoveUnit', unit: strong.id, to: target }];
+  // This unit is weak and on 20 health; the reply against it alone would kill it.
+  const weak: BattleForecast = { attacker_strength: { total: 10, parts: [] }, defender_strength: { total: 20, parts: [] },
+    win_chance: 0, loss_chance: 100, expected_damage_to_attacker: 20, expected_damage_to_defender: 20,
+    attacker_hp: 20, defender_hp: 100, ranged: false };
+  const strongF: BattleForecast = { ...weak, attacker_strength: { total: 22, parts: [] }, attacker_hp: 100, loss_chance: 0 };
+  const replyWeak = damage(20, 10, 100);
+  const replyStrong = damage(20, 22, 100);
+  expect(replyWeak).toBeGreaterThan(2 * 20);
+  expect(Math.trunc(replyStrong / 2)).toBeLessThan(20);
+  // Core aims the one reply at the stronger attacker and splits it: this unit takes half of that, not half of its own.
+  const m = forecastModel(weak, false, view, attacker, target, order, null, [{ unit: strong.id, forecast: strongF }]);
+  expect(m.taken).toBe(Math.trunc(replyStrong / 2));
+  expect(m.loss).toBe(0);
+  expect(m.headline.kind).not.toBe('loss');
+  expect(m.hpAfter).toBe(20 - Math.trunc(replyStrong / 2));
+  expect(m.risk).toBeNull();
+  // The odd remainder goes to the strongest only.
+  const odd = forecastModel({ ...weak, defender_strength: { total: 21, parts: [] } }, false, view, attacker, target, order, null,
+    [{ unit: strong.id, forecast: { ...strongF, defender_strength: { total: 21, parts: [] } } }]);
+  expect(odd.taken).toBe(Math.trunc(damage(21, 22, 100) / 2));
+});
+
+it('a hit the Walls absorb leaves the city health whole, and an intercepted strike touches neither', () => {
+  const attacker = view.units.find((u) => u.owner === view.me && u.military)!;
+  const target = neighbors(attacker.pos)[0];
+  view.units = view.units.filter((u) => !(u.pos.q === target.q && u.pos.r === target.r));
+  view.cities.push({ ...city, id: city.id + 400, owner: 1, name: 'Larissa', pos: target, hp: 150, max_hp: 200 });
+  // Core: expected_damage_to_defender is the Walls share plus the health loss; here the Walls take all 24.
+  const f: BattleForecast = { attacker_strength: { total: 20, parts: [] }, defender_strength: { total: 20, parts: [] },
+    win_chance: 0, loss_chance: 0, expected_damage_to_attacker: 0, expected_damage_to_defender: 24,
+    attacker_hp: 100, defender_hp: 150, ranged: true, city_strike: undefined,
+    walls: { tier: 1, covered: 0, percent: 80, hp: 60, max_hp: 100, expected_damage: 24, break_chance: 0 } };
+  const m = forecastModel(f, true, view, attacker, target, []);
+  expect(m.wallsLoss).toBe(24);
+  expect(m.defAfter).toBe(150);
+  expect(m.headline.detail).toMatch(/loses 24 Walls/);
+  expect(m.headline.detail).not.toMatch(/city health/);
+  // Part through: 30 dealt, 24 to the Walls, 6 to the health.
+  const through = forecastModel({ ...f, expected_damage_to_defender: 30 }, true, view, attacker, target, []);
+  expect(through.defAfter).toBe(144);
+  expect(through.headline.detail).toMatch(/loses 24 Walls and 6 city health/);
+  // Air Defence meets the strike: nothing lands, on the Walls or the health.
+  const met = forecastModel({ ...f, air_defence: { interceptor_strength: 40, striker_strength: 30, expected_damage_to_attacker: 18, loss_chance: 0 } },
+    true, view, attacker, target, []);
+  expect(met.wallsLoss).toBe(0);
+  expect(met.defAfter).toBe(150);
+  // Cases share the view, so an earlier case's city may stand on this tile: name whichever the card found.
+  expect(met.headline.detail).toBe(`Your ${met.unitLabel} loses 18 health; ${met.city!.name} takes no damage.`);
 });
 
 it('the headline follows the whole fight at a city, never the walls alone (T187 Lugano)', () => {
@@ -368,7 +433,7 @@ it('the Walls pool with the other attacks queued on the city, as its health does
   expect(alone.wallsLoss).toBe(16);
   const both = forecastModel(f, false, view, attacker, target, [], pooled);
   expect(both.wallsLoss).toBe(32);
-  expect(both.headline.detail).toMatch(/loses about 32 Walls/);
+  expect(both.headline.detail).toMatch(/loses 32 Walls/);
 });
 
 it('words the whole fight at a city from core numbers: city, garrison, capture, you', () => {
@@ -377,15 +442,13 @@ it('words the whole fight at a city from core numbers: city, garrison, capture, 
   const s = assaultSummary(a, 'Lugano', 'Spearman');
   expect(s.title).toBe('The whole fight at Lugano: 2 attacks this turn');
   expect(s.rows.map((r) => [r.key, r.hp, r.after])).toEqual([['city', 40, 0], ['garrison', 100, 61]]);
-  expect(s.capture).toBe('Lugano is not captured this turn: its Spearman survives with about 61 health.');
+  expect(s.capture).toBe('Lugano is not captured this turn: its Spearman survives with 61 health.');
   expect(s.captureTone).toBe('bad');
   const falls = assaultSummary({ ...a, capture_chance: 100, garrison: { ...a.garrison, hp_after: 0, destroyed_chance: 100 } }, 'Lugano', 'Spearman');
   expect(falls.capture).toBe('Lugano is captured this turn.');
   expect(falls.rows[1].note).toBe('destroyed');
-  const maybe = assaultSummary({ ...a, capture_chance: 55 }, 'Lugano', 'Spearman');
-  expect(maybe.capture).toBe('Lugano is captured this turn in 55% of outcomes; otherwise its Spearman survives with about 61 health.');
   const shot = assaultSummary({ ...a, can_capture: false, attacks: 1, garrison: null, city_hp_after: 12 }, 'Lugano', null);
-  expect(shot.capture).toBe('A shot cannot capture a city. After this turn Lugano keeps about 12 health.');
+  expect(shot.capture).toBe('A shot cannot capture a city. After this turn Lugano keeps 12 health.');
   expect(shot.rows.map((r) => r.key)).toEqual(['city']);
 });
 
@@ -530,4 +593,41 @@ describe('the carried hit at a city', () => {
     expect(rows[1].note).toBeUndefined();
     expect(assaultSummary({ ...a, garrison: { ...a.garrison, carried: 0 } }, 'Lugano', 'Spearman').rows[0].note).toBeUndefined();
   });
+});
+
+it('at a city, the shared counterattack comes from the pooled assault, after the city fire', () => {
+  const attacker = view.units.find((u) => u.owner === view.me && u.military)!;
+  const target = neighbors(attacker.pos)[0];
+  view.units = view.units.filter((u) => !(u.pos.q === target.q && u.pos.r === target.r));
+  view.cities = view.cities.filter((c) => !(c.pos.q === target.q && c.pos.r === target.r));
+  view.cities.push({ ...city, id: city.id + 700, owner: 1, name: 'Ambracia', pos: target, hp: 200, max_hp: 200, walls: true });
+  const partner = { ...attacker, id: attacker.id + 700 };
+  view.units.push(partner);
+  const strike = { city: city.id + 700, damage: damage(26, 20, 100), city_strength: { total: 26, parts: [] }, attacker_defense: { total: 20, parts: [] } };
+  const f = { ranged: false, attacker_strength: { total: 20, parts: [['Spearman', 20]] }, defender_strength: { total: 26, parts: [] },
+    win_chance: 0, loss_chance: 0, expected_damage_to_attacker: damage(26, 20, 100), expected_damage_to_defender: damage(20, 26, 100),
+    attacker_hp: 100, defender_hp: 200, city_strike: strike } as unknown as BattleForecast;
+  const orders: Order[] = [{ type: 'MoveUnit', unit: partner.id, to: target }];
+  const partners = [{ unit: partner.id, forecast: f }];
+  const assault = { attacks: 2, city_hp: 200, city_hp_after: 150, capture_chance: 0, can_capture: true, garrison: null, reply: 17 };
+  const m = forecastModel(f, false, view, attacker, target, orders, assault, partners);
+  // The city shoots this unit first, then it takes core's exact share of the pooled reply.
+  expect(m.fire).not.toBeNull();
+  expect(m.taken).toBe(m.fire!.fire + 17);
+  expect(m.hpAfter).toBe(100 - m.fire!.fire - 17);
+  expect(m.counterText).toBe(`1 other unit also attacks, so you share the counterattack. You lose 17 health, not ${m.fire!.attack}.`);
+  expect(m.loss).toBe(0);
+  expect(m.risk).toBeNull();
+  // A share that, with the shot, uses up its health: a certain loss, said once.
+  const dead = forecastModel(f, false, view, attacker, target, orders, { ...assault, reply: 100 - m.fire!.fire }, partners);
+  expect(dead.loss).toBe(100);
+  expect(dead.hpAfter).toBe(0);
+  expect(dead.headline.kind).toBe('loss');
+  // The pooled assault not worked out yet: the card shows the lone fight and says so, never a guessed split.
+  const pending = forecastModel(f, false, view, attacker, target, orders, null, partners);
+  expect(pending.counterText).toBe('1 other unit also attacks, so you share the counterattack. Until your share is known, this card shows this attack alone.');
+  expect(pending.taken).toBe(m.fire!.fire + m.fire!.attack);
+  // A pooled share no smaller than the lone one (the garrison and supporters reply too): no "not N" comparison.
+  const more = forecastModel(f, false, view, attacker, target, orders, { ...assault, reply: m.fire!.attack + 5 }, partners);
+  expect(more.counterText).toBe(`1 other unit also attacks, so you share the counterattack. You lose ${m.fire!.attack + 5} health to it.`);
 });
