@@ -897,15 +897,6 @@ impl DecisionParams {
             self.defend_margin_percent = shared.defend_margin_percent;
             self.door_defense = shared.door_defense;
         }
-        // Keep the older Mongol temperament (10) in BUILTIN_FACTION_DECISIONS for horde-off
-        // controls (`mongol_horde: 0`); with `mongol_horde > 0` and no explicit temperament
-        // override, unwalled Mongols avoids opening second fronts (`-50`).
-        if faction == Faction::Mongols
-            && self.mongol_horde > 0
-            && self.second_front_temperament == 10
-        {
-            self.second_front_temperament = -50;
-        }
         self
     }
 }
@@ -1035,6 +1026,27 @@ impl AiParams {
         self.faction_overrides
             .get(&faction)
             .map_or(decisions, |overrides| decisions.with_overrides(overrides))
+    }
+
+    /// Decisions for `faction` at `d`: preserves legacy `BUILTIN_FACTION_DECISIONS` (`10`) for
+    /// `decisions(faction)` and `mongol_horde: 0` controls, while applying `-50` for Hard Mongols
+    /// when `mongol_horde > 0` and the caller did not override `second_front_temperament` via
+    /// `faction_overrides` (or a non-default top-level value).
+    pub fn decisions_for(&self, faction: Faction, d: AiDifficulty) -> DecisionParams {
+        let mut decisions = self.decisions(faction);
+        let explicit_override = self
+            .faction_overrides
+            .get(&faction)
+            .is_some_and(|o| o.second_front_temperament.is_some());
+        if faction == Faction::Mongols
+            && d == AiDifficulty::Hard
+            && decisions.mongol_horde > 0
+            && decisions.second_front_temperament == 10
+            && !explicit_override
+        {
+            decisions.second_front_temperament = -50;
+        }
+        decisions
     }
 }
 
@@ -1410,10 +1422,10 @@ mod tests {
             10
         );
 
-        // Explicit legacy 65/45/45/65/55 Mongol profile stays authoritative across
-        // serialize -> reload even though it equals the old stock defaults.
+        // Explicit per-faction override of 10 (even when `mongol_horde > 0`) and legacy
+        // 65/45/45/65/55 Mongol profile stay authoritative across serialize -> reload.
         let explicit: AiParams = serde_json::from_str(
-            r#"{"schema":1,"name":"legacy-mongols","factions":{"Mongols":{"expansion":65,"military":45,"science":45,"economy":65,"aggression":55}}}"#,
+            r#"{"schema":1,"name":"legacy-mongols","factions":{"Mongols":{"expansion":65,"military":45,"science":45,"economy":65,"aggression":55}},"faction_overrides":{"Mongols":{"second_front_temperament":10}}}"#,
         )
         .unwrap();
         explicit.validate().unwrap();
@@ -1428,6 +1440,13 @@ mod tests {
                 cfg,
             );
             assert_eq!(b.knobs, difficulty::scale_knobs(legacy, AiDifficulty::Hard));
+            assert_eq!(b.decisions.mongol_horde, 3);
+            assert_eq!(
+                b.decisions
+                    .for_faction(Faction::Mongols)
+                    .second_front_temperament,
+                10
+            );
         }
 
         // Easy and Normal stay on legacy knobs.
