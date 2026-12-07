@@ -31,6 +31,7 @@ beforeEach(async () => {
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
   act(() => root.render(<div className="game"><div className="seatbar" /><VpTrack /></div>));
+  act(() => host.querySelector<HTMLButtonElement>('[data-testid="leader-ribbon-toggle"]')?.click());
 });
 afterEach(() => { act(() => root.unmount()); host.remove(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 

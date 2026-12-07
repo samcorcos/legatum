@@ -93,7 +93,7 @@ describe.skipIf(!available)('faction goal progress: core behavior', () => {
     expect(core.view(0).faction_goal ?? null).toBeNull();
     expect(fixtureClient.view(0).faction_goal ?? null).toBeNull();
     const sources = core.view(0).players[0].vp_sources;
-    expect(sources).toContainEqual([{ kind: 'GreatWork', of: 0 }, 2]);
+    expect(sources).toContainEqual([{ kind: 'GreatWork', of: 0 }, 1]);
     expect(sources).toContainEqual([{ kind: 'FactionGoal', of: 0 }, expect.any(Number)]);
     expect(fixtureClient.view(0).players[0].vp_sources).toMatchSnapshot();
   });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildQuickTradeRows, canQuoteDeal } from './quickTrade';
+import { buildQuickTradeRows, buildResourceTradeRows, canQuoteDeal } from './quickTrade';
 import type { Order, PlayerView, TreatyKind } from './types';
 
 function makeView(gold = 100): PlayerView {
@@ -103,5 +103,41 @@ describe('canQuoteDeal', () => {
     expect(canQuoteDeal({ requestDealGold: ask, canQuoteDeals: () => true })).toBe(true);
     expect(canQuoteDeal({ requestDealGold: ask, canQuoteDeals: () => false })).toBe(false);
     expect(canQuoteDeal({ requestDealGold: ask })).toBe(false);
+  });
+});
+
+describe('buildResourceTradeRows unavailable quotes', () => {
+  it('maps unavailable quotes to no_quotes (not refused) across sell/buy and lump/gpt modes', () => {
+    const base = makeView(100);
+    const view: PlayerView = {
+      ...base,
+      economy: { ...base.economy, gold: 100, gold_per_turn: { total: 10 } },
+      diplomacy: {
+        ...base.diplomacy,
+        spare_supply: {
+          0: { Iron: 2 },
+          1: { Iron: 2 },
+        },
+        actions: [
+          ...base.diplomacy.actions,
+          { order: { type: 'ProposeTreaty', to: 1, kind: 'Trade' }, effective_turn: 11, cost: 0, blocked_reason: null },
+        ],
+      },
+    } as unknown as PlayerView;
+    const client = {
+      suggestTradeGold: () => ({ acceptable: false, gold: 0, affordable: false, unavailable: true }),
+    };
+
+    for (const side of ['sell', 'buy'] as const) {
+      for (const paymentMode of ['lump', 'gpt'] as const) {
+        const rows = buildResourceTradeRows(view, [], client, side, 'Iron', paymentMode);
+        const row = rows.find((r) => r.team === 1)!;
+        expect(row, `${side}/${paymentMode}`).toBeTruthy();
+        expect(row.status, `${side}/${paymentMode}`).toBe('no_quotes');
+        expect(row.canQuickOffer, `${side}/${paymentMode}`).toBe(false);
+        expect(row.canOpenDeal, `${side}/${paymentMode}`).toBe(true);
+        expect(row.reason, `${side}/${paymentMode}`).toBe('Live resource quotes unavailable here.');
+      }
+    }
   });
 });

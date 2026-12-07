@@ -117,8 +117,8 @@ pub enum Objective {
     Breach,
 }
 
-/// The first Age whose card is worth 2 VP (the Machine Age).
-pub const TWO_VP_FROM_ERA: u8 = 6;
+/// The first Age whose card is worth 2 VP (the Modern Era, rules 106, #1010).
+pub const TWO_VP_FROM_ERA: u8 = 8;
 /// Promotions a unit needs to retire for a Triumph.
 pub const TRIUMPH_LEVEL: u8 = 3;
 /// Turns a Levy lasts: the length of a typical war.
@@ -131,10 +131,10 @@ pub const EMIGRATION_MIN_POPULATION: i32 = 4;
 
 /// Gold for a 1 VP Tribute, by the Age in which it is paid (eras 2..9).
 const TRIBUTE_GOLD: [u32; 8] = [320, 450, 600, 760, 920, 1080, 1240, 1400];
-/// Gold for a 2 VP Tribute, by the Age in which it is paid (eras 6..9).
-const TRIBUTE_GOLD_TWO: [u32; 4] = [1400, 1600, 1900, 2100];
+/// Gold for a 2 VP Tribute, by the Age in which it is paid (eras 8..9).
+const TRIBUTE_GOLD_TWO: [u32; 2] = [1900, 2100];
 
-/// The VP an Age's card is worth: 1 for Classical to Industrial, 2 from the Machine Age on.
+/// The VP an Age's card is worth: 1 for Classical to World War (Ages 2–7), 2 from Modern on (Ages 8–9).
 pub fn card_vp(era: u8) -> u32 {
     if era >= TWO_VP_FROM_ERA { 2 } else { 1 }
 }
@@ -224,7 +224,7 @@ impl Objective {
         match self {
             Objective::Tribute => {
                 let amount = if two {
-                    TRIBUTE_GOLD_TWO[usize::from(pay_era.saturating_sub(TWO_VP_FROM_ERA)).min(3)]
+                    TRIBUTE_GOLD_TWO[usize::from(pay_era.saturating_sub(TWO_VP_FROM_ERA)).min(1)]
                 } else {
                     TRIBUTE_GOLD[usize::from(pay_era - 2).min(7)]
                 };

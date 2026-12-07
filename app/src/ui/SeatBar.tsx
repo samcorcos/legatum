@@ -1,5 +1,5 @@
 import { GoalActionRow } from './GoalActions';
-import { SidebarFactionGoal, FactionGoalProgressLine } from './FactionGoalProgress';
+import { FactionGoalProgressLine } from './FactionGoalProgress';
 import { AUTOMATION_NO_CHOICE, automatedUnits } from '../automation';
 import { orderUnit, setUnitOrder } from '../orders';
 import { Component, useRef, useState, type ErrorInfo, type ReactNode } from 'react';
@@ -171,13 +171,17 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, race }: { phoneDe
     const obsView = views[seat];
     return (
       <div className="panel seatbar" data-overlay-slot="turn-bar">
-        <div ref={sidebarScroll} className="sidebar-scroll">{race}</div>
-        <LastTurnButton />
-        {obsView?.finished && obsView.history && (
-          <button type="button" className="btn primary" onClick={() => useGame.getState().openGameReport()}>
-            Game report
-          </button>
-        )}
+        <div ref={sidebarScroll} className="sidebar-scroll hud-top-right">{race}</div>
+        <div className="hud-bottom-right">
+          <div className="turn-action-dock">
+            <LastTurnButton />
+            {obsView?.finished && obsView.history && (
+              <button type="button" className="btn primary" onClick={() => useGame.getState().openGameReport()}>
+                Game report
+              </button>
+            )}
+          </div>
+        </div>
       </div>
     );
   }
@@ -367,36 +371,42 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, race }: { phoneDe
     || (selectedOwnUnit && cta.kind === 'todo' && unitCardLeads(decisions, selection));
   return (
     <div className="panel seatbar" data-overlay-slot="turn-dock">
-      <div ref={sidebarScroll} className="sidebar-scroll" tabIndex={0} aria-label="Race and turn details">{!eliminated && race && <SidebarFactionGoal view={view} />}{race}{details}
+      <div ref={sidebarScroll} className="sidebar-scroll hud-top-right" tabIndex={0} aria-label="Race and turn details">
+        {race}
         {empiresBelow > 0 && <button type="button" className="sidebar-more" data-testid="sidebar-more" onClick={() => sidebarScroll.current?.scrollBy({ top: sidebarScroll.current.clientHeight * 0.8, behavior: 'smooth' })}>+{empiresBelow} more {empiresBelow === 1 ? 'empire' : 'empires'}</button>}
       </div>
-      <EndTurnConfirmation onConfirm={confirmEndTurn} />
-      {countdown}
-      <button className={`cta ${cta.kind}${next?.kind === 'diplomacy' && view.diplomacy?.calls?.some((c) => c.id === next.id) ? ' cta-call' : ''}${stepped ? ' stepped' : ''}${cta.label === 'Choose production' ? ` cta-production${automationNeedsChoice ? ' cta-long' : ''}` : cta.sub.length > 32 || next?.kind === 'siege' ? ' cta-long' : ''}`} onClick={cta.onClick} disabled={!!busy || (view.finished && cta.kind !== 'todo') || disconnected || cta.disabled}>
-        <span className="cta-label">{cta.label}</span>
-        <span className="cta-sub">
-          <span><Amounts text={cta.sub} /></span> {!cta.act && !touch && !returnOwned && ((cta.kind === 'todo' && !ready[seat]) || cta.kind === 'ready') && <Kbd>Return</Kbd>}
-        </span>
-        {cta.act && <span className="cta-act">{cta.act} {!touch && !returnOwned && !ready[seat] && <Kbd>Return</Kbd>}</span>}
-      </button>
-      {observerCanAdvance && (
-        <button className="btn" onClick={resolvingToEnd ? stopResolving : resolveToEnd} disabled={!resolvingToEnd && (!!busy || disconnected)}>
-          {resolvingToEnd ? 'Stop' : 'Resolve to the end'}
-        </button>
-      )}
-      {cta.kind === 'todo' && !ready[seat] && !view.finished && (
-        <button className="ready-anyway" onClick={readyAndPass} disabled={!!busy || disconnected}>
-          Ready anyway {!touch && <Kbd>Shift+Return</Kbd>}
-        </button>
-      )}
-      {!eliminated && (
-        <div className="touch-turn-controls touch-only">
-          <button className="btn" onClick={() => nextDecision()} disabled={!!busy || view.finished || eliminated || disconnected}>Next decision</button>
-          <button className="btn primary" onClick={readyAndPass} disabled={!!busy || view.finished || disconnected || (eliminated && !observerCanAdvance) || resolvingToEnd}>
-            {ready[seat] ? 'Keep planning' : !remote && humans.length === 1 ? 'End turn' : 'Ready'}
+      <div className="hud-bottom-right">
+        {details}
+        <div className="turn-action-dock" data-testid="turn-action-dock">
+          <EndTurnConfirmation onConfirm={confirmEndTurn} />
+          {countdown}
+          <button className={`cta ${cta.kind}${next?.kind === 'diplomacy' && view.diplomacy?.calls?.some((c) => c.id === next.id) ? ' cta-call' : ''}${stepped ? ' stepped' : ''}${cta.label === 'Choose production' ? ` cta-production${automationNeedsChoice ? ' cta-long' : ''}` : cta.sub.length > 32 || next?.kind === 'siege' ? ' cta-long' : ''}`} onClick={cta.onClick} disabled={!!busy || (view.finished && cta.kind !== 'todo') || disconnected || cta.disabled}>
+            <span className="cta-label">{cta.label}</span>
+            <span className="cta-sub">
+              <span><Amounts text={cta.sub} /></span> {!cta.act && !touch && !returnOwned && ((cta.kind === 'todo' && !ready[seat]) || cta.kind === 'ready') && <Kbd>Return</Kbd>}
+            </span>
+            {cta.act && <span className="cta-act">{cta.act} {!touch && !returnOwned && !ready[seat] && <Kbd>Return</Kbd>}</span>}
           </button>
+          {observerCanAdvance && (
+            <button className="btn" onClick={resolvingToEnd ? stopResolving : resolveToEnd} disabled={!resolvingToEnd && (!!busy || disconnected)}>
+              {resolvingToEnd ? 'Stop' : 'Resolve to the end'}
+            </button>
+          )}
+          {cta.kind === 'todo' && !ready[seat] && !view.finished && (
+            <button className="ready-anyway" onClick={readyAndPass} disabled={!!busy || disconnected}>
+              Ready anyway {!touch && <Kbd>Shift+Return</Kbd>}
+            </button>
+          )}
+          {!eliminated && (
+            <div className="touch-turn-controls touch-only">
+              <button className="btn" onClick={() => nextDecision()} disabled={!!busy || view.finished || eliminated || disconnected}>Next decision</button>
+              <button className="btn primary" onClick={readyAndPass} disabled={!!busy || view.finished || disconnected || (eliminated && !observerCanAdvance) || resolvingToEnd}>
+                {ready[seat] ? 'Keep planning' : !remote && humans.length === 1 ? 'End turn' : 'Ready'}
+              </button>
+            </div>
+          )}
         </div>
-      )}
+      </div>
     </div>
   );
 }

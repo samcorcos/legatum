@@ -3856,20 +3856,35 @@ impl Planner<'_> {
         {
             return self.early_choice(item, "rush primitive priority");
         }
-        if self.faction == Faction::Rome && self.hard_defense() && self.decisions.roman_founders > 0
-            && tally.army < (self.ctx.own_cities.len() as i32 * 2 + 1).max(5)
-            // Gene `rome_found_now`: founders are replaced at any city count.
-            && (self.ctx.own_cities.len() < 6 || self.rome_found_now())
-            && let Some(item) = c.detail.as_ref()?.options.iter()
-                .filter(|o| o.turns > 0 && o.resource_blocker.is_none()
-                    && matches!(o.item, ProductionItem::Unit { unit } if legatum_core::data::unit_class(unit) == Some(legatum_core::UnitClass::Melee)))
+        if self.faction == Faction::Rome
+            && self.hard_defense()
+            && self.decisions.roman_founders > 0
+            && (c.is_capital || c.population >= 3)
+            && self.ctx.own_cities.len() < 5
+            && self.view().turn <= 90
+            && tally.army < (self.ctx.own_cities.len() as i32 + 2).min(6)
+            && let Some(item) = c
+                .detail
+                .as_ref()?
+                .options
+                .iter()
+                .filter(|o| {
+                    o.turns > 0
+                        && o.resource_blocker.is_none()
+                        && matches!(o.item, ProductionItem::Unit { unit }
+                            if legatum_core::data::unit_class(unit) == Some(legatum_core::UnitClass::Melee)
+                                && !self.troop_unfunded(ci, c, unit))
+                })
                 .max_by_key(|o| {
-                    let ProductionItem::Unit { unit } = o.item else { unreachable!() };
+                    let ProductionItem::Unit { unit } = o.item else {
+                        unreachable!()
+                    };
                     let strength = legatum_core::data::unit_stats_for(Faction::Rome, unit).strength;
                     // The Legionary survives better and founds at population two.
                     strength * 10 + (if unit == UnitKind::Phalangite { 50 } else { 0 })
                         - o.turns * 4
-                }).map(|o| o.item)
+                })
+                .map(|o| o.item)
         {
             return self.early_choice(item, "Roman city value: train replacement founder");
         }
@@ -4960,14 +4975,22 @@ impl Planner<'_> {
                             self.byz_capital_walls_value(c) + k.military * 2
                         }
                         BuildingKind::UpgradeWalls => {
-                            // It also repairs a damaged Walls bar, which never heals by itself.
+                            // Walls auto-scale with era; UpgradeWalls adds +10% HP (up to +50%)
+                            // and repairs damaged Walls. Repair damaged walls and fortify
+                            // threatened frontier cities without spamming upgrades in safe cities.
                             let missing = (c.walls_max_hp - c.walls_hp).max(0);
                             if threatened {
-                                500 + k.military + missing
+                                if missing > 0 {
+                                    500 + k.military + missing
+                                } else if c.walls_upgrades < 2 {
+                                    380 + k.military - i32::from(c.walls_upgrades) * 80
+                                } else {
+                                    120 + k.military / 2
+                                }
                             } else if missing > 0 {
                                 150 + 2 * missing
                             } else {
-                                20
+                                0
                             }
                         }
                         // The Rice Storehouse stays with Japan when it becomes playable again.

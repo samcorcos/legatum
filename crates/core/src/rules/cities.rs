@@ -1449,6 +1449,7 @@ pub(crate) fn found_city_at(
             last_purchase_turn: None,
             buildings: BTreeSet::new(),
             walls_level: 0,
+            walls_upgrades: 0,
             hp: CITY_HP,
             tiles_claimed: 0,
             grown_tiles: Vec::new(),
@@ -1706,9 +1707,50 @@ pub(crate) fn process_cities_recorded(
     crate::scoring::refresh_decadence(state);
 
     heal_cities(state);
+    scale_walls_to_era(state);
     repair_walls(state);
     constantinople_walls_turn(state);
     production
+}
+
+/// The base Walls level for `owner`'s current era (Ancient I .. Future IX).
+pub fn era_walls_level(state: &GameState, owner: PlayerId) -> u8 {
+    (state.era_of(owner) + 1).min(data::MAX_WALL_TIER)
+}
+
+/// Sync standing regular Walls to the owner's current era level (rules 108, #1010).
+/// - When the tier rises (era advance or transfer to a more advanced owner), a full bar stays full
+///   and a damaged bar keeps its current remaining HP (newly added max HP arrives as damage), so an
+///   era advance never repairs damaged Walls mid-siege.
+/// - When the tier drops (e.g., a city bought by a less advanced owner), the Walls bar scales down
+///   to the new owner's era tier; a full bar stays full and a damaged bar is clamped to stay intact
+///   (`walls_damage <= new_max_hp - 1`).
+pub(crate) fn scale_walls_to_era(state: &mut GameState) {
+    let ids: Vec<CityId> = state
+        .cities
+        .values()
+        .filter(|c| !c.has_constantinople_walls() && c.wall_tier() > 0)
+        .map(|c| c.id)
+        .collect();
+    for id in ids {
+        let owner = state.cities[&id].owner;
+        let level = era_walls_level(state, owner);
+        let c = state.cities.get_mut(&id).expect("city exists");
+        if c.wall_tier() != level {
+            let before = c.walls_max_hp();
+            c.walls_level = level;
+            c.buildings.remove(&BuildingKind::Castle);
+            c.buildings.remove(&BuildingKind::StarFort);
+            let after = c.walls_max_hp();
+            if c.walls_damage > 0 {
+                if after > before {
+                    c.walls_damage += after - before;
+                } else {
+                    c.walls_damage = c.walls_damage.min(after.saturating_sub(1));
+                }
+            }
+        }
+    }
 }
 
 /// Whether standing regular Walls in `c` have gone enough quiet turns without a hit to repair
@@ -1744,10 +1786,10 @@ fn repair_walls(state: &mut GameState) {
     }
 }
 
-/// The Walls level the Walls of Constantinople keep for `owner`: its era's cap (Ancient I ..
-/// Future IX), the most an ordinary Upgrade Walls could reach.
+/// The Walls level the Walls of Constantinople keep for `owner`: its era's level (Ancient I ..
+/// Future IX).
 pub fn constantinople_walls_level(state: &GameState, owner: PlayerId) -> u8 {
-    (state.era_of(owner) + 1).min(data::MAX_WALL_TIER)
+    era_walls_level(state, owner)
 }
 
 /// Whether the Walls of Constantinople in `c` recover this turn: the city was not hit this turn
@@ -2066,14 +2108,12 @@ fn complete_item(
             if walls_work_blocked(state, &state.cities[&id]) {
                 return false;
             }
-            let era = state.era_of(owner);
+            let era_level = era_walls_level(state, owner);
             let city = state.cities.get_mut(&id).expect("city exists");
-            let level = city.wall_tier();
-            // Below the era's cap it raises the level; at the cap it repairs (Repair Walls).
-            if level < data::MAX_WALL_TIER && level <= era {
-                city.walls_level = level + 1;
-            } else {
-                city.walls_level = level;
+            city.walls_level = city.wall_tier().max(era_level);
+            // Below the fortification cap it adds +10% Walls HP; at the cap it repairs (Repair Walls).
+            if city.walls_upgrades < data::MAX_WALL_UPGRADES {
+                city.walls_upgrades += 1;
             }
             city.walls_damage = 0;
             city.walls_breached_by = None;
@@ -2098,10 +2138,12 @@ fn complete_item(
             city.walls_breached_by = None;
         }
         ProductionItem::Building { building } | ProductionItem::Wonder { building, .. } => {
+            let era_level = era_walls_level(state, owner);
             economy::install_building(state.cities.get_mut(&id).expect("city exists"), building);
             if building == BuildingKind::Walls {
                 let city = state.cities.get_mut(&id).expect("city exists");
-                city.walls_level = 1;
+                city.walls_level = era_level;
+                city.walls_upgrades = 0;
                 city.walls_damage = 0;
                 city.walls_breached_by = None;
             }

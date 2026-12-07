@@ -2061,10 +2061,17 @@ mod tests {
             city: CityId(0),
             of: PlayerId(0),
         });
+        // Capturing a rival's World Wonder denies the builder's 1 VP without awarding VP to the captor.
         let holder = ScoreSources::for_player(&state, PlayerId(1));
-        assert_eq!(holder.great_works, 2);
+        assert_eq!(holder.great_works, 0);
         assert_eq!(holder.source_sum(), holder.total);
         assert_eq!(ScoreSources::for_player(&state, PlayerId(0)).great_works, 0);
+
+        // When the builder holds their own World Wonder, it reconciles to 1 VP.
+        state.map.tiles[0].owner = Some(PlayerId(0));
+        let builder = ScoreSources::for_player(&state, PlayerId(0));
+        assert_eq!(builder.great_works, 1);
+        assert_eq!(builder.source_sum(), builder.total);
     }
 
     #[test]

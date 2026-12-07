@@ -42,6 +42,7 @@ fn city(s: &mut GameState, owner: PlayerId, at: Hex, pop: i32) -> CityId {
             last_purchase_turn: None,
             buildings: Default::default(),
             walls_level: 0,
+            walls_upgrades: 0,
             walls_damage: 0,
             hp: data::CITY_HP,
             grown_tiles: Vec::new(),

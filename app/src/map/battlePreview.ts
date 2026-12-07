@@ -1,6 +1,16 @@
-// The battle forecast for the selected unit at a target tile, with its cards: the forecast, a city assault's pooled fight, and a mounted archer's shot beside its charge.
-import { useMemo } from 'react';
-import type { AlongsideAttack, BattleForecast, CityAssaultForecast, Hex, Order, PlayerView, UnitView } from '../types';
+// The battle forecast for the selected unit at a target tile, with its cards: the forecast, a city assault's pooled fight, a combined field-unit forecast, and a mounted archer's shot beside its charge.
+import { useMemo, useRef } from 'react';
+import type {
+  AlongsideAttack,
+  BattleForecast,
+  CityAssaultForecast,
+  CombinedAttackInput,
+  CombinedUnitForecast,
+  Hex,
+  Order,
+  PlayerView,
+  UnitView,
+} from '../types';
 import type { GameClient } from '../client';
 import { distance, hexEq } from '../hex';
 import { attacksInMelee } from '../data';
@@ -15,6 +25,8 @@ export interface BattlePreview {
   blockedShot: string | null;
   forecast: BattleForecast | null;
   assault: CityAssaultForecast | null;
+  /** Wave-based combined forecast against a visible hostile field unit when 2+ attacks/city fire target it. */
+  combined: CombinedUnitForecast | null;
   /** A mounted archer out of ranged mode: why the shot is not on offer beside its charge. */
   shotWhy: string | null;
   shotForecast: BattleForecast | null;
@@ -28,15 +40,70 @@ export interface BattlePreview {
 export function reachesThisTurn(view: PlayerView, unitId: number, target: Hex, orders: readonly Order[]): boolean {
   const u = view.units.find((v) => v.id === unitId);
   if (!u || u.moves_left <= 0) return false;
-  if (distance(u.pos, target) === 1) return true;
   const order = orders.find((o) => (o.type === 'MoveUnit' || o.type === 'MoveUnitPath') && o.unit === unitId && hexEq(o.to, target));
+  if (distance(u.pos, target) === 1 && order?.type !== 'MoveUnitPath') return true;
   const path = order?.type === 'MoveUnitPath' ? order.path : previewPath(view, u.pos, target, [...orders], u.id);
   if (!path || path.length === 0) return false;
   return planTurnsFromNow(view, path, u).every((step) => step.turn === 1);
 }
 
+/** Collect all of the viewer's queued legal attacks targeting `target` this turn, plus an optional hovered candidate. */
+export function combinedAttacksAt(
+  view: PlayerView,
+  target: Hex,
+  orders: readonly Order[],
+  hovered?: CombinedAttackInput | null,
+): CombinedAttackInput[] {
+  const out: CombinedAttackInput[] = [];
+  for (const o of orders) {
+    if (o.type === 'AirStrike' && hexEq(o.target, target)) {
+      out.push({ unit: o.plane, kind: 'Air' });
+    } else if (o.type === 'RangedAttack' && hexEq(o.target, target)) {
+      out.push({ unit: o.unit, kind: 'Ranged' });
+    } else if ((o.type === 'MoveUnit' || o.type === 'MoveUnitPath') && hexEq(o.to, target) && reachesThisTurn(view, o.unit, target, orders)) {
+      out.push(o.type === 'MoveUnitPath' ? { unit: o.unit, kind: 'Melee', path: o.path } : { unit: o.unit, kind: 'Melee' });
+    }
+  }
+  if (hovered) {
+    if (!hovered.path?.length && hovered.kind === 'Melee') {
+      const queued = orders.find(
+        (o): o is Extract<Order, { type: 'MoveUnitPath' }> =>
+          o.type === 'MoveUnitPath' && o.unit === hovered.unit && hexEq(o.to, target),
+      );
+      if (queued) {
+        if (reachesThisTurn(view, hovered.unit, target, orders)) {
+          out.push({ ...hovered, path: queued.path });
+        }
+        return out;
+      }
+    }
+    out.push(hovered);
+  }
+  return out;
+}
+
+/** Viewer military units with a queued non-attack move away from their starting tile this turn. */
+export function departingFriendlyUnits(view: PlayerView, orders: readonly Order[]): number[] {
+  const isHostileAt = (h: Hex) =>
+    view.units.some((v) => hexEq(v.pos, h) && v.military && v.hp > 0 && atWar(view, v.owner))
+    || view.cities.some((c) => hexEq(c.pos, h) && atWar(view, c.owner));
+  const out: number[] = [];
+  for (const o of orders) {
+    if (o.type !== 'MoveUnit' && o.type !== 'MoveUnitPath') continue;
+    const u = view.units.find((v) => v.id === o.unit && v.owner === view.me && v.military && v.moves_left > 0);
+    if (!u || hexEq(o.to, u.pos)) continue;
+    if (o.type === 'MoveUnitPath' && o.path.length === 0) continue;
+    const firstStep = o.type === 'MoveUnitPath' ? o.path[0] : (distance(u.pos, o.to) === 1 ? o.to : null);
+    // An adjacent attack on a visible hostile military unit or city fights in place rather than
+    // vacating `u.pos` before round-1 movement.
+    if (firstStep && isHostileAt(firstStep)) continue;
+    out.push(u.id);
+  }
+  return out;
+}
+
 export function useBattlePreview(
-  client: Pick<GameClient, 'forecast' | 'assault'> | null | undefined,
+  client: Pick<GameClient, 'forecast' | 'assault' | 'combinedForecast'> | null | undefined,
   view: PlayerView | null,
   ownSel: UnitView | null,
   target: Hex | null | undefined,
@@ -44,6 +111,15 @@ export function useBattlePreview(
   orders: readonly Order[] | undefined,
   forecastTick: number,
 ): BattlePreview {
+  // Monotonic queue revision for online guest combined-forecast staleness checks.
+  const queueRevRef = useRef(0);
+  const lastOrdersRef = useRef<readonly Order[] | undefined>(orders);
+  if (lastOrdersRef.current !== orders) {
+    lastOrdersRef.current = orders;
+    queueRevRef.current += 1;
+  }
+  const queueRev = queueRevRef.current;
+
   const blockedShot = mode === 'ranged' && ownSel && view && target
     && distance(ownSel.pos, target) <= ownSel.range
     ? shotBlockReason(view, ownSel.pos, target, ownSel.kind) : null;
@@ -73,6 +149,29 @@ export function useBattlePreview(
       return null;
     }
   }, [client, view, ownSel, forecast, target, orders, forecastTick]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Wave-based combined forecast against a visible hostile field unit (works both with and without a selected unit).
+  const combined: CombinedUnitForecast | null = useMemo(() => {
+    if (!client?.combinedForecast || !view || !target) return null;
+    // Cities keep `assault`.
+    if (view.cities.some((c) => hexEq(c.pos, target) && atWar(view, c.owner))) return null;
+    const def = view.units.find((u) => hexEq(u.pos, target) && u.military && u.hp > 0 && atWar(view, u.owner));
+    if (!def) return null;
+    const hovered: CombinedAttackInput | null = ownSel && forecast
+      ? { unit: ownSel.id, kind: forecast.ranged ? 'Ranged' : 'Melee' }
+      : null;
+    const attacks = combinedAttacksAt(view, target, orders ?? [], hovered);
+    if (attacks.length === 0) return null;
+    const departing = departingFriendlyUnits(view, orders ?? []);
+    try {
+      const res = client.combinedForecast(view.me, target, attacks, queueRev, departing);
+      if (!res) return null;
+      const sources = res.attacks.length + (res.city_fire?.length ?? 0);
+      return sources >= 2 ? res : null;
+    } catch {
+      return null;
+    }
+  }, [client, view, ownSel, forecast, target, orders, forecastTick, queueRev]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A Keshig (a mounted archer) shoots or charges. Out of ranged mode, a target it could do both to shows both
   // forecasts on one card; when the shot is not on offer the card says why, next to the charge.
@@ -111,5 +210,5 @@ export function useBattlePreview(
     });
   }, [client, view, ownSel, forecast, target, orders, forecastTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { blockedShot, forecast, assault, shotWhy, shotForecast, partners };
+  return { blockedShot, forecast, assault, combined, shotWhy, shotForecast, partners };
 }

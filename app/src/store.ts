@@ -78,8 +78,11 @@ import { PING_MIN_GAP_MS, pingAvailable, withPing, type TeamPing } from './teamP
 import {
   createObserverState,
   INACTIVE_OBSERVER,
-  OBSERVER_INTERVAL_MS,
+  isTimelapseSpeed,
+  observerAnimElapsedMs,
+  observerAnimRate,
   observerEventsFor,
+  observerStepDelayMs,
   readObserverView,
   type ObserverPerspective,
   type ObserverSnapshot,
@@ -133,6 +136,10 @@ export interface TurnReport {
 interface MoveAnim {
   start: number;
   duration: number;
+  /** Accumulated animation ms before `start` (preserved when playback speed changes mid-animation). */
+  offset?: number;
+  /** Playback speed multiplier (1 in normal play; scaled in AI-vs-AI observer mode). */
+  rate?: number;
   paths: Map<number, Hex[]>;
   /** The turn's fighting, played back on the map when combat animations are on (`map/combatFx.ts`). */
   plan?: CombatPlan | null;
@@ -222,7 +229,7 @@ export interface State {
    */
   /** `allies`: Alliance offers queued with the declaration (joining the coalition against a race leader). */
   warPrompt: { seat: Seat; view: PlayerView; unit: number | null; target: Hex | null; team: number; ranged?: boolean; air?: boolean; allies?: number[] } | null;
-  diplomacyTakeover: { mode: 'offer'; id: number } | { mode: 'deal'; team: number; kind?: import('./types').TreatyKind | null; gold?: number } | { mode: 'war'; team: number } | null;
+  diplomacyTakeover: { mode: 'offer'; id: number } | { mode: 'deal'; team: number; kind?: import('./types').TreatyKind | null; gold?: number; gpt?: number; resources?: import('./types').ResourceTerm[] } | { mode: 'war'; team: number } | null;
   /** The own military unit selected just before a foreign city: its card offers "Attack with" it. */
   attacker: number | null;
   /**
@@ -446,6 +453,9 @@ export interface State {
   observerStepForward(): void;
   observerStepBack(): void;
   observerSetPerspective(perspective: ObserverPerspective): void;
+  observerToggleCleanHud(): void;
+  observerSetCleanHud(clean: boolean): void;
+  observerFitWorld(): void;
   set(p: Partial<State>): void;
 }
 
@@ -785,11 +795,12 @@ export const useGame = create<State>((set, get) => {
   };
   const stopObserverPlayback = () => {
     clearObserverTimer();
+    if (get().observer.active) stopPlanningAhead();
     if (get().observer.playing) set({ observer: { ...get().observer, playing: false } });
   };
   const scheduleObserverStep = () => {
     clearObserverTimer();
-    const { observer, screen, views } = get();
+    const { observer, screen, views, anim } = get();
     if (!observer.active || !observer.playing || screen !== 'game' || views?.[0]?.finished) return;
     playbackTimer = setTimeout(() => {
       playbackTimer = null;
@@ -797,7 +808,7 @@ export const useGame = create<State>((set, get) => {
       if (!cur.observer.active || !cur.observer.playing || cur.screen !== 'game') return;
       cur.observerStepForward();
       if (!observerStepping && get().observer.playing && !get().views?.[0]?.finished) scheduleObserverStep();
-    }, OBSERVER_INTERVAL_MS[observer.speed]);
+    }, observerStepDelayMs(observer.speed, anim));
   };
 
   // Pending end-turn commit timing bound to a monotonic game generation so game replacement cannot
@@ -977,12 +988,13 @@ export const useGame = create<State>((set, get) => {
     if (planAheadIdle !== null && typeof cancelIdleCallback === 'function') cancelIdleCallback(planAheadIdle);
     planAheadTimer = planAheadIdle = null;
   };
-  const startPlanningAhead = () => {
+  const startPlanningAhead = (immediate = false) => {
     stopPlanningAhead();
     const client = get().client;
     if (!client || client.kind !== 'wasm' || typeof client.planAhead !== 'function') return;
     const mySeq = planAheadSeq;
     const useWorker = Boolean(client.usesWorker && typeof client.planAheadAsync === 'function');
+    if (immediate && !useWorker) return;
     const next = (delay: number) => {
       planAheadTimer = setTimeout(() => {
         planAheadTimer = null;
@@ -998,6 +1010,7 @@ export const useGame = create<State>((set, get) => {
       if (mySeq !== planAheadSeq) return;
       const s = get();
       if (s.client !== client) return;
+      if (immediate && (s.screen !== 'game' || !s.observer.active || !s.observer.playing)) return;
       // Not now (the game is still opening, or a turn is resolving): look again shortly.
       if (s.busy || s.screen !== 'game') { next(PLAN_AHEAD_RETRY_MS); return; }
       let left = 0;
@@ -1011,11 +1024,13 @@ export const useGame = create<State>((set, get) => {
         if (lastGood) { try { client.load(lastGood); } catch { /* End Turn reports it */ } }
         return;
       }
-      if (mySeq !== planAheadSeq || get().client !== client) return;
+      const after = get();
+      if (mySeq !== planAheadSeq || after.client !== client) return;
+      if (immediate && (after.screen !== 'game' || !after.observer.active || !after.observer.playing)) return;
       if (left > 0) next(useWorker ? 16 : PLAN_AHEAD_GAP_MS);
     };
-    // After the turn's playback has had the frames to itself.
-    next(PLAN_AHEAD_START_MS);
+    // In Observer playback with a Web Worker, pre-plan immediately off the main thread while the current turn animates.
+    next(immediate ? 0 : PLAN_AHEAD_START_MS);
   };
 
   // The autosave is written in the task after the new turn is drawn, not in End Turn's own: making the save text
@@ -1208,17 +1223,21 @@ export const useGame = create<State>((set, get) => {
       reportOpen: readOnly
         ? get().reportOpen
         : lines[seat].some((l) => l.weight > 0 && l.category !== 'movement' && l.players.some((p) => team.includes(p))),
-      anim: paths.size || plan || moments ? { start: performance.now(), duration: glide, paths, plan, moments } : null,
+      anim: !isTimelapseSpeed(obs) && (paths.size || plan || moments)
+        ? { start: performance.now(), duration: glide, rate: obs.active ? observerAnimRate(obs.speed) : 1, paths, plan, moments }
+        : null,
       busy: null,
       // Order feedback describes the turn that just resolved; a new turn starts without it.
       error: null,
       lastHash: result.hash,
     });
     const client = get().client;
-    playTurnFeedback(feedbackForTurn(events[seat], next[seat], prev[seat]), () => {
-      const s = get();
-      return s.screen === 'game' && s.client === client && s.seat === seat && s.views === next;
-    }, soundHooksForMoments(get().report?.moments?.[seat] ?? [], events[seat]));
+    if (!isTimelapseSpeed(obs)) {
+      playTurnFeedback(feedbackForTurn(events[seat], next[seat], prev[seat]), () => {
+        const s = get();
+        return s.screen === 'game' && s.client === client && s.seat === seat && s.views === next;
+      }, soundHooksForMoments(get().report?.moments?.[seat] ?? [], events[seat]));
+    }
     const sel = get().selection;
     if (sel?.kind === 'city' && !next[seat].cities.some((c) => c.id === sel.id)) set({ selection: null });
     if (sel?.kind === 'unit' && !next[seat].units.some((u) => u.id === sel.id)) set({ selection: null });
@@ -2569,10 +2588,12 @@ export const useGame = create<State>((set, get) => {
       const { observer, views } = get();
       if (!observer.active || observer.playing || views?.[0]?.finished) return;
       set({ observer: { ...observer, playing: true } });
+      if (observer.cursor >= observer.history.length - 1) startPlanningAhead(true);
       scheduleObserverStep();
     },
 
     observerPause: () => {
+      stopPlanningAhead();
       stopObserverPlayback();
     },
 
@@ -2582,9 +2603,26 @@ export const useGame = create<State>((set, get) => {
     },
 
     observerSetSpeed: (speed) => {
-      const { observer } = get();
+      const { observer, anim } = get();
       if (!observer.active || observer.speed === speed) return;
-      set({ observer: { ...observer, speed } });
+      let nextAnim: MoveAnim | null | undefined;
+      if (anim) {
+        if (speed >= 8) {
+          nextAnim = null;
+        } else {
+          const now = performance.now();
+          nextAnim = {
+            ...anim,
+            start: now,
+            offset: observerAnimElapsedMs(anim, now),
+            rate: observerAnimRate(speed),
+          };
+        }
+      }
+      set({
+        observer: { ...observer, speed },
+        ...(nextAnim !== undefined ? { anim: nextAnim } : {}),
+      });
       if (observer.playing) scheduleObserverStep();
     },
 
@@ -2625,13 +2663,16 @@ export const useGame = create<State>((set, get) => {
           ...(nextView.finished ? { outcomeDismissed: false, outcomeStage: 'reveal' as const } : {}),
         });
         if (nextView.finished) clearObserverTimer();
+        else if (get().observer.playing && nextCursor >= get().observer.history.length - 1) startPlanningAhead(true);
         return;
       }
       if (prevView.finished) {
+        stopPlanningAhead();
         stopObserverPlayback();
         return;
       }
       if (client.usesWorker && typeof client.endTurnAsync === 'function') {
+        stopPlanningAhead();
         observerStepping = true;
         const seq = turnSeq;
         const requestedPerspective = observer.perspective;
@@ -2660,7 +2701,11 @@ export const useGame = create<State>((set, get) => {
             ...(nextView.finished ? { outcomeDismissed: false, outcomeStage: 'reveal' as const } : {}),
           });
           if (nextView.finished) clearObserverTimer();
-          else if (get().observer.playing) scheduleObserverStep();
+          else if (get().observer.playing) {
+            // Pre-compute the next turn's AI orders off the main thread while this turn animates.
+            startPlanningAhead(true);
+            scheduleObserverStep();
+          }
         }, (e) => {
           if (seq === turnSeq) observerStepping = false;
           if (isWorkerCancelledError(e) || seq !== turnSeq || get().client !== client) return;
@@ -2696,6 +2741,7 @@ export const useGame = create<State>((set, get) => {
     observerStepBack: () => {
       const { client, observer } = get();
       if (!client || !observer.active || observer.cursor <= 0) return;
+      stopPlanningAhead();
       clearObserverTimer();
       const prevCursor = observer.cursor - 1;
       const snap = observer.history[prevCursor];
@@ -2758,6 +2804,31 @@ export const useGame = create<State>((set, get) => {
         techOpen: perspective === 'god' ? false : get().techOpen,
         citiesOpen: perspective === 'god' ? false : get().citiesOpen,
       });
+    },
+
+    observerToggleCleanHud: () => {
+      const { observer } = get();
+      if (!observer.active) return;
+      const cleanHud = !observer.cleanHud;
+      set({
+        observer: { ...observer, cleanHud },
+        ...(cleanHud ? { selection: null, reportOpen: false, techOpen: false, citiesOpen: false, diplomacyOpen: false, vpExpanded: false } : {}),
+      });
+    },
+
+    observerSetCleanHud: (cleanHud) => {
+      const { observer } = get();
+      if (!observer.active || !!observer.cleanHud === cleanHud) return;
+      set({
+        observer: { ...observer, cleanHud },
+        ...(cleanHud ? { selection: null, reportOpen: false, techOpen: false, citiesOpen: false, diplomacyOpen: false, vpExpanded: false } : {}),
+      });
+    },
+
+    observerFitWorld: () => {
+      const { observer } = get();
+      if (!observer.active) return;
+      set({ observer: { ...observer, fitWorldSeq: (observer.fitWorldSeq ?? 0) + 1 } });
     },
 
   };

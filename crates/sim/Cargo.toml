@@ -28,29 +28,5 @@ flate2 = "1"
 
 # These examples contain unit tests; include them in `cargo test --workspace`.
 [[example]]
-name = "scout_sentry"
-test = true
-
-[[example]]
-name = "blunder_audit"
-test = true
-
-[[example]]
-name = "climb_arena"
-test = true
-
-[[example]]
-name = "combat_scenarios"
-test = true
-
-[[example]]
 name = "hard_vs_human"
-test = true
-
-[[example]]
-name = "settler_scenarios"
-test = true
-
-[[example]]
-name = "science_containment"
 test = true

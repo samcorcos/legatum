@@ -461,7 +461,10 @@ fn great_works_score_directly() {
     s.player_mut(P0).great_work_completed = Some(BuildingKind::GreatLibrary);
     run(&mut s);
     assert_eq!(s.player(P0).great_work_holder, Some(P0));
-    assert!(crate::scoring::vp(&s, P0).contains(&(VpSource::GreatWork { of: P0 }, 2)));
+    assert!(crate::scoring::vp(&s, P0).contains(&(
+        VpSource::GreatWork { of: P0 },
+        crate::scoring::GREAT_WORK_VP
+    )));
 }
 
 #[test]
@@ -605,7 +608,7 @@ fn a_wonder_transfer_keeps_the_victims_pre_resolution_lead() {
     let city = found(&mut s, P1, at(10, 10));
     let plain = found(&mut s, P1, at(15, 10));
     give_era_points(&mut s, P0, 4);
-    give_era_points(&mut s, P1, 3);
+    give_era_points(&mut s, P1, 4);
     s.player_mut(P1).great_work_completed = Some(BuildingKind::GreatLibrary);
     let site = s
         .map

@@ -32,7 +32,8 @@ export async function expectSidebarGlance(page: Page) {
   }
   const overflows = await sidebar.evaluate(el => [...el.querySelectorAll<HTMLElement>('p, summary, .agc-name, .agc-tab-name, .agc-fact, .agc-reveal, .cta-label, .cta-sub, .sidebar-section-link, .goal-action-note, .goal-action-why, .siege-title, .siege-who, .siege-forecast')].filter(x => x.checkVisibility() && x.clientWidth > 0 && x.scrollWidth > x.clientWidth + 1).map(x => `${x.className}: ${x.scrollWidth}/${x.clientWidth}`));
   expect(overflows, 'no horizontally clipped sidebar text').toEqual([]);
-  await expect(page.locator('.vp .vhc-head button.link')).not.toContainText(/\d|wins? in/);
+  const ledgerBtn = page.locator('[data-testid="leader-ribbon-ledger"], .vp .vhc-head button.link').first();
+  if (await ledgerBtn.count()) await expect(ledgerBtn).not.toContainText(/\d|wins? in/);
 }
 
 export async function expectSidebarReachable(page: Page) {

@@ -547,6 +547,10 @@ pub fn resolve_turn(
     // City purchases settle after diplomacy, so a War declared this turn prevents the sale
     // (refunding the Gold reserved in step 1 in full).
     crate::buy_city::settle_orders(&mut s, reserved_city_buys, &mut events);
+    // Sync standing regular Walls after both research (era advances) and late ownership transfers
+    // (city purchases), so the newly returned planning view and the next turn's combat both see
+    // the owner's current era tier immediately.
+    cities::scale_walls_to_era(&mut s);
     // An attack reveal lasts one planning turn.
     visibility::expire_attack_reveals(&mut s);
     // Newly allied sight must enter observation memory before its sources can disappear.
@@ -810,6 +814,7 @@ pub(crate) mod test_support {
                 last_purchase_turn: None,
                 buildings: Default::default(),
                 walls_level: 0,
+                walls_upgrades: 0,
                 walls_damage: 0,
                 hp: data::CITY_HP,
                 grown_tiles: Vec::new(),

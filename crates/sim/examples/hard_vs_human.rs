@@ -1949,8 +1949,8 @@ mod tests {
         // Four split technologies (rules 104) give three cities at T50, two at T62 and an
         // elimination win at T135.
         // Coast embarkation (rules 106, #967) keeps three cities at T62 and leaves no win on this tape.
-        // Coastal Fish, Fishing Boats and coastal site scoring (rules 107, #932) give four cities
-        // at T50 and T62, one VP at T60 and T100, and no win on this tape.
+        // Coastal Fish, Fishing Boats and coastal site scoring (rules 110, #932) give four cities at
+        // T50/T62 and one VP at T60/T100, no win.
         assert_eq!(
             first_map_game(true),
             json!({
@@ -2008,7 +2008,8 @@ mod tests {
         // Age cards as prices (rules 100, #915) give one VP at T60 and T100, no win.
         // Combat without dice (rules 103) leaves three cities at T62 and no VP at T100.
         // Four split technologies (rules 104) give four cities at T62, three VP at T100 and no win.
-        // Coastal Fish, Fishing Boats and coastal site scoring (rules 105, #932) give one VP at
+        // VP pacing & auto-scaling Walls (rules 108, #1010) give two VP at T100 and no win.
+        // Coastal Fish, Fishing Boats and coastal site scoring (rules 110, #932) give one VP at
         // T60 and T100, and no win on this tape.
         assert_eq!(
             first_map_game(false),

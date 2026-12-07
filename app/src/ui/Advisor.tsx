@@ -15,6 +15,7 @@ import { discoveriesUsed } from './advisorDiscovery';
 import { pendingResearchQueue } from '../orders';
 import { advisorSuggestion, eraEntryFromReport, practiceKind, useAdvisor, type AdvisorTarget, type PracticeKind } from './advisorModel';
 import { useCoarsePointer } from './useCoarsePointer';
+import { usePhoneLayout } from './usePhoneLayout';
 import './Advisor.css';
 
 function productionCard(value?: string): HTMLElement | null {
@@ -46,22 +47,30 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'ageCard': {
       const card = target.value ? `[data-advisor="age-card"][data-era="${target.value}"]` : null;
       const pay = target.name === 'ageCardPay' ? [...(card ? [`${card} [data-advisor="age-card-pay"]`] : []), '[data-advisor="age-card-pay"]'] : [];
-      return first(...pay, ...(card ? [card] : []), '[data-advisor="age-card"]', '.game .panel.vp .rivals', '.phone-vp-strip');
+      return first(...pay, ...(card ? [card] : []), '[data-advisor="age-card"]', '.game .panel.vp .leader-ribbon', '.game .panel.vp .rivals', '.phone-vp-strip');
     }
     case 'turn': return target.value === 'end'
       ? first('.seatbar .cta', '.phone-turn-dock button:last-of-type')
       : first('.seatbar .cta', '.phone-turn-dock button[aria-label^="Next decision"]');
-    // The rivals table, not the whole panel: the panel's centre can sit under the turn button.
-    case 'race': return first('.game .panel.vp .rivals', '.phone-vp-strip');
+    case 'race': return first('.game .panel.vp .leader-ribbon', '.game .panel.vp .rivals', '.phone-vp-strip');
     // Phones have no persistent Diplomacy control; the lesson stays readable without a ring.
-    case 'diplomacy': return first('.game .panel.vp .rivals-foot button', '.game .panel.vp .rivals button.rv-row');
+    case 'diplomacy': return first('.game .panel.vp .rivals-foot button', '.game .panel.vp [data-testid="leader-ribbon-toggle"]');
     case 'coalition': return first('.game .panel.vp [data-testid="pledge-coalition"]', '.game .panel.vp [data-testid="join-coalition"]', '.game .panel.vp [data-testid="coalition-strip"]', '.phone-vp-strip');
     case 'rivalRow': {
+      const visibleInTrack = (e: HTMLElement) => {
+        if (!e.getClientRects().length) return false;
+        const track = e.closest<HTMLElement>('.lr-track');
+        if (!track) return true;
+        const tr = track.getBoundingClientRect();
+        if (tr.width <= 0) return true;
+        const r = e.getBoundingClientRect();
+        return r.left >= tr.left - 1 && r.right <= tr.right + 1;
+      };
       const exact = target.value
-        ? [...document.querySelectorAll<HTMLElement>('.game .panel.vp .rivals button.rv-row')]
-          .find((e) => e.dataset.rivalTeam === target.value && e.getClientRects().length) ?? null
+        ? [...document.querySelectorAll<HTMLElement>('.game .panel.vp .rivals button.rv-row, .game .panel.vp .leader-ribbon button[data-rival-team]')]
+          .find((e) => e.dataset.rivalTeam === target.value && visibleInTrack(e)) ?? null
         : null;
-      return exact ?? first('.game .panel.vp .rivals button.rv-row', '.game .panel.vp .rivals-foot button');
+      return exact ?? first('.game .panel.vp .rivals button.rv-row', '.game .panel.vp .rivals-foot button', '.game .panel.vp [data-testid="leader-ribbon-toggle"]');
     }
     case 'found': return action(/^Found City/i);
     case 'pillage': return action(/^Pillage/i);
@@ -120,6 +129,44 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     }
   }
 }
+
+export type TargetAnchorKind = 'portrait' | 'drawer-row' | 'rivals-toggle' | 'rivals-diplomacy' | 'default';
+
+/** Classify the live DOM anchor resolved by targetElement so the ring and card instruction stay in lockstep. */
+export function targetAnchorKind(el: HTMLElement | null): TargetAnchorKind {
+  if (!el) return 'default';
+  if (el.dataset.testid === 'leader-ribbon-toggle') return 'rivals-toggle';
+  if (el.closest('.rivals')) return 'drawer-row';
+  if (el.closest('.leader-ribbon')) return 'portrait';
+  if (el.closest('.rivals-foot')) return 'rivals-diplomacy';
+  return 'default';
+}
+
+/** Adjust a leader-ribbon/diplomacy instruction to match the live resolved anchor (clipped portrait -> toggle, open drawer -> Rivals row/Diplomacy). */
+export function stepInstruction(
+  step: { instruction: string; target?: AdvisorTarget },
+  resolved: TargetAnchorKind | HTMLElement | null,
+): string {
+  const kind: TargetAnchorKind = typeof resolved === 'string' ? resolved : targetAnchorKind(resolved);
+  if (step.target?.kind === 'control' && step.target.name === 'rivalRow') {
+    if (kind === 'rivals-toggle') {
+      return step.instruction
+        .replace(/^(Click|Tap) (.+?) in the leader ribbon, then /, (_, verb: string, name: string) =>
+          `Open Rivals in the leader ribbon, ${verb.toLowerCase()} ${name}, then `)
+        .replace(/^(Click|Tap) (.+?) in the leader ribbon/, (_, verb: string, name: string) =>
+          `Open Rivals in the leader ribbon, then ${verb.toLowerCase()} ${name}`);
+    }
+    if (kind === 'drawer-row') {
+      return step.instruction.replace(/^(Click|Tap) (.+?) in the leader ribbon/, '$1 $2 in Rivals');
+    }
+  }
+  if (step.target?.kind === 'control' && step.target.name === 'diplomacy' && kind === 'rivals-diplomacy') {
+    return step.instruction.replace(/^Open Rivals in the leader ribbon, (click|tap) Diplomacy/, (_, verb: string) =>
+      `${verb[0].toUpperCase()}${verb.slice(1)} Diplomacy in Rivals`);
+  }
+  return step.instruction;
+}
+
 function targetRect(target: AdvisorTarget): { x: number; y: number; width: number; height: number; tile: boolean } | null {
   if (!target) return null;
   if (target.kind === 'tile') {
@@ -165,16 +212,20 @@ export function garrisonCardCity(suggestionId: string, view: PlayerView | undefi
   return unit ? view.cities.find((c) => c.pos.q === unit.pos.q && c.pos.r === unit.pos.r) ?? null : null;
 }
 
-export function AdvisorRing({ target, still, placed }: { target: AdvisorTarget; still: boolean; placed?: boolean }) {
+export function AdvisorRing({ target, still, placed, onTargetKind }: { target: AdvisorTarget; still: boolean; placed?: boolean; onTargetKind?: (kind: TargetAnchorKind) => void }) {
   const [rect, setRect] = useState<ReturnType<typeof targetRect>>(null);
+  const onKindRef = useRef(onTargetKind);
+  onKindRef.current = onTargetKind;
   useEffect(() => {
-    if (!target) { setRect(null); return; }
+    if (!target) { setRect(null); onKindRef.current?.('default'); return; }
     // Null, not '': a new target whose first measure finds nothing (a tile under a panel) must still clear the old ring.
-    let frame = 0, last: string | null = null;
+    let frame = 0, last: string | null = null, lastKind: TargetAnchorKind | null = null;
     const measure = () => {
       const next = targetRect(target);
       const key = next ? `${next.x},${next.y},${next.width},${next.height}` : '';
       if (key !== last) { last = key; setRect(next); }
+      const kind = target.kind === 'control' ? targetAnchorKind(targetElement(target)) : 'default';
+      if (kind !== lastKind) { lastKind = kind; onKindRef.current?.(kind); }
       // The map camera can glide and pan; follow it on every frame.
       frame = requestAnimationFrame(measure);
     };
@@ -247,6 +298,8 @@ export function Advisor() {
   const card = useRef<HTMLElement>(null);
   const touch = useCoarsePointer();
   const touchQueue = useCoarsePointer(true);
+  const phone = usePhoneLayout();
+  const [liveAnchorKind, setLiveAnchorKind] = useState<TargetAnchorKind | null>(null);
   const view = useGame((s) => s.views?.[s.seat]);
   const seat = useGame((s) => s.seat);
   const orders = useGame((s) => s.orders);
@@ -291,7 +344,7 @@ export function Advisor() {
     ?? document.querySelector<HTMLElement>('.phone-turn-dock button[aria-label^="Next decision"]')?.textContent?.trim() ?? undefined;
   // Nothing to plan while the card is hidden (a takeover, the Guide, a paused game): the plan runs the engine.
   const advice = view && !hidden ? advisorSuggestion({ view, orders: orders[seat] ?? [], errors: errors[seat], selection,
-    humans: humans.length, remote: client?.kind === 'remote', canPing: useGame.getState().canPing(), canSuggestDeal: canQuoteDeal(client), discoveryTurn, yieldsVisible: overlays.yields, touch, touchQueue, techOpen, mode, turnLabel, placingTile, placingBuild, local: useGame.getState(),
+    humans: humans.length, remote: client?.kind === 'remote', canPing: useGame.getState().canPing(), canSuggestDeal: canQuoteDeal(client), discoveryTurn, yieldsVisible: overlays.yields, touch, phone, touchQueue, techOpen, mode, turnLabel, placingTile, placingBuild, local: useGame.getState(),
     researchQueueDrained: report?.events[seat]?.some((event) => event.type === 'ResearchQueueAdvanced' && event.player === view.me && event.next === null),
     events: report?.turn === view.turn - 1 ? report.events[seat] : [],
     eraUp: eraEntryFromReport(report, view, seat, reportHistory),
@@ -303,6 +356,9 @@ export function Advisor() {
     : placingBuild !== null
       ? (advice && advice.id === `city:${placingBuild.city}` && advice.steps[advice.current]?.target?.kind === 'tile' ? advice : null)
       : advice;
+  const activeStep = suggestion?.steps[suggestion.current];
+  const stepTargetKey = activeStep?.target?.kind === 'control' ? `${activeStep.target.name}:${activeStep.target.value ?? ''}` : activeStep?.target?.kind === 'tile' ? `${activeStep.target.hex.q},${activeStep.target.hex.r}` : '';
+  useEffect(() => { setLiveAnchorKind(null); }, [stepTargetKey]);
   const tipKey = !hidden && suggestion?.tip ? suggestion.id.slice('tip:'.length) : null;
   // A support tip's last step points at the city, which the unit panel and the card can cover: bring it to the free map.
   const supportCity = !hidden && suggestion?.id.startsWith('tip:support:') && suggestion.current === 1 ? suggestion.steps[1]?.target : null;
@@ -395,7 +451,7 @@ export function Advisor() {
         const slotOptions = [home, ...atSlot.map((r) => r.bottom + 12), ...atSlot.map((r) => r.top - 12 - box.height)].filter((top) => top >= 64 && top <= floor);
         if (atSlot.length && !slotOptions.find(clearOf(atSlot))) {
           // The edges belong to the free map: never slide over the Victory race sidebar or an open unit or city panel.
-          const panels = [...document.querySelectorAll('.game .right-sidebar, .game .panel.vp, .unit-panel, .city-panel')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
+          const panels = [...document.querySelectorAll('.game .leader-ribbon, .game .lr-popover, .game .turn-action-dock, .unit-panel, .city-panel')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
           nextLeft = cardEdgePosition([...every, ...panels], box.width, box.height, innerWidth, home);
           if (nextLeft !== null) next = null;
         }
@@ -429,9 +485,11 @@ export function Advisor() {
       : cardTop !== null || cardLeft !== null
         ? { ...(cardTop !== null ? { top: cardTop, bottom: 'auto' } : {}), ...(cardLeft !== null ? { left: cardLeft } : {}) }
         : undefined;
+  const resolvedStepTarget = step?.target?.kind === 'control' ? targetElement(step.target) : null;
+  const effectiveAnchorKind = liveAnchorKind ?? targetAnchorKind(resolvedStepTarget);
   const content = <>
     {/* Inside a dialog, only ring a control in that dialog: anything behind it can't be clicked. */}
-    <AdvisorRing target={modal && !(step?.target?.kind === 'control' && modal.contains(targetElement(step.target))) ? null : step?.target ?? null} still={!animationsOn} placed={inPlacement && step?.target?.kind === 'tile'} />
+    <AdvisorRing target={modal && !(step?.target?.kind === 'control' && modal.contains(resolvedStepTarget)) ? null : step?.target ?? null} still={!animationsOn} placed={inPlacement && step?.target?.kind === 'tile'} onTargetKind={setLiveAnchorKind} />
     <aside ref={card} className={`advisor-card${welcome ? ' welcome' : ''}${modal ? ' in-dialog' : ''}${inPlacement ? ' in-placement' : ''}`}
       style={cardStyle}
       data-overlay-slot="story-hint" data-testid="advisor" data-advisor-id={suggestion.id} aria-label="Advisor" onKeyDown={(e) => e.stopPropagation()}>
@@ -443,7 +501,7 @@ export function Advisor() {
         {suggestion.detail && suggestion.current === 0 && <p className="advisor-detail">{suggestion.detail}</p>}
       </div>
       {step && <div className="advisor-step">{suggestion.steps.length > 1 && <span className="advisor-count">Step {suggestion.current + 1} of {suggestion.steps.length}</span>}
-        <strong>{step.instruction}</strong>{step.key && <Kbd>{step.key}</Kbd>}{modal && <span className="advisor-dialog-why">{suggestion.why}</span>}
+        <strong>{stepInstruction(step, effectiveAnchorKind)}</strong>{step.key && <Kbd>{step.key}</Kbd>}{modal && <span className="advisor-dialog-why">{suggestion.why}</span>}
       </div>}
       <div className="advisor-actions">
         {welcome ? <button className="btn primary" onClick={() => markSeen('welcome')}>Continue {!touch && <Kbd>Return</Kbd>}</button>

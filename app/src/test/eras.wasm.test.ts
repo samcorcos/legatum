@@ -139,7 +139,8 @@ describe.skipIf(!available)('eras: core behavior', () => {
     (expect(fixtureClient.view(0).units.find((u) => u.id === spearman.id)!.moves_left).toMatchSnapshot(), void (core.view(0).units.find((u) => u.id === spearman.id)!.moves_left));
     const cv = (client: FixtureClient | WasmClient) => { const v = client.view(0).cities.find((x) => x.id === c.id)!; return [v.strength, v.walls_level, v.walls]; };
     (expect(cv(fixtureClient)).toMatchSnapshot(), void (cv(core)));
-    expect(core.view(0).cities.find((x) => x.id === c.id)!.walls_level).toBe(3);
+    // Standing Walls sync to the owner's current era (Ancient = tier 1).
+    expect(core.view(0).cities.find((x) => x.id === c.id)!.walls_level).toBe(1);
     const unlocks = (client: FixtureClient | WasmClient) => client.view(0).research.unlocks.map((u) => [u.tech, u.item, u.cost, u.yields, u.city_strength]);
     (expect(unlocks(fixtureClient)).toMatchSnapshot(), void (unlocks(core)));
   });

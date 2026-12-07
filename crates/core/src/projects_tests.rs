@@ -99,7 +99,25 @@ fn every_world_wonder_charges_the_full_cost_and_transfer_the_held_award() {
             assert_eq!(s.player(P).great_work_completed, Some(building));
             assert_eq!(s.player(P).great_work_holder, Some(PlayerId(1)));
             assert_eq!(s.player(PlayerId(1)).great_work_completed, None);
-            assert!(scoring::vp(&s, PlayerId(1)).contains(&(VpSource::GreatWork { of: P }, 2)));
+            assert!(
+                !scoring::vp(&s, P)
+                    .iter()
+                    .any(|(src, _)| matches!(src, VpSource::GreatWork { of } if *of == P))
+            );
+            assert!(
+                !scoring::vp(&s, PlayerId(1))
+                    .iter()
+                    .any(|(src, _)| matches!(src, VpSource::GreatWork { .. }))
+            );
+            assert!(events.iter().any(|e| matches!(
+                e,
+                Event::GreatWorkLost { player, of, vp, .. }
+                    if *player == P && *of == P && *vp == scoring::GREAT_WORK_VP
+            )));
+            assert!(!events.iter().any(|e| matches!(
+                e,
+                Event::GreatWorkCompleted { player, .. } if *player == PlayerId(1)
+            )));
         }
     }
 }

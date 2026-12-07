@@ -39,6 +39,7 @@ it('the fixture view reports the empire as eliminated and still lists its standi
 
 it('the race lists only living empires, with no War badge for the eliminated one', () => {
   act(() => root.render(<VpTrack />));
+  act(() => container.querySelector<HTMLButtonElement>('[data-testid="leader-ribbon-toggle"]')?.click());
   const rows = [...container.querySelectorAll('.rv-row')];
   expect(rows).toHaveLength(5);
   expect(container.textContent).not.toContain(dead);

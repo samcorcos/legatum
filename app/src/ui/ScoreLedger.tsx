@@ -281,7 +281,7 @@ export function ScoreLedger({ model, turn, close, closeRef }: { model: VpModel; 
         <tbody>
           {section('Kept for good', 'Faction goals +2 each', 'vp')}
           {kept.map(renderRow)}
-          {section('Held', 'World wonders and goals +2 each · rival capitals +1 each · you lose these if you lose the city, tile or condition', 'vp')}
+          {section('Held', 'Faction goals +2 each · world wonders (builder only) and rival capitals +1 each · you lose these if you lose the city, tile or condition', 'vp')}
           {held.map(renderRow)}
           {section('Ages', `+1 each, +2 from the ${TWO_VP_AGE} · kept for good · pay an Age’s card any time after it begins`, 'milestone-six-techs')}
           {eras.map(renderRow)}

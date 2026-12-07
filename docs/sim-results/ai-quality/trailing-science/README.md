@@ -24,22 +24,25 @@ higher Science for trailing empires, a tighter late-game score spread).
   counts as not won.
 
 ```sh
+git fetch origin refs/pull/575/head # if commit 0ad64e2fb147ee17ec3bbec8bd69837a0c4d5eb5 is not in this clone
 docs/sim-results/ai-quality/trailing-science/run.sh raw
 python3 docs/sim-results/ai-quality/trailing-science/analyze.py compact raw
 python3 docs/sim-results/ai-quality/trailing-science/analyze.py report
-cargo test --release -p legatum-sim --example trailing_science
 ```
 
-`run.sh` does not build the checkout it is run from, and it never reuses a worktree. Every run
-checks the engine commit above out into a new, empty directory under `$TMPDIR`, copies the runner
-in, and stops unless that tree is exactly the engine commit plus the runner with the SHA-256
-above (no other changed, untracked or ignored file). It also stops if a `.cargo` configuration
-sits in a directory above the new tree, and it builds with `--locked` and with the compiler
-flag and wrapper environment variables unset. The user's own Cargo home and installed toolchain
-still apply. It then plays the games, ends with `sha256sum -c raw.sha256` against the committed
-manifest, and removes the tree it made. Existing worktrees are left as they are. If the runner
-on the current branch has changed since, restore the measured one first:
-`git fetch origin refs/pull/575/head && git checkout 0ad64e2fb147ee17ec3bbec8bd69837a0c4d5eb5 -- crates/sim/examples/trailing_science.rs`.
+`run.sh` does not build the checkout it is run from, and it never reuses or modifies a worktree.
+Every run verifies `0ad64e2fb147ee17ec3bbec8bd69837a0c4d5eb5:crates/sim/examples/trailing_science.rs`
+against the SHA-256 above via `git show`, checks the engine commit above out into a new, empty
+detached worktree under `$TMPDIR`, extracts the measured runner into that temporary tree, and stops
+unless that tree is exactly the engine commit plus the runner with the SHA-256 above (no other
+changed, untracked or ignored file). It also stops if a `.cargo` configuration sits in a directory
+above the new tree, and it builds with `--locked` and with the compiler flag and wrapper environment
+variables unset. The user's own Cargo home and installed toolchain still apply. It then plays the
+games, ends with `sha256sum -c raw.sha256` against the committed manifest, and removes the tree it
+made. Existing worktrees are left untouched (do not `git checkout` the retired runner into your
+working tree). To run the retired runner's own unit tests, check out
+`0ad64e2fb147ee17ec3bbec8bd69837a0c4d5eb5` in a detached worktree and run
+`cargo test --release --locked -p legatum-sim --example trailing_science`.
 
 `compact` checks the raw files against the committed `raw.sha256` again and writes nothing if one
 differs. Nothing in this directory rewrites `raw.sha256`.

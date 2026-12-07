@@ -504,9 +504,13 @@ pub struct City {
     #[serde(default)]
     pub bought: Option<ProductionPurchase>,
     pub buildings: BTreeSet<BuildingKind>,
-    /// Completed Walls level, 0 when unwalled. A captured city retains it.
+    /// Completed Walls level, 0 when unwalled. Scales automatically with the owner's era.
     #[serde(default, skip_serializing_if = "is_zero_u8")]
     pub walls_level: u8,
+    /// Stackable `UpgradeWalls` fortification count (0..=`data::MAX_WALL_UPGRADES`); each adds
+    /// +10% to the city's era-scaled Walls HP bar. Reset to 0 when Walls are breached or stripped.
+    #[serde(default, skip_serializing_if = "is_zero_u8")]
+    pub walls_upgrades: u8,
     /// Damage the Walls bar has taken (`combat::walls_hp`). Standing Walls repair passively after
     /// `combat::WALLS_QUIET_TURNS` quiet turns with no adjacent at-war military unit
     /// (`rules::cities::repair_walls`), or immediately via a completed Walls build; a bar that
@@ -545,17 +549,22 @@ impl City {
     pub fn wall_tier(&self) -> u8 {
         crate::data::wall_tier(self)
     }
-    /// What is left of the Walls bar (`combat::walls_hp_with`); 0 without Walls.
+    /// What is left of the Walls bar (`combat::walls_hp_upgraded`); 0 without Walls.
     pub fn walls_hp(&self) -> i32 {
-        crate::combat::walls_hp_with(
+        crate::combat::walls_hp_upgraded(
             self.wall_tier(),
+            self.walls_upgrades,
             self.walls_damage,
             self.has_constantinople_walls(),
         )
     }
-    /// The full Walls bar at the city's level (`combat::walls_max_hp_with`); 0 without Walls.
+    /// The full Walls bar at the city's level and upgrades (`combat::walls_max_hp_upgraded`); 0 without Walls.
     pub fn walls_max_hp(&self) -> i32 {
-        crate::combat::walls_max_hp_with(self.wall_tier(), self.has_constantinople_walls())
+        crate::combat::walls_max_hp_upgraded(
+            self.wall_tier(),
+            self.walls_upgrades,
+            self.has_constantinople_walls(),
+        )
     }
     /// Whether Byzantium's Walls of Constantinople stand in this city.
     pub fn has_constantinople_walls(&self) -> bool {
@@ -699,6 +708,9 @@ pub struct CityMemory {
     pub walls: bool,
     #[serde(default)]
     pub walls_level: u8,
+    /// Stackable `UpgradeWalls` fortification count when last seen (`City::walls_upgrades`).
+    #[serde(default, skip_serializing_if = "is_zero_u8")]
+    pub walls_upgrades: u8,
     /// Damage the Walls bar had taken when last seen (`City::walls_damage`).
     #[serde(default, skip_serializing_if = "is_zero_i32")]
     pub walls_damage: i32,
@@ -743,6 +755,7 @@ impl From<&City> for CityMemory {
             hp: city.hp,
             walls: city.wall_tier() > 0,
             walls_level: city.wall_tier(),
+            walls_upgrades: city.walls_upgrades,
             walls_damage: city.walls_damage,
             citadel: city.wall_tier() >= 2,
             star_fort: city.wall_tier() >= 3,
@@ -773,6 +786,7 @@ impl CityMemory {
                 hp: crate::data::CITY_HP,
                 walls: false,
                 walls_level: 0,
+                walls_upgrades: 0,
                 walls_damage: 0,
                 citadel: false,
                 star_fort: false,

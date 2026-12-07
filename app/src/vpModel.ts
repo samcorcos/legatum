@@ -7,7 +7,7 @@
 // held, by whom, and what each empire's public number is.
 import type { Faction, Hex, ObjectiveFamily, PlayerId, PlayerView } from './types';
 import {
-  BUILDING_NAME, FACTION_GOAL, FACTION_INFO, GREAT_WORK_ICON, GREAT_WORK_NAME, GREAT_WORK_RULE,
+  BUILDING_NAME, FACTION_GOAL, FACTION_INFO, GREAT_WORK_ICON, GREAT_WORK_NAME, GREAT_WORK_RULE, GREAT_WORK_VP,
   factionGoalRule, factionGoalTerms, factionGoalVp, decadenceRules, factionObjectiveText, isGreatWork, type DecadenceRules,
 } from './data';
 import { roman } from './brand/roman';
@@ -223,19 +223,18 @@ export function buildVpModel(view: PlayerView): VpModel {
     return { id: p.id, value: 0, label: '' };
   });
   const baseWork: Source = {
-    id: 'GreatWork', kind: 'work', name: GREAT_WORK_NAME, icon: GREAT_WORK_ICON, vp: 2,
-    rule: GREAT_WORK_RULE, terms: 'Held · whoever holds the city or tile scores · capturable',
+    id: 'GreatWork', kind: 'work', name: GREAT_WORK_NAME, icon: GREAT_WORK_ICON, vp: GREAT_WORK_VP,
+    rule: GREAT_WORK_RULE, terms: 'Held · builder only (capture denies)',
     live: true, held: true, owners, own: own(owners), facts: workFacts, unit: 'Production',
   };
-  // One empire can capture several world wonders. Give each point pair its own held mark;
-  // the first uses the familiar world wonder row, and further works get named rows.
+  // Extra works (kept for defensive compatibility if multiple GreatWork sources appear).
   const extraWorks: Source[] = workOwners.flatMap(({ player, works }) => works.slice(1).map((of): Source => {
     const building = view.great_works?.find((w) => w.player === of)?.completed
       ?? view.tiles.find((t) => t.landmark?.of === of && isGreatWork(t.landmark.building))?.landmark?.building;
     const owners = [player.id];
     return { id: `GreatWork-${of}`, kind: 'work', name: building ? BUILDING_NAME[building] : 'Captured world wonder',
-      icon: GREAT_WORK_ICON, vp: 2, rule: GREAT_WORK_RULE,
-      terms: 'Held · follows its wonder tile', live: true, held: true, owners, own: own(owners),
+      icon: GREAT_WORK_ICON, vp: GREAT_WORK_VP, rule: GREAT_WORK_RULE,
+      terms: 'Held · builder only (capture denies)', live: true, held: true, owners, own: own(owners),
       facts: [{ id: player.id, value: 1, label: building ? BUILDING_NAME[building] : 'World wonder' }], unit: 'Production' };
   }));
   const works = [baseWork, ...extraWorks];

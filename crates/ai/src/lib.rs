@@ -51,7 +51,7 @@ pub use exploration::{EXPLORE_MIN_HP, explore_step};
 mod conquest;
 mod contest;
 pub mod deals;
-pub use deals::DealSuggestion;
+pub use deals::{DealRefusalReason, DealSuggestion};
 mod decision_trace;
 pub mod designer;
 mod development;
@@ -270,7 +270,34 @@ pub trait Brain: Send {
         _max_payer_gold: i32,
         _max_receiver_gold: i32,
     ) -> DealSuggestion {
-        DealSuggestion::Refused
+        DealSuggestion::Unavailable
+    }
+
+    /// Read-only valuation query: exact Gold threshold at which this AI accepts an incoming
+    /// `kind` offer from `from_team` carrying `gold_per_turn` and `resources`.
+    #[allow(clippy::too_many_arguments)]
+    fn suggest_deal_gold_with_resources(
+        &self,
+        view: &PlayerView,
+        from_team: legatum_core::TeamId,
+        kind: legatum_core::diplomacy::TreatyKind,
+        gold_per_turn: i32,
+        resources: &[legatum_core::diplomacy::ResourceTerm],
+        max_payer_gold: i32,
+        max_receiver_gold: i32,
+    ) -> DealSuggestion {
+        if resources.is_empty() {
+            self.suggest_deal_gold(
+                view,
+                from_team,
+                kind,
+                gold_per_turn,
+                max_payer_gold,
+                max_receiver_gold,
+            )
+        } else {
+            DealSuggestion::Unavailable
+        }
     }
 
     /// Every brain sees only production it has strategic supply for and never starts more

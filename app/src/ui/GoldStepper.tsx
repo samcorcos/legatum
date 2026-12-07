@@ -1,6 +1,8 @@
-// One way to enter an amount of Gold in a panel (UI review of PR 184): − and + steppers around a
-// number box, then the Gold coin. The offer Gold field (`DealGold`) and Give Gold both use it.
+// One way to enter an amount of Gold (or a strategic resource) in a panel (UI review of PR 184):
+// − and + steppers around a number box, then the Gold coin (or resource icon).
+import { resourceArtUrl } from '../icons';
 import { YIELD_COLORS } from '../theme';
+import type { Resource } from '../types';
 import { Icon } from './bits';
 import './GoldStepper.css';
 
@@ -9,17 +11,20 @@ import './GoldStepper.css';
  * (Give Gold), or keep its own text and clamp a typed amount (the offer field). The steppers move by `step` within
  * `min`..`max`.
  */
-export function GoldStepper({ value, onChange, onBlur, min = 1, max, step = 10, label }: {
-  value: string; onChange: (text: string) => void; onBlur?: () => void; min?: number; max: number; step?: number; label: string;
+export function GoldStepper({ value, onChange, onBlur, min = 1, max, step = 10, label, resource }: {
+  value: string; onChange: (text: string) => void; onBlur?: () => void; min?: number; max: number; step?: number; label: string; resource?: Resource;
 }) {
   const n = Number(value);
   const at = Number.isFinite(n) && value.trim() !== '' ? Math.trunc(n) : min;
   const move = (by: number) => onChange(String(Math.max(min, Math.min(max, at + by))));
+  const resUrl = resource ? resourceArtUrl(resource, 32) : null;
   return <span className="gold-stepper">
-    <button type="button" className="gold-step" aria-label={`${step} Gold less`} disabled={at <= min} onClick={() => move(-step)}>−</button>
+    <button type="button" className="gold-step" aria-label={resource ? `${step} ${resource} less` : `${step} Gold less`} disabled={at <= min} onClick={() => move(-step)}>−</button>
     <input type="number" inputMode="numeric" min={min} max={Math.max(min, max)} step={step} value={value} aria-label={label}
       onChange={(e) => onChange(e.target.value)} onBlur={onBlur} />
-    <button type="button" className="gold-step" aria-label={`${step} Gold more`} disabled={at >= max} onClick={() => move(step)}>+</button>
-    <Icon name="yield-gold" size={14} color={YIELD_COLORS.gold} />
+    <button type="button" className="gold-step" aria-label={resource ? `${step} ${resource} more` : `${step} Gold more`} disabled={at >= max} onClick={() => move(step)}>+</button>
+    {resUrl
+      ? <img className="amt-icon" src={resUrl} alt="" aria-hidden="true" width={15} height={15} />
+      : <Icon name="yield-gold" size={14} color={YIELD_COLORS.gold} />}
   </span>;
 }

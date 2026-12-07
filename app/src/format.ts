@@ -13,7 +13,7 @@ import { techCardUnlocks, techUnlockSummary } from './ui/techCardUnlocks';
 import { eraName } from './ui/eraResearch';
 import { cardName, nextPriceLine } from './ageCards';
 import { CITY_HEAL, CITY_HP, CONSTANTINOPLE_WALLS_QUIET_TURNS, CONSTANTINOPLE_WALLS_RECOVERY_PERCENT, WALLS_QUIET_TURNS, WALLS_REPAIR_PER_TURN, cityCanFire } from './combat';
-import { ageName, BUILDING_NAME, unitIconName, FACTION_GOAL, RULES, TECH_NAME, CAPTURE_RESISTANCE_TURNS, eraScaled, factionGoalRule, UNIT_NAME, itemName, pluralUnit, wallLevelLabel, wallsUpgradeName, theName } from './data';
+import { ageName, BUILDING_NAME, unitIconName, FACTION_GOAL, RULES, TECH_NAME, CAPTURE_RESISTANCE_TURNS, eraScaled, factionGoalRule, UNIT_NAME, itemName, pluralUnit, wallsUpgradeName, WALL_UPGRADE_BONUS_PERCENT, theName } from './data';
 import { newlyPayable, priceForVp } from './eraObjectives';
 import { bearing, empireNameOf, empireOfPlayer, empireTitle, PEOPLE_NAME, placeName, UNKNOWN_EMPIRE, unmetPlayer, unmetTeam } from './empires';
 import { CAMP_CLEAR_GOLD, isBarbarian } from './barbarians';
@@ -158,6 +158,8 @@ export interface ReportContext {
   cityHpBefore?(id: number): number | null;
   /** A city's Walls level before and after the turn that resolved, when the views are known. */
   cityWallsLevel?(id: number, when: 'before' | 'after'): number | null;
+  /** A city's Walls upgrade count (0..5) before and after the turn that resolved, when the views are known. */
+  cityWallsUpgrades?(id: number, when: 'before' | 'after'): number | null;
   /** A known city's tile by its name, for core reasons that name the city ("Hymnal can no longer…"). */
   cityNamed?(name: string): Hex | null;
   /** Where one of your idle buildings or units short of this resource is (the first in the supply's list), for "Show on map". */
@@ -223,6 +225,10 @@ export function contextFromViews(before: PlayerView | null, after: PlayerView): 
     cityWallsLevel: (id, when) => {
       const c = (when === 'before' ? before : after)?.cities.find((x) => x.id === id);
       return c ? c.walls_level ?? Number(c.walls) : null;
+    },
+    cityWallsUpgrades: (id, when) => {
+      const c = (when === 'before' ? before : after)?.cities.find((x) => x.id === id);
+      return c ? c.walls_upgrades ?? 0 : null;
     },
     cityNamed: (name) => [...cities.values()].find((c) => c.name === name)?.pos ?? null,
     idleSupplyAt: (resource) => {
@@ -1289,7 +1295,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         at: ctx.cityPos(e.city),
         players: [e.owner],
         weight: 2,
-        details: ['Only one empire can complete this world wonder. Its holder scores +2 VP.'],
+        details: ['Only one empire can complete this world wonder. Its builder scores +1 VP while holding it.'],
       });
     case 'WonderRaceLost':
       // One wording with the city's decision and the moment card (`wonderRace.ts`).
@@ -1963,11 +1969,11 @@ export function lineSegments(l: ReportLine): { text: string; tone?: Tone }[] {
   return out;
 }
 
-/** An item in a report line: an improvement names its tile ("Farm, 1 tile W"), a Walls upgrade its level, anything else its own name. */
-function builtName(item: ProductionItem, ctx: Pick<ReportContext, 'cityPos' | 'cityWallsLevel'>, city: number, faction?: Faction): string {
+/** An item in a report line: an improvement names its tile ("Farm, 1 tile W"), a Walls upgrade its stack, anything else its own name. */
+function builtName(item: ProductionItem, ctx: Pick<ReportContext, 'cityPos' | 'cityWallsUpgrades'>, city: number, faction?: Faction): string {
   if (isWallsUpgrade(item)) {
-    const level = ctx.cityWallsLevel?.(city, 'before');
-    return wallsUpgradeName(level ?? 0, itemName({ kind: 'Building', building: 'Walls' }, faction));
+    const upgrades = ctx.cityWallsUpgrades?.(city, 'before');
+    return wallsUpgradeName(upgrades ?? 0, itemName({ kind: 'Building', building: 'Walls' }, faction));
   }
   const pos = item.kind === 'Improvement' ? ctx.cityPos(city) : null;
   return item.kind === 'Improvement' && pos ? improvementTitle(item, pos, null) : itemName(item, faction);
@@ -1975,12 +1981,15 @@ function builtName(item: ProductionItem, ctx: Pick<ReportContext, 'cityPos' | 'c
 
 const isWallsUpgrade = (item: ProductionItem): boolean => item.kind === 'Building' && item.building === 'UpgradeWalls';
 
-/** "Agra completed a Granary"-style line; a Walls upgrade names the level reached ("Agra raised its Walls to III"). */
+/** "Agra completed a Granary"-style line; a Walls upgrade names the fortification bonus reached or repair at the cap. */
 function completedText(item: ProductionItem, ctx: ReportContext, city: number, faction?: Faction): string {
-  const level = isWallsUpgrade(item) ? ctx.cityWallsLevel?.(city, 'after') : null;
-  const before = isWallsUpgrade(item) ? ctx.cityWallsLevel?.(city, 'before') : null;
-  // At the era's cap Upgrade Walls repairs the bar instead (the level stays).
-  if (level && before === level) return `${ctx.cityName(city)} repaired its ${itemName({ kind: 'Building', building: 'Walls' }, faction)}`;
-  if (level && level > 1) return `${ctx.cityName(city)} raised its ${itemName({ kind: 'Building', building: 'Walls' }, faction)} to ${wallLevelLabel(level)}`;
+  if (isWallsUpgrade(item)) {
+    const after = ctx.cityWallsUpgrades?.(city, 'after');
+    const before = ctx.cityWallsUpgrades?.(city, 'before');
+    const walls = itemName({ kind: 'Building', building: 'Walls' }, faction);
+    // At max fortification (+50%) Upgrade Walls repairs the bar instead (upgrade count stays unchanged).
+    if (after != null && before != null && after === before) return `${ctx.cityName(city)} repaired its ${walls}`;
+    if (after != null && after > 0) return `${ctx.cityName(city)} fortified its ${walls} (+${after * WALL_UPGRADE_BONUS_PERCENT}%)`;
+  }
   return `${ctx.cityName(city)} completed ${builtName(item, ctx, city, faction)}`;
 }

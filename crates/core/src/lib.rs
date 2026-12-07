@@ -103,8 +103,10 @@ pub mod rules;
 /// 105: Passive repair for damaged standing regular Walls (#863): after `combat::WALLS_QUIET_TURNS` (5) turns without a hit (`City::last_attacked_turn`) and with no adjacent at-war military unit, standing regular Walls (`wall_tier() > 0 && walls_damage > 0`) regain `combat::WALLS_REPAIR_PER_TURN` (20) HP per turn (`rules::cities::repair_walls`); breached regular Walls never rebuild passively. `combat::CONSTANTINOPLE_WALLS_QUIET_TURNS` is raised from 2 to 5 turns. `CityDetail` gains `walls_repair_in` and `walls_repair_blocked` (omitted when absent/false). Save shape is unchanged.
 /// 106: Coast-only unit embarkation (#967): researching Ancient `Currency` (`data::EMBARK_TECH`) allows land units to enter `Terrain::Coast` starting the following turn at 1 move per step (no road bonus, land tie-break on equal-cost routes, existing `passage_allowed` border rules). Embarked units fight at normal strength with 0% terrain defense and no fortification bonus (idle fortification accrual suppressed on water), and Settlers cannot found cities on `Coast`. Deep `Ocean` remains impassable. Save shape is unchanged.
 /// 107: Trade & 30-turn leases (#1008, behind `GameSetup::deals`): `GPT_DEAL_TURNS` is raised from 10 to 30 turns; `Order::ProposeTreaty` and `PeaceProposal` gain optional `resources: Vec<ResourceTerm>` for 30-turn strategic resource supply leases (`RESOURCE_DEAL_TURNS = 30`, stored in `DiplomacyState::resource_deals` and exposed in `DiplomacyView::resource_deals`), usable standalone via `TreatyKind::Trade` or bundled into Peace/Alliance/Open Borders; `DiplomacyView::spare_supply` exposes met living empires' spare supply for mutually revealed strategic resources; declaring War while owing active net GPT records a visible betrayal (`BETRAYAL_TURNS = 20`). New save fields default empty.
-/// 108: Coastal bonus resource Fish (`Resource::Fish` on `Coast`, +2 Food improved, sparse outside start `CLEAR_RADIUS`), turn-one `ImprovementKind::FishingBoats` (30 Production, upgrades to Aquaculture at `GreenRevolution` for +1 Food, un-pillageable like `Aquaculture`), and `settlement::site_potential` counts water yields (`Coast`/`Ocean`) as cities work them (#932).
-pub const RULES_VERSION: u32 = 108;
+/// 108: Post-Industrialization VP pacing and auto-scaling Walls (#1010): (1) World Wonders are worth 1 VP (`scoring::GREAT_WORK_VP`) and score only for their builder while held (capture denies the builder's 1 VP and awards 0 VP to the captor); (2) World Age cards score 1 VP through World War (Ages 2–7) and 2 VP from Modern Era (Ages 8–9, `objectives::TWO_VP_FROM_ERA = 8`, `TRIBUTE_GOLD_TWO = [1900, 2100]`); (3) standing Walls auto-scale their base tier to the owner's current era on completion and at turn-end (preserving damage so era-up never heals mid-siege), while `BuildingKind::UpgradeWalls` adds stackable +10% Walls HP fortification (`City::walls_upgrades`, up to `data::MAX_WALL_UPGRADES = 5`, plus immediate repair; reset on breach/strip). `City`, `CityMemory`, and `CityView` gain `walls_upgrades` (omitted when 0).
+/// 109: Post-Game Map Replay (#1015): `GameHistory` gains `owner_deltas` (per-turn `(tile_index, Option<PlayerId>)` tile ownership changes) and `city_events` (`CityHistoryEvent`: city foundings, transfers, and removals with tile index and original-capital flag), both omitted when empty; `PlayerView` gains `replay_terrain` (full terrain array, present only when `finished && full`). No rule changes.
+/// 110: Coastal bonus resource Fish (`Resource::Fish` on `Coast`, +2 Food improved, sparse outside start `CLEAR_RADIUS`), turn-one `ImprovementKind::FishingBoats` (30 Production, upgrades to Aquaculture at `GreenRevolution` for +1 Food, un-pillageable like `Aquaculture`), and `settlement::site_potential` counts water yields (`Coast`/`Ocean`) as cities work them (#932).
+pub const RULES_VERSION: u32 = 110;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;
@@ -119,8 +121,10 @@ pub mod yields_cache;
 pub use events::Event;
 pub use forecast::{
     AlongsideAttack, AssaultGarrison, AttackMode, BattleForecast, CityAssaultForecast,
-    GarrisonForecast, city_attack_target, city_fires, city_strike_target, forecast_attack,
-    forecast_attack_mode, forecast_city_assault, forecast_city_strike,
+    CombinedAttackInput, CombinedAttackKind, CombinedAttacker, CombinedCityFire,
+    CombinedUnitForecast, GarrisonForecast, city_attack_target, city_fires, city_strike_target,
+    forecast_attack, forecast_attack_mode, forecast_city_assault, forecast_city_strike,
+    forecast_combined_attack, forecast_combined_attack_with_departing,
 };
 pub use game::{new_game, try_new_game};
 pub use hex::Hex;

@@ -66,29 +66,92 @@ fn sites(v: &PlayerView) -> (Hex, Hex) {
     (a, b)
 }
 
+fn at_peace(mut v: PlayerView) -> PlayerView {
+    v.diplomacy.legacy = false;
+    v
+}
+
 #[test]
-fn every_veteran_founds_in_the_same_turn_at_any_city_count() {
-    // Seven cities, seven guards and two veterans: the old path stops at six cities, sends
-    // one founder a turn and needs more army than cities.
-    let base = rome(7).build();
+fn every_veteran_founds_up_to_six_cities_then_stays_a_soldier() {
+    // Four cities, four guards and two veterans: both veterans found in the same turn up to 6.
+    let base = at_peace(rome(4).build());
     let (a, b) = sites(&base);
-    let v = veteran(veteran(rome(7), 1, a, 100), 2, b, 100).build();
+    let v = at_peace(veteran(veteran(rome(4), 1, a, 100), 2, b, 100).build());
     let mut on = hard(&v, 1);
     on.plan_settlers();
     assert!(founds(&on, 1) && founds(&on, 2), "{:?}", on.orders);
-    let mut off = hard(&v, 0);
-    off.plan_settlers();
-    assert!(!founds(&off, 1) && !founds(&off, 2), "{:?}", off.orders);
+    // At 6+ cities, veterans stay as soldiers instead of founding past the cap.
+    let v7 = at_peace(veteran(veteran(rome(6), 1, a, 100), 2, b, 100).build());
+    let mut capped = hard(&v7, 1);
+    capped.plan_settlers();
+    assert!(
+        !founds(&capped, 1) && !founds(&capped, 2),
+        "{:?}",
+        capped.orders
+    );
+}
+
+#[test]
+fn one_city_rome_keeps_a_standing_army_and_respects_public_war_through_fog() {
+    // 1-city Rome with only 1 soldier (the veteran itself) refuses to spend its last soldier.
+    let base = at_peace(
+        ViewBuilder::new(48, 24)
+            .faction(Faction::Rome)
+            .city(1, ME, HOME, 3)
+            .build(),
+    );
+    let (a, _) = sites(&base);
+    let solo = at_peace(
+        veteran(
+            ViewBuilder::new(48, 24)
+                .faction(Faction::Rome)
+                .city(1, ME, HOME, 3),
+            1,
+            a,
+            100,
+        )
+        .build(),
+    );
+    let mut p_solo = hard(&solo, 1);
+    p_solo.plan_settlers();
+    assert!(
+        !founds(&p_solo, 1),
+        "must not spend only soldier: {:?}",
+        p_solo.orders
+    );
+
+    // Adding a capital guard lets 1-city Rome found at peace (leaving 1 soldier).
+    let peace_two = at_peace(veteran(rome(1), 1, a, 100).build());
+    let mut p_peace = hard(&peace_two, 1);
+    p_peace.plan_settlers();
+    assert!(
+        founds(&p_peace, 1),
+        "should found with guard at peace: {:?}",
+        p_peace.orders
+    );
+
+    // At public War with ENEMY even with zero revealed enemy cities, wartime floor (cities + 1 = 2)
+    // holds back a 2-soldier Rome from founding.
+    let war_fogged = veteran(rome(1), 1, a, 100).build();
+    assert!(war_fogged.at_war(ME, ENEMY));
+    assert!(war_fogged.cities.iter().all(|c| c.owner == ME));
+    let mut p_war = hard(&war_fogged, 1);
+    p_war.plan_settlers();
+    assert!(
+        !founds(&p_war, 1),
+        "must respect public war even when enemy cities are in fog: {:?}",
+        p_war.orders
+    );
 }
 
 #[test]
 fn a_veteran_off_a_site_walks_to_the_nearest_one_and_keeps_it() {
     // One hex short of the tight sites beside the city: it takes one a single march away.
-    let base = rome(2).build();
+    let base = at_peace(rome(2).build());
     let (a, _) = sites(&base);
     let start = Hex::new(a.q, a.r - 1);
     assert!(!legal(&base, start));
-    let v = veteran(rome(2), 1, start, 100).build();
+    let v = at_peace(veteran(rome(2), 1, start, 100).build());
     let mut p = hard(&v, 1);
     p.plan_settlers();
     let to = walks(&p, 1).expect("a march to a site");
@@ -109,10 +172,10 @@ fn a_veteran_off_a_site_walks_to_the_nearest_one_and_keeps_it() {
 
 #[test]
 fn a_remembered_site_that_stops_being_legal_is_replaced() {
-    let base = rome(2).build();
+    let base = at_peace(rome(2).build());
     let (a, _) = sites(&base);
     let start = Hex::new(a.q, a.r - 1);
-    let v = veteran(rome(2), 1, start, 100).build();
+    let v = at_peace(veteran(rome(2), 1, start, 100).build());
     let mut p = hard(&v, 1);
     // A tile inside the first city's spacing: no longer a site.
     let stale = Hex::new(HOME.q, HOME.r + 2);
@@ -125,11 +188,25 @@ fn a_remembered_site_that_stops_being_legal_is_replaced() {
 
 #[test]
 fn two_veterans_never_take_sites_inside_each_others_spacing() {
-    let base = rome(2).build();
+    let base = at_peace(rome(2).build());
     let (a, _) = sites(&base);
     let beside = a.neighbors()[0];
     assert!(legal(&base, beside));
-    let v = veteran(veteran(rome(2), 1, a, 100), 2, beside, 100).build();
+    // Include one extra guard so the peacetime standing-army floor lets both veterans found.
+    let v = at_peace(
+        veteran(
+            veteran(
+                rome(2).unit(99, ME, UnitKind::Spearman, Hex::new(HOME.q + 1, HOME.r)),
+                1,
+                a,
+                100,
+            ),
+            2,
+            beside,
+            100,
+        )
+        .build(),
+    );
     let mut p = hard(&v, 1);
     p.plan_settlers();
     assert!(founds(&p, 1), "{:?}", p.orders);
@@ -169,26 +246,18 @@ fn the_garrison_of_a_city_under_attack_and_a_wounded_veteran_do_not_found() {
 
 #[test]
 fn a_wounded_veteran_leaves_a_siege_below_half_health_but_not_a_fallen_city() {
-    // The opening siege keeps a lightly wounded veteran at the walls, not a badly hurt one.
-    let rival = Hex::new(HOME.q + 8, HOME.r);
+    // Once Rome has 3 cities, the opening siege keeps a lightly wounded veteran at the walls,
+    // not a badly hurt one (unless the city is already at 0 HP).
+    let rival = Hex::new(HOME.q + 14, HOME.r);
     let at = Hex::new(rival.q - 1, rival.r);
     for (hp, city_hp, stays) in [(70, 100, true), (40, 100, false), (40, 0, true)] {
-        let mut v = veteran(
-            ViewBuilder::new(48, 24)
-                .faction(Faction::Rome)
-                .city(1, ME, HOME, 3)
-                .city(5, ENEMY, rival, 3),
-            1,
-            at,
-            hp,
-        )
-        .build();
+        let mut v = veteran(rome(3).city(50, ENEMY, rival, 3), 1, at, hp).build();
         v.cities.iter_mut().find(|c| c.pos == rival).unwrap().hp = city_hp;
         let mut p = hard(&v, 1);
         p.decisions.rome_opening_march = 1;
         // `rome_opening_finish` rests wounded units at the siege; off, to test this rule alone.
         p.decisions.rome_opening_finish = 0;
-        p.campaigns.rome_opening_target = Some(legatum_core::CityId(5));
+        p.campaigns.rome_opening_target = Some(legatum_core::CityId(50));
         assert!(p.rome_opening_active());
         let u = v.units.iter().find(|u| u.id == UnitId(1)).unwrap();
         assert_eq!(p.rome_founder_kept(u), Some(Kept::Siege));
@@ -197,23 +266,26 @@ fn a_wounded_veteran_leaves_a_siege_below_half_health_but_not_a_fallen_city() {
 }
 
 #[test]
-fn replacement_melee_is_trained_past_six_cities_only_with_the_gene() {
-    let melee_orders = |gene: i32| {
-        let v = rome(7).build();
-        let mut p = hard(&v, gene);
-        p.plan_cities();
-        p.orders
-            .iter()
-            .filter(|o| {
-                matches!(o, Order::SetProduction {
-                    item: legatum_core::ProductionItem::Unit { unit },
-                    ..
-                } if data::unit_class(*unit) == Some(UnitClass::Melee))
-            })
-            .count()
-    };
-    let (off, on) = (melee_orders(0), melee_orders(1));
-    assert!(on > off, "melee builds: gene off {off}, on {on}");
+fn replacement_melee_override_stops_past_early_expansion() {
+    // Past 5 cities, Rome stops forcing melee-only replacement builds so cities can invest in
+    // buildings, science, and combined arms.
+    let v = rome(6).build();
+    let mut p = hard(&v, 1);
+    p.plan_cities();
+    let melee_orders = p
+        .orders
+        .iter()
+        .filter(|o| {
+            matches!(o, Order::SetProduction {
+                item: legatum_core::ProductionItem::Unit { unit },
+                ..
+            } if data::unit_class(*unit) == Some(UnitClass::Melee))
+        })
+        .count();
+    assert_eq!(
+        melee_orders, 0,
+        "past 5 cities Rome should not force melee-only spam"
+    );
 }
 
 const FALLEN: Hex = Hex::new(HOME.q + 8, HOME.r);

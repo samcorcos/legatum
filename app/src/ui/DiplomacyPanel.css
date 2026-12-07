@@ -545,6 +545,34 @@ dialog.diplomacy-takeover::backdrop {
 .trade-unmet { display: flex; align-items: center; gap: 10px; margin-top: 4px !important; font-size: 13px; }
 .trade-unmet .relations-unknown { width: 22px; height: 22px; flex: none; }
 
+/* Quick deals Sell / Buy strategic resource tabs */
+.trade-subtabs { display: inline-flex; align-items: center; border: 1px solid var(--control-border); background: color-mix(in srgb, var(--panel-2) 45%, var(--panel)); }
+.trade-subtab { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 14px; border: 0; border-right: 1px solid var(--rule); background: transparent; color: var(--ink-2); font: 600 13px/1.2 var(--sans); cursor: pointer; }
+.trade-subtab:last-child { border-right: 0; }
+.trade-subtab:hover:not(.on) { background: var(--panel-2); color: var(--ink); }
+.trade-subtab.on { background: var(--primary-bg); color: var(--primary-ink); }
+.trade-subtab:focus-visible, .trade-res-pill:focus-visible, .trade-pay-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.trade-tab-badge { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; font: 700 11px/1 var(--num-font, var(--sans)); background: color-mix(in srgb, var(--ink) 14%, transparent); color: inherit; }
+.trade-subtab.on .trade-tab-badge { background: color-mix(in srgb, var(--primary-ink) 22%, transparent); }
+.trade-res-wrap { display: flex; flex-direction: column; gap: 10px; }
+.trade-res-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; }
+.trade-res-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.trade-res-pill { display: inline-flex; align-items: baseline; gap: 8px; min-height: 36px; padding: 6px 12px; border: 1px solid var(--control-border); background: var(--btn-bg); color: var(--ink); font: 500 13px/1.2 var(--sans); cursor: pointer; }
+.trade-res-pill:hover:not(.on) { border-color: var(--ink); background: var(--panel-2); }
+.trade-res-pill.on { background: var(--primary-bg); border-color: var(--primary-bg); color: var(--primary-ink); }
+.trade-res-count { font-size: 12px; opacity: 0.82; }
+.trade-pay-toggle { display: inline-flex; border: 1px solid var(--control-border); background: color-mix(in srgb, var(--panel-2) 45%, var(--panel)); }
+.trade-pay-btn { min-height: 34px; padding: 5px 11px; border: 0; border-right: 1px solid var(--rule); background: transparent; color: var(--ink-2); font: 600 12px/1.2 var(--sans); cursor: pointer; white-space: nowrap; }
+.trade-pay-btn:last-child { border-right: 0; }
+.trade-pay-btn:hover:not(.on) { background: var(--panel-2); color: var(--ink); }
+.trade-pay-btn.on { background: var(--ink); color: var(--panel); }
+.trade-res-hint { margin: 0 !important; font-size: 13px; }
+.trade-res-grid { min-width: 560px; }
+.trade-empire-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.trade-spare-tag { font: 600 12px/1.2 var(--sans); color: var(--ink-2); }
+.trade-res-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.trade-propose-btn, .trade-customize-btn { min-height: 34px; padding: 5px 12px; font-size: 13px; }
+
 /* The leader screen: what they would agree to, then a few clear actions */
 .leader-agree { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--rule); }
 .leader-agree h4 { margin: 0; }
