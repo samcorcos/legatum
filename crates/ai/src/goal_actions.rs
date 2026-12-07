@@ -625,6 +625,26 @@ mod tests {
     }
 
     #[test]
+    fn hard_aztecs_delay_non_closing_new_fire_to_85_percent_while_closing_early() {
+        let swarms_hard = |v: &PlayerView| {
+            goal_actions_hard(v).contains(&Order::Action {
+                action: Action::Swarm,
+            })
+        };
+        // At 75% (T225 of 300) when not starting the hold: Normal fires, Hard waits.
+        let mut t225 = aztecs(225, 5, 20);
+        t225.turn_limit = None;
+        assert!(swarms(&t225));
+        assert!(!swarms_hard(&t225));
+        // At 85% (T255 of 300): Hard banks the 2 VP.
+        let mut t255 = aztecs(255, 5, 20);
+        t255.turn_limit = None;
+        assert!(swarms_hard(&t255));
+        // When New Fire starts the winning hold, Hard still fires immediately.
+        assert!(swarms_hard(&aztecs(70, 18, 20)));
+    }
+
+    #[test]
     fn the_swarm_is_not_ordered_when_unavailable() {
         let mut v = aztecs(120, 5, 20);
         v.actions.swarm.as_mut().unwrap().blocker = Some("short".into());

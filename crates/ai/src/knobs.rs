@@ -114,6 +114,32 @@ mod tests {
         for f in Faction::ALL {
             let k = Knobs::for_faction(f);
             assert_eq!(k, k.clamped());
+            for d in [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard] {
+                let kd = Knobs::for_faction_difficulty(f, d);
+                assert_eq!(kd, kd.clamped());
+            }
+        }
+    }
+
+    #[test]
+    fn hard_aztecs_knobs_leave_easy_normal_and_other_factions_unchanged() {
+        assert_eq!(
+            Knobs::for_faction_difficulty(Faction::Aztecs, AiDifficulty::Hard),
+            Knobs::new(75, 55, 85, 100, 45)
+        );
+        for d in [AiDifficulty::Easy, AiDifficulty::Normal] {
+            assert_eq!(
+                Knobs::for_faction_difficulty(Faction::Aztecs, d),
+                Knobs::for_faction(Faction::Aztecs)
+            );
+        }
+        for f in Faction::ALL {
+            if f != Faction::Aztecs {
+                assert_eq!(
+                    Knobs::for_faction_difficulty(f, AiDifficulty::Hard),
+                    Knobs::for_faction(f)
+                );
+            }
         }
     }
 }
