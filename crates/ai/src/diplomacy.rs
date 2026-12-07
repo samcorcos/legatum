@@ -1912,6 +1912,9 @@ impl Planner<'_> {
                     + 25 * i32::from(coalition)
                     + 20 * i32::from(shared_threat)
                     + 15 * i32::from(self.endangered())
+                    + 35 * i32::from(
+                        self.mongol_horde() && leader != Some(other) && budget.held < 2,
+                    )
                     + alliance_security(ours, theirs, distance)
                         * (100 - self.decisions.ally_exit_discount_percent)
                         / 100

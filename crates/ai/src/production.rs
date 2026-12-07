@@ -4526,7 +4526,7 @@ impl Planner<'_> {
                             && self.difficulty == AiDifficulty::Hard
                             && self.view().rule_experiments.egypt_nile()
                             && has(BuildingKind::Granary));
-                    let developed = if self.mongol_horde() && cities >= 4 {
+                    let developed = if self.mongol_horde() && cities >= 5 {
                         let needs_workshop = !has(BuildingKind::Workshop)
                             && d.options.iter().any(|o| {
                                 o.item
