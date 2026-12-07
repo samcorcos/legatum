@@ -83,6 +83,37 @@ def load_manifest(
     }
 
 
+def _normalize_setup_protocol(setup: dict[str, Any]) -> dict[str, Any]:
+    """Normalize GameSetup fields serialized by legatum-sim, excluding per-game seed/factions."""
+    norm: dict[str, Any] = {
+        "legacy_all_war": False,
+        "barbarians": False,
+        "ai_alliances": False,
+        "deals": False,
+        "rule_experiments": {},
+    }
+    for k, v in setup.items():
+        if k in ("seed", "players"):
+            continue
+        norm[k] = v
+    players = setup.get("players")
+    if isinstance(players, list):
+        norm["player_count"] = len(players)
+        norm["player_seats"] = [
+            {
+                "team": p.get("team"),
+                "is_human": bool(p.get("is_human", False)),
+                "difficulty": p.get("difficulty"),
+            }
+            for p in players
+            if isinstance(p, dict)
+        ]
+    else:
+        norm["player_count"] = None
+        norm["player_seats"] = None
+    return norm
+
+
 def _extract_meta_protocol(meta: dict[str, Any]) -> dict[str, Any]:
     """Extract protocol-relevant fields from legatum-sim RunMeta."""
     proxy = meta.get("proxy")
@@ -97,21 +128,15 @@ def _extract_meta_protocol(meta: dict[str, Any]) -> dict[str, Any]:
             "opening": proxy.get("opening"),
         }
     setup = meta.get("first_setup")
-    setup_proto = None
-    if isinstance(setup, dict):
-        setup_players = setup.get("players")
-        setup_proto = {
-            "player_count": len(setup_players) if isinstance(setup_players, list) else None,
-            "map_width": setup.get("map_width"),
-            "map_height": setup.get("map_height"),
-            "barbarians": setup.get("barbarians"),
-            "legacy_all_war": setup.get("legacy_all_war"),
-            "rules_version": setup.get("rules_version"),
-        }
+    setup_proto = _normalize_setup_protocol(setup) if isinstance(setup, dict) else None
     return {
         "brain": meta.get("brain"),
         "proxy": proxy_proto,
         "proxy_version": meta.get("proxy_version"),
+        "difficulty_rotation": meta.get("difficulty_rotation"),
+        "strategies": meta.get("strategies") or [],
+        "strategy_matchups": bool(meta.get("strategy_matchups", False)),
+        "all_factions": bool(meta.get("all_factions", False)),
         "safety_cap": meta.get("safety_cap"),
         "turn_limit": meta.get("turn_limit"),
         "first_setup": setup_proto,
@@ -511,6 +536,44 @@ def _is_scenario_win(run_row: dict[str, Any]) -> bool:
     return str(run_row.get("outcome", "")).lower() == "won"
 
 
+def _rollup_single_checkpoints(items: list[dict[str, Any]]) -> dict[str, Any]:
+    runs = sum(x["runs"] for x in items)
+    wins = sum(x["wins"] for x in items)
+    return {
+        "checkpoints": len(items),
+        "total_runs": runs,
+        "wins": wins,
+        "pooled_win_rate": (wins / runs) if runs else 0.0,
+        "checkpoint_mean_win_rate": sum(x["win_rate"] for x in items) / len(items),
+        "mean_score": sum(x["mean_score"] * x["runs"] for x in items) / runs if runs else 0.0,
+    }
+
+
+def _rollup_paired_checkpoints(items: list[dict[str, Any]]) -> dict[str, Any]:
+    runs = sum(x["runs"] for x in items)
+    b_wins = sum(x["base_wins"] for x in items)
+    c_wins = sum(x["cand_wins"] for x in items)
+    gained = sum(x["gained"] for x in items)
+    lost = sum(x["lost"] for x in items)
+    base_cp_mean = sum(x["base_win_rate"] for x in items) / len(items)
+    cand_cp_mean = sum(x["cand_win_rate"] for x in items) / len(items)
+    return {
+        "checkpoints": len(items),
+        "runs": runs,
+        "base_wins": b_wins,
+        "cand_wins": c_wins,
+        "pooled_base_win_rate": (b_wins / runs) if runs else 0.0,
+        "pooled_cand_win_rate": (c_wins / runs) if runs else 0.0,
+        "win_delta_pp": ((c_wins - b_wins) / runs * 100.0) if runs else 0.0,
+        "checkpoint_mean_base_win_rate": base_cp_mean,
+        "checkpoint_mean_cand_win_rate": cand_cp_mean,
+        "checkpoint_mean_win_delta_pp": (cand_cp_mean - base_cp_mean) * 100.0,
+        "gained": gained,
+        "lost": lost,
+        "mcnemar_p": mcnemar_two_sided_p(gained, lost),
+    }
+
+
 def summarize_checkpoint_arm(
     directory: Path,
     manifest: dict[str, Any],
@@ -519,6 +582,7 @@ def summarize_checkpoint_arm(
         raise ValueError("Manifest contains no checkpoints to summarize")
     entries = []
     by_category: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    by_split: dict[str, list[dict[str, Any]]] = defaultdict(list)
 
     for cp in manifest["checkpoints"]:
         data = _load_checkpoint_file(directory, cp["id"])
@@ -541,23 +605,18 @@ def summarize_checkpoint_arm(
         }
         entries.append(entry)
         by_category[cp["category"]].append(entry)
+        by_split[cp["split"]].append(entry)
 
-    category_summary = {}
-    for cat, items in sorted(by_category.items()):
-        category_summary[cat] = {
-            "checkpoints": len(items),
-            "total_runs": sum(x["runs"] for x in items),
-            "mean_win_rate": sum(x["win_rate"] for x in items) / len(items),
-            "mean_score": sum(x["mean_score"] for x in items) / len(items),
-        }
-
-    overall_wr = sum(x["win_rate"] for x in entries) / len(entries)
+    overall = _rollup_single_checkpoints(entries)
     return {
         "checkpoints_found": len(entries),
         "checkpoints_expected": len(manifest["checkpoints"]),
-        "total_runs": sum(x["runs"] for x in entries),
-        "mean_win_rate": overall_wr,
-        "by_category": category_summary,
+        "total_runs": overall["total_runs"],
+        "total_wins": overall["wins"],
+        "pooled_win_rate": overall["pooled_win_rate"],
+        "checkpoint_mean_win_rate": overall["checkpoint_mean_win_rate"],
+        "by_split": {s: _rollup_single_checkpoints(items) for s, items in sorted(by_split.items())},
+        "by_category": {c: _rollup_single_checkpoints(items) for c, items in sorted(by_category.items())},
         "checkpoints": entries,
     }
 
@@ -572,9 +631,7 @@ def compare_checkpoint_arms(
 
     paired_entries = []
     by_category: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    total_gained = 0
-    total_lost = 0
-    total_paired_runs = 0
+    by_split: dict[str, list[dict[str, Any]]] = defaultdict(list)
 
     for cp in manifest["checkpoints"]:
         cid = cp["id"]
@@ -624,9 +681,6 @@ def compare_checkpoint_arms(
             c_scores.append(float(cr.get("score", 0)))
 
         n = len(run_ids)
-        total_gained += gained
-        total_lost += lost
-        total_paired_runs += n
         entry = {
             "id": cid,
             "title": (base_data.get("scenario") or {}).get("title", cid),
@@ -647,36 +701,27 @@ def compare_checkpoint_arms(
         }
         paired_entries.append(entry)
         by_category[cp["category"]].append(entry)
+        by_split[cp["split"]].append(entry)
 
-    category_summary = {}
-    for cat, items in sorted(by_category.items()):
-        cg = sum(x["gained"] for x in items)
-        cl = sum(x["lost"] for x in items)
-        category_summary[cat] = {
-            "checkpoints": len(items),
-            "runs": sum(x["runs"] for x in items),
-            "base_mean_win_rate": sum(x["base_win_rate"] for x in items) / len(items),
-            "cand_mean_win_rate": sum(x["cand_win_rate"] for x in items) / len(items),
-            "win_delta_pp": sum(x["win_delta_pp"] for x in items) / len(items),
-            "gained": cg,
-            "lost": cl,
-            "mcnemar_p": mcnemar_two_sided_p(cg, cl),
-        }
-
-    base_mean = sum(x["base_win_rate"] for x in paired_entries) / len(paired_entries)
-    cand_mean = sum(x["cand_win_rate"] for x in paired_entries) / len(paired_entries)
+    overall = _rollup_paired_checkpoints(paired_entries)
     return {
         "checkpoints_paired": len(paired_entries),
-        "total_paired_runs": total_paired_runs,
-        "base_mean_win_rate": base_mean,
-        "cand_mean_win_rate": cand_mean,
-        "win_delta_pp": (cand_mean - base_mean) * 100.0,
+        "total_paired_runs": overall["runs"],
+        "total_base_wins": overall["base_wins"],
+        "total_cand_wins": overall["cand_wins"],
+        "pooled_base_win_rate": overall["pooled_base_win_rate"],
+        "pooled_cand_win_rate": overall["pooled_cand_win_rate"],
+        "win_delta_pp": overall["win_delta_pp"],
+        "checkpoint_mean_base_win_rate": overall["checkpoint_mean_base_win_rate"],
+        "checkpoint_mean_cand_win_rate": overall["checkpoint_mean_cand_win_rate"],
+        "checkpoint_mean_win_delta_pp": overall["checkpoint_mean_win_delta_pp"],
         "flips": {
-            "gained": total_gained,
-            "lost": total_lost,
-            "mcnemar_p": mcnemar_two_sided_p(total_gained, total_lost),
+            "gained": overall["gained"],
+            "lost": overall["lost"],
+            "mcnemar_p": overall["mcnemar_p"],
         },
-        "by_category": category_summary,
+        "by_split": {s: _rollup_paired_checkpoints(items) for s, items in sorted(by_split.items())},
+        "by_category": {c: _rollup_paired_checkpoints(items) for c, items in sorted(by_category.items())},
         "checkpoints": paired_entries,
     }
 
@@ -764,17 +809,40 @@ def render_markdown(
         if "checkpoints_paired" in ck:
             flips = ck["flips"]
             lines.extend([
-                f"Paired checkpoints: `{ck['checkpoints_paired']}` ({ck['total_paired_runs']} paired runs). "
-                f"Unweighted mean hold/win rate: **{ck['base_mean_win_rate'] * 100:.1f}% → {ck['cand_mean_win_rate'] * 100:.1f}%** "
+                f"Paired checkpoints: `{ck['checkpoints_paired']}` (`{ck['total_paired_runs']}` paired runs). "
+                f"Run-weighted pooled hold/win rate: **{ck['total_base_wins']}/{ck['total_paired_runs']} "
+                f"({ck['pooled_base_win_rate'] * 100:.1f}%) → {ck['total_cand_wins']}/{ck['total_paired_runs']} "
+                f"({ck['pooled_cand_win_rate'] * 100:.1f}%)** "
                 f"(**{ck['win_delta_pp']:+.1f} pp**, flips `+{flips['gained']} / -{flips['lost']}`, McNemar `p = {flips['mcnemar_p']:.4f}`).",
                 "",
-                "| Category | Checkpoints | Base WR | Cand WR | Delta | Flips (McNemar) |",
-                "|---|---:|---:|---:|---:|---:|",
+                f"_Descriptive equal-weighted checkpoint average: "
+                f"{ck['checkpoint_mean_base_win_rate'] * 100:.1f}% → {ck['checkpoint_mean_cand_win_rate'] * 100:.1f}% "
+                f"({ck['checkpoint_mean_win_delta_pp']:+.1f} pp)._",
+                "",
+                "| Split | Checkpoints | Runs | Pooled Base WR | Pooled Cand WR | Delta | Flips (McNemar) |",
+                "|---|---:|---:|---:|---:|---:|---:|",
+            ])
+            split_order = [s for s in ("held_out", "train") if s in ck["by_split"]] + [
+                s for s in sorted(ck["by_split"]) if s not in ("held_out", "train")
+            ]
+            for sp in split_order:
+                row = ck["by_split"][sp]
+                lines.append(
+                    f"| `{sp}` | {row['checkpoints']} | {row['runs']} | "
+                    f"{row['base_wins']}/{row['runs']} ({row['pooled_base_win_rate'] * 100:.1f}%) | "
+                    f"{row['cand_wins']}/{row['runs']} ({row['pooled_cand_win_rate'] * 100:.1f}%) | "
+                    f"{row['win_delta_pp']:+.1f} pp | +{row['gained']}/-{row['lost']} (`p={row['mcnemar_p']:.3f}`) |"
+                )
+            lines.extend([
+                "",
+                "| Category | Checkpoints | Runs | Pooled Base WR | Pooled Cand WR | Delta | Flips (McNemar) |",
+                "|---|---:|---:|---:|---:|---:|---:|",
             ])
             for cat, row in ck["by_category"].items():
                 lines.append(
-                    f"| `{cat}` | {row['checkpoints']} | {row['base_mean_win_rate'] * 100:.1f}% | "
-                    f"{row['cand_mean_win_rate'] * 100:.1f}% | {row['win_delta_pp']:+.1f} pp | "
+                    f"| `{cat}` | {row['checkpoints']} | {row['runs']} | "
+                    f"{row['pooled_base_win_rate'] * 100:.1f}% | "
+                    f"{row['pooled_cand_win_rate'] * 100:.1f}% | {row['win_delta_pp']:+.1f} pp | "
                     f"+{row['gained']}/-{row['lost']} (`p={row['mcnemar_p']:.3f}`) |"
                 )
             lines.extend([
@@ -792,15 +860,31 @@ def render_markdown(
         else:
             lines.extend([
                 f"Checkpoints: `{ck['checkpoints_found']}/{ck['checkpoints_expected']}` "
-                f"({ck['total_runs']} runs). Unweighted mean hold/win rate: **{ck['mean_win_rate'] * 100:.1f}%**.",
+                f"(`{ck['total_runs']}` runs). Run-weighted pooled hold/win rate: "
+                f"**{ck['total_wins']}/{ck['total_runs']} ({ck['pooled_win_rate'] * 100:.1f}%)** "
+                f"_(descriptive equal-weighted checkpoint average: {ck['checkpoint_mean_win_rate'] * 100:.1f}%)_.",
                 "",
-                "| Category | Checkpoints | Runs | Mean WR | Mean Score |",
+                "| Split | Checkpoints | Runs | Pooled WR | Mean Score |",
+                "|---|---:|---:|---:|---:|",
+            ])
+            split_order = [s for s in ("held_out", "train") if s in ck["by_split"]] + [
+                s for s in sorted(ck["by_split"]) if s not in ("held_out", "train")
+            ]
+            for sp in split_order:
+                row = ck["by_split"][sp]
+                lines.append(
+                    f"| `{sp}` | {row['checkpoints']} | {row['total_runs']} | "
+                    f"{row['wins']}/{row['total_runs']} ({row['pooled_win_rate'] * 100:.1f}%) | {row['mean_score']:.0f} |"
+                )
+            lines.extend([
+                "",
+                "| Category | Checkpoints | Runs | Pooled WR | Mean Score |",
                 "|---|---:|---:|---:|---:|",
             ])
             for cat, row in ck["by_category"].items():
                 lines.append(
                     f"| `{cat}` | {row['checkpoints']} | {row['total_runs']} | "
-                    f"{row['mean_win_rate'] * 100:.1f}% | {row['mean_score']:.0f} |"
+                    f"{row['pooled_win_rate'] * 100:.1f}% | {row['mean_score']:.0f} |"
                 )
             lines.extend([
                 "",

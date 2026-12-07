@@ -74,14 +74,31 @@ def make_proxy_payload(
     proxy_version: int = 7,
     difficulty: str = "Hard",
     player_count: int = 8,
-    map_width: int = 48,
-    map_height: int = 32,
+    width: int = 48,
+    height: int = 32,
+    deals: bool = True,
+    rule_experiments: dict | None = None,
 ) -> dict:
+    first_setup: dict = {
+        "seed": str(first_seed),
+        "width": width,
+        "height": height,
+        "players": [
+            {"id": i, "team": i, "is_human": False, "difficulty": difficulty}
+            for i in range(player_count)
+        ],
+        "turn_limit": None,
+    }
+    if deals:
+        first_setup["deals"] = True
+    if rule_experiments:
+        first_setup["rule_experiments"] = rule_experiments
     return {
         "meta": {
             "games": len(games),
             "first_seed": str(first_seed),
             "brain": "proxy-vs-ai",
+            "difficulty_rotation": None,
             "proxy": {
                 "seat": 0,
                 "rotate": True,
@@ -91,15 +108,11 @@ def make_proxy_payload(
                 "opening": None,
             },
             "proxy_version": proxy_version,
+            "strategies": [],
+            "strategy_matchups": False,
             "safety_cap": 600,
             "turn_limit": None,
-            "first_setup": {
-                "players": [{"id": i} for i in range(player_count)],
-                "map_width": map_width,
-                "map_height": map_height,
-                "barbarians": False,
-                "legacy_all_war": False,
-            },
+            "first_setup": first_setup,
         },
         "games": games,
     }
@@ -279,6 +292,27 @@ class HumanBenchTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Incomplete planned seed coverage"):
                 hb.load_proxy_run(incomplete)
 
+            # Real GameSetup mismatch: 48x32 with deals=True vs 64x40 with deals omitted (False).
+            s_48_deals = root / "setup_48_deals.json"
+            s_64_nodeals = root / "setup_64_nodeals.json"
+            s_48_deals.write_text(json.dumps(make_proxy_payload(
+                [make_proxy_game(1, 0, 0)], first_seed=1, width=48, height=32, deals=True
+            )))
+            s_64_nodeals.write_text(json.dumps(make_proxy_payload(
+                [make_proxy_game(1, 0, 1)], first_seed=1, width=64, height=40, deals=False
+            )))
+            r1 = hb.load_proxy_run(s_48_deals)
+            r2 = hb.load_proxy_run(s_64_nodeals)
+            with self.assertRaisesRegex(ValueError, "Proxy benchmark protocol mismatch"):
+                hb.compare_proxy_arms(
+                    r1["games"],
+                    r2["games"],
+                    base_protocol=r1["protocol"],
+                    cand_protocol=r2["protocol"],
+                    base_planned_seeds=r1["planned_seeds"],
+                    cand_planned_seeds=r2["planned_seeds"],
+                )
+
     def test_checkpoints_reject_incomplete_duplicate_and_mismatched_pairs(self) -> None:
         manifest = {
             "version": 1,
@@ -338,6 +372,67 @@ class HumanBenchTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "metadata mismatch"):
                 hb.compare_checkpoint_arms(b_dir, c_dir, manifest)
 
+    def test_checkpoints_unequal_runs_match_mcnemar_and_split_held_out(self) -> None:
+        # 1 gain on a 1-run train checkpoint (+100 pp) + 3 losses on a 9-run held_out checkpoint (-33.3 pp).
+        # Run-weighted pooled effect is -2/10 = -20.0 pp, matching flips +1/-3 (same sign as McNemar),
+        # while the descriptive equal-weighted checkpoint average (+33.3 pp) is kept separate and
+        # held_out vs train splits are reported distinctly.
+        manifest = {
+            "version": 1,
+            "categories": {},
+            "checkpoints": [
+                {"id": "cp-train", "path": "t.json", "category": "stop_leader", "split": "train"},
+                {"id": "cp-held", "path": "h.json", "category": "defense", "split": "held_out"},
+            ],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            b_dir = root / "base"
+            c_dir = root / "cand"
+            b_dir.mkdir()
+            c_dir.mkdir()
+            (b_dir / "cp-train-baseline.json").write_text(json.dumps(make_checkpoint_json(
+                "cp-train", "Train", [("Lost", 100)]
+            )))
+            (c_dir / "cp-train-baseline.json").write_text(json.dumps(make_checkpoint_json(
+                "cp-train", "Train", [("Won", 400)]
+            )))
+            base_held = [("Won", 500)] * 6 + [("Lost", 200)] * 3
+            cand_held = [("Won", 500)] * 3 + [("Lost", 200)] * 6
+            (b_dir / "cp-held-baseline.json").write_text(json.dumps(make_checkpoint_json(
+                "cp-held", "Held Out", base_held
+            )))
+            (c_dir / "cp-held-baseline.json").write_text(json.dumps(make_checkpoint_json(
+                "cp-held", "Held Out", cand_held
+            )))
+
+            comp = hb.compare_checkpoint_arms(b_dir, c_dir, manifest)
+            self.assertEqual(comp["total_paired_runs"], 10)
+            self.assertEqual(comp["total_base_wins"], 6)
+            self.assertEqual(comp["total_cand_wins"], 4)
+            self.assertAlmostEqual(comp["win_delta_pp"], -20.0)
+            self.assertEqual(comp["flips"]["gained"], 1)
+            self.assertEqual(comp["flips"]["lost"], 3)
+            # Headline delta and net flips agree in sign (both negative).
+            self.assertLess(comp["win_delta_pp"], 0.0)
+            self.assertLess(comp["flips"]["gained"] - comp["flips"]["lost"], 0)
+            # Descriptive equal-weighted average is tracked separately.
+            self.assertAlmostEqual(comp["checkpoint_mean_win_delta_pp"], (100.0 - 100.0 / 3.0) / 2.0)
+            # held_out and train are reported separately.
+            self.assertIn("held_out", comp["by_split"])
+            self.assertIn("train", comp["by_split"])
+            self.assertAlmostEqual(comp["by_split"]["held_out"]["win_delta_pp"], -100.0 / 3.0)
+            self.assertEqual(comp["by_split"]["held_out"]["lost"], 3)
+            self.assertAlmostEqual(comp["by_split"]["train"]["win_delta_pp"], 100.0)
+            self.assertEqual(comp["by_split"]["train"]["gained"], 1)
+
+            md = hb.render_markdown({"checkpoints": comp}, baseline_label="base", candidate_label="cand")
+            self.assertIn("Run-weighted pooled hold/win rate", md)
+            self.assertIn("-20.0 pp", md)
+            self.assertIn("Descriptive equal-weighted checkpoint average", md)
+            self.assertIn("| `held_out` |", md)
+            self.assertIn("| `train` |", md)
+
     def test_checkpoints_paired_comparison_and_cli_report(self) -> None:
         manifest = {
             "version": 1,
@@ -369,8 +464,8 @@ class HumanBenchTest(unittest.TestCase):
             comp = hb.compare_checkpoint_arms(b_dir, c_dir, manifest)
             self.assertEqual(comp["checkpoints_paired"], 2)
             self.assertEqual(comp["total_paired_runs"], 8)
-            self.assertAlmostEqual(comp["base_mean_win_rate"], 0.25)
-            self.assertAlmostEqual(comp["cand_mean_win_rate"], 0.875)
+            self.assertAlmostEqual(comp["pooled_base_win_rate"], 0.25)
+            self.assertAlmostEqual(comp["pooled_cand_win_rate"], 0.875)
             self.assertAlmostEqual(comp["win_delta_pp"], 62.5)
             self.assertEqual(comp["flips"]["gained"], 5)
             self.assertEqual(comp["flips"]["lost"], 0)
