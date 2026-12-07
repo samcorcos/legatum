@@ -171,7 +171,6 @@ impl ScriptedBrain {
         );
         Self {
             difficulty,
-            decisions: crate::AiParams::default().decisions_for(faction, difficulty),
             ..Self::with_knobs(faction, seed, player, knobs)
         }
     }
@@ -187,7 +186,7 @@ impl ScriptedBrain {
         Self {
             difficulty,
             base: params.base(faction),
-            decisions: params.decisions_for(faction, difficulty),
+            decisions: params.decisions(faction),
             ..Self::with_knobs(faction, seed, player, params.knobs(faction, difficulty))
         }
     }

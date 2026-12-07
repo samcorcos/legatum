@@ -641,7 +641,7 @@ pub const BUILTIN_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Sparta, "roadworks_war_per_enemy", 100),
     (Faction::Mongols, "roadworks_war_per_enemy", 40),
     (Faction::Sparta, "second_front_temperament", 25),
-    (Faction::Mongols, "second_front_temperament", 10),
+    (Faction::Mongols, "second_front_temperament", -50),
     (Faction::Athens, "army_growth_trigger", 277),
     (Faction::Athens, "army_rush_extra", 6),
     (Faction::Athens, "army_war_extra", 0),
@@ -903,8 +903,8 @@ impl DecisionParams {
 
 /// A versioned set of AI decision parameters. Anything missing falls back to the built-in
 /// defaults, so an empty file (`{"schema": 1, "name": "builtin"}`) is the stock AI.
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-#[serde(from = "AiParamsWire")]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct AiParams {
     pub schema: u32,
     /// Identity recorded in sim reports (`scripted@<name>`).
@@ -924,64 +924,6 @@ pub struct AiParams {
     /// Partial per-faction decision genes; present values override the shared defaults.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub faction_overrides: BTreeMap<Faction, DecisionOverrides>,
-    /// True when `decisions.second_front_temperament` was explicitly supplied in a non-builtin
-    /// config (so an explicit `0` is not overwritten by faction or Hard defaults).
-    #[doc(hidden)]
-    #[serde(skip)]
-    pub explicit_second_front_temperament: bool,
-}
-
-impl PartialEq for AiParams {
-    fn eq(&self, other: &Self) -> bool {
-        self.schema == other.schema
-            && self.name == other.name
-            && self.source == other.source
-            && self.factions == other.factions
-            && self.difficulty == other.difficulty
-            && self.decisions == other.decisions
-            && self.faction_overrides == other.faction_overrides
-    }
-}
-
-impl Eq for AiParams {}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct AiParamsWire {
-    schema: u32,
-    name: String,
-    #[serde(default)]
-    source: Option<String>,
-    #[serde(default)]
-    factions: BTreeMap<Faction, KnobValues>,
-    #[serde(default)]
-    difficulty: BTreeMap<AiDifficulty, BTreeMap<Faction, KnobValues>>,
-    #[serde(default)]
-    decisions: DecisionOverrides,
-    #[serde(default)]
-    faction_overrides: BTreeMap<Faction, DecisionOverrides>,
-}
-
-impl From<AiParamsWire> for AiParams {
-    fn from(wire: AiParamsWire) -> Self {
-        let shared = DecisionParams::default();
-        let is_builtin_export = wire.name == "builtin"
-            && wire.source.as_deref() == Some("Knobs::for_faction")
-            && wire.decisions.second_front_temperament == Some(shared.second_front_temperament);
-        let explicit_second_front_temperament =
-            wire.decisions.second_front_temperament.is_some() && !is_builtin_export;
-        let decisions = shared.with_overrides(&wire.decisions);
-        Self {
-            schema: wire.schema,
-            name: wire.name,
-            source: wire.source,
-            factions: wire.factions,
-            difficulty: wire.difficulty,
-            decisions,
-            faction_overrides: wire.faction_overrides,
-            explicit_second_front_temperament,
-        }
-    }
 }
 
 impl AiParams {
@@ -1011,7 +953,6 @@ impl AiParams {
             difficulty,
             decisions: DecisionParams::default(),
             faction_overrides: BTreeMap::new(),
-            explicit_second_front_temperament: false,
         }
     }
 
@@ -1081,34 +1022,10 @@ impl AiParams {
 
     /// Shared decision defaults with this faction's explicitly present genes applied.
     pub fn decisions(&self, faction: Faction) -> DecisionParams {
-        let mut decisions = self.decisions.with_builtin_faction(faction);
-        if self.explicit_second_front_temperament {
-            decisions.second_front_temperament = self.decisions.second_front_temperament;
-        }
+        let decisions = self.decisions.with_builtin_faction(faction);
         self.faction_overrides
             .get(&faction)
             .map_or(decisions, |overrides| decisions.with_overrides(overrides))
-    }
-
-    /// Decision parameters for `faction` at `d`: applies Hard-only Mongol defaults only when
-    /// `mongol_horde > 0` and `second_front_temperament` was not explicitly configured.
-    pub fn decisions_for(&self, faction: Faction, d: AiDifficulty) -> DecisionParams {
-        let mut decisions = self.decisions(faction);
-        let explicit_second_front = self
-            .faction_overrides
-            .get(&faction)
-            .is_some_and(|o| o.second_front_temperament.is_some())
-            || self.explicit_second_front_temperament
-            || self.decisions.second_front_temperament
-                != DecisionParams::default().second_front_temperament;
-        if faction == Faction::Mongols
-            && d == AiDifficulty::Hard
-            && decisions.mongol_horde > 0
-            && !explicit_second_front
-        {
-            decisions.second_front_temperament = -50;
-        }
-        decisions
     }
 }
 
@@ -1358,28 +1275,38 @@ mod tests {
             Knobs::for_faction_difficulty(Faction::Mongols, AiDifficulty::Hard),
             AiDifficulty::Hard,
         );
-        // Stock and empty params resolve Hard Mongols defaults.
+        // Stock and omitted/control params resolve Hard Mongols defaults and stay stable across
+        // serialize -> reload for both Hard Mongols (-50) and Normal Sparta (25).
         let stock =
             ScriptedBrain::with_difficulty(Faction::Mongols, 1, PlayerId(0), AiDifficulty::Hard);
         assert_eq!(stock.knobs, hard_default);
         assert_eq!(stock.decisions.second_front_temperament, -50);
 
-        let empty = AiParams {
-            schema: PARAMS_SCHEMA,
-            name: "empty".into(),
-            ..Default::default()
-        };
-        let from_empty = ScriptedBrain::with_params(
-            Faction::Mongols,
-            1,
-            PlayerId(0),
-            AiDifficulty::Hard,
-            &empty,
-        );
-        assert_eq!(from_empty.knobs, hard_default);
-        assert_eq!(from_empty.decisions.second_front_temperament, -50);
+        let control: AiParams = serde_json::from_str(r#"{"schema":1,"name":"control"}"#).unwrap();
+        let control_reloaded: AiParams =
+            serde_json::from_str(&serde_json::to_string(&control).unwrap()).unwrap();
+        for cfg in [&control, &control_reloaded] {
+            let m = ScriptedBrain::with_params(
+                Faction::Mongols,
+                1,
+                PlayerId(0),
+                AiDifficulty::Hard,
+                cfg,
+            );
+            assert_eq!(m.knobs, hard_default);
+            assert_eq!(m.decisions.second_front_temperament, -50);
+            let s = ScriptedBrain::with_params(
+                Faction::Sparta,
+                1,
+                PlayerId(0),
+                AiDifficulty::Normal,
+                cfg,
+            );
+            assert_eq!(s.decisions.second_front_temperament, 25);
+        }
 
-        // Exported builtin config round-trips and matches stock.
+        // Exported builtin config round-trips and matches stock; editing a serialized builtin
+        // with an explicit faction_override (e.g. second_front_temperament = 0) stays authoritative.
         let exported: AiParams =
             serde_json::from_str(&serde_json::to_string(&AiParams::builtin()).unwrap()).unwrap();
         let from_exported = ScriptedBrain::with_params(
@@ -1392,63 +1319,44 @@ mod tests {
         assert_eq!(from_exported.knobs, hard_default);
         assert_eq!(from_exported.decisions.second_front_temperament, -50);
 
+        let mut edited_val = serde_json::to_value(AiParams::builtin()).unwrap();
+        edited_val["faction_overrides"]["Mongols"]["second_front_temperament"] =
+            serde_json::json!(0);
+        let edited: AiParams = serde_json::from_value(edited_val).unwrap();
+        let from_edited = ScriptedBrain::with_params(
+            Faction::Mongols,
+            1,
+            PlayerId(0),
+            AiDifficulty::Hard,
+            &edited,
+        );
+        assert_eq!(from_edited.decisions.second_front_temperament, 0);
+
         // Explicit legacy 65/45/45/65/55 Mongol profile and explicit second_front_temperament=10
-        // stay authoritative even though they equal the old defaults.
+        // stay authoritative across serialize -> reload even though they equal the old defaults.
         let explicit: AiParams = serde_json::from_str(
             r#"{"schema":1,"name":"legacy-mongols","factions":{"Mongols":{"expansion":65,"military":45,"science":45,"economy":65,"aggression":55}},"faction_overrides":{"Mongols":{"second_front_temperament":10}}}"#,
         )
         .unwrap();
         explicit.validate().unwrap();
-        let from_explicit = ScriptedBrain::with_params(
-            Faction::Mongols,
-            1,
-            PlayerId(0),
-            AiDifficulty::Hard,
-            &explicit,
-        );
-        assert_eq!(
-            from_explicit.knobs,
-            difficulty::scale_knobs(legacy, AiDifficulty::Hard)
-        );
-        assert_eq!(from_explicit.decisions.second_front_temperament, 10);
+        let explicit_reloaded: AiParams =
+            serde_json::from_str(&serde_json::to_string(&explicit).unwrap()).unwrap();
+        for cfg in [&explicit, &explicit_reloaded] {
+            let b = ScriptedBrain::with_params(
+                Faction::Mongols,
+                1,
+                PlayerId(0),
+                AiDifficulty::Hard,
+                cfg,
+            );
+            assert_eq!(b.knobs, difficulty::scale_knobs(legacy, AiDifficulty::Hard));
+            assert_eq!(b.decisions.second_front_temperament, 10);
+        }
 
-        // Explicit top-level `second_front_temperament: 0` stays 0 (not overwritten by faction
-        // builtin 10 or Hard default -50).
-        let explicit_zero: AiParams = serde_json::from_str(
-            r#"{"schema":1,"name":"disable","decisions":{"second_front_temperament":0}}"#,
-        )
-        .unwrap();
-        explicit_zero.validate().unwrap();
-        let from_zero = ScriptedBrain::with_params(
-            Faction::Mongols,
-            1,
-            PlayerId(0),
-            AiDifficulty::Hard,
-            &explicit_zero,
-        );
-        assert_eq!(from_zero.decisions.second_front_temperament, 0);
-
-        // Explicit `mongol_horde: 0` disables the Hard horde default and leaves temperament at 10.
-        let horde_off: AiParams = serde_json::from_str(
-            r#"{"schema":1,"name":"horde-off","faction_overrides":{"Mongols":{"mongol_horde":0}}}"#,
-        )
-        .unwrap();
-        horde_off.validate().unwrap();
-        let from_horde_off = ScriptedBrain::with_params(
-            Faction::Mongols,
-            1,
-            PlayerId(0),
-            AiDifficulty::Hard,
-            &horde_off,
-        );
-        assert_eq!(from_horde_off.decisions.mongol_horde, 0);
-        assert_eq!(from_horde_off.decisions.second_front_temperament, 10);
-
-        // Easy and Normal stay on legacy defaults.
+        // Easy and Normal stay on legacy knobs.
         for d in [AiDifficulty::Easy, AiDifficulty::Normal] {
             let b = ScriptedBrain::with_difficulty(Faction::Mongols, 1, PlayerId(0), d);
             assert_eq!(b.knobs, difficulty::scale_knobs(legacy, d));
-            assert_eq!(b.decisions.second_front_temperament, 10);
         }
     }
 
