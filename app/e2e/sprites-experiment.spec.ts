@@ -330,3 +330,121 @@ test('renders and animates Keshig (Mongols Cataphract) and Field Cannon in paint
     }
   }
 });
+
+test('renders and animates all 11 Batch 2 Renaissance/Industrial/Machine/Modern units in painterly mode at 1000x600 and 1440x900', async ({ browser, serverURL }) => {
+  test.setTimeout(180_000);
+  await mkdir(OUT_DIR, { recursive: true });
+  const { fixture: s } = siegeFixture();
+  // Rome has no Renaissance-Modern unique unit replacements, so all 11 Batch 2 slugs resolve.
+  s.players[0].faction = 'Rome';
+  const center = s.cities[0]?.pos ?? { q: 6, r: 6 };
+
+  const musketman = spawnUnit(s, 0, 'Musketman', { q: center.q - 2, r: center.r + 1 }, false);
+  const arquebusier = spawnUnit(s, 0, 'Arquebusier', { q: center.q + 1, r: center.r }, false);
+  const cuirassier = spawnUnit(s, 0, 'Cuirassier', { q: center.q, r: center.r + 1 }, false);
+  const rifleman = spawnUnit(s, 0, 'Rifleman', { q: center.q - 1, r: center.r + 2 }, false);
+  const cavalry = spawnUnit(s, 0, 'Cavalry', { q: center.q + 1, r: center.r + 1 }, false);
+  const trench = spawnUnit(s, 0, 'TrenchInfantry', { q: center.q, r: center.r + 2 }, false);
+  const howitzer = spawnUnit(s, 0, 'Howitzer', { q: center.q - 1, r: center.r + 1 }, false);
+  const landship = spawnUnit(s, 0, 'EarlyTank', { q: center.q + 2, r: center.r }, false);
+  const infantry = spawnUnit(s, 0, 'Infantry', { q: center.q - 2, r: center.r + 2 }, false);
+  const artillery = spawnUnit(s, 0, 'Artillery', { q: center.q - 1, r: center.r }, false);
+  const tank = spawnUnit(s, 0, 'Tank', { q: center.q + 1, r: center.r - 1 }, false);
+
+  const targetEast = { q: center.q + 3, r: center.r };
+  const targetSouth = { q: center.q - 1, r: center.r + 3 };
+  const targetWest = { q: center.q - 3, r: center.r };
+  spawnUnit(s, 1, 'Spearman', targetEast, false);
+  spawnUnit(s, 1, 'Spearman', targetSouth, false);
+  spawnUnit(s, 1, 'Spearman', targetWest, false);
+  spawnUnit(s, 1, 'Spearman', { q: center.q + 2, r: center.r - 1 }, false);
+
+  musketman.goto = { q: center.q - 2, r: center.r + 3 };
+  cuirassier.goto = { q: center.q, r: center.r + 3 };
+  rifleman.goto = { q: center.q - 1, r: center.r + 3 };
+  cavalry.goto = { q: center.q + 2, r: center.r + 1 };
+  trench.goto = { q: center.q + 1, r: center.r + 2 };
+  landship.goto = { q: center.q + 3, r: center.r };
+  infantry.goto = { q: center.q - 3, r: center.r + 2 };
+  tank.goto = { q: center.q + 2, r: center.r - 1 };
+
+  refreshVision(s);
+  const fixture = coreFixture(s);
+
+  const expectedSlugs = [
+    'musketman', 'arquebusier', 'cuirassier', 'rifleman', 'cavalry',
+    'trench-infantry', 'howitzer', 'landship', 'infantry', 'artillery', 'tank',
+  ];
+
+  const viewports = [
+    { label: '1000x600', width: 1000, height: 600 },
+    { label: '1440x900', width: 1440, height: 900 },
+  ];
+
+  for (const vp of viewports) {
+    const { context, page } = await openIsolatedScene(
+      browser, serverURL, fixture, '&sprites=painterly&spritesIdle=1', { width: vp.width, height: vp.height }, 'no-preference', 1,
+    );
+    try {
+      await page.evaluate((focusHex) => {
+        (window as unknown as GameWindow).legatumMap?.centerOn?.(focusHex);
+      }, center);
+      await page.waitForFunction((slugs) => {
+        const st = (window as unknown as GameWindow).__legatumUnitAnimStats?.();
+        return !!st && slugs.every((sl) => st.loadedSheets.includes(`painterly|${sl}-idle-sheet.webp`));
+      }, expectedSlugs, { timeout: 10_000 });
+      const perf = await measureFrameTimes(page, 30);
+      for (const slug of expectedSlugs) {
+        expect(perf.stats.loadedSheets).toContain(`painterly|${slug}-idle-sheet.webp`);
+        expect(perf.stats.drawnBySlug?.[slug]?.idle ?? 0).toBeGreaterThan(0);
+      }
+      await page.screenshot({ path: path.join(OUT_DIR, `${vp.label}-batch2-idle.png`) });
+    } finally {
+      await context.close();
+    }
+  }
+
+  // Verify live ranged volleys (Arquebusier, Howitzer, Artillery) + melee (Tank) & movement (Musketman) at BOTH viewports.
+  for (const vp of viewports) {
+    const { context, page } = await openIsolatedScene(
+      browser, serverURL, fixture, '&sprites=painterly', { width: vp.width, height: vp.height }, 'no-preference', 0,
+    );
+    try {
+      await page.evaluate(({ arqId, howId, artId, tE, tS, tW, focusHex }) => {
+        const w = window as unknown as GameWindow;
+        w.legatumMap?.centerOn?.(focusHex);
+        const g = w.legatum.getState();
+        g.editOrders((o) => [
+          ...o,
+          { type: 'RangedAttack', unit: arqId, target: tE },
+          { type: 'RangedAttack', unit: howId, target: tS },
+          { type: 'RangedAttack', unit: artId, target: tW },
+        ]);
+      }, { arqId: arquebusier.id, howId: howitzer.id, artId: artillery.id, tE: targetEast, tS: targetSouth, tW: targetWest, focusHex: center });
+
+      await endPlanning(page);
+      await page.waitForTimeout(350);
+      await page.screenshot({ path: path.join(OUT_DIR, `${vp.label}-batch2-motion.png`) });
+      await page.waitForFunction(() => {
+        const st = (window as unknown as GameWindow).__legatumUnitAnimStats?.();
+        return !!st
+          && st.loadedSheets.includes('painterly|arquebusier-attack-sheet.webp')
+          && st.loadedSheets.includes('painterly|howitzer-attack-sheet.webp')
+          && st.loadedSheets.includes('painterly|artillery-attack-sheet.webp')
+          && st.loadedSheets.includes('painterly|tank-attack-sheet.webp')
+          && st.loadedSheets.includes('painterly|musketman-move-sheet.webp')
+          && (st.contactFrameSlugs?.includes('arquebusier') ?? false)
+          && (st.contactFrameSlugs?.includes('howitzer') ?? false)
+          && (st.contactFrameSlugs?.includes('artillery') ?? false);
+      }, null, { timeout: 10_000 });
+      const motion = await measureFrameTimes(page, 20);
+      expect(motion.stats.drawnBySlug?.['arquebusier']?.attack ?? 0).toBeGreaterThan(0);
+      expect(motion.stats.drawnBySlug?.['howitzer']?.attack ?? 0).toBeGreaterThan(0);
+      expect(motion.stats.drawnBySlug?.['artillery']?.attack ?? 0).toBeGreaterThan(0);
+      expect(motion.stats.drawnBySlug?.['tank']?.attack ?? 0).toBeGreaterThan(0);
+      expect(motion.stats.drawnBySlug?.['musketman']?.move ?? 0).toBeGreaterThan(0);
+    } finally {
+      await context.close();
+    }
+  }
+});
