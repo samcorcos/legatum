@@ -1,0 +1,47 @@
+{
+  "slug": "mechanised-infantry",
+  "mode": "painterly",
+  "stoneBase": false,
+  "cell": [
+    128,
+    128
+  ],
+  "pivot": [
+    64,
+    114
+  ],
+  "figureHeightFrac": 0.447,
+  "facings": [
+    "se",
+    "sw"
+  ],
+  "frames": 8,
+  "cycles": {
+    "idle": {
+      "fps": {
+        "se": 7.7,
+        "sw": 7.7
+      },
+      "loop": true,
+      "sheet": "mechanised-infantry-idle-sheet.webp"
+    },
+    "move": {
+      "fps": {
+        "se": 9.6,
+        "sw": 9.6
+      },
+      "loop": true,
+      "sheet": "mechanised-infantry-move-sheet.webp"
+    },
+    "attack": {
+      "fps": {
+        "se": 8.0,
+        "sw": 8.0
+      },
+      "loop": false,
+      "contactFrame": 2,
+      "sheet": "mechanised-infantry-attack-sheet.webp",
+      "attackKind": "melee"
+    }
+  }
+}

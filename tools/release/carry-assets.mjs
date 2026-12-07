@@ -42,11 +42,32 @@ const today = new Date().toISOString().slice(0, 10);
 const site = (s) => s.replace(/\/+$/, '') + '/';
 const ok = (name) => /^assets\/[A-Za-z0-9_.-]+$/.test(name);
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const RETRY_ATTEMPTS = 4;
+
+/** Fetch a URL and its full body. Returns null only on HTTP 404; fails immediately on other non-429 4xx; throws if retries are exhausted. */
 async function get(url) {
-  const res = await fetch(url, { redirect: 'follow' });
-  // Pages answers an unknown address with 404.html; a hashed file is never HTML.
-  if (!res.ok) return null;
-  return res;
+  let lastError;
+  for (let attempt = 0; attempt < RETRY_ATTEMPTS; attempt++) {
+    let permanent = false;
+    try {
+      const res = await fetch(url, { redirect: 'follow' });
+      if (res.ok) {
+        const buffer = Buffer.from(await res.arrayBuffer());
+        return { buffer, type: res.headers.get('content-type') ?? '' };
+      }
+      await res.arrayBuffer().catch(() => {});
+      // Pages answers an unknown address with 404; only 429 and 5xx are transient.
+      if (res.status === 404) return null;
+      lastError = new Error(`HTTP ${res.status} for ${url}`);
+      if (res.status !== 429 && res.status < 500) permanent = true;
+    } catch (err) {
+      lastError = err;
+    }
+    if (permanent) throw lastError;
+    if (attempt + 1 < RETRY_ATTEMPTS) await sleep(150 * (1 << attempt));
+  }
+  throw lastError ?? new Error(`failed to fetch ${url}`);
 }
 
 /** Every assets/ file a deployment's pages point to, by reading index.html and following scripts and styles. */
@@ -55,9 +76,9 @@ async function crawl(base) {
   const queue = ['index.html'];
   while (queue.length) {
     const path = queue.shift();
-    const res = await get(base + path);
-    if (!res) { if (path === 'index.html') throw new Error(`no index.html at ${base}`); continue; }
-    const text = await res.text();
+    const got = await get(base + path);
+    if (!got) { if (path === 'index.html') throw new Error(`no index.html at ${base}`); continue; }
+    const text = got.buffer.toString('utf8');
     const dir = path.includes('/') ? path.slice(0, path.lastIndexOf('/') + 1) : '';
     for (const raw of refsIn(text, extname(path))) {
       if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|#|%)/i.test(raw)) continue;
@@ -79,10 +100,9 @@ async function download(base, names) {
       const name = list.shift();
       const target = join(dist, name);
       if (existsSync(target)) continue;
-      const res = await get(base + name);
-      const type = res?.headers.get('content-type') ?? '';
-      if (!res || type.startsWith('text/html')) { failed.push(name); continue; }
-      writeFileSync(target, Buffer.from(await res.arrayBuffer()));
+      const got = await get(base + name);
+      if (!got || got.type.startsWith('text/html')) { failed.push(name); continue; }
+      writeFileSync(target, got.buffer);
       carried++;
     }
   }));
@@ -96,10 +116,10 @@ const history = new Map();
 
 if (from) {
   const base = site(from);
-  const res = await get(base + 'asset-history.json');
+  const got = await get(base + 'asset-history.json');
   let prior = null;
-  if (res) {
-    try { prior = (await res.json()).files ?? null; } catch { prior = null; }
+  if (got) {
+    try { prior = JSON.parse(got.buffer.toString('utf8')).files ?? null; } catch { prior = null; }
   }
   if (prior) {
     const cutoff = Date.now() - keepDays * DAY;

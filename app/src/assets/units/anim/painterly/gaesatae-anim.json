@@ -1,0 +1,47 @@
+{
+  "slug": "gaesatae",
+  "mode": "painterly",
+  "stoneBase": false,
+  "cell": [
+    128,
+    128
+  ],
+  "pivot": [
+    64,
+    114
+  ],
+  "figureHeightFrac": 0.5462,
+  "facings": [
+    "se",
+    "sw"
+  ],
+  "frames": 8,
+  "cycles": {
+    "idle": {
+      "fps": {
+        "se": 5.0,
+        "sw": 5.0
+      },
+      "loop": true,
+      "sheet": "gaesatae-idle-sheet.webp"
+    },
+    "move": {
+      "fps": {
+        "se": 7.7,
+        "sw": 7.7
+      },
+      "loop": true,
+      "sheet": "gaesatae-move-sheet.webp"
+    },
+    "attack": {
+      "fps": {
+        "se": 8.0,
+        "sw": 8.0
+      },
+      "loop": false,
+      "contactFrame": 3,
+      "sheet": "gaesatae-attack-sheet.webp",
+      "attackKind": "melee"
+    }
+  }
+}
