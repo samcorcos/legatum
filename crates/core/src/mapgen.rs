@@ -16,9 +16,6 @@ use crate::rng::{Rng, purpose};
 use crate::state::{GameSetup, Map};
 use crate::types::Terrain;
 
-#[cfg(test)]
-mod growth_screen;
-
 /// Share of tiles that start as land, out of 100 (spec: about 40-50%).
 const LAND_PERCENT: usize = 45;
 /// Accepted land share after generation, out of 100.
@@ -231,19 +228,9 @@ fn try_generate(setup: &GameSetup, options: StartOptions, attempt: u64) -> Optio
     // Ruins precede the start search so their actual locations contribute to quality. Starts
     // must stay at least two tiles away; subsequent optimization cannot change ruin access.
     place_ruins(&mut map, &pass_comp, home, seed, attempt);
-    let starts = pick_starts(&map, &pass_comp, home, setup, options, attempt)?;
-    finish_layout(map, starts, setup, options, attempt)
-}
-
-fn finish_layout(
-    mut map: Map,
-    mut starts: Vec<Hex>,
-    setup: &GameSetup,
-    options: StartOptions,
-    attempt: u64,
-) -> Option<(Map, Vec<Hex>)> {
+    let mut starts = pick_starts(&map, &pass_comp, home, setup, options, attempt)?;
     assign_india_starts(&map, &mut starts, setup, options);
-    balance_founding_sites(&mut map, &starts, setup.seed, attempt)?;
+    balance_founding_sites(&mut map, &starts, seed, attempt)?;
     // 6. Resources (G11): a separate seeded layer, placed after starts so it can be fair.
     crate::resources::placement::place(&mut map, &starts, setup, attempt)?;
     crate::wonders::place(&mut map, &starts, setup, attempt);
@@ -718,8 +705,6 @@ fn pick_starts(
             let mut budget = START_SEARCH_BUDGET;
             if search_starts(&pool, &seats, setup, options, &mut chosen, &mut budget) {
                 improve_starts(&pool, &seats, setup, options, &mut chosen);
-                #[cfg(test)]
-                growth_screen::capture_pool(map, &chosen, &seats, pool);
                 let mut starts = vec![Hex::new(0, 0); seats.len()];
                 for (&seat, candidate) in seats.iter().zip(chosen) {
                     starts[seat] = candidate.hex;
