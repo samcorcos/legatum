@@ -21322,7 +21322,7 @@
     "Rocketry": {
       "cost": 514,
       "era": 6,
-      "name": "Rocketry",
+      "name": "Heavy Ordnance",
       "prerequisites": [
         "Combustion",
         "Cannonry"

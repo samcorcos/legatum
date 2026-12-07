@@ -56,7 +56,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 | Machine Age | Flight | 414 | Biplane (aircraft, based in cities) |
 | Machine Age | Electricity | 422 | Stock Exchange |
 | World War | Mass Mobilisation (`MassMobilisation`) | 504 | Infantry (Trench Infantry upgrades to it) |
-| World War | Rocketry | 514 | Artillery (Howitzers upgrade to it) |
+| World War | Heavy Ordnance (`Rocketry`) | 514 | Artillery (Howitzers upgrade to it) |
 | World War | Armoured Warfare (`ArmouredWarfare`) | 525 | Tank (Early Tanks upgrade to it) |
 | World War | Air Power (`AirPower`) | 539 | Fighter and Bomber; each Biplane upgrades to either, the player's choice |
 | World War | Electronics | 551 | Research Lab; Bletchley Park (world wonder) |

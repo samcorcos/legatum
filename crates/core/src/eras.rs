@@ -131,7 +131,7 @@ pub static TECHS: [TechDef; TechId::ALL.len()] = {
         // World War (the era first called Modern): each cost is the geometric midpoint of the
         // Machine Age and Modern technology in the same slot (sqrt(388 * 654) = 504, ...).
         t(MassMobilisation, "Mass Mobilisation", 6, 504, &[ReplaceableParts, MilitaryScience]),
-        t(Rocketry, "Rocketry", 6, 514, &[Combustion, Cannonry]),
+        t(Rocketry, "Heavy Ordnance", 6, 514, &[Combustion, Cannonry]),
         t(ArmouredWarfare, "Armoured Warfare", 6, 525, &[Combustion, Steel]),
         t(AirPower, "Air Power", 6, 539, &[Flight]),
         t(Electronics, "Electronics", 6, 551, &[Electricity]),

@@ -28,7 +28,7 @@ once at least half the living empires know it. Melee advances Spearman, Pikeman 
 Musketman (Gunpowder), Rifleman (Rifling), Trench Infantry (Replaceable Parts), Infantry
 (Mass Mobilisation), Mechanised Infantry (Mechanised Warfare). Ranged advances Archer,
 Crossbowman (Machinery), Arquebusier (Gunpowder), Field Cannon (Cannonry), Howitzer (Steel),
-Artillery (Rocketry), Rocket Artillery (Guided Missiles). Phalangites and Composite Archers
+Artillery (Heavy Ordnance / `Rocketry`), Rocket Artillery (Guided Missiles). Phalangites and Composite Archers
 remain skipped as in the prior camp roster; Future units never spawn. Industrial and later
 units have built-in Siege through their own era tier (`data.rs::built_in_siege`); barbarians never keep a city
 they break into (`battle.rs::capture_city` refuses a barbarian captor; movement calls `burn_city`/`loot_city` instead).
