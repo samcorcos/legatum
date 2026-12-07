@@ -492,7 +492,7 @@ function viewCacheOf(view: PlayerView): ViewRenderCache {
 // ---- main draw ----
 
 /** Draw a frame, returning visible label bounds and whether terrain needs another frame. */
-export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending: boolean; labelRects: Rect[]; bannerRects: Rect[]; bannerHits: { city: CityView; rect: Rect; cover: Rect; parts: Rect[]; far: boolean }[]; liftedHits: { hex: Hex; rect: Rect }[]; idle: boolean; ring: SelectionRing | null; ambient: Rect[] } {
+export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending: boolean; labelRects: Rect[]; bannerRects: Rect[]; bannerHits: { city: CityView; rect: Rect; cover: Rect; parts: Rect[]; far: boolean }[]; liftedHits: { hex: Hex; rect: Rect }[]; idle: boolean; spriteIdle: boolean; ring: SelectionRing | null; ambient: Rect[] } {
   const t0 = performance.now();
   const { view, cam, width: w, height: h, dpr } = inp;
   const look: LookId = 'atlas';
@@ -1184,6 +1184,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     ? { sel: ownSel, selFaction: factionOf.get(ownSel.owner), targets: new Set(attackableEnemies(view, ownSel, () => reachOf(view, ownSel)).map((t) => t.id)), neutralBarbarians: neutralBarbarianCue(view, BARBARIAN) }
     : null;
   if (inp.march?.size && !far) drawMarchDust(ctx, inp.march, (p) => worldToScreen(cam, w, h, p.x, p.y), tw, z, dpr);
+  let spriteIdleVisible = false;
   for (const unit of order) {
     const fxHp = fxNow ? hpAt(fxNow.plan, `u${unit.id}`, fxNow.t) : undefined;
     const u = fxHp !== undefined && fxHp !== unit.hp ? { ...unit, hp: fxHp } : unit;
@@ -1217,6 +1218,11 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     if (shift) { x += shift.x * z; y += shift.y * z; }
     const faction = factionOf.get(u.owner);
     const animFrame = !far ? resolveUnitAnimFrame(u, faction, inp) : null;
+    if (!far && inp.spriteIdle && inp.idle && inp.spriteMode && inp.spriteMode !== 'off' && !inp.reducedMotion) {
+      if (unitAnimMeta(u.kind as UnitKind, faction, inp.spriteMode, isBarbarian(u.owner))?.cycles.idle) {
+        spriteIdleVisible = true;
+      }
+    }
     const stride = inp.march?.get(u.id);
     // Animated sprites already animate their stride; keep their ground anchor fixed instead of applying static token lift.
     if (stride && !animFrame) y += stride.lift * z;
@@ -1550,7 +1556,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       return { city: b.c, rect, cover: b.cover, parts, far: !!b.far };
     }),
     liftedHits,
-    idle: idleLive > 0, ring, ambient };
+    idle: idleLive > 0, spriteIdle: spriteIdleVisible, ring, ambient };
 }
 
 const q24 = (f: number) => Math.round(Math.max(0, Math.min(1, f)) * 24) / 24;
