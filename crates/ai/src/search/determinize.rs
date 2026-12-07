@@ -132,6 +132,33 @@ pub(crate) fn determinize_with(
         }
         tile.city = None;
     }
+    // Keep sampled river edges symmetric across the fog boundary: whenever an explored tile
+    // borders an unexplored tile, the known side's river bit governs both sides of the shared
+    // edge, and a known river edge never points into sampled water.
+    for (ai, t) in view.tiles.iter().enumerate().take(n) {
+        if t.terrain.is_none() {
+            continue;
+        }
+        let a = map.hex_at(ai);
+        let known_mask = map.tiles[ai].river;
+        for (dir, b) in a.neighbors().into_iter().enumerate() {
+            let Some(bi) = map.index(b) else {
+                continue;
+            };
+            if view.tiles[bi].terrain.is_some() {
+                continue;
+            }
+            let opp_bit = 1u8 << ((dir + 3) % 6);
+            if (known_mask & (1u8 << dir)) != 0 {
+                map.tiles[bi].river |= opp_bit;
+                if !map.tiles[bi].terrain.is_land() {
+                    map.tiles[bi].terrain = legatum_core::Terrain::Plains;
+                }
+            } else {
+                map.tiles[bi].river &= !opp_bit;
+            }
+        }
+    }
 
     let mut state = game::blank_game(&setup, map);
     // An explored wonder has already had its global first-sighting reward in the real game.
@@ -1176,4 +1203,89 @@ fn own_supply(view: &PlayerView) -> Vec<legatum_core::resources::SupplyRecord> {
     }
     out.sort_by_key(|r| r.user);
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use legatum_core::{GameSetup, Hex, PlayerId, Terrain, view};
+
+    #[test]
+    fn determinize_keeps_fog_boundary_river_edges_symmetric_for_wet_and_dry_known_sides() {
+        let setup = GameSetup::all_ai(42);
+        let mut prior_state = game::new_game(&setup);
+        let mut real = prior_state.clone();
+
+        let known_wet = Hex::new(5, 5);
+        let hidden_from_wet = Hex::new(6, 5);
+        let wet_dir = known_wet.direction_to(hidden_from_wet).unwrap();
+        let wet_opp = (wet_dir + 3) % 6;
+
+        let known_dry = Hex::new(5, 6);
+        let hidden_from_dry = Hex::new(6, 6);
+        let dry_dir = known_dry.direction_to(hidden_from_dry).unwrap();
+        let dry_opp = (dry_dir + 3) % 6;
+
+        // Real world: known_wet has a river edge toward hidden_from_wet; known_dry has none.
+        real.map.get_mut(known_wet).unwrap().terrain = Terrain::Plains;
+        real.map.get_mut(known_wet).unwrap().river = 1 << wet_dir;
+        real.map.get_mut(hidden_from_wet).unwrap().terrain = Terrain::Plains;
+        real.map.get_mut(hidden_from_wet).unwrap().river = 1 << wet_opp;
+        real.map.get_mut(known_dry).unwrap().terrain = Terrain::Plains;
+        real.map.get_mut(known_dry).unwrap().river = 0;
+        real.map.get_mut(hidden_from_dry).unwrap().terrain = Terrain::Plains;
+        real.map.get_mut(hidden_from_dry).unwrap().river = 0;
+
+        // Prior disagrees on both hidden neighbors: sampled Coast with no river next to known_wet,
+        // and a phantom river edge next to known_dry.
+        prior_state.map.get_mut(hidden_from_wet).unwrap().terrain = Terrain::Coast;
+        prior_state.map.get_mut(hidden_from_wet).unwrap().river = 0;
+        prior_state.map.get_mut(hidden_from_dry).unwrap().terrain = Terrain::Plains;
+        prior_state.map.get_mut(hidden_from_dry).unwrap().river = 1 << dry_opp;
+        let prior = Prior {
+            map: prior_state.map,
+            starts: Vec::new(),
+        };
+
+        let mut pv = view::player_view(&real, PlayerId(0));
+        // Mark known_* as explored and hidden_* as unexplored.
+        for h in [known_wet, known_dry] {
+            let i = pv.index(h).unwrap();
+            pv.tiles[i].explored = true;
+            pv.tiles[i].terrain = Some(Terrain::Plains);
+            pv.tiles[i].river = real.map.get(h).unwrap().river;
+        }
+        for h in [hidden_from_wet, hidden_from_dry] {
+            let i = pv.index(h).unwrap();
+            pv.tiles[i].explored = false;
+            pv.tiles[i].terrain = None;
+            pv.tiles[i].river = 0;
+        }
+
+        let sampled = determinize(&pv, &prior, 99);
+
+        // Wet known side: hidden neighbor must have the matching opposite bit and land terrain.
+        let sw = sampled.map.get(known_wet).unwrap();
+        let shw = sampled.map.get(hidden_from_wet).unwrap();
+        assert_ne!(sw.river & (1 << wet_dir), 0);
+        assert_ne!(
+            shw.river & (1 << wet_opp),
+            0,
+            "hidden neighbor must mirror wet known river edge"
+        );
+        assert!(
+            shw.terrain.is_land(),
+            "known river edge must not point into sampled water"
+        );
+
+        // Dry known side: hidden neighbor must have its phantom opposite river bit cleared.
+        let sd = sampled.map.get(known_dry).unwrap();
+        let shd = sampled.map.get(hidden_from_dry).unwrap();
+        assert_eq!(sd.river & (1 << dry_dir), 0);
+        assert_eq!(
+            shd.river & (1 << dry_opp),
+            0,
+            "hidden neighbor must clear phantom river bit across dry known edge"
+        );
+    }
 }

@@ -786,7 +786,7 @@ fn check_automation(
         let cost = view
             .tile(to)
             .filter(|t| t.explored)
-            .and_then(|_| view.tile_move_cost_for(u.owner, to));
+            .and_then(|_| view.unit_step_cost_from(u, from, to));
         let Some(cost) = cost else {
             return Err("auto-explore route must use known passable terrain".into());
         };
@@ -2954,6 +2954,38 @@ mod tests {
         let closed_view = crate::view::player_view(&s, PlayerId(0));
         assert!(!closed_view.can_step_borders(PlayerId(0), UnitKind::Infantry, from, to));
         assert!(check_known_path(&closed_view, UnitKind::Infantry, from, to, &[to]).is_err());
+    }
+
+    #[test]
+    fn auto_explore_rejects_turn_limited_unbridged_river_crossing() {
+        let mut s = game(&[0, 1]);
+        let start = hex(2, 2);
+        let mid = hex(3, 2);
+        let end = hex(4, 2);
+        let u = unit(&mut s, 0, UnitKind::Infantry, start);
+        // Infantry has 2 moves: start -> mid (1) -> end (1 + 1 unbridged river = 2) exceeds
+        // the 1 move left after entering mid, so auto-explore must reject the 2-step route.
+        s.map.set_river_edge(mid, mid.direction_to(end).unwrap());
+        let view = crate::view::player_view(&s, PlayerId(0));
+        assert!(
+            check_automation(&view, u, Some(Automation::Explore), &[mid, end], None,).is_err(),
+            "auto-explore must reject a turn-limited route that runs out of moves at an unbridged river"
+        );
+        // Bridging both sides removes the extra move, making the 2-step route legal this turn.
+        s.map.get_mut(mid).unwrap().road = 1;
+        s.map.get_mut(end).unwrap().road = 1;
+        let bridged_view = crate::view::player_view(&s, PlayerId(0));
+        assert!(
+            check_automation(
+                &bridged_view,
+                u,
+                Some(Automation::Explore),
+                &[mid, end],
+                None,
+            )
+            .is_ok(),
+            "bridged river removes the extra move so the 2-step auto-explore route fits in 2 moves"
+        );
     }
 }
 

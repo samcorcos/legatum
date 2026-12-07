@@ -2192,7 +2192,7 @@ mod tests {
                 let f = forecast.unwrap_or_else(|| panic!("{name}: bridged crossing should reach"));
                 assert_eq!(
                     f.hp_after, resolved_hp,
-                    "{name}: forecast must match resolved HP on bridged river"
+                    "{name}: forecast must match resolved health on bridged river"
                 );
                 assert!(
                     resolved_hp < 100,

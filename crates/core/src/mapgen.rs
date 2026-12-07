@@ -572,7 +572,9 @@ fn start_terrain_ok(t: Terrain) -> bool {
 /// replace room for land units and settlement. Radius 2 yields count three times, ring 3 once.
 /// Hills and forest each earn up to six points, plus up to six for having both. Nearby ruins
 /// earn up to twelve points (distance 2), and rival breathing room up to six (distance 10).
-/// There is deliberately no fresh-water bonus: the map has no rivers or fresh-water rule.
+/// Rivers are generated organically before start selection (step 4b); `balance_founding_sites`
+/// sculpts base inner-ring terrain to equal Food/Production totals while leaving river courses
+/// intact as a natural strategic terrain feature.
 pub fn start_quality(map: &Map, starts: &[Hex], setup: &GameSetup, seat: usize) -> i32 {
     let ruins: Vec<_> = map.hexes().filter(|&h| map.get(h).unwrap().ruin).collect();
     site_quality(map, starts[seat], &ruins) + rival_quality(starts, setup, seat)

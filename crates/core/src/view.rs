@@ -1715,6 +1715,35 @@ impl PlayerView {
         !bridged
     }
 
+    /// What `u` pays to step from `from` into explored tile `to`: `tile_move_cost_for` under
+    /// its own unit rules, including unbridged river crossing cost (`+1`, waived when both sides
+    /// have roads), or `None` when impassable or unexplored. Shore transitions (Coast embarkation
+    /// and disembarkation) cost 1 move.
+    pub fn unit_step_cost_from(&self, u: &UnitView, from: Hex, to: Hex) -> Option<i32> {
+        let base = self.tile_move_cost_for(u.owner, to)?;
+        if self
+            .tile(from)
+            .is_some_and(|t| t.terrain == Some(Terrain::Coast))
+            || self
+                .tile(to)
+                .is_some_and(|t| t.terrain == Some(Terrain::Coast))
+        {
+            return Some(1);
+        }
+        let river = i32::from(self.has_unbridged_river(from, to));
+        let is_chariot = !u.owner.is_barbarian()
+            && crate::data::is_chariot_archer_rules(
+                self.rule_experiments.faction_rules_off,
+                self.made_by(u),
+                u.kind,
+            );
+        Some(if is_chariot {
+            crate::data::chariot_step_cost(base, u.max_moves) + river
+        } else {
+            base + river
+        })
+    }
+
     /// Factions are public information, including the owners of remembered cities.
     pub fn faction_of(&self, owner: PlayerId) -> Faction {
         if owner.is_barbarian() {
