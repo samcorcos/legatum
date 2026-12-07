@@ -29,33 +29,33 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 | Classical | Mathematics | 48 | Phalangite (Spearmen upgrade to it); units can buy **Siege** (siege tier 1: full damage to Walls level I; Machinery reaches II, Metallurgy III; Industrial and later units have it built in through their own era tier) |
 | Classical | Engineering | 48 | Roadworks (every faction); Composite Archer (Archers upgrade to it) |
 | Classical | Iron Working | 56 | Reveals Iron; Forge; Mine upgrade (Deep Mine) |
-| Classical | Horsemanship (needs Bronze Working) | 58 | Cataphract (Horsemen upgrade to it; the Mongol Keshig); **Pastures and Ranches +1 Production** (rules 119, `improvements::production_bonus_tech`), which is why the Aztecs research it since rules 119 |
-| Classical | Code of Laws (`CodeOfLaws`) | 62 | **Every existing city claims its best available ring-2 tile on research; later cities do so on founding**; **1 more city is free of city upkeep** (rules 119, `data::CODE_OF_LAWS_FREE_CITIES`, `economy::city_upkeep_free`) |
+| Classical | Horsemanship (needs Bronze Working) | 58 | Cataphract (Horsemen upgrade to it; the Mongol Keshig); **Pastures and Ranches +1 Production** (rules 120, `improvements::production_bonus_tech`), which is why the Aztecs research it since rules 120 |
+| Classical | Code of Laws (`CodeOfLaws`) | 62 | **Every existing city claims its best available ring-2 tile on research; later cities do so on founding**; **1 more city is free of city upkeep** (rules 120, `data::CODE_OF_LAWS_FREE_CITIES`, `economy::city_upkeep_free`) |
 | Classical | Philosophy | 68 | Library of Alexandria (`GreatLibrary`, world wonder); +1 Science in every city |
 | Medieval | Feudalism | 120 | Pikeman (`Pikeman`; Phalangites upgrade to it); Mill |
 | Medieval | Machinery | 126 | Crossbowman (`Crossbowman`; Composite Archers upgrade to it); Siege reaches Walls level II; Lumber Mills on Forest |
 | Medieval | Guilds (needs Currency and Feudalism) | 130 | Grand Canal (world wonder); +1 Production per Workshop family |
 | Medieval | Chivalry | 132 | Knight (Cataphracts upgrade to it); Agoge (Sparta) |
-| Medieval | Education | 136 | University; **a technology at least one other living empire knows costs a further 5% of its listed cost less** (rules 119, `data::EDUCATION_DIFFUSION_PERCENT`, its own line in `economy::tech_cost`; none for a closed country) |
+| Medieval | Education | 136 | University; **a technology at least one other living empire knows costs a further 5% of its listed cost less** (rules 120, `data::EDUCATION_DIFFUSION_PERCENT`, its own line in `economy::tech_cost`; none for a closed country) |
 | Medieval | Crop Rotation | 140 | Farm/Pasture upgrade (Irrigated Farm, Ranch); +1 Food per Granary family |
 | Renaissance | Gunpowder | 216 | Musketman (`Musketman`; Pikemen upgrade to it); Arquebusier (Crossbowmen upgrade to it); Niter visible |
 | Renaissance | Metallurgy | 224 | Cuirassier (Knights upgrade to it); Siege does full damage to Walls up to level III; Machinery reaches level II |
 | Renaissance | Military Engineering | 230 | **unit upgrades cost half** ; Venetian Arsenal (world wonder) |
-| Renaissance | Banking | 238 | Bank; **Gold purchases of units, buildings and Walls upgrades cost 10% less** (rules 119, `economy::buy_discount_percent`, `economy::buy_gold_price`: 200% becomes 180%, the Swiss 175% becomes 157.5% carried through to final Gold rounding; tiles and Buy a city are unchanged) |
+| Renaissance | Banking | 238 | Bank; **Gold purchases of units, buildings and Walls upgrades cost 10% less** (rules 120, `economy::buy_discount_percent`, `economy::buy_gold_price`: 200% becomes 180%, the Swiss 175% becomes 157.5% carried through to final Gold rounding; tiles and Buy a city are unchanged) |
 | Renaissance | Printing Press | 248 | **+1 Science per Library and +1 Gold per Market** |
 | Industrial | Rifling | 344 | Rifleman (Musketmen upgrade to it). Every Industrial or later land unit has **Siege built in** (covers Walls through the unit’s era tier; `data::built_in_siege`) |
 | Industrial | Military Science | 352 | Cavalry (Cuirassiers upgrade to it; Siege built in); land units cost 10% less Production |
-| Industrial | Ballistics (`Cannonry`) | 356 | Field Cannon (Arquebusiers upgrade to it; Siege built in); **a ranged land unit earns 1 more XP for each shot at a unit** (rules 119, `data::BALLISTICS_XP_BONUS`, `promotion::unit_fight_xp_with`; the per-fight cap still applies; not aircraft) |
+| Industrial | Ballistics (`Cannonry`) | 356 | Field Cannon (Arquebusiers upgrade to it; Siege built in); **a ranged land unit earns 1 more XP for each shot at a unit** (rules 120, `data::BALLISTICS_XP_BONUS`, `promotion::unit_fight_xp_with`; the per-fight cap still applies; not aircraft) |
 | Industrial | Industrialization | 368 | Factory; Coal visible |
 | Industrial | Steam Power (`SteamPower`, needs Industrialization) | 372 | Suez Canal (world wonder); Mines on a resource +1 Production |
 | Industrial | Railways (needs Steam Power and Military Engineering) | 376 | **A unit that starts its turn on a road gets +2 moves (was +1)**; Roadworks link cities within 12 hexes (was 8) |
-| Machine Age | Replaceable Parts | 480 | Trench Infantry (Riflemen upgrade to it); **a resting unit outside its own territory heals 5 more** (rules 119, `data::REPLACEABLE_PARTS_FIELD_HEAL`, `rules/units.rs::resting_heal`) |
+| Machine Age | Replaceable Parts | 480 | Trench Infantry (Riflemen upgrade to it); **a resting unit outside its own territory heals 5 more** (rules 120, `data::REPLACEABLE_PARTS_FIELD_HEAL`, `rules/units.rs::resting_heal`) |
 | Machine Age | Combustion | 490 | Early Tank (`EarlyTank`; Cavalry upgrade to it); Oil Wells +1 Gold; Oil visible |
 | Machine Age | Steel | 500 | Howitzer (Field Cannons upgrade to it); Howitzers, Artillery and Combat Drones fire indirectly over terrain at targets their team sees (`data::indirect_fire`, `los::ranged_clear_with_tech`) |
 | Machine Age | Assembly Line (`AssemblyLine`, needs Replaceable Parts) | 510 | Highland Park Ford Plant (world wonder); Factories +2 Production. Egypt skips it |
-| Machine Age | Flight | 520 | Biplane (aircraft, based in cities); **cities see 1 tile farther** (rules 119, `visibility::city_sight`) |
-| Machine Age | Electricity | 530 | Stock Exchange; **+1 Science per University family** (rules 119, `economy.rs` line "Electricity: University") |
-| World War | Mass Mobilisation (`MassMobilisation`) | 680 | Infantry (Trench Infantry upgrades to it); **a resting unit in its own territory heals 10 more** (rules 119, `data::MASS_MOBILISATION_HOME_HEAL`) |
+| Machine Age | Flight | 520 | Biplane (aircraft, based in cities); **cities see 1 tile farther** (rules 120, `visibility::city_sight`) |
+| Machine Age | Electricity | 530 | Stock Exchange; **+1 Science per University family** (rules 120, `economy.rs` line "Electricity: University") |
+| World War | Mass Mobilisation (`MassMobilisation`) | 680 | Infantry (Trench Infantry upgrades to it); **a resting unit in its own territory heals 10 more** (rules 120, `data::MASS_MOBILISATION_HOME_HEAL`) |
 | World War | Heavy Ordnance (`Rocketry`) | 700 | Artillery (Howitzers upgrade to it) |
 | World War | Armoured Warfare (`ArmouredWarfare`) | 720 | Tank (Early Tanks upgrade to it) |
 | World War | Air Power (`AirPower`) | 740 | Fighter and Bomber; each Biplane upgrades to either, the player's choice |

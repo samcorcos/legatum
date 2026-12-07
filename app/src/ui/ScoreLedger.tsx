@@ -272,7 +272,7 @@ export function ScoreLedger({ model, turn, close, closeRef }: { model: VpModel; 
       <button ref={closeRef} type="button" className="btn quiet vh-close" onClick={close} aria-label="Close score ledger">Close <kbd className="kbd">Esc</kbd></button>
     </header>
     <div className="sl-body" ref={body}>
-      <table className="sl-table" style={{ ['--cols' as string]: n }}>
+      <table className="sl-table">
         <thead>
           <tr className="sl-cols">
             <th scope="col" className="sl-corner"><span className="sl-corner-text">How to score</span><span className="sl-corner-sub">The race, best first. Your column is gilt.</span></th>

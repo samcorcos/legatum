@@ -591,12 +591,14 @@ pub fn walls_hp_upgraded(level: u8, upgrades: u8, damage: i32, constantinople: b
     (walls_max_hp_upgraded(level, upgrades, constantinople) - damage).max(0)
 }
 
-/// The Walls of Constantinople's bar at Walls levels I to IX (rules 81, #487): level = Byzantium's
-/// era (Ancient I .. Future IX). Each is about what a strong army of that era (three shooters and
-/// three melee units with Siege) takes off in four turns, so a breach takes about 3 to 5 turns;
-/// later armies hit harder for each turn, hence the steeper climb. Measured in
-/// `constantinople_walls_tests.rs`; ordinary Walls are 100 to 500.
-pub const CONSTANTINOPLE_WALLS_HP: [i32; 9] = [300, 350, 450, 550, 900, 1250, 1750, 2300, 2800];
+/// The Walls of Constantinople's bar at Walls levels I to IX (rules 81, #487; raised to 10×
+/// ordinary Walls in rules 119, #1108): level = Byzantium's era (Ancient I .. Future IX).
+/// Ordinary Walls are 100 to 500 (`walls_max_hp`), so the Walls of Constantinople are 1,000 to
+/// 5,000 HP — turning a pre-air ground siege into a protracted multi-turn war of attrition while
+/// staying crackable by sustained late-game Bomber campaigns. Measured in
+/// `constantinople_walls_tests.rs`.
+pub const CONSTANTINOPLE_WALLS_HP: [i32; 9] =
+    [1000, 1500, 2000, 2500, 3000, 3500, 4000, 4500, 5000];
 /// Share of the Walls of Constantinople's full bar they recover each turn once the city has gone
 /// `CONSTANTINOPLE_WALLS_QUIET_TURNS` turns without being hit.
 pub const CONSTANTINOPLE_WALLS_RECOVERY_PERCENT: i32 = 10;

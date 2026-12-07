@@ -2,7 +2,7 @@
 // Default mode is `'off'`: zero atlases are loaded and default playtests stay 100% unchanged.
 import type { Faction, UnitKind } from './types';
 import { iconLoaded } from './icons';
-import { unitArtSlug } from './unitArt';
+import { barbarianArtSlug, unitArtSlug } from './unitArt';
 
 export type UnitSpriteMode = 'off' | 'painterly' | 'pixel' | 'base';
 export type UnitAnimCycle = 'idle' | 'move' | 'attack';
@@ -112,9 +112,14 @@ export function resolveUnitSpriteConfig(): UnitSpriteConfig {
   return { mode, idle: mode !== 'off' && unitSpriteIdleEnabled() };
 }
 
-export function unitAnimMeta(kind: UnitKind, faction: Faction | undefined, mode: UnitSpriteMode = unitSpriteMode()): UnitAnimMeta | null {
+export function unitAnimMeta(
+  kind: UnitKind,
+  faction: Faction | undefined,
+  mode: UnitSpriteMode = unitSpriteMode(),
+  barbarian = false,
+): UnitAnimMeta | null {
   if (mode === 'off') return null;
-  const slug = unitArtSlug(kind, faction);
+  const slug = barbarian ? barbarianArtSlug(kind) : unitArtSlug(kind, faction);
   return metaByModeSlug.get(`${mode}|${slug}`) ?? null;
 }
 
@@ -194,9 +199,10 @@ export function unitAnimFrame(
   faction: Faction | undefined,
   state: UnitAnimState,
   mode: UnitSpriteMode = unitSpriteMode(),
+  barbarian = false,
 ): UnitAnimFrame | null {
   if (mode === 'off') return null;
-  const meta = unitAnimMeta(kind, faction, mode);
+  const meta = unitAnimMeta(kind, faction, mode, barbarian);
   if (!meta) return null;
   const cm = meta.cycles[state.cycle];
   if (!cm) return null;

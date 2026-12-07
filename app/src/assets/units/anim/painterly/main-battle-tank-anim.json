@@ -1,0 +1,47 @@
+{
+  "slug": "main-battle-tank",
+  "mode": "painterly",
+  "stoneBase": false,
+  "cell": [
+    128,
+    128
+  ],
+  "pivot": [
+    64,
+    114
+  ],
+  "figureHeightFrac": 0.3566,
+  "facings": [
+    "se",
+    "sw"
+  ],
+  "frames": 8,
+  "cycles": {
+    "idle": {
+      "fps": {
+        "se": 7.4,
+        "sw": 7.4
+      },
+      "loop": true,
+      "sheet": "main-battle-tank-idle-sheet.webp"
+    },
+    "move": {
+      "fps": {
+        "se": 12.0,
+        "sw": 12.0
+      },
+      "loop": true,
+      "sheet": "main-battle-tank-move-sheet.webp"
+    },
+    "attack": {
+      "fps": {
+        "se": 8.0,
+        "sw": 8.0
+      },
+      "loop": false,
+      "contactFrame": 1,
+      "sheet": "main-battle-tank-attack-sheet.webp",
+      "attackKind": "melee"
+    }
+  }
+}

@@ -229,7 +229,7 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
         <span>You <b data-celebration-counter="vp">{mine?.vp ?? 0}/{mine?.target ?? 0}</b></span>
         <span>Lead {leader?.vp ?? 0}/{leader?.target ?? 0} <span aria-hidden="true">▾</span></span>
       </button>}
-      {!phone && <section ref={panel} className="panel vp leader-ribbon-dock" aria-label="Victory race" data-overlay-slot="victory-race" style={{ ['--vp-teams' as string]: tracks.length }}>
+      {!phone && <section ref={panel} className="panel vp leader-ribbon-dock" aria-label="Victory race" data-overlay-slot="victory-race">
         {raceDetails}
       </section>}
     </>

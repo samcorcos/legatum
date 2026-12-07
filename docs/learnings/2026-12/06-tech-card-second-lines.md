@@ -1,6 +1,6 @@
-# A second line for nine one-line technology cards (rules 119)
+# A second line for nine one-line technology cards (rules 120)
 
-2026-12-06 (updated 2026-12-07). The historical balance benchmarks below predate Rules 119: the per-line and first cumulative runs used the pre-embarkation Rules 106 branch, and a follow-up matched-setting check ran on Rules 107 after the land-only Ballistics fix. The second lines ship with Rules 119.
+2026-12-06 (updated 2026-12-07). The historical balance benchmarks below predate Rules 120: the per-line and first cumulative runs used the pre-embarkation Rules 106 branch, and a follow-up matched-setting check ran on Rules 107 after the land-only Ballistics fix. The second lines ship with Rules 120.
 
 After the split (rules 104) twelve cards still showed a single row. Nine now carry one small
 second line, each reusing a rule the game already has: Horsemanship (Pastures +1 Production),
@@ -16,7 +16,7 @@ Warfare and Composite Armour stay single-unit cards: one strong unit is enough o
   commit i, baseline = commit i-1, the same explicit `k=0` search string on both arms. Note that
   these historical runs used the `ai-bench.yml` search-wrapper harness (which wraps the tracked
   seat even at `k=0`, affecting Sparta) rather than standalone plain Hard, so they serve as
-  matched-setting historical checks predating Rules 119. Nine runs of 1,408 paired games (all
+  matched-setting historical checks predating Rules 120. Nine runs of 1,408 paired games (all
   factions, 8 players) took about an hour of wall time on hosted runners. The workflow does not
   write `docs/sim-results`; the tables are in the pull request.
 - No line moved the tracked seat's win rate at p < 0.05. The largest were Horsemanship (16.7% to

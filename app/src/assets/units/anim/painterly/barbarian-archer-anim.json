@@ -1,0 +1,47 @@
+{
+  "slug": "barbarian-archer",
+  "mode": "painterly",
+  "stoneBase": false,
+  "cell": [
+    128,
+    128
+  ],
+  "pivot": [
+    64,
+    114
+  ],
+  "figureHeightFrac": 0.773,
+  "facings": [
+    "se",
+    "sw"
+  ],
+  "frames": 8,
+  "cycles": {
+    "idle": {
+      "fps": {
+        "se": 8.0,
+        "sw": 8.0
+      },
+      "loop": true,
+      "sheet": "barbarian-archer-idle-sheet.webp"
+    },
+    "move": {
+      "fps": {
+        "se": 8.7,
+        "sw": 8.7
+      },
+      "loop": true,
+      "sheet": "barbarian-archer-move-sheet.webp"
+    },
+    "attack": {
+      "fps": {
+        "se": 12.0,
+        "sw": 12.0
+      },
+      "loop": false,
+      "contactFrame": 3,
+      "sheet": "barbarian-archer-attack-sheet.webp",
+      "attackKind": "ranged"
+    }
+  }
+}

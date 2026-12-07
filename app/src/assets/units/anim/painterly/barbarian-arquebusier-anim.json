@@ -1,0 +1,47 @@
+{
+  "slug": "barbarian-arquebusier",
+  "mode": "painterly",
+  "stoneBase": false,
+  "cell": [
+    128,
+    128
+  ],
+  "pivot": [
+    64,
+    114
+  ],
+  "figureHeightFrac": 0.5437,
+  "facings": [
+    "se",
+    "sw"
+  ],
+  "frames": 8,
+  "cycles": {
+    "idle": {
+      "fps": {
+        "se": 5.0,
+        "sw": 5.0
+      },
+      "loop": true,
+      "sheet": "barbarian-arquebusier-idle-sheet.webp"
+    },
+    "move": {
+      "fps": {
+        "se": 6.6,
+        "sw": 6.6
+      },
+      "loop": true,
+      "sheet": "barbarian-arquebusier-move-sheet.webp"
+    },
+    "attack": {
+      "fps": {
+        "se": 8.0,
+        "sw": 8.0
+      },
+      "loop": false,
+      "contactFrame": 1,
+      "sheet": "barbarian-arquebusier-attack-sheet.webp",
+      "attackKind": "ranged"
+    }
+  }
+}

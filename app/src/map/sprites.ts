@@ -115,24 +115,7 @@ export function drawToken(
     const base = cached(`animbase|${look}|${color}|${q}|${dpr}|${stoneBase ? 1 : 0}`, () =>
       animatedTokenBase(color, q, dpr, stoneBase),
     );
-    const S = miniSide(q);
-    const [cw, ch] = animFrame.meta.cell;
-    const [px, py] = animFrame.meta.pivot;
-    const footY = y + S * 0.4;
-    // Static miniatures fill ~88% of their 256px square; compensate when extended attack weapons widen the shared cell.
-    const figScale = animFrame.meta.figureHeightFrac
-      ? Math.max(0.85, Math.min(2.1, 0.88 / animFrame.meta.figureHeightFrac))
-      : 1;
-    const drawW = S * figScale;
-    const drawH = S * figScale * (ch / Math.max(1, cw));
-    const dx = x - (px / Math.max(1, cw)) * drawW;
-    const dy = footY - (py / Math.max(1, ch)) * drawH;
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.drawImage(base.c, x - base.ax, y - base.ay, base.w, base.h);
-    if (animFrame.meta.mode === 'pixel') ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(animFrame.image, animFrame.sx, animFrame.sy, animFrame.sw, animFrame.sh, dx, dy, drawW, drawH);
-    ctx.restore();
+    drawAnimatedFigure(ctx, base, animFrame, x, y, q, alpha);
     ctx.globalAlpha = alpha;
     drawPlayerNumber(ctx, look, owner, x - w * 0.9, y - w * 0.85, faction);
     ctx.globalAlpha = 1;
@@ -222,8 +205,30 @@ function miniatureToken(art: HTMLImageElement, color: string, w: number, dpr: nu
   return { c, ax: cx, ay: top + S * 0.5, w: size, h: size };
 }
 
+/** Draw an opt-in animated unit sprite over its cached ground base (#1042). */
+function drawAnimatedFigure(ctx: CanvasRenderingContext2D, base: Sprite, animFrame: UnitAnimFrame, x: number, y: number, q: number, alpha: number) {
+  const S = miniSide(q);
+  const [cw, ch] = animFrame.meta.cell;
+  const [px, py] = animFrame.meta.pivot;
+  const footY = y + S * 0.4;
+  // Static miniatures fill ~88% of their 256px square; compensate when extended attack weapons widen the shared cell.
+  const figScale = animFrame.meta.figureHeightFrac
+    ? Math.max(0.85, Math.min(2.1, 0.88 / animFrame.meta.figureHeightFrac))
+    : 1;
+  const drawW = S * figScale;
+  const drawH = S * figScale * (ch / Math.max(1, cw));
+  const dx = x - (px / Math.max(1, cw)) * drawW;
+  const dy = footY - (py / Math.max(1, ch)) * drawH;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(base.c, x - base.ax, y - base.ay, base.w, base.h);
+  if (animFrame.meta.mode === 'pixel') ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(animFrame.image, animFrame.sx, animFrame.sy, animFrame.sw, animFrame.sh, dx, dy, drawW, drawH);
+  ctx.restore();
+}
+
 /** Cached vellum pool + ground contact ellipse / owner ring beneath an opt-in animated unit sprite (#1042). */
-function animatedTokenBase(color: string, w: number, dpr: number, stoneBase: boolean): Sprite {
+function animatedTokenBase(color: string, w: number, dpr: number, stoneBase: boolean, notch?: string): Sprite {
   const S = miniSide(w);
   const pad = Math.max(4, Math.ceil(S * (MINI.haloR - 0.5)) + 3);
   const size = S + 2 * pad;
@@ -252,6 +257,10 @@ function animatedTokenBase(color: string, w: number, dpr: number, stoneBase: boo
     ellipse(baseRx + 2.4 + ring, baseRy + 1.8 + ring * 0.4, color);
     ellipse(baseRx + 2.4, baseRy + 1.8, rgba(shadedStone, 0.82));
     g.strokeStyle = INK.atlas.ink; g.lineWidth = ATLAS.pen.thin; g.stroke();
+    if (notch) {
+      g.beginPath(); g.ellipse(cx, baseY, baseRx + 2.4 + ring / 2, baseRy + 1.8 + ring * 0.2, 0, Math.PI * 0.8, Math.PI * 1.12);
+      g.strokeStyle = notch; g.lineWidth = ring + 0.6; g.stroke();
+    }
   } else {
     // Base-free animated unit: subtle drawn umber contact ellipse + owner colour ground ring so ownership stays unmistakable.
     g.beginPath(); g.ellipse(cx, baseY + 0.5, baseRx + 1.5, baseRy + 1.2, 0, 0, Math.PI * 2);
@@ -259,6 +268,10 @@ function animatedTokenBase(color: string, w: number, dpr: number, stoneBase: boo
     g.beginPath(); g.ellipse(cx, baseY + 0.5, baseRx + 2.2 + ring * 0.5, baseRy + 1.6 + ring * 0.25, 0, 0, Math.PI * 2);
     g.strokeStyle = INK.atlas.ink; g.lineWidth = ring + 1.2; g.stroke();
     g.strokeStyle = color; g.lineWidth = ring; g.stroke();
+    if (notch) {
+      g.beginPath(); g.ellipse(cx, baseY + 0.5, baseRx + 2.2 + ring * 0.5, baseRy + 1.6 + ring * 0.25, 0, Math.PI * 0.8, Math.PI * 1.12);
+      g.strokeStyle = notch; g.lineWidth = ring + 0.6; g.stroke();
+    }
   }
   return { c, ax: cx, ay: top + S * 0.5, w: size, h: size };
 }
@@ -467,8 +480,16 @@ const barb = () => ATLAS.barb;
  * A barbarian unit at normal zoom: its painted raider (`barbarian-*` in `assets/units`) on a charred ink stone base in an ink ring
  * with a blood-red notch (a red ring read as the crimson seat), never a seat colour and with no owner roundel. The torn engraved counter stands in only while the painting loads.
  */
-export function drawBarbarianToken(ctx: CanvasRenderingContext2D, look: LookId, kind: UnitKind, military: boolean, x: number, y: number, w: number, dpr: number) {
+export function drawBarbarianToken(ctx: CanvasRenderingContext2D, look: LookId, kind: UnitKind, military: boolean, x: number, y: number, w: number, dpr: number, animFrame?: UnitAnimFrame | null) {
   const q = Math.round(w * 2) / 2;
+  if (animFrame) {
+    const stoneBase = !!animFrame.meta.stoneBase;
+    const base = cached(`barbanimbase|${look}|${q}|${dpr}|${stoneBase ? 1 : 0}`, () =>
+      animatedTokenBase(barb().ink, q, dpr, stoneBase, barb().blood),
+    );
+    drawAnimatedFigure(ctx, base, animFrame, x, y, q, 1);
+    return;
+  }
   const art = barbarianMiniatureImage(kind);
   const sp = art
     ? cached(`barbmini|${kind}|${q}|${dpr}`, () => miniatureToken(art, barb().ink, q, dpr, barb().ink, barb().blood))

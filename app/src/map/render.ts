@@ -1902,9 +1902,10 @@ export function drawFortifyMark(ctx: CanvasRenderingContext2D, x: number, y: num
 
 function resolveUnitAnimFrame(u: UnitView, faction: Faction | undefined, inp: RenderInput): UnitAnimFrame | null {
   const mode = inp.spriteMode;
-  if (!mode || mode === 'off' || inp.reducedMotion || isBarbarian(u.owner)) return null;
+  if (!mode || mode === 'off' || inp.reducedMotion) return null;
   const kind = u.kind as UnitKind;
-  const meta = unitAnimMeta(kind, faction, mode);
+  const barb = isBarbarian(u.owner);
+  const meta = unitAnimMeta(kind, faction, mode, barb);
   if (!meta) return null;
   const m = inp.unitMotion?.get(u.id);
   if (m?.kind === 'attack' && m.dtFromContactMs !== undefined) {
@@ -1912,16 +1913,16 @@ function resolveUnitAnimFrame(u: UnitView, faction: Faction | undefined, inp: Re
     if (reqKind && m.attackKind && reqKind !== m.attackKind) return null;
     const elapsed = syncedAttackElapsedMs(meta, m.facing, m.dtFromContactMs);
     if (elapsed !== null) {
-      return unitAnimFrame(kind, faction, { cycle: 'attack', facing: m.facing, elapsedMs: elapsed }, mode);
+      return unitAnimFrame(kind, faction, { cycle: 'attack', facing: m.facing, elapsedMs: elapsed }, mode, barb);
     }
   }
   if (m?.kind === 'move') {
-    return unitAnimFrame(kind, faction, { cycle: 'move', facing: m.facing, elapsedMs: m.elapsedMs }, mode);
+    return unitAnimFrame(kind, faction, { cycle: 'move', facing: m.facing, elapsedMs: m.elapsedMs }, mode, barb);
   }
   if (inp.spriteIdle && inp.idle) {
     const clock = inp.idleT ?? inp.time;
     const phase = (u.id * 373) % 4000;
-    return unitAnimFrame(kind, faction, { cycle: 'idle', facing: 'se', elapsedMs: clock + phase }, mode);
+    return unitAnimFrame(kind, faction, { cycle: 'idle', facing: 'se', elapsedMs: clock + phase }, mode, barb);
   }
   return null;
 }
@@ -1936,7 +1937,7 @@ function drawUnit(ctx: CanvasRenderingContext2D, look: LookId, u: UnitView, x: n
       ctx.drawImage(hull, x - hullSize / 2, y + g.baseDy - hullSize * 0.48, hullSize, hullSize);
     }
   }
-  if (isBarbarian(u.owner)) drawBarbarianToken(ctx, look, u.kind as UnitKind, u.military, x, y, w, dpr);
+  if (isBarbarian(u.owner)) drawBarbarianToken(ctx, look, u.kind as UnitKind, u.military, x, y, w, dpr, animFrame);
   else drawToken(ctx, look, u.kind as UnitKind, mapPlayerColor(u.owner), u.military, x, y, w, dpr, u.owner, 1, faction, animFrame);
   // A unit an Engineer covers wears its siege gear in front of its feet, on the hex's right side and always inside the hex: the
   // stack already fills the hex, so the gear overlaps its own figure rather than the unit on the next hex (user, 2026-10-19).

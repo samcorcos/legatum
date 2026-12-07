@@ -1,0 +1,47 @@
+{
+  "slug": "barbarian-howitzer",
+  "mode": "painterly",
+  "stoneBase": false,
+  "cell": [
+    128,
+    128
+  ],
+  "pivot": [
+    64,
+    114
+  ],
+  "figureHeightFrac": 0.5462,
+  "facings": [
+    "se",
+    "sw"
+  ],
+  "frames": 8,
+  "cycles": {
+    "idle": {
+      "fps": {
+        "se": 8.0,
+        "sw": 8.0
+      },
+      "loop": true,
+      "sheet": "barbarian-howitzer-idle-sheet.webp"
+    },
+    "move": {
+      "fps": {
+        "se": 8.3,
+        "sw": 8.3
+      },
+      "loop": true,
+      "sheet": "barbarian-howitzer-move-sheet.webp"
+    },
+    "attack": {
+      "fps": {
+        "se": 8.0,
+        "sw": 8.0
+      },
+      "loop": false,
+      "contactFrame": 1,
+      "sheet": "barbarian-howitzer-attack-sheet.webp",
+      "attackKind": "ranged"
+    }
+  }
+}
