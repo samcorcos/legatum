@@ -4526,16 +4526,6 @@ impl Planner<'_> {
                             && self.difficulty == AiDifficulty::Hard
                             && self.view().rule_experiments.egypt_nile()
                             && has(BuildingKind::Granary));
-                    // An exposed unwalled Hard Mongol capital must field 3 defenders before
-                    // exporting its first Settler so early rushes do not eliminate it naked.
-                    if self.mongol_horde()
-                        && early
-                        && cities == 1
-                        && t.army < 3
-                        && (self.opening_exposed(c) || self.assessed_border_threat(c.pos))
-                    {
-                        return 0;
-                    }
                     let developed = if self.mongol_horde() && cities >= 4 {
                         let needs_workshop = !has(BuildingKind::Workshop)
                             && d.options.iter().any(|o| {
@@ -5026,7 +5016,7 @@ impl Planner<'_> {
                             | BuildingKind::Market
                             | BuildingKind::Bank
                     ) {
-                    250
+                    150
                 } else {
                     0
                 };

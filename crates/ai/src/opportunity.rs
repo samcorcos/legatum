@@ -193,11 +193,7 @@ impl Planner<'_> {
         let v = self.view();
         // Gene `strike_eagerness`: how much a faction's story makes it want an early strike, as a
         // percent on the gain (Sparta and Mongols favour early strikes).
-        let identity = if self.mongol_horde() {
-            0
-        } else {
-            self.decisions.strike_eagerness
-        };
+        let identity = self.decisions.strike_eagerness;
         if v.diplomacy.legacy || self.ctx.own_cities.is_empty() {
             return None;
         }
