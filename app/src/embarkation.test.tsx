@@ -82,7 +82,7 @@ describe('Coast-only unit embarkation v1 (UI, path, reach, UnitPanel)', () => {
     expect(previewRoute(before, start, island, [], 1).path).toBeNull();
     expect(reachTiles(before, before.units[0]).has(tileIndex(coast, W, H))).toBe(false);
 
-    const after = makeGridView(W, H, terrainAt, ['Currency']);
+    const after = makeGridView(W, H, terrainAt, ['Sailing']);
     after.units = [{ ...before.units[0] }];
 
     expect(canEmbarkCoast(after)).toBe(true);
@@ -113,7 +113,7 @@ describe('Coast-only unit embarkation v1 (UI, path, reach, UnitPanel)', () => {
       if (h.q === coastHex.q && h.r === coastHex.r) return 'Coast';
       if (h.q === landHex.q && h.r === landHex.r) return 'Grassland';
       return 'Mountains';
-    }, ['Currency']);
+    }, ['Sailing']);
     view.units = [{
       id: 1, owner: view.me, kind: 'Spearman', pos: start, hp: 100,
       moves_left: 2, max_moves: 2, strength: 20, ranged: 0, range: 0,
@@ -128,7 +128,7 @@ describe('Coast-only unit embarkation v1 (UI, path, reach, UnitPanel)', () => {
     const W = 5;
     const H = 5;
     const coastPos = at(2, 2, W);
-    const view = makeGridView(W, H, (c, r) => (c === 2 && r === 2 ? 'Coast' : 'Grassland'), ['Currency']);
+    const view = makeGridView(W, H, (c, r) => (c === 2 && r === 2 ? 'Coast' : 'Grassland'), ['Sailing']);
     view.units = [{
       id: 7, owner: view.me, kind: 'Spearman', pos: coastPos, hp: 100,
       moves_left: 2, max_moves: 2, strength: 20, ranged: 0, range: 0,
@@ -162,7 +162,7 @@ describe('Coast-only unit embarkation v1 (UI, path, reach, UnitPanel)', () => {
       if (c === 2 && r === 2) return 'Coast';
       if (c === 3 && r === 2) return 'Hills';
       return 'Grassland';
-    }, ['Currency']);
+    }, ['Sailing']);
     view.players[0].faction = 'Egypt';
     view.units = [{
       id: 1, owner: view.me, kind: 'Archer', pos: coast, hp: 100,
@@ -195,7 +195,7 @@ describe('Coast-only unit embarkation v1 (UI, path, reach, UnitPanel)', () => {
       if (h.q === coastHex.q && h.r === coastHex.r) return 'Coast';
       if (h.q === hillsHex.q && h.r === hillsHex.r) return 'Hills';
       return 'Mountains';
-    }, ['Currency']);
+    }, ['Sailing']);
 
     // 3-move Scout: 3 MP via Hills = 1 turn, 2 MP via Coast = 1 turn -> prefers Hills land route.
     view.units = [{
@@ -254,7 +254,7 @@ describe('Coast-only unit embarkation v1 (UI, path, reach, UnitPanel)', () => {
       if (c === 3 && r === 2) return 'Grassland';
       if ((c === 1 && r === 1) || (c === 2 && r === 3)) return 'Grassland';
       return 'Mountains';
-    }, ['Currency']);
+    }, ['Sailing']);
     // Earlier friend (id 1, 2 moves) disembarks from Coast (1,2) -> Hills (2,2) (1 move!) -> Grassland (3,2) (1 move),
     // so it passes through Hills (2,2) in transit rather than stopping there.
     view.units = [
@@ -274,5 +274,29 @@ describe('Coast-only unit embarkation v1 (UI, path, reach, UnitPanel)', () => {
     expect(preview.path).toEqual([roughLanding, followerDest]);
     expect(preview.risk?.reserved).toBe(true);
     expect(preview.risk?.persistent).toBeUndefined();
+  });
+
+  it('borderSteps uses Sailing (not Currency) for Coast egress out of closed foreign territory', async () => {
+    const { borderSteps } = await import('./diplomacy');
+    const W = 5, H = 5;
+    const trapped = at(0, 2, W);
+    const stepTowardCoast = at(1, 2, W);
+    const coastExit = at(2, 2, W);
+    const build = (known: ('Currency' | 'Sailing')[]) => {
+      const view = makeGridView(W, H, (c, r) => (c === 2 && r === 2 ? 'Coast' : 'Grassland'), known);
+      // Mark all land tiles owned by rival (player 1, closed Peace borders); Coast at (2,2) is the only open exit.
+      view.tiles.forEach((t, i) => {
+        if (i !== tileIndex(coastExit, W, H)) t.owner = 1;
+      });
+      view.diplomacy = { relations: [{ a: 0, b: 1, state: 'Peace', since: 1, open_borders: false }] } as never;
+      return view;
+    };
+    const withCurrencyOnly = build(['Currency']);
+    const stepCurrency = borderSteps(withCurrencyOnly, 'Spearman', trapped);
+    expect(stepCurrency(trapped, stepTowardCoast)).toBe(false);
+
+    const withSailingOnly = build(['Sailing']);
+    const stepSailing = borderSteps(withSailingOnly, 'Spearman', trapped);
+    expect(stepSailing(trapped, stepTowardCoast)).toBe(true);
   });
 });

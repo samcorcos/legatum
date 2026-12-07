@@ -98,7 +98,7 @@ These clips are recorded from the running game.
 ## What is in the game
 
 - **A hex map.** Fog of war, terrain, resources, improvements you build from a city's production list, roads, eight natural wonders (real ones, such as Mount Fuji and Victoria Falls), barbarian camps and ruins.
-- **Nine eras, 49 technologies.** You finish an era's technologies to enter the next, in any order. From the Classical era on, new units and key buildings need a strategic resource (Iron, Niter, Coal, Oil or Silicon). <!-- eras-count -->
+- **Nine eras, 50 technologies.** You finish an era's technologies to enter the next, in any order. From the Classical era on, new units and key buildings need a strategic resource (Iron, Niter, Coal, Oil or Silicon). <!-- eras-count -->
 - **Three land unit classes and aircraft, no navy.** All fighting is on land. Until the World War era the melee line beats mounted units and mounted units beat ranged units, each by a bonus the forecast shows. Aircraft arrive with Flight in the Machine Age.
 - **Diplomacy with Peace, Alliance, Open Borders and War.** Offers can carry Gold, and you can give Gold to any empire you have met. An Alliance fights as one side, a call to arms is one decision card, and a public warning shows when rivals line up against a leader.
 - **Asymmetric peoples.** Each has its own rules, units or buildings, and a drawback that pays for them.

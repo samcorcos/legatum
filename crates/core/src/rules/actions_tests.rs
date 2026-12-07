@@ -305,6 +305,7 @@ fn free_tech_choices_are_limited_to_the_current_era_and_persist_until_spent() {
         vec![
             TechId::Irrigation,
             TechId::Masonry,
+            TechId::Sailing,
             TechId::Currency,
             TechId::Writing,
             TechId::IronWorking,

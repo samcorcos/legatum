@@ -39,10 +39,22 @@ it('forecasts a goal from its missing prerequisites and older foundations, at on
   expect(goalForecast(none, goal).arrival).toBeNull();
 });
 
+it('places Ancient Sailing in a second Ancient column so Ancient never grows a sixth row', () => {
+  const layout = techTreeLayout(catalog);
+  const ancient = layout.bands[0];
+  expect(ancient.techs).toContain('Sailing');
+  expect(ancient.techs).toHaveLength(6);
+  const at = (t: TechId) => layout.positions.get(t)!;
+  expect(at('Sailing').column).toBe(1);
+  // Every Ancient card must stay within the 5-row vertical band.
+  const ys = new Set(ancient.techs.map((t) => at(t).y));
+  expect(ys.size).toBeLessThanOrEqual(5);
+});
+
 it('queues a technology behind its missing prerequisites and E - 2 foundations', async () => {
   const { legalQueue, missingBefore, queueThrough, removeFromQueue } = await import('./eraResearch');
   const priced = catalog.map((t) => ({ ...t, cost: { total: t.tech === 'Writing' ? 10 : t.tech === 'Masonry' ? 90 : 50, parts: [] } as never }));
-  const r = { catalog: priced, known: ['Irrigation', 'BronzeWorking', 'Currency'] as TechId[] };
+  const r = { catalog: priced, known: ['Irrigation', 'BronzeWorking', 'Sailing', 'Currency'] as TechId[] };
   // Feudalism (Medieval) needs Ancient foundation (Writing, Masonry) plus Classical prerequisites (Mathematics, CodeOfLaws).
   const before = missingBefore(r, [], 'Feudalism');
   expect(before.slice(0, 2)).toEqual(['Writing', 'Masonry']);

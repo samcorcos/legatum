@@ -1,7 +1,7 @@
 // The online staging room, as specified in plans/game-protocol.md.
 import type { AiDifficulty, Faction } from './types';
 import { MAP_SIZES, levelFields, levelOf, mapDimensions, setDifficulty, type AiLevel, type Lobby, type MapSizeId, type Slot } from './lobby';
-import { apiFetch, joinCodeToSend, rememberSeat, rememberedSeat, defaultWsUrl, defaultSocketFactory, serverBase, type ServerStatus, type SocketFactory, type SocketLike } from './remote';
+import { apiFetch, joinCodeToSend, rememberSeat, rememberedSeatFor, socketRoom, defaultWsUrl, defaultSocketFactory, serverBase, type ServerStatus, type SocketFactory, type SocketLike } from './remote';
 
 // ---- Flag ----
 
@@ -260,6 +260,7 @@ export class StagingClient {
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private pendingUpdate: { name?: string; faction?: Faction | 'Random' } | null = null;
   private leaving = false;
+  private readonly room: string;
 
   constructor(
     private readonly events: Partial<StagingEvents>,
@@ -267,7 +268,8 @@ export class StagingClient {
     private readonly factory: SocketFactory = defaultSocketFactory,
     private readonly host = false,
   ) {
-    const saved = rememberedSeat();
+    this.room = socketRoom(this.url, this.factory);
+    const saved = rememberedSeatFor(this.room);
     if (saved?.roomId && saved.token) {
       this.seat = saved.seat;
       this.name = saved.name;
@@ -376,12 +378,12 @@ export class StagingClient {
 
   private remember() {
     if (this.token && this.roomId && this.seat !== null) {
-      rememberSeat({ seat: this.seat, name: this.name, gameId: null, roomId: this.roomId, token: this.token });
+      rememberSeat({ seat: this.seat, name: this.name, gameId: null, roomId: this.roomId, token: this.token, room: this.room });
     }
   }
 
   private forget() {
-    if (this.roomId !== undefined && rememberedSeat()?.roomId === this.roomId) rememberSeat(null);
+    if (this.roomId !== undefined && rememberedSeatFor(this.room)?.roomId === this.roomId) rememberSeat(null);
     this.seat = null;
     this.token = undefined;
     this.roomId = undefined;
@@ -420,7 +422,7 @@ export class StagingClient {
         break;
       case 'staging_started':
         // Persist the compacted game seat and credential before closing the staging socket.
-        rememberSeat({ seat: msg.seat, name: this.name, gameId: msg.game_id, token: msg.token });
+        rememberSeat({ seat: msg.seat, name: this.name, gameId: msg.game_id, token: msg.token, room: this.room });
         this.disconnect();
         this.events.started?.(msg.seat, msg.game_id, msg.token);
         break;

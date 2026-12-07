@@ -149,6 +149,11 @@ export function wsUrlFor(base: string): string {
   return `${base.replace(/^http/i, 'ws')}/ws`;
 }
 
+/** The room base URL for a socket URL; in-tab hosts use `/ws` and have no relay room. */
+export function roomOfWsUrl(url: string): string {
+  return url.replace(/\/ws$/, '').replace(/^ws/i, 'http');
+}
+
 /** Status and admin calls: the in-tab host's when hosting, else the network. */
 export const apiFetch: FetchLike = (input, init) => (localEndpoint ? localEndpoint.fetch(input, init) : fetch(input, init));
 
@@ -232,6 +237,8 @@ export interface RememberedSeat {
   name: string;
   gameId: string | null;
   token?: string;
+  /** The relay room base URL this credential belongs to; '' for this tab's own hosted game. */
+  room?: string;
   roomId?: string;
   autoJoin?: boolean;
 }
@@ -247,6 +254,11 @@ export function rememberedSeat(): RememberedSeat | null {
   }
 }
 
+export function rememberedSeatFor(room: string): RememberedSeat | null {
+  const saved = rememberedSeat();
+  return saved && (saved.room ?? '') === room ? saved : null;
+}
+
 export function rememberSeat(s: RememberedSeat | null) {
   try {
     if (s) globalThis.sessionStorage?.setItem(SEAT_KEY, JSON.stringify(s));
@@ -256,7 +268,7 @@ export function rememberSeat(s: RememberedSeat | null) {
   }
   // A game seat is also kept on this device, so a player whose computer restarted can take it back
   // from the game list without the host opening it. It is only offered, never joined automatically.
-  if (s?.token && !s.roomId && serverBase()) keepSeat({ room: serverBase(), seat: s.seat, name: s.name, token: s.token });
+  if (s?.token && !s.roomId && s.room) keepSeat({ room: s.room, seat: s.seat, name: s.name, token: s.token });
 }
 
 const KEPT_KEY = 'legatum.online.kept-seat';
@@ -319,6 +331,11 @@ export function defaultSocketFactory(url: string): SocketLike {
   return wrapRelaySocket(new WebSocket(url) as unknown as SocketLike);
 }
 
+/** The room the socket actually reaches; the default factory routes to this tab's host when present. */
+export function socketRoom(url: string, factory: SocketFactory): string {
+  return factory === defaultSocketFactory && hostingHere() ? '' : roomOfWsUrl(url);
+}
+
 const OPEN = 1;
 /** How long "What would it take?" waits for the host before giving up. */
 const DEAL_QUOTE_TIMEOUT_MS = 8000;
@@ -369,6 +386,7 @@ export class RemoteClient implements GameClient {
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private listeners: Partial<RemoteEvents> = {};
+  private readonly room: string;
   /** The host said it relays map pings (hosts from before pings never say so). */
   private hostPings = false;
   /** The host said it answers "What would it take?" (`deal_quote`). */
@@ -398,7 +416,8 @@ export class RemoteClient implements GameClient {
   ) {
     this.seat = seat;
     this.name = name;
-    const saved = rememberedSeat();
+    this.room = socketRoom(this.url, this.factory);
+    const saved = rememberedSeatFor(this.room);
     if (saved?.seat === seat && !saved.roomId) this.token = saved.token ?? null;
   }
 
@@ -467,7 +486,7 @@ export class RemoteClient implements GameClient {
     this.setState('closed');
     if (leave) {
       const saved = rememberedSeat();
-      if (saved?.seat === this.seat && saved.token === this.token) rememberSeat({ ...saved, autoJoin: false });
+      if (saved?.seat === this.seat && saved.token === this.token && (saved.room ?? '') === this.room) rememberSeat({ ...saved, autoJoin: false });
       else if (!saved?.token) rememberSeat(null);
     }
   }
@@ -572,7 +591,7 @@ export class RemoteClient implements GameClient {
         this.seat = msg.seat;
         this.token = msg.token;
         this.gameId = msg.game_id;
-        rememberSeat({ seat: this.seat, name: this.name, gameId: this.gameId, token: msg.token });
+        rememberSeat({ seat: this.seat, name: this.name, gameId: this.gameId, token: msg.token, room: this.room });
         this.send({ type: 'join', seat: this.seat, name: this.name, token: msg.token });
         break;
       case 'welcome':
@@ -589,7 +608,7 @@ export class RemoteClient implements GameClient {
         // Restore the server snapshot with the following view, before enabling Ready.
         this.welcomeOrders = decodeOrders(msg.orders);
         this.pendingTurn = null;
-        rememberSeat({ seat: this.seat, name: this.name, gameId: this.gameId, token: this.token ?? undefined });
+        rememberSeat({ seat: this.seat, name: this.name, gameId: this.gameId, token: this.token ?? undefined, room: this.room });
         if (this.pingTimer) this.timers.stop(this.pingTimer);
         this.pingTimer = this.timers.every(() => this.send({ type: 'ping' }), 20000);
         break;

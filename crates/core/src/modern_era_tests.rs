@@ -15,7 +15,7 @@ const P0: PlayerId = PlayerId(0);
 fn a_nine_era_game_researches_every_tech_in_order() {
     let mut s = game(&[0, 1]);
     assert_eq!(eras::ERA_COUNT, 9);
-    assert_eq!(TechId::ALL.len(), 49);
+    assert_eq!(TechId::ALL.len(), 50);
     while s.player(P0).techs.len() < TechId::ALL.len() {
         let next = TechId::ALL
             .into_iter()
@@ -23,7 +23,7 @@ fn a_nine_era_game_researches_every_tech_in_order() {
             .expect("at least one technology must remain researchable");
         s.player_mut(P0).techs.insert(next);
     }
-    assert_eq!(s.player(P0).techs.len(), 49);
+    assert_eq!(s.player(P0).techs.len(), 50);
     assert_eq!(s.era_of(P0), eras::LAST_ERA);
     assert_eq!(eras::era_name(7), "Modern");
     assert_eq!(eras::era_name(6), "World War");

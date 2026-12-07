@@ -1048,15 +1048,14 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
             ("Can build Aquaculture on Coast (+1 Food)", Other),
             ("Fishing Boats upgrade: Aquaculture (+1 Food)", Other),
         ],
-        Currency => &[("Units can embark onto Coast", Other)],
-        Writing | Education | Banking | Industrialization | Flight | Electricity | Electronics => {
-            &[]
-        }
+        Sailing => &[("Units can embark onto Coast", Other)],
+        Currency | Writing | Education | Banking | Industrialization | Flight | Electricity
+        | Electronics => &[],
     }
 }
 
 /// Technology that unlocks embarking land units onto Coast tiles (v1 Coast-only embarkation).
-pub const EMBARK_TECH: TechId = TechId::Currency;
+pub const EMBARK_TECH: TechId = TechId::Sailing;
 
 /// Every immediate effect of a technology, for any faction.
 pub fn tech_card_effects(tech: TechId) -> Vec<&'static str> {

@@ -405,7 +405,7 @@ fn rolling_two_era_foundation_allows_early_classical_rush_and_gates_medieval() {
     // Completing the remaining Ancient techs opens Education immediately (Classical still unfinished).
     s.player_mut(P0)
         .techs
-        .extend([BronzeWorking, Masonry, Currency]);
+        .extend([BronzeWorking, Masonry, Sailing, Currency]);
     assert!(eras::researchable(s.player(P0), Education));
 }
 
@@ -485,7 +485,7 @@ fn tech_option_exports_prerequisite_and_foundation_metadata_matching_contract() 
     assert!(!edu.missing_foundations.contains(&BronzeWorking));
     assert_eq!(
         edu.missing_foundations,
-        vec![Irrigation, Masonry, Currency, Writing]
+        vec![Irrigation, Masonry, Sailing, Currency, Writing]
     );
     assert!(!edu.researchable);
 
@@ -510,6 +510,7 @@ fn finishing_the_last_tech_of_an_era_enters_the_next_that_turn() {
         TechId::Irrigation,
         TechId::BronzeWorking,
         TechId::Masonry,
+        TechId::Sailing,
         TechId::Currency,
     ]);
     assert_eq!(s.era_of(P0), 0);
@@ -1704,6 +1705,58 @@ fn units_have_a_class_and_an_era_tier_for_the_coming_lineage() {
 // ---------- the order of research with a real turn ----------
 
 #[test]
+fn ancient_sailing_invariants_and_faction_skips() {
+    let def = eras::tech_def(TechId::Sailing);
+    assert_eq!(def.name, "Sailing");
+    assert_eq!(def.era, 0);
+    assert_eq!(def.cost, 30);
+    assert!(def.prerequisites.is_empty());
+    assert_eq!(data::EMBARK_TECH, TechId::Sailing);
+    assert!(data::tech_card_effects(TechId::Currency).is_empty());
+    assert_eq!(
+        data::tech_card_effects(TechId::Sailing),
+        vec!["Units can embark onto Coast"]
+    );
+    // No Classical technology requires Sailing directly.
+    for t in eras::era_techs(1) {
+        assert!(
+            !eras::prerequisites(t).contains(&TechId::Sailing),
+            "Classical tech {t:?} must not require Sailing"
+        );
+    }
+    // Every playable faction gets benefit from Sailing (none skip it); Egypt still skips BronzeWorking & AssemblyLine.
+    for faction in Faction::ALL {
+        let skipped: BTreeSet<TechId> =
+            data::skipped_techs(crate::experiments::RuleExperiments::default(), faction).collect();
+        assert!(
+            !skipped.contains(&TechId::Sailing),
+            "{faction:?} must not skip Sailing"
+        );
+    }
+    let egypt_skips: BTreeSet<TechId> = data::skipped_techs(
+        crate::experiments::RuleExperiments::default(),
+        Faction::Egypt,
+    )
+    .collect();
+    assert_eq!(
+        egypt_skips,
+        BTreeSet::from([TechId::BronzeWorking, TechId::AssemblyLine])
+    );
+    // Knowing all Ancient techs except Sailing keeps current_era at Ancient (0) and blocks Medieval foundation.
+    let almost_ancient: BTreeSet<TechId> = eras::era_techs(0)
+        .filter(|&t| t != TechId::Sailing)
+        .collect();
+    assert_eq!(eras::current_era(&almost_ancient), 0);
+    let mut with_classical = almost_ancient.clone();
+    with_classical.extend(eras::era_techs(1));
+    assert_eq!(eras::current_era(&with_classical), 0);
+    assert!(!eras::researchable_with(&with_classical, TechId::Feudalism));
+    with_classical.insert(TechId::Sailing);
+    assert_eq!(eras::current_era(&with_classical), 2);
+    assert!(eras::researchable_with(&with_classical, TechId::Feudalism));
+}
+
+#[test]
 fn a_full_turn_learns_the_tech_enters_the_era_and_keeps_the_event_order() {
     let mut s = game(&[0, 1]);
     city(&mut s, 0, hex(2, 2), 3);
@@ -1712,6 +1765,7 @@ fn a_full_turn_learns_the_tech_enters_the_era_and_keeps_the_event_order() {
         TechId::Irrigation,
         TechId::BronzeWorking,
         TechId::Masonry,
+        TechId::Sailing,
         TechId::Currency,
     ]);
     about_to_finish(&mut s, P0, TechId::Writing);

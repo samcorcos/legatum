@@ -610,3 +610,42 @@ fn site_potential_counts_coast_and_fish_yields() {
         "memoised SiteBasics agrees"
     );
 }
+
+#[test]
+fn egypt_nile_applies_once_to_river_city_center_in_preview_and_score() {
+    let (mut v, u) = fixture();
+    let me = v.me;
+    v.players.iter_mut().find(|p| p.id == me).unwrap().faction = Faction::Egypt;
+    for t in &mut v.tiles {
+        t.terrain = Some(Terrain::Mountains);
+        t.resource = None;
+        t.river = 0;
+    }
+    let center = v.index(u.pos).unwrap();
+    v.tiles[center].terrain = Some(Terrain::Grassland);
+
+    // Dry Grassland city center: 2 Food * 150% = 3 Food.
+    let dry_pot = site_potential(&v, u.pos).0;
+    let dry_site = settlement_site(&v, &u, &[], u.pos).unwrap();
+    assert_eq!(dry_pot.food, 3);
+    assert_eq!(dry_site.center_yields.food, 3);
+    assert_eq!(dry_site.potential_yields.food, 3);
+
+    // River Grassland city center: (2 + 2) Food * 150% = 6 Food (NOT floor(3*1.5) + floor(1*1.5) = 5).
+    v.tiles[center].river = 1;
+    let river_pot = site_potential(&v, u.pos).0;
+    let river_site = settlement_site(&v, &u, &[], u.pos).unwrap();
+    assert_eq!(
+        river_pot.food, 6,
+        "Nile must scale full river city-center Food once"
+    );
+    assert_eq!(
+        river_site.center_yields.food, 6,
+        "preview center_yields must match"
+    );
+    assert_eq!(
+        river_site.potential_yields.food, 6,
+        "memoized SiteBasics sums must match"
+    );
+    assert!(river_site.score > dry_site.score);
+}
