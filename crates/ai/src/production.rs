@@ -4526,7 +4526,7 @@ impl Planner<'_> {
                             && self.difficulty == AiDifficulty::Hard
                             && self.view().rule_experiments.egypt_nile()
                             && has(BuildingKind::Granary));
-                    let developed = if self.mongol_horde() && cities >= 4 {
+                    let developed = if self.mongol_horde() && cities >= 5 {
                         let needs_workshop = !has(BuildingKind::Workshop)
                             && d.options.iter().any(|o| {
                                 o.item
@@ -4961,7 +4961,10 @@ impl Planner<'_> {
                         2
                     };
                     let early_defender = if self.mongol_horde() {
-                        matches!(unit, UnitKind::Horseman | UnitKind::Spearman)
+                        matches!(
+                            unit,
+                            UnitKind::Horseman | UnitKind::Spearman | UnitKind::Archer
+                        )
                     } else {
                         unit == UnitKind::Spearman
                     };
@@ -4972,9 +4975,12 @@ impl Planner<'_> {
                             || (self.mongol_horde() && self.assessed_border_threat(c.pos))
                             || !self.first_settler_pending(c))
                     {
-                        k.opening_defense_value()
-                            .max(if undefended { 1000 } else { 0 })
-                            + kind_bonus
+                        let base = if self.mongol_horde() && self.opening_exposed(c) {
+                            k.opening_defense_value().max(1600)
+                        } else {
+                            k.opening_defense_value()
+                        };
+                        base.max(if undefended { 1000 } else { 0 }) + kind_bonus
                     } else if undefended {
                         1000 + kind_bonus
                     } else if early
@@ -5356,7 +5362,13 @@ impl Planner<'_> {
             || !c.great_works.is_empty()
             || self.goal_city_guard(c)
             || self.wonder_guard_city(c);
-        if war_in_range {
+        let unwalled_air_bonus = if self.mongol_horde() && (war_in_range || rival_in_range) {
+            250
+        } else {
+            0
+        };
+        unwalled_air_bonus
+            + if war_in_range {
             if key_city {
                 500 + k.military * 2
             } else {
