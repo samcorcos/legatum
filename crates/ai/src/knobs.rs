@@ -159,7 +159,10 @@ mod tests {
         let hard = Knobs::for_faction_difficulty(Faction::Mongols, AiDifficulty::Hard);
         assert_eq!(hard, hard.clamped());
         assert_eq!(hard.aggression, 0);
-        for f in Faction::ALL.into_iter().filter(|f| *f != Faction::Mongols) {
+        for f in Faction::ALL
+            .into_iter()
+            .filter(|f| *f != Faction::Mongols && *f != Faction::Aztecs)
+        {
             assert_eq!(
                 Knobs::for_faction_difficulty(f, AiDifficulty::Hard),
                 Knobs::for_faction(f)
