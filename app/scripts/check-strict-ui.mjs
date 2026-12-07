@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -27,7 +27,10 @@ export function runStrictUiCheck({
   const config = JSON.parse(readFileSync(configPath, 'utf8'));
   const includes = (config.include ?? []).map((p) => String(p).replace(/\\/g, '/').replace(/\/+$/, ''));
 
-  const tscEntry = resolve(appDir, 'node_modules', 'typescript', 'bin', 'tsc');
+  const localTscEntry = resolve(appDir, 'node_modules', 'typescript', 'bin', 'tsc');
+  const tscEntry = existsSync(localTscEntry)
+    ? localTscEntry
+    : resolve(defaultAppDir, 'node_modules', 'typescript', 'bin', 'tsc');
   const result = spawnSync(
     process.execPath,
     [tscEntry, '-p', configName, '--noEmit', '--pretty', 'false'],
