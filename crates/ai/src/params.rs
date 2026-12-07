@@ -899,10 +899,8 @@ pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
 }
 
 /// Hard-only built-in per-faction decision defaults applied on top of `BUILTIN_FACTION_DECISIONS`.
-const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
-    (Faction::Rome, "multifront_war_cap", 1),
-    (Faction::Rome, "walls_near_enemy_bonus", 150),
-];
+const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] =
+    &[(Faction::Rome, "walls_near_enemy_bonus", 150)];
 
 impl DecisionParams {
     /// The shared defaults with this faction's built-in entries applied.
@@ -1693,14 +1691,14 @@ mod tests {
             }
         }
         assert_eq!(expected_hard.base, HARD_ROME_BASE_KNOBS);
-        assert_eq!(expected_hard.decisions.multifront_war_cap, 1);
+        assert_eq!(expected_hard.decisions.multifront_war_cap, 0);
         assert_eq!(expected_hard.decisions.walls_near_enemy_bonus, 150);
 
         // Explicit equal-default JSON overrides must win over Hard Rome's built-in defaults
         // both before and after a serialize/deserialize round trip.
         let stock_rome = Knobs::for_faction(Faction::Rome);
         let override_json = format!(
-            r#"{{"schema":1,"name":"stock-rome","factions":{{"Rome":{{"expansion":{},"military":{},"science":{},"economy":{},"aggression":{}}}}},"decisions":{{"multifront_war_cap":0,"walls_near_enemy_bonus":0}}}}"#,
+            r#"{{"schema":1,"name":"stock-rome","factions":{{"Rome":{{"expansion":{},"military":{},"science":{},"economy":{},"aggression":{}}}}},"decisions":{{"walls_near_enemy_bonus":0}}}}"#,
             stock_rome.expansion,
             stock_rome.military,
             stock_rome.science,
@@ -1739,7 +1737,7 @@ mod tests {
             AiDifficulty::Hard,
             &blank_rt,
         );
-        assert_eq!(blank_rt_brain.decisions.multifront_war_cap, 1);
+        assert_eq!(blank_rt_brain.decisions.multifront_war_cap, 0);
         assert_eq!(blank_rt_brain.decisions.walls_near_enemy_bonus, 150);
 
         // Case 1 — Rename-only parity on `--print-ai-params` export: changing only the
@@ -1763,7 +1761,7 @@ mod tests {
                 AiDifficulty::Hard,
                 params,
             );
-            assert_eq!(rome.decisions.multifront_war_cap, 1);
+            assert_eq!(rome.decisions.multifront_war_cap, 0);
             assert_eq!(rome.decisions.walls_near_enemy_bonus, 150);
             assert_eq!(
                 params
@@ -1785,7 +1783,6 @@ mod tests {
         scoped_val["name"] = serde_json::json!("custom-rome-scoped");
         scoped_val["faction_overrides"] = serde_json::json!({
             "Rome": {
-                "multifront_war_cap": 0,
                 "walls_near_enemy_bonus": 0
             }
         });
@@ -1861,7 +1858,7 @@ mod tests {
             AiDifficulty::Hard,
             &legacy_untouched,
         );
-        assert_eq!(legacy_brain.decisions.multifront_war_cap, 1);
+        assert_eq!(legacy_brain.decisions.multifront_war_cap, 0);
         assert_eq!(legacy_brain.decisions.walls_near_enemy_bonus, 150);
         assert_eq!(
             legacy_untouched
@@ -1887,7 +1884,7 @@ mod tests {
             AiDifficulty::Hard,
             &legacy_renamed,
         );
-        assert_eq!(legacy_renamed_rome.decisions.multifront_war_cap, 1);
+        assert_eq!(legacy_renamed_rome.decisions.multifront_war_cap, 0);
         assert_eq!(legacy_renamed_rome.decisions.walls_near_enemy_bonus, 150);
         assert_eq!(
             legacy_renamed
@@ -1906,7 +1903,7 @@ mod tests {
         let mut pre_pr_with_fo = pre_pr_dump;
         pre_pr_with_fo["name"] = serde_json::json!("legacy-one-override");
         pre_pr_with_fo["faction_overrides"] = serde_json::json!({
-            "Rome": { "multifront_war_cap": 0 }
+            "Rome": { "walls_near_enemy_bonus": 0 }
         });
         let legacy_with_fo: AiParams = serde_json::from_value(pre_pr_with_fo).unwrap();
         let legacy_with_fo_rome = ScriptedBrain::with_params(
@@ -1917,7 +1914,7 @@ mod tests {
             &legacy_with_fo,
         );
         assert_eq!(legacy_with_fo_rome.decisions.multifront_war_cap, 0);
-        assert_eq!(legacy_with_fo_rome.decisions.walls_near_enemy_bonus, 150);
+        assert_eq!(legacy_with_fo_rome.decisions.walls_near_enemy_bonus, 0);
         assert_eq!(
             legacy_with_fo
                 .decisions_for(Faction::Switzerland, AiDifficulty::Hard)
@@ -1933,7 +1930,7 @@ mod tests {
 
         // Faction-specific equal-default overrides must also win over Hard Rome defaults.
         let fo_override: AiParams = serde_json::from_str(
-            r#"{"schema":1,"name":"rome-fo","faction_overrides":{"Rome":{"multifront_war_cap":0,"walls_near_enemy_bonus":0}}}"#,
+            r#"{"schema":1,"name":"rome-fo","faction_overrides":{"Rome":{"walls_near_enemy_bonus":0}}}"#,
         )
         .unwrap();
         let fo_brain = ScriptedBrain::with_params(

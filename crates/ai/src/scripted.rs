@@ -196,7 +196,7 @@ mod swiss_playbook_difficulty_tests {
             ),
         ] {
             assert_eq!(hard.base, crate::params::HARD_ROME_BASE_KNOBS, "{label}");
-            assert_eq!(hard.decisions.multifront_war_cap, 1, "{label}");
+            assert_eq!(hard.decisions.multifront_war_cap, 0, "{label}");
             assert_eq!(hard.decisions.walls_near_enemy_bonus, 150, "{label}");
 
             assert_eq!(normal.base, stock, "{label}");
