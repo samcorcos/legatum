@@ -125,11 +125,6 @@ pub struct WinFacts {
     pub race_rivals: [Option<TeamId>; 2],
     pub race_gene: i32,
     pub hold_break_gene: i32,
-    /// Gene `learned_value`: 1 scores teams with the learned value network (`value_net`), 2 with
-    /// the linear weights refitted on the same games (`value_net::refit_weights`), 0 with
-    /// `WEIGHTS`. Only `chance`/`estimate` read it; `estimate_with` and `search_chance` always
-    /// use the given weights.
-    pub learned: i32,
 }
 
 /// Milli-logits shared among the teams still holding an original capital (the capitals victory,
@@ -263,7 +258,6 @@ impl WinFacts {
             race_rivals: [leader, closest],
             race_gene: 0,
             hold_break_gene: 0,
-            learned: 0,
         }
     }
 
@@ -284,7 +278,6 @@ impl WinFacts {
         ];
         self.race_gene = decisions.vp_race;
         self.hold_break_gene = decisions.vp_hold_break;
-        self.learned = decisions.learned_value;
         self
     }
 
@@ -401,14 +394,7 @@ impl WinFacts {
 
     /// The chance to win, 0..=10,000, with per-feature terms (own minus mean rival).
     pub fn estimate(&self) -> Estimate {
-        match self.learned {
-            1 => self.estimate_inner(self.weights(), true),
-            2 => self.estimate_inner(
-                crate::value_net::refit_weights().unwrap_or(self.weights()),
-                false,
-            ),
-            _ => self.estimate_inner(self.weights(), false),
-        }
+        self.estimate_with(self.weights())
     }
 
     /// The weights `chance` uses.
@@ -484,14 +470,7 @@ impl WinFacts {
     }
 
     pub fn estimate_with(&self, weights: &[i32; 9]) -> Estimate {
-        self.estimate_inner(weights, false)
-    }
-
-    fn estimate_inner(&self, weights: &[i32; 9], learned: bool) -> Estimate {
         let features = self.features();
-        let learned = learned
-            .then(|| crate::value_net::scores(self, &features))
-            .flatten();
         let score = |x: &[i64; 9]| -> i64 {
             x.iter()
                 .zip(weights)
@@ -513,9 +492,8 @@ impl WinFacts {
         let stake = self.capital_stake();
         let scores: Vec<(TeamId, i64)> = features
             .iter()
-            .enumerate()
-            .map(|(i, (t, x))| {
-                let base = learned.as_ref().map_or_else(|| score(x), |l| l[i]);
+            .map(|(t, x)| {
+                let base = score(x);
                 let capital = if self.team(*t).is_some_and(|f| f.capital) {
                     stake
                 } else {
@@ -682,7 +660,6 @@ mod tests {
             race_rivals: [Some(TeamId(1)), third],
             race_gene: 0,
             hold_break_gene: 0,
-            learned: 0,
         }
     }
 

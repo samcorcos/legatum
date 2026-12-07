@@ -793,14 +793,13 @@ impl Planner<'_> {
                     threat_power(v, u) * chance * weight / 10_000
                 })
                 .sum();
-            threats[i] = threats[i]
-                .max(pressure + self.ctx.barbarian_threat[i])
-                .max(self.early_warning_power(c))
-                .max(if front_ready && self.local_defense(c) > 0 {
+            threats[i] = threats[i].max(pressure + self.ctx.barbarian_threat[i]).max(
+                if front_ready && self.local_defense(c) > 0 {
                     0
                 } else {
                     self.neighbour_fall_power(c) / 2
-                });
+                },
+            );
         }
         if self.decisions.relieve_radius > 0 {
             self.relief = self
@@ -1242,34 +1241,7 @@ impl Planner<'_> {
                 let cost = o.buy_cost.filter(|c| *c > 0)?;
                 Some((o.item, cost, o.buy_block.is_none()))
             })
-            .filter(|(_, cost, _)| self.decisions.named_fund > 0 || *cost <= worth)
-            .filter(|(_, cost, _)| {
-                self.decisions.named_fund == 0
-                    || *cost <= self.gold_left - self.ordinary_gold_reserve()
-            })
-            .filter(|(item, _, _)| {
-                if self.decisions.named_fund == 0 {
-                    return true;
-                }
-                let legatum_core::ProductionItem::Unit { unit } = item else {
-                    return false;
-                };
-                let strength = v
-                    .rule_experiments
-                    .unit_stats_for(self.faction, *unit)
-                    .strength;
-                v.units
-                    .iter()
-                    .filter(|enemy| {
-                        enemy.military
-                            && !v.same_team(v.me, enemy.owner)
-                            && enemy.pos.distance(anchor) <= SECOND_TROOP_RADIUS
-                    })
-                    .all(|enemy| {
-                        legatum_core::combat::base_damage(enemy.strength, strength)
-                            < legatum_core::data::UNIT_HP
-                    })
-            })
+            .filter(|(_, cost, _)| *cost <= worth)
             .collect();
         let (item, cost, now) = if self.decisions.hard_purchase_scorer > 0 {
             choices.into_iter().max_by_key(|(item, cost, _)| {
@@ -1277,18 +1249,6 @@ impl Planner<'_> {
                     unreachable!()
                 };
                 (self.military_purchase_score(*unit, *cost, city.pos), -*cost)
-            })?
-        } else if self.decisions.named_fund > 0 {
-            choices.into_iter().min_by_key(|(item, cost, _)| {
-                let legatum_core::ProductionItem::Unit { unit } = item else {
-                    unreachable!()
-                };
-                let stats = v.rule_experiments.unit_stats_for(self.faction, *unit);
-                (
-                    -i32::from(legatum_core::data::unit_era_tier(*unit)),
-                    -stats.strength,
-                    *cost,
-                )
             })?
         } else {
             choices.into_iter().min_by_key(|(_, cost, _)| *cost)?
@@ -1595,38 +1555,7 @@ mod tests {
         Knobs,
         fixture::{ENEMY, ME, ViewBuilder},
     };
-    use legatum_core::{Hex, PlayerView, TechId, diplomacy::DiplomaticAction};
-
-    #[test]
-    fn hard_named_fund_second_troop_prefers_a_surviving_current_era_escort() {
-        let mut v = ViewBuilder::new(24, 16)
-            .known_techs(&TechId::ALL)
-            .gold(10000)
-            .city(1, ME, Hex::new(6, 6), 4)
-            .unit(1, ME, UnitKind::Settler, Hex::new(7, 6))
-            .unit(2, ENEMY, UnitKind::Spearman, Hex::new(10, 6))
-            .build();
-        for option in &mut v.cities[0].detail.as_mut().unwrap().options {
-            if matches!(option.item, legatum_core::ProductionItem::Unit { .. }) {
-                option.buy_cost = Some(2 * option.cost);
-            }
-        }
-        let mut p = planner(&v);
-        p.decisions.named_fund = 0;
-        let old = p.second_troop_buy();
-        let mut p = planner(&v);
-        p.decisions.named_fund = 1;
-        let new = p
-            .second_troop_buy()
-            .expect("escort risk")
-            .expect("affordable");
-        let legatum_core::ProductionItem::Unit { unit: new_unit } = new.1 else {
-            panic!("troop")
-        };
-        assert!(old.is_none_or(|old| old.ok().is_none_or(|buy| buy.1 != new.1)));
-        assert!(legatum_core::data::unit_era_tier(new_unit) > 0);
-        assert!(new.2 <= v.economy.gold);
-    }
+    use legatum_core::{Hex, PlayerView, diplomacy::DiplomaticAction};
 
     fn planner(v: &PlayerView) -> Planner<'_> {
         let mut p = Planner::new(v, Knobs::for_faction(v.faction_of(ME)), v.faction_of(ME), 1);

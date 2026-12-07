@@ -370,21 +370,9 @@ impl Planner<'_> {
         if self.decisions.modernization_upgrade == 0 {
             return;
         }
-        let wave = if let Some(fund) = self.named_fund() {
-            match fund.kind {
-                crate::gold_hold::FundKind::Upgrade(tech)
-                    if fund.ready && self.gold_left >= fund.cost =>
-                {
-                    Some(tech)
-                }
-                _ => return,
-            }
-        } else {
-            None
-        };
         // The mounted veteran is already paid for and keeps its promotions. Iron that can
         // equip it takes precedence over an idle Forge's future production.
-        if wave.is_none() && self.mongol_horde() && self.decisions.mongol_horde >= 2 {
+        if self.mongol_horde() && self.decisions.mongol_horde >= 2 {
             let veterans: Vec<_> = self
                 .ctx
                 .own_units
@@ -417,14 +405,6 @@ impl Planner<'_> {
             .copied()
             .filter_map(|u| {
                 let (gain, cost, _) = self.refit(u)?;
-                if wave.is_some_and(|tech| {
-                    data::unit_stats(u.kind)
-                        .upgrades_to
-                        .and_then(|to| data::unit_stats(to).requires)
-                        != Some(tech)
-                }) {
-                    return None;
-                }
                 // The view prices only an upgrade affordable now; the captor's is saved for.
                 let immediate = u.upgrade_cost.or(self.capturer(u).then_some(cost))?;
                 let byz_cap = self.byz_capital_defender_upgrade(u);
@@ -438,15 +418,14 @@ impl Planner<'_> {
                 } else {
                     score
                 };
-                (wave.is_some() || byz_cap || score > alternative)
-                    .then_some((score, u, immediate, cost))
+                (byz_cap || score > alternative).then_some((score, u, immediate, cost))
             })
             .collect();
         candidates.sort_by_key(|(score, u, _, _)| (std::cmp::Reverse(*score), u.id));
         // Gene `capturer_upgrade`: the best refit that can be ordered is the captor's and Gold
         // comes in within the march window: keep its cost in hand rather than spend it on a
         // lesser refit or a later purchase (they respect `gold_reserve`).
-        if wave.is_none() && self.decisions.capturer_upgrade > 0 {
+        if self.decisions.capturer_upgrade > 0 {
             let income = self.view().economy.gold_per_turn.total.max(0);
             let orderable = |u: &UnitView| {
                 let order = Order::UpgradeUnit { unit: u.id };
@@ -469,11 +448,8 @@ impl Planner<'_> {
         for (_, u, immediate, total) in candidates {
             let byz_cap = self.byz_capital_defender_upgrade(u);
             if self.has_acted(u.id)
-                || (wave.is_some()
-                    && (self.gold_left < total || !self.affordable_beyond_runway(total)))
                 || (byz_cap && self.gold_left < immediate)
-                || (wave.is_none()
-                    && !byz_cap
+                || (!byz_cap
                     && (self.gold_left - total < self.refit_reserve(u.kind)
                         || !self.affordable_beyond_runway(total)))
                 || self.upgrade_waits_for_attack(u)

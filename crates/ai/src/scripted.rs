@@ -563,9 +563,6 @@ impl ScriptedBrain {
         p.pass("guard_capital");
         p.guard_capital();
         p.enforce_purchase_generation();
-        p.pass("siege_deadline");
-        p.enforce_siege_deadlines();
-        p.record_fund_deliveries();
         p.release_retiring_units();
         p.pass("end");
         p
@@ -1500,8 +1497,6 @@ pub(crate) struct Planner<'a> {
     pub(crate) safe_memo: std::cell::RefCell<Vec<Option<bool>>>,
     /// Gene `buy_hold`: this pass's held Gold (`gold_hold.rs`), computed once.
     pub(crate) held_gold: std::cell::Cell<Option<i32>>,
-    /// The one fund chosen from this turn's fogged view and routed plan.
-    pub(crate) named_fund: std::cell::OnceCell<Option<crate::gold_hold::NamedFund>>,
     pub work_plan: Option<crate::investment::WorkPlan>,
     /// Decision policy only; the planner still receives exactly the same fogged view.
     pub difficulty: AiDifficulty,
@@ -1625,7 +1620,6 @@ impl<'a> Planner<'a> {
             city_attacks: Default::default(),
             defense_clocks: Default::default(),
             held_gold: Default::default(),
-            named_fund: Default::default(),
             declaration_routes: Default::default(),
             shared_routes: None,
             approach_reach: Default::default(),

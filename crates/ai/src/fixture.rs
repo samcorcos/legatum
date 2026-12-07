@@ -28,9 +28,6 @@ fn test_decisions() -> crate::DecisionParams {
         // Existing fixtures predate the capitals victory; its tests turn the gene on.
         capitals: 0,
         walled_defense_percent: 100,
-        intel_value: 100,
-        sentry_posts: 100,
-        counter_composition: 100,
         production_threat_agreement: 0,
         era_transition_scoring: 1,
         settlement_claim_timeline: 1,
@@ -1163,18 +1160,4 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
         }
     }
     assert!(research <= 1, "more than one research order");
-}
-
-/// A state recorded before breakable Walls (rules 62) with the same siege pressure under them: a
-/// walled city's bar is set to half its HP (capped at the bar's size), since half-damage Walls
-/// in front of the full HP take as long to break as the old half-damage HP alone.
-#[cfg(test)]
-pub(crate) fn with_rules61_walls(mut state: legatum_core::GameState) -> legatum_core::GameState {
-    for c in state.cities.values_mut() {
-        let max = legatum_core::combat::walls_max_hp(c.wall_tier());
-        if max > 0 {
-            c.walls_damage = max - (c.hp / 2).min(max);
-        }
-    }
-    state
 }

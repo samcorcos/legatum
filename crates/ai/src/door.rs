@@ -430,19 +430,12 @@ impl Planner<'_> {
             {
                 continue;
             }
-            let fall_turn = (self.decisions.siege_survival_clock > 0 && self.hard_defense())
-                .then(|| self.defense_risk(c, None).production_deadline())
-                .flatten();
             let producing_unit = matches!(d.producing, Some(ProductionItem::Unit { unit })
                 if composition::is_combat(unit));
             let walls_under_way = self.decisions.keep_walls > 0
                 && matches!(d.producing, Some(ProductionItem::Building { building })
                     if data::building_family(building) == BuildingKind::Walls);
-            let current_finishes =
-                fall_turn.is_none_or(|fall| d.turns_to_complete.is_some_and(|turns| turns < fall));
-            if (producing_unit || walls_under_way) && current_finishes
-                || self.keep_committed_settler(c) && fall_turn.is_none()
-            {
+            if producing_unit || walls_under_way || self.keep_committed_settler(c) {
                 self.door_cities.push(c.id);
                 continue;
             }
@@ -454,7 +447,6 @@ impl Planner<'_> {
                 .filter(|o| {
                     o.turns > 0
                         && o.turns <= horizon
-                        && fall_turn.is_none_or(|fall| o.turns < fall)
                         && o.resource_blocker.is_none()
                         && matches!(o.item, ProductionItem::Unit { unit } if composition::is_combat(unit))
                 })
@@ -475,7 +467,6 @@ impl Planner<'_> {
                     };
                     (
                         i64::from(self.door_power(unit, level, data::UNIT_HP, c.pos))
-                            * i64::from(fall_turn.map_or(1, |fall| (fall - o.turns).max(1)))
                             * 1000
                             / i64::from(o.turns + 1),
                         std::cmp::Reverse(o.cost),
@@ -483,10 +474,7 @@ impl Planner<'_> {
                     )
                 })
                 .or_else(|| {
-                    (self.decisions.imminent_city_defense > 0
-                        && f.arrival <= 2
-                        && fall_turn.is_none())
-                    .then(|| {
+                    (self.decisions.imminent_city_defense > 0 && f.arrival <= 2).then(|| {
                         d.options
                             .iter()
                             .filter(|o| {
@@ -957,114 +945,6 @@ impl Planner<'_> {
             .map(|city| city.pos);
         if let Some(pos) = target {
             self.assault_city_at(army, pos);
-        }
-    }
-}
-
-#[cfg(test)]
-mod siege_deadline_tests {
-    use super::*;
-    use crate::Knobs;
-    use legatum_core::{AiDifficulty, GameState, PlayerId, player_view};
-
-    #[test]
-    fn door_credits_a_fast_defender_and_rejects_a_unit_due_on_the_fall_turn() {
-        let state: GameState = serde_json::from_reader(flate2::read::GzDecoder::new(
-            &include_bytes!("../tests/fixtures/gergovia-t30.json.gz")[..],
-        ))
-        .unwrap();
-        let state = crate::fixture::with_rules61_walls(state);
-        let mut view = player_view(&state, PlayerId(5));
-        let city = view
-            .cities
-            .iter_mut()
-            .find(|c| c.name == "Gergovia")
-            .unwrap();
-        let detail = city.detail.as_mut().unwrap();
-        detail.producing = None;
-        let front = DoorFront {
-            city: city.id,
-            pos: city.pos,
-            threat: 1000,
-            defense: 0,
-            arrival: 1,
-        };
-        let mut probe = Planner::new(
-            &view,
-            Knobs::for_faction(view.faction_of(view.me)),
-            view.faction_of(view.me),
-            7,
-        );
-        probe.difficulty = AiDifficulty::Hard;
-        probe.decisions.siege_survival_clock = 1;
-        probe.decisions.production_threat_agreement = 1;
-        probe.decisions.walled_defense_percent = 100;
-        let fall = probe
-            .defense_risk(
-                view.cities.iter().find(|c| c.id == front.city).unwrap(),
-                None,
-            )
-            .turns_to_fall
-            .unwrap();
-        assert!(fall > 1 && fall <= 4);
-        drop(probe);
-        let detail = view
-            .cities
-            .iter_mut()
-            .find(|c| c.id == front.city)
-            .unwrap()
-            .detail
-            .as_mut()
-            .unwrap();
-        detail.options.retain(|o| {
-            matches!(
-                o.item,
-                ProductionItem::Unit {
-                    unit: UnitKind::Spearman | UnitKind::Archer
-                }
-            )
-        });
-        for o in &mut detail.options {
-            o.turns = if o.item
-                == (ProductionItem::Unit {
-                    unit: UnitKind::Spearman,
-                }) {
-                1
-            } else {
-                fall
-            };
-        }
-        for gene in [0, 1] {
-            let mut p = Planner::new(
-                &view,
-                Knobs::for_faction(view.faction_of(view.me)),
-                view.faction_of(view.me),
-                7,
-            );
-            p.difficulty = AiDifficulty::Hard;
-            p.decisions.siege_survival_clock = gene;
-            p.decisions.production_threat_agreement = 1;
-            p.decisions.walled_defense_percent = 100;
-            p.decisions.keep_walls = 1;
-            p.door_production(std::slice::from_ref(&front));
-            let started: Vec<_> = p
-                .orders
-                .iter()
-                .filter_map(|o| match o {
-                    Order::SetProduction { city, item } if *city == front.city => Some(*item),
-                    _ => None,
-                })
-                .collect();
-            if gene == 1 {
-                assert_eq!(
-                    started,
-                    vec![ProductionItem::Unit {
-                        unit: UnitKind::Spearman
-                    }]
-                );
-            } else {
-                assert_eq!(started.len(), 1);
-            }
         }
     }
 }

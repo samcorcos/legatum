@@ -76,8 +76,6 @@ fn a_breached_city_swaps_its_shooter_for_a_surviving_line_garrison() {
         .build();
     v.cities[0].hp = 51;
     let mut p = planner(&v, 100);
-    // This older fixture isolates immediate garrison rotation.
-    p.decisions.siege_survival_clock = 0;
     let army = p.ctx.own_units.clone();
     p.door_military(&army);
     assert!(
@@ -94,7 +92,6 @@ fn a_breached_city_swaps_its_shooter_for_a_surviving_line_garrison() {
     // stronger line garrison still needs to take over before the next attack.
     v.units.retain(|u| u.id != UnitId(51));
     let mut p = planner(&v, 100);
-    p.decisions.siege_survival_clock = 0;
     let army = p.ctx.own_units.clone();
     p.door_military(&army);
     assert!(
@@ -240,19 +237,7 @@ fn the_door_buys_the_best_unit_once_and_only_while_short() {
                 }
             )
         });
-    let mut old = planner(&v, 100);
-    old.decisions.siege_survival_clock = 0;
-    old.decisions.production_threat_agreement = 1;
-    old.decisions.walled_defense_percent = 100;
-    old.plan_door_defense();
-    assert_eq!(
-        buys(&old.orders),
-        vec![ProductionItem::Unit {
-            unit: UnitKind::Phalangite
-        }]
-    );
     let mut p = planner(&v, 100);
-    p.decisions.siege_survival_clock = 1;
     p.decisions.production_threat_agreement = 1;
     p.decisions.walled_defense_percent = 100;
     p.plan_door_defense();

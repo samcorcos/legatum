@@ -305,17 +305,15 @@ impl Planner<'_> {
                         self.decisive_gate(home.id, o.item, city.id, "no positive buy quote");
                         continue;
                     };
-                    if o.buy_block.is_some_and(|block| {
-                        self.decisions.named_fund == 0
-                            || !matches!(block, legatum_core::economy::BuyBlock::NotEnoughGold)
-                    }) || !self
-                        .view()
-                        .rule_experiments
-                        .unit_stats_for(self.faction, kind)
-                        .military
+                    if o.buy_block.is_some()
+                        || !self
+                            .view()
+                            .rule_experiments
+                            .unit_stats_for(self.faction, kind)
+                            .military
                         || kind == UnitKind::Scout
                         || data::is_fighter(kind)
-                        || self.decisions.named_fund == 0 && self.gold_left - cost < floor
+                        || self.gold_left - cost < floor
                         || data::pays_upkeep(kind) && v.economy.gold_per_turn.total < upkeep
                     {
                         if self.decision_trace.is_some() {
@@ -332,9 +330,7 @@ impl Planner<'_> {
                                 "Scout excluded".to_owned()
                             } else if data::is_fighter(kind) {
                                 "fighter excluded".to_owned()
-                            } else if self.decisions.named_fund == 0
-                                && self.gold_left - cost < floor
-                            {
+                            } else if self.gold_left - cost < floor {
                                 "Gold floor".to_owned()
                             } else {
                                 "upkeep runway".to_owned()
@@ -386,9 +382,7 @@ impl Planner<'_> {
                             1,
                         ));
                         self.decisive_odds(v, city, &force, &with)
-                    } else if (gene >= 2 || self.decisions.named_fund > 0)
-                        && !data::is_aircraft(kind)
-                    {
+                    } else if gene >= 2 && !data::is_aircraft(kind) {
                         let mut unit = crate::purchase_defense::purchased_defender(v, home, kind);
                         unit.id = BOUGHT_UNIT;
                         let Some((tile, turns)) = self.decisive_tile(v, home, city, &unit) else {
@@ -505,21 +499,6 @@ impl Planner<'_> {
     /// buys the same plane and strikes little (8.9.24 T140: +0.12 VP from Biel, +1.71 from
     /// Shangdu). One a turn, and none on top of this turn's other military purchase.
     pub(crate) fn buy_decisive(&mut self) -> Option<ProductionItem> {
-        let fund = if self.decisions.named_fund > 0 && self.hard_defense() {
-            match self.named_fund() {
-                Some(fund)
-                    if fund.kind == crate::gold_hold::FundKind::Campaign
-                        && fund.ready
-                        && self.gold_left >= fund.cost =>
-                {
-                    Some(fund)
-                }
-                Some(_) => return None,
-                None => None,
-            }
-        } else {
-            None
-        };
         if self.orders.iter().any(
             |o| matches!(o, Order::BuyItem { item, .. } if crate::production::is_military_unit(*item)),
         ) {
@@ -541,33 +520,8 @@ impl Planner<'_> {
                     .find(|city| city.id == c.city)
                     .is_none_or(|city| !self.military_upgrade_hold(city))
             })
-            .filter(|c| fund.is_none_or(|_| self.gold_left >= c.cost))
-            .filter(|c| {
-                fund.is_none_or(|fund| fund.city == Some(c.city) && fund.item == Some(c.item))
-            })
             .cloned()
             .collect();
-        let highest = passing
-            .iter()
-            .filter_map(|c| match c.item {
-                ProductionItem::Unit { unit } => Some(data::unit_era_tier(unit)),
-                _ => None,
-            })
-            .max();
-        let passing: Vec<Decisive> = if self.decisions.named_fund > 0
-            && self.hard_defense()
-            && self.decisions.hard_purchase_scorer == 0
-        {
-            passing
-                .into_iter()
-                .filter(|c| match c.item {
-                    ProductionItem::Unit { unit } => Some(data::unit_era_tier(unit)) == highest,
-                    _ => false,
-                })
-                .collect()
-        } else {
-            passing
-        };
         let mut best = passing
             .iter()
             .max_by_key(|c| {

@@ -40,72 +40,6 @@ pub(crate) fn tile_buy_quote(city: &CityView, tile: Hex) -> Option<i32> {
 }
 
 #[cfg(test)]
-mod siege_deadline_tests {
-    use super::*;
-    use crate::Knobs;
-    use legatum_core::{GameState, PlayerId, player_view};
-
-    #[test]
-    fn gergovia_t29_starts_the_timely_spearman_instead_of_the_late_archer() {
-        let state: GameState = serde_json::from_reader(flate2::read::GzDecoder::new(
-            &include_bytes!("../tests/fixtures/gergovia-t29.json.gz")[..],
-        ))
-        .unwrap();
-        let state = crate::fixture::with_rules61_walls(state);
-        let view = player_view(&state, PlayerId(5));
-        let city = view.cities.iter().find(|c| c.name == "Gergovia").unwrap();
-        let ranger = ProductionItem::Unit {
-            unit: UnitKind::Archer,
-        };
-        let spearman = ProductionItem::Unit {
-            unit: UnitKind::Spearman,
-        };
-        let detail = city.detail.as_ref().unwrap();
-        let archer_turns = detail
-            .options
-            .iter()
-            .find(|o| o.item == ranger)
-            .unwrap()
-            .turns;
-        let spearman_turns = detail
-            .options
-            .iter()
-            .find(|o| o.item == spearman)
-            .unwrap()
-            .turns;
-        for (gene, expected) in [(0, ranger), (1, spearman)] {
-            let mut p = Planner::new(
-                &view,
-                Knobs::for_faction(view.faction_of(view.me)),
-                view.faction_of(view.me),
-                7,
-            );
-            p.difficulty = AiDifficulty::Hard;
-            p.decisions.siege_survival_clock = gene;
-            p.decisions.production_threat_agreement = 1;
-            p.decisions.walled_defense_percent = 100;
-            p.decisions.keep_walls = 1;
-            p.orders.push(Order::SetProduction {
-                city: city.id,
-                item: ranger,
-            });
-            if gene == 1 {
-                let deadline = p.defense_risk(city, None).production_deadline().unwrap();
-                assert!(spearman_turns < deadline && archer_turns >= deadline);
-            }
-            p.enforce_siege_deadlines();
-            assert_eq!(
-                p.orders,
-                vec![Order::SetProduction {
-                    city: city.id,
-                    item: expected
-                }]
-            );
-        }
-    }
-}
-
-#[cfg(test)]
 mod wonder_tile_tests {
     use super::*;
     use crate::Knobs;
@@ -378,9 +312,7 @@ mod purchase_scorer_tests {
             .unwrap()
             .buy_cost
             .unwrap();
-        let mut p = planner(&v, 1);
-        // This fixture tests the former one-turn shield allowance in the purchase scorer.
-        p.decisions.siege_survival_clock = 0;
+        let p = planner(&v, 1);
         let rifle_quote = city
             .detail
             .as_ref()
@@ -486,46 +418,6 @@ mod purchase_scorer_tests {
             old.orders
         );
         assert_eq!(first_buy(&new), None, "{:?}", new.orders);
-    }
-
-    #[test]
-    fn athens_t101_buys_a_guard_when_capture_precedes_the_due_upgrade() {
-        let mut v = quoted(
-            ViewBuilder::new(24, 16)
-                .known_techs(&[TechId::Engineering, TechId::Gunpowder])
-                .researching(TechId::Rifling)
-                .gold(684)
-                .city(1, ME, Hex::new(6, 6), 4)
-                .unit(1, ME, UnitKind::Musketman, Hex::new(4, 6))
-                .unit(2, ENEMY, UnitKind::Cavalry, Hex::new(9, 6))
-                .unit(3, ENEMY, UnitKind::Cavalry, Hex::new(10, 6))
-                .build(),
-            &[
-                UnitKind::Spearman,
-                UnitKind::CompositeArcher,
-                UnitKind::Musketman,
-            ],
-        );
-        v.research.turns_left = Some(2);
-        let mut old = planner(&v, 0);
-        old.plan_door_defense();
-        let mut new = planner(&v, 1);
-        new.decisions.siege_survival_clock = 1;
-        new.decisions.production_threat_agreement = 1;
-        new.decisions.walled_defense_percent = 0;
-        let risk = new.defense_risk(&v.cities[0], None);
-        assert!(
-            risk.turns_to_fall.is_some_and(|turns| turns <= 2),
-            "{risk:?}"
-        );
-        new.plan_door_defense();
-        assert!(first_buy(&old).is_some(), "{:?}", old.orders);
-        assert_eq!(
-            first_buy(&new),
-            Some(UnitKind::Musketman),
-            "{:?}",
-            new.orders
-        );
     }
 }
 
@@ -640,101 +532,6 @@ pub(crate) fn is_military_unit(item: ProductionItem) -> bool {
 }
 
 impl Planner<'_> {
-    /// The last city-order gate: every pass that starts a defender or Walls shares the live
-    /// survival clock. Production completes after battle, so finishing on the capture turn is
-    /// too late. A timely cheaper defender replaces a late one; when none exists the late start
-    /// is dropped. This catches threat and routine orders as well as door and emergency orders.
-    pub(crate) fn enforce_siege_deadlines(&mut self) {
-        if !self.hard_defense() || self.decisions.siege_survival_clock == 0 {
-            return;
-        }
-        let mut deadlines = std::collections::BTreeMap::new();
-        let mut alternatives = std::collections::BTreeMap::new();
-        for &city in &self.ctx.own_cities {
-            let Some(fall) = self.defense_risk(city, None).production_deadline() else {
-                continue;
-            };
-            let Some(detail) = city.detail.as_ref() else {
-                continue;
-            };
-            deadlines.insert(city.id, fall);
-            let timely: Vec<_> = detail
-                .options
-                .iter()
-                .filter(|o| o.turns > 0 && o.turns < fall && o.resource_blocker.is_none())
-                .filter(|o| match o.item {
-                    ProductionItem::Unit { unit } => composition::is_combat(unit),
-                    ProductionItem::Building { building } => {
-                        data::building_family(building) == BuildingKind::Walls
-                    }
-                    _ => false,
-                })
-                .collect();
-            let floor = self.modern_floor(timely.iter().filter_map(|o| match o.item {
-                ProductionItem::Unit { unit } => Some(unit),
-                _ => None,
-            }));
-            let best = timely
-                .into_iter()
-                .filter(|o| match o.item {
-                    ProductionItem::Unit { unit } => data::unit_era_tier(unit) >= floor,
-                    _ => true,
-                })
-                .max_by_key(|o| {
-                    let power = match o.item {
-                        ProductionItem::Unit { unit } => self.matchup_strength(unit, city.pos),
-                        ProductionItem::Building { .. } => city_keep_value(city) / 4,
-                        _ => 0,
-                    };
-                    (
-                        i64::from(power.max(0)) * i64::from(fall - o.turns)
-                            / i64::from(o.turns + 1),
-                        std::cmp::Reverse(o.cost),
-                        std::cmp::Reverse(o.item),
-                    )
-                })
-                .map(|o| o.item);
-            alternatives.insert(city.id, best);
-        }
-        let mut orders = Vec::with_capacity(self.orders.len());
-        for order in std::mem::take(&mut self.orders) {
-            let Order::SetProduction { city, item } = order else {
-                orders.push(order);
-                continue;
-            };
-            let Some(&fall) = deadlines.get(&city) else {
-                orders.push(Order::SetProduction { city, item });
-                continue;
-            };
-            let Some(home) = self.ctx.own_cities.iter().copied().find(|c| c.id == city) else {
-                orders.push(Order::SetProduction { city, item });
-                continue;
-            };
-            let defensive = match item {
-                ProductionItem::Unit { unit } => composition::is_combat(unit),
-                ProductionItem::Building { building } => {
-                    data::building_family(building) == BuildingKind::Walls
-                }
-                _ => false,
-            };
-            let late = defensive
-                && home
-                    .detail
-                    .as_ref()
-                    .and_then(|d| d.options.iter().find(|o| o.item == item).map(|o| o.turns))
-                    .is_some_and(|turns| turns >= fall);
-            if !late {
-                orders.push(Order::SetProduction { city, item });
-            } else if let Some(Some(timely)) = alternatives.get(&city) {
-                orders.push(Order::SetProduction {
-                    city,
-                    item: *timely,
-                });
-            }
-        }
-        self.orders = orders;
-    }
-
     /// The legal generation for a class in this city's researched production list.
     /// A missing strategic resource permits exactly one step down the upgrade line.
     pub(crate) fn purchase_generation(&self, city: &CityView, kind: UnitKind) -> Option<UnitKind> {
@@ -1037,12 +834,7 @@ impl Planner<'_> {
         let before = self.defense_risk(city, None);
         if before.falls {
             let after = self.defense_risk(city, Some(purchased_defender(self.view(), city, kind)));
-            if self.decisions.siege_survival_clock == 0 {
-                return !after.falls;
-            }
-            if !after.holds_longer_than(before) {
-                return false;
-            }
+            return !after.falls;
         }
         // A strong city shields its garrison through the first exchanges. When a
         // front arrives next turn, an affordable old body can buy time there
@@ -1106,14 +898,6 @@ impl Planner<'_> {
         {
             return false;
         }
-        if self.decisions.named_fund > 0
-            && self.named_fund().is_some_and(|fund| {
-                matches!(fund.kind, crate::gold_hold::FundKind::Upgrade(t) if t == tech)
-                    && !fund.ready
-            })
-        {
-            return true;
-        }
         self.ctx.own_units.iter().any(|u| {
             composition::is_combat(u.kind)
                 && data::unit_stats(u.kind)
@@ -1133,7 +917,7 @@ impl Planner<'_> {
                 local_defense: self.local_defense(c),
                 falls: self.defense_risk(c, None).falls,
                 exposure: self.threat_exposure(c),
-                early_warning: self.early_warning_power(c),
+                early_warning: 0,
             })
             .collect()
     }
@@ -1578,13 +1362,6 @@ impl Planner<'_> {
     }
 
     pub fn plan_cities(&mut self) {
-        if self.decision_trace.is_some() {
-            self.note_option(crate::DecisionOption::new(
-                "plan",
-                format!("named fund: {:?}", self.named_fund()),
-                "audit",
-            ));
-        }
         self.tag_buys("siege_or_hold");
         self.fund_campaign_clock();
         self.disband_insolvent_unit();
@@ -2090,18 +1867,7 @@ impl Planner<'_> {
                         }
                         _ => None,
                     })
-                    .min_by_key(|(unit, cost)| {
-                        if self.decisions.named_fund > 0 && self.difficulty == AiDifficulty::Hard {
-                            let stats = rules.unit_stats_for(self.faction, *unit);
-                            (
-                                -i32::from(data::unit_era_tier(*unit)),
-                                -stats.strength,
-                                *cost,
-                            )
-                        } else {
-                            (0, 0, *cost)
-                        }
-                    })
+                    .min_by_key(|(_, cost)| *cost)
             })
             .unwrap_or((
                 UnitKind::Spearman,
@@ -2275,21 +2041,10 @@ impl Planner<'_> {
             // Home guards plus two capture units and three shooters; a numerical
             // garrison quota alone cannot pay for a city-strike siege, nor for a containment
             // march on the leader (playtest 8.4: rivals at war with it had no field army).
-            // Gene `hollow_march`: a war on a hollow leader raises the field army a siege needs,
-            // whatever the faction's usual war quota (the 8.9.17 Swiss wanted one unit more).
-            // The lean war army was measured on Hard only (2026-11-06): Easy and Normal keep the
-            // larger army they had.
-            let base = if self.difficulty == legatum_core::AiDifficulty::Hard {
+            let extra = if self.difficulty == legatum_core::AiDifficulty::Hard {
                 self.decisions.army_war_extra
             } else {
                 EASIER_WAR_EXTRA
-            };
-            let extra = if self.decisions.hollow_march & crate::hollow_march::QUOTA != 0
-                && self.hollow_war_target().is_some()
-            {
-                base.max(crate::hollow_march::HOLLOW_WAR_EXTRA)
-            } else {
-                base
             };
             let extra = if self.mongol_horde() {
                 extra.max(2)
@@ -4709,19 +4464,8 @@ impl Planner<'_> {
                             .enemy_cities
                             .iter()
                             .any(|e| !e.visible && ctx.reachable(c.pos, e.pos));
-                    let information: i32 = self
-                        .view()
-                        .players
-                        .iter()
-                        .filter(|p| p.alive && !self.view().same_team(self.view().me, p.id))
-                        .map(|p| self.information_value(p.id))
-                        .max()
-                        .unwrap_or(0);
-                    if t.scouts == 0
-                        && (explore || information >= data::unit_stats(UnitKind::Scout).cost)
-                        && !threatened
-                    {
-                        200 + self.decisions.scout_priority_bonus + information
+                    if t.scouts == 0 && explore && !threatened {
+                        200 + self.decisions.scout_priority_bonus
                     } else {
                         0
                     }
@@ -4782,17 +4526,6 @@ impl Planner<'_> {
                     let mounted = self.mongol_horde()
                         && composition::is_mounted(unit)
                         && self.best_mounted_option(c) == Some(unit);
-                    let counter = if mounted {
-                        self.early_counter_value(c, UnitKind::Horseman)
-                            .max(self.early_counter_value(c, UnitKind::Spearman))
-                    } else if self.mongol_horde() {
-                        0
-                    } else {
-                        self.early_counter_value(c, unit)
-                    };
-                    if counter > 0 && solvent {
-                        return 2600 + counter + composition::quality(unit);
-                    }
                     if (self.conquest_city().is_some() || self.contain_war().is_some())
                         && solvent
                         && t.army < self.desired_army()
@@ -5999,11 +5732,6 @@ impl Planner<'_> {
                 && self.decisions.keep_walls > 0
                 && let Some(ProductionItem::Building { building }) = d.producing
                 && data::building_family(building) == BuildingKind::Walls
-                && (self.decisions.siege_survival_clock == 0
-                    || self
-                        .defense_risk(c, None)
-                        .production_deadline()
-                        .is_none_or(|fall| d.turns_to_complete.is_some_and(|turns| turns < fall)))
             {
                 continue;
             }
@@ -6042,31 +5770,20 @@ impl Planner<'_> {
             {
                 continue;
             }
-            let fall_turn = if self.hard_defense() && self.decisions.siege_survival_clock > 0 {
-                self.defense_risk(c, None).production_deadline()
-            } else {
-                None
-            };
             if d.producing.is_some_and(|item| {
                 is_military_unit(item)
                     && (!needs_ranged
                         || matches!(item, ProductionItem::Unit { unit }
                     if self.view().rule_experiments.unit_stats_for(self.faction, unit).ranged > 0))
-            }) && fall_turn
-                .is_none_or(|fall| d.turns_to_complete.is_some_and(|turns| turns < fall))
-                || (!falls
-                    && (d.turns_to_complete == Some(1) || self.keeps_committed_unit(c, fall_turn)))
+            }) || (!falls
+                && (d.turns_to_complete == Some(1) || self.keeps_committed_unit(c, None)))
             {
                 continue;
             }
             let candidates: Vec<_> = d
                 .options
                 .iter()
-                .filter(|o| {
-                    is_military_unit(o.item)
-                        && o.turns > 0
-                        && fall_turn.is_none_or(|fall| o.turns < fall)
-                })
+                .filter(|o| is_military_unit(o.item) && o.turns > 0)
                 .filter(|o| {
                     !needs_ranged
                         || matches!(o.item, ProductionItem::Unit { unit }
@@ -6118,7 +5835,6 @@ impl Planner<'_> {
                             } else {
                                 0
                             })
-                            * fall_turn.map_or(1, |fall| (fall - o.turns).max(1))
                             * 1000
                             / (o.turns + 2),
                         std::cmp::Reverse(o.cost),
@@ -6186,151 +5902,6 @@ impl Planner<'_> {
     }
 
     fn buy_emergency_defender(&mut self) -> bool {
-        if let Some(fund) = self.named_fund()
-            && fund.kind == crate::gold_hold::FundKind::Emergency
-        {
-            if self
-                .ctx
-                .own_cities
-                .iter()
-                .copied()
-                .find(|c| Some(c.id) == fund.city)
-                .is_some_and(|c| self.military_upgrade_hold(c))
-            {
-                return false;
-            }
-            let keep = (self.marginal_military_upkeep() - self.view().economy.gold_per_turn.total)
-                .max(0)
-                .max(self.live_goal_floor());
-            if fund.ready {
-                let cancelled: Vec<_> = self
-                    .orders
-                    .iter()
-                    .filter_map(|order| match order {
-                        Order::UpgradeSiege { unit } => Some(*unit),
-                        _ => None,
-                    })
-                    .collect();
-                let refund = cancelled
-                    .iter()
-                    .filter_map(|id| {
-                        self.view()
-                            .units
-                            .iter()
-                            .find(|u| u.id == *id)
-                            .and_then(|u| u.siege_offer.as_ref())
-                            .map(|offer| offer.price.total)
-                    })
-                    .sum::<i32>();
-                if refund > 0 && self.gold_left + refund - fund.cost >= keep {
-                    self.gold_left += refund;
-                    self.orders
-                        .retain(|order| !matches!(order, Order::UpgradeSiege { .. }));
-                }
-            }
-            if self.decision_trace.is_some() {
-                self.note_option(crate::DecisionOption::new(
-                    "plan",
-                    format!(
-                        "emergency release: Gold {}, fund {}, floor {}, prior buy {}",
-                        self.gold_left,
-                        fund.cost,
-                        keep,
-                        self.orders
-                            .iter()
-                            .any(|o| matches!(o, Order::BuyItem { .. }))
-                    ),
-                    "audit",
-                ));
-            }
-            if !fund.ready
-                || self.gold_left - fund.cost < keep
-                || self
-                    .orders
-                    .iter()
-                    .any(|o| matches!(o, Order::BuyItem { .. }))
-            {
-                return false;
-            }
-            let Some(front) = self.ctx.own_cities.iter().find(|c| Some(c.id) == fund.city) else {
-                return false;
-            };
-            let front_pos = front.pos;
-            let need = (2 - self
-                .ctx
-                .own_units
-                .iter()
-                .filter(|u| {
-                    u.military && u.kind != UnitKind::Scout && u.pos.distance(front_pos) <= 2
-                })
-                .count() as i32)
-                .max(0);
-            let mut cities = self.ctx.own_cities.clone();
-            cities.sort_by_key(|c| (c.pos.distance(front_pos), c.id));
-            let mut bought = 0;
-            let mut budget = fund.cost;
-            for c in cities {
-                if bought >= need || c.pos.distance(front_pos) > 4 {
-                    continue;
-                }
-                let Some(d) = c.detail.as_ref() else {
-                    continue;
-                };
-                let best = d
-                    .options
-                    .iter()
-                    .filter_map(|o| {
-                        let ProductionItem::Unit { unit } = o.item else {
-                            return None;
-                        };
-                        if !is_military_unit(o.item)
-                            || unit == UnitKind::Scout
-                            || o.buy_block.is_some()
-                        {
-                            return None;
-                        }
-                        let cost = o.buy_cost.filter(|cost| {
-                            *cost > 0 && *cost <= budget && self.gold_left - *cost >= keep
-                        })?;
-                        let strength = self
-                            .view()
-                            .rule_experiments
-                            .unit_stats_for(self.faction, unit)
-                            .strength;
-                        let survives = self
-                            .view()
-                            .units
-                            .iter()
-                            .filter(|u| {
-                                u.military
-                                    && !u.owner.is_barbarian()
-                                    && self.view().at_war(self.view().me, u.owner)
-                                    && u.pos.distance(front_pos) <= 8
-                            })
-                            .all(|u| {
-                                legatum_core::combat::base_damage(u.strength, strength)
-                                    < data::UNIT_HP
-                            });
-                        let rank = if self.decisions.hard_purchase_scorer > 0 {
-                            self.military_purchase_score(unit, cost, c.pos)
-                        } else {
-                            i32::from(data::unit_era_tier(unit))
-                        };
-                        survives.then_some((rank, strength, -cost, cost, o.item))
-                    })
-                    .max_by_key(|(rank, strength, neg_cost, _, _)| (*rank, *strength, *neg_cost));
-                if let Some((_, _, _, cost, item)) = best {
-                    self.gold_left -= cost;
-                    budget -= cost;
-                    self.orders.push(Order::BuyItem { city: c.id, item });
-                    bought += 1;
-                }
-            }
-            if bought > 0 {
-                self.tag_buys("named_emergency");
-            }
-            return false;
-        }
         let mut cities = self.ctx.own_cities.clone();
         cities.sort_by_key(|c| (c.hp, c.id));
         for c in cities {
@@ -6417,11 +5988,7 @@ impl Planner<'_> {
                         .unit_stats_for(self.faction, unit)
                         .ranged;
                     let legacy_key = (
-                        if self.decisions.named_fund > 0 && self.difficulty == AiDifficulty::Hard {
-                            -i32::from(data::unit_era_tier(unit))
-                        } else {
-                            0
-                        },
+                        0,
                         after.garrison_lost,
                         !composition::dual(unit, ranged)
                             && (ranged == 0) == (c.hp * 2 > data::CITY_HP),
@@ -6489,21 +6056,13 @@ impl Planner<'_> {
                         let cost = o.buy_cost?;
                         (o.buy_block.is_none() && cost > 0 && self.gold_left - cost >= keep)
                             .then_some((
-                                if self.decisions.hard_purchase_scorer == 0
-                                    && self.decisions.named_fund > 0
-                                    && self.difficulty == AiDifficulty::Hard
-                                {
-                                    i32::from(data::unit_era_tier(unit))
-                                } else {
-                                    0
-                                },
                                 self.military_purchase_score(unit, cost, c.pos),
                                 std::cmp::Reverse(cost),
                                 o.item,
                             ))
                     })
                     .max();
-                if let Some((_, _, std::cmp::Reverse(cost), item)) = shooter {
+                if let Some((_, std::cmp::Reverse(cost), item)) = shooter {
                     self.orders.push(Order::BuyItem { city: c.id, item });
                     self.gold_left -= cost;
                     return true;
@@ -6514,9 +6073,6 @@ impl Planner<'_> {
     }
 
     fn buy_ready_defenders(&mut self) {
-        if self.named_fund().is_some() {
-            return;
-        }
         // A forecast rescue has already had priority. Optional readiness must
         // wait until the Swiss treasury award is actually banked.
         if self.faction == Faction::Switzerland && self.goal_pending() {
@@ -6637,35 +6193,17 @@ impl Planner<'_> {
                     };
                     let score = self.military_purchase_score(unit, cost, c.pos);
                     let counter = counter_value(unit);
-                    let (first, second, third, fourth) = if self.decisions.hard_purchase_scorer > 0
+                    let (first, second, third) = if self.decisions.hard_purchase_scorer > 0
                         && self.difficulty == AiDifficulty::Hard
                     {
-                        (0, score, role, counter)
+                        (score, role, counter)
                     } else {
-                        (
-                            if self.decisions.named_fund > 0
-                                && self.difficulty == AiDifficulty::Hard
-                            {
-                                i32::from(data::unit_era_tier(unit))
-                            } else {
-                                0
-                            },
-                            counter,
-                            role,
-                            score,
-                        )
+                        (counter, role, score)
                     };
-                    Some((
-                        first,
-                        second,
-                        third,
-                        fourth,
-                        std::cmp::Reverse(cost),
-                        o.item,
-                    ))
+                    Some((first, second, third, std::cmp::Reverse(cost), o.item))
                 })
                 .max();
-            if let Some((_, _, _, _, std::cmp::Reverse(cost), item)) = best {
+            if let Some((_, _, _, std::cmp::Reverse(cost), item)) = best {
                 self.orders.push(Order::BuyItem { city: c.id, item });
                 self.gold_left -= cost;
             }
@@ -6771,23 +6309,16 @@ impl Planner<'_> {
     }
 
     fn plan_buy(&mut self, tally: &mut Tally) {
-        let named = self.named_fund();
-        if named.is_none()
-            && self.campaigns.active.is_some()
-            && self.view().economy.gold_per_turn.total < 0
-        {
+        if self.campaigns.active.is_some() && self.view().economy.gold_per_turn.total < 0 {
             return;
         }
-        if named.is_none() && self.saving_wins() {
-            return;
-        }
-        if named.is_some_and(|fund| fund.kind == crate::gold_hold::FundKind::Emergency) {
+        if self.saving_wins() {
             return;
         }
         // A funded Great Work can be bought before the treasury award when
         // the purchase still leaves enough Gold to bank that award this turn.
         // Buying one can also finish the public VP race immediately.
-        if named.is_none() && self.faction == Faction::Switzerland {
+        if self.faction == Faction::Switzerland {
             let goal = legatum_core::goals::SWISS_HOARD_GOLD;
             let work_wins = self.view().standings.iter().any(|standing| {
                 standing.team == self.view().team && standing.vp + 2 >= standing.target
@@ -6834,15 +6365,6 @@ impl Planner<'_> {
         if let Some(item) = self.buy_decisive() {
             tally.add(item);
             self.tag_buys("decisive");
-            return;
-        }
-        if self.named_fund().is_some() {
-            return;
-        }
-        // Gene `hollow_march`: before the frontline defender, whose danger keeps the whole
-        // treasury (the Swiss hoard reserve) for a defender it never buys.
-        if self.buy_war_army(tally) {
-            self.tag_buys("war_army");
             return;
         }
         // A threatened city's unaffordable defender holds its price back; it doesn't end
@@ -7070,125 +6592,6 @@ impl Planner<'_> {
         }
     }
 
-    /// Gene `hollow_march` part 8: at war with a hollow leader whose every city the forecast
-    /// reads as out of reach, buy the march force with Gold above a small reserve (the Swiss
-    /// hoard savings don't block it), one unit a turn, until the fielded army meets the war
-    /// quota. The
-    /// unit has the best purchase score near the enemy, a shooter while the nearest
-    /// target is walled and fewer than two shooters stand in the field.
-    fn buy_war_army(&mut self, tally: &mut Tally) -> bool {
-        // Units already fielded, not the production pipeline: a unit queued in a 6-Production
-        // town arrives after the war is decided.
-        let fielded = self
-            .ctx
-            .own_units
-            .iter()
-            .filter(|u| u.military && u.kind != UnitKind::Scout)
-            .count() as i32;
-        if self.decisions.hollow_march & crate::hollow_march::BUYS == 0
-            || fielded >= self.desired_army()
-            || self
-                .orders
-                .iter()
-                .any(|o| matches!(o, Order::BuyItem { item, .. } if is_military_unit(*item)))
-        {
-            return false;
-        }
-        let Some(team) = self.hollow_war_target() else {
-            return false;
-        };
-        if self.campaign_against(team).is_ok() {
-            return false;
-        }
-        let v = self.view();
-        let targets: Vec<&legatum_core::view::CityView> = v
-            .cities
-            .iter()
-            .filter(|c| !c.owner.is_barbarian() && v.team_of(c.owner) == team)
-            .collect();
-        // Upkeep stays payable: income after the new unit's upkeep may not go negative.
-        if v.economy.gold_per_turn.total - self.marginal_military_upkeep() < 0 {
-            return false;
-        }
-        // A walled city falls only to shooters: while the field army has none, buy one.
-        let shooters = self
-            .ctx
-            .own_units
-            .iter()
-            .filter(|u| {
-                u.military
-                    && crate::composition::shooter_only(u.kind, u.ranged)
-                    && !self.ctx.own_cities.iter().any(|c| c.pos == u.pos)
-            })
-            .count();
-        let reserve = crate::hollow_march::WAR_BUY_RESERVE.max(self.frontline_upgrade_reserve());
-        let mut best: Option<(
-            i32,
-            i32,
-            std::cmp::Reverse<i32>,
-            legatum_core::CityId,
-            ProductionItem,
-        )> = None;
-        for c in &self.ctx.own_cities {
-            let d = c.detail.as_ref().expect("own city detail");
-            if d.resistance > 0
-                || self.military_upgrade_hold(c)
-                || self
-                    .orders
-                    .iter()
-                    .any(|o| matches!(o, Order::BuyItem { city, .. } if *city == c.id))
-            {
-                continue;
-            }
-            let Some(nearest) = targets.iter().min_by_key(|t| t.pos.distance(c.pos)) else {
-                continue;
-            };
-            let distance = nearest.pos.distance(c.pos);
-            for o in &d.options {
-                let ProductionItem::Unit { unit } = o.item else {
-                    continue;
-                };
-                if !is_military_unit(o.item) || o.buy_block.is_some() {
-                    continue;
-                }
-                let Some(cost) = o.buy_cost.filter(|c| *c > 0) else {
-                    continue;
-                };
-                if self.gold_left - cost < reserve {
-                    continue;
-                }
-                let stats = self
-                    .view()
-                    .rule_experiments
-                    .unit_stats_for(self.faction, unit);
-                let shooter = crate::composition::shooter_only(unit, stats.ranged);
-                if nearest.walls && shooters < 2 && !shooter {
-                    continue;
-                }
-                let value = self.military_purchase_score(unit, cost, c.pos) / (1 + distance / 4);
-                let tier = if self.decisions.hard_purchase_scorer == 0
-                    && self.decisions.named_fund > 0
-                    && self.difficulty == AiDifficulty::Hard
-                {
-                    i32::from(data::unit_era_tier(unit))
-                } else {
-                    0
-                };
-                let key = (tier, value, std::cmp::Reverse(cost), c.id, o.item);
-                if best.is_none_or(|b| key > b) {
-                    best = Some(key);
-                }
-            }
-        }
-        let Some((_, _, std::cmp::Reverse(cost), city, item)) = best else {
-            return false;
-        };
-        self.gold_left -= cost;
-        self.orders.push(Order::BuyItem { city, item });
-        tally.add(item);
-        true
-    }
-
     /// Hard Rome cannot buy Settlers: spend early/mid Gold buying melee soldiers (future
     /// founders and conquerors) while below 6 cities through turn 90.
     fn buy_rome_melee(&mut self, tally: &mut Tally, hold: i32) -> bool {
@@ -7338,15 +6741,7 @@ impl Planner<'_> {
                             0
                         }
                         + if exposed { 50 } else { 0 };
-                    let tier = if self.decisions.hard_purchase_scorer == 0
-                        && self.decisions.named_fund > 0
-                        && self.difficulty == AiDifficulty::Hard
-                    {
-                        i32::from(data::unit_era_tier(unit))
-                    } else {
-                        0
-                    };
-                    let key = (tier, value, std::cmp::Reverse(cost), c.id, o.item);
+                    let key = (0, value, std::cmp::Reverse(cost), c.id, o.item);
                     if best.is_none_or(|b| key > b) {
                         best = Some(key);
                     }
@@ -7468,21 +6863,13 @@ impl Planner<'_> {
                 .filter(|&&(_, cost, _, now)| now && self.gold_left - cost >= keep)
                 .map(|&(unit, cost, item, _)| {
                     (
-                        if self.decisions.hard_purchase_scorer == 0
-                            && self.decisions.named_fund > 0
-                            && self.difficulty == AiDifficulty::Hard
-                        {
-                            i32::from(data::unit_era_tier(unit))
-                        } else {
-                            0
-                        },
                         self.military_purchase_score(unit, cost, c.pos),
                         std::cmp::Reverse(cost),
                         item,
                     )
                 })
                 .max();
-            if let Some((_, _, std::cmp::Reverse(cost), item)) = best {
+            if let Some((_, std::cmp::Reverse(cost), item)) = best {
                 self.gold_left -= cost;
                 self.orders.push(Order::BuyItem { city: c.id, item });
                 tally.add(item);
@@ -7699,7 +7086,6 @@ mod bombardment_purchase_tests {
             );
             // Readiness funding itself; gene buy_hold 2+ (default 3) holds Gold from it and has its own tests.
             p.decisions.buy_hold = 0;
-            p.decisions.named_fund = 0;
             p.difficulty = legatum_core::AiDifficulty::Hard;
             p.prepare_hard_defense();
             p.buy_ready_defenders();
@@ -7717,7 +7103,6 @@ mod bombardment_purchase_tests {
             7,
         );
         p.difficulty = legatum_core::AiDifficulty::Hard;
-        p.decisions.named_fund = 0;
         p.prepare_hard_defense();
         p.buy_ready_defenders();
         assert!(
@@ -8935,7 +8320,6 @@ mod buy_hold_tests {
             7,
         );
         p.decisions.buy_hold = gene;
-        p.decisions.named_fund = 0;
         p.plan_buy(&mut tally());
         p.orders.contains(&Order::BuyItem {
             city: CityId(1),
@@ -8966,7 +8350,6 @@ mod buy_hold_tests {
             7,
         );
         p.decisions.buy_hold = 0;
-        p.decisions.named_fund = 0;
         assert_eq!(p.held_gold(), 0, "gene off holds nothing");
         let mut held = Planner::new(
             &view,
@@ -8975,7 +8358,6 @@ mod buy_hold_tests {
             7,
         );
         held.decisions.buy_hold = 1;
-        held.decisions.named_fund = 0;
         assert_eq!(held.held_gold(), hold);
         assert!(buys_granary(&view, 0));
         assert!(!buys_granary(&view, 1));
@@ -8997,201 +8379,7 @@ mod buy_hold_tests {
             7,
         );
         p.decisions.buy_hold = 1;
-        p.decisions.named_fund = 0;
         assert_eq!(p.held_gold(), 2 * 25);
-    }
-
-    #[test]
-    fn hard_named_fund_upgrade_wave_escapes_the_income_cap() {
-        let mut view = fixture(300);
-        view.economy.gold_per_turn.total = 2;
-        let mut p = Planner::new(
-            &view,
-            Knobs::for_faction(Faction::Athens),
-            Faction::Athens,
-            7,
-        );
-        p.difficulty = AiDifficulty::Hard;
-        p.decisions.named_fund = 1;
-        let wave = p.named_fund().expect("research due in five turns");
-        assert!(
-            matches!(wave.kind, crate::gold_hold::FundKind::Upgrade(t) if t == phalangite_tech())
-        );
-        assert!(!wave.ready);
-        assert_eq!(p.held_gold(), wave.cost);
-        assert!(wave.cost > 2 * 25, "the named bill is not capped by income");
-        p.plan_buy(&mut tally());
-        assert!(!p.orders.iter().any(|o| matches!(
-            o,
-            Order::BuyItem {
-                item: ProductionItem::Building {
-                    building: BuildingKind::Granary
-                },
-                ..
-            }
-        )));
-    }
-
-    #[test]
-    fn hard_named_fund_spends_the_upgrade_wave_when_tech_lands() {
-        let mut view = fixture(1000);
-        view.research.known.push(phalangite_tech());
-        for u in &mut view.units {
-            if u.owner == ME {
-                u.upgrade_to = Some(UnitKind::Phalangite);
-                u.upgrade_cost = Some(100);
-                u.upgrade_breakdown = Some(legatum_core::Breakdown {
-                    total: 100,
-                    parts: vec![],
-                });
-            }
-        }
-        let mut p = Planner::new(
-            &view,
-            Knobs::for_faction(Faction::Athens),
-            Faction::Athens,
-            7,
-        );
-        p.difficulty = AiDifficulty::Hard;
-        p.decisions.named_fund = 1;
-        let fund = p.named_fund().expect("known upgrade wave");
-        assert!(
-            matches!(fund.kind, crate::gold_hold::FundKind::Upgrade(t) if t == phalangite_tech())
-        );
-        assert!(fund.ready);
-        assert_eq!(fund.cost, 400);
-        p.plan_modernization();
-        assert_eq!(
-            p.orders
-                .iter()
-                .filter(|o| matches!(o, Order::UpgradeUnit { .. }))
-                .count(),
-            4
-        );
-    }
-
-    #[test]
-    fn hard_named_fund_emergency_waits_for_visible_army_to_reach_three_tiles() {
-        let make = |enemy, gold| {
-            let mut view = ViewBuilder::new(24, 16)
-                .faction(Faction::Athens)
-                .known_techs(&TechId::ALL)
-                .gold(gold)
-                .city(1, ME, Hex::new(6, 6), 5)
-                .unit(2, crate::fixture::ENEMY, UnitKind::Spearman, enemy)
-                .build();
-            for option in &mut view.cities[0].detail.as_mut().unwrap().options {
-                if matches!(option.item, ProductionItem::Unit { .. }) {
-                    option.buy_cost = Some(2 * option.cost);
-                }
-            }
-            view
-        };
-        let far = make(Hex::new(11, 6), 1300);
-        let mut p = Planner::new(
-            &far,
-            Knobs::for_faction(Faction::Athens),
-            Faction::Athens,
-            7,
-        );
-        p.difficulty = AiDifficulty::Hard;
-        p.decisions.named_fund = 1;
-        let fund = p.named_fund().expect("visible approach");
-        assert_eq!(fund.kind, crate::gold_hold::FundKind::Emergency);
-        assert!(!fund.ready);
-        assert_eq!(p.held_gold(), fund.cost);
-        let near = make(Hex::new(9, 6), 100);
-        let mut p = Planner::new(
-            &near,
-            Knobs::for_faction(Faction::Athens),
-            Faction::Athens,
-            7,
-        );
-        p.difficulty = AiDifficulty::Hard;
-        p.decisions.named_fund = 1;
-        let fund = p
-            .named_fund()
-            .expect("keep saving when the attacker reaches the door");
-        assert!(fund.ready);
-        assert!(fund.cost > 100);
-    }
-
-    #[test]
-    fn hard_named_fund_buys_two_era_defenders_in_one_turn() {
-        let mut view = ViewBuilder::new(24, 16)
-            .faction(Faction::Athens)
-            .known_techs(&TechId::ALL)
-            .gold(5000)
-            .city(1, ME, Hex::new(6, 6), 5)
-            .city(2, ME, Hex::new(8, 6), 5)
-            .unit(4, ME, UnitKind::Spearman, Hex::new(14, 6))
-            .unit(
-                3,
-                crate::fixture::ENEMY,
-                UnitKind::Spearman,
-                Hex::new(11, 6),
-            )
-            .build();
-        view.units
-            .iter_mut()
-            .find(|u| u.id == legatum_core::UnitId(4))
-            .unwrap()
-            .siege_offer = Some(legatum_core::view::SiegeOffer {
-            price: legatum_core::Breakdown {
-                total: 100,
-                parts: vec![],
-            },
-            blocker: None,
-            waits_for_gold: false,
-        });
-        for city in &mut view.cities {
-            for option in &mut city.detail.as_mut().unwrap().options {
-                if matches!(option.item, ProductionItem::Unit { .. }) {
-                    option.buy_cost = Some(2 * option.cost);
-                }
-            }
-        }
-        let mut p = Planner::new(
-            &view,
-            Knobs::for_faction(Faction::Athens),
-            Faction::Athens,
-            7,
-        );
-        p.difficulty = AiDifficulty::Hard;
-        p.decisions.named_fund = 1;
-        let fund = p.named_fund().expect("two defenders for the visible front");
-        assert_eq!(fund.kind, crate::gold_hold::FundKind::Emergency);
-        assert!(fund.ready);
-        p.siege_savings = 4800;
-        p.orders.push(Order::UpgradeSiege {
-            unit: legatum_core::UnitId(4),
-        });
-        p.gold_left -= 100;
-        assert!(p.gold_left - fund.cost < p.gold_reserve());
-        assert!(!p.buy_emergency_defender());
-        assert!(
-            !p.orders
-                .iter()
-                .any(|o| matches!(o, Order::UpgradeSiege { .. }))
-        );
-        let purchases: Vec<_> = p
-            .orders
-            .iter()
-            .filter_map(|o| match o {
-                Order::BuyItem {
-                    city,
-                    item: ProductionItem::Unit { unit },
-                } => Some((*city, *unit)),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(purchases.len(), 2);
-        assert_ne!(purchases[0].0, purchases[1].0);
-        assert!(
-            purchases
-                .iter()
-                .all(|(_, unit)| data::unit_era_tier(*unit) >= 3)
-        );
     }
 }
 
@@ -9775,11 +8963,10 @@ mod ai_caps_tests {
         );
         p.difficulty = AiDifficulty::Hard;
         p.decisions.buy_hold = 1;
-        p.decisions.named_fund = 0;
         assert_eq!(
             p.held_gold(),
             260,
-            "Hard should hold the current-era defender quote even at negative net GPT and named_fund=0"
+            "Hard should hold the current-era defender quote even at negative net GPT"
         );
     }
 

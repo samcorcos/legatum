@@ -4510,64 +4510,6 @@ impl Planner<'_> {
             }
             return decision;
         }
-        if matches!(self.decisions.learned_macro, 1 | 2)
-            && v.players.len() >= 4
-            && pool.iter().all(|c| {
-                matches!(
-                    &c.kind,
-                    PlanKind::Economy
-                        | PlanKind::Peace { .. }
-                        | PlanKind::Campaign { .. }
-                        | PlanKind::Contain { .. }
-                )
-            })
-        {
-            let predictions: Vec<i32> = pool
-                .iter()
-                .map(|c| {
-                    let f = crate::learned_macro::features(v, &c.kind, None);
-                    crate::learned_macro::value(&f, &c.kind, None)
-                })
-                .collect();
-            let chosen = (0..pool.len())
-                .max_by_key(|i| (predictions[*i], std::cmp::Reverse(*i)))
-                .expect("options");
-            let analytic = pool
-                .iter()
-                .position(|p| p.kind.same_objective(&analytic_pick.kind))
-                .unwrap_or(0);
-            self.search_event = Some(crate::search::SearchEvent {
-                turn: v.turn,
-                chance: WinFacts::of(v).chance(),
-                options: pool
-                    .iter()
-                    .zip(&predictions)
-                    .map(|(c, prediction)| crate::search::SearchOption {
-                        kind: c.kind.clone(),
-                        opening: None,
-                        posture: None,
-                        value: c.value,
-                        mean: *prediction,
-                        samples: Vec::new(),
-                        beyond: 0,
-                    })
-                    .collect(),
-                chosen,
-                analytic,
-                omniscient: false,
-                trigger: format!("learned:{trigger}"),
-                horizon: 0,
-            });
-            let pick = pool.swap_remove(chosen);
-            return if running
-                .as_ref()
-                .is_some_and(|r| r.kind.same_objective(&pick.kind))
-            {
-                Decision::Stand(pick)
-            } else {
-                Decision::Switch(pick, PlanReason::Better)
-            };
-        }
         let kinds: Vec<PlanKind> = pool.iter().map(|c| c.kind.clone()).collect();
         let (results, horizon) = hook.evaluate(v, &kinds);
         let means: Vec<i32> = results
