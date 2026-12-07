@@ -23,6 +23,22 @@ pub struct ProductionTrace {
     pub early_gate: Option<&'static str>,
 }
 
+/// Decision-view Gold quote for buying `tile` from `city`: prefers the engine's explicit
+/// `buyable_tiles` quote when populated, falling back to `tile_base_price` + ring step when
+/// the compact decision view omits `buyable_tiles`.
+pub(crate) fn tile_buy_quote(city: &CityView, tile: Hex) -> Option<i32> {
+    let d = city.detail.as_ref()?;
+    if let Some(q) = d.buyable_tiles.iter().find(|t| t.tile == tile) {
+        return (q.price > 0).then_some(q.price);
+    }
+    let ring = city.pos.distance(tile);
+    if d.tile_base_price <= 0 || !(1..=data::CITY_WORK_RADIUS).contains(&ring) {
+        return None;
+    }
+    let price = d.tile_base_price * (100 + data::TILE_RING_STEP_PERCENT * (ring - 1)) / 100;
+    (price > 0).then_some(price)
+}
+
 #[cfg(test)]
 mod siege_deadline_tests {
     use super::*;
@@ -6638,8 +6654,9 @@ impl Planner<'_> {
 
     /// Hard Mongols: buy adjacent explored unowned strategic-resource tiles (Iron first, then
     /// Coal/Oil) within work radius so cities can Mine them immediately instead of waiting for
-    /// natural border growth. Uses only `PlayerView` fields (no core rule changes).
-    fn buy_mongol_strategic_tiles(&mut self, hold: i32) {
+    /// natural border growth. Runs inside `plan_buy` after `suppress_economic_buy` using the
+    /// shared economic purchase reserve and decision-view tile quote.
+    fn buy_mongol_strategic_tiles(&mut self, reserve: i32) {
         use legatum_core::resources::Resource;
         let v = self.view();
         let needed_spare = |res: Resource| -> i32 {
@@ -6661,14 +6678,13 @@ impl Planner<'_> {
         if !want_iron && !want_coal && !want_oil {
             return;
         }
-        let reserve = self.gold_reserve().max(hold);
         let mut bought_tiles = std::collections::BTreeSet::new();
         let mut candidates: Vec<(i32, i32, legatum_core::CityId, legatum_core::Hex)> = Vec::new();
         for c in &self.ctx.own_cities {
             let d = c.detail.as_ref().expect("own city detail");
             if c.occupation_lock.is_some()
                 || d.resistance > 0
-                || d.tile_base_price <= 0
+                || self.military_upgrade_hold(c)
                 || self.orders.iter().any(|o| {
                     matches!(
                         o,
@@ -6679,12 +6695,10 @@ impl Planner<'_> {
                 continue;
             }
             for ring in 1..=data::CITY_WORK_RADIUS {
-                let price =
-                    d.tile_base_price * (100 + data::TILE_RING_STEP_PERCENT * (ring - 1)) / 100;
-                if price <= 0 {
-                    continue;
-                }
                 for tile in c.pos.ring(ring) {
+                    let Some(price) = tile_buy_quote(c, tile) else {
+                        continue;
+                    };
                     let Some(tv) = v.tile(tile) else {
                         continue;
                     };
@@ -6878,11 +6892,6 @@ impl Planner<'_> {
                 }
             }
         }
-        // Hard Mongols: buy an adjacent revealed strategic-resource tile (Iron first) within
-        // work radius so the city can Mine it immediately instead of waiting for border growth.
-        if self.mongol_horde() {
-            self.buy_mongol_strategic_tiles(hold);
-        }
         if self.suppress_economic_buy() {
             return;
         }
@@ -6893,6 +6902,11 @@ impl Planner<'_> {
             .max(self.frontline_upgrade_reserve())
             .max(hold)
             .max(self.gold_reserve() + held);
+        // Hard Mongols: buy an adjacent revealed strategic-resource tile (Iron first) within
+        // work radius using the shared economic purchase reserve and decision-view quote.
+        if self.mongol_horde() {
+            self.buy_mongol_strategic_tiles(reserve);
+        }
         let mut bought_any = false;
         let max_buys = self.ctx.own_cities.len();
         for _ in 0..max_buys {
@@ -10563,6 +10577,122 @@ mod coastal_fish_tests {
         assert!(
             picked_boats,
             "Hard AI should pick FishingBoats on worked Fish; orders were: {orders:?}"
+        );
+    }
+
+    #[test]
+    fn mongol_strategic_tile_buy_respects_economic_guard_and_air_budget() {
+        use legatum_core::resources::Resource;
+        use legatum_core::{GameSetup, TechId, Terrain, UnitKind, new_game, player_view};
+
+        let mut setup = GameSetup::all_ai(957);
+        setup.players.truncate(2);
+        setup.players[0].faction = Faction::Mongols;
+        setup.players[0].difficulty = AiDifficulty::Hard;
+        setup.players[1].faction = Faction::Sparta;
+        setup.players[1].difficulty = AiDifficulty::Hard;
+        let mut state = new_game(&setup);
+        let me = state.players[0].id;
+        let rival = state.players[1].id;
+        state.player_mut(me).techs.insert(TechId::BronzeWorking);
+        state.player_mut(me).techs.insert(TechId::IronWorking);
+        state.player_mut(me).gold = 400;
+
+        let city = state
+            .cities
+            .values()
+            .find(|c| c.owner == me)
+            .expect("mongol capital");
+        let city_pos = city.pos;
+        let city_id = city.id;
+        // Place an explored unowned Iron tile on ring 2 touching our territory.
+        let iron_tile = city_pos
+            .ring(2)
+            .into_iter()
+            .find(|&h| {
+                state.map.get(h).is_some_and(|t| {
+                    t.owner.is_none() && t.terrain.is_land() && t.terrain != Terrain::Mountains
+                })
+            })
+            .expect("ring-2 land tile");
+        state.map.get_mut(iron_tile).unwrap().resource = Some(Resource::Iron);
+        let idx = state.map.index(iron_tile).expect("tile index");
+        state.player_mut(me).explored.set(idx);
+
+        // Build a compact decision view (buyable_tiles omitted) at peace: tile is bought and
+        // air::planned_gold_spent counts its exact decision-view quote.
+        let mut peace_view = player_view(&state, me);
+        for c in &mut peace_view.cities {
+            if let Some(d) = c.detail.as_mut() {
+                d.buyable_tiles.clear();
+            }
+        }
+        let expected_quote = super::tile_buy_quote(
+            peace_view.cities.iter().find(|c| c.id == city_id).unwrap(),
+            iron_tile,
+        )
+        .expect("decision-view tile quote");
+        assert!(expected_quote > 0);
+
+        let mut brain =
+            crate::ScriptedBrain::with_difficulty(Faction::Mongols, 957, me, AiDifficulty::Hard);
+        let peace_orders = brain.plan(&peace_view);
+        assert!(
+            peace_orders
+                .iter()
+                .any(|o| matches!(o, Order::BuyTile { city, tile } if *city == city_id && *tile == iron_tile)),
+            "peaceful Hard Mongols should buy adjacent unowned Iron tile; orders={peace_orders:?}"
+        );
+        let spent = crate::air::planned_gold_spent(&peace_view, &peace_orders);
+        assert!(
+            spent >= expected_quote,
+            "air::planned_gold_spent ({spent}) must include BuyTile quote ({expected_quote})"
+        );
+
+        // Under active war threat right beside the city, suppress_economic_buy / gold holds
+        // block the tile purchase so held Gold and the city purchase slot stay protected.
+        let adj = city_pos
+            .neighbors()
+            .into_iter()
+            .find(|&h| {
+                state
+                    .map
+                    .get(h)
+                    .is_some_and(|t| t.terrain.is_land() && t.terrain != Terrain::Mountains)
+                    && !state.units.values().any(|u| u.pos == h)
+            })
+            .expect("adjacent land tile");
+        state.player_mut(me).gold = 180;
+        let me_team = state.player(me).team;
+        let rival_team = state.player(rival).team;
+        if let Some(dip) = state.diplomacy.as_mut()
+            && let Some(rel) = dip.relations.iter_mut().find(|r| {
+                (r.a == me_team && r.b == rival_team) || (r.b == me_team && r.a == rival_team)
+            })
+        {
+            rel.state = legatum_core::diplomacy::RelationState::War;
+        }
+        let mut enemy = state
+            .units
+            .values()
+            .find(|u| u.owner == rival)
+            .expect("rival unit")
+            .clone();
+        let next_uid =
+            legatum_core::UnitId(state.units.keys().map(|id| id.0).max().unwrap_or(0) + 1);
+        enemy.id = next_uid;
+        enemy.kind = UnitKind::Spearman;
+        enemy.pos = adj;
+        state.units.insert(next_uid, enemy);
+        let war_view = player_view(&state, me);
+        let mut war_brain =
+            crate::ScriptedBrain::with_difficulty(Faction::Mongols, 957, me, AiDifficulty::Hard);
+        let war_orders = war_brain.plan(&war_view);
+        assert!(
+            !war_orders
+                .iter()
+                .any(|o| matches!(o, Order::BuyTile { city, .. } if *city == city_id)),
+            "threatened Hard Mongols must not spend Gold/buy slot on BuyTile; orders={war_orders:?}"
         );
     }
 }

@@ -930,6 +930,18 @@ impl AiParams {
     /// The built-in personalities written out in full: every faction's base knobs. The
     /// evolution harness starts from this, so the defaults live only in `Knobs::for_faction`.
     pub fn builtin() -> Self {
+        let mut difficulty = BTreeMap::new();
+        difficulty.insert(
+            AiDifficulty::Hard,
+            BTreeMap::from([(
+                Faction::Mongols,
+                difficulty::scale_knobs(
+                    Knobs::for_faction_difficulty(Faction::Mongols, AiDifficulty::Hard),
+                    AiDifficulty::Hard,
+                )
+                .into(),
+            )]),
+        );
         Self {
             schema: PARAMS_SCHEMA,
             name: "builtin".into(),
@@ -938,7 +950,7 @@ impl AiParams {
                 .into_iter()
                 .map(|f| (f, Knobs::for_faction(f).into()))
                 .collect(),
-            difficulty: BTreeMap::new(),
+            difficulty,
             decisions: DecisionParams::default(),
             faction_overrides: BTreeMap::new(),
         }
@@ -998,10 +1010,10 @@ impl AiParams {
             .and_then(|m| m.get(&faction))
             .map_or_else(
                 || {
-                    let base = match self.factions.get(&faction) {
-                        Some(v) if Knobs::from(*v) != Knobs::for_faction(faction) => (*v).into(),
-                        _ => Knobs::for_faction_difficulty(faction, d),
-                    };
+                    let base = self.factions.get(&faction).map_or_else(
+                        || Knobs::for_faction_difficulty(faction, d),
+                        |v| (*v).into(),
+                    );
                     difficulty::scale_knobs(base, d)
                 },
                 |v| (*v).into(),
@@ -1014,6 +1026,22 @@ impl AiParams {
         self.faction_overrides
             .get(&faction)
             .map_or(decisions, |overrides| decisions.with_overrides(overrides))
+    }
+
+    /// Decision parameters for `faction` at `d`: applies Hard-only Mongol defaults only when
+    /// `second_front_temperament` was not explicitly configured.
+    pub fn decisions_for(&self, faction: Faction, d: AiDifficulty) -> DecisionParams {
+        let mut decisions = self.decisions(faction);
+        let explicit_second_front = self
+            .faction_overrides
+            .get(&faction)
+            .is_some_and(|o| o.second_front_temperament.is_some())
+            || self.decisions.second_front_temperament
+                != DecisionParams::default().second_front_temperament;
+        if faction == Faction::Mongols && d == AiDifficulty::Hard && !explicit_second_front {
+            decisions.second_front_temperament = -50;
+        }
+        decisions
     }
 }
 
@@ -1254,6 +1282,75 @@ mod tests {
         }
         let text = serde_json::to_string(&b).unwrap();
         assert_eq!(serde_json::from_str::<AiParams>(&text).unwrap(), b);
+    }
+
+    #[test]
+    fn hard_mongols_explicit_settings_remain_authoritative() {
+        let legacy = Knobs::for_faction(Faction::Mongols);
+        let hard_default = difficulty::scale_knobs(
+            Knobs::for_faction_difficulty(Faction::Mongols, AiDifficulty::Hard),
+            AiDifficulty::Hard,
+        );
+        // Stock and empty params resolve Hard Mongols defaults.
+        let stock =
+            ScriptedBrain::with_difficulty(Faction::Mongols, 1, PlayerId(0), AiDifficulty::Hard);
+        assert_eq!(stock.knobs, hard_default);
+        assert_eq!(stock.decisions.second_front_temperament, -50);
+
+        let empty = AiParams {
+            schema: PARAMS_SCHEMA,
+            name: "empty".into(),
+            ..Default::default()
+        };
+        let from_empty = ScriptedBrain::with_params(
+            Faction::Mongols,
+            1,
+            PlayerId(0),
+            AiDifficulty::Hard,
+            &empty,
+        );
+        assert_eq!(from_empty.knobs, hard_default);
+        assert_eq!(from_empty.decisions.second_front_temperament, -50);
+
+        // Exported builtin config round-trips and matches stock.
+        let exported: AiParams =
+            serde_json::from_str(&serde_json::to_string(&AiParams::builtin()).unwrap()).unwrap();
+        let from_exported = ScriptedBrain::with_params(
+            Faction::Mongols,
+            1,
+            PlayerId(0),
+            AiDifficulty::Hard,
+            &exported,
+        );
+        assert_eq!(from_exported.knobs, hard_default);
+        assert_eq!(from_exported.decisions.second_front_temperament, -50);
+
+        // Explicit legacy 65/45/45/65/55 Mongol profile and explicit second_front_temperament=10
+        // stay authoritative even though they equal the old defaults.
+        let explicit: AiParams = serde_json::from_str(
+            r#"{"schema":1,"name":"legacy-mongols","factions":{"Mongols":{"expansion":65,"military":45,"science":45,"economy":65,"aggression":55}},"faction_overrides":{"Mongols":{"second_front_temperament":10}}}"#,
+        )
+        .unwrap();
+        explicit.validate().unwrap();
+        let from_explicit = ScriptedBrain::with_params(
+            Faction::Mongols,
+            1,
+            PlayerId(0),
+            AiDifficulty::Hard,
+            &explicit,
+        );
+        assert_eq!(
+            from_explicit.knobs,
+            difficulty::scale_knobs(legacy, AiDifficulty::Hard)
+        );
+        assert_eq!(from_explicit.decisions.second_front_temperament, 10);
+
+        // Easy and Normal stay on legacy defaults.
+        for d in [AiDifficulty::Easy, AiDifficulty::Normal] {
+            let b = ScriptedBrain::with_difficulty(Faction::Mongols, 1, PlayerId(0), d);
+            assert_eq!(b.knobs, difficulty::scale_knobs(legacy, d));
+            assert_eq!(b.decisions.second_front_temperament, 10);
+        }
     }
 
     #[test]

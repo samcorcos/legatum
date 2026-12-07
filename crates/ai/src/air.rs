@@ -254,9 +254,8 @@ pub(crate) fn planned_gold_spent(view: &PlayerView, orders: &[Order]) -> i32 {
                 .cities
                 .iter()
                 .find(|c| c.id == *city && c.owner == view.me)
-                .and_then(|c| c.detail.as_ref())
-                .and_then(|d| d.buyable_tiles.iter().find(|t| t.tile == *tile))
-                .map_or(0, |t| t.price),
+                .and_then(|c| crate::production::tile_buy_quote(c, *tile))
+                .unwrap_or(0),
             Order::UpgradeUnit { unit } => view
                 .units
                 .iter()
