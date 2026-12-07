@@ -91,4 +91,32 @@ describe('carry-assets', () => {
     expect(history['assets/kept-RECENT.png']).toBe(day(5));
     expect(history['assets/gone-OLD.png']).toBeUndefined();
   });
+
+  it('retries transient 429 and 5xx responses when carrying assets from the live site', async () => {
+    const day = (n) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+    const prior = { files: { 'assets/flaky-ASSET.js': day(2) } };
+    let hits = 0;
+    const server = createServer((q, r) => {
+      if (q.url === '/asset-history.json') return r.end(JSON.stringify(prior));
+      if (q.url === '/assets/flaky-ASSET.js') {
+        hits++;
+        if (hits === 1) { r.statusCode = 503; return r.end('busy'); }
+        if (hits === 2) { r.statusCode = 429; return r.end('slow down'); }
+        r.setHeader('content-type', 'application/javascript');
+        return r.end('export const ok = 1;');
+      }
+      r.statusCode = 404; r.end();
+    });
+    await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+    const dist = site({ 'index.html': '<p>' });
+    try {
+      const out = await new Promise((ok, fail) => execFile(process.execPath, [join(tools, 'carry-assets.mjs'), dist, '--from', `http://127.0.0.1:${server.address().port}`],
+        { env: { ...process.env, NO_PROXY: '127.0.0.1', no_proxy: '127.0.0.1' } }, (e, stdout) => (e ? fail(e) : ok(stdout))));
+      expect(out).toContain('1 files carried');
+    } finally {
+      server.close();
+    }
+    expect(hits).toBe(3);
+    expect(readFileSync(join(dist, 'assets/flaky-ASSET.js'), 'utf8')).toBe('export const ok = 1;');
+  });
 });

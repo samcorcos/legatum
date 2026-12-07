@@ -42,11 +42,23 @@ const today = new Date().toISOString().slice(0, 10);
 const site = (s) => s.replace(/\/+$/, '') + '/';
 const ok = (name) => /^assets\/[A-Za-z0-9_.-]+$/.test(name);
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const RETRY_ATTEMPTS = 4;
+
 async function get(url) {
-  const res = await fetch(url, { redirect: 'follow' });
-  // Pages answers an unknown address with 404.html; a hashed file is never HTML.
-  if (!res.ok) return null;
-  return res;
+  for (let attempt = 0; attempt < RETRY_ATTEMPTS; attempt++) {
+    try {
+      const res = await fetch(url, { redirect: 'follow' });
+      if (res.ok) return res;
+      // Pages answers an unknown address with 404.html; only 429 and 5xx are transient.
+      if (res.status !== 429 && res.status < 500) return null;
+      await res.arrayBuffer().catch(() => {});
+    } catch {
+      // Transient network/socket failure; retry below.
+    }
+    if (attempt + 1 < RETRY_ATTEMPTS) await sleep(150 * (1 << attempt));
+  }
+  return null;
 }
 
 /** Every assets/ file a deployment's pages point to, by reading index.html and following scripts and styles. */
