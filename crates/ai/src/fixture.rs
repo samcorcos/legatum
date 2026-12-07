@@ -825,7 +825,32 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
         match o {
             Order::SetAutoFire { .. } => panic!("AI seats do not set human garrison automation"),
             Order::SetCityAutomation { .. } => panic!("AI seats do not delegate city production"),
-            Order::BuyTile { .. } => panic!("AI seats do not buy tiles"),
+            Order::BuyTile { city, tile } => {
+                let c = own_city(*city);
+                assert!(
+                    bought.insert(*city),
+                    "two purchases in {city:?} in one turn"
+                );
+                let d = c.detail.as_ref().expect("own city detail");
+                assert!(c.occupation_lock.is_none() && d.resistance <= 0);
+                let tv = view
+                    .tile(*tile)
+                    .unwrap_or_else(|| panic!("BuyTile outside map: {tile:?}"));
+                assert!(
+                    tv.explored && tv.owner.is_none(),
+                    "BuyTile target not explored+unowned: {tile:?}"
+                );
+                assert!(
+                    tile.distance(c.pos) <= legatum_core::data::CITY_WORK_RADIUS,
+                    "BuyTile outside work radius: {tile:?}"
+                );
+                assert!(
+                    tile.neighbors()
+                        .into_iter()
+                        .any(|n| d.territory.contains(&n)),
+                    "BuyTile not touching city territory: {tile:?}"
+                );
+            }
             // Buy a city (rules 85): only a purchase the view says is legal now.
             Order::BuyCity { city } => {
                 assert!(

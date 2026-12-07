@@ -1772,7 +1772,28 @@ impl<'a> Planner<'a> {
                         city: c.id,
                         item: option.item,
                     });
-                } else if !defending {
+                } else if !defending
+                    && (!self.mongol_horde()
+                        || ((exposure >= 2
+                            || !self.ctx.own_units.iter().any(|u| {
+                                u.military
+                                    && u.kind != legatum_core::UnitKind::Scout
+                                    && u.pos.distance(c.pos) <= 2
+                            }))
+                            && (self
+                                .ctx
+                                .own_units
+                                .iter()
+                                .filter(|u| u.military && u.kind != legatum_core::UnitKind::Scout)
+                                .count() as i32)
+                                < self.desired_army() + 2
+                            && !matches!(option.item, ProductionItem::Unit { unit } if self
+                                .ctx
+                                .own_cities
+                                .iter()
+                                .position(|city| city.id == c.id)
+                                .is_some_and(|ci| self.troop_unfunded(ci, c, unit)))))
+                {
                     self.orders.push(Order::SetProduction {
                         city: c.id,
                         item: option.item,
@@ -1863,33 +1884,44 @@ impl<'a> Planner<'a> {
                         .count();
                     if local < 2
                         && !self.military_upgrade_hold(c)
-                        && let Some(option) = crate::composition::MELEE_LADDER
-                            .into_iter()
-                            .map(|unit| ProductionItem::Unit { unit })
-                            .filter_map(|item| {
-                                d.options.iter().find(|o| o.item == item && affordable(o))
-                            })
-                            .max_by_key(|o| {
-                                if self.decisions.hard_purchase_scorer == 0
-                                    || self.difficulty != legatum_core::AiDifficulty::Hard
-                                {
-                                    return -(crate::composition::MELEE_LADDER
-                                        .iter()
-                                        .position(|unit| {
-                                            o.item == ProductionItem::Unit { unit: *unit }
-                                        })
-                                        .unwrap_or(0)
-                                        as i32);
-                                }
-                                let ProductionItem::Unit { unit } = o.item else {
-                                    unreachable!()
-                                };
-                                self.military_purchase_score(
-                                    unit,
-                                    o.buy_cost.unwrap_or(o.cost * 2),
-                                    c.pos,
-                                )
-                            })
+                        && let Some(option) = {
+                            let ladder: &[legatum_core::UnitKind] = if self.mongol_horde() {
+                                &crate::composition::MOUNTED_LADDER
+                            } else {
+                                &crate::composition::MELEE_LADDER
+                            };
+                            let pick_from = |l: &[legatum_core::UnitKind]| {
+                                l.iter()
+                                    .copied()
+                                    .map(|unit| ProductionItem::Unit { unit })
+                                    .filter_map(|item| {
+                                        d.options.iter().find(|o| o.item == item && affordable(o))
+                                    })
+                                    .max_by_key(|o| {
+                                        if self.decisions.hard_purchase_scorer == 0
+                                            || self.difficulty != legatum_core::AiDifficulty::Hard
+                                        {
+                                            return -(l
+                                                .iter()
+                                                .position(|unit| {
+                                                    o.item == ProductionItem::Unit { unit: *unit }
+                                                })
+                                                .unwrap_or(0)
+                                                as i32);
+                                        }
+                                        let ProductionItem::Unit { unit } = o.item else {
+                                            unreachable!()
+                                        };
+                                        self.military_purchase_score(
+                                            unit,
+                                            o.buy_cost.unwrap_or(o.cost * 2),
+                                            c.pos,
+                                        )
+                                    })
+                            };
+                            pick_from(ladder)
+                                .or_else(|| pick_from(&crate::composition::MELEE_LADDER))
+                        }
                     {
                         self.gold_left -= option.buy_cost.unwrap_or(0);
                         self.orders.push(Order::BuyItem {

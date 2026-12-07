@@ -58,6 +58,20 @@ impl Knobs {
         }
     }
 
+    /// Base personality before difficulty scaling. Hard Mongols cannot build Walls, so falling
+    /// behind in science, economy, or war discipline leaves every city exposed; Easy/Normal
+    /// retain `for_faction` to preserve tape pins.
+    pub fn for_faction_difficulty(
+        faction: Faction,
+        difficulty: legatum_core::AiDifficulty,
+    ) -> Self {
+        if faction == Faction::Mongols && difficulty == legatum_core::AiDifficulty::Hard {
+            Knobs::new(60, 70, 95, 100, 0)
+        } else {
+            Self::for_faction(faction)
+        }
+    }
+
     /// All knobs clamped to 0..=100.
     pub fn clamped(self) -> Self {
         let c = |v: i32| v.clamp(0, 100);
@@ -103,6 +117,28 @@ mod tests {
         for f in Faction::ALL {
             let k = Knobs::for_faction(f);
             assert_eq!(k, k.clamped());
+        }
+    }
+
+    #[test]
+    fn hard_mongols_knobs_preserve_easy_and_normal() {
+        use legatum_core::AiDifficulty;
+        assert_eq!(
+            Knobs::for_faction_difficulty(Faction::Mongols, AiDifficulty::Easy),
+            Knobs::for_faction(Faction::Mongols)
+        );
+        assert_eq!(
+            Knobs::for_faction_difficulty(Faction::Mongols, AiDifficulty::Normal),
+            Knobs::for_faction(Faction::Mongols)
+        );
+        let hard = Knobs::for_faction_difficulty(Faction::Mongols, AiDifficulty::Hard);
+        assert_eq!(hard, hard.clamped());
+        assert_eq!(hard.aggression, 0);
+        for f in Faction::ALL.into_iter().filter(|f| *f != Faction::Mongols) {
+            assert_eq!(
+                Knobs::for_faction_difficulty(f, AiDifficulty::Hard),
+                Knobs::for_faction(f)
+            );
         }
     }
 }

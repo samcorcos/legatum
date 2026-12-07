@@ -3326,7 +3326,9 @@ impl Planner<'_> {
         let mut candidates: Vec<(i32, Target)> = Vec::new();
         for t in self.targets(false) {
             // Couriers raid exposed civilians but do not take field battles far from home.
+            // Hard Mongols (`mongol_horde`) fights field battles with its mobile mounted army.
             if self.decisions.courier_raid_only > 0
+                && !self.mongol_horde()
                 && !t.civilian
                 && self
                     .ctx

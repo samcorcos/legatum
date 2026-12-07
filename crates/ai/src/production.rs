@@ -23,6 +23,22 @@ pub struct ProductionTrace {
     pub early_gate: Option<&'static str>,
 }
 
+/// Decision-view Gold quote for buying `tile` from `city`: prefers the engine's explicit
+/// `buyable_tiles` quote when populated, falling back to `tile_base_price` + ring step when
+/// the compact decision view omits `buyable_tiles`.
+pub(crate) fn tile_buy_quote(city: &CityView, tile: Hex) -> Option<i32> {
+    let d = city.detail.as_ref()?;
+    if let Some(q) = d.buyable_tiles.iter().find(|t| t.tile == tile) {
+        return (q.price > 0).then_some(q.price);
+    }
+    let ring = city.pos.distance(tile);
+    if d.tile_base_price <= 0 || !(1..=data::CITY_WORK_RADIUS).contains(&ring) {
+        return None;
+    }
+    let price = d.tile_base_price * (100 + data::TILE_RING_STEP_PERCENT * (ring - 1)) / 100;
+    (price > 0).then_some(price)
+}
+
 #[cfg(test)]
 mod siege_deadline_tests {
     use super::*;
@@ -2276,7 +2292,7 @@ impl Planner<'_> {
                 base
             };
             let extra = if self.mongol_horde() {
-                extra.max(5)
+                extra.max(2)
             } else {
                 extra
             };
@@ -2338,8 +2354,22 @@ impl Planner<'_> {
             } else {
                 self.garrisoned_city_count()
             };
+            let mongol_unwalled_extra = if self.mongol_horde() {
+                if cities >= 5 {
+                    3
+                } else if cities >= 3 {
+                    2
+                } else if cities >= 2 {
+                    1
+                } else {
+                    0
+                }
+            } else {
+                0
+            };
             return guarded
                 + self.decisions.army_hard_extra
+                + mongol_unwalled_extra
                 + if k.military >= 70 {
                     self.decisions.army_military_bonus
                 } else {
@@ -3631,21 +3661,50 @@ impl Planner<'_> {
             }
             if self.faction == Faction::Mongols
                 && shooter_here
+                && (!self.mongol_horde()
+                    || ((self.ctx.threat[ci] > 0 || self.threat_exposure(c) >= 2)
+                        && tally.army < self.desired_army()))
                 && self
                     .ctx
                     .own_units
                     .iter()
-                    .filter(|u| u.military && u.pos.distance(c.pos) <= 1)
+                    .filter(|u| {
+                        u.military
+                            && u.pos.distance(c.pos) <= if self.mongol_horde() { 2 } else { 1 }
+                    })
                     .count()
                     < 2
-                && let Some(item) = composition::MELEE_LADDER
-                    .into_iter()
-                    .map(|unit| ProductionItem::Unit { unit })
-                    .find(|item| {
-                        c.detail
-                            .as_ref()
-                            .is_some_and(|d| d.options.iter().any(|o| o.item == *item))
-                    })
+                && let Some(item) = {
+                    let pick = |ladder: &[UnitKind]| {
+                        ladder
+                            .iter()
+                            .copied()
+                            .filter(|unit| !self.troop_unfunded(ci, c, *unit))
+                            .map(|unit| ProductionItem::Unit { unit })
+                            .find(|item| {
+                                c.detail.as_ref().is_some_and(|d| {
+                                    d.options.iter().any(|o| {
+                                        o.item == *item
+                                            && o.turns > 0
+                                            && o.resource_blocker.is_none()
+                                    })
+                                })
+                            })
+                    };
+                    if self.mongol_horde() {
+                        pick(&composition::MOUNTED_LADDER)
+                            .or_else(|| pick(&composition::MELEE_LADDER))
+                    } else {
+                        composition::MELEE_LADDER
+                            .into_iter()
+                            .map(|unit| ProductionItem::Unit { unit })
+                            .find(|item| {
+                                c.detail
+                                    .as_ref()
+                                    .is_some_and(|d| d.options.iter().any(|o| o.item == *item))
+                            })
+                    }
+                }
             {
                 return self.early_choice(item, "anticipatory defense: Mongol second defender");
             }
@@ -3656,6 +3715,7 @@ impl Planner<'_> {
             // local defence of 0 to 107; Almaliq fell at T59).
             if self.decisions.neighbour_alarm > 0
                 && alarm > self.local_defense(c)
+                && (!self.mongol_horde() || tally.army < self.desired_army())
                 && let Some(item) = c
                     .detail
                     .as_ref()
@@ -3666,8 +3726,12 @@ impl Planner<'_> {
                             .filter(|o| o.turns > 0 && o.resource_blocker.is_none())
                             .filter_map(|o| match o.item {
                                 ProductionItem::Unit { unit }
-                                    if composition::is_melee_line(unit)
-                                        || composition::is_ranged_line(unit) =>
+                                    if (!self.mongol_horde()
+                                        || !self.troop_unfunded(ci, c, unit))
+                                        && (composition::is_melee_line(unit)
+                                            || composition::is_ranged_line(unit)
+                                            || (self.mongol_horde()
+                                                && composition::is_mounted(unit))) =>
                                 {
                                     Some((o, unit))
                                 }
@@ -4442,7 +4506,11 @@ impl Planner<'_> {
                         None if self.difficulty == legatum_core::AiDifficulty::Easy => {
                             cities + t.settler_pipeline < k.target_cities()
                         }
-                        None => true,
+                        None => {
+                            !(self.mongol_horde()
+                                && cities + t.settler_pipeline >= 6
+                                && self.view().turn < 150)
+                        }
                     } && self.wild_allows_settling();
                     // Production, a short journey, founding, then a few turns to contribute.
                     // Do not consume population on a settler that cannot repay it this game.
@@ -4476,21 +4544,39 @@ impl Planner<'_> {
                             && self.difficulty == AiDifficulty::Hard
                             && self.view().rule_experiments.egypt_nile()
                             && has(BuildingKind::Granary));
-                    let developed = self.first_settler_pending(c)
-                        || (has_prod_building
-                            && (c.population >= 3 || has(BuildingKind::Granary)))
-                        // A grown city exports a citizen without waiting for a Workshop.
-                        || c.population >= 4
-                        || (!has(BuildingKind::Granary)
-                            && !has(BuildingKind::Workshop)
-                            && d.options.iter().all(|o| {
-                                !matches!(
-                                    o.item,
-                                    ProductionItem::Building {
-                                        building: BuildingKind::Granary | BuildingKind::Workshop
+                    let developed = if self.mongol_horde() && cities >= 4 {
+                        let needs_workshop = !has(BuildingKind::Workshop)
+                            && d.options.iter().any(|o| {
+                                o.item
+                                    == ProductionItem::Building {
+                                        building: BuildingKind::Workshop,
                                     }
-                                )
-                            }));
+                            });
+                        let needs_library = !has(BuildingKind::Library)
+                            && d.options.iter().any(|o| {
+                                o.item
+                                    == ProductionItem::Building {
+                                        building: BuildingKind::Library,
+                                    }
+                            });
+                        !needs_workshop && !needs_library && c.population >= 3
+                    } else {
+                        self.first_settler_pending(c)
+                            || (has_prod_building
+                                && (c.population >= 3 || has(BuildingKind::Granary)))
+                            // A grown city exports a citizen without waiting for a Workshop.
+                            || c.population >= 4
+                            || (!has(BuildingKind::Granary)
+                                && !has(BuildingKind::Workshop)
+                                && d.options.iter().all(|o| {
+                                    !matches!(
+                                        o.item,
+                                        ProductionItem::Building {
+                                            building: BuildingKind::Granary | BuildingKind::Workshop
+                                        }
+                                    )
+                                }))
+                    };
                     // Hard claims its first four sites before developing each colony;
                     // defended garrisons keep those young cities from feeding a rusher.
                     let hard = self.difficulty == legatum_core::AiDifficulty::Hard;
@@ -4708,10 +4794,29 @@ impl Planner<'_> {
                         }
                         let ranged = composition::is_ranged_line(unit);
                         let need_ranged = t.rangers < 3 && t.army - t.rangers > cities;
-                        if mounted {
+                        let city_needs_core_infra = self.mongol_horde()
+                            && !threatened
+                            && t.army > cities
+                            && d.options.iter().any(|o| {
+                                matches!(
+                                    o.item,
+                                    ProductionItem::Building {
+                                        building: BuildingKind::Workshop
+                                            | BuildingKind::Library
+                                            | BuildingKind::University
+                                            | BuildingKind::Forge
+                                            | BuildingKind::Factory
+                                            | BuildingKind::Market
+                                            | BuildingKind::Bank
+                                    }
+                                )
+                            });
+                        if mounted && !city_needs_core_infra {
                             return 2500 + composition::quality(unit);
                         }
-                        if !self.mongol_horde() && ranged == need_ranged {
+                        if (!self.mongol_horde() || (ranged && need_ranged))
+                            && ranged == need_ranged
+                        {
                             // The class triangle picks between melee and mounted here too.
                             return 2400
                                 + composition::quality(unit)
@@ -4775,10 +4880,25 @@ impl Planner<'_> {
                     // Ranged support can answer the bombardment that city strength cannot.
                     // One melee garrison plus two shooters is a useful force; repeatedly
                     // choosing the cheaper Spearman fills a numerical quota without it.
-                    if !self.mongol_horde()
+                    // Hard Mongols has no Walls and loses its Keshig bow upon upgrading to
+                    // Knight+, so it also needs ranged garrisons once past the Keshig window.
+                    let mongol_keshig_window = self.mongol_horde()
+                        && d.options.iter().any(|o| {
+                            o.item
+                                == ProductionItem::Unit {
+                                    unit: UnitKind::Cataphract,
+                                }
+                                && o.resource_blocker.is_none()
+                        });
+                    let ranged_target = if self.mongol_horde() {
+                        (guarded / 2).clamp(2, 4)
+                    } else {
+                        ((guarded + 1) / 2).min(2)
+                    };
+                    if !mongol_keshig_window
                         && self.difficulty == legatum_core::AiDifficulty::Hard
                         && t.army > t.rangers
-                        && t.rangers < ((guarded + 1) / 2).min(2)
+                        && t.rangers < ranged_target
                         && (cities >= 2
                             || !self.first_settler_pending(c)
                             || self.opening_exposed(c))
@@ -4828,9 +4948,6 @@ impl Planner<'_> {
                         {
                             return CAPITAL_PRESSED_VALUE + kind_bonus;
                         }
-                        if self.mongol_horde() && threatened && !composition::is_melee_line(unit) {
-                            return 0;
-                        }
                         return GARRISON_FLOOR_VALUE + kind_bonus;
                     }
                     // The fall of Constantinople (gene `byz_capital_guard`): the capital's
@@ -4843,7 +4960,7 @@ impl Planner<'_> {
                     if guard > 0 && k.military > 0 && solvent && unit != UnitKind::Scout {
                         return guard + kind_bonus;
                     }
-                    if !self.mongol_horde()
+                    if !mongol_keshig_window
                         && self.difficulty == legatum_core::AiDifficulty::Hard
                         && cities >= 2
                         && t.rangers == 0
@@ -4857,20 +4974,40 @@ impl Planner<'_> {
                     {
                         return 1900 + kind_bonus;
                     }
-                    if early
-                        && t.army < 2
-                        && unit == UnitKind::Spearman
-                        && (self.opening_exposed(c) || !self.first_settler_pending(c))
+                    let early_floor = if self.mongol_horde()
+                        && (self.opening_exposed(c) || self.assessed_border_threat(c.pos))
                     {
-                        k.opening_defense_value()
-                            .max(if undefended { 1000 } else { 0 })
-                            + kind_bonus
+                        3
+                    } else {
+                        2
+                    };
+                    let early_defender = if self.mongol_horde() {
+                        matches!(
+                            unit,
+                            UnitKind::Horseman | UnitKind::Spearman | UnitKind::Archer
+                        )
+                    } else {
+                        unit == UnitKind::Spearman
+                    };
+                    if early
+                        && t.army < early_floor
+                        && early_defender
+                        && (self.opening_exposed(c)
+                            || (self.mongol_horde() && self.assessed_border_threat(c.pos))
+                            || !self.first_settler_pending(c))
+                    {
+                        let base = if self.mongol_horde() && self.opening_exposed(c) {
+                            k.opening_defense_value().max(1600)
+                        } else {
+                            k.opening_defense_value()
+                        };
+                        base.max(if undefended { 1000 } else { 0 }) + kind_bonus
                     } else if undefended {
                         1000 + kind_bonus
                     } else if early
                         && self.strategy != Some(crate::Strategy::Rush)
                         && self.first_settler_pending(c)
-                        && (t.army >= 2 || !self.opening_exposed(c))
+                        && (t.army >= early_floor || !self.opening_exposed(c))
                     {
                         // The starting garrison plus one trained Spearman protect expansion.
                         0
@@ -4886,7 +5023,26 @@ impl Planner<'_> {
                 if has(building) {
                     return 0;
                 }
+                let mongol_infra = if self.mongol_horde()
+                    && !threatened
+                    && t.army >= cities
+                    && matches!(
+                        building,
+                        BuildingKind::Workshop
+                            | BuildingKind::Library
+                            | BuildingKind::University
+                            | BuildingKind::ResearchLab
+                            | BuildingKind::Forge
+                            | BuildingKind::Factory
+                            | BuildingKind::Market
+                            | BuildingKind::Bank
+                    ) {
+                    250
+                } else {
+                    0
+                };
                 self.infrastructure_bonus(ci, c, building)
+                    + mongol_infra
                     + self.goal_building_bonus(c, building, opt.turns)
                     + if !threatened {
                         self.work_bonus(c.id, building)
@@ -5246,33 +5402,39 @@ impl Planner<'_> {
             || !c.great_works.is_empty()
             || self.goal_city_guard(c)
             || self.wonder_guard_city(c);
-        if war_in_range {
-            if key_city {
-                500 + k.military * 2
-            } else {
-                280 + k.military * 2
-            }
-        } else if rival_in_range {
-            if key_city {
-                300 + k.military * 2
-            } else {
-                140 + k.military
-            }
-        } else if any_rival_air {
-            if key_city {
-                160 + k.military
-            } else {
-                60 + k.military / 2
-            }
-        } else if v.era_of(v.me) >= modern_era
-            || v.research
-                .known
-                .contains(&legatum_core::TechId::GuidedMissiles)
-        {
-            if key_city { 40 } else { 20 }
+        let unwalled_air_bonus = if self.mongol_horde() && (war_in_range || rival_in_range) {
+            250
         } else {
             0
-        }
+        };
+        unwalled_air_bonus
+            + if war_in_range {
+                if key_city {
+                    500 + k.military * 2
+                } else {
+                    280 + k.military * 2
+                }
+            } else if rival_in_range {
+                if key_city {
+                    300 + k.military * 2
+                } else {
+                    140 + k.military
+                }
+            } else if any_rival_air {
+                if key_city {
+                    160 + k.military
+                } else {
+                    60 + k.military / 2
+                }
+            } else if v.era_of(v.me) >= modern_era
+                || v.research
+                    .known
+                    .contains(&legatum_core::TechId::GuidedMissiles)
+            {
+                if key_city { 40 } else { 20 }
+            } else {
+                0
+            }
     }
 
     /// Roads give a campaign direct value when this city can link the chosen target.
@@ -5374,7 +5536,23 @@ impl Planner<'_> {
         } else {
             0
         };
-        (50 + self.knobs.economy) * gain * 60 / (2 * opt.cost.max(1)) + unlock + goal_supply
+        let mongol_iron_bonus = if self.mongol_horde()
+            && strategic == Some(legatum_core::resources::Resource::Iron)
+            && self
+                .view()
+                .supply
+                .iter()
+                .find(|s| s.resource == legatum_core::resources::Resource::Iron)
+                .is_some_and(|s| s.spare < 4)
+        {
+            1200
+        } else {
+            0
+        };
+        (50 + self.knobs.economy) * gain * 60 / (2 * opt.cost.max(1))
+            + unlock
+            + goal_supply
+            + mongol_iron_bonus
     }
 
     /// What one more `unit` is worth next to the armies we can see, by the class triangle: the
@@ -5521,7 +5699,18 @@ impl Planner<'_> {
         let class = |is: bool, bonus: i32| if is { bonus } else { 0 };
         class(data::is_veteran_infantry(unit), d.veteran_infantry_bonus)
             + class(data::is_infantry(unit), d.infantry_bonus)
-            + class(self.mongol_horde() && unit == UnitKind::Cataphract, 100)
+            + class(self.mongol_horde() && unit == UnitKind::Cataphract, 350)
+            + class(
+                self.mongol_horde()
+                    && matches!(
+                        unit,
+                        UnitKind::Horseman
+                            | UnitKind::Knight
+                            | UnitKind::Cuirassier
+                            | UnitKind::Cavalry
+                    ),
+                150,
+            )
             + class(self.chariot_archer(unit), d.chariot_archer_bonus)
     }
 
@@ -6463,6 +6652,104 @@ impl Planner<'_> {
         }
     }
 
+    /// Hard Mongols: buy adjacent explored unowned strategic-resource tiles (Iron first, then
+    /// Coal/Oil) within work radius so cities can Mine them immediately instead of waiting for
+    /// natural border growth. Runs inside `plan_buy` after `suppress_economic_buy` using the
+    /// shared economic purchase reserve and decision-view tile quote.
+    fn buy_mongol_strategic_tiles(&mut self, reserve: i32) {
+        use legatum_core::resources::Resource;
+        let v = self.view();
+        let needed_spare = |res: Resource| -> i32 {
+            match res {
+                Resource::Iron => 4,
+                Resource::Coal | Resource::Oil => 3,
+                _ => 0,
+            }
+        };
+        let spare_for = |res: Resource| -> Option<i32> {
+            v.supply
+                .iter()
+                .find(|s| s.resource == res && s.revealed)
+                .map(|s| s.spare)
+        };
+        let want_iron = spare_for(Resource::Iron).is_some_and(|s| s < needed_spare(Resource::Iron));
+        let want_coal = spare_for(Resource::Coal).is_some_and(|s| s < needed_spare(Resource::Coal));
+        let want_oil = spare_for(Resource::Oil).is_some_and(|s| s < needed_spare(Resource::Oil));
+        if !want_iron && !want_coal && !want_oil {
+            return;
+        }
+        let mut bought_tiles = std::collections::BTreeSet::new();
+        let mut candidates: Vec<(i32, i32, legatum_core::CityId, legatum_core::Hex)> = Vec::new();
+        for c in &self.ctx.own_cities {
+            let d = c.detail.as_ref().expect("own city detail");
+            if c.occupation_lock.is_some()
+                || d.resistance > 0
+                || self.military_upgrade_hold(c)
+                || self.orders.iter().any(|o| {
+                    matches!(
+                        o,
+                        Order::BuyItem { city, .. } | Order::BuyTile { city, .. } if *city == c.id
+                    )
+                })
+            {
+                continue;
+            }
+            for ring in 1..=data::CITY_WORK_RADIUS {
+                for tile in c.pos.ring(ring) {
+                    let Some(price) = tile_buy_quote(c, tile) else {
+                        continue;
+                    };
+                    let Some(tv) = v.tile(tile) else {
+                        continue;
+                    };
+                    if !tv.explored
+                        || tv.owner.is_some()
+                        || tv.terrain.is_none_or(|ter| {
+                            matches!(
+                                ter,
+                                legatum_core::Terrain::Coast
+                                    | legatum_core::Terrain::Ocean
+                                    | legatum_core::Terrain::Mountains
+                            )
+                        })
+                    {
+                        continue;
+                    }
+                    let Some(res) = tv.resource else {
+                        continue;
+                    };
+                    let priority = match res {
+                        Resource::Iron if want_iron => 0,
+                        Resource::Coal if want_coal => 1,
+                        Resource::Oil if want_oil => 2,
+                        _ => continue,
+                    };
+                    let touches = tile
+                        .neighbors()
+                        .into_iter()
+                        .any(|n| d.territory.contains(&n));
+                    if touches {
+                        candidates.push((priority, price, c.id, tile));
+                    }
+                }
+            }
+        }
+        candidates.sort_by_key(|&(prio, price, cid, tile)| (prio, price, cid, tile));
+        let mut used_cities = std::collections::BTreeSet::new();
+        for (_, price, city, tile) in candidates {
+            if used_cities.contains(&city) || bought_tiles.contains(&tile) {
+                continue;
+            }
+            if self.gold_left - price < reserve {
+                continue;
+            }
+            self.gold_left -= price;
+            self.orders.push(Order::BuyTile { city, tile });
+            used_cities.insert(city);
+            bought_tiles.insert(tile);
+        }
+    }
+
     fn plan_buy(&mut self, tally: &mut Tally) {
         let named = self.named_fund();
         if named.is_none()
@@ -6619,6 +6906,11 @@ impl Planner<'_> {
             .max(self.frontline_upgrade_reserve())
             .max(hold)
             .max(self.gold_reserve() + held);
+        // Hard Mongols: buy an adjacent revealed strategic-resource tile (Iron first) within
+        // work radius using the shared economic purchase reserve and decision-view quote.
+        if self.mongol_horde() {
+            self.buy_mongol_strategic_tiles(reserve);
+        }
         let mut bought_any = false;
         let max_buys = self.ctx.own_cities.len();
         for _ in 0..max_buys {
@@ -6640,12 +6932,12 @@ impl Planner<'_> {
             };
             for (ci, c) in self.ctx.own_cities.iter().enumerate() {
                 let d = c.detail.as_ref().expect("own city detail");
-                if d.resistance > 0
-                    || self
-                        .orders
-                        .iter()
-                        .any(|o| matches!(o, Order::BuyItem { city, .. } if *city == c.id))
-                {
+                if d.resistance > 0 || self.orders.iter().any(|o| {
+                    matches!(
+                        o,
+                        Order::BuyItem { city, .. } | Order::BuyTile { city, .. } if *city == c.id
+                    )
+                }) {
                     continue;
                 }
                 for opt in &d.options {
@@ -6990,10 +7282,12 @@ impl Planner<'_> {
                 let d = c.detail.as_ref().expect("own city detail");
                 if d.resistance > 0
                     || self.military_upgrade_hold(c)
-                    || self
-                        .orders
-                        .iter()
-                        .any(|o| matches!(o, Order::BuyItem { city, .. } if *city == c.id))
+                    || self.orders.iter().any(|o| {
+                        matches!(
+                            o,
+                            Order::BuyItem { city, .. } | Order::BuyTile { city, .. } if *city == c.id
+                        )
+                    })
                 {
                     continue;
                 }
@@ -7104,7 +7398,7 @@ impl Planner<'_> {
             // With `imminent_city_defense` > 0, imminent 2-turn threats and last-city existential
             // wars spend held Gold down to solvency and live goals (while still respecting a saved
             // cash goal unless falling); preemptive buys keep the usual reserve and held Gold.
-            let keep = if (imminent || last_city)
+            let keep = if (imminent || last_city || (self.mongol_horde() && near_enemy))
                 && !(self.saving_for_goal() && !self.hoard_spent_at_war())
             {
                 ((self.marginal_military_upkeep() - self.view().economy.gold_per_turn.total).max(0)
@@ -7118,7 +7412,7 @@ impl Planner<'_> {
                     .max(self.gold_reserve())
                     .max(self.live_goal_floor());
                 let release_hold = if imminent_defense {
-                    imminent || last_city
+                    imminent || last_city || (self.mongol_horde() && near_enemy)
                 } else {
                     self.defense_risk(c, None).threatened
                 };
@@ -10363,6 +10657,124 @@ mod coastal_fish_tests {
         assert!(
             picked_boats,
             "Hard AI should pick FishingBoats on worked Fish; orders were: {orders:?}"
+        );
+    }
+
+    #[test]
+    fn mongol_strategic_tile_buy_respects_economic_guard_and_air_budget() {
+        use legatum_core::resources::Resource;
+        use legatum_core::{GameSetup, TechId, Terrain, UnitKind, new_game, player_view};
+
+        let mut setup = GameSetup::all_ai(957);
+        setup.players.truncate(2);
+        setup.players[0].faction = Faction::Mongols;
+        setup.players[0].difficulty = AiDifficulty::Hard;
+        setup.players[1].faction = Faction::Sparta;
+        setup.players[1].difficulty = AiDifficulty::Hard;
+        let mut state = new_game(&setup);
+        let me = state.players[0].id;
+        let rival = state.players[1].id;
+        state.player_mut(me).techs.insert(TechId::BronzeWorking);
+        state.player_mut(me).techs.insert(TechId::IronWorking);
+        state.player_mut(me).gold = 400;
+
+        let city = state
+            .cities
+            .values()
+            .find(|c| c.owner == me)
+            .expect("mongol capital");
+        let city_pos = city.pos;
+        let city_id = city.id;
+        // Place an explored unowned Iron tile on ring 2 touching our territory.
+        let iron_tile = city_pos
+            .ring(2)
+            .into_iter()
+            .find(|&h| {
+                state.map.get(h).is_some_and(|t| {
+                    t.owner.is_none() && t.terrain.is_land() && t.terrain != Terrain::Mountains
+                })
+            })
+            .expect("ring-2 land tile");
+        state.map.get_mut(iron_tile).unwrap().resource = Some(Resource::Iron);
+        let idx = state.map.index(iron_tile).expect("tile index");
+        state.player_mut(me).explored.set(idx);
+
+        // Build a compact decision view (buyable_tiles omitted) at peace: tile is bought and
+        // air::planned_gold_spent counts its exact decision-view quote.
+        let mut peace_view = player_view(&state, me);
+        for c in &mut peace_view.cities {
+            if let Some(d) = c.detail.as_mut() {
+                d.buyable_tiles.clear();
+            }
+        }
+        let expected_quote = super::tile_buy_quote(
+            peace_view.cities.iter().find(|c| c.id == city_id).unwrap(),
+            iron_tile,
+        )
+        .expect("decision-view tile quote");
+        assert!(expected_quote > 0);
+
+        let mut brain =
+            crate::ScriptedBrain::with_difficulty(Faction::Mongols, 957, me, AiDifficulty::Hard);
+        let peace_orders = brain.plan(&peace_view);
+        assert!(
+            peace_orders
+                .iter()
+                .any(|o| matches!(o, Order::BuyTile { city, tile } if *city == city_id && *tile == iron_tile)),
+            "peaceful Hard Mongols should buy adjacent unowned Iron tile; orders={peace_orders:?}"
+        );
+        let spent = crate::air::planned_gold_spent(&peace_view, &peace_orders);
+        assert!(
+            spent >= expected_quote,
+            "air::planned_gold_spent ({spent}) must include BuyTile quote ({expected_quote})"
+        );
+
+        // Under active war threat right beside the city with `imminent_city_defense` enabled and
+        // ample Gold (400, well above reserve), `suppress_economic_buy` blocks the tile purchase
+        // so held Gold and the city purchase slot stay protected.
+        let adj = city_pos
+            .neighbors()
+            .into_iter()
+            .find(|&h| {
+                state
+                    .map
+                    .get(h)
+                    .is_some_and(|t| t.terrain.is_land() && t.terrain != Terrain::Mountains)
+                    && !state.units.values().any(|u| u.pos == h)
+            })
+            .expect("adjacent land tile");
+        state.player_mut(me).gold = 400;
+        let me_team = state.player(me).team;
+        let rival_team = state.player(rival).team;
+        if let Some(dip) = state.diplomacy.as_mut()
+            && let Some(rel) = dip.relations.iter_mut().find(|r| {
+                (r.a == me_team && r.b == rival_team) || (r.b == me_team && r.a == rival_team)
+            })
+        {
+            rel.state = legatum_core::diplomacy::RelationState::War;
+        }
+        let mut enemy = state
+            .units
+            .values()
+            .find(|u| u.owner == rival)
+            .expect("rival unit")
+            .clone();
+        let next_uid =
+            legatum_core::UnitId(state.units.keys().map(|id| id.0).max().unwrap_or(0) + 1);
+        enemy.id = next_uid;
+        enemy.kind = UnitKind::Spearman;
+        enemy.pos = adj;
+        state.units.insert(next_uid, enemy);
+        let war_view = player_view(&state, me);
+        let mut war_brain =
+            crate::ScriptedBrain::with_difficulty(Faction::Mongols, 957, me, AiDifficulty::Hard);
+        war_brain.decisions.imminent_city_defense = 1;
+        let war_orders = war_brain.plan(&war_view);
+        assert!(
+            !war_orders
+                .iter()
+                .any(|o| matches!(o, Order::BuyTile { city, .. } if *city == city_id)),
+            "threatened Hard Mongols must not spend Gold/buy slot on BuyTile; orders={war_orders:?}"
         );
     }
 }
