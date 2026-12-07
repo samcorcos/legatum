@@ -63,7 +63,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 | Modern | Mechanised Warfare (`MechanisedWarfare`) | 654 | Mechanised Infantry (Infantry upgrades to it; 3 moves) |
 | Modern | Composite Armour (`CompositeArmour`) | 670 | Main Battle Tank (Tanks upgrade to it) |
 | Modern | Guided Missiles (`GuidedMissiles`) | 686 | Rocket Artillery (Artillery upgrades to it; range 3, indirect fire); Air Defence (city building); Kennedy Space Center (world wonder) |
-| Modern | Jet Engines (`JetEngines`) | 702 | Jet Fighter and Jet Bomber (Fighter and Bomber upgrade to them) |
+| Modern | Jet Engines (`JetEngines`, needs Flight and Air Power) | 702 | Jet Fighter and Jet Bomber (Fighter and Bomber upgrade to them) |
 | Modern | Green Revolution (`GreenRevolution`) | 720 | Supermarket (the Food line's third building) |
 | Future | Autonomous Systems | 840 | Combat Drone (Rocket Artillery upgrades to it); Autonomous Armour (Main Battle Tanks upgrade to it); Silicon visible |
 | Future | Robotics | 862 | Hunter-Killer, a four-legged armed ground robot (Mechanised Infantry upgrades to it); Fab 18 (world wonder) |

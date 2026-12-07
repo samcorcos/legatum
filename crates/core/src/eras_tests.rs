@@ -1870,3 +1870,32 @@ fn heavy_ordnance_preserves_rocketry_id_cost_unlocks_and_edges() {
         &[TechId::Rocketry, TechId::Electronics]
     );
 }
+
+#[test]
+fn jet_engines_requires_flight_and_air_power_not_heavy_ordnance() {
+    assert_eq!(
+        eras::prerequisites(TechId::JetEngines),
+        &[TechId::Flight, TechId::AirPower]
+    );
+    let mut known: BTreeSet<TechId> = eras::TECHS
+        .iter()
+        .filter(|d| d.era <= 5)
+        .map(|d| d.id)
+        .collect();
+    // Knowing Machine Age (including Flight) + Heavy Ordnance is not enough without Air Power.
+    known.insert(TechId::Rocketry);
+    assert_eq!(
+        eras::research_blocker(&known, TechId::JetEngines),
+        Some(eras::ResearchBlocker::MissingPrerequisites(vec![
+            TechId::AirPower
+        ]))
+    );
+    assert_eq!(
+        eras::research_path(&known, TechId::JetEngines),
+        vec![TechId::AirPower, TechId::JetEngines]
+    );
+    // Knowing Air Power (and Machine Age foundation) unlocks Jet Engines without Heavy Ordnance.
+    known.remove(&TechId::Rocketry);
+    known.insert(TechId::AirPower);
+    assert_eq!(eras::research_blocker(&known, TechId::JetEngines), None);
+}

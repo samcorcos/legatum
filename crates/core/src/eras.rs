@@ -139,7 +139,7 @@ pub static TECHS: [TechDef; TechId::ALL.len()] = {
         t(MechanisedWarfare, "Mechanised Warfare", 7, 654, &[ArmouredWarfare, MassMobilisation]),
         t(CompositeArmour, "Composite Armour", 7, 670, &[Steel, ArmouredWarfare]),
         t(GuidedMissiles, "Guided Missiles", 7, 686, &[Rocketry, Electronics]),
-        t(JetEngines, "Jet Engines", 7, 702, &[Flight, Rocketry]),
+        t(JetEngines, "Jet Engines", 7, 702, &[Flight, AirPower]),
         t(GreenRevolution, "Green Revolution", 7, 720, &[CropRotation, Combustion, Education]),
         // Future: the living era. Update here (see the module note). One step up the same cost
         // curve (about +30% per era) from where it stood before the Modern era was added.

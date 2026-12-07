@@ -10532,7 +10532,7 @@
   "rocketArtilleryRange": 3,
   "rollMax": 100,
   "rollMin": 100,
-  "saveVersion": 112,
+  "saveVersion": 113,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,
@@ -21184,7 +21184,7 @@
       "name": "Jet Engines",
       "prerequisites": [
         "Flight",
-        "Rocketry"
+        "AirPower"
       ]
     },
     "Machinery": {
