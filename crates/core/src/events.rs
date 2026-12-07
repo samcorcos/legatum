@@ -379,6 +379,8 @@ pub enum Event {
         owner: PlayerId,
         unit_kind: UnitKind,
         at: Hex,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        unit_name: Option<String>,
     },
     SpartaKillHeal {
         player: PlayerId,

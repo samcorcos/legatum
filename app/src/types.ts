@@ -386,6 +386,8 @@ export interface UnitView {
   xp_next?: number | null;
   /** Chosen A/B veteran specializations (public, like `level`). */
   promotions?: VeteranPerk[];
+  /** Deterministic or player-chosen veteran name (visible only where the unit is visible). */
+  name?: string | null;
   /** Own ground combat units only: binary A/B specializations ready to pick via `PromoteUnit`. */
   promotion_choices?: [VeteranPerk, VeteranPerk] | null;
   /** Own units only, occupation lock: the civ this unit is locked in its city against. */
@@ -1374,6 +1376,8 @@ export type Order =
   | { type: 'UpgradeSiege'; unit: UnitId }
   /** Choose one of the two A/B veteran specializations for a ground combat unit (core `Order::PromoteUnit`). */
   | { type: 'PromoteUnit'; unit: UnitId; perk: VeteranPerk }
+  /** Rename a level 3+ ground combat veteran (core `Order::RenameUnit`). */
+  | { type: 'RenameUnit'; unit: UnitId; name: string }
   /** Land military unit pillages an at-War empire's improved resource tile (core `Order::Pillage`). */
   | { type: 'Pillage'; unit: UnitId }
   | { type: 'Action'; action: GameAction }
@@ -1495,7 +1499,7 @@ export type Event =
       /** A melee hit on a unit moving away (G21): no fortification; if it survived, it went on. */
       defender_leaving?: boolean;
     }
-  | { type: 'UnitDestroyed'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; at: Hex }
+  | { type: 'UnitDestroyed'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; at: Hex; unit_name?: string | null }
   | { type: 'UnitDisbanded'; unit: UnitId; owner: PlayerId; reason: string; }
   | { type: 'SettlerCaptured'; unit: UnitId; from: PlayerId; to: PlayerId; at: Hex }
   | { type: 'CityFounded'; city: CityId; owner: PlayerId; name: string; at: Hex }

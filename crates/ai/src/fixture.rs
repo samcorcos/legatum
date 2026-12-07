@@ -525,6 +525,7 @@ impl ViewBuilder {
             xp: None,
             xp_next: None,
             promotions: Vec::new(),
+            name: None,
             promotion_choices: None,
             occupation_lock: None,
             upgrade_cost: None,
@@ -938,6 +939,14 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
                     "promotion {perk:?} not available for {unit:?}"
                 );
                 assert!(acted.insert(*unit), "two unit orders for {unit:?}");
+            }
+            Order::RenameUnit { unit, .. } => {
+                let u = own_unit(*unit);
+                assert!(
+                    u.level >= 3,
+                    "rename not available for level {} {unit:?}",
+                    u.level
+                );
             }
             Order::Pillage { unit } => {
                 let u = own_unit(*unit);

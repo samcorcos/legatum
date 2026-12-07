@@ -184,6 +184,12 @@ pub enum Order {
         unit: UnitId,
         perk: VeteranPerk,
     },
+    /// Rename a level 3+ ground combat veteran (`rules::promotion`). Free action (does not
+    /// consume the unit's turn), validated for owner, level >= 3, and sanitized length.
+    RenameUnit {
+        unit: UnitId,
+        name: String,
+    },
     /// Land military unit (not Scout, not occupation-locked) pillages an at-War empire's
     /// improved, non-pillaged resource tile (non-city-centre). Clears fortify; resolves after
     /// ranged fire and movement combat if the unit survives.

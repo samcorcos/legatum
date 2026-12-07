@@ -535,6 +535,7 @@ fn ui_rules_match_core() {
             "strengthPercent": data::PROMOTION_STRENGTH_PERCENT,
             "maxVeteranTiers": promotion::MAX_VETERAN_TIERS,
             "healHp": promotion::PROMOTION_HEAL_HP,
+            "maxUnitNameChars": promotion::MAX_UNIT_NAME_CHARS,
             "perks": promotion::ALL_PERKS
                 .iter()
                 .map(|&perk| {

@@ -107,6 +107,7 @@ pub fn lose_city_aircraft(state: &mut GameState, city: CityId, events: &mut Vec<
             owner,
             unit_kind: a.kind,
             at,
+            unit_name: None,
         });
     }
 }

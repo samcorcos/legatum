@@ -1153,7 +1153,12 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
           : ` by ${killer.attacker_owner === ctx.me ? '' : `${possessiveOf(who(ctx, killer.attacker_owner))} city `}${ctx.cityName(killer.attacker.city)}`
         : '';
       const other = fight ? (fight.attacker === e.unit ? fight.defender.owner : fight.attacker_owner) : null;
-      return line('combat', `${unitLabel(ctx, e.unit, e.owner, e.unit_kind)} was destroyed ${at(ctx, e.at)}${by}`, {
+      const baseLabel = unitLabel(ctx, e.unit, e.owner, e.unit_kind);
+      const subject = e.unit_name
+        ? `${e.unit_name} (${baseLabel.replace(/^Your /, 'your ')})`
+        : baseLabel;
+      const verb = e.unit_name ? 'fell' : 'was destroyed';
+      return line('combat', `${subject} ${verb} ${at(ctx, e.at)}${by}`, {
         at: e.at,
         from: killer ? (killer.attacker_at ?? null) : null,
         players: [e.owner],

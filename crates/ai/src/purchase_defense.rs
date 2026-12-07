@@ -476,6 +476,7 @@ pub(crate) fn purchased_defender(view: &PlayerView, city: &CityView, kind: UnitK
         xp: None,
         xp_next: None,
         promotions: Vec::new(),
+        name: None,
         promotion_choices: None,
         occupation_lock: None,
         upgrade_cost: None,

@@ -582,6 +582,15 @@ describe('event formatting', () => {
     expect(formatEvent({ type: 'TechResearched', player: 0, tech: 'Philosophy' }, ctx).text).toBe('You researched Philosophy');
   });
 
+  it('calls out fallen named veterans in the turn report', () => {
+    const fallen = formatEvent(
+      { type: 'UnitDestroyed', unit: 7, owner: 0, unit_kind: 'Spearman', at: { q: 2, r: 2 }, unit_name: '1st Legio' },
+      ctx,
+    );
+    expect(fallen.text).toBe('1st Legio (your Spearman) fell at Tithe Station');
+    expect(fallen.tone).toBe('bad');
+  });
+
   it('collapses single-step moves into one line per unit and keeps paths for animation', () => {
     const ev: Event[] = [
       { type: 'UnitMoved', unit: 9, owner: 2, from: { q: 0, r: 0 }, to: { q: 1, r: 0 } },

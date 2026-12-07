@@ -3,7 +3,7 @@ import { pledgesWithWar } from './rivalWin';
 import { atWar, peacefulAt, peacefulRangedAt, queueDiplomacy, unqueuedTeams, warDeclaration, warQueuedNow } from './diplomacy';
 import { isReadOnlyObserver, useGame } from './store';
 import type { Hex, Order, PlayerView, TeamId, UnitView, VeteranPerk } from './types';
-import { clearUnitOrder, pendingUnitOrder, setAirOrder, setPromoteOrder, setUnitOrder, unitsNeedingOrders } from './orders';
+import { clearUnitOrder, pendingUnitOrder, setAirOrder, setPromoteOrder, setRenameOrder, setUnitOrder, unitsNeedingOrders } from './orders';
 import { distance, hexEq, tileIndex } from './hex';
 import { shotBlockReason } from './los';
 import { feel } from './feel';
@@ -432,6 +432,26 @@ export function promoteSelected(perk: VeteranPerk) {
   const u = selectedOwnUnit();
   if (!u?.promotion_choices?.includes(perk)) return;
   promoteUnit(u.id, perk);
+}
+
+/** Queue a free-action veteran rename for a specific own level 3+ ground combat unit. */
+export function renameUnit(unitId: number, rawName: string): boolean {
+  const s = st();
+  const v = seatView();
+  if (!v || v.finished || isReadOnlyObserver(s)) return false;
+  const u = v.units.find((x) => x.id === unitId && x.owner === v.me);
+  if (!u || !u.military || (u.level ?? 0) < 3) return false;
+  const cleaned = rawName.trim().replace(/\s+/g, ' ');
+  if (!cleaned) return false;
+  s.editOrders((orders) => setRenameOrder(orders, u.id, cleaned), 'commit');
+  return true;
+}
+
+/** Queue a free-action veteran rename for the selected level 3+ ground combat unit. */
+export function renameSelected(rawName: string): boolean {
+  const u = selectedOwnUnit();
+  if (!u) return false;
+  return renameUnit(u.id, rawName);
 }
 
 /** Pillage the enemy improved resource tile the selected unit stands on (core `Order::Pillage`). */

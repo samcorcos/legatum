@@ -1132,6 +1132,7 @@ pub fn destroy_unit(state: &mut GameState, id: UnitId, events: &mut Vec<Event>) 
             owner: u.owner,
             unit_kind: u.kind,
             at: u.pos,
+            unit_name: u.name,
         });
     }
 }
