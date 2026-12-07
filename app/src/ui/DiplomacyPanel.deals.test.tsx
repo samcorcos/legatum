@@ -195,15 +195,15 @@ it('the live answer: below their price they want more; What would it take? fills
   expect(orders()).toEqual([{ type: 'ProposeTreaty', to: 1, kind: 'Alliance', gold: 52, gold_per_turn: 1 }]);
 });
 
-it('a refusal or a lapse says so, whatever the Gold, and leaves the terms alone', async () => {
+it('a refusal or a lapse says so, surfaces any refusal reason, and leaves the terms alone', async () => {
   await start({ gold: 200 });
   stubQuotes((_f, _t, kind) => kind === 'Alliance'
     ? { acceptable: false, gold: 0, affordable: false, no_answer: true }
-    : { acceptable: false, gold: 0, affordable: false });
+    : { acceptable: false, gold: 0, affordable: false, reason: 'You lead the victory race.' });
   render();
   act(() => button('Make a deal')!.click());
   act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-kind-OpenBorders]')!.click());
-  expect(verdict()!.textContent).toBe('Athens refuses Open Borders right now, whatever the Gold.');
+  expect(verdict()!.textContent).toBe('Athens refuses Open Borders right now. You lead the victory race.');
   expect(inTable('What would it take?')!.disabled).toBe(true);
   expect(inTable('Propose deal')!.classList.contains('primary')).toBe(false);
   act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-kind-Alliance]')!.click());
@@ -221,4 +221,69 @@ it('prices ask the living AI seat on a 2-AI team when the first seat is eliminat
   act(() => button('Make a deal')!.click());
   act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-kind-OpenBorders]')!.click());
   expect(quotes).toHaveBeenLastCalledWith(0, livingAi.id, 'OpenBorders', 0);
+});
+
+it('Trade agreement: blocks empty Trade, adds mutually revealed Iron lease, queries suggestTradeGold, and queues order', async () => {
+  const baseView = await start({ gold: 200 });
+  const ai = baseView.players.find((p) => p.team === 1)!;
+  const viewWithSpare: PlayerView = {
+    ...baseView,
+    diplomacy: {
+      ...baseView.diplomacy,
+      spare_supply: {
+        [baseView.me]: { Iron: 2 },
+        [ai.id]: { Iron: 0, Niter: 1 },
+      },
+    },
+  };
+  const suggestTradeGold = vi.fn(() => ({ acceptable: true, gold: -40, affordable: true }));
+  const prev = useGame.getState().client!;
+  useGame.setState({
+    client: Object.assign(Object.create(Object.getPrototypeOf(prev)), prev, { suggestTradeGold }),
+    views: [viewWithSpare],
+  });
+  render();
+  act(() => button('Make a deal')!.click());
+  act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-kind-Trade]')!.click());
+
+  // Empty Trade is blocked with clear guidance.
+  expect(inTable('Propose deal')!.disabled).toBe(true);
+  expect(verdict()!.textContent).toContain('Add Gold, Gold a turn, or a strategic resource');
+
+  // Add Iron on our side; Niter (their spare) is available on their side.
+  act(() => side('deal-you-give').querySelector<HTMLButtonElement>('[data-testid=deal-add-iron]')!.click());
+  expect(suggestTradeGold).toHaveBeenLastCalledWith(0, ai.id, 'Trade', 0, [{ resource: 'Iron', amount: 1 }]);
+  expect(table()!.textContent).toContain('You supply 1 Iron for 30 turns. You have 2 spare.');
+  expect(side('deal-they-give').querySelector('[data-testid=deal-add-niter]')).toBeTruthy();
+
+  // "What would it take?" fills in their offer of 40 Gold on their side, and Propose queues the Trade.
+  act(() => inTable('What would it take?')!.click());
+  expect(side('deal-they-give').querySelector('input')!.value).toBe('40');
+  expect(inTable('Propose deal')!.disabled).toBe(false);
+  act(() => inTable('Propose deal')!.click());
+  expect(orders()).toEqual([
+    { type: 'ProposeTreaty', to: 1, kind: 'Trade', gold: -40, resources: [{ resource: 'Iron', amount: 1 }] },
+  ]);
+});
+
+it('unsupported quoting shows unavailable pricing rather than a refusal, and reason-less refusals stay bounded', async () => {
+  await start({ gold: 200 });
+  stubQuotes((_f, _t, kind) => kind === 'OpenBorders'
+    ? { acceptable: false, gold: 0, affordable: false, unavailable: true }
+    : { acceptable: false, gold: 0, affordable: false });
+  render();
+  // Leader screen cell treats unavailable quoting as no_quotes (clickable), not refused.
+  const openCell = container.querySelector('[data-testid=leader-agree] [data-status=no_quotes]');
+  expect(openCell?.textContent).toContain('No price');
+  act(() => button('Make a deal')!.click());
+  act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-kind-OpenBorders]')!.click());
+  expect(verdict()!.textContent).toBe('Live price quotes aren’t available for Athens in this mode.');
+  expect(verdict()!.getAttribute('data-verdict')).toBeNull();
+  expect(inTable('What would it take?')!.disabled).toBe(true);
+  expect(inTable('Propose deal')!.classList.contains('primary')).toBe(true);
+  // Genuine reason-less refusal uses bounded language rather than "whatever the Gold".
+  act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-kind-Alliance]')!.click());
+  expect(verdict()!.textContent).toBe('Athens won’t take Alliance on these terms right now.');
+  expect(verdict()!.getAttribute('data-verdict')).toBe('no');
+  expect(inTable('Propose deal')!.classList.contains('primary')).toBe(false);
 });

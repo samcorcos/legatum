@@ -24,8 +24,6 @@ export interface Slot {
   difficulty: AiDifficulty;
   /** Training: a Hard AI whose battles are searched (the core's Hard with `search`). */
   search?: boolean;
-  /** Hard (experimental): the core's Hard with `experimental`, the opt-in search AI. */
-  experimental?: boolean;
 }
 
 export interface Lobby {
@@ -38,7 +36,6 @@ export interface Lobby {
   /** Default for new AI seats; setting it applies to every AI seat. */
   difficulty: AiDifficulty;
   search?: boolean;
-  experimental?: boolean;
   /** Coach questions: Hard plus "why did you do that?" for the human seat. App-side only; never in the game setup. */
   training?: boolean;
   /** AI-vs-AI observer mode: every seat is AI-controlled (solo lobby only). */
@@ -48,14 +45,13 @@ export interface Lobby {
 
 export const MIN_SEATS = 2;
 /**
- * A level a seat can be recorded with. Players are offered Easy, Normal, Hard and Hard
- * (experimental), the core's Hard with `experimental`: an opt-in search AI, never the default.
+ * A level a seat can be recorded with. Players are offered Easy, Normal and Hard.
  */
-export type AiLevel = AiDifficulty | 'HardExperimental' | 'Training';
-/** The levels every build offers. All four plan from the seat's own view of the map. */
-export const PLAYER_LEVELS: readonly AiLevel[] = ['Easy', 'Normal', 'Hard', 'HardExperimental'];
+export type AiLevel = AiDifficulty | 'Training';
+/** The levels every build offers. All three plan from the seat's own view of the map. */
+export const PLAYER_LEVELS: readonly AiLevel[] = ['Easy', 'Normal', 'Hard'];
 /** How a level is named on screen. */
-export const LEVEL_LABEL: Record<AiLevel, string> = { Easy: 'Easy', Normal: 'Normal', Hard: 'Hard', HardExperimental: 'Hard (experimental)', Training: 'Training' };
+export const LEVEL_LABEL: Record<AiLevel, string> = { Easy: 'Easy', Normal: 'Normal', Hard: 'Hard', Training: 'Training' };
 
 /**
  * Training (the core's Hard with `search`) is a research tool: its battle study reads the true
@@ -77,7 +73,7 @@ export function trainingSwitch(dev: boolean, search: string, storage: Pick<Stora
 const storage = () => { try { return globalThis.localStorage; } catch { return null; } };
 export const trainingOffered = (): boolean => trainingSwitch(import.meta.env?.DEV === true, globalThis.location?.search ?? '', storage());
 
-/** What the AI-level controls offer: Easy, Normal, Hard and Hard (experimental), plus Training behind the developer switch. */
+/** What the AI-level controls offer: Easy, Normal and Hard, plus Training behind the developer switch. */
 export function levelsFor(training: boolean): AiLevel[] {
   return training ? [...PLAYER_LEVELS, 'Training'] : [...PLAYER_LEVELS];
 }
@@ -87,8 +83,12 @@ export const LOBBY_DIFFICULTY_KEY = 'legatum.lobby.difficulty';
 
 interface DifficultyPreference { level: AiLevel }
 const isLevel = (value: unknown): value is AiLevel => offeredLevels().includes(value as AiLevel);
-/** A stored Training (or the older `HardSearch`) reads as Hard unless the developer switch is on. */
-const storedLevel = (value: unknown): unknown => value === 'HardSearch' || value === 'Training' ? (trainingOffered() ? 'Training' : 'Hard') : value;
+/** A stored Training (or older `HardSearch`) reads as Hard unless the dev switch is on; older `HardExperimental` reads as Hard. */
+const storedLevel = (value: unknown): unknown => {
+  if (value === 'HardExperimental') return 'Hard';
+  if (value === 'HardSearch' || value === 'Training') return trainingOffered() ? 'Training' : 'Hard';
+  return value;
+};
 
 export function readDifficultyPreference(): DifficultyPreference | null {
   try {
@@ -110,8 +110,7 @@ export function rememberDifficulty(lobby: Lobby): boolean {
 export const DIFFICULTY_INFO: Record<AiLevel, string> = {
   Easy: 'Timid and inattentive: smaller armies, attacks only with a big edge, and misses some of its best moves.',
   Normal: 'The standard AI.',
-  Hard: 'Keeps a bigger army and plans its wars and scoring. No bonuses: it just decides better.',
-  HardExperimental: 'A newer Hard AI that is still being tested: it looks ahead in battles and plans how to win, with no bonuses.',
+  Hard: 'Looks ahead in battles, plans how to win, and keeps a bigger army. No bonuses: it just decides better.',
   Training: 'A research tool, not a fair opponent. It plays Hard, but it studies each battle using the true positions of nearby units, including ones it cannot see. Turns with battles can take up to 15 s. Every battle is saved.',
 };
 
@@ -119,16 +118,15 @@ export const DIFFICULTY_INFO: Record<AiLevel, string> = {
  * The level a seat or the lobby default is set to. Training only counts on top of Hard, and only
  * with the developer switch: without it a lobby that says Training (a saved or online room) is Hard.
  */
-export function levelOf(s: { difficulty: AiDifficulty; search?: boolean; experimental?: boolean }, training = trainingOffered()): AiLevel {
+export function levelOf(s: { difficulty: AiDifficulty; search?: boolean }, training = trainingOffered()): AiLevel {
   if (training && s.difficulty === 'Hard' && s.search) return 'Training';
-  return s.difficulty === 'Hard' && s.experimental && !s.search ? 'HardExperimental' : s.difficulty;
+  return s.difficulty;
 }
 
 /** The fields a level sets on a seat or the lobby default. */
-export function levelFields(level: AiLevel, training = trainingOffered()): { difficulty: AiDifficulty; search: boolean; experimental: boolean } {
-  if (level === 'Training') return { difficulty: 'Hard', search: training, experimental: false };
-  if (level === 'HardExperimental') return { difficulty: 'Hard', search: false, experimental: true };
-  return { difficulty: level, search: false, experimental: false };
+export function levelFields(level: AiLevel, training = trainingOffered()): { difficulty: AiDifficulty; search: boolean } {
+  if (level === 'Training') return { difficulty: 'Hard', search: training };
+  return { difficulty: level, search: false };
 }
 
 /** `default` is the empire count a new free-for-all lobby starts with, and what a size change raises a too-small count to. */
@@ -165,8 +163,8 @@ export function slotKinds(mode: LobbyMode): SlotKind[] {
 }
 
 function ai(i: number, team: number, level: AiLevel): Slot {
-  const { difficulty, search, experimental } = levelFields(level);
-  return { kind: 'ai', name: defaultName('ai', i), faction: 'Random', team, difficulty, ...(search ? { search } : {}), ...(experimental ? { experimental } : {}) };
+  const { difficulty, search } = levelFields(level);
+  return { kind: 'ai', name: defaultName('ai', i), faction: 'Random', team, difficulty, ...(search ? { search } : {}) };
 }
 
 /**
@@ -191,7 +189,7 @@ export function newLobby(mode: LobbyMode, seed: string): Lobby {
   return lobby;
 }
 
-/** Edit one seat. */
+/** Edit one seat. In a solo lobby, making every active seat AI automatically enters observer mode. */
 export function setSlot(l: Lobby, i: number, patch: Partial<Slot>): Lobby {
   const slots = l.slots.map((s, j) => {
     if (j !== i) return s;
@@ -199,6 +197,10 @@ export function setSlot(l: Lobby, i: number, patch: Partial<Slot>): Lobby {
     if (patch.kind && patch.kind !== s.kind && isDefaultName(s.name)) next.name = defaultName(patch.kind, i);
     return next;
   });
+  if (l.mode === 'solo') {
+    const observer = !slots.some((s) => humanKind(s.kind));
+    return { ...l, slots, observer, training: observer ? false : l.training };
+  }
   return { ...l, slots };
 }
 
@@ -227,18 +229,7 @@ export function setDifficulty(l: Lobby, level: AiLevel): Lobby {
 /** Toggle AI-vs-AI observer mode (solo lobby only): switches seat 0 between You and AI. */
 export function setObserver(l: Lobby, observer: boolean): Lobby {
   if (l.mode !== 'solo' || !!l.observer === observer) return l;
-  const slots = l.slots.map((s, i) => {
-    if (i !== 0) return s;
-    const kind: SlotKind = observer ? 'ai' : 'you';
-    const next: Slot = {
-      ...s,
-      kind,
-      ...(observer ? levelFields(levelOf(l)) : {}),
-    };
-    if (isDefaultName(s.name)) next.name = defaultName(kind, 0);
-    return next;
-  });
-  return { ...l, observer, training: observer ? false : l.training, slots };
+  return setSlot(l, 0, { kind: observer ? 'ai' : 'you' });
 }
 
 export function activeCount(l: Lobby): number {
@@ -407,7 +398,6 @@ export function buildSetup(l: Lobby): GameSetup {
     };
     if (s.kind === 'ai' && s.difficulty !== 'Normal') p.difficulty = s.difficulty;
     if (s.kind === 'ai' && levelOf(s) === 'Training') p.search = true;
-    if (s.kind === 'ai' && levelOf(s) === 'HardExperimental') p.experimental = true;
     return p;
   });
   const size = mapDimensions(l.mapSize);

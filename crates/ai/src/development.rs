@@ -77,6 +77,29 @@ impl Planner<'_> {
                     .map(|terrain| (h, data::terrain_yields(self.faction, terrain)))
             })
             .collect();
+        if self.faction == legatum_core::Faction::Egypt && self.view().rule_experiments.egypt_nile()
+        {
+            // Egypt on the Nile converts all Production to 0 and builds 1:1 with surplus Food
+            // (boosted by `egypt_nile_food_percent`). Score ring-one Food instead of phantom
+            // terrain Production so Settlers favour lush Food sites over barren Hills/Forest.
+            let pct = self.view().rule_experiments.egypt_nile_food_percent();
+            workers
+                .sort_by_key(|(h, y)| (std::cmp::Reverse(y.food), std::cmp::Reverse(y.gold), *h));
+            let yields = workers.iter().take(2).fold(
+                data::CITY_CENTER_YIELDS + data::terrain_yields(self.faction, center),
+                |sum, (_, y)| sum + *y,
+            );
+            let nile_food = yields.food * pct / 100;
+            let ring_food: i32 = if self.decisions.site_terrain_weight > 0 {
+                workers.iter().map(|(_, y)| y.food).sum::<i32>() * pct / 100
+            } else {
+                0
+            };
+            let early_surplus = (nile_food - 2 * data::FOOD_PER_POP).max(0);
+            return 100
+                + (early_surplus - data::CITY_MIN_PRODUCTION).max(0) * 20
+                + ring_food * self.decisions.site_terrain_weight / 2;
+        }
         workers.sort_by_key(|(h, y)| {
             (
                 std::cmp::Reverse(economy::tile_score(*y, CityFocus::Balanced)),
@@ -493,5 +516,45 @@ mod tests {
         let j = v.index(foreign).unwrap();
         v.tiles[j].owner = Some(ENEMY);
         assert_eq!(score(&v, rich, 10) - score(&v, rich, 0), 80);
+    }
+
+    /// Under the Nile (+50% Food, 0 Production), Hard Egypt scores ring-one Food instead of
+    /// phantom terrain Production, so a Grassland ring outranks a Hills ring.
+    #[test]
+    fn egypt_nile_settlement_productivity_prefers_food_over_hills() {
+        use crate::scripted::Planner;
+        use legatum_core::{Hex, Terrain};
+        let hills = Hex::new(6, 8);
+        let grass = Hex::new(16, 8);
+        let mut v = ViewBuilder::new(24, 16)
+            .faction(Faction::Egypt)
+            .city(1, ME, off(1, 1), 3)
+            .build();
+        let set = |v: &mut legatum_core::PlayerView, h: Hex, t: Terrain| {
+            let i = v.index(h).unwrap();
+            v.tiles[i].terrain = Some(t);
+            v.tiles[i].explored = true;
+            v.tiles[i].owner = None;
+        };
+        for (center, ring) in [(hills, Terrain::Hills), (grass, Terrain::Grassland)] {
+            set(&mut v, center, Terrain::Plains);
+            for h in center.neighbors() {
+                set(&mut v, h, ring);
+            }
+        }
+        let mut p = Planner::new(
+            &v,
+            crate::Knobs::for_faction(Faction::Egypt),
+            Faction::Egypt,
+            1,
+        );
+        p.difficulty = legatum_core::AiDifficulty::Hard;
+        p.decisions.site_terrain_weight = 20;
+        let grass_score = p.settlement_productivity(grass);
+        let hills_score = p.settlement_productivity(hills);
+        assert!(
+            grass_score > hills_score,
+            "Egypt should prefer Grassland ({grass_score}) over Hills ({hills_score})"
+        );
     }
 }

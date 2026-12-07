@@ -442,15 +442,6 @@ exports[`WASM improvement behavior > builds the improvement, yields its bonus on
     "city": 1,
     "owner": 0,
     "tile": {
-      "q": 1,
-      "r": 8,
-    },
-    "type": "TileClaimed",
-  },
-  {
-    "city": 1,
-    "owner": 0,
-    "tile": {
       "q": 0,
       "r": 8,
     },
@@ -462,6 +453,15 @@ exports[`WASM improvement behavior > builds the improvement, yields its bonus on
     "tile": {
       "q": -2,
       "r": 4,
+    },
+    "type": "TileClaimed",
+  },
+  {
+    "city": 1,
+    "owner": 0,
+    "tile": {
+      "q": -2,
+      "r": 5,
     },
     "type": "TileClaimed",
   },
@@ -617,7 +617,7 @@ exports[`WASM improvement behavior > builds the improvement, yields its bonus on
         },
       ],
       "total": {
-        "food": 95,
+        "food": 76,
         "gold": 1,
         "production": 5,
         "science": 4,
@@ -809,7 +809,7 @@ exports[`WASM improvement behavior > builds the improvement, yields its bonus on
         },
       ],
       "total": {
-        "food": 95,
+        "food": 76,
         "gold": 1,
         "production": 5,
         "science": 4,
@@ -992,7 +992,7 @@ exports[`WASM improvement behavior > builds the improvement, yields its bonus on
         },
       ],
       "total": {
-        "food": 97,
+        "food": 77,
         "gold": 1,
         "production": 5,
         "science": 4,
@@ -1077,19 +1077,7 @@ exports[`WASM improvement behavior > builds the improvement, yields its bonus on
 
 exports[`WASM improvement behavior > builds the improvement, yields its bonus only afterwards, and upgrades with technology 22`] = `[]`;
 
-exports[`WASM improvement behavior > builds the improvement, yields its bonus only afterwards, and upgrades with technology 23`] = `
-[
-  {
-    "city": 1,
-    "owner": 0,
-    "tile": {
-      "q": -2,
-      "r": 5,
-    },
-    "type": "TileClaimed",
-  },
-]
-`;
+exports[`WASM improvement behavior > builds the improvement, yields its bonus only afterwards, and upgrades with technology 23`] = `[]`;
 
 exports[`WASM improvement behavior > builds the improvement, yields its bonus only afterwards, and upgrades with technology 24`] = `
 {
@@ -1170,7 +1158,7 @@ exports[`WASM improvement behavior > builds the improvement, yields its bonus on
     ],
   ],
   "territory": [
-    41,
+    40,
   ],
   "tiles": [
     [
@@ -1195,7 +1183,7 @@ exports[`WASM improvement behavior > builds the improvement, yields its bonus on
         },
       ],
       "total": {
-        "food": 97,
+        "food": 77,
         "gold": 1,
         "production": 5,
         "science": 4,
@@ -1353,7 +1341,7 @@ exports[`WASM improvement behavior > builds the improvement, yields its bonus on
     ],
   ],
   "territory": [
-    41,
+    40,
   ],
   "tiles": [
     [
@@ -1378,7 +1366,7 @@ exports[`WASM improvement behavior > builds the improvement, yields its bonus on
         },
       ],
       "total": {
-        "food": 97,
+        "food": 77,
         "gold": 1,
         "production": 5,
         "science": 4,
@@ -1701,15 +1689,6 @@ exports[`WASM improvement behavior > buys an improvement, banks progress on a sw
     "city": 1,
     "owner": 0,
     "tile": {
-      "q": 1,
-      "r": 8,
-    },
-    "type": "TileClaimed",
-  },
-  {
-    "city": 1,
-    "owner": 0,
-    "tile": {
       "q": 0,
       "r": 8,
     },
@@ -1721,6 +1700,15 @@ exports[`WASM improvement behavior > buys an improvement, banks progress on a sw
     "tile": {
       "q": -2,
       "r": 4,
+    },
+    "type": "TileClaimed",
+  },
+  {
+    "city": 1,
+    "owner": 0,
+    "tile": {
+      "q": -2,
+      "r": 5,
     },
     "type": "TileClaimed",
   },
@@ -1876,7 +1864,7 @@ exports[`WASM improvement behavior > buys an improvement, banks progress on a sw
         },
       ],
       "total": {
-        "food": 95,
+        "food": 76,
         "gold": 1,
         "production": 5,
         "science": 4,
@@ -2068,7 +2056,7 @@ exports[`WASM improvement behavior > buys an improvement, banks progress on a sw
         },
       ],
       "total": {
-        "food": 95,
+        "food": 76,
         "gold": 1,
         "production": 5,
         "science": 4,
@@ -2267,7 +2255,7 @@ exports[`WASM improvement behavior > buys an improvement, banks progress on a sw
         },
       ],
       "total": {
-        "food": 95,
+        "food": 76,
         "gold": 1,
         "production": 5,
         "science": 4,
@@ -2352,19 +2340,7 @@ exports[`WASM improvement behavior > buys an improvement, banks progress on a sw
 
 exports[`WASM improvement behavior > buys an improvement, banks progress on a switch, and retains it when the tile is lost 19`] = `[]`;
 
-exports[`WASM improvement behavior > buys an improvement, banks progress on a switch, and retains it when the tile is lost 20`] = `
-[
-  {
-    "city": 1,
-    "owner": 0,
-    "tile": {
-      "q": -2,
-      "r": 5,
-    },
-    "type": "TileClaimed",
-  },
-]
-`;
+exports[`WASM improvement behavior > buys an improvement, banks progress on a switch, and retains it when the tile is lost 20`] = `[]`;
 
 exports[`WASM improvement behavior > buys an improvement, banks progress on a switch, and retains it when the tile is lost 21`] = `
 {
@@ -2470,7 +2446,7 @@ exports[`WASM improvement behavior > buys an improvement, banks progress on a sw
     ],
   ],
   "territory": [
-    41,
+    40,
   ],
   "tiles": [
     [
@@ -2494,7 +2470,7 @@ exports[`WASM improvement behavior > buys an improvement, banks progress on a sw
         },
       ],
       "total": {
-        "food": 95,
+        "food": 76,
         "gold": 1,
         "production": 5,
         "science": 4,
@@ -2677,7 +2653,7 @@ exports[`WASM improvement behavior > buys an improvement, banks progress on a sw
     ],
   ],
   "territory": [
-    41,
+    40,
   ],
   "tiles": [
     [
@@ -2701,7 +2677,7 @@ exports[`WASM improvement behavior > buys an improvement, banks progress on a sw
         },
       ],
       "total": {
-        "food": 95,
+        "food": 76,
         "gold": 1,
         "production": 5,
         "science": 4,
@@ -2904,7 +2880,7 @@ exports[`WASM improvement behavior > buys an improvement, banks progress on a sw
     ],
   ],
   "territory": [
-    42,
+    41,
   ],
   "tiles": [
     [
@@ -2928,10 +2904,10 @@ exports[`WASM improvement behavior > buys an improvement, banks progress on a sw
         },
       ],
       "total": {
-        "food": 95,
+        "food": 76,
         "gold": 1,
         "production": 5,
-        "science": 5,
+        "science": 4,
       },
     },
   ],
@@ -3111,7 +3087,7 @@ exports[`WASM improvement behavior > buys an improvement, banks progress on a sw
     ],
   ],
   "territory": [
-    42,
+    41,
   ],
   "tiles": [
     [
@@ -3135,10 +3111,10 @@ exports[`WASM improvement behavior > buys an improvement, banks progress on a sw
         },
       ],
       "total": {
-        "food": 95,
+        "food": 76,
         "gold": 1,
         "production": 5,
-        "science": 5,
+        "science": 4,
       },
     },
   ],
@@ -4018,15 +3994,6 @@ exports[`WASM improvement behavior > lists only owned, worked, known, matching r
     "city": 1,
     "owner": 0,
     "tile": {
-      "q": 1,
-      "r": 8,
-    },
-    "type": "TileClaimed",
-  },
-  {
-    "city": 1,
-    "owner": 0,
-    "tile": {
       "q": 0,
       "r": 8,
     },
@@ -4038,6 +4005,15 @@ exports[`WASM improvement behavior > lists only owned, worked, known, matching r
     "tile": {
       "q": -2,
       "r": 4,
+    },
+    "type": "TileClaimed",
+  },
+  {
+    "city": 1,
+    "owner": 0,
+    "tile": {
+      "q": -2,
+      "r": 5,
     },
     "type": "TileClaimed",
   },
@@ -4213,7 +4189,7 @@ exports[`WASM improvement behavior > lists only owned, worked, known, matching r
     {
       "sources": [],
       "total": {
-        "food": 93,
+        "food": 74,
         "gold": 1,
         "production": 5,
         "science": 4,
@@ -4418,7 +4394,7 @@ exports[`WASM improvement behavior > lists only owned, worked, known, matching r
     {
       "sources": [],
       "total": {
-        "food": 93,
+        "food": 74,
         "gold": 1,
         "production": 5,
         "science": 4,

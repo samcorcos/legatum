@@ -195,17 +195,14 @@
   display: grid;
   --pc-art: 46px;
   grid-template-columns: var(--pc-art) minmax(0, 1fr);
-  grid-template-areas: 'icon head' 'icon vs' 'icon text';
   align-items: center;
   column-gap: 11px;
-  row-gap: 1px;
   padding: 5px 10px;
   background: linear-gradient(to right, color-mix(in srgb, var(--accent) 6%, var(--panel-2)), var(--panel-2) 70%);
   border: 1px solid var(--rule-2);
   box-shadow: inset 0 0 0 2px var(--panel), inset 0 0 0 3px var(--rule);
 }
 .pc-icon {
-  grid-area: icon;
   display: grid;
   place-items: center;
   width: var(--pc-art);
@@ -216,8 +213,13 @@
 }
 .pc-icon.painted { background: none; box-shadow: none; }
 .pc-icon.painted img { display: block; width: calc(var(--pc-art) + 6px); height: calc(var(--pc-art) + 6px); margin: -3px; object-fit: contain; }
+.pc-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
 .pc-head {
-  grid-area: head;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -288,7 +290,6 @@
 .pc-stat.bad .ui-mark { color: var(--bad); }
 /* How the piece works differently, beyond its numbers: rule differences and the "same as" / "not a replacement" notes. */
 .pc-vs {
-  grid-area: vs;
   display: flex;
   flex-wrap: wrap;
   gap: 0 12px;
@@ -301,7 +302,6 @@
 .pc-vs-note.good { color: var(--good); }
 .pc-vs-note.bad { color: var(--bad); }
 .pc-text {
-  grid-area: text;
   margin: 0;
   font-size: 11px;
   line-height: 1.3;

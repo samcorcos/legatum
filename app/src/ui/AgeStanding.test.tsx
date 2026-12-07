@@ -135,10 +135,10 @@ describe('the Age cards in the sidebar', () => {
     expect(text('[data-testid=age-cards-scored]')).toBe('Scored: Classical · 1 VP');
   });
 
-  it('before any Age begins it says when the first card is revealed', () => {
+  it('stays hidden before any Age begins (no Turn-1 empty-state prose)', () => {
     const view = { ...twoAges(), eras: [], objective_progress: [] };
     act(() => root.render(<AgeCardStack view={view} />));
+    expect(host.querySelector('[data-testid=era-hud]')).toBeNull();
     expect(host.querySelector('[data-testid=age-card]')).toBeNull();
-    expect(text('.agc-none')).toBe('The first Age card is revealed when any empire enters the Classical era.');
   });
 });

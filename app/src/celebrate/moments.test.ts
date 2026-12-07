@@ -586,52 +586,65 @@ describe('world wonder moments', () => {
     const c = city();
     const [card] = momentsForTurn([
       { type: 'ProductionCompleted', city: c.id, owner: 0, item: { kind: 'Wonder', building, tile: c.pos } },
-      { type: 'GreatWorkCompleted', player: 0, of: 0, building, vp: 2, again: false },
+      { type: 'GreatWorkCompleted', player: 0, of: 0, building, vp: 1, again: false },
     ], 0, view, view);
     expect(card.wonder).toBe(building);
     expect(filmUrl(`wonders/${card.wonder}`)).toContain(`/wonders/${building}/`);
     expect(worldWonderHistory(building)?.title).toBe(card.title);
+    expect(card.vp?.keep).toBe(`Hold ${c.name} to keep the point. Losing it denies your point without awarding VP to the captor.`);
   });
 
-  it('capturing a wonder city is one card naming the wonder and the VP gained', () => {
+  it('regaining your own wonder city is one card naming the wonder and the 1 VP regained', () => {
     const c = city(), r = rival();
     const moments = momentsForTurn([
       { type: 'CityCaptured', city: c.id, from: r.id, to: 0 },
-      { type: 'GreatWorkLost', player: r.id, of: r.id, building: 'MaribDam', vp: 2 },
-      { type: 'GreatWorkCompleted', player: 0, of: r.id, building: 'MaribDam', vp: 2, again: true },
-    ], 0, view, withWonder(c.id, r.id));
+      { type: 'GreatWorkCompleted', player: 0, of: 0, building: 'MaribDam', vp: 1, again: true },
+    ], 0, view, withWonder(c.id, 0));
     expect(moments).toHaveLength(1);
-    expect(moments[0]).toMatchObject({ tier: 'legendary', title: 'Marib Dam', kicker: 'World wonder taken', place: c.name, effect: `+2 VP · captured from ${empireOfPlayer(view, r.id)}`, deltas: [{ counter: 'vp', amount: 2 }] });
+    expect(moments[0]).toMatchObject({ tier: 'legendary', title: 'Marib Dam', kicker: 'World wonder regained', place: c.name, effect: `+1 VP · regained from ${empireOfPlayer(view, r.id)}`, deltas: [{ counter: 'vp', amount: 1 }] });
+    expect(moments[0].details).toContain(`Hold ${c.name} to keep your builder point.`);
+    expect(moments[0].vp?.keep).toBe(`Hold ${c.name} to keep the point. Losing it denies your point without awarding VP to the captor.`);
     expect(moments[0].loss).toBeFalsy();
   });
 
-  it('a wonder taken with a city names that city even when its tile is out of sight', () => {
+  it('capturing a rival wonder city denies their VP and awards the captor no wonder VP', () => {
+    const c = city(), r = rival();
+    const moments = momentsForTurn([
+      { type: 'CityCaptured', city: c.id, from: r.id, to: 0 },
+      { type: 'GreatWorkLost', player: r.id, of: r.id, building: 'MaribDam', vp: 1 },
+    ], 0, view, withWonder(c.id, r.id));
+    expect(moments).toHaveLength(1);
+    expect(moments[0]).toMatchObject({ tier: 'major', title: c.name, kicker: 'A city taken', deltas: [] });
+  });
+
+  it('a wonder regained with a city names that city even when its tile is out of sight', () => {
     const c = city(), r = rival();
     const [card] = momentsForTurn([
       { type: 'CityCaptured', city: c.id, from: r.id, to: 0 },
-      { type: 'GreatWorkCompleted', player: 0, of: r.id, building: 'MaribDam', vp: 2, again: true },
+      { type: 'GreatWorkCompleted', player: 0, of: 0, building: 'MaribDam', vp: 1, again: true },
     ], 0, view, view);
-    expect(card).toMatchObject({ kicker: 'World wonder taken', title: 'Marib Dam', place: c.name });
+    expect(card).toMatchObject({ kicker: 'World wonder regained', title: 'Marib Dam', place: c.name });
+    expect(card.vp?.keep).toBe(`Hold ${c.name} to keep the point. Losing it denies your point without awarding VP to the captor.`);
   });
 
-  it('losing a wonder city is one loss card with the signed VP', () => {
+  it('losing your own wonder city is one loss card with the signed 1 VP', () => {
     const c = city(), r = rival();
     const moments = momentsForTurn([
       { type: 'CityCaptured', city: c.id, from: 0, to: r.id },
-      { type: 'GreatWorkLost', player: 0, of: 0, building: 'MaribDam', vp: 2 },
-      { type: 'GreatWorkCompleted', player: r.id, of: 0, building: 'MaribDam', vp: 2, again: true },
+      { type: 'GreatWorkLost', player: 0, of: 0, building: 'MaribDam', vp: 1 },
     ], 0, view, withWonder(c.id, 0));
     expect(moments).toHaveLength(1);
-    expect(moments[0]).toMatchObject({ tier: 'major', loss: true, title: 'Marib Dam', kicker: 'World wonder lost', place: c.name, effect: `−2 VP · taken by ${empireOfPlayer(view, r.id)}`, deltas: [{ counter: 'vp', amount: -2 }] });
+    expect(moments[0]).toMatchObject({ tier: 'major', loss: true, title: 'Marib Dam', kicker: 'World wonder lost', place: c.name, effect: `−1 VP · taken by ${empireOfPlayer(view, r.id)}`, deltas: [{ counter: 'vp', amount: -1 }] });
+    expect(moments[0].details).toContain(`Retake ${c.name} to restore your builder point.`);
   });
 
   it('a wonder destroyed with a razed city is a loss card that says it cannot be built again', () => {
     const c = city();
     const [loss] = momentsForTurn([
       { type: 'CityRazed', city: c.id, from: 0, by: rival().id, at: c.pos, ordered: true },
-      { type: 'GreatWorkLost', player: 0, of: 0, building: 'MaribDam', vp: 2 },
+      { type: 'GreatWorkLost', player: 0, of: 0, building: 'MaribDam', vp: 1 },
     ], 0, view, view).filter((m) => m.title === 'Marib Dam');
-    expect(loss).toMatchObject({ tier: 'major', loss: true, kicker: 'World wonder destroyed', effect: '−2 VP · destroyed with its city' });
+    expect(loss).toMatchObject({ tier: 'major', loss: true, kicker: 'World wonder destroyed', effect: '−1 VP · destroyed with its city' });
     expect(loss.details).toContain('It can never be built again.');
   });
 });
@@ -706,4 +719,35 @@ describe('a lost same-turn tile purchase', () => {
       effect: `${empireOfPlayer(view, 1)} bought it the same turn, and its city is closer. You keep your Gold and can buy another tile next turn.`, details: [] });
     expect(map([{ ...lost, owner: 1, winner: 0 }])).toEqual([]);
   });
+});
+
+it('an accepted standalone Trade deal keeps borders and relations unchanged instead of claiming Open Borders', () => {
+  const rival = view.players.find((p) => p.team !== view.team)!;
+  const accepted: Event = {
+    type: 'ProposalAccepted',
+    proposal: {
+      id: 42,
+      kind: 'Trade',
+      from: rival.team,
+      to: view.team,
+      proposer: rival.id,
+      gold: 0,
+      gold_per_turn: -5,
+      resources: [{ resource: 'Iron', amount: 1 }],
+      created_turn: view.turn - 1,
+      respond_by: view.turn + 1,
+      relation_version: 0,
+      required_teams: [view.team],
+      consents: [rival.team, view.team],
+    },
+    effective_turn: view.turn,
+  };
+  const [card] = map([accepted]);
+  expect(card).toMatchObject({
+    tier: 'notable',
+    effect: 'Trade terms are now active; borders and relations are unchanged.',
+    treaty: { kind: 'Trade' },
+  });
+  expect(card.title).toMatch(/^Trade deal with /);
+  expect(card.effect).not.toContain('enter each other');
 });

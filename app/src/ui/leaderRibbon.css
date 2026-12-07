@@ -1,0 +1,373 @@
+/* Civ 6-style horizontal Leader Ribbon at top-right (LeaderRibbon.tsx, #992 Stage 2). */
+.leader-ribbon {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: min(560px, calc(100vw - 32px));
+  padding: 4px 6px;
+  background: var(--tip-bg);
+  color: var(--ink);
+  border: var(--slip-border, 1px solid var(--rule));
+  box-shadow: 0 3px 14px #211b1724;
+  pointer-events: auto;
+}
+
+/* Keep the ribbon clear of an open left selection dock at narrow/laptop widths. */
+@media (min-width: 700px) and (max-width: 1180px) {
+  .game:has(.city-panel, .unit-panel) .leader-ribbon {
+    max-width: calc(100vw - var(--dock-width, 352px) - 44px);
+  }
+}
+
+.lr-track {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.lr-track::-webkit-scrollbar { display: none; }
+
+.lr-medallion {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 5px 2px;
+  min-width: 44px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+  font: 12px var(--sans);
+  cursor: pointer;
+  flex: none;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+.lr-medallion:hover,
+.lr-medallion:focus-visible {
+  background: var(--panel-2);
+  border-color: var(--rule-2);
+}
+.lr-medallion:hover .lr-vp small,
+.lr-medallion:focus-visible .lr-vp small {
+  color: var(--ink);
+}
+.lr-medallion:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.lr-medallion.mine {
+  background: color-mix(in srgb, var(--gilt, #b88a2e) 12%, var(--panel-2));
+  border-color: color-mix(in srgb, var(--gilt, #b88a2e) 55%, var(--rule));
+}
+.lr-medallion.war {
+  background: color-mix(in srgb, var(--bad) 9%, transparent);
+  border-color: color-mix(in srgb, var(--bad) 55%, var(--rule));
+}
+.lr-medallion.alliance {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--rule));
+}
+.lr-medallion.inspected,
+.lr-medallion.holding {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.lr-ring {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--oi, var(--rule-2));
+  background: var(--panel);
+}
+.lr-ring.multi {
+  border-radius: 16px;
+  padding: 0 3px;
+}
+.lr-medallion.mine .lr-ring {
+  box-shadow: 0 0 0 2px var(--gilt, var(--accent));
+}
+.lr-medallion.war .lr-ring {
+  box-shadow: 0 0 0 2px var(--bad);
+}
+.lr-medallion.unmet .lr-ring {
+  box-shadow: none;
+  border: 1.5px dashed var(--rule-2);
+}
+
+.lr-multi-crests {
+  display: inline-flex;
+  align-items: center;
+}
+.lr-multi-crests > * + * { margin-left: -6px; }
+.lr-multi-more {
+  position: relative;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--panel-3);
+  display: grid;
+  place-items: center;
+  font: 700 9px var(--sans);
+  color: var(--ink);
+}
+
+.lr-unknown {
+  font: 700 15px/1 var(--display);
+  color: var(--muted);
+}
+
+.lr-stance-badge {
+  position: absolute;
+  right: -4px;
+  bottom: -3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--panel);
+  border-radius: 50%;
+  padding: 1px;
+  box-shadow: 0 1px 3px #0003;
+}
+.lr-threat-dot {
+  position: absolute;
+  right: -2px;
+  top: -2px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--bad);
+  box-shadow: 0 0 0 1.5px var(--panel);
+}
+
+.lr-vp {
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
+  white-space: nowrap;
+  line-height: 1;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.lr-vp b {
+  font: 700 13px/1 var(--display);
+  color: var(--ink);
+}
+.lr-vp small {
+  font: 600 9.5px/1 var(--sans);
+  color: var(--muted);
+}
+
+/* Collapsed "+N" unmet empires chip */
+.lr-unmet {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 3px 6px 2px;
+  min-width: 40px;
+  border: 1px dashed var(--rule-2);
+  background: color-mix(in srgb, var(--panel-2) 60%, transparent);
+  color: var(--ink-2);
+  cursor: pointer;
+  flex: none;
+}
+.lr-unmet:hover,
+.lr-unmet:focus-visible {
+  background: var(--panel-2);
+  border-color: var(--accent);
+  color: var(--ink);
+}
+.lr-unmet:hover .lr-unmet-sub,
+.lr-unmet:focus-visible .lr-unmet-sub {
+  color: var(--ink);
+}
+.lr-unmet:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.lr-unmet-ring {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1.5px dashed var(--rule-2);
+  display: grid;
+  place-items: center;
+  font: 700 12px/1 var(--sans);
+  font-variant-numeric: lining-nums;
+  color: var(--ink-2);
+}
+.lr-unmet-sub {
+  font: 600 9px/1 var(--sans);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* Right-side controls: Rivals drawer toggle + Score ledger button */
+.lr-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-left: 5px;
+  border-left: 1px solid var(--rule);
+  flex: none;
+}
+.lr-ctrl-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 3px 7px;
+  min-height: 22px;
+  border: 1px solid var(--rule);
+  background: var(--field, var(--panel));
+  color: var(--ink);
+  font: 600 10.5px/1 var(--sans);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.lr-ctrl-btn:hover,
+.lr-ctrl-btn:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.lr-ctrl-btn.open {
+  background: var(--panel-2);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.lr-toggle-chev {
+  font-size: 12px;
+  line-height: 1;
+}
+.lr-diplo-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 7px;
+  background: var(--accent);
+  color: var(--panel);
+  font: 700 9.5px/1 var(--sans);
+}
+
+/* On-demand expanded Rivals & Victory Race popover */
+.lr-popover {
+  width: min(332px, calc(100vw - 32px));
+  max-height: calc(100vh - var(--race-top, 72px) - 180px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin-top: 6px;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  box-shadow: 0 6px 24px #211b1730;
+  pointer-events: auto;
+}
+.lr-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px 6px;
+  border-bottom: 1px solid var(--rule-2);
+}
+.lr-popover-head h3 {
+  margin: 0;
+  font: 600 16px/1.1 var(--display);
+}
+.lr-popover-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.lr-popover-close {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: 600 16px/1 var(--sans);
+  cursor: pointer;
+}
+.lr-popover-close:hover,
+.lr-popover-close:focus-visible {
+  color: var(--ink);
+}
+.lr-popover .rivals {
+  margin: 4px 8px 6px;
+}
+.lr-popover .rivals-foot {
+  padding: 6px 12px 8px;
+  border-top: 1px solid var(--rule-2);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+/* Hover tooltip inside LeaderRibbon */
+.lr-tip {
+  display: grid;
+  gap: 4px;
+  min-width: 170px;
+}
+.lr-tip-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.lr-tip-head b {
+  font: 600 13px/1.2 var(--display);
+}
+.lr-tip-rel {
+  font: 600 11px/1 var(--sans);
+  color: var(--ink-2);
+}
+.lr-tip-rel.war { color: var(--bad); }
+.lr-tip-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 9px;
+  font: 500 11.5px/1.2 var(--sans);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.lr-tip-stats > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.lr-tip-stats > span.strong {
+  color: var(--bad);
+  font-weight: 600;
+}
+.lr-tip-note {
+  font: 500 11px/1.2 var(--sans);
+  color: var(--ink-2);
+}
+.lr-tip-note.bad { color: var(--bad); }
+.lr-tip-sub {
+  font: 500 10.5px/1.25 var(--sans);
+  color: var(--muted);
+}
+
+@media (max-height: 700px) {
+  .leader-ribbon { padding: 3px 5px; gap: 5px; }
+  .lr-medallion { padding: 2px 4px 1px; min-width: 40px; }
+  .lr-popover { max-height: calc(100vh - var(--hud-height, 52px) - 140px); }
+}

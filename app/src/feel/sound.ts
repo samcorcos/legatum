@@ -426,21 +426,24 @@ export function cancelBattleSounds(): void {
 }
 
 /**
- * Schedules a battle's sounds against its animation: `cues` hold times in ms from the animation's
- * start, which was `elapsedMs` ago. Cues already past are dropped, never bunched up at the start.
+ * Schedules a battle's sounds against its animation: `cues` hold times in animation ms from the
+ * animation's start, currently at `elapsedMs` animation ms running at `rate`× speed. Cues already
+ * past are dropped, never bunched up or replayed on a mid-battle speed change (`resync = true`).
  */
-export function playBattleSounds(cues: BattleCue[], elapsedMs = 0): void {
+export function playBattleSounds(cues: BattleCue[], elapsedMs = 0, rate = 1, resync = false): void {
   try {
     cancelBattleSounds();
     const e = engine;
     if (!e || e.ctx.state !== 'running' || hidden() || !soundAudible()) return;
     const now = e.ctx.currentTime;
+    const speed = Math.max(0.25, rate);
     for (const cue of cues) {
       const takes = BATTLE_FILES[cue.sound];
       const take = takes?.[Math.abs(cue.seed) % takes.length];
       const loaded = take ? e.buffers.get(take.file) : undefined;
-      const delay = (cue.t - elapsedMs) / 1000;
-      if (!take || !loaded || delay < -0.05) continue;
+      const remainingMs = cue.t - elapsedMs;
+      if (!take || !loaded || (resync ? remainingMs <= 0 : remainingMs < -50)) continue;
+      const delay = Math.max(0, remainingMs) / speed / 1000;
       const gain = e.ctx.createGain(), src = e.ctx.createBufferSource();
       gain.gain.value = take.gain;
       src.buffer = loaded.buffer;
@@ -454,7 +457,7 @@ export function playBattleSounds(cues: BattleCue[], elapsedMs = 0): void {
         if (i >= 0) e.battle.splice(i, 1);
         gain.disconnect();
       };
-      src.start(now + Math.max(0, delay), loaded.offset);
+      src.start(now + delay, loaded.offset);
       e.battle.push(voice);
     }
   } catch { /* Sound must never affect gameplay. */ }

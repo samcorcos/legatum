@@ -341,10 +341,34 @@ describe('one decision at a time', () => {
 
   it.each(['SetAutoFire', 'UpgradeUnit'] as const)('keeps guiding a unit when Hard chooses %s', async (type) => {
     const { unit, plan, ctx } = await opening();
+    unit.kind = 'Spearman';
+    unit.military = true;
     const choice: Order = type === 'SetAutoFire' ? { type, unit: unit.id, enabled: true } : { type, unit: unit.id };
     const suggestion = advisorSuggestion({ ...ctx([plan[0]]), plan: [choice] }, ['welcome'], []);
     expect(suggestion).toMatchObject({ id: `unit:${unit.id}`, steps: [{ target: { kind: 'tile' } }, { target: { kind: 'control', name: 'fortify' } }] });
     expect(suggestion?.steps[1].instruction).toContain('Fortify, or move it');
+  });
+
+  it.each([
+    ['Coast', 'Sleep', 'Put your Spearman to sleep', 'Sleeping keeps this unit in place. A nearby enemy can wake it.'],
+    ['Grassland', 'Fortify', 'Fortify your Spearman', 'Fortified units defend better and heal.'],
+  ] as const)('teaches %s idle orders with the actual unit control', async (terrain, action, title, why) => {
+    const { view, unit, plan, ctx } = await opening();
+    unit.kind = 'Spearman';
+    unit.military = true;
+    const index = tileIndex(unit.pos, view.width, view.height);
+    view.tiles[index] = { ...view.tiles[index]!, terrain };
+    const selection = { kind: 'unit', id: unit.id };
+    const planned = ctx([plan[0]], selection, [{ type: 'SleepUnit', unit: unit.id }]);
+    const seen = ['welcome'];
+
+    const suggestion = advisorSuggestion(planned, seen, []);
+    expect(suggestion).toMatchObject({ id: `unit:${unit.id}`, title, why, current: 1 });
+    expect(suggestion?.steps[1]).toEqual({ instruction: `Click ${action}.`, key: 'F', target: { kind: 'control', name: 'fortify' } });
+    expect(advisorSuggestion({ ...planned, touch: true }, seen, [])?.steps[1])
+      .toEqual({ instruction: `Tap ${action}.`, key: undefined, target: { kind: 'control', name: 'fortify' } });
+    expect(advisorSuggestion({ ...planned, plan: null }, seen, [])?.steps[1])
+      .toEqual({ instruction: `Click ${action}, or move it, or press Space to skip.`, target: { kind: 'control', name: 'fortify' } });
   });
 
   it('answers an earlier unsupported decision through the dock', async () => {
@@ -386,18 +410,17 @@ describe('one decision at a time', () => {
     expect(advisorWhy({ type: 'SetProduction', city: city.id, item: { kind: 'Unit', unit: 'Settler' } }, view, city))
       .toBe('A Settler founds a new city, and more cities grow your empire.');
     const upgrade: Order = { type: 'SetProduction', city: city.id, item: { kind: 'Building', building: 'UpgradeWalls' } };
-    expect(advisorWhy(upgrade, view, city)).toBe(`Upgrade Walls adds 50 to ${city.name}'s Walls.`);
-    const walled = { ...city, walls: true, walls_level: 2 };
+    expect(advisorWhy(upgrade, view, city)).toBe(`Upgrade Walls adds +10% to ${city.name}'s Walls.`);
+    const walled = { ...city, walls: true, walls_level: 2, walls_upgrades: 2 };
     view.cities = view.cities.map((c) => (c.id === city.id ? walled : c));
-    expect(advisorSuggestion(ctx([], null, [upgrade]), ['welcome'], [])?.title).toBe(`Build Upgrade Walls (to III) in ${city.name}`);
-    // Breakable Walls (rules 62): a damaged bar below the era cap still upgrades, and the build restores it.
-    const era = view.players.find((p) => p.id === view.me)!.era;
-    const damaged = { ...walled, walls_level: Math.max(1, era - 1), walls_hp: 60, walls_max_hp: 100 };
+    expect(advisorSuggestion(ctx([], null, [upgrade]), ['welcome'], [])?.title).toBe(`Build Upgrade Walls (+30%) in ${city.name}`);
+    // Breakable Walls: a damaged bar below max fortification (+50%) still upgrades, and the build restores it.
+    const damaged = { ...walled, walls_hp: 60, walls_max_hp: 100 };
     view.cities = view.cities.map((c) => (c.id === city.id ? damaged : c));
     expect(advisorWhy(upgrade, view, damaged)).toBe(`${city.name}'s Walls are damaged. This build restores them right away.`);
-    if (era > 1) expect(advisorSuggestion(ctx([], null, [upgrade]), ['welcome'], [])?.title).toMatch(/^Build Upgrade Walls \(to [IVX]+\) in /);
-    // At the era cap the same build is Repair Walls.
-    const capped = { ...damaged, walls_level: era };
+    expect(advisorSuggestion(ctx([], null, [upgrade]), ['welcome'], [])?.title).toBe(`Build Upgrade Walls (+30%) in ${city.name}`);
+    // At max fortification (+50%) the same build is Repair Walls.
+    const capped = { ...damaged, walls_upgrades: 5 };
     view.cities = view.cities.map((c) => (c.id === city.id ? capped : c));
     expect(advisorSuggestion(ctx([], null, [upgrade]), ['welcome'], [])?.title).toBe(`Build Repair Walls in ${city.name}`);
     // Under attack, Walls work waits.
@@ -406,6 +429,10 @@ describe('one decision at a time', () => {
     const unlockable = view.research.available.find((option) => view.research.unlocks.some((u) => u.tech === option.tech))?.tech;
     expect(advisorWhy({ type: 'SetResearch', tech: unlockable ?? tech }, view))
       .toMatch(unlockable ? /^.+ unlocks the .+\.$/ : /^Research gives your empire new choices\.$/);
+    expect(advisorWhy({ type: 'SetResearch', tech: 'Sailing' }, view)).toBe('Sailing lets your land units cross Coast tiles.');
+    expect(advisorWhy({ type: 'SetResearchQueue', techs: ['Sailing'] }, view)).toBe('Sailing lets your land units cross Coast tiles.');
+    expect(advisorSuggestion({ ...ctx([], null, [{ type: 'SetResearch', tech: 'Sailing' }]), techOpen: true }, ['welcome'], [])?.why)
+      .toBe('Sailing lets your land units cross Coast tiles.');
   });
 
   it('guides the tile click during wonder placement while keeping terrain improvements two-step', async () => {

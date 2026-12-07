@@ -162,9 +162,9 @@ says whether it is on.
   Otherwise the Gold moves and `Event::GoldGiven { from, to, amount }` follows `ProposalAccepted`. A Peace pays only when
   the Peace is made. `DiplomaticAction::cost` quotes the Gold the ordering empire would pay (an accept of an offer that
   asks for Gold). Deal Gold moves after income, so it is not part of this turn's Swiss interest.
-- **Gold per turn (GPT) in offers.** `Order::ProposeTreaty { to, kind, gold, gold_per_turn }` and
-  `PeaceProposal::gold_per_turn` (omitted when 0, at most `MAX_DEAL_GPT = 999` either way) commit a **10-turn**
-  per-turn transfer (`data::GPT_DEAL_TURNS = 10`, stored as `ActiveGptDeal` in `DiplomacyState::gpt_deals`, validated
+- **Gold per turn (GPT) in offers.** `Order::ProposeTreaty { to, kind, gold, gold_per_turn, resources }` and
+  `PeaceProposal::gold_per_turn` (omitted when 0, at most `MAX_DEAL_GPT = 999` either way) commit a **30-turn**
+  per-turn transfer (`data::GPT_DEAL_TURNS = 30`, raised from 10 in rules 107 / #1008; stored as `ActiveGptDeal` in `DiplomacyState::gpt_deals`, validated
   in `validation.rs` for distinct known empires and positive bounded amount/duration, and exposed for the viewer's team
   in `DiplomacyView::gpt_deals`). Solvency cap (`diplomacy::available_gpt`): outgoing GPT cannot exceed the payer's
   positive net Gold per turn (checked at proposal, acceptance, cumulative same-turn orders, and boundary resolution).
@@ -173,10 +173,25 @@ says whether it is on.
   after upkeep in deal order (so payer and recipient always move the exact same amount, zero Gold is minted on
   insolvency, and incoming GPT offsets recipient upkeep before bankruptcy is checked), then decrement `turns_left` and
   expire at 0. Active GPT deals cancel immediately if **War** breaks out
-  between the two teams or either empire is **eliminated**. The AI (`crates/ai/src/deals.rs`) values 10-turn GPT at an
-  **80% discount rate** (`GPT_DISCOUNT_PERCENT = 80`: `1 GPT × 10 turns = 8 lump-sum Gold`), tracks cumulative same-turn
+  between the two teams or either empire is **eliminated**. **War-default betrayal (rules 107, #1008):** declaring War
+  on a team to whom you currently owe active net GPT (`diplomacy::owes_gpt_to`) records a visible 20-turn `Betrayal`
+  (`diplomacy::record_gpt_war_betrayal`, `Event::AllianceBetrayed`, flagged on `DiplomaticAction::betrayal` via `betrays_in`).
+  The AI (`crates/ai/src/deals.rs`) values GPT at an **80% discount rate** (`GPT_DISCOUNT_PERCENT = 80`), tracks cumulative same-turn
   commitments (`Planner::gpt_committed`) across incoming responses, outgoing offers, and projected funding, and preserves
   visible `gpt_deals` during search determinization.
+- **Strategic resource supply leases & standalone Trade (rules 107, #1008).** `TreatyKind::Trade` allows standalone
+  deals between met living teams not at War (requiring at least one non-zero Gold, GPT, or resource term; no diplomatic-state
+  change; 5-turn `DEAL_OFFER_COOLDOWN_TURNS` on rejection). `Order::ProposeTreaty::resources` and `PeaceProposal::resources`
+  (`Vec<ResourceTerm>`, omitted when empty, at most `MAX_DEAL_RESOURCE = 99` either way) lease strategic resource supply
+  for **30 turns** (`data::RESOURCE_DEAL_TURNS = 30`, stored as `ActiveResourceDeal` in `DiplomacyState::resource_deals`
+  and exposed for the viewer's team in `DiplomacyView::resource_deals`), usable standalone or bundled into Peace, Alliance,
+  or Open Borders. Both empires must have revealed the resource, and the supplier must have sufficient own `exportable_spare`
+  (imported supply cannot be re-exported; cumulative same-turn and pending outgoing proposals are checked). `resources::supplied`
+  applies `resources::effective_resource_transfers` capped at each supplier's non-levied deposit supply in insertion order
+  so supply is never minted, and `SupplyView::supplied` lists active imports and exports. Active leases decrement at each
+  turn boundary, cancel immediately on War, elimination, or supplier Levy, and refresh `resources::update_supply` after
+  `diplomacy::resolve_boundary` so expiry/cancellation naturally idles newest users. `DiplomacyView::spare_supply` exposes
+  each met living empire's `exportable_spare` for mutually revealed strategic resources when deals are on.
 - **Open Borders** (`TreatyKind::OpenBorders`, no upkeep, no breach cost). Offered and accepted only between two teams
   that have met, are at Peace (not War, not Alliance) and don't already have them; never with a closed country
   (Sakoku, `closed_refusal`: "a closed country can't open its borders"; `vow_conflict` likewise). State:
@@ -197,7 +212,7 @@ says whether it is on.
   gold: 0}` and `BreakTreaty{agreement: OpenBorders}` with their `blocked_reason`; Gold amounts are the client's to set.
 - **UI** (`app/src/ui/DiplomacyPanel.tsx`, `app/src/celebrate/DealTable.tsx`, `app/src/ui/QuickTradeView.tsx`, `app/src/deals.ts`; Gold terms only when `DiplomacyView.deals`), redesigned 2026-12-04 on Civ 6's leader screen and deal table. Diplomacy has three tabs: **Empires** (inbox, then the open empire's leader screen), **Quick deals** (a grid of every met empire × Open Borders, Peace, Alliance, each cell the AI's price from the quote below, clicking a price opens the deal table at that price) and **Relations**. The leader screen lists "What X would agree to now" (one price per agreement that can be offered, same cells as Quick deals), then **Make a deal** (primary; opens the deal table on the first agreement they would accept, else the first that can be offered), **Give Gold** (opens `RivalGift` in place: a met empire not at War, a gift to the team's first living member), Close borders or Leave the Alliance, then Declare War below a rule. Offers the core blocks are one muted line, "Not now: Alliance, Open Borders. <reason>". The **deal table** (full-screen plate, `diplomacyTakeover` mode `deal`) has agreement chips (a chip that doesn't fit says why: "Already at Peace.", "At War — make Peace first."), the treaty's definition and consequences (wars an Alliance joins, its upkeep, the war a Peace ends), two sides "You give" / "X gives" with + Gold and + Gold a turn terms (a term sits on one side only; a new term on your side starts at what you can spare, at most 50 Gold or 5 a turn), the treasury forecasts (paying more than you can disables Propose deal with the limit in place), and a live verdict from the AI quote for exactly these terms, lump Gold and Gold a turn together ("X accepts these terms." / "X wants more. They accept if you pay N Gold." / refuses / won't answer / a human answers for themselves). The primary button follows the answer: Propose deal when they accept, What would it take? when they want more, neither when they refuse. A price they refuse or won't answer is plain text, not a button. **What would it take?** sets the lump Gold to the quoted price; **Propose deal** queues `ProposeTreaty` with the terms (`withDealTerms`) and replaces any order queued to that empire, which the table says first. Counter-offers on an incoming offer are not possible: the core refuses a new proposal while one between the pair is open. A queued order (offer, gift, Accept or Decline of an incoming offer, answer to a call to arms) replaces its
   button with one ready line and a separate Cancel ("✓ Open Borders offer: sent when you end the turn. You ask 40 Gold. Cancel"; "Accept Peace: happens when you end the turn."), `ui/QueuedDiplomacyLine.tsx` used by `Action`, `OfferCard`, `CallCard` in `DiplomacyPanel.tsx` and `GiftControl` in `GiveGold.tsx` (2026-11-27), so a second click cannot silently take the order back; Cancel takes focus when the order was just queued. An incoming
-  offer's headline and For-you terms carry both lump-sum Gold and 10-turn Gold/turn ("Switzerland asks 40 Gold for Peace", "… offers Peace and 5 Gold/turn (10 turns)"); the turn button and the advisor name it by kind
+  offer's headline and For-you terms carry both lump-sum Gold and 30-turn Gold/turn ("Switzerland asks 40 Gold for Peace", "… offers Peace and 5 Gold/turn (30 turns)"); the turn button and the advisor name it by kind
   (`turnFlow.ts::offerDecisionLabel`: "Open Borders with X: your units may enter each other’s land · asks 40 Gold ·
   respond by turn N"). Open Borders are drawn as emblem plus word, like Peace, on every surface (panel row, rivals
   table, report lines): `TreatyEmblem kind="OpenBorders"` is Peace's ring with a two-way arrow in place of the star.
@@ -276,18 +291,32 @@ says whether it is on.
   - Coalition Gold (Hard only): every fifth turn, a solvent AI (positive income, not bankrupt) gives 10% of its Gold
     above its reserve, 10 to 50, to the weakest met partner at War with the leader it fights itself
     (`shared_leader_war`), or an ally at War with its diplomatic target (`Order::GiveGold`).
-  - The proxies (`proxy_v4`..`v8`, sim benchmarks where deals are off) still decline Open Borders and offers that ask
-    them for Gold.
-  - **"What would it take?" quote** (`crates/ai/src/deals.rs::suggest_deal_gold`, `crates/wasm/src/lib.rs::suggest_deal_gold`,
-    `app/src/ui/dealQuotes.ts`): read-only valuation query against the AI recipient's own fogged `PlayerView` (never
-    mutates brain or game state). It takes the offer's Gold a turn (positive: the sender pays; the AI counts 1 Gold a turn
-    as 8 lump Gold, `gpt_lump_equivalent`) and binary-searches the lump Gold at which the AI accepts, so the deal table's
-    verdict is exact for the terms on it. Local games ask the engine (`WasmClient::suggestDealGold`, memoised per terms);
-    online games ask the host with `deal_quote` (`RemoteClient::requestDealGold`, 250 ms after the last edit), which runs
-    the same `lib.rs::suggest_deal` for the sender's seat. The host only prices a living, all-AI team that the sender's
-    view shows as met, using its first living member. Ineligible targets get the same reply as an AI refusal. A host
-    whose `welcome` lacks `deal_quotes` gives no prices; one
-    that lacks `deal_quote_gpt` prices only offers without Gold a turn ("This game can’t price Gold a turn."). Quick deals
+  - **Strategic resource leases & standalone Trade AI** (`crates/ai/src/deals.rs`, #1037 / PR #1040, gated behind
+    `DiplomacyView::deals`, so `deals: false` simulations and pins are unchanged): values 30-turn resource leases from
+    `supply_value::own_gain` / `own_loss` with a strict `bid < ask` spread (marginal bid `12` Gold/PPT capped at
+    `90`/unit, `0` for unwanted surplus or after pending/same-turn accepted buys in `resource_bought_committed`; ask
+    `max(30, 20 * own_loss)` per unit, `75%` for peaceful allies, `0` for warring-ally aid; refused to threats,
+    runaway leaders, betrayers, and enemies of our living allies), reading exportability from core
+    `DiplomacyView::spare_supply` minus pending/same-turn `resource_committed`. Standalone `TreatyKind::Trade` uses an
+    asymmetric `70%` incoming / `100%` outgoing GPT spread (`trade_gpt_value`: `21` vs `30` lump Gold per GPT) and
+    applies `loan_allowed` to any lump-Gold outlay exceeding valued inbound goods. Proactively (`plan_trade_offers`,
+    honoring `offer_slot_open` for human teams), the AI sends free spare supply to warring allies lacking it, buys 1
+    needed unit when short, and periodically (every 3 turns) offers to sell 1 spare unit to non-threats lacking it.
+  - The proxies (`proxy_v4`..`v8`, sim benchmarks where deals are off) still decline Open Borders, offers that ask
+    them for Gold, and resource leases.
+  - **"What would it take?" quote** (`crates/ai/src/deals.rs::suggest_deal_gold`, `suggest_deal_gold_with_resources`,
+    `crates/wasm/src/lib.rs::suggest_deal_gold`, `suggest_trade_gold`, `app/src/ui/dealQuotes.ts`): read-only valuation
+    query against the AI recipient's own fogged `PlayerView` (never mutates brain or game state). It takes the offer's
+    30-turn Gold a turn (positive: the sender pays; treaty deals count 1 Gold a turn as 24 lump Gold via
+    `gpt_lump_equivalent`, while standalone Trade uses `trade_gpt_value`) and binary-searches the lump Gold at which the
+    AI accepts, so the deal table's verdict is exact for the terms on it. Local WASM games also expose
+    `suggest_trade_gold` for resource-lease and standalone `Trade` quotes (checking requester-side legality and
+    forwarded through `ScriptedBrain`, `OpeningBrain`, and `SearchBrain`); online games ask the host with `deal_quote`
+    (`RemoteClient::requestDealGold`, 250 ms after the last edit), which currently stays on the resource-free
+    `lib.rs::suggest_deal` path until Slice 3. The host only prices a living, all-AI team that the sender's view shows
+    as met, using its first living member. Ineligible targets get the same reply as an AI refusal. A host whose
+    `welcome` lacks `deal_quotes` gives no prices; one that lacks `deal_quote_gpt` prices only offers without Gold a
+    turn ("This game can’t price Gold a turn."). Quick deals
     and the leader screen ask once per AI empire, agreement and turn ("Asking for a price…", then "No price yet / No reply
     yet." if none comes); the deal table offers "Ask again" after a failed ask. Validates the hypothetical
     incoming response in the sender→AI direction (`incoming_treaty_legal`, so an AI's own betrayal cooldown against the

@@ -405,6 +405,19 @@ export function stepPos(steps: FxStep[], t: number): Pt {
 
 /** A fallen unit as drawn: it topples (`tilt`, radians, about its base), sinks and fades. */
 export interface FxGhost { unit: UnitView; x: number; y: number; alpha: number; sink: number; tilt: number }
+/** Per-unit animation state driven by the combat/movement clock for opt-in animated spritesheets (#1042). */
+export interface FxUnitMotion {
+  kind: 'move' | 'attack';
+  facing: 'se' | 'sw';
+  elapsedMs: number;
+  /** Offset from contact/release moment (t - contactT), for attack-frame synchronization. */
+  dtFromContactMs?: number;
+}
+
+/** Movement-only sprite state driven by the same rate-adjusted `animT` clock as the glide itself. */
+export function glideMoveMotion(from: Pt, to: Pt, animT: number): FxUnitMotion {
+  return { kind: 'move', facing: to.x - from.x < -0.5 ? 'sw' : 'se', elapsedMs: Math.max(0, animT) };
+}
 export interface FxUnits {
   /** World positions of every unit the plan moves. */
   pos: Map<number, Pt>;
@@ -412,6 +425,8 @@ export interface FxUnits {
   shift: Map<number, Pt>;
   /** Units destroyed this turn, still standing (or falling). */
   ghosts: FxGhost[];
+  /** Active move/attack animation state per unit at `t` ms (only populated when `includeMotion` is true). */
+  motion?: Map<number, FxUnitMotion>;
 }
 
 /** The lunge's offset toward the target, as a share of the way: out fast, a beat at contact, back slower. */
@@ -438,9 +453,21 @@ export function recoil(dt: number, kind: ShotKind): number {
 }
 
 /** Unit positions, lunges, flinches and the fallen at `t` ms into the plan. */
-export function fxUnits(plan: CombatPlan, t: number): FxUnits {
+export function fxUnits(plan: CombatPlan, t: number, includeMotion = false): FxUnits {
   const pos = new Map<number, Pt>();
-  for (const [id, steps] of plan.moves) pos.set(id, stepPos(steps, t));
+  const motion = includeMotion ? new Map<number, FxUnitMotion>() : undefined;
+  for (const [id, steps] of plan.moves) {
+    pos.set(id, stepPos(steps, t));
+    if (motion) {
+      for (const s of steps) {
+        if (t >= s.t0 && t <= s.t1) {
+          const dx = s.to.x - s.from.x;
+          motion.set(id, { kind: 'move', facing: dx < -0.5 ? 'sw' : 'se', elapsedMs: Math.max(0, t) });
+          break;
+        }
+      }
+    }
+  }
   const shift = new Map<number, Pt>();
   const add = (id: number | null, dx: number, dy: number) => {
     if (id == null || (!dx && !dy)) return;
@@ -452,10 +479,19 @@ export function fxUnits(plan: CombatPlan, t: number): FxUnits {
     const d = Math.hypot(dx, dy) || 1;
     if (c.lunge) { const k = lungeAmount(t - c.t, plan.stepMs, c.mounted); add(c.attacker, dx * k, dy * k); }
     if (c.hit) { const f = flinch(t - c.t); add(c.defender, dx / d * f, dy / d * f); }
+    if (motion && c.attacker != null && Math.abs(t - c.t) <= 600) {
+      motion.set(c.attacker, { kind: 'attack', facing: dx < -0.5 ? 'sw' : 'se', elapsedMs: Math.max(0, t - c.t + 300), dtFromContactMs: t - c.t });
+    }
   }
   for (const s of plan.shots) {
     const dx = s.to.x - s.from.x, dy = s.to.y - s.from.y, d = Math.hypot(dx, dy) || 1;
-    if (s.shooter != null) { const k = recoil(t - s.launch, s.kind) * HEX_SIZE; add(s.shooter, -dx / d * k, -dy / d * k); }
+    if (s.shooter != null) {
+      const k = recoil(t - s.launch, s.kind) * HEX_SIZE;
+      add(s.shooter, -dx / d * k, -dy / d * k);
+      if (motion && Math.abs(t - s.launch) <= 600) {
+        motion.set(s.shooter, { kind: 'attack', facing: dx < -0.5 ? 'sw' : 'se', elapsedMs: Math.max(0, t - s.launch + 300), dtFromContactMs: t - s.launch });
+      }
+    }
     if (!s.hit || s.target == null) continue;
     const f = flinch(t - s.launch - s.flight);
     add(s.target, dx / d * f, dy / d * f);
@@ -471,7 +507,7 @@ export function fxUnits(plan: CombatPlan, t: number): FxUnits {
     const side = rnd(d.seed, 5) < 0.5 ? -1 : 1;
     ghosts.push({ unit: d.unit, x: p.x + s.x, y: p.y + s.y, alpha: 1 - Math.max(0, fall - 0.35) / 0.65, sink: fall * 5, tilt: side * 1.25 * easeInOut(Math.min(1, fall * 1.6)) });
   }
-  return { pos, shift, ghosts };
+  return { pos, shift, ghosts, motion };
 }
 
 /** Is anything of the plan still on screen at `t`? */

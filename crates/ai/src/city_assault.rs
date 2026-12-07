@@ -1045,7 +1045,7 @@ mod tests {
             .terrain(Hex::new(10, 9), legatum_core::Terrain::Mountains)
             .unit(1, ME, UnitKind::Spearman, Hex::new(8, 8))
             .build();
-        view.research.known.push(legatum_core::TechId::Currency);
+        view.research.known.push(legatum_core::TechId::Sailing);
         let unit = view.units.iter().find(|u| u.id == UnitId(1)).unwrap();
         // Path (8,8) Hills -> (9,8) Coast (1) -> (10,8) CITY (1) = 2 moves = round 2.
         assert_eq!(
@@ -1074,7 +1074,7 @@ mod tests {
             .unit(50, ENEMY, UnitKind::Knight, Hex::new(12, 6))
             .build();
         view.cities[0].hp = 0;
-        view.research.known.push(legatum_core::TechId::Currency);
+        view.research.known.push(legatum_core::TechId::Sailing);
         let p = planner(&view);
         let u = p.ctx.own_units[0];
         assert_eq!(

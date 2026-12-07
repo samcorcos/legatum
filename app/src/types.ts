@@ -76,6 +76,46 @@ export interface CityAssaultForecast {
   /** A melee attack is among the pooled ones. */
   can_capture: boolean;
 }
+export type CombinedAttackKind = 'Air' | 'Ranged' | 'Melee';
+export interface CombinedAttackInput {
+  unit: number;
+  kind: CombinedAttackKind;
+  /** Confirmed movement waypoints for a queued MoveUnitPath melee order. */
+  path?: Hex[];
+}
+export interface CombinedAttacker {
+  unit: number;
+  kind: UnitKind;
+  attack_kind: CombinedAttackKind;
+  hp: number;
+  damage_to_defender: number;
+  damage_to_attacker: number;
+  damage_before_contact?: number;
+  killed_before_contact?: boolean;
+  skipped_after_lethal_volley?: boolean;
+}
+export interface CombinedCityFire {
+  city: number;
+  city_name: string;
+  damage: number;
+}
+/** Wave-based combined forecast against a visible hostile field unit (core `forecast_combined_attack`). */
+export interface CombinedUnitForecast {
+  defender: number;
+  defender_owner: number;
+  defender_kind: UnitKind;
+  defender_hp: number;
+  hp_after_ranged: number;
+  hp_after: number;
+  ranged_damage: number;
+  city_fire_damage: number;
+  melee_damage: number;
+  killed_in_ranged: boolean;
+  killed: boolean;
+  total_reply: number;
+  attacks: CombinedAttacker[];
+  city_fire?: CombinedCityFire[];
+}
 export type BuildingKind =
   | 'RiceStorehouse'
   | 'Granary'
@@ -113,6 +153,7 @@ export type TechId =
   | 'Irrigation'
   | 'BronzeWorking'
   | 'Masonry'
+  | 'Sailing'
   | 'Currency'
   | 'Writing'
   | 'Mathematics'
@@ -170,7 +211,7 @@ export type ProductionItem =
   | { kind: 'Improvement'; improvement: ImprovementKind; tile: Hex };
 
 /** A tile improvement (core `ImprovementKind`); it upgrades by itself with technology. */
-export type ImprovementKind = 'Farm' | 'Pasture' | 'Quarry' | 'Mine' | 'LumberMill' | 'Aquaculture' | 'SaltpetreWorks' | 'OilWell' | 'QuartzMine';
+export type ImprovementKind = 'Farm' | 'Pasture' | 'Quarry' | 'Mine' | 'LumberMill' | 'Aquaculture' | 'FishingBoats' | 'SaltpetreWorks' | 'OilWell' | 'QuartzMine';
 
 export interface Yields {
   food: number;
@@ -255,7 +296,7 @@ export interface WonderPreview { tile: Hex; lost: Yields }
 
 // ---- resources.rs (G11) ----
 
-export type Resource = 'Wheat' | 'Cattle' | 'Stone' | 'Copper' | 'Iron' | 'Niter' | 'Coal' | 'Oil' | 'Silicon';
+export type Resource = 'Wheat' | 'Cattle' | 'Stone' | 'Copper' | 'Fish' | 'Iron' | 'Niter' | 'Coal' | 'Oil' | 'Silicon';
 export type ResourceClass = 'Bonus' | 'Strategic';
 
 /** One supplying deposit (core `resources::DepositView`). */
@@ -532,6 +573,7 @@ export interface CityView {
   /** Viewer's team breached this city's Walls during the ongoing war (last observed). */
   walls_breached?: boolean;
   walls_level?: number;
+  walls_upgrades?: number;
   /** Last observed Walls bar and its full size at this level (core `combat::walls_hp`). Hits land on it before the city's HP; it never heals. */
   walls_hp?: number;
   walls_max_hp?: number;
@@ -568,8 +610,6 @@ export interface PlayerPublic {
   /** Public game setup; an omitted difficulty means Normal in older views. */
   difficulty?: AiDifficulty;
   search?: boolean;
-  /** Hard (experimental): the opt-in search AI. Omitted when false. */
-  experimental?: boolean;
   team: TeamId;
   is_human: boolean;
   alive: boolean;
@@ -819,7 +859,7 @@ export interface Relation {
   declarers: TeamId[];
 }
 /** `OpenBorders` exists only with deals on (core `GameSetup::deals`, rules 61). */
-export type TreatyKind = 'Peace' | 'Alliance' | 'OpenBorders';
+export type TreatyKind = 'Peace' | 'Alliance' | 'OpenBorders' | 'Trade';
 
 export interface DealSuggestion {
   acceptable: boolean;
@@ -829,6 +869,10 @@ export interface DealSuggestion {
   affordable: boolean;
   /** True when Easy's seeded inattention would drop the AI's response order this turn. */
   no_answer?: boolean;
+  /** True when this AI policy does not support live deal quoting. */
+  unavailable?: boolean;
+  /** Plain-language explanation when the AI refuses the deal for a public/mutual reason. */
+  reason?: string;
 }
 /** What `BreakTreaty` ends: `Security` an Alliance, `OpenBorders` Open Borders (deals). */
 export type Agreement = 'Security' | 'OpenBorders';
@@ -849,8 +893,10 @@ export interface PeaceProposal {
   relation_version: number;
   /** Deals: Gold that changes hands when the treaty takes effect. Positive: the proposer pays it; negative: the accepting empire pays its absolute value. Omitted when 0. */
   gold?: number;
-  /** Deals: Gold per turn paid for 10 turns after the treaty takes effect. Same sign convention as `gold`. Omitted when 0. */
+  /** Deals: Gold per turn paid for 30 turns after the treaty takes effect. Same sign convention as `gold`. Omitted when 0. */
   gold_per_turn?: number;
+  /** Deals: strategic resource supply leased for 30 turns after the deal takes effect. Positive: proposer supplies recipient; negative: recipient supplies proposer. Omitted when empty. */
+  resources?: ResourceTerm[];
   /** Peace only: the teams that have agreed so far, the proposer first. A Peace binds only its two named teams. */
   consents?: TeamId[];
   /** Views only: the teams whose answer is still awaited (never the proposer). */
@@ -858,11 +904,24 @@ export interface PeaceProposal {
   /** Views and Peace events only: the core's two named teams, including one that already agreed. */
   required_teams?: TeamId[];
 }
-/** An active 10-turn Gold-per-turn transfer from a signed diplomatic deal (core `diplomacy::ActiveGptDeal`). */
+/** One strategic resource supply lease term in a diplomatic offer (core `diplomacy::ResourceTerm`). */
+export interface ResourceTerm {
+  resource: Resource;
+  amount: number;
+}
+/** An active 30-turn Gold-per-turn transfer from a signed diplomatic deal (core `diplomacy::ActiveGptDeal`). */
 export interface ActiveGptDeal {
   from: PlayerId;
   to: PlayerId;
   gold_per_turn: number;
+  turns_left: number;
+}
+/** An active 30-turn strategic resource supply lease from a signed diplomatic deal (core `diplomacy::ActiveResourceDeal`). */
+export interface ActiveResourceDeal {
+  from: PlayerId;
+  to: PlayerId;
+  resource: Resource;
+  amount: number;
   turns_left: number;
 }
 /** A war that begins for `team` against `enemy` because Alliances make each side one. */
@@ -958,6 +1017,10 @@ export interface DiplomacyView {
   open_borders?: [TeamId, TeamId][];
   /** Active Gold-per-turn obligations involving this team. Omitted when none. */
   gpt_deals?: ActiveGptDeal[];
+  /** Active strategic resource supply leases involving this team. Omitted when none. */
+  resource_deals?: ActiveResourceDeal[];
+  /** Public spare strategic resource supply per met living empire (mutually revealed resources only). Omitted when empty. */
+  spare_supply?: Record<number, Partial<Record<Resource, number>>>;
   /** Deals are on in this game (core `GameSetup::deals`). Omitted when off. */
   deals?: boolean;
   actions: DiplomaticAction[];
@@ -1158,6 +1221,8 @@ export interface PlayerView {
   continued_after_victory?: boolean;
   /** The game's public record (core `history::GameHistory`), present only once the game is finished. */
   history?: GameHistory | null;
+  /** Full map terrain in row-major tile order for the post-game map replay (present only when finished). */
+  replay_terrain?: Terrain[];
 }
 
 // ---- buy_city.rs ----
@@ -1193,6 +1258,12 @@ export interface CapitalFallView {
 
 // ---- history.rs ----
 
+/** One city's lifecycle change on the map (core `history::CityHistoryEvent`), for the post-game map replay. */
+export type CityHistoryEvent =
+  | { kind: 'Founded'; turn: number; tile: number; owner: PlayerId; name: string; capital?: boolean }
+  | { kind: 'Transferred'; turn: number; tile: number; owner: PlayerId }
+  | { kind: 'Removed'; turn: number; tile: number };
+
 /** One record per empire per resolved turn plus the landmark events (core `history`). Entry i of a
  *  series describes the state after turn `first_turn + i`. Shown only after the game ends. */
 export interface GameHistory {
@@ -1200,6 +1271,10 @@ export interface GameHistory {
   /** Indexed by player id. */
   empires: EmpireHistory[];
   chronicle?: Chronicle[];
+  /** Per-turn `[tileIndex, newOwner]` ownership deltas, parallel to `empires[p].vp`. */
+  owner_deltas?: [number, PlayerId | null][][];
+  /** City foundings, captures/transfers, and razes in turn order. */
+  city_events?: CityHistoryEvent[];
 }
 
 export interface EmpireHistory {
@@ -1247,8 +1322,8 @@ export type Order =
   | { type: 'DeclareWar'; against: TeamId; breach?: boolean }
   /** Byzantium only, at War with `to`: pay the quoted price and begin an enforced Peace this turn. */
   | { type: 'BreakTreaty'; with: TeamId; agreement: Agreement }
-  /** `gold` / `gold_per_turn` (deals only): positive, the proposer pays; negative, the other team is asked to pay. Omitted when 0. */
-  | { type: 'ProposeTreaty'; to: TeamId; kind: TreatyKind; gold?: number; gold_per_turn?: number }
+  /** `gold` / `gold_per_turn` / `resources` (deals only): positive, the proposer pays/supplies; negative, the other team is asked to pay/supply. Omitted when 0/empty. */
+  | { type: 'ProposeTreaty'; to: TeamId; kind: TreatyKind; gold?: number; gold_per_turn?: number; resources?: ResourceTerm[] }
   | { type: 'RespondToProposal'; proposal: number; accept: boolean; explanation?: DecisionExplanation }
   | { type: 'WithdrawProposal'; proposal: number }
   | { type: 'SetAutomation'; unit: UnitId; automation: Automation | null; path?: Hex[]; stop_reason?: ExploreStopReason | null }
@@ -1582,8 +1657,6 @@ export interface PlayerSetup {
   difficulty?: AiDifficulty;
   /** Training (AI at Hard only): its battles are searched. Omitted when false. */
   search?: boolean;
-  /** Hard (experimental) (AI at Hard only): the opt-in search AI. Omitted when false. */
-  experimental?: boolean;
 }
 
 export interface GameSetup {

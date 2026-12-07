@@ -5,7 +5,7 @@ import { RESOURCE_INFO, STRATEGIC_RESOURCES } from './resources';
 import { UNPAINTED_WONDERS, buildingArtSlug, effectArtSlugOrUnit, effectArtUrl, improvementArtSlug, itemArtUrl, slugUrl } from './unlockArt';
 
 const BUILDINGS = Object.keys(RULES.buildingNames) as BuildingKind[];
-const IMPROVEMENTS: ImprovementKind[] = ['Farm', 'Pasture', 'Quarry', 'Mine', 'LumberMill', 'Aquaculture'];
+const IMPROVEMENTS: ImprovementKind[] = ['Farm', 'Pasture', 'Quarry', 'Mine', 'LumberMill', 'Aquaculture', 'FishingBoats'];
 const TECHS = RULES.techOrder as TechId[];
 
 /** Every painting the full set must have: each building, each faction replacement, each improvement

@@ -192,7 +192,7 @@ impl Planner<'_> {
         self.rome_drill_sieges(&army);
         // A Roman recruit adjacent to a favourable fight can earn its first
         // promotion now. Leave distant marches to the later field pass.
-        if self.faction == Faction::Rome && (!self.rome_opening_active() || self.rome_drill()) {
+        if self.faction == Faction::Rome {
             self.pass("drill_nearby_recruits");
             self.drill_veterans(&army, false);
         }
@@ -1031,10 +1031,19 @@ impl Planner<'_> {
             if !seek {
                 continue;
             }
-            // Gene `roman_hunt_radius`: a planned campaign is Rome's surest promotion (city
-            // attacks and the capture pay XP) and needs the army together, so the hunt leaves
-            // these recruits to it.
-            if roman && hunt_radius > 0 && campaign_planned {
+            // Gene `roman_hunt_radius`: an active war or opening march needs the army together,
+            // so the hunt leaves recruits to it; only when no unwalled opening target exists
+            // (e.g. neighbours walled up early) and Rome has <=3 cities, farm nearby Barbarians.
+            let at_war_rival = v
+                .players
+                .iter()
+                .any(|p| p.id != v.me && p.alive && !p.id.is_barbarian() && v.at_war(v.me, p.id));
+            let has_open_target = self.rome_opening_city().is_some_and(|c| !c.walls);
+            if roman
+                && hunt_radius > 0
+                && campaign_planned
+                && (at_war_rival || self.ctx.own_cities.len() > 3 || has_open_target)
+            {
                 continue;
             }
             // A barbarian on the map makes the shared threat field nonempty. Rome still
@@ -1043,6 +1052,16 @@ impl Planner<'_> {
             if !quiet && (!roman || self.defending(u.pos)) {
                 continue;
             }
+            let effective_radius = if roman
+                && hunt_radius > 0
+                && !at_war_rival
+                && !has_open_target
+                && self.ctx.own_cities.len() <= 3
+            {
+                hunt_radius.max(14)
+            } else {
+                hunt_radius
+            };
             let prey = self
                 .ctx
                 .enemy_units
@@ -1060,8 +1079,10 @@ impl Planner<'_> {
                         .map(|c| c.pos),
                 )
                 .filter(|h| {
-                    u.pos.distance(*h) <= if roman { 10 } else { 8 }
-                        && (!roman || hunt_radius == 0 || home_distance(*h) <= hunt_radius)
+                    u.pos.distance(*h) <= if roman { 12 } else { 8 }
+                        && (!roman
+                            || effective_radius == 0
+                            || home_distance(*h) <= effective_radius)
                         && self.ctx.reachable(u.pos, *h)
                 })
                 .min_by_key(|h| (u.pos.distance(*h), *h));

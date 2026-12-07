@@ -102,6 +102,7 @@ export function offerDecisionLabel(view: PlayerView, p: PeaceProposal): string {
   const gold = g > 0 ? ` · pays ${g} Gold` : g < 0 ? ` · asks ${-g} Gold` : '';
   if (p.kind === 'Alliance') return `Alliance offer${gold}: respond by turn ${p.respond_by}`;
   if (p.kind === 'OpenBorders') return `Open Borders with ${teamName(view, proposalCounterparty(view, p, view.team))}: your units may enter each other’s land${gold} · respond by turn ${p.respond_by}`;
+  if (p.kind === 'Trade') return `Trade offer with ${teamName(view, proposalCounterparty(view, p, view.team))}${gold} · respond by turn ${p.respond_by}`;
   return `${peaceScope(view, p).title}${gold} · respond by turn ${p.respond_by}`;
 }
 

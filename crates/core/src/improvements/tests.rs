@@ -987,3 +987,56 @@ fn the_yield_breakdown_names_a_mismatched_terrain_improvement_on_a_deposit() {
         "no Oil Well is built: {labels:?}"
     );
 }
+
+#[test]
+fn fishing_boats_improve_fish_on_turn_one_and_upgrade_to_aquaculture() {
+    let (mut s, id) = game();
+    let fish = at(6, 5);
+    {
+        let t = s.map.get_mut(fish).unwrap();
+        t.terrain = Terrain::Coast;
+        t.resource = Some(Resource::Fish);
+        t.improved = false;
+        t.terrain_improvement = None;
+        t.owner = Some(P0);
+        t.city = Some(id);
+    }
+
+    // Turn 1 (no techs): Fishing Boats are legal at 30 Production.
+    assert_eq!(base_cost(ImprovementKind::FishingBoats), 30);
+    assert_eq!(kind_for(Resource::Fish), ImprovementKind::FishingBoats);
+    assert_eq!(name(ImprovementKind::FishingBoats, false), "Fishing Boats");
+    assert_eq!(name(ImprovementKind::FishingBoats, true), "Aquaculture");
+    assert_eq!(
+        blocker(&s, &s.cities[&id], ImprovementKind::FishingBoats, fish),
+        None
+    );
+    assert!(
+        candidates(&s, &s.cities[&id]).contains(&ProductionItem::Improvement {
+            improvement: ImprovementKind::FishingBoats,
+            tile: fish,
+        })
+    );
+
+    // Unimproved Fish yields only Coast base (1F 1G).
+    let before = resources::tile_yields(Faction::Switzerland, s.map.get(fish).unwrap(), |_| false);
+    assert_eq!(before, Yields::new(1, 0, 1, 0));
+
+    // Built Fishing Boats add +2 Food (3F 1G total), and cannot be pillaged.
+    complete_kind(&mut s, fish, ImprovementKind::FishingBoats);
+    let improved =
+        resources::tile_yields(Faction::Switzerland, s.map.get(fish).unwrap(), |_| false);
+    assert_eq!(improved, Yields::new(3, 0, 1, 0));
+    assert_eq!(pillage_payout(ImprovementKind::FishingBoats, 0), (0, 0));
+    assert!(!crate::rules::barbarians::pillageable(&s, fish));
+
+    // Green Revolution upgrades Fishing Boats in place to Aquaculture (+1 Food -> 4F 1G total).
+    s.player_mut(P0).techs.insert(TechId::GreenRevolution);
+    let upgraded_y = resources::tile_yields(Faction::Switzerland, s.map.get(fish).unwrap(), |t| {
+        s.player(P0).techs.contains(&t)
+    });
+    assert_eq!(upgraded_y, Yields::new(4, 0, 1, 0));
+    assert!(upgraded(ImprovementKind::FishingBoats, |t| {
+        s.player(P0).techs.contains(&t)
+    }));
+}

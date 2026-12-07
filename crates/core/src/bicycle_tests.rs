@@ -167,11 +167,10 @@ fn relay_forecast_requires_the_full_paid_project() {
         );
         cities::produce(&mut s, id, 1, &mut Vec::new());
         scoring::update(&mut s, &mut Vec::new());
-        assert!(
-            scoring::vp(&s, P)
-                .iter()
-                .any(|(source, vp)| matches!(source, VpSource::GreatWork { of: P }) && *vp == 2)
-        );
+        assert!(scoring::vp(&s, P).iter().any(|(source, vp)| matches!(
+            source,
+            VpSource::GreatWork { of: P }
+        ) && *vp == scoring::GREAT_WORK_VP));
     }
 }
 

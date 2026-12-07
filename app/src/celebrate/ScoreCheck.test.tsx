@@ -70,10 +70,10 @@ describe('the score check model', () => {
     expect(capitals.boxes).toHaveLength(view.players.filter((p) => p.team !== view.team).length);
     expect(capitals.how).toBe('Take a rival’s original capital');
     const wonders = card.lines.find((l) => l.key === 'wonders')!;
-    // One box per wonder, two cells wide (2 VP), drawing the wonder's icon; capitals draw their star.
+    // One box per wonder, one cell wide (1 VP), drawing the wonder's icon; capitals draw their star.
     const held = wonders.boxes.filter((b) => b.state === 'held');
     expect(held).toHaveLength(1);
-    expect(held[0]).toMatchObject({ span: 2, icon: expect.stringMatching(/^building-/) });
+    expect(held[0]).toMatchObject({ span: 1, icon: expect.stringMatching(/^building-/) });
     expect(capitals.boxes.every((b) => b.star)).toBe(true);
     const goal = card.lines.find((l) => l.key === 'goal')!;
     expect(goal.boxes.reduce((n, b) => n + (b.span ?? 1), 0)).toBe(2);
@@ -163,7 +163,7 @@ describe('the takeover', () => {
     // The boxes draw the thing that scores: the wonder's icon, the capital's star.
     expect(t.querySelector('.sc-row[data-line=wonders] .sc-box.held .mask-icon')).not.toBeNull();
     expect(t.querySelector('.sc-row[data-line=capitals] .sc-box svg path')).not.toBeNull();
-    expect(t.querySelector('.sc-row[data-line=wonders] .sc-box.held')?.getAttribute('data-span')).toBe('2');
+    expect(t.querySelector('.sc-row[data-line=wonders] .sc-box.held')?.getAttribute('data-span')).toBe('1');
     expect(t.querySelectorAll('[data-primary-action]')).toHaveLength(1);
     act(() => t.querySelector<HTMLButtonElement>('[data-primary-action]')!.click());
     expect(dismiss).toHaveBeenCalledOnce();

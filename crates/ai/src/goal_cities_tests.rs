@@ -139,7 +139,7 @@ fn egypt_guards_the_city_its_tomb_will_stand_in_while_the_work_is_wanted() {
         .city(1, ME, off(4, 4), 6)
         .city(2, ME, off(4, 12), 4)
         .build();
-    v.turn = 200;
+    v.turn = 230;
     v.turn_limit = None;
     v.standings = vec![legatum_core::view::TeamStanding {
         team: TeamId(0),

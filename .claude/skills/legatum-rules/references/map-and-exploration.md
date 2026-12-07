@@ -45,7 +45,7 @@ tile adjacent to the sight source is always visible. This governs fog, including
 block beyond themselves from low ground; a Hills viewer sees over Forest and Hills. Edge-aligned
 lines are blocked only when both edge tiles block. The line uses integer cube-coordinate
 interpolation and opposite fixed tie-break nudges (`crates/core/src/los.rs::blocker,rounded_step`,
-`visibility.rs::native_visible_tiles`, `data.rs::UNIT_SIGHT`, `CITY_SIGHT` (one more for an empire that knows Flight, rules 107, `visibility::city_sight`), `view.rs::unit_view`). On every explored
+`visibility.rs::native_visible_tiles`, `data.rs::UNIT_SIGHT`, `CITY_SIGHT` (one more for an empire that knows Flight, rules 112, `visibility::city_sight`), `view.rs::unit_view`). On every explored
 tile, `view.rs::player_view_detail` shows current territory ownership and current city existence,
 owner and name: founding appears, capture changes the banner and razing removes it even under fog.
 `CityView.great_works` also lists the city's completed world wonders on visible and explored city tiles,

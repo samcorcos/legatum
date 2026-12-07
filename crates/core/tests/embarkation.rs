@@ -78,8 +78,8 @@ fn real_seed_1_one_hex_coastal_bypass_and_currency_timing() {
     assert!(!land_path.contains(&coast));
 
     // 2. Research Currency: completes at end of turn, AFTER movement -> still not active during that turn.
-    s.player_mut(P0).researching = Some(TechId::Currency);
-    s.player_mut(P0).science_stored = eras::tech_def(TechId::Currency).cost - 1;
+    s.player_mut(P0).researching = Some(TechId::Sailing);
+    s.player_mut(P0).science_stored = eras::tech_def(TechId::Sailing).cost - 1;
     assert!(
         !validate_orders(&s, P0, &[Order::MoveUnit { unit: u, to: coast }]).is_empty(),
         "Currency not yet complete before turn resolution"
@@ -88,7 +88,7 @@ fn real_seed_1_one_hex_coastal_bypass_and_currency_timing() {
     orders.insert(P0, vec![Order::SkipUnit { unit: u }]);
     let (mut s, _) = resolve_turn(&s, &orders);
     assert!(
-        s.player(P0).techs.contains(&TechId::Currency),
+        s.player(P0).techs.contains(&TechId::Sailing),
         "Currency completed during turn resolution"
     );
     reveal_all(&mut s);
@@ -127,7 +127,7 @@ fn equal_cost_land_route_beats_coast_tie_break() {
     // Both common neighbors are 1-move intermediate steps (total cost 2).
     // Land tie-break penalty on Coast must keep the route on Grassland even when Coast sorts first.
     let mut s = two_player_map(8, 6, Terrain::Grassland);
-    s.player_mut(P0).techs.insert(TechId::Currency);
+    s.player_mut(P0).techs.insert(TechId::Sailing);
     for hex in s.map.hexes().collect::<Vec<_>>() {
         if hex != h(0, 5) && hex != h(7, 5) {
             s.map.get_mut(hex).unwrap().terrain = Terrain::Mountains;
@@ -178,7 +178,7 @@ fn equal_cost_land_route_beats_coast_tie_break() {
 #[test]
 fn civilian_settler_embarks_cannot_found_on_coast_then_lands_and_founds() {
     let mut s = two_player_map(10, 6, Terrain::Grassland);
-    s.player_mut(P0).techs.insert(TechId::Currency);
+    s.player_mut(P0).techs.insert(TechId::Sailing);
     // Channel of Coast along column 4 separating land columns 0..=3 from island columns 5..=9.
     for r in 0..6 {
         s.map.get_mut(h(4, r)).unwrap().terrain = Terrain::Coast;
@@ -257,8 +257,8 @@ fn civilian_settler_embarks_cannot_found_on_coast_then_lands_and_founds() {
 #[test]
 fn coast_combat_meeting_engagement_and_no_fortification_bonus_or_accrual() {
     let mut s = two_player_map(10, 6, Terrain::Grassland);
-    s.player_mut(P0).techs.insert(TechId::Currency);
-    s.player_mut(P1).techs.insert(TechId::Currency);
+    s.player_mut(P0).techs.insert(TechId::Sailing);
+    s.player_mut(P1).techs.insert(TechId::Sailing);
     for r in &mut s.diplomacy.as_mut().unwrap().relations {
         r.state = RelationState::War;
     }
@@ -305,8 +305,8 @@ fn coast_combat_meeting_engagement_and_no_fortification_bonus_or_accrual() {
 
     // Part B: Simultaneous opposed landing / meeting engagement on Coast.
     let mut s2 = two_player_map(10, 6, Terrain::Grassland);
-    s2.player_mut(P0).techs.insert(TechId::Currency);
-    s2.player_mut(P1).techs.insert(TechId::Currency);
+    s2.player_mut(P0).techs.insert(TechId::Sailing);
+    s2.player_mut(P1).techs.insert(TechId::Sailing);
     for r in &mut s2.diplomacy.as_mut().unwrap().relations {
         r.state = RelationState::War;
     }
@@ -345,7 +345,7 @@ fn coast_combat_meeting_engagement_and_no_fortification_bonus_or_accrual() {
 #[test]
 fn embarkation_respects_closed_foreign_coast_borders_at_peace() {
     let mut s = two_player_map(10, 6, Terrain::Grassland);
-    s.player_mut(P0).techs.insert(TechId::Currency);
+    s.player_mut(P0).techs.insert(TechId::Sailing);
     // Column 4 is Coast, owned by P1 (at Peace with P0).
     for r in 0..6 {
         let tile = s.map.get_mut(h(4, r)).unwrap();
@@ -401,7 +401,7 @@ fn embarkation_respects_closed_foreign_coast_borders_at_peace() {
 fn disembark_onto_rough_land_and_chariot_archer_costs_one_move() {
     let mut s = two_player_map(10, 6, Terrain::Grassland);
     s.players[0].faction = Faction::Egypt;
-    s.player_mut(P0).techs.insert(TechId::Currency);
+    s.player_mut(P0).techs.insert(TechId::Sailing);
 
     let coast_a = h(3, 2);
     let hills = h(4, 2);
@@ -457,7 +457,7 @@ fn equal_arrival_turn_prefers_land_over_shorter_mp_coast_route() {
     // A 3-move unit (Scout) arrives in 1 turn on BOTH routes, so it must stay on land.
     // A 2-move unit (Spearman) arrives in 1 turn via Coast vs 2 turns via Hills, so it embarks.
     let mut s = two_player_map(8, 8, Terrain::Mountains);
-    s.player_mut(P0).techs.insert(TechId::Currency);
+    s.player_mut(P0).techs.insert(TechId::Sailing);
 
     let start = h(2, 2);
     let dest = h(3, 3);

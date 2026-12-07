@@ -7,7 +7,7 @@
 // held, by whom, and what each empire's public number is.
 import type { Faction, Hex, ObjectiveFamily, PlayerId, PlayerView } from './types';
 import {
-  BUILDING_NAME, FACTION_GOAL, FACTION_INFO, GREAT_WORK_ICON, GREAT_WORK_NAME, GREAT_WORK_RULE,
+  BUILDING_NAME, FACTION_GOAL, FACTION_INFO, GREAT_WORK_ICON, GREAT_WORK_NAME, GREAT_WORK_RULE, GREAT_WORK_VP,
   factionGoalRule, factionGoalTerms, factionGoalVp, decadenceRules, factionObjectiveText, isGreatWork, type DecadenceRules,
 } from './data';
 import { roman } from './brand/roman';
@@ -223,19 +223,18 @@ export function buildVpModel(view: PlayerView): VpModel {
     return { id: p.id, value: 0, label: '' };
   });
   const baseWork: Source = {
-    id: 'GreatWork', kind: 'work', name: GREAT_WORK_NAME, icon: GREAT_WORK_ICON, vp: 2,
-    rule: GREAT_WORK_RULE, terms: 'Held · whoever holds the city or tile scores · capturable',
+    id: 'GreatWork', kind: 'work', name: GREAT_WORK_NAME, icon: GREAT_WORK_ICON, vp: GREAT_WORK_VP,
+    rule: GREAT_WORK_RULE, terms: 'Held · builder only (capture denies)',
     live: true, held: true, owners, own: own(owners), facts: workFacts, unit: 'Production',
   };
-  // One empire can capture several world wonders. Give each point pair its own held mark;
-  // the first uses the familiar world wonder row, and further works get named rows.
+  // Extra works (kept for defensive compatibility if multiple GreatWork sources appear).
   const extraWorks: Source[] = workOwners.flatMap(({ player, works }) => works.slice(1).map((of): Source => {
     const building = view.great_works?.find((w) => w.player === of)?.completed
       ?? view.tiles.find((t) => t.landmark?.of === of && isGreatWork(t.landmark.building))?.landmark?.building;
     const owners = [player.id];
     return { id: `GreatWork-${of}`, kind: 'work', name: building ? BUILDING_NAME[building] : 'Captured world wonder',
-      icon: GREAT_WORK_ICON, vp: 2, rule: GREAT_WORK_RULE,
-      terms: 'Held · follows its wonder tile', live: true, held: true, owners, own: own(owners),
+      icon: GREAT_WORK_ICON, vp: GREAT_WORK_VP, rule: GREAT_WORK_RULE,
+      terms: 'Held · builder only (capture denies)', live: true, held: true, owners, own: own(owners),
       facts: [{ id: player.id, value: 1, label: building ? BUILDING_NAME[building] : 'World wonder' }], unit: 'Production' };
   }));
   const works = [baseWork, ...extraWorks];
@@ -331,19 +330,46 @@ export function buildVpModel(view: PlayerView): VpModel {
     const p = fallen.find((x) => x.id === id);
     if (!p) return undefined;
     const goal = byId.get(goalId(p.id))!;
-    return { id: p.id, team: p.team, name: nameOf(p.id), faction: p.faction, aiLevel: shownAiLevel(p, [...alive, ...fallen]), color: playerColor(p.id), ink: playerInk(p.id), isMe: false, unmet: hidden(p.id), isMine: false, power: 0, lead: 0, decadence: 0, gold: 0, capitalStands: p.capital_stands ?? true, held: [], goal };
+    return { id: p.id, team: p.team, name: nameOf(p.id), faction: p.faction, aiLevel: shownAiLevel(p, [...alive, ...fallen]), color: playerColor(p.id), ink: playerInk(p.id), isMe: p.id === me, unmet: hidden(p.id), isMine: team.has(p.id), power: 0, lead: 0, decadence: 0, gold: 0, capitalStands: p.capital_stands ?? true, held: [], goal };
   };
 
-  const rows: VpRow[] = buildTracks(view, { aliveOnly: true }).map((t) => {
-    const members = t.members.map((m) => empires.find((e) => e.id === m.id)).filter((e): e is VpEmpire => !!e);
-    return {
-      team: t.team, label: t.isMine ? (t.members.length > 1 ? 'Your team' : 'You') : unmetTeam(view, t.team) ? 'Unknown' : t.label, members, unmet: unmetTeam(view, t.team), vp: t.vp, target: t.target, rank: t.rank, isMine: t.isMine,
-      tokens: members.flatMap((e) => e.held.map((source): Token => ({ source, owner: e, of: source.kind === 'goal' ? empires.find((x) => x.id === source.only) ?? fallenEmpire(source.only) : undefined }))),
-      pendingGoals: members.filter((e) => e.goal.own === 'open').map((e) => ({ source: e.goal, owner: e })),
-      capitalStands: members.some((e) => e.capitalStands),
-      hold: (() => { const st = view.standings.find((x) => x.team === t.team); return st ? teamHold(st) : null; })(),
+  // When `buildTracks(..., { aliveOnly: true })` retains an eliminated `isMine` row (e.g. Seat 0 fallen
+  // in AI-vs-AI God view, or an eliminated human still watching), construct a minimal `VpEmpire` so
+  // `row.members` is never empty and downstream components (`LeaderRibbon`, `RivalsTable`, `ScoreLedger`) never crash.
+  const fallenRowMember = (id: PlayerId): VpEmpire | undefined => {
+    const existing = fallenEmpire(id);
+    if (existing) return existing;
+    const p = view.players.find((x) => x.id === id);
+    if (!p) return undefined;
+    const g = FACTION_GOAL[p.faction];
+    const goal: Source = {
+      id: goalId(p.id), kind: 'goal', name: g.name, icon: g.icon, vp: factionGoalVp(p.faction),
+      rule: factionGoalRule(p.faction), detail: g.detail(), terms: '', live: false, owners: [], own: 'theirs',
+      only: p.id, faction: p.faction, facts: [], unit: '',
     };
-  });
+    return {
+      id: p.id, team: p.team, name: nameOf(p.id), faction: p.faction,
+      aiLevel: shownAiLevel(p, view.players), color: playerColor(p.id), ink: playerInk(p.id),
+      isMe: p.id === me, unmet: hidden(p.id), isMine: team.has(p.id),
+      power: 0, lead: 0, decadence: 0, gold: 0, capitalStands: p.capital_stands ?? false, held: [], goal,
+    };
+  };
+
+  const rows: VpRow[] = buildTracks(view, { aliveOnly: true })
+    .map((t) => {
+      const liveMembers = t.members.map((m) => empires.find((e) => e.id === m.id)).filter((e): e is VpEmpire => !!e);
+      const members = liveMembers.length
+        ? liveMembers
+        : t.members.map((m) => fallenRowMember(m.id)).filter((e): e is VpEmpire => !!e);
+      return {
+        team: t.team, label: t.isMine ? (t.members.length > 1 ? 'Your team' : 'You') : unmetTeam(view, t.team) ? 'Unknown' : t.label, members, unmet: unmetTeam(view, t.team), vp: t.vp, target: t.target, rank: t.rank, isMine: t.isMine,
+        tokens: members.flatMap((e) => e.held.map((source): Token => ({ source, owner: e, of: source.kind === 'goal' ? empires.find((x) => x.id === source.only) ?? fallenEmpire(source.only) : undefined }))),
+        pendingGoals: members.filter((e) => e.goal.own === 'open').map((e) => ({ source: e.goal, owner: e })),
+        capitalStands: members.some((e) => e.capitalStands),
+        hold: (() => { const st = view.standings.find((x) => x.team === t.team); return st ? teamHold(st) : null; })(),
+      };
+    })
+    .filter((r) => r.members.length > 0);
 
   const ordered = rows.flatMap((r) => r.members.map((e) => e.goal));
   const raceEras = eras.filter(eraInRace);

@@ -383,7 +383,19 @@ pub fn with_goal_actions(
     open_end: bool,
     decisions: &crate::DecisionParams,
 ) {
-    let actions = goal_actions_inner(view, open_end, decisions);
+    with_goal_actions_for_difficulty(view, orders, open_end, decisions, false);
+}
+
+/// Like `with_goal_actions`, applying Hard-only goal guardrails (such as Hard Egypt's Royal
+/// Tomb readiness checks) when `hard` is true while leaving Easy/Normal unchanged.
+pub fn with_goal_actions_for_difficulty(
+    view: &PlayerView,
+    orders: &mut Vec<Order>,
+    open_end: bool,
+    decisions: &crate::DecisionParams,
+    hard: bool,
+) {
+    let actions = goal_actions_inner(view, open_end, decisions, hard);
     let conflict = vow_rides_with_diplomacy(view, orders);
     orders.extend(actions.into_iter().filter(|o| {
         !(conflict
@@ -396,17 +408,25 @@ pub fn with_goal_actions(
     }));
 }
 
-/// The goal actions this brain orders this turn, from the view alone.
+/// The goal actions this brain orders this turn, from the view alone (non-Hard defaults).
 #[cfg(test)]
 pub fn goal_actions(view: &PlayerView) -> Vec<Order> {
     let d = crate::DecisionParams::default();
-    goal_actions_inner(view, d.goal_open_end > 0, &d)
+    goal_actions_inner(view, d.goal_open_end > 0, &d, false)
+}
+
+/// The goal actions a Hard brain orders this turn, from the view alone.
+#[cfg(test)]
+pub fn goal_actions_hard(view: &PlayerView) -> Vec<Order> {
+    let d = crate::DecisionParams::default();
+    goal_actions_inner(view, d.goal_open_end > 0, &d, true)
 }
 
 fn goal_actions_inner(
     view: &PlayerView,
     open_end: bool,
     decisions: &crate::DecisionParams,
+    hard: bool,
 ) -> Vec<Order> {
     let mut out = Vec::new();
     if let Some(free) = &view.actions.free_techs {
@@ -457,7 +477,7 @@ fn goal_actions_inner(
         });
     }
     // Egypt's royal tomb: start, pause or resume the work (`goal_tomb.rs`).
-    if let Some(action) = crate::goal_tomb::tomb_action(view, open_end, decisions) {
+    if let Some(action) = crate::goal_tomb::tomb_action(view, open_end, decisions, hard) {
         out.push(Order::Action { action });
     }
     out
@@ -573,7 +593,7 @@ mod tests {
             ..Default::default()
         };
         let closer = |v: &PlayerView| {
-            goal_actions_inner(v, false, &decisions).contains(&Order::Action {
+            goal_actions_inner(v, false, &decisions, false).contains(&Order::Action {
                 action: Action::Swarm,
             })
         };

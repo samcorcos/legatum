@@ -267,7 +267,7 @@ export function PeaceTalks() {
   }, [view, request, automatic, story.holding, story.active, seat, offers, warPrompt, diplomacyOpen]);
   const close = () => { setAutomatic(null); useGame.getState().set({ diplomacyTakeover: null }); };
   if (!view || view.finished) return null;
-  if (request?.mode === 'deal') return <DealTable key={`${seat}:${request.team}:${request.kind ?? ''}:${request.gold ?? 0}`} view={view} team={request.team} initialKind={request.kind} initialGold={request.gold} close={close} />;
+  if (request?.mode === 'deal') return <DealTable key={`${seat}:${request.team}:${request.kind ?? ''}:${request.gold ?? 0}:${request.gpt ?? 0}:${JSON.stringify(request.resources ?? [])}`} view={view} team={request.team} initialKind={request.kind} initialGold={request.gold} initialGpt={request.gpt} initialResources={request.resources} close={close} />;
   if (request?.mode === 'war') return <WarPlate view={view} team={request.team} onClose={close} onConfirm={() => {
     const action = view.diplomacy.actions.find((a) => a.order.type === 'DeclareWar' && a.order.against === request.team && !!a.order.breach === (relationWith(view, request.team)?.state === 'Alliance'));
     if (!action || action.blocked_reason) return;

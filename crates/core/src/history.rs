@@ -11,7 +11,8 @@ use crate::{objectives, scoring};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-/// The game's public record, one entry per empire per resolved turn plus landmark events.
+/// The game's public record, one entry per empire per resolved turn plus landmark events and
+/// compact map-replay deltas.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GameHistory {
     /// The turn the first entry of every series describes (1 for a game recorded from its start;
@@ -23,6 +24,40 @@ pub struct GameHistory {
     /// Landmark events in the order they happened.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub chronicle: Vec<Chronicle>,
+    /// Per-turn tile ownership deltas, parallel to `EmpireHistory` (index `i` = turn
+    /// `first_turn + i`). Each entry is `(tile_index, new_owner)` for tiles whose owner changed
+    /// during that turn (`None` when a tile becomes unowned). Empty for games recorded before
+    /// map replay existed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub owner_deltas: Vec<Vec<(u16, Option<PlayerId>)>>,
+    /// City foundings, captures/transfers, and razes with tile indices and original-capital flags,
+    /// in turn order, for the post-game map replay. Empty for games recorded before map replay
+    /// existed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub city_events: Vec<CityHistoryEvent>,
+}
+
+/// One city's lifecycle change on the map, for the post-game map replay.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind")]
+pub enum CityHistoryEvent {
+    Founded {
+        turn: u32,
+        tile: u16,
+        owner: PlayerId,
+        name: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        capital: bool,
+    },
+    Transferred {
+        turn: u32,
+        tile: u16,
+        owner: PlayerId,
+    },
+    Removed {
+        turn: u32,
+        tile: u16,
+    },
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -139,7 +174,10 @@ pub enum Chronicle {
 impl GameHistory {
     /// True before the first turn resolves.
     pub fn is_empty(&self) -> bool {
-        self.empires.is_empty() && self.chronicle.is_empty()
+        self.empires.is_empty()
+            && self.chronicle.is_empty()
+            && self.owner_deltas.is_empty()
+            && self.city_events.is_empty()
     }
 
     /// The number of turns recorded (the shortest series).
@@ -153,8 +191,9 @@ impl GameHistory {
 /// resolved), `production` the Production each empire's cities made this turn
 /// (`rules::cities::process_cities_recorded`). History that no longer lines up with the turn (a
 /// mismatched series length or a different empire count) restarts at this turn instead of
-/// failing. A later-added series (`era`, `production`, `territory`) that a game started before it
-/// existed stays empty for the rest of that game, so every recorded series keeps one entry per turn.
+/// failing. A later-added series (`era`, `production`, `territory`, `owner_deltas`) that a game
+/// started before it existed stays empty for the rest of that game, so every recorded series keeps
+/// one entry per turn.
 pub fn record(
     prev: &GameState,
     s: &mut GameState,
@@ -163,12 +202,14 @@ pub fn record(
 ) {
     let turn = s.turn;
     let h = &s.history;
+    let expected_len = turn.saturating_sub(h.first_turn) as usize;
     let aligned = !h.empires.is_empty()
         && h.empires.len() == s.players.len()
         && h.first_turn <= turn
+        && (h.owner_deltas.is_empty() || h.owner_deltas.len() == expected_len)
         && h.empires.iter().all(|e| {
             let n = e.vp.len();
-            n as u32 == turn - h.first_turn
+            n == expected_len
                 && [
                     e.cities.len(),
                     e.population.len(),
@@ -190,6 +231,8 @@ pub fn record(
             first_turn: turn,
             empires: vec![EmpireHistory::default(); s.players.len()],
             chronicle: Vec::new(),
+            owner_deltas: Vec::new(),
+            city_events: Vec::new(),
         }
     };
     let mut territory = vec![0u32; s.players.len()];
@@ -198,6 +241,7 @@ pub fn record(
             *n += 1;
         }
     }
+    let prior_turns = history.empires.first().map_or(0, |e| e.vp.len());
     for (i, e) in history.empires.iter_mut().enumerate() {
         let p = s.players[i].id;
         // Turns recorded before this sample; a series shorter than this was added mid-game.
@@ -225,12 +269,114 @@ pub fn record(
                 .push(territory.get(p.0 as usize).copied().unwrap_or(0));
         }
     }
+    if history.owner_deltas.len() == prior_turns {
+        record_map_deltas(
+            turn,
+            prior_turns == 0,
+            prev,
+            s,
+            &mut history.owner_deltas,
+            &mut history.city_events,
+        );
+    }
     for event in events {
         if let Some(entry) = chronicle_entry(turn, prev, s, event) {
             history.chronicle.push(entry);
         }
     }
     s.history = history;
+}
+
+fn record_map_deltas(
+    turn: u32,
+    baseline: bool,
+    prev: &GameState,
+    s: &GameState,
+    owner_deltas: &mut Vec<Vec<(u16, Option<PlayerId>)>>,
+    city_events: &mut Vec<CityHistoryEvent>,
+) {
+    let mut deltas = Vec::new();
+    if baseline {
+        for (i, tile) in s.map.tiles.iter().enumerate() {
+            if let Some(owner) = tile.owner
+                && let Ok(idx) = u16::try_from(i)
+            {
+                deltas.push((idx, Some(owner)));
+            }
+        }
+    } else {
+        for (i, (before, after)) in prev.map.tiles.iter().zip(s.map.tiles.iter()).enumerate() {
+            if before.owner != after.owner
+                && let Ok(idx) = u16::try_from(i)
+            {
+                deltas.push((idx, after.owner));
+            }
+        }
+    }
+    owner_deltas.push(deltas);
+
+    let curr_by_tile: BTreeMap<u16, &crate::state::City> = s
+        .cities
+        .values()
+        .filter_map(|c| {
+            let idx = u16::try_from(s.map.index(c.pos)?).ok()?;
+            Some((idx, c))
+        })
+        .collect();
+    if baseline {
+        for (&tile, c) in &curr_by_tile {
+            city_events.push(CityHistoryEvent::Founded {
+                turn,
+                tile,
+                owner: c.owner,
+                name: c.name.clone(),
+                capital: c.original_capital,
+            });
+        }
+        return;
+    }
+    let prev_by_tile: BTreeMap<u16, (CityId, PlayerId)> = prev
+        .cities
+        .values()
+        .filter_map(|c| {
+            let idx = u16::try_from(prev.map.index(c.pos)?).ok()?;
+            Some((idx, (c.id, c.owner)))
+        })
+        .collect();
+    for &tile in prev_by_tile.keys() {
+        if !curr_by_tile.contains_key(&tile) {
+            city_events.push(CityHistoryEvent::Removed { turn, tile });
+        }
+    }
+    for (&tile, c) in &curr_by_tile {
+        match prev_by_tile.get(&tile) {
+            None => city_events.push(CityHistoryEvent::Founded {
+                turn,
+                tile,
+                owner: c.owner,
+                name: c.name.clone(),
+                capital: c.original_capital,
+            }),
+            Some(&(prev_id, _)) if prev_id != c.id => {
+                city_events.push(CityHistoryEvent::Removed { turn, tile });
+                city_events.push(CityHistoryEvent::Founded {
+                    turn,
+                    tile,
+                    owner: c.owner,
+                    name: c.name.clone(),
+                    capital: c.original_capital,
+                });
+            }
+            Some(&(_, prev_owner)) if prev_owner != c.owner => {
+                city_events.push(CityHistoryEvent::Transferred {
+                    turn,
+                    tile,
+                    owner: c.owner,
+                });
+            }
+            _ => {}
+        }
+    }
 }
 
 fn chronicle_entry(turn: u32, prev: &GameState, s: &GameState, event: &Event) -> Option<Chronicle> {
@@ -450,23 +596,25 @@ mod tests {
             full(&s).history.is_none(),
             "rivals' numbers stay hidden during play"
         );
+        assert!(
+            full(&s).replay_terrain.is_empty(),
+            "unexplored terrain stays hidden during play"
+        );
         s.finished = true;
         assert_eq!(full(&s).history.as_ref(), Some(&s.history));
+        assert_eq!(full(&s).replay_terrain.len(), s.map.tiles.len());
         for detail in [ViewDetail::Decisions, ViewDetail::Map] {
-            assert!(
-                player_view_detail(&s, PlayerId(0), &public, detail)
-                    .history
-                    .is_none()
-            );
+            let v = player_view_detail(&s, PlayerId(0), &public, detail);
+            assert!(v.history.is_none());
+            assert!(v.replay_terrain.is_empty());
         }
         let json = serde_json::to_string(&full(&s)).unwrap();
         assert!(json.contains("\"history\""));
+        assert!(json.contains("\"replay_terrain\""));
         s.finished = false;
-        assert!(
-            !serde_json::to_string(&full(&s))
-                .unwrap()
-                .contains("\"history\"")
-        );
+        let live_json = serde_json::to_string(&full(&s)).unwrap();
+        assert!(!live_json.contains("\"history\""));
+        assert!(!live_json.contains("\"replay_terrain\""));
     }
 
     #[test]
@@ -492,9 +640,13 @@ mod tests {
             e.territory.clear();
             e.era.clear();
         }
+        s.history.owner_deltas.clear();
+        s.history.city_events.clear();
         let (next, _) = resolve_turn(&s, &BTreeMap::new());
         assert_eq!(next.history.first_turn, 1);
         assert_eq!(next.history.turns(), 4);
+        assert!(next.history.owner_deltas.is_empty());
+        assert!(next.history.city_events.is_empty());
         for e in &next.history.empires {
             assert!(e.production.is_empty() && e.territory.is_empty() && e.era.is_empty());
         }
@@ -505,6 +657,59 @@ mod tests {
         let (next, _) = resolve_turn(&s, &BTreeMap::new());
         assert_eq!(next.history.first_turn, 40);
         assert_eq!(next.history.turns(), 1);
+    }
+
+    #[test]
+    fn replay_deltas_reconstruct_final_map_and_cities() {
+        let s = play(6);
+        let h = &s.history;
+        assert_eq!(h.owner_deltas.len(), h.turns());
+        assert!(!h.owner_deltas[0].is_empty());
+        // Replaying owner_deltas from turn 1 must match final tile ownership exactly.
+        let mut owners: Vec<Option<PlayerId>> = vec![None; s.map.tiles.len()];
+        for turn_deltas in &h.owner_deltas {
+            for &(tile, owner) in turn_deltas {
+                owners[tile as usize] = owner;
+            }
+        }
+        let actual: Vec<Option<PlayerId>> = s.map.tiles.iter().map(|t| t.owner).collect();
+        assert_eq!(owners, actual);
+
+        // Replaying city_events must match final live cities (tile, owner, original_capital).
+        let mut cities: BTreeMap<u16, (PlayerId, bool)> = BTreeMap::new();
+        for ev in &h.city_events {
+            match ev {
+                CityHistoryEvent::Founded {
+                    tile,
+                    owner,
+                    capital,
+                    ..
+                } => {
+                    cities.insert(*tile, (*owner, *capital));
+                }
+                CityHistoryEvent::Transferred { tile, owner, .. } => {
+                    if let Some(entry) = cities.get_mut(tile) {
+                        entry.0 = *owner;
+                    }
+                }
+                CityHistoryEvent::Removed { tile, .. } => {
+                    cities.remove(tile);
+                }
+            }
+        }
+        let expected_cities: BTreeMap<u16, (PlayerId, bool)> = s
+            .cities
+            .values()
+            .map(|c| {
+                (
+                    s.map.index(c.pos).unwrap() as u16,
+                    (c.owner, c.original_capital),
+                )
+            })
+            .collect();
+        assert_eq!(cities, expected_cities);
+        assert_eq!(cities.len(), 2);
+        assert!(cities.values().all(|(_, cap)| *cap));
     }
 
     #[test]
@@ -608,6 +813,8 @@ mod tests {
                     b: TeamId(3),
                 },
             ],
+            owner_deltas: Vec::new(),
+            city_events: Vec::new(),
         };
         assert_eq!(
             serde_json::to_string(&h).unwrap(),
@@ -616,5 +823,117 @@ mod tests {
         let no_by: Chronicle =
             serde_json::from_str(r#"{"kind":"War","turn":3,"a":0,"b":1}"#).unwrap();
         assert!(matches!(no_by, Chronicle::War { by: None, .. }));
+
+        let with_replay = GameHistory {
+            owner_deltas: vec![vec![(12, Some(PlayerId(0)))], vec![(13, None)]],
+            city_events: vec![
+                CityHistoryEvent::Founded {
+                    turn: 1,
+                    tile: 12,
+                    owner: PlayerId(0),
+                    name: "Bern".into(),
+                    capital: true,
+                },
+                CityHistoryEvent::Transferred {
+                    turn: 2,
+                    tile: 12,
+                    owner: PlayerId(1),
+                },
+                CityHistoryEvent::Removed { turn: 3, tile: 12 },
+            ],
+            ..h
+        };
+        let encoded = serde_json::to_string(&with_replay).unwrap();
+        assert!(encoded.contains(r#""owner_deltas":[[[12,0]],[[13,null]]]"#));
+        assert!(encoded.contains(
+            r#""city_events":[{"kind":"Founded","turn":1,"tile":12,"owner":0,"name":"Bern","capital":true},{"kind":"Transferred","turn":2,"tile":12,"owner":1},{"kind":"Removed","turn":3,"tile":12}]"#
+        ));
+    }
+
+    #[test]
+    fn new_game_records_starting_capitals_territory_and_capital_capture() {
+        let s0 = crate::new_game(&crate::GameSetup::all_ai(2));
+        let starting_owned: BTreeMap<u16, PlayerId> = s0
+            .map
+            .tiles
+            .iter()
+            .enumerate()
+            .filter_map(|(i, t)| t.owner.map(|o| (u16::try_from(i).unwrap(), o)))
+            .collect();
+        let starting_capitals: BTreeMap<u16, (PlayerId, String)> = s0
+            .cities
+            .values()
+            .map(|c| {
+                assert!(c.original_capital);
+                let tile = u16::try_from(s0.map.index(c.pos).unwrap()).unwrap();
+                (tile, (c.owner, c.name.clone()))
+            })
+            .collect();
+        assert_eq!(starting_capitals.len(), s0.players.len());
+        assert!(starting_capitals.len() >= 2);
+        assert!(!starting_owned.is_empty());
+
+        // Turn 1 with no orders keeps both capitals and all starting territory.
+        let (s1, _) = crate::resolve_turn(&s0, &BTreeMap::new());
+        assert_eq!(s1.history.owner_deltas.len(), 1);
+        let t1_owners: BTreeMap<u16, PlayerId> = s1.history.owner_deltas[0]
+            .iter()
+            .filter_map(|&(tile, owner)| owner.map(|o| (tile, o)))
+            .collect();
+        assert_eq!(
+            t1_owners, starting_owned,
+            "Turn 1 replay baseline must include every starting owned tile"
+        );
+        let t1_founded: BTreeMap<u16, (PlayerId, String)> = s1
+            .history
+            .city_events
+            .iter()
+            .filter_map(|ev| match ev {
+                CityHistoryEvent::Founded {
+                    turn: 1,
+                    tile,
+                    owner,
+                    name,
+                    capital: true,
+                } => Some((*tile, (*owner, name.clone()))),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            t1_founded, starting_capitals,
+            "Turn 1 replay baseline must record both starting capitals"
+        );
+
+        // Turn 2: a starting capital changes hands; replay must emit Transferred for the same tile.
+        let (&cap_tile, &(old_owner, _)) = starting_capitals.iter().next().unwrap();
+        let new_owner = if old_owner == PlayerId(0) {
+            PlayerId(1)
+        } else {
+            PlayerId(0)
+        };
+        let prev = s1.clone();
+        let mut s2 = s1;
+        s2.turn = 2;
+        for city in s2.cities.values_mut() {
+            if city.owner == old_owner && city.original_capital {
+                city.owner = new_owner;
+            }
+        }
+        s2.map.tiles[usize::from(cap_tile)].owner = Some(new_owner);
+        record(&prev, &mut s2, &[], &BTreeMap::new());
+
+        assert_eq!(s2.history.owner_deltas.len(), 2);
+        assert!(
+            s2.history.owner_deltas[1].contains(&(cap_tile, Some(new_owner))),
+            "Turn 2 delta must record captured capital tile transfer"
+        );
+        assert!(
+            s2.history.city_events.iter().any(|ev| matches!(
+                ev,
+                CityHistoryEvent::Transferred { turn: 2, tile, owner }
+                    if *tile == cap_tile && *owner == new_owner
+            )),
+            "Turn 2 city events must record capital transfer matching Turn 1 Founded tile"
+        );
     }
 }

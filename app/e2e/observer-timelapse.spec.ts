@@ -1,0 +1,83 @@
+import type { useGame } from '../src/store';
+import { test, expect, skipPeopleIntro } from './fixtures';
+import { setMapSeed } from './mapSeed';
+
+type GameWindow = Window & { legatum: typeof useGame };
+
+type Box = { x: number; y: number; width: number; height: number };
+
+function rectsOverlap(a: Box, b: Box): boolean {
+  return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+}
+
+test.describe('AI-vs-AI observer timelapse & layout at 1000x600', () => {
+  test('selected city keeps minimap clear of the observer bar, and Clean hides minimap/report until Escape', async ({ browser, baseURL, watchErrors }) => {
+    const context = await browser.newContext({ baseURL, viewport: { width: 1000, height: 600 } });
+    watchErrors(context);
+    await context.addInitScript(skipPeopleIntro);
+    const page = await context.newPage();
+
+    await page.goto('/?client=wasm');
+    await page.getByRole('button', { name: /^Single Player/ }).click();
+    await setMapSeed(page, '424242');
+    await page.getByLabel('Seat 1 type').selectOption('ai');
+    await page.getByRole('button', { name: /Watch AI vs AI/i }).click();
+
+    await expect(page.getByTestId('observer-bar')).toBeVisible({ timeout: 60_000 });
+    await expect(page.locator('.loading-screen')).toHaveCount(0);
+
+    // 0. Clicking 1x speed select keeps focus on the select (regression: returnFocusAfterPointer used to steal focus)
+    const speedSel = page.getByTestId('obs-speed');
+    await speedSel.click();
+    await expect(speedSel).toBeFocused();
+    await speedSel.selectOption('4');
+    await expect(speedSel).toHaveValue('4');
+
+    // ArrowRight pans the map instead of stepping the turn forward.
+    await page.locator('[data-game-map]').focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByTestId('turn-number')).toHaveText('1');
+
+    // 1. Select a visible city in ordinary Observer mode: minimap shifts right and lifts above the toolbar.
+    const selectedCityId = await page.evaluate(() => {
+      const store = (window as unknown as GameWindow).legatum;
+      const s = store.getState();
+      const city = s.views?.[s.seat]?.cities[0];
+      if (!city) return null;
+      s.select({ kind: 'city', id: city.id });
+      return city.id;
+    });
+    expect(selectedCityId).not.toBeNull();
+    await expect(page.locator('.city-panel')).toBeVisible();
+    await expect(page.locator('.minimap')).toBeVisible();
+
+    const [cityBox, minimapBox, barBox] = await Promise.all([
+      page.locator('.city-panel').boundingBox(),
+      page.locator('.minimap').boundingBox(),
+      page.getByTestId('observer-bar').boundingBox(),
+    ]);
+    expect(cityBox).not.toBeNull();
+    expect(minimapBox).not.toBeNull();
+    expect(barBox).not.toBeNull();
+    expect(rectsOverlap(minimapBox!, barBox!)).toBe(false);
+    expect(rectsOverlap(cityBox!, minimapBox!)).toBe(false);
+    expect(minimapBox!.y + minimapBox!.height).toBeLessThanOrEqual(barBox!.y);
+
+    // 2. Clean mode hides the minimap, city panel, and turn report even if L is pressed after a turn step.
+    await page.getByTestId('obs-clean-hud').click();
+    await expect(page.getByTestId('obs-clean-pill')).toBeVisible();
+    await page.getByTestId('obs-step-forward').click();
+    await expect(page.getByTestId('obs-clean-pill')).toContainText('Turn 2');
+    await page.keyboard.press('l');
+    await expect(page.locator('.minimap')).toBeHidden();
+    await expect(page.locator('.report')).toBeHidden();
+
+    // 3. Escape exits Clean mode and restores both minimap and L turn-report toggling.
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.minimap')).toBeVisible();
+    await page.keyboard.press('l');
+    await expect(page.locator('.report')).toBeVisible();
+
+    await context.close();
+  });
+});

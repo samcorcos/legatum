@@ -5,6 +5,8 @@ import type {
   AlongsideAttack,
   BattleForecast,
   CityAssaultForecast,
+  CombinedAttackInput,
+  CombinedUnitForecast,
   DealSuggestion,
   Faction,
   GameSetup,
@@ -71,11 +73,18 @@ export interface GameClient {
   forecast(player: number, unit: number, target: Hex, mode: AttackMode): BattleForecast | null;
   /** The whole fight at an enemy city with your other queued attacks on it (core `forecast_city_assault`). */
   assault?(player: number, unit: number, target: Hex, mode: AttackMode, alongside: AlongsideAttack[]): CityAssaultForecast | null;
+  /** Wave-based combined forecast against a visible hostile field unit (core `forecast_combined_attack`). */
+  combinedForecast?(player: number, target: Hex, attacks: CombinedAttackInput[], queueRevision?: number, departing?: number[]): CombinedUnitForecast | null;
   /**
    * Ask an AI player the exact Gold threshold at which it accepts a treaty offer from `from` that
-   * already carries `goldPerTurn` (10 turns; positive: `from` pays it; default none).
+   * already carries `goldPerTurn` (30 turns; positive: `from` pays it; default none).
    */
   suggestDealGold?(from: number, to: number, kind: TreatyKind, goldPerTurn?: number): DealSuggestion;
+  /**
+   * Ask an AI player the exact Gold threshold at which it accepts a treaty or standalone Trade
+   * offer from `from` carrying `goldPerTurn` and strategic `resources` (positive: `from` supplies).
+   */
+  suggestTradeGold?(from: number, to: number, kind: TreatyKind, goldPerTurn?: number, resources?: import('./types').ResourceTerm[]): DealSuggestion;
   /** The same quote asked of an online game's host (online games only; see `canQuoteDeals`). */
   requestDealGold?(from: number, to: number, kind: TreatyKind, goldPerTurn?: number): Promise<DealSuggestion>;
   /** Whether `requestDealGold` can be answered now (the host supports it and is connected). */

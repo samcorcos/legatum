@@ -18,14 +18,16 @@ and score ledger (`app/src/lobby.ts::newLobby,rememberDifficulty,buildSetup`,
 `crates/core/src/view.rs::public_view`, `app/src/ui/DiplomacyPanel.tsx`, `app/src/ui/VpTrack.tsx`,
 `app/src/ui/ScoreLedger.tsx`).
 
-**AI levels (2026-11-21; Hard (experimental) added 2026-12-03):** players are offered **Easy,
-Normal, Hard and Hard (experimental)**, and all four plan only from the seat's own `PlayerView`.
-Hard stays the default. **Hard (experimental)** is saved as `PlayerSetup::experimental` on a Hard
-AI seat (omitted when false: no rules, save-shape or hash change); `make_brain` gives that seat
+**AI levels (2026-11-21; 3-layer search stack promoted to default Hard 2026-12-06, #1018):**
+players are offered **Easy, Normal and Hard**, and all three plan only from the seat's own
+`PlayerView`. Hard is the default: `make_brain` wraps every non-Training Hard seat in
 `SearchBrain` with `SearchConfig::experimental_full()` (win plan, joint army tactics and the fitted
-position value, `crates/ai/src/search/`), and the online host relays the flag like `search`. The
-public view carries it, so Diplomacy and the race label the seat "Hard (experimental)", and an
-uploaded game with such a seat is marked `mode: experimental` (`crates/wasm/src/history.rs`).
+position value, `crates/ai/src/search/`). A browser that remembers the retired `HardExperimental`
+preference opens on Hard. `PlayerSetup::experimental` stays as a retired `serde(default,
+skip_serializing_if)` compatibility field (omitted on new setups, ignored by `make_brain`):
+historical Rules 106 tapes (plain Hard or `"experimental": true`) preserve their `initial_hash` and
+replay their recorded orders bit-identically, while continuing a loaded old Hard save adopts the
+promoted Hard opponent policy for subsequent turns.
 
 **Training is a research tool, not a level a player can choose:**
 its battle study reads the true state, including units the seat cannot see, so no production build

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fileURLToPath } from 'node:url';
 import { alphaOf } from '../test/pngAlpha';
-import { CITY_CANVAS, CITY_ERAS, CITY_GROUND, CITY_TIERS, CITY_WORLD, WALLED_TOWN_SCALE, baseCityStem, cityArtArrivals, cityArtEpoch, cityBannerRise, cityDrawDrop, cityDrawScale, cityImage, cityPlacement, cityRing, cityStem, cityTier, cityUrl, markStem, missingCityArt, placeCity, resolveWallRing, ringEraOf, spriteSize, traceCityArt, wallDrawScale, wallImage, wallStem, wallTierOf } from './cityArt';
+import { CITY_CANVAS, CITY_ERAS, CITY_GROUND, CITY_TIERS, CITY_WORLD, WALLED_TOWN_SCALE, WALL_RING_DEPTH, baseCityStem, cityArtArrivals, cityArtEpoch, cityBannerRise, cityDrawDrop, cityDrawScale, cityImage, cityPlacement, cityRing, cityStem, cityTier, cityUrl, markStem, missingCityArt, placeCity, resolveWallRing, ringEraOf, spriteSize, traceCityArt, wallDrawScale, wallImage, wallRingDepth, wallStem, wallTierOf } from './cityArt';
 import cityScaleData from './cityScale.json';
 import { HEX_SIZE, HEX_W } from './grid';
 
@@ -226,10 +226,20 @@ describe('city art', () => {
     expect(resolveWallRing(2, false, false, true, 'city')).toBe('medieval-walls-footings');
     expect(resolveWallRing(2, true, false, false, 'city')).toBe('renaissance-walls-city');
     expect(resolveWallRing(2, true, false, false, 'metropolis')).toBe('renaissance-walls-metropolis');
+    expect(resolveWallRing(2, false, true, false, 'hamlet')).toBe('constantinople-walls');
+    expect(resolveWallRing(2, false, true, false, 'town')).toBe('constantinople-walls');
     expect(resolveWallRing(2, false, true, false, 'city')).toBe('constantinople-walls');
+    expect(resolveWallRing(2, false, true, false, 'metropolis')).toBe('constantinople-walls-metropolis');
+    const constMetroMaster = cityUrl('constantinople-walls-metropolis');
+    expect(constMetroMaster, 'constantinople-walls-metropolis master').toBeTruthy();
+    for (const size of [64, 128] as const) {
+      const derivative = cityUrl('constantinople-walls-metropolis', size);
+      expect(derivative, `constantinople-walls-metropolis at ${size}`).toBeTruthy();
+      expect(derivative, `constantinople-walls-metropolis at ${size} should not fall back to the master`).not.toBe(constMetroMaster);
+    }
   });
 
-  it.each([64, 128, 512] as const)('projects the two shallow Medieval rings at %ipx about the front edge', (size) => {
+  it.each([64, 128, 512] as const)('projects all shallow sized wall rings at %ipx about the front edge', (size) => {
     class Image {
       complete = true;
       naturalWidth = size;
@@ -239,7 +249,8 @@ describe('city art', () => {
     vi.stubGlobal('Image', Image);
     vi.stubGlobal('document', { createElement: () => projected });
     try {
-      for (const stem of ['medieval-walls-town', 'medieval-walls-city']) {
+      const shallowStems = Object.keys(WALL_RING_DEPTH);
+      for (const stem of shallowStems) {
         expect(wallImage(stem, size)).toBeNull(); // Requests the original through the sprite loader.
         const original = cityImage(stem, size);
         expect(wallImage(stem, size)).toBe(projected);
@@ -249,19 +260,74 @@ describe('city art', () => {
         expect(source).toBe(original);
         expect(x).toBe(0);
         expect(width).toBe(size);
-        expect(height).toBeGreaterThan(size);
+        expect(height).toBeCloseTo(size * wallRingDepth(stem));
         expect(y + height * front).toBeCloseTo(size * front);
         expect(projected.width).toBe(size);
         expect(projected.height).toBe(size);
       }
-      expect(drawImage).toHaveBeenCalledTimes(2);
-      for (const stem of ['medieval-walls-metropolis', 'classical-walls-city', 'medieval-walls-footings', 'constantinople-walls']) {
+      expect(drawImage).toHaveBeenCalledTimes(shallowStems.length);
+      for (const stem of ['ancient-walls', 'classical-walls-metropolis', 'medieval-walls-metropolis', 'renaissance-walls-city', 'medieval-walls-footings', 'constantinople-walls', 'constantinople-walls-metropolis']) {
         expect(wallImage(stem, size)).toBeNull();
         const original = cityImage(stem, size);
         expect(wallImage(stem, size)).toBe(original);
       }
     } finally {
       vi.unstubAllGlobals();
+    }
+  });
+
+  it('keeps every wall ring and footing across all eras and tiers aligned with the city ground plane after depth projection', () => {
+    const targets: { stem: string; url: URL }[] = [];
+    const seen = new Set<string>();
+    const addRing = (stem: string) => {
+      if (seen.has(stem)) return;
+      seen.add(stem);
+      targets.push({ stem, url: new URL(`../assets/cities/${stem}.png`, import.meta.url) });
+    };
+    addRing('constantinople-walls');
+    addRing('constantinople-walls-metropolis');
+    for (const era of CITY_ERAS.keys()) {
+      for (const tier of CITY_TIERS) {
+        const ring = resolveWallRing(era, false, false, false, tier);
+        if (ring) addRing(ring);
+      }
+      const eraName = CITY_ERAS[era];
+      targets.push({
+        stem: `${eraName}-walls-footings`,
+        url: new URL(`../assets/construction/${eraName}-walls-stage1.png`, import.meta.url),
+      });
+    }
+    targets.push({
+      stem: 'constantinople-walls-footings',
+      url: new URL('../assets/construction/constantinople-walls-stage1.png', import.meta.url),
+    });
+    for (const { stem, url } of targets) {
+      const png = alphaOf(fileURLToPath(url));
+      const { width: w, height: h, alpha } = png;
+      const cx = Math.round((CITY_GROUND.x0 + CITY_GROUND.x1) / 2);
+      const cy = CITY_GROUND.middle;
+      expect(alpha[cy * w + cx], `${stem} court centre should be transparent`).toBeLessThan(40);
+      const visited = new Uint8Array(w * h);
+      const stack = [cy * w + cx];
+      visited[cy * w + cx] = 1;
+      let courtTop = h;
+      while (stack.length) {
+        const i = stack.pop()!;
+        const y = Math.floor(i / w), x = i % w;
+        if (y < courtTop) courtTop = y;
+        for (const j of [i - w, i + w, x > 0 ? i - 1 : -1, x + 1 < w ? i + 1 : -1]) {
+          if (j >= 0 && j < w * h && !visited[j] && alpha[j] < 40) {
+            visited[j] = 1;
+            stack.push(j);
+          }
+        }
+      }
+      const depth = wallRingDepth(stem);
+      const projectedCourtTop = CITY_GROUND.bottom - (CITY_GROUND.bottom - courtTop) * depth;
+      // Rear courtyard edge must sit high enough behind the settlement so buildings do not spill over the back wall,
+      // and never push so high that it opens a wide empty gap behind the town.
+      expect(projectedCourtTop, `${stem} (raw courtTop=${courtTop}, depth=${depth})`).toBeLessThanOrEqual(238);
+      expect(projectedCourtTop, `${stem} (raw courtTop=${courtTop}, depth=${depth})`).toBeGreaterThanOrEqual(185);
     }
   });
 
@@ -313,8 +379,10 @@ it('uses the dedicated Theodosian double-wall ring and footings for Walls of Con
     cities: [] as unknown[],
     tiles: [],
   };
-  const finished = { id: 1, owner: 0, pos: { q: 0, r: 0 }, visible: true, walls: true, walls_level: 3, constantinople_walls: true };
-  expect(cityRing({ ...baseView, cities: [finished] } as never, finished as never)).toBe('constantinople-walls');
+  const finishedCity = { id: 1, owner: 0, pos: { q: 0, r: 0 }, visible: true, walls: true, walls_level: 3, population: 8, constantinople_walls: true };
+  expect(cityRing({ ...baseView, cities: [finishedCity] } as never, finishedCity as never)).toBe('constantinople-walls');
+  const finishedMetro = { id: 3, owner: 0, pos: { q: 2, r: 0 }, visible: true, walls: true, walls_level: 3, population: 13, constantinople_walls: true };
+  expect(cityRing({ ...baseView, cities: [finishedMetro] } as never, finishedMetro as never)).toBe('constantinople-walls-metropolis');
   const building = { id: 2, owner: 0, pos: { q: 1, r: 0 }, visible: true, walls: false, constantinople_walls_stage: 1 };
   expect(cityRing({ ...baseView, cities: [building] } as never, building as never)).toBe('constantinople-walls-footings');
 });

@@ -39,6 +39,7 @@ it('the fixture view reports the empire as eliminated and still lists its standi
 
 it('the race lists only living empires, with no War badge for the eliminated one', () => {
   act(() => root.render(<VpTrack />));
+  act(() => container.querySelector<HTMLButtonElement>('[data-testid="leader-ribbon-toggle"]')?.click());
   const rows = [...container.querySelectorAll('.rv-row')];
   expect(rows).toHaveLength(5);
   expect(container.textContent).not.toContain(dead);
@@ -73,4 +74,38 @@ it('an alarm from an eliminated empire is not raised, but a living one is', () =
   const war = (by: number): Event[] => [{ type: 'WarDeclared', relation: { a: 0, b: by, state: 'War', security: null, effective_turn: view.turn, guarantee_until: 0, version: 2, war_id: 9, declarers: [by] } as Relation }];
   expect(alarmsForTurn(war(ELIMINATED.team), view, view)).toEqual([]);
   expect(alarmsForTurn(war(1), view, view).map((a) => a.kind)).toEqual(['war']);
+});
+
+it('LeaderRibbon does not crash when Seat 0 is eliminated in human play or AI-vs-AI Observer God view (#1063)', () => {
+  const base = useGame.getState().views![0];
+  const seat0Fallen = {
+    ...base,
+    players: base.players.map((p) => (p.team === base.team ? { ...p, alive: false } : p)),
+  };
+
+  // Human play (watching after own team falls): renders cleanly without throwing on undefined faction.
+  useGame.setState({ views: [seat0Fallen] });
+  expect(() => {
+    act(() => root.render(<VpTrack />));
+  }).not.toThrow();
+  expect(container.querySelector('[data-testid="leader-ribbon"]')).not.toBeNull();
+
+  // AI-vs-AI Observer God view: renders cleanly and drops the eliminated Seat 0 just like any other fallen AI.
+  useGame.setState({
+    views: [seat0Fallen],
+    observer: { ...useGame.getState().observer, active: true, perspective: 'god' },
+  });
+  expect(() => {
+    act(() => root.render(<VpTrack />));
+  }).not.toThrow();
+  const medallions = container.querySelectorAll('[data-testid="leader-ribbon"] .lr-medallion');
+  // 6 empires total, ELIMINATED + Seat 0 are both fallen -> 4 living medallions in God view.
+  expect(medallions).toHaveLength(4);
+
+  // Opening Rivals in God view applies the same living-team filter: no row or inspect action for Seat 0.
+  act(() => container.querySelector<HTMLButtonElement>('[data-testid="leader-ribbon-toggle"]')?.click());
+  const rivalRows = [...container.querySelectorAll('.rv-row')];
+  expect(rivalRows).toHaveLength(4);
+  const seat0Name = factionName(base.players.find((p) => p.id === base.me)!.faction);
+  expect(container.querySelector('[data-testid="leader-ribbon-popover"]')?.textContent).not.toContain(seat0Name);
 });

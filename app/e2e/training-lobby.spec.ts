@@ -3,8 +3,8 @@ import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 
 // Training (Hard, with each battle studied from the true state) is a research tool. A production
-// build never offers it to players (2026-11-21): the lobby lists Easy, Normal, Hard and Hard
-// (experimental) only, and a browser that remembers Training from an older build opens on Hard.
+// build never offers it to players (2026-11-21): the lobby lists Easy, Normal and Hard only,
+// and a browser that remembers Training or HardExperimental from an older build opens on Hard.
 test.use({ viewport: { width: 1000, height: 600 } });
 
 const level = (page: Page) => page.getByRole('radiogroup', { name: 'AI level', exact: true });
@@ -16,7 +16,7 @@ async function openLobby(page: Page, url: string) {
 }
 
 async function expectPlayerLevels(page: Page) {
-  await expect(level(page).getByRole('radio')).toHaveText([/^Easy/, /^Normal/, /^Hard(?! \(experimental\))/, /^Hard \(experimental\)/]);
+  await expect(level(page).getByRole('radio')).toHaveText([/^Easy/, /^Normal/, /^Hard/]);
   await expect(page.getByTestId('ai-level-note')).toHaveCount(0);
   await expect(page.getByRole('combobox', { name: /^Seat \d+ AI level$/ })).toHaveCount(0);
   await expect(level(page).getByRole('radio', { name: /Training/ })).toHaveCount(0);
@@ -28,7 +28,7 @@ test('the lobby offers the player levels only, even with the developer switch in
   await expectPlayerLevels(page);
 });
 
-for (const stored of ['Training', 'HardSearch']) {
+for (const stored of ['Training', 'HardSearch', 'HardExperimental']) {
   test(`a remembered ${stored} level opens as Hard and starts a game without the search flag`, async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(String(e)));
@@ -38,7 +38,7 @@ for (const stored of ['Training', 'HardSearch']) {
     }, stored);
     await openLobby(page, '/?client=wasm');
     await expectPlayerLevels(page);
-    await expect(level(page).getByRole('radio', { name: /^Hard(?! \(experimental\))/ })).toBeChecked();
+    await expect(level(page).getByRole('radio', { name: /^Hard/ })).toBeChecked();
     await expect(page.getByRole('combobox', { name: /^Seat \d+ AI level$/ })).toHaveCount(0);
     await page.getByRole('radiogroup', { name: 'Map size', exact: true }).getByRole('radio', { name: /^Small/ }).click();
     await page.getByRole('button', { name: /^Start game/ }).click();

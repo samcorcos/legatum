@@ -983,10 +983,10 @@ it('the Raze confirm of a city holding a world wonder lists what burns, with the
   view.tiles[site] = { ...view.tiles[site], landmark: { building: 'MaribDam', city: city.id, of: 0 } };
   act(() => root.render(<CityPanel city={city} view={view} />));
   const idle = container.querySelector('[data-testid="city-raze"]')!.textContent!;
-  expect(idle).toContain('destroys the Marib Dam (−2 VP)');
+  expect(idle).toContain('destroys the Marib Dam (−1 VP)');
   act(() => container.querySelector<HTMLButtonElement>('[data-testid="city-raze"] button')!.click());
   const confirm = container.querySelector('[data-testid="raze-confirm"]')!;
-  expect([...confirm.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['the Marib Dam (−2 VP)', '2 buildings: Granary, Workshop']);
+  expect([...confirm.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['the Marib Dam (−1 VP)', '2 buildings: Granary, Workshop']);
   const confirmButton = [...confirm.querySelectorAll('button')].find((b) => b.textContent === 'Confirm Raze')!;
   expect(confirmButton.className).toContain('danger');
   expect(confirmButton.className).not.toBe([...confirm.querySelectorAll('button')].find((b) => b.textContent === 'Cancel')!.className);

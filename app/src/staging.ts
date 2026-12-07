@@ -1,7 +1,7 @@
 // The online staging room, as specified in plans/game-protocol.md.
 import type { AiDifficulty, Faction } from './types';
 import { MAP_SIZES, levelFields, levelOf, mapDimensions, setDifficulty, type AiLevel, type Lobby, type MapSizeId, type Slot } from './lobby';
-import { apiFetch, joinCodeToSend, rememberSeat, rememberedSeat, defaultWsUrl, defaultSocketFactory, serverBase, type ServerStatus, type SocketFactory, type SocketLike } from './remote';
+import { apiFetch, joinCodeToSend, rememberSeat, rememberedSeatFor, socketRoom, defaultWsUrl, defaultSocketFactory, serverBase, type ServerStatus, type SocketFactory, type SocketLike } from './remote';
 
 // ---- Flag ----
 
@@ -28,8 +28,6 @@ interface StagingSeat {
   difficulty: AiDifficulty;
   /** Training (saved as `search`); servers from before it existed omit it (read as off). */
   search?: boolean;
-  /** Hard (experimental) (saved as `experimental`); omitted when off. */
-  experimental?: boolean;
 }
 
 export interface StagingConfig {
@@ -97,7 +95,7 @@ export function configFromLobby(l: Lobby): StagingConfig {
     ...(l.turnTimerSeconds ? { turn_timer_seconds: l.turnTimerSeconds } : {}),
     // Deals are on in every new game, online too (the host's WASM passes it to the setup).
     deals: true,
-    seats: l.slots.map((s) => ({ kind: KIND[s.kind], name: s.name, faction: s.faction, team: s.team, difficulty: s.kind === 'ai' ? l.difficulty : s.difficulty, ...(s.kind === 'ai' && levelOf(l) === 'Training' ? { search: true } : {}), ...(s.kind === 'ai' && levelOf(l) === 'HardExperimental' ? { experimental: true } : {}) })),
+    seats: l.slots.map((s) => ({ kind: KIND[s.kind], name: s.name, faction: s.faction, team: s.team, difficulty: s.kind === 'ai' ? l.difficulty : s.difficulty, ...(s.kind === 'ai' && levelOf(l) === 'Training' ? { search: true } : {}) })),
   };
 }
 
@@ -109,7 +107,7 @@ export function lobbyFromStaging(st: StagingState, includeOccupants = true): Lob
   const mapSize = (Object.keys(MAP_SIZES) as MapSizeId[]).find((k) => MAP_SIZES[k].width === c.width && MAP_SIZES[k].height === c.height) ?? { width: c.width, height: c.height };
   const aiLevels = c.seats.filter((s) => s.kind === 'ai').map((s) => levelOf(s));
   // Older online rooms could mix seat levels. Use their hardest AI level throughout.
-  const rank: Record<AiLevel, number> = { Easy: 0, Normal: 1, Hard: 2, HardExperimental: 3, Training: 4 };
+  const rank: Record<AiLevel, number> = { Easy: 0, Normal: 1, Hard: 2, Training: 3 };
   const level = aiLevels.reduce<AiLevel>((hardest, current) => rank[current] > rank[hardest] ? current : hardest, aiLevels[0] ?? 'Hard');
   return setDifficulty({
     mode: 'host',
@@ -119,7 +117,7 @@ export function lobbyFromStaging(st: StagingState, includeOccupants = true): Lob
     ...levelFields(level),
     slots: c.seats.map((s, i) => {
       const o = includeOccupants ? st.occupants[i] : null;
-      return { kind: SLOT_KIND[s.kind], name: o?.name ?? s.name, faction: o?.faction ?? s.faction, team: s.team, difficulty: s.difficulty, ...(levelOf(s) === 'Training' ? { search: true } : {}), ...(levelOf(s) === 'HardExperimental' ? { experimental: true } : {}) };
+      return { kind: SLOT_KIND[s.kind], name: o?.name ?? s.name, faction: o?.faction ?? s.faction, team: s.team, difficulty: s.difficulty, ...(levelOf(s) === 'Training' ? { search: true } : {}) };
     }),
   }, level);
 }
@@ -262,6 +260,7 @@ export class StagingClient {
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private pendingUpdate: { name?: string; faction?: Faction | 'Random' } | null = null;
   private leaving = false;
+  private readonly room: string;
 
   constructor(
     private readonly events: Partial<StagingEvents>,
@@ -269,7 +268,8 @@ export class StagingClient {
     private readonly factory: SocketFactory = defaultSocketFactory,
     private readonly host = false,
   ) {
-    const saved = rememberedSeat();
+    this.room = socketRoom(this.url, this.factory);
+    const saved = rememberedSeatFor(this.room);
     if (saved?.roomId && saved.token) {
       this.seat = saved.seat;
       this.name = saved.name;
@@ -378,12 +378,12 @@ export class StagingClient {
 
   private remember() {
     if (this.token && this.roomId && this.seat !== null) {
-      rememberSeat({ seat: this.seat, name: this.name, gameId: null, roomId: this.roomId, token: this.token });
+      rememberSeat({ seat: this.seat, name: this.name, gameId: null, roomId: this.roomId, token: this.token, room: this.room });
     }
   }
 
   private forget() {
-    if (this.roomId !== undefined && rememberedSeat()?.roomId === this.roomId) rememberSeat(null);
+    if (this.roomId !== undefined && rememberedSeatFor(this.room)?.roomId === this.roomId) rememberSeat(null);
     this.seat = null;
     this.token = undefined;
     this.roomId = undefined;
@@ -422,7 +422,7 @@ export class StagingClient {
         break;
       case 'staging_started':
         // Persist the compacted game seat and credential before closing the staging socket.
-        rememberSeat({ seat: msg.seat, name: this.name, gameId: msg.game_id, token: msg.token });
+        rememberSeat({ seat: msg.seat, name: this.name, gameId: msg.game_id, token: msg.token, room: this.room });
         this.disconnect();
         this.events.started?.(msg.seat, msg.game_id, msg.token);
         break;

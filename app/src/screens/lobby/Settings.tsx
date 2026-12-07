@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { offeredLevels, DIFFICULTY_INFO, LEVEL_LABEL, MAP_SIZES, levelOf, mapSizeLabel, notes, setDifficulty, setMapSize, setObserver, type AiLevel, type Lobby, type MapSizeId } from '../../lobby';
+import { offeredLevels, DIFFICULTY_INFO, LEVEL_LABEL, MAP_SIZES, levelOf, mapSizeLabel, notes, setDifficulty, setMapSize, type AiLevel, type Lobby, type MapSizeId } from '../../lobby';
 import { randomSeed } from './randomSeed';
 
-const LEVEL_SUB: Record<AiLevel, string> = { Easy: 'Forgiving', Normal: 'Standard', Hard: 'Ruthless', HardExperimental: 'Plans ahead', Training: 'Research tool' };
+const LEVEL_SUB: Record<AiLevel, string> = { Easy: 'Forgiving', Normal: 'Standard', Hard: 'Ruthless', Training: 'Research tool' };
 
 function Segmented<T extends string>({
   label,
@@ -86,20 +86,14 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
           onChange={(d) => onChange(setDifficulty(lobby, d))}
         />
       )}
-      {anyAi && (levelOf(lobby) === 'Training' || levelOf(lobby) === 'HardExperimental') && <div className="muted lobby-level-note" data-testid="ai-level-note">{DIFFICULTY_INFO[levelOf(lobby)]}</div>}
+      {anyAi && levelOf(lobby) === 'Training' && <div className="muted lobby-level-note" data-testid="ai-level-note">{DIFFICULTY_INFO.Training}</div>}
       {/* Rarely needed: closed by default. Hidden from a viewer who can't change it (a guest). */}
       {onChange && <details className="lobby-advanced" open={advancedOpen || seedNeedsFix} onToggle={(e) => {
         // A seed that needs fixing keeps the section open, so its red field stays beside the error.
         if (seedNeedsFix && !e.currentTarget.open) e.currentTarget.open = true;
         else setAdvancedOpen(e.currentTarget.open);
       }}>
-        <summary onClick={(e) => { if (seedNeedsFix) e.preventDefault(); }}>Advanced settings{lobby.observer ? <span className="lobby-advanced-on"> · AI vs AI observer</span> : lobby.training ? <span className="lobby-advanced-on"> · Coach questions on</span> : null}</summary>
-        {change && lobby.mode !== 'host' && (
-          <Segmented label="AI vs AI observer" value={lobby.observer ? 'On' : 'Off'} options={[
-            { id: 'Off', label: 'Off', sub: 'Play normally' },
-            { id: 'On', label: 'On', sub: 'Watch all AI empires' },
-          ]} onChange={(value: 'On' | 'Off') => onChange(setObserver(lobby, value === 'On'))} />
-        )}
+        <summary onClick={(e) => { if (seedNeedsFix) e.preventDefault(); }}>Advanced settings{lobby.training ? <span className="lobby-advanced-on"> · Coach questions on</span> : null}</summary>
         {change && lobby.mode !== 'host' && !lobby.observer && (
           <Segmented label="Coach questions" value={lobby.training ? 'On' : 'Off'} options={[
             { id: 'Off', label: 'Off', sub: 'Play normally' },

@@ -6,6 +6,7 @@ import type { LookId } from '../brand/look';
 import { iconEpoch, tintedIcon } from '../icons';
 import { unitIconName } from '../data';
 import { barbarianMiniatureImage, miniatureImage, roundelImage } from '../unitArt';
+import type { UnitAnimFrame } from '../unitAnim';
 import { healthColor, playerInk, rgba } from '../theme';
 import { ATLAS, mapPlayerColor, mapPlayerTint } from './style';
 import type { Rect } from './compass';
@@ -106,8 +107,37 @@ export function drawToken(
   owner: number,
   alpha = 1,
   faction?: Faction,
+  animFrame?: UnitAnimFrame | null,
 ) {
   const q = Math.round(w * 2) / 2;
+  if (animFrame) {
+    const stoneBase = !!animFrame.meta.stoneBase;
+    const base = cached(`animbase|${look}|${color}|${q}|${dpr}|${stoneBase ? 1 : 0}`, () =>
+      animatedTokenBase(color, q, dpr, stoneBase),
+    );
+    const S = miniSide(q);
+    const [cw, ch] = animFrame.meta.cell;
+    const [px, py] = animFrame.meta.pivot;
+    const footY = y + S * 0.4;
+    // Static miniatures fill ~88% of their 256px square; compensate when extended attack weapons widen the shared cell.
+    const figScale = animFrame.meta.figureHeightFrac
+      ? Math.max(0.85, Math.min(2.1, 0.88 / animFrame.meta.figureHeightFrac))
+      : 1;
+    const drawW = S * figScale;
+    const drawH = S * figScale * (ch / Math.max(1, cw));
+    const dx = x - (px / Math.max(1, cw)) * drawW;
+    const dy = footY - (py / Math.max(1, ch)) * drawH;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(base.c, x - base.ax, y - base.ay, base.w, base.h);
+    if (animFrame.meta.mode === 'pixel') ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(animFrame.image, animFrame.sx, animFrame.sy, animFrame.sw, animFrame.sh, dx, dy, drawW, drawH);
+    ctx.restore();
+    ctx.globalAlpha = alpha;
+    drawPlayerNumber(ctx, look, owner, x - w * 0.9, y - w * 0.85, faction);
+    ctx.globalAlpha = 1;
+    return;
+  }
   const icon = unitIconName(kind, faction);
   // Normal zoom: the painted miniature on a base washed in the owner's colour; the engraved glyph counter until its image loads.
   const art = miniatureImage(kind, faction);
@@ -189,6 +219,47 @@ function miniatureToken(art: HTMLImageElement, color: string, w: number, dpr: nu
   pg.fillStyle = rgba(shadedStone, 0.52); pg.fill();
   g.drawImage(p, cx - S / 2, top, S, S);
   // Anchor at the token's centre: the figure's body is centred on the hex, the base just below it.
+  return { c, ax: cx, ay: top + S * 0.5, w: size, h: size };
+}
+
+/** Cached vellum pool + ground contact ellipse / owner ring beneath an opt-in animated unit sprite (#1042). */
+function animatedTokenBase(color: string, w: number, dpr: number, stoneBase: boolean): Sprite {
+  const S = miniSide(w);
+  const pad = Math.max(4, Math.ceil(S * (MINI.haloR - 0.5)) + 3);
+  const size = S + 2 * pad;
+  const [c, g] = canvas(size, size, dpr);
+  const cx = pad + S / 2, top = pad;
+  {
+    const hr = S * MINI.haloR;
+    g.save();
+    g.translate(cx, top + S * 0.56);
+    g.scale(1, 0.92);
+    const grad = g.createRadialGradient(0, 0, 0, 0, 0, hr);
+    grad.addColorStop(0, rgba(ATLAS.seat.plate, MINI.halo));
+    grad.addColorStop(0.6, rgba(ATLAS.seat.plate, MINI.halo * 0.62));
+    grad.addColorStop(1, rgba(ATLAS.seat.plate, 0));
+    g.fillStyle = grad;
+    g.beginPath(); g.arc(0, 0, hr, 0, Math.PI * 2); g.fill();
+    g.restore();
+  }
+  const baseY = top + S * 0.9, baseRx = S * 0.27, baseRy = S * 0.09;
+  const ring = MINI.ring;
+  if (stoneBase) {
+    const shadedStone = mixInk(color, 0.46);
+    const ellipse = (rx: number, ry: number, fill: string) => { g.beginPath(); g.ellipse(cx, baseY, rx, ry, 0, 0, Math.PI * 2); g.fillStyle = fill; g.fill(); };
+    g.beginPath(); g.ellipse(cx + 1, baseY + 1.6, baseRx + 3 + ring, baseRy + 2.4 + ring * 0.4, 0, 0, Math.PI * 2); g.fillStyle = ATLAS.tone.shadow; g.fill();
+    ellipse(baseRx + 2.4 + ring + 1, baseRy + 1.8 + ring * 0.4 + 0.8, INK.atlas.ink);
+    ellipse(baseRx + 2.4 + ring, baseRy + 1.8 + ring * 0.4, color);
+    ellipse(baseRx + 2.4, baseRy + 1.8, rgba(shadedStone, 0.82));
+    g.strokeStyle = INK.atlas.ink; g.lineWidth = ATLAS.pen.thin; g.stroke();
+  } else {
+    // Base-free animated unit: subtle drawn umber contact ellipse + owner colour ground ring so ownership stays unmistakable.
+    g.beginPath(); g.ellipse(cx, baseY + 0.5, baseRx + 1.5, baseRy + 1.2, 0, 0, Math.PI * 2);
+    g.fillStyle = rgba(INK.atlas.ink, 0.22); g.fill();
+    g.beginPath(); g.ellipse(cx, baseY + 0.5, baseRx + 2.2 + ring * 0.5, baseRy + 1.6 + ring * 0.25, 0, 0, Math.PI * 2);
+    g.strokeStyle = INK.atlas.ink; g.lineWidth = ring + 1.2; g.stroke();
+    g.strokeStyle = color; g.lineWidth = ring; g.stroke();
+  }
   return { c, ax: cx, ay: top + S * 0.5, w: size, h: size };
 }
 

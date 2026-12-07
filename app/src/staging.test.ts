@@ -37,21 +37,6 @@ describe('staging room model', () => {
     vi.unstubAllGlobals();
   });
 
-  it('carries Hard (experimental) to the server and back', () => {
-    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
-    try {
-      const l = setDifficulty(setSlot(newLobby('host', '77'), 1, { kind: 'ai' }), 'HardExperimental');
-      const config = configFromLobby(l);
-      expect(config.seats[1]).toMatchObject({ kind: 'ai', difficulty: 'Hard', experimental: true });
-      expect(config.seats[0]).not.toHaveProperty('experimental');
-      expect(configFromLobby(setDifficulty(l, 'Hard')).seats[1]).not.toHaveProperty('experimental');
-      const { seed, ...rest } = config;
-      const back = lobbyFromStaging({ room_id: 'r', config: rest, seed, occupants: l.slots.map(() => null) });
-      expect(levelOf(back)).toBe('HardExperimental');
-      expect(buildSetup(back).players.find((p) => !p.is_human)).toMatchObject({ difficulty: 'Hard', experimental: true });
-    } finally { vi.unstubAllGlobals(); }
-  });
-
   it('a room that says Training reads as Hard for players, and is sent on as Hard', () => {
     vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
     try {
@@ -289,7 +274,7 @@ describe('StagingClient', () => {
     expect(connection).toHaveBeenLastCalledWith(false);
     expect(c.leave()).toBe(false);
     expect(c.seat).toBe(1);
-    expect(rememberedSeat()).toMatchObject({ seat: 1, roomId: 'r1', token: 'secret' });
+    expect(rememberedSeat()).toMatchObject({ seat: 1, roomId: 'r1', token: 'secret', room: 'http://h' });
     expect(sockets[0].types()).not.toContain('staging_leave');
     vi.advanceTimersByTime(1000); sockets[1].open();
     expect(sockets[1].sent).toEqual([{ type: 'staging_watch' }, { type: 'staging_take', seat: 1, name: 'Alice', token: 'secret' }]);
@@ -348,13 +333,38 @@ describe('staging credential persistence', () => {
     client.disconnect();
     const second = new FakeSocket('ws://h/ws');
     const started = vi.fn(() => {
-      expect(rememberedSeat()).toEqual({ seat: 1, name: 'Alice II', gameId: 'game', token: 'secret' });
+      expect(rememberedSeat()).toEqual({ seat: 1, name: 'Alice II', gameId: 'game', token: 'secret', room: 'http://h' });
     });
     const reload = new StagingClient({ started }, second.url, () => second);
     reload.connect(); second.open();
     expect(second.sent).toEqual([{ type: 'staging_watch' }, { type: 'staging_take', seat: 3, name: 'Alice II', token: 'secret' }]);
     second.push({ type: 'staging_started', game_id: 'game', seat: 1, token: 'secret' });
     expect(started).toHaveBeenCalledWith(1, 'game', 'secret');
+  });
+
+  it('does not take a staging seat with a credential saved for another room', () => {
+    rememberSeat({ seat: 1, name: 'Alice', gameId: null, roomId: 'r1', token: 'secret', room: 'https://relay.test/rooms/a' });
+    const socket = new FakeSocket('wss://relay.test/rooms/b/ws');
+    const client = new StagingClient({}, socket.url, () => socket);
+    client.connect();
+    socket.open();
+    expect(socket.types()).toEqual(['staging_watch']);
+    expect(socket.types()).not.toContain('staging_take');
+    expect(socket.sent.some((frame) => JSON.stringify(frame).includes('secret'))).toBe(false);
+    client.disconnect();
+  });
+
+  it('takes a staging seat with a credential saved for the same room', () => {
+    rememberSeat({ seat: 1, name: 'Alice', gameId: null, roomId: 'r1', token: 'secret', room: 'https://relay.test/rooms/a' });
+    const socket = new FakeSocket('wss://relay.test/rooms/a/ws');
+    const client = new StagingClient({}, socket.url, () => socket);
+    client.connect();
+    socket.open();
+    expect(socket.sent).toEqual([
+      { type: 'staging_watch' },
+      { type: 'staging_take', seat: 1, name: 'Alice', token: 'secret' },
+    ]);
+    client.disconnect();
   });
 
   it.each(['staging_seat_lost', 'staging_closed', 'leave'] as const)('forgets the credential on %s', (type) => {
@@ -374,7 +384,7 @@ describe('staging credential persistence', () => {
   });
 
   it.each(['staging_closed', 'staging_seat_lost', 'leave'] as const)('keeps a left game credential when an unrelated room reports %s', (type) => {
-    const saved = { seat: 1, name: 'Alice', gameId: 'running-game', token: 'game-secret', autoJoin: false };
+    const saved = { seat: 1, name: 'Alice', gameId: 'running-game', token: 'game-secret', autoJoin: false, room: 'http://h' };
     rememberSeat(saved);
     const socket = new FakeSocket('ws://h/ws');
     const client = new StagingClient({}, socket.url, () => socket);

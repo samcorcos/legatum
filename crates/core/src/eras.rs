@@ -90,6 +90,7 @@ pub static TECHS: [TechDef; TechId::ALL.len()] = {
         t(Irrigation, "Irrigation", 0, 24, &[]),
         t(BronzeWorking, "Bronze Working", 0, 26, &[]),
         t(Masonry, "Masonry", 0, 30, &[]),
+        t(Sailing, "Sailing", 0, 30, &[]),
         t(Currency, "Currency", 0, 32, &[]),
         t(Writing, "Writing", 0, 38, &[]),
         // Classical
@@ -151,26 +152,44 @@ pub static TECHS: [TechDef; TechId::ALL.len()] = {
 };
 
 /// Rules 104 split four crowded technologies: each new one took unlocks from the older one beside
-/// it here (old, new).
-pub const SPLIT_TECHS: [(TechId, TechId); 4] = [
-    (TechId::IronWorking, TechId::Horsemanship),
-    (TechId::Machinery, TechId::Guilds),
-    (TechId::Railways, TechId::SteamPower),
-    (TechId::ReplaceableParts, TechId::AssemblyLine),
+/// Technologies split out of an earlier parent technology whose unlocks they inherited:
+/// `(introduced_in_rules, old, new)` (rules 104 four-way card splits, plus rules 111
+/// `Currency -> Sailing` Coast embarkation). Used only by tooling reads of recorded historical
+/// positions (`grant_split_techs_for_version` / `grant_split_techs`).
+pub const SPLIT_TECHS: [(u32, TechId, TechId); 5] = [
+    (104, TechId::IronWorking, TechId::Horsemanship),
+    (104, TechId::Machinery, TechId::Guilds),
+    (104, TechId::Railways, TechId::SteamPower),
+    (104, TechId::ReplaceableParts, TechId::AssemblyLine),
+    (111, TechId::Currency, TechId::Sailing),
 ];
 
-/// For a position recorded before rules 104: an empire that knew the old technology of a split
-/// also knows the new one, so it keeps every unlock and bonus it had. Never used on a live game.
-pub fn grant_split_techs(state: &mut GameState) {
+/// For a position recorded before a split's introducing rules version: an empire that knew the
+/// old technology also knows the new one, so it keeps every unlock and bonus it had without
+/// contaminating newer positions that chose not to research an earlier split. Never used on a
+/// live game. When `save_version` is `None` (bare unversioned audit states), all splits apply.
+pub fn grant_split_techs_for_version(state: &mut GameState, save_version: Option<u64>) {
     for player in &mut state.players {
-        for (old, new) in SPLIT_TECHS {
-            if player.techs.contains(&old) {
-                player.techs.insert(new);
+        let mut granted = false;
+        for (introduced_in, old, new) in SPLIT_TECHS {
+            if save_version.is_none_or(|n| n < u64::from(introduced_in))
+                && player.techs.contains(&old)
+                && player.techs.insert(new)
+            {
+                granted = true;
             }
         }
-        let known = player.techs.clone();
-        player.research_queue.retain(|tech| !known.contains(tech));
+        if granted {
+            let known = player.techs.clone();
+            player.research_queue.retain(|tech| !known.contains(tech));
+        }
     }
+}
+
+/// For a position recorded before rules 104 (or with no version tag): applies every historical
+/// technology split. Never used on a live game.
+pub fn grant_split_techs(state: &mut GameState) {
+    grant_split_techs_for_version(state, None);
 }
 
 pub fn tech_def(tech: TechId) -> &'static TechDef {

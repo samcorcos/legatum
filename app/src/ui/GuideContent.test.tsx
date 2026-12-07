@@ -101,7 +101,7 @@ it('names every scoring category and the current-era research queue controls', (
   expect(cities).not.toContain('Each click on a new technology adds it to the end of the queue.');
   expect(cities).toContain('Once you know Education, a technology another empire knows costs a further 5% less.');
   expect(cities).toContain('Electricity unlocks Stock Exchanges and adds 1 Science for each University and Research Lab.');
-  expect(cities).toContain('Currency (Markets, Coast embarkation)');
+  expect(cities).toContain('Sailing (Coast embarkation), Currency (Markets)');
   expect(cities).toContain('The Aztecs skip Chivalry because they have no horses. They still research Horsemanship because it improves Pastures and Ranches.');
   expect(cities).toContain('Ballistics unlocks Field Cannons and gives ranged land units 1 more experience per shot at a unit.');
   expect(renderToStaticMarkup(<GuideContent section="combat" />)).toContain('Once you know Ballistics, a ranged land unit earns 1 more experience for each shot at a unit.');
@@ -275,8 +275,8 @@ it('teaches Age cards as prices: Pay, the seven kinds, 1 VP and 2 VP Ages, risin
   expect(page).toContain('You can pay one Age card per turn.');
   expect(page).toContain('A card never expires, but you pay the price of the Age in which you pay it.');
   expect(page).toContain('Every payment is public.');
-  expect(page).toContain('The cards of the Classical, Medieval, Renaissance and Industrial Ages are worth 1 VP.');
-  expect(page).toContain('The cards of the Machine, World War, Modern and Future Ages are worth 2 VP and cost more.');
+  expect(page).toContain('The cards of the Classical, Medieval, Renaissance, Industrial, Machine and World War Ages are worth 1 VP.');
+  expect(page).toContain('The cards of the Modern and Future Ages are worth 2 VP and cost more.');
   expect(page).toContain('There are seven kinds of card. Five are paid:');
   const kinds = [...doc.querySelectorAll('[data-testid="guide-age-kinds"] li b')].map(b => b.textContent);
   expect(kinds).toEqual(['Tribute.', 'Treatise.', 'Triumph.', 'Levy.', 'Emigration.']);

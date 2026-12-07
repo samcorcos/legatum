@@ -102,7 +102,7 @@ describe.skipIf(!available)('eras: core behavior', () => {
     city(s, 0, 12, 5, 2, []);
     city(s, 1, 22, 22, 3, [], true);
     city(s, 2, 22, 5, 3, [], true);
-    for (const p of [0, 1]) { s.players[p].techs = ['Irrigation', 'BronzeWorking', 'Masonry', 'Currency']; s.players[p].science = 500; s.players[p].research = 'Writing'; s.players[p].research_queue = ['Writing']; }
+    for (const p of [0, 1]) { s.players[p].techs = ['Irrigation', 'BronzeWorking', 'Masonry', 'Sailing', 'Currency']; s.players[p].science = 500; s.players[p].research = 'Writing'; s.players[p].research_queue = ['Writing']; }
     s.players[2].techs = ['Irrigation']; s.players[2].research = 'Masonry'; s.players[2].research_queue = ['Masonry'];
     const { fixtureClient, core } = pair(s);
     for (let turn = 0; turn < 3; turn++) {
@@ -139,7 +139,8 @@ describe.skipIf(!available)('eras: core behavior', () => {
     (expect(fixtureClient.view(0).units.find((u) => u.id === spearman.id)!.moves_left).toMatchSnapshot(), void (core.view(0).units.find((u) => u.id === spearman.id)!.moves_left));
     const cv = (client: FixtureClient | WasmClient) => { const v = client.view(0).cities.find((x) => x.id === c.id)!; return [v.strength, v.walls_level, v.walls]; };
     (expect(cv(fixtureClient)).toMatchSnapshot(), void (cv(core)));
-    expect(core.view(0).cities.find((x) => x.id === c.id)!.walls_level).toBe(3);
+    // Standing Walls sync to the owner's current era (Ancient = tier 1).
+    expect(core.view(0).cities.find((x) => x.id === c.id)!.walls_level).toBe(1);
     const unlocks = (client: FixtureClient | WasmClient) => client.view(0).research.unlocks.map((u) => [u.tech, u.item, u.cost, u.yields, u.city_strength]);
     (expect(unlocks(fixtureClient)).toMatchSnapshot(), void (unlocks(core)));
   });
@@ -147,7 +148,7 @@ describe.skipIf(!available)('eras: core behavior', () => {
   it('a received free-technology grant is limited to the current era in both engines', () => {
     const s = fixture();
     city(s, 0, 5, 5, 3, [], true); city(s, 1, 22, 22, 3, [], true);
-    s.players[1].techs = ['Irrigation', 'BronzeWorking', 'Masonry', 'Currency'];
+    s.players[1].techs = ['Irrigation', 'BronzeWorking', 'Masonry', 'Sailing', 'Currency'];
     s.players[1].freeTechsPending = 3; s.players[1].freeTechsFrom = 0;
     const { fixtureClient, core } = pair(s);
     const pick = (techs: TechId[]): Order[] => [{ type: 'Action', action: { action: 'ChooseFreeTechs', techs } }];
@@ -157,6 +158,6 @@ describe.skipIf(!available)('eras: core behavior', () => {
     (expect(era(a.events)).toMatchSnapshot(), void (era(b.events)));
     expect(a.events.some((e) => e.type === 'EraEntered')).toBe(true);
     (expect(fixtureClient.view(1).actions).toMatchSnapshot(), void (core.view(1).actions));
-    expect(TECHS.filter((t) => TECH_ERA[t] === 0)).toHaveLength(5);
+    expect(TECHS.filter((t) => TECH_ERA[t] === 0)).toHaveLength(6);
   });
 });

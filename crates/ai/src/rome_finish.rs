@@ -205,6 +205,10 @@ impl Planner<'_> {
     fn rome_finish_score(&self, city: &CityView, distance: i32) -> i32 {
         let v = self.view();
         let known = v.cities.iter().filter(|c| c.owner == city.owner).count() as i32;
+        let ranged_garrison = self.faction == Faction::Rome
+            && v.units
+                .iter()
+                .any(|u| u.owner == city.owner && u.pos == city.pos && u.military && u.ranged > 0);
         distance
             + (known - 1).clamp(0, 3) * CITY_COUNT_HEXES
             + if self.rome_finish_stubborn(city.owner) {
@@ -217,6 +221,7 @@ impl Planner<'_> {
             } else {
                 0
             }
+            + if ranged_garrison { 8 } else { 0 }
     }
 
     /// Pick the opening's city among `candidates` (legal, reachable rival cities; `distance`

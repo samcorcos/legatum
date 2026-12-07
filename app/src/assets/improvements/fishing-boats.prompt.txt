@@ -1,0 +1,5 @@
+Tool: Antigravity generate_image (Gemini image generation)
+References: app/src/assets/improvements/aquaculture.png, improvement-fishing-boats-256.png
+Prompt:
+Top-down three-quarter isometric painted oil and watercolor strategy-game map sprite of two ancient weathered wooden coastal fishing boats (one slightly larger with a furled linen lateen sail and draped hemp fishing net, one smaller wooden rowboat with oars and fish baskets) plus a small floating ring of cork net buoys, isolated cleanly on a pure solid flat white background #FFFFFF with NO water patch, NO blue background, NO ocean, NO beach, NO shoreline, NO frame, NO shadow halo. Matches the exact warm painterly historical strategy game miniature style, brushwork, and compact centered scale of the reference aquaculture map sprite so the boats can sit directly on existing water hexes.
+Post-processing: flood-fill white background to alpha, fringe de-halo, trim + 6% padding, Lanczos resize to 256/128/64 px RGBA (#932).

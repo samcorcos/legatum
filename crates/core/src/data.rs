@@ -152,7 +152,9 @@ pub const SETTLER_MIN_POP: i32 = 2;
 /// Gold every empire starts with.
 pub const START_GOLD: i32 = 60;
 /// Fixed duration in turns for Gold-per-turn (GPT) diplomatic deal obligations.
-pub const GPT_DEAL_TURNS: u32 = 10;
+pub const GPT_DEAL_TURNS: u32 = 30;
+/// Fixed duration in turns for strategic resource supply lease obligations.
+pub const RESOURCE_DEAL_TURNS: u32 = 30;
 /// Military units per empire (not per city) with no gold upkeep. Scouts never count
 /// (`pays_upkeep`).
 pub const FREE_MILITARY_UNITS: i32 = 2;
@@ -1075,18 +1077,21 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
         Masonry => &[("Quarries upgrade: Deep Quarry (+1 Production)", Production)],
         Philosophy => &[("+1 Science in every city", CityScience)],
         BronzeWorking => &[("Can build Mines on bare Hills (+1 Production)", Production)],
-        GreenRevolution => &[("Can build Aquaculture on Coast (+1 Food)", Other)],
+        GreenRevolution => &[
+            ("Can build Aquaculture on Coast (+1 Food)", Other),
+            ("Fishing Boats upgrade: Aquaculture (+1 Food)", Other),
+        ],
+        Sailing => &[("Units can embark onto Coast", Other)],
         Education => &[("Technologies others know cost 5% less", Other)],
         Banking => &[("Buying with Gold costs 10% less", Other)],
         Flight => &[("Cities see 1 tile farther", Other)],
         Electricity => &[("+1 Science per University family", CityScience)],
-        Currency => &[("Units can embark onto Coast", Other)],
-        Writing | Industrialization | Electronics => &[],
+        Currency | Writing | Industrialization | Electronics => &[],
     }
 }
 
 /// Technology that unlocks embarking land units onto Coast tiles (v1 Coast-only embarkation).
-pub const EMBARK_TECH: TechId = TechId::Currency;
+pub const EMBARK_TECH: TechId = TechId::Sailing;
 
 /// Every immediate effect of a technology, for any faction.
 pub fn tech_card_effects(tech: TechId) -> Vec<&'static str> {
@@ -1260,6 +1265,10 @@ pub const BUILT_IN_SIEGE_ERA: u8 = 4;
 
 /// The highest Walls level (`wall_tier`): level IX.
 pub const MAX_WALL_TIER: u8 = 9;
+/// Maximum stackable `UpgradeWalls` fortifications on a walled city (+10% HP each, up to +50%).
+pub const MAX_WALL_UPGRADES: u8 = 5;
+/// Percentage bonus to a city's era-scaled Walls HP bar per `UpgradeWalls` stack.
+pub const WALL_UPGRADE_BONUS_PERCENT: i32 = 10;
 
 pub fn wall_level_label(level: u8) -> &'static str {
     ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX"]
@@ -2158,11 +2167,11 @@ pub fn tech_era(tech: TechId) -> &'static str {
     crate::eras::era_name(crate::eras::era_of_tech(tech))
 }
 
-/// Completed level of a city's Walls, including the per-city upgrades.
-/// Production for the next Walls level: level n costs 80 x (n + 1). A city without Walls is
-/// quoted the first upgrade (to level II), the price it will pay once Walls are built.
-pub fn upgrade_walls_cost(level: u8) -> i32 {
-    80 * (i32::from(level.max(1)) + 2)
+/// Production for the next stackable `UpgradeWalls` fortification (+10% Walls HP, up to
+/// `MAX_WALL_UPGRADES`): upgrade `k` (0-indexed) costs `80 * (k + 3)` (240, 320, 400, 480, 560).
+/// Repairing at cap uses the top upgrade cost (560).
+pub fn upgrade_walls_cost(upgrades: u8) -> i32 {
+    80 * (i32::from(upgrades.min(MAX_WALL_UPGRADES.saturating_sub(1))) + 3)
 }
 
 pub fn wall_tier(city: &crate::state::City) -> u8 {

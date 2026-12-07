@@ -1,27 +1,28 @@
-//! Gene `rome_found_now` (with `roman_founders`): Hard Rome turns every veteran into a city.
+//! Gene `rome_found_now` (with `roman_founders`): Hard Rome turns spare veterans into safe cities
+//! while keeping a defensible standing army.
 //!
 //! Rome has no Settlers: a full-health melee unit of level 1 or higher founds a city, and the
-//! unit is the whole price. The older founding path sent at most one veteran a turn, only
-//! after the opening march, only below six cities and only while the army outnumbered the
-//! cities, and it put each veteran through the Settler's site search (quality floors, trip
-//! and army-near gates). A veteran that failed any of those went back to the army and was
-//! parked as a guard. This pass replaces that path:
-//! - **who**: every full-health melee veteran without an order, except the garrison of a city
-//!   with an at-war unit within `GARRISON_ALARM` hexes, a unit a live siege still needs, and
-//!   the Colonia's reserved founder (gene `rome_colonia`).
-//! - **where**: the known legal site it reaches soonest (any land the rules allow, so cities
-//!   pack at the minimum spacing), the better land first among equals. Only a site an at-war
-//!   army in view could take straight back is left out.
+//! unit is the whole price. This pass replaces the older one-per-turn Settler-search path:
+//! - **who**: full-health melee veterans without an order, up to a 6-city cap (5 after turn 130),
+//!   while preserving a standing-army floor (at least 1 soldier for city 2 and 2–3 at 2+ cities
+//!   at peace, `planned_cities + 1` while at public War even if rival cities are in fog). Skips
+//!   the garrison of a city with an at-war unit within `GARRISON_ALARM` hexes, a unit a live
+//!   siege still needs, and the Colonia's reserved founder (gene `rome_colonia`).
+//! - **where**: a known legal site within `MAX_TRAVEL_TURNS` (balanced by site score and travel
+//!   time), excluding war-front tiles (within 3 hexes of an at-war enemy city or 2 hexes of an
+//!   at-war military unit), low-score sites once established (`own_cities >= 3`), and sites an
+//!   at-war army in view could immediately break (`MAX_FRESH_CITY_LOSS`).
 //! - **commitment**: the chosen site is remembered (`CampaignMemory::rome_found_sites`) and
 //!   kept until the unit founds there or the site stops being legal, reachable or holdable,
 //!   so a veteran never trades sites back and forth.
 //! - **claims**: the pass runs before the military passes, so guard, garrison and staging
 //!   passes find the veteran already ordered.
 //! - **wounded**: a wounded veteran is a city waiting on its health. It rests, or steps out of
-//!   reach (gene `roman_veteran_retreat`), at any city count and during the opening march; a
-//!   siege keeps it only above `SIEGE_MIN_HP`, and a fallen enemy city in reach is entered.
-//! - **replacements**: melee is trained for the next founders at any city count
-//!   (`production.rs`).
+//!   reach (gene `roman_veteran_retreat`); a siege keeps it only above `SIEGE_MIN_HP`, and a
+//!   fallen enemy city in reach is entered.
+//! - **replacements**: melee replacements are prioritized while below 5 cities (through turn 90,
+//!   in the capital or pop 3+ cities, subject to army and funding gates in `production.rs`),
+//!   leaving mature cities free for economy and combined arms.
 //!
 //! Gene `rome_recruit_captures` (with `rome_found_now`) keeps veterans out of the occupation
 //! lock: the move into a fallen city goes to a recruit when one can make it
@@ -106,17 +107,21 @@ impl Planner<'_> {
         if self.rome_garrison_alarm(u) {
             return Some(Kept::Garrison);
         }
-        // Gene `rome_opening_march`: the opening siege keeps the units at its walls.
-        // Gene `rome_drill_rotation`: with two recruits in the wing the veteran has done its
-        // part and its further hits would only spend the city's HP.
+        // Gene `rome_opening_march`: the opening siege keeps the units at its walls,
+        // EXCEPT when Rome still has fewer than 3 cities: founding city #2 and #3 right away
+        // beats holding a veteran hostage until T51 (unless the city is about to fall now).
         if let Some(city) = self.rome_opening_city()
             && self.view().at_war(self.view().me, city.owner)
-            // Gene `rome_opening_finish`: while the victim's open city stands, every veteran
-            // stays on the campaign (192 Hard games: victims eliminated by turn 50, 39 to 52).
-            && (u.pos.distance(city.pos) <= 3 || (self.rome_finish() && !city.walls))
             && !(self.rome_drill() && self.rome_wing_recruits(city.pos) >= 2)
         {
-            return Some(Kept::Siege);
+            let own_cities = self.ctx.own_cities.len();
+            let about_to_fall = !city.walls && city.hp <= 60 && u.pos.distance(city.pos) <= 2;
+            if own_cities >= 3
+                && (u.pos.distance(city.pos) <= 3 || (self.rome_finish() && !city.walls))
+                || about_to_fall
+            {
+                return Some(Kept::Siege);
+            }
         }
         // Gene `roman_finish_siege`: a capture that forecasts only with this unit keeps it.
         if let Some((city, ids)) = self.roman_live_siege()
@@ -158,6 +163,12 @@ impl Planner<'_> {
             return;
         }
         let v = self.view();
+        let own_cities = self.ctx.own_cities.len();
+        // Keep promoted veterans as soldiers once the core empire is established or late in the game.
+        if own_cities >= 6 || (v.turn > 130 && own_cities >= 5) {
+            self.campaigns.rome_found_sites.clear();
+            return;
+        }
         let alive: Vec<UnitId> = self.ctx.own_units.iter().map(|u| u.id).collect();
         self.campaigns
             .rome_found_sites
@@ -172,19 +183,56 @@ impl Planner<'_> {
         if veterans.is_empty() {
             return;
         }
+        let at_war_any = v
+            .players
+            .iter()
+            .any(|p| p.id != v.me && p.alive && !p.id.is_barbarian() && v.at_war(v.me, p.id));
+        let mut military_left = self
+            .ctx
+            .own_units
+            .iter()
+            .filter(|u| u.military && u.kind != legatum_core::UnitKind::Scout)
+            .count();
         veterans.sort_by_key(|u| u.id);
         let gap = v.rule_experiments.min_city_gap(v.faction_of(v.me));
-        // Every tile the rules, as far as we know them, let us found on and that the visible
-        // at-war army would not take straight back.
+        let min_score = if own_cities >= 3 { 25 } else { 0 };
+        // Every tile the rules, as far as we know them, let us found on, away from active
+        // enemy war fronts and strong enough to be worth city upkeep.
         let open: Vec<bool> = (0..v.tiles.len())
             .map(|i| {
                 let h = self.ctx.hex_at(i);
+                let near_war_city = self.ctx.enemy_cities.iter().any(|c| {
+                    !c.owner.is_barbarian() && v.at_war(v.me, c.owner) && c.pos.distance(h) <= 3
+                });
+                let near_war_unit = self.ctx.threat_units.iter().any(|e| {
+                    e.military
+                        && !e.owner.is_barbarian()
+                        && v.at_war(v.me, e.owner)
+                        && e.pos.distance(h) <= 2
+                });
                 legatum_core::settlement::known_legal_site(v, h)
                     && !self.enemy_war_tile(h)
+                    && !near_war_city
+                    && !near_war_unit
+                    && self.ctx.site_score[i].unwrap_or(0) >= min_score
                     && self.rome_fresh_city_loss(h) < MAX_FRESH_CITY_LOSS
             })
             .collect();
+        let mut planned_cities = own_cities;
         for u in veterans {
+            if planned_cities >= 6 || (v.turn > 130 && planned_cities >= 5) {
+                break;
+            }
+            // Never dissolve our standing army into undefended cities (keep at least 1 soldier
+            // when founding city 2 at peace, 2-3 soldiers at 2+ cities, and more during active war).
+            let min_army = if at_war_any {
+                planned_cities + 1
+            } else {
+                planned_cities.clamp(1, 3)
+            };
+            if military_left <= min_army {
+                break;
+            }
             if self.rome_founder_kept(u).is_some() {
                 continue;
             }
@@ -209,11 +257,8 @@ impl Planner<'_> {
                     .map(|i| (i, (field[i] + moves - 1) / moves))
                     .filter(|&(i, turns)| turns <= MAX_TRAVEL_TURNS && free(self.ctx.hex_at(i)))
                     .min_by_key(|&(i, turns)| {
-                        (
-                            turns,
-                            std::cmp::Reverse(self.ctx.site_score[i].unwrap_or(0)),
-                            i,
-                        )
+                        let score = self.ctx.site_score[i].unwrap_or(0);
+                        (std::cmp::Reverse(score - turns * 20), turns, i)
                     })
                     .map(|(i, _)| self.ctx.hex_at(i))
             });
@@ -221,6 +266,8 @@ impl Planner<'_> {
                 self.campaigns.rome_found_sites.remove(&u.id);
                 continue;
             };
+            planned_cities += 1;
+            military_left = military_left.saturating_sub(1);
             self.campaigns.rome_found_sites.insert(u.id, site);
             self.settle_targets.push(site);
             self.rome_founders_now.insert(u.id);

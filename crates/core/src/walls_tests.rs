@@ -26,6 +26,11 @@ fn walls(level: u8) -> ProductionItem {
 }
 
 fn walled(s: &mut GameState, level: u8) -> CityId {
+    for era in 0..level.saturating_sub(1) {
+        for tech in crate::eras::era_techs(era) {
+            s.player_mut(P1).techs.insert(tech);
+        }
+    }
     let id = city(s, 1, hex(5, 3), 3);
     let c = s.cities.get_mut(&id).unwrap();
     c.buildings.insert(BuildingKind::Walls);
@@ -325,13 +330,44 @@ fn upgrade_walls_repairs_the_bar_and_repairs_at_the_era_cap() {
     s.player_mut(P1).techs.insert(TechId::Masonry);
     let c = walled(&mut s, 1);
     s.cities.get_mut(&c).unwrap().walls_damage = 60;
-    // Ancient era: level I is the cap, so Upgrade Walls repairs instead.
+    // Below MAX_WALL_UPGRADES: Upgrade Walls adds +10% HP (100 -> 110) and repairs immediately.
     assert!(economy::can_produce(&s, &s.cities[&c], walls(1)));
     let cost = economy::city_production_cost(&s, &s.cities[&c], walls(1));
     s.cities.get_mut(&c).unwrap().producing = Some(walls(1));
     cities::produce(&mut s, c, cost, &mut Vec::new());
     assert_eq!(s.cities[&c].wall_tier(), 1);
-    assert_eq!(s.cities[&c].walls_hp(), 100);
-    // Undamaged at the cap: nothing to do.
+    assert_eq!(s.cities[&c].walls_upgrades, 1);
+    assert_eq!(s.cities[&c].walls_hp(), 110);
+    // At MAX_WALL_UPGRADES: undamaged cannot build; damaged can repair back to full.
+    s.cities.get_mut(&c).unwrap().walls_upgrades = data::MAX_WALL_UPGRADES;
     assert!(!economy::can_produce(&s, &s.cities[&c], walls(1)));
+    s.cities.get_mut(&c).unwrap().walls_damage = 50;
+    assert!(economy::can_produce(&s, &s.cities[&c], walls(1)));
+    let cap_cost = economy::city_production_cost(&s, &s.cities[&c], walls(1));
+    s.cities.get_mut(&c).unwrap().producing = Some(walls(1));
+    cities::produce(&mut s, c, cap_cost, &mut Vec::new());
+    assert_eq!(s.cities[&c].walls_upgrades, data::MAX_WALL_UPGRADES);
+    assert_eq!(s.cities[&c].walls_hp(), 150);
+    assert!(!economy::can_produce(&s, &s.cities[&c], walls(1)));
+}
+
+#[test]
+fn standing_walls_auto_scale_with_owner_era_without_healing_damage() {
+    let mut s = fixture(&[0, 1]);
+    s.player_mut(P1).techs.insert(TechId::Masonry);
+    let c = walled(&mut s, 1);
+    s.cities.get_mut(&c).unwrap().walls_upgrades = 2; // +20% -> 120 max HP in Ancient
+    assert_eq!(s.cities[&c].walls_max_hp(), 120);
+    s.cities.get_mut(&c).unwrap().walls_damage = 40; // 80 HP remaining
+    s.cities.get_mut(&c).unwrap().last_attacked_turn = Some(s.turn);
+    // Advance P1 to Classical era (era 1 -> wall level 2, base 150, +20% = 180 max HP).
+    for tech in crate::eras::era_techs(0) {
+        s.player_mut(P1).techs.insert(tech);
+    }
+    assert_eq!(s.era_of(P1), 1);
+    quiet_turn(&mut s);
+    assert_eq!(s.cities[&c].wall_tier(), 2);
+    assert_eq!(s.cities[&c].walls_max_hp(), 180);
+    // Remaining HP stays 80: era-up never repairs damaged walls mid-siege.
+    assert_eq!(s.cities[&c].walls_hp(), 80);
 }

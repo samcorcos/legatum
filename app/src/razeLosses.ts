@@ -39,11 +39,11 @@ export function projectedRazeLostAircraft(view: PlayerView, cityId: number, orde
 
 export function razeLosses(view: PlayerView, city: CityView, orders: readonly Order[] = []): RazeLosses {
   const owner = view.players.find((p) => p.id === city.owner)?.faction;
-  const landmarks = view.tiles.flatMap((t) => (t.landmark && t.landmark.city === city.id ? [t.landmark.building] : []));
+  const landmarks = view.tiles.flatMap((t) => (t.landmark && t.landmark.city === city.id ? [t.landmark] : []));
   const detail = city.detail;
   return {
-    works: landmarks.filter(isGreatWork).map((b) => ({ name: BUILDING_NAME[b], vp: GREAT_WORK_VP })),
-    goals: [...landmarks.filter((b) => !isGreatWork(b)).map((b) => ({ name: BUILDING_NAME[b], vp: GOAL_BUILDING_FACTION[b] ? factionGoalVp(GOAL_BUILDING_FACTION[b]!) : 0 })),
+    works: landmarks.filter((l) => isGreatWork(l.building)).map((l) => ({ name: BUILDING_NAME[l.building], vp: l.of === city.owner ? GREAT_WORK_VP : 0 })),
+    goals: [...landmarks.filter((l) => !isGreatWork(l.building)).map((l) => ({ name: BUILDING_NAME[l.building], vp: GOAL_BUILDING_FACTION[l.building] ? factionGoalVp(GOAL_BUILDING_FACTION[l.building]!) : 0 })),
       // Rome's Colonia and Egypt's tomb are the city itself: razing it ends the goal and its held VP.
       ...goalCitiesAt(view, city.id).map((g) => ({ name: GOAL_CITY_TITLE[g.kind], vp: factionGoalVp(GOAL_CITY_FACTION[g.kind]) }))],
     buildings: (detail?.buildings ?? []).map((b) => itemName({ kind: 'Building', building: b }, owner)),
