@@ -209,6 +209,19 @@ class UnitSpriteSheetTests(unittest.TestCase):
                 sheet = Image.open(os.path.join(out_dir, "spearman-move-sheet.webp"))
                 self.assertEqual(sheet.size, (128 * 8, 128 * 2))
 
+    def test_square_pad_force_pad_keeps_uniform_scale_across_wing_content(self):
+        # 320x180 landscape frame: center figure inside 180x180, second frame adds a wing puff.
+        clean = np.full((180, 320, 3), (255, 0, 255), dtype=np.uint8)
+        clean[40:140, 140:180] = (180, 140, 60)
+        with_puff = clean.copy()
+        with_puff[70:110, 270:310] = (230, 230, 230)
+
+        a = M.square_pad_and_resize_rgb(clean, work_size=160, force_pad=True)
+        b = M.square_pad_and_resize_rgb(with_puff, work_size=160, force_pad=True)
+        h_a = M.foot_anchor(M.chroma_key_despill(a))[2]
+        h_b = M.foot_anchor(M.chroma_key_despill(b))[2]
+        self.assertEqual(h_a, h_b)
+
 
 if __name__ == "__main__":
     unittest.main()

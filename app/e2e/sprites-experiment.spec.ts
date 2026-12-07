@@ -217,3 +217,55 @@ test('captures isolated cold-load Spearman comparisons, fallbacks, and live move
 
   await writeFile(path.join(OUT_DIR, 'benchmark.json'), JSON.stringify(report, null, 2));
 });
+
+test('renders and animates Keshig (Mongols Cataphract) and Field Cannon in painterly mode at 1000x600 and 1440x900', async ({ browser, serverURL }) => {
+  test.setTimeout(120_000);
+  await mkdir(OUT_DIR, { recursive: true });
+  const { fixture: s } = siegeFixture();
+  s.players[0].faction = 'Mongols';
+  const center = s.cities[0]?.pos ?? { q: 6, r: 6 };
+  const k1 = spawnUnit(s, 0, 'Cataphract', { q: center.q + 1, r: center.r }, false);
+  const k2 = spawnUnit(s, 0, 'Cataphract', { q: center.q, r: center.r + 1 }, false);
+  const fc1 = spawnUnit(s, 0, 'FieldCannon', { q: center.q - 1, r: center.r + 1 }, false);
+  const fc2 = spawnUnit(s, 0, 'FieldCannon', { q: center.q + 1, r: center.r + 1 }, false);
+  spawnUnit(s, 1, 'Spearman', { q: center.q + 2, r: center.r }, false);
+  spawnUnit(s, 1, 'Spearman', { q: center.q - 2, r: center.r + 1 }, false);
+  k1.goto = { q: center.q + 2, r: center.r };
+  k2.goto = { q: center.q, r: center.r + 2 };
+  fc1.goto = { q: center.q - 2, r: center.r + 1 };
+  fc2.goto = { q: center.q + 2, r: center.r + 1 };
+  refreshVision(s);
+  const fixture = coreFixture(s);
+
+  for (const vp of [{ label: '1000x600', width: 1000, height: 600 }, { label: '1440x900', width: 1440, height: 900 }]) {
+    const { context, page } = await openIsolatedScene(
+      browser, serverURL, fixture, '&sprites=painterly&spritesIdle=1', { width: vp.width, height: vp.height }, 'no-preference', 2,
+    );
+    try {
+      const perf = await measureFrameTimes(page, 30);
+      expect(perf.stats.loadedSheets).toContain('painterly|keshig-idle-sheet.webp');
+      expect(perf.stats.loadedSheets).toContain('painterly|field-cannon-idle-sheet.webp');
+      await page.screenshot({ path: path.join(OUT_DIR, `${vp.label}-keshig-cannon-painterly.png`) });
+    } finally {
+      await context.close();
+    }
+  }
+
+  // Verify live move + attack playback for Keshig & Field Cannon with idle OFF.
+  {
+    const { context, page } = await openIsolatedScene(
+      browser, serverURL, fixture, '&sprites=painterly', { width: 1440, height: 900 }, 'no-preference', 0,
+    );
+    try {
+      await endPlanning(page);
+      await page.waitForTimeout(900);
+      const motion = await measureFrameTimes(page, 30);
+      expect(motion.stats.loadedSheets).toContain('painterly|keshig-move-sheet.webp');
+      expect(motion.stats.loadedSheets).toContain('painterly|field-cannon-move-sheet.webp');
+      expect(motion.stats.drawnCycles.move).toBeGreaterThan(0);
+      expect(motion.stats.drawnCycles.attack).toBeGreaterThan(0);
+    } finally {
+      await context.close();
+    }
+  }
+});

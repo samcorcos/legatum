@@ -104,23 +104,36 @@ def decode_video(path: str, work_size: int = WORK_SIZE) -> Tuple[List[np.ndarray
     arr = np.frombuffer(raw[: count * frame_bytes], dtype=np.uint8).reshape(
         (count, info.height, info.width, 3)
     )
+    # Decide landscape center-crop vs full-width pad once per clip so a single frame with
+    # an arrow or muzzle puff in the side wings never shrinks mid-cycle relative to neighbors.
+    force_pad: Optional[bool] = None
+    if info.width > info.height:
+        x0 = (info.width - info.height) // 2
+        force_pad = any(_wings_have_content(arr[i], x0, info.height) for i in range(count))
     frames: List[np.ndarray] = []
     for i in range(count):
-        frames.append(square_pad_and_resize_rgb(arr[i], work_size=work_size))
+        frames.append(square_pad_and_resize_rgb(arr[i], work_size=work_size, force_pad=force_pad))
     return frames, info
 
 
-def square_pad_and_resize_rgb(rgb: np.ndarray, work_size: int = WORK_SIZE) -> np.ndarray:
+def _wings_have_content(rgb: np.ndarray, x0: int, h: int) -> bool:
+    left_wing = rgb[:, :x0]
+    right_wing = rgb[:, x0 + h :]
+    wings = np.concatenate([left_wing, right_wing], axis=1).astype(np.int16)
+    non_mag = np.count_nonzero((np.minimum(wings[..., 0], wings[..., 2]) - wings[..., 1]) < 45)
+    return bool(non_mag >= 32)
+
+
+def square_pad_and_resize_rgb(
+    rgb: np.ndarray, work_size: int = WORK_SIZE, force_pad: Optional[bool] = None
+) -> np.ndarray:
     """Convert non-square RGB frame to square work_size x work_size without shrinking wide magenta-padded clips."""
     h, w, _ = rgb.shape
     if w > h:
         # Wide landscape (e.g. 1280x720 from Gemini Omni): center-crop to h x h if side wings are magenta.
         x0 = (w - h) // 2
-        left_wing = rgb[:, :x0]
-        right_wing = rgb[:, x0 + h :]
-        wings = np.concatenate([left_wing, right_wing], axis=1).astype(np.int16)
-        non_mag = np.count_nonzero((np.minimum(wings[..., 0], wings[..., 2]) - wings[..., 1]) < 45)
-        if non_mag < 32:
+        pad_wide = _wings_have_content(rgb, x0, h) if force_pad is None else force_pad
+        if not pad_wide:
             rgb = rgb[:, x0 : x0 + h]
         else:
             side = w
