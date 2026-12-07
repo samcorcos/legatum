@@ -156,19 +156,25 @@ impl Planner<'_> {
         }
     }
 
+    /// Whether Hard Rome still wants to spend veterans founding ordinary cities.
+    pub(crate) fn rome_wants_more_cities(&self) -> bool {
+        let own_cities = self.ctx.own_cities.len();
+        self.turns_remaining() > 8
+            && own_cities < 10
+            && !(self.view().turn > 160 && own_cities >= 8)
+    }
+
     /// Send every free veteran to found: on its tile when that is its site, else one march
     /// closer to the site it is committed to.
     pub(crate) fn plan_rome_found_now(&mut self) {
-        if !self.rome_found_now() || self.turns_remaining() <= 8 {
+        if !self.rome_found_now() || !self.rome_wants_more_cities() {
+            if self.rome_found_now() {
+                self.campaigns.rome_found_sites.clear();
+            }
             return;
         }
         let v = self.view();
         let own_cities = self.ctx.own_cities.len();
-        // Keep promoted veterans as soldiers once the core empire is established or late in the game.
-        if own_cities >= 6 || (v.turn > 130 && own_cities >= 5) {
-            self.campaigns.rome_found_sites.clear();
-            return;
-        }
         let alive: Vec<UnitId> = self.ctx.own_units.iter().map(|u| u.id).collect();
         self.campaigns
             .rome_found_sites
@@ -195,7 +201,7 @@ impl Planner<'_> {
             .count();
         veterans.sort_by_key(|u| u.id);
         let gap = v.rule_experiments.min_city_gap(v.faction_of(v.me));
-        let min_score = if own_cities >= 3 { 25 } else { 0 };
+        let min_score = if own_cities >= 3 { 15 } else { 0 };
         // Every tile the rules, as far as we know them, let us found on, away from active
         // enemy war fronts and strong enough to be worth city upkeep.
         let open: Vec<bool> = (0..v.tiles.len())
@@ -218,15 +224,19 @@ impl Planner<'_> {
                     && self.rome_fresh_city_loss(h) < MAX_FRESH_CITY_LOSS
             })
             .collect();
+        let any_city_threatened = self.ctx.threat.iter().any(|&t| t > 0);
         let mut planned_cities = own_cities;
         for u in veterans {
-            if planned_cities >= 6 || (v.turn > 130 && planned_cities >= 5) {
+            if planned_cities >= 10 || (v.turn > 160 && planned_cities >= 8) {
                 break;
             }
             // Never dissolve our standing army into undefended cities (keep at least 1 soldier
-            // when founding city 2 at peace, 2-3 soldiers at 2+ cities, and more during active war).
-            let min_army = if at_war_any {
-                planned_cities + 1
+            // when founding city 2 at peace, 2-3 soldiers at 2+ cities, and up to 4 when a city
+            // is actively threatened during war).
+            let min_army = if at_war_any && any_city_threatened {
+                planned_cities.clamp(2, 4)
+            } else if at_war_any {
+                planned_cities.clamp(2, 3)
             } else {
                 planned_cities.clamp(1, 3)
             };
@@ -272,7 +282,28 @@ impl Planner<'_> {
             self.settle_targets.push(site);
             self.rome_founders_now.insert(u.id);
             if site == u.pos {
-                self.unit_order(u.id, Order::FoundCity { unit: u.id });
+                // A Legionary founds at population 2: if a Spearman veteran stands on its site
+                // in own land and can afford an immediate Legionary upgrade within remaining
+                // strategic supply, upgrade first; otherwise found immediately.
+                let upgrade = Order::UpgradeUnit { unit: u.id };
+                if u.kind == legatum_core::UnitKind::Spearman
+                    && u.upgrade_to == Some(legatum_core::UnitKind::Phalangite)
+                    && u.upgrade_supply_blocker.is_none()
+                    && let Some(cost) = u.upgrade_cost
+                    && self.gold_left >= cost
+                    && self.affordable_beyond_runway(cost)
+                    && {
+                        let mut orders = self.orders.clone();
+                        orders.push(upgrade.clone());
+                        crate::supply::within_budget(self.view(), orders).contains(&upgrade)
+                    }
+                {
+                    self.gold_left -= cost;
+                    self.mil_dest.insert(site);
+                    self.unit_order(u.id, upgrade);
+                } else {
+                    self.unit_order(u.id, Order::FoundCity { unit: u.id });
+                }
             } else {
                 self.mil_dest.insert(site);
                 self.unit_order(
