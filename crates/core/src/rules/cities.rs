@@ -933,7 +933,7 @@ pub fn projected_raze_lost_aircraft_from_view(
                     let extra = q
                         .additional_settler_production
                         .saturating_mul(settlers_bought);
-                    (q.production.total + extra) * q.gold_percent / 100
+                    q.gold_price(extra)
                 } else {
                     base_cost
                 };

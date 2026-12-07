@@ -524,6 +524,8 @@ impl ViewBuilder {
             level: 0,
             xp: None,
             xp_next: None,
+            promotions: Vec::new(),
+            promotion_choices: None,
             occupation_lock: None,
             upgrade_cost: None,
             pillage: None,
@@ -926,6 +928,14 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
                 assert!(
                     u.siege_offer.as_ref().is_some_and(|o| o.blocker.is_none()),
                     "Siege not available"
+                );
+                assert!(acted.insert(*unit), "two unit orders for {unit:?}");
+            }
+            Order::PromoteUnit { unit, perk } => {
+                let u = own_unit(*unit);
+                assert!(
+                    u.promotion_choices.is_some_and(|c| c.contains(perk)),
+                    "promotion {perk:?} not available for {unit:?}"
                 );
                 assert!(acted.insert(*unit), "two unit orders for {unit:?}");
             }

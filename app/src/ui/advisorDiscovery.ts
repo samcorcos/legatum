@@ -12,10 +12,11 @@ import { pendingSpend } from './productionPurchases';
 import { isThreat, unqueuedTeams } from '../diplomacy';
 import { distance, hexEq, tileIndex } from '../hex';
 import { reachTiles } from '../map/reach';
+import { PROMOTION_HEAL_HP } from '../promotion';
 import type { Order, PlayerView } from '../types';
 import type { AdvisorContext, AdvisorStep, Practice, Suggestion } from './advisorModel';
 
-export const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy', 'deals', 'quickTrade', 'egyptGrow', 'pillage', 'rivers', 'breachWalls', 'harrying', 'coalition', 'waypoints'] as const;
+export const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy', 'deals', 'quickTrade', 'egyptGrow', 'pillage', 'promotion', 'rivers', 'breachWalls', 'harrying', 'coalition', 'waypoints'] as const;
 export type DiscoveryId = typeof DISCOVERY_IDS[number];
 
 /** Using a feature is evidence it is known, even if its lesson was never displayed. */
@@ -34,6 +35,7 @@ export function discoveriesUsed(orders: readonly Order[]): DiscoveryId[] {
     if (order.type === 'SetAutoFire' && order.enabled) used.add('autoFire');
     if (order.type === 'SleepUnit' && order.until_healed) used.add('heal');
     if (order.type === 'Pillage') used.add('pillage');
+    if (order.type === 'PromoteUnit') used.add('promotion');
     if (order.type === 'MoveUnitPath' && order.stop_on_block) used.add('waypoints');
     if (order.type === 'SetProductionQueue' && !automaticCities.has(order.city) && order.queue.length > 1) used.add('productionQueue');
     if ((order.type === 'SetProduction' && !automaticCities.has(order.city) && order.item.kind === 'Improvement')
@@ -119,6 +121,27 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       return lesson('coalition', `Join the coalition against ${headNameIfMet(v, rival.team)}`,
         `${people} are pulling ahead. Joining is free; members declare War on them together once their army points near them match theirs.`,
         [{ instruction: ctx.touch ? 'Open the Victory race, then tap Join the coalition.' : 'Click Join the coalition under their row in the Victory race.', target: control('coalition') }], 0);
+    }
+  }
+  if (!ctx.placingBuild && available('promotion')) {
+    const promotable = ctx.selection?.kind === 'unit'
+      ? v.units.find((u) => u.owner === v.me && u.id === ctx.selection!.id && u.promotion_choices != null)
+      : !ctx.selection
+        ? v.units.find((u) => u.owner === v.me && u.promotion_choices != null && !ctx.orders.some((o) => o.type === 'PromoteUnit' && o.unit === u.id))
+        : undefined;
+    if (promotable?.promotion_choices && !ctx.orders.some((o) => o.type === 'PromoteUnit' && o.unit === promotable.id)) {
+      const selectedPromotable = ctx.selection?.kind === 'unit' && ctx.selection.id === promotable.id;
+      const unitLabel = itemName({ kind: 'Unit', unit: promotable.kind }, faction);
+      return lesson(
+        'promotion',
+        `Promote your ${unitLabel}`,
+        `Choose one of two veteran perks for your ${unitLabel}. Promoting is a free action and heals up to ${PROMOTION_HEAL_HP} health.`,
+        [
+          { instruction: `${click} your ${unitLabel}.`, target: { kind: 'tile', hex: promotable.pos } },
+          { instruction: `${click} a perk in the promotion picker.`, target: control('promote') },
+        ],
+        selectedPromotable ? 1 : 0,
+      );
     }
   }
   if (!ctx.placingBuild && available('pillage')) {

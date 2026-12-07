@@ -563,7 +563,12 @@ fn fast_tactical_orders_state(
         .filter(|u| u.owner == me && is_combat_unit(u.kind))
     {
         let stats = data::unit_stats_for(faction, u.kind);
-        if stats.ranged <= 0 {
+        if stats.ranged <= 0
+            || state
+                .map
+                .get(u.pos)
+                .is_some_and(|t| t.terrain == legatum_core::Terrain::Coast)
+        {
             continue;
         }
         let low_foe = foes

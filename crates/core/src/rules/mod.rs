@@ -68,8 +68,33 @@ pub(crate) fn project_unit_orders_before_cities(
     orders: &[Order],
 ) -> PreCityUnitProjection {
     let mut errors = Vec::new();
+    let mut promoted = BTreeSet::new();
+    let mut promoted_state: Option<GameState> = None;
+    // Veteran promotions are free actions that resolve first in `apply_unit_orders`; validate
+    // and project them before other unit orders so e.g. `SleepUnit { until_healed: true }` sees
+    // the post-promotion HP and perks.
+    for (index, order) in orders.iter().enumerate() {
+        let Order::PromoteUnit { unit, perk } = order else {
+            continue;
+        };
+        if let Err(message) = promotion::check_promote(state, player, *unit, *perk) {
+            errors.push(OrderError { index, message });
+        } else if !promoted.insert(*unit) {
+            errors.push(OrderError {
+                index,
+                message: format!("Unit {} already has a promotion order this turn", unit.0),
+            });
+        } else {
+            let proj = promoted_state.get_or_insert_with(|| state.clone());
+            if let Some(u) = proj.units.get_mut(unit) {
+                u.promotions.push(*perk);
+                u.hp = (u.hp + promotion::PROMOTION_HEAL_HP).min(data::UNIT_HP);
+            }
+        }
+    }
+    let unit_state = promoted_state.as_ref().unwrap_or(state);
     let mut acted = BTreeSet::new();
-    let start_gold = state.player(player).gold;
+    let start_gold = unit_state.player(player).gold;
     let mut vision = None;
     let mut view = None;
     let diplomacy_errors = crate::diplomacy::validate_orders(state, player, orders);
@@ -97,7 +122,7 @@ pub(crate) fn project_unit_orders_before_cities(
             })
             .collect();
         if !surprise.is_empty() {
-            let mut projected = state.clone();
+            let mut projected = unit_state.clone();
             if let Some(d) = &mut projected.diplomacy {
                 for relation in &mut d.relations {
                     if (relation.a == team && surprise.contains(&relation.b))
@@ -116,9 +141,9 @@ pub(crate) fn project_unit_orders_before_cities(
         }
         let result = units::validate_unit_order(
             if matches!(order, Order::RangedAttack { .. } | Order::Pillage { .. }) {
-                ranged_state.as_ref().unwrap_or(state)
+                ranged_state.as_ref().unwrap_or(unit_state)
             } else {
-                state
+                unit_state
             },
             player,
             order,

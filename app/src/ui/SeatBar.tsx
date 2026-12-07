@@ -269,6 +269,11 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, race }: { phoneDe
     };
   } else if (next?.kind === 'freeTechs') {
     cta = { label: next.label, sub: 'A rival shared its learning', onClick: goToPending, kind: 'todo' };
+  } else if (next?.kind === 'promotion') {
+    const unit = view.units.find((u) => u.id === next.id);
+    const faction = view.players.find((p) => p.id === view.me)?.faction;
+    const name = unit ? itemName({ kind: 'Unit', unit: unit.kind }, faction) : 'Veteran';
+    cta = { label: 'Promote veteran', sub: `${name} · free action`, onClick: goToPending, kind: 'todo' };
   } else if (next?.kind === 'research') {
     cta = { label: report?.events[seat]?.some((e) => e.type === 'ResearchQueueAdvanced' && e.player === view.me && e.next === null) ? 'Research queue finished: choose next' : 'Choose research', sub: 'Open technologies', onClick: goToPending, kind: 'todo' };
   } else {
@@ -357,7 +362,7 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, race }: { phoneDe
         label says (the CTA's decision, as on desktop), not to whatever follows the selection. */}
     <button className={`btn${cta.kind === 'todo' && !stepBack ? ' primary' : ''}`} onClick={() => (cta.kind === 'todo' ? cta.onClick() : nextDecision())} aria-label={`Next decision: ${cta.label}`}
       disabled={!!busy || view.finished || eliminated || disconnected}>
-      {cta.kind !== 'todo' ? 'Next' : `Next: ${next?.kind === 'diplomacy' ? 'Offer' : next?.kind === 'city' ? 'Build' : next?.kind === 'research' ? 'Research' : next?.kind === 'freeTechs' ? 'Technologies' : 'Unit'}`}
+      {cta.kind !== 'todo' ? 'Next' : `Next: ${next?.kind === 'diplomacy' ? 'Offer' : next?.kind === 'city' ? 'Build' : next?.kind === 'research' ? 'Research' : next?.kind === 'freeTechs' ? 'Technologies' : next?.kind === 'promotion' ? 'Promote' : 'Unit'}`}
     </button>
     <button className={`btn${cta.kind === 'todo' || stepBack ? '' : ' primary'}`} onClick={readyAndPass}
       disabled={!!busy || view.finished || disconnected || (eliminated && !observerCanAdvance) || resolvingToEnd}>

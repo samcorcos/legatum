@@ -46,7 +46,9 @@ const earlierSettlers = (orders: Order[], errors: OrderError[], before: number) 
   .filter((o, i) => o.type === 'BuyItem' && o.item.kind === 'Unit' && o.item.unit === 'Settler' && !errors.some((e) => e.index === i)).length;
 const quotedBuyCost = (option: ProductionOption, orders: Order[], errors: OrderError[], before: number) => {
   const quote = option.buy_quote;
-  return quote ? Math.floor((quote.production.total + quote.additional_settler_production * earlierSettlers(orders, errors, before)) * quote.gold_percent / 100) : option.buy_cost;
+  if (!quote) return option.buy_cost;
+  const prod = quote.production.total + quote.additional_settler_production * earlierSettlers(orders, errors, before);
+  return Math.floor(prod * quote.gold_percent * (100 - (quote.discount_percent ?? 0)) / 10000);
 };
 
 type SpendOrder = Extract<Order, { type: 'UpgradeUnit' | 'UpgradeSiege' | 'UpgradeAircraft' | 'BuyItem' | 'BuyTile' }>;
@@ -140,7 +142,8 @@ export function purchasePreviews(client: GameClient | null, city: CityView, view
         ?? (cost === null ? (o.item.kind === 'Building' && o.item.building === 'WallsOfConstantinople' ? 'The Walls of Constantinople cannot be bought: they are only built' : 'World wonders cannot be bought') : cost > gold ? `Not enough Gold: costs ${cost} Gold; you have ${gold}` : null);
     const quote = o.buy_quote;
     const extra = quote ? quote.additional_settler_production * earlierSettlers(orders, pendingErrors, before) : 0;
-    const breakdown = quote ? `${quote.gold_percent}% × (${quote.production.parts.map(([label, amount]) => `${amount} ${label}`).join(' + ')}${extra ? ` + ${extra} pending Settlers` : ''}) Production` : '';
+    const rate = quote?.discount_percent ? `${quote.gold_percent}% × ${100 - quote.discount_percent}%` : `${quote?.gold_percent}%`;
+    const breakdown = quote ? `${rate} × (${quote.production.parts.map(([label, amount]) => `${amount} ${label}`).join(' + ')}${extra ? ` + ${extra} pending Settlers` : ''}) Production` : '';
     // `gold`: the treasury this purchase is paid from (after earlier queued purchases and upgrades).
     return [itemKey(o.item), { cost, reason, selected, breakdown, gold }] as const;
   }));

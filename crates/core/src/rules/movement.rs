@@ -1129,7 +1129,7 @@ fn next_step(
         && (step == goto
             || charging_friend
             || !passable(step_idx)
-            || path::crossing_faults(
+            || path::crossing_faults_with_bonus(
                 &u.path,
                 pos,
                 |a, b| {
@@ -1142,6 +1142,14 @@ fn next_step(
                 |h| state.map.index(h).is_some_and(avoid),
                 |h| state.map.index(h).is_some_and(passable),
                 max_moves,
+                |h| {
+                    i32::from(
+                        state
+                            .map
+                            .get(h)
+                            .is_some_and(|t| t.terrain == Terrain::Coast),
+                    ) * crate::data::COAST_MOVES
+                },
             )
             .is_empty())
     {

@@ -1588,18 +1588,10 @@ pub fn city_production_cost(state: &GameState, city: &City, item: ProductionItem
     )
 }
 
-/// The Gold a purchase costs this empire, in percent of the Production price: 175 for the Swiss
-/// (`swiss_cheap_buys`), 200 for everyone else; Banking takes a tenth off either (157, 180).
+/// The base Gold rate a purchase costs this empire, in percent of the Production price: 175 for
+/// the Swiss (`swiss_cheap_buys`), 200 for everyone else. Banking's discount applies alongside
+/// this rate before final Gold rounding (`buy_discount_percent`, `buy_gold_price`).
 pub fn buy_percent(state: &GameState, owner: PlayerId) -> i32 {
-    let percent = buy_percent_before_banking(state, owner);
-    if state.player(owner).techs.contains(&TechId::Banking) {
-        percent * (100 - BANKING_BUY_DISCOUNT_PERCENT) / 100
-    } else {
-        percent
-    }
-}
-
-fn buy_percent_before_banking(state: &GameState, owner: PlayerId) -> i32 {
     if state.player(owner).faction == Faction::Switzerland
         && !state
             .setup
@@ -1610,6 +1602,37 @@ fn buy_percent_before_banking(state: &GameState, owner: PlayerId) -> i32 {
     } else {
         BUY_COST_PERCENT
     }
+}
+
+/// Percentage discount applied to production Gold purchases (`BANKING_BUY_DISCOUNT_PERCENT` once
+/// Banking is researched, 0 otherwise).
+pub fn buy_discount_percent(state: &GameState, owner: PlayerId) -> i32 {
+    if state.player(owner).techs.contains(&TechId::Banking) {
+        BANKING_BUY_DISCOUNT_PERCENT
+    } else {
+        0
+    }
+}
+
+/// Final Gold price for `production` at `gold_percent` and `discount_percent`, carrying the exact
+/// combined multiplier through to final integer rounding so e.g. Swiss 175% × 90% (= 157.5%)
+/// yields 315 Gold on a 200-Production item rather than truncating 157.5% to 157% (314 Gold).
+pub fn buy_gold_price(production: i32, gold_percent: i32, discount_percent: i32) -> i32 {
+    (i64::from(production) * i64::from(gold_percent) * i64::from(100 - discount_percent) / 10_000)
+        as i32
+}
+
+/// Final Gold price for `production` for `owner`.
+pub fn buy_price_for(state: &GameState, owner: PlayerId, production: i32) -> i32 {
+    buy_gold_price(
+        production,
+        buy_percent(state, owner),
+        buy_discount_percent(state, owner),
+    )
+}
+
+fn is_zero_i32(v: &i32) -> bool {
+    *v == 0
 }
 
 /// Items that can never be bought, only produced: initial Walls, the Walls of Constantinople and
@@ -1651,11 +1674,10 @@ pub fn buy_cost_for(state: &GameState, city: &City, item: ProductionItem) -> Opt
         undiscounted_production_cost(state, city.owner, item, scale)
     };
     let total = full + first_settler_discount(item, scale, full);
-    let percent = buy_percent(state, city.owner);
-    let price = total * percent / 100;
+    let price = buy_price_for(state, city.owner, total);
     debug_assert_eq!(
         Some(price),
-        buy_quote(state, city, item).map(|q| q.production.total * q.gold_percent / 100)
+        buy_quote(state, city, item).map(|q| q.gold_price(0))
     );
     Some(price)
 }
@@ -1665,7 +1687,19 @@ pub fn buy_cost_for(state: &GameState, city: &City, item: ProductionItem) -> Opt
 pub struct BuyQuote {
     pub production: Breakdown,
     pub gold_percent: i32,
+    #[serde(default, skip_serializing_if = "is_zero_i32")]
+    pub discount_percent: i32,
     pub additional_settler_production: i32,
+}
+
+impl BuyQuote {
+    pub fn gold_price(&self, extra_production: i32) -> i32 {
+        buy_gold_price(
+            self.production.total + extra_production,
+            self.gold_percent,
+            self.discount_percent,
+        )
+    }
 }
 
 pub fn buy_quote(state: &GameState, city: &City, item: ProductionItem) -> Option<BuyQuote> {
@@ -1771,6 +1805,7 @@ pub fn buy_quote(state: &GameState, city: &City, item: ProductionItem) -> Option
     Some(BuyQuote {
         production,
         gold_percent: buy_percent(state, city.owner),
+        discount_percent: buy_discount_percent(state, city.owner),
         additional_settler_production: additional,
     })
 }

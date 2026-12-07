@@ -289,6 +289,8 @@ export const TECH_ERA: Record<TechId, number> = Object.fromEntries(TECHS.map((t)
 /** A unit that starts its turn on a road gets this many extra moves; with Railways, the second (core `ROAD_MOVES`, `RAILWAY_MOVES`). */
 export const ROAD_MOVES = 1;
 export const RAILWAY_MOVES = RULES.railwayMoves;
+/** Extra moves for an embarked unit starting its turn on Coast (core `COAST_MOVES`). */
+export const COAST_MOVES = 1;
 
 /** Tech diffusion: each other living empire that knows a tech takes this much off its cost, up to the cap (core `TECH_DIFFUSION_*`). */
 export const TECH_DIFFUSION_PER_EMPIRE = RULES.techDiffusionPerEmpire;

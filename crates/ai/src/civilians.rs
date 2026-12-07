@@ -2167,7 +2167,11 @@ impl Planner<'_> {
                         &route,
                         |h| v.tile(h).and_then(|t| t.move_cost()).unwrap_or(i32::MAX),
                         (enemy.pos, enemy.max_moves, enemy.max_moves),
-                        |h| v.tile(h).is_some_and(|t| t.road > 0),
+                        |h| {
+                            v.tile(h).is_some_and(|t| {
+                                t.road > 0 || t.terrain == Some(legatum_core::Terrain::Coast)
+                            })
+                        },
                         |_| false,
                     );
                     (turns <= movement_horizon).then_some(turns + 1)

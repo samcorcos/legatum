@@ -665,6 +665,54 @@ fn promoted(b: &mut Breakdown, base: i32, level: u8) {
     }
 }
 
+/// Add combat breakdown lines for an attacker's chosen A/B veteran specializations.
+#[allow(clippy::too_many_arguments)]
+pub fn add_attack_perk_bonuses(
+    b: &mut Breakdown,
+    off: FactionRuleSet,
+    faction: Faction,
+    made_by: Faction,
+    kind: UnitKind,
+    perks: &[VeteranPerk],
+    ranged: bool,
+    vs_city: bool,
+    target_wounded: bool,
+) {
+    if perks.is_empty() {
+        return;
+    }
+    let stats = data::unit_stats_made_by_rules(off, faction, made_by, kind);
+    let base = if ranged { stats.ranged } else { stats.strength };
+    for (label, bonus) in
+        crate::rules::promotion::attack_perk_bonuses(base, perks, ranged, vs_city, target_wounded)
+    {
+        b.add(label, bonus);
+    }
+}
+
+/// Add combat breakdown lines for a defender's chosen A/B veteran specializations.
+#[allow(clippy::too_many_arguments)]
+pub fn add_defense_perk_bonuses(
+    b: &mut Breakdown,
+    off: FactionRuleSet,
+    faction: Faction,
+    made_by: Faction,
+    kind: UnitKind,
+    perks: &[VeteranPerk],
+    terrain: Terrain,
+    in_city: bool,
+) {
+    if perks.is_empty() {
+        return;
+    }
+    let base = data::unit_stats_made_by_rules(off, faction, made_by, kind).strength;
+    for (label, bonus) in
+        crate::rules::promotion::defense_perk_bonuses(base, perks, terrain, in_city)
+    {
+        b.add(label, bonus);
+    }
+}
+
 pub fn unit_attack_strength(kind: UnitKind, hp: i32) -> Breakdown {
     unit_attack_strength_for_rules(
         FactionRuleSet::EMPTY,

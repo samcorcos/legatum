@@ -10358,10 +10358,86 @@
   "promotion": {
     "cityAttackXp": 3,
     "cityDefeatedXp": 10,
+    "healHp": 20,
     "initiatorXp": 1,
     "ironGuardXp": 318,
     "maxLevel": 5,
+    "maxVeteranTiers": 3,
     "meleeXp": 2,
+    "perks": {
+      "Bombardment": {
+        "name": "Bombardment",
+        "summary": "+15% ranged attack"
+      },
+      "Breacher": {
+        "name": "Breacher",
+        "summary": "+20% attack vs cities"
+      },
+      "Breakthrough": {
+        "name": "Breakthrough",
+        "summary": "+20% attack vs cities"
+      },
+      "Bulwark": {
+        "name": "Bulwark",
+        "summary": "+15% defence"
+      },
+      "Charge": {
+        "name": "Charge",
+        "summary": "+15% attack vs units"
+      },
+      "Deadeye": {
+        "name": "Deadeye",
+        "summary": "+15% ranged attack vs wounded units"
+      },
+      "FieldBattery": {
+        "name": "Field Battery",
+        "summary": "+1 movement"
+      },
+      "HeavyArmour": {
+        "name": "Heavy Armour",
+        "summary": "+15% defence"
+      },
+      "HoldTheLine": {
+        "name": "Hold the Line",
+        "summary": "+15% defence in Hills, Forest, or cities"
+      },
+      "Outflank": {
+        "name": "Outflank",
+        "summary": "+15% attack"
+      },
+      "Overwatch": {
+        "name": "Overwatch",
+        "summary": "+15% defence"
+      },
+      "Pursuit": {
+        "name": "Pursuit",
+        "summary": "+15% attack vs wounded units"
+      },
+      "Raider": {
+        "name": "Raider",
+        "summary": "+1 movement"
+      },
+      "Shock": {
+        "name": "Shock",
+        "summary": "+15% attack vs units"
+      },
+      "Siegecraft": {
+        "name": "Siegecraft",
+        "summary": "+20% ranged attack vs cities"
+      },
+      "Stalwart": {
+        "name": "Stalwart",
+        "summary": "+10 rest healing per turn"
+      },
+      "Vanguard": {
+        "name": "Vanguard",
+        "summary": "+1 movement"
+      },
+      "Volley": {
+        "name": "Volley",
+        "summary": "+15% ranged attack vs units"
+      }
+    },
     "rangedXp": 1,
     "spartaMaxLevel": 6,
     "spartaXpPercent": 150,
@@ -10532,7 +10608,7 @@
   "rocketArtilleryRange": 3,
   "rollMax": 100,
   "rollMin": 100,
-  "saveVersion": 113,
+  "saveVersion": 117,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,
@@ -19211,14 +19287,14 @@
         "Main Battle Tanks can upgrade to Autonomous Armour"
       ],
       "Banking": [
-        "Buying with Gold costs 10% less"
+        "Production Gold purchases cost 10% less"
       ],
       "BronzeWorking": [
         "Can build Mines on bare Hills (+1 Production)"
       ],
       "Cannonry": [
         "Arquebusiers can upgrade to Field Cannons",
-        "Ranged units earn 1 more experience per shot at a unit."
+        "Ranged land units earn 1 more experience per shot at a unit."
       ],
       "Chivalry": [
         "Cataphracts can upgrade to Knights"
@@ -19379,14 +19455,14 @@
         "Main Battle Tanks can upgrade to Autonomous Armour"
       ],
       "Banking": [
-        "Buying with Gold costs 10% less"
+        "Production Gold purchases cost 10% less"
       ],
       "BronzeWorking": [
         "Can build Mines on bare Hills (+1 Production)"
       ],
       "Cannonry": [
         "Arquebusiers can upgrade to Field Cannons",
-        "Ranged units earn 1 more experience per shot at a unit."
+        "Ranged land units earn 1 more experience per shot at a unit."
       ],
       "Chivalry": [],
       "CodeOfLaws": [
@@ -19541,14 +19617,14 @@
         "Main Battle Tanks can upgrade to Autonomous Armour"
       ],
       "Banking": [
-        "Buying with Gold costs 10% less"
+        "Production Gold purchases cost 10% less"
       ],
       "BronzeWorking": [
         "Can build Mines on bare Hills (+1 Production)"
       ],
       "Cannonry": [
         "Arquebusiers can upgrade to Field Cannons",
-        "Ranged units earn 1 more experience per shot at a unit."
+        "Ranged land units earn 1 more experience per shot at a unit."
       ],
       "Chivalry": [
         "Cataphracts can upgrade to Knights"
@@ -19709,14 +19785,14 @@
         "Main Battle Tanks can upgrade to Autonomous Armour"
       ],
       "Banking": [
-        "Buying with Gold costs 10% less"
+        "Production Gold purchases cost 10% less"
       ],
       "BronzeWorking": [
         "Can build Mines on bare Hills (+1 Production)"
       ],
       "Cannonry": [
         "Arquebusiers can upgrade to Field Cannons",
-        "Ranged units earn 1 more experience per shot at a unit."
+        "Ranged land units earn 1 more experience per shot at a unit."
       ],
       "Chivalry": [
         "Cataphracts can upgrade to Knights"
@@ -19875,12 +19951,12 @@
         "Main Battle Tanks can upgrade to Autonomous Armour"
       ],
       "Banking": [
-        "Buying with Gold costs 10% less"
+        "Production Gold purchases cost 10% less"
       ],
       "BronzeWorking": [],
       "Cannonry": [
         "Arquebusiers can upgrade to Field Cannons",
-        "Ranged units earn 1 more experience per shot at a unit."
+        "Ranged land units earn 1 more experience per shot at a unit."
       ],
       "Chivalry": [
         "Cataphracts can upgrade to Knights"
@@ -20031,14 +20107,14 @@
         "Main Battle Tanks can upgrade to Autonomous Armour"
       ],
       "Banking": [
-        "Buying with Gold costs 10% less"
+        "Production Gold purchases cost 10% less"
       ],
       "BronzeWorking": [
         "Can build Mines on bare Hills (+1 Production)"
       ],
       "Cannonry": [
         "Arquebusiers can upgrade to Field Cannons",
-        "Ranged units earn 1 more experience per shot at a unit."
+        "Ranged land units earn 1 more experience per shot at a unit."
       ],
       "Chivalry": [
         "Cataphracts can upgrade to Knights"
@@ -20199,14 +20275,14 @@
         "Main Battle Tanks can upgrade to Autonomous Armour"
       ],
       "Banking": [
-        "Buying with Gold costs 10% less"
+        "Production Gold purchases cost 10% less"
       ],
       "BronzeWorking": [
         "Can build Mines on bare Hills (+1 Production)"
       ],
       "Cannonry": [
         "Arquebusiers can upgrade to Field Cannons",
-        "Ranged units earn 1 more experience per shot at a unit."
+        "Ranged land units earn 1 more experience per shot at a unit."
       ],
       "Chivalry": [
         "Cataphracts can upgrade to Knights"
@@ -20367,14 +20443,14 @@
         "Main Battle Tanks can upgrade to Autonomous Armour"
       ],
       "Banking": [
-        "Buying with Gold costs 10% less"
+        "Production Gold purchases cost 10% less"
       ],
       "BronzeWorking": [
         "Can build Mines on bare Hills (+1 Production)"
       ],
       "Cannonry": [
         "Arquebusiers can upgrade to Field Cannons",
-        "Ranged units earn 1 more experience per shot at a unit."
+        "Ranged land units earn 1 more experience per shot at a unit."
       ],
       "Chivalry": [
         "Cataphracts can upgrade to Knights"
@@ -20535,14 +20611,14 @@
         "Main Battle Tanks can upgrade to Autonomous Armour"
       ],
       "Banking": [
-        "Buying with Gold costs 10% less"
+        "Production Gold purchases cost 10% less"
       ],
       "BronzeWorking": [
         "Can build Mines on bare Hills (+1 Production)"
       ],
       "Cannonry": [
         "Arquebusiers can upgrade to Field Cannons",
-        "Ranged units earn 1 more experience per shot at a unit."
+        "Ranged land units earn 1 more experience per shot at a unit."
       ],
       "Chivalry": [
         "Cataphracts can upgrade to Knights"
@@ -20703,14 +20779,14 @@
         "Main Battle Tanks can upgrade to Autonomous Armour"
       ],
       "Banking": [
-        "Buying with Gold costs 10% less"
+        "Production Gold purchases cost 10% less"
       ],
       "BronzeWorking": [
         "Can build Mines on bare Hills (+1 Production)"
       ],
       "Cannonry": [
         "Arquebusiers can upgrade to Field Cannons",
-        "Ranged units earn 1 more experience per shot at a unit."
+        "Ranged land units earn 1 more experience per shot at a unit."
       ],
       "Chivalry": [
         "Cataphracts can upgrade to Knights"
@@ -20871,14 +20947,14 @@
         "Main Battle Tanks can upgrade to Autonomous Armour"
       ],
       "Banking": [
-        "Buying with Gold costs 10% less"
+        "Production Gold purchases cost 10% less"
       ],
       "BronzeWorking": [
         "Can build Mines on bare Hills (+1 Production)"
       ],
       "Cannonry": [
         "Arquebusiers can upgrade to Field Cannons",
-        "Ranged units earn 1 more experience per shot at a unit."
+        "Ranged land units earn 1 more experience per shot at a unit."
       ],
       "Chivalry": [
         "Cataphracts can upgrade to Knights"
@@ -21081,7 +21157,7 @@
   ],
   "techs": {
     "AirPower": {
-      "cost": 539,
+      "cost": 740,
       "era": 6,
       "name": "Air Power",
       "prerequisites": [
@@ -21089,7 +21165,7 @@
       ]
     },
     "ArmouredWarfare": {
-      "cost": 525,
+      "cost": 720,
       "era": 6,
       "name": "Armoured Warfare",
       "prerequisites": [
@@ -21098,7 +21174,7 @@
       ]
     },
     "AssemblyLine": {
-      "cost": 408,
+      "cost": 510,
       "era": 5,
       "name": "Assembly Line",
       "prerequisites": [
@@ -21106,7 +21182,7 @@
       ]
     },
     "AutonomousSystems": {
-      "cost": 840,
+      "cost": 1350,
       "era": 8,
       "name": "Autonomous Systems",
       "prerequisites": [
@@ -21158,7 +21234,7 @@
       ]
     },
     "Combustion": {
-      "cost": 394,
+      "cost": 490,
       "era": 5,
       "name": "Combustion",
       "prerequisites": [
@@ -21167,7 +21243,7 @@
       ]
     },
     "CompositeArmour": {
-      "cost": 670,
+      "cost": 985,
       "era": 7,
       "name": "Composite Armour",
       "prerequisites": [
@@ -21200,7 +21276,7 @@
       ]
     },
     "Electricity": {
-      "cost": 422,
+      "cost": 530,
       "era": 5,
       "name": "Electricity",
       "prerequisites": [
@@ -21209,7 +21285,7 @@
       ]
     },
     "Electronics": {
-      "cost": 551,
+      "cost": 760,
       "era": 6,
       "name": "Electronics",
       "prerequisites": [
@@ -21235,7 +21311,7 @@
       ]
     },
     "Flight": {
-      "cost": 414,
+      "cost": 520,
       "era": 5,
       "name": "Flight",
       "prerequisites": [
@@ -21244,7 +21320,7 @@
       ]
     },
     "FusionPower": {
-      "cost": 884,
+      "cost": 1430,
       "era": 8,
       "name": "Fusion Power",
       "prerequisites": [
@@ -21253,7 +21329,7 @@
       ]
     },
     "GreenRevolution": {
-      "cost": 720,
+      "cost": 1060,
       "era": 7,
       "name": "Green Revolution",
       "prerequisites": [
@@ -21263,7 +21339,7 @@
       ]
     },
     "GuidedMissiles": {
-      "cost": 686,
+      "cost": 1010,
       "era": 7,
       "name": "Guided Missiles",
       "prerequisites": [
@@ -21322,12 +21398,12 @@
       "prerequisites": []
     },
     "JetEngines": {
-      "cost": 702,
+      "cost": 1035,
       "era": 7,
       "name": "Jet Engines",
       "prerequisites": [
         "Flight",
-        "Rocketry"
+        "AirPower"
       ]
     },
     "Machinery": {
@@ -21346,7 +21422,7 @@
       "prerequisites": []
     },
     "MassMobilisation": {
-      "cost": 504,
+      "cost": 680,
       "era": 6,
       "name": "Mass Mobilisation",
       "prerequisites": [
@@ -21364,7 +21440,7 @@
       ]
     },
     "MechanisedWarfare": {
-      "cost": 654,
+      "cost": 960,
       "era": 7,
       "name": "Mechanised Warfare",
       "prerequisites": [
@@ -21427,7 +21503,7 @@
       ]
     },
     "RecursiveAi": {
-      "cost": 930,
+      "cost": 1510,
       "era": 8,
       "name": "Recursive AI",
       "prerequisites": [
@@ -21436,7 +21512,7 @@
       ]
     },
     "ReplaceableParts": {
-      "cost": 388,
+      "cost": 480,
       "era": 5,
       "name": "Replaceable Parts",
       "prerequisites": [
@@ -21454,7 +21530,7 @@
       ]
     },
     "Robotics": {
-      "cost": 862,
+      "cost": 1390,
       "era": 8,
       "name": "Robotics",
       "prerequisites": [
@@ -21463,7 +21539,7 @@
       ]
     },
     "Rocketry": {
-      "cost": 514,
+      "cost": 700,
       "era": 6,
       "name": "Heavy Ordnance",
       "prerequisites": [
@@ -21478,7 +21554,7 @@
       "prerequisites": []
     },
     "StealthTechnology": {
-      "cost": 906,
+      "cost": 1470,
       "era": 8,
       "name": "Stealth Technology",
       "prerequisites": [
@@ -21496,7 +21572,7 @@
       ]
     },
     "Steel": {
-      "cost": 402,
+      "cost": 500,
       "era": 5,
       "name": "Steel",
       "prerequisites": [

@@ -215,6 +215,8 @@ pub const EDUCATION_DIFFUSION_PERCENT: i32 = 5;
 /// Railways: extra moves for a unit that starts its turn on a road (1 without them).
 pub const ROAD_MOVES: i32 = 1;
 pub const RAILWAY_MOVES: i32 = 2;
+/// Extra moves for an embarked unit that starts its turn on `Terrain::Coast`.
+pub const COAST_MOVES: i32 = 1;
 
 pub const UNIT_SIGHT: i32 = 2;
 pub const CITY_SIGHT: i32 = 3;
@@ -1004,7 +1006,7 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
         Cannonry => &[
             ("Arquebusiers can upgrade to Field Cannons", Other),
             (
-                "Ranged units earn 1 more experience per shot at a unit.",
+                "Ranged land units earn 1 more experience per shot at a unit.",
                 Other,
             ),
         ],
@@ -1083,7 +1085,7 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
         ],
         Sailing => &[("Units can embark onto Coast", Other)],
         Education => &[("Technologies others know cost 5% less", Other)],
-        Banking => &[("Buying with Gold costs 10% less", Other)],
+        Banking => &[("Production Gold purchases cost 10% less", Other)],
         Flight => &[("Cities see 1 tile farther", Other)],
         Electricity => &[("+1 Science per University family", CityScience)],
         Currency | Writing | Industrialization | Electronics => &[],

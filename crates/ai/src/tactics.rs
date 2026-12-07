@@ -100,6 +100,13 @@ impl Planner<'_> {
     }
 
     pub(crate) fn ranged_unit_clear(&self, u: &UnitView, from: Hex, to: Hex) -> bool {
+        if self
+            .view()
+            .tile(from)
+            .is_some_and(|t| t.terrain == Some(legatum_core::Terrain::Coast))
+        {
+            return false;
+        }
         // A visible rival gun line proves Steel under the era research gate.
         let steel = if u.owner == self.view().me {
             self.view()

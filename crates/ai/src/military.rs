@@ -142,6 +142,14 @@ impl Planner<'_> {
             .copied()
             .filter(|u| u.military && u.kind != UnitKind::Scout)
             .collect();
+        // Veteran promotions are free actions (do not consume the unit's turn): claim every
+        // available specialization immediately so the unit still moves/attacks this turn.
+        for u in &army {
+            if let Some(choices) = u.promotion_choices {
+                let perk = Self::choose_veteran_perk(u, choices);
+                self.orders.push(Order::PromoteUnit { unit: u.id, perk });
+            }
+        }
         // Gene `operations`: a committed operation orders its roster before any other pass.
         self.pass("execute_operation");
         self.execute_operation();
@@ -2061,6 +2069,65 @@ impl Planner<'_> {
             self.unit_order(u.id, Order::UpgradeUnit { unit: u.id });
         } else {
             self.unit_order(u.id, Order::SkipUnit { unit: u.id });
+        }
+    }
+
+    /// Deterministically pick between binary A/B veteran specializations based on unit role and HP.
+    pub(crate) fn choose_veteran_perk(
+        u: &UnitView,
+        choices: [legatum_core::VeteranPerk; 2],
+    ) -> legatum_core::VeteranPerk {
+        use legatum_core::VeteranPerk::*;
+        match choices {
+            // Melee: fortify/wounded units prefer defensive perks; healthy frontliners take Shock/Breacher/Vanguard.
+            [Bulwark, Shock] => {
+                if u.hp <= 70 || u.fortify > 0 {
+                    Bulwark
+                } else {
+                    Shock
+                }
+            }
+            [HoldTheLine, Breacher] => {
+                if u.hp <= 70 || u.fortify > 0 {
+                    HoldTheLine
+                } else {
+                    Breacher
+                }
+            }
+            [Stalwart, Vanguard] => {
+                if u.hp <= 70 {
+                    Stalwart
+                } else {
+                    Vanguard
+                }
+            }
+            // Ranged: Volley for field combat, Deadeye for finishing wounded targets, Bombardment for raw fire.
+            [Volley, Siegecraft] => {
+                if u.siege {
+                    Siegecraft
+                } else {
+                    Volley
+                }
+            }
+            [Overwatch, Deadeye] => {
+                if u.hp <= 60 {
+                    Overwatch
+                } else {
+                    Deadeye
+                }
+            }
+            [FieldBattery, Bombardment] => Bombardment,
+            // Mounted: Charge for combat punch, Breakthrough for cities, Outflank for all-around power.
+            [Charge, Raider] => Charge,
+            [HeavyArmour, Breakthrough] => {
+                if u.hp <= 70 {
+                    HeavyArmour
+                } else {
+                    Breakthrough
+                }
+            }
+            [Pursuit, Outflank] => Outflank,
+            [a, _] => a,
         }
     }
 

@@ -1,6 +1,6 @@
 import type { CityView, Event, Faction, Order, OrderError, PeaceProposal, PlayerView, ProductionItem } from './types';
 import { goldForViewer } from './deals';
-import { effectiveResearchQueue, pendingUnitOrder, productionQueue, productionRefusal, shortRefusal, unitsNeedingOrders } from './orders';
+import { effectiveResearchQueue, pendingPromoteOrder, pendingUnitOrder, productionQueue, productionRefusal, shortRefusal, unitsNeedingOrders } from './orders';
 import type { ReleasedUnit } from './releasedGarrison';
 import { idleCitiesNeedingProduction } from './ui/forecastWarnings';
 import { incomingCalls, incomingOffers, offerSettledBy, proposalCounterparty, teamName, withLocalDiplomacy } from './diplomacy';
@@ -16,7 +16,7 @@ import { AUTOMATION_NO_CHOICE, cityAutomationPreview } from './automation';
 import { tombOnAfterOrders } from './goalCities';
 import { coloniaSiteKnown } from './settlement';
 
-export type DecisionTarget = { kind: 'unit' | 'city' | 'siege'; id: number } | { kind: 'air'; id: number; city?: number } | { kind: 'research' } | { kind: 'freeTechs' } | { kind: 'diplomacy'; id: number; team: number }
+export type DecisionTarget = { kind: 'unit' | 'city' | 'siege' | 'promotion'; id: number } | { kind: 'air'; id: number; city?: number } | { kind: 'research' } | { kind: 'freeTechs' } | { kind: 'diplomacy'; id: number; team: number }
   | { kind: 'goal'; action: 'Swarm' | 'Sakoku' | 'Broadcast' | 'CallTheWild' | 'Retire' | 'Colonia'; title: string; line: string; act?: string }
   | { kind: 'treasury'; target: { kind: 'unit' | 'city'; id: number } | null };
 /** `issue`: why the unit's queued order fails; `fix`: that as one sentence naming the unit. */
@@ -136,6 +136,13 @@ export function pendingDecisions(view: PlayerView, orders: Order[], errors: Orde
       .map((g): PendingDecision => { const t = goalDecisionText(g.kind, g.vp, g.kind === 'Colonia' ? coloniaSiteKnown(view) : null); return { kind: 'goal', action: g.kind, title: t.title, line: t.line, act: t.act, label: `${t.title}: ${t.line}` }; }),
     ...(view.actions?.free_techs && !valid.some((o) => o.type === 'Action' && o.action.action === 'ChooseFreeTechs')
       ? [{ kind: 'freeTechs' as const, label: `Choose ${freeTechTarget(view)} free ${freeTechTarget(view) === 1 ? 'technology' : 'technologies'}` }] : []),
+    ...view.units
+      .filter((u) => u.owner === view.me && u.promotion_choices != null && !pendingPromoteOrder(valid, u.id))
+      .sort((a, b) => a.id - b.id)
+      .map((u): PendingDecision => {
+        const name = itemName({ kind: 'Unit', unit: u.kind }, view.players.find((p) => p.id === u.owner)?.faction);
+        return { kind: 'promotion', id: u.id, label: `Promote ${name}: choose a veteran specialization` };
+      }),
     ...[treasuryDecision(view, valid)].filter((d): d is PendingDecision => d !== null),
     ...view.cities.filter((c) => c.owner === view.me && unchosen.has(c.id) && !tombOnAfterOrders(view, valid)).sort((a, b) => a.id - b.id)
       .map((c): PendingDecision => ({ kind: 'city', id: c.id, label: `Choose what ${c.name} builds · ${AUTOMATION_NO_CHOICE}` })),
@@ -187,7 +194,7 @@ export function nextDecision(list: PendingDecision[], current: DecisionTarget | 
   if (list[0].kind === 'city' && current.kind === 'city' && current.id === list[0].id) {
     return list.find((d) => d.kind === 'unit') ?? list.find((d) => d.kind === 'research') ?? list[0];
   }
-  const rank = { diplomacy: -2, siege: -1.8, goal: -1.6, freeTechs: -1.5, treasury: -1, unit: 0, air: 0.5, city: 1, research: 2 };
+  const rank = { diplomacy: -2, siege: -1.8, goal: -1.6, freeTechs: -1.5, promotion: -1.4, treasury: -1, unit: 0, air: 0.5, city: 1, research: 2 };
   return list.find((d) => rank[d.kind] > rank[current.kind] ||
     (d.kind === current.kind && 'id' in d && 'id' in current && d.id > current.id)) ?? list[0];
 }

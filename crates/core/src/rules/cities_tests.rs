@@ -4208,10 +4208,33 @@ fn education_takes_a_further_five_percent_off_a_technology_a_rival_knows() {
 fn banking_takes_a_tenth_off_gold_purchases() {
     let mut s = test_game(&[(Faction::Athens, 0), (Faction::Switzerland, 1)]);
     assert_eq!(economy::buy_percent(&s, P0), data::BUY_COST_PERCENT);
+    assert_eq!(economy::buy_discount_percent(&s, P0), 0);
+    assert_eq!(economy::buy_price_for(&s, P0, 200), 400);
+    assert_eq!(economy::buy_percent(&s, P1), data::SWISS_BUY_PERCENT);
+    assert_eq!(economy::buy_discount_percent(&s, P1), 0);
+    assert_eq!(economy::buy_price_for(&s, P1, 200), 350);
+
     s.player_mut(P0).techs.insert(TechId::Banking);
     s.player_mut(P1).techs.insert(TechId::Banking);
-    assert_eq!(economy::buy_percent(&s, P0), 180);
-    assert_eq!(economy::buy_percent(&s, P1), 157);
+    assert_eq!(economy::buy_discount_percent(&s, P0), 10);
+    assert_eq!(economy::buy_discount_percent(&s, P1), 10);
+    assert_eq!(economy::buy_price_for(&s, P0, 200), 360);
+    // Swiss 175% × 90% = 157.5%: exact final rounding gives 315, not 314 from truncating to 157%.
+    assert_eq!(economy::buy_price_for(&s, P1, 200), 315);
+
+    // Also verify `buy_cost_for` and `buy_quote` agree on an actual city purchase item.
+    let swiss_city = found(&mut s, P1, at(5, 5));
+    let item = ProductionItem::Unit {
+        unit: UnitKind::Spearman,
+    };
+    let city = city(&s, swiss_city);
+    let quote = economy::buy_quote(&s, city, item).unwrap();
+    assert_eq!(quote.gold_percent, data::SWISS_BUY_PERCENT);
+    assert_eq!(quote.discount_percent, 10);
+    assert_eq!(
+        economy::buy_cost_for(&s, city, item),
+        Some(quote.gold_price(0))
+    );
 }
 
 #[test]

@@ -1,0 +1,47 @@
+{
+  "slug": "cataphract",
+  "mode": "painterly",
+  "stoneBase": false,
+  "cell": [
+    128,
+    128
+  ],
+  "pivot": [
+    64,
+    114
+  ],
+  "figureHeightFrac": 0.7028,
+  "facings": [
+    "se",
+    "sw"
+  ],
+  "frames": 8,
+  "cycles": {
+    "idle": {
+      "fps": {
+        "se": 5.0,
+        "sw": 5.0
+      },
+      "loop": true,
+      "sheet": "cataphract-idle-sheet.webp"
+    },
+    "move": {
+      "fps": {
+        "se": 7.7,
+        "sw": 7.7
+      },
+      "loop": true,
+      "sheet": "cataphract-move-sheet.webp"
+    },
+    "attack": {
+      "fps": {
+        "se": 8.0,
+        "sw": 8.0
+      },
+      "loop": false,
+      "contactFrame": 4,
+      "sheet": "cataphract-attack-sheet.webp",
+      "attackKind": "melee"
+    }
+  }
+}

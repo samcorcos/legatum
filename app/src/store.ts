@@ -329,6 +329,10 @@ export interface State {
   freeTechsOpen: boolean;
   /** The turn the free-technology prompt last opened for each seat's player: it reopens every turn until the choice is made. */
   freeTechsPrompted: Record<number, number>;
+  /** Whether the veteran promotion modal was explicitly reopened this turn after being dismissed. */
+  promotionModalOpen: boolean;
+  /** The turn the veteran promotion modal was dismissed with Esc for each seat's player. */
+  promotionModalDismissed: Record<number, number>;
   anim: MoveAnim | null;
   /** Camera jump requests (the map watches this). `clear` also moves the tile out from under the panels (the report). */
   focus: { hex: Hex; seq: number; clear?: boolean } | null;
@@ -1842,6 +1846,8 @@ export const useGame = create<State>((set, get) => {
     goalDecisionSeen: {},
     freeTechsOpen: false,
     freeTechsPrompted: {},
+    promotionModalOpen: false,
+    promotionModalDismissed: {},
     anim: null,
     focus: null,
     busy: null,
@@ -2424,6 +2430,10 @@ export const useGame = create<State>((set, get) => {
       if (decision.kind === 'diplomacy') set({ selection: null, diplomacyOpen: true, diplomacyTeam: decision.team, reportOpen: false, techOpen: false, mode: 'normal' });
       else if (decision.kind === 'research') set({ selection: null, techOpen: true, mode: 'normal' });
       else if (decision.kind === 'freeTechs') set({ selection: null, freeTechsOpen: true, mode: 'normal' });
+      else if (decision.kind === 'promotion') {
+        get().select({ kind: 'unit', id: decision.id }, true);
+        set({ promotionModalOpen: true, mode: 'normal' });
+      }
       else if (decision.kind === 'goal') {
         set({ goalDecisionSeen: { ...s.goalDecisionSeen, [view.me]: true } });
         if (decision.action === 'Colonia') {

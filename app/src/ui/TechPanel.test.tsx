@@ -75,7 +75,7 @@ it('keeps an icon on each of the new effects that has no painting', async () => 
     expect(row?.querySelector('.tn-chip-icon .icon')).not.toBeNull();
     expect(row?.querySelector('img')).toBeNull();
   }
-  expect(node('Cannonry').textContent).toContain('Ranged units earn 1 more experience per shot at a unit.');
+  expect(node('Cannonry').textContent).toContain('Ranged land units earn 1 more experience per shot at a unit.');
 });
 it('plain click replaces the research queue; Shift+click and + button append to it', async () => {
   const v = await game(); const [a, b, c] = v.research.available.map((t) => t.tech); render(createElement(TechPanel));

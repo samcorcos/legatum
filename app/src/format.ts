@@ -17,7 +17,7 @@ import { ageName, BUILDING_NAME, unitIconName, FACTION_GOAL, RULES, TECH_NAME, C
 import { newlyPayable, priceForVp } from './eraObjectives';
 import { bearing, empireNameOf, empireOfPlayer, empireTitle, PEOPLE_NAME, placeName, UNKNOWN_EMPIRE, unmetPlayer, unmetTeam } from './empires';
 import { CAMP_CLEAR_GOLD, isBarbarian } from './barbarians';
-import { STRENGTH_PERCENT } from './promotion';
+import { STRENGTH_PERCENT, perkName, perkSummary } from './promotion';
 import { distance, hexEq } from './hex';
 import { releasedGarrison } from './releasedGarrison';
 import { sakokuTarget } from './sakoku';
@@ -1606,6 +1606,15 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         tone: toneFor(e.owner),
         promotion: { level: e.level, faction: ctx.playerFaction?.(e.owner) },
       });
+    case 'UnitSpecialized': {
+      const healText = e.healed > 0 ? ` and healed +${e.healed} health` : '';
+      return line('combat', `${unitLabel(ctx, e.unit, e.owner, e.unit_kind)} specialized in ${perkName(e.perk)} (${perkSummary(e.perk)})${healText}`, {
+        at: e.at,
+        players: [e.owner],
+        weight: 1,
+        tone: toneFor(e.owner),
+      });
+    }
     case 'ResourcesRevealed': {
       const name = RESOURCE_INFO[e.resource].name;
       const tech = RESOURCE_INFO[e.resource].revealedBy;

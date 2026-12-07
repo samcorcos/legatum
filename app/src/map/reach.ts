@@ -4,7 +4,7 @@
 import type { PlayerView, UnitView } from '../types';
 import { atWar, borderSteps, canEnter, neutralBlocker, relationWith } from '../diplomacy';
 import { hexAt, tileIndex } from '../hex';
-import { unitTileMoveCost } from '../data';
+import { COAST_MOVES, unitTileMoveCost } from '../data';
 import { roadMoves } from '../path';
 import { neighborIndex } from './grid';
 
@@ -17,8 +17,9 @@ export function reachTiles(view: PlayerView, u: Pick<UnitView, 'pos' | 'max_move
   const out = new Set<number>();
   if (start < 0 || u.max_moves <= 0 || movesLeft === 0) return out;
   const canStep = borderSteps(view, u.kind, u.pos);
-  // The road bonus (1, 2 with Railways) for a unit that starts its turn on a road (core `reset_turn`).
-  const best = new Map<number, number>([[start, movesLeft ?? u.max_moves + (view.tiles[start].road ? roadMoves(view) : 0)]]);
+  // Start-of-turn bonus: road (1, 2 with Railways) or Coast (+1) (core `reset_turn`).
+  const startBonus = view.tiles[start].road ? roadMoves(view) : view.tiles[start].terrain === 'Coast' ? COAST_MOVES : 0;
+  const best = new Map<number, number>([[start, movesLeft ?? u.max_moves + startBonus]]);
   const q: number[] = [start];
   while (q.length) {
     const i = q.shift()!;
