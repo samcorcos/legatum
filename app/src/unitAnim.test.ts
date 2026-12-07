@@ -126,4 +126,39 @@ describe('unitAnim', () => {
       expect(unitAnimMeta(kind, undefined, 'off')).toBeNull();
     }
   });
+
+  it('resolves bundled painterly atlases for all 15 Batch 5 Barbarian raiders and falls back cleanly', () => {
+    const cases: Array<[UnitKind, string, 'melee' | 'ranged', number]> = [
+      ['Scout', 'barbarian-scout', 'melee', 3],
+      ['Spearman', 'barbarian-spearman', 'melee', 3],
+      ['Archer', 'barbarian-archer', 'ranged', 3],
+      ['Pikeman', 'barbarian-pikeman', 'melee', 3],
+      ['Crossbowman', 'barbarian-crossbowman', 'ranged', 3],
+      ['Musketman', 'barbarian-musketman', 'melee', 3],
+      ['Arquebusier', 'barbarian-arquebusier', 'ranged', 1],
+      ['Rifleman', 'barbarian-rifleman', 'melee', 2],
+      ['FieldCannon', 'barbarian-field-cannon', 'ranged', 2],
+      ['TrenchInfantry', 'barbarian-trench-infantry', 'melee', 3],
+      ['Howitzer', 'barbarian-howitzer', 'ranged', 1],
+      ['Infantry', 'barbarian-infantry', 'melee', 2],
+      ['Artillery', 'barbarian-artillery', 'ranged', 1],
+      ['MechanisedInfantry', 'barbarian-mechanised-infantry', 'melee', 3],
+      ['RocketArtillery', 'barbarian-rocket-artillery', 'ranged', 2],
+    ];
+    for (const [kind, slug, attackKind, contactFrame] of cases) {
+      expect(unitAnimMeta(kind, undefined, 'painterly', true)).toMatchObject({
+        slug,
+        mode: 'painterly',
+        stoneBase: false,
+        cycles: {
+          idle: { loop: true },
+          move: { loop: true },
+          attack: { loop: false, attackKind, contactFrame },
+        },
+      });
+      expect(unitAnimMeta(kind, undefined, 'off', true)).toBeNull();
+    }
+    // A barbarian unit kind without a dedicated raider painting falls back to its standard animated sheet.
+    expect(unitAnimMeta('Horseman', undefined, 'painterly', true)?.slug).toBe('horseman');
+  });
 });

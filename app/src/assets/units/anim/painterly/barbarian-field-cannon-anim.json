@@ -1,0 +1,47 @@
+{
+  "slug": "barbarian-field-cannon",
+  "mode": "painterly",
+  "stoneBase": false,
+  "cell": [
+    128,
+    128
+  ],
+  "pivot": [
+    64,
+    114
+  ],
+  "figureHeightFrac": 0.5491,
+  "facings": [
+    "se",
+    "sw"
+  ],
+  "frames": 8,
+  "cycles": {
+    "idle": {
+      "fps": {
+        "se": 6.2,
+        "sw": 6.2
+      },
+      "loop": true,
+      "sheet": "barbarian-field-cannon-idle-sheet.webp"
+    },
+    "move": {
+      "fps": {
+        "se": 5.1,
+        "sw": 5.1
+      },
+      "loop": true,
+      "sheet": "barbarian-field-cannon-move-sheet.webp"
+    },
+    "attack": {
+      "fps": {
+        "se": 8.0,
+        "sw": 8.0
+      },
+      "loop": false,
+      "contactFrame": 2,
+      "sheet": "barbarian-field-cannon-attack-sheet.webp",
+      "attackKind": "ranged"
+    }
+  }
+}
