@@ -1158,6 +1158,13 @@ pub fn ranged_target(
     if !state.unit_in_open_land(u) {
         return Err("Cannot attack from closed foreign territory".into());
     }
+    if state
+        .map
+        .get(u.pos)
+        .is_some_and(|t| t.terrain == Terrain::Coast)
+    {
+        return Err("Embarked units cannot make ranged attacks".into());
+    }
     let stats = state.unit_stats_of(u);
     if stats.ranged <= 0 {
         return Err(format!("{} has no ranged attack", data::unit_name(u.kind)));

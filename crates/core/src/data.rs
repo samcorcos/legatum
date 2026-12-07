@@ -202,6 +202,8 @@ pub const TECH_DIFFUSION_MAX: i32 = 50;
 /// Railways: extra moves for a unit that starts its turn on a road (1 without them).
 pub const ROAD_MOVES: i32 = 1;
 pub const RAILWAY_MOVES: i32 = 2;
+/// Extra moves for an embarked unit that starts its turn on `Terrain::Coast`.
+pub const COAST_MOVES: i32 = 1;
 
 pub const UNIT_SIGHT: i32 = 2;
 pub const CITY_SIGHT: i32 = 3;

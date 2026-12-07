@@ -601,7 +601,7 @@ fn diversity_cli_exits_fail_or_insufficient_after_writing_reports_and_rejects_in
         String::from_utf8_lossy(&empty.stderr)
     );
     let concentrated = run(
-        &["--games", "1", "--seed", "930001", "--diversity-check"],
+        &["--games", "1", "--seed", "930002", "--diversity-check"],
         "concentrated",
     );
     assert!(

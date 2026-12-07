@@ -3,7 +3,7 @@
 import type { BattleForecast, Hex, Order, PlayerView, UnitView } from './types';
 import { directionTo, distance, hexAt, hexEq, neighbors, tileIndex } from './hex';
 import { atWar, borderSteps, canEnter, neutralBlocker, relationWith } from './diplomacy';
-import { RAILWAY_MOVES, ROAD_MOVES, attacksInMelee, canEmbarkCoast, chariotStepCost, itemName, unitTileMoveCost } from './data';
+import { COAST_MOVES, RAILWAY_MOVES, ROAD_MOVES, attacksInMelee, canEmbarkCoast, chariotStepCost, itemName, unitTileMoveCost } from './data';
 import { empireOfPlayer } from './empires';
 import { enemyReach } from './enemyReach';
 import { pendingUnitOrder } from './orders';
@@ -196,7 +196,15 @@ export function hop(path: Hex[], cost: CostFn, crossable: (h: Hex) => boolean): 
  * from two tiles away), or a hop dearer than the unit's full moves. A friend that is the goal on its
  * own is no crossing: the unit waits beside it.
  */
-export function crossingFaults(path: Hex[], cost: CostFn, blocked: (h: Hex) => boolean, crossable: (h: Hex) => boolean, maxMoves: number, from?: Hex, roads?: (h: Hex) => boolean, roadBonus = ROAD_MOVES): Hex[] {
+/** Extra moves when starting a turn on `at`: road bonus (1, 2 with Railways), or +1 on Coast (core `reset_turn`). */
+function turnStartBonus(at: Hex | undefined, roads?: (h: Hex) => boolean, roadBonus = ROAD_MOVES, coast?: (h: Hex) => boolean): number {
+  if (!at) return 0;
+  if (roads?.(at)) return roadBonus;
+  if (coast?.(at)) return COAST_MOVES;
+  return 0;
+}
+
+export function crossingFaults(path: Hex[], cost: CostFn, blocked: (h: Hex) => boolean, crossable: (h: Hex) => boolean, maxMoves: number, from?: Hex, roads?: (h: Hex) => boolean, roadBonus = ROAD_MOVES, coast?: (h: Hex) => boolean): Hex[] {
   const faults: Hex[] = [];
   const last = path.length - 1;
   let i = 0;
@@ -212,7 +220,7 @@ export function crossingFaults(path: Hex[], cost: CostFn, blocked: (h: Hex) => b
       total += cost(h, prev) ?? 1;
       prev = h;
     }
-    if ((end === last && blocked(path[end])) || total > maxMoves + (start && roads?.(start) ? roadBonus : 0)) faults.push(path[i]);
+    if ((end === last && blocked(path[end])) || total > maxMoves + turnStartBonus(start, roads, roadBonus, coast)) faults.push(path[i]);
     i = end + 1;
   }
   return faults;
@@ -261,14 +269,14 @@ export function routeAroundFriends(
         return cost(h, prev);
       }, canStep, roads, coast);
       if (!path) return null;
-      const faults = crossingFaults(path, cost, blocked, passable, maxMoves, from, roads, roadBonus);
+      const faults = crossingFaults(path, cost, blocked, passable, maxMoves, from, roads, roadBonus, coast);
       const first = faults.find((f) => !waiting(f));
       if (!first) return { path, waits: faults.length > 0 };
       walls.add(tileIndex(first, width, height));
     }
     return null;
   };
-  const turns = (p: Hex[], waits: boolean) => pathTurns(p, cost, maxMoves, movesLeft, from, roads, roadBonus, waits ? undefined : passable).at(-1)?.turn ?? 1;
+  const turns = (p: Hex[], waits: boolean) => pathTurns(p, cost, maxMoves, movesLeft, from, roads, roadBonus, waits ? undefined : passable, coast).at(-1)?.turn ?? 1;
   let cross = true;
   let found = around(true, false);
   if (!found) { found = around(false, false); cross = false; }
@@ -465,7 +473,7 @@ export function previewRoute(view: PlayerView, from: Hex, to: Hex, orders: Order
     if (u.id < mover.id && !reservedBy.has(index(route[0]))) {
       const first = route[0];
       const friendTerrain = viewCost(view, u);
-      const available = u.max_moves + (roads?.(u.pos) ? roadMoves(view) : 0);
+      const available = u.max_moves + turnStartBonus(u.pos, roads, roadMoves(view), coast);
       const transit = !hexEq(first, target) && available > (friendTerrain(first, u.pos) ?? available)
         && !attacksInPlace(view, { pos: first, military: u.military }, target);
       (transit ? reserved : persistent).add(index(first));
@@ -482,13 +490,13 @@ export function previewRoute(view: PlayerView, from: Hex, to: Hex, orders: Order
   const risky = (h: Hex) => friends.get(index(h))?.stays === false;
   // A friend that stays this turn: crossed in one hop, never ended on (core `path::hop`).
   const stationary = (h: Hex) => friends.get(index(h))?.stays === true;
-  // Planning is for the coming turn: full moves, plus the road bonus for a unit that starts it on a road.
+  // Planning is for the coming turn: full moves, plus the road/Coast start-of-turn bonus.
   const bonus = roadMoves(view);
-  const firstMoves = mover.max_moves + (roads?.(from) ? bonus : 0);
+  const firstMoves = mover.max_moves + turnStartBonus(from, roads, bonus, coast);
   /** The stationary friends `path` passes through in a hop it can make (core `crossing_faults`). */
   const crossedBy = (path: Hex[]): Hex[] => {
     const faulty = new Set<number>();
-    for (const f of crossingFaults(path, terrain, (h) => parked.has(index(h)), stationary, mover.max_moves, from, roads, bonus)) {
+    for (const f of crossingFaults(path, terrain, (h) => parked.has(index(h)), stationary, mover.max_moves, from, roads, bonus, coast)) {
       for (let k = path.findIndex((h) => hexEq(h, f)); k < path.length && stationary(path[k]); k++) faulty.add(index(path[k]));
     }
     return path.slice(0, -1).filter((h) => stationary(h) && !faulty.has(index(h)));
@@ -499,7 +507,7 @@ export function previewRoute(view: PlayerView, from: Hex, to: Hex, orders: Order
     const crossing = (h: Hex) => crossed.some((c) => hexEq(c, h));
     const through = crossed.length ? { crossed } : {};
     // Only this turn's steps are predictable: by later turns the friend has new orders.
-    for (const step of pathTurns(path, terrain, mover.max_moves, firstMoves, from, roads, bonus, crossing)) {
+    for (const step of pathTurns(path, terrain, mover.max_moves, firstMoves, from, roads, bonus, crossing, coast)) {
       if (step.turn > 1 || hexEq(step.hex, to)) break;
       const f = friends.get(index(step.hex));
       if (f && !(f.stays && crossing(step.hex))) return { path, risk: { hex: step.hex, unit: f.unit, stays: f.stays }, ...through };
@@ -601,7 +609,7 @@ export function roadMoves(view: PlayerView): number {
   return view.research?.known?.includes('Railways') ? RAILWAY_MOVES : ROAD_MOVES;
 }
 
-export function pathTurns(path: Hex[], cost: CostFn, maxMoves: number, movesLeft = maxMoves, from?: Hex, roads?: (h: Hex) => boolean, roadBonus = ROAD_MOVES, crossable?: (h: Hex) => boolean): PathStep[] {
+export function pathTurns(path: Hex[], cost: CostFn, maxMoves: number, movesLeft = maxMoves, from?: Hex, roads?: (h: Hex) => boolean, roadBonus = ROAD_MOVES, crossable?: (h: Hex) => boolean, coast?: (h: Hex) => boolean): PathStep[] {
   const out: PathStep[] = [];
   let turn = 1;
   let moves = movesLeft;
@@ -620,8 +628,8 @@ export function pathTurns(path: Hex[], cost: CostFn, maxMoves: number, movesLeft
     if (!affordable) {
       if (out.length) out[out.length - 1].endsTurn = true;
       turn++;
-      // A unit that starts its turn on a road has extra moves (core `reset_turn`).
-      moves = maxMoves + (at && roads?.(at) ? roadBonus : 0);
+      // A unit that starts its turn on a road or Coast has extra moves (core `reset_turn`).
+      moves = maxMoves + turnStartBonus(at, roads, roadBonus, coast);
     }
     moves = Math.max(0, moves - c);
     for (const h of path.slice(i, end + 1)) out.push({ hex: h, turn, endsTurn: false });
@@ -632,17 +640,18 @@ export function pathTurns(path: Hex[], cost: CostFn, maxMoves: number, movesLeft
   return out;
 }
 
-/** `pathTurns` for a unit planning the coming turn from `from`: full moves, plus the road bonus when it starts on a road. */
+/** `pathTurns` for a unit planning the coming turn from `from`: full moves, plus the road/Coast start-of-turn bonus. */
 export function planTurns(view: PlayerView, path: Hex[], from: Hex, maxMoves: number, crossable?: (h: Hex) => boolean, mover?: Mover): PathStep[] {
   const roads = viewRoads(view);
+  const coast = viewCoast(view, mover?.owner);
   const bonus = roadMoves(view);
-  return pathTurns(path, viewCost(view, mover), maxMoves, maxMoves + (roads?.(from) ? bonus : 0), from, roads, bonus, crossable);
+  return pathTurns(path, viewCost(view, mover), maxMoves, maxMoves + turnStartBonus(from, roads, bonus, coast), from, roads, bonus, crossable, coast);
 }
 
 /** `planTurns` for a unit part-way through this turn: the first turn starts with the moves it has left, as core's
  * `path_turns` does when the order resolves. */
 export function planTurnsFromNow(view: PlayerView, path: Hex[], unit: Mover & Pick<UnitView, 'pos' | 'moves_left'>): PathStep[] {
-  return pathTurns(path, viewCost(view, unit), unit.max_moves, unit.moves_left, unit.pos, viewRoads(view), roadMoves(view));
+  return pathTurns(path, viewCost(view, unit), unit.max_moves, unit.moves_left, unit.pos, viewRoads(view), roadMoves(view), undefined, viewCoast(view, unit.owner));
 }
 
 /** "+1 move" / "+2 moves (Railways)": the extra moves a unit gets for starting a turn on a road, from the same rule the planner uses. */

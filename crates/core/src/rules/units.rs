@@ -839,16 +839,25 @@ pub fn reset_turn(state: &mut GameState) {
             .players
             .get(u.owner.0 as usize)
             .map_or(Faction::India, |p| p.faction);
-        // A unit that starts its turn on a road gets extra moves: +2 with Railways, else +1.
-        let road = if !state.map.is_road(u.pos) {
-            0
-        } else if railways.get(u.owner.0 as usize).copied().unwrap_or(false) {
-            data::RAILWAY_MOVES
+        // A unit that starts its turn on a road gets extra moves (+2 with Railways, else +1);
+        // an embarked unit starting its turn on Coast gets +1 move (`data::COAST_MOVES`).
+        let bonus = if state.map.is_road(u.pos) {
+            if railways.get(u.owner.0 as usize).copied().unwrap_or(false) {
+                data::RAILWAY_MOVES
+            } else {
+                data::ROAD_MOVES
+            }
+        } else if state
+            .map
+            .get(u.pos)
+            .is_some_and(|t| t.terrain == Terrain::Coast)
+        {
+            data::COAST_MOVES
         } else {
-            data::ROAD_MOVES
+            0
         };
         u.moves_left = rules.unit_moves_made_by(faction, faction, u.kind)
-            + road
+            + bonus
             + super::promotion::movement_bonus(&u.promotions);
         u.acted = false;
         if u.automation.is_some() {

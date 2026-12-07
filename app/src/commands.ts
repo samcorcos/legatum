@@ -4,7 +4,7 @@ import { atWar, peacefulAt, peacefulRangedAt, queueDiplomacy, unqueuedTeams, war
 import { isReadOnlyObserver, useGame } from './store';
 import type { Hex, Order, PlayerView, TeamId, UnitView, VeteranPerk } from './types';
 import { clearUnitOrder, pendingUnitOrder, setAirOrder, setPromoteOrder, setUnitOrder, unitsNeedingOrders } from './orders';
-import { distance, hexEq } from './hex';
+import { distance, hexEq, tileIndex } from './hex';
 import { shotBlockReason } from './los';
 import { feel } from './feel';
 import { attacksInMelee, canAutoExplore } from './data';
@@ -455,6 +455,11 @@ export function skipSelected() {
 export function toggleRangedMode() {
   const u = selectedOwnUnit();
   if (!u || u.ranged <= 0 || (st().mode !== 'ranged' && lockedRangedRefusal(u))) return;
+  const v = seatView();
+  if (st().mode !== 'ranged' && v && v.tiles[tileIndex(u.pos, v.width, v.height)]?.terrain === 'Coast') {
+    refuse('Embarked units cannot make ranged attacks');
+    return;
+  }
   st().setMode(st().mode === 'ranged' ? 'normal' : 'ranged');
 }
 

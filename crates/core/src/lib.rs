@@ -111,7 +111,8 @@ pub mod rules;
 /// 112: Rivers (#1013): deterministic hex-edge rivers (`Tile::river`, `TileView::river`, `rivers::generate`). Cities on a river gain +2 Food (`rivers::RIVER_CITY_FOOD`); non-city passable land tiles adjacent to a river gain +1 Food (`rivers::RIVER_TILE_FOOD`). Melee attacks across a river edge lose 20% base strength (`combat::RIVER_CROSSING_PENALTY_PERCENT`, ranged unaffected). Crossing an unbridged river edge costs +1 movement (`rivers::RIVER_CROSSING_MOVE_COST`), waived when roads stand on both tiles.
 /// 113: A/B Veteran Unit Promotions (#1014): ground combat units unlock a binary A/B specialization at each of their first 3 levels (`rules::promotion::tier_choices`), chosen via `Order::PromoteUnit { unit, perk }` as a free action (does not consume the unit's turn). Promoting restores up to +20 HP (capped at 100), emits `Event::UnitSpecialized`, and persists across unit upgrades (`Unit::promotions`). Perk modifiers apply in combat, forecasts, movement, and rest healing. `UnitView` gains `promotions` and `promotion_choices`.
 /// 114: Modern `Jet Engines` prerequisite (#1035): `TechId::JetEngines` now requires `[Flight, AirPower]` instead of `[Flight, Rocketry]` (Heavy Ordnance), routing jet aircraft through World War `Air Power`. Save shape is unchanged.
-pub const RULES_VERSION: u32 = 114;
+/// 115: Embarkation follow-up (#1078): embarked units on `Terrain::Coast` cannot make ranged attacks (`rules::battle::ranged_target`, `forecast::forecast_attack_mode`, `forecast::assault`), and units starting their turn on `Terrain::Coast` gain +1 move (`data::COAST_MOVES`, `rules::units::reset_turn`, `path::route_around_friends_indexed`, `path::crossing_faults_with_bonus`). Save shape is unchanged.
+pub const RULES_VERSION: u32 = 115;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;

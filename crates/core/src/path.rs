@@ -570,8 +570,18 @@ pub fn route_around_friends_indexed(
                     !avoid
                 })
             })?;
-            let faults =
-                crossing_faults(&path, from, cost_hex, blocked_hex, passable_hex, max_moves);
+            let faults = crossing_faults_with_bonus(
+                &path,
+                from,
+                cost_hex,
+                blocked_hex,
+                passable_hex,
+                max_moves,
+                |h| {
+                    i32::from(map.tiles[idx(h)].terrain == crate::Terrain::Coast)
+                        * crate::data::COAST_MOVES
+                },
+            );
             match faults.iter().find(|f| !waiting(idx(**f))) {
                 None => return Some((path, !faults.is_empty())),
                 Some(&first) => walls.push(idx(first)),
@@ -590,7 +600,10 @@ pub fn route_around_friends_indexed(
                 c
             },
             (from, moves_left, max_moves),
-            |h| map.tiles[idx(h)].is_road(),
+            |h| {
+                let t = &map.tiles[idx(h)];
+                t.is_road() || t.terrain == crate::Terrain::Coast
+            },
             // Waiting behind a friend is plain steps: it clears before the unit gets there.
             |h| !waits && passable(idx(h)),
         )
@@ -674,6 +687,20 @@ pub fn crossing_faults(
     crossable: impl Fn(Hex) -> bool,
     max_moves: i32,
 ) -> Vec<Hex> {
+    crossing_faults_with_bonus(path, from, cost, blocked, crossable, max_moves, |_| 0)
+}
+
+/// Like [`crossing_faults`], adding `start_bonus(hop_start)` (e.g. `data::COAST_MOVES` on
+/// `Terrain::Coast`) to the full-turn movement budget for each crossing.
+pub fn crossing_faults_with_bonus(
+    path: &[Hex],
+    from: Hex,
+    cost: impl Fn(Hex, Hex) -> Option<i32>,
+    blocked: impl Fn(Hex) -> bool,
+    crossable: impl Fn(Hex) -> bool,
+    max_moves: i32,
+    start_bonus: impl Fn(Hex) -> i32,
+) -> Vec<Hex> {
     let mut faults = Vec::new();
     let Some(last) = path.len().checked_sub(1) else {
         return faults;
@@ -688,13 +715,14 @@ pub fn crossing_faults(
             faults.push(path[i]);
             break;
         };
-        let mut prev = if i == 0 { from } else { path[i - 1] };
+        let hop_start = if i == 0 { from } else { path[i - 1] };
+        let mut prev = hop_start;
         let mut total = 0;
         for &h in &path[i..=end] {
             total += cost(prev, h).unwrap_or(1);
             prev = h;
         }
-        if (end == last && blocked(path[end])) || total > max_moves {
+        if (end == last && blocked(path[end])) || total > max_moves + start_bonus(hop_start) {
             faults.push(path[i]);
         }
         i = end + 1;

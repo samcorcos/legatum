@@ -514,3 +514,285 @@ fn equal_arrival_turn_prefers_land_over_shorter_mp_coast_route() {
         "2-move Spearman should embark onto Coast to arrive in 1 turn instead of 2"
     );
 }
+
+#[test]
+fn embarked_ranged_units_cannot_shoot_but_melee_and_disembarked_shots_work() {
+    let mut s = two_player_map(10, 6, Terrain::Grassland);
+    s.players[0].faction = Faction::Mongols;
+    s.player_mut(P0).techs.insert(TechId::Sailing);
+    s.player_mut(P1).techs.insert(TechId::Sailing);
+    for r in &mut s.diplomacy.as_mut().unwrap().relations {
+        r.state = RelationState::War;
+    }
+
+    let coast_archer = h(3, 2);
+    let coast_keshig = h(3, 4);
+    let land_spot = h(2, 2);
+    let target_a = h(4, 2);
+    let target_k = h(4, 4);
+    s.map.get_mut(coast_archer).unwrap().terrain = Terrain::Coast;
+    s.map.get_mut(coast_keshig).unwrap().terrain = Terrain::Coast;
+
+    let archer = spawn_unit(&mut s, P0, UnitKind::Archer, coast_archer);
+    let keshig = spawn_unit(&mut s, P0, UnitKind::Horseman, coast_keshig);
+    let foe_a = spawn_unit(&mut s, P1, UnitKind::Spearman, target_a);
+    let foe_k = spawn_unit(&mut s, P1, UnitKind::Spearman, target_k);
+    reveal_all(&mut s);
+
+    // Core validation refuses ranged attacks from Coast.
+    let errs = validate_orders(
+        &s,
+        P0,
+        &[Order::RangedAttack {
+            unit: archer,
+            target: target_a,
+        }],
+    );
+    assert_eq!(errs.len(), 1);
+    assert!(
+        errs[0]
+            .message
+            .contains("Embarked units cannot make ranged attacks"),
+        "unexpected error: {}",
+        errs[0].message
+    );
+
+    // Forecasts refuse AttackMode::Ranged from Coast; Keshig default forecast falls back to Melee.
+    let v = player_view(&s, P0);
+    assert!(
+        legatum_core::forecast_attack_mode(&v, archer, target_a, legatum_core::AttackMode::Ranged)
+            .is_none(),
+        "embarked Archer must have no ranged forecast"
+    );
+    assert!(
+        legatum_core::forecast_attack_mode(&v, keshig, target_k, legatum_core::AttackMode::Ranged)
+            .is_none(),
+        "embarked Keshig must have no ranged forecast"
+    );
+    let k_fc = forecast_attack(&v, keshig, target_k)
+        .expect("embarked Keshig should still get a melee forecast");
+    assert!(
+        k_fc.expected_damage_to_attacker > 0,
+        "embarked Keshig default forecast must be melee (attacker takes return damage)"
+    );
+
+    // Resolution emits OrderFailed and deals no damage to foe_a, while melee from Coast still works.
+    let mut orders = BTreeMap::new();
+    orders.insert(
+        P0,
+        vec![
+            Order::RangedAttack {
+                unit: archer,
+                target: target_a,
+            },
+            Order::MoveUnit {
+                unit: keshig,
+                to: target_k,
+            },
+        ],
+    );
+    orders.insert(
+        P1,
+        vec![
+            Order::SkipUnit { unit: foe_a },
+            Order::SkipUnit { unit: foe_k },
+        ],
+    );
+    let (s, events) = resolve_turn(&s, &orders);
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::OrderFailed { reason, .. } if reason.contains("Embarked"))),
+        "resolution must emit OrderFailed for embarked ranged shot"
+    );
+    assert_eq!(
+        s.units[&foe_a].hp, 100,
+        "embarked ranged shot must deal 0 damage"
+    );
+    assert!(
+        s.units.get(&foe_k).is_none_or(|u| u.hp < 100),
+        "amphibious melee attack from Coast should still resolve"
+    );
+
+    // Disembark onto land, then shoot on the following turn.
+    let mut disembark = BTreeMap::new();
+    disembark.insert(
+        P0,
+        vec![Order::MoveUnit {
+            unit: archer,
+            to: land_spot,
+        }],
+    );
+    let (s, _) = resolve_turn(&s, &disembark);
+    assert_eq!(s.units[&archer].pos, land_spot);
+    assert!(
+        validate_orders(
+            &s,
+            P0,
+            &[Order::RangedAttack {
+                unit: archer,
+                target: target_a
+            }]
+        )
+        .is_empty(),
+        "Archer should be able to shoot once disembarked onto land"
+    );
+}
+
+#[test]
+fn starting_turn_on_coast_grants_plus_one_move_not_on_embark_turn() {
+    let mut s = two_player_map(12, 6, Terrain::Grassland);
+    s.player_mut(P0).techs.insert(TechId::Sailing);
+    s.player_mut(P0).techs.insert(TechId::Railways); // Railways must NOT inflate Coast beyond +1.
+    for q in 3..=9 {
+        s.map.get_mut(h(q, 2)).unwrap().terrain = Terrain::Coast;
+    }
+
+    let start_land = h(2, 2);
+    let far_coast = h(9, 2);
+    let spear = spawn_unit(&mut s, P0, UnitKind::Spearman, start_land);
+    reveal_all(&mut s);
+
+    // Turn 1: starts on land (2 moves) -> embarks to (3,2) and advances to (4,2), not (5,2).
+    let mut orders = BTreeMap::new();
+    orders.insert(
+        P0,
+        vec![Order::MoveUnit {
+            unit: spear,
+            to: far_coast,
+        }],
+    );
+    let (s, _) = resolve_turn(&s, &orders);
+    assert_eq!(
+        s.units[&spear].pos,
+        h(4, 2),
+        "boarding Coast from land should use normal 2 moves on the embarkation turn"
+    );
+
+    // Turn 2: starts on Coast -> gets +1 move (3 total, NOT +2 from Railways) -> reaches (7,2).
+    let (s, _) = resolve_turn(&s, &BTreeMap::new());
+    assert_eq!(
+        s.units[&spear].pos,
+        h(7, 2),
+        "starting a turn on Coast must grant +1 move (3 total for Spearman, unaffected by Railways)"
+    );
+}
+
+#[test]
+fn coast_start_friendly_hop_uses_plus_one_move_budget() {
+    // A 2-move Spearman starting on Coast has 3 moves at turn start, so it can hop across
+    // TWO parked friendly military units in a single turn (3 steps total) — matching `app/src/path.ts`.
+    let make_state = || {
+        let mut s = two_player_map(10, 6, Terrain::Mountains);
+        s.player_mut(P0).techs.insert(TechId::Sailing);
+        for q in 2..=5 {
+            s.map.get_mut(h(q, 2)).unwrap().terrain = Terrain::Coast;
+        }
+        s.map.get_mut(h(5, 2)).unwrap().terrain = Terrain::Grassland;
+        let mover = spawn_unit(&mut s, P0, UnitKind::Spearman, h(2, 2));
+        let f1 = spawn_unit(&mut s, P0, UnitKind::Spearman, h(3, 2));
+        let f2 = spawn_unit(&mut s, P0, UnitKind::Spearman, h(4, 2));
+        reveal_all(&mut s);
+        (s, mover, f1, f2)
+    };
+
+    // Case A: MoveUnit (exercises `path::route_around_friends_indexed` + `crossing_faults_with_bonus`).
+    let (s1, mover1, f1, f2) = make_state();
+    let mut o1 = BTreeMap::new();
+    o1.insert(
+        P0,
+        vec![
+            Order::MoveUnit {
+                unit: mover1,
+                to: h(5, 2),
+            },
+            Order::SkipUnit { unit: f1 },
+            Order::SkipUnit { unit: f2 },
+        ],
+    );
+    let (after1, _) = resolve_turn(&s1, &o1);
+    assert_eq!(
+        after1.units[&mover1].pos,
+        h(5, 2),
+        "2-move Spearman starting on Coast should hop across 2 parked friends in 1 turn via MoveUnit"
+    );
+
+    // Case B: Confirmed MoveUnitPath (exercises `rules/movement.rs::next_step` + `crossing_faults_with_bonus`).
+    let (s2, mover2, f1b, f2b) = make_state();
+    let mut o2 = BTreeMap::new();
+    o2.insert(
+        P0,
+        vec![
+            Order::MoveUnitPath {
+                unit: mover2,
+                to: h(5, 2),
+                path: vec![h(3, 2), h(4, 2), h(5, 2)],
+                stop_on_block: true,
+            },
+            Order::SkipUnit { unit: f1b },
+            Order::SkipUnit { unit: f2b },
+        ],
+    );
+    let (after2, _) = resolve_turn(&s2, &o2);
+    assert_eq!(
+        after2.units[&mover2].pos,
+        h(5, 2),
+        "2-move Spearman starting on Coast should complete a confirmed 3-step MoveUnitPath hop in 1 turn"
+    );
+}
+
+#[test]
+fn city_assault_forecast_excludes_embarked_ranged_supporter() {
+    let mut s = two_player_map(10, 6, Terrain::Grassland);
+    s.player_mut(P0).techs.insert(TechId::Sailing);
+    s.player_mut(P1).techs.insert(TechId::Sailing);
+    for r in &mut s.diplomacy.as_mut().unwrap().relations {
+        r.state = RelationState::War;
+    }
+
+    let city_hex = h(5, 2);
+    let land_attacker_hex = h(4, 2);
+    let coast_archer_hex = h(6, 2);
+    s.map.get_mut(coast_archer_hex).unwrap().terrain = Terrain::Coast;
+
+    // Found P1 city at (5, 2).
+    let settler = spawn_unit(&mut s, P1, UnitKind::Settler, city_hex);
+    let mut found = BTreeMap::new();
+    found.insert(P1, vec![Order::FoundCity { unit: settler }]);
+    let (mut s, _) = resolve_turn(&s, &found);
+    assert!(s.city_at(city_hex).is_some());
+
+    let primary = spawn_unit(&mut s, P0, UnitKind::Spearman, land_attacker_hex);
+    let embarked_archer = spawn_unit(&mut s, P0, UnitKind::Archer, coast_archer_hex);
+    reveal_all(&mut s);
+
+    let v = player_view(&s, P0);
+    let solo = legatum_core::forecast_city_assault(
+        &v,
+        primary,
+        city_hex,
+        legatum_core::AttackMode::Melee,
+        &[],
+    )
+    .expect("solo melee city assault forecast");
+    let with_embarked = legatum_core::forecast_city_assault(
+        &v,
+        primary,
+        city_hex,
+        legatum_core::AttackMode::Melee,
+        &[legatum_core::AlongsideAttack {
+            unit: embarked_archer,
+            mode: legatum_core::AttackMode::Ranged,
+        }],
+    )
+    .expect("melee city assault forecast with embarked ranged supporter");
+
+    assert_eq!(
+        with_embarked.attacks, 1,
+        "embarked ranged supporter must be excluded from city assault forecast"
+    );
+    assert_eq!(
+        with_embarked.city_hp_after, solo.city_hp_after,
+        "embarked ranged supporter must contribute 0 damage in city assault forecast"
+    );
+}
