@@ -182,9 +182,9 @@ fn migrate_legacy_walls(value: &mut Value) {
 
 pub const UPGRADABLE_RULES_VERSION: u32 = 49;
 
-/// Read a rules-49 to rules-116 saved state as a current (rules-117) one, for analysis that starts from
+/// Read a rules-49 to rules-117 saved state as a current (rules-118) one, for analysis that starts from
 /// recorded positions which cannot be regenerated (hill-climb do-no-harm states). `json` is a save
-/// (`save_version` 49 to 116) or a bare state line with no `save_version` (`audit_states` output; a
+/// (`save_version` 49 to 117) or a bare state line with no `save_version` (`audit_states` output; a
 /// line carrying `capitals_taken` is read as rules 49, any other as rules 50 or later). See
 /// `upgrade_value_from_49` and `upgrade_value_from_50` for what changes.
 pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
@@ -200,7 +200,7 @@ pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
         | Some(89) | Some(90) | Some(91) | Some(92) | Some(93) | Some(94) | Some(95) | Some(96)
         | Some(97) | Some(98) | Some(99) | Some(100) | Some(101) | Some(102) | Some(103)
         | Some(104) | Some(105) | Some(106) | Some(107) | Some(108) | Some(109) | Some(110)
-        | Some(111) | Some(112) | Some(113) | Some(114) | Some(115) | Some(116) => {
+        | Some(111) | Some(112) | Some(113) | Some(114) | Some(115) | Some(116) | Some(117) => {
             upgrade_value_from_50(v)
         }
         Some(49) => upgrade_value_from_49(v),
@@ -568,7 +568,7 @@ mod tests {
         );
         assert_eq!(state.cities[&city].producing, Some(grow), "{events:?}");
         let save = state_to_json(&state);
-        assert!(save.contains("\"save_version\":117"));
+        assert!(save.contains("\"save_version\":118"));
         assert!(!save.contains("capitals_taken"));
         assert!(
             state
@@ -579,16 +579,18 @@ mod tests {
         assert!(save.contains("\"Grow\""));
         assert_eq!(parse_state(&save).unwrap(), state);
         let mut old: Value = serde_json::from_str(&save).unwrap();
-        old["save_version"] = Value::from(116);
+        old["save_version"] = Value::from(117);
         assert!(
             parse_state(&old.to_string())
                 .unwrap_err()
                 .contains(&format!(
-                    "incompatible rules version: saved Some(116), current {}",
+                    "incompatible rules version: saved Some(117), current {}",
                     legatum_core::RULES_VERSION
                 ))
         );
-        assert_eq!(upgrade_from_49(&old.to_string()).unwrap(), state);
+        let upgraded = upgrade_from_49(&old.to_string()).unwrap();
+        assert_eq!(upgraded, state);
+        assert!(upgraded.units.values().all(|u| u.name.is_none()));
     }
 
     #[test]

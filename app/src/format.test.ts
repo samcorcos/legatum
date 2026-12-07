@@ -1001,3 +1001,43 @@ it('isolates a fallen veteran unit name as a literal segment so Names like "1 Go
   expect(segs.map((s) => s.text).join('')).toBe(line.text);
   expect(segs.slice(1).every((s) => !s.literal)).toBe(true);
 });
+
+it('preserves a fallen veteran name as a single literal loss line during a combined assault and never mutates player-authored casing', () => {
+  const atHex = { q: 2, r: 2 };
+  const battleBase = {
+    type: 'Battle' as const,
+    attacker_owner: 1,
+    attacker_at: { q: 2, r: 1 },
+    defender: { kind: 'Unit' as const, unit: 7, owner: 0, unit_kind: 'Spearman' as const },
+    at: atHex,
+    ranged: false,
+    meeting: false,
+    damage_to_defender: 60,
+    damage_to_attacker: 15,
+    defender_hp_after: 0,
+    attacker_hp_after: 85,
+    attacker_strength: { total: 10, parts: [] },
+    defender_strength: { total: 10, parts: [] },
+    attacker_roll: 0,
+    defender_roll: 0,
+  };
+  const lines = formatEvents([
+    { ...battleBase, attacker: 21, defender_hp_after: 40 },
+    { ...battleBase, attacker: 22, attacker_at: { q: 3, r: 2 }, defender_hp_after: 0 },
+    { type: 'UnitDestroyed', unit: 7, owner: 0, unit_kind: 'Spearman', at: atHex, unit_name: '1 Gold' },
+  ], ctx);
+  const combat = lines.filter((l) => l.category === 'combat');
+  expect(combat).toHaveLength(1);
+  expect(combat[0].literalPrefix).toBe('1 Gold');
+  expect(combat[0].text).toContain('1 Gold (your Spearman) fell');
+  expect(combat[0].text).toContain('combined assault');
+  expect(lineSegments(combat[0])[0]).toEqual({ text: '1 Gold', literal: true });
+
+  // A player-authored name starting with "an unknown empire" must not be capitalized by line().
+  const literalLine = formatEvent(
+    { type: 'UnitDestroyed', unit: 8, owner: 0, unit_kind: 'Spearman', at: atHex, unit_name: 'an unknown empire guard' },
+    ctx,
+  )!;
+  expect(literalLine.text.startsWith('an unknown empire guard (')).toBe(true);
+  expect(literalLine.literalPrefix).toBe('an unknown empire guard');
+});
