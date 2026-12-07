@@ -989,6 +989,30 @@ impl DecisionParams {
     }
 }
 
+/// Wire representation for how `AiParams::decisions` interacts with built-in faction
+/// and difficulty defaults.
+///
+/// - `StockDefaults`: emitted by `AiParams::builtin()` (`legatum-sim --print-ai-params`)
+///   so callers can inspect every shared default key while untouched defaults still layer
+///   faction/difficulty built-ins on top. When a user renames an exported file
+///   (`name != "builtin"`), present `decisions` entries are promoted to explicit overrides
+///   so equal-default customizations (such as Hard Rome `multifront_war_cap: 0` or
+///   `walls_near_enemy_bonus: 0`) are preserved even if the free-form `source` string is
+///   left untouched.
+/// - `Explicit`: every field present in `decisions` is an explicit override, regardless
+///   of `name` or `source`.
+///
+/// Ambiguous legacy files that omit `decisions_mode` are recognized as stock template
+/// dumps only when `name == "builtin"`, `source == Some("Knobs::for_faction")`, and
+/// `faction_overrides` is empty; all other legacy files treat present `decisions` fields
+/// as explicit overrides.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DecisionsMode {
+    StockDefaults,
+    Explicit,
+}
+
 /// A versioned set of AI decision parameters. Anything missing falls back to the built-in
 /// defaults, so an empty file (`{"schema": 1, "name": "builtin"}`) is the stock AI.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -1006,6 +1030,10 @@ pub struct AiParams {
     pub decisions: DecisionParams,
     /// Partial per-faction decision genes; present values override the shared defaults.
     pub faction_overrides: BTreeMap<Faction, DecisionOverrides>,
+    /// Explicit wire mode for `decisions` (`StockDefaults` vs `Explicit`); `None` for
+    /// sparse/blank configs with no explicit decision overrides.
+    #[doc(hidden)]
+    pub decisions_mode: Option<DecisionsMode>,
     /// `decisions` fields explicitly set in a non-stock config, preserved through serialization
     /// so explicit equal-default overrides win over faction/difficulty built-in defaults.
     #[doc(hidden)]
@@ -1018,6 +1046,8 @@ struct WireAiParams<'a> {
     name: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
     source: &'a Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    decisions_mode: Option<DecisionsMode>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     factions: &'a BTreeMap<Faction, KnobValues>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -1030,18 +1060,24 @@ struct WireAiParams<'a> {
 
 impl Serialize for AiParams {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let decisions = if self.is_builtin_stock() {
-            DecisionOverrides::from_all(&self.decisions)
+        let (decisions_mode, decisions) = if self.is_stock_template() {
+            (
+                Some(DecisionsMode::StockDefaults),
+                DecisionOverrides::from_all(&self.decisions),
+            )
         } else {
-            DecisionOverrides::from_explicit_and_non_default(
+            let decisions = DecisionOverrides::from_explicit_and_non_default(
                 &self.decisions,
                 &self.explicit_decisions,
-            )
+            );
+            let mode = (!decisions.is_empty()).then_some(DecisionsMode::Explicit);
+            (mode, decisions)
         };
         WireAiParams {
             schema: self.schema,
             name: &self.name,
             source: &self.source,
+            decisions_mode,
             factions: &self.factions,
             difficulty: &self.difficulty,
             decisions,
@@ -1059,6 +1095,8 @@ struct RawAiParams {
     #[serde(default)]
     source: Option<String>,
     #[serde(default)]
+    decisions_mode: Option<DecisionsMode>,
+    #[serde(default)]
     factions: BTreeMap<Faction, KnobValues>,
     #[serde(default)]
     difficulty: BTreeMap<AiDifficulty, BTreeMap<Faction, KnobValues>>,
@@ -1071,11 +1109,28 @@ struct RawAiParams {
 impl<'de> Deserialize<'de> for AiParams {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let raw = RawAiParams::deserialize(deserializer)?;
-        let is_builtin_stock = raw.source.as_deref() == Some("Knobs::for_faction");
-        let explicit_decisions = if is_builtin_stock {
-            DecisionOverrides::default()
+        // Recognize stock template dumps explicitly via `decisions_mode == StockDefaults`
+        // (only while still named `"builtin"`; renaming an exported `--print-ai-params` file
+        // promotes its present `decisions` fields to explicit overrides). Legacy dumps that
+        // omit `decisions_mode` are recognized only when `name == "builtin"`,
+        // `source == Some("Knobs::for_faction")`, and `faction_overrides` is empty.
+        let is_stock_dump = match raw.decisions_mode {
+            Some(DecisionsMode::StockDefaults) => raw.name == "builtin",
+            Some(DecisionsMode::Explicit) => false,
+            None => {
+                raw.name == "builtin"
+                    && raw.source.as_deref() == Some("Knobs::for_faction")
+                    && raw.faction_overrides.is_empty()
+            }
+        };
+        let (decisions_mode, explicit_decisions) = if is_stock_dump {
+            (
+                Some(DecisionsMode::StockDefaults),
+                DecisionOverrides::default(),
+            )
         } else {
-            raw.decisions.clone()
+            let mode = (!raw.decisions.is_empty()).then_some(DecisionsMode::Explicit);
+            (mode, raw.decisions.clone())
         };
         let decisions = DecisionParams::default().with_overrides(&raw.decisions);
         Ok(Self {
@@ -1086,14 +1141,17 @@ impl<'de> Deserialize<'de> for AiParams {
             difficulty: raw.difficulty,
             decisions,
             faction_overrides: raw.faction_overrides,
+            decisions_mode,
             explicit_decisions,
         })
     }
 }
 
 impl AiParams {
-    fn is_builtin_stock(&self) -> bool {
-        self.source.as_deref() == Some("Knobs::for_faction")
+    fn is_stock_template(&self) -> bool {
+        self.decisions_mode == Some(DecisionsMode::StockDefaults)
+            && self.name == "builtin"
+            && self.explicit_decisions.is_empty()
     }
     /// The built-in personalities written out in full: every faction's base knobs. The
     /// evolution harness starts from this, so the defaults live only in `Knobs::for_faction`.
@@ -1117,6 +1175,7 @@ impl AiParams {
             difficulty,
             decisions: DecisionParams::default(),
             faction_overrides: BTreeMap::new(),
+            decisions_mode: Some(DecisionsMode::StockDefaults),
             explicit_decisions: DecisionOverrides::default(),
         }
     }
@@ -1674,16 +1733,20 @@ mod tests {
         assert_eq!(blank_rt_brain.decisions.multifront_war_cap, 1);
         assert_eq!(blank_rt_brain.decisions.walls_near_enemy_bonus, 150);
 
-        // Complete user-authored decision block preserves explicit equal-default values across
-        // serialization and reload.
-        let mut complete_user_val = serde_json::to_value(&builtin).unwrap();
-        complete_user_val["name"] = serde_json::json!("complete-user");
-        complete_user_val.as_object_mut().unwrap().remove("source");
-        let complete_user: AiParams = serde_json::from_value(complete_user_val).unwrap();
-        let complete_user_rt: AiParams =
-            serde_json::from_str(&serde_json::to_string(&complete_user).unwrap()).unwrap();
-        assert_eq!(complete_user_rt, complete_user);
-        for params in [&complete_user, &complete_user_rt] {
+        // Real `--print-ai-params` export -> rename/customize -> load -> re-serialize -> reload:
+        // keeping `source: "Knobs::for_faction"` intact must still preserve equal-default choices
+        // like Hard Rome `multifront_war_cap: 0` and `walls_near_enemy_bonus: 0`.
+        let printed_json = serde_json::to_string_pretty(&builtin).unwrap();
+        let mut edited_val: serde_json::Value = serde_json::from_str(&printed_json).unwrap();
+        assert_eq!(edited_val["source"], "Knobs::for_faction");
+        assert_eq!(edited_val["decisions_mode"], "stock_defaults");
+        edited_val["name"] = serde_json::json!("custom-from-print");
+        let edited: AiParams = serde_json::from_value(edited_val).unwrap();
+        let edited_rt: AiParams =
+            serde_json::from_str(&serde_json::to_string(&edited).unwrap()).unwrap();
+        assert_eq!(edited_rt, edited);
+        assert_eq!(edited.decisions_mode, Some(DecisionsMode::Explicit));
+        for params in [&edited, &edited_rt] {
             let b = ScriptedBrain::with_params(
                 Faction::Rome,
                 1,
@@ -1695,9 +1758,29 @@ mod tests {
             assert_eq!(b.decisions.walls_near_enemy_bonus, 0);
         }
 
-        // Legacy stock dump missing a newly introduced field still inherits built-in Hard Rome
-        // defaults rather than misclassifying the remaining fields as explicit overrides.
+        // Explicit `decisions_mode: "explicit"` preserves equal-default overrides even when
+        // `name` is still `"builtin"` and `source` is still `"Knobs::for_faction"`.
+        let mut explicit_builtin_val = serde_json::to_value(&builtin).unwrap();
+        explicit_builtin_val["decisions_mode"] = serde_json::json!("explicit");
+        let explicit_builtin: AiParams = serde_json::from_value(explicit_builtin_val).unwrap();
+        let eb_brain = ScriptedBrain::with_params(
+            Faction::Rome,
+            1,
+            PlayerId(0),
+            AiDifficulty::Hard,
+            &explicit_builtin,
+        );
+        assert_eq!(eb_brain.decisions.multifront_war_cap, 0);
+        assert_eq!(eb_brain.decisions.walls_near_enemy_bonus, 0);
+
+        // Legacy stock dump (omitting `decisions_mode` and missing a newly introduced field,
+        // with `name == "builtin"`, `source == "Knobs::for_faction"`, empty `faction_overrides`)
+        // still inherits built-in Hard Rome defaults.
         let mut legacy_stock_val = serde_json::to_value(&builtin).unwrap();
+        legacy_stock_val
+            .as_object_mut()
+            .unwrap()
+            .remove("decisions_mode");
         legacy_stock_val["decisions"]
             .as_object_mut()
             .unwrap()
