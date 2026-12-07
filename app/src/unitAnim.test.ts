@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cycleDurationMs, selectAnimCell, syncedAttackElapsedMs, unitSpriteIdleEnabled, unitSpriteMode, type UnitAnimMeta } from './unitAnim';
+import { cycleDurationMs, selectAnimCell, syncedAttackElapsedMs, unitAnimMeta, unitSpriteIdleEnabled, unitSpriteMode, type UnitAnimMeta } from './unitAnim';
 
 const SAMPLE_META: UnitAnimMeta = {
   slug: 'spearman',
@@ -40,5 +40,21 @@ describe('unitAnim', () => {
     expect(selectAnimCell(SAMPLE_META, 'attack', 'se', atContact!)).toEqual({ col: 3, row: 0 });
     expect(syncedAttackElapsedMs(SAMPLE_META, 'se', -1000)).toBeNull();
     expect(syncedAttackElapsedMs(SAMPLE_META, 'se', 1000)).toBeNull();
+  });
+
+  it('resolves bundled painterly atlases for Spearman, Mongols Keshig, and Field Cannon', () => {
+    expect(unitAnimMeta('Spearman', undefined, 'painterly')?.slug).toBe('spearman');
+    expect(unitAnimMeta('Cataphract', 'Mongols', 'painterly')).toMatchObject({
+      slug: 'keshig',
+      stoneBase: false,
+      cycles: { attack: { contactFrame: 3, attackKind: 'ranged' } },
+    });
+    expect(unitAnimMeta('FieldCannon', undefined, 'painterly')).toMatchObject({
+      slug: 'field-cannon',
+      stoneBase: false,
+      cycles: { attack: { contactFrame: 1, attackKind: 'ranged' } },
+    });
+    expect(unitAnimMeta('Cataphract', 'Mongols', 'off')).toBeNull();
+    expect(unitAnimMeta('FieldCannon', undefined, 'off')).toBeNull();
   });
 });

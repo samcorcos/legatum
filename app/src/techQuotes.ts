@@ -40,7 +40,7 @@ export const TECH_QUOTE: Record<TechId, string> = {
   Flight: 'The sky was never a border until now.',
   Electricity: 'The lamp burns without flame, and the night grows small.',
   MassMobilisation: 'A nation in arms: every factory and every family sends its share.',
-  Rocketry: 'The shell no longer needs a barrel to reach the far hills.',
+  Rocketry: 'The heavy guns reach beyond the ridge before the infantry moves.',
   ArmouredWarfare: 'Engine, armour and radio: the breakthrough moves faster than the reply.',
   AirPower: 'Whoever holds the sky holds the roads beneath it.',
   MechanisedWarfare: 'The rifleman rides, and keeps pace with the tank.',

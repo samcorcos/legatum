@@ -1,0 +1,47 @@
+{
+  "slug": "keshig",
+  "mode": "painterly",
+  "stoneBase": false,
+  "cell": [
+    128,
+    128
+  ],
+  "pivot": [
+    64,
+    114
+  ],
+  "figureHeightFrac": 0.6452,
+  "facings": [
+    "se",
+    "sw"
+  ],
+  "frames": 8,
+  "cycles": {
+    "idle": {
+      "fps": {
+        "se": 5.0,
+        "sw": 5.0
+      },
+      "loop": true,
+      "sheet": "keshig-idle-sheet.webp"
+    },
+    "move": {
+      "fps": {
+        "se": 10.7,
+        "sw": 10.7
+      },
+      "loop": true,
+      "sheet": "keshig-move-sheet.webp"
+    },
+    "attack": {
+      "fps": {
+        "se": 8.0,
+        "sw": 8.0
+      },
+      "loop": false,
+      "contactFrame": 3,
+      "attackKind": "ranged",
+      "sheet": "keshig-attack-sheet.webp"
+    }
+  }
+}

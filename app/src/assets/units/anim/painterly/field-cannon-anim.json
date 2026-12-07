@@ -1,0 +1,47 @@
+{
+  "slug": "field-cannon",
+  "mode": "painterly",
+  "stoneBase": false,
+  "cell": [
+    128,
+    128
+  ],
+  "pivot": [
+    64,
+    114
+  ],
+  "figureHeightFrac": 0.5417,
+  "facings": [
+    "se",
+    "sw"
+  ],
+  "frames": 8,
+  "cycles": {
+    "idle": {
+      "fps": {
+        "se": 7.4,
+        "sw": 7.4
+      },
+      "loop": true,
+      "sheet": "field-cannon-idle-sheet.webp"
+    },
+    "move": {
+      "fps": {
+        "se": 5.3,
+        "sw": 5.3
+      },
+      "loop": true,
+      "sheet": "field-cannon-move-sheet.webp"
+    },
+    "attack": {
+      "fps": {
+        "se": 8.0,
+        "sw": 8.0
+      },
+      "loop": false,
+      "contactFrame": 1,
+      "attackKind": "ranged",
+      "sheet": "field-cannon-attack-sheet.webp"
+    }
+  }
+}

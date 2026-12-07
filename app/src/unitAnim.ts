@@ -13,6 +13,8 @@ export interface UnitAnimCycleMeta {
   loop: boolean;
   sheet: string;
   contactFrame?: number;
+  /** Optional restriction so ranged-only sheets (e.g. Keshig bow) do not play during melee charges. */
+  attackKind?: 'melee' | 'ranged';
 }
 
 export interface UnitAnimMeta {
@@ -118,7 +120,9 @@ export function unitAnimMeta(kind: UnitKind, faction: Faction | undefined, mode:
 
 const sheetImages = new Map<string, HTMLImageElement | null>();
 const drawnCycles: Record<UnitAnimCycle, number> = { idle: 0, move: 0, attack: 0 };
+const drawnBySlug = new Map<string, Record<UnitAnimCycle, number>>();
 let contactFrameDrawn = false;
+const contactFrameSlugs = new Set<string>();
 
 function loadSheet(mode: Exclude<UnitSpriteMode, 'off'>, filename: string): HTMLImageElement | null {
   const key = `${mode}|${filename}`;
@@ -201,8 +205,15 @@ export function unitAnimFrame(
   const cell = selectAnimCell(meta, state.cycle, state.facing, state.elapsedMs);
   if (!cell) return null;
   drawnCycles[state.cycle]++;
+  let slugCounts = drawnBySlug.get(meta.slug);
+  if (!slugCounts) {
+    slugCounts = { idle: 0, move: 0, attack: 0 };
+    drawnBySlug.set(meta.slug, slugCounts);
+  }
+  slugCounts[state.cycle]++;
   if (state.cycle === 'attack' && cell.col === (cm.contactFrame ?? Math.floor(meta.frames / 2))) {
     contactFrameDrawn = true;
+    contactFrameSlugs.add(meta.slug);
   }
   const [cw, ch] = meta.cell;
   return {
@@ -221,7 +232,9 @@ export function unitAnimStats(): {
   decodedBytes: number;
   loadedSheets: string[];
   drawnCycles: Record<UnitAnimCycle, number>;
+  drawnBySlug: Record<string, Record<UnitAnimCycle, number>>;
   contactFrameDrawn: boolean;
+  contactFrameSlugs: string[];
 } {
   let sheetsLoaded = 0;
   let decodedBytes = 0;
@@ -233,12 +246,16 @@ export function unitAnimStats(): {
       loadedSheets.push(key);
     }
   }
+  const bySlug: Record<string, Record<UnitAnimCycle, number>> = {};
+  for (const [slug, counts] of drawnBySlug.entries()) bySlug[slug] = { ...counts };
   return {
     sheetsLoaded,
     decodedBytes,
     loadedSheets,
     drawnCycles: { ...drawnCycles },
+    drawnBySlug: bySlug,
     contactFrameDrawn,
+    contactFrameSlugs: [...contactFrameSlugs],
   };
 }
 

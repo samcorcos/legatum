@@ -17,12 +17,12 @@ on:
       baseline_search:
         description: "Baseline --search spec (empty = shipped Hard with no search)"
         required: false
-        default: "k=0,jt,vf,wp"
+        default: ""
         type: string
       candidate_search:
         description: "Candidate --search spec (empty = shipped Hard with no search)"
         required: false
-        default: "k=2,h=10,d=1,r=3,z,jt,jtb=280,vf,wp"
+        default: ""
         type: string
       seed_start:
         description: "Starting seed for shard 0"
@@ -54,6 +54,16 @@ on:
         required: false
         default: false
         type: boolean
+      factions:
+        description: "Optional comma-separated faction list (exact --players count; conflicts with all_factions)"
+        required: false
+        default: ""
+        type: string
+      rotate_factions:
+        description: "Pass --rotate-factions (requires non-empty factions; conflicts with all_factions)"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -71,6 +81,8 @@ jobs:
       players: ${{ steps.plan.outputs.players }}
       difficulty: ${{ steps.plan.outputs.difficulty }}
       all_factions: ${{ steps.plan.outputs.all_factions }}
+      factions: ${{ steps.plan.outputs.factions }}
+      rotate_factions: ${{ steps.plan.outputs.rotate_factions }}
       baseline_sha: ${{ steps.build_base.outputs.sha }}
       candidate_sha: ${{ steps.build_cand.outputs.sha }}
     steps:
@@ -89,9 +101,11 @@ jobs:
           IN_PLAYERS: ${{ inputs.players }}
           IN_DIFF: ${{ inputs.difficulty }}
           IN_ALL_FAC: ${{ inputs.all_factions }}
+          IN_FACTIONS: ${{ inputs.factions }}
+          IN_ROTATE_FAC: ${{ inputs.rotate_factions }}
         run: |
           python3 - <<'PY'
-          import json, os, sys
+          import json, os, re, sys
 
           U64_MAX = (1 << 64) - 1
           shards = int(os.environ["IN_SHARDS"])
@@ -100,6 +114,8 @@ jobs:
           players = int(os.environ["IN_PLAYERS"])
           diff = os.environ["IN_DIFF"].strip().lower()
           all_fac = os.environ["IN_ALL_FAC"].strip().lower() == "true"
+          raw_factions = os.environ["IN_FACTIONS"].strip()
+          rotate_fac = os.environ["IN_ROTATE_FAC"].strip().lower() == "true"
 
           if not (1 <= shards <= 16):
               sys.exit(f"shards must be 1..16, got {shards}")
@@ -113,6 +129,18 @@ jobs:
               players = 8
               if games % 88 != 0:
                   sys.exit(f"all_factions requires games_per_shard divisible by 88 (e.g. 88), got {games}")
+          factions = ""
+          if raw_factions:
+              if all_fac:
+                  sys.exit("factions cannot be combined with all_factions=true")
+              parts = [p.strip() for p in raw_factions.split(",")]
+              if any(not p or not re.fullmatch(r"[A-Za-z0-9_-]+", p) for p in parts):
+                  sys.exit(f"invalid factions list: {raw_factions!r}")
+              if len(parts) != players:
+                  sys.exit(f"factions must list exactly players={players} names, got {len(parts)}")
+              factions = ",".join(parts)
+          elif rotate_fac:
+              sys.exit("rotate_factions=true requires non-empty factions")
           total = shards * games
           if seed_start < 0 or seed_start > U64_MAX:
               sys.exit(f"seed_start must be 0..{U64_MAX}, got {seed_start}")
@@ -136,6 +164,8 @@ jobs:
               out.write(f"players={players}\n")
               out.write(f"difficulty={diff}\n")
               out.write(f"all_factions={'true' if all_fac else 'false'}\n")
+              out.write(f"factions={factions}\n")
+              out.write(f"rotate_factions={'true' if rotate_fac else 'false'}\n")
           PY
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -195,6 +225,8 @@ jobs:
           PLAYERS: ${{ needs.build.outputs.players }}
           DIFFICULTY: ${{ needs.build.outputs.difficulty }}
           ALL_FACTIONS: ${{ needs.build.outputs.all_factions }}
+          FACTIONS: ${{ needs.build.outputs.factions }}
+          ROTATE_FACTIONS: ${{ needs.build.outputs.rotate_factions }}
           BASE_SEARCH: ${{ inputs.baseline_search }}
           CAND_SEARCH: ${{ inputs.candidate_search }}
         run: |
@@ -206,6 +238,12 @@ jobs:
           COMMON_ARGS=(--games "$GAMES" --seed "$SEED" --players "$PLAYERS" --difficulty "$DIFFICULTY" --threads 4)
           if [ "$ALL_FACTIONS" = "true" ]; then
             COMMON_ARGS+=(--all-factions)
+          fi
+          if [ -n "$FACTIONS" ]; then
+            COMMON_ARGS+=(--factions "$FACTIONS")
+          fi
+          if [ "$ROTATE_FACTIONS" = "true" ]; then
+            COMMON_ARGS+=(--rotate-factions)
           fi
 
           BASE_ARGS=("${COMMON_ARGS[@]}" --out-dir /tmp/shard-out/base)
