@@ -406,6 +406,156 @@ UNIT_PROMPTS: Dict[str, Dict[str, str]] = {
             "crisp barrel recoil and slight hull rock, then settles smoothly back to the exact starting pose."
         ),
     },
+    "mechanised-infantry": {
+        "idle": (
+            "Contemporary camouflaged 8-wheeled armoured personnel carrier and dismounting infantry soldier idling in place: "
+            "subtle mechanical engine vibration on the hull, soldier breathes calmly and shifts rifle grip slightly on the ramp, tires stationary."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: contemporary 8-wheeled camouflaged APC rolling steadily forward in place "
+            "for the entire clip, all rugged rubber tires spinning smoothly with subtle heavy suspension bounce, soldier braced steadily on the ramp."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the APC and soldier stay the exact same size in the frame throughout. "
+            "Roof autocannon turret and soldier's assault rifle fire a short crisp burst toward the right with brief compact muzzle flashes right at the barrels, "
+            "light recoil, then both settle smoothly back to the exact starting ready pose."
+        ),
+    },
+    "rocket-artillery": {
+        "idle": (
+            "Contemporary 6-wheeled olive multiple-launch rocket artillery truck idling in place: "
+            "subtle diesel engine vibration on the cab and launcher rack, heavy tires stationary."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: contemporary 6-wheeled olive rocket artillery truck rolling steadily forward in place "
+            "for the entire clip, heavy rubber tires spinning smoothly with slight suspension bounce."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the rocket truck stays the exact same size in the frame throughout. "
+            "The angled rocket pod fires a quick salvo of two rockets diagonally upward-right with a compact bright ignition flash and small smoke puff right at the tubes (never filling the frame), "
+            "truck chassis rocks slightly on its suspension, then settles smoothly back to the exact starting pose."
+        ),
+    },
+    "main-battle-tank": {
+        "idle": (
+            "Contemporary olive main battle tank idling in place: subtle turbine engine vibration, "
+            "hull, tracks, and long main cannon steady."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: contemporary olive main battle tank rolling steadily forward in place "
+            "for the entire clip, road wheels spinning and steel treads cycling smoothly with subtle heavy suspension pitch."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the tank stays the exact same size in the frame throughout. "
+            "Long main turret cannon fires one high-velocity round toward the right: brief compact muzzle flash and small smoke puff right at the barrel tip (never filling the frame), "
+            "sharp barrel recoil and brief hull rock, then settles smoothly back to the exact starting pose."
+        ),
+    },
+    "hunter-killer": {
+        "idle": (
+            "Future four-legged olive armoured military mech walker idling in place: "
+            "subtle hydraulic breathing shift in the chassis, optical sensor turret tracking a fraction, all four mechanical feet firmly planted."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: future four-legged armoured military mech walker striding steadily forward in place "
+            "for the entire clip, all four articulated mechanical legs cycling in a rhythmic heavy quadruped walk gait, chassis bobbing slightly, autocannon turret held level."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the mech walker stays the exact same size in the frame throughout. "
+            "Braces on all four legs as the top autocannon fires a crisp burst toward the right with a brief compact muzzle flash right at the barrel tip, "
+            "absorbs sharp turret recoil, then returns cleanly to the exact starting ready pose."
+        ),
+    },
+    "drone-swarm": {
+        "idle": (
+            "Three hovering olive twin-rotor combat drones holding formation in place: "
+            "rotors spinning smoothly, gentle subtle vertical hover bobbing out of phase, camera gimbals steady."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: three hovering olive twin-rotor combat drones flying steadily forward in place "
+            "in tight formation for the entire clip, pitching forward slightly into the wind, rotors spinning briskly with agile hover bobbing."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; all three drones stay the exact same size in the frame throughout. "
+            "The three combat drones dip sharply forward in unison toward the bottom-right in a coordinated strike volley with brief compact muzzle sparks from their under-mounts, "
+            "then pull smoothly back to the exact starting hover formation."
+        ),
+    },
+    "autonomous-armour": {
+        "idle": (
+            "Future unmanned olive tracked autonomous tank idling in place: "
+            "subtle power-plant hum, twin rear antennas swaying a fraction, optical sensor pod steady, armoured hull and tracks stationary."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: future unmanned olive tracked autonomous tank rolling swiftly forward in place "
+            "for the entire clip, road wheels spinning and heavy treads cycling smoothly with crisp suspension damping."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the autonomous tank stays the exact same size in the frame throughout. "
+            "Unmanned turret cannon fires one crisp shot toward the right with a brief compact muzzle flash right at the muzzle brake (never filling the frame), "
+            "sharp barrel recoil and slight hull rock, then settles smoothly back to the exact starting pose."
+        ),
+    },
+    "spartan-hoplite": {
+        "idle": (
+            "Animate this Spartan hoplite miniature standing in formation in a subtle calm breathing loop: "
+            "chest rises and falls slightly, crimson cloak hem settles gently, upright bronze-tipped spear and round lambda shield shift a fraction, both sandaled feet firmly planted."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: the Spartan hoplite immediately marches steadily in place "
+            "for the entire clip without slowing down or stopping, disciplined heavy infantry stride in bronze greaves, round lambda shield held steady, upright spear bobbing slightly, crimson cloak swaying."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the Spartan hoplite stays the exact same size in the frame throughout. "
+            "Braces behind the round bronze lambda shield and delivers one powerful overhand/forward spear thrust diagonally toward the bottom-right, "
+            "then smoothly withdraws to the exact starting ready pose."
+        ),
+    },
+    "eagle-warrior": {
+        "idle": (
+            "Animate this Aztec Eagle Warrior miniature standing ready in place in a subtle calm breathing loop: "
+            "feathered eagle armour and sash shift gently, raised obsidian macuahuitl club and feathered round shield poised steadily, both sandaled feet firmly planted."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: the Aztec Eagle Warrior immediately runs/marches briskly in place "
+            "for the entire clip without slowing down or stopping, agile rhythmic warrior stride, feathered eagle plumage and shield bobbing naturally, macuahuitl held ready."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the Eagle Warrior stays the exact same size in the frame throughout. "
+            "Swings the obsidian-edged macuahuitl club downward and forward in one fierce diagonal strike toward the bottom-right while bracing behind the feathered shield, "
+            "then smoothly recovers to the exact starting ready pose."
+        ),
+    },
+    "chariot-archer": {
+        "idle": (
+            "Ancient Egyptian two-horse war chariot with charioteer and bowman waiting in place: "
+            "subtle calm idle loop, both plumed horses shift weight gently and toss heads slightly, bowman and driver breathe steadily, spoked chariot wheels stationary."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: ancient Egyptian two-horse war chariot galloping steadily in place "
+            "for the entire clip without slowing down or stopping, both plumed horses cycling all four legs in a smooth rhythmic gallop, spoked wooden chariot wheels turning smoothly, driver holding reins and archer balanced."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the chariot and horses stay the exact same size in the frame throughout. "
+            "From the chariot box, the Egyptian archer draws the bowstring fully back, looses one arrow diagonally toward the right without the camera following the arrow, "
+            "and smoothly returns to the exact starting ready pose while the horses hold steady."
+        ),
+    },
+    "legionary": {
+        "idle": (
+            "Animate this Roman legionary miniature standing in formation in a subtle calm breathing loop: "
+            "lorica segmentata chest rises and falls slightly, upright pilum javelin and tall red winged scutum shield shift a fraction, both sandaled feet firmly planted."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: the Roman legionary immediately marches steadily in place "
+            "for the entire clip without slowing down or stopping, disciplined heavy infantry heel-to-toe march, red scutum shield held steady, upright pilum bobbing slightly."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the Roman legionary stays the exact same size in the frame throughout. "
+            "Braces behind the tall red scutum shield and drives the pilum forward in one crisp disciplined thrust diagonally toward the bottom-right, "
+            "then smoothly recovers to the exact starting ready pose."
+        ),
+    },
 }
 
 
