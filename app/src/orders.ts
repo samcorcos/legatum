@@ -89,10 +89,6 @@ export function setPromoteOrder(orders: Order[], unit: UnitId, perk: VeteranPerk
   return [...orders.filter((o) => !(o.type === 'PromoteUnit' && o.unit === unit)), { type: 'PromoteUnit', unit, perk }];
 }
 
-export function clearPromoteOrder(orders: Order[], unit: UnitId): Order[] {
-  return orders.filter((o) => !(o.type === 'PromoteUnit' && o.unit === unit));
-}
-
 export function pendingPromoteOrder(orders: Order[], unit: UnitId): PromoteOrder | undefined {
   return orders.find((o): o is PromoteOrder => o.type === 'PromoteUnit' && o.unit === unit);
 }
