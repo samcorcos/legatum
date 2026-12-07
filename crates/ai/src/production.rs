@@ -3997,9 +3997,7 @@ impl Planner<'_> {
         // An idle city banks Production for its next build up to the idle cap, and a project
         // banks nothing, so run one only once idling would waste Production (or one runs already).
         // Egypt on the Nile grows when idle (`egypt_nile_choice` picks Grow), which beats a project.
-        let nile = self.faction == Faction::Egypt
-            && self.difficulty == AiDifficulty::Hard
-            && self.view().rule_experiments.egypt_nile();
+        let nile = self.faction == Faction::Egypt && self.view().rule_experiments.egypt_nile();
         let store_full = !nile
             && (d.production_stored + d.yields.total.production.max(0) > d.idle_production_cap
                 || matches!(d.producing, Some(ProductionItem::Project { .. })));
@@ -10085,5 +10083,52 @@ mod obsolete_and_thrashing_tests {
             !p2.egypt_grow_instead(&v.cities[0], UnitKind::Spearman),
             "barbarian 3 hexes away must allow Egypt to train a defender"
         );
+    }
+
+    #[test]
+    fn easy_and_normal_egypt_idle_city_keeps_grow_instead_of_economic_project() {
+        let grow = ProductionItem::Project {
+            project: legatum_core::IndustryProject::Grow,
+        };
+        let gold = ProductionItem::Project {
+            project: legatum_core::IndustryProject::Gold,
+        };
+        let mut v = ViewBuilder::new(20, 20)
+            .faction(Faction::Egypt)
+            .city(1, ME, off(8, 8), 6)
+            .build();
+        let d = v.cities[0].detail.as_mut().unwrap();
+        let template = d.options[0].clone();
+        let make_proj = |item| {
+            let mut opt = template.clone();
+            opt.item = item;
+            opt.cost = 0;
+            opt.turns = 0;
+            opt.buy_cost = None;
+            opt.improvement = None;
+            opt
+        };
+        d.options = vec![make_proj(grow), make_proj(gold)];
+        d.producing = Some(grow);
+        // Make growth payback exceed `egypt_grow_payback` so a spurious Gold project would NOT be
+        // turned back into Grow by `egypt_nile_choice`.
+        d.growth_threshold = 500;
+        d.food_stored = 0;
+
+        for difficulty in [AiDifficulty::Easy, AiDifficulty::Normal] {
+            let mut p = Planner::new(
+                &v,
+                crate::Knobs::for_faction(Faction::Egypt),
+                Faction::Egypt,
+                1,
+            );
+            p.difficulty = difficulty;
+            let tally = empty_tally();
+            assert_eq!(
+                p.choose_item(0, &v.cities[0], &tally),
+                Some(grow),
+                "{difficulty:?} Egypt idle city on Grow must keep Grow instead of falling back to Gold project"
+            );
+        }
     }
 }
