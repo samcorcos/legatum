@@ -31,6 +31,6 @@ num=$(printf '%s' "$pr_json" | jq -r '.number // empty' 2>/dev/null || true)
 url=$(printf '%s' "$pr_json" | jq -r '.url // empty' 2>/dev/null || true)
 [ -n "$num" ] || exit 0
 
-msg="Reminder: PR #${num}${url:+ (${url})} is still OPEN, not merged. Tasks and /goal threads are not done until merged into master — do not declare completion yet; schedule a 15-minute native check-in timer to address design/peer feedback (skip for autonomous hourly heartbeats)."
+msg="Note: PR #${num}${url:+ (${url})} on branch ${branch} is still OPEN (not merged). If this interactive or /goal thread owns the PR, do not declare completion until it is merged into master (see docs/ops/multi-agent.md)."
 jq -nc --arg msg "$msg" '{systemMessage: $msg}'
 exit 0

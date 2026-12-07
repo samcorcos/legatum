@@ -71,12 +71,14 @@ GHEOF
     CLAUDE_PROJECT_DIR="$repo" PATH="$gh_bin:$PATH" bash "$here/pr-merged-check.sh"; echo "exit=$?")
   check "pr-merged-check on master: silent exit 0" "$out" "exit=0"
 
-  # On feature branch: OPEN PR with needs-review -> reminder, exit 0, never blocks
+  # On feature branch: OPEN PR with needs-review -> factual reminder, exit 0, never blocks or commands a timer
   git -C "$repo" checkout -q -B gemini/test-pr
   out=$(printf '{}' | FAKE_GH_JSON='{"number":99,"state":"OPEN","url":"https://example.invalid/99","labels":[{"name":"needs-review"}]}' \
     CLAUDE_PROJECT_DIR="$repo" PATH="$gh_bin:$PATH" bash "$here/pr-merged-check.sh"; echo "exit=$?")
-  case "$out" in *systemMessage*PR\ \#99*not\ merged*exit=0) r=reminder ;; *) r="$out" ;; esac
-  check "pr-merged-check on OPEN PR: emits reminder, exit 0" "$r" "reminder"
+  case "$out" in *systemMessage*PR\ \#99*gemini/test-pr*still\ OPEN*not\ merged*exit=0) r=reminder ;; *) r="$out" ;; esac
+  check "pr-merged-check on OPEN PR: emits factual reminder, exit 0" "$r" "reminder"
+  case "$out" in *schedule\ a\ 15-minute*) t=commanded ;; *) t=informational ;; esac
+  check "pr-merged-check stays informational (does not unconditionally command timer)" "$t" "informational"
   case "$out" in *'"decision"'*) b=blocked ;; *) b=no ;; esac
   check "pr-merged-check never blocks" "$b" "no"
 
