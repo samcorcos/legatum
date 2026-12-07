@@ -5,6 +5,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 113 (2026-12-06).** Modern `Jet Engines` prerequisite (#1035; `research-and-eras.md`): `TechId::JetEngines` now requires `[Flight, AirPower]` instead of `[Flight, Rocketry]` (Heavy Ordnance), routing jet aircraft through World War `Air Power`. Save shape is unchanged; normal play refuses version-112 saves (`parse_state`), while analysis tooling accepts them through `upgrade_from_49`; tapes and pins move.
+
 **Rules 112 (2026-12-06).** Rivers (#1013; `map-and-exploration.md`, `cities-and-production.md`, `combat.md`, `movement.md`): deterministic hex-edge rivers (`Tile::river`, `TileView::river`, omitted when 0; `rivers.rs::generate`). Cities on a river gain +2 Food (`rivers::RIVER_CITY_FOOD`, breakdown line "Fresh water (river)"); non-city passable land tiles bordering a river gain +1 Food (`rivers::RIVER_TILE_FOOD`, "River tiles"). Melee attacks launched across a river edge lose 20% base strength (`combat::RIVER_CROSSING_PENALTY_PERCENT`; ranged attacks unaffected). Crossing an unbridged river edge adds +1 movement (`rivers::RIVER_CROSSING_MOVE_COST`), waived when roads stand on both tiles (`Map::is_bridged`).
 
 **Rules 111 (2026-12-06).** Ancient `Sailing` technology (#1031; `research-and-eras.md`, `movement.md`): adds `TechId::Sailing` (Ancient, 30 Science, no prerequisites, no Classical dependents; 50 technologies in all) and moves Coast-only unit embarkation (`data::EMBARK_TECH`) from `Currency` to `Sailing`. Save shape is unchanged; version-110 saves are refused as usual and pins move.
