@@ -169,7 +169,7 @@ impl ScriptedBrain {
         // city exposed. Give Hard Mongols strong science/economy focus while keeping Easy/Normal
         // knobs identical to `Knobs::for_faction` to preserve tape pins.
         let base_knobs = if faction == Faction::Mongols && difficulty == AiDifficulty::Hard {
-            Knobs::new(70, 65, 92, 95, 45)
+            Knobs::new(50, 65, 95, 95, 45)
         } else {
             Knobs::for_faction(faction)
         };

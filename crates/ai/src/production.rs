@@ -4526,7 +4526,17 @@ impl Planner<'_> {
                             && self.difficulty == AiDifficulty::Hard
                             && self.view().rule_experiments.egypt_nile()
                             && has(BuildingKind::Granary));
-                    let developed = if self.mongol_horde() && cities >= 5 {
+                    // An exposed unwalled Hard Mongol capital must field 3 defenders before
+                    // exporting its first Settler so early rushes do not eliminate it naked.
+                    if self.mongol_horde()
+                        && early
+                        && cities == 1
+                        && t.army < 3
+                        && (self.opening_exposed(c) || self.assessed_border_threat(c.pos))
+                    {
+                        return 0;
+                    }
+                    let developed = if self.mongol_horde() && cities >= 4 {
                         let needs_workshop = !has(BuildingKind::Workshop)
                             && d.options.iter().any(|o| {
                                 o.item
@@ -5002,7 +5012,26 @@ impl Planner<'_> {
                 if has(building) {
                     return 0;
                 }
+                let mongol_infra = if self.mongol_horde()
+                    && !threatened
+                    && t.army >= cities
+                    && matches!(
+                        building,
+                        BuildingKind::Workshop
+                            | BuildingKind::Library
+                            | BuildingKind::University
+                            | BuildingKind::ResearchLab
+                            | BuildingKind::Forge
+                            | BuildingKind::Factory
+                            | BuildingKind::Market
+                            | BuildingKind::Bank
+                    ) {
+                    250
+                } else {
+                    0
+                };
                 self.infrastructure_bonus(ci, c, building)
+                    + mongol_infra
                     + self.goal_building_bonus(c, building, opt.turns)
                     + if !threatened {
                         self.work_bonus(c.id, building)
