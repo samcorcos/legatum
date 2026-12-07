@@ -10362,6 +10362,7 @@
     "initiatorXp": 1,
     "ironGuardXp": 318,
     "maxLevel": 5,
+    "maxUnitNameChars": 32,
     "maxVeteranTiers": 3,
     "meleeXp": 2,
     "perks": {
@@ -10609,7 +10610,7 @@
   "rollMax": 100,
   "rollMin": 100,
   "romeBarbarianBonusPercent": 50,
-  "saveVersion": 117,
+  "saveVersion": 118,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,
