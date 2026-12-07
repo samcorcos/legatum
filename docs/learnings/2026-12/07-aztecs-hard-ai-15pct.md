@@ -18,7 +18,7 @@
     - Aztecs WR: `107/804 (13.31%) -> 124/804 (15.42%, +2.11 pp, +15.9% rel)`, paired win flips `+78 / -61` (exact two-sided McNemar `p = 0.1745`), positive in all 4 cohorts (`50001..50300`: `15.23% -> 18.78%`, `70001..70300`: `12.44% -> 16.58%`, `80001..80300`: `12.56% -> 13.04%`, `90001..90300`: `13.04% -> 13.53%`).
     - Non-Aztec lobby invariance: `0/396` diffs (100% bit-identical).
   - **Combined across all 6 cohorts (1,800 paired games, 1,217 Aztec seats, 6/6 cohorts positive):**
-    - Aztecs WR: `146/1217 (12.00%) -> 180/1217 (14.79%, +2.79 pp, +23.3% rel)`, paired win flips `+119 / -85` (exact two-sided McNemar `p = 0.0207`), `0/583` diffs in non-Aztec lobbies, `0` panics.
+    - Aztecs WR: `146/1217 (12.00%) -> 180/1217 (14.79%, +2.79 pp, +23.3% rel)`, paired win flips `+119 / -85` (descriptive two-sided McNemar `p = 0.0206`, includes reused screening seeds), `0/583` diffs in non-Aztec lobbies, `0` panics.
   - **Tape pins:** all three Easy/Normal mixed digests (`default_ai_tapes_are_pinned`) and all fixed-order fixture tapes remain byte-identical; only the 160-turn all-Hard `scripted_hard_city_fire_tape` digest updated.
   - **Scope / open follow-up:** private `hill_suite` `cells.json` is not present in this workspace, so designer-seat `hill_suite` measurement was not run; `#1088` stays open (`Refs #1088`) for any follow-up toward sustained >=15% on fresh held-out cohorts and designer-seat confirmation.
 - **Ablation history:**
