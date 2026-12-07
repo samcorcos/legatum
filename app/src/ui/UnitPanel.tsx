@@ -405,9 +405,12 @@ function VeteranNameRow({ unitId, name, canRename }: { unitId: number; name: str
     setEditing(true);
   };
 
+  const normalizeDraft = (raw: string) => raw.trim().replace(/\s+/g, ' ');
+  const scalarCount = (s: string) => Array.from(s).length;
+
   const commit = () => {
-    const cleaned = draft.trim().replace(/\s+/g, ' ');
-    if (cleaned) renameUnit(unitId, cleaned);
+    const cleaned = normalizeDraft(draft);
+    if (cleaned && scalarCount(cleaned) <= MAX_UNIT_NAME_CHARS) renameUnit(unitId, cleaned);
     setEditing(false);
   };
 
@@ -424,9 +427,13 @@ function VeteranNameRow({ unitId, name, canRename }: { unitId: number; name: str
           className="up-rename-input"
           data-testid="unit-rename-input"
           aria-label="Veteran unit name"
-          maxLength={MAX_UNIT_NAME_CHARS}
           value={draft}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => {
+            const next = e.target.value;
+            if (next.length < draft.length || scalarCount(normalizeDraft(next)) <= MAX_UNIT_NAME_CHARS) {
+              setDraft(next);
+            }
+          }}
           onKeyDown={(e) => {
             e.stopPropagation();
             if (e.key === 'Escape') {

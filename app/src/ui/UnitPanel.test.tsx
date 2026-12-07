@@ -711,4 +711,36 @@ it('shows veteran name and inline rename only at level 3+, queues RenameUnit, an
   expect(container.querySelector('[data-testid="unit-veteran-name"]')?.textContent).toBe('Iron Cohort');
 });
 
+it('counts normalized Unicode scalar values in the rename editor so supplementary characters up to 32 are accepted', async () => {
+  const { view, unit, client } = await spearman({ tech: false, owned: true, gold: 100 });
+  unit.level = 3;
+  unit.name = '1st Legio';
+  useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0, selection: { kind: 'unit', id: unit.id } });
+  act(() => root.render(<UnitPanel unit={unit} view={view} />));
+  act(() => container.querySelector<HTMLButtonElement>('[data-testid="unit-rename-btn"]')!.click());
 
+  const input = container.querySelector<HTMLInputElement>('[data-testid="unit-rename-input"]')!;
+  expect(input.hasAttribute('maxlength')).toBe(false);
+
+  // 20 supplementary characters = 40 UTF-16 code units, but only 20 Unicode scalar values (<= 32).
+  const astralName = '🛡'.repeat(20);
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+  act(() => {
+    setter.call(input, astralName);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  expect(input.value).toBe(astralName);
+
+  // 33 scalar values exceeds the engine limit and is rejected by the editor.
+  act(() => {
+    setter.call(input, '🛡'.repeat(33));
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  expect(input.value).toBe(astralName);
+
+  act(() => {
+    container.querySelector<HTMLFormElement>('[data-testid="unit-rename-form"]')!
+      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  });
+  expect(useGame.getState().orders[0]).toContainEqual({ type: 'RenameUnit', unit: unit.id, name: astralName });
+});

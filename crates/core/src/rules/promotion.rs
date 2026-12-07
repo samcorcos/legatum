@@ -193,13 +193,28 @@ pub fn check_promote(
 /// Maximum number of Unicode scalar values allowed in a veteran unit's name.
 pub const MAX_UNIT_NAME_CHARS: usize = 32;
 
+fn is_hidden_format_char(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{AD}'
+                | '\u{61C}'
+                | '\u{200B}'..='\u{200F}'
+                | '\u{202A}'..='\u{202E}'
+                | '\u{2060}'..='\u{2064}'
+                | '\u{2066}'..='\u{206F}'
+                | '\u{FEFF}'
+        )
+}
+
 /// Validate and normalize a player-supplied veteran unit name.
 ///
-/// Rejects control characters, empty/whitespace-only strings, and names exceeding
-/// [`MAX_UNIT_NAME_CHARS`] characters; trims outer whitespace and collapses internal runs.
+/// Rejects control and invisible formatting/bidi characters, empty/whitespace-only strings,
+/// and names exceeding [`MAX_UNIT_NAME_CHARS`] Unicode scalar values; trims outer whitespace
+/// and collapses internal runs.
 pub fn sanitize_unit_name(raw: &str) -> Result<String, String> {
-    if raw.chars().any(char::is_control) {
-        return Err("Unit name cannot contain control characters".into());
+    if raw.chars().any(is_hidden_format_char) {
+        return Err("Unit name cannot contain control or invisible formatting characters".into());
     }
     let cleaned = raw.split_whitespace().collect::<Vec<_>>().join(" ");
     if cleaned.is_empty() {
@@ -1483,5 +1498,60 @@ mod tests {
                 ..
             } if *unit == a && name == "1st Legio"
         )));
+    }
+
+    #[test]
+    fn sanitize_unit_name_rejects_invisible_and_bidi_formatting_and_counts_scalars() {
+        // Zero-width space, BOM, soft hyphen, and bidi override/isolate marks are rejected.
+        assert!(sanitize_unit_name("\u{200B}").is_err());
+        assert!(sanitize_unit_name("\u{FEFF}").is_err());
+        assert!(sanitize_unit_name("Iron\u{AD}Guard").is_err());
+        assert!(sanitize_unit_name("Guard\u{202E}txt").is_err());
+        assert!(sanitize_unit_name("\u{2066}Legio\u{2069}").is_err());
+        assert!(sanitize_unit_name("1st\u{061C}Legio").is_err());
+
+        // Supplementary characters (non-BMP, 2 UTF-16 code units each) are counted by Unicode scalar value.
+        let max_astral = "🛡".repeat(MAX_UNIT_NAME_CHARS);
+        assert_eq!(sanitize_unit_name(&max_astral), Ok(max_astral));
+        let over_astral = "🛡".repeat(MAX_UNIT_NAME_CHARS + 1);
+        assert!(sanitize_unit_name(&over_astral).is_err());
+    }
+
+    #[test]
+    fn invalid_first_rename_followed_by_valid_rename_matches_in_validation_and_resolution() {
+        let mut s = game(&[0, 1]);
+        let a = unit(&mut s, 0, UnitKind::Spearman, hex(4, 4));
+        s.units.get_mut(&a).unwrap().xp = threshold(3).unwrap();
+        s.units.get_mut(&a).unwrap().promotions = vec![
+            VeteranPerk::Bulwark,
+            VeteranPerk::HoldTheLine,
+            VeteranPerk::Stalwart,
+        ];
+        s.units.get_mut(&a).unwrap().name = Some("1st Legio".into());
+
+        let batch = vec![
+            Order::RenameUnit {
+                unit: a,
+                name: "   ".into(),
+            },
+            Order::RenameUnit {
+                unit: a,
+                name: "Iron Wolves".into(),
+            },
+        ];
+
+        // Validation rejects only order 0 (invalid name) and accepts order 1.
+        let errs = crate::validate_orders(&s, PlayerId(0), &batch);
+        assert_eq!(errs.len(), 1);
+        assert_eq!(errs[0].index, 0);
+
+        // Resolution agrees: emits 1 OrderFailed for order 0 and applies order 1's valid name.
+        let (next, events) = resolve_units(&s, &orders(0, batch));
+        let failed: Vec<_> = events
+            .iter()
+            .filter(|e| matches!(e, Event::OrderFailed { .. }))
+            .collect();
+        assert_eq!(failed.len(), 1);
+        assert_eq!(next.units[&a].name.as_deref(), Some("Iron Wolves"));
     }
 }

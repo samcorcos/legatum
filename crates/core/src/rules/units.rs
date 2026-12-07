@@ -932,18 +932,17 @@ pub fn apply_unit_orders(
                 continue;
             };
             let fail = |reason: String| Event::OrderFailed { player, reason };
-            if !renamed.insert(*id) {
-                events.push(fail(format!(
-                    "Unit {} already had a rename order this turn; extra order ignored",
-                    id.0
-                )));
-                continue;
-            }
             match super::promotion::check_rename(state, player, *id, name) {
+                Err(r) => events.push(fail(format!("Rename of unit {} failed: {r}", id.0))),
+                Ok(_) if !renamed.insert(*id) => {
+                    events.push(fail(format!(
+                        "Unit {} already had a rename order this turn; extra order ignored",
+                        id.0
+                    )));
+                }
                 Ok(clean) => {
                     state.units.get_mut(id).expect("unit").name = Some(clean);
                 }
-                Err(r) => events.push(fail(format!("Rename of unit {} failed: {r}", id.0))),
             }
         }
     }

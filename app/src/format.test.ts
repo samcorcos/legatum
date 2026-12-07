@@ -11,6 +11,7 @@ import {
   formatBreakdown,
   formatEvent,
   formatEvents,
+  lineSegments,
   MOVE_STOPPED_PREFIX,
   PEACE_BLOCK_PREFIX,
   OUTMATCHED_PREFIX,
@@ -987,4 +988,16 @@ it('city strength counts City, Population and Walls only: Walls upgrades add to 
   const rule = cityStrengthRule(wallsIII, 'Rome');
   expect(rule).toMatch(/^City strength: 10 \+ 2 × population \+ 10 Walls, less damage\./);
   expect(rule).not.toMatch(/upgrade/);
+});
+
+it('isolates a fallen veteran unit name as a literal segment so Names like "1 Gold" are not rewritten by Amounts', () => {
+  const line = formatEvent(
+    { type: 'UnitDestroyed', unit: 7, owner: 0, unit_kind: 'Spearman', at: { q: 2, r: 2 }, unit_name: '1 Gold' },
+    ctx,
+  )!;
+  expect(line.literalPrefix).toBe('1 Gold');
+  const segs = lineSegments(line);
+  expect(segs[0]).toEqual({ text: '1 Gold', literal: true });
+  expect(segs.map((s) => s.text).join('')).toBe(line.text);
+  expect(segs.slice(1).every((s) => !s.literal)).toBe(true);
 });

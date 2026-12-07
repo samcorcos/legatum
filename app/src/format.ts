@@ -92,6 +92,8 @@ export interface ReportLine {
   from?: Hex | null;
   /** Signed HP changes written in `text`, in order, each coloured from the viewer's side. */
   hp?: HpMark[];
+  /** Optional player-authored literal prefix in `text` (e.g. a veteran unit name) that must not be rewritten by `<Amounts>`. */
+  literalPrefix?: string;
   /** The line's own medallion icon; the report falls back to its category's. */
   icon?: string;
   /** A treaty line wears that treaty's emblem in place of the medallion (Open Borders, deals). */
@@ -1164,6 +1166,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         players: [e.owner],
         weight: 1,
         tone: mine(e.owner) ? 'bad' : other !== null && mine(other) ? 'good' : 'neutral',
+        ...(e.unit_name ? { literalPrefix: e.unit_name } : {}),
       });
     }
     case 'SpartaKillHeal':
@@ -1968,10 +1971,14 @@ export function toneCounts(lines: ReportLine[]): Record<Tone, number> {
   return out;
 }
 
-/** A line's text split around its HP marks, in order, so each signed number can be coloured. */
-export function lineSegments(l: ReportLine): { text: string; tone?: Tone }[] {
-  const out: { text: string; tone?: Tone }[] = [];
+/** A line's text split around any literal prefix and HP marks, in order. */
+export function lineSegments(l: ReportLine): { text: string; tone?: Tone; literal?: boolean }[] {
+  const out: { text: string; tone?: Tone; literal?: boolean }[] = [];
   let rest = l.text;
+  if (l.literalPrefix && rest.startsWith(l.literalPrefix)) {
+    out.push({ text: l.literalPrefix, literal: true });
+    rest = rest.slice(l.literalPrefix.length);
+  }
   for (const m of l.hp ?? []) {
     const i = rest.indexOf(m.text);
     if (i < 0) continue;
