@@ -146,9 +146,9 @@ fn swarm_now(view: &PlayerView, open_end: bool, closer: bool, hard: bool) -> boo
     if net <= vp || (threatened && !is_late(view, 95, open_end)) {
         return false;
     }
-    // Hard Aztecs delay non-closing New Fire until 85% (matching Athens' Broadcast) so they do
-    // not halve empire population at T225 when still building toward the endgame.
-    let late_percent = if hard { 85 } else { 75 };
+    // Hard Aztecs delay non-closing New Fire until 80% (T240) so they do not halve empire
+    // population at T225 while still banking the 2 VP before T250+ endgames conclude.
+    let late_percent = if hard { 80 } else { 75 };
     rite_pays(view, net, late_percent, open_end)
 }
 
@@ -626,7 +626,7 @@ mod tests {
     }
 
     #[test]
-    fn hard_aztecs_delay_non_closing_new_fire_to_85_percent_while_closing_early() {
+    fn hard_aztecs_delay_non_closing_new_fire_to_80_percent_while_closing_early() {
         let swarms_hard = |v: &PlayerView| {
             goal_actions_hard(v).contains(&Order::Action {
                 action: Action::Swarm,
@@ -637,10 +637,10 @@ mod tests {
         t225.turn_limit = None;
         assert!(swarms(&t225));
         assert!(!swarms_hard(&t225));
-        // At 85% (T255 of 300): Hard banks the 2 VP.
-        let mut t255 = aztecs(255, 5, 20);
-        t255.turn_limit = None;
-        assert!(swarms_hard(&t255));
+        // At 80% (T240 of 300): Hard banks the 2 VP.
+        let mut t240 = aztecs(240, 5, 20);
+        t240.turn_limit = None;
+        assert!(swarms_hard(&t240));
         // When New Fire starts the winning hold, Hard still fires immediately.
         assert!(swarms_hard(&aztecs(70, 18, 20)));
     }
@@ -662,13 +662,13 @@ mod tests {
                 action: Action::Swarm,
             })
         };
-        // Non-closing New Fire: waits at T225 (75%), fires at T255 (85%) through SearchBrain.
+        // Non-closing New Fire: waits at T225 (75%), fires at T240 (80%) through SearchBrain.
         let mut t225 = aztecs(225, 5, 20);
         t225.turn_limit = None;
         assert!(!has_swarm(&t225));
-        let mut t255 = aztecs(255, 5, 20);
-        t255.turn_limit = None;
-        assert!(has_swarm(&t255));
+        let mut t240 = aztecs(240, 5, 20);
+        t240.turn_limit = None;
+        assert!(has_swarm(&t240));
         // Closing New Fire with AZTEC_CLOSER active through SearchBrain: fires even beside
         // an enemy army at a city that New Fire does not shrink.
         let mut closing = aztecs(70, 18, 20);
