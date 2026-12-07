@@ -53,7 +53,7 @@ export interface UnlockCard {
 /** Plural-form names read without an article ("Build Walls", never "a Walls"). */
 const PLURAL_NAMES = new Set(['Walls']);
 const withArticle = (name: string) => PLURAL_NAMES.has(name) ? name : `${vowelSound(name) ? 'an' : 'a'} ${name}`;
-const firstSentence = (text: string) => text.split(/\.\s/)[0].replace(/\.$/, '');
+const firstSentence = (text: string) => (text.split(/\.\s/)[0] ?? '').replace(/\.$/, '');
 /** A faction replacement's prose restates its name, price and tech; the sentence keeps only what it does. */
 const stripReplacement = (text: string) => text.replace(/^[^:]+ replaces [^:]+:\s*/, '').replace(/^\d+ Production,\s*/, '').replace(/;\s*requires [^;.]+\.?$/, '').replace(/\b1 moves\b/, '1 move');
 

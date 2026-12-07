@@ -154,9 +154,9 @@ export function LeaderRibbon({
                       {shownMembers.map((m) => <PortraitRoundel key={m.id} faction={m.faction} size={22} color={m.ink} />)}
                       {row.members.length > MAX_CRESTS && <span className="lr-multi-more">+{row.members.length - MAX_CRESTS + 1}</span>}
                     </span>
-                  ) : (
+                  ) : row.members[0] ? (
                     <PortraitRoundel faction={row.members[0].faction} size={30} color={row.members[0].ink} />
-                  )}
+                  ) : null}
                   {rel && !unmet && (rel.kind === 'war' || rel.kind === 'alliance') && (
                     <span className={`lr-stance-badge ${rel.kind}`} aria-hidden="true">
                       <TreatyEmblem kind={rel.kind === 'war' ? 'War' : 'Alliance'} size={13} />

@@ -758,11 +758,19 @@ def cmd_build(args: argparse.Namespace) -> int:
     cx_box = args.work_size / 2.0
     half_w = max(cx_box - ux0, ux1 - cx_box)
     box_h = uy1 - uy0
-    side = int(math.ceil(max(2.0 * half_w, box_h) * 1.06))
+    # Place feet at 89% down the square crop so the pivot matches miniature geometry.
+    # Ensure tall, narrow figures (e.g. Settler without a wide weapon) still clear y=0.
+    feet_frac = 0.89
+    above_feet = max(1.0, ref_foot_y - uy0)
+    below_feet = max(0.0, uy1 - ref_foot_y)
+    min_side_y = max(
+        above_feet * 1.06 / feet_frac,
+        (below_feet * 1.06 / (1.0 - feet_frac)) if below_feet > 0 else 0.0,
+    )
+    side = int(math.ceil(max(2.0 * half_w * 1.06, box_h * 1.06, min_side_y)))
     side = max(16, side)
     bx0 = int(round(cx_box - side / 2.0))
-    # Place feet slightly above the bottom of the square crop so the pivot matches miniature geometry (~89% down).
-    feet_in_box = int(round(side * 0.89))
+    feet_in_box = int(round(side * feet_frac))
     by0 = int(round(ref_foot_y - feet_in_box))
     shared_box = (bx0, by0, bx0 + side, by0 + side)
 

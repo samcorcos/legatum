@@ -59,11 +59,12 @@ export function JoinScreen() {
             const reserved = !!s.reserved && !wasMine && !net.status.is_local;
             // Seat 0 is the host's own: a guest never takes it.
             const host = s.seat === 0 && !net.status.is_local && (s.connected || !!s.reserved);
+            const slotColor = colored[i];
             return (
               <button
                 key={s.seat}
                 className={`join-seat ${s.connected ? 'taken' : ''} ${wasMine ? 'mine' : ''}`}
-                style={{ ['--pc' as string]: factionColor(colored[i]) }}
+                style={{ ['--pc' as string]: slotColor ? factionColor(slotColor) : '#3a3f47' }}
                 disabled={!!busy || host || reserved || (!!net.locked && !codeText && !wasMine)}
                 onClick={() => join(s.seat, s.name)}
               >
@@ -75,8 +76,8 @@ export function JoinScreen() {
                   </div>
                 </div>
                 <div className="join-rule">
-                  Strength: {FACTION_SHEETS[s.faction].pairs[0].strength}
-                  {FACTION_SHEETS[s.faction].pairs[0].price ? ` Price: ${FACTION_SHEETS[s.faction].pairs[0].price}` : ''} Goal: {info.goal}
+                  Strength: {FACTION_SHEETS[s.faction].pairs[0]?.strength ?? ''}
+                  {FACTION_SHEETS[s.faction].pairs[0]?.price ? ` Price: ${FACTION_SHEETS[s.faction].pairs[0]?.price}` : ''} Goal: {info.goal}
                 </div>
                 <div className="join-status">
                   <span className={`conn-dot ${s.connected ? 'on' : ''}`} />

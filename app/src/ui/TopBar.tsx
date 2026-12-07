@@ -96,8 +96,8 @@ export function TopBar() {
   const bankruptcy = readOnly ? null : bankruptcyWarning(view);
   const noScience = firstScienceForecast(view);
   const r = view.research;
-  const pending = pendingResearchQueue(orders);
-  const queue = effectiveResearchQueue(orders, r);
+  const pending = pendingResearchQueue(orders ?? []);
+  const queue = effectiveResearchQueue(orders ?? [], r);
   const researching = queue[0];
   const forecasts = queueSchedule(r, queue, e.science_per_turn.total, view.turn);
   const mePublic = view.players.find((p) => p.id === view.me);

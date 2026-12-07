@@ -135,8 +135,8 @@ const SelectionDock = memo(function SelectionDock() {
   const views = useGame((s) => s.views);
   const seat = useGame((s) => s.seat);
   const selection = useGame((s) => s.selection);
-  if (!views) return null;
-  const view = views[seat];
+  const view = views?.[seat];
+  if (!view) return null;
   const unit = selection?.kind === 'unit' ? view.units.find((u) => u.id === selection.id) : null;
   const city = selection?.kind === 'city' ? view.cities.find((c) => c.id === selection.id) : null;
   const plane = selection?.kind === 'air' ? view.aircraft?.find((a) => a.id === selection.id) : null;

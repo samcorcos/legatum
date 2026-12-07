@@ -209,8 +209,10 @@ function useStagingHost(room: boolean, lobby: Lobby | null, writeSettings: boole
     writer.current = new StagingSettingsWriter((saved) => {
       const me = saved.seats[0];
       const g = useGame.getState();
-      if (g.stagingSeat !== 0) g.takeStagingSeat(0, me.name);
-      g.updateStagingSeat({ name: me.name, faction: me.faction });
+      if (me) {
+        if (g.stagingSeat !== 0) g.takeStagingSeat(0, me.name);
+        g.updateStagingSeat({ name: me.name, faction: me.faction });
+      }
       setAcknowledged(saved);
       g.set({ error: null });
     }, (e) => useGame.getState().set({ error: `Could not open the game room: ${e instanceof Error ? e.message : String(e)}` }));
@@ -225,7 +227,7 @@ function useStagingHost(room: boolean, lobby: Lobby | null, writeSettings: boole
       // Reconcile only our reservation; reposting config would reset guests' readiness.
       const host = useGame.getState().staging?.occupants[0];
       const me = config.seats[0];
-      if (host && (host.name !== (me.name.trim() || 'Player') || host.faction !== me.faction)) {
+      if (host && me && (host.name !== (me.name.trim() || 'Player') || host.faction !== me.faction)) {
         useGame.getState().updateStagingSeat({ name: me.name, faction: me.faction });
       }
       setAcknowledged(config);
@@ -272,16 +274,17 @@ export function LobbyFrame({ title, subtitle, onBack, backDisabled = false, erro
 export function Victory({ lobby }: { lobby: Lobby }) {
   const ts = teams(lobby);
   const colored = slotColorFactions(lobby);
-  const uniform = ts.length > 0 && ts.every((t) => t.target === ts[0].target);
+  const firstTeam = ts[0];
+  const uniform = !!firstTeam && ts.every((t) => t.target === firstTeam.target);
   return (
     <section className="lobby-card">
       <div className="lobby-card-head">
         <h3>Victory</h3>
       </div>
       {/* Equal targets (every team the same size) make the per-team list a copy of the seats table: one line says it. */}
-      {uniform ? (
+      {uniform && firstTeam ? (
         <p className="lobby-victory-lede">
-          A team wins by reaching <Amount n={ts[0].target} unit="VP" /> and holding it for {HOLD_TURNS} turns. If nobody does, the team with the most VP at turn {RULES.defaultTurnLimit} wins. Teammates share vision and victory.
+          A team wins by reaching <Amount n={firstTeam.target} unit="VP" /> and holding it for {HOLD_TURNS} turns. If nobody does, the team with the most VP at turn {RULES.defaultTurnLimit} wins. Teammates share vision and victory.
         </p>
       ) : <>
       <p className="lobby-victory-lede">
@@ -294,7 +297,7 @@ export function Victory({ lobby }: { lobby: Lobby }) {
             <span className="team-members">
               {t.slots.map((s) => (
                 <span key={s} className="team-member" style={{ ['--pc' as string]: colored[s] ? factionColor(colored[s]!) : '#3a3f47' }}>
-                  {lobby.slots[s].name || `Seat ${s + 1}`}
+                  {lobby.slots[s]?.name || `Seat ${s + 1}`}
                 </span>
               ))}
             </span>

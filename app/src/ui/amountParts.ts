@@ -38,7 +38,7 @@ export function splitAmounts(text: string | null | undefined): AmountSegment[] {
     const at = m.index ?? 0;
     if (at > last) out.push({ text: text.slice(last, at) });
     const sign = m[1] === '-' || m[1] === '−' ? '−' : m[1] === '+' ? '+' : '';
-    out.push({ amount: { sign, n: m[2], unit: m[3] as AmountUnit } });
+    out.push({ amount: { sign, n: m[2] ?? '', unit: m[3] as AmountUnit } });
     last = at + m[0].length;
   }
   if (last < text.length) out.push({ text: text.slice(last) });

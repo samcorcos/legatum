@@ -162,7 +162,7 @@ export function stepInstruction(
   }
   if (step.target?.kind === 'control' && step.target.name === 'diplomacy' && kind === 'rivals-diplomacy') {
     return step.instruction.replace(/^Open Rivals in the leader ribbon, (click|tap) Diplomacy/, (_, verb: string) =>
-      `${verb[0].toUpperCase()}${verb.slice(1)} Diplomacy in Rivals`);
+      `${verb.charAt(0).toUpperCase()}${verb.slice(1)} Diplomacy in Rivals`);
   }
   return step.instruction;
 }

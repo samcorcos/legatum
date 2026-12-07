@@ -42,7 +42,8 @@ export function benefitLine(entry: TechCardUnlock): string {
 function LedgerArt({ entry, faction }: { entry: TechCardUnlock; faction: Faction }) {
   const upgrade = entry.kind === 'Effect' ? parseUpgradeEffect(entry.label) : null;
   // One upgrade shows the unit and what it becomes; a merged rule shows the units it makes.
-  const units = upgrade ? [upgrade.from, upgrade.to] : entry.upgrades.length === 1 ? [entry.upgrades[0].from, entry.upgrades[0].to] : entry.upgrades.map((u) => u.to);
+  const firstUpgrade = entry.upgrades[0];
+  const units = upgrade ? [upgrade.from, upgrade.to] : entry.upgrades.length === 1 && firstUpgrade ? [firstUpgrade.from, firstUpgrade.to] : entry.upgrades.map((u) => u.to);
   const pair = units.length
     ? units.map((unit) => unitCardUrl(unit, faction) ?? itemArtUrl({ kind: 'Unit', unit }, faction, 128))
     : /^Wheat Farms and Pastures upgrade/.test(entry.label)

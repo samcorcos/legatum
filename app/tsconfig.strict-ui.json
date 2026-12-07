@@ -1,0 +1,20 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noUncheckedIndexedAccess": true
+  },
+  "include": [
+    "src/ui",
+    "src/celebrate",
+    "src/screens",
+    "src/store.ts",
+    "src/vpModel.ts"
+  ],
+  "exclude": [
+    "**/*.test.ts",
+    "**/*.test.tsx",
+    "**/*.wasm.test.ts",
+    "**/*.wasm.test.tsx",
+    "src/ui/advisor*.test.*"
+  ]
+}

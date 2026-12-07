@@ -331,6 +331,124 @@ test('renders and animates Keshig (Mongols Cataphract) and Field Cannon in paint
   }
 });
 
+test('renders and animates all 10 Batch 1 Ancient/Classical/Medieval units in painterly mode at 1000x600 and 1440x900', async ({ browser, serverURL }) => {
+  test.setTimeout(180_000);
+  await mkdir(OUT_DIR, { recursive: true });
+  const { fixture: s } = siegeFixture();
+  // Germany has no Ancient/Classical/Medieval unique unit replacements, so all 10 core slugs resolve.
+  s.players[0].faction = 'Germany';
+  const center = s.cities[0]?.pos ?? { q: 6, r: 6 };
+
+  // Place all 10 Batch 1 units around the capital with movement & ranged/melee attacks staged.
+  const settler = spawnUnit(s, 0, 'Settler', { q: center.q - 2, r: center.r + 1 }, false);
+  const scout = spawnUnit(s, 0, 'Scout', { q: center.q - 1, r: center.r + 2 }, false);
+  const archer = spawnUnit(s, 0, 'Archer', { q: center.q + 1, r: center.r }, false);
+  const horseman = spawnUnit(s, 0, 'Horseman', { q: center.q, r: center.r + 1 }, false);
+  const phalangite = spawnUnit(s, 0, 'Phalangite', { q: center.q + 1, r: center.r + 1 }, false);
+  const compArcher = spawnUnit(s, 0, 'CompositeArcher', { q: center.q - 1, r: center.r + 1 }, false);
+  const cataphract = spawnUnit(s, 0, 'Cataphract', { q: center.q, r: center.r + 2 }, false);
+  const pikeman = spawnUnit(s, 0, 'Pikeman', { q: center.q + 2, r: center.r }, false);
+  const crossbow = spawnUnit(s, 0, 'Crossbowman', { q: center.q - 1, r: center.r }, false);
+  const knight = spawnUnit(s, 0, 'Knight', { q: center.q + 1, r: center.r - 1 }, false);
+
+  // Enemy targets for ranged volleys and melee clashes.
+  const targetEast = { q: center.q + 3, r: center.r };
+  const targetSouth = { q: center.q - 1, r: center.r + 3 };
+  const targetWest = { q: center.q - 3, r: center.r };
+  spawnUnit(s, 1, 'Spearman', targetEast, false);
+  spawnUnit(s, 1, 'Spearman', targetSouth, false);
+  spawnUnit(s, 1, 'Spearman', targetWest, false);
+  spawnUnit(s, 1, 'Spearman', { q: center.q + 2, r: center.r - 1 }, false);
+
+  settler.goto = { q: center.q - 2, r: center.r + 2 };
+  scout.goto = { q: center.q - 1, r: center.r + 3 };
+  horseman.goto = { q: center.q, r: center.r + 2 };
+  phalangite.goto = { q: center.q + 2, r: center.r + 1 };
+  cataphract.goto = { q: center.q + 1, r: center.r + 2 };
+  pikeman.goto = { q: center.q + 3, r: center.r };
+  knight.goto = { q: center.q + 2, r: center.r - 1 };
+
+  refreshVision(s);
+  const fixture = coreFixture(s);
+
+  const expectedSlugs = [
+    'settler', 'scout', 'archer', 'horseman', 'phalangite',
+    'composite-archer', 'cataphract', 'pikeman', 'crossbowman', 'knight',
+  ];
+
+  const viewports = [
+    { label: '1000x600', width: 1000, height: 600 },
+    { label: '1440x900', width: 1440, height: 900 },
+  ];
+
+  for (const vp of viewports) {
+    const { context, page } = await openIsolatedScene(
+      browser, serverURL, fixture, '&sprites=painterly&spritesIdle=1', { width: vp.width, height: vp.height }, 'no-preference', 1,
+    );
+    try {
+      await page.evaluate((focusHex) => {
+        (window as unknown as GameWindow).legatumMap?.centerOn?.(focusHex);
+      }, center);
+      await page.waitForFunction((slugs) => {
+        const st = (window as unknown as GameWindow).__legatumUnitAnimStats?.();
+        return !!st && slugs.every((sl) => st.loadedSheets.includes(`painterly|${sl}-idle-sheet.webp`));
+      }, expectedSlugs, { timeout: 10_000 });
+      const perf = await measureFrameTimes(page, 30);
+      for (const slug of expectedSlugs) {
+        expect(perf.stats.loadedSheets).toContain(`painterly|${slug}-idle-sheet.webp`);
+        expect(perf.stats.drawnBySlug?.[slug]?.idle ?? 0).toBeGreaterThan(0);
+      }
+      await page.screenshot({ path: path.join(OUT_DIR, `${vp.label}-batch1-idle.png`) });
+    } finally {
+      await context.close();
+    }
+  }
+
+  // Verify live ranged volleys (Archer, CompositeArcher, Crossbowman) + melee & movement at BOTH 1000x600 and 1440x900.
+  for (const vp of viewports) {
+    const { context, page } = await openIsolatedScene(
+      browser, serverURL, fixture, '&sprites=painterly', { width: vp.width, height: vp.height }, 'no-preference', 0,
+    );
+    try {
+      await page.evaluate(({ aId, caId, xbId, tE, tS, tW, focusHex }) => {
+        const w = window as unknown as GameWindow;
+        w.legatumMap?.centerOn?.(focusHex);
+        const g = w.legatum.getState();
+        g.editOrders((o) => [
+          ...o,
+          { type: 'RangedAttack', unit: aId, target: tE },
+          { type: 'RangedAttack', unit: caId, target: tS },
+          { type: 'RangedAttack', unit: xbId, target: tW },
+        ]);
+      }, { aId: archer.id, caId: compArcher.id, xbId: crossbow.id, tE: targetEast, tS: targetSouth, tW: targetWest, focusHex: center });
+
+      await endPlanning(page);
+      await page.waitForTimeout(350);
+      await page.screenshot({ path: path.join(OUT_DIR, `${vp.label}-batch1-motion.png`) });
+      await page.waitForFunction(() => {
+        const st = (window as unknown as GameWindow).__legatumUnitAnimStats?.();
+        return !!st
+          && st.loadedSheets.includes('painterly|archer-attack-sheet.webp')
+          && st.loadedSheets.includes('painterly|composite-archer-attack-sheet.webp')
+          && st.loadedSheets.includes('painterly|crossbowman-attack-sheet.webp')
+          && st.loadedSheets.includes('painterly|knight-attack-sheet.webp')
+          && st.loadedSheets.includes('painterly|settler-move-sheet.webp')
+          && (st.contactFrameSlugs?.includes('archer') ?? false)
+          && (st.contactFrameSlugs?.includes('composite-archer') ?? false)
+          && (st.contactFrameSlugs?.includes('crossbowman') ?? false);
+      }, null, { timeout: 10_000 });
+      const motion = await measureFrameTimes(page, 20);
+      expect(motion.stats.drawnBySlug?.['archer']?.attack ?? 0).toBeGreaterThan(0);
+      expect(motion.stats.drawnBySlug?.['composite-archer']?.attack ?? 0).toBeGreaterThan(0);
+      expect(motion.stats.drawnBySlug?.['crossbowman']?.attack ?? 0).toBeGreaterThan(0);
+      expect(motion.stats.drawnBySlug?.['knight']?.attack ?? 0).toBeGreaterThan(0);
+      expect(motion.stats.drawnBySlug?.['settler']?.move ?? 0).toBeGreaterThan(0);
+    } finally {
+      await context.close();
+    }
+  }
+});
+
 test('renders and animates all 11 Batch 2 Renaissance/Industrial/Machine/Modern units in painterly mode at 1000x600 and 1440x900', async ({ browser, serverURL }) => {
   test.setTimeout(180_000);
   await mkdir(OUT_DIR, { recursive: true });

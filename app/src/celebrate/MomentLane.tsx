@@ -214,7 +214,8 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
   }, [active, dismiss, interrupt, release]);
   const more = () => {
     interrupt();
-    const event = report?.events[seat]?.[batch.collapsed[0]?.eventIndex];
+    const firstCollapsed = batch.collapsed[0];
+    const event = firstCollapsed ? report?.events[seat]?.[firstCollapsed.eventIndex] : undefined;
     const category = event && view ? formatEvent(event, contextFromViews(null, view)).category : undefined;
     useGame.getState().set({ reportOpen: true, reportFocus: category });
   };

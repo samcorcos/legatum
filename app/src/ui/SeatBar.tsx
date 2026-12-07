@@ -90,8 +90,10 @@ export function requestReady(seat: Seat) {
   }
   // Ready asks first when the turn still needs decisions, or when another player is away (their seat no
   // longer holds the turn, so it can end without them).
-  if (!s.ready[seat] && (pendingDecisions(view, s.orders[seat], s.errors[seat], s).length || awayPlayers(s).length)) {
-    s.set({ endTurnConfirmation: { seat, view, orders: s.orders[seat] } });
+  const seatOrders = s.orders[seat] ?? [];
+  const seatErrors = s.errors[seat] ?? [];
+  if (!s.ready[seat] && (pendingDecisions(view, seatOrders, seatErrors, s).length || awayPlayers(s).length)) {
+    s.set({ endTurnConfirmation: { seat, view, orders: seatOrders } });
     feel.select();
     return;
   }
@@ -186,12 +188,15 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, race }: { phoneDe
     );
   }
   const view = views[seat];
+  if (!view) return null;
+  const seatOrders = orders[seat] ?? [];
+  const seatErrors = errors[seat] ?? [];
   const eliminated = isSeatEliminated(view, spectator);
   const observerCanAdvance = canResolveToEnd(view, remote ? net : null, spectator);
   const controller = remote && net && canResolveToEnd(view, null, spectator) ? observerController(net) : null;
   const waitingOn = (net?.seats ?? []).filter((x) => x.seat !== net?.mySeat && !x.ready && view.players.find((p) => p.id === x.player)?.alive !== false).map((x) => x.name);
-  const automated = eliminated ? [] : automatedUnits(view, orders[seat]).filter((u) => !orders[seat].some((o) => orderUnit(o) === u.id));
-  const decisions = eliminated ? [] : pendingDecisions(view, orders[seat], errors[seat], { humans, orders, errors, siegeSeen, airHeld, seat, report, goalDecisionSeen, selection });
+  const automated = eliminated ? [] : automatedUnits(view, seatOrders).filter((u) => !seatOrders.some((o) => orderUnit(o) === u.id));
+  const decisions = eliminated ? [] : pendingDecisions(view, seatOrders, seatErrors, { humans, orders, errors, siegeSeen, airHeld, seat, report, goalDecisionSeen, selection });
   const needing = decisions.filter((d) => d.kind === 'unit' || d.kind === 'air');
   // Name all outstanding work, including the selection. Keep the CTA's navigation
   // within that priority; Return still cycles through the whole decision list.
@@ -203,7 +208,7 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, race }: { phoneDe
   const automationNeedsChoice = next?.kind === 'city' && next.label.includes(AUTOMATION_NO_CHOICE);
   const bankruptcy = eliminated ? null : bankruptcyWarning(view);
   const wounded = eliminated ? [] : woundedNearEnemies(view);
-  const myErrors = errors[seat].filter((e) => e.index >= 0);
+  const myErrors = seatErrors.filter((e) => e.index >= 0);
 
   let cta: { label: string; sub: string; onClick: () => void; kind: string; disabled?: boolean; act?: string };
   if (view.finished && view.history) {
@@ -275,7 +280,7 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, race }: { phoneDe
   // "0 orders": it hides (sidebar.css also waits for no siege or air card) until it has something to show.
   const quiet = eliminated
     ? !remote && !report && !phoneDetails
-    : !!race && !phoneDetails && !report && !remote && humans.length <= 1 && !bankruptcy && !wounded.length && orders[seat].length + automated.length === 0;
+    : !!race && !phoneDetails && !report && !remote && humans.length <= 1 && !bankruptcy && !wounded.length && seatOrders.length + automated.length === 0;
   const details = eliminated ? (
     <div id="turn-details" className={`turn-details${quiet ? ' quiet' : ''}`}>
       <PanelHead title={remote ? 'Room Progress' : 'Observing'} sub={report ? <LastTurnButton /> : undefined} />
@@ -292,7 +297,7 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, race }: { phoneDe
       {/* A city under attack is the turn's first concern: its card leads the body, outside the collapsed details. */}
       <SiegeAlerts />
       {!race && <><GoalActionRow /><FactionGoalProgressLine view={view} /></>}
-      <details className="sidebar-turn-more" open={!race || hostCanOpenSeat || undefined}><summary hidden={!race}>Turn details · {counted(orders[seat].length + automated.length, 'order')}</summary>
+      <details className="sidebar-turn-more" open={!race || hostCanOpenSeat || undefined}><summary hidden={!race}>Turn details · {counted(seatOrders.length + automated.length, 'order')}</summary>
       <AirWatch view={view} />
       {remote && net && <OnlineSeats />}
       <CityList view={view} />
@@ -300,11 +305,11 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, race }: { phoneDe
         <button className="orders-toggle" aria-expanded={showOrders} aria-controls="pending-orders" onClick={() => setShowOrders(!showOrders)}>
           {/* The same disclosure mark as Cities above: a lone accent chevron read as a red dot. */}
           <span className={`orders-disclosure${showOrders ? ' open' : ''}`} aria-hidden="true">▶</span>
-          Pending orders <b>{orders[seat].length + automated.length}</b>
+          Pending orders <b>{seatOrders.length + automated.length}</b>
           {myErrors.length > 0 && <span className="err-count">{myErrors.length} issue{myErrors.length > 1 ? 's' : ''}</span>}
         </button>
         <div id="pending-orders" className="orders-list" hidden={!showOrders}>
-          <OrderListBoundary><PendingOrderList orders={orders[seat]} errors={errors[seat]} automated={automated} view={view}
+          <OrderListBoundary><PendingOrderList orders={seatOrders} errors={seatErrors} automated={automated} view={view}
             busy={busy} eliminated={eliminated} editOrders={editOrders} /></OrderListBoundary>
         </div>
       </div>
@@ -366,7 +371,7 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, race }: { phoneDe
   const selectedCity = selection?.kind === 'city' ? view.cities.find((c) => c.id === selection.id) : undefined;
   const selectedOwnUnit = (selection?.kind === 'unit' && view.units.some((u) => u.id === selection.id && u.owner === view.me))
     || (selection?.kind === 'air' && !!view.aircraft?.some((a) => a.id === selection.id && a.owner === view.me));
-  const stepped = returnOwned || (!!selectedCity && (!!foreignCityChoice(view, selectedCity, attacker, orders[seat])?.canAttack || buyIsPrimary(view, selectedCity, orders[seat] ?? [])) && !next?.issue)
+  const stepped = returnOwned || (!!selectedCity && (!!foreignCityChoice(view, selectedCity, attacker, seatOrders)?.canAttack || buyIsPrimary(view, selectedCity, seatOrders)) && !next?.issue)
     // A selected unit's card holds the primary while the turn's call to action is routine (turnLead.ts).
     || (selectedOwnUnit && cta.kind === 'todo' && unitCardLeads(decisions, selection));
   return (
@@ -416,7 +421,7 @@ export function OnlineSeats() {
   const net = useGame((s) => s.net)!;
   const view = useGame((s) => (s.views ? s.views[s.seat] : null));
   const ready = useGame((s) => s.ready[s.seat]);
-  const orders = useGame((s) => s.orders[s.seat]);
+  const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const releaseSeat = useGame((s) => s.releaseOnlineSeat);
   const removePlayer = useGame((s) => s.removeOnlinePlayer);
   const conn = net.conn;

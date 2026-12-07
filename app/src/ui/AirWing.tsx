@@ -89,10 +89,10 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
   const air = useGame((s) => s.air);
   const held = useGame((s) => s.airHeld[view.me]);
   const acceptedOrders = orders.filter((_, index) => !errors.some((error) => error.index === index));
-  if (!planes.length) return null;
+  const plane = planes[0];
+  if (!plane) return null;
   const setAir = (plane: number | null, what: AirPick | null, hover: Hex | null = null) => useGame.getState().set({ air: { plane, what, hover } });
   const ring = (at: Hex | null) => { const s = useGame.getState(); s.set({ air: { ...s.air, hover: at } }); };
-  const plane = planes[0];
   const faction = view.players.find((p) => p.id === plane.owner)?.faction;
   const order = (o: Order) => { editOrders((ord) => setAirOrder(ord, o), 'commit'); setAir(null, null); };
   const cancel = (id: number) => editOrders((ord) => clearAirOrder(ord, id));
@@ -154,7 +154,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
     : state.kind === 'guard' && unanswered ? `Needs orders · on guard over ${guardRange(plane.kind)} tiles around ${city.name}`
     : state.kind === 'idle' && unanswered ? `Needs orders · ${state.peaceful.length ? headline : unlimited ? 'no visible targets' : `no targets within ${range} tiles`}`
     : headline;
-  const stats = unitStatsFor(view.players.find((p) => p.id === plane.owner)!.faction, plane.kind);
+  const stats = unitStatsFor(faction ?? 'India', plane.kind);
   const beforeUpgrade = pendingSpend(view, orders, errors).available({ type: 'UpgradeAircraft', plane: plane.id });
   // One row per line it can upgrade along (a Biplane: Fighter or Bomber, the player's choice). The new form's resource is a
   // supply it keeps using, not part of the price: the price is Gold, and a refusal says which need is short.

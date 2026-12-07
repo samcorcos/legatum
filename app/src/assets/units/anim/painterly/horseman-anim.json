@@ -1,0 +1,47 @@
+{
+  "slug": "horseman",
+  "mode": "painterly",
+  "stoneBase": false,
+  "cell": [
+    128,
+    128
+  ],
+  "pivot": [
+    64,
+    114
+  ],
+  "figureHeightFrac": 0.6573,
+  "facings": [
+    "se",
+    "sw"
+  ],
+  "frames": 8,
+  "cycles": {
+    "idle": {
+      "fps": {
+        "se": 5.0,
+        "sw": 5.0
+      },
+      "loop": true,
+      "sheet": "horseman-idle-sheet.webp"
+    },
+    "move": {
+      "fps": {
+        "se": 5.3,
+        "sw": 5.3
+      },
+      "loop": true,
+      "sheet": "horseman-move-sheet.webp"
+    },
+    "attack": {
+      "fps": {
+        "se": 8.0,
+        "sw": 8.0
+      },
+      "loop": false,
+      "contactFrame": 4,
+      "sheet": "horseman-attack-sheet.webp",
+      "attackKind": "melee"
+    }
+  }
+}

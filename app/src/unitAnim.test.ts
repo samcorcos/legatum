@@ -59,6 +59,45 @@ describe('unitAnim', () => {
     expect(unitAnimMeta('FieldCannon', undefined, 'off')).toBeNull();
   });
 
+  it('resolves bundled painterly atlases for all 10 Batch 1 Ancient/Classical/Medieval units', () => {
+    const combatCases: Array<[UnitKind, string, 'melee' | 'ranged', number]> = [
+      ['Scout', 'scout', 'melee', 3],
+      ['Archer', 'archer', 'ranged', 4],
+      ['Horseman', 'horseman', 'melee', 4],
+      ['Phalangite', 'phalangite', 'melee', 4],
+      ['CompositeArcher', 'composite-archer', 'ranged', 1],
+      ['Cataphract', 'cataphract', 'melee', 4],
+      ['Pikeman', 'pikeman', 'melee', 3],
+      ['Crossbowman', 'crossbowman', 'ranged', 4],
+      ['Knight', 'knight', 'melee', 4],
+    ];
+    for (const [kind, slug, attackKind, contactFrame] of combatCases) {
+      expect(unitAnimMeta(kind, undefined, 'painterly')).toMatchObject({
+        slug,
+        mode: 'painterly',
+        stoneBase: false,
+        cycles: {
+          idle: { loop: true },
+          move: { loop: true },
+          attack: { loop: false, attackKind, contactFrame },
+        },
+      });
+      expect(unitAnimMeta(kind, undefined, 'off')).toBeNull();
+    }
+    const settler = unitAnimMeta('Settler', undefined, 'painterly');
+    expect(settler).toMatchObject({
+      slug: 'settler',
+      mode: 'painterly',
+      stoneBase: false,
+      cycles: {
+        idle: { loop: true },
+        move: { loop: true },
+      },
+    });
+    expect(settler?.cycles.attack).toBeUndefined();
+    expect(unitAnimMeta('Settler', undefined, 'off')).toBeNull();
+  });
+
   it('resolves bundled painterly atlases for all 11 Batch 2 Renaissance/Industrial/Machine/Modern units', () => {
     const cases: Array<[UnitKind, string, 'melee' | 'ranged', number]> = [
       ['Musketman', 'musketman', 'melee', 3],

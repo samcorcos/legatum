@@ -114,6 +114,7 @@ export function trackFor(view: PlayerView): { track: TrackSpace[]; target: numbe
   const track: TrackSpace[] = Array.from({ length: target + 1 }, (_, vp) => ({ vp, pieces: [] }));
   for (const row of model.rows) {
     const space = track[Math.max(0, Math.min(target, row.vp))];
+    if (!space) continue;
     for (const m of row.members) space.pieces.push({ id: m.id, faction: m.faction, color: playerColor(m.id), name: m.unmet ? UNMET_NAME : empireOfPlayer(view, m.id), isMine: m.isMine, unmet: m.unmet });
   }
   return { track, target };
@@ -139,8 +140,9 @@ export function scoreCheckFor(view: PlayerView, era: number, first: PlayerId, be
       : `${you}: ${plural(mine.vp, 'VP', 'VP')}, ${ord(mine.rank)} of ${model.rows.length}.`;
     const top = model.rows.filter((r) => r.rank === 1);
     const next = model.rows.find((r) => r.rank > 1);
-    if (top.length === 1 && top[0] === mine) leader = next ? `${you === 'You' ? 'You lead' : 'Your team leads'} by ${plural(mine.vp - next.vp, 'VP', 'VP')}.` : '';
-    else leader = `${top.length > 1 ? 'Leaders' : 'Leader'}: ${and(top.map(rowName))}, ${plural(top[0].vp, 'VP', 'VP')}.`;
+    const firstTop = top[0];
+    if (top.length === 1 && firstTop === mine) leader = next ? `${you === 'You' ? 'You lead' : 'Your team leads'} by ${plural(mine.vp - next.vp, 'VP', 'VP')}.` : '';
+    else if (firstTop) leader = `${top.length > 1 ? 'Leaders' : 'Leader'}: ${and(top.map(rowName))}, ${plural(firstTop.vp, 'VP', 'VP')}.`;
   }
   const holding = model.holds[0];
   const hold = holding?.hold
@@ -238,7 +240,8 @@ function capitalLine(view: PlayerView, team: Set<PlayerId>): SheetLine {
     .filter((t) => t.from)
     .sort((a, b) => a.from!.d - b.from!.d);
   const near = targets[0];
-  const keep = held.length ? `Lose ${held.length === 1 ? held[0][1] : 'one'} and you lose its 1 VP.` : '';
+  const firstHeld = held[0];
+  const keep = firstHeld ? `Lose ${held.length === 1 ? firstHeld[1] : 'one'} and you lose its 1 VP.` : '';
   const detail = left === 0 ? (keep || 'You hold every rival capital.')
     : near ? `Nearest known: ${near.city.name} (${metName(view, near.city.original_capital_of!)}), ${plural(near.from!.d, 'tile')} from your city ${near.from!.name}.`
     : 'No rival capital on your map yet: explore to find them.';
@@ -260,10 +263,12 @@ function wonderLine(view: PlayerView): SheetLine {
   const building = ownWork?.building && !ownBuilt ? ownWork : null;
   const open = ownBuilt ? [] : GREAT_WORKS.filter((b) => known.has(BUILDING_STATS[b].requires as never) && !built(b));
   const later = ownBuilt ? [] : GREAT_WORKS.filter((b) => !known.has(BUILDING_STATS[b].requires as never) && !built(b));
+  const firstOpen = open[0];
+  const firstLater = later[0];
   const openBox: Box | null = building
     ? { state: 'open', span: 1, icon: buildingIconName(building.building!, me.faction), title: `${BUILDING_NAME[building.building!]}: under construction` }
-    : open.length === 1
-      ? { state: 'open', span: 1, icon: buildingIconName(open[0], me.faction), title: `${BUILDING_NAME[open[0]]}: nobody has built it yet` }
+    : open.length === 1 && firstOpen
+      ? { state: 'open', span: 1, icon: buildingIconName(firstOpen, me.faction), title: `${BUILDING_NAME[firstOpen]}: nobody has built it yet` }
       : open.length > 1
         ? { state: 'open', span: 1, icon: GREAT_WORK_ICON, title: `Your world wonder: build the ${or(open.map((b) => BUILDING_NAME[b]))} (one per empire)` }
         : null;
@@ -278,7 +283,7 @@ function wonderLine(view: PlayerView): SheetLine {
   const how = ownBuilt ? (heldVp > 0 ? 'Hold your world wonder' : ownSurviving ? 'Retake your world wonder' : 'One world wonder per empire')
     : building ? `Building ${theName(BUILDING_NAME[building.building!])}${building.turns != null ? `: ${plural(building.turns, 'turn')} left` : ''}`
     : open.length ? `Build the ${or(open.slice(0, 2).map((b) => BUILDING_NAME[b]))}`
-    : later.length ? `Next: ${theName(BUILDING_NAME[later[0]])} (needs ${TECH_NAME[BUILDING_STATS[later[0]].requires as never]})`
+    : firstLater ? `Next: ${theName(BUILDING_NAME[firstLater])} (needs ${TECH_NAME[BUILDING_STATS[firstLater].requires as never]})`
     : 'Every world wonder is built';
   const keep = heldNames.length ? `You hold the ${and(heldNames)}: lose its city and you lose its 1 VP.` : '';
   const detail = ownBuilt

@@ -107,8 +107,8 @@ export function forecastHeadline(p: {
   if (p.loss >= 100) {
     // The loss line gives only what the target takes: an HP left would read as surviving.
     // Never a green "you deal more damage" under a red headline: the unit is lost either way.
-    const Target = `${target[0].toUpperCase()}${target.slice(1)}`;
-    const lossDetail = walls > 0 ? `${theirs![0].toUpperCase()}${theirs!.slice(1)}.`
+    const Target = `${target.charAt(0).toUpperCase()}${target.slice(1)}`;
+    const lossDetail = walls > 0 && theirs ? `${theirs.charAt(0).toUpperCase()}${theirs.slice(1)}.`
       : p.youLose > p.theyLose ? `${Target} loses only ${p.theyLose} health.` : `${Target} loses ${p.theyLose} health.`;
     return { kind: 'loss', tone: 'bad', tradeTone: 'bad', detail: lossDetail, title: `Your ${p.unitLabel} will be destroyed` };
   }
@@ -559,7 +559,7 @@ export function ForecastCard({
   /** Your other units queued to attack the same tile in melee, with their forecasts: the shared counterattack is then exact. */
   partners?: readonly PartnerForecast[] | null;
 }) {
-  const orders = useGame((s) => s.orders[s.seat]);
+  const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const m = forecastModel(f, ranged, view, unit, target, orders, assault, partners, combined);
   const shotM = shot ? forecastModel(shot, true, view, unit, target, orders) : null;
   const { city, fire, strike } = m;
@@ -683,7 +683,7 @@ export function ForecastCard({
  * results (city fire included) and the odds, in a few lines above Confirm. The full card follows.
  */
 export function ForecastSummary({ forecast: f, ranged, view, unit, target, assault, combined, partners }: { forecast: BattleForecast; ranged: boolean; view: PlayerView; unit: UnitView; target: Hex; assault?: CityAssaultForecast | null; combined?: CombinedUnitForecast | null; partners?: readonly PartnerForecast[] | null }) {
-  const orders = useGame((s) => s.orders[s.seat]);
+  const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const m = forecastModel(f, ranged, view, unit, target, orders, assault, partners, combined);
   const spartaKill = killHeals(view, unit, m);
   const combinedText = !m.city && combined ? combinedSummary(combined) : null;
