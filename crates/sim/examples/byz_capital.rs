@@ -44,21 +44,14 @@ struct Args {
 
 fn arm(spec: &str) -> (String, AiParams) {
     let (label, genes) = spec.split_once(':').unwrap_or((spec, ""));
-    let mut value = serde_json::to_value(AiParams::builtin()).expect("params json");
+    let mut p = AiParams::builtin();
     for kv in genes.split(',').filter(|s| !s.is_empty()) {
         let (k, v) = kv
             .split_once('=')
             .unwrap_or_else(|| panic!("gene {kv}: want name=value"));
-        let decisions = value["decisions"]
-            .as_object_mut()
-            .expect("decisions object");
-        assert!(decisions.contains_key(k), "unknown gene {k}");
-        decisions.insert(
-            k.into(),
-            json!(v.parse::<i64>().expect("integer gene value")),
-        );
+        let parsed = v.parse::<i32>().expect("integer gene value");
+        assert!(p.set_decision_override(k, parsed), "unknown gene {k}");
     }
-    let mut p: AiParams = serde_json::from_value(value).expect("params");
     p.name = label.into();
     p.validate().unwrap_or_else(|e| panic!("{label}: {e}"));
     (label.into(), p)

@@ -1350,6 +1350,9 @@ pub const WAR_ELEPHANT_MOVES: i32 = 3;
 pub const REISLAUFER_MOUNTED_PERCENT: i32 = 50;
 /// German Panzer (replaces the Tank): moves gained.
 pub const PANZER_MOVES: i32 = 1;
+/// Rome (rules 117, #1092): percent of base strength (or ranged strength when shooting) gained by
+/// Roman units when fighting Barbarians, both attacking and defending.
+pub const ROME_BARBARIAN_BONUS_PERCENT: i32 = 50;
 
 /// The unit kind a faction's special unit replaces (`unit_name_for` names it): every faction has
 /// exactly one (user, 2026-11-14).

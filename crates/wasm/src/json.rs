@@ -540,10 +540,12 @@ mod tests {
         // attacks and gain +1 move when starting a turn on Coast; save shape unchanged.
         // Rules 116: Steepen late-game Science cost curve (#1061): ~1.40x per-tech step from
         // Machine Age onward (480-530, 680-760, 960-1060, 1350-1510); save shape unchanged.
-        // Rules 117: Level-3 Veteran Unit Naming (#1060): deterministic default name at tier 3
+        // Rules 117: Rome +50% combat strength bonus against Barbarians (#1092): Roman units gain
+        // +50% base/ranged strength attacking or defending against Barbarians; save shape unchanged.
+        // Rules 118: Level-3 Veteran Unit Naming (#1060): deterministic default name at tier 3
         // (`Unit::name`, `UnitView::name`), validated free-action `Order::RenameUnit`, and
         // `unit_name` on `Event::UnitDestroyed`.
-        assert_eq!(legatum_core::RULES_VERSION, 117);
+        assert_eq!(legatum_core::RULES_VERSION, 118);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);
