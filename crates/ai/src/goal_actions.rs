@@ -119,7 +119,7 @@ fn cities_under_threat(view: &PlayerView, shrinks: impl Fn(legatum_core::CityId)
 /// designer's 8.9.22 game 2: he kindled it at War with four empires on T144, when it took him
 /// from 8 to 10 VP and started the hold he won on): when the rite starts the hold, only the
 /// cities it shrinks need to be clear of an enemy army; the others keep their population.
-fn swarm_now(view: &PlayerView, open_end: bool, closer: bool) -> bool {
+fn swarm_now(view: &PlayerView, open_end: bool, closer: bool, hard: bool) -> bool {
     let Some(swarm) = &view.actions.swarm else {
         return false;
     };
@@ -146,7 +146,10 @@ fn swarm_now(view: &PlayerView, open_end: bool, closer: bool) -> bool {
     if net <= vp || (threatened && !is_late(view, 95, open_end)) {
         return false;
     }
-    rite_pays(view, net, 75, open_end)
+    // Hard Aztecs delay non-closing New Fire until 85% (matching Athens' Broadcast) so they do
+    // not halve empire population at T225 when still building toward the endgame.
+    let late_percent = if hard { 85 } else { 75 };
+    rite_pays(view, net, late_percent, open_end)
 }
 
 /// Whether the Athens broadcast now.
@@ -447,7 +450,7 @@ fn goal_actions_inner(
     // Gene `aztecs_playbook` bit 2: the New Fire as the closer.
     let closer = view.faction_of(view.me) == Faction::Aztecs
         && decisions.aztecs_playbook & crate::production::AZTEC_CLOSER != 0;
-    if swarm_now(view, open_end, closer) {
+    if swarm_now(view, open_end, closer, hard) {
         out.push(Order::Action {
             action: Action::Swarm,
         });

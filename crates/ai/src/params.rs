@@ -847,10 +847,23 @@ pub const BUILTIN_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Egypt, "egypt_peace_army", 100),
 ];
 
+/// Built-in decision overrides applied only for `AiDifficulty::Hard`.
+/// Easy and Normal never receive these entries, preserving runner tape pins.
+pub(crate) const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
+    (Faction::Aztecs, "army_hard_extra", 1),
+    (Faction::Aztecs, "second_front_temperament", -15),
+    (Faction::Aztecs, "multifront_war_cap", 1),
+];
+
 impl DecisionParams {
     /// The shared defaults with this faction's built-in entries applied.
     pub fn builtin_for(faction: Faction) -> Self {
         Self::default().with_builtin_faction(faction)
+    }
+
+    /// The shared defaults with this faction's difficulty-scoped built-in entries applied.
+    pub fn builtin_for_difficulty(faction: Faction, difficulty: AiDifficulty) -> Self {
+        Self::default().with_builtin_faction_difficulty(faction, difficulty)
     }
 
     /// Apply the faction's built-in entries to every gene still at its shared default.
@@ -860,6 +873,28 @@ impl DecisionParams {
             if f == faction && self.get_named(name) == shared.get_named(name) {
                 let known = self.set_named(name, value);
                 debug_assert!(known, "unknown gene {name} in BUILTIN_FACTION_DECISIONS");
+            }
+        }
+        self
+    }
+
+    /// Apply the faction's built-in entries, plus Hard-only entries when `difficulty == Hard`.
+    fn with_builtin_faction_difficulty(
+        mut self,
+        faction: Faction,
+        difficulty: AiDifficulty,
+    ) -> Self {
+        let shared = Self::default();
+        self = self.with_builtin_faction(faction);
+        if difficulty == AiDifficulty::Hard {
+            for &(f, name, value) in BUILTIN_HARD_FACTION_DECISIONS {
+                if f == faction && self.get_named(name) == shared.get_named(name) {
+                    let known = self.set_named(name, value);
+                    debug_assert!(
+                        known,
+                        "unknown gene {name} in BUILTIN_HARD_FACTION_DECISIONS"
+                    );
+                }
             }
         }
         self
@@ -930,6 +965,18 @@ impl AiParams {
     /// The built-in personalities written out in full: every faction's base knobs. The
     /// evolution harness starts from this, so the defaults live only in `Knobs::for_faction`.
     pub fn builtin() -> Self {
+        let mut difficulty = BTreeMap::<AiDifficulty, BTreeMap<Faction, KnobValues>>::new();
+        for d in [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard] {
+            for f in Faction::ALL {
+                let base = Knobs::for_faction_difficulty(f, d);
+                if base != Knobs::for_faction(f) {
+                    difficulty
+                        .entry(d)
+                        .or_default()
+                        .insert(f, difficulty::scale_knobs(base, d).into());
+                }
+            }
+        }
         Self {
             schema: PARAMS_SCHEMA,
             name: "builtin".into(),
@@ -938,7 +985,7 @@ impl AiParams {
                 .into_iter()
                 .map(|f| (f, Knobs::for_faction(f).into()))
                 .collect(),
-            difficulty: BTreeMap::new(),
+            difficulty,
             decisions: DecisionParams::default(),
             faction_overrides: BTreeMap::new(),
         }
@@ -991,13 +1038,21 @@ impl AiParams {
             .map_or_else(|| Knobs::for_faction(faction), |v| (*v).into())
     }
 
+    /// The faction's difficulty-scoped base personality before difficulty scaling.
+    pub fn base_for(&self, faction: Faction, d: AiDifficulty) -> Knobs {
+        self.factions.get(&faction).map_or_else(
+            || Knobs::for_faction_difficulty(faction, d),
+            |v| (*v).into(),
+        )
+    }
+
     /// The knobs a brain of this faction and difficulty plays with.
     pub fn knobs(&self, faction: Faction, d: AiDifficulty) -> Knobs {
         self.difficulty
             .get(&d)
             .and_then(|m| m.get(&faction))
             .map_or_else(
-                || difficulty::scale_knobs(self.base(faction), d),
+                || difficulty::scale_knobs(self.base_for(faction, d), d),
                 |v| (*v).into(),
             )
     }
@@ -1005,6 +1060,14 @@ impl AiParams {
     /// Shared decision defaults with this faction's explicitly present genes applied.
     pub fn decisions(&self, faction: Faction) -> DecisionParams {
         let decisions = self.decisions.with_builtin_faction(faction);
+        self.faction_overrides
+            .get(&faction)
+            .map_or(decisions, |overrides| decisions.with_overrides(overrides))
+    }
+
+    /// Shared decision defaults with this faction's difficulty-scoped built-in and override genes.
+    pub fn decisions_for(&self, faction: Faction, d: AiDifficulty) -> DecisionParams {
+        let decisions = self.decisions.with_builtin_faction_difficulty(faction, d);
         self.faction_overrides
             .get(&faction)
             .map_or(decisions, |overrides| decisions.with_overrides(overrides))
@@ -1222,7 +1285,7 @@ mod tests {
             for f in Faction::ALL {
                 assert_eq!(
                     p.knobs(f, d),
-                    difficulty::scale_knobs(Knobs::for_faction(f), d)
+                    difficulty::scale_knobs(Knobs::for_faction_difficulty(f, d), d)
                 );
             }
             for player in &state.players {

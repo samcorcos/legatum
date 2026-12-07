@@ -3944,9 +3944,19 @@ impl Planner<'_> {
                 self.record_option_gate(opt.item, "faster city can finish this unit first");
                 continue;
             }
-            let value = (self.item_value(ci, c, opt, tally)
-                + self.flower_wars_build_value(c, opt.item)
-                - self.wonder_tile_penalty(opt))
+            let base_value = self.item_value(ci, c, opt, tally);
+            // Hard Aztecs: Flower Wars biases military unit selection toward melee, but must
+            // not bypass the army quota (`base_value == 0`) to spam melee units over buildings,
+            // improvements, and aircraft once the army quota is already satisfied.
+            let flower_wars = if self.faction == Faction::Aztecs
+                && self.difficulty == AiDifficulty::Hard
+                && base_value <= 0
+            {
+                0
+            } else {
+                self.flower_wars_build_value(c, opt.item)
+            };
+            let value = (base_value + flower_wars - self.wonder_tile_penalty(opt))
                 * self.strategy.map_or(100, |s| s.production_weight(opt.item))
                 / 100;
             let primitive_bonus = self.primitive_production_bonus(c, opt);

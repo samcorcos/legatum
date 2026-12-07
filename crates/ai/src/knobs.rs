@@ -1,6 +1,6 @@
 //! The scripted AI's personality: five 0-100 knobs, with defaults per faction.
 
-use legatum_core::Faction;
+use legatum_core::{AiDifficulty, Faction};
 use serde::{Deserialize, Serialize};
 
 /// Each knob is 0-100. Higher means "care more about this".
@@ -55,6 +55,17 @@ impl Knobs {
             Faction::Aztecs => Knobs::new(75, 65, 60, 55, 65),
             Faction::Egypt => Knobs::new(70, 55, 45, 90, 35),
             Faction::Rome => Knobs::new(65, 70, 75, 80, 65),
+        }
+    }
+
+    /// Difficulty-aware base knobs before `difficulty::scale_knobs`.
+    /// Easy and Normal always use `for_faction`, preserving legacy tape pins.
+    pub fn for_faction_difficulty(faction: Faction, difficulty: AiDifficulty) -> Self {
+        match (faction, difficulty) {
+            // Hard Aztecs: economy- and science-first mid/late-game scaling with disciplined
+            // aggression so strong T100-T150 empires convert instead of stalling at T200+.
+            (Faction::Aztecs, AiDifficulty::Hard) => Knobs::new(75, 55, 80, 95, 45),
+            _ => Self::for_faction(faction),
         }
     }
 

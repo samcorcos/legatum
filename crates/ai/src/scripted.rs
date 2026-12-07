@@ -165,9 +165,12 @@ impl ScriptedBrain {
         player: PlayerId,
         difficulty: AiDifficulty,
     ) -> Self {
-        let knobs = difficulty::scale_knobs(Knobs::for_faction(faction), difficulty);
+        let base = Knobs::for_faction_difficulty(faction, difficulty);
+        let knobs = difficulty::scale_knobs(base, difficulty);
         Self {
             difficulty,
+            base,
+            decisions: crate::DecisionParams::builtin_for_difficulty(faction, difficulty),
             ..Self::with_knobs(faction, seed, player, knobs)
         }
     }
@@ -182,8 +185,8 @@ impl ScriptedBrain {
     ) -> Self {
         Self {
             difficulty,
-            base: params.base(faction),
-            decisions: params.decisions(faction),
+            base: params.base_for(faction, difficulty),
+            decisions: params.decisions_for(faction, difficulty),
             ..Self::with_knobs(faction, seed, player, params.knobs(faction, difficulty))
         }
     }
