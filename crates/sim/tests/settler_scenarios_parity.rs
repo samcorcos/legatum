@@ -20,19 +20,15 @@ fn local_unit_order(orders: &[Order], local: &std::collections::BTreeSet<UnitId>
                 | Order::FoundCity { unit }
                 | Order::DisbandUnit { unit }
                 | Order::RangedAttack { unit, .. }
-                | Order::UpgradeUnit { unit }
-                | Order::PromoteUnit { unit, .. } => Some(*unit),
+                | Order::UpgradeUnit { unit } => Some(*unit),
                 _ => None,
             };
             unit.is_some_and(|id| local.contains(&id))
         })
         .cloned()
-        // The archive predates the idle-order fold (2026-10-20) and A/B Veteran Promotions
-        // (rules 110): idle stay-put orders (Sleep or PromoteUnit in place) read as Skip.
+        // The archive predates the idle-order fold (2026-10-20): idle stay-put orders read as Skip.
         .map(|o| match o {
-            Order::SleepUnit { unit, .. } | Order::PromoteUnit { unit, .. } => {
-                Order::SkipUnit { unit }
-            }
+            Order::SleepUnit { unit, .. } => Order::SkipUnit { unit },
             o => o,
         })
         .collect()

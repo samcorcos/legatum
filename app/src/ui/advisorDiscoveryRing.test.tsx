@@ -96,12 +96,12 @@ it('rings the inline veteran promotion picker on UnitPanel when promotion_choice
     kind: 'Spearman',
     military: true,
     xp: 15,
-    promotion_choices: ['Shieldwall', 'Shock'],
+    promotion_choices: ['Bulwark', 'Shock'],
   };
   render(<div className="unit-panel"><UnitPanel unit={unit} view={view} /></div>);
   const el = targetElement({ kind: 'control', name: 'promote' });
   expect(el?.getAttribute('data-testid')).toBe('veteran-promotion-picker');
-  expect(el?.textContent).toContain('Shieldwall');
+  expect(el?.textContent).toContain('Bulwark');
   expect(el?.textContent).toContain('Shock');
 });
 

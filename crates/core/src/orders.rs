@@ -178,8 +178,8 @@ pub enum Order {
         unit: UnitId,
     },
     /// Choose one of the two A/B veteran specializations for a ground combat unit that has
-    /// reached an unpicked promotion tier (1..=3). Heals +20 HP (capped at 100) and uses the
-    /// unit's turn; persists across upgrades (`rules::promotion`).
+    /// reached an unpicked promotion tier (1..=3). Free action (does not consume the unit's
+    /// turn), heals +20 HP (capped at 100), and persists across upgrades (`rules::promotion`).
     PromoteUnit {
         unit: UnitId,
         perk: VeteranPerk,

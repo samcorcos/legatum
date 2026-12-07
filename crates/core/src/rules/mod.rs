@@ -261,6 +261,21 @@ pub fn validate_orders(state: &GameState, player: PlayerId, orders: &[Order]) ->
         ranged_state,
         after_units,
     } = project_unit_orders_before_cities(state, player, orders);
+    // Veteran promotions are free actions (do not collide with `acted`), at most one per unit per turn.
+    let mut promoted = BTreeSet::new();
+    for (index, order) in orders.iter().enumerate() {
+        let Order::PromoteUnit { unit, perk } = order else {
+            continue;
+        };
+        if let Err(message) = promotion::check_promote(state, player, *unit, *perk) {
+            errors.push(OrderError { index, message });
+        } else if !promoted.insert(*unit) {
+            errors.push(OrderError {
+                index,
+                message: format!("Unit {} already has a promotion order this turn", unit.0),
+            });
+        }
+    }
     // The city check also projects the state after the valid unit and city orders, which aircraft
     // upgrades (paid later, in the ranged phase) spend from.
     let (city_errors, after_cities, evacuated) = cities::validate_city_orders_with_evacuations(

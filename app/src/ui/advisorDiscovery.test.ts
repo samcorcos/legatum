@@ -893,14 +893,14 @@ describe('feature discovery', () => {
     unit.kind = 'Spearman';
     unit.military = true;
     unit.xp = 15;
-    unit.promotion_choices = ['Shieldwall', 'Shock'];
+    unit.promotion_choices = ['Bulwark', 'Shock'];
 
     // Unselected: step 0 selects the unit tile, step 1 targets the inline promotion picker.
     const unselected = discoverySuggestion(ctx, seen, [], {});
     expect(unselected?.id).toBe('promotion');
     expect(unselected?.current).toBe(0);
     expect(unselected?.why).toContain('20 health');
-    expect(unselected?.why).toContain('turn');
+    expect(unselected?.why).toContain('free action');
     expect(unselected?.steps[0].target).toEqual({ kind: 'tile', hex: unit.pos });
     expect(unselected?.steps[1].target).toEqual({ kind: 'control', name: 'promote' });
 
@@ -910,11 +910,13 @@ describe('feature discovery', () => {
     expect(selected?.current).toBe(1);
 
     // Queuing PromoteUnit counts as using the feature and suppresses the lesson.
-    expect(discoveriesUsed([{ type: 'PromoteUnit', unit: unit.id, perk: 'Shieldwall' }])).toContain('promotion');
-    expect(discoverySuggestion({ ...ctx, orders: [{ type: 'PromoteUnit', unit: unit.id, perk: 'Shieldwall' }] }, seen, [], {})).toBeNull();
+    expect(discoveriesUsed([{ type: 'PromoteUnit', unit: unit.id, perk: 'Bulwark' }])).toContain('promotion');
+    expect(discoverySuggestion({ ...ctx, orders: [{ type: 'PromoteUnit', unit: unit.id, perk: 'Bulwark' }] }, seen, [], {})).toBeNull();
 
-    // Seen, skipped, or another order already queued for that unit suppresses the lesson.
-    expect(discoverySuggestion({ ...ctx, orders: [{ type: 'SkipUnit', unit: unit.id }] }, seen, [], {})?.id).not.toBe('promotion');
+    // A normal unit order (like SkipUnit) does NOT suppress promotion because promoting is a free action.
+    expect(discoverySuggestion({ ...ctx, orders: [{ type: 'SkipUnit', unit: unit.id }] }, seen, [], {})?.id).toBe('promotion');
+
+    // Seen or skipped suppresses the lesson.
     expect(discoverySuggestion(ctx, [...seen, 'promotion'], [], {})?.id).not.toBe('promotion');
     expect(discoverySuggestion(ctx, seen, ['promotion'], {})?.id).not.toBe('promotion');
 

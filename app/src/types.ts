@@ -37,9 +37,9 @@ export type UnitKind =
 /** A military unit's class (core `UnitClass`): melee beats mounted, ranged beats melee, mounted beats ranged. */
 export type UnitClass = 'Melee' | 'Ranged' | 'Mounted' | 'Air';
 export type VeteranPerk =
-  | 'Shieldwall' | 'Shock' | 'HoldTheLine' | 'Breacher' | 'Stalwart' | 'Vanguard'
+  | 'Bulwark' | 'Shock' | 'HoldTheLine' | 'Breacher' | 'Stalwart' | 'Vanguard'
   | 'Volley' | 'Siegecraft' | 'Overwatch' | 'Deadeye' | 'FieldBattery' | 'Bombardment'
-  | 'Charge' | 'Raider' | 'Barding' | 'Breakthrough' | 'Pursuit' | 'Outflank';
+  | 'Charge' | 'Raider' | 'HeavyArmour' | 'Breakthrough' | 'Pursuit' | 'Outflank';
 export type AttackMode = 'Melee' | 'Ranged';
 /** Core `forecast::AlongsideAttack`: another of your units already ordered to attack the same tile this turn. */
 export interface AlongsideAttack { unit: number; mode: AttackMode }

@@ -142,6 +142,14 @@ impl Planner<'_> {
             .copied()
             .filter(|u| u.military && u.kind != UnitKind::Scout)
             .collect();
+        // Veteran promotions are free actions (do not consume the unit's turn): claim every
+        // available specialization immediately so the unit still moves/attacks this turn.
+        for u in &army {
+            if let Some(choices) = u.promotion_choices {
+                let perk = Self::choose_veteran_perk(u, choices);
+                self.orders.push(Order::PromoteUnit { unit: u.id, perk });
+            }
+        }
         // Gene `operations`: a committed operation orders its roster before any other pass.
         self.pass("execute_operation");
         self.execute_operation();
@@ -2059,9 +2067,6 @@ impl Planner<'_> {
         {
             self.gold_left -= cost;
             self.unit_order(u.id, Order::UpgradeUnit { unit: u.id });
-        } else if let Some(choices) = u.promotion_choices {
-            let perk = Self::choose_veteran_perk(u, choices);
-            self.unit_order(u.id, Order::PromoteUnit { unit: u.id, perk });
         } else {
             self.unit_order(u.id, Order::SkipUnit { unit: u.id });
         }
@@ -2075,9 +2080,9 @@ impl Planner<'_> {
         use legatum_core::VeteranPerk::*;
         match choices {
             // Melee: fortify/wounded units prefer defensive perks; healthy frontliners take Shock/Breacher/Vanguard.
-            [Shieldwall, Shock] => {
+            [Bulwark, Shock] => {
                 if u.hp <= 70 || u.fortify > 0 {
-                    Shieldwall
+                    Bulwark
                 } else {
                     Shock
                 }
@@ -2114,9 +2119,9 @@ impl Planner<'_> {
             [FieldBattery, Bombardment] => Bombardment,
             // Mounted: Charge for combat punch, Breakthrough for cities, Outflank for all-around power.
             [Charge, Raider] => Charge,
-            [Barding, Breakthrough] => {
+            [HeavyArmour, Breakthrough] => {
                 if u.hp <= 70 {
-                    Barding
+                    HeavyArmour
                 } else {
                     Breakthrough
                 }

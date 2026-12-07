@@ -727,7 +727,7 @@ mod tests {
                 let sup = s.units.get_mut(&sid).unwrap();
                 sup.xp = 30;
                 if promoted {
-                    sup.promotions = vec![VeteranPerk::Shieldwall, VeteranPerk::HoldTheLine];
+                    sup.promotions = vec![VeteranPerk::Bulwark, VeteranPerk::HoldTheLine];
                 }
             }
 

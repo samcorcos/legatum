@@ -43,7 +43,7 @@ pub const PROMOTION_HEAL_HP: i32 = 20;
 
 /// All 18 veteran specializations, in class/tier order (exported to the UI via `rules.generated.json`).
 pub const ALL_PERKS: [VeteranPerk; 18] = [
-    VeteranPerk::Shieldwall,
+    VeteranPerk::Bulwark,
     VeteranPerk::Shock,
     VeteranPerk::HoldTheLine,
     VeteranPerk::Breacher,
@@ -57,7 +57,7 @@ pub const ALL_PERKS: [VeteranPerk; 18] = [
     VeteranPerk::Bombardment,
     VeteranPerk::Charge,
     VeteranPerk::Raider,
-    VeteranPerk::Barding,
+    VeteranPerk::HeavyArmour,
     VeteranPerk::Breakthrough,
     VeteranPerk::Pursuit,
     VeteranPerk::Outflank,
@@ -68,14 +68,14 @@ pub fn tier_choices(class: UnitClass, tier: u8) -> Option<[VeteranPerk; 2]> {
     use UnitClass::*;
     use VeteranPerk::*;
     match (class, tier) {
-        (Melee, 1) => Some([Shieldwall, Shock]),
+        (Melee, 1) => Some([Bulwark, Shock]),
         (Melee, 2) => Some([HoldTheLine, Breacher]),
         (Melee, 3) => Some([Stalwart, Vanguard]),
         (Ranged, 1) => Some([Volley, Siegecraft]),
         (Ranged, 2) => Some([Overwatch, Deadeye]),
         (Ranged, 3) => Some([FieldBattery, Bombardment]),
         (Mounted, 1) => Some([Charge, Raider]),
-        (Mounted, 2) => Some([Barding, Breakthrough]),
+        (Mounted, 2) => Some([HeavyArmour, Breakthrough]),
         (Mounted, 3) => Some([Pursuit, Outflank]),
         _ => None,
     }
@@ -85,7 +85,7 @@ pub fn tier_choices(class: UnitClass, tier: u8) -> Option<[VeteranPerk; 2]> {
 pub fn perk_name(perk: VeteranPerk) -> &'static str {
     use VeteranPerk::*;
     match perk {
-        Shieldwall => "Shieldwall",
+        Bulwark => "Bulwark",
         Shock => "Shock",
         HoldTheLine => "Hold the Line",
         Breacher => "Breacher",
@@ -99,7 +99,7 @@ pub fn perk_name(perk: VeteranPerk) -> &'static str {
         Bombardment => "Bombardment",
         Charge => "Charge",
         Raider => "Raider",
-        Barding => "Barding",
+        HeavyArmour => "Heavy Armour",
         Breakthrough => "Breakthrough",
         Pursuit => "Pursuit",
         Outflank => "Outflank",
@@ -110,7 +110,7 @@ pub fn perk_name(perk: VeteranPerk) -> &'static str {
 pub fn perk_summary(perk: VeteranPerk) -> &'static str {
     use VeteranPerk::*;
     match perk {
-        Shieldwall => "+15% defence",
+        Bulwark => "+15% defence",
         Shock => "+15% attack vs units",
         HoldTheLine => "+15% defence in Hills, Forest, or cities",
         Breacher => "+20% attack vs cities",
@@ -124,7 +124,7 @@ pub fn perk_summary(perk: VeteranPerk) -> &'static str {
         Bombardment => "+15% ranged attack",
         Charge => "+15% attack vs units",
         Raider => "+1 movement",
-        Barding => "+15% defence",
+        HeavyArmour => "+15% defence",
         Breakthrough => "+20% attack vs cities",
         Pursuit => "+15% attack vs wounded units",
         Outflank => "+15% attack",
@@ -262,7 +262,7 @@ pub fn defense_perk_bonuses(
     let rough_or_city = in_city || matches!(terrain, Terrain::Hills | Terrain::Forest);
     for &perk in perks {
         let pct = match perk {
-            Shieldwall | Overwatch | Barding => 15,
+            Bulwark | Overwatch | HeavyArmour => 15,
             HoldTheLine if rough_or_city => 15,
             _ => 0,
         };
@@ -780,7 +780,7 @@ mod tests {
         let mut s = game(&[0, 1]);
         let a = unit(&mut s, 0, UnitKind::Phalangite, hex(3, 3));
         // Before reaching level 1, no promotion is ready.
-        assert!(check_promote(&s, PlayerId(0), a, VeteranPerk::Shieldwall).is_err());
+        assert!(check_promote(&s, PlayerId(0), a, VeteranPerk::Bulwark).is_err());
 
         // Reach level 1 and take damage.
         s.units.get_mut(&a).unwrap().xp = threshold(1).unwrap();
@@ -809,7 +809,8 @@ mod tests {
             } if *unit == a
         )));
         assert_eq!(next.units[&a].promotions, vec![VeteranPerk::Shock]);
-        assert_eq!(next.units[&a].hp, 90);
+        // +20 HP from promotion (70 -> 90), plus +10 resting field heal since promotion is a free action (90 -> 100).
+        assert_eq!(next.units[&a].hp, 100);
         // No second tier ready yet until level 2.
         assert!(check_promote(&next, PlayerId(0), a, VeteranPerk::Breacher).is_err());
 
@@ -843,7 +844,7 @@ mod tests {
             VeteranPerk::Vanguard,
         ];
         s.units.get_mut(&d).unwrap().xp = threshold(1).unwrap();
-        s.units.get_mut(&d).unwrap().promotions = vec![VeteranPerk::Shieldwall];
+        s.units.get_mut(&d).unwrap().promotions = vec![VeteranPerk::Bulwark];
 
         // Vanguard adds +1 movement to unit_moves_of and UnitView::max_moves.
         assert_eq!(s.unit_moves_of(&s.units[&a]), 3);
@@ -853,7 +854,7 @@ mod tests {
         assert_eq!(av.promotions, s.units[&a].promotions);
         assert_eq!(av.promotion_choices, None);
 
-        // Forecast and battle resolution both include Shock (+15%) and Shieldwall (+15%).
+        // Forecast and battle resolution both include Shock (+15%) and Bulwark (+15%).
         let f = crate::forecast::forecast_attack_mode(
             &view,
             a,
@@ -873,7 +874,7 @@ mod tests {
             f.defender_strength
                 .parts
                 .iter()
-                .any(|(l, v)| l == "Shieldwall (+15%)" && *v == 3),
+                .any(|(l, v)| l == "Bulwark (+15%)" && *v == 3),
             "{:?}",
             f.defender_strength.parts
         );
@@ -886,5 +887,70 @@ mod tests {
         s.units.get_mut(&a).unwrap().promotions = vec![VeteranPerk::Stalwart];
         let heal = super::super::units::resting_heal(&s, &s.units[&a]);
         assert!(heal.parts.iter().any(|(l, v)| l == "Stalwart" && *v == 10));
+    }
+
+    #[test]
+    fn promote_unit_is_free_action_and_stacks_with_move_and_vanguard() {
+        let mut s = game(&[0, 1]);
+        let a = unit(&mut s, 0, UnitKind::Spearman, hex(2, 3));
+        s.units.get_mut(&a).unwrap().xp = threshold(3).unwrap();
+        s.units.get_mut(&a).unwrap().hp = 75;
+        s.units.get_mut(&a).unwrap().promotions =
+            vec![VeteranPerk::Bulwark, VeteranPerk::HoldTheLine];
+
+        // Promote to Vanguard (+1 move) AND move 3 tiles in the same turn.
+        let dest = hex(5, 3);
+        let os_vec = vec![
+            Order::PromoteUnit {
+                unit: a,
+                perk: VeteranPerk::Vanguard,
+            },
+            Order::MoveUnit { unit: a, to: dest },
+        ];
+        assert!(
+            crate::rules::validate_orders(&s, PlayerId(0), &os_vec).is_empty(),
+            "PromoteUnit + MoveUnit must both validate on the same turn"
+        );
+        let (next, events) = resolve_units(&s, &orders(0, os_vec));
+        assert!(events.iter().any(|e| matches!(
+            e,
+            Event::UnitSpecialized {
+                unit,
+                perk: VeteranPerk::Vanguard,
+                healed: 20,
+                ..
+            } if *unit == a
+        )));
+        assert_eq!(next.units[&a].hp, 95);
+        assert_eq!(
+            next.units[&a].pos, dest,
+            "Vanguard +1 move applies immediately"
+        );
+
+        // Duplicate PromoteUnit for the same unit in one turn is refused.
+        let mut s2 = game(&[0, 1]);
+        let b = unit(&mut s2, 0, UnitKind::Spearman, hex(2, 3));
+        s2.units.get_mut(&b).unwrap().xp = threshold(2).unwrap();
+        s2.units.get_mut(&b).unwrap().fortify = 2;
+        s2.units.get_mut(&b).unwrap().standing_order = Some(StandingOrder::Sleep);
+        let dup = vec![
+            Order::PromoteUnit {
+                unit: b,
+                perk: VeteranPerk::Bulwark,
+            },
+            Order::PromoteUnit {
+                unit: b,
+                perk: VeteranPerk::Shock,
+            },
+        ];
+        let errs = crate::rules::validate_orders(&s2, PlayerId(0), &dup);
+        assert_eq!(errs.len(), 1);
+        assert_eq!(errs[0].index, 1);
+
+        // Promoting alone does not clear fortify (2 + 3 resting fortify = 5) or standing orders.
+        let (after_p, _) = resolve_units(&s2, &orders(0, vec![dup[0].clone()]));
+        assert_eq!(after_p.units[&b].promotions, vec![VeteranPerk::Bulwark]);
+        assert_eq!(after_p.units[&b].fortify, 5);
+        assert_eq!(after_p.units[&b].standing_order, Some(StandingOrder::Sleep));
     }
 }

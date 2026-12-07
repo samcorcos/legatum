@@ -142,7 +142,6 @@ pub fn order_unit(order: &Order) -> Option<UnitId> {
         | Order::RangedAttack { unit, .. }
         | Order::UpgradeUnit { unit }
         | Order::UpgradeSiege { unit }
-        | Order::PromoteUnit { unit, .. }
         | Order::Pillage { unit } => Some(*unit),
         _ => None,
     }
@@ -545,9 +544,6 @@ pub(crate) fn validate_unit_order(
             *gold -= price.total;
             Ok(())
         }
-        Order::PromoteUnit { perk, .. } => {
-            super::promotion::check_promote(state, player, id, *perk)
-        }
         Order::Pillage { .. } => match pillage_blocker(state, player, u) {
             Some(reason) => Err(reason),
             None => Ok(()),
@@ -867,6 +863,45 @@ pub fn apply_unit_orders(
 ) -> UnitPlan {
     let mut plan = UnitPlan::default();
     let declared = declared_wars(state, orders);
+    // Free-action veteran promotions resolve first so perk bonuses (including +1 movement)
+    // and +20 HP healing apply immediately before the unit's normal action this turn.
+    for (&player, os) in orders {
+        let mut promoted = BTreeSet::new();
+        for order in os.iter() {
+            let Order::PromoteUnit { unit: id, perk } = order else {
+                continue;
+            };
+            let fail = |reason: String| Event::OrderFailed { player, reason };
+            if !promoted.insert(*id) {
+                events.push(fail(format!(
+                    "Unit {} already had a promotion order this turn; extra order ignored",
+                    id.0
+                )));
+                continue;
+            }
+            match super::promotion::check_promote(state, player, *id, *perk) {
+                Ok(()) => {
+                    let u = state.units.get_mut(id).expect("unit");
+                    let kind = u.kind;
+                    let pos = u.pos;
+                    u.promotions.push(*perk);
+                    let before_hp = u.hp;
+                    u.hp = (u.hp + super::promotion::PROMOTION_HEAL_HP).min(data::UNIT_HP);
+                    let healed = u.hp - before_hp;
+                    u.moves_left += super::promotion::movement_bonus(&[*perk]);
+                    events.push(Event::UnitSpecialized {
+                        unit: *id,
+                        owner: player,
+                        unit_kind: kind,
+                        perk: *perk,
+                        healed,
+                        at: pos,
+                    });
+                }
+                Err(r) => events.push(fail(format!("Promotion of unit {} failed: {r}", id.0))),
+            }
+        }
+    }
     for (&player, os) in orders {
         let mut acted = BTreeSet::new();
         let mut view = None;
@@ -1076,34 +1111,6 @@ pub fn apply_unit_orders(
                             });
                         }
                         Err(r) => events.push(fail(format!("Siege for unit {} failed: {r}", id.0))),
-                    }
-                }
-                Order::PromoteUnit { perk, .. } => {
-                    match super::promotion::check_promote(state, player, id, *perk) {
-                        Ok(()) => {
-                            let u = state.units.get_mut(&id).expect("unit");
-                            u.promotions.push(*perk);
-                            let before_hp = u.hp;
-                            u.hp = (u.hp + super::promotion::PROMOTION_HEAL_HP).min(data::UNIT_HP);
-                            let healed = u.hp - before_hp;
-                            u.goto = None;
-                            u.path.clear();
-                            u.path_stop_on_block = false;
-                            u.needs_orders = false;
-                            u.moves_left = 0;
-                            u.acted = true;
-                            events.push(Event::UnitSpecialized {
-                                unit: id,
-                                owner: player,
-                                unit_kind: kind,
-                                perk: *perk,
-                                healed,
-                                at: pos,
-                            });
-                        }
-                        Err(r) => {
-                            events.push(fail(format!("Promotion of unit {} failed: {r}", id.0)))
-                        }
                     }
                 }
                 Order::Pillage { .. } => {

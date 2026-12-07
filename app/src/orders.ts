@@ -12,6 +12,7 @@ import type {
   TechId,
   UnitId,
   UnitView,
+  VeteranPerk,
 } from './types';
 import { RULES, TECH_NAME, UNIT_NAME, itemName, sameItem } from './data';
 import { hexEq, tileIndex, toOffset } from './hex';
@@ -37,7 +38,6 @@ export const UNIT_ACTIONS = new Set<Order['type']>([
   'RangedAttack',
   'UpgradeUnit',
   'UpgradeSiege',
-  'PromoteUnit',
   'Pillage',
 ]);
 
@@ -80,6 +80,21 @@ export function clearUnitOrder(orders: Order[], unit: UnitId): Order[] {
 
 export function pendingUnitOrder(orders: Order[], unit: UnitId): Order | undefined {
   return orders.find((o) => UNIT_ACTIONS.has(o.type) && orderUnit(o) === unit);
+}
+
+export type PromoteOrder = Extract<Order, { type: 'PromoteUnit' }>;
+
+/** Set or replace a unit's free-action veteran promotion without touching its normal turn action. */
+export function setPromoteOrder(orders: Order[], unit: UnitId, perk: VeteranPerk): Order[] {
+  return [...orders.filter((o) => !(o.type === 'PromoteUnit' && o.unit === unit)), { type: 'PromoteUnit', unit, perk }];
+}
+
+export function clearPromoteOrder(orders: Order[], unit: UnitId): Order[] {
+  return orders.filter((o) => !(o.type === 'PromoteUnit' && o.unit === unit));
+}
+
+export function pendingPromoteOrder(orders: Order[], unit: UnitId): PromoteOrder | undefined {
+  return orders.find((o): o is PromoteOrder => o.type === 'PromoteUnit' && o.unit === unit);
 }
 
 export function setProductionQueue(orders: Order[], city: CityId, queue: ProductionItem[]): Order[] {

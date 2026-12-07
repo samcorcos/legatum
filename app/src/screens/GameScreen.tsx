@@ -77,6 +77,7 @@ import { DeclareWarPrompt } from '../ui/DeclareWarPrompt';
 import { GoalActionDialog, useGoalActionKey } from '../ui/GoalActions';
 import { AgePayDialog } from '../ui/ageCard/AgePayDialog';
 import { FreeTechPicker, FreeTechsPrompt } from '../ui/FreeTechs';
+import { PromotionModal } from '../ui/PromotionModal';
 import { DecisionNotice } from '../ui/DecisionNotice';
 import { SaveNotice } from '../ui/SaveNotice';
 import { TurnFailureDialog } from '../ui/TurnFailureDialog';
@@ -116,6 +117,7 @@ const MemoTurnFailureDialog = memo(TurnFailureDialog);
 const MemoEraNotice = memo(EraNotice);
 const MemoPeopleIntro = memo(PeopleIntro);
 const MemoFreeTechsPrompt = memo(FreeTechsPrompt);
+const MemoPromotionModal = memo(PromotionModal);
 const MemoAdvisor = memo(Advisor);
 const MemoObserverBar = memo(ObserverBar);
 const MemoGameErrorToast = memo(GameErrorToast);
@@ -240,6 +242,7 @@ export function GameScreen() {
       {!observerActive && <MemoAlarmScreen />}
       {!observerActive && <MemoPeopleIntro />}
       {!observerActive && <MemoFreeTechsPrompt />}
+      {!observerActive && <MemoPromotionModal />}
       {!observerActive && <MemoAdvisor />}
       <MemoObserverBar />
       {!observerActive && <MemoWhyCard />}

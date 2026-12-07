@@ -6,7 +6,7 @@ import { attacksInMelee, buildingStatsFor, effectiveTurnLimit, improvementName, 
 import { isThreat, peacefulAt } from '../diplomacy';
 import { campGunsInReach, ownerName } from '../barbarians';
 import { distance, hexEq, tileIndex } from '../hex';
-import { canUnitFortify, effectiveResearchQueue, pendingResearchQueue } from '../orders';
+import { UNIT_ACTIONS, canUnitFortify, effectiveResearchQueue, pendingResearchQueue } from '../orders';
 import { revealedByTech } from '../resources';
 import { pendingDecisions } from '../turnFlow';
 import { HOLD_TURNS } from '../victoryHold';
@@ -428,7 +428,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
     const support = supportSuggestion(v, tips, ctx.touch, ctx.selection, orders, plan);
     if (support && !skipped.includes(support.id) && (!ctx.selection || support.current > 0)) return support;
   }
-  const handled = (kind: string) => kind === 'city' || kind === 'unit' || kind === 'research';
+  const handled = (kind: string) => kind === 'city' || kind === 'unit' || kind === 'research' || kind === 'promotion';
   const firstHandled = decisions.findIndex((d) => handled(d.kind));
   const firstUnanswered = decisions.findIndex((d, i) => !handled(d.kind) && (firstHandled < 0 || i < firstHandled) && !skipped.includes(`answer:${d.kind}:${'id' in d ? d.id : ''}`));
   if (firstUnanswered >= 0) {
@@ -469,7 +469,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   }
   // Follow the screen: the open Research panel or the selected city or unit is the decision in hand.
   const inHand = (d: (typeof decisions)[number]) => (d.kind === 'research' && ctx.techOpen)
-    || ((d.kind === 'city' || d.kind === 'unit') && ctx.selection?.kind === d.kind && ctx.selection.id === d.id);
+    || ((d.kind === 'city' || d.kind === 'unit' || d.kind === 'promotion') && ctx.selection?.kind === (d.kind === 'promotion' ? 'unit' : d.kind) && ctx.selection.id === d.id);
   for (const d of [...decisions.filter(inHand), ...decisions.filter((d) => !inHand(d))]) {
     if (d.kind === 'city') {
       const city = ownCities(v).find((c) => c.id === d.id);
@@ -481,11 +481,21 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
       if (skipped.includes('research') || effectiveResearchQueue(orders, v.research).length) continue;
       return researchSuggestion(ctx, choice);
     }
+    if (d.kind === 'promotion') {
+      if (skipped.includes(`promotion:${d.id}`)) continue;
+      const unit = ownUnits(v).find((u) => u.id === d.id);
+      if (!unit) continue;
+      const planned = plan?.find((o) => o.type === 'PromoteUnit' && o.unit === unit.id);
+      if (planned) {
+        const suggestion = unitSuggestion(ctx, unit, planned);
+        if (suggestion) return suggestion;
+      }
+    }
     if (d.kind === 'unit') {
       if (skipped.includes(`unit:${d.id}`)) continue;
       const unit = ownUnits(v).find((u) => u.id === d.id);
       if (!unit) continue;
-      const planned = plan?.find((o) => 'unit' in o && o.unit === unit.id);
+      const planned = plan?.find((o) => UNIT_ACTIONS.has(o.type) && 'unit' in o && o.unit === unit.id);
       const choice = planned && opensWar(v, plan!, planned) ? undefined : planned;
       if (learned(practice, choice ? practiceKind(choice, v) : unit.kind === 'Settler' ? null : 'move')) continue;
       const suggestion = unitSuggestion(ctx, unit, choice) ?? unitSuggestion(ctx, unit);

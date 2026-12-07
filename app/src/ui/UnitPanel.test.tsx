@@ -647,13 +647,13 @@ it('shows inline A/B veteran promotion picker with instant heal and queues Promo
   unit.hp = 72;
   unit.level = 2;
   unit.xp = 50;
-  unit.promotions = ['Shieldwall'];
+  unit.promotions = ['Bulwark'];
   unit.promotion_choices = ['HoldTheLine', 'Breacher'];
   useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0, selection: { kind: 'unit', id: unit.id } });
   act(() => root.render(<UnitPanel unit={unit} view={view} />));
 
   // Chosen perk pill renders under rank.
-  expect(container.querySelector('[data-testid="unit-veteran-perks"]')?.textContent).toContain('Shieldwall');
+  expect(container.querySelector('[data-testid="unit-veteran-perks"]')?.textContent).toContain('Bulwark');
 
   // Inline A/B picker shows Tier 2, +20 health, and both binary choices.
   const picker = container.querySelector('[data-testid="veteran-promotion-picker"]');

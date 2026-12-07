@@ -10337,10 +10337,6 @@
     "maxVeteranTiers": 3,
     "meleeXp": 2,
     "perks": {
-      "Barding": {
-        "name": "Barding",
-        "summary": "+15% defence"
-      },
       "Bombardment": {
         "name": "Bombardment",
         "summary": "+15% ranged attack"
@@ -10353,6 +10349,10 @@
         "name": "Breakthrough",
         "summary": "+20% attack vs cities"
       },
+      "Bulwark": {
+        "name": "Bulwark",
+        "summary": "+15% defence"
+      },
       "Charge": {
         "name": "Charge",
         "summary": "+15% attack vs units"
@@ -10364,6 +10364,10 @@
       "FieldBattery": {
         "name": "Field Battery",
         "summary": "+1 movement"
+      },
+      "HeavyArmour": {
+        "name": "Heavy Armour",
+        "summary": "+15% defence"
       },
       "HoldTheLine": {
         "name": "Hold the Line",
@@ -10384,10 +10388,6 @@
       "Raider": {
         "name": "Raider",
         "summary": "+1 movement"
-      },
-      "Shieldwall": {
-        "name": "Shieldwall",
-        "summary": "+15% defence"
       },
       "Shock": {
         "name": "Shock",

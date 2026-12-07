@@ -562,7 +562,7 @@ mod tests {
             Order::UpgradeSiege { unit: UnitId(22) },
             Order::PromoteUnit {
                 unit: UnitId(31),
-                perk: legatum_core::VeteranPerk::Shieldwall,
+                perk: legatum_core::VeteranPerk::Bulwark,
             },
             Order::Pillage { unit: UnitId(30) },
             Order::AirStrike {

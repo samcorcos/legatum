@@ -318,8 +318,8 @@ pub enum UnitClass {
 /// Persists across unit upgrades within the same combat class.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum VeteranPerk {
-    // Melee (Tier 1: Shieldwall vs Shock, Tier 2: HoldTheLine vs Breacher, Tier 3: Stalwart vs Vanguard)
-    Shieldwall,
+    // Melee (Tier 1: Bulwark vs Shock, Tier 2: HoldTheLine vs Breacher, Tier 3: Stalwart vs Vanguard)
+    Bulwark,
     Shock,
     HoldTheLine,
     Breacher,
@@ -332,10 +332,10 @@ pub enum VeteranPerk {
     Deadeye,
     FieldBattery,
     Bombardment,
-    // Mounted (Tier 1: Charge vs Raider, Tier 2: Barding vs Breakthrough, Tier 3: Pursuit vs Outflank)
+    // Mounted (Tier 1: Charge vs Raider, Tier 2: HeavyArmour vs Breakthrough, Tier 3: Pursuit vs Outflank)
     Charge,
     Raider,
-    Barding,
+    HeavyArmour,
     Breakthrough,
     Pursuit,
     Outflank,
