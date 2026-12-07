@@ -1228,7 +1228,7 @@ mod tests {
             for f in Faction::ALL {
                 assert_eq!(
                     p.knobs(f, d),
-                    difficulty::scale_knobs(Knobs::for_faction(f), d)
+                    difficulty::scale_knobs(Knobs::for_faction_difficulty(f, d), d)
                 );
             }
             for player in &state.players {

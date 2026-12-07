@@ -535,12 +535,10 @@ impl Planner<'_> {
             TechId::Feudalism => d.feudalism_bias,
             TechId::Chivalry => d.chivalry_bias,
             TechId::Writing | TechId::CodeOfLaws | TechId::Philosophy => d.scribe_bias,
-            TechId::Education | TechId::PrintingPress | TechId::Electronics => {
-                if self.mongol_horde() && !self.mongol_iron_push() {
-                    120
-                } else {
-                    0
-                }
+            TechId::Education | TechId::PrintingPress | TechId::Electronics
+                if self.mongol_horde() && !self.mongol_iron_push() =>
+            {
+                120
             }
             _ => 0,
         };
