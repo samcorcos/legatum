@@ -447,13 +447,6 @@ export function renameUnit(unitId: number, rawName: string): boolean {
   return true;
 }
 
-/** Queue a free-action veteran rename for the selected level 3+ ground combat unit. */
-export function renameSelected(rawName: string): boolean {
-  const u = selectedOwnUnit();
-  if (!u) return false;
-  return renameUnit(u.id, rawName);
-}
-
 /** Pillage the enemy improved resource tile the selected unit stands on (core `Order::Pillage`). */
 export function pillageSelected() {
   const u = selectedOwnUnit();
