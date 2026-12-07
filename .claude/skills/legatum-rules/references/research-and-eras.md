@@ -16,7 +16,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 - **After the last technology (designer decision 2026-10-31).** Once `eras::all_researched` is true at the start of a turn, `SetScienceConversion` chooses Gold, Food or Production empire-wide (default Gold; changeable every turn). Gold adds floor(total empire Science / 2) to the treasury; Food or Production adds floor(each city's own Science / 2) in that city, with its own yield breakdown line (`economy.rs::yields_for_item`, `player_income`; `rules/cities.rs::process_research` stops accruing Science toward research). Stored in `Player::science_conversion` (default Gold). It awards no VP. The research panel forecasts all three choices (`app/src/ui/TechPanel.tsx`).
 - **Forecast.** `ResearchView.schedule` gives each queued technology's cost, turns from now and arrival turn at the current Science income, in queue order (pillar 5).
 - **Unit unlocks (phase A2, built).** Every technology that used to announce a unit now unlocks it (table below); the placeholder `CardEffect::Soon` is gone. `data::unit_class(kind)` (`UnitClass` Melee/Ranged/Mounted/Air) is read by combat (`combat::class_bonus`) and `data::unit_era_tier(kind)` by the AI's quality ranking.
-- **Pacing (Standard, Hard + Search, 4 players, 512 games):** see `docs/sim-results/era-overhaul/no-boosts.md` (median winner enters Classical..Future at T27/63/103/140/174/204 in 4-player games, within a turn or two of the games before boosts were removed (T27/63/103/140/173/200)). Costs are the `cost` field of `eras::TECHS`. Rules 31 (designer, 2026-11-13) had raised the five Modern costs about 30% because Modern was the shortest era in his tapes; rules 33 (designer, 2026-11-14) took that back off, since the Machine Age now does that job: the five technologies that moved down into the Machine Age cost their pre-31 prices again (388 to 422, era total 2,020), and each new Modern technology costs the geometric midpoint of the Machine Age and Future technology in the same slot (sqrt(388 x 654) = 504 .. sqrt(422 x 720) = 551, era total 2,633). There is no cost multiplier in code: the table is the price. The era-entry turns above are pre-Machine-Age sim medians for Industrial and later; recalibrate with the sim's "Era pacing" report (`telemetry.era_entries`).
+- **Pacing:** Costs are the `cost` field of `eras::TECHS`. Rules 116 (#1061, 2026-12-07) steepened late-game costs from Machine Age onward to a ~1.40× per-tech step (Machine Age 480–530, total 3,030; World War 680–760, total 3,600; Modern 960–1,060, total 5,050; Future 1,350–1,510, total 7,150; Ancient through Industrial unchanged). On 96 paired 8-player Hard games on the post-Rivers base, first Modern unlocks move from T195 (1921 AD) to T212 (1945 AD), `Guided Missiles` from T201 (1929 AD) to T216 (1952 AD), and first Future unlocks from T233 (1993 AD) to T256 (2032 AD) (98% of games reaching a first Future tech, 94% formal Future era entry, 88% `Autonomous Systems`), with median victory at T317 (p10 T266, p90 T427, 1/96 T500 turn-limit hits). There is no cost multiplier in code: the table is the price. Recalibrate with the sim's "Era pacing" report (`telemetry.era_entries`).
 
 | Era | Tech (identifier) | Cost (Science) | Unlocks |
 |---|---|---:|---|
@@ -49,27 +49,27 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 | Industrial | Industrialization | 368 | Factory; Coal visible |
 | Industrial | Steam Power (`SteamPower`, needs Industrialization) | 372 | Suez Canal (world wonder); Mines on a resource +1 Production |
 | Industrial | Railways (needs Steam Power and Military Engineering) | 376 | **A unit that starts its turn on a road gets +2 moves (was +1)**; Roadworks link cities within 12 hexes (was 8) |
-| Machine Age | Replaceable Parts | 388 | Trench Infantry (Riflemen upgrade to it) |
-| Machine Age | Combustion | 394 | Early Tank (`EarlyTank`; Cavalry upgrade to it); Oil Wells +1 Gold; Oil visible |
-| Machine Age | Steel | 402 | Howitzer (Field Cannons upgrade to it); Howitzers, Artillery and Combat Drones fire indirectly over terrain at targets their team sees (`data::indirect_fire`, `los::ranged_clear_with_tech`) |
-| Machine Age | Assembly Line (`AssemblyLine`, needs Replaceable Parts) | 408 | Highland Park Ford Plant (world wonder); Factories +2 Production. Egypt skips it |
-| Machine Age | Flight | 414 | Biplane (aircraft, based in cities) |
-| Machine Age | Electricity | 422 | Stock Exchange |
-| World War | Mass Mobilisation (`MassMobilisation`) | 504 | Infantry (Trench Infantry upgrades to it) |
-| World War | Heavy Ordnance (`Rocketry`) | 514 | Artillery (Howitzers upgrade to it) |
-| World War | Armoured Warfare (`ArmouredWarfare`) | 525 | Tank (Early Tanks upgrade to it) |
-| World War | Air Power (`AirPower`) | 539 | Fighter and Bomber; each Biplane upgrades to either, the player's choice |
-| World War | Electronics | 551 | Research Lab; Bletchley Park (world wonder) |
-| Modern | Mechanised Warfare (`MechanisedWarfare`) | 654 | Mechanised Infantry (Infantry upgrades to it; 3 moves) |
-| Modern | Composite Armour (`CompositeArmour`) | 670 | Main Battle Tank (Tanks upgrade to it) |
-| Modern | Guided Missiles (`GuidedMissiles`) | 686 | Rocket Artillery (Artillery upgrades to it; range 3, indirect fire); Air Defence (city building); Kennedy Space Center (world wonder) |
-| Modern | Jet Engines (`JetEngines`, needs Flight and Air Power) | 702 | Jet Fighter and Jet Bomber (Fighter and Bomber upgrade to them) |
-| Modern | Green Revolution (`GreenRevolution`) | 720 | Supermarket (the Food line's third building) |
-| Future | Autonomous Systems | 840 | Combat Drone (Rocket Artillery upgrades to it); Autonomous Armour (Main Battle Tanks upgrade to it); Silicon visible |
-| Future | Robotics | 862 | Hunter-Killer, a four-legged armed ground robot (Mechanised Infantry upgrades to it); Fab 18 (world wonder) |
-| Future | Fusion Power | 884 | +5 Production in every city; Factory and Research Lab no longer use Coal/Oil |
-| Future | Stealth Technology | 906 | Stealth Fighter (Jet Fighter upgrade, strike 7, guard 5), Stealth Bomber (Jet Bomber upgrade, strike 20, only Stealth Fighters intercept); both use Silicon; hangars hold 3 |
-| Future | Recursive AI (`RecursiveAi`) | 930 | Reveal the whole map to the team (not unit sight); +20% Production in every city |
+| Machine Age | Replaceable Parts | 480 | Trench Infantry (Riflemen upgrade to it) |
+| Machine Age | Combustion | 490 | Early Tank (`EarlyTank`; Cavalry upgrade to it); Oil Wells +1 Gold; Oil visible |
+| Machine Age | Steel | 500 | Howitzer (Field Cannons upgrade to it); Howitzers, Artillery and Combat Drones fire indirectly over terrain at targets their team sees (`data::indirect_fire`, `los::ranged_clear_with_tech`) |
+| Machine Age | Assembly Line (`AssemblyLine`, needs Replaceable Parts) | 510 | Highland Park Ford Plant (world wonder); Factories +2 Production. Egypt skips it |
+| Machine Age | Flight | 520 | Biplane (aircraft, based in cities) |
+| Machine Age | Electricity | 530 | Stock Exchange |
+| World War | Mass Mobilisation (`MassMobilisation`) | 680 | Infantry (Trench Infantry upgrades to it) |
+| World War | Heavy Ordnance (`Rocketry`) | 700 | Artillery (Howitzers upgrade to it) |
+| World War | Armoured Warfare (`ArmouredWarfare`) | 720 | Tank (Early Tanks upgrade to it) |
+| World War | Air Power (`AirPower`) | 740 | Fighter and Bomber; each Biplane upgrades to either, the player's choice |
+| World War | Electronics | 760 | Research Lab; Bletchley Park (world wonder) |
+| Modern | Mechanised Warfare (`MechanisedWarfare`) | 960 | Mechanised Infantry (Infantry upgrades to it; 3 moves) |
+| Modern | Composite Armour (`CompositeArmour`) | 985 | Main Battle Tank (Tanks upgrade to it) |
+| Modern | Guided Missiles (`GuidedMissiles`) | 1010 | Rocket Artillery (Artillery upgrades to it; range 3, indirect fire); Air Defence (city building); Kennedy Space Center (world wonder) |
+| Modern | Jet Engines (`JetEngines`, needs Flight and Air Power) | 1035 | Jet Fighter and Jet Bomber (Fighter and Bomber upgrade to them) |
+| Modern | Green Revolution (`GreenRevolution`) | 1060 | Supermarket (the Food line's third building) |
+| Future | Autonomous Systems | 1350 | Combat Drone (Rocket Artillery upgrades to it); Autonomous Armour (Main Battle Tanks upgrade to it); Silicon visible |
+| Future | Robotics | 1390 | Hunter-Killer, a four-legged armed ground robot (Mechanised Infantry upgrades to it); Fab 18 (world wonder) |
+| Future | Fusion Power | 1430 | +5 Production in every city; Factory and Research Lab no longer use Coal/Oil |
+| Future | Stealth Technology | 1470 | Stealth Fighter (Jet Fighter upgrade, strike 7, guard 5), Stealth Bomber (Jet Bomber upgrade, strike 20, only Stealth Fighters intercept); both use Silicon; hangars hold 3 |
+| Future | Recursive AI (`RecursiveAi`) | 1510 | Reveal the whole map to the team (not unit sight); +20% Production in every city |
 
 **Game length:** there is one pace and the data tables hold its real prices and turn counts (no game-speed setting, scale or `Quick`). With no configured limit (`None`) the game ends at turn 500 (`data::DEFAULT_TURN_LIMIT`, rules 62); a configured limit (any turn, shorter or longer) ends on
 highest VP. The game's expected length is `data::EXPECTED_GAME_TURNS` = 300 (forecast horizon and AI pacing); `data::FIRST_THIRD_TURNS` = 100.

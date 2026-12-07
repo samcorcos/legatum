@@ -63,8 +63,31 @@ fn a_nine_era_game_researches_every_tech_in_order() {
 }
 
 #[test]
-fn the_modern_tech_costs_are_the_futures_old_ones_and_the_future_moved_up_a_step() {
+fn late_game_tech_costs_follow_the_steepened_curve() {
     let cost = |t: TechId| data::tech_stats(t).cost;
+    assert_eq!(
+        [
+            TechId::ReplaceableParts,
+            TechId::Combustion,
+            TechId::Steel,
+            TechId::AssemblyLine,
+            TechId::Flight,
+            TechId::Electricity,
+        ]
+        .map(cost),
+        [480, 490, 500, 510, 520, 530]
+    );
+    assert_eq!(
+        [
+            TechId::MassMobilisation,
+            TechId::Rocketry,
+            TechId::ArmouredWarfare,
+            TechId::AirPower,
+            TechId::Electronics,
+        ]
+        .map(cost),
+        [680, 700, 720, 740, 760]
+    );
     assert_eq!(
         [
             TechId::MechanisedWarfare,
@@ -74,7 +97,7 @@ fn the_modern_tech_costs_are_the_futures_old_ones_and_the_future_moved_up_a_step
             TechId::GreenRevolution
         ]
         .map(cost),
-        [654, 670, 686, 702, 720]
+        [960, 985, 1010, 1035, 1060]
     );
     assert_eq!(
         [
@@ -85,7 +108,7 @@ fn the_modern_tech_costs_are_the_futures_old_ones_and_the_future_moved_up_a_step
             TechId::RecursiveAi
         ]
         .map(cost),
-        [840, 862, 884, 906, 930]
+        [1350, 1390, 1430, 1470, 1510]
     );
 }
 

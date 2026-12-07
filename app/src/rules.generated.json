@@ -10608,7 +10608,7 @@
   "rocketArtilleryRange": 3,
   "rollMax": 100,
   "rollMin": 100,
-  "saveVersion": 115,
+  "saveVersion": 116,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,
@@ -21014,7 +21014,7 @@
   ],
   "techs": {
     "AirPower": {
-      "cost": 539,
+      "cost": 740,
       "era": 6,
       "name": "Air Power",
       "prerequisites": [
@@ -21022,7 +21022,7 @@
       ]
     },
     "ArmouredWarfare": {
-      "cost": 525,
+      "cost": 720,
       "era": 6,
       "name": "Armoured Warfare",
       "prerequisites": [
@@ -21031,7 +21031,7 @@
       ]
     },
     "AssemblyLine": {
-      "cost": 408,
+      "cost": 510,
       "era": 5,
       "name": "Assembly Line",
       "prerequisites": [
@@ -21039,7 +21039,7 @@
       ]
     },
     "AutonomousSystems": {
-      "cost": 840,
+      "cost": 1350,
       "era": 8,
       "name": "Autonomous Systems",
       "prerequisites": [
@@ -21091,7 +21091,7 @@
       ]
     },
     "Combustion": {
-      "cost": 394,
+      "cost": 490,
       "era": 5,
       "name": "Combustion",
       "prerequisites": [
@@ -21100,7 +21100,7 @@
       ]
     },
     "CompositeArmour": {
-      "cost": 670,
+      "cost": 985,
       "era": 7,
       "name": "Composite Armour",
       "prerequisites": [
@@ -21133,7 +21133,7 @@
       ]
     },
     "Electricity": {
-      "cost": 422,
+      "cost": 530,
       "era": 5,
       "name": "Electricity",
       "prerequisites": [
@@ -21142,7 +21142,7 @@
       ]
     },
     "Electronics": {
-      "cost": 551,
+      "cost": 760,
       "era": 6,
       "name": "Electronics",
       "prerequisites": [
@@ -21168,7 +21168,7 @@
       ]
     },
     "Flight": {
-      "cost": 414,
+      "cost": 520,
       "era": 5,
       "name": "Flight",
       "prerequisites": [
@@ -21177,7 +21177,7 @@
       ]
     },
     "FusionPower": {
-      "cost": 884,
+      "cost": 1430,
       "era": 8,
       "name": "Fusion Power",
       "prerequisites": [
@@ -21186,7 +21186,7 @@
       ]
     },
     "GreenRevolution": {
-      "cost": 720,
+      "cost": 1060,
       "era": 7,
       "name": "Green Revolution",
       "prerequisites": [
@@ -21196,7 +21196,7 @@
       ]
     },
     "GuidedMissiles": {
-      "cost": 686,
+      "cost": 1010,
       "era": 7,
       "name": "Guided Missiles",
       "prerequisites": [
@@ -21255,7 +21255,7 @@
       "prerequisites": []
     },
     "JetEngines": {
-      "cost": 702,
+      "cost": 1035,
       "era": 7,
       "name": "Jet Engines",
       "prerequisites": [
@@ -21279,7 +21279,7 @@
       "prerequisites": []
     },
     "MassMobilisation": {
-      "cost": 504,
+      "cost": 680,
       "era": 6,
       "name": "Mass Mobilisation",
       "prerequisites": [
@@ -21297,7 +21297,7 @@
       ]
     },
     "MechanisedWarfare": {
-      "cost": 654,
+      "cost": 960,
       "era": 7,
       "name": "Mechanised Warfare",
       "prerequisites": [
@@ -21360,7 +21360,7 @@
       ]
     },
     "RecursiveAi": {
-      "cost": 930,
+      "cost": 1510,
       "era": 8,
       "name": "Recursive AI",
       "prerequisites": [
@@ -21369,7 +21369,7 @@
       ]
     },
     "ReplaceableParts": {
-      "cost": 388,
+      "cost": 480,
       "era": 5,
       "name": "Replaceable Parts",
       "prerequisites": [
@@ -21387,7 +21387,7 @@
       ]
     },
     "Robotics": {
-      "cost": 862,
+      "cost": 1390,
       "era": 8,
       "name": "Robotics",
       "prerequisites": [
@@ -21396,7 +21396,7 @@
       ]
     },
     "Rocketry": {
-      "cost": 514,
+      "cost": 700,
       "era": 6,
       "name": "Heavy Ordnance",
       "prerequisites": [
@@ -21411,7 +21411,7 @@
       "prerequisites": []
     },
     "StealthTechnology": {
-      "cost": 906,
+      "cost": 1470,
       "era": 8,
       "name": "Stealth Technology",
       "prerequisites": [
@@ -21429,7 +21429,7 @@
       ]
     },
     "Steel": {
-      "cost": 402,
+      "cost": 500,
       "era": 5,
       "name": "Steel",
       "prerequisites": [

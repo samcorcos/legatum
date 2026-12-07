@@ -5,6 +5,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 116 (2026-12-07).** Steepen late-game Science cost curve (#1061; `research-and-eras.md`): raises per-technology Science costs from Machine Age onward to a ~1.40× per-era step (Machine Age 480–530, World War 680–760, Modern 960–1,060, Future 1,350–1,510; Ancient through Industrial unchanged) so first Modern unlocks land around the 1950s instead of the 1920s–1930s. Save shape is unchanged; version-115 saves are refused as usual and pins move.
+
 **Rules 115 (2026-12-07).** Embarkation follow-up (#1078; `movement.md`): embarked units standing on `Terrain::Coast` cannot make ranged attacks (`rules/battle.rs::ranged_target`, `forecast::forecast_attack_mode`, `forecast::assault::alongside_hit`, `app/src/los.ts::shotBlockReason`), and units starting their turn on `Terrain::Coast` gain +1 move (`data::COAST_MOVES`, `rules/units.rs::reset_turn`, `path::route_around_friends_indexed`, `path::crossing_faults_with_bonus`, `app/src/path.ts`, `app/src/map/reach.ts`, `app/src/enemyReach.ts`). Save shape is unchanged; version-114 saves are refused as usual and pins move.
 
 **Rules 114 (2026-12-07).** Modern `Jet Engines` prerequisite (#1035; `research-and-eras.md`): `TechId::JetEngines` now requires `[Flight, AirPower]` instead of `[Flight, Rocketry]` (Heavy Ordnance), routing jet aircraft through World War `Air Power`. Save shape is unchanged; normal play refuses version-113 saves (`parse_state`), while analysis tooling accepts them through `upgrade_from_49`; tapes and pins move.

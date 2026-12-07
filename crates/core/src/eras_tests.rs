@@ -1859,7 +1859,7 @@ fn heavy_ordnance_preserves_rocketry_id_cost_unlocks_and_edges() {
     assert_eq!(def.name, "Heavy Ordnance");
     assert_eq!(data::tech_name(TechId::Rocketry), "Heavy Ordnance");
     assert_eq!(def.era, 6);
-    assert_eq!(def.cost, 514);
+    assert_eq!(def.cost, 700);
     assert_eq!(def.prerequisites, &[TechId::Combustion, TechId::Cannonry]);
     assert_eq!(
         data::unit_stats(UnitKind::Artillery).requires,

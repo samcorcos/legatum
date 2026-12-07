@@ -112,7 +112,8 @@ pub mod rules;
 /// 113: A/B Veteran Unit Promotions (#1014): ground combat units unlock a binary A/B specialization at each of their first 3 levels (`rules::promotion::tier_choices`), chosen via `Order::PromoteUnit { unit, perk }` as a free action (does not consume the unit's turn). Promoting restores up to +20 HP (capped at 100), emits `Event::UnitSpecialized`, and persists across unit upgrades (`Unit::promotions`). Perk modifiers apply in combat, forecasts, movement, and rest healing. `UnitView` gains `promotions` and `promotion_choices`.
 /// 114: Modern `Jet Engines` prerequisite (#1035): `TechId::JetEngines` now requires `[Flight, AirPower]` instead of `[Flight, Rocketry]` (Heavy Ordnance), routing jet aircraft through World War `Air Power`. Save shape is unchanged.
 /// 115: Embarkation follow-up (#1078): embarked units on `Terrain::Coast` cannot make ranged attacks (`rules::battle::ranged_target`, `forecast::forecast_attack_mode`, `forecast::assault`), and units starting their turn on `Terrain::Coast` gain +1 move (`data::COAST_MOVES`, `rules::units::reset_turn`, `path::route_around_friends_indexed`, `path::crossing_faults_with_bonus`). Save shape is unchanged.
-pub const RULES_VERSION: u32 = 115;
+/// 116: Steepen late-game Science cost curve (#1061): maintain a ~1.40x per-tech step from Industrial onward (Machine Age 480–530, World War 680–760, Modern 960–1,060, Future 1,350–1,510; Ancient through Industrial unchanged). Save shape is unchanged.
+pub const RULES_VERSION: u32 = 116;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;
