@@ -1,0 +1,47 @@
+{
+  "slug": "knight",
+  "mode": "painterly",
+  "stoneBase": false,
+  "cell": [
+    128,
+    128
+  ],
+  "pivot": [
+    64,
+    114
+  ],
+  "figureHeightFrac": 0.7081,
+  "facings": [
+    "se",
+    "sw"
+  ],
+  "frames": 8,
+  "cycles": {
+    "idle": {
+      "fps": {
+        "se": 5.0,
+        "sw": 5.0
+      },
+      "loop": true,
+      "sheet": "knight-idle-sheet.webp"
+    },
+    "move": {
+      "fps": {
+        "se": 12.0,
+        "sw": 12.0
+      },
+      "loop": true,
+      "sheet": "knight-move-sheet.webp"
+    },
+    "attack": {
+      "fps": {
+        "se": 8.0,
+        "sw": 8.0
+      },
+      "loop": false,
+      "contactFrame": 4,
+      "sheet": "knight-attack-sheet.webp",
+      "attackKind": "melee"
+    }
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "slug": "composite-archer",
+  "mode": "painterly",
+  "stoneBase": false,
+  "cell": [
+    128,
+    128
+  ],
+  "pivot": [
+    64,
+    114
+  ],
+  "figureHeightFrac": 0.5581,
+  "facings": [
+    "se",
+    "sw"
+  ],
+  "frames": 8,
+  "cycles": {
+    "idle": {
+      "fps": {
+        "se": 7.1,
+        "sw": 7.1
+      },
+      "loop": true,
+      "sheet": "composite-archer-idle-sheet.webp"
+    },
+    "move": {
+      "fps": {
+        "se": 6.0,
+        "sw": 6.0
+      },
+      "loop": true,
+      "sheet": "composite-archer-move-sheet.webp"
+    },
+    "attack": {
+      "fps": {
+        "se": 8.3,
+        "sw": 8.3
+      },
+      "loop": false,
+      "contactFrame": 1,
+      "sheet": "composite-archer-attack-sheet.webp",
+      "attackKind": "ranged"
+    }
+  }
+}
