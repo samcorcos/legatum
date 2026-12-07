@@ -41,7 +41,10 @@ interface RiverEdge {
   w0: number;
   wm: number;
   w1: number;
+  biome: RiverBiome;
 }
+
+export type RiverBiome = 'temperate' | 'arid' | 'alpine';
 
 export interface RiverCurve {
   /** Quadratic Bézier control points (world px). */
@@ -53,6 +56,8 @@ export interface RiverCurve {
   w1: number;
   /** True for the final estuary tongue extending into Coast water. */
   estuary: boolean;
+  /** Local biome tone for natural regional water variation (arid Nile-green, alpine glacial-slate, temperate river-teal). */
+  biome: RiverBiome;
   /** Bounding box for fast chunk culling. */
   minX: number;
   minY: number;
@@ -75,8 +80,26 @@ function hash2(ix: number, iy: number, salt: number): number {
 
 /** Smooth river width (world px) from upstream discharge count. */
 function widthFromDischarge(discharge: number, isHeadwater: boolean): number {
-  if (isHeadwater) return 0.9 * K;
-  return Math.min(5.8 * K, (1.75 + Math.sqrt(Math.max(0, discharge)) * 1.15) * K);
+  if (isHeadwater) return 0.7 * K;
+  return Math.min(4.8 * K, (1.45 + Math.sqrt(Math.max(0, discharge)) * 0.95) * K);
+}
+
+/**
+ * Continuous 2D world-space meander displacement field.
+ * Applied identically to vertices and curve samples so rivers NEVER pinch at hex corners,
+ * NEVER form straight segments, and join seamlessly across every junction.
+ */
+function meanderWarp(x: number, y: number, scale = 1): Pt {
+  // Multi-octave incommensurate waves give bold, non-repeating Mississippi/Nile S-bends.
+  const dx =
+    Math.sin(y * 0.068 + x * 0.029) * 5.4 +
+    Math.cos(y * 0.145 - x * 0.092) * 2.6 +
+    Math.sin(y * 0.29 + x * 0.23) * 0.95;
+  const dy =
+    Math.cos(x * 0.064 - y * 0.031) * 5.4 +
+    Math.sin(x * 0.138 + y * 0.097) * 2.6 +
+    Math.cos(x * 0.27 - y * 0.24) * 0.95;
+  return { x: dx * K * scale, y: dy * K * scale };
 }
 
 /**
@@ -97,8 +120,8 @@ export function buildRiverNetwork(view: Pick<PlayerView, 'width' | 'height' | 't
     const existing = vertexByKey.get(key);
     if (existing !== undefined) return existing;
     const id = vertices.length;
-    const ox = hash2(qx, qy, 11) * 1.9 * K;
-    const oy = hash2(qx, qy, 29) * 1.9 * K;
+    const ox = hash2(qx, qy, 11) * 4.2 * K;
+    const oy = hash2(qx, qy, 29) * 4.2 * K;
     vertices.push({
       id,
       x,
@@ -165,16 +188,24 @@ export function buildRiverNetwork(view: Pick<PlayerView, 'width' | 'height' | 't
       const b = vertices[v1];
       const midX = (a.x + b.x) / 2;
       const midY = (a.y + b.y) / 2;
-      // Subtle perpendicular meander at edge midpoint so edges read as natural river bends.
+      // Organic perpendicular meander at edge midpoint so edges read as natural winding bends.
       const ex = b.x - a.x;
       const ey = b.y - a.y;
       const len = Math.hypot(ex, ey) || 1;
-      const perp = hash2(Math.round(midX * 2), Math.round(midY * 2), 47) * 2.1 * K;
+      const perp = hash2(Math.round(midX * 2), Math.round(midY * 2), 47) * 5.2 * K;
       const mx = midX + (-ey / len) * perp;
       const my = midY + (ex / len) * perp;
 
+      const across = neighborIndex(i, e, w, h);
+      const t2 = across >= 0 ? tiles[across]?.terrain : null;
+      const biome: RiverBiome =
+        t.terrain === 'Tundra' || t2 === 'Tundra' || t.terrain === 'Mountains' || t2 === 'Mountains'
+          ? 'alpine'
+          : t.terrain === 'Desert' || t2 === 'Desert'
+            ? 'arid'
+            : 'temperate';
       const eid = edges.length;
-      edges.push({ id: eid, v0, v1, mx, my, w0: 2 * K, wm: 2 * K, w1: 2 * K });
+      edges.push({ id: eid, v0, v1, mx, my, w0: 2 * K, wm: 2 * K, w1: 2 * K, biome });
       a.edges.push(eid);
       b.edges.push(eid);
     }
@@ -236,6 +267,38 @@ export function buildRiverNetwork(view: Pick<PlayerView, 'width' | 'height' | 't
     }
   }
 
+  // Gentle 1-pass corner softening (22%) to round sharp 120° hex corners without straightening
+  // the river into a ruler; the continuous meander field below supplies bold organic S-bends.
+  const nextPos = vertices.map((v) => ({ x: v.wx, y: v.wy }));
+  for (const v of vertices) {
+    if (v.isMouth || v.edges.length !== 2) continue;
+    const e0 = edges[v.edges[0]];
+    const e1 = edges[v.edges[1]];
+    const nb0 = vertices[e0.v0 === v.id ? e0.v1 : e0.v0];
+    const nb1 = vertices[e1.v0 === v.id ? e1.v1 : e1.v0];
+    const avgX = (nb0.wx + nb1.wx) * 0.5;
+    const avgY = (nb0.wy + nb1.wy) * 0.5;
+    nextPos[v.id] = { x: v.wx * 0.78 + avgX * 0.22, y: v.wy * 0.78 + avgY * 0.22 };
+  }
+  for (let i = 0; i < vertices.length; i++) {
+    vertices[i].wx = nextPos[i].x;
+    vertices[i].wy = nextPos[i].y;
+  }
+
+  // Recompute edge midpoints from softened vertices with strong asymmetric bend offsets.
+  for (const e of edges) {
+    const a = vertices[e.v0];
+    const b = vertices[e.v1];
+    const midX = (a.wx + b.wx) * 0.5;
+    const midY = (a.wy + b.wy) * 0.5;
+    const ex = b.wx - a.wx;
+    const ey = b.wy - a.wy;
+    const len = Math.hypot(ex, ey) || 1;
+    const perp = hash2(Math.round(midX * 2), Math.round(midY * 2), 47) * 5.8 * K;
+    e.mx = midX + (-ey / len) * perp;
+    e.my = midY + (ex / len) * perp;
+  }
+
   // Assign smooth widths to every edge based on its endpoint discharges.
   for (const e of edges) {
     const a = vertices[e.v0];
@@ -247,7 +310,7 @@ export function buildRiverNetwork(view: Pick<PlayerView, 'width' | 'height' | 't
 
   // Build quadratic Bézier curves through every vertex for seamless, organic joins.
   const curves: RiverCurve[] = [];
-  const pushCurve = (p0: Pt, pc: Pt, p1: Pt, w0: number, w1: number, estuary = false) => {
+  const pushCurve = (p0: Pt, pc: Pt, p1: Pt, w0: number, w1: number, biome: RiverBiome, estuary = false) => {
     const pad = Math.max(w0, w1) * 2.5 + 4 * K;
     curves.push({
       p0,
@@ -256,6 +319,7 @@ export function buildRiverNetwork(view: Pick<PlayerView, 'width' | 'height' | 't
       w0,
       w1,
       estuary,
+      biome,
       minX: Math.min(p0.x, pc.x, p1.x) - pad,
       minY: Math.min(p0.y, pc.y, p1.y) - pad,
       maxX: Math.max(p0.x, pc.x, p1.x) + pad,
@@ -273,6 +337,7 @@ export function buildRiverNetwork(view: Pick<PlayerView, 'width' | 'height' | 't
         { x: e1.mx, y: e1.my },
         e0.wm,
         e1.wm,
+        e0.biome,
       );
     } else if (v.edges.length === 1) {
       const e = edges[v.edges[0]];
@@ -289,12 +354,13 @@ export function buildRiverNetwork(view: Pick<PlayerView, 'width' | 'height' | 't
           mouthTip,
           e.wm,
           vw * 1.18,
+          e.biome,
           true,
         );
       } else {
         // Headwater tip: taper gently to a fine stream source.
         const mid: Pt = { x: (e.mx + v.wx) * 0.5, y: (e.my + v.wy) * 0.5 };
-        pushCurve({ x: v.wx, y: v.wy }, mid, { x: e.mx, y: e.my }, vw, e.wm);
+        pushCurve({ x: v.wx, y: v.wy }, mid, { x: e.mx, y: e.my }, vw, e.wm, e.biome);
       }
     } else if (v.edges.length >= 3) {
       // Confluence: each branch curves smoothly into the vertex.
@@ -302,7 +368,7 @@ export function buildRiverNetwork(view: Pick<PlayerView, 'width' | 'height' | 't
       for (const eid of v.edges) {
         const e = edges[eid];
         const mid: Pt = { x: (e.mx + v.wx) * 0.5, y: (e.my + v.wy) * 0.5 };
-        pushCurve({ x: e.mx, y: e.my }, mid, { x: v.wx, y: v.wy }, e.wm, vw);
+        pushCurve({ x: e.mx, y: e.my }, mid, { x: v.wx, y: v.wy }, e.wm, vw, e.biome);
       }
       if (v.isMouth && v.waterDir) {
         const mouthTip: Pt = {
@@ -310,7 +376,7 @@ export function buildRiverNetwork(view: Pick<PlayerView, 'width' | 'height' | 't
           y: v.wy + v.waterDir.y * HEX_SIZE * 0.34,
         };
         const mid: Pt = { x: (v.wx + mouthTip.x) * 0.5, y: (v.wy + mouthTip.y) * 0.5 };
-        pushCurve({ x: v.wx, y: v.wy }, mid, mouthTip, vw, vw * 1.18, true);
+        pushCurve({ x: v.wx, y: v.wy }, mid, mouthTip, vw, vw * 1.18, edges[v.edges[0]].biome, true);
       }
     }
   }
@@ -327,7 +393,22 @@ function quadAt(p0: Pt, pc: Pt, p1: Pt, t: number): Pt {
   };
 }
 
-/** Draw a smoothly tapered quadratic Bézier by subdividing into overlapping rounded segments. */
+/** Apply continuous world-space meander warp to a curve sample (tapers smoothly at estuary tip). */
+function organicPoint(p0: Pt, pc: Pt, p1: Pt, t: number, warpScale: number, taperEnd = false): Pt {
+  const base = quadAt(p0, pc, p1, t);
+  if (warpScale <= 0) return base;
+  const s = taperEnd ? warpScale * (1 - t) : warpScale;
+  const w = meanderWarp(base.x, base.y, s);
+  return { x: base.x + w.x, y: base.y + w.y };
+}
+
+/** Organic width modulation (pools, narrows, and braided swells along the channel). */
+function widthMod(p: Pt): number {
+  const n = Math.sin(p.x * 0.095 - p.y * 0.082) * 0.22 + Math.cos(p.x * 0.19 + p.y * 0.16) * 0.12;
+  return 1 + n;
+}
+
+/** Draw a smoothly tapered, organically meandering quadratic Bézier. */
 function strokeTapered(
   ctx: Ctx2D,
   p0: Pt,
@@ -337,14 +418,17 @@ function strokeTapered(
   w1: number,
   dx = 0,
   dy = 0,
-  steps = 5,
+  steps = 12,
+  warpScale = 1,
+  taperEnd = false,
 ) {
-  let prev = p0;
+  let prev = organicPoint(p0, pc, p1, 0, warpScale, taperEnd);
   for (let s = 1; s <= steps; s++) {
     const t = s / steps;
-    const next = quadAt(p0, pc, p1, t);
+    const next = organicPoint(p0, pc, p1, t, warpScale, taperEnd);
     const tm = (s - 0.5) / steps;
-    ctx.lineWidth = w0 + (w1 - w0) * tm;
+    const mid: Pt = { x: (prev.x + next.x) * 0.5, y: (prev.y + next.y) * 0.5 };
+    ctx.lineWidth = Math.max(0.4, (w0 + (w1 - w0) * tm) * widthMod(mid));
     ctx.beginPath();
     ctx.moveTo(prev.x + dx, prev.y + dy);
     ctx.lineTo(next.x + dx, next.y + dy);
@@ -354,11 +438,12 @@ function strokeTapered(
 }
 
 /**
- * Paint all rivers overlapping world rect `[x0, y0, x1, y1]` in Atlas painterly style:
- * 1. Soft valley bank shading (integrates river into surrounding terrain)
- * 2. Engraved bank ink (matches Atlas coast ink `#3c4745`, keeps crossings legible over forests/hills)
- * 3. Deep river water body (harmonizes with Atlas Coast/Ocean palette)
- * 4. Sunlit NW current sheen
+ * Paint all rivers overlapping world rect `[x0, y0, x1, y1]` in aerial cartographic watercolor:
+ * 1. Lush fertile riparian valley / floodplain (Nile/Mississippi valley green along the bends)
+ * 2. Pale silty point-bar / riverbank margin
+ * 3. Recessed NW-lit earthen bank shadow
+ * 4. Deep earthy river-slate / dark olive-teal water body (realistic aerial river tone, not sky-blue)
+ * 5. Deeper central thalweg channel for natural depth variation
  */
 export function drawRivers(
   ctx: Ctx2D,
@@ -367,14 +452,16 @@ export function drawRivers(
   y0: number,
   x1: number,
   y1: number,
-  style: MapStyle,
+  _style: MapStyle,
   px: number,
 ) {
   if (!network || network.curves.length === 0) return;
 
+  // Pad visibility query by max meander warp so curves near chunk borders never clip.
+  const warpPad = 12 * K;
   const visible: RiverCurve[] = [];
   for (const c of network.curves) {
-    if (c.maxX < x0 || c.minX > x1 || c.maxY < y0 || c.minY > y1) continue;
+    if (c.maxX + warpPad < x0 || c.minX - warpPad > x1 || c.maxY + warpPad < y0 || c.minY - warpPad > y1) continue;
     visible.push(c);
   }
   if (visible.length === 0) return;
@@ -383,52 +470,58 @@ export function drawRivers(
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  // Ensure rivers stay legible even when zoomed far out.
-  const minW = Math.max(1.2 * K, 1.35 * px);
+  const minW = Math.max(0.95 * K, 1.05 * px);
   const wAt = (w: number) => Math.max(minW, w);
 
-  // 1. Soft valley bank tint (skip on estuary tongues so coast water stays clean).
-  ctx.strokeStyle = 'rgba(72, 86, 56, 0.22)';
+  // 1. Lush fertile riparian valley / floodplain wash (visually conveys +1 Food river fertility).
+  ctx.strokeStyle = 'rgba(88, 110, 64, 0.24)';
   for (const c of visible) {
     if (c.estuary) continue;
-    strokeTapered(ctx, c.p0, c.pc, c.p1, wAt(c.w0) * 2.15, wAt(c.w1) * 2.15);
+    strokeTapered(ctx, c.p0, c.pc, c.p1, wAt(c.w0) * 2.8, wAt(c.w1) * 2.8, 0, 0, 12, 0.92);
   }
 
-  // 2. Engraved shoreline bank ink (matches style.coast).
-  ctx.strokeStyle = style.coast;
-  ctx.globalAlpha = 0.62;
-  const bankExtra = Math.max(1.6 * K, 1.2 * px);
+  // 2. Subtle sandy/silty inner riverbank margin (alluvial banks like the Mississippi).
+  ctx.strokeStyle = 'rgba(174, 166, 134, 0.28)';
+  for (const c of visible) {
+    if (c.estuary) continue;
+    strokeTapered(ctx, c.p0, c.pc, c.p1, wAt(c.w0) * 1.65, wAt(c.w1) * 1.65, -0.45 * K, -0.35 * K, 12, 1);
+  }
+
+  // 3. Recessed NW-lit earthen bank shadow (carves the riverbed into the terrain).
+  ctx.strokeStyle = 'rgba(54, 62, 52, 0.34)';
+  const shOff = 0.55 * K;
+  for (const c of visible) {
+    if (c.estuary) continue;
+    strokeTapered(ctx, c.p0, c.pc, c.p1, wAt(c.w0) * 1.28, wAt(c.w1) * 1.28, shOff, shOff, 12, 1);
+  }
+
+  // 4. Biome-varied earthy river water body (arid Nile-green, alpine glacial-slate, temperate river-teal).
+  const bodyColor: Record<RiverBiome, string> = {
+    temperate: 'rgba(92, 122, 118, 0.92)',
+    arid: 'rgba(78, 112, 98, 0.92)',
+    alpine: 'rgba(104, 134, 142, 0.92)',
+  };
   for (const c of visible) {
     if (c.estuary) {
-      // Fade bank ink smoothly into the coastal water along the first half of the estuary.
-      const mid = quadAt(c.p0, c.pc, c.p1, 0.55);
-      const ctrl = quadAt(c.p0, c.pc, c.p1, 0.28);
-      strokeTapered(ctx, c.p0, ctrl, mid, wAt(c.w0) + bankExtra, wAt(c.w1) * 0.9 + bankExtra * 0.4, 0, 0, 3);
+      // Blend earthy river water smoothly into the paler coastal shallows at the mouth.
+      ctx.strokeStyle = 'rgba(136, 164, 166, 0.92)';
+      strokeTapered(ctx, c.p0, c.pc, c.p1, wAt(c.w0) * 1.05, wAt(c.w1) * 1.75, 0, 0, 8, 1, true);
     } else {
-      strokeTapered(ctx, c.p0, c.pc, c.p1, wAt(c.w0) + bankExtra, wAt(c.w1) + bankExtra);
+      ctx.strokeStyle = bodyColor[c.biome];
+      strokeTapered(ctx, c.p0, c.pc, c.p1, wAt(c.w0), wAt(c.w1), 0, 0, 12, 1);
     }
   }
 
-  // 3. Deep Atlas river water body.
-  ctx.globalAlpha = 0.96;
-  ctx.strokeStyle = '#6c9ca8';
+  // 5. Deeper central thalweg channel (biome-matched depth gradient).
+  const coreColor: Record<RiverBiome, string> = {
+    temperate: 'rgba(60, 88, 86, 0.58)',
+    arid: 'rgba(48, 80, 68, 0.60)',
+    alpine: 'rgba(70, 100, 110, 0.56)',
+  };
   for (const c of visible) {
-    if (c.estuary) {
-      // Blend estuary water gently into Coast shallow color.
-      ctx.strokeStyle = '#88b4be';
-      strokeTapered(ctx, c.p0, c.pc, c.p1, wAt(c.w0), wAt(c.w1));
-      ctx.strokeStyle = '#6c9ca8';
-    } else {
-      strokeTapered(ctx, c.p0, c.pc, c.p1, wAt(c.w0), wAt(c.w1));
-    }
-  }
-
-  // 4. Sunlit NW current highlight for depth and visual polish.
-  ctx.globalAlpha = 0.46;
-  ctx.strokeStyle = '#d8ecee';
-  for (const c of visible) {
-    const off0 = -wAt(c.w0) * 0.16;
-    strokeTapered(ctx, c.p0, c.pc, c.p1, Math.max(0.55 * K, wAt(c.w0) * 0.3), Math.max(0.55 * K, wAt(c.w1) * 0.3), off0, off0);
+    if (c.estuary) continue;
+    ctx.strokeStyle = coreColor[c.biome];
+    strokeTapered(ctx, c.p0, c.pc, c.p1, wAt(c.w0) * 0.54, wAt(c.w1) * 0.54, 0, 0, 12, 1.04);
   }
 
   ctx.restore();
