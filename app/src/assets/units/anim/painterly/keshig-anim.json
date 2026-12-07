@@ -40,6 +40,7 @@
       },
       "loop": false,
       "contactFrame": 3,
+      "attackKind": "ranged",
       "sheet": "keshig-attack-sheet.webp"
     }
   }

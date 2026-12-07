@@ -44,11 +44,15 @@ describe('unitAnim', () => {
 
   it('resolves bundled painterly atlases for Spearman, Mongols Keshig, and Field Cannon', () => {
     expect(unitAnimMeta('Spearman', undefined, 'painterly')?.slug).toBe('spearman');
-    expect(unitAnimMeta('Cataphract', 'Mongols', 'painterly')?.slug).toBe('keshig');
+    expect(unitAnimMeta('Cataphract', 'Mongols', 'painterly')).toMatchObject({
+      slug: 'keshig',
+      stoneBase: false,
+      cycles: { attack: { contactFrame: 3, attackKind: 'ranged' } },
+    });
     expect(unitAnimMeta('FieldCannon', undefined, 'painterly')).toMatchObject({
       slug: 'field-cannon',
       stoneBase: false,
-      cycles: { attack: { contactFrame: 1 } },
+      cycles: { attack: { contactFrame: 1, attackKind: 'ranged' } },
     });
     expect(unitAnimMeta('Cataphract', 'Mongols', 'off')).toBeNull();
     expect(unitAnimMeta('FieldCannon', undefined, 'off')).toBeNull();

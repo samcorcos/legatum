@@ -304,10 +304,24 @@ describe('Walls playback', () => {
     // Moving west (q: 5 -> 4) faces SW and tracks the continuous turn clock.
     const duringMove = fxUnits(plan, step.t0 + 20, true).motion?.get(9);
     expect(duringMove).toMatchObject({ kind: 'move', facing: 'sw', elapsedMs: step.t0 + 20 });
-    // Clash at q: 4 -> 5 faces SE with dtFromContactMs === 0 at clash.t.
+    // Clash at q: 4 -> 5 faces SE with attackKind: 'melee' and dtFromContactMs === 0 at clash.t.
     const c = plan.clashes[0];
     const atClash = fxUnits(plan, c.t, true).motion?.get(8);
-    expect(atClash).toMatchObject({ kind: 'attack', facing: 'se', dtFromContactMs: 0 });
+    expect(atClash).toMatchObject({ kind: 'attack', attackKind: 'melee', facing: 'se', dtFromContactMs: 0 });
+
+    // Ranged shot tags attackKind: 'ranged' so ranged-only bow/cannon sheets fire only on shots.
+    const rangedPlan = buildCombatPlan(
+      [battle({ attacker: 8, ranged: true, attacker_at: { q: 4, r: 4 }, at: { q: 6, r: 4 } })],
+      before,
+      before,
+    )!;
+    const shot = rangedPlan.shots[0];
+    expect(fxUnits(rangedPlan, shot.launch, true).motion?.get(8)).toMatchObject({
+      kind: 'attack',
+      attackKind: 'ranged',
+      facing: 'se',
+      dtFromContactMs: 0,
+    });
   });
 
   it('tracks Observer rate-adjusted animT across 4x speed and mid-stride rate changes on movement-only glides', () => {

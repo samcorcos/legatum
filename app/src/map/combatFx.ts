@@ -412,6 +412,8 @@ export interface FxUnitMotion {
   elapsedMs: number;
   /** Offset from contact/release moment (t - contactT), for attack-frame synchronization. */
   dtFromContactMs?: number;
+  /** Distinguishes melee clashes from ranged projectile releases (e.g. Keshig bow sheet is ranged-only). */
+  attackKind?: 'melee' | 'ranged';
 }
 
 /** Movement-only sprite state driven by the same rate-adjusted `animT` clock as the glide itself. */
@@ -480,7 +482,7 @@ export function fxUnits(plan: CombatPlan, t: number, includeMotion = false): FxU
     if (c.lunge) { const k = lungeAmount(t - c.t, plan.stepMs, c.mounted); add(c.attacker, dx * k, dy * k); }
     if (c.hit) { const f = flinch(t - c.t); add(c.defender, dx / d * f, dy / d * f); }
     if (motion && c.attacker != null && Math.abs(t - c.t) <= 600) {
-      motion.set(c.attacker, { kind: 'attack', facing: dx < -0.5 ? 'sw' : 'se', elapsedMs: Math.max(0, t - c.t + 300), dtFromContactMs: t - c.t });
+      motion.set(c.attacker, { kind: 'attack', attackKind: 'melee', facing: dx < -0.5 ? 'sw' : 'se', elapsedMs: Math.max(0, t - c.t + 300), dtFromContactMs: t - c.t });
     }
   }
   for (const s of plan.shots) {
@@ -489,7 +491,7 @@ export function fxUnits(plan: CombatPlan, t: number, includeMotion = false): FxU
       const k = recoil(t - s.launch, s.kind) * HEX_SIZE;
       add(s.shooter, -dx / d * k, -dy / d * k);
       if (motion && Math.abs(t - s.launch) <= 600) {
-        motion.set(s.shooter, { kind: 'attack', facing: dx < -0.5 ? 'sw' : 'se', elapsedMs: Math.max(0, t - s.launch + 300), dtFromContactMs: t - s.launch });
+        motion.set(s.shooter, { kind: 'attack', attackKind: 'ranged', facing: dx < -0.5 ? 'sw' : 'se', elapsedMs: Math.max(0, t - s.launch + 300), dtFromContactMs: t - s.launch });
       }
     }
     if (!s.hit || s.target == null) continue;
