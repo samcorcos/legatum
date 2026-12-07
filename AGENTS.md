@@ -28,6 +28,7 @@ cargo test --workspace --release
 - Deterministic: integer maths, seeded RNG streams, no hash-map iteration order. Rule changes that change
   outcomes re-pin tapes with `tools/sim/repin.sh`.
 - Saves and tapes from another rules version are refused and there are no migrations: bump `crates/core/src/lib.rs::RULES_VERSION` when a change alters saved state or results; update the matching file under `.claude/skills/legatum-rules/references/` with any rule change; delete dead code instead of commenting it out.
+- AI simulations: run multi-game `legatum-sim` benchmarks on GitHub Actions via `.github/workflows/ai-bench.yml` (`ubuntu-latest` runners, up to 16 × 4-vCPU shards; see `.claude/skills/legatum-ai-bench/SKILL.md`) whenever Actions is healthy; reserve local `legatum-sim` runs for tiny 1–2 game smoke/debug checks or when Actions is unavailable.
 
 ## Multi-agent coordination
 

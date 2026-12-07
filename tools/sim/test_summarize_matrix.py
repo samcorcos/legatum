@@ -133,6 +133,28 @@ class SummarizeMatrixTest(unittest.TestCase):
         self.assertNotIn("+0.0% rel", md)
         self.assertIn("same 7-opponent lineup", md)
 
+    def test_plain_vs_plain_rotate_factions_counts_all_seats_per_faction(self) -> None:
+        # Both arms are plain Hard with --rotate-factions: Rome shifts 0 -> 1 -> 2,
+        # matching index % 3. Per-faction breakdown must still count all 3 factions in all 3 games.
+        rotations = [
+            ["Rome", "Sparta", "Egypt"],
+            ["Egypt", "Rome", "Sparta"],
+            ["Sparta", "Egypt", "Rome"],
+        ]
+        base = {
+            i + 1: make_game(i + 1, None, rot, winner_seat=0, ms=[4], index=i)
+            for i, rot in enumerate(rotations)
+        }
+        cand = {
+            i + 1: make_game(i + 1, None, rot, winner_seat=i, ms=[4], index=i)
+            for i, rot in enumerate(rotations)
+        }
+        md = summarize(base, cand, "base", "cand", expected_seeds=[1, 2, 3])
+        self.assertIn("plain-vs-plain full-lobby run", md)
+        self.assertIn("| Rome | 3 | 1/3 (33.3%) | 3/3 (100.0%) | +66.7 pp |", md)
+        self.assertIn("| Sparta | 3 | 1/3 (33.3%) | 0/3 (0.0%) | -33.3 pp |", md)
+        self.assertIn("| Egypt | 3 | 1/3 (33.3%) | 0/3 (0.0%) | -33.3 pp |", md)
+
 
 if __name__ == "__main__":
     unittest.main()
