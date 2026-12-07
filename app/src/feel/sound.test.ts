@@ -135,8 +135,8 @@ describe('event -> sound mapping', () => {
     // The Machine Age and the World War era have orchestral music of their own.
     for (const era of [6, 7]) {
       expect(sound.musicPool({ mood: 'peace', people: 'Sparta', era })).toEqual(['music/only-300-stood.m4a', 'music/atlas.m4a',
-        'music/journeys-end.m4a', 'music/breaking-the-chains.m4a', 'music/nunc-dimittis.m4a']);
-      expect(sound.musicPool({ mood: 'war', people: 'Sparta', era })).toEqual(['music/war.m4a', 'music/casualties-of-war.m4a', 'music/the-city-falls.m4a', 'music/weight-of-revenge.m4a']);
+        'music/new-world-largo.m4a', 'music/mahler-adagietto.m4a', 'music/brahms-symphony-3-andante.m4a']);
+      expect(sound.musicPool({ mood: 'war', people: 'Sparta', era })).toEqual(['music/war.m4a', 'music/new-world-allegro.m4a', 'music/night-on-bald-mountain.m4a', 'music/brahms-symphony-4-allegro.m4a']);
     }
     // The Modern and Future eras leave both behind.
     for (const era of [8, 9]) {

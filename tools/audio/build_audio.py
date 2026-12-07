@@ -422,6 +422,9 @@ def main():
             existing = json.load(f)
         changed = {m['file'] for m in manifest}
         manifest = [m for m in existing if m['file'] not in changed] + manifest
+    else:
+        import build_original_fx
+        manifest.extend(build_original_fx.build_all())
     with open(os.path.join(OUT, 'manifest.json'), 'w') as f:
         json.dump(manifest, f, indent=2, ensure_ascii=False)
         f.write('\n')

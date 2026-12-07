@@ -8,6 +8,7 @@ export const AUDIO_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)),
 
 export const LICENSE_URLS = {
   'CC0-1.0': 'https://creativecommons.org/publicdomain/zero/1.0/',
+  'Public-Domain': 'https://creativecommons.org/publicdomain/mark/1.0/',
   'CC-BY-3.0': 'https://creativecommons.org/licenses/by/3.0/',
   'CC-BY-4.0': 'https://creativecommons.org/licenses/by/4.0/',
   'CC-BY-SA-3.0': 'https://creativecommons.org/licenses/by-sa/3.0/',
@@ -26,7 +27,7 @@ export function renderCredits(manifest) {
     'License texts are in `licenses/`.',
     '',
   ];
-  const required = manifest.filter((e) => e.license !== 'CC0-1.0');
+  const required = manifest.filter((e) => e.license !== 'CC0-1.0' && e.license !== 'Public-Domain');
   if (required.length) {
     lines.push('## Required attributions', '');
     for (const e of required) lines.push(`- ${e.attribution}`);
