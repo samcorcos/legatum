@@ -2340,7 +2340,7 @@ impl Planner<'_> {
             };
             let mongol_unwalled_extra = if self.mongol_horde() {
                 if cities >= 5 {
-                    4
+                    3
                 } else if cities >= 3 {
                     2
                 } else if cities >= 2 {
@@ -5009,7 +5009,7 @@ impl Planner<'_> {
                 }
                 let mongol_infra = if self.mongol_horde()
                     && !threatened
-                    && t.army > cities
+                    && t.army >= cities
                     && matches!(
                         building,
                         BuildingKind::Workshop
