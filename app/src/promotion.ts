@@ -8,7 +8,6 @@ const P = RULES.promotion;
 export const MAX_LEVEL: number = P.maxLevel;
 const SPARTA_MAX_LEVEL: number = P.spartaMaxLevel;
 export const STRENGTH_PERCENT: number = P.strengthPercent;
-export const MAX_VETERAN_TIERS: number = P.maxVeteranTiers ?? 3;
 export const PROMOTION_HEAL_HP: number = P.healHp ?? 20;
 
 const PERKS = (P.perks ?? {}) as Record<string, { name: string; summary: string }>;
