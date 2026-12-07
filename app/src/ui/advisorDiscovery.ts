@@ -365,9 +365,13 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       }
     }
     if (riverHex) {
-      const inspect = ctx.touch
-        ? 'Tap the river tile to inspect its yields and crossing rules.'
-        : 'Hover over the river tile to inspect its yields and crossing rules.';
+      const inspect = unit.kind === 'Settler'
+        ? (ctx.touch
+            ? 'Tap the highlighted river tile to compare its settlement yields.'
+            : 'Hover over the highlighted river tile to compare its settlement yields.')
+        : (ctx.touch
+            ? 'Tap the river tile to inspect its yields and crossing rules.'
+            : 'Hover over the river tile to inspect its yields and crossing rules.');
       return lesson(
         'rivers',
         'Use rivers to your advantage',

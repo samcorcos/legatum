@@ -909,20 +909,23 @@ describe('feature discovery', () => {
     expect(settleLesson?.why).toContain('+1 move');
     expect(settleLesson?.why).toContain('roads on both sides');
     expect(settleLesson?.why).toContain('melee');
-    expect(settleLesson?.steps[0].instruction).toMatch(/^Hover over/);
+    expect(settleLesson?.steps[0].instruction).toBe('Hover over the highlighted river tile to compare its settlement yields.');
+    expect(settleLesson?.steps[0].instruction).not.toContain('crossing rules');
     expect(settleLesson?.steps[0].target).toEqual({ kind: 'tile', hex: riverHex });
-    expect(discoverySuggestion({ ...ctx, touch: true }, seen, [], {})?.steps[0].instruction).toMatch(/^Tap /);
+    expect(discoverySuggestion({ ...ctx, touch: true }, seen, [], {})?.steps[0].instruction).toBe('Tap the highlighted river tile to compare its settlement yields.');
 
     // Seen or skipped suppresses the lesson.
     expect(discoverySuggestion(ctx, [...seen, 'rivers'], [], {})?.id).not.toBe('rivers');
     expect(discoverySuggestion(ctx, seen, ['rivers'], {})?.id).not.toBe('rivers');
 
-    // Also fires for a selected military unit standing on a river tile.
+    // Also fires for a selected military unit standing on a river tile, where TileCard shows crossing rules.
     settler.kind = 'Spearman';
     settler.military = true;
     settler.pos = riverHex;
     const milLesson = discoverySuggestion(ctx, seen, [], {});
     expect(milLesson?.id).toBe('rivers');
+    expect(milLesson?.steps[0].instruction).toBe('Hover over the river tile to inspect its yields and crossing rules.');
     expect(milLesson?.steps[0].target).toEqual({ kind: 'tile', hex: riverHex });
+    expect(discoverySuggestion({ ...ctx, touch: true }, seen, [], {})?.steps[0].instruction).toBe('Tap the river tile to inspect its yields and crossing rules.');
   });
 });
