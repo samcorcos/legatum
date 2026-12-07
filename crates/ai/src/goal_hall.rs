@@ -110,13 +110,9 @@ impl Planner<'_> {
     /// Expansion is the core loop: the Station waits until the planned expansion is done (the land
     /// is full, or nearly half the game is gone).
     fn hall_expansion_done(&self) -> bool {
-        let phase_pct = if self.mongol_horde() && self.ctx.own_cities.len() >= 4 {
-            35
-        } else {
-            HALL_PHASE_PERCENT
-        };
         self.ctx.own_cities.len() >= HALL_MIN_CITIES
-            && (self.view().turn * 100 >= legatum_core::data::EXPECTED_GAME_TURNS * phase_pct
+            && (self.view().turn * 100
+                >= legatum_core::data::EXPECTED_GAME_TURNS * HALL_PHASE_PERCENT
                 || !self.expansion_room())
     }
 
@@ -144,14 +140,9 @@ impl Planner<'_> {
         };
         let points = goals::spec(Faction::Mongols).vp;
         let open_end = self.decisions.goal_open_end > 0;
-        let late_pct = if self.mongol_horde() && self.ctx.own_cities.len() >= 4 {
-            50
-        } else {
-            HALL_LATE_PERCENT
-        };
-        let late = is_late(v, late_pct, open_end);
+        let late = is_late(v, HALL_LATE_PERCENT, open_end);
         let hold = if late { 0 } else { hold_turns(v) as i32 };
-        rite_pays(v, vp + points + HALL_LEAD_VP, late_pct, open_end)
+        rite_pays(v, vp + points + HALL_LEAD_VP, HALL_LATE_PERCENT, open_end)
             && i64::from(v.turn) + i64::from(build) + i64::from(hold)
                 <= i64::from(last_turn(v, open_end))
     }
@@ -170,10 +161,6 @@ impl Planner<'_> {
     /// Visible armies that could take the open land: a rival team whose public army is much
     /// larger than ours, or any city of ours already under more fire than it answers.
     fn hall_outmatched(&self) -> bool {
-        self.hall_outmatched_at(None)
-    }
-
-    fn hall_outmatched_at(&self, site: Option<&CityView>) -> bool {
         let v = self.view();
         let mine = crate::diplomacy::strength(v, v.team);
         let strongest_neighbour = v
@@ -194,22 +181,13 @@ impl Planner<'_> {
             .map(|p| crate::diplomacy::strength(v, p.team))
             .max()
             .unwrap_or(0);
-        let threatened = if self.mongol_horde()
-            && let Some(site) = site
-        {
-            self.ctx
-                .own_cities
-                .iter()
-                .enumerate()
-                .any(|(i, c)| c.id == site.id && self.ctx.threat[i] > self.local_defense(c))
-        } else {
-            self.ctx
+        strongest_neighbour > mine * 2
+            || self
+                .ctx
                 .own_cities
                 .iter()
                 .enumerate()
                 .any(|(i, c)| self.ctx.threat[i] > self.local_defense(c))
-        };
-        strongest_neighbour > mine * 2 || threatened
     }
 
     /// How safe `c` is to hold the Station: far from rival cities, walled, garrisoned and not a
@@ -287,7 +265,7 @@ impl Planner<'_> {
                 wanted,
                 ready: wanted
                     && ((self.decisions.hall_decisive > 0 && self.hall_decides_the_game())
-                        || (self.hall_garrisoned(site) && !self.hall_outmatched_at(Some(site)))),
+                        || (self.hall_garrisoned(site) && !self.hall_outmatched())),
             }
         })
     }
