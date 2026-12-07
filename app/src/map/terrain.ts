@@ -21,7 +21,7 @@ import { BANNER_SHIFT, millLogs, millPiecesReady, millSawmill, millTreePick, mil
 import { encodeTerrain, reliefPending, requestRelief, takeRelief } from './reliefJobs';
 import { ROCK_DETAIL_TEXELS, highlands, reliefSig, rockDetailTile, type ReliefPatch } from './relief';
 import { ORGANIC_REACH, SMALL_REGION, computeRegions, organicKind, organicSig, planOrganic, type Plan, type Regions } from './organicTerrain';
-import { buildRiverNetwork, drawRivers, type RiverNetwork } from './riverArt';
+import { buildRiverNetwork, changedRiverRects, drawRivers, type RiverNetwork } from './riverArt';
 import {
   CORNERS,
   HEX_SIZE,
@@ -552,7 +552,11 @@ export class TerrainCache {
       this.plans = { near: forestsOnly(planOrganic({ regions, isCity, tundraNear, terrainAt, far: false, town: TOWN_OVAL }), terrainAt), far: forestsOnly(planOrganic({ regions, isCity, tundraNear, terrainAt, far: true }), terrainAt) };
       this.forest = treesReady() ? buildForest({ w: this.w, h: this.h, terrainAt, isCity }) : null;
     }
-    if (land) this.rivers = buildRiverNetwork(view);
+    if (land) {
+      const prevRivers = this.rivers;
+      this.rivers = buildRiverNetwork(view);
+      for (const r of changedRiverRects(prevRivers, this.rivers)) rects.push(r);
+    }
     if (land) this.rebuildRelief(view, rects);
     if (land) this.rebuildFields();
     this.staleNear(rects);

@@ -69,6 +69,40 @@ export interface RiverNetwork {
   curves: RiverCurve[];
 }
 
+const RIVER_WARP_PAD = 12 * K;
+
+function curveSig(c: RiverCurve): string {
+  const q = (v: number) => Math.round(v * 10);
+  return `${q(c.p0.x)},${q(c.p0.y)},${q(c.pc.x)},${q(c.pc.y)},${q(c.p1.x)},${q(c.p1.y)},${q(c.w0)},${q(c.w1)},${c.biome},${c.estuary ? 1 : 0}`;
+}
+
+/**
+ * Return padded world bounding rects for every river curve whose presence, geometry, width, or
+ * biome changed between `prev` and `next`. Used by `TerrainLayer` to invalidate upstream cached
+ * chunks when revealing downstream terrain (e.g. a river mouth) changes discharge widths.
+ */
+export function changedRiverRects(
+  prev: RiverNetwork | null,
+  next: RiverNetwork | null,
+): [number, number, number, number][] {
+  const prevMap = new Map<string, RiverCurve>();
+  if (prev) for (const c of prev.curves) prevMap.set(curveSig(c), c);
+  const nextMap = new Map<string, RiverCurve>();
+  if (next) for (const c of next.curves) nextMap.set(curveSig(c), c);
+  const out: [number, number, number, number][] = [];
+  for (const [sig, c] of prevMap) {
+    if (!nextMap.has(sig)) {
+      out.push([c.minX - RIVER_WARP_PAD, c.minY - RIVER_WARP_PAD, c.maxX + RIVER_WARP_PAD, c.maxY + RIVER_WARP_PAD]);
+    }
+  }
+  for (const [sig, c] of nextMap) {
+    if (!prevMap.has(sig)) {
+      out.push([c.minX - RIVER_WARP_PAD, c.minY - RIVER_WARP_PAD, c.maxX + RIVER_WARP_PAD, c.maxY + RIVER_WARP_PAD]);
+    }
+  }
+  return out;
+}
+
 const isWater = (t: TileView | undefined) => t?.terrain === 'Ocean' || t?.terrain === 'Coast';
 
 /** Deterministic hash in [-1, 1] from integer coordinates. */
