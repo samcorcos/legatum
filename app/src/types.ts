@@ -40,6 +40,11 @@ export type VeteranPerk =
   | 'Bulwark' | 'Shock' | 'HoldTheLine' | 'Breacher' | 'Stalwart' | 'Vanguard'
   | 'Volley' | 'Siegecraft' | 'Overwatch' | 'Deadeye' | 'FieldBattery' | 'Bombardment'
   | 'Charge' | 'Raider' | 'HeavyArmour' | 'Breakthrough' | 'Pursuit' | 'Outflank';
+
+export interface PendingPromotion {
+  unit: UnitId;
+  perk: VeteranPerk;
+}
 export type AttackMode = 'Melee' | 'Ranged';
 /** Core `forecast::AlongsideAttack`: another of your units already ordered to attack the same tile this turn. */
 export interface AlongsideAttack { unit: number; mode: AttackMode }

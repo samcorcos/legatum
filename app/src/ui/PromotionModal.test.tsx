@@ -143,3 +143,89 @@ it('stays hidden in observer mode, finished games, or while freeTechsOpen is act
   act(() => useGame.setState({ freeTechsOpen: false, observer: { ...useGame.getState().observer, active: true } }));
   expect(container.querySelector('[data-testid="promotion-modal"]')).toBeNull();
 });
+
+it('moves focus into the modal on open, traps Tab/Shift+Tab, and restores prior focus on dismiss', async () => {
+  const { client, view } = await makeFixture();
+  const trigger = document.createElement('button');
+  trigger.textContent = 'Outside trigger';
+  document.body.appendChild(trigger);
+  trigger.focus();
+  expect(document.activeElement).toBe(trigger);
+
+  useGame.setState({
+    client,
+    views: [view],
+    humans: [0],
+    orders: [[]],
+    errors: [[]],
+    seat: 0,
+    introSeats: [],
+  });
+
+  act(() => root.render(<PromotionModal />));
+  const firstChoice = container.querySelector<HTMLButtonElement>('[data-testid="promo-modal-choice-Bulwark"]')!;
+  const dismissBtn = container.querySelector<HTMLButtonElement>('[data-testid="promo-modal-dismiss"]')!;
+  expect(document.activeElement).toBe(firstChoice);
+
+  // Shift+Tab from the first focusable wraps to the last (Later button).
+  act(() => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true }));
+  });
+  expect(document.activeElement).toBe(dismissBtn);
+
+  // Tab from the last focusable wraps back to the first perk choice.
+  act(() => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+  });
+  expect(document.activeElement).toBe(firstChoice);
+
+  // Esc dismisses and restores focus to the prior trigger element.
+  act(() => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  });
+  expect(container.querySelector('[data-testid="promotion-modal"]')).toBeNull();
+  expect(document.activeElement).toBe(trigger);
+  trigger.remove();
+});
+
+it('does not steal 1/2/Esc keys when a native <dialog open> or higher overlay sits on top', async () => {
+  const { client, view } = await makeFixture();
+  useGame.setState({
+    client,
+    views: [view],
+    humans: [0],
+    orders: [[]],
+    errors: [[]],
+    seat: 0,
+    introSeats: [],
+  });
+
+  act(() => root.render(<PromotionModal />));
+  expect(container.querySelector('[data-testid="promotion-modal"]')).not.toBeNull();
+
+  // Open a native modal <dialog open> (e.g., How to Play / Settings) on top.
+  const topDialog = document.createElement('dialog');
+  topDialog.setAttribute('open', '');
+  document.body.appendChild(topDialog);
+
+  act(() => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  });
+  expect(useGame.getState().orders[0]).toEqual([]);
+  expect(container.querySelector('[data-testid="promotion-modal"]')).not.toBeNull();
+  topDialog.remove();
+
+  // Stack another [data-game-overlay] after the modal in DOM order.
+  const topOverlay = document.createElement('div');
+  topOverlay.setAttribute('data-game-overlay', '');
+  document.body.appendChild(topOverlay);
+
+  act(() => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '2', bubbles: true }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  });
+  expect(useGame.getState().orders[0]).toEqual([]);
+  expect(container.querySelector('[data-testid="promotion-modal"]')).not.toBeNull();
+  topOverlay.remove();
+});

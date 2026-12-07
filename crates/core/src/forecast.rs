@@ -24,6 +24,42 @@ use crate::types::*;
 use crate::view::PlayerView;
 use serde::{Deserialize, Serialize};
 
+/// A queued free-action veteran promotion to project onto a player's `PlayerView` before running
+/// combat forecasts, matching turn resolution where `Order::PromoteUnit` applies first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PendingPromotion {
+    pub unit: UnitId,
+    pub perk: VeteranPerk,
+}
+
+/// Apply valid queued `Order::PromoteUnit` choices onto `view.me`'s own units in `view`
+/// (adding the perk, +`PROMOTION_HEAL_HP` capped at `UNIT_HP`, and any movement bonus).
+pub fn project_promotions_on_view(view: &mut PlayerView, pending: &[PendingPromotion]) {
+    let mut seen = std::collections::BTreeSet::new();
+    for p in pending {
+        if !seen.insert(p.unit) {
+            continue;
+        }
+        let Some(u) = view
+            .units
+            .iter_mut()
+            .find(|u| u.id == p.unit && u.owner == view.me)
+        else {
+            continue;
+        };
+        let Some(choices) = u.promotion_choices else {
+            continue;
+        };
+        if !choices.contains(&p.perk) {
+            continue;
+        }
+        u.promotions.push(p.perk);
+        u.hp = (u.hp + crate::rules::promotion::PROMOTION_HEAL_HP).min(data::UNIT_HP);
+        u.max_moves += crate::rules::promotion::movement_bonus(&[p.perk]);
+        u.promotion_choices = None;
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BattleForecast {
     pub attacker_strength: Breakdown,

@@ -953,4 +953,108 @@ mod tests {
         assert_eq!(after_p.units[&b].fortify, 5);
         assert_eq!(after_p.units[&b].standing_order, Some(StandingOrder::Sleep));
     }
+
+    #[test]
+    fn promote_and_heal_validation_matches_resolution() {
+        // 90-HP veteran queuing PromoteUnit (+20 -> 100 HP) + Heal: refused at both validation and resolution.
+        let mut s = game(&[0, 1]);
+        let a = unit(&mut s, 0, UnitKind::Spearman, hex(3, 3));
+        s.units.get_mut(&a).unwrap().xp = threshold(1).unwrap();
+        s.units.get_mut(&a).unwrap().hp = 90;
+        let os_vec = vec![
+            Order::PromoteUnit {
+                unit: a,
+                perk: VeteranPerk::Bulwark,
+            },
+            Order::SleepUnit {
+                unit: a,
+                until_healed: true,
+            },
+        ];
+        let errs = crate::rules::validate_orders(&s, PlayerId(0), &os_vec);
+        assert_eq!(errs.len(), 1);
+        assert_eq!(errs[0].index, 1);
+        assert!(errs[0].message.contains("full health"), "{errs:?}");
+
+        // 75-HP veteran queuing PromoteUnit (+20 -> 95 HP) + Heal: valid at validation and resolves cleanly.
+        s.units.get_mut(&a).unwrap().hp = 75;
+        assert!(crate::rules::validate_orders(&s, PlayerId(0), &os_vec).is_empty());
+        let (next, events) = resolve_units(&s, &orders(0, os_vec));
+        assert!(
+            !events
+                .iter()
+                .any(|e| matches!(e, Event::OrderFailed { .. })),
+            "unexpected OrderFailed: {events:?}"
+        );
+        assert_eq!(next.units[&a].promotions, vec![VeteranPerk::Bulwark]);
+        assert_eq!(next.units[&a].hp, 100);
+    }
+
+    #[test]
+    fn projected_promotion_forecast_matches_same_turn_attack_resolution() {
+        let mut s = game(&[0, 1]);
+        let a = unit(&mut s, 0, UnitKind::Spearman, hex(3, 3));
+        let d = unit(&mut s, 1, UnitKind::Spearman, hex(4, 3));
+        s.units.get_mut(&a).unwrap().xp = threshold(1).unwrap();
+        s.units.get_mut(&a).unwrap().hp = 70;
+
+        let mut view = crate::view::player_view(&s, PlayerId(0));
+        crate::forecast::project_promotions_on_view(
+            &mut view,
+            &[crate::forecast::PendingPromotion {
+                unit: a,
+                perk: VeteranPerk::Shock,
+            }],
+        );
+        let single = crate::forecast::forecast_attack_mode(
+            &view,
+            a,
+            hex(4, 3),
+            crate::forecast::AttackMode::Melee,
+        )
+        .expect("single forecast");
+        assert_eq!(single.attacker_hp, 90);
+        assert!(
+            single
+                .attacker_strength
+                .parts
+                .iter()
+                .any(|(l, _)| l == "Shock (+15%)")
+        );
+
+        let combined = crate::forecast::forecast_combined_attack(
+            &view,
+            hex(4, 3),
+            &[crate::forecast::CombinedAttackInput {
+                unit: a,
+                kind: crate::forecast::CombinedAttackKind::Melee,
+                path: Vec::new(),
+            }],
+        )
+        .expect("combined forecast");
+        assert_eq!(
+            combined.attacks[0].damage_to_defender,
+            single.expected_damage_to_defender
+        );
+
+        // Actual turn resolution with PromoteUnit + MoveUnit matches forecast damage exactly.
+        let (next, _) = resolve_units(
+            &s,
+            &orders(
+                0,
+                vec![
+                    Order::PromoteUnit {
+                        unit: a,
+                        perk: VeteranPerk::Shock,
+                    },
+                    Order::MoveUnit {
+                        unit: a,
+                        to: hex(4, 3),
+                    },
+                ],
+            ),
+        );
+        assert_eq!(100 - next.units[&d].hp, single.expected_damage_to_defender);
+        assert_eq!(90 - next.units[&a].hp, single.expected_damage_to_attacker);
+    }
 }

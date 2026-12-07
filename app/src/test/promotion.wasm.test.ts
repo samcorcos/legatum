@@ -91,4 +91,37 @@ describe('WASM promotion behavior', () => {
   it.skipIf(!available)('wasm matches the fixtureClient exactly', () => {
     (expect(play('wasm')).toMatchSnapshot(), void (play('fixtureClient')));
   });
+
+  it.skipIf(!available)('projects pending PromoteUnit (+20 HP and perk) in single and combined forecasts to match turn resolution', () => {
+    const { s, soldier, ranger, enemy } = fixture(16);
+    s.units.find((u) => u.id === soldier)!.hp = 70;
+    const client = makeCore();
+    client.load(coreFixture(s));
+    const target = fromOffset(7, 4);
+    const pending = [{ unit: soldier, perk: 'Shock' as const }];
+
+    const single = client.forecast(0, soldier, target, 'Melee', pending)!;
+    expect(single.attacker_hp).toBe(90);
+    expect(single.attacker_strength.parts.some(([l]) => l === 'Shock (+15%)')).toBe(true);
+
+    const combined = client.combinedForecast(0, target, [
+      { unit: ranger, kind: 'Ranged' },
+      { unit: soldier, kind: 'Melee' },
+    ], 1, [], pending)!;
+    const soldierWave = combined.attacks.find((a) => a.unit === soldier)!;
+    expect(soldierWave.damage_to_defender).toBeGreaterThan(0);
+
+    // Resolve PromoteUnit + MoveUnit and verify exact damage parity with single forecast.
+    client.endTurn({
+      0: [
+        { type: 'PromoteUnit', unit: soldier, perk: 'Shock' },
+        { type: 'MoveUnit', unit: soldier, to: target },
+      ],
+    });
+    const after = client.view(0);
+    const enemyAfter = after.units.find((u) => u.id === enemy)!;
+    const soldierAfter = after.units.find((u) => u.id === soldier)!;
+    expect(100 - enemyAfter.hp).toBe(single.expected_damage_to_defender);
+    expect(90 - soldierAfter.hp).toBe(single.expected_damage_to_attacker);
+  });
 });

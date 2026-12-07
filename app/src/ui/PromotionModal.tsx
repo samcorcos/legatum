@@ -3,7 +3,7 @@
 // Pressing 1 or 2 (or clicking a perk) queues PromoteUnit and advances to the next qualifying unit
 // or focuses the promoted unit so the player can act with it immediately. Esc defers for this turn
 // (still accessible from the TurnBar decision or UnitPanel fallback).
-import { useEffect, useId, useMemo } from 'react';
+import { useEffect, useId, useMemo, useRef } from 'react';
 import { itemName } from '../data';
 import { promoteUnit } from '../commands';
 import { pendingPromoteOrder } from '../orders';
@@ -16,6 +16,16 @@ import { closeTips } from './Tip';
 import { UnitBadge } from './UnitAction';
 import { useCoarsePointer } from './useCoarsePointer';
 import './PromotionModal.css';
+
+const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/** True only when this modal is the topmost game overlay and no native <dialog open> sits above it. */
+function isTopmostOverlay(el: HTMLElement | null): boolean {
+  if (!el) return false;
+  if (document.querySelector('dialog[open]')) return false;
+  const overlays = document.querySelectorAll('[data-game-overlay]');
+  return overlays.length > 0 && overlays[overlays.length - 1] === el;
+}
 
 export function PromotionModal() {
   const view = useGame((s) => (s.views ? s.views[s.seat] : null));
@@ -31,6 +41,10 @@ export function PromotionModal() {
   const set = useGame((s) => s.set);
   const touch = useCoarsePointer();
   const titleId = useId();
+  const modalRef = useRef<HTMLDivElement>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const firstChoiceRef = useRef<HTMLButtonElement>(null);
+  const prevFocusRef = useRef<HTMLElement | null>(null);
 
   const unpicked = useMemo(() => {
     if (!view) return [];
@@ -73,14 +87,52 @@ export function PromotionModal() {
     }
   };
 
+  // Capture prior focus on open and restore it when the modal closes.
   useEffect(() => {
-    if (up) closeTips();
-  }, [up, seat, unit?.id]);
+    if (!up) return;
+    closeTips();
+    const prior = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    prevFocusRef.current = prior;
+    firstChoiceRef.current?.focus({ preventScroll: true });
+    return () => {
+      const target = prevFocusRef.current;
+      prevFocusRef.current = null;
+      if (target && target.isConnected) target.focus({ preventScroll: true });
+    };
+  }, [up, seat]);
+
+  // Keep focus on the first perk when advancing from one qualifying unit to the next.
+  useEffect(() => {
+    if (up && isTopmostOverlay(modalRef.current)) {
+      firstChoiceRef.current?.focus({ preventScroll: true });
+    }
+  }, [up, unit?.id]);
 
   useEffect(() => {
     if (!up || !unit?.promotion_choices) return;
     const choices = unit.promotion_choices;
     const onKey = (e: KeyboardEvent) => {
+      if (!isTopmostOverlay(modalRef.current)) return;
+      if (e.key === 'Tab') {
+        const sheet = sheetRef.current;
+        if (!sheet) return;
+        const nodes = Array.from(sheet.querySelectorAll<HTMLElement>(FOCUSABLE));
+        if (!nodes.length) return;
+        const first = nodes[0];
+        const last = nodes[nodes.length - 1];
+        const active = document.activeElement as HTMLElement | null;
+        if (!active || !sheet.contains(active)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first).focus({ preventScroll: true });
+        } else if (e.shiftKey && active === first) {
+          e.preventDefault();
+          last.focus({ preventScroll: true });
+        } else if (!e.shiftKey && active === last) {
+          e.preventDefault();
+          first.focus({ preventScroll: true });
+        }
+        return;
+      }
       if (e.repeat || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
@@ -112,6 +164,7 @@ export function PromotionModal() {
 
   return (
     <div
+      ref={modalRef}
       className="promo-modal"
       role="dialog"
       aria-modal="true"
@@ -119,7 +172,7 @@ export function PromotionModal() {
       data-game-overlay
       data-testid="promotion-modal"
     >
-      <div className="promo-sheet">
+      <div ref={sheetRef} className="promo-sheet">
         <div className="promo-head">
           <div className="promo-eyebrow">
             <span><Star size={11} /> Veteran Promotion · Tier {tier}</span>
@@ -143,6 +196,7 @@ export function PromotionModal() {
           {choices.map((perk, idx) => (
             <button
               key={perk}
+              ref={idx === 0 ? firstChoiceRef : undefined}
               type="button"
               className="promo-card"
               data-testid={`promo-modal-choice-${perk}`}
