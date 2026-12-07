@@ -365,11 +365,14 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       }
     }
     if (riverHex) {
+      const inspect = ctx.touch
+        ? 'Tap the river tile to inspect its yields and crossing rules.'
+        : 'Hover over the river tile to inspect its yields and crossing rules.';
       return lesson(
         'rivers',
         'Use rivers to your advantage',
-        'A river tile gives +1 Food (+2 for a city founded on it). Crossing a river costs +1 move (roads on both sides remove the extra move) and gives −20% melee attack.',
-        [{ instruction: `${click} the river tile to inspect its Food bonus and crossing rules.`, target: { kind: 'tile', hex: riverHex } }],
+        'River land gives +1 Food (+2 for a city). Crossing costs +1 move (roads on both sides remove it) and weakens melee attacks.',
+        [{ instruction: inspect, target: { kind: 'tile', hex: riverHex } }],
         0,
       );
     }

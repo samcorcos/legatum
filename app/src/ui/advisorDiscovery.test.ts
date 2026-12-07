@@ -908,8 +908,10 @@ describe('feature discovery', () => {
     expect(settleLesson?.why).toContain('+2 for a city');
     expect(settleLesson?.why).toContain('+1 move');
     expect(settleLesson?.why).toContain('roads on both sides');
-    expect(settleLesson?.why).toContain('20%');
+    expect(settleLesson?.why).toContain('melee');
+    expect(settleLesson?.steps[0].instruction).toMatch(/^Hover over/);
     expect(settleLesson?.steps[0].target).toEqual({ kind: 'tile', hex: riverHex });
+    expect(discoverySuggestion({ ...ctx, touch: true }, seen, [], {})?.steps[0].instruction).toMatch(/^Tap /);
 
     // Seen or skipped suppresses the lesson.
     expect(discoverySuggestion(ctx, [...seen, 'rivers'], [], {})?.id).not.toBe('rivers');

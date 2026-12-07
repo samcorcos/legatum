@@ -110,11 +110,16 @@ pub(crate) fn determinize_with(
         tile.wonder = None;
     }
     let my_techs: BTreeSet<TechId> = view.research.known.iter().copied().collect();
+    let mut any_road = false;
     for (i, t) in view.tiles.iter().enumerate().take(n) {
         let tile = &mut map.tiles[i];
         if let Some(terrain) = t.terrain {
             tile.terrain = terrain;
             tile.river = t.river;
+            tile.road = t.road;
+            if t.road != 0 {
+                any_road = true;
+            }
             tile.ruin = t.ruin;
             tile.wonder = t.wonder;
             tile.owner = t.owner;
@@ -131,6 +136,9 @@ pub(crate) fn determinize_with(
             tile.pillaged = false;
         }
         tile.city = None;
+    }
+    if any_road {
+        map.roaded = true;
     }
     // Keep sampled river edges symmetric across the fog boundary: whenever an explored tile
     // borders an unexplored tile, the known side's river bit governs both sides of the shared
@@ -1286,6 +1294,55 @@ mod tests {
             shd.river & (1 << dry_opp),
             0,
             "hidden neighbor must clear phantom river bit across dry known edge"
+        );
+    }
+
+    #[test]
+    fn determinize_preserves_observed_river_bridges_and_roaded_flag() {
+        let setup = GameSetup::all_ai(43);
+        let prior_state = game::new_game(&setup);
+        let mut real = prior_state.clone();
+        let a = Hex::new(4, 4);
+        let b = Hex::new(5, 4);
+        let dir = a.direction_to(b).unwrap();
+        real.map.get_mut(a).unwrap().terrain = Terrain::Plains;
+        real.map.get_mut(b).unwrap().terrain = Terrain::Plains;
+        real.map.set_river_edge(a, dir);
+        real.map.get_mut(a).unwrap().road = 1 << dir;
+        real.map.get_mut(b).unwrap().road = 1 << ((dir + 3) % 6);
+        real.map.roaded = true;
+        assert_eq!(real.map.step_cost(a, b), Some(1));
+
+        let prior = Prior {
+            map: prior_state.map,
+            starts: Vec::new(),
+        };
+        assert!(!prior.map.has_roads());
+
+        let mut pv = view::player_view(&real, PlayerId(0));
+        for h in [a, b] {
+            let i = pv.index(h).unwrap();
+            let rt = real.map.get(h).unwrap();
+            pv.tiles[i].explored = true;
+            pv.tiles[i].visible = true;
+            pv.tiles[i].terrain = Some(rt.terrain);
+            pv.tiles[i].river = rt.river;
+            pv.tiles[i].road = rt.road;
+        }
+
+        let sampled = determinize(&pv, &prior, 101);
+        assert!(
+            sampled.map.has_roads(),
+            "sampled map must set roaded when observed roads are copied"
+        );
+        assert!(
+            sampled.map.is_bridged(a, b),
+            "sampled map must preserve observed two-sided river bridge"
+        );
+        assert_eq!(
+            sampled.map.step_cost(a, b),
+            real.map.step_cost(a, b),
+            "sampled crossing cost across an observed bridge must match the real map"
         );
     }
 }
