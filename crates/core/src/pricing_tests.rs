@@ -100,11 +100,11 @@ fn every_buildable_buys_at_its_faction_percent_of_the_production_cost() {
             } else {
                 200
             };
-            // Banking takes a tenth off.
-            let pct = if s.player(P0).techs.contains(&TechId::Banking) {
-                pct * 90 / 100
+            // Banking takes a tenth off, carried through to final Gold rounding.
+            let discount = if s.player(P0).techs.contains(&TechId::Banking) {
+                10
             } else {
-                pct
+                0
             };
             let buy = economy::buy_cost(&s, &s.cities[&city]);
             if data::is_great_work_item(item) || economy::is_unbuyable(item) {
@@ -112,7 +112,7 @@ fn every_buildable_buys_at_its_faction_percent_of_the_production_cost() {
             } else {
                 assert_eq!(
                     buy,
-                    Some(economy::production_cost(&s, P0, item) * pct / 100),
+                    Some(economy::production_cost(&s, P0, item) * pct * (100 - discount) / 10_000),
                     "{faction:?} {item:?}"
                 );
             }
