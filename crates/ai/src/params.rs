@@ -111,6 +111,17 @@ macro_rules! decision_params {
                 })*
                 Ok(())
             }
+
+            fn is_present(&self, name: &str) -> bool {
+                match name {
+                    $(stringify!($field) => self.$field.is_some(),)*
+                    _ => false,
+                }
+            }
+
+            fn is_complete(&self) -> bool {
+                true $(&& self.$field.is_some())*
+            }
         }
     }
 }
@@ -847,19 +858,79 @@ pub const BUILTIN_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Egypt, "egypt_peace_army", 100),
 ];
 
+/// Hard Rome's base personality before difficulty scaling: keeps full military
+/// tempo (70/60) while boosting mid-game economy (95) and science (85).
+pub const HARD_ROME_BASE_KNOBS: Knobs = Knobs::new(75, 70, 85, 95, 60);
+
+/// Built-in base personality for a faction and difficulty before difficulty scaling.
+pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
+    if faction == Faction::Rome && difficulty == AiDifficulty::Hard {
+        HARD_ROME_BASE_KNOBS
+    } else {
+        Knobs::for_faction(faction)
+    }
+}
+
+/// Hard-only built-in per-faction decision defaults applied on top of `BUILTIN_FACTION_DECISIONS`.
+const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
+    (Faction::Rome, "multifront_war_cap", 1),
+    (Faction::Rome, "walls_near_enemy_bonus", 150),
+];
+
 impl DecisionParams {
     /// The shared defaults with this faction's built-in entries applied.
     pub fn builtin_for(faction: Faction) -> Self {
         Self::default().with_builtin_faction(faction)
     }
 
+    /// The shared defaults with this faction's built-in entries for `difficulty` applied.
+    pub fn builtin_for_difficulty(faction: Faction, difficulty: AiDifficulty) -> Self {
+        Self::default().with_builtin_faction_difficulty(
+            faction,
+            difficulty,
+            &DecisionOverrides::default(),
+        )
+    }
+
     /// Apply the faction's built-in entries to every gene still at its shared default.
-    fn with_builtin_faction(mut self, faction: Faction) -> Self {
+    fn with_builtin_faction(self, faction: Faction) -> Self {
+        self.with_builtin_faction_difficulty(
+            faction,
+            AiDifficulty::Normal,
+            &DecisionOverrides::default(),
+        )
+    }
+
+    /// Apply faction and difficulty built-in entries to genes still at their shared default
+    /// and not explicitly overridden by the parameter file.
+    fn with_builtin_faction_difficulty(
+        mut self,
+        faction: Faction,
+        difficulty: AiDifficulty,
+        explicit: &DecisionOverrides,
+    ) -> Self {
         let shared = Self::default();
         for &(f, name, value) in BUILTIN_FACTION_DECISIONS {
-            if f == faction && self.get_named(name) == shared.get_named(name) {
+            if f == faction
+                && !explicit.is_present(name)
+                && self.get_named(name) == shared.get_named(name)
+            {
                 let known = self.set_named(name, value);
                 debug_assert!(known, "unknown gene {name} in BUILTIN_FACTION_DECISIONS");
+            }
+        }
+        if difficulty == AiDifficulty::Hard {
+            for &(f, name, value) in BUILTIN_HARD_FACTION_DECISIONS {
+                if f == faction
+                    && !explicit.is_present(name)
+                    && self.get_named(name) == shared.get_named(name)
+                {
+                    let known = self.set_named(name, value);
+                    debug_assert!(
+                        known,
+                        "unknown gene {name} in BUILTIN_HARD_FACTION_DECISIONS"
+                    );
+                }
             }
         }
         self
@@ -903,8 +974,7 @@ impl DecisionParams {
 
 /// A versioned set of AI decision parameters. Anything missing falls back to the built-in
 /// defaults, so an empty file (`{"schema": 1, "name": "builtin"}`) is the stock AI.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct AiParams {
     pub schema: u32,
     /// Identity recorded in sim reports (`scripted@<name>`).
@@ -924,12 +994,64 @@ pub struct AiParams {
     /// Partial per-faction decision genes; present values override the shared defaults.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub faction_overrides: BTreeMap<Faction, DecisionOverrides>,
+    /// Sparse `decisions` fields explicitly set when deserializing JSON, so explicit
+    /// equal-default overrides win over faction/difficulty built-in defaults.
+    #[doc(hidden)]
+    #[serde(skip)]
+    pub explicit_decisions: DecisionOverrides,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawAiParams {
+    schema: u32,
+    name: String,
+    #[serde(default)]
+    source: Option<String>,
+    #[serde(default)]
+    factions: BTreeMap<Faction, KnobValues>,
+    #[serde(default)]
+    difficulty: BTreeMap<AiDifficulty, BTreeMap<Faction, KnobValues>>,
+    #[serde(default)]
+    decisions: DecisionOverrides,
+    #[serde(default)]
+    faction_overrides: BTreeMap<Faction, DecisionOverrides>,
+}
+
+impl<'de> Deserialize<'de> for AiParams {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let raw = RawAiParams::deserialize(deserializer)?;
+        let explicit_decisions = if raw.decisions.is_complete() {
+            DecisionOverrides::default()
+        } else {
+            raw.decisions.clone()
+        };
+        let decisions = DecisionParams::default().with_overrides(&raw.decisions);
+        Ok(Self {
+            schema: raw.schema,
+            name: raw.name,
+            source: raw.source,
+            factions: raw.factions,
+            difficulty: raw.difficulty,
+            decisions,
+            faction_overrides: raw.faction_overrides,
+            explicit_decisions,
+        })
+    }
 }
 
 impl AiParams {
     /// The built-in personalities written out in full: every faction's base knobs. The
     /// evolution harness starts from this, so the defaults live only in `Knobs::for_faction`.
     pub fn builtin() -> Self {
+        let mut difficulty = BTreeMap::new();
+        difficulty
+            .entry(AiDifficulty::Hard)
+            .or_insert_with(BTreeMap::new)
+            .insert(
+                Faction::Rome,
+                difficulty::scale_knobs(HARD_ROME_BASE_KNOBS, AiDifficulty::Hard).into(),
+            );
         Self {
             schema: PARAMS_SCHEMA,
             name: "builtin".into(),
@@ -938,9 +1060,10 @@ impl AiParams {
                 .into_iter()
                 .map(|f| (f, Knobs::for_faction(f).into()))
                 .collect(),
-            difficulty: BTreeMap::new(),
+            difficulty,
             decisions: DecisionParams::default(),
             faction_overrides: BTreeMap::new(),
+            explicit_decisions: DecisionOverrides::default(),
         }
     }
 
@@ -991,20 +1114,46 @@ impl AiParams {
             .map_or_else(|| Knobs::for_faction(faction), |v| (*v).into())
     }
 
+    /// The faction's base personality for `d` before difficulty scaling.
+    pub fn base_for(&self, faction: Faction, d: AiDifficulty) -> Knobs {
+        if let Some(v) = self.factions.get(&faction) {
+            if d == AiDifficulty::Hard
+                && faction == Faction::Rome
+                && Knobs::from(*v) == Knobs::for_faction(Faction::Rome)
+                && self.difficulty.get(&d).and_then(|m| m.get(&faction))
+                    == Some(&difficulty::scale_knobs(HARD_ROME_BASE_KNOBS, d).into())
+            {
+                return HARD_ROME_BASE_KNOBS;
+            }
+            (*v).into()
+        } else {
+            builtin_base(faction, d)
+        }
+    }
+
     /// The knobs a brain of this faction and difficulty plays with.
     pub fn knobs(&self, faction: Faction, d: AiDifficulty) -> Knobs {
         self.difficulty
             .get(&d)
             .and_then(|m| m.get(&faction))
             .map_or_else(
-                || difficulty::scale_knobs(self.base(faction), d),
+                || difficulty::scale_knobs(self.base_for(faction, d), d),
                 |v| (*v).into(),
             )
     }
 
     /// Shared decision defaults with this faction's explicitly present genes applied.
     pub fn decisions(&self, faction: Faction) -> DecisionParams {
-        let decisions = self.decisions.with_builtin_faction(faction);
+        self.decisions_for(faction, AiDifficulty::Normal)
+    }
+
+    /// Decision defaults for `faction` at `difficulty`, with explicit overrides preserved.
+    pub fn decisions_for(&self, faction: Faction, difficulty: AiDifficulty) -> DecisionParams {
+        let decisions = self.decisions.with_builtin_faction_difficulty(
+            faction,
+            difficulty,
+            &self.explicit_decisions,
+        );
         self.faction_overrides
             .get(&faction)
             .map_or(decisions, |overrides| decisions.with_overrides(overrides))
@@ -1222,7 +1371,7 @@ mod tests {
             for f in Faction::ALL {
                 assert_eq!(
                     p.knobs(f, d),
-                    difficulty::scale_knobs(Knobs::for_faction(f), d)
+                    difficulty::scale_knobs(builtin_base(f, d), d)
                 );
             }
             for player in &state.players {
@@ -1396,5 +1545,74 @@ mod tests {
         assert!(p.validate().is_err());
         let p: AiParams = serde_json::from_str(r#"{"schema":1,"name":"a/b"}"#).unwrap();
         assert!(p.validate().is_err());
+    }
+
+    #[test]
+    fn hard_rome_defaults_match_across_blank_builtin_and_explicit_equal_default_overrides() {
+        let blank: AiParams = serde_json::from_str(r#"{"schema":1,"name":"blank"}"#).unwrap();
+        let builtin = AiParams::builtin();
+        let round_trip: AiParams =
+            serde_json::from_str(&serde_json::to_string(&builtin).unwrap()).unwrap();
+
+        let expected_hard =
+            ScriptedBrain::with_difficulty(Faction::Rome, 1, PlayerId(0), AiDifficulty::Hard);
+        for params in [&blank, &builtin, &round_trip] {
+            for d in [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard] {
+                let stock = ScriptedBrain::with_difficulty(Faction::Rome, 1, PlayerId(0), d);
+                let via_params =
+                    ScriptedBrain::with_params(Faction::Rome, 1, PlayerId(0), d, params);
+                assert_eq!(via_params.base, stock.base, "{:?} {d:?}", params.name);
+                assert_eq!(via_params.knobs, stock.knobs, "{:?} {d:?}", params.name);
+                assert_eq!(
+                    via_params.decisions, stock.decisions,
+                    "{:?} {d:?}",
+                    params.name
+                );
+            }
+        }
+        assert_eq!(expected_hard.base, HARD_ROME_BASE_KNOBS);
+        assert_eq!(expected_hard.decisions.multifront_war_cap, 1);
+        assert_eq!(expected_hard.decisions.walls_near_enemy_bonus, 150);
+
+        // Explicit equal-default JSON overrides must win over Hard Rome's built-in defaults.
+        let stock_rome = Knobs::for_faction(Faction::Rome);
+        let override_json = format!(
+            r#"{{"schema":1,"name":"stock-rome","factions":{{"Rome":{{"expansion":{},"military":{},"science":{},"economy":{},"aggression":{}}}}},"decisions":{{"multifront_war_cap":0,"walls_near_enemy_bonus":0}}}}"#,
+            stock_rome.expansion,
+            stock_rome.military,
+            stock_rome.science,
+            stock_rome.economy,
+            stock_rome.aggression
+        );
+        let overridden: AiParams = serde_json::from_str(&override_json).unwrap();
+        let brain = ScriptedBrain::with_params(
+            Faction::Rome,
+            1,
+            PlayerId(0),
+            AiDifficulty::Hard,
+            &overridden,
+        );
+        assert_eq!(brain.base, stock_rome);
+        assert_eq!(
+            brain.knobs,
+            difficulty::scale_knobs(stock_rome, AiDifficulty::Hard)
+        );
+        assert_eq!(brain.decisions.multifront_war_cap, 0);
+        assert_eq!(brain.decisions.walls_near_enemy_bonus, 0);
+
+        // Faction-specific equal-default overrides must also win over Hard Rome defaults.
+        let fo_override: AiParams = serde_json::from_str(
+            r#"{"schema":1,"name":"rome-fo","faction_overrides":{"Rome":{"multifront_war_cap":0,"walls_near_enemy_bonus":0}}}"#,
+        )
+        .unwrap();
+        let fo_brain = ScriptedBrain::with_params(
+            Faction::Rome,
+            1,
+            PlayerId(0),
+            AiDifficulty::Hard,
+            &fo_override,
+        );
+        assert_eq!(fo_brain.decisions.multifront_war_cap, 0);
+        assert_eq!(fo_brain.decisions.walls_near_enemy_bonus, 0);
     }
 }
