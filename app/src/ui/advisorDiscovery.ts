@@ -16,7 +16,7 @@ import { PROMOTION_HEAL_HP } from '../promotion';
 import type { Order, PlayerView } from '../types';
 import type { AdvisorContext, AdvisorStep, Practice, Suggestion } from './advisorModel';
 
-export const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy', 'deals', 'quickTrade', 'egyptGrow', 'pillage', 'promotion', 'rivers', 'breachWalls', 'harrying', 'coalition', 'waypoints'] as const;
+export const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy', 'deals', 'quickTrade', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'breachWalls', 'harrying', 'coalition', 'waypoints'] as const;
 export type DiscoveryId = typeof DISCOVERY_IDS[number];
 
 /** Using a feature is evidence it is known, even if its lesson was never displayed. */
@@ -36,6 +36,7 @@ export function discoveriesUsed(orders: readonly Order[]): DiscoveryId[] {
     if (order.type === 'SleepUnit' && order.until_healed) used.add('heal');
     if (order.type === 'Pillage') used.add('pillage');
     if (order.type === 'PromoteUnit') used.add('promotion');
+    if (order.type === 'RenameUnit') used.add('renameVeteran');
     if (order.type === 'MoveUnitPath' && order.stop_on_block) used.add('waypoints');
     if (order.type === 'SetProductionQueue' && !automaticCities.has(order.city) && order.queue.length > 1) used.add('productionQueue');
     if ((order.type === 'SetProduction' && !automaticCities.has(order.city) && order.item.kind === 'Improvement')
@@ -141,6 +142,21 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
           { instruction: `${click} a perk in the promotion picker.`, target: control('promote') },
         ],
         selectedPromotable ? 1 : 0,
+      );
+    }
+  }
+  if (!ctx.placingBuild && available('renameVeteran') && ctx.selection?.kind === 'unit') {
+    const veteran = v.units.find((u) => u.owner === v.me && u.id === ctx.selection!.id && u.military && (u.level ?? 0) >= 3);
+    if (veteran && !ctx.orders.some((o) => o.type === 'RenameUnit' && o.unit === veteran.id)) {
+      const unitLabel = itemName({ kind: 'Unit', unit: veteran.kind }, faction);
+      return lesson(
+        'renameVeteran',
+        veteran.name ? `Rename ${veteran.name}` : `Name your veteran ${unitLabel}`,
+        veteran.name
+          ? 'Level-3 veterans earn a regimental name. Renaming is optional and free, and the name stays with the unit as it upgrades.'
+          : 'Choosing its third specialization awards a default regimental name, or you can name it now for free. The name stays with the unit as it upgrades.',
+        [{ instruction: veteran.name ? `${click} the rename button beside its name.` : `${click} Name unit.`, target: control('renameVeteran') }],
+        0,
       );
     }
   }

@@ -92,6 +92,8 @@ export interface ReportLine {
   from?: Hex | null;
   /** Signed HP changes written in `text`, in order, each coloured from the viewer's side. */
   hp?: HpMark[];
+  /** Optional player-authored literal prefix in `text` (e.g. a veteran unit name) that must not be rewritten by `<Amounts>`. */
+  literalPrefix?: string;
   /** The line's own medallion icon; the report falls back to its category's. */
   icon?: string;
   /** A treaty line wears that treaty's emblem in place of the medallion (Open Borders, deals). */
@@ -303,8 +305,10 @@ function line(
   text: string,
   opts: Partial<Omit<ReportLine, 'category' | 'text'>> = {},
 ): ReportLine {
-  // A line that opens with an unmet empire starts with a capital, like every other line.
-  return { category, text: text.replace(/^an unknown empire/, 'An unknown empire'), details: [], at: null, players: [], weight: 0, tone: 'neutral', ...opts };
+  // A line that opens with an unmet empire starts with a capital, like every other line,
+  // unless it begins with a player-authored literal prefix (e.g. a veteran unit name).
+  const displayText = opts.literalPrefix ? text : text.replace(/^an unknown empire/, 'An unknown empire');
+  return { category, text: displayText, details: [], at: null, players: [], weight: 0, tone: 'neutral', ...opts };
 }
 
 /** Detail for pursuit lines: attack orders last one turn (G18). */
@@ -1153,12 +1157,18 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
           : ` by ${killer.attacker_owner === ctx.me ? '' : `${possessiveOf(who(ctx, killer.attacker_owner))} city `}${ctx.cityName(killer.attacker.city)}`
         : '';
       const other = fight ? (fight.attacker === e.unit ? fight.defender.owner : fight.attacker_owner) : null;
-      return line('combat', `${unitLabel(ctx, e.unit, e.owner, e.unit_kind)} was destroyed ${at(ctx, e.at)}${by}`, {
+      const baseLabel = unitLabel(ctx, e.unit, e.owner, e.unit_kind);
+      const subject = e.unit_name
+        ? `${e.unit_name} (${baseLabel.replace(/^Your /, 'your ')})`
+        : baseLabel;
+      const verb = e.unit_name ? 'fell' : 'was destroyed';
+      return line('combat', `${subject} ${verb} ${at(ctx, e.at)}${by}`, {
         at: e.at,
         from: killer ? (killer.attacker_at ?? null) : null,
         players: [e.owner],
         weight: 1,
         tone: mine(e.owner) ? 'bad' : other !== null && mine(other) ? 'good' : 'neutral',
+        ...(e.unit_name ? { literalPrefix: e.unit_name } : {}),
       });
     }
     case 'SpartaKillHeal':
@@ -1840,7 +1850,7 @@ export function formatEvents(events: Event[], ctx: ReportContext): ReportLine[] 
       const inAssault = assaults.has(assaultKey({ kind: 'Unit', unit: e.unit, owner: e.owner, unit_kind: e.unit_kind }));
       const garrisonOfCaptured = events.some((x) => x.type === 'CityCaptured' && x.from === e.owner
         && hexEq(ctx.cityPos(x.city), e.at) && assaults.has(assaultKey({ kind: 'City', city: x.city, owner: x.from })));
-      if (inAssault || garrisonOfCaptured) continue;
+      if (inAssault || (garrisonOfCaptured && !e.unit_name)) continue;
     }
     if (e.type === 'Battle' && !e.ranged && !e.meeting && typeof e.attacker === 'number' && assaults.has(assaultKey(e.defender))) {
       const group = assaults.get(assaultKey(e.defender))!;
@@ -1849,14 +1859,21 @@ export function formatEvents(events: Event[], ctx: ReportContext): ReportLine[] 
       const hpAfter = Math.min(...group.map((b) => b.defender_hp_after));
       const force = assaultForce(ctx, group);
       const split = `its counterattack was split, ${counterSplit(group)}`;
+      const fallen = d.kind === 'Unit' && hpAfter <= 0
+        ? events.find((x): x is Extract<Event, { type: 'UnitDestroyed' }> => x.type === 'UnitDestroyed' && x.unit === d.unit)
+        : undefined;
+      const fallenName = fallen?.unit_name ?? null;
       const text = d.kind === 'City'
         ? `${d.owner === ctx.me ? 'Your city ' : ''}${ctx.cityName(d.city)} ${hpAfter <= 0 ? 'fell to 0 health under' : 'held against'} a combined assault by ${force}; ${split}${hpAfter > 0 ? ` (${hpAfter} health left)` : ''}`
-        : `${cap(unitLabel(ctx, d.unit, d.owner, d.unit_kind))} ${hpAfter <= 0 ? 'was destroyed' : 'held'} ${at(ctx, e.at)} ${hpAfter <= 0 ? 'in' : 'against'} a combined assault by ${force}; ${split}${hpAfter > 0 ? ` (${hpAfter} health left)` : ''}`;
+        : fallenName
+          ? `${fallenName} (${unitLabel(ctx, d.unit, d.owner, d.unit_kind).replace(/^Your /, 'your ')}) fell ${at(ctx, e.at)} in a combined assault by ${force}; ${split}`
+          : `${cap(unitLabel(ctx, d.unit, d.owner, d.unit_kind))} ${hpAfter <= 0 ? 'was destroyed' : 'held'} ${at(ctx, e.at)} ${hpAfter <= 0 ? 'in' : 'against'} a combined assault by ${force}; ${split}${hpAfter > 0 ? ` (${hpAfter} health left)` : ''}`;
       out.push(line('combat', text, {
         at: e.at, from: e.attacker_at ?? null, players: [e.attacker_owner, d.owner], weight: 2,
         tone: mine(e.attacker_owner) && !mine(d.owner) ? 'good' : mine(d.owner) && !mine(e.attacker_owner) ? 'bad' : 'neutral',
         details: group.map((b) => `${unitLabel(ctx, b.attacker as number, b.attacker_owner)} dealt ${b.damage_to_defender} and took ${b.damage_to_attacker}.`),
         icon: d.kind === 'City' && hpAfter <= 0 ? 'emblem-captured' : d.kind === 'City' ? 'fortify' : 'unit-spearman',
+        ...(fallenName ? { literalPrefix: fallenName } : {}),
       }));
       continue;
     }
@@ -1963,10 +1980,14 @@ export function toneCounts(lines: ReportLine[]): Record<Tone, number> {
   return out;
 }
 
-/** A line's text split around its HP marks, in order, so each signed number can be coloured. */
-export function lineSegments(l: ReportLine): { text: string; tone?: Tone }[] {
-  const out: { text: string; tone?: Tone }[] = [];
+/** A line's text split around any literal prefix and HP marks, in order. */
+export function lineSegments(l: ReportLine): { text: string; tone?: Tone; literal?: boolean }[] {
+  const out: { text: string; tone?: Tone; literal?: boolean }[] = [];
   let rest = l.text;
+  if (l.literalPrefix && rest.startsWith(l.literalPrefix)) {
+    out.push({ text: l.literalPrefix, literal: true });
+    rest = rest.slice(l.literalPrefix.length);
+  }
   for (const m of l.hp ?? []) {
     const i = rest.indexOf(m.text);
     if (i < 0) continue;

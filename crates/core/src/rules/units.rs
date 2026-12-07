@@ -897,10 +897,19 @@ pub fn apply_unit_orders(
                     let kind = u.kind;
                     let pos = u.pos;
                     u.promotions.push(*perk);
+                    let took_third = u.promotions.len()
+                        == usize::from(super::promotion::MAX_VETERAN_TIERS)
+                        && u.name.is_none();
                     let before_hp = u.hp;
                     u.hp = (u.hp + super::promotion::PROMOTION_HEAL_HP).min(data::UNIT_HP);
                     let healed = u.hp - before_hp;
                     u.moves_left += super::promotion::movement_bonus(&[*perk]);
+                    if took_third {
+                        let faction = state.player(player).faction;
+                        let default_name =
+                            super::promotion::default_veteran_name(faction, kind, *id);
+                        state.units.get_mut(id).expect("unit").name = Some(default_name);
+                    }
                     events.push(Event::UnitSpecialized {
                         unit: *id,
                         owner: player,
@@ -911,6 +920,29 @@ pub fn apply_unit_orders(
                     });
                 }
                 Err(r) => events.push(fail(format!("Promotion of unit {} failed: {r}", id.0))),
+            }
+        }
+    }
+    // Free-action veteran renames resolve right after promotions so a unit picking its 3rd perk
+    // and receiving a custom name on the same turn keeps the player's chosen name.
+    for (&player, os) in orders {
+        let mut renamed = BTreeSet::new();
+        for order in os.iter() {
+            let Order::RenameUnit { unit: id, name } = order else {
+                continue;
+            };
+            let fail = |reason: String| Event::OrderFailed { player, reason };
+            match super::promotion::check_rename(state, player, *id, name) {
+                Err(r) => events.push(fail(format!("Rename of unit {} failed: {r}", id.0))),
+                Ok(_) if !renamed.insert(*id) => {
+                    events.push(fail(format!(
+                        "Unit {} already had a rename order this turn; extra order ignored",
+                        id.0
+                    )));
+                }
+                Ok(clean) => {
+                    state.units.get_mut(id).expect("unit").name = Some(clean);
+                }
             }
         }
     }

@@ -472,6 +472,10 @@ pub struct Unit {
     /// Chosen A/B veteran specializations (`rules::promotion`). Kept through upgrades.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub promotions: Vec<VeteranPerk>,
+    /// Deterministic or player-chosen veteran name assigned at promotion level 3
+    /// (`rules::promotion`). Kept through upgrades. Omitted when None.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     /// Fortification defense bonus (0..=FORTIFY_MAX), +3 per full idle turn.
     pub fortify: i32,
     /// Moved or fought this turn (no healing).

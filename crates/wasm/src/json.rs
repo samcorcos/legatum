@@ -182,9 +182,9 @@ fn migrate_legacy_walls(value: &mut Value) {
 
 pub const UPGRADABLE_RULES_VERSION: u32 = 49;
 
-/// Read a rules-49 to rules-115 saved state as a current (rules-116) one, for analysis that starts from
+/// Read a rules-49 to rules-117 saved state as a current (rules-118) one, for analysis that starts from
 /// recorded positions which cannot be regenerated (hill-climb do-no-harm states). `json` is a save
-/// (`save_version` 49 to 115) or a bare state line with no `save_version` (`audit_states` output; a
+/// (`save_version` 49 to 117) or a bare state line with no `save_version` (`audit_states` output; a
 /// line carrying `capitals_taken` is read as rules 49, any other as rules 50 or later). See
 /// `upgrade_value_from_49` and `upgrade_value_from_50` for what changes.
 pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
@@ -200,7 +200,9 @@ pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
         | Some(89) | Some(90) | Some(91) | Some(92) | Some(93) | Some(94) | Some(95) | Some(96)
         | Some(97) | Some(98) | Some(99) | Some(100) | Some(101) | Some(102) | Some(103)
         | Some(104) | Some(105) | Some(106) | Some(107) | Some(108) | Some(109) | Some(110)
-        | Some(111) | Some(112) | Some(113) | Some(114) | Some(115) => upgrade_value_from_50(v),
+        | Some(111) | Some(112) | Some(113) | Some(114) | Some(115) | Some(116) | Some(117) => {
+            upgrade_value_from_50(v)
+        }
         Some(49) => upgrade_value_from_49(v),
         Some(n) if n == u64::from(legatum_core::RULES_VERSION) => parse_state(json),
         Some(n) => Err(format!(
@@ -538,7 +540,12 @@ mod tests {
         // attacks and gain +1 move when starting a turn on Coast; save shape unchanged.
         // Rules 116: Steepen late-game Science cost curve (#1061): ~1.40x per-tech step from
         // Machine Age onward (480-530, 680-760, 960-1060, 1350-1510); save shape unchanged.
-        assert_eq!(legatum_core::RULES_VERSION, 116);
+        // Rules 117: Rome +50% combat strength bonus against Barbarians (#1092): Roman units gain
+        // +50% base/ranged strength attacking or defending against Barbarians; save shape unchanged.
+        // Rules 118: Level-3 Veteran Unit Naming (#1060): deterministic default name at tier 3
+        // (`Unit::name`, `UnitView::name`), validated free-action `Order::RenameUnit`, and
+        // `unit_name` on `Event::UnitDestroyed`.
+        assert_eq!(legatum_core::RULES_VERSION, 118);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);
@@ -561,7 +568,7 @@ mod tests {
         );
         assert_eq!(state.cities[&city].producing, Some(grow), "{events:?}");
         let save = state_to_json(&state);
-        assert!(save.contains("\"save_version\":116"));
+        assert!(save.contains("\"save_version\":118"));
         assert!(!save.contains("capitals_taken"));
         assert!(
             state
@@ -572,16 +579,18 @@ mod tests {
         assert!(save.contains("\"Grow\""));
         assert_eq!(parse_state(&save).unwrap(), state);
         let mut old: Value = serde_json::from_str(&save).unwrap();
-        old["save_version"] = Value::from(115);
+        old["save_version"] = Value::from(117);
         assert!(
             parse_state(&old.to_string())
                 .unwrap_err()
                 .contains(&format!(
-                    "incompatible rules version: saved Some(115), current {}",
+                    "incompatible rules version: saved Some(117), current {}",
                     legatum_core::RULES_VERSION
                 ))
         );
-        assert_eq!(upgrade_from_49(&old.to_string()).unwrap(), state);
+        let upgraded = upgrade_from_49(&old.to_string()).unwrap();
+        assert_eq!(upgraded, state);
+        assert!(upgraded.units.values().all(|u| u.name.is_none()));
     }
 
     #[test]

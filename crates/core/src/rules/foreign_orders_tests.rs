@@ -35,6 +35,10 @@ fn foreign_orders(s: &GameState, victim: PlayerId) -> Vec<Order> {
                 unit,
                 perk: VeteranPerk::Bulwark,
             },
+            Order::RenameUnit {
+                unit,
+                name: "Hijacked".into(),
+            },
             Order::Pillage { unit },
             Order::SetAutomation {
                 unit,

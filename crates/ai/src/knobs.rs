@@ -58,12 +58,14 @@ impl Knobs {
         }
     }
 
-    /// Difficulty-aware base knobs before `difficulty::scale_knobs`.
-    /// Easy and Normal always use `for_faction`, preserving legacy tape pins.
+    /// Base personality before difficulty scaling. Hard-only faction retunes live here
+    /// (Easy and Normal retain `for_faction` to preserve tape pins):
+    /// - Hard Mongols: cannot build Walls, so economy/science/war discipline keeps cities safe.
+    /// - Hard Aztecs: economy- and science-first mid/late-game scaling with disciplined
+    ///   aggression so strong T100-T150 empires convert instead of stalling at T200+.
     pub fn for_faction_difficulty(faction: Faction, difficulty: AiDifficulty) -> Self {
         match (faction, difficulty) {
-            // Hard Aztecs: economy- and science-first mid/late-game scaling with disciplined
-            // aggression so strong T100-T150 empires convert instead of stalling at T200+.
+            (Faction::Mongols, AiDifficulty::Hard) => Knobs::new(60, 70, 95, 100, 0),
             (Faction::Aztecs, AiDifficulty::Hard) => Knobs::new(75, 55, 85, 100, 45),
             _ => Self::for_faction(faction),
         }
@@ -134,12 +136,34 @@ mod tests {
             );
         }
         for f in Faction::ALL {
-            if f != Faction::Aztecs {
+            if f != Faction::Aztecs && f != Faction::Mongols {
                 assert_eq!(
                     Knobs::for_faction_difficulty(f, AiDifficulty::Hard),
                     Knobs::for_faction(f)
                 );
             }
+        }
+    }
+
+    #[test]
+    fn hard_mongols_knobs_preserve_easy_and_normal() {
+        use legatum_core::AiDifficulty;
+        assert_eq!(
+            Knobs::for_faction_difficulty(Faction::Mongols, AiDifficulty::Easy),
+            Knobs::for_faction(Faction::Mongols)
+        );
+        assert_eq!(
+            Knobs::for_faction_difficulty(Faction::Mongols, AiDifficulty::Normal),
+            Knobs::for_faction(Faction::Mongols)
+        );
+        let hard = Knobs::for_faction_difficulty(Faction::Mongols, AiDifficulty::Hard);
+        assert_eq!(hard, hard.clamped());
+        assert_eq!(hard.aggression, 0);
+        for f in Faction::ALL.into_iter().filter(|f| *f != Faction::Mongols) {
+            assert_eq!(
+                Knobs::for_faction_difficulty(f, AiDifficulty::Hard),
+                Knobs::for_faction(f)
+            );
         }
     }
 }

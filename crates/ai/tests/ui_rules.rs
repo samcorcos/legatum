@@ -478,6 +478,7 @@ fn ui_rules_match_core() {
         "mountedMoves": data::MOUNTED_MOVES,
         "mongolWallsReason": data::MONGOL_WALLS_REASON,
         "mongolsHorseCostPercent": legatum_core::economy::MONGOLS_HORSE_COST_PERCENT,
+        "romeBarbarianBonusPercent": data::ROME_BARBARIAN_BONUS_PERCENT,
         "tankMoves": data::TANK_MOVES,
         "earlyTankMoves": data::EARLY_TANK_MOVES,
         "indirectFire": ui_units()
@@ -535,6 +536,7 @@ fn ui_rules_match_core() {
             "strengthPercent": data::PROMOTION_STRENGTH_PERCENT,
             "maxVeteranTiers": promotion::MAX_VETERAN_TIERS,
             "healHp": promotion::PROMOTION_HEAL_HP,
+            "maxUnitNameChars": promotion::MAX_UNIT_NAME_CHARS,
             "perks": promotion::ALL_PERKS
                 .iter()
                 .map(|&perk| {

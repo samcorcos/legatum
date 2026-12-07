@@ -137,6 +137,7 @@ pub fn unit_with_id(
         siege: false,
         xp: crate::rules::promotion::starting_xp(state, owner, kind),
         promotions: Vec::new(),
+        name: None,
         fortify: 0,
         acted: false,
         attack_revealed_to: Default::default(),

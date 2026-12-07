@@ -190,6 +190,135 @@ pub fn check_promote(
     Ok(())
 }
 
+/// Maximum number of Unicode scalar values allowed in a veteran unit's name.
+pub const MAX_UNIT_NAME_CHARS: usize = 32;
+
+fn is_hidden_format_char(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{AD}'
+                | '\u{61C}'
+                | '\u{200B}'..='\u{200F}'
+                | '\u{202A}'..='\u{202E}'
+                | '\u{2060}'..='\u{2064}'
+                | '\u{2066}'..='\u{206F}'
+                | '\u{FEFF}'
+        )
+}
+
+/// Validate and normalize a player-supplied veteran unit name.
+///
+/// Rejects control and invisible formatting/bidi characters, empty/whitespace-only strings,
+/// and names exceeding [`MAX_UNIT_NAME_CHARS`] Unicode scalar values; trims outer whitespace
+/// and collapses internal runs.
+pub fn sanitize_unit_name(raw: &str) -> Result<String, String> {
+    if raw.chars().any(is_hidden_format_char) {
+        return Err("Unit name cannot contain control or invisible formatting characters".into());
+    }
+    let cleaned = raw.split_whitespace().collect::<Vec<_>>().join(" ");
+    if cleaned.is_empty() {
+        return Err("Unit name cannot be empty".into());
+    }
+    if cleaned.chars().count() > MAX_UNIT_NAME_CHARS {
+        return Err(format!(
+            "Unit name must be at most {MAX_UNIT_NAME_CHARS} characters"
+        ));
+    }
+    Ok(cleaned)
+}
+
+fn ordinal(n: u32) -> String {
+    let suffix = match (n % 100, n % 10) {
+        (11..=13, _) => "th",
+        (_, 1) => "st",
+        (_, 2) => "nd",
+        (_, 3) => "rd",
+        _ => "th",
+    };
+    format!("{n}{suffix}")
+}
+
+/// Deterministic, faction-flavored military title assigned when a ground combat unit chooses its
+/// 3rd veteran specialization. Consumes zero RNG and uses the unit's id so every veteran in a
+/// game gets a distinct ordinal.
+pub fn default_veteran_name(faction: Faction, kind: UnitKind, id: UnitId) -> String {
+    use Faction::*;
+    use UnitClass::*;
+    let titles: [&str; 3] = match (faction, data::unit_class(kind)) {
+        (Rome, Some(Melee)) => ["Legio", "Praetorian Guard", "Cohort"],
+        (Rome, Some(Ranged)) => ["Sagittarii", "Ballista Battery", "Velites"],
+        (Rome, Some(Mounted)) => ["Equites", "Ala Cavalry", "Cataphractarii"],
+        (Sparta, Some(Melee)) => ["Mora", "Hippeis Guard", "Iron Phalanx"],
+        (Sparta, Some(Ranged)) => ["Skiritai", "Helot Skirmishers", "Peltast Band"],
+        (Sparta, Some(Mounted)) => ["Laconian Horse", "Hipparchy", "Outriders"],
+        (Athens, Some(Melee)) => ["Hoplite Taxis", "Athenian Phalanx", "Piraeus Guard"],
+        (Athens, Some(Ranged)) => ["Toxotai", "Acropolis Archers", "Siege Battery"],
+        (Athens, Some(Mounted)) => ["Hippeis", "Attic Cavalry", "Prodromoi"],
+        (Byzantium, Some(Melee)) => ["Varangian Guard", "Tagma", "Thematic Guard"],
+        (Byzantium, Some(Ranged)) => ["Toxotai", "Greek Fire Corps", "Siphon Battery"],
+        (Byzantium, Some(Mounted)) => ["Kataphraktoi", "Scholae", "Excubitors"],
+        (Egypt, Some(Melee)) => ["Medjay", "Pharaoh's Guard", "Khopesh Division"],
+        (Egypt, Some(Ranged)) => ["Nubian Archers", "Nile Bowmen", "Sun Battery"],
+        (Egypt, Some(Mounted)) => ["Chariot Corps", "Desert Lancers", "Horus Riders"],
+        (Aztecs, Some(Melee)) => ["Jaguar Warriors", "Eagle Warriors", "Cuachicqueh"],
+        (Aztecs, Some(Ranged)) => ["Atlatl Corps", "Obsidian Slingers", "Teocalli Battery"],
+        (Aztecs, Some(Mounted)) => ["Tlacochcalcatl", "Coyote Runners", "Sun Riders"],
+        (Celts, Some(Melee)) => ["Fianna", "Gallowglass", "Highland Clan"],
+        (Celts, Some(Ranged)) => ["Slingers", "Forest Bowmen", "Crag Battery"],
+        (Celts, Some(Mounted)) => ["Essedarii", "Border Reivers", "Celtic Horse"],
+        (Germany, Some(Melee)) => ["Landsknechts", "Grenadiers", "Iron Division"],
+        (Germany, Some(Ranged)) => ["Jaegers", "Krupp Battery", "Fusiliers"],
+        (Germany, Some(Mounted)) => ["Panzer Division", "Uhlan Lancers", "Cuirassiers"],
+        (Mongols, Some(Melee)) => ["Kheshig", "Tumen Guard", "Noyan Foot"],
+        (Mongols, Some(Ranged)) => ["Steppe Bowmen", "Mangonel Corps", "Ordu Archers"],
+        (Mongols, Some(Mounted)) => ["Horde", "Keshig Riders", "Golden Tumen"],
+        (India, Some(Melee)) => ["Rajput Guard", "Kshatriya Corps", "Deccan Foot"],
+        (India, Some(Ranged)) => ["Dhanurdhara", "Bamboo Bowmen", "Mysore Battery"],
+        (India, Some(Mounted)) => ["Mahout Corps", "Maratha Horse", "Sawar Lancers"],
+        (Switzerland, Some(Melee)) => ["Swiss Guard", "Alpine Pike", "Halberdiers"],
+        (Switzerland, Some(Ranged)) => ["Crossbow Guild", "Marksmen", "Redoubt Battery"],
+        (Switzerland, Some(Mounted)) => ["Dragoon Corps", "Alpine Lancers", "Swiss Horse"],
+        (_, _) => ["Veteran Corps", "Guard Regiment", "Vanguard"],
+    };
+    let ord = ordinal(id.0.saturating_add(1));
+    let title = titles[(id.0 as usize) % titles.len()];
+    format!("{ord} {title}")
+}
+
+/// Validate `Order::RenameUnit { unit, name }` and return the sanitized name.
+pub fn check_rename(
+    state: &GameState,
+    player: PlayerId,
+    id: UnitId,
+    raw_name: &str,
+) -> Result<String, String> {
+    let u = state
+        .units
+        .get(&id)
+        .ok_or_else(|| format!("Unknown unit {}", id.0))?;
+    if u.owner != player {
+        return Err("Not your unit".into());
+    }
+    let Some(class) = data::unit_class(u.kind) else {
+        return Err(format!(
+            "{} cannot receive a veteran name",
+            data::unit_name(u.kind)
+        ));
+    };
+    if class == UnitClass::Air {
+        return Err("Aircraft do not take ground veteran names".into());
+    }
+    let off = state.setup.rule_experiments.faction_rules_off;
+    let faction = state.player(player).faction;
+    if level_for_rules(off, faction, u.xp) < MAX_VETERAN_TIERS {
+        return Err(format!(
+            "Unit must reach promotion level {MAX_VETERAN_TIERS} to be named"
+        ));
+    }
+    sanitize_unit_name(raw_name)
+}
+
 /// Extra movement points granted by chosen veteran specializations.
 pub fn movement_bonus(perks: &[VeteranPerk]) -> i32 {
     perks
@@ -1127,5 +1256,302 @@ mod tests {
         );
         let actual_dmg = next.units.get(&d).map_or(100, |u| 100 - u.hp);
         assert_eq!(actual_dmg, total_forecast_dmg.min(100));
+    }
+
+    #[test]
+    fn default_veteran_names_are_deterministic_and_valid_for_all_factions() {
+        let kinds = [UnitKind::Spearman, UnitKind::Archer, UnitKind::Horseman];
+        for faction in Faction::ALL {
+            for kind in kinds {
+                let first = default_veteran_name(faction, kind, UnitId(0));
+                let second = default_veteran_name(faction, kind, UnitId(1));
+                let repeat = default_veteran_name(faction, kind, UnitId(0));
+                assert_eq!(first, repeat, "default name must be deterministic");
+                assert_ne!(
+                    first, second,
+                    "distinct unit ids must produce distinct names"
+                );
+                assert_eq!(
+                    sanitize_unit_name(&first).unwrap(),
+                    first,
+                    "generated name {first:?} must pass sanitization"
+                );
+                assert!(first.starts_with("1st "));
+                assert!(second.starts_with("2nd "));
+            }
+        }
+        assert!(
+            default_veteran_name(Faction::Rome, UnitKind::Spearman, UnitId(10))
+                .starts_with("11th ")
+        );
+        assert!(
+            default_veteran_name(Faction::Rome, UnitKind::Spearman, UnitId(11))
+                .starts_with("12th ")
+        );
+        assert!(
+            default_veteran_name(Faction::Rome, UnitKind::Spearman, UnitId(12))
+                .starts_with("13th ")
+        );
+        assert!(
+            default_veteran_name(Faction::Rome, UnitKind::Spearman, UnitId(20))
+                .starts_with("21st ")
+        );
+    }
+
+    #[test]
+    fn tier_3_promotion_assigns_default_name_and_survives_upgrade_and_serde() {
+        let mut s = game(&[0, 1]);
+        s.players[0].faction = Faction::Rome;
+        s.players[0].gold = 500;
+        s.players[0].techs.extend([
+            TechId::BronzeWorking,
+            TechId::Mathematics,
+            TechId::IronWorking,
+            TechId::Feudalism,
+        ]);
+        let a = unit(&mut s, 0, UnitKind::Spearman, hex(4, 4));
+        // Own territory + Iron supply so UpgradeUnit is valid.
+        for h in hex(4, 4).within(1) {
+            if let Some(t) = s.map.get_mut(h) {
+                t.owner = Some(PlayerId(0));
+            }
+        }
+        s.map.get_mut(hex(4, 5)).unwrap().resource = Some(crate::Resource::Iron);
+        s.units.get_mut(&a).unwrap().xp = threshold(3).unwrap();
+
+        // Tier 1 & Tier 2 do not assign a name.
+        let (s1, _) = resolve_units(
+            &s,
+            &orders(
+                0,
+                vec![Order::PromoteUnit {
+                    unit: a,
+                    perk: VeteranPerk::Bulwark,
+                }],
+            ),
+        );
+        assert_eq!(s1.units[&a].name, None);
+        let (s2, _) = resolve_units(
+            &s1,
+            &orders(
+                0,
+                vec![Order::PromoteUnit {
+                    unit: a,
+                    perk: VeteranPerk::HoldTheLine,
+                }],
+            ),
+        );
+        assert_eq!(s2.units[&a].name, None);
+
+        // Tier 3 assigns the deterministic default name.
+        let (s3, _) = resolve_units(
+            &s2,
+            &orders(
+                0,
+                vec![Order::PromoteUnit {
+                    unit: a,
+                    perk: VeteranPerk::Stalwart,
+                }],
+            ),
+        );
+        let expected = default_veteran_name(Faction::Rome, UnitKind::Spearman, a);
+        assert_eq!(s3.units[&a].name.as_deref(), Some(expected.as_str()));
+
+        // Custom rename persists across UpgradeUnit and JSON round-trip.
+        let (s4, _) = resolve_units(
+            &s3,
+            &orders(
+                0,
+                vec![Order::RenameUnit {
+                    unit: a,
+                    name: "  Iron   Cohort  ".into(),
+                }],
+            ),
+        );
+        assert_eq!(s4.units[&a].name.as_deref(), Some("Iron Cohort"));
+
+        let (upgraded, events) =
+            resolve_units(&s4, &orders(0, vec![Order::UpgradeUnit { unit: a }]));
+        assert_ne!(upgraded.units[&a].kind, UnitKind::Spearman, "{events:?}");
+        assert_eq!(upgraded.units[&a].name.as_deref(), Some("Iron Cohort"));
+
+        let json = serde_json::to_string(&upgraded).unwrap();
+        let reloaded: GameState = serde_json::from_str(&json).unwrap();
+        assert_eq!(reloaded.units[&a].name.as_deref(), Some("Iron Cohort"));
+    }
+
+    #[test]
+    fn rename_unit_validation_and_free_action_ordering() {
+        let mut s = game(&[0, 1]);
+        let a = unit(&mut s, 0, UnitKind::Spearman, hex(4, 4));
+        let settler = unit(&mut s, 0, UnitKind::Settler, hex(5, 4));
+
+        // Level 0, 1, 2 are refused.
+        for xp in [0, threshold(1).unwrap(), threshold(2).unwrap()] {
+            s.units.get_mut(&a).unwrap().xp = xp;
+            assert!(check_rename(&s, PlayerId(0), a, "Valid Name").is_err());
+        }
+
+        // Level 3 unlocks renaming; Settler and foreign owner stay refused.
+        s.units.get_mut(&a).unwrap().xp = threshold(3).unwrap();
+        assert!(check_rename(&s, PlayerId(1), a, "Stolen").is_err());
+        assert!(check_rename(&s, PlayerId(0), settler, "Settler Squad").is_err());
+
+        // Sanitization rules.
+        assert!(check_rename(&s, PlayerId(0), a, "   ").is_err());
+        assert!(check_rename(&s, PlayerId(0), a, "Bad\nName").is_err());
+        assert!(check_rename(&s, PlayerId(0), a, "Bad\tName").is_err());
+        assert!(check_rename(&s, PlayerId(0), a, &"A".repeat(MAX_UNIT_NAME_CHARS + 1)).is_err());
+        assert_eq!(
+            check_rename(&s, PlayerId(0), a, &"A".repeat(MAX_UNIT_NAME_CHARS)).unwrap(),
+            "A".repeat(MAX_UNIT_NAME_CHARS)
+        );
+        assert_eq!(
+            check_rename(&s, PlayerId(0), a, "  The   Old   Guard ").unwrap(),
+            "The Old Guard"
+        );
+
+        // Duplicate RenameUnit in one turn is refused by validate_orders.
+        let dup_errors = crate::validate_orders(
+            &s,
+            PlayerId(0),
+            &[
+                Order::RenameUnit {
+                    unit: a,
+                    name: "First".into(),
+                },
+                Order::RenameUnit {
+                    unit: a,
+                    name: "Second".into(),
+                },
+            ],
+        );
+        assert_eq!(dup_errors.len(), 1);
+        assert_eq!(dup_errors[0].index, 1);
+
+        // PromoteUnit (tier 3) + RenameUnit + MoveUnit all validate and resolve together;
+        // the custom name wins over the default tier-3 name.
+        s.units.get_mut(&a).unwrap().promotions =
+            vec![VeteranPerk::Bulwark, VeteranPerk::HoldTheLine];
+        let combo = vec![
+            Order::PromoteUnit {
+                unit: a,
+                perk: VeteranPerk::Stalwart,
+            },
+            Order::RenameUnit {
+                unit: a,
+                name: "Red Lions".into(),
+            },
+            Order::MoveUnit {
+                unit: a,
+                to: hex(5, 5),
+            },
+        ];
+        assert!(crate::validate_orders(&s, PlayerId(0), &combo).is_empty());
+        let (next, _) = resolve_units(&s, &orders(0, combo));
+        assert_eq!(next.units[&a].name.as_deref(), Some("Red Lions"));
+        assert_eq!(next.units[&a].pos, hex(5, 5));
+    }
+
+    #[test]
+    fn veteran_name_respects_fog_of_war_and_reports_on_unit_destroyed() {
+        let mut s = game(&[0, 1]);
+        let a = unit(&mut s, 0, UnitKind::Spearman, hex(2, 2));
+        let b = unit(&mut s, 1, UnitKind::Spearman, hex(10, 10));
+        s.units.get_mut(&a).unwrap().xp = threshold(3).unwrap();
+        s.units.get_mut(&a).unwrap().name = Some("1st Legio".into());
+        s.units.get_mut(&b).unwrap().xp = threshold(3).unwrap();
+        s.units.get_mut(&b).unwrap().name = Some("Hidden Guard".into());
+
+        // Hidden enemy unit is not in P0's view, so its name is never leaked.
+        let view_p0 = crate::view::player_view(&s, PlayerId(0));
+        assert_eq!(
+            view_p0
+                .units
+                .iter()
+                .find(|u| u.id == a)
+                .and_then(|u| u.name.as_deref()),
+            Some("1st Legio")
+        );
+        assert!(view_p0.units.iter().all(|u| u.id != b));
+
+        // Once b moves into sight, its veteran name becomes visible.
+        s.units.get_mut(&b).unwrap().pos = hex(3, 2);
+        let view_p0_seen = crate::view::player_view(&s, PlayerId(0));
+        assert_eq!(
+            view_p0_seen
+                .units
+                .iter()
+                .find(|u| u.id == b)
+                .and_then(|u| u.name.as_deref()),
+            Some("Hidden Guard")
+        );
+
+        // Destroying a named veteran records unit_name on Event::UnitDestroyed.
+        let mut events = Vec::new();
+        crate::rules::battle::destroy_unit(&mut s, a, &mut events);
+        assert!(events.iter().any(|e| matches!(
+            e,
+            Event::UnitDestroyed {
+                unit,
+                unit_name: Some(name),
+                ..
+            } if *unit == a && name == "1st Legio"
+        )));
+    }
+
+    #[test]
+    fn sanitize_unit_name_rejects_invisible_and_bidi_formatting_and_counts_scalars() {
+        // Zero-width space, BOM, soft hyphen, and bidi override/isolate marks are rejected.
+        assert!(sanitize_unit_name("\u{200B}").is_err());
+        assert!(sanitize_unit_name("\u{FEFF}").is_err());
+        assert!(sanitize_unit_name("Iron\u{AD}Guard").is_err());
+        assert!(sanitize_unit_name("Guard\u{202E}txt").is_err());
+        assert!(sanitize_unit_name("\u{2066}Legio\u{2069}").is_err());
+        assert!(sanitize_unit_name("1st\u{061C}Legio").is_err());
+
+        // Supplementary characters (non-BMP, 2 UTF-16 code units each) are counted by Unicode scalar value.
+        let max_astral = "🛡".repeat(MAX_UNIT_NAME_CHARS);
+        assert_eq!(sanitize_unit_name(&max_astral), Ok(max_astral));
+        let over_astral = "🛡".repeat(MAX_UNIT_NAME_CHARS + 1);
+        assert!(sanitize_unit_name(&over_astral).is_err());
+    }
+
+    #[test]
+    fn invalid_first_rename_followed_by_valid_rename_matches_in_validation_and_resolution() {
+        let mut s = game(&[0, 1]);
+        let a = unit(&mut s, 0, UnitKind::Spearman, hex(4, 4));
+        s.units.get_mut(&a).unwrap().xp = threshold(3).unwrap();
+        s.units.get_mut(&a).unwrap().promotions = vec![
+            VeteranPerk::Bulwark,
+            VeteranPerk::HoldTheLine,
+            VeteranPerk::Stalwart,
+        ];
+        s.units.get_mut(&a).unwrap().name = Some("1st Legio".into());
+
+        let batch = vec![
+            Order::RenameUnit {
+                unit: a,
+                name: "   ".into(),
+            },
+            Order::RenameUnit {
+                unit: a,
+                name: "Iron Wolves".into(),
+            },
+        ];
+
+        // Validation rejects only order 0 (invalid name) and accepts order 1.
+        let errs = crate::validate_orders(&s, PlayerId(0), &batch);
+        assert_eq!(errs.len(), 1);
+        assert_eq!(errs[0].index, 0);
+
+        // Resolution agrees: emits 1 OrderFailed for order 0 and applies order 1's valid name.
+        let (next, events) = resolve_units(&s, &orders(0, batch));
+        let failed: Vec<_> = events
+            .iter()
+            .filter(|e| matches!(e, Event::OrderFailed { .. }))
+            .collect();
+        assert_eq!(failed.len(), 1);
+        assert_eq!(next.units[&a].name.as_deref(), Some("Iron Wolves"));
     }
 }

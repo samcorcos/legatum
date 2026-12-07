@@ -524,16 +524,20 @@ impl Planner<'_> {
             && (found_now || !self.rome_opening_active())
             && self.hard_defense()
             && self.decisions.roman_founders > 0
-            && (found_now || self.ctx.own_cities.len() < 6)
+            && self.rome_wants_more_cities()
         {
             // Gene `roman_finish_siege`: a siege whose capture still forecasts keeps its
             // committed units; a captured city is worth more than a founded one.
             let siege = self.roman_live_siege();
             // Gene `rome_found_now`: a wounded veteran fights on only where
-            // `rome_wounded_fights_on` says so. Gene `rome_recruit_captures`: a badly hurt
-            // unit one fight from its promotion counts as one.
+            // `rome_wounded_fights_on` says so. Once established (>= 4 cities), only pull
+            // level-1 recruits back to heal for founding so elite level-2+ fighters stay in war.
+            let own_cities = self.ctx.own_cities.len();
             let wounded = |p: &Self, u: &UnitView| {
-                (u.level >= 1 && u.hp < legatum_core::data::UNIT_HP) || p.rome_near_veteran_hurt(u)
+                (u.level >= 1
+                    && (own_cities < 4 || u.level == 1)
+                    && u.hp < legatum_core::data::UNIT_HP)
+                    || p.rome_near_veteran_hurt(u)
             };
             let kept: Vec<UnitId> = if found_now {
                 self.ctx

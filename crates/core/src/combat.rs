@@ -423,6 +423,50 @@ pub fn add_phalanx_rules(
 /// The breakdown line the phalanx adds.
 pub const PHALANX_LABEL: &str = "Phalanx: next to another Hoplite";
 
+/// The breakdown line of Rome's combat strength bonus against Barbarians (states the percentage).
+pub const ROME_VS_BARBARIANS_LABEL: &str = "Rome against barbarians (+50%)";
+
+/// Strength a unit of `faction` gains when fighting a Barbarian unit (`data::ROME_BARBARIAN_BONUS_PERCENT`
+/// of its base strength, or ranged strength when `ranged`, rounded down). Applies both when
+/// attacking and when defending; 0 for non-Roman units, against non-Barbarians, or when
+/// `FactionRule::RomeBarbarianBonus` is switched off.
+pub fn rome_barbarian_bonus_rules(
+    off: FactionRuleSet,
+    faction: Faction,
+    made_by: Faction,
+    kind: UnitKind,
+    ranged: bool,
+    vs_barbarian: bool,
+) -> i32 {
+    if vs_barbarian
+        && faction == Faction::Rome
+        && !off.contains(crate::experiments::FactionRule::RomeBarbarianBonus)
+    {
+        let stats = data::unit_stats_made_by_rules(off, faction, made_by, kind);
+        let base = if ranged { stats.ranged } else { stats.strength };
+        base * data::ROME_BARBARIAN_BONUS_PERCENT / 100
+    } else {
+        0
+    }
+}
+
+/// Add Rome's combat bonus against Barbarians to a strength breakdown (nothing when it does not
+/// apply).
+pub fn add_rome_barbarian_bonus_rules(
+    b: &mut Breakdown,
+    off: FactionRuleSet,
+    faction: Faction,
+    made_by: Faction,
+    kind: UnitKind,
+    ranged: bool,
+    vs_barbarian: bool,
+) {
+    let bonus = rome_barbarian_bonus_rules(off, faction, made_by, kind, ranged, vs_barbarian);
+    if bonus != 0 {
+        b.add(ROME_VS_BARBARIANS_LABEL, bonus);
+    }
+}
+
 /// Build an attacker's strength in the same order for resolution and both forecasts.
 /// `meeting` is only meaningful for a melee fight; `city` adds the city-specific modifiers.
 /// `faction` is the owner's (its faction-wide rules); `made_by` the faction whose version of the

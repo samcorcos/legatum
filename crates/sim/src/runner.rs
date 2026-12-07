@@ -1903,6 +1903,7 @@ mod tests {
                 owner: PlayerId(1),
                 unit_kind: UnitKind::Scout,
                 at: Hex::new(0, 0),
+                unit_name: None,
             },
             Event::OrderFailed {
                 player: PlayerId(0),

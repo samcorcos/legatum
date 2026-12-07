@@ -93,6 +93,17 @@ export function pendingPromoteOrder(orders: Order[], unit: UnitId): PromoteOrder
   return orders.find((o): o is PromoteOrder => o.type === 'PromoteUnit' && o.unit === unit);
 }
 
+export type RenameOrder = Extract<Order, { type: 'RenameUnit' }>;
+
+/** Set or replace a unit's free-action veteran rename without touching its normal turn action. */
+export function setRenameOrder(orders: Order[], unit: UnitId, name: string): Order[] {
+  return [...orders.filter((o) => !(o.type === 'RenameUnit' && o.unit === unit)), { type: 'RenameUnit', unit, name }];
+}
+
+export function pendingRenameOrder(orders: Order[], unit: UnitId): RenameOrder | undefined {
+  return orders.find((o): o is RenameOrder => o.type === 'RenameUnit' && o.unit === unit);
+}
+
 export function setProductionQueue(orders: Order[], city: CityId, queue: ProductionItem[]): Order[] {
   const rest = orders.filter((o) => !((o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city));
   const buy = rest.findIndex((o) => isPurchase(o, city));
@@ -321,6 +332,8 @@ export function describeOrder(o: Order, view: PlayerView): string {
       return `${unit(o.unit)}: equip Siege`;
     case 'PromoteUnit':
       return `${unit(o.unit)}: promote (${perkName(o.perk)})`;
+    case 'RenameUnit':
+      return `${unit(o.unit)}: rename to ${o.name}`;
     case 'Raze':
       return `Raze ${city(o.city)}`;
     case 'Pillage': {

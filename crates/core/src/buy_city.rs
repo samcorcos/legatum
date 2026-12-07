@@ -621,6 +621,7 @@ pub fn transfer_city(state: &mut GameState, city: CityId, to: PlayerId, events: 
                     owner: from,
                     unit_kind: a.kind,
                     at: pos,
+                    unit_name: None,
                 });
             }
         }

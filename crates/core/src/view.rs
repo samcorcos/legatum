@@ -378,6 +378,9 @@ pub struct UnitView {
     /// Chosen veteran specializations (public, like `level`, so every combat forecast includes them).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub promotions: Vec<VeteranPerk>,
+    /// Deterministic or player-chosen veteran name (visible only where the unit itself is visible).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     /// Own ground combat units only: when an unpicked veteran promotion tier is ready, the two
     /// binary A/B choices available via `Order::PromoteUnit`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3008,6 +3011,7 @@ fn unit_view(
             None
         },
         promotions: u.promotions.clone(),
+        name: u.name.clone(),
         promotion_choices: if own {
             crate::rules::promotion::next_choices_for_rules(
                 state.setup.rule_experiments.faction_rules_off,

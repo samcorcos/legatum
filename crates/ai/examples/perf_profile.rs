@@ -113,6 +113,9 @@ fn encode(order: &Order) -> Vec<i32> {
         Order::UpgradeUnit { unit } => [8, unit.0 as i32, 0, 0],
         Order::UpgradeSiege { unit } => [17, unit.0 as i32, 0, 0],
         Order::PromoteUnit { unit, perk } => [20, unit.0 as i32, perk as i32, 0],
+        Order::RenameUnit { .. } => {
+            panic!("numeric profiling tape does not encode unit rename orders")
+        }
         Order::Pillage { unit } => [19, unit.0 as i32, 0, 0],
         Order::Action { .. } => panic!("numeric profiling tape does not encode empire actions"),
         Order::GiveGold { .. } => panic!("numeric profiling tape does not encode Gold gifts"),
