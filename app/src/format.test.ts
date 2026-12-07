@@ -587,7 +587,7 @@ describe('event formatting', () => {
       { type: 'UnitDestroyed', unit: 7, owner: 0, unit_kind: 'Spearman', at: { q: 2, r: 2 }, unit_name: '1st Legio' },
       ctx,
     );
-    expect(fallen.text).toBe('1st Legio (your Spearman) fell at Tithe Station');
+    expect(fallen.text).toBe('1st Legio (your Spearman) fell at this tile');
     expect(fallen.tone).toBe('bad');
   });
 

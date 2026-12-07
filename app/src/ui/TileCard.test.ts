@@ -334,7 +334,7 @@ it('shows veteran unit name on TileCard when present', async () => {
   const hex = { q: 1, r: 1 };
   v.units = [{
     id: 1, owner: 0, kind: 'Spearman', pos: hex, hp: 100, moves_left: 2, max_moves: 2,
-    strength: 20, ranged: 0, range: 0, military: true, fortify: 0, level: 3, name: '1st Legio',
+    strength: 20, ranged: 0, range: 0, military: true, fortify: 0, goto: null, level: 3, name: '1st Legio',
     upgrade_cost: null,
   }];
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);

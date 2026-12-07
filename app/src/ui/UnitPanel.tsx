@@ -109,6 +109,9 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   const exploring = isExploring(unit, orders);
   const pending = pendingUnitOrder(orders, unit.id);
   const pendingPromote = pendingPromoteOrder(orders, unit.id);
+  const pendingRename = pendingRenameOrder(orders, unit.id);
+  const veteranName = pendingRename?.name ?? unit.name ?? null;
+  const canRename = mine && !over && unit.military && level >= 3;
   // The Heal order that just ended at full health: the card and the Next decision button say so, not only the report.
   const healedLastTurn = useGame((st) => !!st.report?.events?.[st.seat]?.some((e) => e.type === 'UnitHealed' && e.unit === unit.id));
   // A garrison its city's occupation lock just released: it asks for orders like an idle unit until answered.
