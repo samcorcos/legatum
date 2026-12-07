@@ -641,7 +641,7 @@ pub const BUILTIN_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Sparta, "roadworks_war_per_enemy", 100),
     (Faction::Mongols, "roadworks_war_per_enemy", 40),
     (Faction::Sparta, "second_front_temperament", 25),
-    (Faction::Mongols, "second_front_temperament", -50),
+    (Faction::Mongols, "second_front_temperament", 10),
     (Faction::Athens, "army_growth_trigger", 277),
     (Faction::Athens, "army_rush_extra", 6),
     (Faction::Athens, "army_war_extra", 0),
@@ -896,6 +896,15 @@ impl DecisionParams {
             self.india_network_guard = 0;
             self.defend_margin_percent = shared.defend_margin_percent;
             self.door_defense = shared.door_defense;
+        }
+        // Keep the older Mongol temperament (10) in BUILTIN_FACTION_DECISIONS for horde-off
+        // controls (`mongol_horde: 0`); with `mongol_horde > 0` and no explicit temperament
+        // override, unwalled Mongols avoids opening second fronts (`-50`).
+        if faction == Faction::Mongols
+            && self.mongol_horde > 0
+            && self.second_front_temperament == 10
+        {
+            self.second_front_temperament = -50;
         }
         self
     }
@@ -1280,7 +1289,13 @@ mod tests {
         let stock =
             ScriptedBrain::with_difficulty(Faction::Mongols, 1, PlayerId(0), AiDifficulty::Hard);
         assert_eq!(stock.knobs, hard_default);
-        assert_eq!(stock.decisions.second_front_temperament, -50);
+        assert_eq!(
+            stock
+                .decisions
+                .for_faction(Faction::Mongols)
+                .second_front_temperament,
+            -50
+        );
 
         let control: AiParams = serde_json::from_str(r#"{"schema":1,"name":"control"}"#).unwrap();
         let control_reloaded: AiParams =
@@ -1294,7 +1309,12 @@ mod tests {
                 cfg,
             );
             assert_eq!(m.knobs, hard_default);
-            assert_eq!(m.decisions.second_front_temperament, -50);
+            assert_eq!(
+                m.decisions
+                    .for_faction(Faction::Mongols)
+                    .second_front_temperament,
+                -50
+            );
             let s = ScriptedBrain::with_params(
                 Faction::Sparta,
                 1,
@@ -1302,11 +1322,17 @@ mod tests {
                 AiDifficulty::Normal,
                 cfg,
             );
-            assert_eq!(s.decisions.second_front_temperament, 25);
+            assert_eq!(
+                s.decisions
+                    .for_faction(Faction::Sparta)
+                    .second_front_temperament,
+                25
+            );
         }
 
         // Exported builtin config round-trips and matches stock; editing a serialized builtin
-        // with an explicit faction_override (e.g. second_front_temperament = 0) stays authoritative.
+        // with an explicit faction_override (second_front_temperament = 0) or non-default
+        // top-level decisions.second_front_temperament stays authoritative.
         let exported: AiParams =
             serde_json::from_str(&serde_json::to_string(&AiParams::builtin()).unwrap()).unwrap();
         let from_exported = ScriptedBrain::with_params(
@@ -1317,7 +1343,13 @@ mod tests {
             &exported,
         );
         assert_eq!(from_exported.knobs, hard_default);
-        assert_eq!(from_exported.decisions.second_front_temperament, -50);
+        assert_eq!(
+            from_exported
+                .decisions
+                .for_faction(Faction::Mongols)
+                .second_front_temperament,
+            -50
+        );
 
         let mut edited_val = serde_json::to_value(AiParams::builtin()).unwrap();
         edited_val["faction_overrides"]["Mongols"]["second_front_temperament"] =
@@ -1330,12 +1362,58 @@ mod tests {
             AiDifficulty::Hard,
             &edited,
         );
-        assert_eq!(from_edited.decisions.second_front_temperament, 0);
+        assert_eq!(
+            from_edited
+                .decisions
+                .for_faction(Faction::Mongols)
+                .second_front_temperament,
+            0
+        );
 
-        // Explicit legacy 65/45/45/65/55 Mongol profile and explicit second_front_temperament=10
-        // stay authoritative across serialize -> reload even though they equal the old defaults.
+        let mut top_level_val = serde_json::to_value(AiParams::builtin()).unwrap();
+        top_level_val["decisions"]["second_front_temperament"] = serde_json::json!(-20);
+        let top_level: AiParams = serde_json::from_value(top_level_val).unwrap();
+        let from_top_level = ScriptedBrain::with_params(
+            Faction::Mongols,
+            1,
+            PlayerId(0),
+            AiDifficulty::Hard,
+            &top_level,
+        );
+        assert_eq!(
+            from_top_level
+                .decisions
+                .for_faction(Faction::Mongols)
+                .second_front_temperament,
+            -20
+        );
+
+        // Horde-off control (`mongol_horde: 0`) preserves legacy Mongol temperament (10).
+        let horde_off: AiParams = serde_json::from_str(
+            r#"{"schema":1,"name":"horde-off","faction_overrides":{"Mongols":{"mongol_horde":0}}}"#,
+        )
+        .unwrap();
+        horde_off.validate().unwrap();
+        let from_horde_off = ScriptedBrain::with_params(
+            Faction::Mongols,
+            1,
+            PlayerId(0),
+            AiDifficulty::Hard,
+            &horde_off,
+        );
+        assert_eq!(from_horde_off.decisions.mongol_horde, 0);
+        assert_eq!(
+            from_horde_off
+                .decisions
+                .for_faction(Faction::Mongols)
+                .second_front_temperament,
+            10
+        );
+
+        // Explicit legacy 65/45/45/65/55 Mongol profile stays authoritative across
+        // serialize -> reload even though it equals the old stock defaults.
         let explicit: AiParams = serde_json::from_str(
-            r#"{"schema":1,"name":"legacy-mongols","factions":{"Mongols":{"expansion":65,"military":45,"science":45,"economy":65,"aggression":55}},"faction_overrides":{"Mongols":{"second_front_temperament":10}}}"#,
+            r#"{"schema":1,"name":"legacy-mongols","factions":{"Mongols":{"expansion":65,"military":45,"science":45,"economy":65,"aggression":55}}}"#,
         )
         .unwrap();
         explicit.validate().unwrap();
@@ -1350,7 +1428,6 @@ mod tests {
                 cfg,
             );
             assert_eq!(b.knobs, difficulty::scale_knobs(legacy, AiDifficulty::Hard));
-            assert_eq!(b.decisions.second_front_temperament, 10);
         }
 
         // Easy and Normal stay on legacy knobs.
