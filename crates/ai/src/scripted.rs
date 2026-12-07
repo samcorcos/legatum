@@ -130,6 +130,27 @@ mod swiss_playbook_difficulty_tests {
         assert_eq!(normal.settler_chain_priority, 500);
         assert_eq!(normal.settler_min_site_score, 60);
     }
+
+    #[test]
+    fn hard_rome_retune_leaves_easy_and_normal_unchanged() {
+        let hard =
+            ScriptedBrain::with_difficulty(Faction::Rome, 1, PlayerId(0), AiDifficulty::Hard);
+        let normal =
+            ScriptedBrain::with_difficulty(Faction::Rome, 1, PlayerId(0), AiDifficulty::Normal);
+        let easy =
+            ScriptedBrain::with_difficulty(Faction::Rome, 1, PlayerId(0), AiDifficulty::Easy);
+
+        assert_eq!(hard.base, ScriptedBrain::HARD_ROME_BASE_KNOBS);
+        assert_eq!(hard.decisions.multifront_war_cap, 1);
+        assert_eq!(hard.decisions.walls_near_enemy_bonus, 150);
+
+        let stock = Knobs::for_faction(Faction::Rome);
+        let stock_dec = crate::DecisionParams::builtin_for(Faction::Rome);
+        assert_eq!(normal.base, stock);
+        assert_eq!(normal.decisions, stock_dec);
+        assert_eq!(easy.base, stock);
+        assert_eq!(easy.decisions, stock_dec);
+    }
 }
 
 impl ScriptedBrain {

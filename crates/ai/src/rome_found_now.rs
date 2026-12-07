@@ -159,7 +159,9 @@ impl Planner<'_> {
     /// Whether Hard Rome still wants to spend veterans founding ordinary cities.
     pub(crate) fn rome_wants_more_cities(&self) -> bool {
         let own_cities = self.ctx.own_cities.len();
-        self.turns_remaining() > 8 && own_cities < 10 && !(self.view().turn > 160 && own_cities >= 8)
+        self.turns_remaining() > 8
+            && own_cities < 10
+            && !(self.view().turn > 160 && own_cities >= 8)
     }
 
     /// Send every free veteran to found: on its tile when that is its site, else one march
