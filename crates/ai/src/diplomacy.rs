@@ -2134,12 +2134,6 @@ impl Planner<'_> {
                             && advantage >= self.decisions.peace_strong),
                 ),
             ),
-            // Unwalled Hard Mongols cannot turtle behind Walls in a losing or besieged war;
-            // cutting losses with Peace preserves cities and survival rate.
-            (
-                "unwalled mongol peace",
-                45 * i32::from(self.mongol_horde() && (danger_from_party || advantage <= -20)),
-            ),
             // Holding our own target: a war can only cost us VP before the clock ends.
             (
                 "own hold",

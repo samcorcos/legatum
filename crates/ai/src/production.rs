@@ -2338,9 +2338,22 @@ impl Planner<'_> {
             } else {
                 self.garrisoned_city_count()
             };
-            let guarded = self.mongol_peacetime_garrison().unwrap_or(guarded);
+            let mongol_unwalled_extra = if self.mongol_horde() {
+                if cities >= 5 {
+                    3
+                } else if cities >= 3 {
+                    2
+                } else if cities >= 2 {
+                    1
+                } else {
+                    0
+                }
+            } else {
+                0
+            };
             return guarded
                 + self.decisions.army_hard_extra
+                + mongol_unwalled_extra
                 + if k.military >= 70 {
                     self.decisions.army_military_bonus
                 } else {
@@ -4479,7 +4492,7 @@ impl Planner<'_> {
                         }
                         None => {
                             !(self.mongol_horde()
-                                && cities + t.settler_pipeline >= 7
+                                && cities + t.settler_pipeline >= 6
                                 && self.view().turn < 150)
                         }
                     } && self.wild_allows_settling();
@@ -4515,21 +4528,39 @@ impl Planner<'_> {
                             && self.difficulty == AiDifficulty::Hard
                             && self.view().rule_experiments.egypt_nile()
                             && has(BuildingKind::Granary));
-                    let developed = self.first_settler_pending(c)
-                        || (has_prod_building
-                            && (c.population >= 3 || has(BuildingKind::Granary)))
-                        // A grown city exports a citizen without waiting for a Workshop.
-                        || c.population >= 4
-                        || (!has(BuildingKind::Granary)
-                            && !has(BuildingKind::Workshop)
-                            && d.options.iter().all(|o| {
-                                !matches!(
-                                    o.item,
-                                    ProductionItem::Building {
-                                        building: BuildingKind::Granary | BuildingKind::Workshop
+                    let developed = if self.mongol_horde() && cities >= 4 {
+                        let needs_workshop = !has(BuildingKind::Workshop)
+                            && d.options.iter().any(|o| {
+                                o.item
+                                    == ProductionItem::Building {
+                                        building: BuildingKind::Workshop,
                                     }
-                                )
-                            }));
+                            });
+                        let needs_library = !has(BuildingKind::Library)
+                            && d.options.iter().any(|o| {
+                                o.item
+                                    == ProductionItem::Building {
+                                        building: BuildingKind::Library,
+                                    }
+                            });
+                        !needs_workshop && !needs_library && c.population >= 3
+                    } else {
+                        self.first_settler_pending(c)
+                            || (has_prod_building
+                                && (c.population >= 3 || has(BuildingKind::Granary)))
+                            // A grown city exports a citizen without waiting for a Workshop.
+                            || c.population >= 4
+                            || (!has(BuildingKind::Granary)
+                                && !has(BuildingKind::Workshop)
+                                && d.options.iter().all(|o| {
+                                    !matches!(
+                                        o.item,
+                                        ProductionItem::Building {
+                                            building: BuildingKind::Granary | BuildingKind::Workshop
+                                        }
+                                    )
+                                }))
+                    };
                     // Hard claims its first four sites before developing each colony;
                     // defended garrisons keep those young cities from feeding a rusher.
                     let hard = self.difficulty == legatum_core::AiDifficulty::Hard;
@@ -4840,10 +4871,15 @@ impl Planner<'_> {
                             o.item == ProductionItem::Unit { unit: UnitKind::Cataphract }
                                 && o.resource_blocker.is_none()
                         });
+                    let ranged_target = if self.mongol_horde() {
+                        (guarded / 2).max(2).min(4)
+                    } else {
+                        ((guarded + 1) / 2).min(2)
+                    };
                     if !mongol_keshig_window
                         && self.difficulty == legatum_core::AiDifficulty::Hard
                         && t.army > t.rangers
-                        && t.rangers < ((guarded + 1) / 2).min(2)
+                        && t.rangers < ranged_target
                         && (cities >= 2
                             || !self.first_settler_pending(c)
                             || self.opening_exposed(c))
@@ -4858,9 +4894,7 @@ impl Planner<'_> {
                     // Gene `swiss_playbook`: walled cities need no troop; the two free
                     // units stay the floor. Gene `celts_playbook` part 1: sheltered Celtic
                     // cities need none either (`guarded`).
-                    let minimum = if let Some(peacetime) = self.mongol_peacetime_garrison() {
-                        peacetime
-                    } else if self.decisions.walls_garrison_value > 0 {
+                    let minimum = if self.decisions.walls_garrison_value > 0 {
                         self.troop_garrison_cities()
                             .min(guarded)
                             .max(data::FREE_MILITARY_UNITS)
@@ -4921,6 +4955,13 @@ impl Planner<'_> {
                     {
                         return 1900 + kind_bonus;
                     }
+                    let early_floor = if self.mongol_horde()
+                        && (self.opening_exposed(c) || self.assessed_border_threat(c.pos))
+                    {
+                        3
+                    } else {
+                        2
+                    };
                     let early_defender = if self.mongol_horde() {
                         matches!(
                             unit,
@@ -4930,19 +4971,24 @@ impl Planner<'_> {
                         unit == UnitKind::Spearman
                     };
                     if early
-                        && t.army < 2
+                        && t.army < early_floor
                         && early_defender
-                        && (self.opening_exposed(c) || !self.first_settler_pending(c))
+                        && (self.opening_exposed(c)
+                            || (self.mongol_horde() && self.assessed_border_threat(c.pos))
+                            || !self.first_settler_pending(c))
                     {
-                        k.opening_defense_value()
-                            .max(if undefended { 1000 } else { 0 })
-                            + kind_bonus
+                        let base = if self.mongol_horde() && self.opening_exposed(c) {
+                            k.opening_defense_value().max(1600)
+                        } else {
+                            k.opening_defense_value()
+                        };
+                        base.max(if undefended { 1000 } else { 0 }) + kind_bonus
                     } else if undefended {
                         1000 + kind_bonus
                     } else if early
                         && self.strategy != Some(crate::Strategy::Rush)
                         && self.first_settler_pending(c)
-                        && (t.army >= 2 || !self.opening_exposed(c))
+                        && (t.army >= early_floor || !self.opening_exposed(c))
                     {
                         // The starting garrison plus one trained Spearman protect expansion.
                         0
@@ -5662,34 +5708,6 @@ impl Planner<'_> {
         self.faction == Faction::Mongols
             && self.difficulty == legatum_core::AiDifficulty::Hard
             && self.decisions.mongol_horde > 0
-    }
-
-    /// Peacetime static garrison floor for Hard Mongols: because Mongols can never build Walls,
-    /// `troop_garrison_cities()` would otherwise force 1 standing unit per city at `3000`
-    /// priority even for sheltered interior cities, starving buildings and Settlers. With +1
-    /// military movement covering interior cities from the frontier, only count exposed or
-    /// threatened cities (floor 3) at peace; at War, return `None` to use the full quota.
-    fn mongol_peacetime_garrison(&self) -> Option<i32> {
-        if !self.mongol_horde() {
-            return None;
-        }
-        let v = self.view();
-        let at_war = v
-            .players
-            .iter()
-            .any(|p| p.alive && !p.id.is_barbarian() && !v.same_team(v.me, p.id) && v.at_war(v.me, p.id));
-        if at_war {
-            return None;
-        }
-        let cities = self.ctx.own_cities.len() as i32;
-        let exposed = self
-            .ctx
-            .own_cities
-            .iter()
-            .enumerate()
-            .filter(|(i, c)| self.exposed_city(c) || self.ctx.threat[*i] > 0)
-            .count() as i32;
-        Some(exposed.max(3).min(cities))
     }
 
     fn best_mounted_option(&self, city: &CityView) -> Option<UnitKind> {
