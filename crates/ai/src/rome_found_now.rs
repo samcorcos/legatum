@@ -283,17 +283,24 @@ impl Planner<'_> {
             self.rome_founders_now.insert(u.id);
             if site == u.pos {
                 // A Legionary founds at population 2: if a Spearman veteran stands on its site
-                // in own land and can afford an immediate Legionary upgrade, upgrade first.
+                // in own land and can afford an immediate Legionary upgrade within remaining
+                // strategic supply, upgrade first; otherwise found immediately.
+                let upgrade = Order::UpgradeUnit { unit: u.id };
                 if u.kind == legatum_core::UnitKind::Spearman
                     && u.upgrade_to == Some(legatum_core::UnitKind::Phalangite)
                     && u.upgrade_supply_blocker.is_none()
                     && let Some(cost) = u.upgrade_cost
                     && self.gold_left >= cost
                     && self.affordable_beyond_runway(cost)
+                    && {
+                        let mut orders = self.orders.clone();
+                        orders.push(upgrade.clone());
+                        crate::supply::within_budget(self.view(), orders).contains(&upgrade)
+                    }
                 {
                     self.gold_left -= cost;
                     self.mil_dest.insert(site);
-                    self.unit_order(u.id, Order::UpgradeUnit { unit: u.id });
+                    self.unit_order(u.id, upgrade);
                 } else {
                     self.unit_order(u.id, Order::FoundCity { unit: u.id });
                 }

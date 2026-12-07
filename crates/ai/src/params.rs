@@ -112,11 +112,21 @@ macro_rules! decision_params {
                 Ok(())
             }
 
+            const FIELD_COUNT: usize = [$(stringify!($field)),*].len();
+
             fn is_present(&self, name: &str) -> bool {
                 match name {
                     $(stringify!($field) => self.$field.is_some(),)*
                     _ => false,
                 }
+            }
+
+            fn present_count(&self) -> usize {
+                0 $(+ usize::from(self.$field.is_some()))*
+            }
+
+            fn is_dense_legacy_dump(&self) -> bool {
+                self.present_count() * 2 >= Self::FIELD_COUNT
             }
 
             fn is_empty(&self) -> bool {
@@ -1002,10 +1012,11 @@ impl DecisionParams {
 /// - `Explicit`: every field present in `decisions` is an explicit override, regardless
 ///   of `name` or free-form `source`.
 ///
-/// Ambiguous legacy files that omit `decisions_mode` are recognized as stock template
-/// dumps only when `name == "builtin"`, `source == Some("Knobs::for_faction")`, and
-/// `faction_overrides` is empty; all other legacy files treat present `decisions` fields
-/// as explicit overrides.
+/// Legacy schema-1 files that omit `decisions_mode` are recognized as stock template
+/// dumps when `decisions` is dense (at least half of known decision fields present, as
+/// emitted by pre-PR `--print-ai-params` exports), regardless of `name`, `source`, or
+/// `faction_overrides`. Sparse legacy files treat every present `decisions` field as an
+/// explicit override.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DecisionsMode {
@@ -1112,17 +1123,15 @@ impl<'de> Deserialize<'de> for AiParams {
         // Recognize stock template dumps explicitly via `decisions_mode == StockDefaults`
         // (preserved across metadata-only renames so renaming an exported `--print-ai-params`
         // file never alters Switzerland/Sparta/Hard Rome built-ins). Deliberate equal-default
-        // overrides use `faction_overrides` or `decisions_mode == Explicit`. Legacy dumps that
-        // omit `decisions_mode` are recognized only when `name == "builtin"`,
-        // `source == Some("Knobs::for_faction")`, and `faction_overrides` is empty.
+        // overrides use `faction_overrides` or `decisions_mode == Explicit`. Legacy schema-1
+        // exports that omit `decisions_mode` are recognized as stock template dumps when
+        // `decisions` is dense (at least half of known fields present), independent of `name`,
+        // `source`, or `faction_overrides`, so untouched, renamed, and partially overridden
+        // pre-PR `--print-ai-params` dumps keep master behavior.
         let is_stock_dump = match raw.decisions_mode {
             Some(DecisionsMode::StockDefaults) => true,
             Some(DecisionsMode::Explicit) => false,
-            None => {
-                raw.name == "builtin"
-                    && raw.source.as_deref() == Some("Knobs::for_faction")
-                    && raw.faction_overrides.is_empty()
-            }
+            None => raw.decisions.is_dense_legacy_dump(),
         };
         let (decisions_mode, explicit_decisions) = if is_stock_dump {
             (
@@ -1829,28 +1838,98 @@ mod tests {
             assert_eq!(b.decisions.walls_near_enemy_bonus, 0);
         }
 
-        // Legacy stock dump (omitting `decisions_mode` and missing a newly introduced field,
-        // with `name == "builtin"`, `source == "Knobs::for_faction"`, empty `faction_overrides`)
-        // still inherits built-in Hard Rome defaults.
-        let mut legacy_stock_val = serde_json::to_value(&builtin).unwrap();
-        legacy_stock_val
+        // Pre-PR `--print-ai-params` fixture (schema-1 dense dump omitting `decisions_mode`
+        // and missing a newly introduced field): untouched, renamed, and with one
+        // `faction_overrides` entry must all preserve Switzerland/Sparta built-ins and
+        // inherit Hard Rome built-ins where not overridden.
+        let mut pre_pr_dump = serde_json::to_value(&builtin).unwrap();
+        pre_pr_dump
             .as_object_mut()
             .unwrap()
             .remove("decisions_mode");
-        legacy_stock_val["decisions"]
+        pre_pr_dump["decisions"]
             .as_object_mut()
             .unwrap()
             .remove("scout_recon_before_passive_sentry");
-        let legacy_stock: AiParams = serde_json::from_value(legacy_stock_val).unwrap();
+
+        // (a) Untouched pre-PR dump
+        let legacy_untouched: AiParams = serde_json::from_value(pre_pr_dump.clone()).unwrap();
         let legacy_brain = ScriptedBrain::with_params(
             Faction::Rome,
             1,
             PlayerId(0),
             AiDifficulty::Hard,
-            &legacy_stock,
+            &legacy_untouched,
         );
         assert_eq!(legacy_brain.decisions.multifront_war_cap, 1);
         assert_eq!(legacy_brain.decisions.walls_near_enemy_bonus, 150);
+        assert_eq!(
+            legacy_untouched
+                .decisions_for(Faction::Switzerland, AiDifficulty::Hard)
+                .walls_near_enemy_bonus,
+            150
+        );
+        assert_eq!(
+            legacy_untouched
+                .decisions_for(Faction::Sparta, AiDifficulty::Hard)
+                .second_front_temperament,
+            25
+        );
+
+        // (b) Renamed pre-PR dump
+        let mut pre_pr_renamed = pre_pr_dump.clone();
+        pre_pr_renamed["name"] = serde_json::json!("legacy-renamed-export");
+        let legacy_renamed: AiParams = serde_json::from_value(pre_pr_renamed).unwrap();
+        let legacy_renamed_rome = ScriptedBrain::with_params(
+            Faction::Rome,
+            1,
+            PlayerId(0),
+            AiDifficulty::Hard,
+            &legacy_renamed,
+        );
+        assert_eq!(legacy_renamed_rome.decisions.multifront_war_cap, 1);
+        assert_eq!(legacy_renamed_rome.decisions.walls_near_enemy_bonus, 150);
+        assert_eq!(
+            legacy_renamed
+                .decisions_for(Faction::Switzerland, AiDifficulty::Hard)
+                .walls_near_enemy_bonus,
+            150
+        );
+        assert_eq!(
+            legacy_renamed
+                .decisions_for(Faction::Sparta, AiDifficulty::Hard)
+                .second_front_temperament,
+            25
+        );
+
+        // (c) Pre-PR dump with one `faction_overrides` entry
+        let mut pre_pr_with_fo = pre_pr_dump;
+        pre_pr_with_fo["name"] = serde_json::json!("legacy-one-override");
+        pre_pr_with_fo["faction_overrides"] = serde_json::json!({
+            "Rome": { "multifront_war_cap": 0 }
+        });
+        let legacy_with_fo: AiParams = serde_json::from_value(pre_pr_with_fo).unwrap();
+        let legacy_with_fo_rome = ScriptedBrain::with_params(
+            Faction::Rome,
+            1,
+            PlayerId(0),
+            AiDifficulty::Hard,
+            &legacy_with_fo,
+        );
+        assert_eq!(legacy_with_fo_rome.decisions.multifront_war_cap, 0);
+        assert_eq!(legacy_with_fo_rome.decisions.walls_near_enemy_bonus, 150);
+        assert_eq!(
+            legacy_with_fo
+                .decisions_for(Faction::Switzerland, AiDifficulty::Hard)
+                .walls_near_enemy_bonus,
+            150
+        );
+        assert_eq!(
+            legacy_with_fo
+                .decisions_for(Faction::Sparta, AiDifficulty::Hard)
+                .second_front_temperament,
+            25
+        );
 
         // Faction-specific equal-default overrides must also win over Hard Rome defaults.
         let fo_override: AiParams = serde_json::from_str(
