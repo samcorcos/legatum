@@ -193,18 +193,20 @@ def summarize(
         c_rk += csp.get("rank", 0)
         b_el += int(not bsp.get("alive", True))
         c_el += int(not csp.get("alive", True))
-        b_ms.extend(bsp.get("decision_ms", []))
-        c_ms.extend(csp.get("decision_ms", []))
 
         if detect_search_player_id(bg) is None and detect_search_player_id(cg) is None:
             plain_games += 1
             for bp, cp in zip(bg["players"], cg["players"]):
+                b_ms.extend(bp.get("decision_ms", []))
+                c_ms.extend(cp.get("decision_ms", []))
                 fac = str(cp.get("faction", "Unknown"))
                 by_faction[fac][0] += 1
                 by_faction[fac][1] += int(bool(bp.get("won")))
                 by_faction[fac][2] += int(bool(cp.get("won")))
         else:
             search_games += 1
+            b_ms.extend(bsp.get("decision_ms", []))
+            c_ms.extend(csp.get("decision_ms", []))
             fac = str(csp.get("faction", "Unknown"))
             by_faction[fac][0] += 1
             by_faction[fac][1] += int(b_win)
@@ -237,7 +239,15 @@ def summarize(
         "| Metric | Baseline | Candidate | Delta |",
         "|---|---:|---:|---:|",
     ]
-    if n > 0:
+    plain_full_lobby = plain_games > 0 and search_games == 0
+    if n > 0 and plain_full_lobby:
+        lines.extend(
+            [
+                "| **Mode** | Full-lobby plain-vs-plain (all seats) | Full-lobby plain-vs-plain (all seats) | See Per-Faction Breakdown |",
+                f"| **Turn time (all seats)** | {ms_stats(b_ms)} | {ms_stats(c_ms)} | — |",
+            ]
+        )
+    elif n > 0:
         lines.extend(
             [
                 f"| **Win rate** | {bw}/{n} ({bw / n * 100:.2f}%) | {cw}/{n} ({cw / n * 100:.2f}%) | {rel_text} ({abs_wr:+.2f} pp) |",
@@ -252,10 +262,10 @@ def summarize(
         lines.append("| **Win rate** | n/a (all panicked) | n/a (all panicked) | — |")
 
     lines.extend(["", "### Per-Faction Breakdown", ""])
-    if plain_games > 0 and search_games == 0:
+    if plain_full_lobby:
         lines.extend(
             [
-                "_Note: plain-vs-plain full-lobby run — per-faction rows aggregate every seat in each game._",
+                "_Note: plain-vs-plain full-lobby run — counts every seat appearance across all games (duplicate factions in a roster contribute one seat appearance per seat per game)._",
                 "",
             ]
         )
@@ -266,9 +276,10 @@ def summarize(
                 "",
             ]
         )
+    count_col = "Seat appearances" if plain_full_lobby else "Games"
     lines.extend(
         [
-            "| Faction | Games | Baseline | Candidate | Delta |",
+            f"| Faction | {count_col} | Baseline | Candidate | Delta |",
             "|---|---:|---:|---:|---:|",
         ]
     )

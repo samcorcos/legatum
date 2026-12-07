@@ -62,7 +62,7 @@ gh workflow run ai-bench.yml \
   -f rotate_factions=true
 ```
 
-To compare plain shipped Hard against a search candidate, pass `-f candidate_search="k=2,h=10,d=1,r=3,z,jt,jtb=280,vf,wp"` (keeping `baseline_search=""`); `summarize_matrix.py` matches the rotated search seat across both arms and verifies identical rosters. For plain-vs-plain full-lobby runs, the per-faction breakdown aggregates every seat in each game.
+To compare plain shipped Hard against a search candidate, pass `-f candidate_search="k=2,h=10,d=1,r=3,z,jt,jtb=280,vf,wp"` (keeping `baseline_search=""`); `summarize_matrix.py` matches the rotated search seat across both arms and verifies identical rosters. For plain-vs-plain full-lobby runs, the single-seat headline win rate is omitted and the per-faction breakdown counts every seat appearance across all games.
 
 ## Reading Results
 
