@@ -64,7 +64,7 @@ impl Knobs {
         match (faction, difficulty) {
             // Hard Aztecs: economy- and science-first mid/late-game scaling with disciplined
             // aggression so strong T100-T150 empires convert instead of stalling at T200+.
-            (Faction::Aztecs, AiDifficulty::Hard) => Knobs::new(75, 55, 85, 100, 35),
+            (Faction::Aztecs, AiDifficulty::Hard) => Knobs::new(75, 55, 85, 100, 45),
             _ => Self::for_faction(faction),
         }
     }
