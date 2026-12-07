@@ -850,8 +850,8 @@ pub const BUILTIN_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
 /// Built-in decision overrides applied only for `AiDifficulty::Hard`.
 /// Easy and Normal never receive these entries, preserving runner tape pins.
 pub(crate) const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
-    (Faction::Aztecs, "army_hard_extra", 1),
-    (Faction::Aztecs, "second_front_temperament", -15),
+    (Faction::Aztecs, "army_hard_extra", 0),
+    (Faction::Aztecs, "second_front_temperament", -20),
     (Faction::Aztecs, "multifront_war_cap", 1),
 ];
 
