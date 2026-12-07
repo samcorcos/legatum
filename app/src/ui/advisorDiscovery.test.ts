@@ -953,6 +953,15 @@ describe('feature discovery', () => {
     expect(discoverySuggestion(selectedCtx, [...seen, 'renameVeteran'], [], {})?.id).not.toBe('renameVeteran');
     expect(discoverySuggestion(selectedCtx, seen, ['renameVeteran'], {})?.id).not.toBe('renameVeteran');
 
+    // Unnamed level-3 veteran (e.g. before choosing its 3rd specialization): says "Name unit" and explains the default name.
+    unit.name = null;
+    unit.promotions = ['Bulwark', 'HoldTheLine'];
+    const unnamedTip = discoverySuggestion(selectedCtx, seen, [], {});
+    expect(unnamedTip?.id).toBe('renameVeteran');
+    expect(unnamedTip?.why).toContain('third specialization');
+    expect(unnamedTip?.steps[0].instruction).toContain('Name unit');
+    expect(unnamedTip?.steps[0].target).toEqual({ kind: 'control', name: 'renameVeteran' });
+
     // Below level 3, the lesson does not fire.
     unit.level = 2;
     unit.name = null;

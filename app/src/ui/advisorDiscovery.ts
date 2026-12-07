@@ -152,8 +152,10 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       return lesson(
         'renameVeteran',
         veteran.name ? `Rename ${veteran.name}` : `Name your veteran ${unitLabel}`,
-        'Level-3 veterans earn a regimental name. Renaming is optional and free, and the name stays with the unit as it upgrades.',
-        [{ instruction: `${click} the rename button beside its name.`, target: control('renameVeteran') }],
+        veteran.name
+          ? 'Level-3 veterans earn a regimental name. Renaming is optional and free, and the name stays with the unit as it upgrades.'
+          : 'Choosing its third specialization awards a default regimental name, or you can name it now for free. The name stays with the unit as it upgrades.',
+        [{ instruction: veteran.name ? `${click} the rename button beside its name.` : `${click} Name unit.`, target: control('renameVeteran') }],
         0,
       );
     }
