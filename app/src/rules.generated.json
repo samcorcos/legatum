@@ -1448,15 +1448,15 @@
   "coloniaBorderReach": 2,
   "coloniaLevel": 3,
   "constantinopleWallsHp": [
-    300,
-    350,
-    450,
-    550,
-    900,
-    1250,
-    1750,
-    2300,
-    2800
+    1000,
+    1500,
+    2000,
+    2500,
+    3000,
+    3500,
+    4000,
+    4500,
+    5000
   ],
   "constantinopleWallsQuietTurns": 5,
   "constantinopleWallsRecoveryPercent": 10,
@@ -10610,7 +10610,7 @@
   "rollMax": 100,
   "rollMin": 100,
   "romeBarbarianBonusPercent": 50,
-  "saveVersion": 118,
+  "saveVersion": 119,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,

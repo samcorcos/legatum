@@ -1,8 +1,9 @@
-//! The Walls of Constantinople (rules 81, #487): Byzantium's goal and its capital's great walls.
-//! They keep the city's Walls at Byzantium's era level with a bar of `CONSTANTINOPLE_WALLS_HP`
-//! (about three times ordinary Walls early, five times late), recover after two turns without a hit, survive a breach (the Walls fall and
-//! rise again) and are destroyed by a capture. The siege tables at the end measure how long a
-//! real army takes to breach them through `resolve_turn`.
+//! The Walls of Constantinople (rules 81, #487; raised to 10× ordinary Walls in rules 119, #1108):
+//! Byzantium's goal and its capital's great walls. They keep the city's Walls at Byzantium's era
+//! level with a bar of `CONSTANTINOPLE_WALLS_HP` (10× ordinary Walls at every era, 1,000 to
+//! 5,000 HP), recover after five turns without a hit, survive a breach (the Walls fall and rise
+//! again) and are destroyed by a capture. The siege tables at the end measure how long a real army
+//! takes to breach them through `resolve_turn`.
 use crate::combat::{
     self, CONSTANTINOPLE_WALLS_HP, CONSTANTINOPLE_WALLS_QUIET_TURNS,
     CONSTANTINOPLE_WALLS_RECOVERY_PERCENT,
@@ -43,14 +44,14 @@ fn quiet_turn(s: &mut GameState) {
 
 #[test]
 fn completing_them_raises_the_walls_to_the_era_level_with_a_bigger_bar() {
-    for era in [0, 2, 4, 7] {
+    for era in 0..=8 {
         let (s, c) = constantinople(era);
         let level = era + 1;
         let city = &s.cities[&c];
         assert_eq!(city.wall_tier(), level, "era {era}");
         assert_eq!(city.walls_hp(), full_bar(level), "era {era}");
         assert_eq!(city.walls_max_hp(), full_bar(level));
-        assert!(full_bar(level) >= combat::walls_max_hp(level) * 2);
+        assert_eq!(full_bar(level), combat::walls_max_hp(level) * 10);
     }
 }
 
@@ -79,25 +80,26 @@ fn the_bar_recovers_only_after_five_turns_without_a_hit() {
     let (mut s, c) = constantinople(2);
     let max = full_bar(3);
     let step = max * CONSTANTINOPLE_WALLS_RECOVERY_PERCENT / 100;
+    let initial = step * 4;
     assert_eq!(CONSTANTINOPLE_WALLS_QUIET_TURNS, 5);
     s.turn = 10;
     {
         let city = s.cities.get_mut(&c).unwrap();
-        city.walls_damage = 300;
+        city.walls_damage = initial;
         city.last_attacked_turn = Some(10);
     }
     // End of the turn it was hit, and of the next four: no recovery.
     quiet_turn(&mut s);
-    assert_eq!(s.cities[&c].walls_damage, 300, "the turn of the hit");
+    assert_eq!(s.cities[&c].walls_damage, initial, "the turn of the hit");
     for q in 1..CONSTANTINOPLE_WALLS_QUIET_TURNS {
         quiet_turn(&mut s);
-        assert_eq!(s.cities[&c].walls_damage, 300, "quiet turn {q}");
+        assert_eq!(s.cities[&c].walls_damage, initial, "quiet turn {q}");
     }
     // The fifth quiet turn ends: it recovers a tenth of the full bar a turn.
     quiet_turn(&mut s);
-    assert_eq!(s.cities[&c].walls_damage, 300 - step);
+    assert_eq!(s.cities[&c].walls_damage, initial - step);
     quiet_turn(&mut s);
-    assert_eq!(s.cities[&c].walls_damage, 300 - 2 * step);
+    assert_eq!(s.cities[&c].walls_damage, initial - 2 * step);
     // A new hit resets the count.
     s.cities.get_mut(&c).unwrap().last_attacked_turn = Some(s.turn);
     let before = s.cities[&c].walls_damage;
@@ -303,47 +305,44 @@ fn mean_breach(defender_era: u8, attacker_era: u8, ranged: usize, melee: usize) 
     (total * 10 / 16, failed)
 }
 
-// Measured 2026-12-01 at rules 81 (mean turns to breach over 16 dice seeds; a siege that
-// breaks first or lasts 15 turns counts as 16):
-//
-// | Byzantium's era | strong (3+3) | weak (2+1) | an era behind | an era ahead | 6+6 |
-// |---|---|---|---|---|---|
-// | Classical (II)    | 4.5 | 16 (all fail) | 16 (all fail) | 2.0 | 2.0 |
-// | Medieval (III)    | 4.2 | 16 (all fail) | 12.3 (9 fail) | 2.0 | 2.0 |
-// | Renaissance (IV)  | 4.1 | 16 (all fail) | 15.6 (15 fail)| 1.0 | 2.0 |
-// | Industrial (V)    | 4.0 | 16 (all fail) | 16 (all fail) | 1.2 | 2.0 |
-// | Machine Age (VI)  | 3.8 | 16 (all fail) | 7.3           | 1.1 | 1.5 |
-// | World War (VII)   | 3.7 | 15.1 (14 fail)| 8.7           | 2.0 | 1.5 |
-// | Modern (VIII)     | 4.0 | 10.0 (1 fail) | 9.0           | 2.0 | 2.0 |
-// | Future (IX)       | 3.0 | 6.0           | 16 (all fail) | -   | 2.0 |
-//
-// The city has population 8 and no garrison; a garrison and the AI's reinforcements lengthen a
-// real siege, and a besieger who rotates wounded units shortens it.
+// Measured 2026-12-07 at rules 119 (#1108, 10× ordinary Walls: 1,000..5,000 HP; deterministic
+// combat, pop-8 Constantinople with no garrison):
+// - Fixed 3+3 Siege army (no replacements): wiped out before breaching in Classical..Machine Age;
+//   breaches in 15t (World War), 11t (Modern), 8t (Future).
+// - Persistent 3+3 Siege army (replacing losses): 15–16t (7–10 losses) in Classical..Industrial,
+//   13t (4L) Machine Age, 11t (3L) World War, 10t (2L) Modern, 7t (1L) Future.
+// - Heavy 6+6 Siege army (no replacements): breaches in 5–8 turns across Classical..Future.
 
 #[test]
-fn a_strong_contemporary_army_breaches_them_in_three_to_seven_turns() {
-    // Three shooters and three melee units with Siege (or built-in Siege), of the
-    // defender's own era, should breach the city's Walls in every seed.
+fn a_fixed_small_siege_fails_early_while_a_massive_assault_breaches() {
+    // At 10× ordinary Walls, an unsupported 3+3 contemporary army cannot breach Constantinople in
+    // Classical through Machine Age, whereas a massive 6+6 Siege army breaches in every era.
+    for era in 1..=5 {
+        let (_tenths, failed) = mean_breach(era, era, 3, 3);
+        assert_eq!(failed, 16, "fixed 3+3 should fail in era {era}");
+    }
     for era in 1..=8 {
-        let (tenths, failed) = mean_breach(era, era, 3, 3);
-        assert_eq!(failed, 0, "era {era}");
-        assert!((30..=70).contains(&tenths), "era {era}: {tenths} tenths");
+        let (tenths, failed) = mean_breach(era, era, 6, 6);
+        assert_eq!(failed, 0, "6+6 should breach in era {era}");
+        assert!(
+            (30..=100).contains(&tenths),
+            "6+6 breach in era {era}: {tenths} tenths"
+        );
     }
 }
 
 #[test]
 fn weaker_or_older_armies_take_longer_and_bigger_or_newer_ones_less() {
     for era in 1..=8 {
-        let strong = mean_breach(era, era, 3, 3).0;
-        assert!(mean_breach(era, era, 2, 1).0 > strong, "weaker, era {era}");
+        let heavy = mean_breach(era, era, 6, 6).0;
+        assert!(mean_breach(era, era, 3, 3).0 > heavy, "smaller, era {era}");
         assert!(
-            mean_breach(era, era - 1, 3, 3).0 > strong,
+            mean_breach(era, era - 1, 6, 6).0 > heavy,
             "older, era {era}"
         );
-        assert!(mean_breach(era, era, 6, 6).0 < strong, "bigger, era {era}");
         if era < 8 {
             assert!(
-                mean_breach(era, era + 1, 3, 3).0 < strong,
+                mean_breach(era, era + 1, 6, 6).0 < heavy,
                 "newer, era {era}"
             );
         }

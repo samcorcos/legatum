@@ -115,7 +115,8 @@ pub mod rules;
 /// 116: Steepen late-game Science cost curve (#1061): maintain a ~1.40x per-tech step from Industrial onward (Machine Age 480–530, World War 680–760, Modern 960–1,060, Future 1,350–1,510; Ancient through Industrial unchanged). Save shape is unchanged.
 /// 117: Rome +50% combat strength bonus against Barbarians (#1092): Roman units gain +50% of their base combat strength (or ranged strength when shooting) when attacking or defending against Barbarian units (`data::ROME_BARBARIAN_BONUS_PERCENT`, `combat::add_rome_barbarian_bonus_rules`, ablation switch `FactionRule::RomeBarbarianBonus`). Save shape is unchanged.
 /// 118: Level-3 Veteran Unit Naming (#1060): ground combat units receive a deterministic faction-flavored military name when choosing their 3rd veteran specialization (`Unit::name`, `UnitView::name`), can be renamed by their owner at level 3+ via `Order::RenameUnit { unit, name }` as a free action (max 32 Unicode scalar values, sanitized), retain their name across upgrades, and report `unit_name` on `Event::UnitDestroyed` when fallen.
-pub const RULES_VERSION: u32 = 118;
+/// 119: Strengthen the Walls of Constantinople to 10× ordinary Walls HP (#1108): `combat::CONSTANTINOPLE_WALLS_HP` raised to `[1000, 1500, 2000, 2500, 3000, 3500, 4000, 4500, 5000]` (levels I to IX). Save shape is unchanged.
+pub const RULES_VERSION: u32 = 119;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;
