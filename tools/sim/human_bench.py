@@ -83,8 +83,43 @@ def load_manifest(
     }
 
 
-def load_proxy_games(path_or_dir: Path, prefix: str | None = None) -> dict[int, dict[str, Any]]:
-    """Load legatum-sim proxy games from a single JSON file or a directory of JSON files."""
+def _extract_meta_protocol(meta: dict[str, Any]) -> dict[str, Any]:
+    """Extract protocol-relevant fields from legatum-sim RunMeta."""
+    proxy = meta.get("proxy")
+    proxy_proto = None
+    if isinstance(proxy, dict):
+        proxy_proto = {
+            "seat": proxy.get("seat"),
+            "rotate": proxy.get("rotate"),
+            "difficulty": proxy.get("difficulty"),
+            "start": proxy.get("start"),
+            "version": proxy.get("version"),
+            "opening": proxy.get("opening"),
+        }
+    setup = meta.get("first_setup")
+    setup_proto = None
+    if isinstance(setup, dict):
+        setup_players = setup.get("players")
+        setup_proto = {
+            "player_count": len(setup_players) if isinstance(setup_players, list) else None,
+            "map_width": setup.get("map_width"),
+            "map_height": setup.get("map_height"),
+            "barbarians": setup.get("barbarians"),
+            "legacy_all_war": setup.get("legacy_all_war"),
+            "rules_version": setup.get("rules_version"),
+        }
+    return {
+        "brain": meta.get("brain"),
+        "proxy": proxy_proto,
+        "proxy_version": meta.get("proxy_version"),
+        "safety_cap": meta.get("safety_cap"),
+        "turn_limit": meta.get("turn_limit"),
+        "first_setup": setup_proto,
+    }
+
+
+def load_proxy_run(path_or_dir: Path, prefix: str | None = None) -> dict[str, Any]:
+    """Load legatum-sim proxy games + run metadata, verifying shard seed coverage."""
     if path_or_dir.is_file():
         paths = [path_or_dir]
     elif path_or_dir.is_dir():
@@ -96,14 +131,64 @@ def load_proxy_games(path_or_dir: Path, prefix: str | None = None) -> dict[int, 
         raise ValueError(f"Proxy input path does not exist: {path_or_dir}")
 
     games: dict[int, dict[str, Any]] = {}
+    metas: list[dict[str, Any]] = []
+    protocols: list[dict[str, Any]] = []
+    planned_seeds: set[int] = set()
+    has_planned_seeds = False
+
     for path in paths:
         payload = json.loads(path.read_text(encoding="utf-8"))
-        for g in payload.get("games", []):
+        file_games = payload.get("games")
+        if not isinstance(file_games, list):
+            raise ValueError(f"Missing games list in {path.name}")
+        file_seed_set: set[int] = set()
+        for g in file_games:
             seed = int(g["seed"])
             if seed in games:
                 raise ValueError(f"Duplicate seed {seed} in {path.name}")
             games[seed] = g
-    return games
+            file_seed_set.add(seed)
+
+        meta = payload.get("meta")
+        if isinstance(meta, dict):
+            metas.append(meta)
+            proto = _extract_meta_protocol(meta)
+            if protocols and proto != protocols[0]:
+                raise ValueError(
+                    f"Inconsistent proxy protocol across shards in {path.name}: "
+                    f"{proto} != {protocols[0]}"
+                )
+            protocols.append(proto)
+
+            first_seed_raw = meta.get("first_seed")
+            expected_count = meta.get("games")
+            if first_seed_raw is not None and expected_count is not None:
+                has_planned_seeds = True
+                first_seed = int(first_seed_raw)
+                expected = set(range(first_seed, first_seed + int(expected_count)))
+                if file_seed_set != expected:
+                    missing = sorted(expected - file_seed_set)
+                    extra = sorted(file_seed_set - expected)
+                    raise ValueError(
+                        f"Incomplete planned seed coverage in {path.name}: "
+                        f"missing {len(missing)}, extra {len(extra)}"
+                    )
+                planned_seeds.update(expected)
+
+    if metas and len(metas) != len(paths):
+        raise ValueError(f"Some proxy shard files in {path_or_dir} are missing run metadata")
+
+    return {
+        "games": games,
+        "metas": metas,
+        "protocol": protocols[0] if protocols else None,
+        "planned_seeds": sorted(planned_seeds) if has_planned_seeds else None,
+    }
+
+
+def load_proxy_games(path_or_dir: Path, prefix: str | None = None) -> dict[int, dict[str, Any]]:
+    """Backwards-compatible helper returning only the seed->game dict."""
+    return load_proxy_run(path_or_dir, prefix=prefix)["games"]
 
 
 def detect_proxy_seat(game: dict[str, Any]) -> int:
@@ -123,6 +208,31 @@ def detect_proxy_seat(game: dict[str, Any]) -> int:
     )
 
 
+def _proxy_identity(game: dict[str, Any], proxy_seat: int) -> dict[str, Any]:
+    """Extract per-game Proxy identity (version, brain, opponent difficulties) for protocol checks."""
+    telemetry = game.get("telemetry") or {}
+    proxy_meta = telemetry.get("proxy") if isinstance(telemetry.get("proxy"), dict) else {}
+    players = game.get("players") or []
+    proxy_player = next((p for p in players if int(p["id"]) == proxy_seat), None)
+    if proxy_player is None:
+        raise ValueError(f"Seed {game.get('seed')}: proxy seat {proxy_seat} not in players list")
+
+    proxy_brain = proxy_meta.get("benchmark_brain") or proxy_player.get("brain")
+    proxy_version = proxy_meta.get("proxy_version")
+    opp_difficulties = tuple(
+        (int(p["id"]), str(p.get("difficulty", "")))
+        for p in players
+        if int(p["id"]) != proxy_seat
+    )
+    return {
+        "proxy_seat": proxy_seat,
+        "proxy_version": proxy_version,
+        "proxy_brain": str(proxy_brain) if proxy_brain is not None else None,
+        "player_count": len(players),
+        "opp_difficulties": opp_difficulties,
+    }
+
+
 def _is_panic(game: dict[str, Any]) -> bool:
     return bool(game.get("panic")) or str(game.get("outcome", "")).lower() == "panic"
 
@@ -131,6 +241,32 @@ def _winner_players(game: dict[str, Any]) -> list[int]:
     if "winner_players" in game and game["winner_players"] is not None:
         return [int(x) for x in game["winner_players"]]
     return [int(p["id"]) for p in (game.get("players") or []) if p.get("won")]
+
+
+def _classify_proxy_game(game: dict[str, Any]) -> dict[str, Any]:
+    proxy_seat = detect_proxy_seat(game)
+    players = game.get("players") or []
+    proxy_player = next((p for p in players if int(p["id"]) == proxy_seat), None)
+    if proxy_player is None:
+        raise ValueError(f"Seed {game.get('seed')}: proxy seat {proxy_seat} not in players list")
+
+    outcome = str(game.get("outcome", "")).lower()
+    winners = _winner_players(game)
+    turns = int(game.get("turns", 0))
+    stalled = outcome in ("stalled", "unfinished")
+    draw = (not stalled) and (outcome == "draw" or not winners)
+    proxy_win = (not stalled) and (not draw) and (proxy_seat in winners)
+    hard_stop = (not stalled) and (not draw) and bool(winners) and (proxy_seat not in winners)
+    return {
+        "proxy_seat": proxy_seat,
+        "faction": str(proxy_player.get("faction", "Unknown")),
+        "proxy_alive": bool(proxy_player.get("alive", False)),
+        "turns": turns,
+        "stalled": stalled,
+        "draw": draw,
+        "proxy_win": proxy_win,
+        "hard_stop": hard_stop,
+    }
 
 
 def summarize_proxy_arm(games: dict[int, dict[str, Any]]) -> dict[str, Any]:
@@ -147,32 +283,22 @@ def summarize_proxy_arm(games: dict[int, dict[str, Any]]) -> dict[str, Any]:
             panics += 1
             continue
         scored += 1
-        proxy_seat = detect_proxy_seat(g)
-        players = g.get("players") or []
-        proxy_player = next((p for p in players if int(p["id"]) == proxy_seat), None)
-        if proxy_player is None:
-            raise ValueError(f"Seed {seed}: proxy seat {proxy_seat} not in players list")
-
-        outcome = str(g.get("outcome", "")).lower()
-        winners = _winner_players(g)
-        turns = int(g.get("turns", 0))
-        fac = str(proxy_player.get("faction", "Unknown"))
+        info = _classify_proxy_game(g)
+        fac = info["faction"]
         by_faction[fac][0] += 1
-
-        if bool(proxy_player.get("alive", False)):
+        if info["proxy_alive"]:
             proxy_survived += 1
-
-        if outcome in ("stalled", "unfinished"):
+        if info["stalled"]:
             stalls += 1
-        elif outcome == "draw" or not winners:
+        elif info["draw"]:
             draws += 1
-        elif proxy_seat in winners:
+        elif info["proxy_win"]:
             proxy_wins += 1
-            proxy_win_turns.append(turns)
+            proxy_win_turns.append(info["turns"])
             by_faction[fac][1] += 1
-        else:
+        elif info["hard_stop"]:
             hard_stops += 1
-            hard_win_turns.append(turns)
+            hard_win_turns.append(info["turns"])
             by_faction[fac][2] += 1
 
     proxy_wr = (proxy_wins / scored) if scored else 0.0
@@ -205,7 +331,23 @@ def summarize_proxy_arm(games: dict[int, dict[str, Any]]) -> dict[str, Any]:
 def compare_proxy_arms(
     base_games: dict[int, dict[str, Any]],
     cand_games: dict[int, dict[str, Any]],
+    *,
+    base_protocol: dict[str, Any] | None = None,
+    cand_protocol: dict[str, Any] | None = None,
+    base_planned_seeds: list[int] | None = None,
+    cand_planned_seeds: list[int] | None = None,
 ) -> dict[str, Any]:
+    if (base_protocol is None) != (cand_protocol is None):
+        raise ValueError("Run metadata missing from one arm; cannot validate proxy protocol")
+    if base_protocol is not None and cand_protocol is not None and base_protocol != cand_protocol:
+        raise ValueError(
+            f"Proxy benchmark protocol mismatch between baseline and candidate: "
+            f"{base_protocol} != {cand_protocol}"
+        )
+    if base_planned_seeds is not None and cand_planned_seeds is not None:
+        if base_planned_seeds != cand_planned_seeds:
+            raise ValueError("Planned seed ranges differ between baseline and candidate")
+
     if set(base_games) != set(cand_games):
         only_b = sorted(set(base_games) - set(cand_games))
         only_c = sorted(set(cand_games) - set(base_games))
@@ -216,7 +358,8 @@ def compare_proxy_arms(
     if not seeds:
         raise ValueError("No proxy games found to compare")
 
-    paired_scored = 0
+    paired_base_games: dict[int, dict[str, Any]] = {}
+    paired_cand_games: dict[int, dict[str, Any]] = {}
     hard_gained = 0
     hard_lost = 0
     proxy_gained = 0
@@ -237,54 +380,72 @@ def compare_proxy_arms(
         if b_seat != c_seat:
             raise ValueError(f"Seed {seed}: proxy seat mismatch ({b_seat} vs {c_seat})")
 
+        b_ident = _proxy_identity(bg, b_seat)
+        c_ident = _proxy_identity(cg, c_seat)
+        if b_ident != c_ident:
+            raise ValueError(
+                f"Seed {seed}: proxy protocol/identity mismatch ({b_ident} vs {c_ident})"
+            )
+
         b_roster = [(int(p["id"]), str(p.get("faction", ""))) for p in (bg.get("players") or [])]
         c_roster = [(int(p["id"]), str(p.get("faction", ""))) for p in (cg.get("players") or [])]
         if b_roster != c_roster:
             raise ValueError(f"Seed {seed}: roster mismatch between baseline and candidate")
 
-        paired_scored += 1
-        b_winners = _winner_players(bg)
-        c_winners = _winner_players(cg)
-        b_out = str(bg.get("outcome", "")).lower()
-        c_out = str(cg.get("outcome", "")).lower()
+        paired_base_games[seed] = bg
+        paired_cand_games[seed] = cg
 
-        b_proxy_win = b_out not in ("stalled", "unfinished", "draw") and b_seat in b_winners
-        c_proxy_win = c_out not in ("stalled", "unfinished", "draw") and c_seat in c_winners
-        b_hard_stop = (
-            b_out not in ("stalled", "unfinished", "draw")
-            and bool(b_winners)
-            and b_seat not in b_winners
-        )
-        c_hard_stop = (
-            c_out not in ("stalled", "unfinished", "draw")
-            and bool(c_winners)
-            and c_seat not in c_winners
-        )
+        b_info = _classify_proxy_game(bg)
+        c_info = _classify_proxy_game(cg)
 
-        if c_hard_stop and not b_hard_stop:
+        if c_info["hard_stop"] and not b_info["hard_stop"]:
             hard_gained += 1
-        elif b_hard_stop and not c_hard_stop:
+        elif b_info["hard_stop"] and not c_info["hard_stop"]:
             hard_lost += 1
 
-        if c_proxy_win and not b_proxy_win:
+        if c_info["proxy_win"] and not b_info["proxy_win"]:
             proxy_gained += 1
-        elif b_proxy_win and not c_proxy_win:
+        elif b_info["proxy_win"] and not c_info["proxy_win"]:
             proxy_lost += 1
 
-    base_summary = summarize_proxy_arm(base_games)
-    cand_summary = summarize_proxy_arm(cand_games)
+    # Paired summaries use the exact same valid-pair population as McNemar.
+    paired_base = summarize_proxy_arm(paired_base_games)
+    paired_cand = summarize_proxy_arm(paired_cand_games)
+    # Per-arm descriptive summaries retain all non-panic games for each arm individually.
+    base_descriptive = summarize_proxy_arm(base_games)
+    cand_descriptive = summarize_proxy_arm(cand_games)
+
+    paired_scored = len(paired_base_games)
+    if cand_panics > 0:
+        gate_verdict = "FAIL"
+        gate_reason = f"candidate panicked on {cand_panics} game(s)"
+    elif base_panics > 0:
+        gate_verdict = "INVALID"
+        gate_reason = f"baseline panicked on {base_panics} game(s)"
+    elif paired_scored == 0:
+        gate_verdict = "INVALID"
+        gate_reason = "no valid paired games"
+    else:
+        gate_verdict = "OK"
+        gate_reason = "all paired games completed without panics"
 
     return {
         "seeds": [seeds[0], seeds[-1]],
+        "total_seeds": len(seeds),
         "paired_scored": paired_scored,
         "base_panics": base_panics,
         "cand_panics": cand_panics,
-        "baseline": base_summary,
-        "candidate": cand_summary,
-        "hard_stop_delta_pp": (cand_summary["hard_stop_rate"] - base_summary["hard_stop_rate"]) * 100.0,
-        "proxy_wr_delta_pp": (cand_summary["proxy_win_rate"] - base_summary["proxy_win_rate"]) * 100.0,
+        "gate_valid": gate_verdict == "OK",
+        "gate_verdict": gate_verdict,
+        "gate_reason": gate_reason,
+        "paired_baseline": paired_base,
+        "paired_candidate": paired_cand,
+        "baseline_descriptive": base_descriptive,
+        "candidate_descriptive": cand_descriptive,
+        "hard_stop_delta_pp": (paired_cand["hard_stop_rate"] - paired_base["hard_stop_rate"]) * 100.0,
+        "proxy_wr_delta_pp": (paired_cand["proxy_win_rate"] - paired_base["proxy_win_rate"]) * 100.0,
         "proxy_survival_delta_pp": (
-            cand_summary["proxy_survival_rate"] - base_summary["proxy_survival_rate"]
+            paired_cand["proxy_survival_rate"] - paired_base["proxy_survival_rate"]
         ) * 100.0,
         "hard_stop_flips": {
             "gained": hard_gained,
@@ -299,11 +460,51 @@ def compare_proxy_arms(
     }
 
 
-def _load_checkpoint_file(directory: Path, checkpoint_id: str) -> dict[str, Any] | None:
+def _load_checkpoint_file(directory: Path, checkpoint_id: str) -> dict[str, Any]:
     path = directory / f"{checkpoint_id}-baseline.json"
     if not path.is_file():
-        return None
+        raise ValueError(f"Missing checkpoint result file: {path}")
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _index_checkpoint_runs(data: dict[str, Any], checkpoint_id: str, arm_label: str) -> dict[int, dict[str, Any]]:
+    results = data.get("results")
+    if not isinstance(results, list) or not results:
+        raise ValueError(f"Checkpoint {checkpoint_id!r} ({arm_label}): results list is missing or empty")
+    expected_runs = data.get("runs")
+    if expected_runs is not None and len(results) != int(expected_runs):
+        raise ValueError(
+            f"Checkpoint {checkpoint_id!r} ({arm_label}): expected {expected_runs} runs, "
+            f"found {len(results)}"
+        )
+    by_run: dict[int, dict[str, Any]] = {}
+    for row in results:
+        if "run" not in row:
+            raise ValueError(f"Checkpoint {checkpoint_id!r} ({arm_label}): result row missing 'run'")
+        run_id = int(row["run"])
+        if run_id in by_run:
+            raise ValueError(f"Checkpoint {checkpoint_id!r} ({arm_label}): duplicate run id {run_id}")
+        by_run[run_id] = row
+    return by_run
+
+
+def _checkpoint_protocol(data: dict[str, Any], checkpoint_id: str, arm_label: str) -> dict[str, Any]:
+    scenario = data.get("scenario")
+    if not isinstance(scenario, dict):
+        raise ValueError(f"Checkpoint {checkpoint_id!r} ({arm_label}): missing scenario metadata")
+    actual_id = scenario.get("id")
+    if actual_id != checkpoint_id:
+        raise ValueError(
+            f"Checkpoint {checkpoint_id!r} ({arm_label}): scenario.id mismatch ({actual_id!r})"
+        )
+    return {
+        "id": actual_id,
+        "revision": scenario.get("revision"),
+        "state_hash": scenario.get("state_hash"),
+        "seat": scenario.get("seat"),
+        "faction": scenario.get("faction"),
+        "difficulty": data.get("difficulty"),
+    }
 
 
 def _is_scenario_win(run_row: dict[str, Any]) -> bool:
@@ -314,14 +515,16 @@ def summarize_checkpoint_arm(
     directory: Path,
     manifest: dict[str, Any],
 ) -> dict[str, Any]:
+    if not manifest["checkpoints"]:
+        raise ValueError("Manifest contains no checkpoints to summarize")
     entries = []
     by_category: dict[str, list[dict[str, Any]]] = defaultdict(list)
 
     for cp in manifest["checkpoints"]:
         data = _load_checkpoint_file(directory, cp["id"])
-        if data is None:
-            continue
-        results = data.get("results") or []
+        _checkpoint_protocol(data, cp["id"], "arm")
+        by_run = _index_checkpoint_runs(data, cp["id"], "arm")
+        results = [by_run[k] for k in sorted(by_run)]
         n = len(results)
         wins = sum(1 for r in results if _is_scenario_win(r))
         scores = [float(r.get("score", 0)) for r in results]
@@ -348,9 +551,7 @@ def summarize_checkpoint_arm(
             "mean_score": sum(x["mean_score"] for x in items) / len(items),
         }
 
-    overall_wr = (
-        sum(x["win_rate"] for x in entries) / len(entries) if entries else 0.0
-    )
+    overall_wr = sum(x["win_rate"] for x in entries) / len(entries)
     return {
         "checkpoints_found": len(entries),
         "checkpoints_expected": len(manifest["checkpoints"]),
@@ -366,6 +567,9 @@ def compare_checkpoint_arms(
     cand_dir: Path,
     manifest: dict[str, Any],
 ) -> dict[str, Any]:
+    if not manifest["checkpoints"]:
+        raise ValueError("Manifest contains no checkpoints to compare")
+
     paired_entries = []
     by_category: dict[str, list[dict[str, Any]]] = defaultdict(list)
     total_gained = 0
@@ -373,30 +577,41 @@ def compare_checkpoint_arms(
     total_paired_runs = 0
 
     for cp in manifest["checkpoints"]:
-        base_data = _load_checkpoint_file(base_dir, cp["id"])
-        cand_data = _load_checkpoint_file(cand_dir, cp["id"])
-        if base_data is None and cand_data is None:
-            continue
-        if base_data is None or cand_data is None:
-            raise ValueError(f"Checkpoint {cp['id']!r} missing in one arm")
+        cid = cp["id"]
+        base_data = _load_checkpoint_file(base_dir, cid)
+        cand_data = _load_checkpoint_file(cand_dir, cid)
 
-        b_by_run = {int(r["run"]): r for r in (base_data.get("results") or [])}
-        c_by_run = {int(r["run"]): r for r in (cand_data.get("results") or [])}
-        common_runs = sorted(set(b_by_run) & set(c_by_run))
-        if not common_runs:
-            raise ValueError(f"Checkpoint {cp['id']!r}: no overlapping run indices")
+        base_proto = _checkpoint_protocol(base_data, cid, "baseline")
+        cand_proto = _checkpoint_protocol(cand_data, cid, "candidate")
+        if base_proto != cand_proto:
+            raise ValueError(
+                f"Checkpoint {cid!r}: metadata mismatch between baseline and candidate "
+                f"({base_proto} != {cand_proto})"
+            )
+
+        b_by_run = _index_checkpoint_runs(base_data, cid, "baseline")
+        c_by_run = _index_checkpoint_runs(cand_data, cid, "candidate")
+        if set(b_by_run) != set(c_by_run):
+            only_b = sorted(set(b_by_run) - set(c_by_run))
+            only_c = sorted(set(c_by_run) - set(b_by_run))
+            raise ValueError(
+                f"Checkpoint {cid!r}: run sets differ between arms "
+                f"({len(only_b)} baseline-only, {len(only_c)} candidate-only)"
+            )
+        run_ids = sorted(b_by_run)
 
         b_wins = c_wins = gained = lost = 0
         b_scores: list[float] = []
         c_scores: list[float] = []
-        for r_idx in common_runs:
+        for r_idx in run_ids:
             br, cr = b_by_run[r_idx], c_by_run[r_idx]
-            if br.get("seed") is not None and cr.get("seed") is not None:
-                if str(br["seed"]) != str(cr["seed"]):
-                    raise ValueError(
-                        f"Checkpoint {cp['id']!r} run {r_idx}: seed mismatch "
-                        f"({br['seed']} vs {cr['seed']})"
-                    )
+            if (br.get("seed") is None) != (cr.get("seed") is None):
+                raise ValueError(f"Checkpoint {cid!r} run {r_idx}: seed missing in one arm")
+            if br.get("seed") is not None and str(br["seed"]) != str(cr["seed"]):
+                raise ValueError(
+                    f"Checkpoint {cid!r} run {r_idx}: seed mismatch "
+                    f"({br['seed']} vs {cr['seed']})"
+                )
             bw = _is_scenario_win(br)
             cw = _is_scenario_win(cr)
             b_wins += int(bw)
@@ -408,13 +623,13 @@ def compare_checkpoint_arms(
             b_scores.append(float(br.get("score", 0)))
             c_scores.append(float(cr.get("score", 0)))
 
-        n = len(common_runs)
+        n = len(run_ids)
         total_gained += gained
         total_lost += lost
         total_paired_runs += n
         entry = {
-            "id": cp["id"],
-            "title": (base_data.get("scenario") or {}).get("title", cp["id"]),
+            "id": cid,
+            "title": (base_data.get("scenario") or {}).get("title", cid),
             "category": cp["category"],
             "split": cp["split"],
             "runs": n,
@@ -448,16 +663,8 @@ def compare_checkpoint_arms(
             "mcnemar_p": mcnemar_two_sided_p(cg, cl),
         }
 
-    base_mean = (
-        sum(x["base_win_rate"] for x in paired_entries) / len(paired_entries)
-        if paired_entries
-        else 0.0
-    )
-    cand_mean = (
-        sum(x["cand_win_rate"] for x in paired_entries) / len(paired_entries)
-        if paired_entries
-        else 0.0
-    )
+    base_mean = sum(x["base_win_rate"] for x in paired_entries) / len(paired_entries)
+    cand_mean = sum(x["cand_win_rate"] for x in paired_entries) / len(paired_entries)
     return {
         "checkpoints_paired": len(paired_entries),
         "total_paired_runs": total_paired_runs,
@@ -499,16 +706,19 @@ def render_markdown(
     proxy = report.get("proxy")
     if proxy:
         lines.extend(["## 1. Proxy-vs-Hard Benchmark", ""])
-        if "baseline" in proxy and "candidate" in proxy:
-            b, c = proxy["baseline"], proxy["candidate"]
+        if "paired_baseline" in proxy and "paired_candidate" in proxy:
+            b, c = proxy["paired_baseline"], proxy["paired_candidate"]
             hf = proxy["hard_stop_flips"]
             lines.extend([
-                f"Paired games: `{proxy['paired_scored']}` scored "
+                f"**Gate status: {proxy['gate_verdict']}** ({proxy['gate_reason']}).",
+                "",
+                f"Valid paired games: `{proxy['paired_scored']}` / `{proxy['total_seeds']}` total "
                 f"(seeds `{proxy['seeds'][0]}..{proxy['seeds'][1]}`, "
                 f"panics: base `{proxy['base_panics']}`, cand `{proxy['cand_panics']}`). "
-                "Higher **Hard stop rate** and lower **Proxy win rate** favor Hard AI.",
+                "Paired counts and deltas below use only the identical non-panic pair set; "
+                "higher **Hard stop rate** and lower **Proxy win rate** favor Hard AI.",
                 "",
-                "| Metric | Baseline | Candidate | Delta |",
+                "| Metric (paired valid set) | Baseline | Candidate | Delta |",
                 "|---|---:|---:|---:|",
                 f"| **Hard stop rate** | {b['hard_stops']}/{b['scored']} ({_fmt_pct_ci(b['hard_stop_rate'], b['hard_stop_ci95'])}) | "
                 f"{c['hard_stops']}/{c['scored']} ({_fmt_pct_ci(c['hard_stop_rate'], c['hard_stop_ci95'])}) | "
@@ -525,6 +735,15 @@ def render_markdown(
                 f"| **Stalls / Draws** | {b['stalls']} / {b['draws']} | {c['stalls']} / {c['draws']} | — |",
                 "",
             ])
+            if proxy["base_panics"] > 0 or proxy["cand_panics"] > 0:
+                bd = proxy["baseline_descriptive"]
+                cd = proxy["candidate_descriptive"]
+                lines.extend([
+                    f"_Descriptive per-arm rates (all non-panic games in each arm): "
+                    f"baseline Hard stop {bd['hard_stops']}/{bd['scored']} ({bd['hard_stop_rate'] * 100:.1f}%), "
+                    f"candidate Hard stop {cd['hard_stops']}/{cd['scored']} ({cd['hard_stop_rate'] * 100:.1f}%)._",
+                    "",
+                ])
         else:
             lines.extend([
                 f"Games: `{proxy['scored']}` scored / `{proxy['total_games']}` total (panics: `{proxy['panics']}`).",
@@ -709,7 +928,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             threads=args.threads,
             ai_params=base_params,
         )
-        base_games = load_proxy_games(base_proxy_json)
+        base_run = load_proxy_run(base_proxy_json)
         if paired and cand_bin is not None:
             cand_proxy_json = _run_proxy_arm(
                 cand_bin,
@@ -721,9 +940,17 @@ def cmd_run(args: argparse.Namespace) -> int:
                 threads=args.threads,
                 ai_params=cand_params,
             )
-            report["proxy"] = compare_proxy_arms(base_games, load_proxy_games(cand_proxy_json))
+            cand_run = load_proxy_run(cand_proxy_json)
+            report["proxy"] = compare_proxy_arms(
+                base_run["games"],
+                cand_run["games"],
+                base_protocol=base_run["protocol"],
+                cand_protocol=cand_run["protocol"],
+                base_planned_seeds=base_run["planned_seeds"],
+                cand_planned_seeds=cand_run["planned_seeds"],
+            )
         else:
-            report["proxy"] = summarize_proxy_arm(base_games)
+            report["proxy"] = summarize_proxy_arm(base_run["games"])
 
     if args.mode in ("all", "checkpoints"):
         base_cp_dir = _run_checkpoints_arm(
@@ -773,12 +1000,19 @@ def cmd_report(args: argparse.Namespace) -> int:
     paired = bool(args.proxy_cand or args.checkpoints_cand)
 
     if args.proxy_base:
-        base_games = load_proxy_games(Path(args.proxy_base), prefix=args.proxy_base_prefix)
+        base_run = load_proxy_run(Path(args.proxy_base), prefix=args.proxy_base_prefix)
         if args.proxy_cand:
-            cand_games = load_proxy_games(Path(args.proxy_cand), prefix=args.proxy_cand_prefix)
-            report["proxy"] = compare_proxy_arms(base_games, cand_games)
+            cand_run = load_proxy_run(Path(args.proxy_cand), prefix=args.proxy_cand_prefix)
+            report["proxy"] = compare_proxy_arms(
+                base_run["games"],
+                cand_run["games"],
+                base_protocol=base_run["protocol"],
+                cand_protocol=cand_run["protocol"],
+                base_planned_seeds=base_run["planned_seeds"],
+                cand_planned_seeds=cand_run["planned_seeds"],
+            )
         else:
-            report["proxy"] = summarize_proxy_arm(base_games)
+            report["proxy"] = summarize_proxy_arm(base_run["games"])
 
     if args.checkpoints_base:
         base_dir = Path(args.checkpoints_base)

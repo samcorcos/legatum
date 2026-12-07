@@ -22,6 +22,8 @@ def make_proxy_game(
     turns: int = 140,
     proxy_alive: bool = True,
     panic: str | None = None,
+    proxy_version: int = 7,
+    difficulty: str = "Hard",
     factions: list[str] | None = None,
 ) -> dict:
     factions = factions or [
@@ -43,7 +45,8 @@ def make_proxy_game(
         players.append({
             "id": pid,
             "faction": fac,
-            "brain": "proxy-v7" if is_proxy else "scripted",
+            "brain": f"proxy-v{proxy_version}" if is_proxy else "scripted",
+            "difficulty": difficulty,
             "alive": proxy_alive if is_proxy else True,
             "vp": 10 if pid == winner_seat else 4,
         })
@@ -53,8 +56,52 @@ def make_proxy_game(
         "winner_players": [] if winner_seat is None else [winner_seat],
         "turns": turns,
         "players": players,
-        "telemetry": {"proxy": {"seat": proxy_seat, "proxy_version": 7}},
+        "telemetry": {
+            "proxy": {
+                "seat": proxy_seat,
+                "proxy_version": proxy_version,
+                "benchmark_brain": f"proxy-v{proxy_version}",
+            }
+        },
         "panic": None,
+    }
+
+
+def make_proxy_payload(
+    games: list[dict],
+    *,
+    first_seed: int = 1,
+    proxy_version: int = 7,
+    difficulty: str = "Hard",
+    player_count: int = 8,
+    map_width: int = 48,
+    map_height: int = 32,
+) -> dict:
+    return {
+        "meta": {
+            "games": len(games),
+            "first_seed": str(first_seed),
+            "brain": "proxy-vs-ai",
+            "proxy": {
+                "seat": 0,
+                "rotate": True,
+                "difficulty": difficulty,
+                "start": "peace",
+                "version": proxy_version,
+                "opening": None,
+            },
+            "proxy_version": proxy_version,
+            "safety_cap": 600,
+            "turn_limit": None,
+            "first_setup": {
+                "players": [{"id": i} for i in range(player_count)],
+                "map_width": map_width,
+                "map_height": map_height,
+                "barbarians": False,
+                "legacy_all_war": False,
+            },
+        },
+        "games": games,
     }
 
 
@@ -62,21 +109,38 @@ def make_checkpoint_json(
     checkpoint_id: str,
     title: str,
     outcomes_and_scores: list[tuple[str, int]],
+    *,
+    revision: int = 1,
+    seat: int = 0,
+    faction: str = "Athens",
+    state_hash: str = "abc123",
+    difficulty: str = "Hard",
+    run_ids: list[int] | None = None,
+    runs_declared: int | None = None,
 ) -> dict:
+    ids = run_ids if run_ids is not None else list(range(len(outcomes_and_scores)))
     return {
         "version": 1,
-        "scenario": {"id": checkpoint_id, "title": title},
-        "runs": len(outcomes_and_scores),
+        "scenario": {
+            "id": checkpoint_id,
+            "revision": revision,
+            "title": title,
+            "seat": seat,
+            "faction": faction,
+            "state_hash": state_hash,
+        },
+        "difficulty": difficulty,
+        "runs": len(outcomes_and_scores) if runs_declared is None else runs_declared,
         "results": [
             {
-                "run": idx,
-                "seed": str(1000 + idx),
+                "run": run_id,
+                "seed": str(1000 + run_id),
                 "outcome": outcome,
                 "score": score,
                 "reason": outcome,
                 "ended_turn": 150,
             }
-            for idx, (outcome, score) in enumerate(outcomes_and_scores)
+            for run_id, (outcome, score) in zip(ids, outcomes_and_scores)
         ],
     }
 
@@ -131,21 +195,148 @@ class HumanBenchTest(unittest.TestCase):
         }
         comp = hb.compare_proxy_arms(base, cand)
         self.assertEqual(comp["paired_scored"], 6)
+        self.assertTrue(comp["gate_valid"])
+        self.assertEqual(comp["gate_verdict"], "OK")
         self.assertAlmostEqual(comp["hard_stop_delta_pp"], 100.0)
         self.assertAlmostEqual(comp["proxy_wr_delta_pp"], -100.0)
         self.assertEqual(comp["hard_stop_flips"]["gained"], 6)
         self.assertEqual(comp["hard_stop_flips"]["lost"], 0)
         self.assertAlmostEqual(comp["hard_stop_flips"]["mcnemar_p"], 0.03125)
 
-    def test_proxy_paired_rejects_seed_or_seat_mismatch(self) -> None:
-        base = {1: make_proxy_game(1, proxy_seat=0, winner_seat=0)}
-        cand_seed = {2: make_proxy_game(2, proxy_seat=0, winner_seat=1)}
+    def test_candidate_panic_uses_identical_valid_pair_population_and_fails_gate(self) -> None:
+        # Seed 1: baseline Proxy win, candidate panics.
+        # Seed 2: identical Hard win in both arms.
+        # On the valid pair set (seed 2 only), both arms have 1/1 Hard stop -> 0.0 pp delta,
+        # while the candidate panic explicitly marks the gate FAIL.
+        base = {
+            1: make_proxy_game(1, proxy_seat=0, winner_seat=0, turns=120),
+            2: make_proxy_game(2, proxy_seat=1, winner_seat=2, turns=150),
+        }
+        cand = {
+            1: make_proxy_game(1, proxy_seat=0, winner_seat=None, panic="candidate crash"),
+            2: make_proxy_game(2, proxy_seat=1, winner_seat=2, turns=150),
+        }
+        comp = hb.compare_proxy_arms(base, cand)
+        self.assertEqual(comp["paired_scored"], 1)
+        self.assertEqual(comp["base_panics"], 0)
+        self.assertEqual(comp["cand_panics"], 1)
+        self.assertFalse(comp["gate_valid"])
+        self.assertEqual(comp["gate_verdict"], "FAIL")
+        self.assertAlmostEqual(comp["hard_stop_delta_pp"], 0.0)
+        self.assertAlmostEqual(comp["proxy_wr_delta_pp"], 0.0)
+        self.assertEqual(comp["hard_stop_flips"]["gained"], 0)
+        self.assertEqual(comp["hard_stop_flips"]["lost"], 0)
+        # Descriptive per-arm rates remain available separately.
+        self.assertAlmostEqual(comp["baseline_descriptive"]["hard_stop_rate"], 0.5)
+        self.assertAlmostEqual(comp["candidate_descriptive"]["hard_stop_rate"], 1.0)
+        md = hb.render_markdown({"proxy": comp}, baseline_label="base", candidate_label="cand")
+        self.assertIn("**Gate status: FAIL**", md)
+        self.assertIn("+0.0 pp", md)
+        self.assertIn("Descriptive per-arm rates", md)
+
+    def test_proxy_paired_rejects_seed_seat_and_protocol_mismatches(self) -> None:
+        base = {1: make_proxy_game(1, proxy_seat=0, winner_seat=0, proxy_version=7)}
+        cand_seed = {2: make_proxy_game(2, proxy_seat=0, winner_seat=1, proxy_version=7)}
         with self.assertRaisesRegex(ValueError, "Unpaired proxy seeds"):
             hb.compare_proxy_arms(base, cand_seed)
 
-        cand_seat = {1: make_proxy_game(1, proxy_seat=1, winner_seat=0)}
+        cand_seat = {1: make_proxy_game(1, proxy_seat=1, winner_seat=0, proxy_version=7)}
         with self.assertRaisesRegex(ValueError, "proxy seat mismatch"):
             hb.compare_proxy_arms(base, cand_seat)
+
+        # Same seed, different Proxy version (v5 vs v7) must be rejected.
+        cand_ver = {1: make_proxy_game(1, proxy_seat=0, winner_seat=1, proxy_version=5)}
+        with self.assertRaisesRegex(ValueError, "proxy protocol/identity mismatch"):
+            hb.compare_proxy_arms(base, cand_ver)
+
+        # Offline loader + run metadata validation rejects protocol mismatch and missing planned seeds.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            b_file = root / "base.json"
+            c_file = root / "cand.json"
+            b_file.write_text(json.dumps(make_proxy_payload(
+                [make_proxy_game(1, 0, 0, proxy_version=7)], first_seed=1, proxy_version=7
+            )))
+            c_file.write_text(json.dumps(make_proxy_payload(
+                [make_proxy_game(1, 0, 1, proxy_version=5)], first_seed=1, proxy_version=5
+            )))
+            b_run = hb.load_proxy_run(b_file)
+            c_run = hb.load_proxy_run(c_file)
+            with self.assertRaisesRegex(ValueError, "Proxy benchmark protocol mismatch"):
+                hb.compare_proxy_arms(
+                    b_run["games"],
+                    c_run["games"],
+                    base_protocol=b_run["protocol"],
+                    cand_protocol=c_run["protocol"],
+                    base_planned_seeds=b_run["planned_seeds"],
+                    cand_planned_seeds=c_run["planned_seeds"],
+                )
+
+            incomplete = root / "incomplete.json"
+            payload = make_proxy_payload([make_proxy_game(1, 0, 0)], first_seed=1)
+            payload["meta"]["games"] = 2  # claims 2 planned games, only 1 present
+            incomplete.write_text(json.dumps(payload))
+            with self.assertRaisesRegex(ValueError, "Incomplete planned seed coverage"):
+                hb.load_proxy_run(incomplete)
+
+    def test_checkpoints_reject_incomplete_duplicate_and_mismatched_pairs(self) -> None:
+        manifest = {
+            "version": 1,
+            "categories": {},
+            "checkpoints": [
+                {"id": "cp-a", "path": "a.json", "category": "stop_leader", "split": "train"},
+                {"id": "cp-b", "path": "b.json", "category": "defense", "split": "held_out"},
+            ],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            b_dir = root / "base"
+            c_dir = root / "cand"
+            b_dir.mkdir()
+            c_dir.mkdir()
+
+            # 1. Missing checkpoint in both directories must fail (never silently skip).
+            (b_dir / "cp-a-baseline.json").write_text(json.dumps(make_checkpoint_json(
+                "cp-a", "A", [("Won", 400), ("Lost", 100)]
+            )))
+            (c_dir / "cp-a-baseline.json").write_text(json.dumps(make_checkpoint_json(
+                "cp-a", "A", [("Won", 400), ("Won", 420)]
+            )))
+            with self.assertRaisesRegex(ValueError, "Missing checkpoint result file"):
+                hb.compare_checkpoint_arms(b_dir, c_dir, manifest)
+
+            # 2. Duplicate run IDs must fail.
+            (b_dir / "cp-b-baseline.json").write_text(json.dumps(make_checkpoint_json(
+                "cp-b", "B", [("Won", 500), ("Lost", 200)], run_ids=[0, 0]
+            )))
+            (c_dir / "cp-b-baseline.json").write_text(json.dumps(make_checkpoint_json(
+                "cp-b", "B", [("Won", 500), ("Won", 510)], run_ids=[0, 1]
+            )))
+            with self.assertRaisesRegex(ValueError, "duplicate run id 0"):
+                hb.compare_checkpoint_arms(b_dir, c_dir, manifest)
+
+            # 3. Non-identical run sets (subset/superset) must fail rather than intersecting.
+            (b_dir / "cp-b-baseline.json").write_text(json.dumps(make_checkpoint_json(
+                "cp-b", "B", [("Won", 500), ("Lost", 200)], run_ids=[0, 1]
+            )))
+            (c_dir / "cp-b-baseline.json").write_text(json.dumps(make_checkpoint_json(
+                "cp-b", "B", [("Won", 500)], run_ids=[0]
+            )))
+            with self.assertRaisesRegex(ValueError, "run sets differ"):
+                hb.compare_checkpoint_arms(b_dir, c_dir, manifest)
+
+            # 4. Metadata mismatch (state_hash, revision, seat, or difficulty) must fail.
+            (c_dir / "cp-b-baseline.json").write_text(json.dumps(make_checkpoint_json(
+                "cp-b", "B", [("Won", 500), ("Won", 510)], state_hash="different_hash"
+            )))
+            with self.assertRaisesRegex(ValueError, "metadata mismatch"):
+                hb.compare_checkpoint_arms(b_dir, c_dir, manifest)
+
+            (c_dir / "cp-b-baseline.json").write_text(json.dumps(make_checkpoint_json(
+                "cp-b", "B", [("Won", 500), ("Won", 510)], difficulty="Normal"
+            )))
+            with self.assertRaisesRegex(ValueError, "metadata mismatch"):
+                hb.compare_checkpoint_arms(b_dir, c_dir, manifest)
 
     def test_checkpoints_paired_comparison_and_cli_report(self) -> None:
         manifest = {
@@ -185,13 +376,13 @@ class HumanBenchTest(unittest.TestCase):
             self.assertEqual(comp["flips"]["lost"], 0)
             self.assertAlmostEqual(comp["flips"]["mcnemar_p"], 0.0625)
 
-            # Test CLI `report` end-to-end with both proxy and checkpoints.
+            # Test CLI `report` end-to-end with both proxy (with meta) and checkpoints.
             manifest_path = root / "manifest.json"
             manifest_path.write_text(json.dumps(manifest))
             p_base = root / "proxy_base.json"
             p_cand = root / "proxy_cand.json"
-            p_base.write_text(json.dumps({"games": [make_proxy_game(1, 0, 0)]}))
-            p_cand.write_text(json.dumps({"games": [make_proxy_game(1, 0, 1)]}))
+            p_base.write_text(json.dumps(make_proxy_payload([make_proxy_game(1, 0, 0)])))
+            p_cand.write_text(json.dumps(make_proxy_payload([make_proxy_game(1, 0, 1)])))
             md_out = root / "report.md"
             json_out = root / "summary.json"
 
@@ -210,6 +401,7 @@ class HumanBenchTest(unittest.TestCase):
             self.assertEqual(rc, 0)
             md_text = md_out.read_text(encoding="utf-8")
             self.assertIn("Proxy-vs-Hard Benchmark", md_text)
+            self.assertIn("**Gate status: OK**", md_text)
             self.assertIn("Human-Playtest Checkpoint Suite", md_text)
             self.assertIn("+62.5 pp", md_text)
             parsed = json.loads(json_out.read_text(encoding="utf-8"))
