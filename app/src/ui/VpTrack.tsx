@@ -98,6 +98,12 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
   // A runaway leader (3 VP ahead of the next team, or close to winning) gets the coalition strip.
   const rival = !victoryClosed && !readOnly ? coalitionTarget(view) : null;
   const fullMap = (observer.active && observer.perspective === 'god') || (spectator.unlocked && spectator.perspective === 'god');
+  // In God view (Observer or Spectator), there is no personal seat: drop an eliminated Seat 0 across both
+  // LeaderRibbon and RivalsTable so fallen empires never appear or offer an inspect-perspective action.
+  const isMemberAlive = (id: number) => !!view.players.find((p) => p.id === id)?.alive;
+  const raceModel = fullMap && model
+    ? { ...model, rows: model.rows.filter((r) => r.members.some((m) => isMemberAlive(m.id))) }
+    : model;
   // A seat's relation with a team, as its row shows it; a declaration queued this turn reads as on the city card.
   const relationOf = (row: VpRow): RowRelation | null => {
     if (fullMap) return null;
@@ -124,16 +130,16 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
   };
   const onRowClick = (team: number) => {
     if (observer.active) {
-      const row = model!.rows.find((r) => r.team === team);
-      const target = row?.members[0]?.id;
+      const row = raceModel!.rows.find((r) => r.team === team);
+      const target = row?.members.find((m) => isMemberAlive(m.id))?.id;
       if (target !== undefined) {
         setObserverPerspective(observer.perspective === target ? 'god' : target);
       }
       return;
     }
     if (spectator.unlocked) {
-      const row = model!.rows.find((r) => r.team === team);
-      const target = row?.members[0]?.id;
+      const row = raceModel!.rows.find((r) => r.team === team);
+      const target = row?.members.find((m) => isMemberAlive(m.id))?.id;
       if (target !== undefined) {
         setSpectatorPerspective(spectator.perspective === target ? 'god' : target);
       }
@@ -150,7 +156,7 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
   const raceDetails = <>
     <LeaderRibbon
       view={view}
-      model={model!}
+      model={raceModel!}
       relationOf={relationOf}
       onOpen={onRowClick}
       observerPerspective={activePerspective}
@@ -181,7 +187,7 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
         )}
         <RivalsTable
           view={view}
-          model={model!}
+          model={raceModel!}
           relationOf={relationOf}
           onOpen={onRowClick}
           observerPerspective={activePerspective}

@@ -47,19 +47,22 @@ gh workflow run ai-bench.yml \
   -f all_factions=true
 ```
 
-### 3. Comparing against plain shipped Hard (no search)
+### 3. Plain shipped Hard vs Hard (default; custom faction roster optional)
 
-Pass an empty string for `baseline_search` (and/or `candidate_search`); `summarize_matrix.py` automatically matches the rotated search seat across both arms and verifies identical rosters:
+`baseline_search` and `candidate_search` default to `""` (shipped Hard, no search). You can also pin a custom `--factions` roster with optional `--rotate-factions`:
 
 ```sh
 gh workflow run ai-bench.yml \
   -f candidate_ref=<your-branch-or-sha> \
-  -f baseline_search="" \
-  -f candidate_search="k=2,h=10,d=1,r=3,z,jt,jtb=280,vf,wp" \
   -f seed_start=60001 \
   -f games_per_shard=30 \
-  -f shards=10
+  -f shards=6 \
+  -f players=6 \
+  -f factions="Rome,Sparta,Egypt,Athens,Mongols,Celts" \
+  -f rotate_factions=true
 ```
+
+To compare plain shipped Hard against a search candidate, pass `-f candidate_search="k=2,h=10,d=1,r=3,z,jt,jtb=280,vf,wp"` (keeping `baseline_search=""`); `summarize_matrix.py` matches the rotated search seat across both arms and verifies identical rosters. For plain-vs-plain full-lobby runs, the single-seat headline win rate is omitted and the per-faction breakdown counts every seat appearance across all games.
 
 ## Reading Results
 

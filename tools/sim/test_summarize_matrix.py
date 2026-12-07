@@ -133,6 +133,41 @@ class SummarizeMatrixTest(unittest.TestCase):
         self.assertNotIn("+0.0% rel", md)
         self.assertIn("same 7-opponent lineup", md)
 
+    def test_plain_vs_plain_rotate_factions_counts_all_seats_per_faction(self) -> None:
+        # Both arms are plain Hard with --rotate-factions: Rome shifts 0 -> 1 -> 2,
+        # matching index % 3. Plain-vs-plain omits the single-seat headline win rate
+        # (which would silently track Rome alone) and counts every seat appearance.
+        rotations = [
+            ["Rome", "Sparta", "Egypt"],
+            ["Egypt", "Rome", "Sparta"],
+            ["Sparta", "Egypt", "Rome"],
+        ]
+        base = {
+            i + 1: make_game(i + 1, None, rot, winner_seat=0, ms=[4], index=i)
+            for i, rot in enumerate(rotations)
+        }
+        cand = {
+            i + 1: make_game(i + 1, None, rot, winner_seat=i, ms=[4], index=i)
+            for i, rot in enumerate(rotations)
+        }
+        md = summarize(base, cand, "base", "cand", expected_seeds=[1, 2, 3])
+        self.assertNotIn("| **Win rate** |", md)
+        self.assertIn("Full-lobby plain-vs-plain (all seats)", md)
+        self.assertIn("| Faction | Seat appearances | Baseline | Candidate | Delta |", md)
+        self.assertIn("| Rome | 3 | 1/3 (33.3%) | 3/3 (100.0%) | +66.7 pp |", md)
+        self.assertIn("| Sparta | 3 | 1/3 (33.3%) | 0/3 (0.0%) | -33.3 pp |", md)
+        self.assertIn("| Egypt | 3 | 1/3 (33.3%) | 0/3 (0.0%) | -33.3 pp |", md)
+
+    def test_plain_vs_plain_duplicate_factions_report_seat_appearances(self) -> None:
+        roster = ["Rome", "Rome", "Egypt"]
+        base = {1: make_game(1, None, roster, winner_seat=2, ms=[4], index=0)}
+        cand = {1: make_game(1, None, roster, winner_seat=0, ms=[4], index=0)}
+        md = summarize(base, cand, "base", "cand", expected_seeds=[1])
+        self.assertIn("| Faction | Seat appearances | Baseline | Candidate | Delta |", md)
+        self.assertIn("duplicate factions in a roster contribute one seat appearance per seat per game", md)
+        self.assertIn("| Rome | 2 | 0/2 (0.0%) | 1/2 (50.0%) | +50.0 pp |", md)
+        self.assertIn("| Egypt | 1 | 1/1 (100.0%) | 0/1 (0.0%) | -100.0 pp |", md)
+
 
 if __name__ == "__main__":
     unittest.main()
