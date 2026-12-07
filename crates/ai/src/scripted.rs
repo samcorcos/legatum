@@ -130,6 +130,81 @@ mod swiss_playbook_difficulty_tests {
         assert_eq!(normal.settler_chain_priority, 500);
         assert_eq!(normal.settler_min_site_score, 60);
     }
+
+    #[test]
+    fn hard_rome_retune_leaves_easy_and_normal_unchanged() {
+        let blank: crate::AiParams =
+            serde_json::from_str(r#"{"schema":1,"name":"blank"}"#).unwrap();
+        let builtin = crate::AiParams::builtin();
+        let stock = Knobs::for_faction(Faction::Rome);
+        let stock_dec = crate::DecisionParams::builtin_for(Faction::Rome);
+
+        for (label, hard, normal, easy) in [
+            (
+                "with_difficulty",
+                ScriptedBrain::with_difficulty(Faction::Rome, 1, PlayerId(0), AiDifficulty::Hard),
+                ScriptedBrain::with_difficulty(Faction::Rome, 1, PlayerId(0), AiDifficulty::Normal),
+                ScriptedBrain::with_difficulty(Faction::Rome, 1, PlayerId(0), AiDifficulty::Easy),
+            ),
+            (
+                "with_params(blank)",
+                ScriptedBrain::with_params(
+                    Faction::Rome,
+                    1,
+                    PlayerId(0),
+                    AiDifficulty::Hard,
+                    &blank,
+                ),
+                ScriptedBrain::with_params(
+                    Faction::Rome,
+                    1,
+                    PlayerId(0),
+                    AiDifficulty::Normal,
+                    &blank,
+                ),
+                ScriptedBrain::with_params(
+                    Faction::Rome,
+                    1,
+                    PlayerId(0),
+                    AiDifficulty::Easy,
+                    &blank,
+                ),
+            ),
+            (
+                "with_params(builtin)",
+                ScriptedBrain::with_params(
+                    Faction::Rome,
+                    1,
+                    PlayerId(0),
+                    AiDifficulty::Hard,
+                    &builtin,
+                ),
+                ScriptedBrain::with_params(
+                    Faction::Rome,
+                    1,
+                    PlayerId(0),
+                    AiDifficulty::Normal,
+                    &builtin,
+                ),
+                ScriptedBrain::with_params(
+                    Faction::Rome,
+                    1,
+                    PlayerId(0),
+                    AiDifficulty::Easy,
+                    &builtin,
+                ),
+            ),
+        ] {
+            assert_eq!(hard.base, crate::params::HARD_ROME_BASE_KNOBS, "{label}");
+            assert_eq!(hard.decisions.multifront_war_cap, 0, "{label}");
+            assert_eq!(hard.decisions.walls_near_enemy_bonus, 150, "{label}");
+
+            assert_eq!(normal.base, stock, "{label}");
+            assert_eq!(normal.decisions, stock_dec, "{label}");
+            assert_eq!(easy.base, stock, "{label}");
+            assert_eq!(easy.decisions, stock_dec, "{label}");
+        }
+    }
 }
 
 impl ScriptedBrain {
@@ -165,9 +240,12 @@ impl ScriptedBrain {
         player: PlayerId,
         difficulty: AiDifficulty,
     ) -> Self {
-        let knobs = difficulty::scale_knobs(Knobs::for_faction(faction), difficulty);
+        let base = crate::params::builtin_base(faction, difficulty);
+        let knobs = difficulty::scale_knobs(base, difficulty);
         Self {
             difficulty,
+            base,
+            decisions: crate::DecisionParams::builtin_for_difficulty(faction, difficulty),
             ..Self::with_knobs(faction, seed, player, knobs)
         }
     }
@@ -182,8 +260,8 @@ impl ScriptedBrain {
     ) -> Self {
         Self {
             difficulty,
-            base: params.base(faction),
-            decisions: params.decisions(faction),
+            base: params.base_for(faction, difficulty),
+            decisions: params.decisions_for(faction, difficulty),
             ..Self::with_knobs(faction, seed, player, params.knobs(faction, difficulty))
         }
     }

@@ -6561,6 +6561,10 @@ impl Planner<'_> {
             Some(Err(gold)) => hold.max(gold),
             None => hold,
         };
+        if self.buy_rome_melee(tally, hold) {
+            self.tag_buys("rome_melee");
+            return;
+        }
         // Spend awarded treasury on the named Great Work route before a
         // generic upgrade uses the same city slot. A Work is rarely buyable
         // until several supporting buildings have been completed.
@@ -6871,6 +6875,82 @@ impl Planner<'_> {
         self.orders.push(Order::BuyItem { city, item });
         tally.add(item);
         true
+    }
+
+    /// Hard Rome cannot buy Settlers: spend early/mid Gold buying melee soldiers (future
+    /// founders and conquerors) while below 6 cities through turn 90.
+    fn buy_rome_melee(&mut self, tally: &mut Tally, hold: i32) -> bool {
+        if self.faction != Faction::Rome
+            || !self.hard_defense()
+            || self.decisions.roman_founders == 0
+            || self.view().turn > 90
+            || self.ctx.own_cities.len() >= 6
+        {
+            return false;
+        }
+        let melee_count = self
+            .ctx
+            .own_units
+            .iter()
+            .filter(|u| {
+                data::unit_class(u.kind) == Some(legatum_core::UnitClass::Melee)
+                    && u.occupation_lock.is_none()
+            })
+            .count() as i32;
+        let target = if self.view().turn <= 40 {
+            4
+        } else {
+            (self.ctx.own_cities.len() as i32 + 2).min(6)
+        };
+        if melee_count >= target {
+            return false;
+        }
+        let floor = hold.max(if self.view().turn <= 40 { 0 } else { 20 });
+        let mut best: Option<(i32, legatum_core::CityId, ProductionItem, i32)> = None;
+        for (ci, city) in self.ctx.own_cities.iter().enumerate() {
+            if self
+                .orders
+                .iter()
+                .any(|o| matches!(o, Order::BuyItem { city: id, .. } if *id == city.id))
+            {
+                continue;
+            }
+            let Some(detail) = city.detail.as_ref() else {
+                continue;
+            };
+            for opt in &detail.options {
+                let ProductionItem::Unit { unit } = opt.item else {
+                    continue;
+                };
+                if data::unit_class(unit) != Some(legatum_core::UnitClass::Melee)
+                    || opt.buy_block.is_some()
+                    || opt.resource_blocker.is_some()
+                    || self.troop_unfunded(ci, city, unit)
+                {
+                    continue;
+                }
+                let Some(cost) = opt.buy_cost else {
+                    continue;
+                };
+                if self.gold_left - cost < floor || !self.affordable_beyond_runway(cost) {
+                    continue;
+                }
+                let strength = data::unit_stats_for(Faction::Rome, unit).strength;
+                let score = strength * 10
+                    + if unit == UnitKind::Phalangite { 60 } else { 0 }
+                    + if city.is_capital { 10 } else { 0 };
+                if best.is_none_or(|(s, _, _, _)| score > s) {
+                    best = Some((score, city.id, opt.item, cost));
+                }
+            }
+        }
+        if let Some((_, city, item, cost)) = best {
+            self.gold_left -= cost;
+            self.orders.push(Order::BuyItem { city, item });
+            tally.add(item);
+            return true;
+        }
+        false
     }
 
     /// Nothing worth building can be bought: a treasury left idle wins nothing. Turn a
