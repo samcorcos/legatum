@@ -7,7 +7,14 @@ import { ERA_NAMES } from '../data';
 import { drawReplayTerrain, drawReplayTurn, minimapLayout, replayCityNear } from '../mapReplayDraw';
 import { reconstructTurn, replayChronicleUpTo, replayTerrain } from '../mapReplay';
 import { eraAt, type PostGame } from '../postgame';
+import {
+  canExportReplay,
+  exportReplayVideo,
+  type ExportProgress,
+  type ReplayExportHandle,
+} from '../replayExporter';
 import { playerColor } from '../theme';
+import { isTimelapseRecordingSupported } from '../timelapseRecorder';
 import type { PlayerId, PlayerView } from '../types';
 import { Amounts } from './Amounts';
 import { PortraitRoundel } from './premium';
@@ -36,16 +43,35 @@ export function MapReplay({
   const [dpr, setDpr] = useState(() => Math.min(2, globalThis.devicePixelRatio || 1));
   const [boxSize, setBoxSize] = useState({ w: 560, h: 320 });
   const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
+  const [exportProgress, setExportProgress] = useState<ExportProgress | null>(null);
+  const [exportStatus, setExportStatus] = useState<string | null>(null);
 
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const exportRef = useRef<ReplayExportHandle | null>(null);
+  const exportSeqRef = useRef(0);
+  const motionOffRef = useRef(motionOff);
+  motionOffRef.current = motionOff;
 
-  // Reset to Turn 1 if a different finished game is loaded while this tab is mounted.
+  // Tie replay reset, visible export progress/status reset, and recorder cancellation to the same
+  // `[view, pg]` lifecycle so replacing a replay with the same turn range never leaves stale progress UI.
   useEffect(() => {
     setTurn(pg.firstTurn);
-    setPlaying(!motionOff && pg.lastTurn > pg.firstTurn);
+    setPlaying(!motionOffRef.current && pg.lastTurn > pg.firstTurn);
     setPointer(null);
-  }, [pg.firstTurn, pg.lastTurn, motionOff]);
+    setExportProgress(null);
+    setExportStatus(null);
+    return () => {
+      exportSeqRef.current += 1;
+      exportRef.current?.cancel();
+      exportRef.current = null;
+    };
+  }, [view, pg]);
+
+  // Changing reduced-motion preference pauses live preview playback without cancelling or hiding an active export.
+  useEffect(() => {
+    if (motionOff) setPlaying(false);
+  }, [motionOff]);
 
   useEffect(() => {
     const media = matchMedia(`(resolution: ${dpr}dppx)`);
@@ -147,6 +173,60 @@ export function MapReplay({
   const jumpTo = (target: number) => {
     setPlaying(false);
     setTurn(Math.max(pg.firstTurn, Math.min(pg.lastTurn, target)));
+  };
+
+  const canExport = useMemo(
+    () => isTimelapseRecordingSupported() && canExportReplay(view, pg),
+    [view, pg],
+  );
+  const exporting = exportProgress !== null;
+  const startExport = () => {
+    if (exportRef.current || !canExport) return;
+    setPlaying(false);
+    setExportStatus(null);
+    const seq = ++exportSeqRef.current;
+    try {
+      exportRef.current = exportReplayVideo(
+        view,
+        pg,
+        {
+          onProgress: (p) => {
+            if (exportSeqRef.current !== seq) return;
+            setExportProgress(p);
+          },
+          onComplete: (filename, bytes) => {
+            if (exportSeqRef.current !== seq) return;
+            exportRef.current = null;
+            setExportProgress(null);
+            setExportStatus(bytes > 0 ? `Saved ${filename}` : 'No video was saved. Try again.');
+          },
+          onCancel: () => {
+            if (exportSeqRef.current !== seq) return;
+            exportRef.current = null;
+            setExportProgress(null);
+            setExportStatus(null);
+          },
+          onError: (message) => {
+            if (exportSeqRef.current !== seq) return;
+            exportRef.current = null;
+            setExportProgress(null);
+            setExportStatus(message);
+          },
+        },
+        { focus, reduceMotion: motionOff },
+      );
+    } catch (err) {
+      if (exportSeqRef.current !== seq) return;
+      exportRef.current = null;
+      setExportProgress(null);
+      setExportStatus(err instanceof Error ? err.message : 'Could not export the replay video.');
+    }
+  };
+  const cancelExport = () => {
+    exportSeqRef.current += 1;
+    exportRef.current?.cancel();
+    exportRef.current = null;
+    setExportProgress(null);
   };
 
   return (
@@ -271,6 +351,33 @@ export function MapReplay({
                 </button>
               ))}
             </div>
+            {canExport && (
+              exporting ? (
+                <div className="mr-export-live" role="status" aria-live="polite" data-testid="replay-export-progress">
+                  <span className="mr-export-pct">
+                    Exporting {Math.round(exportProgress.progress * 100)}%
+                  </span>
+                  <button
+                    type="button"
+                    className="btn quiet mr-export-cancel"
+                    data-testid="replay-export-cancel"
+                    onClick={cancelExport}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="btn quiet mr-export-btn"
+                  data-testid="replay-export-btn"
+                  onClick={startExport}
+                  title="Export a 16:9 replay video with Turn standings and Chronicle ticker"
+                >
+                  Download video
+                </button>
+              )
+            )}
           </div>
         </div>
 
@@ -336,7 +443,11 @@ export function MapReplay({
         </aside>
       </div>
       <p className="pg-note">
-        Borders and cities turn by turn. Click any chronicle entry to jump to that turn, or click an empire on the right to pick out its territory.
+        {exportStatus ? (
+          <span className="mr-export-status" role="status" data-testid="replay-export-status">{exportStatus}</span>
+        ) : (
+          'Borders and cities turn by turn. Click any chronicle entry to jump to that turn, or click an empire on the right to pick out its territory.'
+        )}
       </p>
     </div>
   );

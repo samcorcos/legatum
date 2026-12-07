@@ -1,0 +1,247 @@
+// Opt-in 2D animated unit spritesheet loader & frame selector (Issue #1042 experiment).
+// Default mode is `'off'`: zero atlases are loaded and default playtests stay 100% unchanged.
+import type { Faction, UnitKind } from './types';
+import { iconLoaded } from './icons';
+import { unitArtSlug } from './unitArt';
+
+export type UnitSpriteMode = 'off' | 'painterly' | 'pixel' | 'base';
+export type UnitAnimCycle = 'idle' | 'move' | 'attack';
+export type UnitAnimFacing = 'se' | 'sw';
+
+export interface UnitAnimCycleMeta {
+  fps: Record<UnitAnimFacing, number>;
+  loop: boolean;
+  sheet: string;
+  contactFrame?: number;
+}
+
+export interface UnitAnimMeta {
+  slug: string;
+  mode: 'painterly' | 'pixel';
+  stoneBase?: boolean;
+  cell: [number, number];
+  pivot: [number, number];
+  /** Standing figure height as a fraction of cell height, so map scale matches the static miniature. */
+  figureHeightFrac?: number;
+  facings: UnitAnimFacing[];
+  frames: number;
+  cycles: Partial<Record<UnitAnimCycle, UnitAnimCycleMeta>>;
+}
+
+export interface UnitAnimState {
+  cycle: UnitAnimCycle;
+  facing: UnitAnimFacing;
+  /** Elapsed milliseconds within this cycle (may be negative before a synced attack begins). */
+  elapsedMs: number;
+}
+
+export interface UnitAnimFrame {
+  image: HTMLImageElement;
+  meta: UnitAnimMeta;
+  sx: number;
+  sy: number;
+  sw: number;
+  sh: number;
+}
+
+const SPRITE_MODE_KEY = 'legatum.sprites-exp';
+const SPRITE_IDLE_KEY = 'legatum.sprites-idle';
+const VALID_MODES = new Set<UnitSpriteMode>(['off', 'painterly', 'pixel', 'base']);
+
+const animMetaFiles = import.meta.glob<UnitAnimMeta>('./assets/units/anim/*/*-anim.json', {
+  eager: true,
+  import: 'default',
+});
+const animSheetUrls = import.meta.glob<string>('./assets/units/anim/*/*-sheet.{webp,png}', {
+  eager: true,
+  query: '?url',
+  import: 'default',
+});
+
+const metaByModeSlug = new Map<string, UnitAnimMeta>();
+for (const [path, meta] of Object.entries(animMetaFiles)) {
+  const m = path.match(/\/anim\/([^/]+)\/([^/]+)-anim\.json$/);
+  if (m) metaByModeSlug.set(`${m[1]}|${m[2]}`, meta);
+}
+
+const sheetUrlByKey = new Map<string, string>();
+for (const [path, url] of Object.entries(animSheetUrls)) {
+  const m = path.match(/\/anim\/([^/]+)\/([^/]+)$/);
+  if (m) sheetUrlByKey.set(`${m[1]}|${m[2]}`, url);
+}
+
+/** Current opt-in spritesheet experiment mode (`?sprites=painterly|pixel|base` or localStorage). Defaults to `'off'`. */
+export function unitSpriteMode(): UnitSpriteMode {
+  try {
+    const q = typeof globalThis.location?.search === 'string'
+      ? new URLSearchParams(globalThis.location.search).get('sprites')
+      : null;
+    if (q && VALID_MODES.has(q as UnitSpriteMode)) return q as UnitSpriteMode;
+    const saved = globalThis.localStorage?.getItem(SPRITE_MODE_KEY);
+    if (saved && VALID_MODES.has(saved as UnitSpriteMode)) return saved as UnitSpriteMode;
+  } catch {
+    // Ignore restricted storage/location in headless or test environments.
+  }
+  return 'off';
+}
+
+/** Whether looping `idle` animation is enabled alongside move/attack (`?spritesIdle=1`). Defaults to `false`. */
+export function unitSpriteIdleEnabled(): boolean {
+  try {
+    const q = typeof globalThis.location?.search === 'string'
+      ? new URLSearchParams(globalThis.location.search).get('spritesIdle')
+      : null;
+    if (q === '1' || q === 'true') return true;
+    if (q === '0' || q === 'false') return false;
+    return globalThis.localStorage?.getItem(SPRITE_IDLE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export interface UnitSpriteConfig {
+  mode: UnitSpriteMode;
+  idle: boolean;
+}
+
+/** Resolve the opt-in experiment config once per mount/game so hot render loops never parse URLs or read storage. */
+export function resolveUnitSpriteConfig(): UnitSpriteConfig {
+  const mode = unitSpriteMode();
+  return { mode, idle: mode !== 'off' && unitSpriteIdleEnabled() };
+}
+
+export function unitAnimMeta(kind: UnitKind, faction: Faction | undefined, mode: UnitSpriteMode = unitSpriteMode()): UnitAnimMeta | null {
+  if (mode === 'off') return null;
+  const slug = unitArtSlug(kind, faction);
+  return metaByModeSlug.get(`${mode}|${slug}`) ?? null;
+}
+
+const sheetImages = new Map<string, HTMLImageElement | null>();
+const drawnCycles: Record<UnitAnimCycle, number> = { idle: 0, move: 0, attack: 0 };
+let contactFrameDrawn = false;
+
+function loadSheet(mode: Exclude<UnitSpriteMode, 'off'>, filename: string): HTMLImageElement | null {
+  const key = `${mode}|${filename}`;
+  if (sheetImages.has(key)) {
+    const img = sheetImages.get(key)!;
+    return img && img.complete && img.naturalWidth > 0 ? img : null;
+  }
+  const url = sheetUrlByKey.get(key);
+  if (!url || typeof Image === 'undefined') {
+    sheetImages.set(key, null);
+    return null;
+  }
+  const img = new Image();
+  img.onload = () => iconLoaded();
+  img.src = url;
+  sheetImages.set(key, img);
+  return null;
+}
+
+/** Compute the `(col, row)` indices for a cycle at `elapsedMs`, or null if the cycle is absent. */
+export function selectAnimCell(
+  meta: UnitAnimMeta,
+  cycle: UnitAnimCycle,
+  facing: UnitAnimFacing,
+  elapsedMs: number,
+): { col: number; row: number } | null {
+  const cm = meta.cycles[cycle];
+  if (!cm || meta.frames <= 0) return null;
+  const row = Math.max(0, meta.facings.indexOf(facing));
+  const fps = cm.fps[facing] ?? cm.fps.se ?? 8;
+  const raw = Math.floor((Math.max(0, elapsedMs) / 1000) * fps);
+  const col = cm.loop
+    ? ((raw % meta.frames) + meta.frames) % meta.frames
+    : Math.max(0, Math.min(meta.frames - 1, raw));
+  return { col, row };
+}
+
+/** Total duration of one full pass of a cycle in ms. */
+export function cycleDurationMs(meta: UnitAnimMeta, cycle: UnitAnimCycle, facing: UnitAnimFacing): number {
+  const cm = meta.cycles[cycle];
+  if (!cm || meta.frames <= 0) return 0;
+  const fps = cm.fps[facing] ?? cm.fps.se ?? 8;
+  return (meta.frames / Math.max(1, fps)) * 1000;
+}
+
+/**
+ * Convert `dtFromContactMs = t - contactT` into attack-cycle `elapsedMs` so `contactFrame` lands on `dt = 0`.
+ * Returns `null` when `t` is outside the attack cycle's active window.
+ */
+export function syncedAttackElapsedMs(
+  meta: UnitAnimMeta,
+  facing: UnitAnimFacing,
+  dtFromContactMs: number,
+): number | null {
+  const cm = meta.cycles.attack;
+  if (!cm || meta.frames <= 0) return null;
+  const fps = cm.fps[facing] ?? cm.fps.se ?? 10;
+  const contactFrame = cm.contactFrame ?? Math.floor(meta.frames / 2);
+  const leadMs = ((contactFrame + 0.5) / fps) * 1000;
+  const totalMs = (meta.frames / fps) * 1000;
+  const elapsed = dtFromContactMs + leadMs;
+  if (elapsed < 0 || elapsed > totalMs) return null;
+  return elapsed;
+}
+
+/** Resolve the current atlas frame for a unit, or null if not enabled, missing, or still loading. */
+export function unitAnimFrame(
+  kind: UnitKind,
+  faction: Faction | undefined,
+  state: UnitAnimState,
+  mode: UnitSpriteMode = unitSpriteMode(),
+): UnitAnimFrame | null {
+  if (mode === 'off') return null;
+  const meta = unitAnimMeta(kind, faction, mode);
+  if (!meta) return null;
+  const cm = meta.cycles[state.cycle];
+  if (!cm) return null;
+  const img = loadSheet(mode, cm.sheet);
+  if (!img) return null;
+  const cell = selectAnimCell(meta, state.cycle, state.facing, state.elapsedMs);
+  if (!cell) return null;
+  drawnCycles[state.cycle]++;
+  if (state.cycle === 'attack' && cell.col === (cm.contactFrame ?? Math.floor(meta.frames / 2))) {
+    contactFrameDrawn = true;
+  }
+  const [cw, ch] = meta.cell;
+  return {
+    image: img,
+    meta,
+    sx: cell.col * cw,
+    sy: cell.row * ch,
+    sw: cw,
+    sh: ch,
+  };
+}
+
+/** Loaded sheet count, decoded RGBA pixel bytes, and observed cycle draws (for benchmark & E2E verification). */
+export function unitAnimStats(): {
+  sheetsLoaded: number;
+  decodedBytes: number;
+  loadedSheets: string[];
+  drawnCycles: Record<UnitAnimCycle, number>;
+  contactFrameDrawn: boolean;
+} {
+  let sheetsLoaded = 0;
+  let decodedBytes = 0;
+  const loadedSheets: string[] = [];
+  for (const [key, img] of sheetImages.entries()) {
+    if (img && img.complete && img.naturalWidth > 0) {
+      sheetsLoaded++;
+      decodedBytes += img.naturalWidth * img.naturalHeight * 4;
+      loadedSheets.push(key);
+    }
+  }
+  return {
+    sheetsLoaded,
+    decodedBytes,
+    loadedSheets,
+    drawnCycles: { ...drawnCycles },
+    contactFrameDrawn,
+  };
+}
+
+if (typeof globalThis !== 'undefined') {
+  (globalThis as Record<string, unknown>).__legatumUnitAnimStats = unitAnimStats;
+}

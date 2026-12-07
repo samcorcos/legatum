@@ -294,6 +294,11 @@ dialog.gameover.go-report {
 .mr-scrubber { flex: 1; min-width: 80px; accent-color: var(--accent); cursor: pointer; height: 22px; }
 .mr-speeds { display: inline-flex; gap: 2px; }
 .mr-speed { padding: 4px 8px; font-variant-numeric: tabular-nums; }
+.mr-export-btn { white-space: nowrap; padding: 5px 10px; font-size: 12px; }
+.mr-export-live { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.mr-export-pct { font: 600 11.5px/1 var(--num-font); color: var(--accent); font-variant-numeric: tabular-nums; }
+.mr-export-cancel { padding: 4px 8px; font-size: 11.5px; }
+.mr-export-status { color: var(--ink); font-weight: 600; }
 
 .mr-side { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 6px; border-left: 1px solid var(--rule); padding-left: 10px; }
 .mr-feed-head { display: flex; align-items: baseline; gap: 8px; }

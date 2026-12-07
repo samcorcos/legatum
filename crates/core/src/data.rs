@@ -1044,7 +1044,10 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
         Masonry => &[("Quarries upgrade: Deep Quarry (+1 Production)", Production)],
         Philosophy => &[("+1 Science in every city", CityScience)],
         BronzeWorking => &[("Can build Mines on bare Hills (+1 Production)", Production)],
-        GreenRevolution => &[("Can build Aquaculture on Coast (+1 Food)", Other)],
+        GreenRevolution => &[
+            ("Can build Aquaculture on Coast (+1 Food)", Other),
+            ("Fishing Boats upgrade: Aquaculture (+1 Food)", Other),
+        ],
         Currency => &[("Units can embark onto Coast", Other)],
         Writing | Education | Banking | Industrialization | Flight | Electricity | Electronics => {
             &[]

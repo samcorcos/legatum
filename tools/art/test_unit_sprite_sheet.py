@@ -1,0 +1,214 @@
+#!/usr/bin/env python3
+"""Unit tests for tools/art/unit-sprite-sheet.py."""
+from __future__ import annotations
+
+import importlib.util
+import json
+import math
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+import numpy as np
+from PIL import Image
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def load_module():
+    spec = importlib.util.spec_from_file_location(
+        "unit_sprite_sheet", os.path.join(HERE, "unit-sprite-sheet.py")
+    )
+    mod = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    sys.modules["unit_sprite_sheet"] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+M = load_module()
+
+
+def make_figure_frame(size: int, dx: int = 0, arm_ext: int = 0, bg=(255, 0, 255)) -> np.ndarray:
+    """Draw a simple bronze-armoured stick-figure sprite on a magenta background."""
+    img = np.empty((size, size, 3), dtype=np.uint8)
+    img[:, :] = bg
+    cx = size // 2 + dx
+    foot_y = int(size * 0.82)
+    h = int(size * 0.50)
+    w = max(8, size // 12)
+    # Bronze/gold torso
+    img[foot_y - h : foot_y - h // 3, cx - w : cx + w] = (180, 140, 60)
+    # Brown legs
+    img[foot_y - h // 3 : foot_y, cx - w : cx - 2] = (120, 80, 40)
+    img[foot_y - h // 3 : foot_y, cx + 2 : cx + w] = (120, 80, 40)
+    # Spear / thrust arm (steel grey)
+    spear_y = foot_y - int(h * 0.65)
+    x1 = min(size - 2, cx + w + arm_ext + 14)
+    img[spear_y - 3 : spear_y + 3, cx + w : x1] = (190, 195, 200)
+    return img
+
+
+class UnitSpriteSheetTests(unittest.TestCase):
+    def test_chroma_key_strips_magenta_and_purple_shadow(self):
+        frame = make_figure_frame(160)
+        # Add a muted purple shadow strip near the feet.
+        frame[128:136, 60:100] = (180, 70, 175)
+        rgba = M.chroma_key_despill(frame)
+        self.assertEqual(int(rgba[0, 0, 3]), 0)
+        self.assertEqual(int(rgba[132, 80, 3]), 0)
+        # Torso remains opaque and clean of magenta spill.
+        self.assertEqual(int(rgba[80, 80, 3]), 255)
+        self.assertLessEqual(M.count_residual_magenta(rgba), 15)
+
+    def test_crop_padded_does_not_wrap(self):
+        rgba = np.zeros((32, 32, 4), dtype=np.uint8)
+        rgba[10:20, 10:20] = (200, 150, 80, 255)
+        cropped = M.crop_padded(rgba, (-5, -5, 35, 35))
+        self.assertEqual(cropped.shape, (40, 40, 4))
+        self.assertEqual(int(cropped[0, 0, 3]), 0)
+        self.assertEqual(int(cropped[15, 15, 3]), 255)
+
+    def test_find_best_loop_recovers_synthetic_period(self):
+        period = 16
+        frames = []
+        for i in range(48):
+            phase = 2.0 * math.pi * (i % period) / period
+            dx = int(round(math.sin(phase) * 6))
+            arm = int(round(math.cos(phase) * 8))
+            frames.append(M.chroma_key_despill(make_figure_frame(160, dx=dx, arm_ext=arm)))
+        best, _ = M.find_best_loop(frames, src_fps=24.0, n_out=8, pmin_24=12, pmax_24=24, min_base=0.1)
+        self.assertEqual(best.period, period)
+        self.assertLess(best.score, 0.25)
+        self.assertEqual(len(best.indices), 8)
+
+    def test_find_attack_span_finds_peak_contact_frame(self):
+        frames = []
+        # Rest for 10 frames, thrust peaking at frame 18, recover by frame 28, rest to 40.
+        for i in range(40):
+            if 10 <= i <= 26:
+                arm = int(round(24 * math.sin(math.pi * (i - 10) / 16.0)))
+            else:
+                arm = 0
+            frames.append(M.chroma_key_despill(make_figure_frame(160, arm_ext=arm)))
+        span = M.find_attack_span(frames, src_fps=24.0, n_out=8)
+        self.assertIn(span.peak_src, (17, 18))
+        self.assertGreaterEqual(span.contact_frame, 2)
+        self.assertLessEqual(span.contact_frame, 5)
+        self.assertEqual(len(span.indices), 8)
+
+    def test_reframe_still_places_figure_at_58pct_and_feet_at_82pct(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = os.path.join(tmp, "in.png")
+            dst = os.path.join(tmp, "out.png")
+            rgba = M.chroma_key_despill(make_figure_frame(200))
+            Image.fromarray(rgba, mode="RGBA").save(src)
+            res = M.reframe_still(src, dst, canvas_size=400, height_frac=0.58, feet_frac=0.82)
+            self.assertAlmostEqual(res["figure_size"][1], 232, delta=2)
+            self.assertAlmostEqual(res["feet_y"], 328, delta=2)
+            self.assertLess(res["magenta_conflict_ratio"], 0.01)
+            out_im = Image.open(dst)
+            self.assertEqual(out_im.size, (400, 400))
+            self.assertEqual(out_im.getpixel((0, 0)), (255, 0, 255))
+
+    def test_quantize_pixel_mode_bounds_palette_and_adds_outline(self):
+        fr = M.chroma_key_despill(make_figure_frame(160))
+        out = M.quantize_pixel_mode({"move": [fr]}, pixel_height=64, cell_size=128, palette_colors=24)
+        res = out["move"][0]
+        self.assertEqual(res.shape, (128, 128, 4))
+        opaque_colors = np.unique(res[res[..., 3] > 0, :3].reshape(-1, 3), axis=0)
+        # Palette colors + darkened outline variants stay compact.
+        self.assertLessEqual(len(opaque_colors), 52)
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "ffmpeg/ffprobe required")
+    def test_cli_build_end_to_end_painterly_and_pixel(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            move_mp4 = os.path.join(tmp, "move.mp4")
+            atk_mp4 = os.path.join(tmp, "attack.mp4")
+
+            def write_clip(path: str, frames: list[np.ndarray]):
+                h, w, _ = frames[0].shape
+                cmd = [
+                    "ffmpeg",
+                    "-y",
+                    "-v",
+                    "error",
+                    "-f",
+                    "rawvideo",
+                    "-pix_fmt",
+                    "rgb24",
+                    "-s",
+                    f"{w}x{h}",
+                    "-r",
+                    "24",
+                    "-i",
+                    "-",
+                    "-c:v",
+                    "libx264",
+                    "-pix_fmt",
+                    "yuv444p",
+                    "-crf",
+                    "0",
+                    path,
+                ]
+                proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+                assert proc.stdin is not None
+                for fr in frames:
+                    proc.stdin.write(fr.tobytes())
+                proc.stdin.close()
+                self.assertEqual(proc.wait(), 0)
+
+            move_frames = [
+                make_figure_frame(160, dx=int(round(math.sin(2 * math.pi * (i % 16) / 16) * 6)))
+                for i in range(48)
+            ]
+            atk_frames = [
+                make_figure_frame(
+                    160,
+                    arm_ext=int(round(20 * math.sin(math.pi * (i - 8) / 16.0))) if 8 <= i <= 24 else 0,
+                )
+                for i in range(36)
+            ]
+            write_clip(move_mp4, move_frames)
+            write_clip(atk_mp4, atk_frames)
+
+            for mode in ("painterly", "pixel"):
+                out_dir = os.path.join(tmp, f"out-{mode}")
+                rc = M.main(
+                    [
+                        "build",
+                        "--slug",
+                        "spearman",
+                        "--mode",
+                        mode,
+                        "--cell",
+                        "128",
+                        "--work-size",
+                        "160",
+                        "--clip",
+                        f"move={move_mp4}",
+                        "--clip",
+                        f"attack={atk_mp4}",
+                        "--out-dir",
+                        out_dir,
+                        "--format",
+                        "webp",
+                    ]
+                )
+                self.assertEqual(rc, 0)
+                with open(os.path.join(out_dir, "spearman-anim.json"), encoding="utf-8") as fh:
+                    meta = json.load(fh)
+                self.assertEqual(meta["slug"], "spearman")
+                self.assertEqual(meta["mode"], mode)
+                self.assertEqual(meta["cell"], [128, 128])
+                self.assertEqual(meta["facings"], ["se", "sw"])
+                self.assertIn("contactFrame", meta["cycles"]["attack"])
+                sheet = Image.open(os.path.join(out_dir, "spearman-move-sheet.webp"))
+                self.assertEqual(sheet.size, (128 * 8, 128 * 2))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -9649,6 +9649,16 @@
           "science": 0
         }
       },
+      "Fish": {
+        "kind": "FishingBoats",
+        "railwaysBonus": false,
+        "upgradeYields": {
+          "food": 1,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Iron": {
         "kind": "Mine",
         "railwaysBonus": true,
@@ -9746,6 +9756,24 @@
         },
         "upgradeTech": "CropRotation",
         "upgradedName": "Irrigated Farm"
+      },
+      "FishingBoats": {
+        "cost": 30,
+        "name": "Fishing Boats",
+        "terrainBaseYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        },
+        "terrainUpgradeYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        },
+        "upgradeTech": "GreenRevolution",
+        "upgradedName": "Aquaculture"
       },
       "LumberMill": {
         "cost": 40,
@@ -10393,6 +10421,20 @@
         "Hills"
       ]
     },
+    "Fish": {
+      "bonus": {
+        "food": 2,
+        "gold": 0,
+        "production": 0,
+        "science": 0
+      },
+      "class": "Bonus",
+      "name": "Fish",
+      "revealedBy": null,
+      "terrains": [
+        "Coast"
+      ]
+    },
     "Iron": {
       "bonus": {
         "food": 0,
@@ -10490,7 +10532,7 @@
   "rocketArtilleryRange": 3,
   "rollMax": 100,
   "rollMin": 100,
-  "saveVersion": 110,
+  "saveVersion": 111,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,
@@ -10501,10 +10543,10 @@
   "signalFreeTechs": 3,
   "siteBands": {
     "floors": [
-      120,
-      160,
+      165,
       200,
-      250
+      260,
+      315
     ],
     "names": [
       "Poor",
@@ -19199,7 +19241,8 @@
         "Factories and Research Labs need no Coal or Oil"
       ],
       "GreenRevolution": [
-        "Can build Aquaculture on Coast (+1 Food)"
+        "Can build Aquaculture on Coast (+1 Food)",
+        "Fishing Boats upgrade: Aquaculture (+1 Food)"
       ],
       "GuidedMissiles": [
         "Artillery can upgrade to Rocket Artillery: range 3"
@@ -19349,7 +19392,8 @@
         "Factories and Research Labs need no Coal or Oil"
       ],
       "GreenRevolution": [
-        "Can build Aquaculture on Coast (+1 Food)"
+        "Can build Aquaculture on Coast (+1 Food)",
+        "Fishing Boats upgrade: Aquaculture (+1 Food)"
       ],
       "GuidedMissiles": [
         "Artillery can upgrade to Rocket Artillery: range 3"
@@ -19498,7 +19542,8 @@
         "Factories and Research Labs need no Coal or Oil"
       ],
       "GreenRevolution": [
-        "Can build Aquaculture on Coast (+1 Food)"
+        "Can build Aquaculture on Coast (+1 Food)",
+        "Fishing Boats upgrade: Aquaculture (+1 Food)"
       ],
       "GuidedMissiles": [
         "Artillery can upgrade to Rocket Artillery: range 3"
@@ -19651,7 +19696,8 @@
         "Factories and Research Labs need no Coal or Oil"
       ],
       "GreenRevolution": [
-        "Can build Aquaculture on Coast (+1 Food)"
+        "Can build Aquaculture on Coast (+1 Food)",
+        "Fishing Boats upgrade: Aquaculture (+1 Food)"
       ],
       "GuidedMissiles": [
         "Artillery can upgrade to Rocket Artillery: range 3"
@@ -19799,7 +19845,8 @@
         "Factories and Research Labs need no Coal or Oil"
       ],
       "GreenRevolution": [
-        "Can build Aquaculture on Coast (+1 Food)"
+        "Can build Aquaculture on Coast (+1 Food)",
+        "Fishing Boats upgrade: Aquaculture (+1 Food)"
       ],
       "GuidedMissiles": [
         "Artillery can upgrade to Rocket Artillery: range 3"
@@ -19944,7 +19991,8 @@
         "Factories and Research Labs need no Coal or Oil"
       ],
       "GreenRevolution": [
-        "Can build Aquaculture on Coast (+1 Food)"
+        "Can build Aquaculture on Coast (+1 Food)",
+        "Fishing Boats upgrade: Aquaculture (+1 Food)"
       ],
       "GuidedMissiles": [
         "Artillery can upgrade to Rocket Artillery: range 3"
@@ -20097,7 +20145,8 @@
         "Factories and Research Labs need no Coal or Oil"
       ],
       "GreenRevolution": [
-        "Can build Aquaculture on Coast (+1 Food)"
+        "Can build Aquaculture on Coast (+1 Food)",
+        "Fishing Boats upgrade: Aquaculture (+1 Food)"
       ],
       "GuidedMissiles": [
         "Artillery can upgrade to Rocket Artillery: range 3"
@@ -20250,7 +20299,8 @@
         "Factories and Research Labs need no Coal or Oil"
       ],
       "GreenRevolution": [
-        "Can build Aquaculture on Coast (+1 Food)"
+        "Can build Aquaculture on Coast (+1 Food)",
+        "Fishing Boats upgrade: Aquaculture (+1 Food)"
       ],
       "GuidedMissiles": [
         "Artillery can upgrade to Rocket Artillery: range 3"
@@ -20403,7 +20453,8 @@
         "Factories and Research Labs need no Coal or Oil"
       ],
       "GreenRevolution": [
-        "Can build Aquaculture on Coast (+1 Food)"
+        "Can build Aquaculture on Coast (+1 Food)",
+        "Fishing Boats upgrade: Aquaculture (+1 Food)"
       ],
       "GuidedMissiles": [
         "Artillery can upgrade to Rocket Artillery: range 3"
@@ -20556,7 +20607,8 @@
         "Factories and Research Labs need no Coal or Oil"
       ],
       "GreenRevolution": [
-        "Can build Aquaculture on Coast (+1 Food)"
+        "Can build Aquaculture on Coast (+1 Food)",
+        "Fishing Boats upgrade: Aquaculture (+1 Food)"
       ],
       "GuidedMissiles": [
         "Artillery can upgrade to Rocket Artillery: range 3"
@@ -20709,7 +20761,8 @@
         "Factories and Research Labs need no Coal or Oil"
       ],
       "GreenRevolution": [
-        "Can build Aquaculture on Coast (+1 Food)"
+        "Can build Aquaculture on Coast (+1 Food)",
+        "Fishing Boats upgrade: Aquaculture (+1 Food)"
       ],
       "GuidedMissiles": [
         "Artillery can upgrade to Rocket Artillery: range 3"

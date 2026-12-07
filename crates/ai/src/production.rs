@@ -9954,3 +9954,157 @@ mod obsolete_and_thrashing_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod coastal_fish_tests {
+    use crate::Brain;
+    use legatum_core::{
+        AiDifficulty, BuildingKind, Faction, GameSetup, ImprovementKind, Order, PlayerId,
+        ProductionItem, Resource, Terrain, new_game, player_view,
+    };
+
+    #[test]
+    fn existing_improvement_tie_break_ids_are_preserved() {
+        assert_eq!(ImprovementKind::Farm as u64, 0);
+        assert_eq!(ImprovementKind::Pasture as u64, 1);
+        assert_eq!(ImprovementKind::Quarry as u64, 2);
+        assert_eq!(ImprovementKind::Mine as u64, 3);
+        assert_eq!(ImprovementKind::LumberMill as u64, 4);
+        assert_eq!(ImprovementKind::Aquaculture as u64, 5);
+        assert_eq!(ImprovementKind::OilWell as u64, 6);
+        assert_eq!(ImprovementKind::SaltpetreWorks as u64, 7);
+        assert_eq!(ImprovementKind::QuartzMine as u64, 8);
+        assert_eq!(ImprovementKind::FishingBoats as u64, 9);
+    }
+
+    #[test]
+    fn hard_ai_values_and_picks_fishing_boats_on_worked_fish() {
+        let mut setup = GameSetup::all_ai(3);
+        setup.seed = 932;
+        setup.players[0].faction = Faction::Athens;
+        setup.players[0].difficulty = AiDifficulty::Hard;
+        let mut state = new_game(&setup);
+        let owner = PlayerId(0);
+        state.turn = 10;
+        let city_id = state
+            .cities
+            .values()
+            .find(|c| c.owner == owner)
+            .expect("capital")
+            .id;
+        let city_pos = state.cities[&city_id].pos;
+
+        // Place an owned, worked Coast + Fish tile adjacent to the capital (pop 1 with Granary
+        // built) so Fishing Boats competes directly as the peaceful opening food improvement.
+        let fish_hex = city_pos
+            .neighbors()
+            .into_iter()
+            .find(|&h| {
+                h != city_pos
+                    && state.map.get(h).is_some_and(|t| t.city == Some(city_id))
+                    && !state.units.values().any(|u| u.pos == h)
+            })
+            .expect("adjacent owned tile");
+        {
+            let tile = state.map.get_mut(fish_hex).unwrap();
+            tile.terrain = Terrain::Coast;
+            tile.resource = Some(Resource::Fish);
+            tile.improved = false;
+            tile.pillaged = false;
+            tile.ruin = false;
+            tile.landmark = None;
+        }
+        {
+            let city = state.cities.get_mut(&city_id).unwrap();
+            city.population = 1;
+            city.producing = None;
+            city.buildings.insert(BuildingKind::Granary);
+            city.buildings.insert(BuildingKind::Library);
+            city.buildings.insert(BuildingKind::Market);
+        }
+        // Give Athens a balanced peacetime garrison so Hard is past its early military floor and
+        // picks an economic build directly.
+        let template = state
+            .units
+            .values()
+            .find(|u| u.owner == owner)
+            .expect("starting unit")
+            .clone();
+        let garrison_kinds = [
+            legatum_core::UnitKind::Spearman,
+            legatum_core::UnitKind::Spearman,
+            legatum_core::UnitKind::Archer,
+            legatum_core::UnitKind::Horseman,
+        ];
+        let mut next_uid = state.units.keys().map(|id| id.0).max().unwrap_or(0) + 1;
+        let mut added = 0;
+        for h in city_pos.within(2) {
+            if added >= garrison_kinds.len() {
+                break;
+            }
+            if h == fish_hex
+                || state.units.values().any(|u| u.pos == h)
+                || state
+                    .map
+                    .get(h)
+                    .is_none_or(|t| !t.terrain.is_land() || t.terrain == Terrain::Mountains)
+            {
+                continue;
+            }
+            let id = legatum_core::UnitId(next_uid);
+            next_uid += 1;
+            let mut u = template.clone();
+            u.id = id;
+            u.kind = garrison_kinds[added];
+            u.pos = h;
+            added += 1;
+            state.units.insert(id, u);
+        }
+        // Keep treasury modest so Hard chooses to produce (not only buy) and has no debt crisis.
+        state.player_mut(owner).gold = 20;
+
+        let view = player_view(&state, owner);
+        let fish_item = ProductionItem::Improvement {
+            improvement: ImprovementKind::FishingBoats,
+            tile: fish_hex,
+        };
+        let detail = view
+            .cities
+            .iter()
+            .find(|c| c.id == city_id)
+            .and_then(|c| c.detail.as_ref())
+            .expect("own city detail");
+        let fish_opt = detail
+            .options
+            .iter()
+            .find(|o| o.item == fish_item)
+            .expect("FishingBoats option must be offered on worked Fish");
+
+        let mut planner = super::Planner::new(
+            &view,
+            crate::Knobs::for_faction(Faction::Athens),
+            Faction::Athens,
+            932,
+        );
+        planner.difficulty = AiDifficulty::Hard;
+        let value = planner.improvement_value(fish_opt);
+        assert!(
+            value > 0,
+            "Hard planner must give positive improvement_value to FishingBoats on Fish, got {value}"
+        );
+
+        let mut brain =
+            crate::ScriptedBrain::with_difficulty(Faction::Athens, 932, owner, AiDifficulty::Hard);
+        let orders = brain.plan(&view);
+        let picked_boats = orders.iter().any(|o| match *o {
+            Order::SetProduction { city, item } | Order::BuyItem { city, item } => {
+                city == city_id && item == fish_item
+            }
+            _ => false,
+        });
+        assert!(
+            picked_boats,
+            "Hard AI should pick FishingBoats on worked Fish; orders were: {orders:?}"
+        );
+    }
+}

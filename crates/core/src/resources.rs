@@ -34,6 +34,7 @@ pub enum Resource {
     Cattle,
     Stone,
     Copper,
+    Fish,
     Iron,
     Coal,
     Niter,
@@ -43,11 +44,12 @@ pub enum Resource {
 }
 
 impl Resource {
-    pub const ALL: [Resource; 9] = [
+    pub const ALL: [Resource; 10] = [
         Resource::Wheat,
         Resource::Cattle,
         Resource::Stone,
         Resource::Copper,
+        Resource::Fish,
         Resource::Iron,
         Resource::Niter,
         Resource::Coal,
@@ -140,6 +142,12 @@ pub fn stats(resource: Resource) -> ResourceStats {
             Yields::new(0, 0, 2, 0),
             None,
         ),
+        Resource::Fish => (
+            ResourceClass::Bonus,
+            &[Coast],
+            Yields::new(2, 0, 0, 0),
+            None,
+        ),
         Resource::Iron => (
             ResourceClass::Strategic,
             &[Hills, Tundra],
@@ -185,6 +193,7 @@ pub fn name(resource: Resource) -> &'static str {
         Resource::Cattle => "Cattle",
         Resource::Stone => "Stone",
         Resource::Copper => "Copper",
+        Resource::Fish => "Fish",
         Resource::Iron => "Iron",
         Resource::Coal => "Coal",
         Resource::Niter => "Niter",

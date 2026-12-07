@@ -588,6 +588,9 @@ pub fn pillage_blocker(
     if improvement == ImprovementKind::Aquaculture {
         return Some("aquaculture cannot be pillaged".into());
     }
+    if improvement == ImprovementKind::FishingBoats {
+        return Some("fishing boats cannot be pillaged".into());
+    }
     if t.pillaged {
         return Some("this improvement is already pillaged".into());
     }

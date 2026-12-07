@@ -41,15 +41,15 @@ exports[`WASM resource behavior > buying a Pikeman needs spare Iron and takes ov
 exports[`WASM resource behavior > settlement scores and breakdowns count known resources for Athens 1`] = `
 [
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": false,
     "pos": {
       "q": 10,
       "r": 5,
     },
-    "quality": 120,
+    "quality": 141,
     "rank": null,
-    "score": 54,
+    "score": 64,
     "travel_turns": 2,
   },
   {
@@ -59,9 +59,9 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 11,
       "r": 5,
     },
-    "quality": 88,
+    "quality": 103,
     "rank": null,
-    "score": 40,
+    "score": 46,
     "travel_turns": 2,
   },
   {
@@ -71,21 +71,21 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 6,
       "r": 6,
     },
-    "quality": 193,
+    "quality": 208,
     "rank": null,
-    "score": 68,
+    "score": 74,
     "travel_turns": 3,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": false,
     "pos": {
       "q": 7,
       "r": 6,
     },
-    "quality": 230,
+    "quality": 254,
     "rank": null,
-    "score": 104,
+    "score": 115,
     "travel_turns": 2,
   },
   {
@@ -95,33 +95,33 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 8,
       "r": 6,
     },
-    "quality": 247,
+    "quality": 277,
     "rank": null,
-    "score": 197,
-    "travel_turns": 1,
-  },
-  {
-    "band": "Great",
-    "border_risk": false,
-    "pos": {
-      "q": 9,
-      "r": 6,
-    },
-    "quality": 219,
-    "rank": null,
-    "score": 175,
+    "score": 221,
     "travel_turns": 1,
   },
   {
     "band": "Good",
     "border_risk": false,
     "pos": {
+      "q": 9,
+      "r": 6,
+    },
+    "quality": 240,
+    "rank": null,
+    "score": 192,
+    "travel_turns": 1,
+  },
+  {
+    "band": "Fair",
+    "border_risk": false,
+    "pos": {
       "q": 10,
       "r": 6,
     },
-    "quality": 164,
+    "quality": 179,
     "rank": null,
-    "score": 131,
+    "score": 143,
     "travel_turns": 1,
   },
   {
@@ -131,21 +131,21 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 5,
       "r": 7,
     },
-    "quality": 195,
+    "quality": 204,
     "rank": null,
-    "score": 69,
+    "score": 72,
     "travel_turns": 3,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": false,
     "pos": {
       "q": 6,
       "r": 7,
     },
-    "quality": 267,
+    "quality": 282,
     "rank": null,
-    "score": 121,
+    "score": 128,
     "travel_turns": 2,
   },
   {
@@ -155,9 +155,9 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 7,
       "r": 7,
     },
-    "quality": 299,
+    "quality": 323,
     "rank": 3,
-    "score": 239,
+    "score": 258,
     "travel_turns": 1,
   },
   {
@@ -167,25 +167,25 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 8,
       "r": 7,
     },
-    "quality": 307,
+    "quality": 322,
     "rank": 1,
-    "score": 337,
+    "score": 354,
     "travel_turns": 0,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 9,
       "r": 7,
     },
-    "quality": 225,
+    "quality": 234,
     "rank": null,
-    "score": 180,
+    "score": 187,
     "travel_turns": 1,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": true,
     "pos": {
       "q": 10,
@@ -197,7 +197,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": false,
     "pos": {
       "q": 4,
@@ -209,7 +209,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 4,
   },
   {
-    "band": "Exceptional",
+    "band": "Good",
     "border_risk": false,
     "pos": {
       "q": 5,
@@ -245,7 +245,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": true,
     "pos": {
       "q": 8,
@@ -257,7 +257,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 9,
@@ -269,7 +269,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 10,
@@ -281,7 +281,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 4,
@@ -293,7 +293,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 4,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": true,
     "pos": {
       "q": 5,
@@ -329,7 +329,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": true,
     "pos": {
       "q": 8,
@@ -341,7 +341,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": true,
     "pos": {
       "q": 4,
@@ -353,7 +353,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 3,
   },
   {
-    "band": "Exceptional",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 5,
@@ -365,7 +365,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": true,
     "pos": {
       "q": 6,
@@ -377,7 +377,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 7,
@@ -389,7 +389,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 8,
@@ -401,7 +401,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": true,
     "pos": {
       "q": 4,
@@ -413,7 +413,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 3,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 5,
@@ -425,7 +425,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": true,
     "pos": {
       "q": 6,
@@ -437,7 +437,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Good",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 7,
@@ -449,7 +449,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 8,
@@ -473,7 +473,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 3,
   },
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 6,
@@ -706,15 +706,15 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
 exports[`WASM resource behavior > settlement scores and breakdowns count known resources for Aztecs 1`] = `
 [
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": false,
     "pos": {
       "q": 10,
       "r": 5,
     },
-    "quality": 120,
+    "quality": 141,
     "rank": null,
-    "score": 54,
+    "score": 64,
     "travel_turns": 2,
   },
   {
@@ -724,9 +724,9 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 11,
       "r": 5,
     },
-    "quality": 88,
+    "quality": 103,
     "rank": null,
-    "score": 40,
+    "score": 46,
     "travel_turns": 2,
   },
   {
@@ -736,21 +736,21 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 6,
       "r": 6,
     },
-    "quality": 193,
+    "quality": 208,
     "rank": null,
-    "score": 68,
+    "score": 74,
     "travel_turns": 3,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": false,
     "pos": {
       "q": 7,
       "r": 6,
     },
-    "quality": 230,
+    "quality": 254,
     "rank": null,
-    "score": 104,
+    "score": 115,
     "travel_turns": 2,
   },
   {
@@ -760,33 +760,33 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 8,
       "r": 6,
     },
-    "quality": 247,
+    "quality": 277,
     "rank": null,
-    "score": 197,
-    "travel_turns": 1,
-  },
-  {
-    "band": "Great",
-    "border_risk": false,
-    "pos": {
-      "q": 9,
-      "r": 6,
-    },
-    "quality": 219,
-    "rank": null,
-    "score": 175,
+    "score": 221,
     "travel_turns": 1,
   },
   {
     "band": "Good",
     "border_risk": false,
     "pos": {
+      "q": 9,
+      "r": 6,
+    },
+    "quality": 240,
+    "rank": null,
+    "score": 192,
+    "travel_turns": 1,
+  },
+  {
+    "band": "Fair",
+    "border_risk": false,
+    "pos": {
       "q": 10,
       "r": 6,
     },
-    "quality": 164,
+    "quality": 179,
     "rank": null,
-    "score": 131,
+    "score": 143,
     "travel_turns": 1,
   },
   {
@@ -796,21 +796,21 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 5,
       "r": 7,
     },
-    "quality": 195,
+    "quality": 204,
     "rank": null,
-    "score": 69,
+    "score": 72,
     "travel_turns": 3,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": false,
     "pos": {
       "q": 6,
       "r": 7,
     },
-    "quality": 267,
+    "quality": 282,
     "rank": null,
-    "score": 121,
+    "score": 128,
     "travel_turns": 2,
   },
   {
@@ -820,9 +820,9 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 7,
       "r": 7,
     },
-    "quality": 299,
+    "quality": 323,
     "rank": 3,
-    "score": 239,
+    "score": 258,
     "travel_turns": 1,
   },
   {
@@ -832,25 +832,25 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 8,
       "r": 7,
     },
-    "quality": 307,
+    "quality": 322,
     "rank": 1,
-    "score": 337,
+    "score": 354,
     "travel_turns": 0,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 9,
       "r": 7,
     },
-    "quality": 225,
+    "quality": 234,
     "rank": null,
-    "score": 180,
+    "score": 187,
     "travel_turns": 1,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": true,
     "pos": {
       "q": 10,
@@ -862,7 +862,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": false,
     "pos": {
       "q": 4,
@@ -874,7 +874,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 4,
   },
   {
-    "band": "Exceptional",
+    "band": "Good",
     "border_risk": false,
     "pos": {
       "q": 5,
@@ -910,7 +910,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": true,
     "pos": {
       "q": 8,
@@ -922,7 +922,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 9,
@@ -934,7 +934,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 10,
@@ -946,7 +946,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 4,
@@ -958,7 +958,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 4,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": true,
     "pos": {
       "q": 5,
@@ -994,7 +994,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": true,
     "pos": {
       "q": 8,
@@ -1006,7 +1006,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": true,
     "pos": {
       "q": 4,
@@ -1018,7 +1018,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 3,
   },
   {
-    "band": "Exceptional",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 5,
@@ -1030,7 +1030,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": true,
     "pos": {
       "q": 6,
@@ -1042,7 +1042,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 7,
@@ -1054,7 +1054,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 8,
@@ -1066,7 +1066,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": true,
     "pos": {
       "q": 4,
@@ -1078,7 +1078,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 3,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 5,
@@ -1090,7 +1090,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": true,
     "pos": {
       "q": 6,
@@ -1102,7 +1102,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Good",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 7,
@@ -1114,7 +1114,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 8,
@@ -1138,7 +1138,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 3,
   },
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 6,
@@ -1371,15 +1371,15 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
 exports[`WASM resource behavior > settlement scores and breakdowns count known resources for Byzantium 1`] = `
 [
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": false,
     "pos": {
       "q": 10,
       "r": 5,
     },
-    "quality": 120,
+    "quality": 141,
     "rank": null,
-    "score": 54,
+    "score": 64,
     "travel_turns": 2,
   },
   {
@@ -1389,9 +1389,9 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 11,
       "r": 5,
     },
-    "quality": 88,
+    "quality": 103,
     "rank": null,
-    "score": 40,
+    "score": 46,
     "travel_turns": 2,
   },
   {
@@ -1401,21 +1401,21 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 6,
       "r": 6,
     },
-    "quality": 193,
+    "quality": 208,
     "rank": null,
-    "score": 68,
+    "score": 74,
     "travel_turns": 3,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": false,
     "pos": {
       "q": 7,
       "r": 6,
     },
-    "quality": 230,
+    "quality": 254,
     "rank": null,
-    "score": 104,
+    "score": 115,
     "travel_turns": 2,
   },
   {
@@ -1425,33 +1425,33 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 8,
       "r": 6,
     },
-    "quality": 247,
+    "quality": 277,
     "rank": null,
-    "score": 197,
-    "travel_turns": 1,
-  },
-  {
-    "band": "Great",
-    "border_risk": false,
-    "pos": {
-      "q": 9,
-      "r": 6,
-    },
-    "quality": 219,
-    "rank": null,
-    "score": 175,
+    "score": 221,
     "travel_turns": 1,
   },
   {
     "band": "Good",
     "border_risk": false,
     "pos": {
+      "q": 9,
+      "r": 6,
+    },
+    "quality": 240,
+    "rank": null,
+    "score": 192,
+    "travel_turns": 1,
+  },
+  {
+    "band": "Fair",
+    "border_risk": false,
+    "pos": {
       "q": 10,
       "r": 6,
     },
-    "quality": 164,
+    "quality": 179,
     "rank": null,
-    "score": 131,
+    "score": 143,
     "travel_turns": 1,
   },
   {
@@ -1461,21 +1461,21 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 5,
       "r": 7,
     },
-    "quality": 195,
+    "quality": 204,
     "rank": null,
-    "score": 69,
+    "score": 72,
     "travel_turns": 3,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": false,
     "pos": {
       "q": 6,
       "r": 7,
     },
-    "quality": 267,
+    "quality": 282,
     "rank": null,
-    "score": 121,
+    "score": 128,
     "travel_turns": 2,
   },
   {
@@ -1485,9 +1485,9 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 7,
       "r": 7,
     },
-    "quality": 299,
+    "quality": 323,
     "rank": 3,
-    "score": 239,
+    "score": 258,
     "travel_turns": 1,
   },
   {
@@ -1497,25 +1497,25 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 8,
       "r": 7,
     },
-    "quality": 307,
+    "quality": 322,
     "rank": 1,
-    "score": 337,
+    "score": 354,
     "travel_turns": 0,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 9,
       "r": 7,
     },
-    "quality": 225,
+    "quality": 234,
     "rank": null,
-    "score": 180,
+    "score": 187,
     "travel_turns": 1,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": true,
     "pos": {
       "q": 10,
@@ -1527,7 +1527,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": false,
     "pos": {
       "q": 4,
@@ -1539,7 +1539,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 4,
   },
   {
-    "band": "Exceptional",
+    "band": "Good",
     "border_risk": false,
     "pos": {
       "q": 5,
@@ -1575,7 +1575,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": true,
     "pos": {
       "q": 8,
@@ -1587,7 +1587,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 9,
@@ -1599,7 +1599,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 10,
@@ -1611,7 +1611,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 4,
@@ -1623,7 +1623,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 4,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": true,
     "pos": {
       "q": 5,
@@ -1659,7 +1659,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": true,
     "pos": {
       "q": 8,
@@ -1671,7 +1671,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": true,
     "pos": {
       "q": 4,
@@ -1683,7 +1683,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 3,
   },
   {
-    "band": "Exceptional",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 5,
@@ -1695,7 +1695,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": true,
     "pos": {
       "q": 6,
@@ -1707,7 +1707,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 7,
@@ -1719,7 +1719,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 8,
@@ -1731,7 +1731,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": true,
     "pos": {
       "q": 4,
@@ -1743,7 +1743,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 3,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 5,
@@ -1755,7 +1755,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": true,
     "pos": {
       "q": 6,
@@ -1767,7 +1767,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Good",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 7,
@@ -1779,7 +1779,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 8,
@@ -1803,7 +1803,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 3,
   },
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 6,
@@ -2036,15 +2036,15 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
 exports[`WASM resource behavior > settlement scores and breakdowns count known resources for Celts 1`] = `
 [
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": false,
     "pos": {
       "q": 10,
       "r": 5,
     },
-    "quality": 120,
+    "quality": 141,
     "rank": null,
-    "score": 54,
+    "score": 64,
     "travel_turns": 2,
   },
   {
@@ -2054,9 +2054,9 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 11,
       "r": 5,
     },
-    "quality": 88,
+    "quality": 103,
     "rank": null,
-    "score": 40,
+    "score": 46,
     "travel_turns": 2,
   },
   {
@@ -2066,21 +2066,21 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 6,
       "r": 6,
     },
-    "quality": 193,
+    "quality": 208,
     "rank": null,
-    "score": 68,
+    "score": 74,
     "travel_turns": 3,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": false,
     "pos": {
       "q": 7,
       "r": 6,
     },
-    "quality": 230,
+    "quality": 254,
     "rank": null,
-    "score": 104,
+    "score": 115,
     "travel_turns": 2,
   },
   {
@@ -2090,33 +2090,33 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 8,
       "r": 6,
     },
-    "quality": 247,
+    "quality": 277,
     "rank": null,
-    "score": 197,
-    "travel_turns": 1,
-  },
-  {
-    "band": "Great",
-    "border_risk": false,
-    "pos": {
-      "q": 9,
-      "r": 6,
-    },
-    "quality": 219,
-    "rank": null,
-    "score": 175,
+    "score": 221,
     "travel_turns": 1,
   },
   {
     "band": "Good",
     "border_risk": false,
     "pos": {
+      "q": 9,
+      "r": 6,
+    },
+    "quality": 240,
+    "rank": null,
+    "score": 192,
+    "travel_turns": 1,
+  },
+  {
+    "band": "Fair",
+    "border_risk": false,
+    "pos": {
       "q": 10,
       "r": 6,
     },
-    "quality": 164,
+    "quality": 179,
     "rank": null,
-    "score": 131,
+    "score": 143,
     "travel_turns": 1,
   },
   {
@@ -2126,21 +2126,21 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 5,
       "r": 7,
     },
-    "quality": 195,
+    "quality": 204,
     "rank": null,
-    "score": 69,
+    "score": 72,
     "travel_turns": 3,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": false,
     "pos": {
       "q": 6,
       "r": 7,
     },
-    "quality": 267,
+    "quality": 282,
     "rank": null,
-    "score": 121,
+    "score": 128,
     "travel_turns": 2,
   },
   {
@@ -2150,9 +2150,9 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 7,
       "r": 7,
     },
-    "quality": 299,
+    "quality": 323,
     "rank": 3,
-    "score": 239,
+    "score": 258,
     "travel_turns": 1,
   },
   {
@@ -2162,25 +2162,25 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 8,
       "r": 7,
     },
-    "quality": 307,
+    "quality": 322,
     "rank": 1,
-    "score": 337,
+    "score": 354,
     "travel_turns": 0,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 9,
       "r": 7,
     },
-    "quality": 225,
+    "quality": 234,
     "rank": null,
-    "score": 180,
+    "score": 187,
     "travel_turns": 1,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": true,
     "pos": {
       "q": 10,
@@ -2192,7 +2192,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": false,
     "pos": {
       "q": 4,
@@ -2204,7 +2204,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 4,
   },
   {
-    "band": "Exceptional",
+    "band": "Good",
     "border_risk": false,
     "pos": {
       "q": 5,
@@ -2240,7 +2240,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": true,
     "pos": {
       "q": 8,
@@ -2252,7 +2252,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 9,
@@ -2264,7 +2264,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 10,
@@ -2276,7 +2276,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 4,
@@ -2288,7 +2288,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 4,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": true,
     "pos": {
       "q": 5,
@@ -2324,7 +2324,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": true,
     "pos": {
       "q": 8,
@@ -2336,7 +2336,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": true,
     "pos": {
       "q": 4,
@@ -2348,7 +2348,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 3,
   },
   {
-    "band": "Exceptional",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 5,
@@ -2360,7 +2360,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": true,
     "pos": {
       "q": 6,
@@ -2372,7 +2372,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 7,
@@ -2384,7 +2384,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 8,
@@ -2396,7 +2396,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": true,
     "pos": {
       "q": 4,
@@ -2408,7 +2408,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 3,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 5,
@@ -2420,7 +2420,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": true,
     "pos": {
       "q": 6,
@@ -2432,7 +2432,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Good",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 7,
@@ -2444,7 +2444,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 8,
@@ -2468,7 +2468,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 3,
   },
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 6,
@@ -2707,9 +2707,9 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 10,
       "r": 5,
     },
-    "quality": 104,
+    "quality": 122,
     "rank": null,
-    "score": 47,
+    "score": 55,
     "travel_turns": 2,
   },
   {
@@ -2719,9 +2719,9 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 11,
       "r": 5,
     },
-    "quality": 80,
+    "quality": 92,
     "rank": null,
-    "score": 36,
+    "score": 41,
     "travel_turns": 2,
   },
   {
@@ -2731,9 +2731,9 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 6,
       "r": 6,
     },
-    "quality": 156,
+    "quality": 168,
     "rank": null,
-    "score": 55,
+    "score": 60,
     "travel_turns": 3,
   },
   {
@@ -2743,21 +2743,21 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 7,
       "r": 6,
     },
-    "quality": 192,
+    "quality": 210,
     "rank": null,
-    "score": 87,
+    "score": 95,
     "travel_turns": 2,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": false,
     "pos": {
       "q": 8,
       "r": 6,
     },
-    "quality": 212,
+    "quality": 236,
     "rank": null,
-    "score": 169,
+    "score": 188,
     "travel_turns": 1,
   },
   {
@@ -2767,85 +2767,85 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 9,
       "r": 6,
     },
-    "quality": 192,
+    "quality": 210,
     "rank": null,
-    "score": 153,
+    "score": 168,
     "travel_turns": 1,
   },
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": false,
     "pos": {
       "q": 10,
       "r": 6,
     },
-    "quality": 144,
+    "quality": 156,
     "rank": null,
-    "score": 115,
+    "score": 124,
     "travel_turns": 1,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": false,
     "pos": {
       "q": 5,
       "r": 7,
     },
-    "quality": 160,
+    "quality": 166,
     "rank": null,
-    "score": 57,
+    "score": 59,
     "travel_turns": 3,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": false,
     "pos": {
       "q": 6,
       "r": 7,
     },
-    "quality": 232,
+    "quality": 244,
     "rank": null,
-    "score": 105,
+    "score": 110,
     "travel_turns": 2,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": false,
     "pos": {
       "q": 7,
       "r": 7,
     },
-    "quality": 264,
+    "quality": 282,
     "rank": 3,
-    "score": 211,
+    "score": 225,
     "travel_turns": 1,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": false,
     "pos": {
       "q": 8,
       "r": 7,
     },
-    "quality": 284,
-    "rank": 1,
-    "score": 312,
+    "quality": 296,
+    "rank": 2,
+    "score": 325,
     "travel_turns": 0,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 9,
       "r": 7,
     },
-    "quality": 204,
+    "quality": 210,
     "rank": null,
-    "score": 163,
+    "score": 168,
     "travel_turns": 1,
   },
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 10,
@@ -2857,7 +2857,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": false,
     "pos": {
       "q": 4,
@@ -2869,7 +2869,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 4,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": false,
     "pos": {
       "q": 5,
@@ -2881,7 +2881,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 3,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": false,
     "pos": {
       "q": 6,
@@ -2900,12 +2900,12 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "r": 8,
     },
     "quality": 320,
-    "rank": 2,
+    "rank": 1,
     "score": 256,
     "travel_turns": 1,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": true,
     "pos": {
       "q": 8,
@@ -2917,7 +2917,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 9,
@@ -2929,7 +2929,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 10,
@@ -2941,7 +2941,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": true,
     "pos": {
       "q": 4,
@@ -2953,7 +2953,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 4,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 5,
@@ -2965,7 +2965,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 3,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": true,
     "pos": {
       "q": 6,
@@ -2977,7 +2977,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": true,
     "pos": {
       "q": 7,
@@ -2989,7 +2989,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": true,
     "pos": {
       "q": 8,
@@ -3001,7 +3001,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": true,
     "pos": {
       "q": 4,
@@ -3013,7 +3013,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 3,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 5,
@@ -3025,7 +3025,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": true,
     "pos": {
       "q": 6,
@@ -3037,7 +3037,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 7,
@@ -3049,7 +3049,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 8,
@@ -3061,7 +3061,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Good",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 4,
@@ -3073,7 +3073,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 3,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": true,
     "pos": {
       "q": 5,
@@ -3085,7 +3085,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 6,
@@ -3097,7 +3097,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": true,
     "pos": {
       "q": 7,
@@ -3109,7 +3109,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 8,
@@ -3133,7 +3133,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 3,
   },
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 6,
@@ -3145,7 +3145,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 3,
   },
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 7,
@@ -3366,15 +3366,15 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
 exports[`WASM resource behavior > settlement scores and breakdowns count known resources for Germany 1`] = `
 [
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": false,
     "pos": {
       "q": 10,
       "r": 5,
     },
-    "quality": 120,
+    "quality": 141,
     "rank": null,
-    "score": 54,
+    "score": 64,
     "travel_turns": 2,
   },
   {
@@ -3384,9 +3384,9 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 11,
       "r": 5,
     },
-    "quality": 88,
+    "quality": 103,
     "rank": null,
-    "score": 40,
+    "score": 46,
     "travel_turns": 2,
   },
   {
@@ -3396,21 +3396,21 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 6,
       "r": 6,
     },
-    "quality": 193,
+    "quality": 208,
     "rank": null,
-    "score": 68,
+    "score": 74,
     "travel_turns": 3,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": false,
     "pos": {
       "q": 7,
       "r": 6,
     },
-    "quality": 230,
+    "quality": 254,
     "rank": null,
-    "score": 104,
+    "score": 115,
     "travel_turns": 2,
   },
   {
@@ -3420,33 +3420,33 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 8,
       "r": 6,
     },
-    "quality": 247,
+    "quality": 277,
     "rank": null,
-    "score": 197,
-    "travel_turns": 1,
-  },
-  {
-    "band": "Great",
-    "border_risk": false,
-    "pos": {
-      "q": 9,
-      "r": 6,
-    },
-    "quality": 219,
-    "rank": null,
-    "score": 175,
+    "score": 221,
     "travel_turns": 1,
   },
   {
     "band": "Good",
     "border_risk": false,
     "pos": {
+      "q": 9,
+      "r": 6,
+    },
+    "quality": 240,
+    "rank": null,
+    "score": 192,
+    "travel_turns": 1,
+  },
+  {
+    "band": "Fair",
+    "border_risk": false,
+    "pos": {
       "q": 10,
       "r": 6,
     },
-    "quality": 164,
+    "quality": 179,
     "rank": null,
-    "score": 131,
+    "score": 143,
     "travel_turns": 1,
   },
   {
@@ -3456,21 +3456,21 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 5,
       "r": 7,
     },
-    "quality": 195,
+    "quality": 204,
     "rank": null,
-    "score": 69,
+    "score": 72,
     "travel_turns": 3,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": false,
     "pos": {
       "q": 6,
       "r": 7,
     },
-    "quality": 267,
+    "quality": 282,
     "rank": null,
-    "score": 121,
+    "score": 128,
     "travel_turns": 2,
   },
   {
@@ -3480,9 +3480,9 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 7,
       "r": 7,
     },
-    "quality": 299,
+    "quality": 323,
     "rank": 3,
-    "score": 239,
+    "score": 258,
     "travel_turns": 1,
   },
   {
@@ -3492,25 +3492,25 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 8,
       "r": 7,
     },
-    "quality": 307,
+    "quality": 322,
     "rank": 1,
-    "score": 337,
+    "score": 354,
     "travel_turns": 0,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 9,
       "r": 7,
     },
-    "quality": 225,
+    "quality": 234,
     "rank": null,
-    "score": 180,
+    "score": 187,
     "travel_turns": 1,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": true,
     "pos": {
       "q": 10,
@@ -3522,7 +3522,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": false,
     "pos": {
       "q": 4,
@@ -3534,7 +3534,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 4,
   },
   {
-    "band": "Exceptional",
+    "band": "Good",
     "border_risk": false,
     "pos": {
       "q": 5,
@@ -3570,7 +3570,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": true,
     "pos": {
       "q": 8,
@@ -3582,7 +3582,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 9,
@@ -3594,7 +3594,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 10,
@@ -3606,7 +3606,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 4,
@@ -3618,7 +3618,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 4,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": true,
     "pos": {
       "q": 5,
@@ -3654,7 +3654,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": true,
     "pos": {
       "q": 8,
@@ -3666,7 +3666,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": true,
     "pos": {
       "q": 4,
@@ -3678,7 +3678,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 3,
   },
   {
-    "band": "Exceptional",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 5,
@@ -3690,7 +3690,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": true,
     "pos": {
       "q": 6,
@@ -3702,7 +3702,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 7,
@@ -3714,7 +3714,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 8,
@@ -3726,7 +3726,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": true,
     "pos": {
       "q": 4,
@@ -3738,7 +3738,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 3,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 5,
@@ -3750,7 +3750,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": true,
     "pos": {
       "q": 6,
@@ -3762,7 +3762,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Good",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 7,
@@ -3774,7 +3774,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 8,
@@ -3798,7 +3798,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 3,
   },
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 6,
@@ -4037,9 +4037,9 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 10,
       "r": 5,
     },
-    "quality": -7,
+    "quality": 15,
     "rank": null,
-    "score": -1,
+    "score": 3,
     "travel_turns": 5,
   },
   {
@@ -4049,9 +4049,9 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 6,
       "r": 6,
     },
-    "quality": 128,
+    "quality": 168,
     "rank": null,
-    "score": 24,
+    "score": 32,
     "travel_turns": 7,
   },
   {
@@ -4061,9 +4061,9 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 7,
       "r": 6,
     },
-    "quality": 84,
+    "quality": 134,
     "rank": null,
-    "score": 18,
+    "score": 29,
     "travel_turns": 6,
   },
   {
@@ -4073,9 +4073,9 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 10,
       "r": 6,
     },
-    "quality": 16,
+    "quality": 28,
     "rank": null,
-    "score": 4,
+    "score": 8,
     "travel_turns": 4,
   },
   {
@@ -4097,9 +4097,9 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 5,
       "r": 7,
     },
-    "quality": 187,
+    "quality": 213,
     "rank": null,
-    "score": 35,
+    "score": 40,
     "travel_turns": 7,
   },
   {
@@ -4109,9 +4109,9 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 6,
       "r": 7,
     },
-    "quality": 149,
+    "quality": 181,
     "rank": null,
-    "score": 32,
+    "score": 39,
     "travel_turns": 6,
   },
   {
@@ -4133,33 +4133,33 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 4,
       "r": 8,
     },
-    "quality": 195,
+    "quality": 209,
     "rank": null,
-    "score": 37,
+    "score": 40,
     "travel_turns": 7,
-  },
-  {
-    "band": "Good",
-    "border_risk": false,
-    "pos": {
-      "q": 5,
-      "r": 8,
-    },
-    "quality": 176,
-    "rank": null,
-    "score": 38,
-    "travel_turns": 6,
   },
   {
     "band": "Fair",
     "border_risk": false,
     "pos": {
+      "q": 5,
+      "r": 8,
+    },
+    "quality": 190,
+    "rank": null,
+    "score": 41,
+    "travel_turns": 6,
+  },
+  {
+    "band": "Poor",
+    "border_risk": false,
+    "pos": {
       "q": 6,
       "r": 8,
     },
-    "quality": 155,
+    "quality": 159,
     "rank": null,
-    "score": 38,
+    "score": 39,
     "travel_turns": 5,
   },
   {
@@ -4187,31 +4187,31 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 4,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": true,
     "pos": {
       "q": 4,
       "r": 9,
     },
-    "quality": 182,
+    "quality": 186,
     "rank": null,
-    "score": 39,
+    "score": 40,
     "travel_turns": 6,
   },
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 5,
       "r": 9,
     },
-    "quality": 153,
+    "quality": 157,
     "rank": null,
-    "score": 38,
+    "score": 39,
     "travel_turns": 5,
   },
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 6,
@@ -4247,7 +4247,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 3,
   },
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 4,
@@ -4259,7 +4259,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 5,
   },
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 5,
@@ -4271,7 +4271,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 4,
   },
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 6,
@@ -4283,7 +4283,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 4,
   },
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 7,
@@ -4295,7 +4295,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 3,
   },
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 8,
@@ -4307,7 +4307,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": true,
     "pos": {
       "q": 7,
@@ -4319,7 +4319,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 8,
@@ -4331,7 +4331,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": true,
     "pos": {
       "q": 9,
@@ -4343,7 +4343,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Exceptional",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 6,
@@ -4355,7 +4355,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 7,
@@ -4367,7 +4367,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 8,
@@ -4379,7 +4379,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": true,
     "pos": {
       "q": 9,
@@ -4391,7 +4391,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": true,
     "pos": {
       "q": 6,
@@ -4403,7 +4403,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": false,
     "pos": {
       "q": 7,
@@ -4415,7 +4415,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": false,
     "pos": {
       "q": 8,
@@ -4427,7 +4427,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": false,
     "pos": {
       "q": 9,
@@ -4439,7 +4439,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": false,
     "pos": {
       "q": 3,
@@ -4451,7 +4451,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": false,
     "pos": {
       "q": 4,
@@ -4463,7 +4463,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Exceptional",
+    "band": "Good",
     "border_risk": false,
     "pos": {
       "q": 5,
@@ -4475,7 +4475,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": false,
     "pos": {
       "q": 6,
@@ -4487,7 +4487,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 0,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": false,
     "pos": {
       "q": 7,
@@ -4499,7 +4499,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": false,
     "pos": {
       "q": 8,
@@ -4511,7 +4511,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": false,
     "pos": {
       "q": 9,
@@ -4523,7 +4523,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": false,
     "pos": {
       "q": 4,
@@ -4535,7 +4535,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": false,
     "pos": {
       "q": 5,
@@ -4547,7 +4547,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": false,
     "pos": {
       "q": 6,
@@ -4559,7 +4559,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": false,
     "pos": {
       "q": 7,
@@ -4571,7 +4571,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Good",
+    "band": "Poor",
     "border_risk": false,
     "pos": {
       "q": 8,
@@ -4583,7 +4583,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": false,
     "pos": {
       "q": 3,
@@ -4595,7 +4595,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 3,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": false,
     "pos": {
       "q": 5,
@@ -4607,7 +4607,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": false,
     "pos": {
       "q": 6,
@@ -4619,7 +4619,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": false,
     "pos": {
       "q": 7,
@@ -4643,7 +4643,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 4,
   },
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": false,
     "pos": {
       "q": 5,
@@ -4655,7 +4655,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": false,
     "pos": {
       "q": 6,
@@ -4672,15 +4672,15 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
 exports[`WASM resource behavior > settlement scores and breakdowns count known resources for Mongols 1`] = `
 [
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": false,
     "pos": {
       "q": 10,
       "r": 5,
     },
-    "quality": 120,
+    "quality": 141,
     "rank": null,
-    "score": 75,
+    "score": 88,
     "travel_turns": 1,
   },
   {
@@ -4690,9 +4690,9 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 11,
       "r": 5,
     },
-    "quality": 88,
+    "quality": 103,
     "rank": null,
-    "score": 55,
+    "score": 64,
     "travel_turns": 1,
   },
   {
@@ -4702,21 +4702,21 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 6,
       "r": 6,
     },
-    "quality": 193,
+    "quality": 208,
     "rank": null,
-    "score": 68,
+    "score": 74,
     "travel_turns": 3,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": false,
     "pos": {
       "q": 7,
       "r": 6,
     },
-    "quality": 230,
+    "quality": 254,
     "rank": null,
-    "score": 104,
+    "score": 115,
     "travel_turns": 2,
   },
   {
@@ -4726,33 +4726,33 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 8,
       "r": 6,
     },
-    "quality": 247,
+    "quality": 277,
     "rank": null,
-    "score": 197,
-    "travel_turns": 1,
-  },
-  {
-    "band": "Great",
-    "border_risk": false,
-    "pos": {
-      "q": 9,
-      "r": 6,
-    },
-    "quality": 219,
-    "rank": null,
-    "score": 175,
+    "score": 221,
     "travel_turns": 1,
   },
   {
     "band": "Good",
     "border_risk": false,
     "pos": {
+      "q": 9,
+      "r": 6,
+    },
+    "quality": 240,
+    "rank": null,
+    "score": 192,
+    "travel_turns": 1,
+  },
+  {
+    "band": "Fair",
+    "border_risk": false,
+    "pos": {
       "q": 10,
       "r": 6,
     },
-    "quality": 164,
+    "quality": 179,
     "rank": null,
-    "score": 131,
+    "score": 143,
     "travel_turns": 1,
   },
   {
@@ -4762,21 +4762,21 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 5,
       "r": 7,
     },
-    "quality": 195,
+    "quality": 204,
     "rank": null,
-    "score": 69,
+    "score": 72,
     "travel_turns": 3,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": false,
     "pos": {
       "q": 6,
       "r": 7,
     },
-    "quality": 267,
+    "quality": 282,
     "rank": null,
-    "score": 121,
+    "score": 128,
     "travel_turns": 2,
   },
   {
@@ -4786,9 +4786,9 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 7,
       "r": 7,
     },
-    "quality": 299,
+    "quality": 323,
     "rank": 3,
-    "score": 239,
+    "score": 258,
     "travel_turns": 1,
   },
   {
@@ -4798,25 +4798,25 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 8,
       "r": 7,
     },
-    "quality": 307,
+    "quality": 322,
     "rank": 1,
-    "score": 337,
+    "score": 354,
     "travel_turns": 0,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 9,
       "r": 7,
     },
-    "quality": 225,
+    "quality": 234,
     "rank": null,
-    "score": 180,
+    "score": 187,
     "travel_turns": 1,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": true,
     "pos": {
       "q": 10,
@@ -4828,7 +4828,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": false,
     "pos": {
       "q": 4,
@@ -4840,7 +4840,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 4,
   },
   {
-    "band": "Exceptional",
+    "band": "Good",
     "border_risk": false,
     "pos": {
       "q": 5,
@@ -4876,7 +4876,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": true,
     "pos": {
       "q": 8,
@@ -4888,7 +4888,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 9,
@@ -4900,7 +4900,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 10,
@@ -4912,7 +4912,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 4,
@@ -4924,7 +4924,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 3,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": true,
     "pos": {
       "q": 5,
@@ -4960,7 +4960,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": true,
     "pos": {
       "q": 8,
@@ -4972,7 +4972,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": true,
     "pos": {
       "q": 4,
@@ -4984,7 +4984,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Exceptional",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 5,
@@ -4996,7 +4996,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": true,
     "pos": {
       "q": 6,
@@ -5008,7 +5008,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 7,
@@ -5020,7 +5020,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 8,
@@ -5032,7 +5032,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": true,
     "pos": {
       "q": 4,
@@ -5044,7 +5044,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 5,
@@ -5056,7 +5056,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": true,
     "pos": {
       "q": 6,
@@ -5068,7 +5068,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Good",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 7,
@@ -5080,7 +5080,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 8,
@@ -5104,7 +5104,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 6,
@@ -5337,15 +5337,15 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
 exports[`WASM resource behavior > settlement scores and breakdowns count known resources for Rome 1`] = `
 [
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": false,
     "pos": {
       "q": 10,
       "r": 5,
     },
-    "quality": 120,
+    "quality": 141,
     "rank": null,
-    "score": 54,
+    "score": 64,
     "travel_turns": 2,
   },
   {
@@ -5355,9 +5355,9 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 11,
       "r": 5,
     },
-    "quality": 88,
+    "quality": 103,
     "rank": null,
-    "score": 40,
+    "score": 46,
     "travel_turns": 2,
   },
   {
@@ -5367,21 +5367,21 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 6,
       "r": 6,
     },
-    "quality": 193,
+    "quality": 208,
     "rank": null,
-    "score": 68,
+    "score": 74,
     "travel_turns": 3,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": false,
     "pos": {
       "q": 7,
       "r": 6,
     },
-    "quality": 230,
+    "quality": 254,
     "rank": null,
-    "score": 104,
+    "score": 115,
     "travel_turns": 2,
   },
   {
@@ -5391,33 +5391,33 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 8,
       "r": 6,
     },
-    "quality": 247,
+    "quality": 277,
     "rank": null,
-    "score": 197,
-    "travel_turns": 1,
-  },
-  {
-    "band": "Great",
-    "border_risk": false,
-    "pos": {
-      "q": 9,
-      "r": 6,
-    },
-    "quality": 219,
-    "rank": null,
-    "score": 175,
+    "score": 221,
     "travel_turns": 1,
   },
   {
     "band": "Good",
     "border_risk": false,
     "pos": {
+      "q": 9,
+      "r": 6,
+    },
+    "quality": 240,
+    "rank": null,
+    "score": 192,
+    "travel_turns": 1,
+  },
+  {
+    "band": "Fair",
+    "border_risk": false,
+    "pos": {
       "q": 10,
       "r": 6,
     },
-    "quality": 164,
+    "quality": 179,
     "rank": null,
-    "score": 131,
+    "score": 143,
     "travel_turns": 1,
   },
   {
@@ -5427,21 +5427,21 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 5,
       "r": 7,
     },
-    "quality": 195,
+    "quality": 204,
     "rank": null,
-    "score": 69,
+    "score": 72,
     "travel_turns": 3,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": false,
     "pos": {
       "q": 6,
       "r": 7,
     },
-    "quality": 267,
+    "quality": 282,
     "rank": null,
-    "score": 121,
+    "score": 128,
     "travel_turns": 2,
   },
   {
@@ -5451,9 +5451,9 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 7,
       "r": 7,
     },
-    "quality": 299,
+    "quality": 323,
     "rank": 3,
-    "score": 239,
+    "score": 258,
     "travel_turns": 1,
   },
   {
@@ -5463,25 +5463,25 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 8,
       "r": 7,
     },
-    "quality": 307,
+    "quality": 322,
     "rank": 1,
-    "score": 337,
+    "score": 354,
     "travel_turns": 0,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 9,
       "r": 7,
     },
-    "quality": 225,
+    "quality": 234,
     "rank": null,
-    "score": 180,
+    "score": 187,
     "travel_turns": 1,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": true,
     "pos": {
       "q": 10,
@@ -5493,7 +5493,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": false,
     "pos": {
       "q": 4,
@@ -5505,7 +5505,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 4,
   },
   {
-    "band": "Exceptional",
+    "band": "Good",
     "border_risk": false,
     "pos": {
       "q": 5,
@@ -5541,7 +5541,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": true,
     "pos": {
       "q": 8,
@@ -5553,7 +5553,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 9,
@@ -5565,7 +5565,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 10,
@@ -5577,7 +5577,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 4,
@@ -5589,7 +5589,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 4,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": true,
     "pos": {
       "q": 5,
@@ -5625,7 +5625,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": true,
     "pos": {
       "q": 8,
@@ -5637,7 +5637,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": true,
     "pos": {
       "q": 4,
@@ -5649,7 +5649,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 3,
   },
   {
-    "band": "Exceptional",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 5,
@@ -5661,7 +5661,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": true,
     "pos": {
       "q": 6,
@@ -5673,7 +5673,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 7,
@@ -5685,7 +5685,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 8,
@@ -5697,7 +5697,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": true,
     "pos": {
       "q": 4,
@@ -5709,7 +5709,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 3,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 5,
@@ -5721,7 +5721,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": true,
     "pos": {
       "q": 6,
@@ -5733,7 +5733,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Good",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 7,
@@ -5745,7 +5745,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 8,
@@ -5769,7 +5769,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 3,
   },
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 6,
@@ -6002,15 +6002,15 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
 exports[`WASM resource behavior > settlement scores and breakdowns count known resources for Sparta 1`] = `
 [
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": false,
     "pos": {
       "q": 10,
       "r": 5,
     },
-    "quality": 120,
+    "quality": 141,
     "rank": null,
-    "score": 54,
+    "score": 64,
     "travel_turns": 2,
   },
   {
@@ -6020,9 +6020,9 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 11,
       "r": 5,
     },
-    "quality": 88,
+    "quality": 103,
     "rank": null,
-    "score": 40,
+    "score": 46,
     "travel_turns": 2,
   },
   {
@@ -6032,21 +6032,21 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 6,
       "r": 6,
     },
-    "quality": 193,
+    "quality": 208,
     "rank": null,
-    "score": 68,
+    "score": 74,
     "travel_turns": 3,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": false,
     "pos": {
       "q": 7,
       "r": 6,
     },
-    "quality": 230,
+    "quality": 254,
     "rank": null,
-    "score": 104,
+    "score": 115,
     "travel_turns": 2,
   },
   {
@@ -6056,33 +6056,33 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 8,
       "r": 6,
     },
-    "quality": 247,
+    "quality": 277,
     "rank": null,
-    "score": 197,
-    "travel_turns": 1,
-  },
-  {
-    "band": "Great",
-    "border_risk": false,
-    "pos": {
-      "q": 9,
-      "r": 6,
-    },
-    "quality": 219,
-    "rank": null,
-    "score": 175,
+    "score": 221,
     "travel_turns": 1,
   },
   {
     "band": "Good",
     "border_risk": false,
     "pos": {
+      "q": 9,
+      "r": 6,
+    },
+    "quality": 240,
+    "rank": null,
+    "score": 192,
+    "travel_turns": 1,
+  },
+  {
+    "band": "Fair",
+    "border_risk": false,
+    "pos": {
       "q": 10,
       "r": 6,
     },
-    "quality": 164,
+    "quality": 179,
     "rank": null,
-    "score": 131,
+    "score": 143,
     "travel_turns": 1,
   },
   {
@@ -6092,21 +6092,21 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 5,
       "r": 7,
     },
-    "quality": 195,
+    "quality": 204,
     "rank": null,
-    "score": 69,
+    "score": 72,
     "travel_turns": 3,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": false,
     "pos": {
       "q": 6,
       "r": 7,
     },
-    "quality": 267,
+    "quality": 282,
     "rank": null,
-    "score": 121,
+    "score": 128,
     "travel_turns": 2,
   },
   {
@@ -6116,9 +6116,9 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 7,
       "r": 7,
     },
-    "quality": 299,
+    "quality": 323,
     "rank": 3,
-    "score": 239,
+    "score": 258,
     "travel_turns": 1,
   },
   {
@@ -6128,25 +6128,25 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 8,
       "r": 7,
     },
-    "quality": 307,
+    "quality": 322,
     "rank": 1,
-    "score": 337,
+    "score": 354,
     "travel_turns": 0,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 9,
       "r": 7,
     },
-    "quality": 225,
+    "quality": 234,
     "rank": null,
-    "score": 180,
+    "score": 187,
     "travel_turns": 1,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": true,
     "pos": {
       "q": 10,
@@ -6158,7 +6158,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": false,
     "pos": {
       "q": 4,
@@ -6170,7 +6170,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 4,
   },
   {
-    "band": "Exceptional",
+    "band": "Good",
     "border_risk": false,
     "pos": {
       "q": 5,
@@ -6206,7 +6206,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": true,
     "pos": {
       "q": 8,
@@ -6218,7 +6218,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 9,
@@ -6230,7 +6230,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 10,
@@ -6242,7 +6242,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 4,
@@ -6254,7 +6254,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 4,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": true,
     "pos": {
       "q": 5,
@@ -6290,7 +6290,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": true,
     "pos": {
       "q": 8,
@@ -6302,7 +6302,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": true,
     "pos": {
       "q": 4,
@@ -6314,7 +6314,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 3,
   },
   {
-    "band": "Exceptional",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 5,
@@ -6326,7 +6326,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": true,
     "pos": {
       "q": 6,
@@ -6338,7 +6338,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 7,
@@ -6350,7 +6350,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 8,
@@ -6362,7 +6362,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": true,
     "pos": {
       "q": 4,
@@ -6374,7 +6374,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 3,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 5,
@@ -6386,7 +6386,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": true,
     "pos": {
       "q": 6,
@@ -6398,7 +6398,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Good",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 7,
@@ -6410,7 +6410,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 8,
@@ -6434,7 +6434,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 3,
   },
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 6,
@@ -6667,15 +6667,15 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
 exports[`WASM resource behavior > settlement scores and breakdowns count known resources for Switzerland 1`] = `
 [
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": false,
     "pos": {
       "q": 10,
       "r": 5,
     },
-    "quality": 120,
+    "quality": 141,
     "rank": null,
-    "score": 54,
+    "score": 64,
     "travel_turns": 2,
   },
   {
@@ -6685,9 +6685,9 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 11,
       "r": 5,
     },
-    "quality": 88,
+    "quality": 103,
     "rank": null,
-    "score": 40,
+    "score": 46,
     "travel_turns": 2,
   },
   {
@@ -6697,21 +6697,21 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 6,
       "r": 6,
     },
-    "quality": 193,
+    "quality": 208,
     "rank": null,
-    "score": 68,
+    "score": 74,
     "travel_turns": 3,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": false,
     "pos": {
       "q": 7,
       "r": 6,
     },
-    "quality": 230,
+    "quality": 254,
     "rank": null,
-    "score": 104,
+    "score": 115,
     "travel_turns": 2,
   },
   {
@@ -6721,33 +6721,33 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 8,
       "r": 6,
     },
-    "quality": 247,
+    "quality": 277,
     "rank": null,
-    "score": 197,
-    "travel_turns": 1,
-  },
-  {
-    "band": "Great",
-    "border_risk": false,
-    "pos": {
-      "q": 9,
-      "r": 6,
-    },
-    "quality": 219,
-    "rank": null,
-    "score": 175,
+    "score": 221,
     "travel_turns": 1,
   },
   {
     "band": "Good",
     "border_risk": false,
     "pos": {
+      "q": 9,
+      "r": 6,
+    },
+    "quality": 240,
+    "rank": null,
+    "score": 192,
+    "travel_turns": 1,
+  },
+  {
+    "band": "Fair",
+    "border_risk": false,
+    "pos": {
       "q": 10,
       "r": 6,
     },
-    "quality": 164,
+    "quality": 179,
     "rank": null,
-    "score": 131,
+    "score": 143,
     "travel_turns": 1,
   },
   {
@@ -6757,21 +6757,21 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 5,
       "r": 7,
     },
-    "quality": 195,
+    "quality": 204,
     "rank": null,
-    "score": 69,
+    "score": 72,
     "travel_turns": 3,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": false,
     "pos": {
       "q": 6,
       "r": 7,
     },
-    "quality": 267,
+    "quality": 282,
     "rank": null,
-    "score": 121,
+    "score": 128,
     "travel_turns": 2,
   },
   {
@@ -6781,9 +6781,9 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 7,
       "r": 7,
     },
-    "quality": 299,
+    "quality": 323,
     "rank": 3,
-    "score": 239,
+    "score": 258,
     "travel_turns": 1,
   },
   {
@@ -6793,25 +6793,25 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
       "q": 8,
       "r": 7,
     },
-    "quality": 307,
+    "quality": 322,
     "rank": 1,
-    "score": 337,
+    "score": 354,
     "travel_turns": 0,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 9,
       "r": 7,
     },
-    "quality": 225,
+    "quality": 234,
     "rank": null,
-    "score": 180,
+    "score": 187,
     "travel_turns": 1,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": true,
     "pos": {
       "q": 10,
@@ -6823,7 +6823,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": false,
     "pos": {
       "q": 4,
@@ -6835,7 +6835,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 4,
   },
   {
-    "band": "Exceptional",
+    "band": "Good",
     "border_risk": false,
     "pos": {
       "q": 5,
@@ -6871,7 +6871,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": true,
     "pos": {
       "q": 8,
@@ -6883,7 +6883,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 9,
@@ -6895,7 +6895,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 10,
@@ -6907,7 +6907,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 4,
@@ -6919,7 +6919,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 4,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": true,
     "pos": {
       "q": 5,
@@ -6955,7 +6955,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": true,
     "pos": {
       "q": 8,
@@ -6967,7 +6967,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 1,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": true,
     "pos": {
       "q": 4,
@@ -6979,7 +6979,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 3,
   },
   {
-    "band": "Exceptional",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 5,
@@ -6991,7 +6991,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Exceptional",
+    "band": "Great",
     "border_risk": true,
     "pos": {
       "q": 6,
@@ -7003,7 +7003,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 7,
@@ -7015,7 +7015,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 8,
@@ -7027,7 +7027,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": true,
     "pos": {
       "q": 4,
@@ -7039,7 +7039,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 3,
   },
   {
-    "band": "Great",
+    "band": "Good",
     "border_risk": true,
     "pos": {
       "q": 5,
@@ -7051,7 +7051,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Good",
+    "band": "Fair",
     "border_risk": true,
     "pos": {
       "q": 6,
@@ -7063,7 +7063,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Good",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 7,
@@ -7075,7 +7075,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 2,
   },
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 8,
@@ -7099,7 +7099,7 @@ exports[`WASM resource behavior > settlement scores and breakdowns count known r
     "travel_turns": 3,
   },
   {
-    "band": "Fair",
+    "band": "Poor",
     "border_risk": true,
     "pos": {
       "q": 6,

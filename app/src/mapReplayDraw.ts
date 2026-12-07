@@ -103,6 +103,16 @@ export function drawReplayTerrain(
   }
 }
 
+export interface DrawReplayTurnOptions {
+  /** Boost territory tint and border keylines for downscaled video / mobile readability. */
+  emphasizeBorders?: boolean;
+  /** Optional canvas offset (CSS px) when compositing the map inside a larger 16:9 export frame. */
+  offsetX?: number;
+  offsetY?: number;
+  /** Skip clearing the full canvas before drawing (when compositing into a pre-filled export frame). */
+  skipClear?: boolean;
+}
+
 /**
  * Draw the current turn's empire territories, crisp keylined borders, city markers, and capital stars
  * on top of the cached terrain base.
@@ -117,15 +127,24 @@ export function drawReplayTurn(
   dpr: number,
   focus: PlayerId | null,
   reduceMotion: boolean,
+  options: DrawReplayTurnOptions = {},
 ) {
+  const ox = options.offsetX ?? 0;
+  const oy = options.offsetY ?? 0;
+  const emphasize = Boolean(options.emphasizeBorders);
+
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-  ctx.drawImage(base, 0, 0);
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (!options.skipClear) {
+    ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  }
+  ctx.drawImage(base, Math.round(ox * dpr), Math.round(oy * dpr));
+  ctx.setTransform(dpr, 0, 0, dpr, ox * dpr, oy * dpr);
 
   const r = HEX_SIZE * layout.scale;
   const { owners, changedTiles, cities, turn } = state;
   const total = Math.min(owners.length, width * height);
+  const fillAlpha = emphasize ? 0.58 : 0.48;
+  const dimFillAlpha = emphasize ? 0.18 : 0.16;
 
   // 1. Territory fills
   for (let i = 0; i < total; i++) {
@@ -135,14 +154,14 @@ export function drawReplayTurn(
     const w = hexToPixel(hex, HEX_SIZE);
     const p = worldToMini(layout, w.x, w.y);
     const dimmed = focus !== null && focus !== owner;
-    ctx.globalAlpha = dimmed ? 0.16 : 0.48;
+    ctx.globalAlpha = dimmed ? dimFillAlpha : fillAlpha;
     ctx.fillStyle = playerColor(owner);
     hexPath(ctx, p.x, p.y, r + 0.35);
     ctx.fill();
 
     // Warm gilt pulse on tiles that changed hands on this exact turn.
     if (!reduceMotion && !dimmed && changedTiles.has(i)) {
-      ctx.globalAlpha = 0.28;
+      ctx.globalAlpha = emphasize ? 0.32 : 0.28;
       ctx.fillStyle = CAPITAL_GILT;
       hexPath(ctx, p.x, p.y, r + 0.25);
       ctx.fill();
@@ -152,7 +171,10 @@ export function drawReplayTurn(
   // 2. Keylined empire borders (dark ink outer edge + bright empire inner stroke)
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  const borderWidth = Math.max(1.2, Math.min(3.2, r * 0.42));
+  const borderWidth = emphasize
+    ? Math.max(1.8, Math.min(4.2, r * 0.52))
+    : Math.max(1.2, Math.min(3.2, r * 0.42));
+  const inkPad = emphasize ? 1.5 : 1.1;
   for (let pass = 0; pass < 2; pass++) {
     for (let i = 0; i < total; i++) {
       const owner = owners[i];
@@ -167,9 +189,9 @@ export function drawReplayTurn(
       if (!hasEdge) continue;
       const w = hexToPixel(hex, HEX_SIZE);
       const p = worldToMini(layout, w.x, w.y);
-      ctx.globalAlpha = dimmed ? 0.24 : pass === 0 ? 0.55 : 0.96;
+      ctx.globalAlpha = dimmed ? 0.24 : pass === 0 ? (emphasize ? 0.68 : 0.55) : 0.98;
       ctx.strokeStyle = pass === 0 ? INK_DARK : playerColor(owner);
-      ctx.lineWidth = pass === 0 ? borderWidth + 1.1 : borderWidth;
+      ctx.lineWidth = pass === 0 ? borderWidth + inkPad : borderWidth;
       ctx.beginPath();
       for (let d = 0; d < DIRECTIONS.length; d++) {
         const ni = tileIndex(neighbor(hex, d), width, height);

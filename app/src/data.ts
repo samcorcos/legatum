@@ -724,8 +724,9 @@ export const IMPROVEMENT_INFO = RULES.improvements.kinds as unknown as Record<Im
 export const IMPROVEMENT_KINDS = Object.keys(IMPROVEMENT_INFO).sort() as ImprovementKind[];
 /** Every improvement has one build-list line; tile-specific yield forecasts stay in More. */
 export const IMPROVEMENT_SUMMARY: Record<ImprovementKind, string> = {
-  Aquaculture: 'Adds Food to a worked Coast tile',
+  Aquaculture: 'Adds Food to a worked Coast tile; cannot be pillaged',
   Farm: 'Adds Food to a worked tile; improves automatically later',
+  FishingBoats: 'Adds Food on Fish and upgrades later. Cannot be pillaged.',
   LumberMill: 'Adds Production to a worked Forest tile; improves automatically later',
   QuartzMine: 'Adds tile yields and Silicon supply',
   Mine: 'Adds Production to a worked tile, plus supply on Iron or Coal',
