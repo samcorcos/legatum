@@ -624,21 +624,6 @@ struct StartCandidate {
     hex: Hex,
     quality: i32,
     tie: u64,
-    river_food: i32,
-}
-
-/// Freshwater Food after sculpting: the center earns its own bonus, and each bordering land
-/// tile earns its bonus once. Sculpting makes all ring-one land passable and leaves water alone.
-fn founding_river_food(map: &Map, at: Hex) -> i32 {
-    let center_wet = map.get(at).is_some_and(crate::state::Tile::has_river);
-    let wet_land_neighbors = at
-        .neighbors()
-        .into_iter()
-        .filter_map(|hex| map.get(hex))
-        .filter(|tile| tile.terrain.is_land() && tile.has_river())
-        .count() as i32;
-    i32::from(center_wet) * crate::rivers::RIVER_CITY_FOOD
-        + wet_land_neighbors * crate::rivers::RIVER_TILE_FOOD
 }
 
 /// Search narrow quality bands, highest first. Within a band, bounded backtracking preserves
@@ -673,7 +658,6 @@ fn pick_starts(
                 hex,
                 quality,
                 tie: rng.next_u64(),
-                river_food: founding_river_food(map, hex),
             });
         }
     }
@@ -721,7 +705,6 @@ fn pick_starts(
             let mut budget = START_SEARCH_BUDGET;
             if search_starts(&pool, &seats, setup, options, &mut chosen, &mut budget) {
                 improve_starts(&pool, &seats, setup, options, &mut chosen);
-                improve_start_river_food(&pool, &seats, setup, options, &mut chosen);
                 let mut starts = vec![Hex::new(0, 0); seats.len()];
                 for (&seat, candidate) in seats.iter().zip(chosen) {
                     starts[seat] = candidate.hex;
@@ -906,57 +889,6 @@ fn improve_starts(
             break;
         }
     }
-}
-
-/// Comparison arm for #1013: try one replacement per seat from the original feasible pool.
-fn improve_start_river_food(
-    pool: &[StartCandidate],
-    seats: &[usize],
-    setup: &GameSetup,
-    options: StartOptions,
-    chosen: &mut [StartCandidate],
-) {
-    let mut river_rank = river_food_rank(chosen);
-    let mut quality_rank = layout_rank(chosen, seats, setup);
-    for i in 0..chosen.len() {
-        let original = chosen[i];
-        let original_river_rank = river_rank;
-        let mut best = original;
-        for &candidate in pool {
-            // Only this seat changes, so this also protects the layout's total river Food.
-            if candidate.river_food < original.river_food {
-                continue;
-            }
-            chosen[i] = candidate;
-            let next_river_rank = river_food_rank(chosen);
-            if next_river_rank >= original_river_rank || next_river_rank > river_rank {
-                continue;
-            }
-            let next_quality_rank = layout_rank(chosen, seats, setup);
-            let (spread, std::cmp::Reverse(low), _) = next_quality_rank;
-            if (next_river_rank, next_quality_rank) < (river_rank, quality_rank)
-                && low >= START_MIN_QUALITY
-                && spread <= START_MAX_QUALITY_SPREAD
-                && layout_ok(chosen.len(), |j| chosen[j].hex, seats, setup, options)
-            {
-                best = candidate;
-                river_rank = next_river_rank;
-                quality_rank = next_quality_rank;
-            }
-        }
-        chosen[i] = best;
-    }
-}
-
-/// Worst deficit (max minus min), then the total deficit relative to the wettest start.
-fn river_food_rank(chosen: &[StartCandidate]) -> (i32, i32) {
-    let wettest = chosen.iter().map(|c| c.river_food).max().unwrap_or(0);
-    chosen
-        .iter()
-        .map(|c| wettest - c.river_food)
-        .fold((0, 0), |(gap, total), deficit| {
-            (gap.max(deficit), total + deficit)
-        })
 }
 
 fn layout_rank(
