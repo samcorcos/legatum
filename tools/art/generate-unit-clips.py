@@ -406,6 +406,246 @@ UNIT_PROMPTS: Dict[str, Dict[str, str]] = {
             "crisp barrel recoil and slight hull rock, then settles smoothly back to the exact starting pose."
         ),
     },
+    "mechanised-infantry": {
+        "idle": (
+            "Modern 8x8 armoured personnel carrier with dismounted infantry soldier at the ready in place: "
+            "subtle engine vibration on the APC, soldier breathes calmly and shifts weight slightly with rifle ready."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: armoured 8x8 APC rolling steadily forward in place with all tires rotating smoothly "
+            "and slight suspension bounce, while the accompanying infantry soldier jogs steadily beside it."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the APC and soldier stay the exact same size in the frame throughout. "
+            "APC autocannon and soldier fire a crisp coordinated burst toward the right with brief compact muzzle flashes close to the barrels, "
+            "then settle cleanly back to the exact starting ready pose."
+        ),
+    },
+    "rocket-artillery": {
+        "idle": (
+            "Modern 6x6 rocket artillery launcher truck idling in place: subtle engine vibration, "
+            "elevated rocket launcher pod steady, tires completely stationary."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: 6x6 rocket artillery launcher truck rolling steadily forward in place "
+            "for the entire clip, heavy rubber tires spinning smoothly with gentle suspension bounce."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the truck stays the exact same size in the frame throughout. "
+            "Launches a brief compact salvo flash from the elevated rocket tubes diagonally toward the upper-right with a small contained exhaust puff close to the launcher, "
+            "truck rocks slightly on its suspension, then settles cleanly back to the exact starting pose."
+        ),
+    },
+    "main-battle-tank": {
+        "idle": (
+            "Modern main battle tank idling in place: subtle turbine engine vibration, gentle radio antenna sway, "
+            "composite hull and turret steady."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: modern main battle tank driving steadily forward in place "
+            "for the entire clip, road wheels spinning and treads cycling smoothly with slight suspension pitch."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the tank stays the exact same size in the frame throughout. "
+            "Main turret gun fires one crisp round toward the right with a brief compact muzzle flash right at the barrel tip, "
+            "smooth barrel recoil and subtle hull rock, then returns cleanly to the exact starting pose."
+        ),
+    },
+    "hunter-killer": {
+        "idle": (
+            "Futuristic quadrupedal armored hunter-killer walker idling in place: subtle mechanical breathing/stabilizer hum, "
+            "slight sensor turret micro-scan, four articulated legs planted steadily."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: futuristic quadrupedal armored hunter-killer walker striding steadily forward in place "
+            "with a crisp alternating four-legged mechanical gait for the entire clip."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the walker stays the exact same size in the frame throughout. "
+            "Braces its four legs and fires a sharp burst from its top cannon toward the right with a brief compact energy/muzzle flash right at the barrel, "
+            "absorbs crisp recoil, then returns cleanly to the exact starting ready pose."
+        ),
+    },
+    "drone-swarm": {
+        "idle": (
+            "Three futuristic combat quadcopter drones hovering steadily in formation in place: "
+            "gentle synchronized vertical hover bob, rotors spinning continuously, staying tightly grouped."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: three combat quadcopter drones pitched slightly forward flying briskly in place "
+            "in tight formation for the entire clip, rotors humming and subtle banking sway."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the drone formation stays the exact same size in the frame throughout. "
+            "The three drones dip forward in unison and fire brief compact muzzle flashes diagonally toward the bottom-right, "
+            "then hover smoothly back to the exact starting formation."
+        ),
+    },
+    "autonomous-armour": {
+        "idle": (
+            "Futuristic unmanned autonomous battle tank idling in place: subtle mechanical vibration, "
+            "sensor mast and low-profile turret steady, armored tracks stationary."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: futuristic unmanned autonomous battle tank gliding steadily forward in place "
+            "for the entire clip, armored tracks cycling smoothly with subtle active-suspension rock."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the tank stays the exact same size in the frame throughout. "
+            "Fires one crisp high-velocity rail/cannon shot toward the right with a brief compact bright flash right at the muzzle, "
+            "tight recoil recovery, then settles cleanly to the exact starting pose."
+        ),
+    },
+    "spartan-hoplite": {
+        "idle": (
+            "Spartan hoplite standing at the ready in place: subtle calm breathing loop, "
+            "bronze lambda shield and spear held steadily, crimson cloak barely stirring."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: Spartan hoplite marching steadily in place "
+            "at a disciplined phalanx pace for the entire clip, crimson cloak swaying lightly, alternating sandaled stride."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the soldier stays the exact same size in the frame throughout. "
+            "Steps forward behind the bronze lambda shield and delivers one powerful overhand spear thrust toward the right, "
+            "then recovers cleanly to the exact starting ready pose."
+        ),
+    },
+    "eagle-warrior": {
+        "idle": (
+            "Aztec Eagle Warrior standing at the ready in place: subtle calm breathing loop, "
+            "feathered eagle headdress and cloak gently shifting, macuahuitl club and round shield held ready."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: Aztec Eagle Warrior jogging briskly in place "
+            "at an agile warrior stride for the entire clip, feathers and tunic bouncing naturally."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the warrior stays the exact same size in the frame throughout. "
+            "Lunges forward and swings the obsidian-edged macuahuitl club in one crisp fierce strike toward the right, "
+            "then returns cleanly to the exact starting ready pose."
+        ),
+    },
+    "chariot-archer": {
+        "idle": (
+            "Egyptian war chariot with two plumed horses, charioteer, and archer at the ready in place: "
+            "subtle calm breathing loop, horses shift weight slightly and toss manes, chariot wheels still, archer holds bow ready."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: Egyptian war chariot galloping steadily in place for the entire clip, "
+            "both horses in a smooth synchronized stride, spoked wooden chariot wheels spinning smoothly."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the chariot and horses stay the exact same size in the frame throughout. "
+            "Archer draws the bow smoothly back from the chariot platform, looses one arrow toward the right without camera movement, "
+            "and returns cleanly to the exact starting ready pose while horses stay steady."
+        ),
+    },
+    "legionary": {
+        "idle": (
+            "Roman Legionary standing at the ready in place: subtle calm breathing loop, "
+            "rectangular scutum shield and gladius/pilum held steadily, slight weight shift in sandals."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: Roman Legionary marching steadily in place "
+            "at a disciplined legion pace for the entire clip, scutum shield held steady, crisp alternating stride."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the soldier stays the exact same size in the frame throughout. "
+            "Braces behind the rectangular scutum shield and delivers one crisp forward gladius thrust toward the right, "
+            "then recovers cleanly to the exact starting ready pose."
+        ),
+    },
+    "gaesatae": {
+        "idle": (
+            "Celtic Gaesatae warrior standing at the ready in place: subtle calm breathing loop, "
+            "oval chevron shield and spear held steadily, subtle shift of weight."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: Celtic Gaesatae warrior charging/jogging steadily in place "
+            "at a brisk athletic stride for the entire clip, shield and spear carried cleanly."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the warrior stays the exact same size in the frame throughout. "
+            "Lunges forward with one fierce spear thrust toward the right, "
+            "then recovers cleanly to the exact starting ready pose."
+        ),
+    },
+    "peltast": {
+        "idle": (
+            "Athenian Peltast skirmisher standing at the ready in place: subtle calm breathing loop, "
+            "crescent pelte shield and throwing javelin held ready, blue cloak barely stirring."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: Athenian Peltast skirmisher jogging nimbly in place "
+            "for the entire clip, cloak fluttering lightly, agile alternating stride."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the skirmisher stays the exact same size in the frame throughout. "
+            "Cocks the throwing arm back, hurls one javelin crisply toward the right without the camera following it, "
+            "then draws back cleanly to the exact starting ready pose."
+        ),
+    },
+    "reislaufer": {
+        "idle": (
+            "Swiss Reislaufer pikeman standing at the ready in place: subtle calm breathing loop, "
+            "plumed hat feathers barely stirring, long pike/halberd held steadily."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: Swiss Reislaufer pikeman marching steadily in place "
+            "at a crisp Renaissance pike-square pace for the entire clip, alternating boot stride."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the soldier stays the exact same size in the frame throughout. "
+            "Lowers the pike/halberd and drives one crisp forward thrust toward the right, "
+            "then recovers cleanly to the exact starting ready pose."
+        ),
+    },
+    "tagmatic-soldier": {
+        "idle": (
+            "Byzantine Tagmatic soldier standing at the ready in place: subtle calm breathing loop, "
+            "lamellar armor, kite shield, and raised spear held steadily."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: Byzantine Tagmatic soldier marching steadily in place "
+            "at a disciplined heavy-infantry pace for the entire clip, cloak swaying lightly."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the soldier stays the exact same size in the frame throughout. "
+            "Steps forward behind the kite shield and delivers one crisp spear thrust toward the right, "
+            "then returns cleanly to the exact starting ready pose."
+        ),
+    },
+    "war-elephant": {
+        "idle": (
+            "Indian War Elephant with ornate barding, howdah, and riders standing at the ready in place: "
+            "subtle calm breathing loop, ears flap gently, trunk sways slightly, riders steady in the howdah."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: Indian War Elephant striding steadily forward in place "
+            "with a heavy rhythmic four-legged gait for the entire clip, ornate cloth and howdah swaying naturally."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the war elephant stays the exact same size in the frame throughout. "
+            "Surges forward in place swinging its tusks and raising its trunk in a fierce strike toward the right while the howdah rider thrusts down, "
+            "then settles cleanly back to the exact starting ready pose."
+        ),
+    },
+    "panzer": {
+        "idle": (
+            "German Panzer WWII tank idling in place: subtle mechanical engine vibration, "
+            "turret and hull steady, treads stationary."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: German Panzer WWII tank driving steadily forward in place "
+            "for the entire clip, road wheels spinning and armored treads cycling smoothly with slight suspension pitch."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the tank stays the exact same size in the frame throughout. "
+            "Turret main gun fires one crisp round toward the right with a brief compact muzzle flash right at the muzzle brake, "
+            "sharp barrel recoil and slight hull rock, then settles cleanly back to the exact starting pose."
+        ),
+    },
 }
 
 

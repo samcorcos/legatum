@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { UnitKind } from './types';
+import type { Faction, UnitKind } from './types';
 import { cycleDurationMs, selectAnimCell, syncedAttackElapsedMs, unitAnimMeta, unitSpriteIdleEnabled, unitSpriteMode, type UnitAnimMeta } from './unitAnim';
 
 const SAMPLE_META: UnitAnimMeta = {
@@ -124,6 +124,40 @@ describe('unitAnim', () => {
         },
       });
       expect(unitAnimMeta(kind, undefined, 'off')).toBeNull();
+    }
+  });
+
+  it('resolves bundled painterly atlases for all 16 Batch 3 & 4 Contemporary/Future core + Faction Unique units', () => {
+    const cases: Array<[UnitKind, Faction | undefined, string, 'melee' | 'ranged', number]> = [
+      ['MechanisedInfantry', undefined, 'mechanised-infantry', 'melee', 2],
+      ['RocketArtillery', undefined, 'rocket-artillery', 'ranged', 4],
+      ['MainBattleTank', undefined, 'main-battle-tank', 'melee', 1],
+      ['HunterKiller', undefined, 'hunter-killer', 'melee', 2],
+      ['CombatDrone', undefined, 'drone-swarm', 'ranged', 3],
+      ['AutonomousArmour', undefined, 'autonomous-armour', 'melee', 1],
+      ['Spearman', 'Sparta', 'spartan-hoplite', 'melee', 4],
+      ['Spearman', 'Aztecs', 'eagle-warrior', 'melee', 2],
+      ['Archer', 'Egypt', 'chariot-archer', 'ranged', 4],
+      ['Phalangite', 'Rome', 'legionary', 'melee', 4],
+      ['Phalangite', 'Celts', 'gaesatae', 'melee', 3],
+      ['CompositeArcher', 'Athens', 'peltast', 'ranged', 3],
+      ['Pikeman', 'Switzerland', 'reislaufer', 'melee', 3],
+      ['Pikeman', 'Byzantium', 'tagmatic-soldier', 'melee', 3],
+      ['Knight', 'India', 'war-elephant', 'melee', 3],
+      ['Tank', 'Germany', 'panzer', 'melee', 1],
+    ];
+    for (const [kind, faction, slug, attackKind, contactFrame] of cases) {
+      expect(unitAnimMeta(kind, faction, 'painterly')).toMatchObject({
+        slug,
+        mode: 'painterly',
+        stoneBase: false,
+        cycles: {
+          idle: { loop: true },
+          move: { loop: true },
+          attack: { loop: false, attackKind, contactFrame },
+        },
+      });
+      expect(unitAnimMeta(kind, faction, 'off')).toBeNull();
     }
   });
 });

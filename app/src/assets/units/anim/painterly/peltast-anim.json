@@ -1,0 +1,47 @@
+{
+  "slug": "peltast",
+  "mode": "painterly",
+  "stoneBase": false,
+  "cell": [
+    128,
+    128
+  ],
+  "pivot": [
+    64,
+    114
+  ],
+  "figureHeightFrac": 0.5505,
+  "facings": [
+    "se",
+    "sw"
+  ],
+  "frames": 8,
+  "cycles": {
+    "idle": {
+      "fps": {
+        "se": 6.2,
+        "sw": 6.2
+      },
+      "loop": true,
+      "sheet": "peltast-idle-sheet.webp"
+    },
+    "move": {
+      "fps": {
+        "se": 6.9,
+        "sw": 6.9
+      },
+      "loop": true,
+      "sheet": "peltast-move-sheet.webp"
+    },
+    "attack": {
+      "fps": {
+        "se": 8.0,
+        "sw": 8.0
+      },
+      "loop": false,
+      "contactFrame": 3,
+      "sheet": "peltast-attack-sheet.webp",
+      "attackKind": "ranged"
+    }
+  }
+}
