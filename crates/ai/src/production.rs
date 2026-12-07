@@ -3631,11 +3631,18 @@ impl Planner<'_> {
             }
             if self.faction == Faction::Mongols
                 && shooter_here
+                && (!self.mongol_horde()
+                    || ((self.ctx.threat[ci] > 0 || self.threat_exposure(c) >= 2)
+                        && tally.army < self.desired_army()))
                 && self
                     .ctx
                     .own_units
                     .iter()
-                    .filter(|u| u.military && u.pos.distance(c.pos) <= 1)
+                    .filter(|u| {
+                        u.military
+                            && u.pos.distance(c.pos)
+                                <= if self.mongol_horde() { 2 } else { 1 }
+                    })
                     .count()
                     < 2
                 && let Some(item) = {
@@ -3643,6 +3650,7 @@ impl Planner<'_> {
                         ladder
                             .iter()
                             .copied()
+                            .filter(|unit| !self.troop_unfunded(ci, c, *unit))
                             .map(|unit| ProductionItem::Unit { unit })
                             .find(|item| {
                                 c.detail.as_ref().is_some_and(|d| {
@@ -3678,6 +3686,7 @@ impl Planner<'_> {
             // local defence of 0 to 107; Almaliq fell at T59).
             if self.decisions.neighbour_alarm > 0
                 && alarm > self.local_defense(c)
+                && (!self.mongol_horde() || tally.army < self.desired_army())
                 && let Some(item) = c
                     .detail
                     .as_ref()
@@ -3688,10 +3697,11 @@ impl Planner<'_> {
                             .filter(|o| o.turns > 0 && o.resource_blocker.is_none())
                             .filter_map(|o| match o.item {
                                 ProductionItem::Unit { unit }
-                                    if composition::is_melee_line(unit)
-                                        || composition::is_ranged_line(unit)
-                                        || (self.mongol_horde()
-                                            && composition::is_mounted(unit)) =>
+                                    if (!self.mongol_horde() || !self.troop_unfunded(ci, c, unit))
+                                        && (composition::is_melee_line(unit)
+                                            || composition::is_ranged_line(unit)
+                                            || (self.mongol_horde()
+                                                && composition::is_mounted(unit))) =>
                                 {
                                     Some((o, unit))
                                 }
