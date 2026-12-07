@@ -20,7 +20,7 @@ export function treeMetrics(visibleHeight: number, phone = false): TreeMetrics {
 
 // Presentation order only. Requirements come exclusively from the core catalog.
 const ROWS: TechId[][] = [
-  ['Irrigation', 'Masonry', 'BronzeWorking', 'Currency', 'Writing'],
+  ['Irrigation', 'Masonry', 'BronzeWorking', 'Currency', 'Writing', 'Sailing'],
   ['Mathematics', 'IronWorking', 'Horsemanship', 'CodeOfLaws', 'Philosophy', 'Engineering'],
   ['Feudalism', 'Machinery', 'Chivalry', 'CropRotation', 'Education', 'Guilds'],
   ['Gunpowder', 'MilitaryEngineering', 'Metallurgy', 'Banking', 'PrintingPress'],
@@ -59,20 +59,27 @@ export function techTreeLayout(catalog: readonly TechOption[], metrics: TreeMetr
       return column;
     };
     // The first five technologies of an era's order take rows in order. The sixth sits beside the technology of its
-    // own era that it needs (in the next column), so an era never grows a sixth row. It is the sixth by the era's
-    // order, not by how many are shown: a people that skips a technology still sees it beside its parent.
+    // own era that it needs (in the next column), or spills into the next column when all five rows are full, so an
+    // era never grows a sixth row. It is the sixth by the era's order, not by how many are shown: a people that skips
+    // a technology still sees it beside its parent.
     const rows = new Map<TechId, number>();
     const taken = new Set<string>();
     const beside = (t: TechOption) => rank(t) >= ROWS_SHOWN;
     let nextRow = 0;
     [...techs.filter(t => !beside(t)), ...techs.filter(beside)].forEach((t) => {
-      const column = columnOf(t.tech);
+      let column = columnOf(t.tech);
       let row = nextRow;
       if (beside(t)) {
         const parent = (t.prerequisites ?? []).find(p => rows.has(p));
         const wanted = parent ? rows.get(parent)! : ROWS_SHOWN - 1;
-        const free = Array.from({ length: ROWS_SHOWN }, (_, r) => r).filter(r => !taken.has(`${column}:${r}`))
+        const pickRow = (col: number) => Array.from({ length: ROWS_SHOWN }, (_, r) => r)
+          .filter(r => !taken.has(`${col}:${r}`))
           .sort((a, b) => Math.abs(a - wanted) - Math.abs(b - wanted) || a - b)[0];
+        let free = pickRow(column);
+        if (free === undefined) {
+          column += 1;
+          free = pickRow(column);
+        }
         row = free ?? nextRow++;
       } else nextRow++;
       rows.set(t.tech, row);

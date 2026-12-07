@@ -326,7 +326,7 @@ export function moveCost(t: Terrain | null): number | null {
 }
 
 /** Technology that unlocks embarking land units onto Coast tiles (core `data::EMBARK_TECH`). */
-export const EMBARK_TECH: TechId = 'Currency';
+export const EMBARK_TECH: TechId = 'Sailing';
 
 /** Whether `owner` (defaults to `view.me`) can embark onto Coast tiles in this viewer-scoped view. */
 export function canEmbarkCoast(view: { me: number; research?: { known?: TechId[] } }, owner?: number): boolean {
@@ -339,7 +339,7 @@ export function tileMoveCost(t: Terrain | null, road?: number | null): number | 
   return c !== null && road ? 1 : c;
 }
 
-/** Core `GameState::tile_move_cost_for`: Coast costs 1 (no road bonus) once `owner` knows `Currency`. */
+/** Core `GameState::tile_move_cost_for`: Coast costs 1 (no road bonus) once `owner` knows `Sailing`. */
 export function unitTileMoveCost(
   view: { me: number; research?: { known?: TechId[] } },
   t: Terrain | null,

@@ -2750,10 +2750,17 @@ impl Planner<'_> {
         let view = self.view();
         let me = view.me;
         let danger = view.units.iter().any(|u| {
-            u.military
-                && u.owner != me
-                && (u.owner.is_barbarian() || view.at_war(me, u.owner))
-                && u.pos.distance(c.pos) <= 8
+            if !u.military || u.owner == me {
+                return false;
+            }
+            let reach = if u.owner.is_barbarian() {
+                4
+            } else if view.at_war(me, u.owner) {
+                8
+            } else {
+                return false;
+            };
+            u.pos.distance(c.pos) <= reach
         });
         if danger {
             return false;
@@ -4464,8 +4471,13 @@ impl Planner<'_> {
                     // Grow, invest, then export one citizen. The first colony is urgent;
                     // later settlers come from developed cities instead of resetting every
                     // new settlement to population one. Count the full pipeline.
+                    let has_prod_building = has(BuildingKind::Workshop)
+                        || (self.faction == Faction::Egypt
+                            && self.difficulty == AiDifficulty::Hard
+                            && self.view().rule_experiments.egypt_nile()
+                            && has(BuildingKind::Granary));
                     let developed = self.first_settler_pending(c)
-                        || (has(BuildingKind::Workshop)
+                        || (has_prod_building
                             && (c.population >= 3 || has(BuildingKind::Granary)))
                         // A grown city exports a citizen without waiting for a Workshop.
                         || c.population >= 4
@@ -4997,7 +5009,18 @@ impl Planner<'_> {
                         BuildingKind::RiceStorehouse => 0,
                         // Air Defence intercepts air strikes on its city (`rules::air`).
                         BuildingKind::AirDefence => self.air_defence_value(c),
-                        BuildingKind::Granary => 100 + k.economy * 2 + k.expansion,
+                        BuildingKind::Granary => {
+                            if self.faction == Faction::Egypt
+                                && self.difficulty == AiDifficulty::Hard
+                                && self.view().rule_experiments.egypt_nile()
+                            {
+                                // Royal Granary gives +3 base Food (+4.5 with Nile), acting as
+                                // both Granary and Workshop for Hard Egypt.
+                                160 + k.economy * 2 + k.expansion
+                            } else {
+                                100 + k.economy * 2 + k.expansion
+                            }
+                        }
                         BuildingKind::Workshop => 100 + k.economy * 2 + k.military,
                         BuildingKind::Market => {
                             let toll = if self.faction == Faction::Switzerland
@@ -5292,8 +5315,18 @@ impl Planner<'_> {
         let Some(preview) = &opt.improvement else {
             return 0;
         };
-        let points =
-            |y: legatum_core::Yields| 4 * y.food + 3 * y.production + 2 * y.gold + 3 * y.science;
+        let nile = self.faction == Faction::Egypt
+            && self.difficulty == AiDifficulty::Hard
+            && self.view().rule_experiments.egypt_nile();
+        let nile_pct = self.view().rule_experiments.egypt_nile_food_percent();
+        let points = |y: legatum_core::Yields| {
+            if nile {
+                // On the Nile, Production is converted to 0 while Food gets `egypt_nile_food_percent`.
+                4 * (y.food * nile_pct / 100) + 2 * y.gold + 3 * y.science
+            } else {
+                4 * y.food + 3 * y.production + 2 * y.gold + 3 * y.science
+            }
+        };
         // A Mine on Iron or Coal adds supply: the Forge or Factory it would put to work.
         let strategic = preview
             .resource
@@ -9952,6 +9985,151 @@ mod obsolete_and_thrashing_tests {
             !p.keeps_unit_build(v.cities[0].detail.as_ref().unwrap(), rifleman),
             "slow obsolete Archer (5 turns left, era lag >= 2) must still be replaceable by Rifleman"
         );
+    }
+
+    #[test]
+    fn egypt_nile_improvement_value_ignores_production_and_boosts_food() {
+        use legatum_core::view::ImprovementPreview;
+        use legatum_core::{ImprovementKind, Yields};
+
+        let v = ViewBuilder::new(20, 20)
+            .faction(Faction::Egypt)
+            .city(1, ME, off(8, 8), 3)
+            .build();
+        let mut p = Planner::new(
+            &v,
+            crate::Knobs::for_faction(Faction::Egypt),
+            Faction::Egypt,
+            1,
+        );
+        p.difficulty = AiDifficulty::Hard;
+
+        let template = v.cities[0].detail.as_ref().unwrap().options[0].clone();
+        let make_opt = |kind: ImprovementKind, gain: Yields| {
+            let mut opt = template.clone();
+            opt.item = ProductionItem::Improvement {
+                improvement: kind,
+                tile: off(9, 8),
+            };
+            opt.cost = 30;
+            opt.turns = 5;
+            opt.improvement = Some(ImprovementPreview {
+                tile: off(9, 8),
+                resource: None,
+                gain,
+                upgrade: None,
+                repair: false,
+            });
+            opt
+        };
+
+        let bare_mine = make_opt(ImprovementKind::Mine, Yields::new(0, 2, 0, 0));
+        let farm = make_opt(ImprovementKind::Farm, Yields::new(2, 0, 0, 0));
+        assert_eq!(
+            p.improvement_value(&bare_mine),
+            0,
+            "non-strategic Production-only Mine is worth 0 on the Nile"
+        );
+        assert!(
+            p.improvement_value(&farm) > 0,
+            "Food-producing Farm must have positive Nile improvement value"
+        );
+
+        // Easy and Normal preserve the original shared improvement valuation.
+        p.difficulty = AiDifficulty::Normal;
+        assert!(
+            p.improvement_value(&bare_mine) > 0,
+            "Normal Egypt preserves pre-Hard improvement valuation"
+        );
+    }
+
+    #[test]
+    fn egypt_grow_instead_ignores_distant_barbarians_beyond_four_hexes() {
+        let mut v = ViewBuilder::new(24, 20)
+            .faction(Faction::Egypt)
+            .city(1, ME, off(8, 8), 3)
+            .unit(10, ME, UnitKind::Spearman, off(8, 8))
+            .unit(
+                20,
+                legatum_core::PlayerId::BARBARIAN,
+                UnitKind::Spearman,
+                off(14, 8),
+            )
+            .build();
+        v.diplomacy.legacy = false;
+        let mut p = Planner::new(
+            &v,
+            crate::Knobs::for_faction(Faction::Egypt),
+            Faction::Egypt,
+            1,
+        );
+        p.difficulty = AiDifficulty::Hard;
+        p.decisions = crate::DecisionParams::builtin_for(Faction::Egypt);
+        assert!(
+            p.egypt_grow_instead(&v.cities[0], UnitKind::Spearman),
+            "barbarian 6 hexes away should not suppress Egypt's peacetime growth"
+        );
+
+        v.units.iter_mut().find(|u| u.id.0 == 20).unwrap().pos = off(11, 8);
+        let mut p2 = Planner::new(
+            &v,
+            crate::Knobs::for_faction(Faction::Egypt),
+            Faction::Egypt,
+            1,
+        );
+        p2.difficulty = AiDifficulty::Hard;
+        p2.decisions = crate::DecisionParams::builtin_for(Faction::Egypt);
+        assert!(
+            !p2.egypt_grow_instead(&v.cities[0], UnitKind::Spearman),
+            "barbarian 3 hexes away must allow Egypt to train a defender"
+        );
+    }
+
+    #[test]
+    fn easy_and_normal_egypt_idle_city_keeps_grow_instead_of_economic_project() {
+        let grow = ProductionItem::Project {
+            project: legatum_core::IndustryProject::Grow,
+        };
+        let gold = ProductionItem::Project {
+            project: legatum_core::IndustryProject::Gold,
+        };
+        let mut v = ViewBuilder::new(20, 20)
+            .faction(Faction::Egypt)
+            .city(1, ME, off(8, 8), 6)
+            .build();
+        let d = v.cities[0].detail.as_mut().unwrap();
+        let template = d.options[0].clone();
+        let make_proj = |item| {
+            let mut opt = template.clone();
+            opt.item = item;
+            opt.cost = 0;
+            opt.turns = 0;
+            opt.buy_cost = None;
+            opt.improvement = None;
+            opt
+        };
+        d.options = vec![make_proj(grow), make_proj(gold)];
+        d.producing = Some(grow);
+        // Make growth payback exceed `egypt_grow_payback` so a spurious Gold project would NOT be
+        // turned back into Grow by `egypt_nile_choice`.
+        d.growth_threshold = 500;
+        d.food_stored = 0;
+
+        for difficulty in [AiDifficulty::Easy, AiDifficulty::Normal] {
+            let mut p = Planner::new(
+                &v,
+                crate::Knobs::for_faction(Faction::Egypt),
+                Faction::Egypt,
+                1,
+            );
+            p.difficulty = difficulty;
+            let tally = empty_tally();
+            assert_eq!(
+                p.choose_item(0, &v.cities[0], &tally),
+                Some(grow),
+                "{difficulty:?} Egypt idle city on Grow must keep Grow instead of falling back to Gold project"
+            );
+        }
     }
 }
 

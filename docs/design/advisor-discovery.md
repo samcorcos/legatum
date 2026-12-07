@@ -9,6 +9,7 @@ The advisor teaches useful optional controls as well as mandatory decisions. A f
 | Feature | Trigger and target | Coverage |
 | --- | --- | --- |
 | Move, Found City, production, research, ranged attacks | Pending decision and Hard's fogged plan; selected unit/city, destination, Build or Research control | `advisor.test.ts`, `AdvisorCard.test.tsx` |
+| Coast embarkation (`Sailing`) | When Hard's plan recommends `Sailing` (`EMBARK_TECH`), `researchWhy` explains `"Sailing lets your land units cross Coast tiles."` at the existing Research target (`tech:Sailing` when Research is open); full embarkation rules live on the Sailing technology card and in How to Play | `advisorModel.ts::researchWhy`, `advisor.test.ts`, `GuideContent.tsx` |
 | Fortify, Sleep, Skip, Auto-explore, End turn | Relevant plan action. The idle-order lesson points to Fortify for eligible units on land and Sleep for Scouts, civilians and units on Coast. Routine steps stop after practice on three turns. | `advisorModel.ts::unitSuggestion` and `practiceKind`, `advisor.test.ts` |
 | Auto-explore discovery | From turn 5, an unassigned healthy Scout with unexplored land and no visible nearby threat; Scout then Auto-explore | `advisorDiscovery.test.ts`; independent of Hard choosing the order |
 | City automation | At least three cities from turn 80, or era 4 onward; a population-4+ safe city without automation, resistance or a manual build order; city then Automate | `advisorDiscovery.test.ts`; opening remains manual |

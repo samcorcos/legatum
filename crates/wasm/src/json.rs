@@ -114,12 +114,12 @@ pub fn state_from_value(mut v: Value, check_version: bool) -> Result<GameState, 
     if let Some(setup) = v.get_mut("setup") {
         seed_from_string(setup, "seed")?;
     }
-    let older = !check_version && version.is_none_or(|n| n < 104);
     let mut state: GameState =
         serde_json::from_value(v).map_err(|e| format!("invalid saved game: {e}"))?;
-    // Tooling reads of a state from before rules 104 keep the unlocks its four split technologies gave.
-    if older {
-        legatum_core::eras::grant_split_techs(&mut state);
+    // Tooling reads of older states apply each historical split only below its introducing rules
+    // version (rules 104 four-way card splits; rules 111 Currency -> Sailing embarkation).
+    if !check_version {
+        legatum_core::eras::grant_split_techs_for_version(&mut state, version);
     }
     legatum_core::validation::check_state(&state)?;
     Ok(state)
@@ -182,9 +182,9 @@ fn migrate_legacy_walls(value: &mut Value) {
 
 pub const UPGRADABLE_RULES_VERSION: u32 = 49;
 
-/// Read a rules-49 to rules-107 saved state as a current (rules-108) one, for analysis that starts from
+/// Read a rules-49 to rules-110 saved state as a current (rules-111) one, for analysis that starts from
 /// recorded positions which cannot be regenerated (hill-climb do-no-harm states). `json` is a save
-/// (`save_version` 49 to 107) or a bare state line with no `save_version` (`audit_states` output; a
+/// (`save_version` 49 to 110) or a bare state line with no `save_version` (`audit_states` output; a
 /// line carrying `capitals_taken` is read as rules 49, any other as rules 50 or later). See
 /// `upgrade_value_from_49` and `upgrade_value_from_50` for what changes.
 pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
@@ -199,7 +199,7 @@ pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
         | Some(81) | Some(82) | Some(83) | Some(84) | Some(85) | Some(86) | Some(87) | Some(88)
         | Some(89) | Some(90) | Some(91) | Some(92) | Some(93) | Some(94) | Some(95) | Some(96)
         | Some(97) | Some(98) | Some(99) | Some(100) | Some(101) | Some(102) | Some(103)
-        | Some(104) | Some(105) | Some(106) | Some(107) | Some(108) | Some(109) => {
+        | Some(104) | Some(105) | Some(106) | Some(107) | Some(108) | Some(109) | Some(110) => {
             upgrade_value_from_50(v)
         }
         Some(49) => upgrade_value_from_49(v),
@@ -431,7 +431,7 @@ mod tests {
     }
 
     #[test]
-    fn rules_110_saves_round_trip_and_a_version_109_save_is_refused() {
+    fn rules_111_saves_round_trip_and_a_version_110_save_is_refused() {
         // Rules 47: held shots at fallen cities; 48: Egypt's Nile and its Grow project. The save
         // shape only gains the project value, so a city growing on the Nile round-trips at 48,
         // and a 47 save is refused rather than migrated. Rules 49: Egypt starts knowing the Bronze
@@ -527,7 +527,9 @@ mod tests {
         // Rules 109: Post-game map replay records `GameHistory::owner_deltas` and
         // `GameHistory::city_events` (optional fields; no rule change).
         // Rules 110: coastal Fish bonus resource, turn-one Fishing Boats, and coastal site scoring (#932).
-        assert_eq!(legatum_core::RULES_VERSION, 110);
+        // Rules 111: Ancient Sailing tech (#1031): adds TechId::Sailing (30 Science, no prerequisites)
+        // and moves Coast-only unit embarkation from Currency to Sailing; save shape unchanged.
+        assert_eq!(legatum_core::RULES_VERSION, 111);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);
@@ -550,7 +552,7 @@ mod tests {
         );
         assert_eq!(state.cities[&city].producing, Some(grow), "{events:?}");
         let save = state_to_json(&state);
-        assert!(save.contains("\"save_version\":110"));
+        assert!(save.contains("\"save_version\":111"));
         assert!(!save.contains("capitals_taken"));
         assert!(
             state
@@ -561,12 +563,12 @@ mod tests {
         assert!(save.contains("\"Grow\""));
         assert_eq!(parse_state(&save).unwrap(), state);
         let mut old: Value = serde_json::from_str(&save).unwrap();
-        old["save_version"] = Value::from(109);
+        old["save_version"] = Value::from(110);
         assert!(
             parse_state(&old.to_string())
                 .unwrap_err()
                 .contains(&format!(
-                    "incompatible rules version: saved Some(109), current {}",
+                    "incompatible rules version: saved Some(110), current {}",
                     legatum_core::RULES_VERSION
                 ))
         );
@@ -590,5 +592,59 @@ mod tests {
                 .unwrap_err()
                 .contains("incompatible rules version")
         );
+    }
+
+    #[test]
+    fn upgrade_from_49_applies_split_techs_at_their_own_rules_boundaries() {
+        let mut state = legatum_core::new_game(&GameSetup::all_ai(3));
+        let owner = legatum_core::PlayerId(0);
+        let p = state.player_mut(owner);
+        p.techs.insert(legatum_core::TechId::BronzeWorking);
+        p.techs.insert(legatum_core::TechId::Currency);
+        p.techs.insert(legatum_core::TechId::IronWorking);
+        p.research_queue = vec![legatum_core::TechId::Horsemanship];
+
+        let base_save: Value = serde_json::from_str(&state_to_json(&state)).unwrap();
+
+        // Rules 110 (104..=110): inherits Sailing from Currency, but must NOT grant Rules 104
+        // splits (Horsemanship) or drop Horsemanship from the research queue.
+        let mut r110 = base_save.clone();
+        r110["save_version"] = Value::from(110);
+        let up_110 = upgrade_from_49(&r110.to_string()).unwrap();
+        assert!(
+            up_110
+                .player(owner)
+                .techs
+                .contains(&legatum_core::TechId::Sailing)
+        );
+        assert!(
+            !up_110
+                .player(owner)
+                .techs
+                .contains(&legatum_core::TechId::Horsemanship)
+        );
+        assert_eq!(
+            up_110.player(owner).research_queue,
+            vec![legatum_core::TechId::Horsemanship]
+        );
+
+        // Rules 103 (< 104): inherits both the Rules 104 split (Horsemanship) and Sailing,
+        // and removes the now-known Horsemanship from the research queue.
+        let mut r103 = base_save;
+        r103["save_version"] = Value::from(103);
+        let up_103 = upgrade_from_49(&r103.to_string()).unwrap();
+        assert!(
+            up_103
+                .player(owner)
+                .techs
+                .contains(&legatum_core::TechId::Sailing)
+        );
+        assert!(
+            up_103
+                .player(owner)
+                .techs
+                .contains(&legatum_core::TechId::Horsemanship)
+        );
+        assert!(up_103.player(owner).research_queue.is_empty());
     }
 }

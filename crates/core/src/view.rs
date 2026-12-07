@@ -4539,6 +4539,7 @@ pub(crate) mod tests {
                 TechId::Irrigation,
                 TechId::BronzeWorking,
                 TechId::Masonry,
+                TechId::Sailing,
                 TechId::Currency,
                 TechId::Writing
             ]
@@ -4548,7 +4549,7 @@ pub(crate) mod tests {
         assert_eq!(r.available[1].turns, Some((bronze - 5 + 2) / 3));
         assert!(r.available.iter().all(|t| t.researchable && t.era == 0));
         assert_eq!((r.era, r.era_name.as_str()), (0, "Ancient"));
-        assert_eq!((r.era_total, r.era_known), (5, 0));
+        assert_eq!((r.era_total, r.era_known), (6, 0));
         let locked = r
             .catalog
             .iter()
@@ -4574,7 +4575,7 @@ pub(crate) mod tests {
             .unwrap();
         assert!(writing.researchable, "no prerequisites inside an era");
         assert_eq!(v.research.known, vec![TechId::BronzeWorking]);
-        assert_eq!((v.research.era_total, v.research.era_known), (5, 1));
+        assert_eq!((v.research.era_total, v.research.era_known), (6, 1));
     }
 
     #[test]

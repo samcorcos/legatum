@@ -1616,7 +1616,7 @@ fn research_responds_to_food_production_gold_and_army_bottlenecks() {
     assert_eq!(research(&view), Some(TechId::Writing));
 
     let view = ViewBuilder::new(20, 16)
-        .known_techs(&TechId::ALL[..5])
+        .known_techs(&TechId::ALL[..6])
         .city(1, ME, off(5, 8), 3)
         .unit(1, ME, UnitKind::Spearman, off(5, 8))
         .unit(2, ME, UnitKind::Spearman, off(6, 8))

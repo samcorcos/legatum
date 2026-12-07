@@ -1741,12 +1741,12 @@ mod tests {
             (
                 false,
                 8_205_358_497_276_270_048u64,
-                3_979_732_874_429_149_226u64,
+                18_035_214_270_503_802_578u64,
             ),
             (
                 true,
                 17_405_078_175_849_060_644u64,
-                15_981_828_169_808_869_334u64,
+                222_879_682_488_068_446u64,
             ),
         ] {
             let mut setup = GameSetup::all_ai(7_100_010);
@@ -2402,7 +2402,7 @@ mod tests {
         let setup = standard_setup_json("7", "India", "Byzantium", "A", "B").unwrap();
         let g = Game::from_setup_json(&setup).unwrap();
         let view: Value = serde_json::from_str(&g.view_json(0).unwrap()).unwrap();
-        assert_eq!(view["research"]["catalog"].as_array().unwrap().len(), 49);
+        assert_eq!(view["research"]["catalog"].as_array().unwrap().len(), 50);
         assert_eq!(view["research"]["unlocks"].as_array().unwrap().len(), 55);
         let unlocks = view["research"]["unlocks"].as_array().unwrap();
         let core = unlocks
