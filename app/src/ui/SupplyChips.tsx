@@ -102,6 +102,7 @@ function UsedRow({ e, className }: { e: UsedEntry; className?: string }) {
   const next = useRef(0);
   const show = () => {
     const t = e.targets[next.current % e.targets.length];
+    if (!t) return;
     next.current += 1;
     if (t.kind === 'city') useGame.getState().jumpTo(t.hex, true);
     else useGame.getState().select({ kind: t.kind, id: t.id }, true);

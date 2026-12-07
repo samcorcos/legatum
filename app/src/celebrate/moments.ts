@@ -158,9 +158,9 @@ export function meetingsForTurn(before: PlayerView | null, after: PlayerView, ba
   const known = new Set(before.diplomacy.met);
   return after.diplomacy.met.filter((t) => !known.has(t) && t !== after.team).flatMap((team, i) => {
     const members = after.players.filter((p) => p.team === team && p.alive).sort((a, b) => a.id - b.id);
-    if (!members.length) return [];
-    const where = empireLocation(after, team);
     const lead = members[0];
+    if (!lead) return [];
+    const where = empireLocation(after, team);
     return [{ id: `${after.turn}:meet:${team}`, eventIndex: base + i, tier: 'major' as const, owner: lead.id, faction: lead.faction, partner: false,
       at: where?.at ?? null, title: `You meet ${empireNameOf(members, after.players)}`, effect: '', lore: '', details: [], deltas: [],
       meeting: { team, members: members.map((p) => ({ id: p.id, faction: p.faction })), where } }];
@@ -215,7 +215,7 @@ export function ruinText(reward: RuinReward, cityName: (id: number) => string, f
     };
     case 'Population': {
       const yields = Object.entries(reward.yields).filter(([, n]) => n !== 0)
-        .map(([key, n]) => `${n > 0 ? '+' : ''}${n} ${key === 'food' ? 'Food before consumption' : key[0].toUpperCase() + key.slice(1)}`).join(', ');
+        .map(([key, n]) => `${n > 0 ? '+' : ''}${n} ${key === 'food' ? 'Food before consumption' : key.charAt(0).toUpperCase() + key.slice(1)}`).join(', ');
       return { title: 'The last census', effect: `+${reward.amount} population · ${cityName(reward.city)} reaches ${reward.population}`,
         lore: 'They had waited for an heir to call them home.',
         details: [`Yield change at discovery: ${yields || 'no change'}.`, `Additional Food consumption: ${2 * reward.amount} per turn.`],

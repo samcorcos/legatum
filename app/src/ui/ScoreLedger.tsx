@@ -186,7 +186,7 @@ function rowsOf(model: VpModel): { kept: Row[]; held: Row[]; eras: Row[] } {
 
 /** The column head: the empire, its VP, a 10-pip track, the hold countdown and decadence when they apply. */
 function ColumnHead({ row, e, span, showDecadence }: { row: VpRow; e: VpEmpire; span: number; showDecadence: boolean }) {
-  const first = row.members[0].id === e.id;
+  const first = row.members[0]?.id === e.id;
   const shortName = e.name.replace(/^Switzerland · AI /, 'Swiss · AI ');
   // An empire you haven't met shows only its rank and VP, as in the rivals table: no portrait, name, AI level, Gold or decadence.
   const hide = e.unmet;
@@ -220,7 +220,8 @@ export function ScoreLedger({ model, turn, close, closeRef }: { model: VpModel; 
       if (!box || !row) return;
       // Scroll so the Ages heading is the first thing under the column heads.
       const sections = [...box.querySelectorAll<HTMLElement>('tr.sl-section')].filter((t) => t.offsetTop <= row.offsetTop);
-      const top = sections.length ? sections[sections.length - 1].offsetTop : row.offsetTop;
+      const lastSection = sections[sections.length - 1];
+      const top = lastSection ? lastSection.offsetTop : row.offsetTop;
       box.scrollTop = Math.max(0, top - (box.querySelector('thead')?.getBoundingClientRect().height ?? 0));
     });
     return () => cancelAnimationFrame(frame);
@@ -239,7 +240,7 @@ export function ScoreLedger({ model, turn, close, closeRef }: { model: VpModel; 
       else if (r.kind === 'capital') cell = <CapitalCell model={model} e={e} />;
       else if (r.kind === 'goal' || r.kind === 'heldGoal') cell = <GoalCell model={model} e={e} held={r.kind === 'heldGoal'} />;
       else cell = <EraCell s={r.s!} e={e} />;
-      return <td key={e.id} className={`${e.isMe ? 'mine' : ''}${e.id === columns[0].e.id ? ' first' : ''}${e.unmet ? ' unmet' : ''}`} style={e.unmet ? undefined : empireVars(e)}>{cell}</td>;
+      return <td key={e.id} className={`${e.isMe ? 'mine' : ''}${e.id === columns[0]?.e.id ? ' first' : ''}${e.unmet ? ' unmet' : ''}`} style={e.unmet ? undefined : empireVars(e)}>{cell}</td>;
     });
     return <Fragment key={r.id}>
       <tr key={r.id} className={`sl-row k-${r.kind}${isOpen ? ' open' : ''}${r.dim ? ' dim' : ''}`} data-row={r.id}>

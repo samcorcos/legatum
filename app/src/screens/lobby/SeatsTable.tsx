@@ -64,7 +64,7 @@ export function SeatsTable({
             index={i}
             slot={shown.slots[i] ?? s}
             mode={lobby.mode}
-            color={colored[i] === null ? '#3a3f47' : factionColor(colored[i])}
+            color={colored[i] == null ? '#3a3f47' : factionColor(colored[i]!)}
             canRemove={!!onChange && i > 0 && lobby.slots.length > 2}
             onChange={onChange ? (patch) => onChange(setSlot(lobby, i, patch)) : undefined}
             onRemove={() => onChange?.(removeSlot(lobby, i))}

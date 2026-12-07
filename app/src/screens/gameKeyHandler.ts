@@ -170,7 +170,7 @@ export function handleGameKey(e: KeyboardEvent) {
       if (e.shiftKey) readyAndPass();
       else if (!s.ready[s.seat]) {
         const view = s.views?.[s.seat];
-        if (view && pendingDecisions(view, s.orders[s.seat], s.errors[s.seat], s).length) s.nextDecision();
+        if (view && pendingDecisions(view, s.orders[s.seat] ?? [], s.errors[s.seat] ?? [], s).length) s.nextDecision();
         else if (view) readyAndPass();
       }
       break;
@@ -198,7 +198,7 @@ export function handleGameKey(e: KeyboardEvent) {
       const city = s.selection?.kind === 'city' ? view?.cities.find((c) => c.id === s.selection?.id && c.owner === view.me) : undefined;
       if (view && city) {
         e.preventDefault();
-        const focus = cityAutomationFocus(city.id, view, s.orders[s.seat]);
+        const focus = cityAutomationFocus(city.id, view, s.orders[s.seat] ?? []);
         s.editOrders((orders) => setCityAutomation(orders, city.id, focus ? null : 'Economy'));
       }
       break;

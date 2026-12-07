@@ -333,7 +333,8 @@ export function MapReplay({
                   : e.key === 'End'
                     ? SPEEDS.length - 1
                     : (SPEEDS.indexOf(speed) + step + SPEEDS.length) % SPEEDS.length;
-                setSpeed(SPEEDS[idx]);
+                const nextSpeed = SPEEDS[idx];
+                if (nextSpeed !== undefined) setSpeed(nextSpeed);
                 e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]')[idx]?.focus();
               }}
             >

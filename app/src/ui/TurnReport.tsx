@@ -46,8 +46,9 @@ export function LastTurnButton({ className = '' }: { className?: string }) {
   const touch = useCoarsePointer();
   const views = useGame((s) => s.views);
   const counts = useMemo(() => {
-    if (!report || !views) return null;
-    const ctx = contextFromViews(null, views[seat]);
+    const view = views?.[seat];
+    if (!report || !view) return null;
+    const ctx = contextFromViews(null, view);
     return toneCounts(filterLines(report.lines[seat] ?? [], godView ? 'all' : 'team', ctx));
   }, [report, views, seat, godView]);
   return (
@@ -135,7 +136,8 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
     return () => { if (opener?.isConnected) opener.focus({ preventScroll: true }); };
   }, [open, !!report]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const ctx = useMemo(() => (views ? contextFromViews(null, views[seat]) : null), [views, seat]);
+  const seatView = views?.[seat];
+  const ctx = useMemo(() => (seatView ? contextFromViews(null, seatView) : null), [seatView]);
   const lines = report && ctx ? filterLines(report.lines[seat] ?? [], filter, ctx) : [];
   const groups = groupLines(lines);
   if (!open || !report) return null;
@@ -245,7 +247,7 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
                       <span className="rline-main">
                         <span className={`rline-tone ${l.tone}`} aria-hidden="true">{l.treaty ? <TreatyEmblem kind={l.treaty} size={26} /> : <RingMedallion icon={l.icon ?? CATEGORY_ICON[l.category]} tone={l.tone} size={26} />}</span>
                         {mark.label && <span className="sr-only">{mark.label}: </span>}
-                        {l.empire !== undefined && views && <EmpireMark view={views[seat]} team={l.empire} size={18} />}
+                        {l.empire !== undefined && seatView && <EmpireMark view={seatView} team={l.empire} size={18} />}
                         {l.promotion && <RankMark level={l.promotion.level} faction={l.promotion.faction} compact />}
                         <span>
                           {lineSegments(l).map((p, k) => p.tone

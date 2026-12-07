@@ -79,7 +79,7 @@ function warTip(v: PlayerView, touch: boolean, selection: { kind: string; id: nu
   const closest = [...threats].sort((a, b) => a.d - b.d || a.city.id - b.city.id)[0];
   const city = closest?.city ?? eligible[0];
   const owner = closest?.unit.owner ?? v.players.find((p) => p.team === declaredTeam)?.id;
-  if (owner == null) return null;
+  if (!city || owner == null) return null;
   const people = isBarbarian(owner) ? 'Barbarians' : empireOfPlayer(v, owner);
   const count = enemies.filter((u) => v.players.find((p) => p.id === u.owner)?.team === v.players.find((p) => p.id === owner)?.team
     && distance(u.pos, city.pos) <= 6).length;
@@ -218,8 +218,9 @@ function strikers(v: PlayerView, city: CityView, range = 2) {
 function enemyCount(v: PlayerView, units: { owner: number }[]): string {
   const owners = [...new Set(units.map((u) => u.owner))];
   const n = units.length, noun = `military ${n === 1 ? 'unit' : 'units'}`;
-  if (owners.length === 1 && isBarbarian(owners[0])) return `Barbarians have ${n} ${noun}`;
-  return owners.length === 1 ? `${empireOfPlayer(v, owners[0])} has ${n} ${noun}` : `${n} enemy ${noun} are`;
+  const onlyOwner = owners.length === 1 ? owners[0] : undefined;
+  if (onlyOwner !== undefined && isBarbarian(onlyOwner)) return `Barbarians have ${n} ${noun}`;
+  return onlyOwner !== undefined ? `${empireOfPlayer(v, onlyOwner)} has ${n} ${noun}` : `${n} enemy ${noun} are`;
 }
 const garrisoned = (v: PlayerView, city: CityView, except?: number) =>
   v.units.some((u) => u.owner === v.me && u.military && u.id !== except && hexEq(u.pos, city.pos));
@@ -343,7 +344,7 @@ function resourceTip(v: PlayerView, touch: boolean, selection: { kind: string; i
           { instruction: `${click(touch)} Buy a tile.`, target: { kind: 'control', name: 'buyTile' } },
           { instruction: `${click(touch)} the ${r} tile.`, target: tile(at) }] };
     }
-    const site = free.map((f) => ({ ...f, city: nearest(cities, f.pos) })).filter((f) => distance(f.city.pos, f.pos) <= 8)
+    const site = free.map((f) => ({ ...f, city: nearest(cities, f.pos) })).filter((f): f is typeof f & { city: CityView } => !!f.city && distance(f.city.pos, f.pos) <= 8)
       .sort((a, b) => distance(a.city.pos, a.pos) - distance(b.city.pos, b.pos))[0];
     if (!site) continue;
     const settler = v.units.find((u) => u.owner === v.me && u.kind === 'Settler');
@@ -421,7 +422,7 @@ export function payDanger(v: PlayerView): string | null {
   const cities = ownCities(v);
   const enemies = v.units.filter((u) => u.military && u.hp > 0 && rivalTeam(v, u.owner) && isThreat(v, u.owner));
   const near = cities.map((city) => ({ city, units: enemies.filter((u) => distance(u.pos, city.pos) <= 6) })).filter((x) => x.units.length).sort((a, b) => b.units.length - a.units.length)[0];
-  if (near) return `${ownerName(v, near.units[0].owner)} has ${near.units.length} military ${near.units.length === 1 ? 'unit' : 'units'} near ${near.city.name}.`;
+  if (near?.units[0]) return `${ownerName(v, near.units[0].owner)} has ${near.units.length} military ${near.units.length === 1 ? 'unit' : 'units'} near ${near.city.name}.`;
   return armyTip(v) ? 'A rival close to you has a much larger army.' : null;
 }
 

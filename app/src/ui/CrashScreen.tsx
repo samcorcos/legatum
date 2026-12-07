@@ -215,7 +215,7 @@ export function CrashCard({ error, kind = 'crash', handlers }: { error: unknown;
   useEffect(() => {
     if (counted.current) return;
     counted.current = true;
-    void readAutosaves().then((all) => setSaved({ any: all.length > 0, again: kind === 'crash' && all.length > 0 && noteCrash(all[0].turn) >= 2, earlier: all.length > 1 }));
+    void readAutosaves().then((all) => setSaved({ any: all.length > 0, again: kind === 'crash' && all[0] !== undefined && noteCrash(all[0].turn) >= 2, earlier: all.length > 1 }));
   }, [kind]);
 
   // When copying failed, the text to copy by hand takes focus (its onFocus selects it all).
@@ -236,7 +236,7 @@ export function CrashCard({ error, kind = 'crash', handlers }: { error: unknown;
     const at = stops.indexOf(document.activeElement as HTMLElement);
     const next = event.shiftKey ? (at <= 0 ? stops.length - 1 : at - 1) : (at === -1 || at === stops.length - 1 ? 0 : at + 1);
     event.preventDefault();
-    stops[next].focus();
+    stops[next]?.focus();
   };
 
   const onSave = async () => {

@@ -87,7 +87,8 @@ export function CoalitionStrip({ view, rival }: { view: PlayerView; rival: Coali
   const blocked = rival.declare && 'blocked' in rival.declare ? rival.declare.blocked : null;
   const allies = useCoalitionAllies(view, rival);
   const others = rival.atWar.filter((t) => t !== view.team);
-  const atWar = others.length ? `${others.map((t) => headNameIfMet(view, t)).join(', ').replace(/^the /, 'The ')} ${others.length > 1 || !/^an? /i.test(headNameIfMet(view, others[0])) ? 'are' : 'is'} already at War with them.` : 'Nobody is at War with them yet.';
+  const firstOther = others[0];
+  const atWar = firstOther !== undefined ? `${others.map((t) => headNameIfMet(view, t)).join(', ').replace(/^the /, 'The ')} ${others.length > 1 || !/^an? /i.test(headNameIfMet(view, firstOther)) ? 'are' : 'is'} already at War with them.` : 'Nobody is at War with them yet.';
   const declared = orders.some((o) => o.type === 'DeclareWar' && o.against === rival.team);
   const offered = (team: number) => orders.some((o) => o.type === 'ProposeTreaty' && o.to === team && o.kind === 'Alliance');
   const justJoined = useJustQueued(declared);
