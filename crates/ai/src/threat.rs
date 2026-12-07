@@ -1278,7 +1278,11 @@ impl Planner<'_> {
         if v.team_of(t.rival) != against {
             return None;
         }
-        let temperament = self.decisions.second_front_temperament;
+        let temperament = if self.mongol_horde() {
+            -50
+        } else {
+            self.decisions.second_front_temperament
+        };
         // A war we cannot pay for ends in disbanded units and a gift of cities: the
         // treasury must cover the current deficit for ten Standard turns.
         let deficit = (-v.economy.gold_per_turn.total).max(0);

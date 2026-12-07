@@ -2276,7 +2276,7 @@ impl Planner<'_> {
                 base
             };
             let extra = if self.mongol_horde() {
-                extra.max(5)
+                extra.max(2)
             } else {
                 extra
             };
@@ -4732,10 +4732,23 @@ impl Planner<'_> {
                         }
                         let ranged = composition::is_ranged_line(unit);
                         let need_ranged = t.rangers < 3 && t.army - t.rangers > cities;
-                        if mounted {
+                        let city_needs_core_infra = self.mongol_horde()
+                            && !threatened
+                            && t.army >= cities + 1
+                            && d.options.iter().any(|o| {
+                                matches!(
+                                    o.item,
+                                    ProductionItem::Building {
+                                        building: BuildingKind::Workshop | BuildingKind::Library
+                                    }
+                                )
+                            });
+                        if mounted && !city_needs_core_infra {
                             return 2500 + composition::quality(unit);
                         }
-                        if !self.mongol_horde() && ranged == need_ranged {
+                        if (!self.mongol_horde() || (ranged && need_ranged))
+                            && ranged == need_ranged
+                        {
                             // The class triangle picks between melee and mounted here too.
                             return 2400
                                 + composition::quality(unit)
@@ -4799,7 +4812,14 @@ impl Planner<'_> {
                     // Ranged support can answer the bombardment that city strength cannot.
                     // One melee garrison plus two shooters is a useful force; repeatedly
                     // choosing the cheaper Spearman fills a numerical quota without it.
-                    if !self.mongol_horde()
+                    // Hard Mongols has no Walls and loses its Keshig bow upon upgrading to
+                    // Knight+, so it also needs ranged garrisons once past the Keshig window.
+                    let mongol_keshig_window = self.mongol_horde()
+                        && d.options.iter().any(|o| {
+                            o.item == ProductionItem::Unit { unit: UnitKind::Cataphract }
+                                && o.resource_blocker.is_none()
+                        });
+                    if !mongol_keshig_window
                         && self.difficulty == legatum_core::AiDifficulty::Hard
                         && t.army > t.rangers
                         && t.rangers < ((guarded + 1) / 2).min(2)
@@ -4864,7 +4884,7 @@ impl Planner<'_> {
                     if guard > 0 && k.military > 0 && solvent && unit != UnitKind::Scout {
                         return guard + kind_bonus;
                     }
-                    if !self.mongol_horde()
+                    if !mongol_keshig_window
                         && self.difficulty == legatum_core::AiDifficulty::Hard
                         && cities >= 2
                         && t.rangers == 0
@@ -5568,7 +5588,7 @@ impl Planner<'_> {
                             | UnitKind::Cuirassier
                             | UnitKind::Cavalry
                     ),
-                200,
+                150,
             )
             + class(self.chariot_archer(unit), d.chariot_archer_bonus)
     }

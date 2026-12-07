@@ -16,7 +16,6 @@ impl Planner<'_> {
     /// Strong or unseen garrisons are costs in the city's score (`choose_conquest_city`).
     fn assessed_conquest_allowed(&self, city: &CityView) -> bool {
         if self.decisions.conquest_walled_forecast > 0
-            && !(self.mongol_horde() && !crate::adaptation::early(self.view()))
             && city.walls
             && city.hp > city.max_hp / 3
             && self.campaign_forecast(city, None).is_none()
