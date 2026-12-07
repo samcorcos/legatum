@@ -538,7 +538,9 @@ mod tests {
         // attacks and gain +1 move when starting a turn on Coast; save shape unchanged.
         // Rules 116: Steepen late-game Science cost curve (#1061): ~1.40x per-tech step from
         // Machine Age onward (480-530, 680-760, 960-1060, 1350-1510); save shape unchanged.
-        assert_eq!(legatum_core::RULES_VERSION, 116);
+        // Rules 117: Rome +50% combat strength bonus against Barbarians (#1092): Roman units gain
+        // +50% base/ranged strength attacking or defending against Barbarians; save shape unchanged.
+        assert_eq!(legatum_core::RULES_VERSION, 117);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);
@@ -561,7 +563,7 @@ mod tests {
         );
         assert_eq!(state.cities[&city].producing, Some(grow), "{events:?}");
         let save = state_to_json(&state);
-        assert!(save.contains("\"save_version\":116"));
+        assert!(save.contains("\"save_version\":117"));
         assert!(!save.contains("capitals_taken"));
         assert!(
             state

@@ -209,14 +209,24 @@ fn plan_fight_inner(
     let rules = state.setup.rule_experiments;
     let covered = siege_cover(state, a);
     if let Target::Unit(d) = target {
+        let d_unit = &state.units[&d];
         combat::add_fight_class_bonus_rules(
             &mut attacker_strength,
             state.setup.rule_experiments.faction_rules_off,
             state.made_by(a),
             a.kind,
-            state.units[&d].kind,
+            d_unit.kind,
             true,
             kind == FightKind::Ranged,
+        );
+        combat::add_rome_barbarian_bonus_rules(
+            &mut attacker_strength,
+            state.setup.rule_experiments.faction_rules_off,
+            state.player(a.owner).faction,
+            state.made_by(a),
+            a.kind,
+            kind == FightKind::Ranged,
+            d_unit.owner.is_barbarian(),
         );
     }
     let (at, mut defender_strength) = match target {
@@ -308,14 +318,24 @@ fn plan_fight_inner(
         );
     }
     if let Target::Unit(d) = target {
+        let d_unit = &state.units[&d];
         combat::add_fight_class_bonus_rules(
             &mut defender_strength,
             state.setup.rule_experiments.faction_rules_off,
-            state.made_by(&state.units[&d]),
-            state.units[&d].kind,
+            state.made_by(d_unit),
+            d_unit.kind,
             a.kind,
             false,
             kind == FightKind::Ranged,
+        );
+        combat::add_rome_barbarian_bonus_rules(
+            &mut defender_strength,
+            state.setup.rule_experiments.faction_rules_off,
+            state.player(d_unit.owner).faction,
+            state.made_by(d_unit),
+            d_unit.kind,
+            false,
+            a.owner.is_barbarian(),
         );
     }
     let (attacker_roll, mut defender_roll) = rolls();

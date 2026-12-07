@@ -180,7 +180,15 @@ fn class_bonuses(view: &PlayerView, u: &UnitView, d: &UnitView, ranged: bool) ->
                 true,
                 ranged,
             )
-            .1;
+            .1
+            + combat::rome_barbarian_bonus_rules(
+                off,
+                view.faction_of(u.owner),
+                view.made_by(u),
+                u.kind,
+                ranged,
+                d.owner.is_barbarian(),
+            );
     let defense =
         combat::fight_class_bonus_for_rules(off, view.made_by(d), d.kind, u.kind, false, ranged).1
             + combat::fight_reislaufer_bonus_for_rules(
@@ -200,7 +208,15 @@ fn class_bonuses(view: &PlayerView, u: &UnitView, d: &UnitView, ranged: bool) ->
                 false,
                 ranged,
             )
-            .1;
+            .1
+            + combat::rome_barbarian_bonus_rules(
+                off,
+                view.faction_of(d.owner),
+                view.made_by(d),
+                d.kind,
+                false,
+                u.owner.is_barbarian(),
+            );
     (attack, defense)
 }
 

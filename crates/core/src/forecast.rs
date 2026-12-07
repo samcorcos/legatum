@@ -314,6 +314,7 @@ pub fn city_attack_target(view: &PlayerView, target: Hex) -> Option<combat::City
 /// Who defends the target hex, as the viewer knows it.
 enum Defender {
     Unit {
+        owner: PlayerId,
         faction: Faction,
         made_by: Faction,
         kind: UnitKind,
@@ -634,6 +635,7 @@ pub fn forecast_attack_mode(
     };
     let defender = match (enemy_unit.filter(|_| unit_defends), city) {
         (Some(u), _) => Defender::Unit {
+            owner: u.owner,
             faction: view.faction_of(u.owner),
             made_by: view.made_by(u),
             kind: u.kind,
@@ -715,7 +717,7 @@ pub fn forecast_attack_mode(
         expected_damage: 0,
         break_chance: 0,
     });
-    if let Defender::Unit { kind, .. } = defender {
+    if let Defender::Unit { owner, kind, .. } = defender {
         combat::add_fight_class_bonus_rules(
             &mut attacker_strength,
             view.rule_experiments.faction_rules_off,
@@ -724,6 +726,15 @@ pub fn forecast_attack_mode(
             kind,
             true,
             ranged,
+        );
+        combat::add_rome_barbarian_bonus_rules(
+            &mut attacker_strength,
+            view.rule_experiments.faction_rules_off,
+            view.faction_of(att.owner),
+            view.made_by(&att),
+            att.kind,
+            ranged,
+            owner.is_barbarian(),
         );
     }
     let (mut defender_strength, defender_hp) = match defender {
@@ -734,6 +745,7 @@ pub fn forecast_attack_mode(
             hp,
             fortify,
             level,
+            ..
         } => {
             // A visible unit stands on an explored tile; unknown terrain gives no bonus.
             let terrain = view
@@ -794,7 +806,13 @@ pub fn forecast_attack_mode(
         ),
     };
 
-    if let Defender::Unit { made_by, kind, .. } = defender {
+    if let Defender::Unit {
+        faction,
+        made_by,
+        kind,
+        ..
+    } = defender
+    {
         combat::add_fight_class_bonus_rules(
             &mut defender_strength,
             view.rule_experiments.faction_rules_off,
@@ -803,6 +821,15 @@ pub fn forecast_attack_mode(
             att.kind,
             false,
             ranged,
+        );
+        combat::add_rome_barbarian_bonus_rules(
+            &mut defender_strength,
+            view.rule_experiments.faction_rules_off,
+            faction,
+            made_by,
+            kind,
+            false,
+            att.owner.is_barbarian(),
         );
     }
     let city_hp_percent = (matches!(defender, Defender::City { .. })

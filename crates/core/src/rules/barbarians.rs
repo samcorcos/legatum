@@ -635,20 +635,19 @@ fn melee_odds(state: &GameState, u: &crate::state::Unit, d: &crate::state::Unit)
         0,
     );
     let terrain = state.map.get(d.pos).map_or(Terrain::Plains, |t| t.terrain);
+    let off = state.setup.rule_experiments.faction_rules_off;
+    let def_faction = state.player(d.owner).faction;
+    let def_made_by = state.made_by(d);
     let def = combat::unit_defense_total_rules(
-        state.setup.rule_experiments.faction_rules_off,
-        state.player(d.owner).faction,
-        state.made_by(d),
+        off,
+        def_faction,
+        def_made_by,
         d.kind,
         d.hp,
         terrain,
         d.fortify,
-        super::promotion::level_for_rules(
-            state.setup.rule_experiments.faction_rules_off,
-            state.player(d.owner).faction,
-            d.xp,
-        ),
-    );
+        super::promotion::level_for_rules(off, def_faction, d.xp),
+    ) + combat::rome_barbarian_bonus_rules(off, def_faction, def_made_by, d.kind, false, true);
     (combat::base_damage(atk, def), combat::base_damage(def, atk))
 }
 

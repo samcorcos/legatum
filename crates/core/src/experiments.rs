@@ -138,6 +138,9 @@ faction_rules! {
     // Feed the warbands (rules 101): the Celts pay Gold each turn for every barbarian camp near
     // one of their cities (`economy::warband_feed`), the price of barbarian peace.
     CeltsFeedWarbands => ("celts_feed_warbands", Celts, Drawback),
+    // Roman frontier bonus (rules 117, #1092): Roman units gain +50% combat strength when fighting
+    // Barbarians, both attacking and defending (`combat::rome_barbarian_bonus_rules`).
+    RomeBarbarianBonus => ("rome_barbarian_bonus", Rome, Strength),
 }
 
 impl FactionRule {

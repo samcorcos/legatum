@@ -113,7 +113,8 @@ pub mod rules;
 /// 114: Modern `Jet Engines` prerequisite (#1035): `TechId::JetEngines` now requires `[Flight, AirPower]` instead of `[Flight, Rocketry]` (Heavy Ordnance), routing jet aircraft through World War `Air Power`. Save shape is unchanged.
 /// 115: Embarkation follow-up (#1078): embarked units on `Terrain::Coast` cannot make ranged attacks (`rules::battle::ranged_target`, `forecast::forecast_attack_mode`, `forecast::assault`), and units starting their turn on `Terrain::Coast` gain +1 move (`data::COAST_MOVES`, `rules::units::reset_turn`, `path::route_around_friends_indexed`, `path::crossing_faults_with_bonus`). Save shape is unchanged.
 /// 116: Steepen late-game Science cost curve (#1061): maintain a ~1.40x per-tech step from Industrial onward (Machine Age 480–530, World War 680–760, Modern 960–1,060, Future 1,350–1,510; Ancient through Industrial unchanged). Save shape is unchanged.
-pub const RULES_VERSION: u32 = 116;
+/// 117: Rome +50% combat strength bonus against Barbarians (#1092): Roman units gain +50% of their base combat strength (or ranged strength when shooting) when attacking or defending against Barbarian units (`data::ROME_BARBARIAN_BONUS_PERCENT`, `combat::add_rome_barbarian_bonus_rules`, ablation switch `FactionRule::RomeBarbarianBonus`). Save shape is unchanged.
+pub const RULES_VERSION: u32 = 117;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;
