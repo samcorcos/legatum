@@ -4490,7 +4490,7 @@ impl Planner<'_> {
                         }
                         None => {
                             !(self.mongol_horde()
-                                && cities + t.settler_pipeline >= 6
+                                && cities + t.settler_pipeline >= 7
                                 && self.view().turn < 150)
                         }
                     } && self.wild_allows_settling();
