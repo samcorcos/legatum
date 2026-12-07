@@ -925,41 +925,14 @@ impl OpeningBrain {
 }
 
 impl Brain for OpeningBrain {
-    fn orders(&mut self, view: &PlayerView) -> Vec<Order> {
+    fn goal_action_context(&self) -> (crate::DecisionParams, bool) {
         if self.base.faction == legatum_core::Faction::Aztecs
             && self.base.difficulty == legatum_core::AiDifficulty::Hard
         {
-            let affordable = crate::supply::affordable(view);
-            let mut orders = self.plan(&affordable);
-            let decisions = self.base.planner_decisions();
-            crate::goal_actions::with_goal_actions_for_difficulty(
-                &affordable,
-                &mut orders,
-                decisions.goal_open_end > 0,
-                &decisions,
-                true,
-            );
-            self.add_air_orders(&affordable, &mut orders);
-            let mut orders = crate::supply::within_budget(&affordable, orders);
-            crate::drop_stays_in_allied_cities(&affordable, &mut orders);
-            crate::drop_leaving_orders_of_locked_units(&affordable, &mut orders);
-            crate::drop_purchases_in_frozen_cities(&affordable, &mut orders);
-            return orders;
+            (self.base.planner_decisions(), true)
+        } else {
+            (crate::DecisionParams::default(), false)
         }
-        let affordable = crate::supply::affordable(view);
-        let mut orders = self.plan(&affordable);
-        crate::goal_actions::with_goal_actions(
-            &affordable,
-            &mut orders,
-            crate::DecisionParams::default().goal_open_end > 0,
-            &crate::DecisionParams::default(),
-        );
-        self.add_air_orders(&affordable, &mut orders);
-        let mut orders = crate::supply::within_budget(&affordable, orders);
-        crate::drop_stays_in_allied_cities(&affordable, &mut orders);
-        crate::drop_leaving_orders_of_locked_units(&affordable, &mut orders);
-        crate::drop_purchases_in_frozen_cities(&affordable, &mut orders);
-        orders
     }
 
     fn add_air_orders(&self, view: &PlayerView, orders: &mut Vec<legatum_core::Order>) {

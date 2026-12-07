@@ -380,6 +380,7 @@ fn vow_rides_with_diplomacy(view: &PlayerView, orders: &[Order]) -> bool {
 
 /// The planned `orders` with this turn's goal actions added (a Sakoku close drops out when it
 /// would ride with a declaration or an Alliance signature).
+#[cfg(test)]
 pub fn with_goal_actions(
     view: &PlayerView,
     orders: &mut Vec<Order>,
@@ -642,6 +643,42 @@ mod tests {
         assert!(swarms_hard(&t255));
         // When New Fire starts the winning hold, Hard still fires immediately.
         assert!(swarms_hard(&aztecs(70, 18, 20)));
+    }
+
+    #[test]
+    fn shipped_search_brain_applies_hard_aztec_new_fire_timing_and_closer() {
+        use crate::Brain;
+        let has_swarm = |v: &PlayerView| {
+            let mut brain = crate::search::SearchBrain::new(
+                crate::ScriptedBrain::with_difficulty(
+                    Faction::Aztecs,
+                    42,
+                    ME,
+                    legatum_core::AiDifficulty::Hard,
+                ),
+                crate::search::SearchConfig::experimental_full(),
+            );
+            brain.orders(v).contains(&Order::Action {
+                action: Action::Swarm,
+            })
+        };
+        // Non-closing New Fire: waits at T225 (75%), fires at T255 (85%) through SearchBrain.
+        let mut t225 = aztecs(225, 5, 20);
+        t225.turn_limit = None;
+        assert!(!has_swarm(&t225));
+        let mut t255 = aztecs(255, 5, 20);
+        t255.turn_limit = None;
+        assert!(has_swarm(&t255));
+        // Closing New Fire with AZTEC_CLOSER active through SearchBrain: fires even beside
+        // an enemy army at a city that New Fire does not shrink.
+        let mut closing = aztecs(70, 18, 20);
+        let swarm = closing.actions.swarm.as_mut().unwrap();
+        swarm.cities[0].lost = 30;
+        swarm.cities[1].lost = 0;
+        let closing = ViewBuilder { view: closing }
+            .unit(1, ENEMY, UnitKind::Spearman, off(5, 10))
+            .build();
+        assert!(has_swarm(&closing));
     }
 
     #[test]

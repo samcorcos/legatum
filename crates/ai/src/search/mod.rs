@@ -1066,41 +1066,14 @@ impl SearchBrain {
 }
 
 impl Brain for SearchBrain {
-    fn orders(&mut self, view: &PlayerView) -> Vec<legatum_core::Order> {
+    fn goal_action_context(&self) -> (crate::DecisionParams, bool) {
         if self.hard().faction == legatum_core::Faction::Aztecs
             && self.hard().difficulty == AiDifficulty::Hard
         {
-            let affordable = crate::supply::affordable(view);
-            let mut orders = self.plan(&affordable);
-            let decisions = self.hard().planner_decisions();
-            crate::goal_actions::with_goal_actions_for_difficulty(
-                &affordable,
-                &mut orders,
-                decisions.goal_open_end > 0,
-                &decisions,
-                true,
-            );
-            self.add_air_orders(&affordable, &mut orders);
-            let mut orders = crate::supply::within_budget(&affordable, orders);
-            crate::drop_stays_in_allied_cities(&affordable, &mut orders);
-            crate::drop_leaving_orders_of_locked_units(&affordable, &mut orders);
-            crate::drop_purchases_in_frozen_cities(&affordable, &mut orders);
-            return orders;
+            (self.hard().planner_decisions(), true)
+        } else {
+            (crate::DecisionParams::default(), false)
         }
-        let affordable = crate::supply::affordable(view);
-        let mut orders = self.plan(&affordable);
-        crate::goal_actions::with_goal_actions(
-            &affordable,
-            &mut orders,
-            crate::DecisionParams::default().goal_open_end > 0,
-            &crate::DecisionParams::default(),
-        );
-        self.add_air_orders(&affordable, &mut orders);
-        let mut orders = crate::supply::within_budget(&affordable, orders);
-        crate::drop_stays_in_allied_cities(&affordable, &mut orders);
-        crate::drop_leaving_orders_of_locked_units(&affordable, &mut orders);
-        crate::drop_purchases_in_frozen_cities(&affordable, &mut orders);
-        orders
     }
 
     fn add_air_orders(&self, view: &PlayerView, orders: &mut Vec<legatum_core::Order>) {

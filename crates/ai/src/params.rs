@@ -852,7 +852,6 @@ pub const BUILTIN_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
 pub(crate) const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Aztecs, "army_hard_extra", 1),
     (Faction::Aztecs, "second_front_temperament", -15),
-    (Faction::Aztecs, "multifront_war_cap", 1),
 ];
 
 impl DecisionParams {
