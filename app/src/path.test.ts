@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { findPath, chariotTerrainNote, isChariotArcher, pathTurns, planTurns, previewPath, previewRoute, roadBonusNote, roadBonusText, type CostFn } from './path';
 import { chariotStepCost } from './data';
 import { fromOffset, distance, tileIndex } from './hex';
-import type { PlayerView, Terrain, TileView } from './types';
+import type { Order, PlayerView, Terrain, TileView, UnitView } from './types';
 import { reachTiles } from './map/reach';
 
 function grid(w: number, h: number, fill: Terrain) {
@@ -244,5 +244,82 @@ describe('Egypt’s Chariot Archer: Forest and Hills take its whole turn (core d
     // Land-to-land control: on Grassland (3,0) entering adjacent Hills (4,0) keeps the whole-turn note.
     const onLand = { kind: 'Archer', owner: 0, max_moves: 3, pos: fromOffset(3, 0) } as const;
     expect(chariotTerrainNote(corridor('Egypt'), onLand, fromOffset(4, 0))).toContain('whole turn');
+  });
+});
+
+describe('free-action promotions do not shadow route orders', () => {
+  function openBoard(units: Partial<UnitView>[]): PlayerView {
+    const w = 6;
+    const h = 4;
+    const tiles = Array.from({ length: w * h }, () => ({
+      explored: true,
+      visible: true,
+      terrain: 'Grassland',
+      owner: null,
+      ruin: false,
+    } satisfies TileView));
+    return {
+      width: w,
+      height: h,
+      me: 0,
+      team: 0,
+      units: units.map((u, i) => ({
+        id: i + 1,
+        owner: 0,
+        kind: 'Warrior',
+        pos: fromOffset(0, 1),
+        hp: 100,
+        max_moves: 2,
+        moves_left: 2,
+        military: true,
+        ...u,
+      })) as UnitView[],
+      cities: [],
+      players: [{ id: 0, team: 0, faction: 'Rome' }],
+      research: { known: [] },
+      tiles,
+    } as unknown as PlayerView;
+  }
+
+  it('keeps the exact committed MoveUnitPath whether PromoteUnit is queued before or after it', () => {
+    const start = fromOffset(1, 1);
+    const detour = fromOffset(1, 2);
+    const goal = fromOffset(2, 2);
+    const committedPath = [detour, goal];
+    const view = openBoard([{ id: 1, pos: start }]);
+    const promote: Order = { type: 'PromoteUnit', unit: 1, perk: 'Shock' };
+    const move: Order = { type: 'MoveUnitPath', unit: 1, to: goal, path: committedPath };
+
+    expect(previewRoute(view, start, goal, [promote, move], 1).path).toEqual(committedPath);
+    expect(previewRoute(view, start, goal, [move, promote], 1).path).toEqual(committedPath);
+  });
+
+  it('does not treat a promoted friendly unit with a queued move as stationary', () => {
+    const moverPos = fromOffset(1, 1);
+    const friendPos = fromOffset(2, 1);
+    const friendGoal = fromOffset(3, 1);
+    const view = openBoard([
+      { id: 1, pos: moverPos },
+      { id: 2, pos: friendPos },
+    ]);
+    const orders: Order[] = [
+      { type: 'PromoteUnit', unit: 2, perk: 'Shock' },
+      { type: 'MoveUnitPath', unit: 2, to: friendGoal, path: [friendGoal] },
+    ];
+
+    const preview = previewRoute(view, moverPos, friendPos, orders, 1);
+    expect(preview.path).toEqual([friendPos]);
+    expect(preview.risk).toBeNull();
+  });
+
+  it('preserves a standing goto route when only PromoteUnit is queued', () => {
+    const start = fromOffset(1, 1);
+    const detour = fromOffset(1, 2);
+    const goal = fromOffset(2, 2);
+    const standingPath = [detour, goal];
+    const view = openBoard([{ id: 1, pos: start, goto: goal, path: standingPath }]);
+    const orders: Order[] = [{ type: 'PromoteUnit', unit: 1, perk: 'Shock' }];
+
+    expect(previewRoute(view, start, goal, orders, 1).path).toEqual(standingPath);
   });
 });

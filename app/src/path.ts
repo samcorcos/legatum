@@ -6,6 +6,7 @@ import { atWar, borderSteps, canEnter, neutralBlocker, relationWith } from './di
 import { RAILWAY_MOVES, ROAD_MOVES, attacksInMelee, canEmbarkCoast, chariotStepCost, itemName, unitTileMoveCost } from './data';
 import { empireOfPlayer } from './empires';
 import { enemyReach } from './enemyReach';
+import { pendingUnitOrder } from './orders';
 
 export type CostFn = (h: Hex, from?: Hex) => number | null;
 
@@ -420,7 +421,7 @@ export function previewRoute(view: PlayerView, from: Hex, to: Hex, orders: Order
   const coast = viewCoast(view, mover?.owner);
   const find = (a: Hex, b: Hex, cost: CostFn) => findPath(view.width, view.height, a, b, cost, borderSteps(view, kind, a), roads, coast);
   if (!mover) return { path: find(from, to, terrain), risk: null };
-  const pending = (id: number) => orders.find((o) => 'unit' in o && o.unit === id);
+  const pending = (id: number) => pendingUnitOrder(orders, id);
   const ownOrder = pending(mover.id);
 
   const reserved = new Set<number>();

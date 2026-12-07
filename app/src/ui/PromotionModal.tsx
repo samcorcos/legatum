@@ -50,7 +50,7 @@ function isActiveOverlay(modal: HTMLElement | null): boolean {
   if (myIdx < 0) return false;
   for (let i = 0; i < overlays.length; i++) {
     const other = overlays[i];
-    if (other === modal || other.contains(modal) || modal.contains(other)) continue;
+    if (!other || other === modal || other.contains(modal) || modal.contains(other)) continue;
     const otherZ = parsedZIndex(other);
     if (otherZ !== null && otherZ > myZ) return false;
     if ((otherZ === null || otherZ === myZ) && i > myIdx) return false;
@@ -176,6 +176,7 @@ export function PromotionModal() {
         if (!nodes.length) return;
         const first = nodes[0];
         const last = nodes[nodes.length - 1];
+        if (!first || !last) return;
         const focused = document.activeElement as HTMLElement | null;
         if (!focused || !sheet.contains(focused)) {
           e.preventDefault();
