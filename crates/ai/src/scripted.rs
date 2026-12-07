@@ -90,16 +90,103 @@ mod sparta_search_policy_tests {
 
     #[test]
     fn plain_hard_plays_the_sparta_war_policy_by_default() {
-        // Playtest 8.8.1 and the war scenarios: plain Hard Sparta never declared with five
-        // Spearmen against a one-city Germany (Sparta's First Blood 0/64; 64/64 with the
-        // policy). The default now gives plain Hard the same war genes as Hard + Search.
+        // Hard Sparta retune (Refs #1050): keeps sparta_rome_opening / sparta_chain_opening and
+        // capture-heal valuation while clearing legacy pre-upkeep war-bloat overrides and raising
+        // the recovery floor to 50. `multifront_war_cap` stays opt-in (0) pending #608.
         let brain =
             ScriptedBrain::with_difficulty(Faction::Sparta, 1, PlayerId(0), AiDifficulty::Hard);
         let hard = brain.planner_decisions();
-        assert_eq!(hard.sparta_force_campaign, 1);
-        assert_eq!(hard.sparta_conquest_bundle, 1);
-        assert_eq!(hard.sparta_march_min_hp, 20);
+        assert_eq!(hard.sparta_force_campaign, 0);
+        assert_eq!(hard.sparta_conquest_bundle, 0);
+        assert_eq!(hard.sparta_march_min_hp, 50);
+        assert_eq!(hard.recover_hp, 50);
         assert_eq!(hard.sparta_capture_heal_forecast, 1);
+        assert_eq!(hard.army_hard_extra, 0);
+        assert_eq!(hard.multifront_war_cap, 0);
+    }
+
+    #[test]
+    fn hard_sparta_retune_leaves_easy_and_normal_unchanged() {
+        let blank = crate::AiParams {
+            schema: 1,
+            name: "empty".into(),
+            ..Default::default()
+        };
+        let builtin = crate::AiParams::builtin();
+        for (label, hard, normal, easy) in [
+            (
+                "with_difficulty",
+                ScriptedBrain::with_difficulty(Faction::Sparta, 1, PlayerId(0), AiDifficulty::Hard),
+                ScriptedBrain::with_difficulty(
+                    Faction::Sparta,
+                    1,
+                    PlayerId(0),
+                    AiDifficulty::Normal,
+                ),
+                ScriptedBrain::with_difficulty(Faction::Sparta, 1, PlayerId(0), AiDifficulty::Easy),
+            ),
+            (
+                "with_params(blank)",
+                ScriptedBrain::with_params(
+                    Faction::Sparta,
+                    1,
+                    PlayerId(0),
+                    AiDifficulty::Hard,
+                    &blank,
+                ),
+                ScriptedBrain::with_params(
+                    Faction::Sparta,
+                    1,
+                    PlayerId(0),
+                    AiDifficulty::Normal,
+                    &blank,
+                ),
+                ScriptedBrain::with_params(
+                    Faction::Sparta,
+                    1,
+                    PlayerId(0),
+                    AiDifficulty::Easy,
+                    &blank,
+                ),
+            ),
+            (
+                "with_params(builtin)",
+                ScriptedBrain::with_params(
+                    Faction::Sparta,
+                    1,
+                    PlayerId(0),
+                    AiDifficulty::Hard,
+                    &builtin,
+                ),
+                ScriptedBrain::with_params(
+                    Faction::Sparta,
+                    1,
+                    PlayerId(0),
+                    AiDifficulty::Normal,
+                    &builtin,
+                ),
+                ScriptedBrain::with_params(
+                    Faction::Sparta,
+                    1,
+                    PlayerId(0),
+                    AiDifficulty::Easy,
+                    &builtin,
+                ),
+            ),
+        ] {
+            assert_eq!(hard.base, crate::params::HARD_SPARTA_BASE_KNOBS, "{label}");
+            assert_eq!(normal.base, Knobs::for_faction(Faction::Sparta), "{label}");
+            assert_eq!(easy.base, Knobs::for_faction(Faction::Sparta), "{label}");
+            for other in [normal, easy] {
+                let d = other.planner_decisions();
+                assert_eq!(d.army_hard_extra, 4, "{label}");
+                assert_eq!(d.sparta_force_campaign, 1, "{label}");
+                assert_eq!(d.sparta_conquest_bundle, 1, "{label}");
+                assert_eq!(d.sparta_march_min_hp, 20, "{label}");
+                assert_eq!(d.recover_hp, 20, "{label}");
+                assert_eq!(d.multifront_war_cap, 0, "{label}");
+            }
+        }
     }
 }
 
