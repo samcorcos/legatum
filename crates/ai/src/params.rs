@@ -1030,18 +1030,20 @@ impl AiParams {
 
     /// Decisions for `faction` at `d`: preserves legacy `BUILTIN_FACTION_DECISIONS` (`10`) for
     /// `decisions(faction)` and `mongol_horde: 0` controls, while applying `-50` for Hard Mongols
-    /// when `mongol_horde > 0` and the caller did not override `second_front_temperament` via
-    /// `faction_overrides` (or a non-default top-level value).
+    /// when `mongol_horde > 0` and neither `faction_overrides` nor a non-default top-level
+    /// `decisions.second_front_temperament` was supplied (following the shared-default convention;
+    /// literal `0` belongs in `faction_overrides.Mongols`).
     pub fn decisions_for(&self, faction: Faction, d: AiDifficulty) -> DecisionParams {
         let mut decisions = self.decisions(faction);
         let explicit_override = self
             .faction_overrides
             .get(&faction)
-            .is_some_and(|o| o.second_front_temperament.is_some());
+            .is_some_and(|o| o.second_front_temperament.is_some())
+            || self.decisions.second_front_temperament
+                != DecisionParams::default().second_front_temperament;
         if faction == Faction::Mongols
             && d == AiDifficulty::Hard
             && decisions.mongol_horde > 0
-            && decisions.second_front_temperament == 10
             && !explicit_override
         {
             decisions.second_front_temperament = -50;
@@ -1382,23 +1384,25 @@ mod tests {
             0
         );
 
-        let mut top_level_val = serde_json::to_value(AiParams::builtin()).unwrap();
-        top_level_val["decisions"]["second_front_temperament"] = serde_json::json!(-20);
-        let top_level: AiParams = serde_json::from_value(top_level_val).unwrap();
-        let from_top_level = ScriptedBrain::with_params(
-            Faction::Mongols,
-            1,
-            PlayerId(0),
-            AiDifficulty::Hard,
-            &top_level,
-        );
-        assert_eq!(
-            from_top_level
-                .decisions
-                .for_faction(Faction::Mongols)
-                .second_front_temperament,
-            -20
-        );
+        for requested in [-20, 10] {
+            let mut top_level_val = serde_json::to_value(AiParams::builtin()).unwrap();
+            top_level_val["decisions"]["second_front_temperament"] = serde_json::json!(requested);
+            let top_level: AiParams = serde_json::from_value(top_level_val).unwrap();
+            let from_top_level = ScriptedBrain::with_params(
+                Faction::Mongols,
+                1,
+                PlayerId(0),
+                AiDifficulty::Hard,
+                &top_level,
+            );
+            assert_eq!(
+                from_top_level
+                    .decisions
+                    .for_faction(Faction::Mongols)
+                    .second_front_temperament,
+                requested
+            );
+        }
 
         // Horde-off control (`mongol_horde: 0`) preserves legacy Mongol temperament (10).
         let horde_off: AiParams = serde_json::from_str(
