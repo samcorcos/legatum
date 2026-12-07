@@ -6,9 +6,11 @@
 
 ## Summary
 
-Across 23 iterations (~6,000 simulated games locally and on GitHub Actions `ai-bench.yml`), we isolated an exploratory, minimal Hard-Rome-only improvement (`v21`, 6 files, 0 core rule changes, Easy/Normal untouched) that triples Rome's win rate on Roster A (`1.7% → 5.4%`) and raises combined 480-game 6-player win rate across all 10 rival factions from `4.4% → 6.0%` (`+1.7 pp`), with zero panics. This is an incremental AI improvement (`Refs #1049`), not completion of `#1049`'s `≥10%` target: Rome remains below 10% on post-rivers 6p FFA and `#1049` stays open.
+Across 23 iterations (~6,000 simulated games locally and on GitHub Actions `ai-bench.yml`), we isolated an exploratory, minimal Hard-Rome-only improvement (`v21`, 0 core rule changes, Easy/Normal untouched). In historical cap-on (`multifront_war_cap = 1`) benchmarks on Rules 112, `v21` tripled Rome's win rate on Roster A (`1.7% → 5.4%`) and raised combined 480-game 6-player win rate across all 10 rival factions from `4.4% → 6.0%` (`+1.7 pp`), with zero panics. In the shipped PR, `multifront_war_cap` stays opt-in (`0`) pending paired `hill_suite` acceptance per `#652`, so no win-rate gain is claimed for the final cap-off configuration without a separate cap-off paired run. This is an incremental AI improvement (`Refs #1049`), not completion of `#1049`'s `≥10%` target: Rome remains below 10% on post-rivers 6p FFA and `#1049` stays open.
 
-## Paired GitHub Actions Benchmarks (`ai-bench.yml`, shipped Hard, no search)
+## Historical Cap-On (`multifront_war_cap = 1`) Paired GitHub Actions Benchmarks (`ai-bench.yml`, shipped Hard, no search)
+
+> **Note:** Both the Rules 112 (480-game) and Rules 116 (96-game, `be51d5670`) cohorts below were measured with `multifront_war_cap = 1` enabled for Hard Rome. In the shipping PR, `multifront_war_cap` remains opt-in (`0`) pending `#652` paired `hill_suite` acceptance; no separate cap-off paired cohort has been run.
 
 | Suite (240 paired 6p games each, `--rotate-factions`) | `master` (`f3d7d537e`, Rules 112) | `v21` (`gemini/rome-ai-10pct`) | Delta |
 |---|---:|---:|---:|
@@ -16,7 +18,7 @@ Across 23 iterations (~6,000 simulated games locally and on GitHub Actions `ai-b
 | **Roster B** (`Rome,Sparta,Egypt,Mongols,Celts,Switzerland`, seeds `30001..30240`, run `47745627086`*) | 17/240 (7.1%) · VP 1.99 · C50 1.82 · C100 2.19 · EndC 1.74 · Elim 63.7% | **16/240 (6.7%)** · VP 2.02 · C50 1.79 · C100 2.18 · EndC 1.65 · Elim 70.8% | -0.4 pp (+0.03 VP) |
 | **Combined (all 10 rivals, 480 paired games)** | 21/480 (4.4%) · VP 1.92 · EndC 1.48 · Elim 66.7% | **29/480 (6.0%)** · VP 2.08 · EndC 1.93 · Elim 63.7% | **+1.7 pp** |
 
-### Rules 116 Current-Rules Paired Smoke (`ai-bench.yml`, shipped Hard, no search)
+### Historical Cap-On (`multifront_war_cap = 1`) Rules 116 Paired Smoke (`ai-bench.yml`, shipped Hard, no search)
 
 | Suite (96 paired 6p games, `--rotate-factions`, run `47825753954`) | `master` (Rules 116) | Candidate (`be51d5670`) | Delta |
 |---|---:|---:|---:|
