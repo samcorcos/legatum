@@ -55,7 +55,9 @@ pub fn project_promotions_on_view(view: &mut PlayerView, pending: &[PendingPromo
         }
         u.promotions.push(p.perk);
         u.hp = (u.hp + crate::rules::promotion::PROMOTION_HEAL_HP).min(data::UNIT_HP);
-        u.max_moves += crate::rules::promotion::movement_bonus(&[p.perk]);
+        let move_delta = crate::rules::promotion::movement_bonus(&[p.perk]);
+        u.max_moves += move_delta;
+        u.moves_left += move_delta;
         u.promotion_choices = None;
     }
 }

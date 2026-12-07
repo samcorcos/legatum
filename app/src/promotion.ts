@@ -21,6 +21,11 @@ export function perkSummary(perk: VeteranPerk): string {
   return PERKS[perk]?.summary ?? '';
 }
 
+/** Extra movement points granted immediately by a movement veteran perk (core `promotion::movement_bonus`). */
+export function perkMovementBonus(perk: VeteranPerk): number {
+  return perk === 'Vanguard' || perk === 'FieldBattery' || perk === 'Raider' ? 1 : 0;
+}
+
 /** Cumulative XP to reach levels 1..MAX_LEVEL. */
 export const PROMOTION_XP: readonly number[] = P.xp;
 

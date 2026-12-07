@@ -18,6 +18,7 @@ import { enemyAt, rangedEnemyAt } from '../commands';
 import { shotBlockReason } from '../los';
 import { planTurnsFromNow, previewPath } from '../path';
 import { atWar } from '../diplomacy';
+import { perkMovementBonus } from '../promotion';
 import type { PartnerForecast } from '../ui/ForecastCard';
 
 export interface BattlePreview {
@@ -38,8 +39,15 @@ export interface BattlePreview {
  * its route (the stored waypoints of a confirmed path, else the planned way there) with every step inside the moves it
  * has left. One still on its way arrives later and changes nothing now. */
 export function reachesThisTurn(view: PlayerView, unitId: number, target: Hex, orders: readonly Order[]): boolean {
-  const u = view.units.find((v) => v.id === unitId);
-  if (!u || u.moves_left <= 0) return false;
+  const raw = view.units.find((v) => v.id === unitId);
+  if (!raw) return false;
+  const promote = orders.find(
+    (o): o is Extract<Order, { type: 'PromoteUnit' }> =>
+      o.type === 'PromoteUnit' && o.unit === unitId && !!raw.promotion_choices?.includes(o.perk),
+  );
+  const moveBonus = promote ? perkMovementBonus(promote.perk) : 0;
+  const u = moveBonus > 0 ? { ...raw, moves_left: raw.moves_left + moveBonus, max_moves: raw.max_moves + moveBonus } : raw;
+  if (u.moves_left <= 0) return false;
   const order = orders.find((o) => (o.type === 'MoveUnit' || o.type === 'MoveUnitPath') && o.unit === unitId && hexEq(o.to, target));
   if (distance(u.pos, target) === 1 && order?.type !== 'MoveUnitPath') return true;
   const path = order?.type === 'MoveUnitPath' ? order.path : previewPath(view, u.pos, target, [...orders], u.id);
@@ -133,7 +141,10 @@ export function useBattlePreview(
     if (!enemyAt(view, target)) return null;
     if (mode === 'ranged' && (distance(ownSel.pos, target) > ownSel.range || blockedShot)) return null;
     try {
-      return client.forecast(view.me, ownSel.id, target, mode === 'ranged' ? 'Ranged' : 'Melee', pendingPromotions);
+      const m = mode === 'ranged' ? 'Ranged' : 'Melee';
+      return pendingPromotions.length > 0
+        ? client.forecast(view.me, ownSel.id, target, m, pendingPromotions)
+        : client.forecast(view.me, ownSel.id, target, m);
     } catch {
       return null;
     }
@@ -149,7 +160,10 @@ export function useBattlePreview(
       return [];
     });
     try {
-      return client.assault(view.me, ownSel.id, target, forecast.ranged ? 'Ranged' : 'Melee', alongside, pendingPromotions);
+      const m = forecast.ranged ? 'Ranged' : 'Melee';
+      return pendingPromotions.length > 0
+        ? client.assault(view.me, ownSel.id, target, m, alongside, pendingPromotions)
+        : client.assault(view.me, ownSel.id, target, m, alongside);
     } catch {
       return null;
     }
@@ -169,7 +183,9 @@ export function useBattlePreview(
     if (attacks.length === 0) return null;
     const departing = departingFriendlyUnits(view, orders ?? []);
     try {
-      const res = client.combinedForecast(view.me, target, attacks, queueRev, departing, pendingPromotions);
+      const res = pendingPromotions.length > 0
+        ? client.combinedForecast(view.me, target, attacks, queueRev, departing, pendingPromotions)
+        : client.combinedForecast(view.me, target, attacks, queueRev, departing);
       if (!res) return null;
       const sources = res.attacks.length + (res.city_fire?.length ?? 0);
       return sources >= 2 ? res : null;
@@ -192,7 +208,9 @@ export function useBattlePreview(
   const shotForecast: BattleForecast | null = useMemo(() => {
     if (!bow || mode === 'ranged' || shotWhy || !forecast || forecast.ranged || !client || !view || !ownSel || !target) return null;
     try {
-      return client.forecast(view.me, ownSel.id, target, 'Ranged', pendingPromotions);
+      return pendingPromotions.length > 0
+        ? client.forecast(view.me, ownSel.id, target, 'Ranged', pendingPromotions)
+        : client.forecast(view.me, ownSel.id, target, 'Ranged');
     } catch {
       return null;
     }
@@ -207,7 +225,9 @@ export function useBattlePreview(
       if ((o.type !== 'MoveUnit' && o.type !== 'MoveUnitPath') || o.unit === ownSel.id || !hexEq(o.to, target)) return [];
       if (!reachesThisTurn(view, o.unit, target, orders ?? [])) return [];
       try {
-        const f = client.forecast(view.me, o.unit, target, 'Melee', pendingPromotions);
+        const f = pendingPromotions.length > 0
+          ? client.forecast(view.me, o.unit, target, 'Melee', pendingPromotions)
+          : client.forecast(view.me, o.unit, target, 'Melee');
         return f && !f.ranged ? [{ unit: o.unit, forecast: f }] : [];
       } catch {
         return [];

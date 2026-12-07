@@ -3,7 +3,7 @@
 // Pressing 1 or 2 (or clicking a perk) queues PromoteUnit and advances to the next qualifying unit
 // or focuses the promoted unit so the player can act with it immediately. Esc defers for this turn
 // (still accessible from the TurnBar decision or UnitPanel fallback).
-import { useEffect, useId, useMemo, useRef } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { itemName } from '../data';
 import { promoteUnit } from '../commands';
 import { pendingPromoteOrder } from '../orders';
@@ -18,13 +18,49 @@ import { useCoarsePointer } from './useCoarsePointer';
 import './PromotionModal.css';
 
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const DEFAULT_MODAL_Z = 68;
 
-/** True only when this modal is the topmost game overlay and no native <dialog open> sits above it. */
-function isTopmostOverlay(el: HTMLElement | null): boolean {
-  if (!el) return false;
+const HIGHER_OVERLAY_TESTIDS = new Set([
+  'unit-intro',
+  'moment-film',
+  'opening-cinematic',
+  'people-intro',
+  'alarm-screen',
+  'free-techs-prompt',
+  'war-takeover',
+  'deal-table',
+  'peace-talks',
+]);
+
+function parsedZIndex(el: Element): number | null {
+  const raw = window.getComputedStyle(el).zIndex;
+  if (!raw || raw === 'auto') return null;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : null;
+}
+
+/** True only when `modal` is the active topmost overlay (no <dialog open>, no higher-z-index or
+ * higher-priority overlay earlier in DOM order, and no later equal-z-index overlay). */
+function isActiveOverlay(modal: HTMLElement | null): boolean {
+  if (!modal || !modal.isConnected) return false;
   if (document.querySelector('dialog[open]')) return false;
-  const overlays = document.querySelectorAll('[data-game-overlay]');
-  return overlays.length > 0 && overlays[overlays.length - 1] === el;
+  const myZ = parsedZIndex(modal) ?? DEFAULT_MODAL_Z;
+  const overlays = Array.from(document.querySelectorAll<HTMLElement>('[data-game-overlay]'));
+  const myIdx = overlays.indexOf(modal);
+  if (myIdx < 0) return false;
+  for (let i = 0; i < overlays.length; i++) {
+    const other = overlays[i];
+    if (other === modal || other.contains(modal) || modal.contains(other)) continue;
+    const otherZ = parsedZIndex(other);
+    if (otherZ !== null && otherZ > myZ) return false;
+    if ((otherZ === null || otherZ === myZ) && i > myIdx) return false;
+    const kind = other.getAttribute('data-game-overlay');
+    const tid = other.getAttribute('data-testid');
+    if (kind === 'film' || kind === 'wonder' || (tid !== null && HIGHER_OVERLAY_TESTIDS.has(tid))) {
+      return false;
+    }
+  }
+  return true;
 }
 
 export function PromotionModal() {
@@ -45,6 +81,7 @@ export function PromotionModal() {
   const sheetRef = useRef<HTMLDivElement>(null);
   const firstChoiceRef = useRef<HTMLButtonElement>(null);
   const prevFocusRef = useRef<HTMLElement | null>(null);
+  const [active, setActive] = useState(false);
 
   const unpicked = useMemo(() => {
     if (!view) return [];
@@ -69,6 +106,25 @@ export function PromotionModal() {
 
   const unit = unpicked[0] ?? null;
 
+  // Observe DOM overlays / native dialogs so focus and keyboard ownership wait while a covering
+  // overlay (e.g. UnitIntro, Cinematic, AlarmScreen) is mounted, even earlier in DOM order.
+  useEffect(() => {
+    if (!up) {
+      setActive(false);
+      return;
+    }
+    const sync = () => setActive(isActiveOverlay(modalRef.current));
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['open', 'data-game-overlay', 'style', 'class'],
+    });
+    return () => observer.disconnect();
+  }, [up, seat, unit?.id]);
+
   const dismiss = () => {
     if (!view) return;
     set({
@@ -87,13 +143,20 @@ export function PromotionModal() {
     }
   };
 
-  // Capture prior focus on open and restore it when the modal closes.
+  // Capture prior focus and move focus into the modal only when it becomes the active overlay,
+  // and restore prior focus when it closes (not when covered by another modal).
   useEffect(() => {
-    if (!up) return;
+    if (!active) return;
     closeTips();
     const prior = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    prevFocusRef.current = prior;
+    if (prior && !modalRef.current?.contains(prior)) {
+      prevFocusRef.current = prior;
+    }
     firstChoiceRef.current?.focus({ preventScroll: true });
+  }, [active, seat, unit?.id]);
+
+  useEffect(() => {
+    if (!up) return;
     return () => {
       const target = prevFocusRef.current;
       prevFocusRef.current = null;
@@ -101,18 +164,11 @@ export function PromotionModal() {
     };
   }, [up, seat]);
 
-  // Keep focus on the first perk when advancing from one qualifying unit to the next.
   useEffect(() => {
-    if (up && isTopmostOverlay(modalRef.current)) {
-      firstChoiceRef.current?.focus({ preventScroll: true });
-    }
-  }, [up, unit?.id]);
-
-  useEffect(() => {
-    if (!up || !unit?.promotion_choices) return;
+    if (!active || !unit?.promotion_choices) return;
     const choices = unit.promotion_choices;
     const onKey = (e: KeyboardEvent) => {
-      if (!isTopmostOverlay(modalRef.current)) return;
+      if (!isActiveOverlay(modalRef.current)) return;
       if (e.key === 'Tab') {
         const sheet = sheetRef.current;
         if (!sheet) return;
@@ -120,14 +176,14 @@ export function PromotionModal() {
         if (!nodes.length) return;
         const first = nodes[0];
         const last = nodes[nodes.length - 1];
-        const active = document.activeElement as HTMLElement | null;
-        if (!active || !sheet.contains(active)) {
+        const focused = document.activeElement as HTMLElement | null;
+        if (!focused || !sheet.contains(focused)) {
           e.preventDefault();
           (e.shiftKey ? last : first).focus({ preventScroll: true });
-        } else if (e.shiftKey && active === first) {
+        } else if (e.shiftKey && focused === first) {
           e.preventDefault();
           last.focus({ preventScroll: true });
-        } else if (!e.shiftKey && active === last) {
+        } else if (!e.shiftKey && focused === last) {
           e.preventDefault();
           first.focus({ preventScroll: true });
         }

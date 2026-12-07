@@ -124,4 +124,42 @@ describe('WASM promotion behavior', () => {
     expect(100 - enemyAfter.hp).toBe(single.expected_damage_to_defender);
     expect(90 - soldierAfter.hp).toBe(single.expected_damage_to_attacker);
   });
+
+  it.skipIf(!available)('includes a 2-move unit with queued Vanguard in a 3-tile combined charge preview and matches resolution', async () => {
+    const { reachesThisTurn, combinedAttacksAt } = await import('../map/battlePreview');
+    const { s, soldier, ranger, enemy } = fixture(90);
+    const spearman = s.units.find((u) => u.id === soldier)!;
+    spearman.pos = fromOffset(4, 4); // 3 tiles away from enemy at (7, 4)
+    spearman.promotions = ['Bulwark', 'HoldTheLine'];
+    const client = makeCore();
+    client.load(coreFixture(s));
+    const view = client.view(0);
+    const target = fromOffset(7, 4);
+
+    // Without queued Vanguard, a 2-move Spearman cannot reach 3 tiles away this turn.
+    const ordersWithout = [
+      { type: 'MoveUnit' as const, unit: soldier, to: target },
+      { type: 'RangedAttack' as const, unit: ranger, target },
+    ];
+    expect(reachesThisTurn(view, soldier, target, ordersWithout)).toBe(false);
+
+    // With queued Vanguard, reachesThisTurn and combinedAttacksAt include the 3-tile charge.
+    const ordersWith = [
+      { type: 'PromoteUnit' as const, unit: soldier, perk: 'Vanguard' as const },
+      ...ordersWithout,
+    ];
+    expect(reachesThisTurn(view, soldier, target, ordersWith)).toBe(true);
+    const attacks = combinedAttacksAt(view, target, ordersWith);
+    expect(attacks.some((a) => a.unit === soldier && a.kind === 'Melee')).toBe(true);
+
+    const combined = client.combinedForecast(0, target, attacks, 1, [], [{ unit: soldier, perk: 'Vanguard' }])!;
+    expect(combined.attacks.length).toBe(2);
+    const forecastTotal = combined.attacks.reduce((sum, w) => sum + w.damage_to_defender, 0);
+
+    client.endTurn({ 0: ordersWith });
+    const after = client.view(0);
+    const enemyAfter = after.units.find((u) => u.id === enemy);
+    const actualDmg = enemyAfter ? 100 - enemyAfter.hp : 100;
+    expect(actualDmg).toBe(Math.min(100, forecastTotal));
+  });
 });

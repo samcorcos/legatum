@@ -355,29 +355,31 @@ export class WasmClient implements GameClient, TrainingEngine {
 
   forecast(player: number, unit: number, target: Hex, mode: AttackMode, pendingPromotions?: PendingPromotion[]): BattleForecast | null {
     const promos = pendingPromotions && pendingPromotions.length > 0 ? JSON.stringify(pendingPromotions) : undefined;
-    const s = this.g.forecast(player, unit, target.q, target.r, mode, promos);
+    const s = promos !== undefined
+      ? this.g.forecast(player, unit, target.q, target.r, mode, promos)
+      : this.g.forecast(player, unit, target.q, target.r, mode);
     if (!s || s === 'null') return null;
     return JSON.parse(s);
   }
 
   assault(player: number, unit: number, target: Hex, mode: AttackMode, alongside: AlongsideAttack[], pendingPromotions?: PendingPromotion[]): CityAssaultForecast | null {
     const promos = pendingPromotions && pendingPromotions.length > 0 ? JSON.stringify(pendingPromotions) : undefined;
-    const s = this.g.assault(player, unit, target.q, target.r, mode, JSON.stringify(alongside), promos);
+    const s = promos !== undefined
+      ? this.g.assault(player, unit, target.q, target.r, mode, JSON.stringify(alongside), promos)
+      : this.g.assault(player, unit, target.q, target.r, mode, JSON.stringify(alongside));
     if (!s || s === 'null') return null;
     return JSON.parse(s);
   }
 
   combinedForecast(player: number, target: Hex, attacks: CombinedAttackInput[], _queueRevision?: number, departing?: number[], pendingPromotions?: PendingPromotion[]): CombinedUnitForecast | null {
     if (typeof this.g.combined_forecast !== 'function') return null;
+    const dep = departing && departing.length > 0 ? JSON.stringify(departing) : undefined;
     const promos = pendingPromotions && pendingPromotions.length > 0 ? JSON.stringify(pendingPromotions) : undefined;
-    const s = this.g.combined_forecast(
-      player,
-      target.q,
-      target.r,
-      JSON.stringify(attacks),
-      departing && departing.length > 0 ? JSON.stringify(departing) : undefined,
-      promos,
-    );
+    const s = promos !== undefined
+      ? this.g.combined_forecast(player, target.q, target.r, JSON.stringify(attacks), dep, promos)
+      : dep !== undefined
+        ? this.g.combined_forecast(player, target.q, target.r, JSON.stringify(attacks), dep)
+        : this.g.combined_forecast(player, target.q, target.r, JSON.stringify(attacks));
     if (!s || s === 'null') return null;
     return JSON.parse(s);
   }

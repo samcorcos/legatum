@@ -1057,4 +1057,75 @@ mod tests {
         assert_eq!(100 - next.units[&d].hp, single.expected_damage_to_defender);
         assert_eq!(90 - next.units[&a].hp, single.expected_damage_to_attacker);
     }
+
+    #[test]
+    fn projected_movement_perk_lets_two_move_unit_join_three_step_combined_charge() {
+        let mut s = game(&[0, 1]);
+        let a = unit(&mut s, 0, UnitKind::Spearman, hex(2, 3));
+        let archer = unit(&mut s, 0, UnitKind::Archer, hex(3, 3));
+        let d = unit(&mut s, 1, UnitKind::Spearman, hex(5, 3));
+        s.units.get_mut(&a).unwrap().xp = threshold(3).unwrap();
+        s.units.get_mut(&a).unwrap().promotions =
+            vec![VeteranPerk::Bulwark, VeteranPerk::HoldTheLine];
+
+        // Without projecting Vanguard, the 2-move Spearman cannot reach hex(5, 3) (3 tiles away) this turn.
+        let mut view = crate::view::player_view(&s, PlayerId(0));
+        assert_eq!(view.units.iter().find(|u| u.id == a).unwrap().moves_left, 2);
+
+        // Projecting Vanguard bumps both max_moves and moves_left to 3 so the combined charge includes it.
+        crate::forecast::project_promotions_on_view(
+            &mut view,
+            &[crate::forecast::PendingPromotion {
+                unit: a,
+                perk: VeteranPerk::Vanguard,
+            }],
+        );
+        let projected_a = view.units.iter().find(|u| u.id == a).unwrap();
+        assert_eq!(projected_a.max_moves, 3);
+        assert_eq!(projected_a.moves_left, 3);
+
+        let combined = crate::forecast::forecast_combined_attack(
+            &view,
+            hex(5, 3),
+            &[
+                crate::forecast::CombinedAttackInput {
+                    unit: archer,
+                    kind: crate::forecast::CombinedAttackKind::Ranged,
+                    path: Vec::new(),
+                },
+                crate::forecast::CombinedAttackInput {
+                    unit: a,
+                    kind: crate::forecast::CombinedAttackKind::Melee,
+                    path: Vec::new(),
+                },
+            ],
+        )
+        .expect("combined forecast");
+        assert_eq!(combined.attacks.len(), 2);
+        let total_forecast_dmg: i32 = combined.attacks.iter().map(|w| w.damage_to_defender).sum();
+
+        // Actual turn resolution with PromoteUnit(Vanguard) + MoveUnit + RangedAttack matches exactly.
+        let (next, _) = resolve_units(
+            &s,
+            &orders(
+                0,
+                vec![
+                    Order::PromoteUnit {
+                        unit: a,
+                        perk: VeteranPerk::Vanguard,
+                    },
+                    Order::RangedAttack {
+                        unit: archer,
+                        target: hex(5, 3),
+                    },
+                    Order::MoveUnit {
+                        unit: a,
+                        to: hex(5, 3),
+                    },
+                ],
+            ),
+        );
+        let actual_dmg = next.units.get(&d).map_or(100, |u| 100 - u.hp);
+        assert_eq!(actual_dmg, total_forecast_dmg.min(100));
+    }
 }

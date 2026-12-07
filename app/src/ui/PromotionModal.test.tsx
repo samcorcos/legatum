@@ -229,3 +229,55 @@ it('does not steal 1/2/Esc keys when a native <dialog open> or higher overlay si
   expect(container.querySelector('[data-testid="promotion-modal"]')).not.toBeNull();
   topOverlay.remove();
 });
+
+it('does not steal focus or keys when a higher-z-index overlay renders earlier in DOM order, then takes ownership when it closes', async () => {
+  const { client, view, unit } = await makeFixture();
+  useGame.setState({
+    client,
+    views: [view],
+    humans: [0],
+    orders: [[]],
+    errors: [[]],
+    seat: 0,
+    introSeats: [],
+  });
+
+  // Mount a higher-z-index UnitIntro-style overlay BEFORE PromotionModal in DOM order.
+  const earlierOverlay = document.createElement('section');
+  earlierOverlay.setAttribute('data-game-overlay', '');
+  earlierOverlay.setAttribute('data-testid', 'unit-intro');
+  earlierOverlay.style.zIndex = '90';
+  const introBtn = document.createElement('button');
+  introBtn.textContent = 'Continue';
+  earlierOverlay.appendChild(introBtn);
+  document.body.insertBefore(earlierOverlay, container);
+  introBtn.focus();
+
+  act(() => root.render(<PromotionModal />));
+  expect(container.querySelector('[data-testid="promotion-modal"]')).not.toBeNull();
+  // PromotionModal must NOT steal focus from the covering overlay.
+  expect(document.activeElement).toBe(introBtn);
+
+  // Keys 1, 2, Escape must NOT be handled by the covered PromotionModal.
+  act(() => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '2', bubbles: true }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  });
+  expect(useGame.getState().orders[0]).toEqual([]);
+  expect(container.querySelector('[data-testid="promotion-modal"]')).not.toBeNull();
+
+  // Removing the covering overlay hands focus and shortcut ownership to PromotionModal.
+  await act(async () => {
+    earlierOverlay.remove();
+    await Promise.resolve();
+  });
+  const firstChoice = container.querySelector<HTMLButtonElement>('[data-testid="promo-modal-choice-Bulwark"]')!;
+  expect(document.activeElement).toBe(firstChoice);
+
+  act(() => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true }));
+  });
+  expect(useGame.getState().orders[0]).toContainEqual({ type: 'PromoteUnit', unit: unit.id, perk: 'Bulwark' });
+  expect(container.querySelector('[data-testid="promotion-modal"]')).toBeNull();
+});
