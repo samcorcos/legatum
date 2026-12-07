@@ -1784,7 +1784,12 @@ impl<'a> Planner<'a> {
                                     && u.kind != legatum_core::UnitKind::Scout
                                     && u.pos.distance(c.pos) <= 2
                             }))
-                            && (self.ctx.own_units.iter().filter(|u| u.military && u.kind != legatum_core::UnitKind::Scout).count() as i32)
+                            && (self
+                                .ctx
+                                .own_units
+                                .iter()
+                                .filter(|u| u.military && u.kind != legatum_core::UnitKind::Scout)
+                                .count() as i32)
                                 < self.desired_army() + 2
                             && !matches!(option.item, ProductionItem::Unit { unit } if self
                                 .ctx

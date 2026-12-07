@@ -61,7 +61,10 @@ impl Knobs {
     /// Base personality before difficulty scaling. Hard Mongols cannot build Walls, so falling
     /// behind in science, economy, or war discipline leaves every city exposed; Easy/Normal
     /// retain `for_faction` to preserve tape pins.
-    pub fn for_faction_difficulty(faction: Faction, difficulty: legatum_core::AiDifficulty) -> Self {
+    pub fn for_faction_difficulty(
+        faction: Faction,
+        difficulty: legatum_core::AiDifficulty,
+    ) -> Self {
         if faction == Faction::Mongols && difficulty == legatum_core::AiDifficulty::Hard {
             Knobs::new(60, 70, 95, 100, 0)
         } else {

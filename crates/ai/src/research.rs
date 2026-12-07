@@ -359,8 +359,7 @@ impl Planner<'_> {
     }
 
     fn mongol_iron_push(&self) -> bool {
-        self.mongol_horde()
-            && !self.view().research.known.contains(&TechId::IronWorking)
+        self.mongol_horde() && !self.view().research.known.contains(&TechId::IronWorking)
     }
 
     fn tech_value_with(&self, tech: TechId, s: &Signals) -> i32 {
@@ -523,9 +522,7 @@ impl Planner<'_> {
         } = *s;
         let d = &self.decisions;
         let faction_priority = match tech {
-            TechId::BronzeWorking => {
-                d.bronze_bias + if self.mongol_iron_push() { 260 } else { 0 }
-            }
+            TechId::BronzeWorking => d.bronze_bias + if self.mongol_iron_push() { 260 } else { 0 },
             TechId::Irrigation => d.irrigation_bias,
             TechId::Currency => {
                 if self.mongol_iron_push() {

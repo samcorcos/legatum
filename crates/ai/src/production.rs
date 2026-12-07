@@ -3654,8 +3654,7 @@ impl Planner<'_> {
                     .iter()
                     .filter(|u| {
                         u.military
-                            && u.pos.distance(c.pos)
-                                <= if self.mongol_horde() { 2 } else { 1 }
+                            && u.pos.distance(c.pos) <= if self.mongol_horde() { 2 } else { 1 }
                     })
                     .count()
                     < 2
@@ -3711,7 +3710,8 @@ impl Planner<'_> {
                             .filter(|o| o.turns > 0 && o.resource_blocker.is_none())
                             .filter_map(|o| match o.item {
                                 ProductionItem::Unit { unit }
-                                    if (!self.mongol_horde() || !self.troop_unfunded(ci, c, unit))
+                                    if (!self.mongol_horde()
+                                        || !self.troop_unfunded(ci, c, unit))
                                         && (composition::is_melee_line(unit)
                                             || composition::is_ranged_line(unit)
                                             || (self.mongol_horde()
@@ -4780,7 +4780,7 @@ impl Planner<'_> {
                         let need_ranged = t.rangers < 3 && t.army - t.rangers > cities;
                         let city_needs_core_infra = self.mongol_horde()
                             && !threatened
-                            && t.army >= cities + 1
+                            && t.army > cities
                             && d.options.iter().any(|o| {
                                 matches!(
                                     o.item,
@@ -4868,11 +4868,14 @@ impl Planner<'_> {
                     // Knight+, so it also needs ranged garrisons once past the Keshig window.
                     let mongol_keshig_window = self.mongol_horde()
                         && d.options.iter().any(|o| {
-                            o.item == ProductionItem::Unit { unit: UnitKind::Cataphract }
+                            o.item
+                                == ProductionItem::Unit {
+                                    unit: UnitKind::Cataphract,
+                                }
                                 && o.resource_blocker.is_none()
                         });
                     let ranged_target = if self.mongol_horde() {
-                        (guarded / 2).max(2).min(4)
+                        (guarded / 2).clamp(2, 4)
                     } else {
                         ((guarded + 1) / 2).min(2)
                     };
@@ -5390,32 +5393,32 @@ impl Planner<'_> {
         };
         unwalled_air_bonus
             + if war_in_range {
-            if key_city {
-                500 + k.military * 2
+                if key_city {
+                    500 + k.military * 2
+                } else {
+                    280 + k.military * 2
+                }
+            } else if rival_in_range {
+                if key_city {
+                    300 + k.military * 2
+                } else {
+                    140 + k.military
+                }
+            } else if any_rival_air {
+                if key_city {
+                    160 + k.military
+                } else {
+                    60 + k.military / 2
+                }
+            } else if v.era_of(v.me) >= modern_era
+                || v.research
+                    .known
+                    .contains(&legatum_core::TechId::GuidedMissiles)
+            {
+                if key_city { 40 } else { 20 }
             } else {
-                280 + k.military * 2
+                0
             }
-        } else if rival_in_range {
-            if key_city {
-                300 + k.military * 2
-            } else {
-                140 + k.military
-            }
-        } else if any_rival_air {
-            if key_city {
-                160 + k.military
-            } else {
-                60 + k.military / 2
-            }
-        } else if v.era_of(v.me) >= modern_era
-            || v.research
-                .known
-                .contains(&legatum_core::TechId::GuidedMissiles)
-        {
-            if key_city { 40 } else { 20 }
-        } else {
-            0
-        }
     }
 
     /// Roads give a campaign direct value when this city can link the chosen target.
@@ -6911,14 +6914,12 @@ impl Planner<'_> {
             };
             for (ci, c) in self.ctx.own_cities.iter().enumerate() {
                 let d = c.detail.as_ref().expect("own city detail");
-                if d.resistance > 0
-                    || self.orders.iter().any(|o| {
-                        matches!(
-                            o,
-                            Order::BuyItem { city, .. } | Order::BuyTile { city, .. } if *city == c.id
-                        )
-                    })
-                {
+                if d.resistance > 0 || self.orders.iter().any(|o| {
+                    matches!(
+                        o,
+                        Order::BuyItem { city, .. } | Order::BuyTile { city, .. } if *city == c.id
+                    )
+                }) {
                     continue;
                 }
                 for opt in &d.options {
