@@ -165,15 +165,10 @@ impl ScriptedBrain {
         player: PlayerId,
         difficulty: AiDifficulty,
     ) -> Self {
-        // Hard Mongols cannot build Walls, so falling behind in science or economy leaves every
-        // city exposed. Give Hard Mongols strong science/economy focus while keeping Easy/Normal
-        // knobs identical to `Knobs::for_faction` to preserve tape pins.
-        let base_knobs = if faction == Faction::Mongols && difficulty == AiDifficulty::Hard {
-            Knobs::new(60, 70, 95, 100, 0)
-        } else {
-            Knobs::for_faction(faction)
-        };
-        let knobs = difficulty::scale_knobs(base_knobs, difficulty);
+        let knobs = difficulty::scale_knobs(
+            Knobs::for_faction_difficulty(faction, difficulty),
+            difficulty,
+        );
         Self {
             difficulty,
             ..Self::with_knobs(faction, seed, player, knobs)

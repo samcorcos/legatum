@@ -997,7 +997,13 @@ impl AiParams {
             .get(&d)
             .and_then(|m| m.get(&faction))
             .map_or_else(
-                || difficulty::scale_knobs(self.base(faction), d),
+                || {
+                    let base = match self.factions.get(&faction) {
+                        Some(v) if Knobs::from(*v) != Knobs::for_faction(faction) => (*v).into(),
+                        _ => Knobs::for_faction_difficulty(faction, d),
+                    };
+                    difficulty::scale_knobs(base, d)
+                },
                 |v| (*v).into(),
             )
     }
