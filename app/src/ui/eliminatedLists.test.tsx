@@ -75,3 +75,30 @@ it('an alarm from an eliminated empire is not raised, but a living one is', () =
   expect(alarmsForTurn(war(ELIMINATED.team), view, view)).toEqual([]);
   expect(alarmsForTurn(war(1), view, view).map((a) => a.kind)).toEqual(['war']);
 });
+
+it('LeaderRibbon does not crash when Seat 0 is eliminated in human play or AI-vs-AI Observer God view (#1063)', () => {
+  const base = useGame.getState().views![0];
+  const seat0Fallen = {
+    ...base,
+    players: base.players.map((p) => (p.team === base.team ? { ...p, alive: false } : p)),
+  };
+
+  // Human play (watching after own team falls): renders cleanly without throwing on undefined faction.
+  useGame.setState({ views: [seat0Fallen] });
+  expect(() => {
+    act(() => root.render(<VpTrack />));
+  }).not.toThrow();
+  expect(container.querySelector('[data-testid="leader-ribbon"]')).not.toBeNull();
+
+  // AI-vs-AI Observer God view: renders cleanly and drops the eliminated Seat 0 just like any other fallen AI.
+  useGame.setState({
+    views: [seat0Fallen],
+    observer: { ...useGame.getState().observer, active: true, perspective: 'god' },
+  });
+  expect(() => {
+    act(() => root.render(<VpTrack />));
+  }).not.toThrow();
+  const medallions = container.querySelectorAll('[data-testid="leader-ribbon"] .lr-medallion');
+  // 6 empires total, ELIMINATED + Seat 0 are both fallen -> 4 living medallions in God view.
+  expect(medallions).toHaveLength(4);
+});
