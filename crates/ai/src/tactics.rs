@@ -320,8 +320,11 @@ impl Planner<'_> {
     }
 
     /// Visible armies that can feed Flower Wars, priced only from information this seat has.
+    /// Hard Aztecs skip this campaign-target inflation so heavily defended cities do not lure
+    /// them into premature or losing wars (tactical `flower_wars_value` still prioritizes melee kills).
     pub(crate) fn flower_wars_campaign_value(&self, city: &legatum_core::view::CityView) -> i32 {
         if self.faction != legatum_core::Faction::Aztecs
+            || self.difficulty == legatum_core::AiDifficulty::Hard
             || !self.rule_on(legatum_core::experiments::FactionRule::AztecsFlowerWars)
         {
             return 0;

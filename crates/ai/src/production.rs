@@ -5042,7 +5042,8 @@ impl Planner<'_> {
                 if has(building) {
                     return 0;
                 }
-                let mongol_infra = if self.mongol_horde()
+                let hard_core_infra = if (self.mongol_horde()
+                    || (self.faction == Faction::Aztecs && self.difficulty == AiDifficulty::Hard))
                     && !threatened
                     && t.army >= cities
                     && matches!(
@@ -5061,7 +5062,7 @@ impl Planner<'_> {
                     0
                 };
                 self.infrastructure_bonus(ci, c, building)
-                    + mongol_infra
+                    + hard_core_infra
                     + self.goal_building_bonus(c, building, opt.turns)
                     + if !threatened {
                         self.work_bonus(c.id, building)
