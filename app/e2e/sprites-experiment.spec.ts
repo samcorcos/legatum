@@ -404,10 +404,10 @@ test('renders and animates all 10 Batch 1 Ancient/Classical/Medieval units in pa
     }
   }
 
-  // Verify live ranged volleys (Archer, CompositeArcher, Crossbowman) + melee & movement at 1440x900.
-  {
+  // Verify live ranged volleys (Archer, CompositeArcher, Crossbowman) + melee & movement at BOTH 1000x600 and 1440x900.
+  for (const vp of viewports) {
     const { context, page } = await openIsolatedScene(
-      browser, serverURL, fixture, '&sprites=painterly', { width: 1440, height: 900 }, 'no-preference', 0,
+      browser, serverURL, fixture, '&sprites=painterly', { width: vp.width, height: vp.height }, 'no-preference', 0,
     );
     try {
       await page.evaluate(({ aId, caId, xbId, tE, tS, tW, focusHex }) => {
@@ -424,7 +424,7 @@ test('renders and animates all 10 Batch 1 Ancient/Classical/Medieval units in pa
 
       await endPlanning(page);
       await page.waitForTimeout(350);
-      await page.screenshot({ path: path.join(OUT_DIR, '1440x900-batch1-motion.png') });
+      await page.screenshot({ path: path.join(OUT_DIR, `${vp.label}-batch1-motion.png`) });
       await page.waitForFunction(() => {
         const st = (window as unknown as GameWindow).__legatumUnitAnimStats?.();
         return !!st
