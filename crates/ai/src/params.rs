@@ -903,8 +903,8 @@ impl DecisionParams {
 
 /// A versioned set of AI decision parameters. Anything missing falls back to the built-in
 /// defaults, so an empty file (`{"schema": 1, "name": "builtin"}`) is the stock AI.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(from = "AiParamsWire")]
 pub struct AiParams {
     pub schema: u32,
     /// Identity recorded in sim reports (`scripted@<name>`).
@@ -924,6 +924,64 @@ pub struct AiParams {
     /// Partial per-faction decision genes; present values override the shared defaults.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub faction_overrides: BTreeMap<Faction, DecisionOverrides>,
+    /// True when `decisions.second_front_temperament` was explicitly supplied in a non-builtin
+    /// config (so an explicit `0` is not overwritten by faction or Hard defaults).
+    #[doc(hidden)]
+    #[serde(skip)]
+    pub explicit_second_front_temperament: bool,
+}
+
+impl PartialEq for AiParams {
+    fn eq(&self, other: &Self) -> bool {
+        self.schema == other.schema
+            && self.name == other.name
+            && self.source == other.source
+            && self.factions == other.factions
+            && self.difficulty == other.difficulty
+            && self.decisions == other.decisions
+            && self.faction_overrides == other.faction_overrides
+    }
+}
+
+impl Eq for AiParams {}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AiParamsWire {
+    schema: u32,
+    name: String,
+    #[serde(default)]
+    source: Option<String>,
+    #[serde(default)]
+    factions: BTreeMap<Faction, KnobValues>,
+    #[serde(default)]
+    difficulty: BTreeMap<AiDifficulty, BTreeMap<Faction, KnobValues>>,
+    #[serde(default)]
+    decisions: DecisionOverrides,
+    #[serde(default)]
+    faction_overrides: BTreeMap<Faction, DecisionOverrides>,
+}
+
+impl From<AiParamsWire> for AiParams {
+    fn from(wire: AiParamsWire) -> Self {
+        let shared = DecisionParams::default();
+        let is_builtin_export = wire.name == "builtin"
+            && wire.source.as_deref() == Some("Knobs::for_faction")
+            && wire.decisions.second_front_temperament == Some(shared.second_front_temperament);
+        let explicit_second_front_temperament =
+            wire.decisions.second_front_temperament.is_some() && !is_builtin_export;
+        let decisions = shared.with_overrides(&wire.decisions);
+        Self {
+            schema: wire.schema,
+            name: wire.name,
+            source: wire.source,
+            factions: wire.factions,
+            difficulty: wire.difficulty,
+            decisions,
+            faction_overrides: wire.faction_overrides,
+            explicit_second_front_temperament,
+        }
+    }
 }
 
 impl AiParams {
@@ -953,6 +1011,7 @@ impl AiParams {
             difficulty,
             decisions: DecisionParams::default(),
             faction_overrides: BTreeMap::new(),
+            explicit_second_front_temperament: false,
         }
     }
 
@@ -1022,23 +1081,31 @@ impl AiParams {
 
     /// Shared decision defaults with this faction's explicitly present genes applied.
     pub fn decisions(&self, faction: Faction) -> DecisionParams {
-        let decisions = self.decisions.with_builtin_faction(faction);
+        let mut decisions = self.decisions.with_builtin_faction(faction);
+        if self.explicit_second_front_temperament {
+            decisions.second_front_temperament = self.decisions.second_front_temperament;
+        }
         self.faction_overrides
             .get(&faction)
             .map_or(decisions, |overrides| decisions.with_overrides(overrides))
     }
 
     /// Decision parameters for `faction` at `d`: applies Hard-only Mongol defaults only when
-    /// `second_front_temperament` was not explicitly configured.
+    /// `mongol_horde > 0` and `second_front_temperament` was not explicitly configured.
     pub fn decisions_for(&self, faction: Faction, d: AiDifficulty) -> DecisionParams {
         let mut decisions = self.decisions(faction);
         let explicit_second_front = self
             .faction_overrides
             .get(&faction)
             .is_some_and(|o| o.second_front_temperament.is_some())
+            || self.explicit_second_front_temperament
             || self.decisions.second_front_temperament
                 != DecisionParams::default().second_front_temperament;
-        if faction == Faction::Mongols && d == AiDifficulty::Hard && !explicit_second_front {
+        if faction == Faction::Mongols
+            && d == AiDifficulty::Hard
+            && decisions.mongol_horde > 0
+            && !explicit_second_front
+        {
             decisions.second_front_temperament = -50;
         }
         decisions
@@ -1344,6 +1411,38 @@ mod tests {
             difficulty::scale_knobs(legacy, AiDifficulty::Hard)
         );
         assert_eq!(from_explicit.decisions.second_front_temperament, 10);
+
+        // Explicit top-level `second_front_temperament: 0` stays 0 (not overwritten by faction
+        // builtin 10 or Hard default -50).
+        let explicit_zero: AiParams = serde_json::from_str(
+            r#"{"schema":1,"name":"disable","decisions":{"second_front_temperament":0}}"#,
+        )
+        .unwrap();
+        explicit_zero.validate().unwrap();
+        let from_zero = ScriptedBrain::with_params(
+            Faction::Mongols,
+            1,
+            PlayerId(0),
+            AiDifficulty::Hard,
+            &explicit_zero,
+        );
+        assert_eq!(from_zero.decisions.second_front_temperament, 0);
+
+        // Explicit `mongol_horde: 0` disables the Hard horde default and leaves temperament at 10.
+        let horde_off: AiParams = serde_json::from_str(
+            r#"{"schema":1,"name":"horde-off","faction_overrides":{"Mongols":{"mongol_horde":0}}}"#,
+        )
+        .unwrap();
+        horde_off.validate().unwrap();
+        let from_horde_off = ScriptedBrain::with_params(
+            Faction::Mongols,
+            1,
+            PlayerId(0),
+            AiDifficulty::Hard,
+            &horde_off,
+        );
+        assert_eq!(from_horde_off.decisions.mongol_horde, 0);
+        assert_eq!(from_horde_off.decisions.second_front_temperament, 10);
 
         // Easy and Normal stay on legacy defaults.
         for d in [AiDifficulty::Easy, AiDifficulty::Normal] {

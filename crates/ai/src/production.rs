@@ -10649,8 +10649,9 @@ mod coastal_fish_tests {
             "air::planned_gold_spent ({spent}) must include BuyTile quote ({expected_quote})"
         );
 
-        // Under active war threat right beside the city, suppress_economic_buy / gold holds
-        // block the tile purchase so held Gold and the city purchase slot stay protected.
+        // Under active war threat right beside the city with `imminent_city_defense` enabled and
+        // ample Gold (400, well above reserve), `suppress_economic_buy` blocks the tile purchase
+        // so held Gold and the city purchase slot stay protected.
         let adj = city_pos
             .neighbors()
             .into_iter()
@@ -10662,7 +10663,7 @@ mod coastal_fish_tests {
                     && !state.units.values().any(|u| u.pos == h)
             })
             .expect("adjacent land tile");
-        state.player_mut(me).gold = 180;
+        state.player_mut(me).gold = 400;
         let me_team = state.player(me).team;
         let rival_team = state.player(rival).team;
         if let Some(dip) = state.diplomacy.as_mut()
@@ -10687,6 +10688,7 @@ mod coastal_fish_tests {
         let war_view = player_view(&state, me);
         let mut war_brain =
             crate::ScriptedBrain::with_difficulty(Faction::Mongols, 957, me, AiDifficulty::Hard);
+        war_brain.decisions.imminent_city_defense = 1;
         let war_orders = war_brain.plan(&war_view);
         assert!(
             !war_orders
