@@ -17,8 +17,8 @@ Across 23 iterations (~6,000 simulated games locally and on GitHub Actions `ai-b
 | **Combined (all 10 rivals, 480 paired games)** | 21/480 (4.4%) · VP 1.92 · EndC 1.48 · Elim 66.7% | **29/480 (6.0%)** · VP 2.08 · EndC 1.93 · Elim 63.7% | **+1.7 pp** |
 
 *\*Reproducible Roster B aggregation:* In run `47745627086`, all 12 simulation shards (`ai-bench-shard-0` through `ai-bench-shard-11`, 240 paired games on seeds `30001..30240`, 0 panics) completed and uploaded their JSON outputs, but the workflow's `Summarize paired results` job failed with `ValueError: Seed 30081: mismatched search seat (0 vs 1)` in `tools/sim/summarize_matrix.py:58` because the run used `--search-turns 0` (no search seat). To reproduce the Roster B and combined figures directly from the uploaded artifacts:
-1. Download all 12 shards from each run (`gh run download 47745623184 -p "ai-bench-shard-*"` and `gh run download 47745627086 -p "ai-bench-shard-*"`).
-2. Pair `base-*.json` and `cand-*.json` records by `game["seed"]` (240 seeds per roster, 480 total).
+1. Download all 12 shards from each run into separate directories (`gh run download 47745623184 -p "ai-bench-shard-*" -D rosterA` and `gh run download 47745627086 -p "ai-bench-shard-*" -D rosterB`).
+2. Pair `base_XX.json` and `cand_XX.json` records across each directory by `game["seed"]` (240 seeds per roster, 480 total).
 3. Extract the `Rome` player record (`p["faction"] == "Rome"`) in each game and aggregate `won`, `vp`, `cities_at_turns["50"]`, `cities_at_turns["100"]`, `cities`, `!alive`, and War 1 captures (`wars[0]["captures"]` when `wars` is non-empty).
 
 *(Pre-rivers `a716a0932` 8-player `--all-factions` 176-game census with 128 Rome seats reached 13/128 = **10.2%** on `v13`.)*

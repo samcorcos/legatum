@@ -119,8 +119,25 @@ macro_rules! decision_params {
                 }
             }
 
-            fn is_complete(&self) -> bool {
-                true $(&& self.$field.is_some())*
+            fn is_empty(&self) -> bool {
+                true $(&& self.$field.is_none())*
+            }
+
+            fn from_all(params: &DecisionParams) -> Self {
+                Self {
+                    $($field: Some(params.$field),)*
+                }
+            }
+
+            fn from_explicit_and_non_default(params: &DecisionParams, explicit: &Self) -> Self {
+                let shared = DecisionParams::default();
+                Self {
+                    $($field: if explicit.$field.is_some() || params.$field != shared.$field {
+                        Some(params.$field)
+                    } else {
+                        None
+                    },)*
+                }
             }
         }
     }
@@ -974,31 +991,64 @@ impl DecisionParams {
 
 /// A versioned set of AI decision parameters. Anything missing falls back to the built-in
 /// defaults, so an empty file (`{"schema": 1, "name": "builtin"}`) is the stock AI.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AiParams {
     pub schema: u32,
     /// Identity recorded in sim reports (`scripted@<name>`).
     pub name: String,
     /// Free text: where the parameters came from (run id, generation, candidate).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
     /// Base knobs per faction, replacing `Knobs::for_faction`. Difficulty scaling still
     /// applies on top, so Easy < Normal < Hard stays ordered.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub factions: BTreeMap<Faction, KnobValues>,
     /// Final knobs for one difficulty and faction, used as-is instead of scaling the base.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub difficulty: BTreeMap<AiDifficulty, BTreeMap<Faction, KnobValues>>,
-    #[serde(default)]
     pub decisions: DecisionParams,
     /// Partial per-faction decision genes; present values override the shared defaults.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub faction_overrides: BTreeMap<Faction, DecisionOverrides>,
-    /// Sparse `decisions` fields explicitly set when deserializing JSON, so explicit
-    /// equal-default overrides win over faction/difficulty built-in defaults.
+    /// `decisions` fields explicitly set in a non-stock config, preserved through serialization
+    /// so explicit equal-default overrides win over faction/difficulty built-in defaults.
     #[doc(hidden)]
-    #[serde(skip)]
     pub explicit_decisions: DecisionOverrides,
+}
+
+#[derive(Serialize)]
+struct WireAiParams<'a> {
+    schema: u32,
+    name: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source: &'a Option<String>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    factions: &'a BTreeMap<Faction, KnobValues>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    difficulty: &'a BTreeMap<AiDifficulty, BTreeMap<Faction, KnobValues>>,
+    #[serde(skip_serializing_if = "DecisionOverrides::is_empty")]
+    decisions: DecisionOverrides,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    faction_overrides: &'a BTreeMap<Faction, DecisionOverrides>,
+}
+
+impl Serialize for AiParams {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let decisions = if self.is_builtin_stock() {
+            DecisionOverrides::from_all(&self.decisions)
+        } else {
+            DecisionOverrides::from_explicit_and_non_default(
+                &self.decisions,
+                &self.explicit_decisions,
+            )
+        };
+        WireAiParams {
+            schema: self.schema,
+            name: &self.name,
+            source: &self.source,
+            factions: &self.factions,
+            difficulty: &self.difficulty,
+            decisions,
+            faction_overrides: &self.faction_overrides,
+        }
+        .serialize(serializer)
+    }
 }
 
 #[derive(Deserialize)]
@@ -1021,7 +1071,8 @@ struct RawAiParams {
 impl<'de> Deserialize<'de> for AiParams {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let raw = RawAiParams::deserialize(deserializer)?;
-        let explicit_decisions = if raw.decisions.is_complete() {
+        let is_builtin_stock = raw.source.as_deref() == Some("Knobs::for_faction");
+        let explicit_decisions = if is_builtin_stock {
             DecisionOverrides::default()
         } else {
             raw.decisions.clone()
@@ -1041,6 +1092,9 @@ impl<'de> Deserialize<'de> for AiParams {
 }
 
 impl AiParams {
+    fn is_builtin_stock(&self) -> bool {
+        self.source.as_deref() == Some("Knobs::for_faction")
+    }
     /// The built-in personalities written out in full: every faction's base knobs. The
     /// evolution harness starts from this, so the defaults live only in `Knobs::for_faction`.
     pub fn builtin() -> Self {
@@ -1574,7 +1628,8 @@ mod tests {
         assert_eq!(expected_hard.decisions.multifront_war_cap, 1);
         assert_eq!(expected_hard.decisions.walls_near_enemy_bonus, 150);
 
-        // Explicit equal-default JSON overrides must win over Hard Rome's built-in defaults.
+        // Explicit equal-default JSON overrides must win over Hard Rome's built-in defaults
+        // both before and after a serialize/deserialize round trip.
         let stock_rome = Knobs::for_faction(Faction::Rome);
         let override_json = format!(
             r#"{{"schema":1,"name":"stock-rome","factions":{{"Rome":{{"expansion":{},"military":{},"science":{},"economy":{},"aggression":{}}}}},"decisions":{{"multifront_war_cap":0,"walls_near_enemy_bonus":0}}}}"#,
@@ -1585,20 +1640,78 @@ mod tests {
             stock_rome.aggression
         );
         let overridden: AiParams = serde_json::from_str(&override_json).unwrap();
-        let brain = ScriptedBrain::with_params(
+        let overridden_rt: AiParams =
+            serde_json::from_str(&serde_json::to_string(&overridden).unwrap()).unwrap();
+        assert_eq!(overridden_rt, overridden);
+        for params in [&overridden, &overridden_rt] {
+            let brain = ScriptedBrain::with_params(
+                Faction::Rome,
+                1,
+                PlayerId(0),
+                AiDifficulty::Hard,
+                params,
+            );
+            assert_eq!(brain.base, stock_rome);
+            assert_eq!(
+                brain.knobs,
+                difficulty::scale_knobs(stock_rome, AiDifficulty::Hard)
+            );
+            assert_eq!(brain.decisions.multifront_war_cap, 0);
+            assert_eq!(brain.decisions.walls_near_enemy_bonus, 0);
+        }
+
+        // Blank config also round-trips cleanly without turning into explicit 0 overrides.
+        let blank_rt: AiParams =
+            serde_json::from_str(&serde_json::to_string(&blank).unwrap()).unwrap();
+        assert_eq!(blank_rt, blank);
+        let blank_rt_brain = ScriptedBrain::with_params(
             Faction::Rome,
             1,
             PlayerId(0),
             AiDifficulty::Hard,
-            &overridden,
+            &blank_rt,
         );
-        assert_eq!(brain.base, stock_rome);
-        assert_eq!(
-            brain.knobs,
-            difficulty::scale_knobs(stock_rome, AiDifficulty::Hard)
+        assert_eq!(blank_rt_brain.decisions.multifront_war_cap, 1);
+        assert_eq!(blank_rt_brain.decisions.walls_near_enemy_bonus, 150);
+
+        // Complete user-authored decision block preserves explicit equal-default values across
+        // serialization and reload.
+        let mut complete_user_val = serde_json::to_value(&builtin).unwrap();
+        complete_user_val["name"] = serde_json::json!("complete-user");
+        complete_user_val.as_object_mut().unwrap().remove("source");
+        let complete_user: AiParams = serde_json::from_value(complete_user_val).unwrap();
+        let complete_user_rt: AiParams =
+            serde_json::from_str(&serde_json::to_string(&complete_user).unwrap()).unwrap();
+        assert_eq!(complete_user_rt, complete_user);
+        for params in [&complete_user, &complete_user_rt] {
+            let b = ScriptedBrain::with_params(
+                Faction::Rome,
+                1,
+                PlayerId(0),
+                AiDifficulty::Hard,
+                params,
+            );
+            assert_eq!(b.decisions.multifront_war_cap, 0);
+            assert_eq!(b.decisions.walls_near_enemy_bonus, 0);
+        }
+
+        // Legacy stock dump missing a newly introduced field still inherits built-in Hard Rome
+        // defaults rather than misclassifying the remaining fields as explicit overrides.
+        let mut legacy_stock_val = serde_json::to_value(&builtin).unwrap();
+        legacy_stock_val["decisions"]
+            .as_object_mut()
+            .unwrap()
+            .remove("scout_recon_before_passive_sentry");
+        let legacy_stock: AiParams = serde_json::from_value(legacy_stock_val).unwrap();
+        let legacy_brain = ScriptedBrain::with_params(
+            Faction::Rome,
+            1,
+            PlayerId(0),
+            AiDifficulty::Hard,
+            &legacy_stock,
         );
-        assert_eq!(brain.decisions.multifront_war_cap, 0);
-        assert_eq!(brain.decisions.walls_near_enemy_bonus, 0);
+        assert_eq!(legacy_brain.decisions.multifront_war_cap, 1);
+        assert_eq!(legacy_brain.decisions.walls_near_enemy_bonus, 150);
 
         // Faction-specific equal-default overrides must also win over Hard Rome defaults.
         let fo_override: AiParams = serde_json::from_str(
