@@ -925,6 +925,16 @@ impl OpeningBrain {
 }
 
 impl Brain for OpeningBrain {
+    fn goal_action_context(&self) -> (crate::DecisionParams, bool) {
+        if self.base.faction == legatum_core::Faction::Aztecs
+            && self.base.difficulty == legatum_core::AiDifficulty::Hard
+        {
+            (self.base.planner_decisions(), true)
+        } else {
+            (crate::DecisionParams::default(), false)
+        }
+    }
+
     fn add_air_orders(&self, view: &PlayerView, orders: &mut Vec<legatum_core::Order>) {
         if self.base.decisions.air_wrapper_orders > 0 {
             self.base.add_air_orders(view, orders);

@@ -119,7 +119,7 @@ fn cities_under_threat(view: &PlayerView, shrinks: impl Fn(legatum_core::CityId)
 /// designer's 8.9.22 game 2: he kindled it at War with four empires on T144, when it took him
 /// from 8 to 10 VP and started the hold he won on): when the rite starts the hold, only the
 /// cities it shrinks need to be clear of an enemy army; the others keep their population.
-fn swarm_now(view: &PlayerView, open_end: bool, closer: bool) -> bool {
+fn swarm_now(view: &PlayerView, open_end: bool, closer: bool, hard: bool) -> bool {
     let Some(swarm) = &view.actions.swarm else {
         return false;
     };
@@ -146,7 +146,10 @@ fn swarm_now(view: &PlayerView, open_end: bool, closer: bool) -> bool {
     if net <= vp || (threatened && !is_late(view, 95, open_end)) {
         return false;
     }
-    rite_pays(view, net, 75, open_end)
+    // Hard Aztecs delay non-closing New Fire until 80% (T240 of the 300-turn planning horizon)
+    // so they do not spend 30 population at T225 while still banking the 2 VP before T250+ endgames.
+    let late_percent = if hard { 80 } else { 75 };
+    rite_pays(view, net, late_percent, open_end)
 }
 
 /// Whether the Athens broadcast now.
@@ -377,6 +380,7 @@ fn vow_rides_with_diplomacy(view: &PlayerView, orders: &[Order]) -> bool {
 
 /// The planned `orders` with this turn's goal actions added (a Sakoku close drops out when it
 /// would ride with a declaration or an Alliance signature).
+#[cfg(test)]
 pub fn with_goal_actions(
     view: &PlayerView,
     orders: &mut Vec<Order>,
@@ -447,7 +451,7 @@ fn goal_actions_inner(
     // Gene `aztecs_playbook` bit 2: the New Fire as the closer.
     let closer = view.faction_of(view.me) == Faction::Aztecs
         && decisions.aztecs_playbook & crate::production::AZTEC_CLOSER != 0;
-    if swarm_now(view, open_end, closer) {
+    if swarm_now(view, open_end, closer, hard) {
         out.push(Order::Action {
             action: Action::Swarm,
         });
@@ -619,6 +623,62 @@ mod tests {
             .unit(1, ENEMY, UnitKind::Spearman, off(5, 10))
             .build();
         assert!(!closer(&far));
+    }
+
+    #[test]
+    fn hard_aztecs_delay_non_closing_new_fire_to_80_percent_while_closing_early() {
+        let swarms_hard = |v: &PlayerView| {
+            goal_actions_hard(v).contains(&Order::Action {
+                action: Action::Swarm,
+            })
+        };
+        // At 75% (T225 of 300) when not starting the hold: Normal fires, Hard waits.
+        let mut t225 = aztecs(225, 5, 20);
+        t225.turn_limit = None;
+        assert!(swarms(&t225));
+        assert!(!swarms_hard(&t225));
+        // At 80% (T240 of 300): Hard banks the 2 VP.
+        let mut t240 = aztecs(240, 5, 20);
+        t240.turn_limit = None;
+        assert!(swarms_hard(&t240));
+        // When New Fire starts the winning hold, Hard still fires immediately.
+        assert!(swarms_hard(&aztecs(70, 18, 20)));
+    }
+
+    #[test]
+    fn shipped_search_brain_applies_hard_aztec_new_fire_timing_and_closer() {
+        use crate::Brain;
+        let has_swarm = |v: &PlayerView| {
+            let mut brain = crate::search::SearchBrain::new(
+                crate::ScriptedBrain::with_difficulty(
+                    Faction::Aztecs,
+                    42,
+                    ME,
+                    legatum_core::AiDifficulty::Hard,
+                ),
+                crate::search::SearchConfig::experimental_full(),
+            );
+            brain.orders(v).contains(&Order::Action {
+                action: Action::Swarm,
+            })
+        };
+        // Non-closing New Fire: waits at T225 (75%), fires at T240 (80%) through SearchBrain.
+        let mut t225 = aztecs(225, 5, 20);
+        t225.turn_limit = None;
+        assert!(!has_swarm(&t225));
+        let mut t240 = aztecs(240, 5, 20);
+        t240.turn_limit = None;
+        assert!(has_swarm(&t240));
+        // Closing New Fire with AZTEC_CLOSER active through SearchBrain: fires even beside
+        // an enemy army at a city that New Fire does not shrink.
+        let mut closing = aztecs(70, 18, 20);
+        let swarm = closing.actions.swarm.as_mut().unwrap();
+        swarm.cities[0].lost = 30;
+        swarm.cities[1].lost = 0;
+        let closing = ViewBuilder { view: closing }
+            .unit(1, ENEMY, UnitKind::Spearman, off(5, 10))
+            .build();
+        assert!(has_swarm(&closing));
     }
 
     #[test]

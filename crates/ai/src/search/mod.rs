@@ -1066,6 +1066,16 @@ impl SearchBrain {
 }
 
 impl Brain for SearchBrain {
+    fn goal_action_context(&self) -> (crate::DecisionParams, bool) {
+        if self.hard().faction == legatum_core::Faction::Aztecs
+            && self.hard().difficulty == AiDifficulty::Hard
+        {
+            (self.hard().planner_decisions(), true)
+        } else {
+            (crate::DecisionParams::default(), false)
+        }
+    }
+
     fn add_air_orders(&self, view: &PlayerView, orders: &mut Vec<legatum_core::Order>) {
         if self.hard().decisions.air_wrapper_orders > 0 {
             self.hard().add_air_orders(view, orders);

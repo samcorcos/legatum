@@ -927,6 +927,10 @@ pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
 
 /// Hard-only built-in per-faction decision defaults applied on top of `BUILTIN_FACTION_DECISIONS`.
 const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
+    // Hard Aztecs (#1088): lean peacetime guard and disciplined 2nd-front temperament.
+    // Easy/Normal keep `BUILTIN_FACTION_DECISIONS`; `multifront_war_cap` stays opt-in (#608).
+    (Faction::Aztecs, "army_hard_extra", 1),
+    (Faction::Aztecs, "second_front_temperament", -50),
     (Faction::Rome, "walls_near_enemy_bonus", 150),
     // Hard Sparta (#1050): keep the committed conquest opening while clearing legacy
     // pre-upkeep war-bloat/detour overrides and raising the recovery floor to 50.

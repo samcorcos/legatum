@@ -3309,7 +3309,17 @@ impl Planner<'_> {
             && self.difficulty == legatum_core::AiDifficulty::Hard
     }
 
+    #[cfg(test)]
     fn flower_wars_build_value(&self, city: &CityView, item: ProductionItem) -> i32 {
+        self.flower_wars_build_value_with(city, item, true)
+    }
+
+    fn flower_wars_build_value_with(
+        &self,
+        city: &CityView,
+        item: ProductionItem,
+        allow_earns: bool,
+    ) -> i32 {
         if !self.rule_on(legatum_core::experiments::FactionRule::AztecsFlowerWars) {
             return 0;
         }
@@ -3325,7 +3335,8 @@ impl Planner<'_> {
                 && self.view().faction_of(c.owner) == Faction::Aztecs
                 && c.pos.distance(city.pos) <= 12
         });
-        let earns = self.faction == Faction::Aztecs
+        let earns = allow_earns
+            && self.faction == Faction::Aztecs
             && nearby
             && matches!(item, ProductionItem::Unit { unit } if composition::is_melee_line(unit));
         let denies = aztec_nearby
@@ -4008,9 +4019,17 @@ impl Planner<'_> {
                 self.record_option_gate(opt.item, "faster city can finish this unit first");
                 continue;
             }
-            let value = (self.item_value(ci, c, opt, tally)
-                + self.flower_wars_build_value(c, opt.item)
-                - self.wonder_tile_penalty(opt))
+            let base_value = self.item_value(ci, c, opt, tally);
+            // Hard Aztecs: Flower Wars biases military unit selection toward melee, but must
+            // not bypass the army quota (`base_value <= 0`) to spam melee units over buildings,
+            // improvements, and aircraft once the army quota is already satisfied. Gate only
+            // the offensive melee `earns` term so defensive `denies` (Ranged/Walls) stays
+            // intact in Aztec mirror matchups.
+            let allow_earns = !(self.faction == Faction::Aztecs
+                && self.difficulty == AiDifficulty::Hard
+                && base_value <= 0);
+            let flower_wars = self.flower_wars_build_value_with(c, opt.item, allow_earns);
+            let value = (base_value + flower_wars - self.wonder_tile_penalty(opt))
                 * self.strategy.map_or(100, |s| s.production_weight(opt.item))
                 / 100;
             let primitive_bonus = self.primitive_production_bonus(c, opt);
@@ -9437,6 +9456,48 @@ mod aztecs_tests {
                     building: BuildingKind::Walls
                 }
             ) > 0
+        );
+        // Aztec mirror: when quota is satisfied (`allow_earns = false`), suppress offensive
+        // melee `earns` while preserving defensive `denies` for Ranged units and Walls.
+        let mut mirror = rival.clone();
+        mirror
+            .players
+            .iter_mut()
+            .find(|x| x.id == ME)
+            .unwrap()
+            .faction = Faction::Aztecs;
+        let mut p_mirror = planner(&mirror, 42);
+        p_mirror.difficulty = AiDifficulty::Hard;
+        assert_eq!(
+            p_mirror.flower_wars_build_value_with(
+                &mirror.cities[0],
+                ProductionItem::Unit {
+                    unit: UnitKind::Spearman
+                },
+                false,
+            ),
+            0,
+            "Hard Aztecs at quota must not add offensive melee Flower Wars bonus"
+        );
+        assert!(
+            p_mirror.flower_wars_build_value_with(
+                &mirror.cities[0],
+                ProductionItem::Unit {
+                    unit: UnitKind::Archer
+                },
+                false,
+            ) > 0,
+            "Aztec mirror must preserve defensive Ranged Flower Wars denial bonus"
+        );
+        assert!(
+            p_mirror.flower_wars_build_value_with(
+                &mirror.cities[0],
+                ProductionItem::Building {
+                    building: BuildingKind::Walls
+                },
+                false,
+            ) > 0,
+            "Aztec mirror must preserve defensive Walls Flower Wars denial bonus"
         );
     }
 }
