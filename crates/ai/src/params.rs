@@ -994,13 +994,13 @@ impl DecisionParams {
 ///
 /// - `StockDefaults`: emitted by `AiParams::builtin()` (`legatum-sim --print-ai-params`)
 ///   so callers can inspect every shared default key while untouched defaults still layer
-///   faction/difficulty built-ins on top. When a user renames an exported file
-///   (`name != "builtin"`), present `decisions` entries are promoted to explicit overrides
-///   so equal-default customizations (such as Hard Rome `multifront_war_cap: 0` or
-///   `walls_near_enemy_bonus: 0`) are preserved even if the free-form `source` string is
-///   left untouched.
+///   faction/difficulty built-ins on top. Preserved across metadata-only renames
+///   (`name != "builtin"`) so renaming a stock export never silently alters Switzerland,
+///   Sparta, Hard Rome, or any other faction's built-in defaults. Deliberate equal-default
+///   overrides on a stock export use either `faction_overrides` (per-faction override layer)
+///   or switching `decisions_mode` to `"explicit"`.
 /// - `Explicit`: every field present in `decisions` is an explicit override, regardless
-///   of `name` or `source`.
+///   of `name` or free-form `source`.
 ///
 /// Ambiguous legacy files that omit `decisions_mode` are recognized as stock template
 /// dumps only when `name == "builtin"`, `source == Some("Knobs::for_faction")`, and
@@ -1110,12 +1110,13 @@ impl<'de> Deserialize<'de> for AiParams {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let raw = RawAiParams::deserialize(deserializer)?;
         // Recognize stock template dumps explicitly via `decisions_mode == StockDefaults`
-        // (only while still named `"builtin"`; renaming an exported `--print-ai-params` file
-        // promotes its present `decisions` fields to explicit overrides). Legacy dumps that
+        // (preserved across metadata-only renames so renaming an exported `--print-ai-params`
+        // file never alters Switzerland/Sparta/Hard Rome built-ins). Deliberate equal-default
+        // overrides use `faction_overrides` or `decisions_mode == Explicit`. Legacy dumps that
         // omit `decisions_mode` are recognized only when `name == "builtin"`,
         // `source == Some("Knobs::for_faction")`, and `faction_overrides` is empty.
         let is_stock_dump = match raw.decisions_mode {
-            Some(DecisionsMode::StockDefaults) => raw.name == "builtin",
+            Some(DecisionsMode::StockDefaults) => true,
             Some(DecisionsMode::Explicit) => false,
             None => {
                 raw.name == "builtin"
@@ -1150,7 +1151,6 @@ impl<'de> Deserialize<'de> for AiParams {
 impl AiParams {
     fn is_stock_template(&self) -> bool {
         self.decisions_mode == Some(DecisionsMode::StockDefaults)
-            && self.name == "builtin"
             && self.explicit_decisions.is_empty()
     }
     /// The built-in personalities written out in full: every faction's base knobs. The
@@ -1733,20 +1733,91 @@ mod tests {
         assert_eq!(blank_rt_brain.decisions.multifront_war_cap, 1);
         assert_eq!(blank_rt_brain.decisions.walls_near_enemy_bonus, 150);
 
-        // Real `--print-ai-params` export -> rename/customize -> load -> re-serialize -> reload:
-        // keeping `source: "Knobs::for_faction"` intact must still preserve equal-default choices
-        // like Hard Rome `multifront_war_cap: 0` and `walls_near_enemy_bonus: 0`.
+        // Case 1 — Rename-only parity on `--print-ai-params` export: changing only the
+        // display `name` (leaving `decisions_mode: "stock_defaults"` and `source` intact)
+        // must preserve 100% stock behavior for every faction across round trips.
         let printed_json = serde_json::to_string_pretty(&builtin).unwrap();
-        let mut edited_val: serde_json::Value = serde_json::from_str(&printed_json).unwrap();
-        assert_eq!(edited_val["source"], "Knobs::for_faction");
-        assert_eq!(edited_val["decisions_mode"], "stock_defaults");
-        edited_val["name"] = serde_json::json!("custom-from-print");
-        let edited: AiParams = serde_json::from_value(edited_val).unwrap();
-        let edited_rt: AiParams =
-            serde_json::from_str(&serde_json::to_string(&edited).unwrap()).unwrap();
-        assert_eq!(edited_rt, edited);
-        assert_eq!(edited.decisions_mode, Some(DecisionsMode::Explicit));
-        for params in [&edited, &edited_rt] {
+        let mut renamed_val: serde_json::Value = serde_json::from_str(&printed_json).unwrap();
+        assert_eq!(renamed_val["source"], "Knobs::for_faction");
+        assert_eq!(renamed_val["decisions_mode"], "stock_defaults");
+        renamed_val["name"] = serde_json::json!("renamed-stock");
+        let renamed: AiParams = serde_json::from_value(renamed_val).unwrap();
+        let renamed_rt: AiParams =
+            serde_json::from_str(&serde_json::to_string(&renamed).unwrap()).unwrap();
+        assert_eq!(renamed_rt, renamed);
+        assert_eq!(renamed.decisions_mode, Some(DecisionsMode::StockDefaults));
+        for params in [&renamed, &renamed_rt] {
+            let rome = ScriptedBrain::with_params(
+                Faction::Rome,
+                1,
+                PlayerId(0),
+                AiDifficulty::Hard,
+                params,
+            );
+            assert_eq!(rome.decisions.multifront_war_cap, 1);
+            assert_eq!(rome.decisions.walls_near_enemy_bonus, 150);
+            assert_eq!(
+                params
+                    .decisions_for(Faction::Switzerland, AiDifficulty::Hard)
+                    .walls_near_enemy_bonus,
+                150
+            );
+            assert_eq!(
+                params
+                    .decisions_for(Faction::Sparta, AiDifficulty::Hard)
+                    .second_front_temperament,
+                25
+            );
+        }
+
+        // Case 2a — Intentional per-faction equal-default override on a renamed stock export:
+        // overrides Hard Rome to 0 while preserving Switzerland/Sparta built-ins.
+        let mut scoped_val: serde_json::Value = serde_json::from_str(&printed_json).unwrap();
+        scoped_val["name"] = serde_json::json!("custom-rome-scoped");
+        scoped_val["faction_overrides"] = serde_json::json!({
+            "Rome": {
+                "multifront_war_cap": 0,
+                "walls_near_enemy_bonus": 0
+            }
+        });
+        let scoped: AiParams = serde_json::from_value(scoped_val).unwrap();
+        let scoped_rt: AiParams =
+            serde_json::from_str(&serde_json::to_string(&scoped).unwrap()).unwrap();
+        assert_eq!(scoped_rt, scoped);
+        for params in [&scoped, &scoped_rt] {
+            let rome = ScriptedBrain::with_params(
+                Faction::Rome,
+                1,
+                PlayerId(0),
+                AiDifficulty::Hard,
+                params,
+            );
+            assert_eq!(rome.decisions.multifront_war_cap, 0);
+            assert_eq!(rome.decisions.walls_near_enemy_bonus, 0);
+            assert_eq!(
+                params
+                    .decisions_for(Faction::Switzerland, AiDifficulty::Hard)
+                    .walls_near_enemy_bonus,
+                150
+            );
+            assert_eq!(
+                params
+                    .decisions_for(Faction::Sparta, AiDifficulty::Hard)
+                    .second_front_temperament,
+                25
+            );
+        }
+
+        // Case 2b — Intentional global explicit mode (`decisions_mode: "explicit"`): preserves
+        // equal-default values in `decisions` even when `source` is still `"Knobs::for_faction"`.
+        let mut explicit_val: serde_json::Value = serde_json::from_str(&printed_json).unwrap();
+        explicit_val["name"] = serde_json::json!("custom-explicit-all");
+        explicit_val["decisions_mode"] = serde_json::json!("explicit");
+        let explicit: AiParams = serde_json::from_value(explicit_val).unwrap();
+        let explicit_rt: AiParams =
+            serde_json::from_str(&serde_json::to_string(&explicit).unwrap()).unwrap();
+        assert_eq!(explicit_rt, explicit);
+        for params in [&explicit, &explicit_rt] {
             let b = ScriptedBrain::with_params(
                 Faction::Rome,
                 1,
@@ -1757,21 +1828,6 @@ mod tests {
             assert_eq!(b.decisions.multifront_war_cap, 0);
             assert_eq!(b.decisions.walls_near_enemy_bonus, 0);
         }
-
-        // Explicit `decisions_mode: "explicit"` preserves equal-default overrides even when
-        // `name` is still `"builtin"` and `source` is still `"Knobs::for_faction"`.
-        let mut explicit_builtin_val = serde_json::to_value(&builtin).unwrap();
-        explicit_builtin_val["decisions_mode"] = serde_json::json!("explicit");
-        let explicit_builtin: AiParams = serde_json::from_value(explicit_builtin_val).unwrap();
-        let eb_brain = ScriptedBrain::with_params(
-            Faction::Rome,
-            1,
-            PlayerId(0),
-            AiDifficulty::Hard,
-            &explicit_builtin,
-        );
-        assert_eq!(eb_brain.decisions.multifront_war_cap, 0);
-        assert_eq!(eb_brain.decisions.walls_near_enemy_bonus, 0);
 
         // Legacy stock dump (omitting `decisions_mode` and missing a newly introduced field,
         // with `name == "builtin"`, `source == "Knobs::for_faction"`, empty `faction_overrides`)

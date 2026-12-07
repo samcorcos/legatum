@@ -16,6 +16,14 @@ Across 23 iterations (~6,000 simulated games locally and on GitHub Actions `ai-b
 | **Roster B** (`Rome,Sparta,Egypt,Mongols,Celts,Switzerland`, seeds `30001..30240`, run `47745627086`*) | 17/240 (7.1%) · VP 1.99 · C50 1.82 · C100 2.19 · EndC 1.74 · Elim 63.7% | **16/240 (6.7%)** · VP 2.02 · C50 1.79 · C100 2.18 · EndC 1.65 · Elim 70.8% | -0.4 pp (+0.03 VP) |
 | **Combined (all 10 rivals, 480 paired games)** | 21/480 (4.4%) · VP 1.92 · EndC 1.48 · Elim 66.7% | **29/480 (6.0%)** · VP 2.08 · EndC 1.93 · Elim 63.7% | **+1.7 pp** |
 
+### Rules 116 Current-Rules Paired Smoke (`ai-bench.yml`, shipped Hard, no search)
+
+| Suite (96 paired 6p games, `--rotate-factions`, run `47825753954`) | `master` (Rules 116) | Candidate (`be51d5670`) | Delta |
+|---|---:|---:|---:|
+| **Roster A** (`Rome,Germany,Aztecs,Byzantium,Athens,India`, seeds `10001..10096`) | 5/96 (5.2%) · VP 2.43 · C50 2.42 · C100 2.95 · EndC 2.42 · Fnd 1.85 · Cap/L 4.73/2.58 · Elim 58.3% | **5/96 (5.2%)** · VP 2.41 · C50 2.42 · C100 2.86 · EndC 2.46 · Fnd **2.41** · Cap/L 4.09/2.88 · Elim **54.2%** | 0.0 pp wins, +0.56 Fnd, -4.1 pp Elim, 0 panics |
+
+*(Tradeoffs on Rules 116: equal wins 5/96 and slightly lower captures 4.73 → 4.09 offset by +0.56 more founded cities, -4.1 pp lower elimination rate, higher end cities 2.42 → 2.46, and 0 panics — retaining the incremental scope alongside the 480-game Rules 112 evidence.)*
+
 *\*Reproducible Roster B aggregation:* In run `47745627086`, all 12 simulation shards (`ai-bench-shard-0` through `ai-bench-shard-11`, 240 paired games on seeds `30001..30240`, 0 panics) completed and uploaded their JSON outputs, but the workflow's `Summarize paired results` job failed with `ValueError: Seed 30081: mismatched search seat (0 vs 1)` in `tools/sim/summarize_matrix.py:58` because the run used `--search-turns 0` (no search seat). To reproduce the Roster B and combined figures directly from the uploaded artifacts:
 1. Download all 12 shards from each run into separate directories (`gh run download 47745623184 -p "ai-bench-shard-*" -D rosterA` and `gh run download 47745627086 -p "ai-bench-shard-*" -D rosterB`).
 2. Pair `base_XX.json` and `cand_XX.json` records across each directory by `game["seed"]` (240 seeds per roster, 480 total).
