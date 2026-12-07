@@ -177,6 +177,13 @@ pub enum Order {
     UpgradeSiege {
         unit: UnitId,
     },
+    /// Choose one of the two A/B veteran specializations for a ground combat unit that has
+    /// reached an unpicked promotion tier (1..=3). Free action (does not consume the unit's
+    /// turn), heals +20 HP (capped at 100), and persists across upgrades (`rules::promotion`).
+    PromoteUnit {
+        unit: UnitId,
+        perk: VeteranPerk,
+    },
     /// Land military unit (not Scout, not occupation-locked) pillages an at-War empire's
     /// improved, non-pillaged resource tile (non-city-centre). Clears fortify; resolves after
     /// ranged fire and movement combat if the unit survives.

@@ -11,7 +11,7 @@ import { roadBonusText } from '../path';
 import { siegeCityBonus, siegeTier } from '../combat';
 import { ARTILLERY_HEADLINE, builtInSiege, canAutoExplore, firesIndirect, CLASS_NAME, CLASS_NOTE, attacksInMelee, eraName, HARRYING_HEADLINE, isHorseMounted, minCityGap, RULES, SIEGE_USES_IRON, UNIT_STATS, ignoresWounds, itemName, unitClass, unitEraTier, wallLevelLabel } from '../data';
 import { occupationLead, occupationNote } from './forecastWarnings';
-import { canUnitFortify, describeOrder, errorsWhere, orderUnit, pendingUnitOrder, sleepOrderText } from '../orders';
+import { canUnitFortify, describeOrder, errorsWhere, orderUnit, pendingPromoteOrder, pendingUnitOrder, sleepOrderText } from '../orders';
 import {
   toggleAutoExploreSelected,
   toggleMoveSelected,
@@ -19,6 +19,7 @@ import {
   disbandSelected,
   foundCitySelected,
   pillageSelected,
+  promoteSelected,
   sleepSelected,
   healSelected,
   healBlocker,
@@ -35,7 +36,8 @@ import { isExploring } from '../automation';
 import { PlayerBadge } from './PlayerBadge';
 import { useScrollHint } from './useScrollHint';
 import { useUnitCardLeads } from './turnLead';
-import { MAX_LEVEL, STRENGTH_PERCENT, strengthBonus } from '../promotion';
+import { MAX_LEVEL, PROMOTION_HEAL_HP, STRENGTH_PERCENT, perkName, perkSummary, strengthBonus } from '../promotion';
+import { Star } from '../brand/ornaments';
 import { attackableEnemies, unitEra } from '../map/unitEra';
 import { EraTab } from './EraTab';
 import { coloniaSiteKnown, foundCityUnitBlocker, isFounderCandidate, settlementSite } from '../settlement';
@@ -73,9 +75,9 @@ function coloniaSiteHere(view: PlayerView, unit: UnitView): boolean {
 export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: PlayerView; peek?: boolean }) {
   const { scroll, overflow } = useScrollHint();
   useLayoutEffect(() => { if (scroll.current) scroll.current.scrollTop = 0; }, [unit.id, scroll]);
-  const orders = useGame((s) => s.orders[s.seat]);
+  const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const leads = useUnitCardLeads();
-  const errors = useGame((s) => s.errors[s.seat]);
+  const errors = useGame((s) => s.errors[s.seat]) ?? [];
   const mode = useGame((s) => s.mode);
   const observerActive = useGame(isReadOnlyObserver);
   const mine = !observerActive && unit.owner === view.me;
@@ -105,6 +107,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   const teammate = !mine && owner?.team === view.team;
   const exploring = isExploring(unit, orders);
   const pending = pendingUnitOrder(orders, unit.id);
+  const pendingPromote = pendingPromoteOrder(orders, unit.id);
   // The Heal order that just ended at full health: the card and the Next decision button say so, not only the report.
   const healedLastTurn = useGame((st) => !!st.report?.events?.[st.seat]?.some((e) => e.type === 'UnitHealed' && e.unit === unit.id));
   // A garrison its city's occupation lock just released: it asks for orders like an idle unit until answered.
@@ -185,7 +188,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
         onClick={canFound ? foundCitySelected : sleepSelected}>
         {canFound ? foundLabel : canFortify ? 'Fortify' : 'Sleep'}
         {/* The peek row has no room for a sentence: the short reason, in the button; the full one is in the sheet. */}
-        {foundBlocked && <small className="phone-action-why" id="phone-found-blocked">{foundBlocked.split(':')[0].replace(/\.$/, '')}</small>}
+        {foundBlocked && <small className="phone-action-why" id="phone-found-blocked">{(foundBlocked.split(':')[0] ?? '').replace(/\.$/, '')}</small>}
       </button>
       {unit.kind !== 'Scout' && canAutoExplore(unit.kind) && !locked && <button className="btn" disabled={view.finished} aria-pressed={exploring}
         onClick={toggleAutoExploreSelected}>{exploring ? 'Stop auto-explore' : 'Auto-explore'}</button>}
@@ -208,6 +211,15 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
           </div>
           {cityHere && <p className="up-city" data-testid="unit-open-city">In {cityHere.name}<span aria-hidden="true"> · </span><button className="link" onClick={() => { useGame.getState().select({ kind: 'city', id: cityHere.id }); feel.select(); }}>Open city</button></p>}
           {unit.military && <PromotionLine unit={unit} faction={owner?.faction} />}
+          {(unit.promotions?.length ?? 0) > 0 && (
+            <div className="up-perks" data-testid="unit-veteran-perks">
+              {unit.promotions!.map((perk) => (
+                <Tip key={perk} as="span" className="up-perk-pill" content={`${perkName(perk)}: ${perkSummary(perk)}. Persists through unit upgrades.`}>
+                  <Star size={9} /> {perkName(perk)}
+                </Tip>
+              ))}
+            </div>
+          )}
           {mine && isColoniaFounder(view, unit.id) && <p className="up-colonia" data-testid="unit-colonia"><Icon name="goal-colonia" size={14} /> Can found your Colonia Victrix{coloniaHere ? ' here' : ''} (+{factionGoalVp('Rome')} VP){coloniaHere ? '' : coloniaSiteKnown(view) === false ? `. No site known yet: it must be within ${COLONIA_REACH} tiles of a rival's land.` : ': gilt rings on the Settle lens mark the sites'}</p>}
         </div>
         {status && <div className={`up-status ${broken ? 'bad' : pending ? 'pending' : exploring || unit.goto || standing ? 'standing' : ''}`}><Amounts text={status} />{broken && ' · won’t resolve'}</div>}
@@ -261,6 +273,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
       </div>
       {mine && !over && (
         <div className="actions">
+          {unit.promotion_choices && <VeteranPromotionPicker unit={unit} pending={pendingPromote} />}
           {unit.kind === 'Scout' && exploreAction}
           {canFound && (
             <Action label={foundLabel} hotkey="B" primary={coloniaHere || (leads && roleAction)} active={pending?.type === 'FoundCity'} onClick={foundCitySelected}
@@ -360,6 +373,38 @@ function RetireAction({ unit, view, retiring, blocker }: { unit: UnitView; view:
       <p>{goal.name}: retire {r.target} veterans (promotion level {r.level} or higher) in a city with an Agoge. Each leaves your army for good; the {vp} VP is kept once the last is retired.</p>
       <p>{r.retired} of {r.target} retired so far.</p>
     </>} />;
+}
+
+/** Inline binary A/B veteran specialization picker shown when a ground combat unit has an unpicked tier ready. */
+function VeteranPromotionPicker({ unit, pending }: { unit: UnitView; pending?: Order }) {
+  const choices = unit.promotion_choices;
+  if (!choices) return null;
+  const tier = (unit.promotions?.length ?? 0) + 1;
+  const heal = Math.min(PROMOTION_HEAL_HP, Math.max(0, 100 - unit.hp));
+  return (
+    <section className="unit-promote" aria-label="Veteran promotion" data-testid="veteran-promotion-picker">
+      <div className="promote-head">
+        <span><Star size={10} /> Promotion · Tier {tier}</span>
+        <span className="promote-heal">{heal > 0 ? `+${heal} health` : 'Full health'}</span>
+      </div>
+      <div className="promote-choices">
+        {choices.map((perk) => {
+          const active = pending?.type === 'PromoteUnit' && pending.perk === perk;
+          return (
+            <Tip key={perk} className="promote-choice-wrap" content={<>
+              <p><b>{perkName(perk)}:</b> {perkSummary(perk)}.</p>
+              <p>{heal > 0 ? `Restores +${heal} health immediately (to ${unit.hp + heal}/100).` : `Restores up to +${PROMOTION_HEAL_HP} health when wounded.`} Free action — this unit still acts this turn; persists through unit upgrades.</p>
+            </>}>
+              <button type="button" className={`promote-choice${active ? ' active' : ''}`} aria-pressed={active} data-testid={`promote-choice-${perk}`} onClick={() => promoteSelected(perk)}>
+                <span className="promote-choice-name">{perkName(perk)}</span>
+                <small className="promote-choice-effect">{perkSummary(perk)}</small>
+              </button>
+            </Tip>
+          );
+        })}
+      </div>
+    </section>
+  );
 }
 
 /** Level, XP and what the next level needs. Levels are public; XP is the owner's. */

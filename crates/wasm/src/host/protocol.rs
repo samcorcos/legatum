@@ -49,6 +49,8 @@ pub(crate) enum ClientMessage {
         unit: UnitId,
         target: Hex,
         mode: AttackMode,
+        #[serde(default)]
+        pending_promotions: Vec<legatum_core::PendingPromotion>,
     },
     /// The combined fight at an enemy city, with the viewer's other attacks queued on it.
     Assault {
@@ -58,6 +60,8 @@ pub(crate) enum ClientMessage {
         mode: AttackMode,
         #[serde(default)]
         alongside: Vec<AlongsideAttack>,
+        #[serde(default)]
+        pending_promotions: Vec<legatum_core::PendingPromotion>,
     },
     /// Wave-based combined forecast against a visible hostile field unit, keyed to `(turn, queue_revision)`.
     CombinedForecast {
@@ -69,6 +73,8 @@ pub(crate) enum ClientMessage {
         attacks: Vec<CombinedAttackInput>,
         #[serde(default)]
         departing: Vec<UnitId>,
+        #[serde(default)]
+        pending_promotions: Vec<legatum_core::PendingPromotion>,
     },
     /// What Gold would make AI player `to` accept the sender's `kind` offer ("What would it
     /// take?"). Read-only; only sent when the host's `welcome` said `deal_quotes`.

@@ -12,6 +12,7 @@ import type {
   TechId,
   UnitId,
   UnitView,
+  VeteranPerk,
 } from './types';
 import { RULES, TECH_NAME, UNIT_NAME, itemName, sameItem } from './data';
 import { hexEq, tileIndex, toOffset } from './hex';
@@ -23,6 +24,7 @@ import { aircraftNeedingOrders, type Hold } from './airWing';
 import { isKnownOrderKind } from './orderDecoding';
 import { peaceScope, peaceScopeForAction } from './peaceScope';
 import { ageCards, paymentWords } from './ageCards';
+import { perkName } from './promotion';
 
 export const UNIT_ACTIONS = new Set<Order['type']>([
   'SetAutomation',
@@ -78,6 +80,21 @@ export function clearUnitOrder(orders: Order[], unit: UnitId): Order[] {
 
 export function pendingUnitOrder(orders: Order[], unit: UnitId): Order | undefined {
   return orders.find((o) => UNIT_ACTIONS.has(o.type) && orderUnit(o) === unit);
+}
+
+export type PromoteOrder = Extract<Order, { type: 'PromoteUnit' }>;
+
+/** Set or replace a unit's free-action veteran promotion without touching its normal turn action. */
+export function setPromoteOrder(orders: Order[], unit: UnitId, perk: VeteranPerk): Order[] {
+  return [...orders.filter((o) => !(o.type === 'PromoteUnit' && o.unit === unit)), { type: 'PromoteUnit', unit, perk }];
+}
+
+export function clearPromoteOrder(orders: Order[], unit: UnitId): Order[] {
+  return orders.filter((o) => !(o.type === 'PromoteUnit' && o.unit === unit));
+}
+
+export function pendingPromoteOrder(orders: Order[], unit: UnitId): PromoteOrder | undefined {
+  return orders.find((o): o is PromoteOrder => o.type === 'PromoteUnit' && o.unit === unit);
 }
 
 export function setProductionQueue(orders: Order[], city: CityId, queue: ProductionItem[]): Order[] {
@@ -306,6 +323,8 @@ export function describeOrder(o: Order, view: PlayerView): string {
       return `${unit(o.unit)}: upgrade`;
     case 'UpgradeSiege':
       return `${unit(o.unit)}: equip Siege`;
+    case 'PromoteUnit':
+      return `${unit(o.unit)}: promote (${perkName(o.perk)})`;
     case 'Raze':
       return `Raze ${city(o.city)}`;
     case 'Pillage': {

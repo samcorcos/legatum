@@ -13,6 +13,7 @@ import type {
   Hex,
   Order,
   OrderError,
+  PendingPromotion,
   PlayerView,
   TreatyKind,
   TurnResult,
@@ -70,11 +71,11 @@ export interface GameClient {
   /** Why a hex is not a legal city site (core `site_blocker`), or null when it is one. */
   siteBlocker?(view: PlayerView, pos: Hex): SiteBlocker | null;
   validate(player: number, orders: Order[]): OrderError[];
-  forecast(player: number, unit: number, target: Hex, mode: AttackMode): BattleForecast | null;
+  forecast(player: number, unit: number, target: Hex, mode: AttackMode, pendingPromotions?: PendingPromotion[]): BattleForecast | null;
   /** The whole fight at an enemy city with your other queued attacks on it (core `forecast_city_assault`). */
-  assault?(player: number, unit: number, target: Hex, mode: AttackMode, alongside: AlongsideAttack[]): CityAssaultForecast | null;
+  assault?(player: number, unit: number, target: Hex, mode: AttackMode, alongside: AlongsideAttack[], pendingPromotions?: PendingPromotion[]): CityAssaultForecast | null;
   /** Wave-based combined forecast against a visible hostile field unit (core `forecast_combined_attack`). */
-  combinedForecast?(player: number, target: Hex, attacks: CombinedAttackInput[], queueRevision?: number, departing?: number[]): CombinedUnitForecast | null;
+  combinedForecast?(player: number, target: Hex, attacks: CombinedAttackInput[], queueRevision?: number, departing?: number[], pendingPromotions?: PendingPromotion[]): CombinedUnitForecast | null;
   /**
    * Ask an AI player the exact Gold threshold at which it accepts a treaty offer from `from` that
    * already carries `goldPerTurn` (30 turns; positive: `from` pays it; default none).

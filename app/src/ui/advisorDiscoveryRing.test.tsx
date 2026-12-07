@@ -89,6 +89,22 @@ it('rings the Pillage action button on UnitPanel when pillage is available', () 
   expect(targetElement({ kind: 'control', name: 'pillage' })?.textContent).toContain('Pillage Farm');
 });
 
+it('rings the inline veteran promotion picker on UnitPanel when promotion_choices is available', () => {
+  const original = view.units.find((u) => u.owner === view.me)!;
+  const unit: UnitView = {
+    ...original,
+    kind: 'Spearman',
+    military: true,
+    xp: 15,
+    promotion_choices: ['Bulwark', 'Shock'],
+  };
+  render(<div className="unit-panel"><UnitPanel unit={unit} view={view} /></div>);
+  const el = targetElement({ kind: 'control', name: 'promote' });
+  expect(el?.getAttribute('data-testid')).toBe('veteran-promotion-picker');
+  expect(el?.textContent).toContain('Bulwark');
+  expect(el?.textContent).toContain('Shock');
+});
+
 it('rings the exact rival row named in the diplomacy lesson even when another met rival leads on VP', () => {
   const rivals = view.players.filter((p) => p.team !== view.team && p.alive);
   expect(rivals.length).toBeGreaterThanOrEqual(2);

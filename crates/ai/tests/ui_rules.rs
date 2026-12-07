@@ -533,6 +533,21 @@ fn ui_rules_match_core() {
             "spartaMaxLevel": promotion::SPARTA_MAX_LEVEL,
             "spartaXpPercent": 150,
             "strengthPercent": data::PROMOTION_STRENGTH_PERCENT,
+            "maxVeteranTiers": promotion::MAX_VETERAN_TIERS,
+            "healHp": promotion::PROMOTION_HEAL_HP,
+            "perks": promotion::ALL_PERKS
+                .iter()
+                .map(|&perk| {
+                    let key = serde_json::to_value(perk).unwrap().as_str().unwrap().to_string();
+                    (
+                        key,
+                        json!({
+                            "name": promotion::perk_name(perk),
+                            "summary": promotion::perk_summary(perk),
+                        }),
+                    )
+                })
+                .collect::<BTreeMap<_, _>>(),
             "meleeXp": data::XP_MELEE_BONUS,
             "rangedXp": data::XP_RANGED_BONUS,
             "initiatorXp": data::XP_INITIATOR_BONUS,

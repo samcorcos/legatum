@@ -109,8 +109,9 @@ pub mod rules;
 /// 110: Coastal bonus resource Fish (`Resource::Fish` on `Coast`, +2 Food improved, sparse outside start `CLEAR_RADIUS`), turn-one `ImprovementKind::FishingBoats` (30 Production, upgrades to Aquaculture at `GreenRevolution` for +1 Food, un-pillageable like `Aquaculture`), and `settlement::site_potential` counts water yields (`Coast`/`Ocean`) as cities work them (#932).
 /// 111: Ancient `Sailing` technology (#1031): adds `TechId::Sailing` (Ancient, 30 Science, no prerequisites, no Classical dependents; 50 technologies in all) and moves Coast-only unit embarkation (`data::EMBARK_TECH`) from `Currency` to `Sailing`. Save shape is unchanged.
 /// 112: Rivers (#1013): deterministic hex-edge rivers (`Tile::river`, `TileView::river`, `rivers::generate`). Cities on a river gain +2 Food (`rivers::RIVER_CITY_FOOD`); non-city passable land tiles adjacent to a river gain +1 Food (`rivers::RIVER_TILE_FOOD`). Melee attacks across a river edge lose 20% base strength (`combat::RIVER_CROSSING_PENALTY_PERCENT`, ranged unaffected). Crossing an unbridged river edge costs +1 movement (`rivers::RIVER_CROSSING_MOVE_COST`), waived when roads stand on both tiles.
-/// 113: Modern `Jet Engines` prerequisite (#1035): `TechId::JetEngines` now requires `[Flight, AirPower]` instead of `[Flight, Rocketry]` (Heavy Ordnance), routing jet aircraft through World War `Air Power`. Save shape is unchanged.
-pub const RULES_VERSION: u32 = 113;
+/// 113: A/B Veteran Unit Promotions (#1014): ground combat units unlock a binary A/B specialization at each of their first 3 levels (`rules::promotion::tier_choices`), chosen via `Order::PromoteUnit { unit, perk }` as a free action (does not consume the unit's turn). Promoting restores up to +20 HP (capped at 100), emits `Event::UnitSpecialized`, and persists across unit upgrades (`Unit::promotions`). Perk modifiers apply in combat, forecasts, movement, and rest healing. `UnitView` gains `promotions` and `promotion_choices`.
+/// 114: Modern `Jet Engines` prerequisite (#1035): `TechId::JetEngines` now requires `[Flight, AirPower]` instead of `[Flight, Rocketry]` (Heavy Ordnance), routing jet aircraft through World War `Air Power`. Save shape is unchanged.
+pub const RULES_VERSION: u32 = 114;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;
@@ -126,9 +127,10 @@ pub use events::Event;
 pub use forecast::{
     AlongsideAttack, AssaultGarrison, AttackMode, BattleForecast, CityAssaultForecast,
     CombinedAttackInput, CombinedAttackKind, CombinedAttacker, CombinedCityFire,
-    CombinedUnitForecast, GarrisonForecast, city_attack_target, city_fires, city_strike_target,
-    forecast_attack, forecast_attack_mode, forecast_city_assault, forecast_city_strike,
-    forecast_combined_attack, forecast_combined_attack_with_departing,
+    CombinedUnitForecast, GarrisonForecast, PendingPromotion, city_attack_target, city_fires,
+    city_strike_target, forecast_attack, forecast_attack_mode, forecast_city_assault,
+    forecast_city_strike, forecast_combined_attack, forecast_combined_attack_with_departing,
+    project_promotions_on_view,
 };
 pub use game::{new_game, try_new_game};
 pub use hex::Hex;

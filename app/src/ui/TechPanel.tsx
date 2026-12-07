@@ -53,7 +53,8 @@ export function TechPanel() {
   if (!visible || !view) return null;
   const r = view.research;
   const faction = view.players.find((p) => p.id === view.me)?.faction ?? 'India';
-  const queue = effectiveResearchQueue(orders, r);
+  const seatOrders = orders ?? [];
+  const queue = effectiveResearchQueue(seatOrders, r);
   const science = view.economy.science_per_turn.total;
   const conversionOrder = orders?.findLast((o) => o.type === 'SetScienceConversion');
   const conversion = conversionOrder?.type === 'SetScienceConversion' ? conversionOrder.to : r.science_conversion ?? 'Gold';
@@ -121,7 +122,7 @@ export function TechPanel() {
           {noScience && <p className="research-no-science"><Amounts text={noScience} /></p>}</div>
         <div className="research-head-actions"><button ref={closeButton} className="btn quiet" onClick={() => set({ techOpen: false })} aria-label="Close research">Close <kbd>Esc</kbd></button></div>
       </div>
-      {!complete ? <TechTree view={view} faction={faction} queue={queue} schedule={schedule} goal={goal} locked={locked} open={visible} pending={pendingResearchQueue(orders) !== null} onResearchNow={researchNow} onReplace={replaceOnTree} onQueue={queueOnTree} onRemove={remove} onClearQueue={locked ? undefined : () => editQueue([])} onGoal={setGoal} /> :
+      {!complete ? <TechTree view={view} faction={faction} queue={queue} schedule={schedule} goal={goal} locked={locked} open={visible} pending={pendingResearchQueue(seatOrders) !== null} onResearchNow={researchNow} onReplace={replaceOnTree} onQueue={queueOnTree} onRemove={remove} onClearQueue={locked ? undefined : () => editQueue([])} onGoal={setGoal} /> :
       <div className="research-scroll">
         {knownCount === catalog.length && <section className="science-conversion" aria-label="Science after research">
           <h3>After the last technology</h3>

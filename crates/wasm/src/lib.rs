@@ -14,8 +14,9 @@ pub mod tape;
 
 use legatum_core::{
     AlongsideAttack, AttackMode, CityId, CombinedAttackInput, Faction, GameSetup, Hex, Order,
-    PlayerId, PlayerView, UnitId, forecast_attack_mode, forecast_city_assault,
-    forecast_combined_attack_with_departing, player_view, validate_orders,
+    PendingPromotion, PlayerId, PlayerView, UnitId, forecast_attack_mode, forecast_city_assault,
+    forecast_combined_attack_with_departing, player_view, project_promotions_on_view,
+    validate_orders,
 };
 use serde::{Deserialize, Serialize};
 use session::{BrainKind, OrderMap, Session};
@@ -484,6 +485,25 @@ impl Game {
         to_json(&validate_orders(&self.session.state, p, &orders))
     }
 
+    fn forecast_view_with_promotions(
+        &self,
+        p: PlayerId,
+        pending_promotions_json: Option<&str>,
+    ) -> Result<Rc<PlayerView>, String> {
+        let view = self.forecast_view(p);
+        let Some(raw) = pending_promotions_json.filter(|s| !s.trim().is_empty()) else {
+            return Ok(view);
+        };
+        let pending: Vec<PendingPromotion> =
+            serde_json::from_str(raw).map_err(|e| format!("invalid pending promotions: {e}"))?;
+        if pending.is_empty() {
+            return Ok(view);
+        }
+        let mut projected = (*view).clone();
+        project_promotions_on_view(&mut projected, &pending);
+        Ok(Rc::new(projected))
+    }
+
     pub fn forecast_json(
         &self,
         player: u8,
@@ -492,13 +512,25 @@ impl Game {
         r: i32,
         mode: &str,
     ) -> Result<String, String> {
+        self.forecast_json_with_promotions(player, unit, q, r, mode, None)
+    }
+
+    pub fn forecast_json_with_promotions(
+        &self,
+        player: u8,
+        unit: u32,
+        q: i32,
+        r: i32,
+        mode: &str,
+        pending_promotions_json: Option<&str>,
+    ) -> Result<String, String> {
         let p = self.check_player(player)?;
         let mode = match mode {
             "Melee" => AttackMode::Melee,
             "Ranged" => AttackMode::Ranged,
             _ => return Err(format!("unknown attack mode {mode:?} (Melee, Ranged)")),
         };
-        let view = self.forecast_view(p);
+        let view = self.forecast_view_with_promotions(p, pending_promotions_json)?;
         to_json(&forecast_attack_mode(
             &view,
             UnitId(unit),
@@ -518,6 +550,20 @@ impl Game {
         mode: &str,
         alongside_json: &str,
     ) -> Result<String, String> {
+        self.assault_json_with_promotions(player, unit, q, r, mode, alongside_json, None)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn assault_json_with_promotions(
+        &self,
+        player: u8,
+        unit: u32,
+        q: i32,
+        r: i32,
+        mode: &str,
+        alongside_json: &str,
+        pending_promotions_json: Option<&str>,
+    ) -> Result<String, String> {
         let p = self.check_player(player)?;
         let mode = match mode {
             "Melee" => AttackMode::Melee,
@@ -526,7 +572,7 @@ impl Game {
         };
         let alongside: Vec<AlongsideAttack> = serde_json::from_str(alongside_json)
             .map_err(|e| format!("invalid alongside attacks: {e}"))?;
-        let view = self.forecast_view(p);
+        let view = self.forecast_view_with_promotions(p, pending_promotions_json)?;
         to_json(&forecast_city_assault(
             &view,
             UnitId(unit),
@@ -546,6 +592,25 @@ impl Game {
         attacks_json: &str,
         departing_json: Option<&str>,
     ) -> Result<String, String> {
+        self.combined_forecast_json_with_promotions(
+            player,
+            q,
+            r,
+            attacks_json,
+            departing_json,
+            None,
+        )
+    }
+
+    pub fn combined_forecast_json_with_promotions(
+        &self,
+        player: u8,
+        q: i32,
+        r: i32,
+        attacks_json: &str,
+        departing_json: Option<&str>,
+        pending_promotions_json: Option<&str>,
+    ) -> Result<String, String> {
         let p = self.check_player(player)?;
         let attacks: Vec<CombinedAttackInput> = serde_json::from_str(attacks_json)
             .map_err(|e| format!("invalid combined attacks: {e}"))?;
@@ -555,7 +620,7 @@ impl Game {
             }
             _ => Vec::new(),
         };
-        let view = self.forecast_view(p);
+        let view = self.forecast_view_with_promotions(p, pending_promotions_json)?;
         to_json(&forecast_combined_attack_with_departing(
             &view,
             Hex::new(q, r),
@@ -1400,11 +1465,22 @@ impl Game {
         q: i32,
         r: i32,
         mode: &str,
+        pending_promotions_json: Option<String>,
     ) -> Result<String, JsError> {
-        js(guard(|| self.forecast_json(player, unit, q, r, mode)))
+        js(guard(|| {
+            self.forecast_json_with_promotions(
+                player,
+                unit,
+                q,
+                r,
+                mode,
+                pending_promotions_json.as_deref(),
+            )
+        }))
     }
 
     /// `CityAssaultForecast` JSON, or `null` when the target is not an enemy city.
+    #[allow(clippy::too_many_arguments)]
     pub fn assault(
         &self,
         player: u8,
@@ -1413,9 +1489,18 @@ impl Game {
         r: i32,
         mode: &str,
         alongside_json: &str,
+        pending_promotions_json: Option<String>,
     ) -> Result<String, JsError> {
         js(guard(|| {
-            self.assault_json(player, unit, q, r, mode, alongside_json)
+            self.assault_json_with_promotions(
+                player,
+                unit,
+                q,
+                r,
+                mode,
+                alongside_json,
+                pending_promotions_json.as_deref(),
+            )
         }))
     }
 
@@ -1427,9 +1512,17 @@ impl Game {
         r: i32,
         attacks_json: &str,
         departing_json: Option<String>,
+        pending_promotions_json: Option<String>,
     ) -> Result<String, JsError> {
         js(guard(|| {
-            self.combined_forecast_json(player, q, r, attacks_json, departing_json.as_deref())
+            self.combined_forecast_json_with_promotions(
+                player,
+                q,
+                r,
+                attacks_json,
+                departing_json.as_deref(),
+                pending_promotions_json.as_deref(),
+            )
         }))
     }
 

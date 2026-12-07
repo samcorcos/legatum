@@ -124,8 +124,9 @@ export function missingBefore(r: Pick<ResearchView, 'catalog' | 'known'>, queue:
       .filter((t) => isLegalWith(r, ahead, t))
       .map((t) => byTech.get(t)!)
       .sort((a, b) => a.t.era - b.t.era || a.t.cost.total - b.t.cost.total || a.i - b.i);
-    if (!ready.length) break;
-    const pick = ready[0].t.tech;
+    const firstReady = ready[0];
+    if (!firstReady) break;
+    const pick = firstReady.t.tech;
     needed.delete(pick);
     ahead.add(pick);
     result.push(pick);

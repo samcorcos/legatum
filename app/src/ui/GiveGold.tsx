@@ -44,7 +44,8 @@ export function TeamGifts({ view }: { view: PlayerView }) {
 }
 
 function GiftRow({ view, to, orders }: { view: PlayerView; to: PlayerId; orders: Order[] }) {
-  const mate = view.players.find((p) => p.id === to)!;
+  const mate = view.players.find((p) => p.id === to);
+  if (!mate) return null;
   return <li className="gift-row" data-testid="gift-row" style={{ ['--empire' as string]: playerColor(to) }}>
     <div className="gift-who">
       <PortraitRoundel faction={mate.faction} size={24} />

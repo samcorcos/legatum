@@ -13,7 +13,7 @@ const eligibleIds = new Set(FACTIONS.flatMap(faction => UNIT_KINDS.map(kind => u
 const validHistory = (value: unknown): value is string => {
   if (typeof value !== 'string') return false;
   const match = /^(\d+):([a-z-]+)$/.exec(value);
-  return !!match && eligibleIds.has(match[2]);
+  return !!match?.[2] && eligibleIds.has(match[2]);
 };
 const key = (owner: number, id: UnitIntroId) => `${owner}:${id}`;
 /** UI history travels with exported saves. Older saves baseline their existing units, without a backlog. */

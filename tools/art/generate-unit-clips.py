@@ -101,6 +101,311 @@ UNIT_PROMPTS: Dict[str, Dict[str, str]] = {
             "then carriage and gunner reset smoothly to the exact starting ready pose."
         ),
     },
+    "scout": {
+        "idle": (
+            "Animate this scout miniature standing alert in place in a subtle calm breathing loop: "
+            "chest rises and falls slightly, cloak and pack settle gently, head scans slightly while both feet stay firmly planted."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: the agile scout immediately jogs/marches briskly in place and keeps moving steadily "
+            "for the entire clip without slowing down or stopping, rhythmic light stride in place, cloak and pack swaying naturally."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the scout stays the exact same size in the frame throughout. "
+            "Perform one quick forward slash/strike diagonally toward the bottom-right, then smoothly return to the exact starting ready pose."
+        ),
+    },
+    "settler": {
+        "idle": (
+            "Animate this settler miniature waiting calmly in place in a subtle breathing loop: "
+            "gentle weight shift, staff/pack and garments settle softly, feet stay firmly planted on the exact same spot."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: the settler immediately walks steadily in place and keeps walking at a calm, rhythmic pace "
+            "for the entire clip without slowing down or stopping, natural heel-to-toe walking stride with pack and staff swaying gently."
+        ),
+    },
+    "archer": {
+        "idle": (
+            "Animate this ancient archer miniature standing ready in place in a subtle calm breathing loop: "
+            "chest rises and falls slightly, bow and quiver shift a fraction, both feet stay firmly planted on the exact same spot."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: the ancient archer immediately marches steadily in place and keeps marching "
+            "for the entire clip without slowing down or stopping, rhythmic heel-to-toe stride with bow held steady."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the archer stays the exact same size in the frame throughout. "
+            "Raises the wooden bow, draws the bowstring smoothly back, looses one arrow diagonally toward the bottom-right without the camera following the arrow, "
+            "and returns cleanly to the exact starting ready pose."
+        ),
+    },
+    "horseman": {
+        "idle": (
+            "Mounted ancient horseman waiting in place, subtle calm idle loop: the horse shifts weight gently, "
+            "ears flick, tail and mane sway slightly, rider breathes steadily with spear/weapon at the ready. Hooves stay planted."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: the ancient horseman's horse immediately canters in place at a steady rhythmic pace "
+            "for the entire clip without slowing down or stopping, all four legs cycling naturally in a smooth four-beat gait, mane and tail flowing."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the horse and rider stay the exact same size in the frame throughout. "
+            "From the saddle, the rider leans forward and delivers one crisp spear thrust diagonally toward the bottom-right, then smoothly recovers to the exact starting ready pose."
+        ),
+    },
+    "phalangite": {
+        "idle": (
+            "Animate this armoured phalangite miniature standing in formation in a subtle calm breathing loop: "
+            "chest rises and falls slightly, long sarissa pike and round bronze shield shift a fraction, both feet stay firmly planted."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: the armoured phalangite immediately marches steadily in place and keeps marching "
+            "for the entire clip without slowing down or stopping, disciplined heavy infantry stride with shield steady and long pike bobbing slightly."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the phalangite stays the exact same size in the frame throughout. "
+            "Braces behind the shield and delivers one crisp forward thrust with the long sarissa pike diagonally toward the bottom-right, "
+            "then smoothly withdraws to the exact starting ready pose."
+        ),
+    },
+    "composite-archer": {
+        "idle": (
+            "Animate this classical composite archer miniature standing ready in place in a subtle calm breathing loop: "
+            "chest rises and falls slightly, recurve bow and quiver shift a fraction, both feet stay firmly planted."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: the composite archer immediately marches steadily in place and keeps marching "
+            "for the entire clip without slowing down or stopping, rhythmic stride in place with recurve bow held steady."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the composite archer stays the exact same size in the frame throughout. "
+            "Draws the recurve composite bowstring smoothly back, looses one arrow diagonally toward the bottom-right without the camera following the arrow, "
+            "and returns cleanly to the exact starting ready pose."
+        ),
+    },
+    "cataphract": {
+        "idle": (
+            "Heavy armoured cataphract waiting in place, subtle calm idle loop: the barded warhorse shifts weight gently, "
+            "head nods slightly, armoured rider breathes steadily with long kontos lance at the ready. Hooves stay planted."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: the heavy barded warhorse immediately trots/canters steadily in place "
+            "for the entire clip without slowing down or stopping, powerful rhythmic four-beat gait, armoured rider balanced with lance steady."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the barded warhorse and rider stay the exact same size in the frame throughout. "
+            "Rider couches and drives the long lance forward in one crisp thrust diagonally toward the bottom-right, then smoothly recovers to the exact starting ready pose."
+        ),
+    },
+    "pikeman": {
+        "idle": (
+            "Animate this medieval pikeman miniature standing ready in place in a subtle calm breathing loop: "
+            "chest rises and falls slightly, tall steel-tipped pike shifts a fraction, both feet stay firmly planted."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: the medieval pikeman immediately marches steadily in place and keeps marching "
+            "for the entire clip without slowing down or stopping, sturdy heel-to-toe march with tall pike bobbing slightly."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the pikeman stays the exact same size in the frame throughout. "
+            "Lowers and thrusts the pike sharply forward diagonally toward the bottom-right, then smoothly withdraws back to the exact starting ready pose."
+        ),
+    },
+    "crossbowman": {
+        "idle": (
+            "Animate this medieval crossbowman miniature standing ready in place in a subtle calm breathing loop: "
+            "chest rises and falls slightly, loaded crossbow and pavise/gear shift a fraction, both feet stay firmly planted."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: the medieval crossbowman immediately marches steadily in place and keeps marching "
+            "for the entire clip without slowing down or stopping, rhythmic heel-to-toe stride with crossbow held steady."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the crossbowman stays the exact same size in the frame throughout. "
+            "Raises and aims the crossbow diagonally toward the bottom-right, snaps the bowstring forward to loose one bolt without the camera following the bolt, "
+            "and returns cleanly to the exact starting ready pose."
+        ),
+    },
+    "knight": {
+        "idle": (
+            "Armoured medieval knight on barded warhorse waiting in place, subtle calm idle loop: the warhorse shifts weight gently, "
+            "plume and caparison sway slightly, knight holds lance and shield steady. Hooves stay planted."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: the armoured medieval knight's barded warhorse immediately canters steadily in place "
+            "for the entire clip without slowing down or stopping, powerful four-beat gallop/canter, plume and caparison flowing naturally."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the knight and warhorse stay the exact same size in the frame throughout. "
+            "The knight lowers and thrusts the lance forward in one crisp charge strike diagonally toward the bottom-right, then smoothly recovers to the exact starting ready pose."
+        ),
+    },
+    "musketman": {
+        "idle": (
+            "Renaissance musketman standing at the ready in place: subtle calm breathing loop, "
+            "gentle shift of weight in boots, flintlock musket held steady across chest, feather/cloak barely stirring."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: Renaissance musketman marching steadily in place "
+            "at a disciplined infantry pace for the entire clip, musket carried diagonally, natural alternating boot stride."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the soldier stays the exact same size in the frame throughout. "
+            "Raises the musket to shoulder, fires one sharp shot toward the right with a brief compact muzzle flash and small smoke puff close to the barrel, "
+            "absorbs light recoil, then returns cleanly to the exact starting ready pose."
+        ),
+    },
+    "arquebusier": {
+        "idle": (
+            "Renaissance arquebusier standing at the ready in place: subtle calm breathing loop, "
+            "matchlock arquebus resting steadily on its forked rest, morion helmet and shoulders barely shifting."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: Renaissance arquebusier marching steadily in place "
+            "at an even infantry pace for the entire clip, carrying arquebus and rest cleanly, alternating boot stride."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the soldier stays the exact same size in the frame throughout. "
+            "Braces the matchlock arquebus on its rest, fires one shot toward the right with a brief compact muzzle flash and tiny smoke puff right at the barrel, "
+            "takes light recoil, then resets cleanly to the exact starting ready pose."
+        ),
+    },
+    "cuirassier": {
+        "idle": (
+            "Mounted armored cuirassier on warhorse at the ready in place: subtle calm breathing loop, "
+            "horse shifts weight slightly and twitches ears and tail, armored rider holds reins and sword steady."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: armored cuirassier and warhorse trotting steadily in place "
+            "with a smooth rhythmic four-beat horse gait for the entire clip, steel cuirass glinting, rider steady in the saddle."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; horse and rider stay the exact same size in the frame throughout. "
+            "Rider leans forward from the saddle and delivers one crisp sweeping sword slash toward the right, "
+            "horse surges slightly in place, then both return cleanly to the exact starting ready pose."
+        ),
+    },
+    "rifleman": {
+        "idle": (
+            "Industrial-era rifleman standing at the ready in place: subtle calm breathing loop, "
+            "gentle shift of weight in boots, bayoneted rifle held steadily across body."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: Industrial-era rifleman marching briskly in place "
+            "at a steady infantry pace for the entire clip, rifle held at port arms, crisp alternating boot stride."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the soldier stays the exact same size in the frame throughout. "
+            "Shoulders the rifle and fires one crisp shot toward the right with a brief compact muzzle flash right at the barrel, "
+            "takes light recoil, then returns cleanly to the exact starting ready pose."
+        ),
+    },
+    "cavalry": {
+        "idle": (
+            "Industrial-era cavalryman on horse at the ready in place: subtle calm breathing loop, "
+            "horse shifts weight gently and swishes tail, rider sits steady in the saddle with sabre/carbine ready."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: Industrial-era cavalryman and horse cantering steadily in place "
+            "with a smooth rhythmic gait for the entire clip, rider balanced in the saddle."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; horse and rider stay the exact same size in the frame throughout. "
+            "Rider leans forward in the saddle and executes one decisive sabre slash toward the right, "
+            "horse surges briefly in place, then both return cleanly to the exact starting ready pose."
+        ),
+    },
+    "trench-infantry": {
+        "idle": (
+            "WWI trench infantryman standing at the ready in place: subtle calm breathing loop, "
+            "steel helmet and greatcoat barely shifting, bayoneted bolt-action rifle held steady."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: WWI trench infantryman marching steadily forward in place "
+            "in a low combat stride for the entire clip, rifle held ready at hip/chest, alternating boots."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the soldier stays the exact same size in the frame throughout. "
+            "Braces and fires one sharp rifle shot toward the right with a brief compact muzzle flash right at the barrel (or short bayonet thrust), "
+            "then returns cleanly to the exact starting ready pose."
+        ),
+    },
+    "howitzer": {
+        "idle": (
+            "WWI heavy howitzer artillery piece (and crew if present) at the ready in place: subtle calm idle loop, "
+            "carriage and spoked wheels completely still, slight breathing/ready shift if crew is present."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: WWI howitzer rolling steadily forward in place at a slow march pace "
+            "for the entire clip, heavy wheels turning smoothly with slight natural suspension bounce."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the howitzer stays the exact same size in the frame throughout. "
+            "Fires one heavy shell diagonally toward the right: brief compact muzzle flash and small smoke puff right at the barrel tip (never expanding across the frame), "
+            "crisp backward hydraulic recoil of the barrel and carriage, then resets smoothly to the exact starting ready pose."
+        ),
+    },
+    "landship": {
+        "idle": (
+            "WWI rhomboid landship tank idling in place: subtle mechanical engine vibration, "
+            "tiny faint exhaust wisp near the rear pipe, hull and armored sponsons stationary."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: WWI rhomboid landship tank clanking steadily forward in place "
+            "for the entire clip, continuous armored track treads cycling smoothly around the hull with slight heavy pitch."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the landship stays the exact same size in the frame throughout. "
+            "Sponson gun fires one crisp shot toward the right with a brief compact muzzle flash right at the barrel tip, "
+            "hull rocks back slightly from recoil, then settles smoothly back to the exact starting pose."
+        ),
+    },
+    "infantry": {
+        "idle": (
+            "Modern WWII-era infantry soldier standing at the ready in place: subtle calm breathing loop, "
+            "gentle weight shift in combat boots, rifle held ready across chest."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: Modern infantry soldier advancing steadily in place "
+            "at a brisk tactical jog/march for the entire clip, rifle held ready, crisp alternating boots."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the soldier stays the exact same size in the frame throughout. "
+            "Shoulders the rifle and fires a short crisp burst toward the right with a brief compact muzzle flash right at the barrel, "
+            "absorbs light recoil, then returns cleanly to the exact starting ready pose."
+        ),
+    },
+    "artillery": {
+        "idle": (
+            "Modern towed artillery gun (and crew if present) at the ready in place: subtle calm idle loop, "
+            "gun carriage and rubber-tired wheels completely still, slight ready shift if crew is present."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: Modern artillery carriage rolling steadily forward in place "
+            "at a steady pace for the entire clip, wheels rotating smoothly with slight suspension bounce."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the artillery piece stays the exact same size in the frame throughout. "
+            "Fires one shell diagonally toward the right: brief compact muzzle flash and small smoke puff right at the muzzle brake (contained near the barrel), "
+            "sharp backward barrel recoil on the cradle, then resets smoothly to the exact starting ready pose."
+        ),
+    },
+    "tank": {
+        "idle": (
+            "WWII battle tank idling in place: subtle mechanical engine thrum, slight antenna sway, "
+            "hull and turret steady."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: WWII battle tank rolling steadily forward in place "
+            "for the entire clip, road wheels spinning and steel treads cycling smoothly with subtle suspension rock."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the tank stays the exact same size in the frame throughout. "
+            "Main turret cannon fires one shell toward the right: brief compact muzzle flash and small smoke puff right at the barrel tip (never filling the frame), "
+            "crisp barrel recoil and slight hull rock, then settles smoothly back to the exact starting pose."
+        ),
+    },
 }
 
 

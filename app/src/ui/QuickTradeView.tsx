@@ -378,7 +378,8 @@ export function QuickTradeView({ view, orders, unmetCount, onOpenDeal }: {
   const buyableCount = useMemo(() => buyableResources(view, orders).length, [view, orders]);
 
   // Empires in the rivals table's order (VP), one row each.
-  const teams = (rows.get(TRADE_TREATIES[0]) ?? []).map((r) => r.team)
+  const firstTreaty = TRADE_TREATIES[0];
+  const teams = (firstTreaty ? rows.get(firstTreaty) ?? [] : []).map((r) => r.team)
     .sort((a, b) => view.standings.findIndex((s) => s.team === a) - view.standings.findIndex((s) => s.team === b));
   const cell = (team: TeamId, kind: TreatyKind) => rows.get(kind)?.find((r) => r.team === team);
 
@@ -434,7 +435,7 @@ export function QuickTradeView({ view, orders, unmetCount, onOpenDeal }: {
               {TRADE_TREATIES.map((k) => <th scope="col" key={k}><span className="trade-head"><TreatyEmblem kind={k} size={16} />{treatyLabel(k)}</span></th>)}
             </tr></thead>
             <tbody>{teams.map((team) => {
-              const relation = cell(team, TRADE_TREATIES[0])?.relation;
+              const relation = firstTreaty ? cell(team, firstTreaty)?.relation : undefined;
               const state = relation?.state ?? 'War';
               const joinWar = cell(team, 'Alliance')?.joinWar;
               return <tr key={team} data-testid="trade-row" data-team={team} style={{ ['--empire' as string]: playerColor(empireMembers(view, team)[0]?.id) }}>

@@ -2,8 +2,8 @@
 import { pledgesWithWar } from './rivalWin';
 import { atWar, peacefulAt, peacefulRangedAt, queueDiplomacy, unqueuedTeams, warDeclaration, warQueuedNow } from './diplomacy';
 import { isReadOnlyObserver, useGame } from './store';
-import type { Hex, Order, PlayerView, TeamId, UnitView } from './types';
-import { clearUnitOrder, pendingUnitOrder, setAirOrder, setUnitOrder, unitsNeedingOrders } from './orders';
+import type { Hex, Order, PlayerView, TeamId, UnitView, VeteranPerk } from './types';
+import { clearUnitOrder, pendingUnitOrder, setAirOrder, setPromoteOrder, setUnitOrder, unitsNeedingOrders } from './orders';
 import { distance, hexEq } from './hex';
 import { shotBlockReason } from './los';
 import { feel } from './feel';
@@ -413,6 +413,25 @@ export function siegeSelected() {
   if (!u?.siege_offer) return;
   if (u.siege_offer.blocker && pendingUnitOrder(st().orders[st().seat], u.id)?.type !== 'UpgradeSiege') { refuse(u.siege_offer.blocker); return; }
   issue({ type: 'UpgradeSiege', unit: u.id }, false);
+}
+
+/** Choose a binary A/B veteran specialization for the selected unit (core `Order::PromoteUnit`). */
+/** Queue a free-action veteran specialization for a specific own unit without touching its normal order. */
+export function promoteUnit(unitId: number, perk: VeteranPerk): boolean {
+  const s = st();
+  const v = seatView();
+  if (!v || v.finished || isReadOnlyObserver(s)) return false;
+  const u = v.units.find((x) => x.id === unitId && x.owner === v.me);
+  if (!u?.promotion_choices?.includes(perk)) return false;
+  s.editOrders((orders) => setPromoteOrder(orders, u.id, perk), 'commit');
+  return true;
+}
+
+/** Choose a binary A/B veteran specialization for the selected ground combat unit (free action). */
+export function promoteSelected(perk: VeteranPerk) {
+  const u = selectedOwnUnit();
+  if (!u?.promotion_choices?.includes(perk)) return;
+  promoteUnit(u.id, perk);
 }
 
 /** Pillage the enemy improved resource tile the selected unit stands on (core `Order::Pillage`). */

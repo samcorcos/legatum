@@ -847,7 +847,9 @@ pub fn reset_turn(state: &mut GameState) {
         } else {
             data::ROAD_MOVES
         };
-        u.moves_left = rules.unit_moves_made_by(faction, faction, u.kind) + road;
+        u.moves_left = rules.unit_moves_made_by(faction, faction, u.kind)
+            + road
+            + super::promotion::movement_bonus(&u.promotions);
         u.acted = false;
         if u.automation.is_some() {
             u.goto = None;
@@ -864,6 +866,45 @@ pub fn apply_unit_orders(
 ) -> UnitPlan {
     let mut plan = UnitPlan::default();
     let declared = declared_wars(state, orders);
+    // Free-action veteran promotions resolve first so perk bonuses (including +1 movement)
+    // and +20 HP healing apply immediately before the unit's normal action this turn.
+    for (&player, os) in orders {
+        let mut promoted = BTreeSet::new();
+        for order in os.iter() {
+            let Order::PromoteUnit { unit: id, perk } = order else {
+                continue;
+            };
+            let fail = |reason: String| Event::OrderFailed { player, reason };
+            if !promoted.insert(*id) {
+                events.push(fail(format!(
+                    "Unit {} already had a promotion order this turn; extra order ignored",
+                    id.0
+                )));
+                continue;
+            }
+            match super::promotion::check_promote(state, player, *id, *perk) {
+                Ok(()) => {
+                    let u = state.units.get_mut(id).expect("unit");
+                    let kind = u.kind;
+                    let pos = u.pos;
+                    u.promotions.push(*perk);
+                    let before_hp = u.hp;
+                    u.hp = (u.hp + super::promotion::PROMOTION_HEAL_HP).min(data::UNIT_HP);
+                    let healed = u.hp - before_hp;
+                    u.moves_left += super::promotion::movement_bonus(&[*perk]);
+                    events.push(Event::UnitSpecialized {
+                        unit: *id,
+                        owner: player,
+                        unit_kind: kind,
+                        perk: *perk,
+                        healed,
+                        at: pos,
+                    });
+                }
+                Err(r) => events.push(fail(format!("Promotion of unit {} failed: {r}", id.0))),
+            }
+        }
+    }
     for (&player, os) in orders {
         let mut acted = BTreeSet::new();
         let mut view = None;
@@ -1356,6 +1397,10 @@ pub fn resting_heal(state: &GameState, u: &crate::state::Unit) -> Breakdown {
             data::HEAL_FIELD
         },
     );
+    let perk_heal = super::promotion::rest_heal_bonus(&u.promotions);
+    if perk_heal > 0 {
+        result.add("Stalwart", perk_heal);
+    }
     result
 }
 

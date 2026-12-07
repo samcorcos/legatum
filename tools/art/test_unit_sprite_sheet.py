@@ -222,6 +222,70 @@ class UnitSpriteSheetTests(unittest.TestCase):
         h_b = M.foot_anchor(M.chroma_key_despill(b))[2]
         self.assertEqual(h_a, h_b)
 
+    def test_tall_narrow_figure_does_not_clip_top_edge(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            frames = []
+            for k in range(24):
+                img = np.full((160, 160, 3), (255, 0, 255), dtype=np.uint8)
+                bob = int(round(2 * np.sin(2 * np.pi * k / 12.0)))
+                img[20 + bob : 140 + bob, 66:94] = (170, 130, 90)
+                frames.append(img)
+            clip_path = os.path.join(tmp, "tall.mp4")
+            cmd = [
+                "ffmpeg",
+                "-y",
+                "-loglevel",
+                "error",
+                "-f",
+                "rawvideo",
+                "-pix_fmt",
+                "rgb24",
+                "-s",
+                "160x160",
+                "-r",
+                "24",
+                "-i",
+                "-",
+                "-c:v",
+                "libx264",
+                "-pix_fmt",
+                "yuv444p",
+                "-crf",
+                "0",
+                clip_path,
+            ]
+            proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+            assert proc.stdin is not None
+            for fr in frames:
+                proc.stdin.write(fr.tobytes())
+            proc.stdin.close()
+            self.assertEqual(proc.wait(), 0)
+            out_dir = os.path.join(tmp, "out")
+            rc = M.main(
+                [
+                    "build",
+                    "--slug",
+                    "settler",
+                    "--mode",
+                    "painterly",
+                    "--cell",
+                    "128",
+                    "--work-size",
+                    "160",
+                    "--clip",
+                    f"idle={clip_path}",
+                    "--out-dir",
+                    out_dir,
+                    "--format",
+                    "webp",
+                ]
+            )
+            self.assertEqual(rc, 0)
+            with Image.open(os.path.join(out_dir, "settler-idle-sheet.webp")) as im:
+                sheet = np.asarray(im.convert("RGBA"))
+            # Top row of each SE cell must remain transparent so tall figures never clip their heads.
+            self.assertEqual(int(sheet[0, :, 3].max()), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

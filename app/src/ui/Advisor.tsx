@@ -74,6 +74,7 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     }
     case 'found': return action(/^Found City/i);
     case 'pillage': return action(/^Pillage/i);
+    case 'promote': return document.querySelector<HTMLElement>('[data-testid="veteran-promotion-picker"]');
     case 'fortify': return action(/^(Fortify|Sleep)/i);
     case 'skip': return action(/^Skip/i);
     case 'explore': return action(/^Auto-explore/i);
@@ -162,7 +163,7 @@ export function stepInstruction(
   }
   if (step.target?.kind === 'control' && step.target.name === 'diplomacy' && kind === 'rivals-diplomacy') {
     return step.instruction.replace(/^Open Rivals in the leader ribbon, (click|tap) Diplomacy/, (_, verb: string) =>
-      `${verb[0].toUpperCase()}${verb.slice(1)} Diplomacy in Rivals`);
+      `${verb.charAt(0).toUpperCase()}${verb.slice(1)} Diplomacy in Rivals`);
   }
   return step.instruction;
 }

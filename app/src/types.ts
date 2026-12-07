@@ -36,6 +36,15 @@ export type UnitKind =
   | 'MechanisedInfantry' | 'MainBattleTank' | 'RocketArtillery' | 'JetFighter' | 'JetBomber';
 /** A military unit's class (core `UnitClass`): melee beats mounted, ranged beats melee, mounted beats ranged. */
 export type UnitClass = 'Melee' | 'Ranged' | 'Mounted' | 'Air';
+export type VeteranPerk =
+  | 'Bulwark' | 'Shock' | 'HoldTheLine' | 'Breacher' | 'Stalwart' | 'Vanguard'
+  | 'Volley' | 'Siegecraft' | 'Overwatch' | 'Deadeye' | 'FieldBattery' | 'Bombardment'
+  | 'Charge' | 'Raider' | 'HeavyArmour' | 'Breakthrough' | 'Pursuit' | 'Outflank';
+
+export interface PendingPromotion {
+  unit: UnitId;
+  perk: VeteranPerk;
+}
 export type AttackMode = 'Melee' | 'Ranged';
 /** Core `forecast::AlongsideAttack`: another of your units already ordered to attack the same tile this turn. */
 export interface AlongsideAttack { unit: number; mode: AttackMode }
@@ -375,6 +384,10 @@ export interface UnitView {
   xp?: number | null;
   /** Own military units only: cumulative XP for the next level; absent at the maximum level. */
   xp_next?: number | null;
+  /** Chosen A/B veteran specializations (public, like `level`). */
+  promotions?: VeteranPerk[];
+  /** Own ground combat units only: binary A/B specializations ready to pick via `PromoteUnit`. */
+  promotion_choices?: [VeteranPerk, VeteranPerk] | null;
   /** Own units only, occupation lock: the civ this unit is locked in its city against. */
   occupation_lock?: PlayerId | null;
   /** Gold to upgrade now, if possible. */
@@ -1359,6 +1372,8 @@ export type Order =
   | { type: 'BuyTile'; city: CityId; tile: Hex }
   /** Buy Siege for a land military unit in own territory: its attacks do full damage to enemy Walls up to its owner's Siege level, for good (core `rules::siege`). */
   | { type: 'UpgradeSiege'; unit: UnitId }
+  /** Choose one of the two A/B veteran specializations for a ground combat unit (core `Order::PromoteUnit`). */
+  | { type: 'PromoteUnit'; unit: UnitId; perk: VeteranPerk }
   /** Land military unit pillages an at-War empire's improved resource tile (core `Order::Pillage`). */
   | { type: 'Pillage'; unit: UnitId }
   | { type: 'Action'; action: GameAction }
@@ -1559,6 +1574,7 @@ export type Event =
   /** The number of your buildings and units idle for lack of `resource` changed (0: supply covers every user again). */
   | { type: 'SupplyShortage'; player: PlayerId; resource: Resource; idle: number; supplied: number; used: number }
   | { type: 'UnitPromoted'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; level: number; at: Hex }
+  | { type: 'UnitSpecialized'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; perk: VeteranPerk; healed: number; at: Hex }
   | { type: 'SpartaKillHeal'; player: PlayerId; unit: UnitId; victim_owner: PlayerId; unit_kind: UnitKind; hp_healed: number }
   | { type: 'SpartaConquest'; city: CityId; player: PlayerId; units_healed: number }
   | { type: 'OrderFailed'; player: PlayerId; reason: string }

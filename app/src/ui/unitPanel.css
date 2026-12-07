@@ -109,3 +109,57 @@
   .game .refined-unit-panel .unit-dismiss .act { padding: 3px 6px; min-height: 22px; }
 }
 .game .refined-unit-panel .act[aria-expanded='true'] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+
+/* Chosen A/B veteran specializations: compact gilt pills below rank. */
+.game .refined-unit-panel .up-perks { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.game .refined-unit-panel .up-perk-pill {
+  display: inline-flex; align-items: center; gap: 3px;
+  padding: 1px 6px; font: 600 10px/1.35 var(--sans);
+  color: #7a5c0a; background: color-mix(in srgb, #c89d28 14%, var(--panel));
+  border: 1px solid color-mix(in srgb, #b88b1e 45%, var(--rule)); border-radius: 2px;
+  cursor: help;
+}
+
+/* Inline binary A/B veteran promotion picker (zero modal clutter). */
+.game .refined-unit-panel .unit-promote {
+  display: flex; flex-direction: column; gap: 5px;
+  padding: 7px 8px;
+  background: color-mix(in srgb, #c89d28 10%, var(--panel-2));
+  border: 1px solid color-mix(in srgb, #b88b1e 55%, var(--rule));
+}
+.game .refined-unit-panel .promote-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  font: 700 11px/1.2 var(--sans); letter-spacing: .04em; text-transform: uppercase;
+  color: #7a5c0a;
+}
+.game .refined-unit-panel .promote-head > span:first-child { display: inline-flex; align-items: center; gap: 5px; }
+.game .refined-unit-panel .promote-heal {
+  font: 600 10px/1.2 var(--sans); letter-spacing: 0; text-transform: none;
+  color: var(--good, #2e6b3e);
+}
+.game .refined-unit-panel .promote-choices {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+}
+.game .refined-unit-panel .promote-choice-wrap { display: flex; min-width: 0; }
+.game .refined-unit-panel .promote-choice {
+  flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  padding: 6px 7px; text-align: left; cursor: pointer;
+  background: var(--field); color: var(--ink);
+  border: 1px solid color-mix(in srgb, #b88b1e 55%, var(--rule-2));
+  border-radius: 2px;
+  transition: background-color .12s ease, border-color .12s ease;
+}
+.game .refined-unit-panel .promote-choice:hover {
+  background: color-mix(in srgb, #c89d28 16%, var(--field));
+  border-color: #9e7410;
+}
+.game .refined-unit-panel .promote-choice.active {
+  background: var(--primary-bg); border-color: var(--primary-bg); color: var(--primary-ink);
+}
+.game .refined-unit-panel .promote-choice-name { font: 700 12px/1.2 var(--sans); }
+.game .refined-unit-panel .promote-choice-effect { font: 400 10.5px/1.25 var(--sans); color: var(--ink-2); }
+.game .refined-unit-panel .promote-choice.active .promote-choice-effect { color: var(--primary-sub); }
+@media (max-height: 700px) {
+  .game .refined-unit-panel .unit-promote { padding: 5px 6px; gap: 4px; }
+  .game .refined-unit-panel .promote-choice { padding: 4px 6px; }
+}

@@ -217,9 +217,9 @@ export class FixtureClient extends WasmClient {
   }
   override view(player: number): PlayerView { this.sync(); return { ...super.view(player) }; }
   override validate(player: number, orders: Order[]): OrderError[] { this.sync(); return super.validate(player, orders); }
-  override forecast(player: number, unit: number, target: Hex, mode: AttackMode): BattleForecast | null { this.sync(); return super.forecast(player, unit, target, mode); }
-  override assault(player: number, unit: number, target: Hex, mode: AttackMode, alongside: AlongsideAttack[]): CityAssaultForecast | null { this.sync(); return super.assault(player, unit, target, mode, alongside); }
-  override combinedForecast(player: number, target: Hex, attacks: import('../types').CombinedAttackInput[], queueRevision?: number, departing?: number[]): import('../types').CombinedUnitForecast | null { this.sync(); return super.combinedForecast(player, target, attacks, queueRevision, departing); }
+  override forecast(player: number, unit: number, target: Hex, mode: AttackMode, pendingPromotions?: import('../types').PendingPromotion[]): BattleForecast | null { this.sync(); return super.forecast(player, unit, target, mode, pendingPromotions); }
+  override assault(player: number, unit: number, target: Hex, mode: AttackMode, alongside: AlongsideAttack[], pendingPromotions?: import('../types').PendingPromotion[]): CityAssaultForecast | null { this.sync(); return super.assault(player, unit, target, mode, alongside, pendingPromotions); }
+  override combinedForecast(player: number, target: Hex, attacks: import('../types').CombinedAttackInput[], queueRevision?: number, departing?: number[], pendingPromotions?: import('../types').PendingPromotion[]): import('../types').CombinedUnitForecast | null { this.sync(); return super.combinedForecast(player, target, attacks, queueRevision, departing, pendingPromotions); }
   override endTurn(orders: Record<number, Order[]>): TurnResult {
     this.sync();
     const players = this.fixture?.players ?? (JSON.parse(super.save()) as { players: { is_human: boolean }[] }).players.map((p, id) => ({ id, isHuman: p.is_human }));

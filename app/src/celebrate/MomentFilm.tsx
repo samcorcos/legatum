@@ -12,7 +12,8 @@ const played = new WeakSet<Moment>();
 export function MomentFilm({ moment, children }: { moment: Moment; children: ReactNode }) {
   const reduced = useReducedMotion();
   const animations = useCombatFx(s => s.enabled);
-  const id = moment.meeting ? `first-contact/${moment.meeting.members[0].faction.toLowerCase()}` : moment.wonder ? `wonders/${moment.wonder}` : null;
+  const leadFaction = moment.meeting?.members[0]?.faction;
+  const id = leadFaction ? `first-contact/${leadFaction.toLowerCase()}` : moment.wonder ? `wonders/${moment.wonder}` : null;
   const url = !reduced && animations && id ? filmUrl(id) : null;
   const [done, setDone] = useState(() => played.has(moment));
   const ended = useRef(0);
@@ -41,7 +42,7 @@ export function MomentFilm({ moment, children }: { moment: Moment; children: Rea
         const index = buttons.indexOf(document.activeElement as HTMLElement);
         if (buttons.length) {
           e.preventDefault(); e.stopImmediatePropagation();
-          buttons[(index + (e.shiftKey ? -1 : 1) + buttons.length) % buttons.length].focus();
+          buttons[(index + (e.shiftKey ? -1 : 1) + buttons.length) % buttons.length]?.focus();
         }
       }
     };

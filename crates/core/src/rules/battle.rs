@@ -92,6 +92,7 @@ fn unit_defense_on(
     state: &GameState,
     u: &crate::state::Unit,
     terrain: Terrain,
+    in_city: bool,
     fortify: i32,
 ) -> Breakdown {
     let off = state.setup.rule_experiments.faction_rules_off;
@@ -106,6 +107,16 @@ fn unit_defense_on(
         terrain,
         fortify,
         promotion::level_for_rules(off, faction, u.xp),
+    );
+    combat::add_defense_perk_bonuses(
+        &mut strength,
+        off,
+        faction,
+        made_by,
+        u.kind,
+        &u.promotions,
+        terrain,
+        in_city,
     );
     combat::add_phalanx_rules(
         &mut strength,
@@ -157,7 +168,7 @@ fn plan_fight_inner(
     target: Target,
     kind: FightKind,
     defender_leaving: bool,
-    defend_on: Option<Terrain>,
+    defend_on: Option<(Terrain, bool)>,
 ) -> Fight {
     let level = |u: &crate::state::Unit| {
         promotion::level_for_rules(
@@ -167,6 +178,10 @@ fn plan_fight_inner(
         )
     };
     let a = &state.units[&attacker];
+    let target_wounded = match target {
+        Target::Unit(d) => state.units[&d].hp < data::UNIT_HP,
+        Target::City(_) => false,
+    };
     let mut attacker_strength = combat::attack_strength_rules(
         state.setup.rule_experiments.faction_rules_off,
         state.player(a.owner).faction,
@@ -179,6 +194,17 @@ fn plan_fight_inner(
         has_phalanx_neighbour(state, a),
         crate::resources::unit_unsupplied(state, a),
         matches!(target, Target::City(_)),
+    );
+    combat::add_attack_perk_bonuses(
+        &mut attacker_strength,
+        state.setup.rule_experiments.faction_rules_off,
+        state.player(a.owner).faction,
+        state.made_by(a),
+        a.kind,
+        &a.promotions,
+        kind == FightKind::Ranged,
+        matches!(target, Target::City(_)),
+        target_wounded,
     );
     let rules = state.setup.rule_experiments;
     let covered = siege_cover(state, a);
@@ -206,13 +232,17 @@ fn plan_fight_inner(
                     level(d),
                 ),
                 _ => {
-                    let terrain = defend_on.unwrap_or_else(|| {
-                        state.map.get(d.pos).map_or(Terrain::Plains, |t| t.terrain)
+                    let (terrain, in_city) = defend_on.unwrap_or_else(|| {
+                        (
+                            state.map.get(d.pos).map_or(Terrain::Plains, |t| t.terrain),
+                            state.city_at(d.pos).is_some(),
+                        )
                     });
                     unit_defense_on(
                         state,
                         d,
                         terrain,
+                        in_city,
                         if defender_leaving || defend_on.is_some() {
                             0
                         } else {
@@ -223,6 +253,17 @@ fn plan_fight_inner(
             };
             let mut strength = strength;
             if kind == FightKind::Meeting {
+                combat::add_attack_perk_bonuses(
+                    &mut strength,
+                    state.setup.rule_experiments.faction_rules_off,
+                    state.player(d.owner).faction,
+                    state.made_by(d),
+                    d.kind,
+                    &d.promotions,
+                    false,
+                    false,
+                    a.hp < data::UNIT_HP,
+                );
                 combat::add_phalanx_rules(
                     &mut strength,
                     state.setup.rule_experiments.faction_rules_off,
@@ -517,7 +558,7 @@ fn direct_damage(
             FightKind::Melee
         },
         leaving.contains(&unit),
-        supporter.then_some(terrain),
+        supporter.then_some((terrain, true)),
     );
     combat::damage(
         planned.attacker_strength.total,
@@ -546,13 +587,13 @@ pub fn soak(state: &GameState, unit: UnitId, attackers: &[UnitId], terrain: Terr
                 Target::Unit(unit),
                 FightKind::Melee,
                 true,
-                Some(terrain),
+                Some((terrain, true)),
             );
             let hit = combat::damage(f.attacker_strength.total, f.defender_strength.total, 100);
             hp * 1000 / i64::from(hit.max(1))
         })
         .min()
-        .unwrap_or_else(|| hp * i64::from(unit_defense_on(state, u, terrain, 0).total))
+        .unwrap_or_else(|| hp * i64::from(unit_defense_on(state, u, terrain, true, 0).total))
 }
 
 /// Take a city's Walls down: every building of the Walls line goes, the level is 0 and the bar's
@@ -681,7 +722,7 @@ fn split_counterattacks(state: &GameState, fights: &mut [Fight], events: &[Event
                     Target::Unit(*s),
                     FightKind::Melee,
                     true,
-                    Some(*terrain),
+                    Some((*terrain, true)),
                 );
                 total += combat::damage(
                     reply.defender_strength.total,
@@ -1365,6 +1406,16 @@ pub fn resolve_ranged(
                     state.player(u.owner).faction,
                     u.xp,
                 ),
+            );
+            combat::add_defense_perk_bonuses(
+                &mut defense,
+                state.setup.rule_experiments.faction_rules_off,
+                state.player(u.owner).faction,
+                state.made_by(u),
+                u.kind,
+                &u.promotions,
+                state.map.get(u.pos).map_or(Terrain::Plains, |t| t.terrain),
+                state.city_at(u.pos).is_some(),
             );
             combat::add_phalanx_rules(
                 &mut defense,

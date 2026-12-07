@@ -314,6 +314,33 @@ pub enum UnitClass {
     Air,
 }
 
+/// Binary A/B veteran specialization chosen at tiers 1, 2 and 3 (`rules::promotion`).
+/// Persists across unit upgrades within the same combat class.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum VeteranPerk {
+    // Melee (Tier 1: Bulwark vs Shock, Tier 2: HoldTheLine vs Breacher, Tier 3: Stalwart vs Vanguard)
+    Bulwark,
+    Shock,
+    HoldTheLine,
+    Breacher,
+    Stalwart,
+    Vanguard,
+    // Ranged (Tier 1: Volley vs Siegecraft, Tier 2: Overwatch vs Deadeye, Tier 3: FieldBattery vs Bombardment)
+    Volley,
+    Siegecraft,
+    Overwatch,
+    Deadeye,
+    FieldBattery,
+    Bombardment,
+    // Mounted (Tier 1: Charge vs Raider, Tier 2: HeavyArmour vs Breakthrough, Tier 3: Pursuit vs Outflank)
+    Charge,
+    Raider,
+    HeavyArmour,
+    Breakthrough,
+    Pursuit,
+    Outflank,
+}
+
 /// Where an empire directs Science after its last technology.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ScienceConversion {

@@ -41,7 +41,7 @@ export function WhereToBuild({ item, here, preview = false, onEdit, open, hideNo
   const w = useWhereToBuild(item);
   const editOrders = useGame((s) => s.editOrders);
   const finished = useGame((s) => !!s.views?.[s.seat]?.finished);
-  const faction = useGame((s) => s.views?.[s.seat]?.players.find((p) => p.id === s.views![s.seat].me)?.faction);
+  const faction = useGame((s) => { const v = s.views?.[s.seat]; return v?.players.find((p) => p.id === v.me)?.faction; });
   if (!w || !showsWhereToBuild(w)) return null;
   const summary = whereSummary(w, here);
   // A greyed card already says why; "no city can build it" under it adds nothing.

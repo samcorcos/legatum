@@ -887,6 +887,44 @@ describe('feature discovery', () => {
     expect(discoverySuggestion(ctx, [...seen, 'autoFire'], [], {})?.id).toBe('waypoints');
   });
 
+  it('teaches veteran promotions when an own unit first qualifies, and suppresses once used, ordered, seen or skipped', async () => {
+    const { ctx, scout } = await fixture();
+    const unit = scout;
+    unit.kind = 'Spearman';
+    unit.military = true;
+    unit.xp = 15;
+    unit.promotion_choices = ['Bulwark', 'Shock'];
+
+    // Unselected: step 0 selects the unit tile, step 1 targets the inline promotion picker.
+    const unselected = discoverySuggestion(ctx, seen, [], {});
+    expect(unselected?.id).toBe('promotion');
+    expect(unselected?.current).toBe(0);
+    expect(unselected?.why).toContain('20 health');
+    expect(unselected?.why).toContain('free action');
+    expect(unselected?.steps[0].target).toEqual({ kind: 'tile', hex: unit.pos });
+    expect(unselected?.steps[1].target).toEqual({ kind: 'control', name: 'promote' });
+
+    // Selected: advances directly to step 1 targeting the promotion picker.
+    const selected = discoverySuggestion({ ...ctx, selection: { kind: 'unit', id: unit.id } }, seen, [], {});
+    expect(selected?.id).toBe('promotion');
+    expect(selected?.current).toBe(1);
+
+    // Queuing PromoteUnit counts as using the feature and suppresses the lesson.
+    expect(discoveriesUsed([{ type: 'PromoteUnit', unit: unit.id, perk: 'Bulwark' }])).toContain('promotion');
+    expect(discoverySuggestion({ ...ctx, orders: [{ type: 'PromoteUnit', unit: unit.id, perk: 'Bulwark' }] }, seen, [], {})).toBeNull();
+
+    // A normal unit order (like SkipUnit) does NOT suppress promotion because promoting is a free action.
+    expect(discoverySuggestion({ ...ctx, orders: [{ type: 'SkipUnit', unit: unit.id }] }, seen, [], {})?.id).toBe('promotion');
+
+    // Seen or skipped suppresses the lesson.
+    expect(discoverySuggestion(ctx, [...seen, 'promotion'], [], {})?.id).not.toBe('promotion');
+    expect(discoverySuggestion(ctx, seen, ['promotion'], {})?.id).not.toBe('promotion');
+
+    // Without promotion_choices, the lesson does not fire.
+    unit.promotion_choices = null;
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('promotion');
+  });
+
   it('teaches river Food, crossing cost, road bridges and melee penalty for a Settler near a river or a military unit on one', async () => {
     const { ctx, view, scout } = await fixture();
     // Clear any pre-existing rivers so the test controls river placement deterministically.

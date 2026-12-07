@@ -24,8 +24,8 @@ const shortReason = (reason: string) => /already bought/.test(reason) ? 'Already
  * occupation lock) shows no control: its banner already says it buys nothing.
  */
 export function CityBorders({ city, view, onChoose, slot }: { city: CityView; view: PlayerView; onChoose: () => void; slot: 'row' | 'inline' | 'territory' }) {
-  const orders = useGame((s) => s.orders[s.seat]);
-  const errors = useGame((s) => s.errors[s.seat]);
+  const orders = useGame((s) => s.orders[s.seat]) ?? [];
+  const errors = useGame((s) => s.errors[s.seat]) ?? [];
   const editOrders = useGame((s) => s.editOrders);
   const buy = useMemo(() => tilePurchasePreview(city, view, orders, errors), [city, view, orders, errors]);
   if (!city.detail) return null;

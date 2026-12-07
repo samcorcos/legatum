@@ -40,6 +40,8 @@ export interface MUnit {
   siege?: boolean;
   /** Cumulative combat experience (core `xp`); the promotion level derives from it. */
   xp?: number;
+  /** Chosen A/B veteran specializations (core `promotions`). */
+  promotions?: import('../types').VeteranPerk[];
   fortify: number;
   /** Moved or fought this turn (no healing, no fortify gain). */
   acted: boolean;

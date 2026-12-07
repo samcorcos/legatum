@@ -1,13 +1,30 @@
 // Mirror of crates/core/src/rules/promotion.rs: experience and automatic promotions (Civ 6's
 // experience model without promotion choices). Every number comes from the core through
 // rules.generated.json; these client functions format core-derived previews.
-import type { Faction } from './types';
+import type { Faction, VeteranPerk } from './types';
 import { RULES } from './data';
 
 const P = RULES.promotion;
 export const MAX_LEVEL: number = P.maxLevel;
 const SPARTA_MAX_LEVEL: number = P.spartaMaxLevel;
 export const STRENGTH_PERCENT: number = P.strengthPercent;
+export const MAX_VETERAN_TIERS: number = P.maxVeteranTiers ?? 3;
+export const PROMOTION_HEAL_HP: number = P.healHp ?? 20;
+
+const PERKS = (P.perks ?? {}) as Record<string, { name: string; summary: string }>;
+
+export function perkName(perk: VeteranPerk): string {
+  return PERKS[perk]?.name ?? perk;
+}
+
+export function perkSummary(perk: VeteranPerk): string {
+  return PERKS[perk]?.summary ?? '';
+}
+
+/** Extra movement points granted immediately by a movement veteran perk (core `promotion::movement_bonus`). */
+export function perkMovementBonus(perk: VeteranPerk): number {
+  return perk === 'Vanguard' || perk === 'FieldBattery' || perk === 'Raider' ? 1 : 0;
+}
 
 /** Cumulative XP to reach levels 1..MAX_LEVEL. */
 export const PROMOTION_XP: readonly number[] = P.xp;

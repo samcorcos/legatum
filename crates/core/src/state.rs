@@ -469,6 +469,9 @@ pub struct Unit {
     /// (`rules::promotion::level`). Kept through upgrades. Omitted at 0.
     #[serde(default, skip_serializing_if = "is_zero_u32")]
     pub xp: u32,
+    /// Chosen A/B veteran specializations (`rules::promotion`). Kept through upgrades.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub promotions: Vec<VeteranPerk>,
     /// Fortification defense bonus (0..=FORTIFY_MAX), +3 per full idle turn.
     pub fortify: i32,
     /// Moved or fought this turn (no healing).
@@ -1282,7 +1285,7 @@ impl GameState {
 
     /// The moves `u` gets a turn.
     pub fn unit_moves_of(&self, u: &Unit) -> i32 {
-        self.unit_stats_of(u).moves
+        self.unit_stats_of(u).moves + crate::rules::promotion::movement_bonus(&u.promotions)
     }
 
     /// Whether `owner` has researched Coast embarkation (`data::EMBARK_TECH`).

@@ -1,0 +1,37 @@
+{
+  "slug": "settler",
+  "mode": "painterly",
+  "stoneBase": false,
+  "cell": [
+    128,
+    128
+  ],
+  "pivot": [
+    64,
+    114
+  ],
+  "figureHeightFrac": 0.827,
+  "facings": [
+    "se",
+    "sw"
+  ],
+  "frames": 8,
+  "cycles": {
+    "idle": {
+      "fps": {
+        "se": 5.0,
+        "sw": 5.0
+      },
+      "loop": true,
+      "sheet": "settler-idle-sheet.webp"
+    },
+    "move": {
+      "fps": {
+        "se": 5.6,
+        "sw": 5.6
+      },
+      "loop": true,
+      "sheet": "settler-move-sheet.webp"
+    }
+  }
+}
