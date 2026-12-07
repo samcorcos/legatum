@@ -4490,7 +4490,7 @@ impl Planner<'_> {
                         }
                         None => {
                             !(self.mongol_horde()
-                                && cities + t.settler_pipeline >= 7
+                                && cities + t.settler_pipeline >= 6
                                 && self.view().turn < 150)
                         }
                     } && self.wild_allows_settling();
@@ -7315,7 +7315,7 @@ impl Planner<'_> {
                     .max(self.gold_reserve())
                     .max(self.live_goal_floor());
                 let release_hold = if imminent_defense {
-                    imminent || last_city
+                    imminent || last_city || (self.mongol_horde() && near_enemy)
                 } else {
                     self.defense_risk(c, None).threatened
                 };
