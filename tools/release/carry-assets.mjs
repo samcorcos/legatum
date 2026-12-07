@@ -45,23 +45,26 @@ const ok = (name) => /^assets\/[A-Za-z0-9_.-]+$/.test(name);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const RETRY_ATTEMPTS = 4;
 
-/** Fetch a URL and its full body. Returns null only on non-retryable 4xx (e.g. 404); throws if retries are exhausted. */
+/** Fetch a URL and its full body. Returns null only on HTTP 404; fails immediately on other non-429 4xx; throws if retries are exhausted. */
 async function get(url) {
   let lastError;
   for (let attempt = 0; attempt < RETRY_ATTEMPTS; attempt++) {
+    let permanent = false;
     try {
       const res = await fetch(url, { redirect: 'follow' });
       if (res.ok) {
         const buffer = Buffer.from(await res.arrayBuffer());
         return { buffer, type: res.headers.get('content-type') ?? '' };
       }
-      // Pages answers an unknown address with 404.html; only 429 and 5xx are transient.
-      if (res.status !== 429 && res.status < 500) return null;
       await res.arrayBuffer().catch(() => {});
+      // Pages answers an unknown address with 404; only 429 and 5xx are transient.
+      if (res.status === 404) return null;
       lastError = new Error(`HTTP ${res.status} for ${url}`);
+      if (res.status !== 429 && res.status < 500) permanent = true;
     } catch (err) {
       lastError = err;
     }
+    if (permanent) throw lastError;
     if (attempt + 1 < RETRY_ATTEMPTS) await sleep(150 * (1 << attempt));
   }
   throw lastError ?? new Error(`failed to fetch ${url}`);

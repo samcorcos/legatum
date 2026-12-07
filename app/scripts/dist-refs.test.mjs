@@ -164,6 +164,22 @@ describe('carry-assets', () => {
     expect(deadErr).not.toBeNull();
     expect(deadErr.code).not.toBe(0);
 
+    // HTTP 403 denial: must fail immediately (1 hit, nonzero exit) rather than look like a first deploy.
+    let deniedHits = 0;
+    const denied = createServer((_q, r) => { deniedHits++; r.statusCode = 403; r.end('forbidden'); });
+    await new Promise((ok) => denied.listen(0, '127.0.0.1', ok));
+    const distDenied = site({ 'index.html': '<p>' });
+    try {
+      const deniedRes = await new Promise((resolve) => execFile(process.execPath, [join(tools, 'carry-assets.mjs'), distDenied, '--from', `http://127.0.0.1:${denied.address().port}`],
+        { env: { ...process.env, NO_PROXY: '127.0.0.1', no_proxy: '127.0.0.1' } }, (e, _out, stderr) => resolve({ e, stderr })));
+      expect(deniedRes.e).not.toBeNull();
+      expect(deniedRes.e.code).not.toBe(0);
+      expect(deniedRes.stderr).toContain('HTTP 403');
+      expect(deniedHits).toBe(1);
+    } finally {
+      denied.close();
+    }
+
     // Genuine first deploy (404 on asset-history.json and index.html): succeeds cleanly.
     const empty = createServer((_q, r) => { r.statusCode = 404; r.end(); });
     await new Promise((ok) => empty.listen(0, '127.0.0.1', ok));
