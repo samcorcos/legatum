@@ -34,7 +34,7 @@ export function TrainingLine() {
 /** The turn cell's tooltip lines while the Training search runs. */
 export function TrainingTip() {
   const training = useGame((s) => s.training);
-  const view = useGame((s) => (s.views ? s.views[s.seat] : null));
+  const view = useGame((s) => (s.views ? s.views[s.seat] ?? null : null));
   if (!training || training.waiting || training.progress.done) return null;
   const p = training.progress;
   return <>
@@ -47,7 +47,7 @@ export function TrainingTip() {
 /** End Turn while the search still runs: a calm card naming the battle and the time spent. */
 export function TrainingCard() {
   const training = useGame((s) => s.training);
-  const view = useGame((s) => (s.views ? s.views[s.seat] : null));
+  const view = useGame((s) => (s.views ? s.views[s.seat] ?? null : null));
   const now = useTick(Boolean(training?.waiting));
   if (!training) return null;
   const { title, line, fraction } = cardText(training, view, now);

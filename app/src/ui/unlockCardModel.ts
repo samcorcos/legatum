@@ -199,8 +199,8 @@ const UNIT_BY_WORD = (() => {
 /** "Spearmen can upgrade to Phalangites": both units named, so both can be drawn. */
 export function parseUpgradeEffect(text: string): { from: UnitKind; to: UnitKind } | null {
   const m = /^(.+?) can upgrade to (.+?)( and lose the bow)?$/.exec(text);
-  const from = m && UNIT_BY_WORD.get(m[1]);
-  const to = m && UNIT_BY_WORD.get(m[2]);
+  const from = m?.[1] ? UNIT_BY_WORD.get(m[1]) : undefined;
+  const to = m?.[2] ? UNIT_BY_WORD.get(m[2]) : undefined;
   return from && to ? { from, to } : null;
 }
 
@@ -208,9 +208,10 @@ export function parseUpgradeEffect(text: string): { from: UnitKind; to: UnitKind
  * (core `data::tech_card_effects`). `from` and `to` are the lines' words ("Fighters"), `unit` the unit that gets the clauses. */
 export function parseUpgradeDetail(text: string): { from: string; to: string; fromUnit: UnitKind; unit: UnitKind; clauses: string[] } | null {
   const m = /^(.+?) can upgrade to ([^:]+): (.+)$/.exec(text);
-  const fromUnit = m && UNIT_BY_WORD.get(m[1]);
-  const unit = m && UNIT_BY_WORD.get(m[2]);
-  return m && fromUnit && unit ? { from: m[1], to: m[2], fromUnit, unit, clauses: m[3].split('; ') } : null;
+  const fromWord = m?.[1], toWord = m?.[2], rest = m?.[3];
+  const fromUnit = fromWord ? UNIT_BY_WORD.get(fromWord) : undefined;
+  const unit = toWord ? UNIT_BY_WORD.get(toWord) : undefined;
+  return fromWord && toWord && rest !== undefined && fromUnit && unit ? { from: fromWord, to: toWord, fromUnit, unit, clauses: rest.split('; ') } : null;
 }
 
 const EFFECT_WHY: [RegExp, string][] = [

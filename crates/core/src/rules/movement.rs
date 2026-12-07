@@ -429,18 +429,13 @@ fn can_reach_at_turn_start(
         if !path::border_step(&state.map, a, b, open, exits.as_deref()) {
             return None;
         }
-        state.unit_step_cost_from(u, a, b)
+        state.unit_edge_cost(u, a, b)
     }) else {
         return false;
     };
-    let mut prev = u.pos;
-    path::path_turns(
+    path::path_turns_by_step(
         &route,
-        |h| {
-            let c = state.unit_step_cost_from(u, prev, h).unwrap_or(1);
-            prev = h;
-            c
-        },
+        |a, b| state.unit_edge_cost(u, a, b).unwrap_or(1),
         (u.pos, u.moves_left, max_moves),
         |_| false,
         |_| false,
@@ -1106,10 +1101,12 @@ fn next_step(
         if map.tiles[ai].terrain == Terrain::Coast {
             return Some(1);
         }
+        let step = state.map.step_cost_at(ai, bi)?;
         Some(if is_chariot {
-            data::chariot_step_cost(base, max_moves)
+            let river = step - base;
+            data::chariot_step_cost(base, max_moves) + river
         } else {
-            base
+            step
         })
     };
 
@@ -1684,7 +1681,7 @@ fn movement_round(
             if let Some((landing, total)) = path::hop(
                 route,
                 u.pos,
-                |a, b| state.unit_step_cost_from(u, a, b),
+                |a, b| state.unit_edge_cost(u, a, b),
                 |h| {
                     state.map.index(h).is_some_and(|i| {
                         (flags[i] & BIT_PASSABLE_CITY) != 0
@@ -1732,7 +1729,7 @@ fn movement_round(
         }
         let cost = hop_cost.unwrap_or_else(|| {
             state
-                .unit_step_cost(u, to)
+                .unit_edge_cost(u, u.pos, to)
                 .expect("path steps are passable")
         });
         let normal_step = can_step(u.moves_left, max_moves, cost);

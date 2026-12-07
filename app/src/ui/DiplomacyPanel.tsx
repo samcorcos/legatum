@@ -400,7 +400,8 @@ export function offerForecast(p: PeaceProposal, view: PlayerView, accept: Diplom
   const other = proposalCounterparty(view, p, view.team);
   if (relationWith(view, other)?.state !== 'Alliance') {
     const near = unitsNearOurs(view, other);
-    if (near.length) lines.push({ tone: 'cost', text: `You can’t attack their ${near[0].unit} ${near[0].tiles <= 1 ? 'next to' : `${near[0].tiles} tiles from`} ${near[0].near}${near.length > 1 ? ` (or their ${near.length - 1} other unit${near.length > 2 ? 's' : ''} nearby)` : ''}`, icon: 'unit-spearman' });
+    const closest = near[0];
+    if (closest) lines.push({ tone: 'cost', text: `You can’t attack their ${closest.unit} ${closest.tiles <= 1 ? 'next to' : `${closest.tiles} tiles from`} ${closest.near}${near.length > 1 ? ` (or their ${near.length - 1} other unit${near.length > 2 ? 's' : ''} nearby)` : ''}`, icon: 'unit-spearman' });
   }
   const gold = goldTerm(p, view);
   lines.push(...(gold.length ? gold : [{ tone: 'note' as const, text: 'Costs no Gold' }]));
@@ -434,7 +435,7 @@ export function respondToOffer(p: PeaceProposal, action: DiplomaticAction, forec
 function goToNextAnswer() {
   const s = useGame.getState();
   const view = s.views?.[s.seat];
-  const next = view && pendingDecisions(view, s.orders[s.seat], s.errors[s.seat], s).find((d) => d.kind === 'diplomacy');
+  const next = view && pendingDecisions(view, s.orders[s.seat] ?? [], s.errors[s.seat] ?? [], s).find((d) => d.kind === 'diplomacy');
   if (!next || next.kind !== 'diplomacy') { s.set({ diplomacyOpen: false }); return; }
   s.set({ diplomacyTeam: next.team });
   requestAnimationFrame(() => scrollToTopWithin(document.getElementById(`offer-${next.id}`)?.closest('article')));
@@ -492,7 +493,7 @@ function answerKey(e: KeyboardEvent) {
   const s = useGame.getState();
   const view = s.views?.[s.seat];
   if (!view || view.finished || isReadOnlyObserver(s)) return;
-  const next = pendingDecisions(view, s.orders[s.seat], s.errors[s.seat], s).find((d) => d.kind === 'diplomacy');
+  const next = pendingDecisions(view, s.orders[s.seat] ?? [], s.errors[s.seat] ?? [], s).find((d) => d.kind === 'diplomacy');
   const answer = (id: number) => view.diplomacy.actions.find((a) => a.order.type === 'RespondToProposal' && a.order.proposal === id && a.order.accept === (key === 'a'));
   const call = next?.kind === 'diplomacy' ? incomingCalls(view).find((x) => x.id === next.id) : undefined;
   if (call) {
@@ -997,7 +998,7 @@ function RelationsView({ view }: { view: PlayerView }) {
         <thead><tr><th scope="col">Empire</th>{model.empires.map((empire) => <th scope="col" key={empire.team} title={empire.name}>{mark(empire.team)}<span className="sr-only">{empire.name}</span></th>)}</tr></thead>
         <tbody>{model.empires.map((empire, row) => <tr key={empire.team}>
           <th scope="row" title={empire.name}>{mark(empire.team)}<span>{empire.name}</span></th>
-          {model.cells[row].map((cell) => <td key={cell.b} className={cell.state === 'Self' ? 'relations-self' : undefined}>
+          {(model.cells[row] ?? []).map((cell) => <td key={cell.b} className={cell.state === 'Self' ? 'relations-self' : undefined}>
             {cell.state === 'Self' ? <span role="img" aria-label={`${empire.name}, itself`} title={empire.name} />
               : cell.state === 'Unknown' ? <Tip hoverOnly content={cell.title}><span className="relations-unknown" aria-label={cell.title}>?</span></Tip>
                 : cell.state === 'War' ? <Tip hoverOnly content={cell.title}><span className="relations-cell war" aria-label={cell.title}><TreatyEmblem kind="War" size={23} /></span></Tip>

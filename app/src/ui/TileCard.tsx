@@ -55,7 +55,7 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
     </div>;
     // Rome's Colonia and Egypt's tomb are public: their tile answers the hover with whose goal it is and who scores.
     const goalHere = goalCities(view).filter((g) => hexEq(g.at, hex));
-    if (goalHere.length) return <div className="tilecard" ref={placed.ref} style={placed.style}>
+    if (goalHere[0]) return <div className="tilecard" ref={placed.ref} style={placed.style}>
       <div className="tilecard-head"><b>{goalHere[0].name}</b><span className="muted">{placeName(view, hex)}</span></div>
       {goalHere.map((g) => <div key={g.kind} className="tilecard-row tilecard-goal-city" data-testid={`tile-goal-${g.kind}`}><Icon name={GOAL_CITY_ICON[g.kind]} size={14} /> <Amounts text={goalCityLine(view, g)} /></div>)}
       <div className="tilecard-row muted">Unexplored: its place is public, the land around it is not.</div>
@@ -107,7 +107,7 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
       ? `${improvementName(t.improvement.kind, !!t.improvement.upgraded)} (pillaged): no resource bonus${isStrategic(resource) ? ' or improved supply' : ''} until repaired${t.owner === view.me && builder ? ` from ${builder.name}'s production list` : ''}`
     : hasResourceWorks ? `${improvementName(t.improvement!.kind, !!t.improvement!.upgraded)}: the resource is yielding its bonus`
     : t.owner === null ? (isStrategic(resource) ? 'Unclaimed: bring it inside your borders' : 'Unclaimed: bring it inside your borders to improve it')
-    : t.owner !== view.me ? (isStrategic(resource) ? `${empireHolds([ownerName.split(' · ')[0]])} this deposit.${lackedResources(view.supply).has(resource) ? ` You have no ${RESOURCE_INFO[resource].name} yet: take it or find another.` : ''}` : `In ${ownerName} territory`)
+    : t.owner !== view.me ? (isStrategic(resource) ? `${empireHolds([ownerName.split(' · ')[0] ?? ownerName])} this deposit.${lackedResources(view.supply).has(resource) ? ` You have no ${RESOURCE_INFO[resource].name} yet: take it or find another.` : ''}` : `In ${ownerName} territory`)
     : dormantNote;
   const terrainBonus = !hasResourceWorks && t.improvement && !t.improvement.pillaged
     ? nileYields(faction, improvedTerrainBonus(t.improvement.kind, !!t.improvement.upgraded, !!t.improvement.railways))
@@ -173,6 +173,15 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
         {mc === null ? 'Land units can\'t enter' : t.road ? `Road · costs 1 move (${mc} off road)` : `Costs ${mc} ${mc === 1 ? 'move' : 'moves'}`}
         {def > 0 && ` · ${tileDefenceText(def)}`}
       </div>
+      {!!t.river && (
+        <div className="tilecard-row" data-testid="tile-river">
+          {city
+            ? 'River · +2 Food (fresh water) · −20% melee across'
+            : !t.landmark && mc !== null
+              ? 'River · +1 Food (+2 for a city) · −20% melee across · +1 move across (roads on both sides remove the extra move)'
+              : 'River · −20% melee across · +1 move across (roads on both sides remove the extra move)'}
+        </div>
+      )}
       {owner && (
         <div className="tilecard-row">
           <span className="swatch" style={{ background: playerColor(owner.id) }} />

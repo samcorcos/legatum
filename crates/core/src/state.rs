@@ -239,6 +239,11 @@ pub struct Tile {
     /// leave a tile, whoever owns it. Omitted at 0, so road-free maps keep their hashes.
     #[serde(default, skip_serializing_if = "is_zero_u8")]
     pub road: u8,
+    /// River edges along this tile's hex borders (`crate::rivers`): bit d (0..6) marks a river
+    /// along the edge shared with the neighbour in direction d (`hex::DIRECTIONS[d]`). Symmetric
+    /// across shared edges. Omitted at 0, so river-free maps keep their hashes.
+    #[serde(default, skip_serializing_if = "is_zero_u8")]
+    pub river: u8,
 }
 
 impl Tile {
@@ -255,11 +260,20 @@ impl Tile {
             terrain_improvement: None,
             pillaged: false,
             road: 0,
+            river: 0,
         }
     }
 
     pub fn is_road(&self) -> bool {
         self.road != 0
+    }
+
+    pub fn has_river(&self) -> bool {
+        self.river != 0
+    }
+
+    pub fn has_river_edge(&self, dir: usize) -> bool {
+        (self.river & (1 << (dir % 6))) != 0
     }
 }
 
@@ -356,6 +370,59 @@ impl Map {
 
     pub fn is_road(&self, h: Hex) -> bool {
         self.get(h).is_some_and(Tile::is_road)
+    }
+
+    /// Mark a river edge symmetrically between `a` and `a.neighbor(dir)`.
+    pub fn set_river_edge(&mut self, a: Hex, dir: usize) {
+        let dir = dir % 6;
+        let b = a.neighbor(dir);
+        if let Some(ta) = self.get_mut(a) {
+            ta.river |= 1 << dir;
+        }
+        if let Some(tb) = self.get_mut(b) {
+            tb.river |= 1 << ((dir + 3) % 6);
+        }
+    }
+
+    /// True if `a` and `b` are adjacent hexes separated by a river edge.
+    pub fn has_river_between(&self, a: Hex, b: Hex) -> bool {
+        let Some(dir) = a.direction_to(b) else {
+            return false;
+        };
+        self.get(a).is_some_and(|t| t.has_river_edge(dir))
+    }
+
+    /// True if roads stand on both `a` and `b`, bridging any river edge between them.
+    pub fn is_bridged(&self, a: Hex, b: Hex) -> bool {
+        self.is_road(a) && self.is_road(b)
+    }
+
+    /// True if `a` and `b` are separated by a river edge without roads bridging both sides.
+    pub fn has_unbridged_river(&self, a: Hex, b: Hex) -> bool {
+        self.has_river_between(a, b) && !self.is_bridged(a, b)
+    }
+
+    /// Movement cost for a land unit stepping from `from` to adjacent `to`, or `None` if
+    /// impassable. Crossing an unbridged river edge adds `RIVER_CROSSING_MOVE_COST` (+1).
+    pub fn step_cost(&self, from: Hex, to: Hex) -> Option<i32> {
+        let base = self.move_cost(to)?;
+        let extra =
+            i32::from(self.has_unbridged_river(from, to)) * crate::rivers::RIVER_CROSSING_MOVE_COST;
+        Some(base + extra)
+    }
+
+    /// Indexed form of `step_cost`, fast-pathing tiles with no river edges.
+    #[inline]
+    pub fn step_cost_at(&self, from_idx: usize, to_idx: usize) -> Option<i32> {
+        let base = self.move_cost_at(to_idx)?;
+        if self.tiles[from_idx].river == 0 {
+            return Some(base);
+        }
+        let from = self.hex_at(from_idx);
+        let to = self.hex_at(to_idx);
+        let extra =
+            i32::from(self.has_unbridged_river(from, to)) * crate::rivers::RIVER_CROSSING_MOVE_COST;
+        Some(base + extra)
     }
 }
 
@@ -1245,11 +1312,12 @@ impl GameState {
     }
 
     /// What `u` pays to step from `from` into `to`: `tile_move_cost_for` under its own unit rules,
-    /// or `None` when impassable. Both shore transitions (embarking onto Coast or disembarking from
-    /// Coast onto any passable land, including rough terrain and Egyptian Chariot Archers) cost 1
-    /// move. Movement resolution and route previews both use this.
+    /// including unbridged river crossing cost (`Map::step_cost`), or `None` when impassable. Both
+    /// shore transitions (embarking onto Coast or disembarking from Coast onto any passable land,
+    /// including rough terrain and Egyptian Chariot Archers) cost 1 move. Movement resolution and
+    /// route previews both use this.
     pub fn unit_step_cost_from(&self, u: &Unit, from: Hex, to: Hex) -> Option<i32> {
-        let cost = self.tile_move_cost_for(u.owner, to)?;
+        let base = self.tile_move_cost_for(u.owner, to)?;
         if self
             .map
             .get(from)
@@ -1261,16 +1329,24 @@ impl GameState {
         {
             return Some(1);
         }
+        let step = self.map.step_cost(from, to)?;
+        let river = step - base;
         Some(if self.is_chariot_archer(u) {
-            crate::data::chariot_step_cost(cost, self.unit_moves_of(u))
+            crate::data::chariot_step_cost(base, self.unit_moves_of(u)) + river
         } else {
-            cost
+            step
         })
     }
 
     /// What `u` pays to enter `h` from its current position (`unit_step_cost_from(u, u.pos, h)`).
     pub fn unit_step_cost(&self, u: &Unit, h: Hex) -> Option<i32> {
         self.unit_step_cost_from(u, u.pos, h)
+    }
+
+    /// What `u` pays to step from `from` to adjacent `to`, including unbridged river crossing
+    /// cost and Coast embarkation.
+    pub fn unit_edge_cost(&self, u: &Unit, from: Hex, to: Hex) -> Option<i32> {
+        self.unit_step_cost_from(u, from, to)
     }
 
     /// Whether `u` is an Egyptian Chariot Archer (`data::is_chariot_archer_rules`).

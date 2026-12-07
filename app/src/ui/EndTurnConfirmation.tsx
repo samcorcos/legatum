@@ -41,7 +41,7 @@ export function EndTurnConfirmation({ onConfirm }: { onConfirm: () => void }) {
   const who = namesList(away.map((a) => a.name));
   // Name the decision the primary button leads to (pillar 9), not just "the first one".
   const go = !first ? (away.length ? (away.length === 1 ? `Wait for ${who}` : 'Wait for them') : 'Keep planning') : first.kind === 'diplomacy' ? 'Respond to the offer' : first.kind === 'siege' ? 'Go to the city' : first.kind === 'treasury' ? 'Fix the treasury' : first.kind === 'air' ? 'Review the aircraft'
-    : first.kind === 'unit' ? `Give the ${first.label.split(':')[0].replace(/ #\d+$/, '')} orders` : first.kind === 'city' ? 'Choose production' : 'Choose research';
+    : first.kind === 'unit' ? `Give the ${(first.label.split(':')[0] ?? '').replace(/ #\d+$/, '')} orders` : first.kind === 'city' ? 'Choose production' : 'Choose research';
   return <dialog ref={dialog} className="modal end-turn-confirmation" aria-labelledby={title} aria-describedby={description}
     onCancel={(e) => { e.preventDefault(); close(); }}>
     <button className="icon-btn end-turn-close" onClick={close} aria-label="Keep planning" title="Keep planning (Esc)"><Icon name="ui-cross" size={14} /></button>

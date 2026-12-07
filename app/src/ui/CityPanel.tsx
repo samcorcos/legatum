@@ -125,12 +125,12 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   useEffect(() => () => { const s = useGame.getState(); if (s.improve.hover || s.improve.pick) s.set({ improve: { hover: null, pick: null } }); }, []);
   /** Why the card just clicked can't be built. A queue confirmation never inserts a line: it shows on the Queue button itself. */
   const [notice, setNotice] = useState<{ city: number; key: string; text: string; tone: 'good' | 'bad' } | null>(null);
-  const orders = useGame((s) => s.orders[s.seat]);
+  const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const buildFocus = cityAutomationFocus(city.id, view, orders);
   const automationPlan = buildFocus ? cityAutomationPreview(view, orders) : null;
   const plannedPick = automationPlan?.orders.findLast((o) => o.type === 'SetCityAutomation' && o.city === city.id);
   const autoPick = plannedPick?.type === 'SetCityAutomation' ? plannedPick.picked : null;
-  const errors = useGame((s) => s.errors[s.seat]);
+  const errors = useGame((s) => s.errors[s.seat]) ?? [];
   const client = useGame((s) => s.client);
   const editOrders = useGame((s) => s.editOrders);
   // Hovering the territory bar highlights the tile its next growth claims.
@@ -397,7 +397,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   // Population is territory: the growth bar is the territory bar, and each growth claims a tile.
   const claim = claimSummary(city, view);
   // The rule behind the claim lives in this phrase's tooltip: ring order, then the focus (an auto focus).
-  const focusReason = yields.focus_reason.split(';')[0];
+  const focusReason = yields.focus_reason.split(';')[0] ?? '';
   const claimTip = claim ? <Tip content={<span data-testid="claim-rule">
     <Amounts text={`Ring ${claim.ring}. ${claim.worked ? `Worked as soon as it is claimed: ${claim.effect}.` : claim.handoffTo ? `Beyond ${WORK_RADIUS} tiles from this city: ${claim.handoffTo} takes over and works it at the end of the turn.` : `Beyond ${WORK_RADIUS} tiles from the city: claimed but not worked. It keeps rivals out.`} `} />
     {`Claims the nearest ring first, then the best tile for your focus (${yields.focus}${focusReason.startsWith('building') ? `, from ${focusReason}` : `, ${focusReason}`}). `}
@@ -520,7 +520,8 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   const parked = !producing && !waitingQueue ? banks.find((b) => unavailable.some((u) => sameItem(u.item, b.item))) : undefined;
   const parkedText = (() => {
     if (!parked) return null;
-    const u = unavailable.find((x) => sameItem(x.item, parked.item))!;
+    const u = unavailable.find((x) => sameItem(x.item, parked.item));
+    if (!u) return null;
     const why = whyUnavailable(u);
     const until = why.growth?.startsWith(`${city.name} grows to`) ? why.growth : `${city.name} can build it again (${lowerFirst(why.short)}${why.growth ? `; ${why.growth}` : ''})`;
     return `${city.name} keeps the ${parked.progress} ${faction === 'Egypt' && parked.item.kind === 'Building' ? 'Food-funded progress' : 'Production'} already put into ${theName(itemName(parked.item, faction))} until ${until}.`;
@@ -530,7 +531,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   /** Build completes this decision; the Cities list keeps this panel reachable. */
   const advanceAfterBuild = () => {
     const s = useGame.getState();
-    const pending = pendingDecisions(view, s.orders[s.seat], s.errors[s.seat], s);
+    const pending = pendingDecisions(view, s.orders[s.seat] ?? [], s.errors[s.seat] ?? [], s);
     if (pending.some((decision) => decision.kind === 'city' && decision.id === city.id)) return;
     closeTips();
     document.querySelector<HTMLElement>('[data-game-map]')?.focus({ preventScroll: true });
@@ -822,6 +823,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
     const locked = node.entry.unavailable;
     if (!locked) return renderBuildingNode(node, ancestors);
     const parent = ancestors[ancestors.length - 1];
+    if (!parent) return renderBuildingNode(node, ancestors);
     const name = itemName(locked.item, faction);
     const parentName = itemName(parent, faction);
     const path = [...ancestors, locked.item];
@@ -869,9 +871,10 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
     const remaining = terrainImprovementOptions
       .filter((o) => o.item.kind === 'Improvement' && o.item.improvement === kind && !claimedImprovementTiles.has(`${o.item.tile.q},${o.item.tile.r}`))
       .sort((a, b) => distance(city.pos, (a.item as Extract<ProductionItem, { kind: 'Improvement' }>).tile) - distance(city.pos, (b.item as Extract<ProductionItem, { kind: 'Improvement' }>).tile));
-    if (!remaining.length) return [];
+    const firstRemaining = remaining[0];
+    if (!firstRemaining) return [];
     terrainCounts.set(kind, remaining.length);
-    return [remaining[0]];
+    return [firstRemaining];
   });
   // The same check as the map's faded medallions and the tile card: owned, known and unimproved.
   const dormant = d.territory.filter((h) => { const t = view.tiles[tileIndex(h, view.width, view.height)]; return !!t && isDormant(t, view.me, owner?.faction); }).length;
@@ -941,7 +944,8 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
     if (closedWonder(building)) continue;
     const option = listOptions.find((o) => o.item.kind === 'Wonder' && o.item.building === building);
     if (option) {
-      availableWonderCards.push(renderOption(siteCard(building)));
+      const card = siteCard(building);
+      if (card) availableWonderCards.push(renderOption(card));
       continue;
     }
     const name = baseItemName({ kind: 'Building', building }, faction);
@@ -1051,12 +1055,14 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
           </> : raceLost ? <>
             <span className="cp-now-item"><ItemArt item={{ kind: 'Building', building: raceLost.building }} faction={owner?.faction} size={16} /><span className="cp-now-name">{BUILDING_NAME[raceLost.building]}</span></span>
             <span className="cp-now-tag" data-testid="wonder-lost-tag">lost to {empireOfPlayer(view, raceLost.winner)}</span>
-          </> : waitingQueue ? <>
+          </> : waitingQueue && queue[0] ? <>
             <span className="cp-now-item"><ItemArt item={queue[0]} faction={owner?.faction} size={16} /><span className="cp-now-name">{meterName(queue[0])}</span></span>
             <span className="cp-now-tag">{waitingTag(d) ?? 'waiting'}</span>
           </> : null}{!observerActive && city.owner === view.me && queue.length > 0 && (producing || (waitingQueue && !raceLost)) && (() => {
             // One click to stop the active build (user, 2026-11-01): the next queued item that can start takes over, or the city goes idle.
-            const name = itemName(producing ?? queue[0], owner?.faction);
+            const headItem = producing ?? queue[0];
+            if (!headItem) return null;
+            const name = itemName(headItem, owner?.faction);
             const rest = queue.slice(1);
             const blockedWhy = (item: ProductionItem): string | null => {
               const o = d.options.find((x) => sameItem(x.item, item));
@@ -1065,9 +1071,11 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
               return o.resource_blocker ?? null;
             };
             const first = rest.findIndex((item) => blockedWhy(item) === null);
-            const after = first > 0 ? [rest[first], ...rest.filter((_, k) => k !== first)] : rest;
-            const next = first >= 0 ? rest[first] : null;
-            const tip = `Stop building ${name}: its progress stays banked${next ? `, and ${itemName(next, owner?.faction)} starts${first > 0 ? ` (${itemName(rest[0], owner?.faction)} cannot start: ${blockedWhy(rest[0])})` : ''}` : rest.length ? `. Nothing queued can start yet: ${itemName(rest[0], owner?.faction)} ${blockedWhy(rest[0])}` : ''}`;
+            const firstItem = first >= 0 ? rest[first] : undefined;
+            const after = first > 0 && firstItem ? [firstItem, ...rest.filter((_, k) => k !== first)] : rest;
+            const next = firstItem ?? null;
+            const rest0 = rest[0];
+            const tip = `Stop building ${name}: its progress stays banked${next ? `, and ${itemName(next, owner?.faction)} starts${first > 0 && rest0 ? ` (${itemName(rest0, owner?.faction)} cannot start: ${blockedWhy(rest0)})` : ''}` : rest0 ? `. Nothing queued can start yet: ${itemName(rest0, owner?.faction)} ${blockedWhy(rest0)}` : ''}`;
             return <Tip content={tip} placement="top" className="cp-now-stop-tip"><button className="queue-remove cp-now-stop" data-testid="production-stop" aria-label={`Stop building ${name}`}
               disabled={view.finished} onClick={() => changeQueue(after)}><Icon name="ui-cross" size={12} /></button></Tip>;
           })()}</span>}
@@ -1091,7 +1099,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
         {switchNote && <div className="production-switch" data-testid="production-switch" role="status"><Amounts text={`${switchNote}.`} /></div>}
         {pendingBuy && <div className="production-switch" data-testid="pending-purchase" role="status"><Amounts text={pendingBuyText!} />{' '}<button className="btn quiet" disabled={view.finished} onClick={() => editOrders((ord) => toggleBuy(ord, city.id, pendingBuy.item))}>Cancel</button></div>}
         {egyptBuilding && !tombStopped && <div className="production-switch" data-testid="egypt-construction" role="status">{`${city.name}'s ${nileSurplus} surplus Food goes into the ${producing ? itemName(producing, owner?.faction) : 'build'} this turn, so ${city.name} doesn't grow.`}{growOption && <>{' '}<button className="btn quiet" data-testid="egypt-grow-instead" disabled={view.finished} onClick={() => buildNow(growOption.item)}>Grow instead →</button></>}</div>}
-        {isGrow(producing) && queue.length > 1 && !tombStopped && <div className="production-switch" data-testid="egypt-grow-queue" role="status">{`Grow once, then start the next item (${itemName(queue[1], owner?.faction)}).`}</div>}
+        {isGrow(producing) && queue[1] && !tombStopped && <div className="production-switch" data-testid="egypt-grow-queue" role="status">{`Grow once, then start the next item (${itemName(queue[1], owner?.faction)}).`}</div>}
         {parkedText && <div className="production-choose" data-testid="production-choose"><b>Choose a new build.</b> <Amounts text={parkedText} /></div>}
         {productionWarning && <Tip as="div" className="production-warning" content={FORECAST_ASSUMPTIONS}><Amounts text={productionWarning} /></Tip>}
         {shownBanks.length > 0 && <Tip as="div" className="cp-banked" content="Progress stays with the item you switched away from, in this city. It resumes when you build that item again and never moves to another item. Buying an item is a separate full-price purchase and leaves its banked progress alone.">
@@ -1103,7 +1111,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
       {/* The production queue: its own section under "Now producing", never hidden, with visible reorder and remove controls. */}
       {city.owner === view.me && <section className="cp-block production-queue" data-testid="production-queue" aria-label="Production queue">
         {/* The first item is the one in "Now producing" above, so it is not listed twice; the rows start at #2 and the up arrow on #2 swaps it in. */}
-        {raceLost && queue.length > 0
+        {raceLost && queue[0]
           // The stopped city lists its whole waiting queue: nothing above is "now producing" it.
           ? <div data-testid="wonder-lost-queue"><p className="queue-empty"><span className="lbl">Queue</span> {queue.map((item) => itemName(item, owner?.faction)).join(' → ')} · waits for your choice</p>
             <div className="cp-resume"><button className="btn" disabled={view.finished} onClick={() => changeQueue(queue)}>Resume {itemName(queue[0], owner?.faction)}</button></div></div>
@@ -1129,8 +1137,8 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
                     <span className="queue-name">{name}</span>
                     <span className="queue-sub">{note && <><span className="queue-note">{note}</span><span aria-hidden="true"> · </span></>}<span className={`queue-turns${growTail ? ' queue-turns-wrap' : ''}`} title={waitsFor ? queued!.resource_blocker! : growTail && i < queue.length - 1 ? 'Grow once, then start the next item' : undefined}>{waitsFor ? <>needs <ResourceReason text={waitsFor} resource={waitsFor} /></> : growTail ?? (turns && turns > 0 ? `${turns} turn${turns === 1 ? '' : 's'}` : '—')}</span></span>
                   </span>
-                  <button className="queue-move" aria-label={`Move ${name} up`} title={`Move ${name} up in the queue`} disabled={view.finished} onClick={() => { const next = [...queue]; [next[i - 1], next[i]] = [next[i], next[i - 1]]; changeQueue(next); }}><Icon name="ui-chevron-up" size={14} /></button>
-                  <button className="queue-move" aria-label={`Move ${name} down`} title={`Move ${name} down in the queue`} disabled={view.finished || i === queue.length - 1} onClick={() => { const next = [...queue]; [next[i], next[i + 1]] = [next[i + 1], next[i]]; changeQueue(next); }}><Icon name="ui-chevron-down" size={14} /></button>
+                  <button className="queue-move" aria-label={`Move ${name} up`} title={`Move ${name} up in the queue`} disabled={view.finished} onClick={() => { const next = [...queue]; const prev = next[i - 1]; const cur = next[i]; if (prev && cur) { next[i - 1] = cur; next[i] = prev; changeQueue(next); } }}><Icon name="ui-chevron-up" size={14} /></button>
+                  <button className="queue-move" aria-label={`Move ${name} down`} title={`Move ${name} down in the queue`} disabled={view.finished || i === queue.length - 1} onClick={() => { const next = [...queue]; const cur = next[i]; const after = next[i + 1]; if (cur && after) { next[i] = after; next[i + 1] = cur; changeQueue(next); } }}><Icon name="ui-chevron-down" size={14} /></button>
                   <button className="queue-remove" aria-label={`Remove ${name} from queue`} title={`Remove ${name} from the queue`} disabled={view.finished} onClick={() => changeQueue(queue.filter((_, j) => i !== j))}><Icon name="ui-cross" size={12} /></button>
                 </li>;
               })}

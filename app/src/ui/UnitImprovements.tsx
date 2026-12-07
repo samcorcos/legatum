@@ -24,7 +24,7 @@ export function improvementReason(reason: string | null, resource: Resource | nu
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   const noSupply = `Needs 1 ${resource}: you have none yet. ${fixClause(resource, false, faction)}`;
   const occupied = `No ${resource} to spare: all ${s.supplied.total} of your ${resource} are in use.`;
-  const siegePrefix = (text: string) => `Siege: ${text[0].toLowerCase()}${text.slice(1)}`;
+  const siegePrefix = (text: string) => `Siege: ${text.charAt(0).toLowerCase()}${text.slice(1)}`;
   if (reason !== noSupply && reason !== siegePrefix(noSupply) && !reason.startsWith(occupied) && !reason.startsWith(siegePrefix(occupied))) return reason;
   const subject = reason.startsWith('Siege: ') ? 'Siege' : 'Upgrade';
   const fix = `claim ${s.supplied.total ? `another ${resource}` : withArticle(resource)} deposit or build ${aWorks(resource)} (+${supplyPerMine(faction)})`;
@@ -54,7 +54,8 @@ export function UnitImprovements({ unit, view, check, primary, pending, gold, si
   primary: 'upgrade' | 'siege' | null; pending?: string; gold: number; siegeGold: number; siegeBlocker?: string | null;
 }) {
   const id = useId();
-  const faction = view.players.find((p) => p.id === unit.owner)!.faction;
+  const faction = view.players.find((p) => p.id === unit.owner)?.faction;
+  if (!faction) return null;
   const castrumHeal = faction === 'Rome' && unit.hp < 100
     && view.cities.some((c) => c.owner === unit.owner && c.pos.q === unit.pos.q && c.pos.r === unit.pos.r && c.detail?.buildings.includes('Walls'))
     && unitClass(unit.kind) === 'Melee' ? Math.min(50, 100 - unit.hp) : 0;
@@ -193,10 +194,10 @@ export function upgradeStepBreakdown(b: Breakdown, from: UnitKind, steps: UnitKi
   const groups: number[] = [];
   b.parts.forEach(([label, value], i) => {
     if (label === 'Base upgrade Gold' || i === 0) groups.push(value);
-    else groups[groups.length - 1] += value;
+    else if (groups.length > 0) groups[groups.length - 1] = (groups[groups.length - 1] ?? 0) + value;
   });
   if (!steps.length || groups.length !== steps.length || b.parts[0]?.[0] !== 'Base upgrade Gold') {
     return { total: b.total, parts: [[`${name(from)} → ${name(steps.at(-1) ?? from)}`, b.total]] };
   }
-  return { total: b.total, parts: steps.map((to, i) => [`${name(i ? steps[i - 1] : from)} → ${name(to)}`, groups[i]] as [string, number]) };
+  return { total: b.total, parts: steps.map((to, i) => [`${name(i ? (steps[i - 1] ?? from) : from)} → ${name(to)}`, groups[i] ?? 0] as [string, number]) };
 }

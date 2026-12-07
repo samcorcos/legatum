@@ -18,7 +18,8 @@ const tilePair = (t: UnlockTile): [string | null, string | null] | null => {
   const upgrade = t.kind === 'Effect' ? parseUpgradeEffect(t.name) : null;
   if (upgrade) return [itemArtUrl({ kind: 'Unit', unit: upgrade.from }, t.faction, 128), itemArtUrl({ kind: 'Unit', unit: upgrade.to }, t.faction, 128)];
   // A merged upgrade rule shows the units it makes.
-  if (t.upgrades.length) return [itemArtUrl({ kind: 'Unit', unit: t.upgrades[0].to }, t.faction, 128), t.upgrades[1] ? itemArtUrl({ kind: 'Unit', unit: t.upgrades[1].to }, t.faction, 128) : null];
+  const firstUpgrade = t.upgrades[0];
+  if (firstUpgrade) return [itemArtUrl({ kind: 'Unit', unit: firstUpgrade.to }, t.faction, 128), t.upgrades[1] ? itemArtUrl({ kind: 'Unit', unit: t.upgrades[1].to }, t.faction, 128) : null];
   if (/^Wheat Farms and Pastures upgrade/.test(t.name)) return [slugUrl('improvement-irrigated-farm', 128), slugUrl('improvement-ranch', 128)];
   return null;
 };

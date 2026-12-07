@@ -109,11 +109,13 @@ export function AlarmScreen() {
   const allies = useCoalitionAllies(view ?? null, topRival ?? null);
   const myOrders = useGame((s) => s.orders[s.seat] ?? []);
   const toArms = () => {
-    if (canDeclare && view && allies.length) { close(); return openJoinCoalition(view, alarms[0].team, allies); }
-    if (canDeclare && view) { close(); return openDeclareWar(view, alarms[0].team); }
-    if (alarms[0]?.kind === 'victoryHold' || alarms[0]?.kind === 'victoryNear') return seeRace();
-    if (pending.length > 1 || alarms[0]?.kind === 'warByYou') return close();
-    close(view ? alarmFocus(view, [alarms[0], ...(alarms[0]?.coalition ?? [])]) : null);
+    const first = alarms[0];
+    if (!first) return close();
+    if (canDeclare && view && allies.length) { close(); return openJoinCoalition(view, first.team, allies); }
+    if (canDeclare && view) { close(); return openDeclareWar(view, first.team); }
+    if (first.kind === 'victoryHold' || first.kind === 'victoryNear') return seeRace();
+    if (pending.length > 1 || first.kind === 'warByYou') return close();
+    close(view ? alarmFocus(view, [first, ...(first.coalition ?? [])]) : null);
   };
 
   useEffect(() => {
@@ -153,9 +155,9 @@ export function AlarmScreen() {
     return () => window.removeEventListener('keydown', key, true);
   });
 
-  if (!up || !view) return null;
-  // Wars, and teams starting their win countdown, each lead as a group; anything else leads alone.
   const top = alarms[0];
+  if (!up || !view || !top) return null;
+  // Wars, and teams starting their win countdown, each lead as a group; anything else leads alone.
   const lead = [top, ...(top.coalition ?? [])];
   const rest = alarms.filter((a) => !lead.includes(a));
   const isHold = top.kind === 'victoryHold';

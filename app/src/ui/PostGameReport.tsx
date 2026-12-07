@@ -229,7 +229,9 @@ export function PostGameReport({
     if (!d) return;
     e.preventDefault();
     const j = (i + d + tabs.length) % tabs.length;
-    setTab(tabs[j].id);
+    const nextTab = tabs[j];
+    if (!nextTab) return;
+    setTab(nextTab.id);
     tabRefs.current[j]?.focus();
   };
   let body: ReactNode;

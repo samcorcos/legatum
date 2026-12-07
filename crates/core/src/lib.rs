@@ -32,6 +32,7 @@ pub mod path;
 pub mod projects;
 pub mod research;
 pub mod resources;
+pub mod rivers;
 pub mod rng;
 pub mod roads;
 pub mod rules;
@@ -107,8 +108,9 @@ pub mod rules;
 /// 109: Post-Game Map Replay (#1015): `GameHistory` gains `owner_deltas` (per-turn `(tile_index, Option<PlayerId>)` tile ownership changes) and `city_events` (`CityHistoryEvent`: city foundings, transfers, and removals with tile index and original-capital flag), both omitted when empty; `PlayerView` gains `replay_terrain` (full terrain array, present only when `finished && full`). No rule changes.
 /// 110: Coastal bonus resource Fish (`Resource::Fish` on `Coast`, +2 Food improved, sparse outside start `CLEAR_RADIUS`), turn-one `ImprovementKind::FishingBoats` (30 Production, upgrades to Aquaculture at `GreenRevolution` for +1 Food, un-pillageable like `Aquaculture`), and `settlement::site_potential` counts water yields (`Coast`/`Ocean`) as cities work them (#932).
 /// 111: Ancient `Sailing` technology (#1031): adds `TechId::Sailing` (Ancient, 30 Science, no prerequisites, no Classical dependents; 50 technologies in all) and moves Coast-only unit embarkation (`data::EMBARK_TECH`) from `Currency` to `Sailing`. Save shape is unchanged.
-/// 112: Nine one-line technology cards gain a second line, each reusing an existing rule (#984). Horsemanship: Pastures and Ranches +1 Production (`improvements::production_bonus_tech`), so the Aztecs no longer skip it. Code of Laws: 1 more city free of city upkeep (`economy::city_upkeep_free`). Education: a technology another living empire knows costs a further 5% of its listed cost less (`data::EDUCATION_DIFFUSION_PERCENT`). Banking: Gold purchases cost a tenth less (`economy::buy_percent`, 180%, the Swiss 157%). Ballistics: a land unit earns 1 more XP per shot at a unit (`data::BALLISTICS_XP_BONUS`). Replaceable Parts: a resting unit heals 5 more outside its own territory. Flight: cities see 1 tile farther (`visibility::city_sight`). Electricity: +1 Science per University family. Mass Mobilisation: a resting unit heals 10 more in its own territory. Save shape is unchanged.
-pub const RULES_VERSION: u32 = 112;
+/// 112: Rivers (#1013): deterministic hex-edge rivers (`Tile::river`, `TileView::river`, `rivers::generate`). Cities on a river gain +2 Food (`rivers::RIVER_CITY_FOOD`); non-city passable land tiles adjacent to a river gain +1 Food (`rivers::RIVER_TILE_FOOD`). Melee attacks across a river edge lose 20% base strength (`combat::RIVER_CROSSING_PENALTY_PERCENT`, ranged unaffected). Crossing an unbridged river edge costs +1 movement (`rivers::RIVER_CROSSING_MOVE_COST`), waived when roads stand on both tiles.
+/// 113: Nine one-line technology cards gain a second line, each reusing an existing rule (#984). Horsemanship: Pastures and Ranches +1 Production (`improvements::production_bonus_tech`), so the Aztecs no longer skip it. Code of Laws: 1 more city free of city upkeep (`economy::city_upkeep_free`). Education: a technology another living empire knows costs a further 5% of its listed cost less (`data::EDUCATION_DIFFUSION_PERCENT`). Banking: Gold purchases cost a tenth less (`economy::buy_percent`, 180%, the Swiss 157%). Ballistics: a land unit earns 1 more XP per shot at a unit (`data::BALLISTICS_XP_BONUS`). Replaceable Parts: a resting unit heals 5 more outside its own territory. Flight: cities see 1 tile farther (`visibility::city_sight`). Electricity: +1 Science per University family. Mass Mobilisation: a resting unit heals 10 more in its own territory. Save shape is unchanged.
+pub const RULES_VERSION: u32 = 113;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;

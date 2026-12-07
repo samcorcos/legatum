@@ -262,6 +262,8 @@ export interface TileView {
   improvement?: TileImprovement | null;
   /** The tile's road links (core `Tile::road`): bit d links to the neighbour in direction d, 64 marks a road tile. Public and always current on explored tiles. Absent = no road. */
   road?: number;
+  /** River edges along this tile's hex borders (core `Tile::river`): bit d marks a river along the edge shared with neighbour d. Public on explored tiles. Absent = no river. */
+  river?: number;
   /** Own non-city-centre tile occupied by an enemy military unit or barbarian camp: yields and strategic supply from this tile are 0 while occupied. */
   blocked?: boolean;
 }

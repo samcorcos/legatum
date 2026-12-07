@@ -730,7 +730,7 @@ fn check_known_path(
         if view.tile_move_cost_for(view.me, h).is_none() {
             return Err("route must use explored, passable terrain".into());
         }
-        if view.movement_path(view.me, kind, prev, h).as_deref() != Some(&[h]) {
+        if !view.can_step_borders(view.me, kind, prev, h) {
             return Err(closed_borders(view, "route crosses closed borders", h));
         }
         let enemy = |owner: PlayerId| view.at_war(view.me, owner);
@@ -789,7 +789,7 @@ fn check_automation(
         let cost = view
             .tile(to)
             .filter(|t| t.explored)
-            .and_then(|_| view.tile_move_cost_for(u.owner, to));
+            .and_then(|_| view.unit_step_cost_from(u, from, to));
         let Some(cost) = cost else {
             return Err("auto-explore route must use known passable terrain".into());
         };
@@ -803,7 +803,7 @@ fn check_automation(
         }
         // Adjacent routes must use the mover's same border/egress rule. Checking
         // can_enter alone would forbid legal steps out of newly closed territory.
-        if view.movement_path(u.owner, u.kind, from, to).as_deref() != Some(&[to]) {
+        if !view.can_step_borders(u.owner, u.kind, from, to) {
             return Err("auto-explore route crosses closed borders".into());
         }
         moves = (moves - cost).max(0);
@@ -2946,6 +2946,67 @@ mod tests {
         // Next turn with no orders: archer stays put instead of walking toward the city.
         let (s2, _) = resolve_units(&s1, &no_orders());
         assert_eq!(s2.units[&archer].pos, archer_pos);
+    }
+
+    #[test]
+    fn move_unit_path_allows_direct_river_crossing_even_when_detour_ties_cost() {
+        let mut s = game(&[0, 1]);
+        let from = hex(2, 2);
+        let to = hex(3, 2);
+        let _u = unit(&mut s, 0, UnitKind::Infantry, from);
+        // Put an unbridged river on the direct edge from -> to (cost 2) so a 2-step
+        // open-ground detour around the river has equal cost (2).
+        s.map.set_river_edge(from, from.direction_to(to).unwrap());
+        let view = crate::view::player_view(&s, PlayerId(0));
+        assert!(view.can_step_borders(PlayerId(0), UnitKind::Infantry, from, to));
+        assert!(
+            check_known_path(&view, UnitKind::Infantry, from, to, &[to]).is_ok(),
+            "direct open-border river crossing must not be rejected as closed borders"
+        );
+        // Closed foreign territory across the river is still rejected when at peace.
+        if let Some(d) = s.diplomacy.as_mut() {
+            for r in &mut d.relations {
+                r.state = crate::diplomacy::RelationState::Peace;
+            }
+        }
+        if let Some(t) = s.map.get_mut(to) {
+            t.owner = Some(PlayerId(1));
+        }
+        let closed_view = crate::view::player_view(&s, PlayerId(0));
+        assert!(!closed_view.can_step_borders(PlayerId(0), UnitKind::Infantry, from, to));
+        assert!(check_known_path(&closed_view, UnitKind::Infantry, from, to, &[to]).is_err());
+    }
+
+    #[test]
+    fn auto_explore_rejects_turn_limited_unbridged_river_crossing() {
+        let mut s = game(&[0, 1]);
+        let start = hex(2, 2);
+        let mid = hex(3, 2);
+        let end = hex(4, 2);
+        let u = unit(&mut s, 0, UnitKind::Infantry, start);
+        // Infantry has 2 moves: start -> mid (1) -> end (1 + 1 unbridged river = 2) exceeds
+        // the 1 move left after entering mid, so auto-explore must reject the 2-step route.
+        s.map.set_river_edge(mid, mid.direction_to(end).unwrap());
+        let view = crate::view::player_view(&s, PlayerId(0));
+        assert!(
+            check_automation(&view, u, Some(Automation::Explore), &[mid, end], None,).is_err(),
+            "auto-explore must reject a turn-limited route that runs out of moves at an unbridged river"
+        );
+        // Bridging both sides removes the extra move, making the 2-step route legal this turn.
+        s.map.get_mut(mid).unwrap().road = 1;
+        s.map.get_mut(end).unwrap().road = 1;
+        let bridged_view = crate::view::player_view(&s, PlayerId(0));
+        assert!(
+            check_automation(
+                &bridged_view,
+                u,
+                Some(Automation::Explore),
+                &[mid, end],
+                None,
+            )
+            .is_ok(),
+            "bridged river removes the extra move so the 2-step auto-explore route fits in 2 moves"
+        );
     }
 }
 

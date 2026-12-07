@@ -66,7 +66,9 @@ export function FactionPicker({
   // Arrow keys move the selection: the next faction becomes the seat's choice, same as a click.
   const move = (to: number) => {
     const next = (to + choices.length) % choices.length;
-    onChange(choices[next]);
+    const choice = choices[next];
+    if (!choice) return;
+    onChange(choice);
     tiles.current[next]?.focus({ preventScroll: true });
     tiles.current[next]?.scrollIntoView({ block: 'nearest' });
   };

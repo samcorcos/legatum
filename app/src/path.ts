@@ -1,7 +1,7 @@
 // Client-side A* for the move preview. Mirrors crates/core/src/path.rs (ties on hex order) but
 // only walks tiles this player has explored; the core pathfinds for real every turn.
 import type { BattleForecast, Hex, Order, PlayerView, UnitView } from './types';
-import { distance, hexAt, hexEq, neighbors, tileIndex } from './hex';
+import { directionTo, distance, hexAt, hexEq, neighbors, tileIndex } from './hex';
 import { atWar, borderSteps, canEnter, neutralBlocker, relationWith } from './diplomacy';
 import { RAILWAY_MOVES, ROAD_MOVES, attacksInMelee, canEmbarkCoast, chariotStepCost, itemName, unitTileMoveCost } from './data';
 import { empireOfPlayer } from './empires';
@@ -119,7 +119,20 @@ export function chariotTerrainNote(view: PlayerView, mover: Mover & { pos?: Hex 
   return cost != null && cost > 1 ? 'Entering takes your Chariot Archer’s whole turn.' : undefined;
 }
 
-/** Movement over explored tiles of a view, for `mover` when given (core `GameState::unit_step_cost`). */
+/** True if adjacent hexes `a` and `b` are separated by a known river edge without roads bridging both sides. */
+export function hasUnbridgedRiver(view: PlayerView, a: Hex, b: Hex): boolean {
+  const dir = directionTo(a, b);
+  if (dir < 0) return false;
+  const ia = tileIndex(a, view.width, view.height);
+  const ib = tileIndex(b, view.width, view.height);
+  const ta = ia >= 0 ? view.tiles[ia] : undefined;
+  const tb = ib >= 0 ? view.tiles[ib] : undefined;
+  const hasRiver = !!((ta?.river ?? 0) & (1 << dir)) || !!((tb?.river ?? 0) & (1 << ((dir + 3) % 6)));
+  if (!hasRiver) return false;
+  return !(ta?.road && tb?.road);
+}
+
+/** Movement over explored tiles of a view, for `mover` when given (core `GameState::unit_step_cost_from`). */
 function viewCost(view: PlayerView, mover?: Mover): CostFn {
   const chariot = !!mover && isChariotArcher(view, mover);
   return (h, from) => {
@@ -134,7 +147,9 @@ function viewCost(view: PlayerView, mover?: Mover): CostFn {
       const fi = tileIndex(from, view.width, view.height);
       if (fi >= 0 && view.tiles[fi]?.terrain === 'Coast') return 1;
     }
-    return chariot ? chariotStepCost(cost, mover.max_moves) : cost;
+    const river = from && hasUnbridgedRiver(view, from, h) ? 1 : 0;
+    const moved = chariot ? chariotStepCost(cost, mover.max_moves) : cost;
+    return moved === null ? null : moved + river;
   };
 }
 
@@ -596,9 +611,9 @@ export function pathTurns(path: Hex[], cost: CostFn, maxMoves: number, movesLeft
     const end = k === null ? i : i + k;
     let prev = at;
     let c = 0;
-    for (const h of path.slice(i, end + 1)) {
-      c += cost(h, prev) ?? 1;
-      prev = h;
+    for (let j = i; j <= end; j++) {
+      c += cost(path[j], prev) ?? 1;
+      prev = path[j];
     }
     const affordable = end === i ? (moves === maxMoves || moves >= c) && moves > 0 : moves >= c;
     if (!affordable) {

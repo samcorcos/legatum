@@ -89,8 +89,8 @@ export function Plate({ view, team, mode, children, onClose }: { view: PlayerVie
         const el = dialog.current;
         if (!el) return;
         const items = focusables(el);
-        if (!items.length) { e.preventDefault(); return; }
         const first = items[0], last = items[items.length - 1];
+        if (!first || !last) { e.preventDefault(); return; }
         const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         if (!active || !el.contains(active)) {
           e.preventDefault();

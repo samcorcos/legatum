@@ -134,10 +134,10 @@ function unitNote(clauses: string[]): string {
     const strike = /^strike up to (\d+) tiles away$/.exec(clause);
     const guard = /^guard (\d+) tiles around (?:their|its) city$/.exec(clause);
     const stop = /^only (.+) intercept (?:them|it)$/.exec(clause);
-    if (strike) reach.push(['strikes', strike[1]]);
-    else if (guard) reach.push(['guards', guard[1]]);
+    if (strike?.[1]) reach.push(['strikes', strike[1]]);
+    else if (guard?.[1]) reach.push(['guards', guard[1]]);
     else if (clause === 'strike and scout anywhere on the map') rest.push('strikes and scouts anywhere on the map');
-    else rest.push(stop ? `only ${stop[1]} stop it` : clause);
+    else rest.push(stop?.[1] ? `only ${stop[1]} stop it` : clause);
   }
   const reachText = reach.map(([verb, n], i) => `${verb} ${n}${i === 0 ? ' tiles' : ''}`).join(', ');
   return [reachText, ...rest].filter(Boolean).join('; ');

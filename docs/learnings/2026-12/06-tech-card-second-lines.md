@@ -1,4 +1,4 @@
-# A second line for nine one-line technology cards (rules 112)
+# A second line for nine one-line technology cards (rules 113)
 
 2026-12-06. The benchmarks below used the pre-embarkation Rules 106 branch. The second lines ship with Rules 107.
 

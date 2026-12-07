@@ -666,29 +666,10 @@ fn response_round(view: &PlayerView, unit: &UnitView, target: Hex) -> Option<usi
         return None;
     }
     let path = view.movement_path(unit.owner, unit.kind, unit.pos, target)?;
-    let is_chariot = !unit.owner.is_barbarian()
-        && legatum_core::data::is_chariot_archer_rules(
-            view.rule_experiments.faction_rules_off,
-            view.made_by(unit),
-            unit.kind,
-        );
     let mut moves = unit.max_moves;
     let mut prev = unit.pos;
     for &h in &path {
-        let base = view.tile_move_cost_for(unit.owner, h)?;
-        let shore = view
-            .tile(prev)
-            .is_some_and(|t| t.terrain == Some(legatum_core::Terrain::Coast))
-            || view
-                .tile(h)
-                .is_some_and(|t| t.terrain == Some(legatum_core::Terrain::Coast));
-        let cost = if shore {
-            1
-        } else if is_chariot {
-            legatum_core::data::chariot_step_cost(base, unit.max_moves)
-        } else {
-            base
-        };
+        let cost = view.unit_step_cost_from(unit, prev, h)?;
         if !legatum_core::rules::movement::can_step(moves, unit.max_moves, cost) {
             return None;
         }
@@ -1116,5 +1097,46 @@ mod tests {
                 "visibly embarked enemy must be able to disembark to respond ({label})"
             );
         }
+    }
+
+    #[test]
+    fn support_arrival_steps_accounts_for_unbridged_river_crossing() {
+        let start = Hex::new(8, 8);
+        let mid = Hex::new(9, 8);
+        let mut view = ViewBuilder::new(26, 18)
+            .city(9, ENEMY, CITY, 3)
+            .unit(1, ME, UnitKind::Spearman, start)
+            .build();
+        // Surround `mid` with Mountains so the only 2-step route goes start -> mid -> CITY.
+        for nb in start.neighbors() {
+            if nb != mid
+                && let Some(i) = view.index(nb)
+            {
+                view.tiles[i].terrain = Some(legatum_core::Terrain::Mountains);
+            }
+        }
+        // Put an unbridged river between mid and CITY: Spearman (2 moves) spends 1 to enter mid
+        // and needs 2 (1 + 1 river) to enter CITY, so it cannot arrive this turn.
+        let dir = mid.direction_to(CITY).unwrap();
+        let opp = (dir + 3) % 6;
+        let mi = view.index(mid).unwrap();
+        let ci = view.index(CITY).unwrap();
+        view.tiles[mi].river |= 1 << dir;
+        view.tiles[ci].river |= 1 << opp;
+        let u = &view.units[0];
+        assert_eq!(
+            response_round(&view, u, CITY),
+            None,
+            "unbridged river on second step must prevent 1-turn arrival"
+        );
+        // Roads on both sides remove the extra move, allowing 1-turn arrival.
+        view.tiles[mi].road = 1;
+        view.tiles[ci].road = 1;
+        let u = &view.units[0];
+        assert_eq!(
+            response_round(&view, u, CITY),
+            Some(2),
+            "bridged river allows 2-step 1-turn arrival"
+        );
     }
 }

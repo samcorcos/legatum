@@ -531,11 +531,11 @@ impl Planner<'_> {
                     if can_embark && map.tiles[bi].terrain == legatum_core::Terrain::Coast {
                         return Some(1);
                     }
-                    let land = map.move_cost_at(bi)?;
                     if map.tiles[ai].terrain == legatum_core::Terrain::Coast {
+                        let _ = map.move_cost_at(bi)?;
                         return Some(1);
                     }
-                    Some(land)
+                    map.step_cost_at(ai, bi)
                 };
                 let step_cost_hex = |a: Hex, b: Hex| -> Option<i32> {
                     map.index(a)

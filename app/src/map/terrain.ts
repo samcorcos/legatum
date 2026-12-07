@@ -21,6 +21,7 @@ import { BANNER_SHIFT, millLogs, millPiecesReady, millSawmill, millTreePick, mil
 import { encodeTerrain, reliefPending, requestRelief, takeRelief } from './reliefJobs';
 import { ROCK_DETAIL_TEXELS, highlands, reliefSig, rockDetailTile, type ReliefPatch } from './relief';
 import { ORGANIC_REACH, SMALL_REGION, computeRegions, organicKind, organicSig, planOrganic, type Plan, type Regions } from './organicTerrain';
+import { buildRiverNetwork, changedRiverRects, drawRivers, type RiverNetwork } from './riverArt';
 import {
   CORNERS,
   HEX_SIZE,
@@ -318,6 +319,7 @@ export class TerrainCache {
   readonly h: number;
   readonly style: MapStyle;
   readonly dpr: number;
+  private rivers: RiverNetwork | null = null;
   private tiles: PlayerView['tiles'] = [];
   /** Organic modifier: regions from explored tiles and the sprite plans for near and far zoom. */
   private organic = isOrganic();
@@ -549,6 +551,11 @@ export class TerrainCache {
       const terrainAt = (i: number) => view.tiles[i].explored ? view.tiles[i].terrain : null;
       this.plans = { near: forestsOnly(planOrganic({ regions, isCity, tundraNear, terrainAt, far: false, town: TOWN_OVAL }), terrainAt), far: forestsOnly(planOrganic({ regions, isCity, tundraNear, terrainAt, far: true }), terrainAt) };
       this.forest = treesReady() ? buildForest({ w: this.w, h: this.h, terrainAt, isCity }) : null;
+    }
+    if (land) {
+      const prevRivers = this.rivers;
+      this.rivers = buildRiverNetwork(view);
+      for (const r of changedRiverRects(prevRivers, this.rivers)) rects.push(r);
     }
     if (land) this.rebuildRelief(view, rects);
     if (land) this.rebuildFields();
@@ -1687,12 +1694,13 @@ export class TerrainCache {
       // 7. Grid: each shared edge once, land edges darker than sea edges. Organic terrain draws it over
       // its art instead (a faint overlay, now the only grid line), so tiles still read inside a wood.
       if (!this.plans) this.drawGrid(g, tiles, px);
-      // 8-9. Glyphs and towns.
+      // 8-9. Glyphs, rivers and towns.
       this.drawGlyphs(g, tiles, s);
       if (this.plans) {
         this.drawOrganic(g, tiles, s);
         this.drawGrid(g, tiles, px);
       }
+      drawRivers(g, this.rivers, x0, y0, x0 + cw, y0 + cw, S, px);
       yield this.settle(canvas);
       this.chunkZoom = zoom;
       // Remembered towns sit under the fog wash with their land; towns in sight are drawn after the territory tint (below).

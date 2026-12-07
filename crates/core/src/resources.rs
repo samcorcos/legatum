@@ -237,13 +237,24 @@ pub fn tile_bonus(resource: Option<Resource>, knows: impl Fn(TechId) -> bool) ->
     }
 }
 
-/// What a worked tile yields: terrain (faction-adjusted) plus its improvement (resource or
-/// non-resource terrain), which counts only once the tile is improved (`improvements::tile_improvement_yields`).
+/// Extra Food a passable land tile gains from bordering a river.
+pub fn tile_river_yields(tile: &Tile) -> Yields {
+    if tile.has_river() && tile.terrain.is_land() && tile.terrain.move_cost().is_some() {
+        Yields::new(crate::rivers::RIVER_TILE_FOOD, 0, 0, 0)
+    } else {
+        Yields::ZERO
+    }
+}
+
+/// What a worked tile yields: terrain (faction-adjusted), river bonus, plus its improvement
+/// (resource or non-resource terrain), which counts only once the tile is improved
+/// (`improvements::tile_improvement_yields`).
 pub fn tile_yields(faction: Faction, tile: &Tile, knows: impl Fn(TechId) -> bool) -> Yields {
     if tile.landmark.is_some() {
         return Yields::ZERO;
     }
     data::terrain_yields(faction, tile.terrain)
+        + tile_river_yields(tile)
         + crate::improvements::tile_improvement_yields(tile, false, knows)
 }
 
@@ -258,6 +269,7 @@ pub fn tile_potential_yields(
         return Yields::ZERO;
     }
     data::terrain_yields(faction, tile.terrain)
+        + tile_river_yields(tile)
         + tile.resource.map_or(Yields::ZERO, |r| {
             crate::improvements::resource_yields(r, knows)
         })

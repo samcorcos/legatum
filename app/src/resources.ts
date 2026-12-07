@@ -244,18 +244,19 @@ export function improvedTerrainBonus(kind: ImprovementKind, upgraded: boolean, _
  * The Yields overlay and the tile card both read this, so the glance and the detail agree. For Egypt
  * that is the Nile's +50% Food and no Production.
  */
-export function tileYields(faction: Faction, tile: Pick<TileView, 'terrain' | 'resource' | 'improvement' | 'landmark'>): Yields {
+export function tileYields(faction: Faction, tile: Pick<TileView, 'terrain' | 'resource' | 'improvement' | 'landmark' | 'river'>): Yields {
   if (tile.landmark) return { food: 0, production: 0, gold: 0, science: 0 };
   if (!tile.terrain) return ZERO;
   // An improvement yields its bonus once built and not pillaged (plus upgrade and Steam Power on Mines).
   const t = terrainYields(faction, tile.terrain);
+  const riverFood = tile.river && tile.terrain !== 'Ocean' && tile.terrain !== 'Coast' && tile.terrain !== 'Mountains' ? 1 : 0;
   const imp = tile.improvement;
   const b = !imp || imp.pillaged
     ? ZERO
     : tile.resource && imp.kind === improvementKindFor(tile.resource)
       ? improvedTileBonus(tile.resource, !!imp.upgraded, !!imp.railways)
       : improvedTerrainBonus(imp.kind, !!imp.upgraded, !!imp.railways);
-  return nileYields(faction, { food: t.food + b.food, production: t.production + b.production, gold: t.gold + b.gold, science: t.science + b.science });
+  return nileYields(faction, { food: t.food + riverFood + b.food, production: t.production + b.production, gold: t.gold + b.gold, science: t.science + b.science });
 }
 
 /** The Nile (core `economy::nile`): Egypt's Food gains 50% and it has no Production. Other factions' yields pass through. */

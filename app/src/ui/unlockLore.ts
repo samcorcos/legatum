@@ -62,14 +62,14 @@ export const PIECE_LORE: Record<string, string> = {
 
 export const BUILDING_LORE: Record<BuildingKind, string> = {
   Granary: 'Egypt\'s state granaries stored the Nile\'s surplus against lean years and underwrote a pharaoh\'s power.',
-  RiceStorehouse: PIECE_LORE['Rice Storehouse'],
+  RiceStorehouse: PIECE_LORE['Rice Storehouse'] ?? '',
   Workshop: 'Every ancient city had its artisans\' quarter; the workshop is where tools, wheels and weapons were made.',
   Market: 'The agora of Athens and the forum of Rome were first markets and only then monuments.',
   Library: 'The Library of Alexandria gathered perhaps half a million scrolls and made scholarship a public institution.',
   Walls: 'Babylon\'s walls were counted a wonder; a wall bought time for the relief army to arrive.',
   Mill: 'Watermills spread across the Roman world; by 1086 England\'s Domesday survey counted more than 5,000.',
   Forge: 'The forge of the smith, with bellows and trip-hammer, turned iron into the tools and arms of a state.',
-  Agoge: PIECE_LORE['Spartan Hoplite'],
+  Agoge: PIECE_LORE['Spartan Hoplite'] ?? '',
   University: 'Bologna, founded in 1088, is the oldest university: students hired the masters and set the syllabus.',
   Bank: 'The Medici bank of Florence moved money across Europe by letter of credit and made Florence rich.',
   Supermarket: 'Supermarkets of the 1950s put food from every continent on one shelf, and a city no longer lived on the harvest of its own season.',

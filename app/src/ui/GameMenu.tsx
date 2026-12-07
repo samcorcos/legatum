@@ -29,8 +29,9 @@ export async function saveHostedGameToFile() {
   const { set, views } = useGame.getState();
   try {
     const text = hostedSaveText();
-    if (!text || !views?.length) return set({ error: 'There is no game to save yet.' });
-    await saveToFile(text, views[0].turn);
+    const firstView = views?.[0];
+    if (!text || !firstView) return set({ error: 'There is no game to save yet.' });
+    await saveToFile(text, firstView.turn);
   } catch (e) {
     set({ error: String(e) });
   }

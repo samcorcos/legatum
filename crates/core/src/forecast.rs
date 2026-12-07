@@ -614,6 +614,16 @@ pub fn forecast_attack_mode(
         att.unsupplied,
         matches!(defender, Defender::City { .. }),
     );
+    if !ranged {
+        combat::add_river_crossing_penalty_rules(
+            &mut attacker_strength,
+            view.rule_experiments.faction_rules_off,
+            view.made_by(&att),
+            att.kind,
+            false,
+            view.has_river_between(att.pos, target),
+        );
+    }
     let wall_tier = match defender {
         Defender::City { walls, fort, .. } => u8::from(walls) + fort,
         Defender::Unit { .. } => 0,

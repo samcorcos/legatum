@@ -40,8 +40,8 @@ export function PerfOverlay() {
       const sample: PerfSample = {
         fps: (d.length * 1000) / (t - windowStart),
         avgMs: sum / d.length,
-        p95Ms: d[Math.min(d.length - 1, Math.floor(d.length * 0.95))],
-        maxMs: d[d.length - 1],
+        p95Ms: d[Math.min(d.length - 1, Math.floor(d.length * 0.95))] ?? 0,
+        maxMs: d[d.length - 1] ?? 0,
         mapFrames: perf.frames,
         mapDrawMs: perf.frames ? perf.drawMs / perf.frames : 0,
         mapMaxMs: perf.maxMs,

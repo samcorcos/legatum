@@ -209,8 +209,8 @@ export function alarmsForTurn(events: readonly Event[], before: PlayerView | nul
   if (events.some((e) => e.type === 'Coalition' && e.target === me && e.change.kind === 'Launched')) {
     const pact = after.diplomacy?.pact;
     const wars = out.filter((a) => a.kind === 'war' && (!pact || pact.target !== me || pact.members.includes(a.team)));
-    if (wars.length > 1) {
-      const [lead, ...others] = wars;
+    const [lead, ...others] = wars;
+    if (lead && others.length > 0) {
       lead.coalition = others;
       lead.events.push(...others.flatMap((a) => a.events));
       for (const a of others) out.splice(out.indexOf(a), 1);
@@ -249,20 +249,23 @@ export function holdSubline(a: Alarm): string {
 export function alarmHeadline(view: PlayerView, alarms: readonly Alarm[]): string {
   const holds = alarms.filter((a) => a.kind === 'victoryHold');
   if (alarms[0]?.kind === 'victoryNear') return alarms[0].line.text;
-  if (alarms[0]?.kind === 'victoryHold') {
+  const firstHold = holds[0];
+  if (alarms[0]?.kind === 'victoryHold' && firstHold) {
     if (holds.length > 1) return `${holds.length} empires have reached their VP target`;
-    return holdHeadline(view, holds[0]);
+    return holdHeadline(view, firstHold);
   }
   const wars = alarms[0]?.kind === 'war' ? alarms.filter((a) => a.kind === 'war') : [];
-  const coalition = wars[0]?.coalition;
-  if (coalition) return `The coalition declares War on you: ${andList([wars[0], ...coalition].map((a) => empireHeadName(view, a.team)))}`;
+  const firstWar = wars[0];
+  const coalition = firstWar?.coalition;
+  if (firstWar && coalition) return `The coalition declares War on you: ${andList([firstWar, ...coalition].map((a) => empireHeadName(view, a.team)))}`;
   // Empires are named as peoples ("The Spartans declare war"), so the verb is always plural.
   const declared = wars.filter((a) => !a.joined), joined = wars.filter((a) => a.joined);
   if (wars.length > 2) return `${wars.length} empires ${joined.length ? 'are at War with you' : 'declare war on you'}`;
   const named = (list: readonly Alarm[]) => list.map((a) => empireHeadName(view, a.team)).join(' and ');
   if (declared.length && joined.length) return `${cap(named(declared))} declare war on you, and ${named(joined)} join them`;
   if (declared.length) return `${cap(named(declared))} declare war on you`;
-  if (joined.length === 1 && joined[0].line.text.includes(' allied with ')) return joined[0].line.text.replace(/ · started turn \d+$/, '');
+  const firstJoined = joined[0];
+  if (joined.length === 1 && firstJoined && firstJoined.line.text.includes(' allied with ')) return firstJoined.line.text.replace(/ · started turn \d+$/, '');
   if (joined.length) return `${cap(named(joined))} join the war against you`;
   const top = alarms[0];
   if (!top) return '';

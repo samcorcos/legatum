@@ -272,7 +272,8 @@ function researchSuggestion(ctx: AdvisorContext, order?: Extract<Order, { type: 
     { instruction: names[0] ? `${ctx.touch ? 'Tap' : 'Click'} ${names[0]}.` : 'Choose a technology.', target: techs[0] ? control('tech', techs[0]) : null },
     ...techs.slice(1).map((tech): AdvisorStep => ({ instruction: ctx.touch ? `Tap + on ${TECH_NAME[tech]} to queue it next.` : `Shift+click ${TECH_NAME[tech]} (or click +) to queue it next.`, target: control('queueTech', tech) })),
   ];
-  return { id: 'research', title, why: order && techs.length ? researchWhy({ type: 'SetResearch', tech: techs[0] }, ctx.view) : RESEARCH_FALLBACK,
+  const firstTech = techs[0];
+  return { id: 'research', title, why: order && firstTech ? researchWhy({ type: 'SetResearch', tech: firstTech }, ctx.view) : RESEARCH_FALLBACK,
     current: ctx.techOpen ? 1 + done : 0, steps };
 }
 function unitSuggestion(ctx: AdvisorContext, unit: UnitView, order?: Order): Suggestion | null {
@@ -414,8 +415,9 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   // Research is chosen but its panel is still open: closing it is the next step, since the rest of the turn is behind it.
   // Only after a choice made this turn, so opening Research later to browse isn't nagged; "Not now" dismisses it.
   const chosen = pendingResearchQueue(orders);
-  if (ctx.techOpen && chosen?.length && !skipped.includes('closeResearch') && !learned(practice, 'closeResearch')) {
-    const tech = TECH_NAME[chosen[0]];
+  const firstChosen = chosen?.[0];
+  if (ctx.techOpen && firstChosen && !skipped.includes('closeResearch') && !learned(practice, 'closeResearch')) {
+    const tech = TECH_NAME[firstChosen];
     return { id: 'closeResearch', title: 'Close Research', why: tech ? `${tech} is chosen. Your other decisions are on the map.` : 'Your research is chosen. Your other decisions are on the map.',
       steps: [{ instruction: `${ctx.touch ? 'Tap' : 'Click'} Close.`, key: ctx.touch ? undefined : 'Esc', target: control('closeResearch') }], current: 0 };
   }
@@ -427,8 +429,9 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   const handled = (kind: string) => kind === 'city' || kind === 'unit' || kind === 'research';
   const firstHandled = decisions.findIndex((d) => handled(d.kind));
   const firstUnanswered = decisions.findIndex((d, i) => !handled(d.kind) && (firstHandled < 0 || i < firstHandled) && !skipped.includes(`answer:${d.kind}:${'id' in d ? d.id : ''}`));
-  if (firstUnanswered >= 0) {
-    const d = decisions[firstUnanswered], id = `answer:${d.kind}:${'id' in d ? d.id : ''}`;
+  const unanswered = firstUnanswered >= 0 ? decisions[firstUnanswered] : undefined;
+  if (unanswered) {
+    const d = unanswered, id = `answer:${d.kind}:${'id' in d ? d.id : ''}`;
     if (d.kind === 'air' && ctx.selection?.kind === 'air' && ctx.selection.id === d.id) {
       const discovery = discoverySuggestion({ ...ctx, orders, errors: [] }, seen, skipped, practice);
       if (discovery?.id === 'airOperations') return discovery;

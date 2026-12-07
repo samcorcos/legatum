@@ -12,10 +12,10 @@ import { pendingSpend } from './productionPurchases';
 import { isThreat, unqueuedTeams } from '../diplomacy';
 import { distance, hexEq, tileIndex } from '../hex';
 import { reachTiles } from '../map/reach';
-import type { Order } from '../types';
+import type { Order, PlayerView } from '../types';
 import type { AdvisorContext, AdvisorStep, Practice, Suggestion } from './advisorModel';
 
-export const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy', 'deals', 'quickTrade', 'egyptGrow', 'pillage', 'breachWalls', 'harrying', 'coalition', 'waypoints'] as const;
+export const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy', 'deals', 'quickTrade', 'egyptGrow', 'pillage', 'rivers', 'breachWalls', 'harrying', 'coalition', 'waypoints'] as const;
 export type DiscoveryId = typeof DISCOVERY_IDS[number];
 
 /** Using a feature is evidence it is known, even if its lesson was never displayed. */
@@ -339,5 +339,47 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     && unit.hp >= 80 && unit.occupation_lock == null && !unit.goto && !unit.standing_order && !isExploring(unit, ctx.orders)
     && safe(unit.pos) && v.tiles.some((t) => !t.explored)) return lesson('autoExplore', 'Let your Scout explore',
     'Auto-explore finds reachable land and ruins while avoiding known threats. Give a manual order to take control.', unitSteps('Auto-explore', 'explore', 'E'), selected ? 1 : 0);
+  if (selected && available('rivers')) {
+    const isPassableRiverLand = (t: PlayerView['tiles'][number] | undefined) =>
+      !!t && t.explored && (t.river ?? 0) !== 0 && t.terrain != null
+      && t.terrain !== 'Ocean' && t.terrain !== 'Coast' && t.terrain !== 'Mountains' && !t.landmark;
+    let riverHex: { q: number; r: number } | null = null;
+    if (unit.kind === 'Settler') {
+      let bestDist = Infinity;
+      for (let dr = -5; dr <= 5; dr++) {
+        for (let dq = -5; dq <= 5; dq++) {
+          const h = { q: unit.pos.q + dq, r: unit.pos.r + dr };
+          const d = distance(unit.pos, h);
+          if (d > 5 || d >= bestDist) continue;
+          const idx = tileIndex(h, v.width, v.height);
+          if (idx >= 0 && isPassableRiverLand(v.tiles[idx])) {
+            bestDist = d;
+            riverHex = h;
+          }
+        }
+      }
+    } else if (unit.military) {
+      const idx = tileIndex(unit.pos, v.width, v.height);
+      if (idx >= 0 && isPassableRiverLand(v.tiles[idx])) {
+        riverHex = unit.pos;
+      }
+    }
+    if (riverHex) {
+      const inspect = unit.kind === 'Settler'
+        ? (ctx.touch
+            ? 'Tap the highlighted river tile to compare its settlement yields.'
+            : 'Hover over the highlighted river tile to compare its settlement yields.')
+        : (ctx.touch
+            ? 'Tap the river tile to inspect its yields and crossing rules.'
+            : 'Hover over the river tile to inspect its yields and crossing rules.');
+      return lesson(
+        'rivers',
+        'Use rivers to your advantage',
+        'River land gives +1 Food (+2 for a city). Crossing costs +1 move (roads on both sides remove it) and weakens melee attacks.',
+        [{ instruction: inspect, target: { kind: 'tile', hex: riverHex } }],
+        0,
+      );
+    }
+  }
   return null;
 }

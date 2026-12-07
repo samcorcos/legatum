@@ -174,7 +174,7 @@ function pieceStats(item: ProductionItem, faction: Faction): PieceStat[] {
   const stats: PieceStat[] = [{ id: 'cost', ...costStat(faction, b.cost) }];
   for (const k of YIELD_KEYS) {
     const n = (b.yields as Partial<Yields>)[k];
-    if (n) stats.push({ id: k, yieldKey: k, value: n > 0 ? `+${n}` : `−${Math.abs(n)}`, label: k[0].toUpperCase() + k.slice(1) });
+    if (n) stats.push({ id: k, yieldKey: k, value: n > 0 ? `+${n}` : `−${Math.abs(n)}`, label: k.charAt(0).toUpperCase() + k.slice(1) });
   }
   if (b.cityStrength) stats.push({ id: 'cityStrength', icon: 'fortify', value: `+${b.cityStrength}`, label: 'city strength' });
   return stats;

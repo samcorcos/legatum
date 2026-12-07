@@ -78,7 +78,7 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
     if (!option) return { gold: 0, supply: null };
     return { gold: quotedBuyCost(option, orders, errors, index) ?? 0, supply: option.supply_need ?? null };
   };
-  const rank = (order: SpendOrder, index: number) => [phase(order), order.type === 'UpgradeAircraft' ? order.plane : index];
+  const rank = (order: SpendOrder, index: number): [number, number] => [phase(order), order.type === 'UpgradeAircraft' ? order.plane : index];
   const earlier = (a: SpendOrder, ai: number, b: SpendOrder, bi: number) => {
     const [ap, an] = rank(a, ai), [bp, bn] = rank(b, bi);
     return ap < bp || (ap === bp && an < bn);

@@ -22,7 +22,7 @@ export function priceLabel(price: AgePrice): string {
 }
 
 /** The card's name from the rule text an event or the view carries: "Tribute: pay 320 Gold" is the Tribute. */
-export const cardTitle = (text: string): string => text.split(':')[0].trim();
+export const cardTitle = (text: string): string => (text.split(':')[0] ?? '').trim();
 /** The card's rule as one sentence, without its name: "Pay 320 Gold." */
 export const cardRule = (text: string): string => (text.includes(':') ? sentence(upperFirst(text.slice(text.indexOf(':') + 1).trim())) : sentence(text));
 /** A card's name with its article, for a sentence: "the Tribute", "Emigration", "Humble the mighty". */

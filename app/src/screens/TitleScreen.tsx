@@ -92,12 +92,13 @@ function shortList(names: string[]): string {
 function ResumeButton() {
   const goto = useGame((s) => s.goto);
   const views = useGame((s) => s.views);
-  if (!views) return null;
-  const peoples = shortList([...new Set(views[0].players.filter((p) => p.is_human).map((p) => p.faction))].map(factionName));
+  const firstView = views?.[0];
+  if (!firstView) return null;
+  const peoples = shortList([...new Set(firstView.players.filter((p) => p.is_human).map((p) => p.faction))].map(factionName));
   return (
     <button className="btn big primary title-resume" onClick={() => goto('game')}>
       Resume
-      <span className="btn-sub" title={CALENDAR_NOTE}>{peoples ? `${peoples} · ` : ''}Turn {views[0].turn} · {calendarLabel(views[0].turn)}</span>
+      <span className="btn-sub" title={CALENDAR_NOTE}>{peoples ? `${peoples} · ` : ''}Turn {firstView.turn} · {calendarLabel(firstView.turn)}</span>
     </button>
   );
 }
@@ -121,8 +122,10 @@ function MainMenu({ onMultiplayer, onHostSave }: { onMultiplayer: () => void; on
   // Newest first. A turn that will not open is skipped, so Continue offers the turn before it, never a dead end.
   const slots = (records ?? []).map((record) => ({ record, save: parseAutosave(record.text) }));
   const usable = slots.filter((slot) => slot.save && !unreadableAutosaves.has(slot.record.id));
-  const auto = usable[0]?.save ?? null;
-  const skipped = auto && slots[0].record !== usable[0].record ? slots[0].record.turn : null;
+  const firstSlot = slots[0];
+  const firstUsable = usable[0];
+  const auto = firstUsable?.save ?? null;
+  const skipped = auto && firstSlot && firstUsable && firstSlot.record !== firstUsable.record ? firstSlot.record.turn : null;
   const builds = useSiteBuilds();
   // An autosave made with other rules continues in the build that made it, while the site still serves it.
   const elsewhere = auto && !saveHasCurrentRules(auto.game) ? buildForSave(builds, saveRulesVersion(auto.game), auto.build) : null;
@@ -134,7 +137,7 @@ function MainMenu({ onMultiplayer, onHostSave }: { onMultiplayer: () => void; on
   const unreadableAuto = slots.length > 0 && !auto;
   // While a game is open, Resume returns to it. Continue shows beside it only for a different saved game.
   const client = useGame((s) => s.client);
-  const autoIsOpen = !!views && (!slots.length || client?.kind !== 'remote' && slots[0].record.campaign === currentCampaign());
+  const autoIsOpen = !!views && (!firstSlot || client?.kind !== 'remote' && firstSlot.record.campaign === currentCampaign());
   // A game with other players carries on only as an online host: Continue takes it there.
   const autoNeedsHost = !!auto && needsOnlineHost(auto);
   const autoBlocked = autoNeedsHost && !online?.relay;
@@ -201,9 +204,9 @@ function MainMenu({ onMultiplayer, onHostSave }: { onMultiplayer: () => void; on
         {olderAuto ? 'Cannot continue with these rules' : unreadableAuto ? "This save file is damaged"
           // The reason (online play is unavailable) is said once, under Multiplayer.
           : autoBlocked ? 'This game has other players'
-          : auto && autoNeedsHost ? `${peoplesLabel(usable[0].record.faction, auto.names)} · Turn ${auto.turn} · host this save online, then others join it`
-          : auto && elsewhere ? `${peoplesLabel(usable[0].record.faction, auto.names)} · Turn ${auto.turn} · opens in the version it started on`
-          : auto ? `${peoplesLabel(usable[0].record.faction, auto.names)} · Turn ${auto.turn} · ${calendarLabel(auto.turn)} · ${new Date(auto.savedAt).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}` : records === null ? 'Looking for your game…' : 'No autosave yet'}
+          : auto && firstUsable && autoNeedsHost ? `${peoplesLabel(firstUsable.record.faction, auto.names)} · Turn ${auto.turn} · host this save online, then others join it`
+          : auto && firstUsable && elsewhere ? `${peoplesLabel(firstUsable.record.faction, auto.names)} · Turn ${auto.turn} · opens in the version it started on`
+          : auto && firstUsable ? `${peoplesLabel(firstUsable.record.faction, auto.names)} · Turn ${auto.turn} · ${calendarLabel(auto.turn)} · ${new Date(auto.savedAt).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}` : records === null ? 'Looking for your game…' : 'No autosave yet'}
       </span>
     </button>
   );
