@@ -314,4 +314,19 @@ describe('the view’s typed VP sources and goal progress', () => {
     awardWorks(view, [rivals[0], rivals[1]]);
     expect(buildVpModel(view).byId.get('GreatWork')!.own).toBe('theirs');
   });
+
+  it('populates row.members via fallenEmpire when the viewer’s own team is eliminated (#1063)', async () => {
+    const view = await eightEmpireView();
+    const myTeam = view.team;
+    const fallenView = {
+      ...view,
+      players: view.players.map((p) => (p.team === myTeam ? { ...p, alive: false } : p)),
+    };
+    const model = buildVpModel(fallenView);
+    const mine = model.rows.find((r) => r.isMine);
+    expect(mine).toBeDefined();
+    expect(mine!.members.length).toBeGreaterThan(0);
+    expect(mine!.members[0].faction).toBe(view.players.find((p) => p.id === view.me)!.faction);
+    expect(model.rows.every((r) => r.members.length > 0)).toBe(true);
+  });
 });

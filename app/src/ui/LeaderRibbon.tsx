@@ -50,6 +50,11 @@ export function LeaderRibbon({
   const visibleRows: VpRow[] = [];
   const unmetZeroRows: VpRow[] = [];
   for (const row of model.rows) {
+    if (!row.members.length) continue;
+    // In Observer God view, there is no personal seat: drop an eliminated Seat 0 just like any other fallen AI.
+    if (observerPerspective === 'god' && !row.members.some((m) => view.players.find((p) => p.id === m.id)?.alive)) {
+      continue;
+    }
     const rel = row.isMine ? null : relationOf(row);
     const unmet = row.unmet && !rel?.declared;
     if (!observing && unmet && row.vp === 0 && !row.isMine) {

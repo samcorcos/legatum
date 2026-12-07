@@ -77,9 +77,9 @@ UNIT_PROMPTS: Dict[str, Dict[str, str]] = {
             "naturally in a smooth four-beat gait, mane and tail flowing, rider balanced smoothly with composite bow steady."
         ),
         "attack": (
-            "From the saddle, draws the composite bowstring smoothly back, looses one arrow diagonally along the "
-            "bottom-right facing direction (never aiming sideways), and returns cleanly to the exact starting ready pose. "
-            "Horse stays steady beneath the rider."
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the horse and rider stay the exact same size in the frame throughout. "
+            "From the saddle, draws the composite bowstring smoothly back, looses one arrow without the camera following the arrow, "
+            "and returns cleanly to the exact starting ready pose. Horse stays steady beneath the rider."
         ),
     },
     "field-cannon": {
@@ -94,8 +94,9 @@ UNIT_PROMPTS: Dict[str, Dict[str, str]] = {
             "wooden spoked wheels turning slowly and smoothly, slight natural bounce of the carriage."
         ),
         "attack": (
-            "The brass field cannon fires one shot diagonally toward the bottom-right: brief white-grey gunpowder "
-            "puff at the muzzle (contained near the barrel, never touching the magenta backdrop edge), short sharp "
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the gunner and cannon stay the exact same size in the frame throughout. "
+            "The brass field cannon fires one shot diagonally toward the bottom-right: brief compact white gunpowder "
+            "puff right at the muzzle (contained close to the barrel, never expanding across the frame), short sharp "
             "backward recoil of the bronze barrel and wheeled carriage, gunner braces and steps with the recoil, "
             "then carriage and gunner reset smoothly to the exact starting ready pose."
         ),

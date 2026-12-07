@@ -50,6 +50,10 @@ pub struct TileView {
     /// current (roads are laid for everyone to see, and never removed). 0 = none.
     #[serde(default, skip_serializing_if = "is_zero_u8")]
     pub road: u8,
+    /// River edges along this tile's hex borders (`Tile::river`): public terrain feature, known
+    /// on every explored tile. 0 = none.
+    #[serde(default, skip_serializing_if = "is_zero_u8")]
+    pub river: u8,
     /// Own non-city-centre tile occupied by an enemy military unit or barbarian camp: yields and
     /// strategic supply from this tile are 0 while occupied.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -75,6 +79,14 @@ impl TileView {
         self.terrain
             .and_then(Terrain::move_cost)
             .map(|c| if self.road != 0 { 1 } else { c })
+    }
+
+    pub fn has_river(&self) -> bool {
+        self.river != 0
+    }
+
+    pub fn has_river_edge(&self, dir: usize) -> bool {
+        (self.river & (1 << (dir % 6))) != 0
     }
 }
 
@@ -163,6 +175,7 @@ impl SharedTileViews {
             for (tile, known) in map.tiles.iter_mut().zip(self.0.iter()) {
                 tile.terrain = known.terrain.unwrap_or(Terrain::Grassland);
                 tile.road = known.road;
+                tile.river = known.river;
                 map.roaded |= known.road != 0;
             }
             map
@@ -287,6 +300,7 @@ fn shared_tiles_clone_copies_only_on_write_and_keeps_json_array() {
         resource: None,
         improvement: None,
         road: 0,
+        river: 0,
         blocked: false,
     };
     let original: SharedTileViews = vec![tile.clone()].into();
@@ -1655,11 +1669,85 @@ impl PlayerView {
             if can_embark && map.tiles[bi].terrain == Terrain::Coast {
                 return Some(1);
             }
-            let land = map.move_cost_at(bi)?;
             if map.tiles[ai].terrain == Terrain::Coast {
+                let _ = map.move_cost_at(bi)?;
                 return Some(1);
             }
-            Some(land)
+            map.step_cost_at(ai, bi)
+        })
+    }
+
+    /// True if a single adjacent step `from -> to` is permitted by border/egress rules for
+    /// `(owner, kind)`. Unlike checking `movement_path(from, to) == Some([to])`, this does not
+    /// falsely reject a direct step when an unbridged river makes a 2-step detour cheaper.
+    pub fn can_step_borders(&self, owner: PlayerId, kind: UnitKind, from: Hex, to: Hex) -> bool {
+        if from.distance(to) != 1 {
+            return false;
+        }
+        let (Some(ai), Some(bi)) = (self.index(from), self.index(to)) else {
+            return false;
+        };
+        let entry = self.entry_table(owner, kind);
+        let tiles = self.tiles.as_slice();
+        let open_idx = |i: usize| entry.can_enter(self, tiles[i].owner);
+        if open_idx(bi) {
+            return true;
+        }
+        if open_idx(ai) {
+            return false;
+        }
+        let map = self.tiles.terrain_map(self.width, self.height);
+        let exits =
+            self.exit_distances_for(map, entry.player, |h| self.index(h).is_some_and(open_idx));
+        exits[bi] < exits[ai]
+    }
+
+    /// True if `a` and `b` are adjacent hexes separated by a known river edge.
+    pub fn has_river_between(&self, a: Hex, b: Hex) -> bool {
+        let Some(dir) = a.direction_to(b) else {
+            return false;
+        };
+        let opp = (dir + 3) % 6;
+        self.tile(a).is_some_and(|t| t.has_river_edge(dir))
+            || self.tile(b).is_some_and(|t| t.has_river_edge(opp))
+    }
+
+    /// True if `a` and `b` are separated by a known river edge without roads bridging both sides.
+    pub fn has_unbridged_river(&self, a: Hex, b: Hex) -> bool {
+        if !self.has_river_between(a, b) {
+            return false;
+        }
+        let bridged =
+            self.tile(a).is_some_and(|t| t.road != 0) && self.tile(b).is_some_and(|t| t.road != 0);
+        !bridged
+    }
+
+    /// What `u` pays to step from `from` into explored tile `to`: `tile_move_cost_for` under
+    /// its own unit rules, including unbridged river crossing cost (`+1`, waived when both sides
+    /// have roads), or `None` when impassable or unexplored. Shore transitions (Coast embarkation
+    /// and disembarkation) cost 1 move.
+    pub fn unit_step_cost_from(&self, u: &UnitView, from: Hex, to: Hex) -> Option<i32> {
+        let base = self.tile_move_cost_for(u.owner, to)?;
+        if self
+            .tile(from)
+            .is_some_and(|t| t.terrain == Some(Terrain::Coast))
+            || self
+                .tile(to)
+                .is_some_and(|t| t.terrain == Some(Terrain::Coast))
+        {
+            return Some(1);
+        }
+        let river = i32::from(self.has_unbridged_river(from, to));
+        let is_chariot = !u.owner.is_barbarian()
+            && crate::data::is_chariot_archer_rules(
+                self.rule_experiments.faction_rules_off,
+                self.made_by(u),
+                u.kind,
+            );
+        Some(if is_chariot {
+            crate::data::chariot_step_cost(base, u.max_moves) + river
+        } else {
+            base + river
         })
     }
 
@@ -2280,6 +2368,7 @@ pub fn player_view_cached(
                     },
                 ),
                 road: if explored { t.road } else { 0 },
+                river: if explored { t.river } else { 0 },
                 blocked: t.owner == Some(me) && blocked_hexes.contains(&hex),
             }
         })
@@ -2718,6 +2807,7 @@ pub fn observer_view_for(state: &GameState, perspective: PlayerId) -> PlayerView
                     Some((t.improved, t.terrain_improvement, t.pillaged)),
                 ),
                 road: t.road,
+                river: t.river,
                 blocked: t.owner.is_some_and(|owner| {
                     crate::resources::tile_occupied_by_enemy(state, owner, hex)
                 }),

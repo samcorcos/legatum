@@ -32,6 +32,7 @@ pub mod path;
 pub mod projects;
 pub mod research;
 pub mod resources;
+pub mod rivers;
 pub mod rng;
 pub mod roads;
 pub mod rules;
@@ -107,8 +108,9 @@ pub mod rules;
 /// 109: Post-Game Map Replay (#1015): `GameHistory` gains `owner_deltas` (per-turn `(tile_index, Option<PlayerId>)` tile ownership changes) and `city_events` (`CityHistoryEvent`: city foundings, transfers, and removals with tile index and original-capital flag), both omitted when empty; `PlayerView` gains `replay_terrain` (full terrain array, present only when `finished && full`). No rule changes.
 /// 110: Coastal bonus resource Fish (`Resource::Fish` on `Coast`, +2 Food improved, sparse outside start `CLEAR_RADIUS`), turn-one `ImprovementKind::FishingBoats` (30 Production, upgrades to Aquaculture at `GreenRevolution` for +1 Food, un-pillageable like `Aquaculture`), and `settlement::site_potential` counts water yields (`Coast`/`Ocean`) as cities work them (#932).
 /// 111: Ancient `Sailing` technology (#1031): adds `TechId::Sailing` (Ancient, 30 Science, no prerequisites, no Classical dependents; 50 technologies in all) and moves Coast-only unit embarkation (`data::EMBARK_TECH`) from `Currency` to `Sailing`. Save shape is unchanged.
-/// 112: A/B Veteran Unit Promotions (#1014): ground combat units unlock a binary A/B specialization at each of their first 3 levels (`rules::promotion::tier_choices`), chosen via `Order::PromoteUnit { unit, perk }` as a free action (does not consume the unit's turn). Promoting restores up to +20 HP (capped at 100), emits `Event::UnitSpecialized`, and persists across unit upgrades (`Unit::promotions`). Perk modifiers apply in combat, forecasts, movement, and rest healing. `UnitView` gains `promotions` and `promotion_choices`.
-pub const RULES_VERSION: u32 = 112;
+/// 112: Rivers (#1013): deterministic hex-edge rivers (`Tile::river`, `TileView::river`, `rivers::generate`). Cities on a river gain +2 Food (`rivers::RIVER_CITY_FOOD`); non-city passable land tiles adjacent to a river gain +1 Food (`rivers::RIVER_TILE_FOOD`). Melee attacks across a river edge lose 20% base strength (`combat::RIVER_CROSSING_PENALTY_PERCENT`, ranged unaffected). Crossing an unbridged river edge costs +1 movement (`rivers::RIVER_CROSSING_MOVE_COST`), waived when roads stand on both tiles.
+/// 113: A/B Veteran Unit Promotions (#1014): ground combat units unlock a binary A/B specialization at each of their first 3 levels (`rules::promotion::tier_choices`), chosen via `Order::PromoteUnit { unit, perk }` as a free action (does not consume the unit's turn). Promoting restores up to +20 HP (capped at 100), emits `Event::UnitSpecialized`, and persists across unit upgrades (`Unit::promotions`). Perk modifiers apply in combat, forecasts, movement, and rest healing. `UnitView` gains `promotions` and `promotion_choices`.
+pub const RULES_VERSION: u32 = 113;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;

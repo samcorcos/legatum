@@ -1908,6 +1908,8 @@ function resolveUnitAnimFrame(u: UnitView, faction: Faction | undefined, inp: Re
   if (!meta) return null;
   const m = inp.unitMotion?.get(u.id);
   if (m?.kind === 'attack' && m.dtFromContactMs !== undefined) {
+    const reqKind = meta.cycles.attack?.attackKind;
+    if (reqKind && m.attackKind && reqKind !== m.attackKind) return null;
     const elapsed = syncedAttackElapsedMs(meta, m.facing, m.dtFromContactMs);
     if (elapsed !== null) {
       return unitAnimFrame(kind, faction, { cycle: 'attack', facing: m.facing, elapsedMs: elapsed }, mode);

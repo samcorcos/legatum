@@ -160,8 +160,9 @@ fn crossable_friendly_military(
 }
 
 /// Movement cost for `u` stepping from `from` to `to`, using the same unit-aware Coast
-/// entry/exit rules as `PlayerView::movement_path_with` (Currency required to enter Coast,
-/// disembarking from Coast onto passable land costs 1, Ocean remains impassable).
+/// entry/exit and river crossing rules as `GameState::unit_edge_cost` (Currency required to enter
+/// Coast, disembarking from Coast onto passable land costs 1, Ocean remains impassable, and
+/// unbridged land-to-land river edges add +1 move unless roads exist on both sides).
 fn step_move_cost(view: &PlayerView, u: &UnitView, from: Hex, to: Hex) -> Option<i32> {
     let tile = view.tile(to)?;
     if !tile.explored {
@@ -171,10 +172,13 @@ fn step_move_cost(view: &PlayerView, u: &UnitView, from: Hex, to: Hex) -> Option
         return Some(1);
     }
     let land = tile.move_cost()?;
-    if view.tile(from).and_then(|t| t.terrain) == Some(Terrain::Coast) {
+    let from_tile = view.tile(from);
+    if from_tile.and_then(|t| t.terrain) == Some(Terrain::Coast) {
         return Some(1);
     }
-    Some(land)
+    let bridged = from_tile.is_some_and(|t| t.road > 0) && tile.road > 0;
+    let river = i32::from(!bridged && view.has_river_between(from, to));
+    Some(land + river)
 }
 
 /// Which movement round (1-indexed step count) `u` reaches `target` along an explicit path,
@@ -2138,5 +2142,73 @@ mod tests {
             oracle.units.get(&defender).map_or(0, |u| u.hp),
             pathless.hp_after
         );
+    }
+
+    #[test]
+    fn combined_forecast_and_resolution_agree_on_unbridged_one_sided_and_bridged_river_edges() {
+        // Two-move Spearman at (4,5) crossing river edge (4,5)-(5,5) to attack target at (6,5).
+        // Unbridged and one-sided-road both cost 2 moves to cross onto (5,5), stopping before
+        // contact; roads on both sides bridge the river (cost 1), allowing the attack on (6,5).
+        for (name, road_a, road_b, can_reach) in [
+            ("unbridged", 0u8, 0u8, false),
+            ("one-sided-road", 0u8, 1u8, false),
+            ("bridged", 1u8, 1u8, true),
+        ] {
+            let mut s = flat_state(Faction::Germany, Faction::Rome);
+            let start = Hex::new(4, 5);
+            let mid = Hex::new(5, 5);
+            let target = Hex::new(6, 5);
+            let dir = start.direction_to(mid).unwrap();
+            s.map.get_mut(start).unwrap().river |= 1 << dir;
+            s.map.get_mut(mid).unwrap().river |= 1 << ((dir + 3) % 6);
+            s.map.get_mut(start).unwrap().road = road_a;
+            s.map.get_mut(mid).unwrap().road = road_b;
+
+            let attacker = spawn(&mut s, P0, UnitKind::Spearman, start, 100);
+            let defender = spawn(&mut s, P2, UnitKind::Spearman, target, 100);
+            let v = view0(&mut s);
+
+            let forecast = forecast_combined_attack(
+                &v,
+                target,
+                &[CombinedAttackInput {
+                    unit: attacker,
+                    kind: CombinedAttackKind::Melee,
+                    path: vec![mid, target],
+                }],
+            );
+            let mut map = BTreeMap::new();
+            map.insert(
+                P0,
+                vec![Order::MoveUnitPath {
+                    unit: attacker,
+                    to: target,
+                    path: vec![mid, target],
+                    stop_on_block: false,
+                }],
+            );
+            let (oracle, _) = resolve_tactical_turn(&s, &map);
+            let resolved_hp = oracle.units.get(&defender).map_or(0, |u| u.hp);
+            if can_reach {
+                let f = forecast.unwrap_or_else(|| panic!("{name}: bridged crossing should reach"));
+                assert_eq!(
+                    f.hp_after, resolved_hp,
+                    "{name}: forecast must match resolved health on bridged river"
+                );
+                assert!(
+                    resolved_hp < 100,
+                    "{name}: bridged attacker must deal damage"
+                );
+            } else {
+                assert!(
+                    forecast.is_none(),
+                    "{name}: unbridged/one-sided-road river crossing must not forecast contact"
+                );
+                assert_eq!(
+                    resolved_hp, 100,
+                    "{name}: unbridged/one-sided-road attacker must stop before contact"
+                );
+            }
+        }
     }
 }

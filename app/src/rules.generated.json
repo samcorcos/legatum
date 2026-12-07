@@ -10608,7 +10608,7 @@
   "rocketArtilleryRange": 3,
   "rollMax": 100,
   "rollMin": 100,
-  "saveVersion": 112,
+  "saveVersion": 113,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,
@@ -21398,7 +21398,7 @@
     "Rocketry": {
       "cost": 514,
       "era": 6,
-      "name": "Rocketry",
+      "name": "Heavy Ordnance",
       "prerequisites": [
         "Combustion",
         "Cannonry"

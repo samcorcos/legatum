@@ -410,6 +410,17 @@ pub fn hop(
 pub fn path_turns(
     path: &[Hex],
     mut step_cost: impl FnMut(Hex) -> i32,
+    start: (Hex, i32, i32),
+    on_road: impl Fn(Hex) -> bool,
+    crossable: impl Fn(Hex) -> bool,
+) -> i32 {
+    path_turns_by_step(path, |_, h| step_cost(h), start, on_road, crossable)
+}
+
+/// Edge-aware `path_turns`, passing `(prev, next)` to `step_cost` so river crossings are priced.
+pub fn path_turns_by_step(
+    path: &[Hex],
+    mut step_cost: impl FnMut(Hex, Hex) -> i32,
     (from, moves_left, max_moves): (Hex, i32, i32),
     on_road: impl Fn(Hex) -> bool,
     crossable: impl Fn(Hex) -> bool,
@@ -420,7 +431,12 @@ pub fn path_turns(
     let mut i = 0;
     while i < path.len() {
         let end = crossing_end(&path[i..], &crossable).map_or(i, |k| i + k);
-        let cost: i32 = path[i..=end].iter().map(|&h| step_cost(h)).sum();
+        let mut prev = at;
+        let mut cost = 0;
+        for &h in &path[i..=end] {
+            cost += step_cost(prev, h);
+            prev = h;
+        }
         let affordable = if end == i {
             crate::rules::movement::can_step(moves, max_moves, cost)
         } else {
@@ -688,7 +704,7 @@ pub fn crossing_faults(
 
 /// Standard land-unit movement costs from terrain.
 pub fn land_path(map: &Map, from: Hex, to: Hex) -> Option<Vec<Hex>> {
-    find_path_by_index(map, from, to, |_, bi| map.move_cost_at(bi))
+    find_path_by_index(map, from, to, |ai, bi| map.step_cost_at(ai, bi))
 }
 
 #[cfg(test)]

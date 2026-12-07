@@ -9,6 +9,7 @@
 
 use super::{AttackMode, phalanx_neighbour, siege_cover};
 use crate::combat;
+use crate::hex::Hex;
 use crate::los;
 use crate::types::*;
 use crate::view::{CityView, PlayerView, UnitView};
@@ -109,16 +110,19 @@ struct Defenders {
 }
 
 /// Strength of `u` attacking a city (`city = true`) or a unit (`city = false`, with
-/// `defender_wounded` matching `rules/battle.rs::plan_fight_inner`).
+/// `defender_wounded` matching `rules/battle.rs::plan_fight_inner`), including both veteran
+/// perk bonuses and melee river-crossing penalties.
 fn attack_strength(
     view: &PlayerView,
     u: &UnitView,
+    target: Hex,
     ranged: bool,
     city: bool,
     defender_wounded: bool,
 ) -> i32 {
     let faction = view.faction_of(u.owner);
     let made_by = view.made_by(u);
+    let across_river = !ranged && view.has_river_between(u.pos, target);
     let mut b = combat::attack_strength_rules(
         view.rule_experiments.faction_rules_off,
         faction,
@@ -142,6 +146,14 @@ fn attack_strength(
         ranged,
         city,
         defender_wounded,
+    );
+    combat::add_river_crossing_penalty_rules(
+        &mut b,
+        view.rule_experiments.faction_rules_off,
+        made_by,
+        u.kind,
+        ranged,
+        across_river,
     );
     b.total
 }
@@ -237,8 +249,8 @@ fn hit_for(
     ranged: bool,
     supporters: &[&UnitView],
 ) -> Hit {
-    let to_city = attack_strength(view, u, ranged, true, false);
-    let mut to_garrison = attack_strength(view, u, ranged, false, false);
+    let to_city = attack_strength(view, u, city.pos, ranged, true, false);
+    let mut to_garrison = attack_strength(view, u, city.pos, ranged, false, false);
     let mut garrison_defense_bonus = 0;
     if let Some(garrison) = view
         .units
@@ -246,8 +258,14 @@ fn hit_for(
         .find(|g| g.owner == city.owner && g.pos == city.pos && g.military)
     {
         let (attack, defense) = class_bonuses(view, u, garrison, ranged);
-        to_garrison =
-            attack_strength(view, u, ranged, false, garrison.hp < crate::data::UNIT_HP) + attack;
+        to_garrison = attack_strength(
+            view,
+            u,
+            city.pos,
+            ranged,
+            false,
+            garrison.hp < crate::data::UNIT_HP,
+        ) + attack;
         garrison_defense_bonus = defense;
     }
     let vs_supporters = supporters
@@ -255,7 +273,14 @@ fn hit_for(
         .map(|s| {
             let (attack, defense) = class_bonuses(view, u, s, ranged);
             (
-                attack_strength(view, u, ranged, false, s.hp < crate::data::UNIT_HP) + attack,
+                attack_strength(
+                    view,
+                    u,
+                    city.pos,
+                    ranged,
+                    false,
+                    s.hp < crate::data::UNIT_HP,
+                ) + attack,
                 defense_on_city(view, city, s, 0) + defense,
             )
         })

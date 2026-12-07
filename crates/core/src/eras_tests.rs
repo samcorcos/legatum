@@ -1852,3 +1852,21 @@ fn two_empires_entering_an_era_the_same_turn_have_the_first_drawn_by_seed() {
     let (s, _) = setup(5, Some(P0));
     assert_eq!(s.era_firsts.get(&1), Some(&P0));
 }
+
+#[test]
+fn heavy_ordnance_preserves_rocketry_id_cost_unlocks_and_edges() {
+    let def = eras::tech_def(TechId::Rocketry);
+    assert_eq!(def.name, "Heavy Ordnance");
+    assert_eq!(data::tech_name(TechId::Rocketry), "Heavy Ordnance");
+    assert_eq!(def.era, 6);
+    assert_eq!(def.cost, 514);
+    assert_eq!(def.prerequisites, &[TechId::Combustion, TechId::Cannonry]);
+    assert_eq!(
+        data::unit_stats(UnitKind::Artillery).requires,
+        Some(TechId::Rocketry)
+    );
+    assert_eq!(
+        eras::prerequisites(TechId::GuidedMissiles),
+        &[TechId::Rocketry, TechId::Electronics]
+    );
+}

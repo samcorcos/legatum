@@ -201,6 +201,7 @@ impl ViewBuilder {
             resource: None,
             improvement: None,
             road: 0,
+            river: 0,
             blocked: false,
         };
         let players: Vec<PlayerPublic> = [(0u8, 0u8), (1, 0), (2, 2), (3, 3)]

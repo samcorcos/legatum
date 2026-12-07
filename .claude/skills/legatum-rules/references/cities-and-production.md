@@ -51,7 +51,7 @@ The focus and last automated choice are private city detail; capture clears both
 
 | Yield | Sources |
 |---|---|
-| Food | City center (2) + terrain + Wheat/Cattle; grows population; German cities lose 1 per Production building on its own stat line (including retained upgrade tiers and the Pyramids) |
+| Food | City center (2) + Fresh water on a river (+2, `rivers::RIVER_CITY_FOOD`) + terrain + river-adjacent passable land tiles (+1, `rivers::RIVER_TILE_FOOD`) + Wheat/Cattle; grows population; German cities lose 1 per Production building on its own stat line (including retained upgrade tiers and the Pyramids) |
 | Production | City center (1) + terrain + Stone/Iron/Coal; floor of 3; Workshop family |
 | Gold | City center (1) + Coast/Copper/Oil + Market family; Switzerland +1 per 2 population "tolls" and treasury interest; buys items |
 | Science | Capital +2 base; other cities +pop/2; Library family; cuts research cost. Every faction's city Science accrues (the Byzantium's did not before 2026-10-10). |

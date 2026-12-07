@@ -14,6 +14,8 @@ preference: a lean toward each faction's style was measured and left out
 (`docs/sim-results/start-lean-2026-11-02.md`). This changes generated maps for a seed; rules version
 10 rejects old saves without migration.
 
+**Rivers (rules 106, #1013).** Deterministic hex-edge rivers are traced downhill from highlands (hills/mountains) to coastal vertices during map generation (`crates/core/src/rivers.rs::generate`, `LAYER_RIVERS = 9`, called in `mapgen.rs::try_generate` after Coast placement). Tributaries merge cleanly into existing rivers without loops or inland dead-end stubs (`rivers::validate`). Stored symmetrically as a 6-bit mask on `Tile::river` and exposed publicly on explored tiles via `TileView::river`.
+
 **Ruins**: trigger on landing for empires, never barbarians (`crates/core/src/rules/units.rs::explore_ruin`).
 The 24 equally likely roll slots pay Gold (9 slots, 40), Science (9 slots, 25), +1 population
 (2 slots, if a city exists), or a free Scout (4 slots, if a spawn tile exists); unavailable
