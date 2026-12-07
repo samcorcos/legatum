@@ -3997,7 +3997,9 @@ impl Planner<'_> {
         // An idle city banks Production for its next build up to the idle cap, and a project
         // banks nothing, so run one only once idling would waste Production (or one runs already).
         // Egypt on the Nile grows when idle (`egypt_nile_choice` picks Grow), which beats a project.
-        let nile = self.faction == Faction::Egypt && self.view().rule_experiments.egypt_nile();
+        let nile = self.faction == Faction::Egypt
+            && self.difficulty == AiDifficulty::Hard
+            && self.view().rule_experiments.egypt_nile();
         let store_full = !nile
             && (d.production_stored + d.yields.total.production.max(0) > d.idle_production_cap
                 || matches!(d.producing, Some(ProductionItem::Project { .. })));
@@ -4473,6 +4475,7 @@ impl Planner<'_> {
                     // new settlement to population one. Count the full pipeline.
                     let has_prod_building = has(BuildingKind::Workshop)
                         || (self.faction == Faction::Egypt
+                            && self.difficulty == AiDifficulty::Hard
                             && self.view().rule_experiments.egypt_nile()
                             && has(BuildingKind::Granary));
                     let developed = self.first_settler_pending(c)
@@ -5010,10 +5013,11 @@ impl Planner<'_> {
                         BuildingKind::AirDefence => self.air_defence_value(c),
                         BuildingKind::Granary => {
                             if self.faction == Faction::Egypt
+                                && self.difficulty == AiDifficulty::Hard
                                 && self.view().rule_experiments.egypt_nile()
                             {
                                 // Royal Granary gives +3 base Food (+4.5 with Nile), acting as
-                                // both Granary and Workshop for Egypt.
+                                // both Granary and Workshop for Hard Egypt.
                                 160 + k.economy * 2 + k.expansion
                             } else {
                                 100 + k.economy * 2 + k.expansion
@@ -5313,7 +5317,9 @@ impl Planner<'_> {
         let Some(preview) = &opt.improvement else {
             return 0;
         };
-        let nile = self.faction == Faction::Egypt && self.view().rule_experiments.egypt_nile();
+        let nile = self.faction == Faction::Egypt
+            && self.difficulty == AiDifficulty::Hard
+            && self.view().rule_experiments.egypt_nile();
         let nile_pct = self.view().rule_experiments.egypt_nile_food_percent();
         let points = |y: legatum_core::Yields| {
             if nile {
@@ -10029,6 +10035,13 @@ mod obsolete_and_thrashing_tests {
         assert!(
             p.improvement_value(&farm) > 0,
             "Food-producing Farm must have positive Nile improvement value"
+        );
+
+        // Easy and Normal preserve the original shared improvement valuation.
+        p.difficulty = AiDifficulty::Normal;
+        assert!(
+            p.improvement_value(&bare_mine) > 0,
+            "Normal Egypt preserves pre-Hard improvement valuation"
         );
     }
 

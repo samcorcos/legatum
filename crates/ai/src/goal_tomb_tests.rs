@@ -47,6 +47,18 @@ fn egypt(turn: u32, vp: u32, target: u32) -> PlayerView {
 }
 
 fn tomb_orders(v: &PlayerView) -> (bool, bool) {
+    let o = crate::goal_actions::goal_actions_hard(v);
+    (
+        o.contains(&Order::Action {
+            action: Action::Tomb { build: true },
+        }),
+        o.contains(&Order::Action {
+            action: Action::Tomb { build: false },
+        }),
+    )
+}
+
+fn tomb_orders_normal(v: &PlayerView) -> (bool, bool) {
     let o = crate::goal_actions::goal_actions(v);
     (
         o.contains(&Order::Action {
@@ -74,7 +86,17 @@ fn the_tomb_starts_when_its_points_reach_the_target_or_the_game_is_late() {
     assert_eq!(tomb_orders(&egypt(60, 3, 10)), (false, false));
     assert_eq!(tomb_orders(&egypt(150, 5, 10)), (false, false));
     assert_eq!(tomb_orders(&egypt(180, 5, 10)), (false, false));
-    // Late in an open-ended game (75%, T225) but trailing badly: do not paint a 2-VP target.
+    // Easy/Normal preserves the original 60% (T180), 2-city, unwalled behavior.
+    let mut normal_unwalled = egypt(180, 2, 10);
+    normal_unwalled.cities.retain(|c| c.id != CityId(4));
+    normal_unwalled
+        .cities
+        .iter_mut()
+        .find(|c| c.id == CAPITAL)
+        .unwrap()
+        .walls = false;
+    assert_eq!(tomb_orders_normal(&normal_unwalled), (true, false));
+    // Late in an open-ended game (75%, T225) on Hard, trailing badly: do not paint a 2-VP target.
     assert_eq!(tomb_orders(&egypt(225, 2, 10)), (false, false));
     // 75% of the game gone and in genuine VP contention: the points are banked.
     assert_eq!(tomb_orders(&egypt(225, 5, 10)), (true, false));
@@ -110,7 +132,7 @@ fn the_tomb_waits_for_its_city_to_be_garrisoned() {
     v.units.retain(|u| u.id.0 != 10);
     assert_eq!(tomb_orders(&v), (false, false), "no guard");
     // Wanted, so the site is the city to guard first.
-    assert_eq!(tomb_guard_site(&v, false), Some(CAPITAL));
+    assert_eq!(tomb_guard_site(&v, false, true), Some(CAPITAL));
     // When the 2 VP decide the game one guard on the tile is enough.
     let mut decisive = egypt(100, 8, 10);
     decisive.units.retain(|u| u.id.0 != 11);
@@ -227,9 +249,9 @@ fn nothing_is_ordered_when_the_tomb_stands_is_blocked_or_the_gene_is_off() {
         egypt_tomb: 0,
         ..Default::default()
     };
-    assert_eq!(tomb_action(&v, false, &off_gene), None);
+    assert_eq!(tomb_action(&v, false, &off_gene, true), None);
     assert_eq!(
-        tomb_action(&v, false, &crate::DecisionParams::default()),
+        tomb_action(&v, false, &crate::DecisionParams::default(), true),
         Some(Action::Tomb { build: true })
     );
 }
