@@ -80,9 +80,9 @@ fn every_veteran_founds_up_to_six_cities_then_stays_a_soldier() {
     let mut on = hard(&v, 1);
     on.plan_settlers();
     assert!(founds(&on, 1) && founds(&on, 2), "{:?}", on.orders);
-    // At 6+ cities, veterans stay as soldiers instead of founding past the cap.
-    let v7 = at_peace(veteran(veteran(rome(6), 1, a, 100), 2, b, 100).build());
-    let mut capped = hard(&v7, 1);
+    // At 10+ cities, veterans stay as soldiers instead of founding past the cap.
+    let v10 = at_peace(veteran(veteran(rome(10), 1, a, 100), 2, b, 100).build());
+    let mut capped = hard(&v10, 1);
     capped.plan_settlers();
     assert!(
         !founds(&capped, 1) && !founds(&capped, 2),

@@ -158,6 +158,19 @@ impl ScriptedBrain {
         self.finish(view, p)
     }
 
+    /// Hard Rome's base personality before difficulty scaling: keeps full military
+    /// tempo (70/60) while boosting mid-game economy (95) and science (85).
+    const HARD_ROME_BASE_KNOBS: Knobs = Knobs::new(75, 70, 85, 95, 60);
+
+    /// Hard Rome's decision overrides: cap multi-front wars and prioritize border
+    /// Castrum (Walls) while preserving Rome's standing melee army quota.
+    fn hard_rome_decisions() -> crate::DecisionParams {
+        let mut d = crate::DecisionParams::builtin_for(Faction::Rome);
+        d.multifront_war_cap = 1;
+        d.walls_near_enemy_bonus = 150;
+        d
+    }
+
     /// Faction knobs scaled for `difficulty` (see `difficulty.rs`).
     pub fn with_difficulty(
         faction: Faction,
@@ -165,11 +178,21 @@ impl ScriptedBrain {
         player: PlayerId,
         difficulty: AiDifficulty,
     ) -> Self {
-        let knobs = difficulty::scale_knobs(Knobs::for_faction(faction), difficulty);
-        Self {
+        let base = if faction == Faction::Rome && difficulty == AiDifficulty::Hard {
+            Self::HARD_ROME_BASE_KNOBS
+        } else {
+            Knobs::for_faction(faction)
+        };
+        let knobs = difficulty::scale_knobs(base, difficulty);
+        let mut brain = Self {
             difficulty,
+            base,
             ..Self::with_knobs(faction, seed, player, knobs)
+        };
+        if faction == Faction::Rome && difficulty == AiDifficulty::Hard {
+            brain.decisions = Self::hard_rome_decisions();
         }
+        brain
     }
 
     /// Tuned decision parameters (`--ai-params`) for this faction and difficulty.
