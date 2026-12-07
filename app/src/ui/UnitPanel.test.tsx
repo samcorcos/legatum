@@ -667,3 +667,80 @@ it('shows inline A/B veteran promotion picker with instant heal and queues Promo
   expect(useGame.getState().orders[0]).toContainEqual({ type: 'PromoteUnit', unit: unit.id, perk: 'Breacher' });
 });
 
+it('shows veteran name and inline rename only at level 3+, queues RenameUnit, and cancels cleanly on Escape', async () => {
+  const { view, unit, client } = await spearman({ tech: false, owned: true, gold: 100 });
+  // Level 2: zero rename clutter.
+  unit.level = 2;
+  unit.name = null;
+  useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0, selection: { kind: 'unit', id: unit.id } });
+  act(() => root.render(<UnitPanel unit={unit} view={view} />));
+  expect(container.querySelector('[data-testid="unit-rename-btn"]')).toBeNull();
+  expect(container.querySelector('[data-testid="unit-veteran-name"]')).toBeNull();
+
+  // Level 3 with default veteran name: displays name and inline rename control.
+  unit.level = 3;
+  unit.name = '1st Legio';
+  act(() => root.render(<UnitPanel unit={unit} view={view} />));
+  expect(container.querySelector('[data-testid="unit-veteran-name"]')?.textContent).toBe('1st Legio');
+  const editBtn = container.querySelector<HTMLButtonElement>('[data-testid="unit-rename-btn"]')!;
+  expect(editBtn).not.toBeNull();
+
+  // Open inline editor and cancel with Escape (does not queue order).
+  act(() => editBtn.click());
+  const input = container.querySelector<HTMLInputElement>('[data-testid="unit-rename-input"]')!;
+  expect(input.value).toBe('1st Legio');
+  act(() => {
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  });
+  expect(container.querySelector('[data-testid="unit-rename-input"]')).toBeNull();
+  expect(useGame.getState().orders[0]).toEqual([]);
+
+  // Open inline editor, type a new name, and submit -> queues RenameUnit.
+  act(() => container.querySelector<HTMLButtonElement>('[data-testid="unit-rename-btn"]')!.click());
+  const input2 = container.querySelector<HTMLInputElement>('[data-testid="unit-rename-input"]')!;
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+  act(() => {
+    setter.call(input2, '  Iron Cohort  ');
+    input2.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  act(() => {
+    container.querySelector<HTMLFormElement>('[data-testid="unit-rename-form"]')!
+      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  });
+  expect(useGame.getState().orders[0]).toContainEqual({ type: 'RenameUnit', unit: unit.id, name: 'Iron Cohort' });
+  expect(container.querySelector('[data-testid="unit-veteran-name"]')?.textContent).toBe('Iron Cohort');
+});
+
+it('counts normalized Unicode scalar values in the rename editor so supplementary characters up to 32 are accepted', async () => {
+  const { view, unit, client } = await spearman({ tech: false, owned: true, gold: 100 });
+  unit.level = 3;
+  unit.name = '1st Legio';
+  useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0, selection: { kind: 'unit', id: unit.id } });
+  act(() => root.render(<UnitPanel unit={unit} view={view} />));
+  act(() => container.querySelector<HTMLButtonElement>('[data-testid="unit-rename-btn"]')!.click());
+
+  const input = container.querySelector<HTMLInputElement>('[data-testid="unit-rename-input"]')!;
+  expect(input.hasAttribute('maxlength')).toBe(false);
+
+  // 20 supplementary characters = 40 UTF-16 code units, but only 20 Unicode scalar values (<= 32).
+  const astralName = '🛡'.repeat(20);
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+  act(() => {
+    setter.call(input, astralName);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  expect(input.value).toBe(astralName);
+
+  // 33 scalar values exceeds the engine limit and is rejected by the editor.
+  act(() => {
+    setter.call(input, '🛡'.repeat(33));
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  expect(input.value).toBe(astralName);
+
+  act(() => {
+    container.querySelector<HTMLFormElement>('[data-testid="unit-rename-form"]')!
+      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  });
+  expect(useGame.getState().orders[0]).toContainEqual({ type: 'RenameUnit', unit: unit.id, name: astralName });
+});

@@ -163,3 +163,37 @@
   .game .refined-unit-panel .unit-promote { padding: 5px 6px; gap: 4px; }
   .game .refined-unit-panel .promote-choice { padding: 4px 6px; }
 }
+
+/* Level-3+ veteran unit name and minimal inline rename affordance. */
+.game .refined-unit-panel .up-veteran-name {
+  display: flex; align-items: center; gap: 5px; margin-top: 2px; min-width: 0;
+}
+.game .refined-unit-panel .up-veteran-label {
+  font: 600 13px/1.25 var(--display); color: #7a5c0a;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.game .refined-unit-panel .up-rename-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+  padding: 1px 5px; min-height: 20px; cursor: pointer; flex: none;
+  font: 500 10.5px/1.2 var(--sans); color: var(--ink-2);
+  background: transparent; border: 1px solid transparent; border-radius: 2px;
+}
+.game .refined-unit-panel .up-rename-btn:hover,
+.game .refined-unit-panel .up-rename-btn:focus-visible {
+  color: var(--ink); background: var(--field); border-color: var(--rule-2);
+}
+.game .refined-unit-panel .up-rename-form {
+  display: flex; align-items: center; gap: 4px; margin-top: 2px; width: 100%;
+}
+.game .refined-unit-panel .up-rename-input {
+  flex: 1 1 auto; min-width: 0; padding: 2px 6px; height: 24px;
+  font: 600 12px/1.2 var(--sans); color: var(--ink);
+  background: var(--field); border: 1px solid color-mix(in srgb, #b88b1e 65%, var(--rule-2));
+  border-radius: 2px;
+}
+.game .refined-unit-panel .up-rename-save {
+  flex: none; padding: 2px 7px; height: 24px; cursor: pointer;
+  font: 600 11px/1 var(--sans); color: var(--primary-ink);
+  background: var(--primary-bg); border: 1px solid var(--primary-bg); border-radius: 2px;
+}
+

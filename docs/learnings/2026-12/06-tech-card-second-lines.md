@@ -1,20 +1,24 @@
-# A second line for nine one-line technology cards (rules 113)
+# A second line for nine one-line technology cards (rules 119)
 
-2026-12-06. The benchmarks below used the pre-embarkation Rules 106 branch. The second lines ship with Rules 107.
+2026-12-06 (updated 2026-12-07). The historical balance benchmarks below predate Rules 119: the per-line and first cumulative runs used the pre-embarkation Rules 106 branch, and a follow-up matched-setting check ran on Rules 107 after the land-only Ballistics fix. The second lines ship with Rules 119.
 
 After the split (rules 104) twelve cards still showed a single row. Nine now carry one small
 second line, each reusing a rule the game already has: Horsemanship (Pastures +1 Production),
 Code of Laws (1 more city free of upkeep), Education (a further 5% off a technology another
-empire knows), Banking (Gold purchases 10% cheaper), Ballistics (1 more XP per shot at a unit),
-Replaceable Parts (+5 heal outside own territory), Flight (cities see 1 tile farther),
-Electricity (+1 Science per University family), Mass Mobilisation (+10 heal in own territory).
-Rocketry, Armoured Warfare and Composite Armour stay single-unit cards: one strong unit is
-enough of a headline.
+empire knows), Banking (production Gold purchases of units, buildings and Walls upgrades 10%
+cheaper; tiles and Buy a city unchanged), Ballistics (ranged land units earn 1 more XP per shot
+at a unit; aircraft excluded), Replaceable Parts (+5 heal outside own territory when resting),
+Flight (cities see 1 tile farther), Electricity (+1 Science per University family), Mass
+Mobilisation (+10 heal in own territory when resting). Heavy Ordnance (`Rocketry`), Armoured
+Warfare and Composite Armour stay single-unit cards: one strong unit is enough of a headline.
 
 - One commit per line, in a chain, lets each be measured alone with `ai-bench.yml`: candidate =
-  commit i, baseline = commit i-1, the same search string on both arms. Nine runs of 1,408 paired
-  games (all factions, 8 players, plain Hard) took about an hour of wall time on hosted runners.
-  The workflow does not write `docs/sim-results`; the tables are in the pull request.
+  commit i, baseline = commit i-1, the same explicit `k=0` search string on both arms. Note that
+  these historical runs used the `ai-bench.yml` search-wrapper harness (which wraps the tracked
+  seat even at `k=0`, affecting Sparta) rather than standalone plain Hard, so they serve as
+  matched-setting historical checks predating Rules 119. Nine runs of 1,408 paired games (all
+  factions, 8 players) took about an hour of wall time on hosted runners. The workflow does not
+  write `docs/sim-results`; the tables are in the pull request.
 - No line moved the tracked seat's win rate at p < 0.05. The largest were Horsemanship (16.7% to
   14.8%, McNemar p = 0.09) and Code of Laws (16.6% to 18.2%, p = 0.15). Per-faction moves at 128
   games each stayed within about 8 points either way, which is the noise at that size (one
@@ -38,9 +42,10 @@ enough of a headline.
   (`docs/learnings/2026-11/26-city-upkeep-catch-up.md`: Rome won 20 of 32 from turn 80 with 6
   free, against 32 of 32 with no upkeep), so that evidence covers the state after Code of Laws.
   It was not re-run here: the recorded positions are not in the repository.
-- A second line needs a painting (`unlockArt.test.ts` requires one per effect row). Seven borrow
-  an existing painting that shows the rule and is not the card's own unit or building. A
-  building's painting means that building, so Walls for city sight and a Granary for healing
-  were rejected in art review: Flight's and Mass Mobilisation's rows are listed as owed and draw
-  their icon. Dedicated paintings are owed for those two first, then Ballistics, Replaceable
-  Parts, Education and Banking.
+- A second line needs a painting (`unlockArt.test.ts` requires one per effect row). Six borrow
+  an existing painting within one era that shows the rule and is not the card's own unit or
+  building. A building's painting means that building, and borrowing across multiple eras fails
+  art review, so Walls for city sight, a Granary for healing, and Renaissance Military
+  Engineering for Machine Age field healing were rejected: Replaceable Parts's, Flight's, and
+  Mass Mobilisation's rows are listed as owed (`OWED`) and draw their icon. Dedicated paintings
+  are owed for those three first, then Ballistics, Education and Banking.

@@ -1,6 +1,6 @@
 import { isBarbarian, ownerName } from '../barbarians';
 import { atWar, barbariansSpareMe, canEnter } from '../diplomacy';
-import { useLayoutEffect } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { isReadOnlyObserver, useGame } from '../store';
 import { feel } from '../feel';
 import type { Faction, Order, PlayerView, UnitKind, UnitView } from '../types';
@@ -11,7 +11,7 @@ import { roadBonusText } from '../path';
 import { siegeCityBonus, siegeTier } from '../combat';
 import { ARTILLERY_HEADLINE, builtInSiege, canAutoExplore, firesIndirect, CLASS_NAME, CLASS_NOTE, attacksInMelee, eraName, HARRYING_HEADLINE, isHorseMounted, minCityGap, RULES, SIEGE_USES_IRON, UNIT_STATS, ignoresWounds, itemName, unitClass, unitEraTier, wallLevelLabel } from '../data';
 import { occupationLead, occupationNote } from './forecastWarnings';
-import { canUnitFortify, describeOrder, errorsWhere, orderUnit, pendingPromoteOrder, pendingUnitOrder, sleepOrderText } from '../orders';
+import { canUnitFortify, describeOrder, errorsWhere, orderUnit, pendingPromoteOrder, pendingRenameOrder, pendingUnitOrder, sleepOrderText } from '../orders';
 import {
   toggleAutoExploreSelected,
   toggleMoveSelected,
@@ -20,6 +20,7 @@ import {
   foundCitySelected,
   pillageSelected,
   promoteSelected,
+  renameUnit,
   sleepSelected,
   healSelected,
   healBlocker,
@@ -36,7 +37,7 @@ import { isExploring } from '../automation';
 import { PlayerBadge } from './PlayerBadge';
 import { useScrollHint } from './useScrollHint';
 import { useUnitCardLeads } from './turnLead';
-import { MAX_LEVEL, PROMOTION_HEAL_HP, STRENGTH_PERCENT, perkName, perkSummary, strengthBonus } from '../promotion';
+import { MAX_LEVEL, MAX_UNIT_NAME_CHARS, PROMOTION_HEAL_HP, STRENGTH_PERCENT, perkName, perkSummary, strengthBonus } from '../promotion';
 import { Star } from '../brand/ornaments';
 import { attackableEnemies, unitEra } from '../map/unitEra';
 import { EraTab } from './EraTab';
@@ -108,6 +109,9 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   const exploring = isExploring(unit, orders);
   const pending = pendingUnitOrder(orders, unit.id);
   const pendingPromote = pendingPromoteOrder(orders, unit.id);
+  const pendingRename = pendingRenameOrder(orders, unit.id);
+  const veteranName = pendingRename?.name ?? unit.name ?? null;
+  const canRename = mine && !over && unit.military && level >= 3;
   // The Heal order that just ended at full health: the card and the Next decision button say so, not only the report.
   const healedLastTurn = useGame((st) => !!st.report?.events?.[st.seat]?.some((e) => e.type === 'UnitHealed' && e.unit === unit.id));
   // A garrison its city's occupation lock just released: it asks for orders like an idle unit until answered.
@@ -203,6 +207,9 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
         <UnitBadge unit={unit} faction={madeBy} />
         <div className="up-title">
           <div className="up-kind" title={fromLabel}>{fromLabel}</div>
+          {(veteranName || canRename) && (
+            <VeteranNameRow unitId={unit.id} name={veteranName} canRename={canRename} />
+          )}
           <div className="up-owner">
             <PlayerBadge id={unit.owner} /> {ownerName(view, unit.owner)}
             {teammate && <span className="muted"> · teammate</span>}
@@ -373,6 +380,91 @@ function RetireAction({ unit, view, retiring, blocker }: { unit: UnitView; view:
       <p>{goal.name}: retire {r.target} veterans (promotion level {r.level} or higher) in a city with an Agoge. Each leaves your army for good; the {vp} VP is kept once the last is retired.</p>
       <p>{r.retired} of {r.target} retired so far.</p>
     </>} />;
+}
+
+/** Level-3+ veteran name display and minimal inline rename control (strictly plain text). */
+function VeteranNameRow({ unitId, name, canRename }: { unitId: number; name: string | null; canRename: boolean }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(name ?? '');
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setEditing(false);
+    setDraft(name ?? '');
+  }, [unitId]);
+
+  useEffect(() => {
+    if (editing && inputRef.current) {
+      inputRef.current.focus();
+      inputRef.current.select();
+    }
+  }, [editing]);
+
+  const startEdit = () => {
+    setDraft(name ?? '');
+    setEditing(true);
+  };
+
+  const normalizeDraft = (raw: string) => raw.trim().replace(/\s+/g, ' ');
+  const scalarCount = (s: string) => Array.from(s).length;
+
+  const commit = () => {
+    const cleaned = normalizeDraft(draft);
+    if (cleaned && scalarCount(cleaned) <= MAX_UNIT_NAME_CHARS) renameUnit(unitId, cleaned);
+    setEditing(false);
+  };
+
+  if (editing && canRename) {
+    return (
+      <form
+        className="up-rename-form"
+        data-testid="unit-rename-form"
+        onSubmit={(e) => { e.preventDefault(); commit(); }}
+      >
+        <input
+          ref={inputRef}
+          type="text"
+          className="up-rename-input"
+          data-testid="unit-rename-input"
+          aria-label="Veteran unit name"
+          value={draft}
+          onChange={(e) => {
+            const next = e.target.value;
+            if (next.length < draft.length || scalarCount(normalizeDraft(next)) <= MAX_UNIT_NAME_CHARS) {
+              setDraft(next);
+            }
+          }}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              setEditing(false);
+              setDraft(name ?? '');
+            }
+          }}
+        />
+        <button type="submit" className="up-rename-save" data-testid="unit-rename-save">Save</button>
+      </form>
+    );
+  }
+
+  return (
+    <div className="up-veteran-name">
+      {name && <span className="up-veteran-label" data-testid="unit-veteran-name" title={name}>{name}</span>}
+      {canRename && (
+        <button
+          type="button"
+          className="up-rename-btn"
+          data-testid="unit-rename-btn"
+          aria-label={name ? 'Rename veteran' : 'Name veteran'}
+          title={name ? 'Rename veteran' : 'Name veteran'}
+          onClick={startEdit}
+        >
+          <span aria-hidden="true">✎</span>{!name && ' Name unit'}
+        </button>
+      )}
+    </div>
+  );
 }
 
 /** Inline binary A/B veteran specialization picker shown when a ground combat unit has an unpicked tier ready. */

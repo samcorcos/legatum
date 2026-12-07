@@ -6,15 +6,9 @@
 
 :root {
   /* Shared aliases for component styles. */
-  --text: var(--ink);
-  --text-2: var(--ink-2);
   --line: var(--rule);
-  --line-2: var(--rule-2);
-  --accent-2: var(--accent-hi);
   --panel-solid: var(--panel);
-  --ui: var(--sans);
   --radius: 0px;
-  --shadow: none;
   --seat: #4aa8ff;
 }
 

@@ -329,3 +329,22 @@ it('shows terrain improvement status and bonus yields on non-resource improved t
   await act(async () => root.unmount());
 });
 
+it('shows veteran unit name on TileCard when present', async () => {
+  const v = view('Rome');
+  const hex = { q: 1, r: 1 };
+  v.units = [{
+    id: 1, owner: 0, kind: 'Spearman', pos: hex, hp: 100, moves_left: 2, max_moves: 2,
+    strength: 20, ranged: 0, range: 0, military: true, fortify: 0, goto: null, level: 3, name: '1st Legio',
+    upgrade_cost: null,
+  }];
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const host = document.createElement('div'); document.body.append(host);
+  const root = createRoot(host);
+  await act(async () => root.render(createElement(TileCard, { view: v, hex })));
+  const card = host.querySelector('.tilecard')!;
+  expect(card.querySelector('[data-testid="tilecard-unit-name"]')!.textContent).toBe('1st Legio');
+  expect(card.textContent).toContain('1st Legio · Your Spearman');
+  await act(async () => root.unmount());
+});
+
+

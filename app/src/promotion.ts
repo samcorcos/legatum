@@ -9,6 +9,7 @@ export const MAX_LEVEL: number = P.maxLevel;
 const SPARTA_MAX_LEVEL: number = P.spartaMaxLevel;
 export const STRENGTH_PERCENT: number = P.strengthPercent;
 export const PROMOTION_HEAL_HP: number = P.healHp ?? 20;
+export const MAX_UNIT_NAME_CHARS: number = P.maxUnitNameChars ?? 32;
 
 const PERKS = (P.perks ?? {}) as Record<string, { name: string; summary: string }>;
 

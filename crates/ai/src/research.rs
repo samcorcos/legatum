@@ -359,14 +359,7 @@ impl Planner<'_> {
     }
 
     fn mongol_iron_push(&self) -> bool {
-        self.mongol_horde()
-            && self
-                .ctx
-                .own_units
-                .iter()
-                .filter(|u| u.military && crate::composition::is_mounted(u.kind))
-                .count()
-                >= 3
+        self.mongol_horde() && !self.view().research.known.contains(&TechId::IronWorking)
     }
 
     fn tech_value_with(&self, tech: TechId, s: &Signals) -> i32 {
@@ -529,13 +522,24 @@ impl Planner<'_> {
         } = *s;
         let d = &self.decisions;
         let faction_priority = match tech {
-            TechId::BronzeWorking => d.bronze_bias,
+            TechId::BronzeWorking => d.bronze_bias + if self.mongol_iron_push() { 260 } else { 0 },
             TechId::Irrigation => d.irrigation_bias,
-            TechId::Currency => d.currency_bias,
+            TechId::Currency => {
+                if self.mongol_iron_push() {
+                    0
+                } else {
+                    d.currency_bias
+                }
+            }
             TechId::Banking => d.banking_bias,
             TechId::Feudalism => d.feudalism_bias,
             TechId::Chivalry => d.chivalry_bias,
             TechId::Writing | TechId::CodeOfLaws | TechId::Philosophy => d.scribe_bias,
+            TechId::Education | TechId::PrintingPress | TechId::Electronics
+                if self.mongol_horde() && !self.mongol_iron_push() =>
+            {
+                120
+            }
             _ => 0,
         };
         let work_priority = if self.view().turn >= self.decisions.work_plan_turn as u32
@@ -576,22 +580,27 @@ impl Planner<'_> {
                     40 + k.economy / 2 + k.military / 4 + 60 * slow_production.min(3)
                 }
                 TechId::Masonry => {
-                    // Walls make a city fire back, the counter to a neighbour's rush.
-                    let wary = self
-                        .ctx
-                        .own_cities
-                        .iter()
-                        .any(|c| self.aggressive_neighbour(c));
-                    30 + k.military / 2
-                        + k.economy / 3
-                        + if threatened { 100 } else { 0 }
-                        + if wary { 80 } else { 0 }
-                        // Gene `swiss_playbook`: every founded city's garrison is a Redoubt.
-                        + if self.redoubt_garrison() {
-                            SWISS_MASONRY_VALUE
-                        } else {
-                            0
-                        }
+                    if self.mongol_horde() {
+                        // Mongols can never build Walls; Masonry only offers non-Walls value.
+                        30 + k.economy / 3
+                    } else {
+                        // Walls make a city fire back, the counter to a neighbour's rush.
+                        let wary = self
+                            .ctx
+                            .own_cities
+                            .iter()
+                            .any(|c| self.aggressive_neighbour(c));
+                        30 + k.military / 2
+                            + k.economy / 3
+                            + if threatened { 100 } else { 0 }
+                            + if wary { 80 } else { 0 }
+                            // Gene `swiss_playbook`: every founded city's garrison is a Redoubt.
+                            + if self.redoubt_garrison() {
+                                SWISS_MASONRY_VALUE
+                            } else {
+                                0
+                            }
+                    }
                 }
                 TechId::Sailing => self.sailing_value(),
                 TechId::Currency => {

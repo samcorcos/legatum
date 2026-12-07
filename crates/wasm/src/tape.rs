@@ -121,6 +121,7 @@ impl Tape {
                                     | "UpgradeUnit"
                                     | "UpgradeSiege"
                                     | "PromoteUnit"
+                                    | "RenameUnit"
                                     | "Pillage"
                                     | "AirStrike"
                                     | "Rebase"
@@ -564,6 +565,10 @@ mod tests {
                 unit: UnitId(31),
                 perk: legatum_core::VeteranPerk::Bulwark,
             },
+            Order::RenameUnit {
+                unit: UnitId(32),
+                name: "1st Legio".into(),
+            },
             Order::Pillage { unit: UnitId(30) },
             Order::AirStrike {
                 plane: UnitId(23),
@@ -596,7 +601,7 @@ mod tests {
         ]
     }
 
-    const ORDER_VARIANTS: usize = 36;
+    const ORDER_VARIANTS: usize = 37;
 
     fn variant_index(order: &Order) -> usize {
         match order {
@@ -636,6 +641,7 @@ mod tests {
             Order::Pillage { .. } => 33,
             Order::Coalition { .. } => 34,
             Order::PromoteUnit { .. } => 35,
+            Order::RenameUnit { .. } => 36,
         }
     }
 

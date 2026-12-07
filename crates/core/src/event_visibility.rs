@@ -531,6 +531,7 @@ mod tests {
                 owner,
                 unit_kind: UnitKind::Scout,
                 at: hidden,
+                unit_name: None,
             },
             Event::SettlerCaptured {
                 unit: enemy,
@@ -586,6 +587,7 @@ mod tests {
             owner: PlayerId(2),
             unit_kind: UnitKind::Spearman,
             at: origin,
+            unit_name: None,
         };
         let post = Event::CityFounded {
             city: CityId(90),

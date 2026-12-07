@@ -252,7 +252,9 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
                         <span>
                           {lineSegments(l).map((p, k) => p.tone
                             ? <b key={k} className={`hp-delta ${p.tone}`}>{p.text}</b>
-                            : <span key={k}><Amounts text={p.text} /></span>)}
+                            : p.literal
+                              ? <span key={k}>{p.text}</span>
+                              : <span key={k}><Amounts text={p.text} /></span>)}
                         </span>
                       </span>
                       {l.details.length > 0 && <span className="rline-more">{isOpen ? '−' : '+'}</span>}

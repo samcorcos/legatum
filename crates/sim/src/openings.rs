@@ -554,6 +554,7 @@ mod tests {
             owner: me,
             unit_kind: UnitKind::Archer,
             at: Hex::new(10, 5),
+            unit_name: None,
         });
         r.observe(me, 2, &next, &events);
         assert_eq!(r.first_opponent_city_pressure_turn, Some(2));

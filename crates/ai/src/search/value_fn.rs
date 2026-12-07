@@ -43,8 +43,6 @@ pub const FEATURE_NAMES: [&str; NUM_FEATURES] = [
 
 /// Fixed-point scale for features (1000 = 1.0 unit).
 pub const FEAT_SCALE: i64 = 1000;
-/// Fixed-point scale for logistic weights (1000 = 1.0 logit per unit feature).
-pub const WEIGHT_SCALE: i64 = 1000;
 
 /// Calibrated L2-regularized logistic regression intercept (milli-logits) for 6-player Hard.
 /// Fitted offline via `crates/sim/examples/value_fn_data.rs` + `tools/sim/fit_value_fn.py --l2 100`

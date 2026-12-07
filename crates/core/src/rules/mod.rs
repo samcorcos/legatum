@@ -93,6 +93,20 @@ pub(crate) fn project_unit_orders_before_cities(
         }
     }
     let unit_state = promoted_state.as_ref().unwrap_or(state);
+    let mut renamed = BTreeSet::new();
+    for (index, order) in orders.iter().enumerate() {
+        let Order::RenameUnit { unit, name } = order else {
+            continue;
+        };
+        if let Err(message) = promotion::check_rename(unit_state, player, *unit, name) {
+            errors.push(OrderError { index, message });
+        } else if !renamed.insert(*unit) {
+            errors.push(OrderError {
+                index,
+                message: format!("Unit {} already has a rename order this turn", unit.0),
+            });
+        }
+    }
     let mut acted = BTreeSet::new();
     let start_gold = unit_state.player(player).gold;
     let mut vision = None;

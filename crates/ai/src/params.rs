@@ -111,6 +111,67 @@ macro_rules! decision_params {
                 })*
                 Ok(())
             }
+
+            const FIELD_COUNT: usize = [$(stringify!($field)),*].len();
+
+            fn is_present(&self, name: &str) -> bool {
+                match name {
+                    $(stringify!($field) => self.$field.is_some(),)*
+                    _ => false,
+                }
+            }
+
+            fn set_named(&mut self, name: &str, value: i32) -> bool {
+                match name {
+                    $(stringify!($field) => { self.$field = Some(value); true })*
+                    _ => false,
+                }
+            }
+
+            fn validate_global(&self) -> Result<(), String> {
+                $(if let Some(value) = self.$field {
+                    if !($min..=$max).contains(&value) {
+                        return Err(format!("explicit_decisions.{} must be within {}..={}",
+                            stringify!($field), $min, $max));
+                    }
+                })*
+                Ok(())
+            }
+
+            fn present_count(&self) -> usize {
+                0 $(+ usize::from(self.$field.is_some()))*
+            }
+
+            fn is_dense_legacy_dump(&self) -> bool {
+                self.present_count() * 2 >= Self::FIELD_COUNT
+            }
+
+            fn is_empty(&self) -> bool {
+                true $(&& self.$field.is_none())*
+            }
+
+            fn from_all(params: &DecisionParams) -> Self {
+                Self {
+                    $($field: Some(params.$field),)*
+                }
+            }
+
+            fn from_explicit_and_non_default(params: &DecisionParams, explicit: &Self) -> Self {
+                let shared = DecisionParams::default();
+                Self {
+                    $($field: if explicit.$field.is_some() || params.$field != shared.$field {
+                        Some(params.$field)
+                    } else {
+                        None
+                    },)*
+                }
+            }
+
+            fn merge(&self, higher: &Self) -> Self {
+                Self {
+                    $($field: higher.$field.or(self.$field),)*
+                }
+            }
         }
     }
 }
@@ -847,19 +908,112 @@ pub const BUILTIN_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Egypt, "egypt_peace_army", 100),
 ];
 
+/// Hard Rome's base personality before difficulty scaling: keeps full military
+/// tempo (70/60) while boosting mid-game economy (95) and science (85).
+pub const HARD_ROME_BASE_KNOBS: Knobs = Knobs::new(75, 70, 85, 95, 60);
+
+/// Hard Sparta's base personality before difficulty scaling (#1050): raises mid-game
+/// economy (95), science (80), and expansion (75) while Easy/Normal keep `Knobs::for_faction`.
+pub const HARD_SPARTA_BASE_KNOBS: Knobs = Knobs::new(75, 55, 80, 95, 55);
+
+/// Built-in base personality for a faction and difficulty before difficulty scaling.
+pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
+    match (faction, difficulty) {
+        (Faction::Rome, AiDifficulty::Hard) => HARD_ROME_BASE_KNOBS,
+        (Faction::Sparta, AiDifficulty::Hard) => HARD_SPARTA_BASE_KNOBS,
+        _ => Knobs::for_faction_difficulty(faction, difficulty),
+    }
+}
+
+/// Hard-only built-in per-faction decision defaults applied on top of `BUILTIN_FACTION_DECISIONS`.
+const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
+    (Faction::Rome, "walls_near_enemy_bonus", 150),
+    // Hard Sparta (#1050): keep the committed conquest opening while clearing legacy
+    // pre-upkeep war-bloat/detour overrides and raising the recovery floor to 50.
+    // Easy and Normal keep `BUILTIN_FACTION_DECISIONS`; `multifront_war_cap` stays opt-in (#608).
+    (Faction::Sparta, "army_hard_extra", 0),
+    (Faction::Sparta, "army_item_bonus", 0),
+    (Faction::Sparta, "sparta_march_min_hp", 50),
+    (Faction::Sparta, "sparta_conquest_bundle", 0),
+    (Faction::Sparta, "sparta_force_campaign", 0),
+    (Faction::Sparta, "second_front_temperament", 0),
+    (Faction::Sparta, "march_ignores_dead_war", 0),
+    (Faction::Sparta, "march_ignores_second_war", 0),
+    (Faction::Sparta, "feudalism_bias", 0),
+    (Faction::Sparta, "chivalry_bias", 0),
+    (Faction::Sparta, "strike_eagerness", 0),
+    (Faction::Sparta, "roadworks_war_base", 0),
+    (Faction::Sparta, "roadworks_war_per_enemy", 0),
+    (Faction::Sparta, "early_campaign_value", 0),
+    (Faction::Sparta, "walled_prize", 0),
+    (Faction::Sparta, "chain_press", 0),
+    (Faction::Sparta, "open_followup", 0),
+    (Faction::Sparta, "lone_city_strike", 0),
+    (Faction::Sparta, "early_prize_opening", 0),
+];
+
 impl DecisionParams {
     /// The shared defaults with this faction's built-in entries applied.
     pub fn builtin_for(faction: Faction) -> Self {
         Self::default().with_builtin_faction(faction)
     }
 
+    /// The shared defaults with this faction's built-in entries for `difficulty` applied.
+    pub fn builtin_for_difficulty(faction: Faction, difficulty: AiDifficulty) -> Self {
+        Self::default().with_builtin_faction_difficulty(
+            faction,
+            difficulty,
+            &DecisionOverrides::default(),
+        )
+    }
+
     /// Apply the faction's built-in entries to every gene still at its shared default.
-    fn with_builtin_faction(mut self, faction: Faction) -> Self {
+    fn with_builtin_faction(self, faction: Faction) -> Self {
+        self.with_builtin_faction_difficulty(
+            faction,
+            AiDifficulty::Normal,
+            &DecisionOverrides::default(),
+        )
+    }
+
+    /// Apply faction and difficulty built-in entries to genes still at their shared default
+    /// and not explicitly overridden by the parameter file.
+    fn with_builtin_faction_difficulty(
+        mut self,
+        faction: Faction,
+        difficulty: AiDifficulty,
+        explicit: &DecisionOverrides,
+    ) -> Self {
         let shared = Self::default();
+        let orig = self;
         for &(f, name, value) in BUILTIN_FACTION_DECISIONS {
-            if f == faction && self.get_named(name) == shared.get_named(name) {
+            if f == faction
+                && !explicit.is_present(name)
+                && orig.get_named(name) == shared.get_named(name)
+            {
                 let known = self.set_named(name, value);
                 debug_assert!(known, "unknown gene {name} in BUILTIN_FACTION_DECISIONS");
+            }
+        }
+        if difficulty == AiDifficulty::Hard {
+            for &(f, name, value) in BUILTIN_HARD_FACTION_DECISIONS {
+                if f == faction
+                    && !explicit.is_present(name)
+                    && orig.get_named(name) == shared.get_named(name)
+                {
+                    let known = self.set_named(name, value);
+                    debug_assert!(
+                        known,
+                        "unknown gene {name} in BUILTIN_HARD_FACTION_DECISIONS"
+                    );
+                }
+            }
+            if faction == Faction::Mongols
+                && self.mongol_horde > 0
+                && !explicit.is_present("second_front_temperament")
+                && orig.second_front_temperament == shared.second_front_temperament
+            {
+                self.second_front_temperament = -50;
             }
         }
         self
@@ -901,35 +1055,204 @@ impl DecisionParams {
     }
 }
 
+/// Wire representation for how `AiParams::decisions` interacts with built-in faction
+/// and difficulty defaults.
+///
+/// - `StockDefaults`: emitted by `AiParams::builtin()` (`legatum-sim --print-ai-params`)
+///   so callers can inspect every shared default key while untouched defaults still layer
+///   faction/difficulty built-ins on top. Preserved across metadata-only renames
+///   (`name != "builtin"`) so renaming a stock export never silently alters Switzerland,
+///   Sparta, Hard Rome, or any other faction's built-in defaults. Deliberate equal-default
+///   overrides on a stock export use either `faction_overrides` (per-faction override layer)
+///   or switching `decisions_mode` to `"explicit"`.
+/// - `Explicit`: every field present in `decisions` is an explicit override, regardless
+///   of `name` or free-form `source`.
+///
+/// Legacy schema-1 files that omit `decisions_mode` are recognized as stock template
+/// dumps when `decisions` is dense (at least half of known decision fields present, as
+/// emitted by pre-PR `--print-ai-params` exports), regardless of `name`, `source`, or
+/// `faction_overrides`. Sparse legacy files treat every present `decisions` field as an
+/// explicit override.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DecisionsMode {
+    StockDefaults,
+    Explicit,
+}
+
 /// A versioned set of AI decision parameters. Anything missing falls back to the built-in
 /// defaults, so an empty file (`{"schema": 1, "name": "builtin"}`) is the stock AI.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AiParams {
     pub schema: u32,
     /// Identity recorded in sim reports (`scripted@<name>`).
     pub name: String,
     /// Free text: where the parameters came from (run id, generation, candidate).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
     /// Base knobs per faction, replacing `Knobs::for_faction`. Difficulty scaling still
     /// applies on top, so Easy < Normal < Hard stays ordered.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub factions: BTreeMap<Faction, KnobValues>,
     /// Final knobs for one difficulty and faction, used as-is instead of scaling the base.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub difficulty: BTreeMap<AiDifficulty, BTreeMap<Faction, KnobValues>>,
-    #[serde(default)]
     pub decisions: DecisionParams,
     /// Partial per-faction decision genes; present values override the shared defaults.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub faction_overrides: BTreeMap<Faction, DecisionOverrides>,
+    /// Explicit wire mode for `decisions` (`StockDefaults` vs `Explicit`); `None` for
+    /// sparse/blank configs with no explicit decision overrides.
+    #[doc(hidden)]
+    pub decisions_mode: Option<DecisionsMode>,
+    /// `decisions` fields explicitly set in a non-stock config, preserved through serialization
+    /// so explicit equal-default overrides win over faction/difficulty built-in defaults.
+    #[doc(hidden)]
+    pub explicit_decisions: DecisionOverrides,
+}
+
+#[derive(Serialize)]
+struct WireAiParams<'a> {
+    schema: u32,
+    name: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source: &'a Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    decisions_mode: Option<DecisionsMode>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    factions: &'a BTreeMap<Faction, KnobValues>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    difficulty: &'a BTreeMap<AiDifficulty, BTreeMap<Faction, KnobValues>>,
+    #[serde(skip_serializing_if = "DecisionOverrides::is_empty")]
+    decisions: DecisionOverrides,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    faction_overrides: &'a BTreeMap<Faction, DecisionOverrides>,
+    #[serde(skip_serializing_if = "DecisionOverrides::is_empty")]
+    explicit_decisions: DecisionOverrides,
+}
+
+impl Serialize for AiParams {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let (decisions_mode, decisions, explicit_decisions) =
+            if self.decisions_mode == Some(DecisionsMode::StockDefaults) {
+                (
+                    Some(DecisionsMode::StockDefaults),
+                    DecisionOverrides::from_all(&self.decisions),
+                    self.explicit_decisions.clone(),
+                )
+            } else {
+                let decisions = DecisionOverrides::from_explicit_and_non_default(
+                    &self.decisions,
+                    &self.explicit_decisions,
+                );
+                let mode = (!decisions.is_empty()).then_some(DecisionsMode::Explicit);
+                (mode, decisions, DecisionOverrides::default())
+            };
+        WireAiParams {
+            schema: self.schema,
+            name: &self.name,
+            source: &self.source,
+            decisions_mode,
+            factions: &self.factions,
+            difficulty: &self.difficulty,
+            decisions,
+            faction_overrides: &self.faction_overrides,
+            explicit_decisions,
+        }
+        .serialize(serializer)
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawAiParams {
+    schema: u32,
+    name: String,
+    #[serde(default)]
+    source: Option<String>,
+    #[serde(default)]
+    decisions_mode: Option<DecisionsMode>,
+    #[serde(default)]
+    factions: BTreeMap<Faction, KnobValues>,
+    #[serde(default)]
+    difficulty: BTreeMap<AiDifficulty, BTreeMap<Faction, KnobValues>>,
+    #[serde(default)]
+    decisions: DecisionOverrides,
+    #[serde(default)]
+    faction_overrides: BTreeMap<Faction, DecisionOverrides>,
+    #[serde(default)]
+    explicit_decisions: DecisionOverrides,
+}
+
+impl<'de> Deserialize<'de> for AiParams {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let raw = RawAiParams::deserialize(deserializer)?;
+        // Recognize stock template dumps explicitly via `decisions_mode == StockDefaults`
+        // (preserved across metadata-only renames so renaming an exported `--print-ai-params`
+        // file never alters Switzerland/Sparta/Hard Rome built-ins). Deliberate equal-default
+        // overrides use `faction_overrides`, `explicit_decisions` (`set_decision_override`), or
+        // `decisions_mode == Explicit`. Legacy schema-1 exports that omit `decisions_mode` are
+        // recognized as stock template dumps when `decisions` is dense (at least half of known
+        // fields present), independent of `name`, `source`, or `faction_overrides`, so untouched,
+        // renamed, and partially overridden pre-PR `--print-ai-params` dumps keep master behavior.
+        let is_stock_dump = match raw.decisions_mode {
+            Some(DecisionsMode::StockDefaults) => true,
+            Some(DecisionsMode::Explicit) => false,
+            None => raw.decisions.is_dense_legacy_dump(),
+        };
+        let (decisions_mode, explicit_decisions) = if is_stock_dump {
+            (
+                Some(DecisionsMode::StockDefaults),
+                raw.explicit_decisions.clone(),
+            )
+        } else {
+            let merged = raw.decisions.merge(&raw.explicit_decisions);
+            let mode = (!merged.is_empty()).then_some(DecisionsMode::Explicit);
+            (mode, merged)
+        };
+        let decisions = DecisionParams::default()
+            .with_overrides(&raw.decisions)
+            .with_overrides(&raw.explicit_decisions);
+        Ok(Self {
+            schema: raw.schema,
+            name: raw.name,
+            source: raw.source,
+            factions: raw.factions,
+            difficulty: raw.difficulty,
+            decisions,
+            faction_overrides: raw.faction_overrides,
+            decisions_mode,
+            explicit_decisions,
+        })
+    }
 }
 
 impl AiParams {
-    /// The built-in personalities written out in full: every faction's base knobs. The
-    /// evolution harness starts from this, so the defaults live only in `Knobs::for_faction`.
+    /// Explicitly set a shared decision gene by name so it overrides built-in faction and
+    /// Hard-only defaults even when `value` equals `DecisionParams::default()`.
+    /// Returns `false` if `name` is not a known decision gene.
+    pub fn set_decision_override(&mut self, name: &str, value: i32) -> bool {
+        if self.decisions.set_named(name, value) {
+            let known = self.explicit_decisions.set_named(name, value);
+            debug_assert!(known, "decision gene {name} missing from DecisionOverrides");
+            true
+        } else {
+            false
+        }
+    }
+
+    /// The built-in personalities written out in full: every faction's base knobs plus any
+    /// difficulty-specific built-in overrides. The evolution harness starts from this, so the
+    /// defaults live only in `Knobs::for_faction` / `builtin_base`.
     pub fn builtin() -> Self {
+        let mut difficulty = BTreeMap::<AiDifficulty, BTreeMap<Faction, KnobValues>>::new();
+        for d in [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard] {
+            for f in Faction::ALL {
+                let base = builtin_base(f, d);
+                if base != Knobs::for_faction(f) {
+                    difficulty
+                        .entry(d)
+                        .or_default()
+                        .insert(f, difficulty::scale_knobs(base, d).into());
+                }
+            }
+        }
         Self {
             schema: PARAMS_SCHEMA,
             name: "builtin".into(),
@@ -938,9 +1261,11 @@ impl AiParams {
                 .into_iter()
                 .map(|f| (f, Knobs::for_faction(f).into()))
                 .collect(),
-            difficulty: BTreeMap::new(),
+            difficulty,
             decisions: DecisionParams::default(),
             faction_overrides: BTreeMap::new(),
+            decisions_mode: Some(DecisionsMode::StockDefaults),
+            explicit_decisions: DecisionOverrides::default(),
         }
     }
 
@@ -978,6 +1303,7 @@ impl AiParams {
             }
         }
         self.decisions.validate()?;
+        self.explicit_decisions.validate_global()?;
         for (faction, overrides) in &self.faction_overrides {
             overrides.validate(*faction)?;
         }
@@ -991,23 +1317,70 @@ impl AiParams {
             .map_or_else(|| Knobs::for_faction(faction), |v| (*v).into())
     }
 
+    /// The faction's base personality for `d` before difficulty scaling.
+    pub fn base_for(&self, faction: Faction, d: AiDifficulty) -> Knobs {
+        let difficulty_base = builtin_base(faction, d);
+        if let Some(v) = self.factions.get(&faction) {
+            if difficulty_base != Knobs::for_faction(faction)
+                && Knobs::from(*v) == Knobs::for_faction(faction)
+                && self.difficulty.get(&d).and_then(|m| m.get(&faction))
+                    == Some(&difficulty::scale_knobs(difficulty_base, d).into())
+            {
+                return difficulty_base;
+            }
+            (*v).into()
+        } else {
+            difficulty_base
+        }
+    }
+
     /// The knobs a brain of this faction and difficulty plays with.
     pub fn knobs(&self, faction: Faction, d: AiDifficulty) -> Knobs {
         self.difficulty
             .get(&d)
             .and_then(|m| m.get(&faction))
             .map_or_else(
-                || difficulty::scale_knobs(self.base(faction), d),
+                || difficulty::scale_knobs(self.base_for(faction, d), d),
                 |v| (*v).into(),
             )
     }
 
     /// Shared decision defaults with this faction's explicitly present genes applied.
     pub fn decisions(&self, faction: Faction) -> DecisionParams {
-        let decisions = self.decisions.with_builtin_faction(faction);
-        self.faction_overrides
+        self.decisions_for(faction, AiDifficulty::Normal)
+    }
+
+    /// Decision defaults for `faction` at `difficulty`, with explicit overrides preserved.
+    /// For Hard Mongols, preserves legacy `BUILTIN_FACTION_DECISIONS` (`10`) when
+    /// `mongol_horde <= 0`, while applying `-50` when `mongol_horde > 0` and neither
+    /// `faction_overrides` nor an explicit/non-default top-level `second_front_temperament`
+    /// was supplied.
+    pub fn decisions_for(&self, faction: Faction, difficulty: AiDifficulty) -> DecisionParams {
+        let decisions = self.decisions.with_builtin_faction_difficulty(
+            faction,
+            difficulty,
+            &self.explicit_decisions,
+        );
+        let mut decisions = self
+            .faction_overrides
             .get(&faction)
-            .map_or(decisions, |overrides| decisions.with_overrides(overrides))
+            .map_or(decisions, |overrides| decisions.with_overrides(overrides));
+        if faction == Faction::Mongols
+            && difficulty == AiDifficulty::Hard
+            && decisions.mongol_horde <= 0
+            && !self
+                .explicit_decisions
+                .is_present("second_front_temperament")
+            && self.decisions.second_front_temperament
+                == DecisionParams::default().second_front_temperament
+            && self
+                .faction_overrides
+                .get(&faction)
+                .is_none_or(|o| o.second_front_temperament.is_none())
+        {
+            decisions.second_front_temperament = 10;
+        }
+        decisions
     }
 }
 
@@ -1222,7 +1595,7 @@ mod tests {
             for f in Faction::ALL {
                 assert_eq!(
                     p.knobs(f, d),
-                    difficulty::scale_knobs(Knobs::for_faction(f), d)
+                    difficulty::scale_knobs(builtin_base(f, d), d)
                 );
             }
             for player in &state.players {
@@ -1248,6 +1621,175 @@ mod tests {
         }
         let text = serde_json::to_string(&b).unwrap();
         assert_eq!(serde_json::from_str::<AiParams>(&text).unwrap(), b);
+    }
+
+    #[test]
+    fn hard_mongols_explicit_settings_remain_authoritative() {
+        let legacy = Knobs::for_faction(Faction::Mongols);
+        let hard_default = difficulty::scale_knobs(
+            Knobs::for_faction_difficulty(Faction::Mongols, AiDifficulty::Hard),
+            AiDifficulty::Hard,
+        );
+        // Stock and omitted/control params resolve Hard Mongols defaults and stay stable across
+        // serialize -> reload for both Hard Mongols (-50) and Normal Sparta (25).
+        let stock =
+            ScriptedBrain::with_difficulty(Faction::Mongols, 1, PlayerId(0), AiDifficulty::Hard);
+        assert_eq!(stock.knobs, hard_default);
+        assert_eq!(
+            stock
+                .decisions
+                .for_faction(Faction::Mongols)
+                .second_front_temperament,
+            -50
+        );
+
+        let control: AiParams = serde_json::from_str(r#"{"schema":1,"name":"control"}"#).unwrap();
+        let control_reloaded: AiParams =
+            serde_json::from_str(&serde_json::to_string(&control).unwrap()).unwrap();
+        for cfg in [&control, &control_reloaded] {
+            let m = ScriptedBrain::with_params(
+                Faction::Mongols,
+                1,
+                PlayerId(0),
+                AiDifficulty::Hard,
+                cfg,
+            );
+            assert_eq!(m.knobs, hard_default);
+            assert_eq!(
+                m.decisions
+                    .for_faction(Faction::Mongols)
+                    .second_front_temperament,
+                -50
+            );
+            let s = ScriptedBrain::with_params(
+                Faction::Sparta,
+                1,
+                PlayerId(0),
+                AiDifficulty::Normal,
+                cfg,
+            );
+            assert_eq!(
+                s.decisions
+                    .for_faction(Faction::Sparta)
+                    .second_front_temperament,
+                25
+            );
+        }
+
+        // Exported builtin config round-trips and matches stock; editing a serialized builtin
+        // with an explicit faction_override (second_front_temperament = 0) or non-default
+        // top-level decisions.second_front_temperament stays authoritative.
+        let exported: AiParams =
+            serde_json::from_str(&serde_json::to_string(&AiParams::builtin()).unwrap()).unwrap();
+        let from_exported = ScriptedBrain::with_params(
+            Faction::Mongols,
+            1,
+            PlayerId(0),
+            AiDifficulty::Hard,
+            &exported,
+        );
+        assert_eq!(from_exported.knobs, hard_default);
+        assert_eq!(
+            from_exported
+                .decisions
+                .for_faction(Faction::Mongols)
+                .second_front_temperament,
+            -50
+        );
+
+        let mut edited_val = serde_json::to_value(AiParams::builtin()).unwrap();
+        edited_val["faction_overrides"]["Mongols"]["second_front_temperament"] =
+            serde_json::json!(0);
+        let edited: AiParams = serde_json::from_value(edited_val).unwrap();
+        let from_edited = ScriptedBrain::with_params(
+            Faction::Mongols,
+            1,
+            PlayerId(0),
+            AiDifficulty::Hard,
+            &edited,
+        );
+        assert_eq!(
+            from_edited
+                .decisions
+                .for_faction(Faction::Mongols)
+                .second_front_temperament,
+            0
+        );
+
+        for requested in [-20, 10] {
+            let mut top_level_val = serde_json::to_value(AiParams::builtin()).unwrap();
+            top_level_val["decisions"]["second_front_temperament"] = serde_json::json!(requested);
+            let top_level: AiParams = serde_json::from_value(top_level_val).unwrap();
+            let from_top_level = ScriptedBrain::with_params(
+                Faction::Mongols,
+                1,
+                PlayerId(0),
+                AiDifficulty::Hard,
+                &top_level,
+            );
+            assert_eq!(
+                from_top_level
+                    .decisions
+                    .for_faction(Faction::Mongols)
+                    .second_front_temperament,
+                requested
+            );
+        }
+
+        // Horde-off control (`mongol_horde: 0`) preserves legacy Mongol temperament (10).
+        let horde_off: AiParams = serde_json::from_str(
+            r#"{"schema":1,"name":"horde-off","faction_overrides":{"Mongols":{"mongol_horde":0}}}"#,
+        )
+        .unwrap();
+        horde_off.validate().unwrap();
+        let from_horde_off = ScriptedBrain::with_params(
+            Faction::Mongols,
+            1,
+            PlayerId(0),
+            AiDifficulty::Hard,
+            &horde_off,
+        );
+        assert_eq!(from_horde_off.decisions.mongol_horde, 0);
+        assert_eq!(
+            from_horde_off
+                .decisions
+                .for_faction(Faction::Mongols)
+                .second_front_temperament,
+            10
+        );
+
+        // Explicit per-faction override of 10 (even when `mongol_horde > 0`) and legacy
+        // 65/45/45/65/55 Mongol profile stay authoritative across serialize -> reload.
+        let explicit: AiParams = serde_json::from_str(
+            r#"{"schema":1,"name":"legacy-mongols","factions":{"Mongols":{"expansion":65,"military":45,"science":45,"economy":65,"aggression":55}},"faction_overrides":{"Mongols":{"second_front_temperament":10}}}"#,
+        )
+        .unwrap();
+        explicit.validate().unwrap();
+        let explicit_reloaded: AiParams =
+            serde_json::from_str(&serde_json::to_string(&explicit).unwrap()).unwrap();
+        for cfg in [&explicit, &explicit_reloaded] {
+            let b = ScriptedBrain::with_params(
+                Faction::Mongols,
+                1,
+                PlayerId(0),
+                AiDifficulty::Hard,
+                cfg,
+            );
+            assert_eq!(b.knobs, difficulty::scale_knobs(legacy, AiDifficulty::Hard));
+            assert_eq!(b.decisions.mongol_horde, 3);
+            assert_eq!(
+                b.decisions
+                    .for_faction(Faction::Mongols)
+                    .second_front_temperament,
+                10
+            );
+        }
+
+        // Easy and Normal stay on legacy knobs.
+        for d in [AiDifficulty::Easy, AiDifficulty::Normal] {
+            let b = ScriptedBrain::with_difficulty(Faction::Mongols, 1, PlayerId(0), d);
+            assert_eq!(b.knobs, difficulty::scale_knobs(legacy, d));
+        }
     }
 
     #[test]
@@ -1396,5 +1938,448 @@ mod tests {
         assert!(p.validate().is_err());
         let p: AiParams = serde_json::from_str(r#"{"schema":1,"name":"a/b"}"#).unwrap();
         assert!(p.validate().is_err());
+    }
+
+    #[test]
+    fn hard_rome_defaults_match_across_blank_builtin_and_explicit_equal_default_overrides() {
+        let blank: AiParams = serde_json::from_str(r#"{"schema":1,"name":"blank"}"#).unwrap();
+        let builtin = AiParams::builtin();
+        let round_trip: AiParams =
+            serde_json::from_str(&serde_json::to_string(&builtin).unwrap()).unwrap();
+
+        let expected_hard =
+            ScriptedBrain::with_difficulty(Faction::Rome, 1, PlayerId(0), AiDifficulty::Hard);
+        for params in [&blank, &builtin, &round_trip] {
+            for d in [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard] {
+                let stock = ScriptedBrain::with_difficulty(Faction::Rome, 1, PlayerId(0), d);
+                let via_params =
+                    ScriptedBrain::with_params(Faction::Rome, 1, PlayerId(0), d, params);
+                assert_eq!(via_params.base, stock.base, "{:?} {d:?}", params.name);
+                assert_eq!(via_params.knobs, stock.knobs, "{:?} {d:?}", params.name);
+                assert_eq!(
+                    via_params.decisions, stock.decisions,
+                    "{:?} {d:?}",
+                    params.name
+                );
+            }
+        }
+        assert_eq!(expected_hard.base, HARD_ROME_BASE_KNOBS);
+        assert_eq!(expected_hard.decisions.multifront_war_cap, 0);
+        assert_eq!(expected_hard.decisions.walls_near_enemy_bonus, 150);
+
+        // Explicit equal-default JSON overrides must win over Hard Rome's built-in defaults
+        // both before and after a serialize/deserialize round trip.
+        let stock_rome = Knobs::for_faction(Faction::Rome);
+        let override_json = format!(
+            r#"{{"schema":1,"name":"stock-rome","factions":{{"Rome":{{"expansion":{},"military":{},"science":{},"economy":{},"aggression":{}}}}},"decisions":{{"walls_near_enemy_bonus":0}}}}"#,
+            stock_rome.expansion,
+            stock_rome.military,
+            stock_rome.science,
+            stock_rome.economy,
+            stock_rome.aggression
+        );
+        let overridden: AiParams = serde_json::from_str(&override_json).unwrap();
+        let overridden_rt: AiParams =
+            serde_json::from_str(&serde_json::to_string(&overridden).unwrap()).unwrap();
+        assert_eq!(overridden_rt, overridden);
+        for params in [&overridden, &overridden_rt] {
+            let brain = ScriptedBrain::with_params(
+                Faction::Rome,
+                1,
+                PlayerId(0),
+                AiDifficulty::Hard,
+                params,
+            );
+            assert_eq!(brain.base, stock_rome);
+            assert_eq!(
+                brain.knobs,
+                difficulty::scale_knobs(stock_rome, AiDifficulty::Hard)
+            );
+            assert_eq!(brain.decisions.multifront_war_cap, 0);
+            assert_eq!(brain.decisions.walls_near_enemy_bonus, 0);
+        }
+
+        // Blank config also round-trips cleanly without turning into explicit 0 overrides.
+        let blank_rt: AiParams =
+            serde_json::from_str(&serde_json::to_string(&blank).unwrap()).unwrap();
+        assert_eq!(blank_rt, blank);
+        let blank_rt_brain = ScriptedBrain::with_params(
+            Faction::Rome,
+            1,
+            PlayerId(0),
+            AiDifficulty::Hard,
+            &blank_rt,
+        );
+        assert_eq!(blank_rt_brain.decisions.multifront_war_cap, 0);
+        assert_eq!(blank_rt_brain.decisions.walls_near_enemy_bonus, 150);
+
+        // Case 1 — Rename-only parity on `--print-ai-params` export: changing only the
+        // display `name` (leaving `decisions_mode: "stock_defaults"` and `source` intact)
+        // must preserve 100% stock behavior for every faction across round trips.
+        let printed_json = serde_json::to_string_pretty(&builtin).unwrap();
+        let mut renamed_val: serde_json::Value = serde_json::from_str(&printed_json).unwrap();
+        assert_eq!(renamed_val["source"], "Knobs::for_faction");
+        assert_eq!(renamed_val["decisions_mode"], "stock_defaults");
+        renamed_val["name"] = serde_json::json!("renamed-stock");
+        let renamed: AiParams = serde_json::from_value(renamed_val).unwrap();
+        let renamed_rt: AiParams =
+            serde_json::from_str(&serde_json::to_string(&renamed).unwrap()).unwrap();
+        assert_eq!(renamed_rt, renamed);
+        assert_eq!(renamed.decisions_mode, Some(DecisionsMode::StockDefaults));
+        for params in [&renamed, &renamed_rt] {
+            let rome = ScriptedBrain::with_params(
+                Faction::Rome,
+                1,
+                PlayerId(0),
+                AiDifficulty::Hard,
+                params,
+            );
+            assert_eq!(rome.decisions.multifront_war_cap, 0);
+            assert_eq!(rome.decisions.walls_near_enemy_bonus, 150);
+            assert_eq!(
+                params
+                    .decisions_for(Faction::Switzerland, AiDifficulty::Hard)
+                    .walls_near_enemy_bonus,
+                150
+            );
+            assert_eq!(
+                params
+                    .decisions_for(Faction::Sparta, AiDifficulty::Normal)
+                    .second_front_temperament,
+                25
+            );
+            assert_eq!(
+                params
+                    .decisions_for(Faction::Sparta, AiDifficulty::Hard)
+                    .second_front_temperament,
+                0
+            );
+        }
+
+        // Case 2a — Intentional per-faction equal-default override on a renamed stock export:
+        // overrides Hard Rome to 0 while preserving Switzerland/Sparta built-ins.
+        let mut scoped_val: serde_json::Value = serde_json::from_str(&printed_json).unwrap();
+        scoped_val["name"] = serde_json::json!("custom-rome-scoped");
+        scoped_val["faction_overrides"] = serde_json::json!({
+            "Rome": {
+                "walls_near_enemy_bonus": 0
+            }
+        });
+        let scoped: AiParams = serde_json::from_value(scoped_val).unwrap();
+        let scoped_rt: AiParams =
+            serde_json::from_str(&serde_json::to_string(&scoped).unwrap()).unwrap();
+        assert_eq!(scoped_rt, scoped);
+        for params in [&scoped, &scoped_rt] {
+            let rome = ScriptedBrain::with_params(
+                Faction::Rome,
+                1,
+                PlayerId(0),
+                AiDifficulty::Hard,
+                params,
+            );
+            assert_eq!(rome.decisions.multifront_war_cap, 0);
+            assert_eq!(rome.decisions.walls_near_enemy_bonus, 0);
+            assert_eq!(
+                params
+                    .decisions_for(Faction::Switzerland, AiDifficulty::Hard)
+                    .walls_near_enemy_bonus,
+                150
+            );
+            assert_eq!(
+                params
+                    .decisions_for(Faction::Sparta, AiDifficulty::Normal)
+                    .second_front_temperament,
+                25
+            );
+            assert_eq!(
+                params
+                    .decisions_for(Faction::Sparta, AiDifficulty::Hard)
+                    .second_front_temperament,
+                0
+            );
+        }
+
+        // Case 2b — Intentional global explicit mode (`decisions_mode: "explicit"`): preserves
+        // equal-default values in `decisions` even when `source` is still `"Knobs::for_faction"`.
+        let mut explicit_val: serde_json::Value = serde_json::from_str(&printed_json).unwrap();
+        explicit_val["name"] = serde_json::json!("custom-explicit-all");
+        explicit_val["decisions_mode"] = serde_json::json!("explicit");
+        let explicit: AiParams = serde_json::from_value(explicit_val).unwrap();
+        let explicit_rt: AiParams =
+            serde_json::from_str(&serde_json::to_string(&explicit).unwrap()).unwrap();
+        assert_eq!(explicit_rt, explicit);
+        for params in [&explicit, &explicit_rt] {
+            let b = ScriptedBrain::with_params(
+                Faction::Rome,
+                1,
+                PlayerId(0),
+                AiDifficulty::Hard,
+                params,
+            );
+            assert_eq!(b.decisions.multifront_war_cap, 0);
+            assert_eq!(b.decisions.walls_near_enemy_bonus, 0);
+        }
+
+        // Pre-PR `--print-ai-params` fixture (schema-1 dense dump omitting `decisions_mode`
+        // and missing a newly introduced field): untouched, renamed, and with one
+        // `faction_overrides` entry must all preserve Switzerland/Sparta built-ins and
+        // inherit Hard Rome built-ins where not overridden.
+        let mut pre_pr_dump = serde_json::to_value(&builtin).unwrap();
+        pre_pr_dump
+            .as_object_mut()
+            .unwrap()
+            .remove("decisions_mode");
+        pre_pr_dump["decisions"]
+            .as_object_mut()
+            .unwrap()
+            .remove("scout_recon_before_passive_sentry");
+
+        // (a) Untouched pre-PR dump
+        let legacy_untouched: AiParams = serde_json::from_value(pre_pr_dump.clone()).unwrap();
+        let legacy_brain = ScriptedBrain::with_params(
+            Faction::Rome,
+            1,
+            PlayerId(0),
+            AiDifficulty::Hard,
+            &legacy_untouched,
+        );
+        assert_eq!(legacy_brain.decisions.multifront_war_cap, 0);
+        assert_eq!(legacy_brain.decisions.walls_near_enemy_bonus, 150);
+        assert_eq!(
+            legacy_untouched
+                .decisions_for(Faction::Switzerland, AiDifficulty::Hard)
+                .walls_near_enemy_bonus,
+            150
+        );
+        assert_eq!(
+            legacy_untouched
+                .decisions_for(Faction::Sparta, AiDifficulty::Normal)
+                .second_front_temperament,
+            25
+        );
+        assert_eq!(
+            legacy_untouched
+                .decisions_for(Faction::Sparta, AiDifficulty::Hard)
+                .second_front_temperament,
+            0
+        );
+
+        // (b) Renamed pre-PR dump
+        let mut pre_pr_renamed = pre_pr_dump.clone();
+        pre_pr_renamed["name"] = serde_json::json!("legacy-renamed-export");
+        let legacy_renamed: AiParams = serde_json::from_value(pre_pr_renamed).unwrap();
+        let legacy_renamed_rome = ScriptedBrain::with_params(
+            Faction::Rome,
+            1,
+            PlayerId(0),
+            AiDifficulty::Hard,
+            &legacy_renamed,
+        );
+        assert_eq!(legacy_renamed_rome.decisions.multifront_war_cap, 0);
+        assert_eq!(legacy_renamed_rome.decisions.walls_near_enemy_bonus, 150);
+        assert_eq!(
+            legacy_renamed
+                .decisions_for(Faction::Switzerland, AiDifficulty::Hard)
+                .walls_near_enemy_bonus,
+            150
+        );
+        assert_eq!(
+            legacy_renamed
+                .decisions_for(Faction::Sparta, AiDifficulty::Normal)
+                .second_front_temperament,
+            25
+        );
+        assert_eq!(
+            legacy_renamed
+                .decisions_for(Faction::Sparta, AiDifficulty::Hard)
+                .second_front_temperament,
+            0
+        );
+
+        // (c) Pre-PR dump with one `faction_overrides` entry
+        let mut pre_pr_with_fo = pre_pr_dump;
+        pre_pr_with_fo["name"] = serde_json::json!("legacy-one-override");
+        pre_pr_with_fo["faction_overrides"] = serde_json::json!({
+            "Rome": { "walls_near_enemy_bonus": 0 }
+        });
+        let legacy_with_fo: AiParams = serde_json::from_value(pre_pr_with_fo).unwrap();
+        let legacy_with_fo_rome = ScriptedBrain::with_params(
+            Faction::Rome,
+            1,
+            PlayerId(0),
+            AiDifficulty::Hard,
+            &legacy_with_fo,
+        );
+        assert_eq!(legacy_with_fo_rome.decisions.multifront_war_cap, 0);
+        assert_eq!(legacy_with_fo_rome.decisions.walls_near_enemy_bonus, 0);
+        assert_eq!(
+            legacy_with_fo
+                .decisions_for(Faction::Switzerland, AiDifficulty::Hard)
+                .walls_near_enemy_bonus,
+            150
+        );
+        assert_eq!(
+            legacy_with_fo
+                .decisions_for(Faction::Sparta, AiDifficulty::Normal)
+                .second_front_temperament,
+            25
+        );
+        assert_eq!(
+            legacy_with_fo
+                .decisions_for(Faction::Sparta, AiDifficulty::Hard)
+                .second_front_temperament,
+            0
+        );
+
+        // Faction-specific equal-default overrides must also win over Hard Rome defaults.
+        let fo_override: AiParams = serde_json::from_str(
+            r#"{"schema":1,"name":"rome-fo","faction_overrides":{"Rome":{"walls_near_enemy_bonus":0}}}"#,
+        )
+        .unwrap();
+        let fo_brain = ScriptedBrain::with_params(
+            Faction::Rome,
+            1,
+            PlayerId(0),
+            AiDifficulty::Hard,
+            &fo_override,
+        );
+        assert_eq!(fo_brain.decisions.multifront_war_cap, 0);
+        assert_eq!(fo_brain.decisions.walls_near_enemy_bonus, 0);
+    }
+
+    #[test]
+    fn hard_sparta_and_rome_combined_overrides_mixed_blocks_and_legacy_stock() {
+        // 1. Mixed non-stock config supplying both `decisions` and `explicit_decisions`:
+        //    fields from both blocks are preserved (with `explicit_decisions` winning overlaps)
+        //    both before and after save -> reload.
+        let mixed: AiParams = serde_json::from_str(
+            r#"{"schema":1,"name":"mixed",
+                "decisions":{"army_hard_extra":2,"sparta_march_min_hp":35,"walls_near_enemy_bonus":0},
+                "explicit_decisions":{"sparta_march_min_hp":20}}"#,
+        )
+        .unwrap();
+        mixed.validate().unwrap();
+        let mixed_reloaded: AiParams =
+            serde_json::from_str(&serde_json::to_string(&mixed).unwrap()).unwrap();
+        assert_eq!(mixed_reloaded, mixed);
+        for params in [&mixed, &mixed_reloaded] {
+            let sparta = ScriptedBrain::with_params(
+                Faction::Sparta,
+                1,
+                PlayerId(0),
+                AiDifficulty::Hard,
+                params,
+            )
+            .planner_decisions();
+            assert_eq!(sparta.army_hard_extra, 2);
+            assert_eq!(sparta.sparta_march_min_hp, 20);
+            assert_eq!(sparta.recover_hp, 20);
+            assert_eq!(sparta.sparta_force_campaign, 0);
+            assert_eq!(sparta.multifront_war_cap, 0);
+
+            let rome = ScriptedBrain::with_params(
+                Faction::Rome,
+                1,
+                PlayerId(0),
+                AiDifficulty::Hard,
+                params,
+            )
+            .planner_decisions();
+            assert_eq!(rome.walls_near_enemy_bonus, 0);
+            assert_eq!(rome.multifront_war_cap, 0);
+        }
+
+        // 2. Builtin template with explicit benchmark overrides (`set_decision_override`, as used
+        //    by `rush_ladder` / `byz_capital`): preserves equal-default overrides for BOTH Hard
+        //    Sparta and Hard Rome across JSON round-trips while keeping untouched Hard defaults.
+        let mut arm = AiParams::builtin();
+        arm.name = "bench-override".into();
+        assert!(arm.set_decision_override("army_hard_extra", 2));
+        assert!(arm.set_decision_override("sparta_march_min_hp", 20));
+        assert!(arm.set_decision_override("walls_near_enemy_bonus", 0));
+        assert!(!arm.set_decision_override("not_a_real_gene", 1));
+        arm.validate().unwrap();
+        let arm_reloaded: AiParams =
+            serde_json::from_str(&serde_json::to_string(&arm).unwrap()).unwrap();
+        assert_eq!(arm_reloaded, arm);
+        for params in [&arm, &arm_reloaded] {
+            let sparta = ScriptedBrain::with_params(
+                Faction::Sparta,
+                1,
+                PlayerId(0),
+                AiDifficulty::Hard,
+                params,
+            );
+            assert_eq!(sparta.base, HARD_SPARTA_BASE_KNOBS);
+            let sd = sparta.planner_decisions();
+            assert_eq!(sd.army_hard_extra, 2);
+            assert_eq!(sd.sparta_march_min_hp, 20);
+            assert_eq!(sd.recover_hp, 20);
+            assert_eq!(sd.sparta_force_campaign, 0);
+            assert_eq!(sd.multifront_war_cap, 0);
+
+            let rome = ScriptedBrain::with_params(
+                Faction::Rome,
+                1,
+                PlayerId(0),
+                AiDifficulty::Hard,
+                params,
+            );
+            assert_eq!(rome.base, HARD_ROME_BASE_KNOBS);
+            let rd = rome.planner_decisions();
+            assert_eq!(rd.walls_near_enemy_bonus, 0);
+            assert_eq!(rd.multifront_war_cap, 0);
+        }
+
+        // 3. Real pre-PR renamed legacy stock dump (no `decisions_mode`, no `difficulty` map,
+        //    missing a newer decision field): preserves the dump's explicit `factions` base knobs
+        //    for both Sparta and Rome while applying current Hard decision defaults (and keeping
+        //    `multifront_war_cap` opt-in at 0 for both).
+        let mut legacy_json = serde_json::to_value(AiParams::builtin()).unwrap();
+        legacy_json["name"] = "renamed-pre-pr-stock".into();
+        legacy_json.as_object_mut().unwrap().remove("source");
+        legacy_json
+            .as_object_mut()
+            .unwrap()
+            .remove("decisions_mode");
+        legacy_json.as_object_mut().unwrap().remove("difficulty");
+        legacy_json["decisions"]
+            .as_object_mut()
+            .unwrap()
+            .remove("multifront_war_cap");
+        let legacy: AiParams = serde_json::from_value(legacy_json).unwrap();
+        for (faction, expected_base) in [
+            (Faction::Sparta, Knobs::for_faction(Faction::Sparta)),
+            (Faction::Rome, Knobs::for_faction(Faction::Rome)),
+        ] {
+            let brain =
+                ScriptedBrain::with_params(faction, 1, PlayerId(0), AiDifficulty::Hard, &legacy);
+            assert_eq!(brain.base, expected_base, "{faction:?}");
+            assert_eq!(
+                brain.knobs,
+                difficulty::scale_knobs(expected_base, AiDifficulty::Hard),
+                "{faction:?}"
+            );
+            assert_eq!(
+                brain.planner_decisions().multifront_war_cap,
+                0,
+                "{faction:?}"
+            );
+        }
+        let sd = ScriptedBrain::with_params(
+            Faction::Sparta,
+            1,
+            PlayerId(0),
+            AiDifficulty::Hard,
+            &legacy,
+        )
+        .planner_decisions();
+        assert_eq!(sd.sparta_march_min_hp, 50);
+        assert_eq!(sd.recover_hp, 50);
+        assert_eq!(sd.army_hard_extra, 0);
+        let rd =
+            ScriptedBrain::with_params(Faction::Rome, 1, PlayerId(0), AiDifficulty::Hard, &legacy)
+                .planner_decisions();
+        assert_eq!(rd.walls_near_enemy_bonus, 150);
     }
 }
