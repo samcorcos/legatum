@@ -7,6 +7,7 @@ export const TECH_QUOTE: Record<TechId, string> = {
   Irrigation: 'Where the water goes, the harvest follows.',
   BronzeWorking: 'Fire and patience turn soft metal into a tool.',
   Masonry: 'A wall is a promise made in stone: here we remain.',
+  Sailing: 'A timber hull turns the water from a wall into a road.',
   Currency: 'A coin carries a promise further than a hand can.',
   Writing: 'What is written down outlives the one who wrote it.',
   Mathematics: 'Measure the wall once, and the wall will fall.',

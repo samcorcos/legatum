@@ -62,10 +62,11 @@ export function buildingArtSlug(building: BuildingKind, faction?: Faction): stri
   return faction && REPLACEMENTS[faction]?.[building] ? `${base}-${faction.toLowerCase()}` : base;
 }
 
-const UPGRADED: Record<ImprovementKind, string> = { Farm: 'irrigated-farm', Pasture: 'ranch', Quarry: 'deep-quarry', Mine: 'deep-mine', LumberMill: 'lumber-mill', Aquaculture: 'aquaculture', SaltpetreWorks: 'saltpetre-works', OilWell: 'oil-well', QuartzMine: 'quartz-mine' };
+const UPGRADED: Record<ImprovementKind, string> = { Farm: 'irrigated-farm', Pasture: 'ranch', Quarry: 'deep-quarry', Mine: 'deep-mine', LumberMill: 'lumber-mill', Aquaculture: 'aquaculture', FishingBoats: 'aquaculture', SaltpetreWorks: 'saltpetre-works', OilWell: 'oil-well', QuartzMine: 'quartz-mine' };
 const LATER = new Set<ImprovementKind>(['LumberMill', 'Aquaculture', 'SaltpetreWorks', 'OilWell', 'QuartzMine']);
 export function improvementArtSlug(improvement: ImprovementKind, upgraded = false): string {
-  return `improvement-${upgraded || LATER.has(improvement) ? UPGRADED[improvement] : improvement.toLowerCase()}`;
+  if (upgraded || LATER.has(improvement)) return `improvement-${UPGRADED[improvement]}`;
+  return `improvement-${improvement === 'FishingBoats' ? 'fishing-boats' : improvement.toLowerCase()}`;
 }
 
 function unitUrl(unit: UnitKind, faction: Faction | undefined, size: UnlockArtSize): string | null {
@@ -115,6 +116,7 @@ export function effectArtSlugOrUnit(tech: TechId, label: string): { slug: string
   if (/^Can build Mines\b/.test(label)) return { slug: improvementArtSlug('Mine') };
   if (/^Can build Lumber Mills\b/.test(label)) return { slug: improvementArtSlug('LumberMill') };
   if (/^Can build Aquaculture\b/.test(label)) return { slug: improvementArtSlug('Aquaculture') };
+  if (/^Fishing Boats upgrade/.test(label)) return { slug: improvementArtSlug('FishingBoats', true) };
   if (/^Mines upgrade/.test(label)) return { slug: improvementArtSlug('Mine', true) };
   if (/^Quarries upgrade/.test(label)) return { slug: improvementArtSlug('Quarry', true) };
   // One painting per rule: a row names its own building or improvement, so two rows of a card never share an image.

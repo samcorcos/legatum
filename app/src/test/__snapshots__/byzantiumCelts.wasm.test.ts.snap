@@ -427,8 +427,8 @@ exports[`Byzantium and Celts core behavior > keeps a foreign unit at full streng
     "city": 1,
     "owner": 0,
     "tile": {
-      "q": 0,
-      "r": 4,
+      "q": 1,
+      "r": 3,
     },
     "type": "TileClaimed",
   },
@@ -749,6 +749,15 @@ exports[`Byzantium and Celts core behavior > researches normally and keeps the c
     "city": 1,
     "owner": 0,
     "tile": {
+      "q": 1,
+      "r": 3,
+    },
+    "type": "TileClaimed",
+  },
+  {
+    "city": 1,
+    "owner": 0,
+    "tile": {
       "q": 0,
       "r": 4,
     },
@@ -769,15 +778,6 @@ exports[`Byzantium and Celts core behavior > researches normally and keeps the c
     "tile": {
       "q": 0,
       "r": 6,
-    },
-    "type": "TileClaimed",
-  },
-  {
-    "city": 1,
-    "owner": 0,
-    "tile": {
-      "q": 1,
-      "r": 3,
     },
     "type": "TileClaimed",
   },
@@ -859,8 +859,8 @@ exports[`Germany industry core behavior > converts city Production into recurrin
     "city": 1,
     "owner": 0,
     "tile": {
-      "q": 0,
-      "r": 4,
+      "q": 1,
+      "r": 3,
     },
     "type": "TileClaimed",
   },
@@ -868,8 +868,8 @@ exports[`Germany industry core behavior > converts city Production into recurrin
     "city": 2,
     "owner": 1,
     "tile": {
-      "q": 6,
-      "r": 15,
+      "q": 8,
+      "r": 13,
     },
     "type": "TileClaimed",
   },
@@ -944,8 +944,8 @@ exports[`Germany industry core behavior > converts city Production into recurrin
   },
   "worked": [
     {
-      "q": 0,
-      "r": 4,
+      "q": 1,
+      "r": 3,
     },
     {
       "q": 1,
@@ -1047,8 +1047,8 @@ exports[`Germany industry core behavior > converts city Production into recurrin
   },
   "worked": [
     {
-      "q": 0,
-      "r": 4,
+      "q": 1,
+      "r": 3,
     },
     {
       "q": 1,

@@ -50,7 +50,7 @@ import {
   hostGame,
   hostingHere,
   rememberSeat,
-  rememberedSeat,
+  rememberedSeatFor,
   rememberRoom,
   rememberedRoom,
   type ConnState,
@@ -1926,7 +1926,7 @@ export const useGame = create<State>((set, get) => {
       const arrival = !!status?.is_local;
       // A reloaded tab proves ownership with its session credential, even if status still
       // sees the old socket. Never bootstrap a released/replaced seat automatically.
-      const remembered = rememberedSeat();
+      const remembered = rememberedSeatFor(serverBase());
       if (remembered?.autoJoin === false) {
         if (arrival) set({ screen: 'setup', setupMode: 'host' });
         return;
@@ -1988,6 +1988,7 @@ export const useGame = create<State>((set, get) => {
       if (!relay) return 'This version has no online play.';
       const info = get().online!;
       set({ error: null, hostRefusal: null });
+      endRelaySession();
       try {
         await startHosting(relay, { name, build: info.build, rules_version: info.rules_version, protocol: info.protocol, locked: !!code }, null, hostingEvents(), null, code ?? null);
       } catch (e) {
@@ -2015,6 +2016,7 @@ export const useGame = create<State>((set, get) => {
         return loadErrorMessage(e, save.playtest);
       }
       set({ error: null });
+      endRelaySession();
       try {
         await startHosting(info.relay, { name, build: info.build, rules_version: info.rules_version, protocol: info.protocol, locked: !!code }, null, hostingEvents(), save.game, code ?? null);
       } catch (e) {

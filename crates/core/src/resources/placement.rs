@@ -55,6 +55,8 @@ pub const BORDER_MAX_PER_START: usize = 3;
 /// Two deposits of the same resource stay at least this far apart.
 pub const SPACING: i32 = 3;
 pub const LAND_TILES_PER_BONUS: usize = 12;
+/// Coast tiles per Fish bonus resource, separate from `LAND_TILES_PER_BONUS` so land deposits do not thin.
+pub const COAST_TILES_PER_FISH: usize = 18;
 /// Land tiles per deposit of each strategic resource, guaranteed ones included.
 pub const LAND_TILES_PER_DEPOSIT: usize = 45;
 
@@ -282,6 +284,34 @@ pub fn place(map: &mut Map, starts: &[Hex], setup: &GameSetup, attempt: u64) -> 
             bonus += 1;
         }
     }
+
+    // 6. Sparse coastal Fish away from starts, never on a natural wonder, using its own
+    //    Coast-based target so land bonus density does not thin.
+    let mut rng = stream(6);
+    let coast = map
+        .tiles
+        .iter()
+        .filter(|t| t.terrain == Terrain::Coast)
+        .count();
+    let fish_target = coast / COAST_TILES_PER_FISH;
+    let open_coast: Vec<Hex> = map
+        .hexes()
+        .filter(|&h| {
+            map.get(h).is_some_and(|t| {
+                t.terrain == Terrain::Coast && !t.ruin && t.resource.is_none() && t.wonder.is_none()
+            }) && starts.iter().all(|s| s.distance(h) > CLEAR_RADIUS)
+        })
+        .collect();
+    let mut placed_fish: Vec<Hex> = Vec::new();
+    for h in shuffled(open_coast, &mut rng) {
+        if placed_fish.len() >= fish_target {
+            break;
+        }
+        if placed_fish.iter().all(|p| p.distance(h) >= SPACING) {
+            set(map, h, Resource::Fish);
+            placed_fish.push(h);
+        }
+    }
     Some(())
 }
 
@@ -352,11 +382,21 @@ pub fn validate(map: &Map, starts: &[Hex]) -> Result<(), String> {
     for h in map.hexes() {
         let t = map.get(h).unwrap();
         let Some(r) = t.resource else { continue };
-        if t.terrain.move_cost().is_none() {
+        if r == Resource::Fish {
+            if t.terrain != Terrain::Coast {
+                return Err(format!("{r:?} on {:?} at {h:?}", t.terrain));
+            }
+            if starts.iter().any(|s| s.distance(h) <= CLEAR_RADIUS) {
+                return Err(format!("{r:?} within CLEAR_RADIUS of a start at {h:?}"));
+            }
+        } else if t.terrain.move_cost().is_none() {
             return Err(format!("{r:?} on {:?} at {h:?}", t.terrain));
         }
         if t.ruin {
             return Err(format!("{r:?} on a ruin at {h:?}"));
+        }
+        if t.wonder.is_some() {
+            return Err(format!("{r:?} on a natural wonder at {h:?}"));
         }
         if starts.contains(&h) {
             return Err(format!("{r:?} on the start {h:?}"));

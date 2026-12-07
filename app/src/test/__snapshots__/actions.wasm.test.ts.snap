@@ -46,6 +46,7 @@ exports[`one-time actions core behavior > broadcasts to every rival outside the 
       "Irrigation",
       "BronzeWorking",
       "Masonry",
+      "Sailing",
       "Currency",
       "Writing",
     ],
@@ -80,6 +81,7 @@ exports[`one-time actions core behavior > broadcasts to every rival outside the 
       "Irrigation",
       "BronzeWorking",
       "Masonry",
+      "Sailing",
       "Currency",
       "Writing",
     ],
@@ -101,6 +103,7 @@ exports[`one-time actions core behavior > broadcasts to every rival outside the 
       "Irrigation",
       "BronzeWorking",
       "Masonry",
+      "Sailing",
       "Currency",
       "Writing",
     ],
@@ -2037,6 +2040,7 @@ exports[`one-time actions core behavior > validates and spends the free technolo
   "free_techs": {
     "choices": [
       "Masonry",
+      "Sailing",
       "Currency",
       "Writing",
       "IronWorking",

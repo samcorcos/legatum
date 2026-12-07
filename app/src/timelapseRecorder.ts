@@ -13,11 +13,15 @@ const MIME_CANDIDATES = [
 
 export interface TimelapseRecorderCallbacks {
   onStop?: (filename: string, bytes: number) => void;
+  onCancel?: () => void;
   onError?: (message: string) => void;
+  /** Skip triggering an automatic browser download on stop (e.g. in tests). */
+  suppressDownload?: boolean;
 }
 
 export interface TimelapseRecorderHandle {
   stop(endTurn?: number): void;
+  cancel(): void;
   isRecording(): boolean;
 }
 
@@ -91,27 +95,33 @@ export function startTimelapseRecording(
   const chunks: Blob[] = [];
   let finalTurn = startTurn;
   let stopRequested = false;
+  let cancelled = false;
   let finished = false;
 
   recorder.ondataavailable = (ev: BlobEvent) => {
-    if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+    if (!cancelled && ev.data && ev.data.size > 0) chunks.push(ev.data);
   };
   recorder.onerror = () => {
     if (finished) return;
     finished = true;
     stopRequested = true;
     stopTracks();
-    callbacks.onError?.('Could not record the timelapse video.');
+    if (!cancelled) callbacks.onError?.('Could not record the timelapse video.');
   };
   recorder.onstop = () => {
     if (finished) return;
     finished = true;
     stopRequested = true;
     stopTracks();
+    if (cancelled) {
+      chunks.length = 0;
+      callbacks.onCancel?.();
+      return;
+    }
     const actualMime = recorder.mimeType || chunks[0]?.type || preferredMime || 'video/webm';
     const blob = new Blob(chunks, { type: actualMime });
     const filename = timelapseFilename(startTurn, finalTurn, actualMime);
-    if (blob.size > 0) downloadBlob(blob, filename);
+    if (blob.size > 0 && !callbacks.suppressDownload) downloadBlob(blob, filename);
     callbacks.onStop?.(filename, blob.size);
   };
 
@@ -130,6 +140,25 @@ export function startTimelapseRecording(
       if (stopRequested || finished || recorder.state === 'inactive') return;
       stopRequested = true;
       recorder.stop();
+    },
+    cancel() {
+      if (finished) return;
+      cancelled = true;
+      chunks.length = 0;
+      if (stopRequested || recorder.state === 'inactive') {
+        finished = true;
+        stopTracks();
+        callbacks.onCancel?.();
+        return;
+      }
+      stopRequested = true;
+      try {
+        recorder.stop();
+      } catch {
+        finished = true;
+        stopTracks();
+        callbacks.onCancel?.();
+      }
     },
     isRecording() {
       return !stopRequested && !finished && recorder.state !== 'inactive';

@@ -1956,22 +1956,23 @@ mod tests {
             },
         ];
 
-        // Without Currency, neither land Spearman can enter Coast.
+        // Without Sailing (even with Currency), neither land Spearman can enter Coast.
+        s.player_mut(P0).techs.insert(TechId::Currency);
         assert!(
             forecast_combined_attack(&view0(&mut s), target, &inputs).is_none(),
-            "land units without Currency must not forecast melee attacks into Coast"
+            "land units without Sailing must not forecast melee attacks into Coast"
         );
 
-        // With Currency, both Spearmen (adjacent + 2-step Coast route) get a combined forecast
+        // With Sailing, both Spearmen (adjacent + 2-step Coast route) get a combined forecast
         // that matches the tactical turn oracle.
-        s.player_mut(P0).techs.insert(TechId::Currency);
+        s.player_mut(P0).techs.insert(TechId::Sailing);
         let v = view0(&mut s);
         let f = forecast_combined_attack(&v, target, &inputs)
-            .expect("Currency Spearmen should get combined forecast against embarked Coast target");
+            .expect("Sailing Spearmen should get combined forecast against embarked Coast target");
         assert_eq!(f.attacks.len(), 2);
         assert!(f.melee_damage > 0);
 
-        // Explicit Coast waypoint paths must also succeed with Currency.
+        // Explicit Coast waypoint paths must also succeed with Sailing.
         let f_explicit = forecast_combined_attack(
             &v,
             target,
@@ -1988,7 +1989,7 @@ mod tests {
                 },
             ],
         )
-        .expect("explicit Coast paths with Currency should succeed");
+        .expect("explicit Coast paths with Sailing should succeed");
         assert_eq!(f_explicit.hp_after, f.hp_after);
         assert_eq!(f_explicit.total_reply, f.total_reply);
 

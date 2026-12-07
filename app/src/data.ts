@@ -326,7 +326,7 @@ export function moveCost(t: Terrain | null): number | null {
 }
 
 /** Technology that unlocks embarking land units onto Coast tiles (core `data::EMBARK_TECH`). */
-export const EMBARK_TECH: TechId = 'Currency';
+export const EMBARK_TECH: TechId = 'Sailing';
 
 /** Whether `owner` (defaults to `view.me`) can embark onto Coast tiles in this viewer-scoped view. */
 export function canEmbarkCoast(view: { me: number; research?: { known?: TechId[] } }, owner?: number): boolean {
@@ -339,7 +339,7 @@ export function tileMoveCost(t: Terrain | null, road?: number | null): number | 
   return c !== null && road ? 1 : c;
 }
 
-/** Core `GameState::tile_move_cost_for`: Coast costs 1 (no road bonus) once `owner` knows `Currency`. */
+/** Core `GameState::tile_move_cost_for`: Coast costs 1 (no road bonus) once `owner` knows `Sailing`. */
 export function unitTileMoveCost(
   view: { me: number; research?: { known?: TechId[] } },
   t: Terrain | null,
@@ -724,8 +724,9 @@ export const IMPROVEMENT_INFO = RULES.improvements.kinds as unknown as Record<Im
 export const IMPROVEMENT_KINDS = Object.keys(IMPROVEMENT_INFO).sort() as ImprovementKind[];
 /** Every improvement has one build-list line; tile-specific yield forecasts stay in More. */
 export const IMPROVEMENT_SUMMARY: Record<ImprovementKind, string> = {
-  Aquaculture: 'Adds Food to a worked Coast tile',
+  Aquaculture: 'Adds Food to a worked Coast tile; cannot be pillaged',
   Farm: 'Adds Food to a worked tile; improves automatically later',
+  FishingBoats: 'Adds Food on Fish and upgrades later. Cannot be pillaged.',
   LumberMill: 'Adds Production to a worked Forest tile; improves automatically later',
   QuartzMine: 'Adds tile yields and Silicon supply',
   Mine: 'Adds Production to a worked tile, plus supply on Iron or Coal',

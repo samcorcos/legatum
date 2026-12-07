@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import type { TechId, TechOption } from '../types';
 import { queueThrough, legalQueue, removeFromQueue } from './eraResearch';
 const t = (tech: TechId, era: number, prerequisites: TechId[] = [], missing_foundations: TechId[] = []): TechOption => ({ tech, era, prerequisites, missing_foundations, known_by: 0, cost: { total: 10, parts: [] }, turns: 1, researchable: prerequisites.length === 0 });
-const roots: TechId[] = ['Irrigation', 'BronzeWorking', 'Masonry', 'Currency', 'Writing'];
+const roots: TechId[] = ['Irrigation', 'BronzeWorking', 'Masonry', 'Sailing', 'Currency', 'Writing'];
 const catalog = [...roots.map(id => t(id, 0)), t('Mathematics', 1, ['Writing', 'Irrigation']), t('Philosophy', 1, ['Writing']), t('Engineering', 1, ['Masonry', 'Mathematics']), t('Education', 2, ['Philosophy', 'Mathematics'], roots)];
 const r = { catalog, known: [] as TechId[] };
 it('can rush a Classical path without queueing every Ancient technology', () => {

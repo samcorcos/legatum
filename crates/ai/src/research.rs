@@ -378,13 +378,22 @@ impl Planner<'_> {
 
     /// Fixed per technology and seat, so a re-evaluation never flips equal technologies.
     fn stable_jitter(&self, tech: TechId) -> i32 {
+        // Preserve pre-108 jitter keys for the 49 existing technologies after inserting Sailing
+        // before Currency so paired research comparisons stay unconfounded by discriminant shift.
+        let key = if tech == TechId::Sailing {
+            49
+        } else if (tech as u64) > (TechId::Sailing as u64) {
+            tech as u64 - 1
+        } else {
+            tech as u64
+        };
         let mut r = legatum_core::rng::Rng::derive(
             self.seed,
             &[
                 legatum_core::rng::purpose::AI,
                 self.ctx.me.0 as u64,
                 crate::scripted::tag::RESEARCH,
-                tech as u64,
+                key,
             ],
         );
         r.range(0, 40) as i32
@@ -584,6 +593,7 @@ impl Planner<'_> {
                             0
                         }
                 }
+                TechId::Sailing => self.sailing_value(),
                 TechId::Currency => {
                     30 + k.economy * 3 / 4
                         + self.decisions.currency_tech_bonus
@@ -758,6 +768,99 @@ impl Planner<'_> {
                 | TechId::JetEngines => 20 + k.military / 2 + if arms_race { 60 } else { 0 },
                 TechId::AutonomousSystems | TechId::Robotics => 20 + k.military / 4 + k.economy / 4,
             }
+    }
+
+    /// Value of `TechId::Sailing` (Coast embarkation): high when explored Coast bridges our
+    /// landmass to another explored landmass, moderate when Coast touches unexplored fog, and
+    /// low when completely landlocked so inland empires naturally leave it for last.
+    fn sailing_value(&self) -> i32 {
+        let v = self.view();
+        let k = self.knobs;
+        let w = v.width as usize;
+        let hex_at = |i: usize| legatum_core::Hex::from_offset((i % w) as i32, (i / w) as i32);
+        let mut own_regions = std::collections::BTreeSet::new();
+        for city in &self.ctx.own_cities {
+            if let Some(i) = v.index(city.pos)
+                && let Some(r) = self.ctx.land_region[i]
+            {
+                own_regions.insert(r);
+            }
+        }
+        if own_regions.is_empty() {
+            for u in &v.units {
+                if u.owner == v.me
+                    && let Some(i) = v.index(u.pos)
+                    && let Some(r) = self.ctx.land_region[i]
+                {
+                    own_regions.insert(r);
+                }
+            }
+        }
+        if own_regions.is_empty() {
+            return 5;
+        }
+        let can_cross_coast = |owner: Option<legatum_core::PlayerId>| {
+            v.passage_allowed(v.me, legatum_core::UnitKind::Spearman, owner)
+        };
+        let mut seen = vec![false; v.tiles.len()];
+        let mut queue = std::collections::VecDeque::new();
+        let mut city_near_coast = false;
+        for (i, t) in v.tiles.iter().enumerate() {
+            if t.terrain != Some(legatum_core::Terrain::Coast) || !can_cross_coast(t.owner) {
+                continue;
+            }
+            let h = hex_at(i);
+            let touches_own = h.neighbors().into_iter().any(|nb| {
+                v.index(nb)
+                    .and_then(|ni| self.ctx.land_region[ni])
+                    .is_some_and(|r| own_regions.contains(&r))
+            });
+            if touches_own {
+                seen[i] = true;
+                queue.push_back(i);
+                if !city_near_coast && self.ctx.own_cities.iter().any(|c| c.pos.distance(h) <= 2) {
+                    city_near_coast = true;
+                }
+            }
+        }
+        if queue.is_empty() {
+            return 5;
+        }
+        let mut reaches_other_land = false;
+        let mut touches_fog = false;
+        while let Some(ci) = queue.pop_front() {
+            for nb in hex_at(ci).neighbors() {
+                let Some(ni) = v.index(nb) else {
+                    continue;
+                };
+                let nt = &v.tiles[ni];
+                if !nt.explored {
+                    touches_fog = true;
+                    continue;
+                }
+                if nt.terrain == Some(legatum_core::Terrain::Coast) {
+                    if !seen[ni] && can_cross_coast(nt.owner) {
+                        seen[ni] = true;
+                        queue.push_back(ni);
+                    }
+                } else if let Some(r) = self.ctx.land_region[ni]
+                    && !own_regions.contains(&r)
+                {
+                    reaches_other_land = true;
+                }
+            }
+        }
+        if reaches_other_land {
+            140 + k.expansion / 2 + k.military / 3
+        } else if city_near_coast && touches_fog {
+            115 + k.expansion / 2
+        } else if city_near_coast {
+            95 + k.expansion / 3
+        } else if touches_fog {
+            35 + k.expansion / 3
+        } else {
+            10 + k.expansion / 5
+        }
     }
 
     /// How far behind the public leader this empire is in era, VP, or science pace (0..=3).
@@ -1346,5 +1449,56 @@ mod tests {
                 opt.tech
             );
         }
+    }
+
+    #[test]
+    fn sailing_value_prioritizes_coast_bridge_over_landlocked() {
+        // Landlocked city on pure Grassland -> minimal Sailing value.
+        let inland = ViewBuilder::new(12, 8).city(1, ME, off(3, 3), 3).build();
+        let p_inland = planner(&inland);
+        let inland_val = p_inland.sailing_value();
+
+        // Coastal city separated by a Coast channel (col 5) from another landmass (cols 6..11).
+        let mut b = ViewBuilder::new(12, 8).city(1, ME, off(4, 3), 3);
+        for r in 0..8 {
+            b = b.terrain(off(5, r), legatum_core::Terrain::Coast);
+        }
+        let coastal = b.build();
+        let p_coastal = planner(&coastal);
+        let coastal_val = p_coastal.sailing_value();
+
+        assert!(
+            coastal_val >= inland_val + 100,
+            "Coast bridging to another landmass ({coastal_val}) must value Sailing far above landlocked ({inland_val})"
+        );
+
+        // Same Coast channel owned by a Peace rival with closed borders must NOT count as an open bridge.
+        let mut closed = coastal.clone();
+        closed.diplomacy.legacy = false;
+        for r in 0..8 {
+            let idx = closed.index(off(5, r)).unwrap();
+            closed.tiles[idx].owner = Some(ENEMY);
+        }
+        let p_closed = planner(&closed);
+        let closed_val = p_closed.sailing_value();
+        assert_eq!(
+            closed_val, inland_val,
+            "closed rival Coast channel ({closed_val}) must not get open-bridge Sailing priority"
+        );
+
+        // Coastal city bordering open Coast (without a second landmass) still gets coastal
+        // priority over landlocked, while staying below an open cross-water bridge.
+        let mut bay = ViewBuilder::new(12, 8).city(1, ME, off(4, 3), 3);
+        for c in 5..12 {
+            for r in 0..8 {
+                bay = bay.terrain(off(c, r), legatum_core::Terrain::Coast);
+            }
+        }
+        let bay_view = bay.build();
+        let bay_val = planner(&bay_view).sailing_value();
+        assert!(
+            bay_val > inland_val + 50 && bay_val < coastal_val,
+            "coastal city bordering open Coast ({bay_val}) must rank between landlocked ({inland_val}) and bridge ({coastal_val})"
+        );
     }
 }

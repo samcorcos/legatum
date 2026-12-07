@@ -15,7 +15,7 @@ export interface ResourceInfo {
   revealedBy: TechId | null;
 }
 
-export const RESOURCES: Resource[] = ['Wheat', 'Cattle', 'Stone', 'Copper', 'Iron', 'Niter', 'Coal', 'Oil', 'Silicon'];
+export const RESOURCES: Resource[] = ['Wheat', 'Cattle', 'Stone', 'Copper', 'Fish', 'Iron', 'Niter', 'Coal', 'Oil', 'Silicon'];
 /** The strategic resources in era order (core `Resource::STRATEGIC`). */
 export const STRATEGIC_RESOURCES = RULES.supply.strategic as unknown as Resource[];
 /** Strategic resources begin in the Classical era; Ancient has no supply requirement. */
@@ -90,8 +90,11 @@ export const withArticle = (name: string): string => `${/^[AEIOU]/.test(name) ? 
 /** The improvement a deposit of this resource takes, named by the data ("Mine", "Oil Well"; core `improvements::kind_for`). */
 const worksName = (r: Resource): string => IMPROVEMENT_INFO[improvementKindFor(r)].name;
 
-/** The same with its article: "a Mine", "an Oil Well". */
-export const aWorks = (r: Resource): string => withArticle(worksName(r));
+/** The same with its article: "a Mine", "an Oil Well", or "Fishing Boats". */
+export const aWorks = (r: Resource): string => {
+  const name = worksName(r);
+  return name.endsWith('s') ? name : withArticle(name);
+};
 
 /**
  * The fix for a shortage, said the same way everywhere (core `fix_clause`): "Bring another Iron deposit

@@ -193,8 +193,8 @@ it.each(['failed deletion', 'different room', 'game handoff'] as const)('keeps t
   await act(async () => button('← Back').click());
   const saved = outcome === 'failed deletion' ? rememberedSeat()!
     : outcome === 'different room'
-      ? { seat: 0, name: 'Host', roomId: 'other-room', gameId: null, token: 'new-secret' }
-      : { seat: 0, name: 'Host', gameId: 'game', token: 'game-secret' };
+      ? { seat: 0, name: 'Host', roomId: 'other-room', gameId: null, token: 'new-secret', room: '' }
+      : { seat: 0, name: 'Host', gameId: 'game', token: 'game-secret', room: '' };
   rememberSeat(saved);
   await act(async () => closeResponse.resolve());
   expect(useGame.getState().screen).toBe('title');
@@ -257,7 +257,7 @@ it.each([
   });
   vi.stubGlobal('fetch', fetch);
   useGame.setState(useGame.getInitialState(), true);
-  rememberSeat({ seat: 0, name: 'Host', roomId: publicRoom.room_id, gameId: null, token: 'host-secret' });
+  rememberSeat({ seat: 0, name: 'Host', roomId: publicRoom.room_id, gameId: null, token: 'host-secret', room: '' });
   hostThisTab();
   await useGame.getState().boot();
   expect(useGame.getState()).toMatchObject({ screen: 'setup', setupMode: 'host' });
@@ -342,7 +342,7 @@ it.each([
   };
   const net = useGame.getState().net!;
   useGame.setState({ net: { ...net, status: { ...net.status, staging: state } } });
-  rememberSeat({ seat: 0, name: 'Host', roomId: state.room_id, gameId: null, token: 'host-secret' });
+  rememberSeat({ seat: 0, name: 'Host', roomId: state.room_id, gameId: null, token: 'host-secret', room: '' });
   const fetch = vi.fn();
   vi.stubGlobal('fetch', fetch);
   await act(async () => root.render(createElement(HostFlow)));
@@ -372,7 +372,7 @@ it.each([
 });
 
 it.each(['status', 'staging_closed', 'no_room'] as const)('opens a fresh lobby when %s confirms the saved room no longer exists', async (missing) => {
-  rememberSeat({ seat: 0, name: 'Host', roomId: 'deleted-room', gameId: null, token: 'expired-secret' });
+  rememberSeat({ seat: 0, name: 'Host', roomId: 'deleted-room', gameId: null, token: 'expired-secret', room: '' });
   if (missing === 'staging_closed') {
     const net = useGame.getState().net!;
     useGame.setState({ net: { ...net, status: { ...net.status, staging: {
@@ -412,7 +412,7 @@ it.each(['status', 'staging_closed', 'no_room'] as const)('opens a fresh lobby w
 it('recovers a missed game handoff before discarding a saved room credential', async () => {
   const net = useGame.getState().net!;
   useGame.setState({ net: { ...net, status: { ...net.status, has_game: true } } });
-  rememberSeat({ seat: 0, name: 'Host', roomId: 'started-room', gameId: null, token: 'host-secret' });
+  rememberSeat({ seat: 0, name: 'Host', roomId: 'started-room', gameId: null, token: 'host-secret', room: '' });
   const fetch = vi.fn();
   vi.stubGlobal('fetch', fetch);
   await act(async () => root.render(createElement(HostFlow)));

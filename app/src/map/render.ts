@@ -30,6 +30,7 @@ import type { MapCue, ReportArrow } from './cues';
 import { drawSiegeBadge, drawSiegeBar, drawSiegeRing, drawSiegeSealRing, SIEGE_BAR_GAP, SIEGE_BAR_H, siegeRingBox, siegeSealRingBox, WALLS_STONE, WALLS_TRACK } from './siegeMark';
 import type { SiegeLevel } from '../siege';
 import { embarkHullImage, miniatureImage } from '../unitArt';
+import { syncedAttackElapsedMs, unitAnimFrame, unitAnimMeta, type UnitAnimFrame, type UnitSpriteMode } from '../unitAnim';
 import { siegePropFor, siegePropImage, siegePropRect, type SiegeProp } from '../siegeProps';
 import { attackableEnemies, drawEraPlaque, drawStrengthChip, matchupStrength, plaqueHeight, unitEra } from './unitEra';
 import { rankLevel } from '../rankInsignia';
@@ -47,7 +48,7 @@ import { drawRoads } from './roadArt';
 import { drawClosedLand } from './sakokuLand';
 import { drawStationBadge, drawStationLand, stationBadgeAt, stationSites } from './yamRelayStation';
 import { drawBehindTowns, drawWonderArt, drawWonderBadges } from './wonderArt';
-import { deathPos, hpAt, type CombatPlan, type FxGhost } from './combatFx';
+import { deathPos, hpAt, type CombatPlan, type FxGhost, type FxUnitMotion } from './combatFx';
 import { aircraftPassProgress, drawCombatFx, drawSiegeAmbient, siegeAmbientBox } from './combatFxDraw';
 import { smoulderVisible } from './smoulder';
 import type { March, MomentHold, MomentPlan } from './momentFx';
@@ -228,6 +229,12 @@ export interface RenderInput {
   unitPos: Map<number, { x: number; y: number }>;
   /** Combat playback (combatFx.ts): world-pixel offsets for lunges and flinches, units that fell this turn, and the effects at `t` ms. */
   unitShift?: Map<number, { x: number; y: number }>;
+  /** Opt-in animated spritesheet motion state per unit (combatFx.ts / MapCanvas.tsx). */
+  unitMotion?: Map<number, FxUnitMotion>;
+  /** Resolved opt-in spritesheet experiment mode (resolved once per mount; omitted / 'off' in static playtests). */
+  spriteMode?: UnitSpriteMode;
+  /** Whether opt-in looping idle animation is enabled. */
+  spriteIdle?: boolean;
   ghosts?: FxGhost[];
   /** Marching units (momentFx.ts `marchOf`): a stride lift (world px) and the dust off their heels. */
   march?: Map<number, March>;
@@ -1208,8 +1215,11 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     }
     const shift = inp.unitShift?.get(u.id);
     if (shift) { x += shift.x * z; y += shift.y * z; }
+    const faction = factionOf.get(u.owner);
+    const animFrame = !far ? resolveUnitAnimFrame(u, faction, inp) : null;
     const stride = inp.march?.get(u.id);
-    if (stride) y += stride.lift * z;
+    // Animated sprites already animate their stride; keep their ground anchor fixed instead of applying static token lift.
+    if (stride && !animFrame) y += stride.lift * z;
     const tile = tileIndex(u.pos, W, H);
     unitBottoms.set(tile, Math.max(unitBottoms.get(tile) ?? 0, y - S2(u.pos).y + tw + 4));
     if (far) {
@@ -1235,10 +1245,10 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       continue;
     }
     if (u.occupation_lock != null) lockMarks.push({ x, y, w: tw });
-    const hasMini = isBarbarian(u.owner) ? barbarianMiniature(u.kind as UnitKind) : !!miniatureImage(u.kind as UnitKind, factionOf.get(u.owner));
+    const hasMini = isBarbarian(u.owner) ? barbarianMiniature(u.kind as UnitKind) : !!miniatureImage(u.kind as UnitKind, faction);
     drawnUnits.push({ id: u.id, pos: u.pos, rect: unitOverlapRect(x, y, tw, hasMini, u.military, u.hp < 100) });
     const unitTile = view.tiles[tileIndex(u.pos, view.width, view.height)];
-    drawUnit(ctx, look, u, x, y, tw, dpr, u.owner === view.me, inp.pendingMarks.get(u.id), factionOf.get(u.owner), strengthCue, siegePropFor(view, u), hexBox, u.owner === view.me && isColoniaFounder(view, u.id), unitTile?.terrain === 'Coast');
+    drawUnit(ctx, look, u, x, y, tw, dpr, u.owner === view.me, inp.pendingMarks.get(u.id), faction, strengthCue, siegePropFor(view, u), hexBox, u.owner === view.me && isColoniaFounder(view, u.id), unitTile?.terrain === 'Coast', animFrame);
     if (tileStack && sorted.length > 2 && tileStack.badgeUnitId === u.id) drawBadge(ctx, look, x - tw, y - tw, tw * 0.45, String(sorted.length), true);
   }
   // A natural wonder's bonus pill that a resting counter would hide goes above the units (still under the banners).
@@ -1890,7 +1900,31 @@ export function drawFortifyMark(ctx: CanvasRenderingContext2D, x: number, y: num
   if (ic) ctx.drawImage(ic, x, y, 12, 12);
 }
 
-function drawUnit(ctx: CanvasRenderingContext2D, look: LookId, u: UnitView, x: number, y: number, w: number, dpr: number, mine: boolean, mark: PendingMark | undefined, faction?: Faction, cue?: StrengthCue | null, prop?: SiegeProp | null, hexBox?: { cx: number; half: number }, colonia = false, embarked = false) {
+function resolveUnitAnimFrame(u: UnitView, faction: Faction | undefined, inp: RenderInput): UnitAnimFrame | null {
+  const mode = inp.spriteMode;
+  if (!mode || mode === 'off' || inp.reducedMotion || isBarbarian(u.owner)) return null;
+  const kind = u.kind as UnitKind;
+  const meta = unitAnimMeta(kind, faction, mode);
+  if (!meta) return null;
+  const m = inp.unitMotion?.get(u.id);
+  if (m?.kind === 'attack' && m.dtFromContactMs !== undefined) {
+    const elapsed = syncedAttackElapsedMs(meta, m.facing, m.dtFromContactMs);
+    if (elapsed !== null) {
+      return unitAnimFrame(kind, faction, { cycle: 'attack', facing: m.facing, elapsedMs: elapsed }, mode);
+    }
+  }
+  if (m?.kind === 'move') {
+    return unitAnimFrame(kind, faction, { cycle: 'move', facing: m.facing, elapsedMs: m.elapsedMs }, mode);
+  }
+  if (inp.spriteIdle && inp.idle) {
+    const clock = inp.idleT ?? inp.time;
+    const phase = (u.id * 373) % 4000;
+    return unitAnimFrame(kind, faction, { cycle: 'idle', facing: 'se', elapsedMs: clock + phase }, mode);
+  }
+  return null;
+}
+
+function drawUnit(ctx: CanvasRenderingContext2D, look: LookId, u: UnitView, x: number, y: number, w: number, dpr: number, mine: boolean, mark: PendingMark | undefined, faction?: Faction, cue?: StrengthCue | null, prop?: SiegeProp | null, hexBox?: { cx: number; half: number }, colonia = false, embarked = false, animFrame?: UnitAnimFrame | null) {
   if (embarked) {
     const hull = embarkHullImage();
     if (hull) {
@@ -1901,7 +1935,7 @@ function drawUnit(ctx: CanvasRenderingContext2D, look: LookId, u: UnitView, x: n
     }
   }
   if (isBarbarian(u.owner)) drawBarbarianToken(ctx, look, u.kind as UnitKind, u.military, x, y, w, dpr);
-  else drawToken(ctx, look, u.kind as UnitKind, mapPlayerColor(u.owner), u.military, x, y, w, dpr, u.owner, 1, faction);
+  else drawToken(ctx, look, u.kind as UnitKind, mapPlayerColor(u.owner), u.military, x, y, w, dpr, u.owner, 1, faction, animFrame);
   // A unit an Engineer covers wears its siege gear in front of its feet, on the hex's right side and always inside the hex: the
   // stack already fills the hex, so the gear overlaps its own figure rather than the unit on the next hex (user, 2026-10-19).
   const gear = prop && hexBox ? siegePropImage(prop) : null;

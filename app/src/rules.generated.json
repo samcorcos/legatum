@@ -9649,6 +9649,16 @@
           "science": 0
         }
       },
+      "Fish": {
+        "kind": "FishingBoats",
+        "railwaysBonus": false,
+        "upgradeYields": {
+          "food": 1,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Iron": {
         "kind": "Mine",
         "railwaysBonus": true,
@@ -9746,6 +9756,24 @@
         },
         "upgradeTech": "CropRotation",
         "upgradedName": "Irrigated Farm"
+      },
+      "FishingBoats": {
+        "cost": 30,
+        "name": "Fishing Boats",
+        "terrainBaseYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        },
+        "terrainUpgradeYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        },
+        "upgradeTech": "GreenRevolution",
+        "upgradedName": "Aquaculture"
       },
       "LumberMill": {
         "cost": 40,
@@ -10469,6 +10497,20 @@
         "Hills"
       ]
     },
+    "Fish": {
+      "bonus": {
+        "food": 2,
+        "gold": 0,
+        "production": 0,
+        "science": 0
+      },
+      "class": "Bonus",
+      "name": "Fish",
+      "revealedBy": null,
+      "terrains": [
+        "Coast"
+      ]
+    },
     "Iron": {
       "bonus": {
         "food": 0,
@@ -10566,7 +10608,7 @@
   "rocketArtilleryRange": 3,
   "rollMax": 100,
   "rollMin": 100,
-  "saveVersion": 110,
+  "saveVersion": 112,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,
@@ -10577,10 +10619,10 @@
   "signalFreeTechs": 3,
   "siteBands": {
     "floors": [
-      120,
-      160,
+      165,
       200,
-      250
+      260,
+      315
     ],
     "names": [
       "Poor",
@@ -18702,6 +18744,7 @@
       "Rifling": true,
       "Robotics": true,
       "Rocketry": true,
+      "Sailing": true,
       "StealthTechnology": true,
       "SteamPower": true,
       "Steel": true,
@@ -18753,6 +18796,7 @@
       "Rifling": true,
       "Robotics": true,
       "Rocketry": true,
+      "Sailing": true,
       "StealthTechnology": true,
       "SteamPower": true,
       "Steel": true,
@@ -18804,6 +18848,7 @@
       "Rifling": true,
       "Robotics": true,
       "Rocketry": true,
+      "Sailing": true,
       "StealthTechnology": true,
       "SteamPower": true,
       "Steel": true,
@@ -18855,6 +18900,7 @@
       "Rifling": true,
       "Robotics": true,
       "Rocketry": true,
+      "Sailing": true,
       "StealthTechnology": true,
       "SteamPower": true,
       "Steel": true,
@@ -18906,6 +18952,7 @@
       "Rifling": true,
       "Robotics": true,
       "Rocketry": true,
+      "Sailing": true,
       "StealthTechnology": true,
       "SteamPower": true,
       "Steel": true,
@@ -18957,6 +19004,7 @@
       "Rifling": true,
       "Robotics": true,
       "Rocketry": true,
+      "Sailing": true,
       "StealthTechnology": true,
       "SteamPower": true,
       "Steel": true,
@@ -19008,6 +19056,7 @@
       "Rifling": true,
       "Robotics": true,
       "Rocketry": true,
+      "Sailing": true,
       "StealthTechnology": true,
       "SteamPower": true,
       "Steel": true,
@@ -19059,6 +19108,7 @@
       "Rifling": true,
       "Robotics": true,
       "Rocketry": true,
+      "Sailing": true,
       "StealthTechnology": true,
       "SteamPower": true,
       "Steel": true,
@@ -19110,6 +19160,7 @@
       "Rifling": true,
       "Robotics": true,
       "Rocketry": true,
+      "Sailing": true,
       "StealthTechnology": true,
       "SteamPower": true,
       "Steel": true,
@@ -19161,6 +19212,7 @@
       "Rifling": true,
       "Robotics": true,
       "Rocketry": true,
+      "Sailing": true,
       "StealthTechnology": true,
       "SteamPower": true,
       "Steel": true,
@@ -19212,6 +19264,7 @@
       "Rifling": true,
       "Robotics": true,
       "Rocketry": true,
+      "Sailing": true,
       "StealthTechnology": true,
       "SteamPower": true,
       "Steel": true,
@@ -19257,9 +19310,7 @@
         "Wheat Farms and Pastures upgrade: Irrigated Farm, Ranch (+1 Food)",
         "+1 Food per Granary family"
       ],
-      "Currency": [
-        "Units can embark onto Coast"
-      ],
+      "Currency": [],
       "Education": [],
       "Electricity": [],
       "Electronics": [],
@@ -19275,7 +19326,8 @@
         "Factories and Research Labs need no Coal or Oil"
       ],
       "GreenRevolution": [
-        "Can build Aquaculture on Coast (+1 Food)"
+        "Can build Aquaculture on Coast (+1 Food)",
+        "Fishing Boats upgrade: Aquaculture (+1 Food)"
       ],
       "GuidedMissiles": [
         "Artillery can upgrade to Rocket Artillery: range 3"
@@ -19358,6 +19410,9 @@
       "Rocketry": [
         "Howitzers can upgrade to Artillery"
       ],
+      "Sailing": [
+        "Units can embark onto Coast"
+      ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
         "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
@@ -19407,9 +19462,7 @@
         "Wheat Farms and Pastures upgrade: Irrigated Farm, Ranch (+1 Food)",
         "+1 Food per Granary family"
       ],
-      "Currency": [
-        "Units can embark onto Coast"
-      ],
+      "Currency": [],
       "Education": [],
       "Electricity": [],
       "Electronics": [],
@@ -19425,7 +19478,8 @@
         "Factories and Research Labs need no Coal or Oil"
       ],
       "GreenRevolution": [
-        "Can build Aquaculture on Coast (+1 Food)"
+        "Can build Aquaculture on Coast (+1 Food)",
+        "Fishing Boats upgrade: Aquaculture (+1 Food)"
       ],
       "GuidedMissiles": [
         "Artillery can upgrade to Rocket Artillery: range 3"
@@ -19504,6 +19558,9 @@
       "Rocketry": [
         "Howitzers can upgrade to Artillery"
       ],
+      "Sailing": [
+        "Units can embark onto Coast"
+      ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
         "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
@@ -19556,9 +19613,7 @@
         "Wheat Farms and Pastures upgrade: Irrigated Farm, Ranch (+1 Food)",
         "+1 Food per Granary family"
       ],
-      "Currency": [
-        "Units can embark onto Coast"
-      ],
+      "Currency": [],
       "Education": [],
       "Electricity": [],
       "Electronics": [],
@@ -19574,7 +19629,8 @@
         "Factories and Research Labs need no Coal or Oil"
       ],
       "GreenRevolution": [
-        "Can build Aquaculture on Coast (+1 Food)"
+        "Can build Aquaculture on Coast (+1 Food)",
+        "Fishing Boats upgrade: Aquaculture (+1 Food)"
       ],
       "GuidedMissiles": [
         "Artillery can upgrade to Rocket Artillery: range 3"
@@ -19656,6 +19712,9 @@
       ],
       "Rocketry": [
         "Howitzers can upgrade to Artillery"
+      ],
+      "Sailing": [
+        "Units can embark onto Coast"
       ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
@@ -19709,9 +19768,7 @@
         "Wheat Farms and Pastures upgrade: Irrigated Farm, Ranch (+1 Food)",
         "+1 Food per Granary family"
       ],
-      "Currency": [
-        "Units can embark onto Coast"
-      ],
+      "Currency": [],
       "Education": [],
       "Electricity": [],
       "Electronics": [],
@@ -19727,7 +19784,8 @@
         "Factories and Research Labs need no Coal or Oil"
       ],
       "GreenRevolution": [
-        "Can build Aquaculture on Coast (+1 Food)"
+        "Can build Aquaculture on Coast (+1 Food)",
+        "Fishing Boats upgrade: Aquaculture (+1 Food)"
       ],
       "GuidedMissiles": [
         "Artillery can upgrade to Rocket Artillery: range 3"
@@ -19810,6 +19868,9 @@
       "Rocketry": [
         "Howitzers can upgrade to Artillery"
       ],
+      "Sailing": [
+        "Units can embark onto Coast"
+      ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
         "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
@@ -19858,9 +19919,7 @@
         "Wheat Farms and Pastures upgrade: Irrigated Farm, Ranch (+1 Food)",
         "+1 Food per Granary family"
       ],
-      "Currency": [
-        "Units can embark onto Coast"
-      ],
+      "Currency": [],
       "Education": [],
       "Electricity": [],
       "Electronics": [],
@@ -19875,7 +19934,8 @@
         "Factories and Research Labs need no Coal or Oil"
       ],
       "GreenRevolution": [
-        "Can build Aquaculture on Coast (+1 Food)"
+        "Can build Aquaculture on Coast (+1 Food)",
+        "Fishing Boats upgrade: Aquaculture (+1 Food)"
       ],
       "GuidedMissiles": [
         "Artillery can upgrade to Rocket Artillery: range 3"
@@ -19952,6 +20012,9 @@
       "Rocketry": [
         "Howitzers can upgrade to Artillery"
       ],
+      "Sailing": [
+        "Units can embark onto Coast"
+      ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
         "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
@@ -20002,9 +20065,7 @@
         "Wheat Farms and Pastures upgrade: Irrigated Farm, Ranch (+1 Food)",
         "+1 Food per Granary family"
       ],
-      "Currency": [
-        "Units can embark onto Coast"
-      ],
+      "Currency": [],
       "Education": [],
       "Electricity": [],
       "Electronics": [],
@@ -20020,7 +20081,8 @@
         "Factories and Research Labs need no Coal or Oil"
       ],
       "GreenRevolution": [
-        "Can build Aquaculture on Coast (+1 Food)"
+        "Can build Aquaculture on Coast (+1 Food)",
+        "Fishing Boats upgrade: Aquaculture (+1 Food)"
       ],
       "GuidedMissiles": [
         "Artillery can upgrade to Rocket Artillery: range 3"
@@ -20102,6 +20164,9 @@
       ],
       "Rocketry": [
         "Howitzers can upgrade to Artillery"
+      ],
+      "Sailing": [
+        "Units can embark onto Coast"
       ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
@@ -20155,9 +20220,7 @@
         "Wheat Farms and Pastures upgrade: Irrigated Farm, Ranch (+1 Food)",
         "+1 Food per Granary family"
       ],
-      "Currency": [
-        "Units can embark onto Coast"
-      ],
+      "Currency": [],
       "Education": [],
       "Electricity": [],
       "Electronics": [],
@@ -20173,7 +20236,8 @@
         "Factories and Research Labs need no Coal or Oil"
       ],
       "GreenRevolution": [
-        "Can build Aquaculture on Coast (+1 Food)"
+        "Can build Aquaculture on Coast (+1 Food)",
+        "Fishing Boats upgrade: Aquaculture (+1 Food)"
       ],
       "GuidedMissiles": [
         "Artillery can upgrade to Rocket Artillery: range 3"
@@ -20255,6 +20319,9 @@
       ],
       "Rocketry": [
         "Howitzers can upgrade to Artillery"
+      ],
+      "Sailing": [
+        "Units can embark onto Coast"
       ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
@@ -20308,9 +20375,7 @@
         "Wheat Farms and Pastures upgrade: Irrigated Farm, Ranch (+1 Food)",
         "+1 Food per Granary family"
       ],
-      "Currency": [
-        "Units can embark onto Coast"
-      ],
+      "Currency": [],
       "Education": [],
       "Electricity": [],
       "Electronics": [],
@@ -20326,7 +20391,8 @@
         "Factories and Research Labs need no Coal or Oil"
       ],
       "GreenRevolution": [
-        "Can build Aquaculture on Coast (+1 Food)"
+        "Can build Aquaculture on Coast (+1 Food)",
+        "Fishing Boats upgrade: Aquaculture (+1 Food)"
       ],
       "GuidedMissiles": [
         "Artillery can upgrade to Rocket Artillery: range 3"
@@ -20408,6 +20474,9 @@
       ],
       "Rocketry": [
         "Howitzers can upgrade to Artillery"
+      ],
+      "Sailing": [
+        "Units can embark onto Coast"
       ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
@@ -20461,9 +20530,7 @@
         "Wheat Farms and Pastures upgrade: Irrigated Farm, Ranch (+1 Food)",
         "+1 Food per Granary family"
       ],
-      "Currency": [
-        "Units can embark onto Coast"
-      ],
+      "Currency": [],
       "Education": [],
       "Electricity": [],
       "Electronics": [],
@@ -20479,7 +20546,8 @@
         "Factories and Research Labs need no Coal or Oil"
       ],
       "GreenRevolution": [
-        "Can build Aquaculture on Coast (+1 Food)"
+        "Can build Aquaculture on Coast (+1 Food)",
+        "Fishing Boats upgrade: Aquaculture (+1 Food)"
       ],
       "GuidedMissiles": [
         "Artillery can upgrade to Rocket Artillery: range 3"
@@ -20561,6 +20629,9 @@
       ],
       "Rocketry": [
         "Howitzers can upgrade to Artillery"
+      ],
+      "Sailing": [
+        "Units can embark onto Coast"
       ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
@@ -20614,9 +20685,7 @@
         "Wheat Farms and Pastures upgrade: Irrigated Farm, Ranch (+1 Food)",
         "+1 Food per Granary family"
       ],
-      "Currency": [
-        "Units can embark onto Coast"
-      ],
+      "Currency": [],
       "Education": [],
       "Electricity": [],
       "Electronics": [],
@@ -20632,7 +20701,8 @@
         "Factories and Research Labs need no Coal or Oil"
       ],
       "GreenRevolution": [
-        "Can build Aquaculture on Coast (+1 Food)"
+        "Can build Aquaculture on Coast (+1 Food)",
+        "Fishing Boats upgrade: Aquaculture (+1 Food)"
       ],
       "GuidedMissiles": [
         "Artillery can upgrade to Rocket Artillery: range 3"
@@ -20714,6 +20784,9 @@
       ],
       "Rocketry": [
         "Howitzers can upgrade to Artillery"
+      ],
+      "Sailing": [
+        "Units can embark onto Coast"
       ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
@@ -20767,9 +20840,7 @@
         "Wheat Farms and Pastures upgrade: Irrigated Farm, Ranch (+1 Food)",
         "+1 Food per Granary family"
       ],
-      "Currency": [
-        "Units can embark onto Coast"
-      ],
+      "Currency": [],
       "Education": [],
       "Electricity": [],
       "Electronics": [],
@@ -20785,7 +20856,8 @@
         "Factories and Research Labs need no Coal or Oil"
       ],
       "GreenRevolution": [
-        "Can build Aquaculture on Coast (+1 Food)"
+        "Can build Aquaculture on Coast (+1 Food)",
+        "Fishing Boats upgrade: Aquaculture (+1 Food)"
       ],
       "GuidedMissiles": [
         "Artillery can upgrade to Rocket Artillery: range 3"
@@ -20868,6 +20940,9 @@
       "Rocketry": [
         "Howitzers can upgrade to Artillery"
       ],
+      "Sailing": [
+        "Units can embark onto Coast"
+      ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
         "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
@@ -20889,6 +20964,7 @@
     "Irrigation",
     "BronzeWorking",
     "Masonry",
+    "Sailing",
     "Currency",
     "Writing",
     "Mathematics",
@@ -21327,6 +21403,12 @@
         "Combustion",
         "Cannonry"
       ]
+    },
+    "Sailing": {
+      "cost": 30,
+      "era": 0,
+      "name": "Sailing",
+      "prerequisites": []
     },
     "StealthTechnology": {
       "cost": 906,

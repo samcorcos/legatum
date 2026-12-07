@@ -157,6 +157,7 @@ export type TechId =
   | 'Irrigation'
   | 'BronzeWorking'
   | 'Masonry'
+  | 'Sailing'
   | 'Currency'
   | 'Writing'
   | 'Mathematics'
@@ -214,7 +215,7 @@ export type ProductionItem =
   | { kind: 'Improvement'; improvement: ImprovementKind; tile: Hex };
 
 /** A tile improvement (core `ImprovementKind`); it upgrades by itself with technology. */
-export type ImprovementKind = 'Farm' | 'Pasture' | 'Quarry' | 'Mine' | 'LumberMill' | 'Aquaculture' | 'SaltpetreWorks' | 'OilWell' | 'QuartzMine';
+export type ImprovementKind = 'Farm' | 'Pasture' | 'Quarry' | 'Mine' | 'LumberMill' | 'Aquaculture' | 'FishingBoats' | 'SaltpetreWorks' | 'OilWell' | 'QuartzMine';
 
 export interface Yields {
   food: number;
@@ -299,7 +300,7 @@ export interface WonderPreview { tile: Hex; lost: Yields }
 
 // ---- resources.rs (G11) ----
 
-export type Resource = 'Wheat' | 'Cattle' | 'Stone' | 'Copper' | 'Iron' | 'Niter' | 'Coal' | 'Oil' | 'Silicon';
+export type Resource = 'Wheat' | 'Cattle' | 'Stone' | 'Copper' | 'Fish' | 'Iron' | 'Niter' | 'Coal' | 'Oil' | 'Silicon';
 export type ResourceClass = 'Bonus' | 'Strategic';
 
 /** One supplying deposit (core `resources::DepositView`). */

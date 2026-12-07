@@ -364,7 +364,7 @@ fn every_faction_builds_or_trains_its_unique_piece_when_useful() {
                 Vec::new()
             } else {
                 // The Ancient era and Feudalism (the Pikeman).
-                let mut known = TechId::ALL[..5].to_vec();
+                let mut known = TechId::ALL[..6].to_vec();
                 known.push(TechId::Feudalism);
                 known
             });
