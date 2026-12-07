@@ -862,8 +862,14 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     s.players[0].faction = s.setup.players[0].faction = 'Switzerland';
     spawnUnit(s, 0, 'Spearman', a.pos, false);
     spawnUnit(s, 0, 'Spearman', fromOffset(5, 4), false);
-    const { reports: [events] } = play(s, [{ 0: [{ type: 'BuyItem', city: a.id, item: spearman }] }]);
-    expect(purchases(events)[0].gold).toBe(Math.floor(productionCost(s, 0, spearman) * 157 / 100)); // 175%, less Banking's tenth
+    // Scout (54 Production after Military Science) distinguishes exact 175% × 90% (= 157.5%, 85 Gold)
+    // from truncated 157% (84 Gold).
+    const scout = { kind: 'Unit', unit: 'Scout' } as const;
+    const prod = productionCost(s, 0, scout);
+    const exact = Math.floor(prod * 175 * 90 / 10_000);
+    expect(exact).not.toBe(Math.floor(prod * 157 / 100));
+    const { reports: [events] } = play(s, [{ 0: [{ type: 'BuyItem', city: a.id, item: scout }] }]);
+    expect(purchases(events)[0].gold).toBe(exact);
     expect(completions(events)).toHaveLength(1);
   });
   // A Settler needs population 2 even to continue: at population 1 it is banked and dropped
