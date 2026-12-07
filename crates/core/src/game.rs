@@ -158,6 +158,14 @@ pub fn new_game(setup: &GameSetup) -> GameState {
 pub fn try_new_game(setup: &GameSetup) -> Result<GameState, String> {
     let ((map, starts), _) =
         mapgen::try_generate_counted_with_options(setup, mapgen::StartOptions::default())?;
+    new_game_from_layout(setup, map, &starts)
+}
+
+pub(crate) fn new_game_from_layout(
+    setup: &GameSetup,
+    map: Map,
+    starts: &[Hex],
+) -> Result<GameState, String> {
     let mut state = blank_game(setup, map);
     let start_gold = data::START_GOLD;
     let rules = setup.rule_experiments;
