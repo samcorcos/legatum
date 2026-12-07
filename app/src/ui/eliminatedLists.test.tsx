@@ -101,4 +101,11 @@ it('LeaderRibbon does not crash when Seat 0 is eliminated in human play or AI-vs
   const medallions = container.querySelectorAll('[data-testid="leader-ribbon"] .lr-medallion');
   // 6 empires total, ELIMINATED + Seat 0 are both fallen -> 4 living medallions in God view.
   expect(medallions).toHaveLength(4);
+
+  // Opening Rivals in God view applies the same living-team filter: no row or inspect action for Seat 0.
+  act(() => container.querySelector<HTMLButtonElement>('[data-testid="leader-ribbon-toggle"]')?.click());
+  const rivalRows = [...container.querySelectorAll('.rv-row')];
+  expect(rivalRows).toHaveLength(4);
+  const seat0Name = factionName(base.players.find((p) => p.id === base.me)!.faction);
+  expect(container.querySelector('[data-testid="leader-ribbon-popover"]')?.textContent).not.toContain(seat0Name);
 });
