@@ -80,9 +80,9 @@ fn every_veteran_founds_up_to_six_cities_then_stays_a_soldier() {
     let mut on = hard(&v, 1);
     on.plan_settlers();
     assert!(founds(&on, 1) && founds(&on, 2), "{:?}", on.orders);
-    // At 6+ cities, veterans stay as soldiers instead of founding past the cap.
-    let v7 = at_peace(veteran(veteran(rome(6), 1, a, 100), 2, b, 100).build());
-    let mut capped = hard(&v7, 1);
+    // At 10+ cities, veterans stay as soldiers instead of founding past the cap.
+    let v10 = at_peace(veteran(veteran(rome(10), 1, a, 100), 2, b, 100).build());
+    let mut capped = hard(&v10, 1);
     capped.plan_settlers();
     assert!(
         !founds(&capped, 1) && !founds(&capped, 2),
@@ -389,4 +389,72 @@ fn a_unit_one_fight_from_promotion_and_badly_hurt_counts_as_a_wounded_veteran() 
         );
         assert!(!recruits(&v, 0).rome_near_veteran_hurt(&v.units[0]));
     }
+}
+
+#[test]
+fn second_veteran_founds_when_first_takes_the_last_spare_iron() {
+    // Two eligible Roman Spearman veterans standing on distinct founding sites with enough
+    // Gold for both Legionary upgrades, but only 1 spare Iron: the first upgrades for the
+    // Pop-2 Legionary founding and the second falls back to founding immediately.
+    let base = at_peace(rome(4).build());
+    let (a, b) = sites(&base);
+    let mut v = at_peace(veteran(veteran(rome(4), 1, a, 100), 2, b, 100).build());
+    v.economy.gold = 500;
+    for id in [UnitId(1), UnitId(2)] {
+        let u = v.units.iter_mut().find(|u| u.id == id).unwrap();
+        u.upgrade_to = Some(UnitKind::Phalangite);
+        u.upgrade_cost = Some(100);
+        u.upgrade_need = Some(legatum_core::Resource::Iron);
+        u.upgrade_supply_blocker = None;
+    }
+    v.supply.push(legatum_core::resources::SupplyView {
+        resource: legatum_core::Resource::Iron,
+        revealed_by: None,
+        revealed: true,
+        supplied: Default::default(),
+        deposits: Vec::new(),
+        used: Default::default(),
+        idle: Vec::new(),
+        held: Vec::new(),
+        spare: 1,
+    });
+    let mut p = hard(&v, 1);
+    p.plan_settlers();
+    let upgrades: Vec<UnitId> = p
+        .orders
+        .iter()
+        .filter_map(|o| match o {
+            Order::UpgradeUnit { unit } => Some(*unit),
+            _ => None,
+        })
+        .collect();
+    let founds: Vec<UnitId> = p
+        .orders
+        .iter()
+        .filter_map(|o| match o {
+            Order::FoundCity { unit } => Some(*unit),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        upgrades.len(),
+        1,
+        "only one veteran should consume the 1 spare Iron: {:?}",
+        p.orders
+    );
+    assert_eq!(
+        founds.len(),
+        1,
+        "the second veteran should fall back to FoundCity: {:?}",
+        p.orders
+    );
+    assert_ne!(
+        upgrades[0], founds[0],
+        "each veteran should receive one order: {:?}",
+        p.orders
+    );
+    assert_eq!(
+        p.gold_left, 400,
+        "gold should only be deducted for the single upgrade"
+    );
 }
