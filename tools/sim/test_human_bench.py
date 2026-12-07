@@ -1,0 +1,221 @@
+#!/usr/bin/env python3
+"""Unit tests for tools/sim/human_bench.py and tools/sim/fixtures/human-checkpoints.json."""
+
+from __future__ import annotations
+
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import human_bench as hb
+
+
+def make_proxy_game(
+    seed: int,
+    proxy_seat: int,
+    winner_seat: int | None,
+    *,
+    outcome: str = "vp",
+    turns: int = 140,
+    proxy_alive: bool = True,
+    panic: str | None = None,
+    factions: list[str] | None = None,
+) -> dict:
+    factions = factions or [
+        "Mongols", "Athens", "Rome", "Germany",
+        "Sparta", "Switzerland", "India", "Celts",
+    ]
+    if panic is not None:
+        return {
+            "seed": str(seed),
+            "outcome": "panic",
+            "winner_players": [],
+            "turns": 0,
+            "players": [],
+            "panic": panic,
+        }
+    players = []
+    for pid, fac in enumerate(factions):
+        is_proxy = pid == proxy_seat
+        players.append({
+            "id": pid,
+            "faction": fac,
+            "brain": "proxy-v7" if is_proxy else "scripted",
+            "alive": proxy_alive if is_proxy else True,
+            "vp": 10 if pid == winner_seat else 4,
+        })
+    return {
+        "seed": str(seed),
+        "outcome": outcome,
+        "winner_players": [] if winner_seat is None else [winner_seat],
+        "turns": turns,
+        "players": players,
+        "telemetry": {"proxy": {"seat": proxy_seat, "proxy_version": 7}},
+        "panic": None,
+    }
+
+
+def make_checkpoint_json(
+    checkpoint_id: str,
+    title: str,
+    outcomes_and_scores: list[tuple[str, int]],
+) -> dict:
+    return {
+        "version": 1,
+        "scenario": {"id": checkpoint_id, "title": title},
+        "runs": len(outcomes_and_scores),
+        "results": [
+            {
+                "run": idx,
+                "seed": str(1000 + idx),
+                "outcome": outcome,
+                "score": score,
+                "reason": outcome,
+                "ended_turn": 150,
+            }
+            for idx, (outcome, score) in enumerate(outcomes_and_scores)
+        ],
+    }
+
+
+class HumanBenchTest(unittest.TestCase):
+    def test_manifest_entries_exist_and_match_ids(self) -> None:
+        manifest = hb.load_manifest(hb.DEFAULT_MANIFEST)
+        self.assertGreaterEqual(len(manifest["checkpoints"]), 8)
+        smoke = hb.load_manifest(hb.DEFAULT_MANIFEST, smoke_only=True)
+        self.assertGreaterEqual(len(smoke["checkpoints"]), 2)
+        seen_ids = set()
+        for cp in manifest["checkpoints"]:
+            cid = cp["id"]
+            self.assertNotIn(cid, seen_ids)
+            seen_ids.add(cid)
+            self.assertIn(cp["category"], ("stop_leader", "defense", "timing_push"))
+            self.assertIn(cp["split"], ("train", "held_out"))
+            scenario_path = hb.REPO_ROOT / cp["path"]
+            self.assertTrue(scenario_path.is_file(), f"Missing scenario file: {scenario_path}")
+            payload = json.loads(scenario_path.read_text(encoding="utf-8"))
+            self.assertEqual(payload.get("id"), cid)
+
+    def test_proxy_single_arm_metrics(self) -> None:
+        games = {
+            1: make_proxy_game(1, proxy_seat=0, winner_seat=0, turns=120, proxy_alive=True),
+            2: make_proxy_game(2, proxy_seat=1, winner_seat=3, turns=160, proxy_alive=False),
+            3: make_proxy_game(3, proxy_seat=2, winner_seat=4, turns=180, proxy_alive=True),
+            4: make_proxy_game(4, proxy_seat=3, winner_seat=None, outcome="stalled", turns=600, proxy_alive=True),
+            5: make_proxy_game(5, proxy_seat=4, winner_seat=None, panic="boom"),
+        }
+        summary = hb.summarize_proxy_arm(games)
+        self.assertEqual(summary["total_games"], 5)
+        self.assertEqual(summary["scored"], 4)
+        self.assertEqual(summary["panics"], 1)
+        self.assertEqual(summary["stalls"], 1)
+        self.assertEqual(summary["proxy_wins"], 1)
+        self.assertEqual(summary["hard_stops"], 2)
+        self.assertAlmostEqual(summary["proxy_win_rate"], 0.25)
+        self.assertAlmostEqual(summary["hard_stop_rate"], 0.50)
+        self.assertAlmostEqual(summary["proxy_survival_rate"], 0.75)
+        self.assertEqual(summary["proxy_median_win_turn"], 120.0)
+        self.assertEqual(summary["hard_median_win_turn"], 170.0)
+
+    def test_proxy_paired_comparison_and_mcnemar(self) -> None:
+        base = {
+            i: make_proxy_game(i, proxy_seat=i % 8, winner_seat=i % 8, turns=130)
+            for i in range(1, 7)
+        }
+        cand = {
+            i: make_proxy_game(i, proxy_seat=i % 8, winner_seat=(i + 1) % 8, turns=150, proxy_alive=False)
+            for i in range(1, 7)
+        }
+        comp = hb.compare_proxy_arms(base, cand)
+        self.assertEqual(comp["paired_scored"], 6)
+        self.assertAlmostEqual(comp["hard_stop_delta_pp"], 100.0)
+        self.assertAlmostEqual(comp["proxy_wr_delta_pp"], -100.0)
+        self.assertEqual(comp["hard_stop_flips"]["gained"], 6)
+        self.assertEqual(comp["hard_stop_flips"]["lost"], 0)
+        self.assertAlmostEqual(comp["hard_stop_flips"]["mcnemar_p"], 0.03125)
+
+    def test_proxy_paired_rejects_seed_or_seat_mismatch(self) -> None:
+        base = {1: make_proxy_game(1, proxy_seat=0, winner_seat=0)}
+        cand_seed = {2: make_proxy_game(2, proxy_seat=0, winner_seat=1)}
+        with self.assertRaisesRegex(ValueError, "Unpaired proxy seeds"):
+            hb.compare_proxy_arms(base, cand_seed)
+
+        cand_seat = {1: make_proxy_game(1, proxy_seat=1, winner_seat=0)}
+        with self.assertRaisesRegex(ValueError, "proxy seat mismatch"):
+            hb.compare_proxy_arms(base, cand_seat)
+
+    def test_checkpoints_paired_comparison_and_cli_report(self) -> None:
+        manifest = {
+            "version": 1,
+            "categories": {},
+            "checkpoints": [
+                {"id": "cp-a", "path": "a.json", "category": "stop_leader", "split": "train"},
+                {"id": "cp-b", "path": "b.json", "category": "defense", "split": "held_out"},
+            ],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            b_dir = root / "base_cp"
+            c_dir = root / "cand_cp"
+            b_dir.mkdir()
+            c_dir.mkdir()
+            (b_dir / "cp-a-baseline.json").write_text(json.dumps(make_checkpoint_json(
+                "cp-a", "Break Hold", [("Lost", 100), ("Lost", 120), ("Won", 400), ("Lost", 110)]
+            )))
+            (c_dir / "cp-a-baseline.json").write_text(json.dumps(make_checkpoint_json(
+                "cp-a", "Break Hold", [("Won", 420), ("Won", 410), ("Won", 430), ("Lost", 130)]
+            )))
+            (b_dir / "cp-b-baseline.json").write_text(json.dumps(make_checkpoint_json(
+                "cp-b", "Hold City", [("Won", 500), ("Lost", 200), ("Lost", 210), ("Lost", 190)]
+            )))
+            (c_dir / "cp-b-baseline.json").write_text(json.dumps(make_checkpoint_json(
+                "cp-b", "Hold City", [("Won", 510), ("Won", 480), ("Won", 490), ("Won", 520)]
+            )))
+
+            comp = hb.compare_checkpoint_arms(b_dir, c_dir, manifest)
+            self.assertEqual(comp["checkpoints_paired"], 2)
+            self.assertEqual(comp["total_paired_runs"], 8)
+            self.assertAlmostEqual(comp["base_mean_win_rate"], 0.25)
+            self.assertAlmostEqual(comp["cand_mean_win_rate"], 0.875)
+            self.assertAlmostEqual(comp["win_delta_pp"], 62.5)
+            self.assertEqual(comp["flips"]["gained"], 5)
+            self.assertEqual(comp["flips"]["lost"], 0)
+            self.assertAlmostEqual(comp["flips"]["mcnemar_p"], 0.0625)
+
+            # Test CLI `report` end-to-end with both proxy and checkpoints.
+            manifest_path = root / "manifest.json"
+            manifest_path.write_text(json.dumps(manifest))
+            p_base = root / "proxy_base.json"
+            p_cand = root / "proxy_cand.json"
+            p_base.write_text(json.dumps({"games": [make_proxy_game(1, 0, 0)]}))
+            p_cand.write_text(json.dumps({"games": [make_proxy_game(1, 0, 1)]}))
+            md_out = root / "report.md"
+            json_out = root / "summary.json"
+
+            rc = hb.main([
+                "report",
+                "--manifest", str(manifest_path),
+                "--proxy-base", str(p_base),
+                "--proxy-cand", str(p_cand),
+                "--checkpoints-base", str(b_dir),
+                "--checkpoints-cand", str(c_dir),
+                "--baseline-label", "master",
+                "--candidate-label", "cand",
+                "--md", str(md_out),
+                "--json", str(json_out),
+            ])
+            self.assertEqual(rc, 0)
+            md_text = md_out.read_text(encoding="utf-8")
+            self.assertIn("Proxy-vs-Hard Benchmark", md_text)
+            self.assertIn("Human-Playtest Checkpoint Suite", md_text)
+            self.assertIn("+62.5 pp", md_text)
+            parsed = json.loads(json_out.read_text(encoding="utf-8"))
+            self.assertIn("proxy", parsed)
+            self.assertIn("checkpoints", parsed)
+
+
+if __name__ == "__main__":
+    unittest.main()
