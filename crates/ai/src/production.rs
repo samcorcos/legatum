@@ -5021,7 +5021,7 @@ impl Planner<'_> {
                             | BuildingKind::Market
                             | BuildingKind::Bank
                     ) {
-                    150
+                    250
                 } else {
                     0
                 };
@@ -7304,7 +7304,7 @@ impl Planner<'_> {
             // With `imminent_city_defense` > 0, imminent 2-turn threats and last-city existential
             // wars spend held Gold down to solvency and live goals (while still respecting a saved
             // cash goal unless falling); preemptive buys keep the usual reserve and held Gold.
-            let keep = if (imminent || last_city)
+            let keep = if (imminent || last_city || (self.mongol_horde() && near_enemy))
                 && !(self.saving_for_goal() && !self.hoard_spent_at_war())
             {
                 ((self.marginal_military_upkeep() - self.view().economy.gold_per_turn.total).max(0)

@@ -535,6 +535,13 @@ impl Planner<'_> {
             TechId::Feudalism => d.feudalism_bias,
             TechId::Chivalry => d.chivalry_bias,
             TechId::Writing | TechId::CodeOfLaws | TechId::Philosophy => d.scribe_bias,
+            TechId::Education | TechId::PrintingPress | TechId::Electronics => {
+                if self.mongol_horde() && !self.mongol_iron_push() {
+                    120
+                } else {
+                    0
+                }
+            }
             _ => 0,
         };
         let work_priority = if self.view().turn >= self.decisions.work_plan_turn as u32
