@@ -10608,7 +10608,8 @@
   "rocketArtilleryRange": 3,
   "rollMax": 100,
   "rollMin": 100,
-  "saveVersion": 116,
+  "romeBarbarianBonusPercent": 50,
+  "saveVersion": 117,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,
