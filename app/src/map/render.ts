@@ -1024,13 +1024,13 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     ctx.save();
     ctx.beginPath();
     ctx.arc(p.x, p.y, rad, 0, Math.PI * 2);
-    ctx.globalAlpha = ring.alpha * 0.72;
+    ctx.globalAlpha = ring.alpha * 0.52;
     ctx.strokeStyle = SELECT_HALO;
-    ctx.lineWidth = Math.max(2.6, hexPx * 0.085);
+    ctx.lineWidth = Math.max(2.0, hexPx * 0.064);
     ctx.stroke();
     ctx.globalAlpha = ring.alpha;
     ctx.strokeStyle = stroke;
-    ctx.lineWidth = Math.max(1.3, hexPx * 0.042);
+    ctx.lineWidth = Math.max(1.2, hexPx * 0.036);
     ctx.stroke();
     ctx.restore();
   }
