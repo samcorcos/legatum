@@ -645,6 +645,32 @@ class HumanBenchTest(unittest.TestCase):
             self.assertEqual(comp["gate_verdict"], "OK")
             self.assertAlmostEqual(comp["hard_stop_delta_pp"], 100.0)
 
+            # Top-level resolved `ai_params` mismatch with identical CLI/name must fail.
+            params_dir = root / "mixed_top_params"
+            params_dir.mkdir()
+            s1 = make_proxy_payload([make_proxy_game(1, 0, 0)], first_seed=1)
+            s2 = make_proxy_payload([make_proxy_game(2, 1, 0)], first_seed=2)
+            s1["meta"]["command"] = [
+                "legatum-sim", "--proxy", "0", "--difficulty", "hard",
+                "--ai-params", "/tmp/p.json", "--status-file", "/tmp/s1.json", "--seed", "1", "--games", "1",
+            ]
+            s2["meta"]["command"] = [
+                "legatum-sim", "--proxy", "0", "--difficulty", "hard",
+                "--ai-params", "/tmp/p.json", "--status-file", "/tmp/s2.json", "--seed", "2", "--games", "1",
+            ]
+            s1["ai_params"] = {"schema": 1, "name": "cand", "decisions": {"war_siege": 100}}
+            s2["ai_params"] = {"schema": 1, "name": "cand", "decisions": {"war_siege": 200}}
+            (params_dir / "shard_0.json").write_text(json.dumps(s1))
+            (params_dir / "shard_1.json").write_text(json.dumps(s2))
+            with self.assertRaisesRegex(ValueError, "Inconsistent opponent treatment across shards"):
+                hb.load_proxy_run(params_dir)
+
+            # Matching top-level `ai_params` with different `--status-file` paths must pass.
+            s2["ai_params"] = {"schema": 1, "name": "cand", "decisions": {"war_siege": 100}}
+            (params_dir / "shard_1.json").write_text(json.dumps(s2))
+            ok_run = hb.load_proxy_run(params_dir)
+            self.assertEqual(sorted(ok_run["games"]), [1, 2])
+
 
 if __name__ == "__main__":
     unittest.main()

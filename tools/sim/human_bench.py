@@ -123,6 +123,7 @@ _PER_SHARD_CLI_FLAGS_WITH_VALUE = {
     "--tape-out",
     "--out",
     "--json",
+    "--status-file",
 }
 
 
@@ -151,12 +152,14 @@ def _normalize_command_treatment(command: Any) -> list[str] | None:
     return kept
 
 
-def _extract_meta_treatment(meta: dict[str, Any]) -> dict[str, Any]:
+def _extract_meta_treatment(meta: dict[str, Any], payload: dict[str, Any] | None = None) -> dict[str, Any]:
     """Extract treatment-defining fields that must stay constant across shards of one arm."""
+    top_ai_params = payload.get("ai_params") if isinstance(payload, dict) else None
+    top_opp_params = payload.get("opponent_params") if isinstance(payload, dict) else None
     return {
         "brain": meta.get("brain"),
-        "ai_params": meta.get("ai_params"),
-        "opponent_params": meta.get("opponent_params"),
+        "ai_params": top_ai_params if top_ai_params is not None else meta.get("ai_params"),
+        "opponent_params": top_opp_params if top_opp_params is not None else meta.get("opponent_params"),
         "search": meta.get("search"),
         "command_treatment": _normalize_command_treatment(meta.get("command")),
     }
@@ -259,7 +262,7 @@ def load_proxy_run(path_or_dir: Path, prefix: str | None = None) -> dict[str, An
                 )
             protocols.append(proto)
 
-            treatment = _extract_meta_treatment(meta)
+            treatment = _extract_meta_treatment(meta, payload)
             if treatments and treatment != treatments[0]:
                 raise ValueError(
                     f"Inconsistent opponent treatment across shards in {path.name}: "
