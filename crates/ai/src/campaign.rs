@@ -63,11 +63,6 @@ pub struct CampaignMemory {
     /// Captors still hold a damaged city while resistance and the war persist.
     pub held_capture: Option<(CityId, Vec<UnitId>)>,
     pub events: Vec<CampaignEvent>,
-    /// Last turn this player owned each city. Own cities are always present in PlayerView;
-    /// keep this in saved AI memory so a recently lost city can be recognized without
-    /// reading the engine's hidden history.
-    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-    pub last_owned: std::collections::BTreeMap<CityId, u32>,
     /// Hard's goal-driven plan (`plan.rs`).
     pub plan: crate::plan::PlanMemory,
     /// The turn each rival city was last in sight (gene `stale_intel`; filled only while it
@@ -370,88 +365,6 @@ impl Planner<'_> {
                 })
                 .count()
                 >= 2
-    }
-
-    /// Gene `assault_wing_forecast`: the early Sparta prize the assault wing is trained for,
-    /// the valued conquest nomination when it is an open city within ten hexes, else the
-    /// nearest such city.
-    pub(crate) fn wing_target(&self) -> Option<&legatum_core::view::CityView> {
-        if self.decisions.assault_wing == 0
-            || self.decisions.assault_wing_forecast == 0
-            || !self.hard_defense()
-        {
-            return None;
-        }
-        let v = self.view();
-        let near = |c: &legatum_core::view::CityView| {
-            self.ctx
-                .own_cities
-                .iter()
-                .map(|h| h.pos.distance(c.pos))
-                .min()
-                .filter(|d| *d <= self.decisions.open_prize_radius)
-        };
-        self.conquest_city()
-            .filter(|c| !c.walls && near(c).is_some())
-            .or_else(|| {
-                v.cities
-                    .iter()
-                    .filter(|c| !c.owner.is_barbarian() && !v.same_team(v.me, c.owner) && !c.walls)
-                    .filter_map(|c| near(c).map(|d| (d, c.id, c)))
-                    .min_by_key(|(d, id, _)| (*d, *id))
-                    .map(|(_, _, c)| c)
-            })
-    }
-
-    /// Our healthy melee regiments, placed on the city's ring as if they had arrived, take it
-    /// within three rounds by the siege forecast; eight are always enough.
-    /// With `within`, only regiments that close range count (the staged wing).
-    pub(crate) fn assault_wing_ready(
-        &self,
-        city: &legatum_core::view::CityView,
-        within: Option<i32>,
-    ) -> bool {
-        let v = self.view();
-        let melee: Vec<_> = self
-            .ctx
-            .own_units
-            .iter()
-            .copied()
-            .filter(|u| u.military && u.kind != UnitKind::Scout && u.ranged == 0 && u.hp >= 50)
-            .filter(|u| within.is_none_or(|d| u.pos.distance(city.pos) <= d))
-            .collect();
-        if melee.len() >= 8 {
-            return true;
-        }
-        let ring: Vec<_> = city
-            .pos
-            .ring(1)
-            .into_iter()
-            .filter(|h| {
-                v.tile(*h)
-                    .is_some_and(|t| t.terrain.and_then(|x| x.move_cost()).is_some())
-            })
-            .collect();
-        if melee.is_empty() || ring.is_empty() {
-            return false;
-        }
-        let placed: Vec<_> = melee
-            .iter()
-            .enumerate()
-            .map(|(i, u)| (*u, ring[i % ring.len()], 0))
-            .collect();
-        let mut prospective = v.clone();
-        let team = v.team_of(city.owner);
-        if let Some(r) = prospective
-            .diplomacy
-            .relations
-            .iter_mut()
-            .find(|r| r.between(v.team, team))
-        {
-            r.state = legatum_core::diplomacy::RelationState::War;
-        }
-        self.forecast_siege(&prospective, city, &placed)
-            .is_some_and(|s| s.turns <= 3)
     }
 
     pub(crate) fn sparta_opening_byzantium(&self, city: &legatum_core::view::CityView) -> bool {
@@ -781,14 +694,6 @@ impl Planner<'_> {
             return;
         }
         let v = self.view();
-        if self.decisions.retake_hold > 0 {
-            for city in v.cities.iter().filter(|city| city.owner == v.me) {
-                self.campaigns.last_owned.insert(city.id, v.turn);
-            }
-            self.campaigns
-                .last_owned
-                .retain(|_, turn| v.turn.saturating_sub(*turn) <= 20);
-        }
         if let Some((id, _)) = &self.campaigns.held_capture {
             let hold = v.cities.iter().any(|c| {
                 c.id == *id
@@ -906,7 +811,6 @@ impl Planner<'_> {
                         // Gene `campaign_persist`: a siege that still outweighs the defence
                         // grinds on (`plan.rs::grind_forecast`).
                         && self.grind_forecast(c, &active.committed).is_none()
-                        && !self.retake_hold(c, &active)
                         && !self.finish_kill(c, &mut active.committed)
                     {
                         Some(CampaignEnd::InsufficientArmy)
@@ -959,42 +863,6 @@ impl Planner<'_> {
         if let Some(city) = v.cities.iter().find(|c| c.id == id) {
             self.begin_campaign(city);
         }
-    }
-
-    /// Keep a recent retake objective long enough for its committed reinforcements to arrive.
-    /// The floor is deliberately independent of the optimistic capture forecast.
-    pub(crate) fn retake_hold(
-        &self,
-        city: &legatum_core::view::CityView,
-        active: &Campaign,
-    ) -> bool {
-        let v = self.view();
-        if self.decisions.retake_hold <= 0
-            || v.turn.saturating_sub(active.start_turn) >= self.decisions.retake_hold as u32
-            || !self
-                .campaigns
-                .last_owned
-                .get(&city.id)
-                .is_some_and(|turn| *turn < v.turn && v.turn.saturating_sub(*turn) <= 20)
-        {
-            return false;
-        }
-        let ours: i32 = active
-            .committed
-            .iter()
-            .filter_map(|id| self.ctx.own_units.iter().find(|u| u.id == *id))
-            .filter(|u| u.pos.distance(city.pos) <= 4)
-            .map(|u| offense_power(v, u))
-            .sum();
-        let garrison: i32 = v
-            .units
-            .iter()
-            .filter(|u| u.military && u.owner == city.owner && u.pos == city.pos)
-            .map(|u| threat_power(v, u))
-            .sum();
-        let strength = crate::analysis::city_strength_vs_viewer(v, city);
-        let defenders = strength + garrison + if city.walls { strength / 2 } else { 0 };
-        ours * 2 >= defenders.max(1)
     }
 
     /// Commit the local force to `city`, unless the same failed plan would just restart or

@@ -18,8 +18,6 @@
 //! - **Snipe** an exposed rival Settler: a surprise war and a same-turn capture. Worth about
 //!   a city for us plus the city it denies them, against retaliation, the aggressor's risk
 //!   and the cost of war; the next turn's plan is usually Peace again.
-//! - **FieldStrike** a massed army approaching our city: value the forecast field damage and
-//!   city loss avoided against casualties, retaliation and the cost of declaring war.
 //!
 //! The plan persists in `CampaignMemory::plan` (saved with the opponent memory). A challenger
 //! replaces it only by a margin; a plan that becomes infeasible ends with its reason. Every
@@ -34,8 +32,7 @@ use legatum_core::data;
 use legatum_core::diplomacy::RelationState;
 use legatum_core::view::{CityView, PlayerView, UnitView};
 use legatum_core::{
-    AiDifficulty, AttackMode, CityId, Faction, Hex, Order, ProductionItem, TeamId, UnitId,
-    UnitKind, forecast_attack_mode,
+    AiDifficulty, CityId, Faction, Hex, Order, ProductionItem, TeamId, UnitId, UnitKind,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -69,11 +66,6 @@ pub enum PlanKind {
     Snipe {
         against: TeamId,
         settler: UnitId,
-        by: UnitId,
-    },
-    FieldStrike {
-        against: TeamId,
-        target: UnitId,
         by: UnitId,
     },
     /// Hard+Search only (`SearchConfig::holds`): keep a defender in a threatened city, by
@@ -382,8 +374,7 @@ impl PlanKind {
         match self {
             Self::Campaign { against, .. }
             | Self::Contain { against }
-            | Self::Snipe { against, .. }
-            | Self::FieldStrike { against, .. } => Some(*against),
+            | Self::Snipe { against, .. } => Some(*against),
             Self::Economy | Self::Peace { .. } | Self::Hold { .. } => None,
         }
     }
@@ -396,7 +387,6 @@ impl PlanKind {
             (Self::Campaign { target: a, .. }, Self::Campaign { target: b, .. }) => a == b,
             (Self::Contain { against: a }, Self::Contain { against: b }) => a == b,
             (Self::Snipe { settler: a, .. }, Self::Snipe { settler: b, .. }) => a == b,
-            (Self::FieldStrike { target: a, .. }, Self::FieldStrike { target: b, .. }) => a == b,
             (Self::Hold { city: a }, Self::Hold { city: b }) => a == b,
             _ => false,
         }
@@ -1393,35 +1383,6 @@ impl Planner<'_> {
         self.factory_goal_expansion_cost() * 100 / 1500
     }
 
-    /// Gene `capture_horizon`: the turn a campaign's capture is priced at. Against a standing
-    /// walled city with no Siege in the force and none on offer to it, the siege rounds after
-    /// the march count at the gene's percent (the forecast already halves every attack for the
-    /// Walls; what it misses is the execution of a slow siege under the city's strike, measured
-    /// on the Lab's Nicomedia: forecast 4 turns, taken within 4 in 7 of 50 runs). Otherwise, and
-    /// with the gene off, the forecast's own turns.
-    pub(crate) fn capture_turns(&self, city: &CityView, f: &Forecast) -> i32 {
-        let percent = self.decisions.capture_horizon;
-        if percent == 0 || !city.walls || city.hp <= 0 {
-            return f.turns;
-        }
-        let v = self.view();
-        let siege_on_hand = f.force.iter().any(|id| {
-            v.units.iter().any(|u| {
-                u.id == *id
-                    && (data::has_siege(u.kind, u.siege)
-                        || (self.decisions.siege_for_walls > 0
-                            && u.siege_offer
-                                .as_ref()
-                                .is_some_and(|o| o.blocker.is_none() || o.waits_for_gold)))
-            })
-        });
-        if siege_on_hand {
-            return f.turns;
-        }
-        let siege = (f.turns - f.march).max(0);
-        f.march + siege * percent / 100
-    }
-
     pub(crate) fn price_campaign(
         &self,
         base: &WinFacts,
@@ -1433,9 +1394,7 @@ impl Planner<'_> {
         let owner = v.team_of(city.owner);
         // The forecast's odds fall with the siege's length, and a march loses a tenth of
         // them per turn on the road (the defender sees it coming).
-        // Gene `capture_horizon`: a walled siege without Siege is priced at its slower pace.
-        let capture_turns = self.capture_turns(city, f);
-        let p = capture_odds(capture_turns, f.march).min(70);
+        let p = capture_odds(f.turns, f.march).min(70);
         let unit = self.unit_army_value(base);
         let lost_milli = f.losses * 1000 / self.average_unit_cost();
         let common = self.war_footing(base, f.turns, 20);
@@ -1639,7 +1598,7 @@ impl Planner<'_> {
         }
         // Gene `roman_promotion_value`: each first promotion the siege earns is a Roman
         // city founded later, won or lost (a failed siege still fought, half as long).
-        let promotions = self.roman_siege_promotions(&f.force, capture_turns - f.march);
+        let promotions = self.roman_siege_promotions(&f.force, f.turns - f.march);
         if promotions > 0 {
             let mut founded = common.clone();
             adjust(&mut founded, v.team, |t| t.cities += 10 * promotions);
@@ -1654,15 +1613,7 @@ impl Planner<'_> {
             terms.push(("retaliation".into(), q * (hit.chance() - c_common) / 1000));
         }
         if supply_points > 0 && in_time && !self.sacks_city(city) {
-            // Gene `capture_horizon`: the deposits work for us only from the capture on, so
-            // the term counts the share of the plan horizon left after it.
-            let h = self.plan_horizon();
-            let share = if self.decisions.capture_horizon > 0 {
-                (h - capture_turns.max(0)).clamp(0, h)
-            } else {
-                h
-            };
-            terms.push(("supply".into(), p * supply_points / 100 * share / h));
+            terms.push(("supply".into(), p * supply_points / 100));
         }
         let captive_tech = self.greece_captive_tech_value(city);
         if captive_tech > 0 && in_time {
@@ -1767,11 +1718,7 @@ impl Planner<'_> {
     /// turn. Only the running campaign is ever priced this way, never a new war.
     pub(crate) fn grind_forecast(&self, city: &CityView, committed: &[UnitId]) -> Option<Forecast> {
         let persist = self.decisions.campaign_persist;
-        if persist == 0
-            || !self.hard_defense()
-            || city.hp <= 0
-            || self.decisions.plan_persist_skip > 0
-        {
+        if persist == 0 || !self.hard_defense() || city.hp <= 0 {
             return None;
         }
         if self.siege_local_margin(city, committed)? < persist {
@@ -2375,15 +2322,8 @@ impl Planner<'_> {
         }
         // A containment war in progress stays on offer while it lasts, even when the public
         // target moves on; the estimate then decides whether to keep fighting it.
-        // Gene `contain_after_campaign`: so does the war a running Campaign fights, so a campaign
-        // that ends falls back to containing its enemy and not to Peace priced at zero.
         let fought = match self.routed_plan().map(|p| &p.kind) {
             Some(PlanKind::Contain { against }) => Some(against),
-            Some(PlanKind::Campaign { against, .. })
-                if self.decisions.contain_after_campaign > 0 =>
-            {
-                Some(against)
-            }
             _ => None,
         };
         if let Some(against) = fought
@@ -3083,130 +3023,6 @@ impl Planner<'_> {
             .collect()
     }
 
-    /// A local field battle is a strategic objective when it can remove a force before that
-    /// force attacks our city. Forecast on a prospective war view so Peace units defend, then
-    /// price the damage in the same win-chance currency as other plans.
-    fn field_strike_candidates(&self, base: &WinFacts, c0: i32) -> Vec<Candidate> {
-        if self.decisions.field_strike == 0 || !self.hard_defense() {
-            return Vec::new();
-        }
-        let v = self.view();
-        let mut out = Vec::new();
-        for target in v.units.iter().filter(|u| {
-            u.military
-                && !u.owner.is_barbarian()
-                && !v.same_team(v.me, u.owner)
-                && self
-                    .ctx
-                    .own_cities
-                    .iter()
-                    .any(|c| c.pos.distance(u.pos) <= 3)
-        }) {
-            let team = v.team_of(target.owner);
-            if !v.teams_at_war(v.team, team)
-                && (!legal_declaration(v, team) || self.multifront_war_blocked(team))
-            {
-                continue;
-            }
-            let nearby: Vec<_> = v
-                .units
-                .iter()
-                .filter(|u| {
-                    u.military && v.team_of(u.owner) == team && u.pos.distance(target.pos) <= 2
-                })
-                .collect();
-            if nearby.len() < 2 {
-                continue;
-            }
-            let mut prospective = v.clone();
-            if !v.teams_at_war(v.team, team) {
-                let Some(relation) = prospective
-                    .diplomacy
-                    .relations
-                    .iter_mut()
-                    .find(|r| r.between(v.team, team))
-                else {
-                    continue;
-                };
-                relation.state = RelationState::War;
-            }
-            let best = self
-                .ctx
-                .own_units
-                .iter()
-                .filter(|u| u.military && !self.has_acted(u.id))
-                .filter_map(|u| {
-                    let mode = if u.ranged > 0 {
-                        AttackMode::Ranged
-                    } else {
-                        AttackMode::Melee
-                    };
-                    let f = forecast_attack_mode(&prospective, u.id, target.pos, mode)?;
-                    if mode == AttackMode::Melee && u.pos.distance(target.pos) != 1 {
-                        return None;
-                    }
-                    let exchange = f.expected_damage_to_defender - f.expected_damage_to_attacker;
-                    (exchange > 0).then_some((exchange, u.id, f))
-                })
-                .max_by_key(|(exchange, id, _)| (*exchange, std::cmp::Reverse(*id)));
-            let Some((exchange, by, forecast)) = best else {
-                continue;
-            };
-            let enemy_power: i32 = nearby
-                .iter()
-                .map(|u| crate::analysis::threat_power(v, u))
-                .sum();
-            let our_power: i32 = self
-                .ctx
-                .own_units
-                .iter()
-                .filter(|u| u.military && u.pos.distance(target.pos) <= 2)
-                .map(|u| crate::analysis::defense_power(v, u))
-                .sum();
-            if our_power < enemy_power || our_power == 0 {
-                continue;
-            }
-            let city_loss = (c0 - self.city_lost(base, team).chance()).max(0);
-            let pressure = enemy_power * 1000 / (enemy_power + our_power).max(1);
-            let mut terms = vec![(
-                "field army stopped at city".into(),
-                city_loss * pressure / 1000 * exchange.min(100) / 100 * self.decisions.field_strike
-                    / 100,
-            )];
-            // Destroying public army strength helps us and denies it to the rival. Use the
-            // forecast damage share; wounded survivors recover, so only half is lasting.
-            let mut attrition = base.clone();
-            adjust(&mut attrition, team, |t| {
-                let army_power: i32 = nearby.iter().map(|u| crate::hold::army_value(u)).sum();
-                t.army -= (forecast.expected_damage_to_defender * army_power / 200).max(1);
-            });
-            terms.push((
-                "field attrition".into(),
-                (attrition.chance() - c0).max(0) * self.decisions.field_strike / 100,
-            ));
-            let q = self.retaliation_permille(team, &[by]);
-            if q > 0 {
-                terms.push((
-                    "retaliation".into(),
-                    q * (self.city_lost(base, team).chance() - c0) / 1000,
-                ));
-            }
-            self.new_war_terms(team, c0, &mut terms);
-            out.push(Candidate {
-                kind: PlanKind::FieldStrike {
-                    against: team,
-                    target: target.id,
-                    by,
-                },
-                value: terms.iter().map(|(_, value)| value).sum(),
-                terms,
-                reserve: 0,
-                breach: false,
-            });
-        }
-        out
-    }
-
     /// The no-war plan: Economy at peace, or Peace with the enemy whose war is most
     /// dangerous.
     fn quiet_candidate(&self, base: &WinFacts, c0: i32) -> Candidate {
@@ -3224,38 +3040,6 @@ impl Planner<'_> {
                 )
             });
         let mut terms = Vec::new();
-        // Gene `peace_retaliation`: suing for peace doesn't stop the enemy army at the gate
-        // unless the enemy accepts. Peace carries the same retaliation as fighting on, times
-        // the chance the offer is refused: certain when the enemy declared this war, refused our
-        // last offer or is our top threat, otherwise even.
-        if self.decisions.peace_retaliation > 0
-            && let Some(t) = enemy
-        {
-            let q = self.retaliation_permille(t, &[]);
-            if q > 0 {
-                let declared = v
-                    .diplomacy
-                    .relations
-                    .iter()
-                    .any(|r| r.between(v.team, t) && r.declarers.contains(&t));
-                let refused = v.diplomacy.peace_cooldowns.iter().any(|c| {
-                    c.from == v.team
-                        && c.to == t
-                        && c.kind == legatum_core::diplomacy::TreatyKind::Peace
-                        && v.turn < c.retry_turn
-                });
-                let refuse_permille = if declared || refused || self.top_threat_team() == Some(t) {
-                    1000
-                } else {
-                    500
-                };
-                let hit = self.city_lost(base, t);
-                terms.push((
-                    "retaliation".into(),
-                    q * (hit.chance() - c0) / 1000 * refuse_permille / 1000,
-                ));
-            }
-        }
         if self.decisions.rival_redeclare_percent > 0
             && let Some(t) = enemy
         {
@@ -3373,7 +3157,6 @@ impl Planner<'_> {
         }
         out.extend(self.contain_candidates(&base, c0));
         out.extend(self.snipe_candidates(&base, c0));
-        out.extend(self.field_strike_candidates(&base, c0));
         self.campaign_commitment(&mut out);
         self.leader_peace_forfeit(&base, c0, &mut out);
         // Peace locks both sides out of this war for the whole planning horizon. A
@@ -3675,21 +3458,6 @@ impl Planner<'_> {
                     Some(PlanReason::SnipeMissed)
                 }
             }
-            PlanKind::FieldStrike {
-                against, target, ..
-            } => {
-                if !v
-                    .units
-                    .iter()
-                    .any(|u| u.id == *target && v.team_of(u.owner) == *against)
-                {
-                    Some(PlanReason::TargetGone)
-                } else if !v.teams_at_war(v.team, *against) && !legal_declaration(v, *against) {
-                    Some(PlanReason::WarIllegal)
-                } else {
-                    None
-                }
-            }
         }
     }
 
@@ -3706,10 +3474,9 @@ impl Planner<'_> {
             .as_ref()
             .filter(|c| c.target == *target)
             && let Some(city) = self.view().cities.iter().find(|c| c.id == *target)
-            && (self.retake_hold(city, active)
-                // Gene `finish_kill`: the siege that has the city nearly down keeps the plan
-                // while its capturer marches in.
-                || self.finish_kill_force(city, &active.committed).is_some())
+            // Gene `finish_kill`: the siege that has the city nearly down keeps the plan while
+            // its capturer marches in.
+            && self.finish_kill_force(city, &active.committed).is_some()
         {
             return true;
         }
@@ -4141,11 +3908,6 @@ impl Planner<'_> {
                 let holder = crate::hold::rival_hold_of(v, team).is_some();
                 let fought = match self.routed_plan().map(|p| &p.kind) {
                     Some(PlanKind::Contain { against }) => Some(*against),
-                    Some(PlanKind::Campaign { against, .. })
-                        if self.decisions.contain_after_campaign > 0 =>
-                    {
-                        Some(*against)
-                    }
                     _ => None,
                 };
                 let nominated = self.diplomatic_target() == Some(team)
@@ -4234,52 +3996,6 @@ impl Planner<'_> {
                         "Settler tile has no move cost"
                     } else {
                         "no eligible raider reaches or contacts Settler"
-                    }
-                    .into(),
-                );
-                self.note_option(row);
-            }
-            for unit in v
-                .units
-                .iter()
-                .filter(|u| u.military && !v.same_team(v.me, u.owner) && !u.owner.is_barbarian())
-            {
-                if candidates.iter().any(|c| matches!(&c.kind, PlanKind::FieldStrike { target, .. } if *target == unit.id)) { continue; }
-                let mut row = crate::DecisionOption::new(
-                    "plan",
-                    format!("FieldStrike target={:?}", unit.id),
-                    "gated_out",
-                );
-                row.gate = Some(
-                    if self.decisions.field_strike == 0 {
-                        "field_strike disabled"
-                    } else if !self.hard_defense() {
-                        "Hard defense unavailable"
-                    } else if !self
-                        .ctx
-                        .own_cities
-                        .iter()
-                        .any(|c| c.pos.distance(unit.pos) <= 3)
-                    {
-                        "enemy force beyond three hexes from own city"
-                    } else if !v.teams_at_war(v.team, v.team_of(unit.owner))
-                        && !legal_declaration(v, v.team_of(unit.owner))
-                    {
-                        "field strike declaration illegal"
-                    } else if v
-                        .units
-                        .iter()
-                        .filter(|u| {
-                            u.military
-                                && v.team_of(u.owner) == v.team_of(unit.owner)
-                                && u.pos.distance(unit.pos) <= 2
-                        })
-                        .count()
-                        < 2
-                    {
-                        "enemy force below two units"
-                    } else {
-                        "no positive legal attack forecast or own power below enemy"
                     }
                     .into(),
                 );
@@ -4981,48 +4697,6 @@ impl Planner<'_> {
                 },
             );
         }
-    }
-
-    pub(crate) fn execute_field_strike(&mut self) {
-        let Some(PlanKind::FieldStrike {
-            against,
-            target,
-            by,
-        }) = self.routed_plan().map(|p| p.kind.clone())
-        else {
-            return;
-        };
-        let v = self.view();
-        if !v.teams_at_war(v.team, against)
-            && !self.orders.iter().any(|o| {
-                matches!(o,
-                Order::DeclareWar { against: t, .. } if *t == against)
-            })
-        {
-            return;
-        }
-        let Some(enemy) = v.units.iter().find(|u| u.id == target) else {
-            return;
-        };
-        let Some(attacker) = self.ctx.own_units.iter().find(|u| u.id == by) else {
-            return;
-        };
-        let order = if attacker.ranged > 0 {
-            Order::RangedAttack {
-                unit: by,
-                target: enemy.pos,
-            }
-        } else {
-            // The strategic forecast paid for this battle. Movement preflight must not veto
-            // its melee order using the peacetime tactical retreat threshold.
-            self.assault_attacks.insert(by);
-            Order::MoveUnit {
-                unit: by,
-                to: enemy.pos,
-            }
-        };
-        self.mil_dest.insert(enemy.pos);
-        self.unit_order(by, order);
     }
 
     /// A discretionary purchase was withdrawn: count it, and keep the first ones as events.

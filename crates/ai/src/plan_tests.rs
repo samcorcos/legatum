@@ -10,72 +10,6 @@ use legatum_core::{
 };
 use std::collections::BTreeMap;
 
-#[test]
-fn hard_strikes_a_massing_field_army_before_it_declares() {
-    use legatum_core::TeamId;
-    use legatum_core::diplomacy::{DiplomaticAction, Relation, RelationState};
-    let mut view = ViewBuilder::new(30, 18)
-        .city(1, ME, Hex::new(5, 8), 3)
-        .city(2, ENEMY, Hex::new(20, 8), 3)
-        .unit(1, ME, UnitKind::Spearman, Hex::new(7, 8))
-        .unit(2, ME, UnitKind::Spearman, Hex::new(7, 9))
-        .unit(3, ME, UnitKind::Spearman, Hex::new(7, 7))
-        .unit(50, ENEMY, UnitKind::Archer, Hex::new(8, 8))
-        .unit(51, ENEMY, UnitKind::Archer, Hex::new(8, 9))
-        .build();
-    view.players[ME.0 as usize].cities = 1;
-    view.players[ENEMY.0 as usize].cities = 1;
-    view.diplomacy.legacy = false;
-    view.diplomacy.relations.push(Relation {
-        a: TeamId(0),
-        b: TeamId(2),
-        state: RelationState::Peace,
-        effective_turn: 1,
-        guarantee_until: 0,
-        version: 1,
-        security: None,
-        war_id: None,
-        declarers: vec![],
-    });
-    view.diplomacy.actions.push(DiplomaticAction {
-        new_wars: vec![],
-        calls: vec![],
-        also_agree: vec![],
-        order: Order::DeclareWar {
-            against: TeamId(2),
-            breach: false,
-        },
-        effective_turn: view.turn,
-        cost: 0,
-        blocked_reason: None,
-        upkeep: 0,
-        betrayal: false,
-    });
-    let mut brain = crate::fixture::brain(&view, 7, AiDifficulty::Hard);
-    let orders = brain.plan(&view);
-    assert!(
-        orders.contains(&Order::DeclareWar {
-            against: TeamId(2),
-            breach: false
-        }),
-        "a locally superior army should preempt a massing force: {orders:?}"
-    );
-    assert!(
-        orders.iter().any(|o| matches!(o, Order::MoveUnit { to, .. }
-        if *to == Hex::new(8, 8) || *to == Hex::new(8, 9))),
-        "the declaration must include a field attack: {orders:?}"
-    );
-    let mut legacy = crate::fixture::brain(&view, 7, AiDifficulty::Hard);
-    legacy.decisions.field_strike = 0;
-    let old = legacy.plan(&view);
-    assert!(
-        !old.iter()
-            .any(|o| matches!(o, Order::DeclareWar { against, .. }
-        if *against == TeamId(2))),
-        "zero gene restores city-only plans: {old:?}"
-    );
-}
-
 const RIVAL: PlayerId = PlayerId(1);
 
 /// A few turns of an all-AI game, so capitals stand.
@@ -929,45 +863,6 @@ fn a_quiet_garrison_stalks_a_settler_from_ahead() {
             );
         }
     }
-}
-
-#[test]
-fn capture_horizon_slows_only_a_walled_siege_without_siege() {
-    // Gene `capture_horizon` (Lab Ride to Dyrrachium): a walled city's siege rounds count at
-    // the gene's percent when the force has no Siege; an open city's forecast stands.
-    let view = ViewBuilder::new(20, 12)
-        .city(1, ME, Hex::new(2, 5), 3)
-        .city(2, ENEMY, Hex::new(10, 5), 3)
-        .city(3, ENEMY, Hex::new(14, 5), 3)
-        .walled(3)
-        .unit(10, ME, UnitKind::Horseman, Hex::new(9, 5))
-        .build();
-    let f = crate::plan::Forecast {
-        turns: 5,
-        losses: 0,
-        force: vec![legatum_core::UnitId(10)],
-        march: 1,
-    };
-    let open = view.cities.iter().find(|c| c.id == CityId(2)).unwrap();
-    let walled = view.cities.iter().find(|c| c.id == CityId(3)).unwrap();
-    let mut p = crate::fixture::planner(&view, 1);
-    p.decisions.siege_for_walls = 0;
-    assert_eq!(
-        p.capture_turns(walled, &f),
-        5,
-        "gene off: the forecast's turns"
-    );
-    p.decisions.capture_horizon = 200;
-    assert_eq!(
-        p.capture_turns(open, &f),
-        5,
-        "an open city keeps its forecast"
-    );
-    assert_eq!(
-        p.capture_turns(walled, &f),
-        1 + 4 * 2,
-        "the march stands, the four siege rounds count double"
-    );
 }
 
 #[test]

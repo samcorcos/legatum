@@ -118,7 +118,6 @@ impl Planner<'_> {
     pub(crate) fn plan_faction_goal(&mut self) {
         let mut steps = Vec::new();
         self.hall_steps(&mut steps);
-        self.diwan_steps(&mut steps);
         // Earlier construction stays committed. One goal purchase per turn leaves the
         // ordinary planner its economy; separate cities may build the plan in parallel.
         let mut bought = false;
@@ -203,49 +202,6 @@ impl Planner<'_> {
             {
                 self.orders.push(Order::SetProduction { city: id, item });
             }
-        }
-    }
-
-    fn diwan_steps(&self, steps: &mut Vec<(legatum_core::CityId, ProductionItem)>) {
-        if self.faction != legatum_core::Faction::India
-            || self.difficulty != legatum_core::AiDifficulty::Hard
-            || self.decisions.india_diwan_commit == 0
-            || !self.goal_pending()
-            || self.view().turn < 70
-            || !self.ctx.own_cities.iter().all(|city| {
-                city.detail
-                    .as_ref()
-                    .is_some_and(|d| data::has_building(&d.buildings, BuildingKind::Market))
-            })
-        {
-            return;
-        }
-        let diwan = building(BuildingKind::ImperialDiwan);
-        if self.ctx.own_cities.iter().any(|city| {
-            city.detail
-                .as_ref()
-                .is_some_and(|d| d.producing == Some(diwan))
-        }) {
-            return;
-        }
-        if let Some((id, _)) = self
-            .ctx
-            .own_cities
-            .iter()
-            .enumerate()
-            .filter_map(|(ci, city)| {
-                let option = city
-                    .detail
-                    .as_ref()?
-                    .options
-                    .iter()
-                    .find(|o| o.item == diwan)?;
-                (self.ctx.threat[ci] <= self.local_defense(city))
-                    .then_some((city.id, (self.threat_exposure(city), option.turns, city.id)))
-            })
-            .min_by_key(|(_, rank)| *rank)
-        {
-            steps.push((id, diwan));
         }
     }
 

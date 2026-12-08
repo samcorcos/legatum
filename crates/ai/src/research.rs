@@ -409,14 +409,7 @@ impl Planner<'_> {
             .iter()
             .any(|c| self.aggressive_neighbour(c));
         // A rival an era ahead within reach has better units than we can build: a threat.
-        let mine = if self.decisions.era_transition_scoring == 0 {
-            v.research.era
-        } else {
-            v.players
-                .iter()
-                .find(|p| p.id == v.me)
-                .map_or(v.research.era + 1, |p| p.era)
-        };
+        let mine = v.research.era;
         let behind_neighbour = v.players.iter().any(|p| {
             p.alive
                 && !v.same_team(v.me, p.id)
@@ -1077,14 +1070,12 @@ mod tests {
     use legatum_core::{AiDifficulty, Faction, PlayerView, UnitKind};
 
     fn planner(view: &PlayerView) -> Planner<'_> {
-        let mut p = Planner::new(
+        Planner::new(
             view,
             Knobs::for_faction(Faction::Switzerland),
             Faction::Switzerland,
             7,
-        );
-        p.decisions.era_transition_scoring = 1;
-        p
+        )
     }
 
     fn queue_of(p: &Planner<'_>) -> Vec<TechId> {
@@ -1360,23 +1351,6 @@ mod tests {
         let mut p = planner(&queued);
         p.plan_research();
         assert!(p.orders.is_empty(), "{:?}", p.orders);
-    }
-
-    #[test]
-    fn equal_public_era_does_not_trigger_an_arms_emergency() {
-        for era in 0..legatum_core::eras::LAST_ERA {
-            let mut v = ViewBuilder {
-                view: view_in_era(era),
-            }
-            .city(2, ENEMY, off(12, 5), 4)
-            .era_of(0, era + 1)
-            .era_of(2, era + 1)
-            .build();
-            v.diplomacy.legacy = false;
-            assert!(!planner(&v).research_signals().urgent, "equal era {era}");
-            v.players[2].era += 1;
-            assert!(planner(&v).research_signals().urgent, "ahead era {era}");
-        }
     }
 
     #[test]

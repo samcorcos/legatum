@@ -334,10 +334,6 @@ fn coalition_disengage(v: &PlayerView, other: TeamId) -> bool {
         && (coalition_pressure(v, other) < 60 || best >= coalition_pressure(v, other) + 10)
 }
 
-/// Gene `coalition_own_read`: threat-score points within which the formal coalition target
-/// wins a near-tie against our own top threat.
-const COALITION_TIE: i32 = 10;
-
 impl Planner<'_> {
     /// Opportunity cost of ending a war that can remove a rival's next point. Compare it
     /// with the same city's retaliation loss used by the plan model; a collapsing defence
@@ -609,26 +605,6 @@ impl Planner<'_> {
 
     pub(crate) fn diplomatic_target(&self) -> Option<TeamId> {
         let public = coalition_target(self.view());
-        // Gene `coalition_own_read`: each member follows its own threat read (captures, wars,
-        // armies at its border, the runaway signs), and the formal coalition target decides
-        // only a near-tie (8.9.4 Swiss: at T193 the AIs turned on the formal target, Byzantium at
-        // 9 of 10, and left the user, the runaway every threat read named, free to win).
-        if self.decisions.coalition_own_read > 0
-            && self.hard_defense()
-            && let Some(top) = self.top_threat()
-        {
-            let v = self.view();
-            let top_team = v.team_of(top.rival);
-            let tie = public.filter(|t| {
-                *t != top_team
-                    && self.opponents.is_some_and(|m| {
-                        m.threats.scores.values().any(|r| {
-                            v.team_of(r.rival) == *t && r.score + COALITION_TIE >= top.score
-                        })
-                    })
-            });
-            return tie.or(Some(top_team));
-        }
         if public.is_some_and(|team| progress(self.view(), team) >= 80) {
             public
         } else {
@@ -1045,11 +1021,6 @@ impl Planner<'_> {
                                 && !city.walls
                                 && !self.sparta_open_followup(city)
                                 && !self.campaign_outlook(city).is_some_and(|f| f.march == 0)
-                                // Gene `assault_wing_forecast`: a wing staged at the border (its
-                                // land is closed until war opens it) that the forecast says takes
-                                // the city declares; the march through opened land is short.
-                                && !(self.decisions.assault_wing_forecast > 0
-                                    && self.assault_wing_ready(city, Some(6)))
                             {
                                 continue;
                             }
@@ -1182,10 +1153,9 @@ impl Planner<'_> {
                     };
                     let campaign = self.diplomatic_campaign(against);
                     let prepared = self.conquest_ready(against);
-                    let raid = !breach && wars.is_empty() && self.border_raid_opportunity(against);
                     // A local force that the forecast says takes a city within a few turns,
                     // for more than it risks (`opportunity.rs`): strike now, while it lasts.
-                    if ((score >= 70 || prepared) && (campaign.is_some() || raid))
+                    if ((score >= 70 || prepared) && campaign.is_some())
                         || expedition
                         || opportunity
                         || holder
@@ -1352,51 +1322,6 @@ impl Planner<'_> {
             + war_land_value(distance, progress(v, other));
         value >= 70 + alliance_security(ours, theirs, distance) / 2
             && self.diplomatic_campaign(other).is_some()
-    }
-
-    /// Germany defends rather than sieges. Its optional wars need a valuable local field
-    /// target instead of a city campaign.
-    /// Count only visible troops that could fight around one of our cities.
-    fn border_raid_opportunity(&self, against: TeamId) -> bool {
-        if self.decisions.border_raid == 0 || self.endangered() {
-            return false;
-        }
-        let v = self.view();
-        v.units.iter().any(|enemy| {
-            enemy.military
-                && v.team_of(enemy.owner) == against
-                && v.tile(enemy.pos).is_some_and(|t| t.visible)
-                && self
-                    .ctx
-                    .own_cities
-                    .iter()
-                    .any(|home| home.pos.distance(enemy.pos) <= 4)
-                && {
-                    let ours: i32 = self
-                        .ctx
-                        .own_units
-                        .iter()
-                        .filter(|u| {
-                            u.military
-                                && u.kind != legatum_core::UnitKind::Scout
-                                && u.hp >= 60
-                                && u.pos.distance(enemy.pos) <= 4
-                        })
-                        .map(|u| crate::analysis::threat_power(v, u))
-                        .sum();
-                    let theirs: i32 = v
-                        .units
-                        .iter()
-                        .filter(|u| {
-                            u.military
-                                && v.team_of(u.owner) == against
-                                && u.pos.distance(enemy.pos) <= 4
-                        })
-                        .map(|u| crate::analysis::threat_power(v, u))
-                        .sum();
-                    ours * 10 >= theirs * 18 && theirs * 3 >= ours && ours > 0
-                }
-        })
     }
 
     fn explain_response(
@@ -1940,11 +1865,7 @@ impl Planner<'_> {
                     .iter()
                     .map(|(_, x)| x)
                     .sum();
-                floor.max(sum)
-                    - self.vp_peace_cost(other)
-                    - self
-                        .peace_siege_cost(other)
-                        .max(self.peace_prize_cost(other))
+                floor.max(sum) - self.vp_peace_cost(other)
             }
             TreatyKind::OpenBorders | TreatyKind::Trade => return Err(TreatyVeto::Private),
         };
@@ -2131,15 +2052,7 @@ impl Planner<'_> {
         let mut terms = vec![
             ("base", 10),
             ("war age", 2 * age.min(10) as i32),
-            // Gene `peace_strong`: an army well ahead of the proposer's answers the danger.
-            (
-                "endangered",
-                30 * i32::from(
-                    danger_from_party
-                        && !(self.decisions.peace_strong > 0
-                            && advantage >= self.decisions.peace_strong),
-                ),
-            ),
+            ("endangered", 30 * i32::from(danger_from_party)),
             // Holding our own target: a war can only cost us VP before the clock ends.
             (
                 "own hold",
@@ -2393,91 +2306,6 @@ impl Planner<'_> {
                     .sum();
                 pressure > ours + crate::analysis::city_power(v, c) / 2
             })
-    }
-
-    /// The army of `against` stands within three hexes of our original capital: Peace with it is
-    /// real relief, and no siege elsewhere may refuse it.
-    fn capital_pressed_by(&self, against: TeamId) -> bool {
-        let v = self.view();
-        self.ctx.own_cities.iter().any(|home| {
-            self.own_original_capital(home)
-                && self.ctx.enemy_units.iter().any(|unit| {
-                    unit.military
-                        && v.team_of(unit.owner) == against
-                        && unit.pos.distance(home.pos) <= 3
-                })
-        })
-    }
-
-    /// Gene `peace_prize`: the prize in reach, priced against Peace. The best enemy city (a
-    /// remembered sighting counts, as in `plan.rs::campaign_forecast`) that the forces already
-    /// in place take within the ten-turn truce, at the campaign planner's own price. Unlike
-    /// `peace_siege_cost` it needs no visible city and no committed siege.
-    fn peace_prize_cost(&self, against: TeamId) -> i32 {
-        let weight = self.decisions.peace_prize;
-        let v = self.view();
-        if weight == 0 || !v.teams_at_war(v.team, against) || self.capital_pressed_by(against) {
-            return 0;
-        }
-        let base = crate::winchance::WinFacts::of(v)
-            .with_relative(&self.decisions)
-            .refined();
-        let c0 = base.chance();
-        v.cities
-            .iter()
-            .filter(|city| v.team_of(city.owner) == against)
-            .filter_map(|city| {
-                let forecast = self.campaign_forecast(city, None)?;
-                (forecast.march == 0
-                    && forecast.turns >= 0
-                    && forecast.turns <= legatum_core::diplomacy::PEACE_TRUCE_TURNS as i32)
-                    .then(|| self.price_campaign(&base, c0, city, &forecast).value.max(0))
-            })
-            .max()
-            .map_or(0, |value| (value * weight / 250).min(200))
-    }
-
-    /// The opportunity that the truce would close. Use only visible cities and our own
-    /// observed force. A local siege needs a favorable capture forecast within the ten-turn
-    /// truce; a badly damaged original capital also has option value while an attacker is in
-    /// reach, even if its current force lacks the melee unit needed for a capture forecast.
-    fn peace_siege_cost(&self, against: TeamId) -> i32 {
-        let weight = self.decisions.peace_siege_value;
-        if weight == 0 || !self.view().teams_at_war(self.view().team, against) {
-            return 0;
-        }
-        let v = self.view();
-        if self.capital_pressed_by(against) {
-            return 0;
-        }
-        self.ctx
-            .enemy_cities
-            .iter()
-            .filter(|city| city.visible && v.team_of(city.owner) == against)
-            .filter_map(|city| {
-                let force = self.campaign_force(city);
-                let siege = self
-                    .campaign_siege_estimate(city, &force)
-                    .is_some_and(|(turns, _)| {
-                        turns >= 0
-                            && turns <= legatum_core::diplomacy::PEACE_TRUCE_TURNS as i32
-                            && self.campaign_deadline().is_none_or(|deadline| {
-                                deadline > v.turn.saturating_add(turns as u32)
-                            })
-                    });
-                let capital_attack = self.capital_capture_vp(city) > 0
-                    && city.hp * 4 <= city.max_hp
-                    && self.ctx.own_units.iter().any(|unit| {
-                        unit.military && unit.hp >= 30 && unit.pos.distance(city.pos) <= 4
-                    });
-                if !siege && !capital_attack {
-                    return None;
-                }
-                let value = self.campaign_value(city, &force).max(0);
-                (value > 0).then_some((value * weight / 250).min(200))
-            })
-            .max()
-            .unwrap_or(0)
     }
 
     /// Gene `peace_own_danger`: the escape valve. A city of ours at half HP or less with enemies
@@ -2740,28 +2568,6 @@ impl Planner<'_> {
         // whatever the plan: it cannot start wars of its own and can protect its cities.
         if self.vow_at_stake() {
             return (true, "vow at stake");
-        }
-        let siege_cost = self
-            .peace_siege_cost(against)
-            .max(self.peace_prize_cost(against));
-        if siege_cost > 0 {
-            let v = self.view();
-            let age = v
-                .diplomacy
-                .relations
-                .iter()
-                .find(|r| r.between(v.team, against))
-                .map_or(0, |r| v.turn.saturating_sub(r.effective_turn));
-            let advantage =
-                (strength(v, v.team) * 100 / strength(v, against).max(1) - 100).clamp(-50, 50);
-            let relief: i32 = self
-                .peace_terms(against, age, advantage, coalition_disengage(v, against))
-                .iter()
-                .map(|(_, value)| value)
-                .sum();
-            if siege_cost > relief.max(0) {
-                return (false, "siege worth more than peace");
-            }
         }
         if self.view().cities.iter().any(|city| {
             self.view().team_of(city.owner) == against
@@ -3103,156 +2909,6 @@ mod tests {
     use legatum_core::{Faction, PlayerId, UnitKind};
 
     #[test]
-    fn a_damaged_capital_attack_outweighs_peace_but_own_capital_danger_allows_relief() {
-        use crate::plan::{Plan, PlanKind};
-        let mut v = ViewBuilder::new(24, 16)
-            .city(1, ME, off(4, 6), 4)
-            .city(2, ENEMY, off(10, 6), 4)
-            .unit(10, ME, UnitKind::Archer, off(8, 6))
-            .build();
-        v.turn = 40;
-        v.diplomacy.legacy = false;
-        let enemy = v.team_of(ENEMY);
-        v.diplomacy
-            .relations
-            .push(legatum_core::diplomacy::Relation {
-                a: v.team,
-                b: enemy,
-                state: RelationState::War,
-                effective_turn: 20,
-                guarantee_until: 0,
-                version: 1,
-                security: None,
-                war_id: Some(1),
-                declarers: vec![v.team],
-            });
-        let target = v
-            .cities
-            .iter_mut()
-            .find(|city| city.id == legatum_core::CityId(2))
-            .unwrap();
-        target.hp = target.max_hp / 8;
-        target.original_capital = true;
-        target.original_capital_of = Some(ENEMY);
-        let answer = |view: &PlayerView, weight| {
-            let mut planner = Planner::new(
-                view,
-                Knobs::for_faction(Faction::Switzerland),
-                Faction::Switzerland,
-                1,
-            );
-            planner.difficulty = legatum_core::AiDifficulty::Hard;
-            planner.plan_routing = true;
-            planner.decisions.peace_siege_value = weight;
-            planner.decisions.vp_peace = 0;
-            planner.campaigns.plan.active = Some(Plan {
-                kind: PlanKind::Peace { with: enemy },
-                start_turn: 39,
-                review_turn: 45,
-                reserve: 0,
-                value: 0,
-                terms: Vec::new(),
-                breach: false,
-                misses: 0,
-            });
-            (
-                planner.peace_siege_cost(enemy),
-                planner.wants_peace_why(enemy),
-            )
-        };
-        assert!(answer(&v, 0).1.0, "gene off follows the Peace plan");
-        let (cost, decision) = answer(&v, 200);
-        assert!(cost > 0, "visible damaged capital is worth pressing");
-        assert!(!decision.0, "{decision:?}, cost {cost}");
-
-        let home = v
-            .cities
-            .iter_mut()
-            .find(|city| city.id == legatum_core::CityId(1))
-            .unwrap();
-        home.original_capital = true;
-        home.original_capital_of = Some(ME);
-        home.hp = home.max_hp / 2;
-        v.units.push(
-            ViewBuilder::new(24, 16)
-                .unit(50, ENEMY, UnitKind::Spearman, off(5, 6))
-                .build()
-                .units
-                .pop()
-                .unwrap(),
-        );
-        let (cost, decision) = answer(&v, 200);
-        assert_eq!(cost, 0);
-        assert!(
-            decision.0,
-            "dangerous war should still accept relief: {decision:?}"
-        );
-    }
-
-    #[test]
-    fn a_remembered_city_in_reach_of_our_army_is_a_prize_worth_more_than_peace() {
-        use crate::plan::{Plan, PlanKind};
-        let mut v = ViewBuilder::new(24, 16)
-            .city(1, ME, off(4, 6), 4)
-            .city(2, ENEMY, off(10, 6), 3)
-            .unit(10, ME, UnitKind::Spearman, off(8, 6))
-            .unit(11, ME, UnitKind::Spearman, off(8, 7))
-            .unit(12, ME, UnitKind::Archer, off(8, 5))
-            .unit(13, ME, UnitKind::Archer, off(7, 6))
-            .unit(14, ME, UnitKind::Spearman, off(8, 8))
-            .build();
-        v.turn = 40;
-        v.diplomacy.legacy = false;
-        let enemy = v.team_of(ENEMY);
-        v.diplomacy
-            .relations
-            .push(legatum_core::diplomacy::Relation {
-                a: v.team,
-                b: enemy,
-                state: RelationState::War,
-                effective_turn: 20,
-                guarantee_until: 0,
-                version: 1,
-                security: None,
-                war_id: Some(1),
-                declarers: vec![v.team],
-            });
-        // Seen once and fogged since: a sighting, not a visible siege.
-        v.cities
-            .iter_mut()
-            .find(|city| city.id == legatum_core::CityId(2))
-            .unwrap()
-            .visible = false;
-        let answer = |weight| {
-            let mut planner = Planner::new(
-                &v,
-                Knobs::for_faction(Faction::Switzerland),
-                Faction::Switzerland,
-                1,
-            );
-            planner.difficulty = legatum_core::AiDifficulty::Hard;
-            planner.plan_routing = true;
-            planner.decisions.peace_prize = weight;
-            planner.decisions.vp_peace = 0;
-            planner.campaigns.plan.active = Some(Plan {
-                kind: PlanKind::Peace { with: enemy },
-                start_turn: 39,
-                review_turn: 45,
-                reserve: 0,
-                value: 0,
-                terms: Vec::new(),
-                breach: false,
-                misses: 0,
-            });
-            (planner.peace_prize_cost(enemy), planner.wants_peace(enemy))
-        };
-        assert_eq!(answer(0), (0, true), "gene off follows the Peace plan");
-        let (cost, wants) = answer(100);
-        assert!(cost > 0, "the army in place takes the remembered city");
-        assert!(!wants, "cost {cost} outweighs the Peace terms");
-    }
-
-    #[test]
     fn pre_hold_leader_cannot_buy_off_an_active_valuable_siege() {
         use crate::campaign::Campaign;
         use crate::plan::{Plan, PlanKind};
@@ -3575,30 +3231,6 @@ mod tests {
             "the gene off restores the old score"
         );
         assert_eq!(score(Some(PlanKind::Contain { against: enemy }), 1), None);
-    }
-
-    #[test]
-    fn the_border_raid_gene_requires_a_favorable_local_field_target() {
-        let v = ViewBuilder::new(24, 16)
-            .faction(Faction::Germany)
-            .city(1, ME, off(4, 6), 3)
-            .unit(1, ME, UnitKind::Spearman, off(6, 6))
-            .unit(2, ME, UnitKind::Spearman, off(6, 7))
-            .unit(3, ENEMY, UnitKind::Spearman, off(8, 6))
-            .build();
-        let raid = |v: &PlayerView| {
-            let mut planner =
-                Planner::new(v, Knobs::for_faction(Faction::Germany), Faction::Germany, 1);
-            planner.decisions.border_raid = 1;
-            planner.border_raid_opportunity(TeamId(2))
-        };
-        assert!(raid(&v));
-        let mut remote = v.clone();
-        remote.units[2].pos = off(20, 12);
-        assert!(!raid(&remote));
-        remote.units[2].pos = off(8, 6);
-        remote.units[1].pos = off(1, 14);
-        assert!(!raid(&remote));
     }
 
     #[test]
@@ -4327,44 +3959,11 @@ mod tests {
 }
 
 #[cfg(test)]
-mod peace_strong_tests {
-    //! Gene `peace_strong` (decision audit round 5, 2026-10-31).
+mod redeclare_risk_tests {
     use super::*;
     use crate::Knobs;
     use crate::fixture::{ENEMY, ME, ViewBuilder, off};
     use legatum_core::Faction;
-
-    #[test]
-    fn an_army_well_ahead_of_the_proposer_answers_the_danger() {
-        let mut v = ViewBuilder::new(20, 16)
-            .city(1, ME, off(5, 8), 3)
-            .unit(2, ENEMY, UnitKind::Spearman, off(7, 8))
-            .build();
-        v.cities[0].hp = 80;
-        let against = v.team_of(ENEMY);
-        v.standings = [(v.team, ME), (against, ENEMY)]
-            .map(|(team, member)| legatum_core::view::TeamStanding {
-                team,
-                members: vec![member],
-                vp: 2,
-                target: 10,
-                victory_hold: None,
-            })
-            .to_vec()
-            .into();
-        let endangered = |gene, advantage| {
-            let mut p = Planner::new(&v, Knobs::for_faction(Faction::Sparta), Faction::Sparta, 1);
-            p.difficulty = legatum_core::AiDifficulty::Hard;
-            p.decisions.peace_strong = gene;
-            assert!(p.endangered(), "a damaged city with an enemy beside it");
-            p.peace_terms(against, 20, advantage, false)
-                .iter()
-                .any(|(name, _)| *name == "endangered")
-        };
-        assert!(endangered(0, 50), "gene off");
-        assert!(!endangered(50, 50), "an army half again the proposer's");
-        assert!(endangered(50, 20), "an army only a fifth ahead");
-    }
 
     #[test]
     fn alliance_war_joins_do_not_count_as_direct_declaration_in_redeclare_risk() {

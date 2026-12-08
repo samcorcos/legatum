@@ -43,9 +43,6 @@ pub struct ScriptedBrain {
     /// Hard+Search: plan review points are decided by rollouts (`search`). None, the default,
     /// is plain Hard.
     pub search: Option<crate::search::SearchConfig>,
-    /// Search rollouts have no search hook but must play the same Sparta war policy as the
-    /// live searched seat; plain Hard keeps its proven plan and tactical thresholds.
-    sparta_search_policy: bool,
     pub(crate) search_log: Vec<crate::search::SearchEvent>,
     /// Rollout-only policy level (0 = full scripted Hard; see `SearchConfig::rollout_policy`).
     /// Never set on a brain that plays the real game.
@@ -60,33 +57,8 @@ pub struct ScriptedBrain {
 }
 
 #[cfg(test)]
-mod sparta_search_policy_tests {
+mod sparta_war_policy_tests {
     use super::*;
-
-    #[test]
-    fn plain_hard_keeps_prior_war_policy_but_search_rollouts_keep_the_new_one() {
-        let mut brain =
-            ScriptedBrain::with_difficulty(Faction::Sparta, 1, PlayerId(0), AiDifficulty::Hard);
-        brain.decisions.sparta_conquest_bundle = 1;
-        brain.decisions.sparta_force_campaign = 1;
-        brain.decisions.sparta_march_min_hp = 20;
-        brain.decisions.sparta_capture_heal_forecast = 1;
-        brain.decisions.sparta_search_only = 1;
-        let hard = brain.planner_decisions();
-        assert_eq!(hard.sparta_force_campaign, 0);
-        assert_eq!(hard.sparta_march_min_hp, 30);
-        assert_eq!(hard.sparta_capture_heal_forecast, 0);
-
-        let searched = brain.with_search(crate::search::SearchConfig::default());
-        for decisions in [
-            searched.planner_decisions(),
-            searched.rollout_copy().planner_decisions(),
-        ] {
-            assert_eq!(decisions.sparta_force_campaign, 1);
-            assert_eq!(decisions.sparta_march_min_hp, 20);
-            assert_eq!(decisions.sparta_capture_heal_forecast, 1);
-        }
-    }
 
     #[test]
     fn plain_hard_plays_the_sparta_war_policy_by_default() {
@@ -375,7 +347,6 @@ impl ScriptedBrain {
             planning_campaigns: None,
             plan_layer: true,
             search: None,
-            sparta_search_policy: false,
             search_log: Vec::new(),
             fast: 0,
             oracle: None,
@@ -387,7 +358,6 @@ impl ScriptedBrain {
     /// Hard+Search: this brain decides its plan review points by rollouts.
     pub fn with_search(mut self, config: crate::search::SearchConfig) -> Self {
         self.search = Some(config);
-        self.sparta_search_policy = true;
         self
     }
 
@@ -432,7 +402,6 @@ impl ScriptedBrain {
                     win_plan: false,
                     ..c
                 }),
-            sparta_search_policy: self.sparta_search_policy,
             search_log: Vec::new(),
             fast: 0,
             oracle: None,
@@ -511,17 +480,6 @@ impl ScriptedBrain {
         {
             decisions.swiss_playbook = 2;
         }
-        if self.faction == Faction::Sparta
-            && decisions.sparta_search_only > 0
-            && !self.sparta_search_policy
-        {
-            decisions.sparta_conquest_bundle = 0;
-            decisions.sparta_force_campaign = 0;
-            decisions.sparta_strike_min_hp = 50;
-            decisions.sparta_expedition_min_hp = 60;
-            decisions.sparta_march_min_hp = 30;
-            decisions.sparta_capture_heal_forecast = 0;
-        }
         decisions.for_faction(self.faction)
     }
 
@@ -535,8 +493,6 @@ impl ScriptedBrain {
         p.plan_diplomacy();
         p.pass("execute_snipe");
         p.execute_snipe();
-        p.pass("execute_field_strike");
-        p.execute_field_strike();
         p.pass("plan_egress");
         p.plan_egress();
         p.plan_research();
@@ -884,7 +840,6 @@ impl ScriptedBrain {
             planning_campaigns: self.planning_campaigns.clone(),
             plan_layer: self.plan_layer,
             search: self.search,
-            sparta_search_policy: self.sparta_search_policy,
             search_log: self.search_log.clone(),
             fast: self.fast,
             oracle: self.oracle.clone(),

@@ -1938,8 +1938,7 @@ impl Planner<'_> {
             data::UNIT_HP + legatum_core::combat::base_damage(troop_strength, threat_strength);
         let plan = self.campaigns.plan.active.as_ref().map(|p| &p.kind);
         let plan_unit = match plan {
-            Some(crate::plan::PlanKind::FieldStrike { target, .. })
-            | Some(crate::plan::PlanKind::Snipe {
+            Some(crate::plan::PlanKind::Snipe {
                 settler: target, ..
             }) => self.view().units.iter().find(|u| u.id == *target),
             _ => None,
@@ -3632,23 +3631,9 @@ impl Planner<'_> {
                 || self.ctx.own_cities.len() == 1
                 || self.ctx.own_cities[0].id == c.id)
             && (!self.first_settler_pending(c) || early_sparta_prize)
-            && match self.wing_target().filter(|_| early_sparta_prize) {
-                // Gene `assault_wing_forecast`: the wing is as big as the siege forecast says
-                // taking the prize needs (playtest 8.9.2: the user trained a Hoplite every 4 to
-                // 6 turns and stormed Nicaea with four; AI Sparta stopped at two and an Archer).
-                Some(city) => !self.assault_wing_ready(city, None),
-                None => {
-                    tally.army
-                        < self.ctx.own_cities.len() as i32 + if early_sparta_prize { 4 } else { 2 }
-                }
-            }
-            && let Some(item) = (if early_byzantium_prize
-                || early_conquest_prize
-                || valued_prize
-                // Gene `assault_wing_forecast`: the opening army is the assault wing, so it
-                // is melee before any prize is seen (Hoplites ignore wounds and heal on kills).
-                || self.decisions.assault_wing_forecast > 0 && self.hard_defense()
-            {
+            && tally.army
+                < self.ctx.own_cities.len() as i32 + if early_sparta_prize { 4 } else { 2 }
+            && let Some(item) = (if early_byzantium_prize || early_conquest_prize || valued_prize {
                 composition::melee_first()
             } else if tally.rangers == 0 && tally.army >= 2 {
                 composition::ranged_first()

@@ -23,13 +23,11 @@ fn test_decisions() -> crate::DecisionParams {
         assessment_interval: 1,
         fog_escort_percent: 85,
         army_threat_weight: 100,
-        field_strike: 100,
         scout_threat: 100,
         // Existing fixtures predate the capitals victory; its tests turn the gene on.
         capitals: 0,
         walled_defense_percent: 100,
         production_threat_agreement: 0,
-        era_transition_scoring: 1,
         settlement_claim_timeline: 1,
         ..crate::DecisionParams::default()
     }
