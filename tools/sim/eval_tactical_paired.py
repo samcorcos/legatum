@@ -245,10 +245,24 @@ def main():
     ap.add_argument("--expected-sha256", default=FROZEN_GEN4_SHA256)
     ap.add_argument("--n-synth", type=int, default=256)
     ap.add_argument("--n-real", type=int, default=128)
-    ap.add_argument("--synth-seed", type=int, default=900001)
-    ap.add_argument("--real-seed", type=int, default=600001)
+    ap.add_argument("--synth-seed", type=int, default=1900001)
+    ap.add_argument("--real-seed", type=int, default=1200001)
     ap.add_argument("--out-dir", required=True)
     args = ap.parse_args()
+
+    # Enforce strict disjointness from training & checkpoint-selection seed ranges:
+    # - Training mix/synth starts at 100001; selection synth uses 900001..900256.
+    # - Training real pool offsets by +500000 (600001..600256); selection real uses 600001..600032.
+    TRAIN_SEL_SYNTH_MAX = 999999
+    TRAIN_SEL_REAL_MAX = 999999
+    if args.synth_seed <= TRAIN_SEL_SYNTH_MAX:
+        raise ValueError(
+            f"--synth-seed={args.synth_seed} overlaps training/selection range (<={TRAIN_SEL_SYNTH_MAX}); use >= 1000000"
+        )
+    if args.real_seed <= TRAIN_SEL_REAL_MAX:
+        raise ValueError(
+            f"--real-seed={args.real_seed} overlaps training/selection range (<={TRAIN_SEL_REAL_MAX}); use >= 1000000"
+        )
 
     os.makedirs(args.out_dir, exist_ok=True)
     weights_sha256 = sha256_file(args.weights)
@@ -260,6 +274,12 @@ def main():
         "env_bin_sha256": env_bin_sha256,
         "weights_sha256": weights_sha256,
         "pytorch_version": torch.__version__,
+        "disjointness_check": {
+            "excluded_train_selection_real_range": [600001, TRAIN_SEL_REAL_MAX],
+            "excluded_train_selection_synth_range": [100001, TRAIN_SEL_SYNTH_MAX],
+            "suites": {},
+            "all_disjoint": True,
+        },
         "suites": {},
     }
 
@@ -299,6 +319,20 @@ def main():
         )
         by_policy["gen4_int8"] = gen4_rows
         validate_paired_rows(by_policy, manifest)
+
+        match_ids = sorted({int(m["source_match_id"]) for m in manifest})
+        excluded_max = TRAIN_SEL_REAL_MAX if is_real else TRAIN_SEL_SYNTH_MAX
+        suite_disjoint = bool(match_ids) and (min(match_ids) > excluded_max)
+        if not suite_disjoint:
+            raise ValueError(
+                f"{suite} match IDs [{min(match_ids)}, {max(match_ids)}] overlap training/selection (<={excluded_max})"
+            )
+        report["disjointness_check"]["suites"][suite] = {
+            "min_source_match_id": min(match_ids),
+            "max_source_match_id": max(match_ids),
+            "n_unique_matches": len(match_ids),
+            "disjoint": suite_disjoint,
+        }
 
         summaries = {p: summarize_arm(rs) for p, rs in by_policy.items()}
         vs_jt = cluster_paired_compare(gen4_rows, by_policy["jt"])
