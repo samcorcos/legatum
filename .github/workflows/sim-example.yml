@@ -105,14 +105,39 @@ jobs:
               sys.exit("seed range overflows u64")
 
           # Single source of truth for sharded seed/count ranges:
-          # when shards > 1, require both {seed} and {games} placeholders so shards cannot overlap.
+          # when shards > 1, enforce that --seed and --games each appear exactly once and
+          # bind directly to {seed} and {games} (no literal or duplicate overrides).
           if shards > 1:
-              has_seed = any("{seed}" in a for a in parsed_args)
-              has_games = any("{games}" in a for a in parsed_args)
-              if not (has_seed and has_games):
+              seed_vals = []
+              games_vals = []
+              i = 0
+              while i < len(parsed_args):
+                  tok = parsed_args[i]
+                  if tok == "--seed":
+                      if i + 1 >= len(parsed_args):
+                          sys.exit("--seed requires a value")
+                      seed_vals.append(parsed_args[i + 1])
+                      i += 2
+                      continue
+                  if tok.startswith("--seed="):
+                      seed_vals.append(tok.split("=", 1)[1])
+                      i += 1
+                      continue
+                  if tok == "--games":
+                      if i + 1 >= len(parsed_args):
+                          sys.exit("--games requires a value")
+                      games_vals.append(parsed_args[i + 1])
+                      i += 2
+                      continue
+                  if tok.startswith("--games="):
+                      games_vals.append(tok.split("=", 1)[1])
+                      i += 1
+                      continue
+                  i += 1
+              if seed_vals != ["{seed}"] or games_vals != ["{games}"]:
                   sys.exit(
-                      "When shards > 1, args_json must include both {seed} and {games} "
-                      "placeholders so every shard runs a disjoint seed range."
+                      "When shards > 1, args_json must pass --seed {seed} and --games {games} "
+                      f"exactly once with no overrides (got seed={seed_vals}, games={games_vals})."
                   )
 
           plan = [
