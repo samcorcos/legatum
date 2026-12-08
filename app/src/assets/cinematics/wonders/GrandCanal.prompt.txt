@@ -20,3 +20,10 @@ Full v3 rejected: later revealed barge again has tires. Selected0–4s provision
 
 Selected v3, interval0–4s. Immutable R2 object verified by full GET checksum/bytes/type and Range206/CORS.
 Cut: ffmpeg -i GrandCanal-v3.mp4 -t 4 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=3.6:d=0.4" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=3.3:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart wonders-GrandCanal.mp4
+
+Replacement (2026-12-08, #1162): Google Flow (Veo 3.1 - Quality), 1080p Upscaled 16:9, 7.85s single continuous unbroken one-take aerial glide.
+Prompt:
+Single continuous unbroken one-take cinematic aerial glide, zero cuts, zero transitions, zero wipes, zero fades. Slow steady forward glide above the straight artificial waterway of the Grand Canal in seventh-century Sui-dynasty China in soft morning mist. Low weathered bare-oak wooden grain barges stacked with woven tan hemp sacks glide calmly along the muted jade canal under simple square brown cloth sails, flanked by earthen towpaths, willow trees, cultivated green fields, and modest gray-timber granaries with plain clay-tiled roofs. Entirely bare natural wood hulls and hemp ropes, historical seventh-century rural China with pure period craftsmanship and zero modern equipment, zero lettering, zero flags, zero logos. Refined painterly cinematic realism, soft diffuse morning light, muted jade water, ochre towpaths, warm timber and ivory mist. Native ambient sound only: gentle water lapping against wooden hulls, soft morning breeze and creaking timber; no speech, voices, narration, or music.
+QA: Dense 1 fps 8-frame inspection across full 7.85s; zero rubber tires, zero modern fittings, zero cuts/wipes. Audio volumedetect mean -37.1 dB.
+Cut: ffmpeg -i grand-canal.mp4 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.4:d=0.45" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.15:d=0.7" -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p -c:a aac -b:a 96k -movflags +faststart wonders-GrandCanal.mp4
+Immutable R2 object verified by full HTTPS GET (SHA-256 + bytes) and Range 206.
