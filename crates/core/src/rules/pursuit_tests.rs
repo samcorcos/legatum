@@ -890,6 +890,119 @@ fn g18_a_target_out_of_reach_this_turn_is_approached_then_the_order_ends() {
     assert!(battles_on(&e2, guard).is_empty());
 }
 
+#[test]
+fn g18_killing_a_city_garrison_replaced_by_relief_ends_the_order() {
+    let mut s = game(&[0, 1]);
+    let c = city(&mut s, 1, hex(6, 5), 3);
+    s.cities.get_mut(&c).unwrap().hp = 0;
+    let at = s.cities[&c].pos;
+    let garrison = unit(&mut s, 1, UnitKind::Scout, at);
+    s.units.get_mut(&garrison).unwrap().hp = 1;
+    let relief = unit(&mut s, 1, UnitKind::Spearman, at.neighbor(0));
+    let spearman = unit(&mut s, 0, UnitKind::Spearman, at.neighbor(3));
+    crate::visibility::update_explored(&mut s);
+
+    let mut both = orders(0, vec![move_to(spearman, at)]);
+    both.insert(PlayerId(1), vec![move_to(relief, at)]);
+    let (s1, e1) = resolve_units(&s, &both);
+    assert_eq!(fought(&e1, spearman), 1);
+    assert!(!s1.units.contains_key(&garrison), "original garrison fell");
+    assert_eq!(s1.units[&relief].pos, at, "relief entered as new garrison");
+    let u = &s1.units[&spearman];
+    assert_eq!(
+        u.pos,
+        at.neighbor(3),
+        "could not advance into relieved city"
+    );
+    assert_eq!(
+        (u.goto, u.attack_target),
+        (None, None),
+        "order ends after killing garrison (#1170)"
+    );
+    let (_, e2) = resolve_units(&s1, &no_orders());
+    assert_eq!(
+        fought(&e2, spearman),
+        0,
+        "never auto-attacks the relief garrison next turn"
+    );
+}
+
+#[test]
+fn g18_second_attacker_that_cannot_advance_after_kill_ends_its_order() {
+    let mut s = game(&[0, 1]);
+    let target = hex(5, 5);
+    let victim = unit(&mut s, 1, UnitKind::Scout, target);
+    s.units.get_mut(&victim).unwrap().hp = 1;
+    let first = unit(&mut s, 0, UnitKind::Spearman, target.neighbor(3));
+    let second = unit(&mut s, 0, UnitKind::Spearman, target.neighbor(4));
+    crate::visibility::update_explored(&mut s);
+
+    let (s1, e1) = resolve_units(
+        &s,
+        &orders(0, vec![move_to(first, target), move_to(second, target)]),
+    );
+    assert!(!s1.units.contains_key(&victim));
+    assert_eq!(fought(&e1, first), 1);
+    assert_eq!(fought(&e1, second), 1);
+    assert_eq!(s1.units[&first].pos, target, "winner still advances");
+    assert_eq!(s1.units[&first].goto, None);
+    assert_eq!(
+        s1.units[&second].pos,
+        target.neighbor(4),
+        "second attacker stays put"
+    );
+    assert_eq!(
+        (s1.units[&second].goto, s1.units[&second].attack_target),
+        (None, None),
+        "second attacker returns to order queue (#1170)"
+    );
+}
+
+#[test]
+fn g18_winning_a_meeting_along_a_multiturn_route_ends_the_order() {
+    let mut s = game(&[0, 1]);
+    let a = unit(&mut s, 0, UnitKind::Spearman, hex(3, 4));
+    let b = unit(&mut s, 1, UnitKind::Scout, hex(5, 4));
+    s.units.get_mut(&b).unwrap().hp = 1;
+    goto(&mut s, a, hex(8, 4));
+    goto(&mut s, b, hex(0, 4));
+
+    let (s1, e1) = resolve_units(&s, &no_orders());
+    assert!(!s1.units.contains_key(&b), "defender died in meeting");
+    assert_eq!(fought(&e1, a), 1);
+    assert_eq!(
+        s1.units[&a].pos,
+        hex(4, 4),
+        "winner advances onto meeting tile"
+    );
+    assert_eq!(
+        s1.units[&a].goto, None,
+        "order ends after meeting win instead of continuing multi-turn goto (#1170)"
+    );
+}
+
+#[test]
+fn g18_ranged_unit_bounced_from_zero_hp_city_ends_its_order() {
+    let mut s = game(&[0, 1]);
+    let c = city(&mut s, 1, hex(6, 5), 3);
+    s.cities.get_mut(&c).unwrap().hp = 0;
+    let at = s.cities[&c].pos;
+    let archer = unit(&mut s, 0, UnitKind::Archer, at.neighbor(3));
+    crate::visibility::update_explored(&mut s);
+
+    let (s1, _) = resolve_units(&s, &orders(0, vec![move_to(archer, at)]));
+    assert_eq!(s1.units[&archer].pos, at.neighbor(3));
+    assert_eq!(
+        s1.units[&archer].goto, None,
+        "bounced ranged assault on 0-HP city ends order (#1170)"
+    );
+    // Even if the city regains HP next turn, the archer does not auto-attack it.
+    let mut s1_healed = s1;
+    s1_healed.cities.get_mut(&c).unwrap().hp = 10;
+    let (_, e2) = resolve_units(&s1_healed, &no_orders());
+    assert_eq!(fought(&e2, archer), 0);
+}
+
 fn lay_road(s: &mut GameState, from: Hex, dir: usize, len: usize) -> Vec<Hex> {
     let mut cur = from;
     let mut out = vec![cur];
