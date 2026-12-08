@@ -1,11 +1,31 @@
-Opening film, 2026-11-28. Gemini Omni 1.2 Flash, 16:9, 720p, eight seconds per shot. An illustrative founding vignette, not a depiction of the chosen player faction.
+# Opening cinematic (1080p Veo 3.1 upgrade, #1216)
+# Model: Google Flow (`Veo 3.1 - Quality`, Text-to-Video, 16:9, 8s, 1080p Upscaled)
+# Date: 2026-12-08
+# Replaces 2026-11-28 720p Gemini Omni 1.2 Flash cut.
+# Delivery: https://cinematics.playlegatum.com/opening/48e55cc904f61b240d0dd78def0b60f607442bbb3bbca0f8ff5bb5a15ec34f54.mp4
+# SHA-256: 48e55cc904f61b240d0dd78def0b60f607442bbb3bbca0f8ff5bb5a15ec34f54
+# Bytes: 11546401
+# Format: 1920x1080, 24 fps, 15.10 s, H.264 CRF 27 yuv420p + AAC 96k +faststart
 
-Shot 1:
-Eight-second cinematic moving shot on a fertile eastern Mediterranean coast near a Phoenician settlement around 1000 BCE. From behind three adult travelers in simple undyed linen tunics and wool cloaks, the camera slowly cranes up from an olive-covered hillside to reveal a sheltered blue bay, a small wooden merchant boat with a single square linen sail, freshwater fields and a few low mudbrick and stone houses. The travelers stand naturally, one resting a hand on a plain wooden walking staff, quietly considering the landscape. Real ancient human beginnings, a sense of possibility and determination. Restrained ivory, muted ochre, terracotta, umber, mineral blue and sage, luminous natural morning light, refined painterly cinematic detail and continuous real movement in leaves, cloth and water. Architecture and clothing are historically grounded. Plain undecorated garments and boat, no emblems, flags, lettering, symbols, metal armor, modern objects or fantasy. Sound: coastal breeze, leaves, soft surf and birds, no speech, narration or singing.
+## Shot 1 — Arrival on the Mediterranean Coast (7.85 s, 1080p Upscaled)
+Full-frame 16:9 edge-to-edge live-action cinematography filling the entire frame from top edge to bottom edge with zero black bars. Single continuous unbroken one-take camera crane up, zero cuts, zero transitions, zero wipes, zero fades. Naturalistic golden-hour sunlight over a fertile eastern Mediterranean coast around 1000 BCE. Beginning behind three travelers in plain undyed linen tunics and woven wool cloaks standing on an olive hillside, the camera smoothly cranes upward to reveal a sheltered turquoise bay, a single small wooden merchant boat with a plain square linen sail gliding toward shore, green freshwater valley fields, and a small seaside settlement of low mudbrick and limestone houses. Realistic skin, cloth, water, and foliage; subtle natural coastal breeze, rustling olive leaves, gentle surf, and distant seabirds. Pure natural environmental audio only, zero voices, zero speech, zero music.
 
-Shot 2:
-Eight-second cinematic moving shot at the same eastern Mediterranean settlement around 1000 BCE. Low eye-level camera slowly tracks beside two adult Phoenician builders in plain linen tunics carefully placing a roughly squared limestone block onto the low unfinished courses of a new civic building. The block is modest enough for two adults to lift together; their hands maintain a natural firm grip, and the stone settles solidly without changing shape. Nearby sit a wooden mallet, a plumb line and a wicker basket. Behind them are cultivated fields and a sheltered blue bay, with low stone and mudbrick houses. Show work becoming a lasting city. Restrained ivory, muted ochre, terracotta, umber, mineral blue and sage, luminous natural morning light, refined painterly cinematic detail, real continuous movement. No finished monumental columns, modern cranes, gloves, hard hats, flags, logos, text, symbols or captions. Sound: quiet stone contact, footsteps and coastal breeze, no speech, narration or singing.
+## Shot 2 — Laying the First Civic Stone (7.85 s, 1080p Upscaled)
+Full-frame 16:9 edge-to-edge live-action cinematography filling the entire frame from top edge to bottom edge with zero black bars. Single continuous unbroken one-take slow dolly-in, zero cuts, zero transitions, zero wipes, zero fades. Warm morning sunlight at a coastal eastern Mediterranean settlement around 1000 BCE. Two builders in plain undyed linen tunics carefully lower a squared pale limestone block onto the low unfinished stone courses of a civic building, with a wooden mallet, twine plumb line, and woven wicker basket resting on the stonework, and the sunlit blue bay visible in the soft background. Natural weathered limestone grain, dust motes, authentic hand movements. Quiet stone contact, soft footsteps on gravel, and light coastal breeze. Pure natural environmental audio only, zero voices, zero speech, zero music.
 
-Final cut uses coast v1 and builders v1 trimmed to 5.75 s. The full builders shot changes the men's identities around 6 s; trim after the successful stone placement. Coast and the retained builders segment passed same-family specialist visual review. Local speech screening detected no words. Independent art and full listening review remain pending. Playback integration pending.
-ffmpeg -i shot2-builders-v1.mp4 -t 5.75 -c:v libx264 -crf 18 -preset slow -c:a aac -b:a 192k shot2-builders-v1-trimmed.mp4
-ffmpeg -i shot1-coast-v1.mp4 -i shot2-builders-v1-trimmed.mp4 -filter_complex "[0:v]fade=t=in:st=0:d=0.6,settb=AVTB[v0];[1:v]settb=AVTB[v1];[v0][v1]xfade=transition=fade:duration=0.6:offset=7.4,fade=t=out:st=12.25:d=0.9,format=yuv420p[v];[0:a][1:a]acrossfade=d=0.6,afade=t=in:d=0.6,afade=t=out:st=12.05:d=1.1[a]" -map "[v]" -map "[a]" -c:v libx264 -crf 27 -preset slow -movflags +faststart -c:a aac -b:a 96k opening.mp4
+## Final Cut Command
+# Both raw shots carried thin top/bottom letterbox bars (108 px on shot 1, 34 px on shot 2),
+# so each is center-cropped to exact 16:9 active picture and Lanczos-scaled to 1920x1080.
+ffmpeg -y \
+  -i opening_s1_1080p.mp4 \
+  -i opening_s2_1080p.mp4 \
+  -filter_complex "\
+    [0:v]crop=1536:864:192:108,scale=1920:1080:flags=lanczos,setsar=1,fps=24,format=yuv420p[v0]; \
+    [1:v]crop=1800:1012:60:34,scale=1920:1080:flags=lanczos,setsar=1,fps=24,format=yuv420p[v1]; \
+    [v0][v1]xfade=transition=fade:duration=0.6:offset=7.25,fade=t=in:st=0:d=0.35,fade=t=out:st=14.4:d=0.7[v]; \
+    [0:a][1:a]acrossfade=d=0.6:c1=tri:c2=tri,afade=t=in:st=0:d=0.35,afade=t=out:st=14.4:d=0.7[a]" \
+  -map "[v]" -map "[a]" \
+  -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p \
+  -c:a aac -b:a 96k -ar 48000 -ac 2 \
+  -movflags +faststart \
+  opening.mp4

@@ -1,10 +1,34 @@
-Defeat film, 2026-11-28. Gemini Omni 1.2 Flash, 16:9, 720p, eight seconds per shot. Illustrative historical ending, not a claim about the cause of the player's defeat.
+# Defeat cinematic (1080p Veo 3.1 upgrade, #1216)
+# Model: Google Flow (`Veo 3.1 - Quality`, Text-to-Video, 16:9, 8s, 1080p Upscaled)
+# Date: 2026-12-08
+# Replaces 2026-11-28 720p Gemini Omni 1.2 Flash cut.
+# Delivery: https://cinematics.playlegatum.com/defeat/8fffc0fa2fcf7b90538f2943a707da1b3d75576c50e53fce1507b34066896dce.mp4
+# SHA-256: 8fffc0fa2fcf7b90538f2943a707da1b3d75576c50e53fce1507b34066896dce
+# Bytes: 10747205
+# Format: 1920x1080, 24 fps, 15.10 s, H.264 CRF 27 yuv420p + AAC 96k +faststart
 
-Shot 1:
-Eight-second cinematic moving shot of a quiet intact civic courtyard in a Roman Mediterranean town around 100 CE. The camera slowly moves through a plain limestone colonnade toward an empty central square with a modest dry fountain, stone benches and a closed timber workshop door. A few dry olive leaves move across the paving in a breeze; an unmarked linen shade stirs softly. Everything is intact and physically coherent. No people remain in the square, but it is not a battlefield or disaster. Dignified reflection and the passing of an era, not horror. Warm low evening light, restrained parchment ivory, ochre, umber, terracotta and muted blue shadows, refined painterly cinematic detail and real moving leaves and cloth. All stone surfaces are plain without inscriptions. No bodies, blood, weapons, fire, destruction, flags, emblems, lettering, modern objects or captions. Sound: quiet wind and distant birds, no speech, narration, singing or music.
+## Shot 1 — Quiet Empty Civic Courtyard (7.85 s, 1080p Upscaled)
+Full-frame 16:9 edge-to-edge live-action cinematography filling the entire frame from top edge to bottom edge with zero black bars. Single continuous unbroken one-take slow forward glide, zero cuts, zero transitions, zero wipes, zero fades. Muted late-afternoon golden-grey light across an intact, completely deserted Roman Mediterranean civic courtyard around 100 CE. The camera drifts slowly beneath a plain pale limestone colonnade toward an empty stone square with a dry weathered basin fountain, empty stone benches, and a closed heavy timber door. Dry olive leaves skitter quietly across the paving stones and a plain unmarked linen sun-shade stirs softly in the breeze. Completely peaceful, intact, and still. Quiet wind through stone arches, rustling dry leaves, and faint distant birds. Pure natural environmental audio only, zero voices, zero speech, zero music.
 
-Shot 2:
-Eight-second cinematic moving shot inside an empty Roman artisan's workshop in a Mediterranean town around 100 CE. Slow close camera track along a worn timber workbench holding a plain unfinished bronze bowl, a small hand hammer, tongs and an extinguished clay charcoal hearth. The tools remain solid and unmoving while dust motes drift naturally in the soft light from an open doorway; a simple linen curtain moves gently in the breeze. No figures, no conflict, only work left unfinished as the day ends. Dignified and contemplative. Warm low evening light with restrained ivory, ochre, umber, terracotta and muted blue shadows, refined painterly cinematic detail, credible ancient materials and continuous subtle motion. Plain undecorated surfaces, no lettering, coins, emblems, flags, logos, weapons, modern machinery, sparks, fantasy or captions. Sound: soft breeze and faint room ambience only, no speech, narration, singing or music.
+## Shot 2 — Still Artisan's Workshop at Dusk (7.85 s, 1080p Upscaled)
+Full-frame 16:9 edge-to-edge live-action cinematography filling the entire frame from top edge to bottom edge with zero black bars. Single continuous unbroken one-take slow close lateral track, zero cuts, zero transitions, zero wipes, zero fades. Low slanting evening sunlight pouring through an open doorway into an empty ancient Roman artisan's workshop around 100 CE. The camera glides slowly along a worn heavy timber workbench holding an unfinished hammered bronze bowl, a hand hammer, iron tongs, and an extinguished clay charcoal hearth with cold grey ash. Fine dust motes drift slowly in the golden light beams while a plain undyed linen doorway curtain stirs gently in the evening air. Soft breeze through the doorway and faint quiet room ambience. Pure natural environmental audio only, zero voices, zero speech, zero music.
 
-Final cut: both full eight-second shots, 15.4 seconds total. Same-family specialist visual review passed; local speech screening detected no words. Independent art and full listening review remain pending. Playback integration is in progress.
-ffmpeg -i shot1-courtyard-v1.mp4 -i shot2-workshop-v1.mp4 -filter_complex "[0:v]fade=t=in:st=0:d=0.6,settb=AVTB[v0];[1:v]settb=AVTB[v1];[v0][v1]xfade=transition=fade:duration=0.6:offset=7.4,fade=t=out:st=14.5:d=0.9,format=yuv420p[v];[0:a][1:a]acrossfade=d=0.6,afade=t=in:d=0.6,afade=t=out:st=14.3:d=1.1[a]" -map "[v]" -map "[a]" -c:v libx264 -crf 27 -preset slow -movflags +faststart -c:a aac -b:a 96k defeat.mp4
+## Final Cut Command
+# Both raw shots are native full-bleed 1920x1080. Shot 2's raw audio included an unintended flute
+# melody caught during listening QA, so shot 2's audio is replaced with a gently low-passed and
+# attenuated continuation of shot 1's pure wind/courtyard ambience (zero music, zero speech).
+ffmpeg -y \
+  -i defeat_s1_1080p.mp4 \
+  -i defeat_s2_1080p.mp4 \
+  -filter_complex "\
+    [0:v]setsar=1,fps=24,format=yuv420p[v0]; \
+    [1:v]setsar=1,fps=24,format=yuv420p[v1]; \
+    [v0][v1]xfade=transition=fade:duration=0.6:offset=7.25,fade=t=in:st=0:d=0.35,fade=t=out:st=14.4:d=0.7[v]; \
+    [0:a]asplit=2[a0][a1raw]; \
+    [a1raw]lowpass=f=2200,volume=0.72[a1]; \
+    [a0][a1]acrossfade=d=0.6:c1=tri:c2=tri,afade=t=in:st=0:d=0.35,afade=t=out:st=14.4:d=0.7[a]" \
+  -map "[v]" -map "[a]" \
+  -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p \
+  -c:a aac -b:a 96k -ar 48000 -ac 2 \
+  -movflags +faststart \
+  defeat.mp4
