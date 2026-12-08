@@ -237,6 +237,13 @@ def evaluate_stage2(
     s1_bounds = _parse_seed_range(stage1_seed_range, "stage1_seed_range")
 
     cfg = manifest["protocol"]["stage2_confirm"]
+    s1_min_pairs = int(manifest["protocol"]["stage1_screen"]["pairs_per_target_faction"])
+    s1_span = s1_bounds[1] - s1_bounds[0] + 1
+    if s1_span < s1_min_pairs:
+        raise ValueError(
+            f"stage1_seed_range {list(s1_bounds)} covers {s1_span} seed(s), "
+            f"fewer than required Stage 1 screen size ({s1_min_pairs})"
+        )
     min_pairs = int(cfg["min_pairs_per_target_faction"])
     max_cap = int(cfg["max_pairs_cap"])
     alpha = float(cfg["alpha"])
@@ -283,12 +290,8 @@ def evaluate_stage2(
     m = len(parsed_rows)
     raw_p = [mcnemar_two_sided_p(gained, lost) for (_, _, _, gained, lost, _, _, _, _) in parsed_rows]
     holm_p = holm_bonferroni_adjust(raw_p)
-
-    # Compute Holm step-down effective alpha per finalist (rank by raw_p).
-    order = sorted(range(m), key=lambda i: raw_p[i])
-    eff_alpha = [alpha] * m
-    for rank, idx in enumerate(order):
-        eff_alpha[idx] = alpha / (m - rank)
+    # Simultaneous family-wise Bonferroni alpha/m for order-invariant lower bounds against MWE.
+    family_alpha = alpha / m
 
     rows: list[dict[str, Any]] = []
     any_expand_worthy = False
@@ -296,7 +299,7 @@ def evaluate_stage2(
         wr_delta_pp = (gained - lost) / pairs * 100.0 if pairs > 0 else 0.0
         p_raw = raw_p[idx]
         p_adj = holm_p[idx]
-        ci_lower_pp = paired_diff_lower_bound_pp(pairs, gained, lost, eff_alpha[idx])
+        ci_lower_pp = paired_diff_lower_bound_pp(pairs, gained, lost, family_alpha)
 
         if pairs < min_pairs:
             verdict = "INCOMPLETE"

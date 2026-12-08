@@ -188,6 +188,39 @@ class GenePoolTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "does not match pairs"):
                 gp.main(["evaluate", "--stage", "2", "--input", str(p)])
 
+        # Stage 1 seed range smaller than required screen size (240) must be rejected.
+        with self.assertRaisesRegex(ValueError, "fewer than required Stage 1 screen size"):
+            gp.evaluate_stage2(
+                manifest,
+                [valid_row],
+                stage1_finalist_ids=s1_ids,
+                stage1_seed_range=[1, 1],
+            )
+
+    def test_stage2_permutation_invariance_on_identical_finalists(self) -> None:
+        manifest = gp.load_manifest()
+        row_a = {
+            "arm_id": "byzantium__walls_garrison_value_100",
+            "faction": "Byzantium", "gene": "walls_garrison_value",
+            "pairs": 600, "gained": 19, "lost": 1, "vp_share_delta_pp": 0.5,
+            "guards_passed": True, "held_out_checkpoint_improved": False,
+            "seed_range": [70001, 70600],
+        }
+        row_b = {
+            "arm_id": "rome__war_commit_ratio_140",
+            "faction": "Rome", "gene": "war_commit_ratio",
+            "pairs": 600, "gained": 19, "lost": 1, "vp_share_delta_pp": 0.5,
+            "guards_passed": True, "held_out_checkpoint_improved": False,
+            "seed_range": [71001, 71600],
+        }
+        ids = [row_a["arm_id"], row_b["arm_id"]]
+        fwd = gp.evaluate_stage2(manifest, [row_a, row_b], stage1_finalist_ids=ids, stage1_seed_range=[60001, 60240])
+        rev = gp.evaluate_stage2(manifest, [row_b, row_a], stage1_finalist_ids=ids, stage1_seed_range=[60001, 60240])
+        fwd_map = {r["arm_id"]: (r["verdict"], round(r["holm_ci_lower_pp"], 6)) for r in fwd["finalists"]}
+        rev_map = {r["arm_id"]: (r["verdict"], round(r["holm_ci_lower_pp"], 6)) for r in rev["finalists"]}
+        self.assertEqual(fwd_map, rev_map)
+        self.assertEqual(fwd["finalists"][0]["verdict"], fwd["finalists"][1]["verdict"])
+
     def test_summarize_matrix_reports_per_faction_flips_and_vp_delta(self) -> None:
         base = {
             1: {
