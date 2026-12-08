@@ -205,25 +205,35 @@ function miniatureToken(art: HTMLImageElement, color: string, w: number, dpr: nu
   return { c, ax: cx, ay: top + S * 0.5, w: size, h: size };
 }
 
-/** Draw an opt-in animated unit sprite over its cached ground base (#1042). */
-function drawAnimatedFigure(ctx: CanvasRenderingContext2D, base: Sprite, animFrame: UnitAnimFrame, x: number, y: number, q: number, alpha: number) {
+/** Screen-space destination rectangle for an animated unit sprite's atlas cell at anchor `(x, y)` and token half-width `w`. */
+export function animatedFigureRect(meta: UnitAnimFrame['meta'], x: number, y: number, w: number): { x: number; y: number; w: number; h: number } {
+  const q = Math.round(w * 2) / 2;
   const S = miniSide(q);
-  const [cw, ch] = animFrame.meta.cell;
-  const [px, py] = animFrame.meta.pivot;
+  const [cw, ch] = meta.cell;
+  const [px, py] = meta.pivot;
   const footY = y + S * 0.4;
   // Static miniatures fill ~88% of their 256px square; compensate when extended attack weapons widen the shared cell.
-  const figScale = animFrame.meta.figureHeightFrac
-    ? Math.max(0.85, Math.min(2.1, 0.88 / animFrame.meta.figureHeightFrac))
+  const figScale = meta.figureHeightFrac
+    ? Math.max(0.85, Math.min(2.1, 0.88 / meta.figureHeightFrac))
     : 1;
   const drawW = S * figScale;
   const drawH = S * figScale * (ch / Math.max(1, cw));
-  const dx = x - (px / Math.max(1, cw)) * drawW;
-  const dy = footY - (py / Math.max(1, ch)) * drawH;
+  return {
+    x: x - (px / Math.max(1, cw)) * drawW,
+    y: footY - (py / Math.max(1, ch)) * drawH,
+    w: drawW,
+    h: drawH,
+  };
+}
+
+/** Draw an animated unit sprite over its cached ground base (#1042). */
+function drawAnimatedFigure(ctx: CanvasRenderingContext2D, base: Sprite, animFrame: UnitAnimFrame, x: number, y: number, q: number, alpha: number) {
+  const r = animatedFigureRect(animFrame.meta, x, y, q);
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.drawImage(base.c, x - base.ax, y - base.ay, base.w, base.h);
   if (animFrame.meta.mode === 'pixel') ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(animFrame.image, animFrame.sx, animFrame.sy, animFrame.sw, animFrame.sh, dx, dy, drawW, drawH);
+  ctx.drawImage(animFrame.image, animFrame.sx, animFrame.sy, animFrame.sw, animFrame.sh, r.x, r.y, r.w, r.h);
   ctx.restore();
 }
 

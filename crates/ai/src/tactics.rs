@@ -320,8 +320,11 @@ impl Planner<'_> {
     }
 
     /// Visible armies that can feed Flower Wars, priced only from information this seat has.
+    /// Hard Aztecs skip this campaign-target inflation so heavily defended cities do not lure
+    /// them into premature or losing wars (tactical `flower_wars_value` still prioritizes melee kills).
     pub(crate) fn flower_wars_campaign_value(&self, city: &legatum_core::view::CityView) -> i32 {
         if self.faction != legatum_core::Faction::Aztecs
+            || self.difficulty == legatum_core::AiDifficulty::Hard
             || !self.rule_on(legatum_core::experiments::FactionRule::AztecsFlowerWars)
         {
             return 0;
@@ -1642,5 +1645,32 @@ mod bombardment_tests {
             "{:?}",
             p.orders
         );
+    }
+
+    #[test]
+    fn hard_aztecs_skip_flower_wars_campaign_inflation_while_normal_keeps_it() {
+        let view = ViewBuilder::new(20, 20)
+            .faction(Faction::Aztecs)
+            .city(1, ME, Hex::new(5, 5), 4)
+            .city(2, ENEMY, Hex::new(10, 5), 4)
+            .unit(1, ME, UnitKind::Spearman, Hex::new(6, 5))
+            .unit(2, ENEMY, UnitKind::Spearman, Hex::new(10, 6))
+            .build();
+        let enemy_city = view.cities.iter().find(|c| c.owner == ENEMY).unwrap();
+        let normal = Planner::new(
+            &view,
+            Knobs::for_faction(Faction::Aztecs),
+            Faction::Aztecs,
+            7,
+        );
+        assert!(normal.flower_wars_campaign_value(enemy_city) > 0);
+        let mut hard = Planner::new(
+            &view,
+            Knobs::for_faction_difficulty(Faction::Aztecs, legatum_core::AiDifficulty::Hard),
+            Faction::Aztecs,
+            7,
+        );
+        hard.difficulty = legatum_core::AiDifficulty::Hard;
+        assert_eq!(hard.flower_wars_campaign_value(enemy_city), 0);
     }
 }

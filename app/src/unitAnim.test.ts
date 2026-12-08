@@ -18,9 +18,10 @@ const SAMPLE_META: UnitAnimMeta = {
 };
 
 describe('unitAnim', () => {
-  it('defaults to off with idle disabled so default playtests are unaffected', () => {
-    expect(unitSpriteMode()).toBe('off');
-    expect(unitSpriteIdleEnabled()).toBe(false);
+  it('defaults to painterly with idle enabled while allowing explicit off opt-out', () => {
+    expect(unitSpriteMode()).toBe('painterly');
+    expect(unitSpriteIdleEnabled()).toBe(true);
+    expect(unitAnimMeta('Spearman', undefined, 'off')).toBeNull();
   });
 
   it('wraps looping move frames and selects row by facing', () => {

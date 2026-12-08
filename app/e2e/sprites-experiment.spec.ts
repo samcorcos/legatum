@@ -71,6 +71,8 @@ async function openIsolatedScene(
   const context = await browser.newContext({ viewport, reducedMotion });
   const page = await context.newPage();
   await page.emulateMedia({ reducedMotion });
+  // Keep external cinematics from covering the map during deterministic sprite playback QA.
+  await page.route('https://cinematics.playlegatum.com/**', (route) => route.abort('failed'));
   await page.addInitScript((game) => {
     if (!location.protocol.startsWith('http')) return;
     localStorage.setItem('legatum.autosave.v1', JSON.stringify({
@@ -139,8 +141,8 @@ test('captures isolated cold-load Spearman comparisons, fallbacks, and live move
   const report: Record<string, unknown> = {};
 
   const variants: { name: string; query: string; expectedMinSheets: number }[] = [
-    { name: 'static', query: '', expectedMinSheets: 0 },
-    { name: 'painterly-idle', query: '&sprites=painterly&spritesIdle=1', expectedMinSheets: 1 },
+    { name: 'static', query: '&sprites=off', expectedMinSheets: 0 },
+    { name: 'painterly-idle', query: '', expectedMinSheets: 1 },
     { name: 'pixel-idle', query: '&sprites=pixel&spritesIdle=1', expectedMinSheets: 1 },
     { name: 'base-idle', query: '&sprites=base&spritesIdle=1', expectedMinSheets: 1 },
   ];
@@ -192,7 +194,7 @@ test('captures isolated cold-load Spearman comparisons, fallbacks, and live move
   // Distinct move + attack live playback verification (idle OFF) in a fresh no-preference context.
   {
     const { context, page, coldLoadMs } = await openIsolatedScene(
-      browser, serverURL, motionFixture, '&sprites=painterly', { width: 1440, height: 900 }, 'no-preference', 0,
+      browser, serverURL, motionFixture, '&sprites=painterly&spritesIdle=0', { width: 1440, height: 900 }, 'no-preference', 0,
     );
     try {
       // Before ending turn with idle OFF, zero sheets should be loaded yet.
@@ -263,7 +265,7 @@ test('renders and animates Keshig (Mongols Cataphract) and Field Cannon in paint
   // Verify real ranged attacks + moves + per-unit contact frames for BOTH Keshig and Field Cannon at BOTH viewports.
   for (const vp of viewports) {
     const { context, page } = await openIsolatedScene(
-      browser, serverURL, fixture, '&sprites=painterly', { width: vp.width, height: vp.height }, 'no-preference', 0,
+      browser, serverURL, fixture, '&sprites=painterly&spritesIdle=0', { width: vp.width, height: vp.height }, 'no-preference', 0,
     );
     try {
       await page.evaluate(({ kId, fcId, tEast, tSouth, focusHex }) => {
@@ -317,7 +319,7 @@ test('renders and animates Keshig (Mongols Cataphract) and Field Cannon in paint
     kMelee.goto = { q: mc.q + 2, r: mc.r };
     refreshVision(ms);
     const { context, page } = await openIsolatedScene(
-      browser, serverURL, coreFixture(ms), '&sprites=painterly', { width: 1440, height: 900 }, 'no-preference', 0,
+      browser, serverURL, coreFixture(ms), '&sprites=painterly&spritesIdle=0', { width: 1440, height: 900 }, 'no-preference', 0,
     );
     try {
       await endPlanning(page);
@@ -407,7 +409,7 @@ test('renders and animates all 10 Batch 1 Ancient/Classical/Medieval units in pa
   // Verify live ranged volleys (Archer, CompositeArcher, Crossbowman) + melee & movement at BOTH 1000x600 and 1440x900.
   for (const vp of viewports) {
     const { context, page } = await openIsolatedScene(
-      browser, serverURL, fixture, '&sprites=painterly', { width: vp.width, height: vp.height }, 'no-preference', 0,
+      browser, serverURL, fixture, '&sprites=painterly&spritesIdle=0', { width: vp.width, height: vp.height }, 'no-preference', 0,
     );
     try {
       await page.evaluate(({ aId, caId, xbId, tE, tS, tW, focusHex }) => {
@@ -525,7 +527,7 @@ test('renders and animates all 11 Batch 2 Renaissance/Industrial/Machine/Modern 
   // Verify live ranged volleys (Arquebusier, Howitzer, Artillery) + melee (Tank) & movement (Musketman) at BOTH viewports.
   for (const vp of viewports) {
     const { context, page } = await openIsolatedScene(
-      browser, serverURL, fixture, '&sprites=painterly', { width: vp.width, height: vp.height }, 'no-preference', 0,
+      browser, serverURL, fixture, '&sprites=painterly&spritesIdle=0', { width: vp.width, height: vp.height }, 'no-preference', 0,
     );
     try {
       await page.evaluate(({ arqId, howId, artId, tE, tS, tW, focusHex }) => {
@@ -639,7 +641,7 @@ test('renders and animates Batch 3 & 4 Contemporary/Future core and Faction Uniq
   // Verify live ranged volleys (RocketArtillery, CombatDrone) + melee (Panzer) & movement (MechanisedInfantry) at BOTH viewports.
   for (const vp of viewports) {
     const { context, page } = await openIsolatedScene(
-      browser, serverURL, fixture, '&sprites=painterly', { width: vp.width, height: vp.height }, 'no-preference', 0,
+      browser, serverURL, fixture, '&sprites=painterly&spritesIdle=0', { width: vp.width, height: vp.height }, 'no-preference', 0,
     );
     try {
       await page.evaluate(({ rId, dId, tE, tS, focusHex }) => {
@@ -745,7 +747,7 @@ test('renders and animates all 15 Batch 5 Barbarian raiders in painterly mode at
   // Verify live barbarian combat & movement during turn resolution at BOTH viewports.
   for (const vp of viewports) {
     const { context, page } = await openIsolatedScene(
-      browser, serverURL, fixture, '&sprites=painterly', { width: vp.width, height: vp.height }, 'no-preference', 0,
+      browser, serverURL, fixture, '&sprites=painterly&spritesIdle=0', { width: vp.width, height: vp.height }, 'no-preference', 0,
     );
     try {
       await page.evaluate((focusHex) => {

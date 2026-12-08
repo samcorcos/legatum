@@ -1,5 +1,5 @@
-// Opt-in 2D animated unit spritesheet loader & frame selector (Issue #1042 experiment).
-// Default mode is `'off'`: zero atlases are loaded and default playtests stay 100% unchanged.
+// 2D animated unit spritesheet loader & frame selector (#1042, #1114).
+// Defaults to `'painterly'` with idle enabled; `?sprites=off` or `prefers-reduced-motion: reduce` loads zero atlases.
 import type { Faction, UnitKind } from './types';
 import { iconLoaded } from './icons';
 import { barbarianArtSlug, unitArtSlug } from './unitArt';
@@ -72,7 +72,7 @@ for (const [path, url] of Object.entries(animSheetUrls)) {
   if (m) sheetUrlByKey.set(`${m[1]}|${m[2]}`, url);
 }
 
-/** Current opt-in spritesheet experiment mode (`?sprites=painterly|pixel|base` or localStorage). Defaults to `'off'`. */
+/** Current spritesheet mode (`?sprites=off|painterly|pixel|base` or localStorage). Defaults to `'painterly'`. */
 export function unitSpriteMode(): UnitSpriteMode {
   try {
     const q = typeof globalThis.location?.search === 'string'
@@ -84,10 +84,10 @@ export function unitSpriteMode(): UnitSpriteMode {
   } catch {
     // Ignore restricted storage/location in headless or test environments.
   }
-  return 'off';
+  return 'painterly';
 }
 
-/** Whether looping `idle` animation is enabled alongside move/attack (`?spritesIdle=1`). Defaults to `false`. */
+/** Whether looping `idle` animation is enabled alongside move/attack (`?spritesIdle=0|1`). Defaults to `true`. */
 export function unitSpriteIdleEnabled(): boolean {
   try {
     const q = typeof globalThis.location?.search === 'string'
@@ -95,10 +95,13 @@ export function unitSpriteIdleEnabled(): boolean {
       : null;
     if (q === '1' || q === 'true') return true;
     if (q === '0' || q === 'false') return false;
-    return globalThis.localStorage?.getItem(SPRITE_IDLE_KEY) === '1';
+    const saved = globalThis.localStorage?.getItem(SPRITE_IDLE_KEY);
+    if (saved === '0' || saved === 'false') return false;
+    if (saved === '1' || saved === 'true') return true;
   } catch {
-    return false;
+    // Ignore restricted storage/location in headless or test environments.
   }
+  return true;
 }
 
 export interface UnitSpriteConfig {

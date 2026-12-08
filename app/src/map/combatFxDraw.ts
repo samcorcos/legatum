@@ -202,9 +202,9 @@ function arcAt(a: Pt, b: Pt, height: number, k: number): { p: Pt; d: Pt } {
   return { p, d: { x: d.x / len, y: d.y / len } };
 }
 
-const PER_SHOT: Record<FxShot['kind'], number> = { arrows: 6, bolts: 3, shot: 4, stone: 1, ball: 1, shell: 1, drone: 1, bombs: 3 };
-const GUNPOWDER = new Set<FxShot['kind']>(['shot', 'ball', 'shell']);
-const HEAVY = new Set<FxShot['kind']>(['stone', 'ball', 'shell', 'bombs']);
+const PER_SHOT: Record<FxShot['kind'], number> = { arrows: 6, bolts: 3, shot: 4, stone: 1, ball: 1, shell: 1, rocket: 1, drone: 1, bombs: 3 };
+const GUNPOWDER = new Set<FxShot['kind']>(['shot', 'ball', 'shell', 'rocket']);
+const HEAVY = new Set<FxShot['kind']>(['stone', 'ball', 'shell', 'rocket', 'bombs']);
 
 /** One shot: its missiles in flight (into the shared stroke paths), and its launch and impact effects. */
 function drawShot(ctx: CanvasRenderingContext2D, s: FxShot, t: number, v: FxView, shafts: Path2D, heads: Path2D, trails: Path2D) {
@@ -290,7 +290,7 @@ function drawShot(ctx: CanvasRenderingContext2D, s: FxShot, t: number, v: FxView
           const gx = from.x + (to.x - from.x) * k, gy = from.y + (to.y - from.y) * k + hp * 0.25;
           ctx.globalAlpha = 0.12 + 0.18 * k; ctx.fillStyle = INK;
           ctx.beginPath(); ctx.ellipse(gx, gy, r * 1.2, r * 0.45, 0, 0, Math.PI * 2); ctx.fill();
-          if (s.kind === 'shell') {
+          if (s.kind === 'shell' || s.kind === 'rocket') {
             for (let i = 1; i < 9; i++) {
               const ki = i / 9;
               if (ki > k) break;
@@ -342,7 +342,7 @@ function drawShot(ctx: CanvasRenderingContext2D, s: FxShot, t: number, v: FxView
     ring(ctx, t, impactT, b.x, b.y, hp * 0.3, hp * 1.4, 520, INK, 2);
     cloud(ctx, 'dust', s.seed + 5, t, impactT, 1000, b.x, b.y, 5, hp * 0.14, hp * 0.42, hp * 0.7, { x: 0, y: -hp * 0.45 }, 0.95);
     debris(ctx, s.seed, t, impactT, b.x, b.y - hp * 0.1, hp * 0.9, 12, s.atCity ? INK2 : INK);
-    if (s.kind === 'shell' || s.kind === 'bombs') cloud(ctx, 'soot', s.seed + 9, t, impactT + 60, 1500, b.x, b.y - hp * 0.2, 5, hp * 0.18, hp * 0.6, hp * 0.25, { x: hp * 0.1, y: -hp * 1.1 }, 0.85);
+    if (s.kind === 'shell' || s.kind === 'rocket' || s.kind === 'bombs') cloud(ctx, 'soot', s.seed + 9, t, impactT + 60, 1500, b.x, b.y - hp * 0.2, 5, hp * 0.18, hp * 0.6, hp * 0.25, { x: hp * 0.1, y: -hp * 1.1 }, 0.85);
   } else {
     cloud(ctx, 'dust', s.seed + 5, t, impactT, 700, b.x, b.y + hp * 0.1, s.kind === 'shot' ? 3 : 4, hp * 0.1, hp * 0.32, hp * 0.4, { x: sx * hp * 0.15, y: -hp * 0.12 }, 0.8);
     if (s.hit) rays(ctx, s.seed, t, impactT, b.x, b.y - hp * 0.25, hp * 0.42, 5, 2, 260);
