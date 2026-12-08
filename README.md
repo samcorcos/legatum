@@ -184,6 +184,7 @@ Legatum is built largely with AI coding agents, and all of its painted art is AI
 - [CLAUDE.md](CLAUDE.md) is the standing brief the agents work under: the design pillars, where each kind of knowledge lives, and the review gates.
 - [.claude/skills/](.claude/skills/) holds what an agent loads before a task: the code-checked rules reference, and the design, faction, UI, art and workflow notes with the decisions behind them.
 - [docs/learnings.md](docs/learnings.md) is a digest of the engineering log; the unedited log, with every bug cause, balance finding and dead end, is in [docs/learnings/](docs/learnings/).
+- [docs/neural-tactical-ai.md](docs/neural-tactical-ai.md) documents our offline cloud-GPU experiments (not yet shipped in the browser AI): training a quantized MLP evaluator (`#1103`, Draft PR `#1120`) and an Entity-Attention tactical combat policy (`#1122`) against harvested gameplay positions and synthetic sieges, the reward-hacking traps we hit, and the target path to deterministic integer Rust/WASM.
 
 [docs/README.md](docs/README.md) indexes the rest, including the simulation reports and playtest reviews.
 

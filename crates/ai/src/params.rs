@@ -964,11 +964,18 @@ pub const HARD_ROME_BASE_KNOBS: Knobs = Knobs::new(75, 70, 85, 95, 60);
 /// economy (95), science (80), and expansion (75) while Easy/Normal keep `Knobs::for_faction`.
 pub const HARD_SPARTA_BASE_KNOBS: Knobs = Knobs::new(75, 55, 80, 95, 55);
 
+/// Hard Athens's base personality before difficulty scaling (#1115): pushes wide Lyceum
+/// expansion (`expansion = 100`) and mid-game economy (`economy = 90`) with a lean-but-firm
+/// defense (`military = 48`) so Athens snowballs cities, Lyceums, and tech into VP and
+/// conquest wins while Easy/Normal keep `Knobs::for_faction`.
+pub const HARD_ATHENS_BASE_KNOBS: Knobs = Knobs::new(100, 48, 100, 90, 52);
+
 /// Built-in base personality for a faction and difficulty before difficulty scaling.
 pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
     match (faction, difficulty) {
         (Faction::Rome, AiDifficulty::Hard) => HARD_ROME_BASE_KNOBS,
         (Faction::Sparta, AiDifficulty::Hard) => HARD_SPARTA_BASE_KNOBS,
+        (Faction::Athens, AiDifficulty::Hard) => HARD_ATHENS_BASE_KNOBS,
         _ => Knobs::for_faction_difficulty(faction, difficulty),
     }
 }
@@ -1002,6 +1009,29 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Sparta, "open_followup", 0),
     (Faction::Sparta, "lone_city_strike", 0),
     (Faction::Sparta, "early_prize_opening", 0),
+    // Hard Athens (#1115): accelerate wide Lyceum expansion (`settler_min_site_score`,
+    // `settler_chain_priority`, `settler_open_cities`, `settler_priority`, `opening_chain_turn`),
+    // lift legacy building/military/economy handicaps, and add frontier defense & war discipline
+    // while keeping lean military upkeep (`army_war_extra = 0`, `troop_runway = 26`) and
+    // ruin/scout/scribe flavor genes. Easy and Normal keep `BUILTIN_FACTION_DECISIONS`.
+    (Faction::Athens, "conquest_min_cities", 2),
+    (Faction::Athens, "min_seat_war_odds", 15),
+    (Faction::Athens, "opening_chain_turn", 80),
+    (Faction::Athens, "peace_lean", 60),
+    (Faction::Athens, "production_building_percent", 95),
+    (Faction::Athens, "production_military_percent", 95),
+    (Faction::Athens, "production_settler_percent", 140),
+    (Faction::Athens, "recover_hp", 50),
+    (Faction::Athens, "research_economy_percent", 105),
+    (Faction::Athens, "research_science_percent", 110),
+    (Faction::Athens, "second_front_temperament", -50),
+    (Faction::Athens, "settler_chain_priority", 1500),
+    (Faction::Athens, "settler_min_site_score", 40),
+    (Faction::Athens, "settler_open_cities", 5),
+    (Faction::Athens, "settler_priority", 400),
+    (Faction::Athens, "strike_eagerness", 0),
+    (Faction::Athens, "walls_near_enemy_bonus", 150),
+    (Faction::Athens, "war_siege", 120),
 ];
 
 impl DecisionParams {
@@ -2563,5 +2593,55 @@ mod tests {
                 .walls_near_enemy_bonus,
             150
         );
+    }
+
+    #[test]
+    fn hard_athens_defaults_preserve_easy_normal_and_respect_explicit_overrides() {
+        use crate::scripted::ScriptedBrain;
+        use legatum_core::PlayerId;
+
+        for difficulty in [AiDifficulty::Easy, AiDifficulty::Normal] {
+            let brain = ScriptedBrain::with_difficulty(Faction::Athens, 1, PlayerId(0), difficulty);
+            assert_eq!(brain.base, Knobs::for_faction(Faction::Athens));
+            let d = brain.planner_decisions();
+            assert_eq!(d.production_building_percent, 70);
+            assert_eq!(d.production_military_percent, 72);
+            assert_eq!(d.settler_min_site_score, 90);
+            assert_eq!(d.war_siege, 0);
+            assert_eq!(d.second_front_temperament, 0);
+        }
+
+        let hard =
+            ScriptedBrain::with_difficulty(Faction::Athens, 1, PlayerId(0), AiDifficulty::Hard);
+        assert_eq!(hard.base, HARD_ATHENS_BASE_KNOBS);
+        let hd = hard.planner_decisions();
+        assert_eq!(hd.production_building_percent, 95);
+        assert_eq!(hd.production_military_percent, 95);
+        assert_eq!(hd.production_settler_percent, 140);
+        assert_eq!(hd.settler_min_site_score, 40);
+        assert_eq!(hd.settler_chain_priority, 1500);
+        assert_eq!(hd.settler_open_cities, 5);
+        assert_eq!(hd.settler_priority, 400);
+        assert_eq!(hd.walls_near_enemy_bonus, 150);
+        assert_eq!(hd.second_front_temperament, -50);
+        assert_eq!(hd.war_siege, 120);
+        assert_eq!(hd.army_war_extra, 0);
+        assert_eq!(hd.troop_runway, 26);
+
+        let explicit: AiParams = serde_json::from_str(
+            r#"{"schema":1,"name":"override-athens","decisions":{"war_siege":0,"second_front_temperament":0}}"#,
+        )
+        .unwrap();
+        let over = ScriptedBrain::with_params(
+            Faction::Athens,
+            1,
+            PlayerId(0),
+            AiDifficulty::Hard,
+            &explicit,
+        )
+        .planner_decisions();
+        assert_eq!(over.war_siege, 0);
+        assert_eq!(over.second_front_temperament, 0);
+        assert_eq!(over.settler_min_site_score, 40);
     }
 }

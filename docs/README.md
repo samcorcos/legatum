@@ -7,6 +7,7 @@
 | [engineering-notes.md](engineering-notes.md) | Dated engine, determinism, AI measurement, testing, and UI boundary lessons from development. |
 | [game-archive.md](game-archive.md) | The game-recording format used for analysis. |
 | [ai-evolution.md](archive/ai-evolution.md), [ai-competitiveness.md](ai-competitiveness.md), [ai-proxy-benchmark.md](archive/ai-proxy-benchmark.md), [human-playbook-benchmark.md](archive/human-playbook-benchmark.md), [strategy-diversity.md](strategy-diversity.md), [opening-league.md](archive/opening-league.md) | How the AI is measured and improved. |
+| [neural-tactical-ai.md](neural-tactical-ai.md) | Experimental offline GPU guide: training quantized neural evaluators (`#1103`, Draft PR `#1120`) and Entity-Attention tactical combat policies (`#1122`) for future integer Rust/WASM integration (not yet shipped in the browser AI). |
 | [sim-results/](sim-results/) | Methodology and reproducible results for the simulation benchmarks. |
 | [design/advisor-discovery.md](design/advisor-discovery.md) | When useful controls are taught, and how gameplay reviews check feature discovery. |
 | [design/](design/) | Design notes and art-direction records, with prompts. |

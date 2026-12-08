@@ -266,10 +266,17 @@ impl Planner<'_> {
                 } else {
                     i32::MAX
                 };
-                (ready && peace && turns <= self.decisions.treatise_max_turns).then(|| {
-                    pay.cost = *amount as i32;
-                    pay
-                })
+                let fast_athens_treatise = self.faction == legatum_core::Faction::Athens
+                    && self.difficulty == legatum_core::AiDifficulty::Hard
+                    && !self.city_threatened()
+                    && turns <= 2;
+                (ready
+                    && turns <= self.decisions.treatise_max_turns
+                    && (peace || fast_athens_treatise))
+                    .then(|| {
+                        pay.cost = *amount as i32;
+                        pay
+                    })
             }
             (Objective::Triumph, Price::Veterans { units, .. }) => {
                 let need = usize::from(*units);
@@ -301,11 +308,25 @@ impl Planner<'_> {
             return None;
         }
         let v = self.view();
+        let open_end = self.decisions.goal_open_end > 0;
+        let time_to_hold = crate::goal_actions::hold_fits_limit(v, open_end);
+        let broadcast_vp = if self.faction == legatum_core::Faction::Athens
+            && self.difficulty == legatum_core::AiDifficulty::Hard
+            && time_to_hold
+            && v.actions
+                .broadcast
+                .as_ref()
+                .is_some_and(|b| b.blocker.is_none())
+        {
+            legatum_core::goals::spec(legatum_core::Faction::Athens).vp
+        } else {
+            0
+        };
         let short = v
             .standings
             .iter()
             .find(|s| s.team == v.team)
-            .map(|s| s.target.saturating_sub(s.vp));
+            .map(|s| s.target.saturating_sub(s.vp).saturating_sub(broadcast_vp));
         self.open_paid_cards()
             .into_iter()
             .filter_map(|(p, card, price)| {
@@ -724,5 +745,158 @@ mod tests {
             Event::EraObjectiveScored { player, era: 2, .. } if *player == me
         )));
         assert!(after.player(me).eras[&2].scored.is_some());
+    }
+
+    #[test]
+    fn hard_athens_coordinates_age_card_and_broadcast_to_start_hold_together() {
+        use legatum_core::Faction;
+        use legatum_core::rules::actions::BroadcastView;
+
+        // Early turn (T60, well below the 85% late-game Broadcast window), at war with a
+        // neighbour, at 7/10 VP with a ready 1-VP Levy and ready 2-VP Broadcast.
+        let mut v = neighbours().faction(Faction::Athens).build();
+        v.turn = 60;
+        v.turn_limit = None;
+        levy(&mut v);
+        standing(&mut v, 7);
+        v.actions.broadcast = Some(BroadcastView {
+            techs_each: 3,
+            receivers: vec![ENEMY],
+            blocker: None,
+        });
+
+        let has_broadcast = |orders: &[Order]| {
+            orders.contains(&Order::Action {
+                action: Action::Broadcast,
+            })
+        };
+
+        // Normal Athens keeps the existing threshold: refuses both Levy and Broadcast.
+        let mut normal_brain =
+            crate::ScriptedBrain::with_difficulty(Faction::Athens, 7, ME, AiDifficulty::Normal);
+        let normal_orders = normal_brain.orders(&v);
+        assert_eq!(
+            pay_order(&normal_orders),
+            None,
+            "Normal Athens must keep existing Age-card threshold"
+        );
+        assert!(
+            !has_broadcast(&normal_orders),
+            "Normal Athens must not Broadcast at 7/10 VP before the late window"
+        );
+
+        // Hard Athens orders BOTH PayAgeCard and Broadcast on the same turn (7 + 1 + 2 = 10 VP).
+        let mut hard_brain =
+            crate::ScriptedBrain::with_difficulty(Faction::Athens, 7, ME, AiDifficulty::Hard);
+        let hard_orders = hard_brain.orders(&v);
+        assert_eq!(
+            pay_order(&hard_orders),
+            Some((2, Vec::new())),
+            "Hard Athens pays the Levy that brings it within Broadcast range of target"
+        );
+        assert!(
+            has_broadcast(&hard_orders),
+            "Hard Athens fires Broadcast on the same turn so the projected 10 VP starts the hold"
+        );
+        assert_valid(&v, &hard_orders);
+
+        // Boundary turn: a payment on T50 counts T50 as hold turn 1 and completes the 10-turn
+        // hold on T59 before the turn-limit fallback (50/59 = 84.7% < 85% late window).
+        let mut boundary = v.clone();
+        boundary.turn = 50;
+        boundary.turn_limit = Some(59);
+        let mut boundary_brain =
+            crate::ScriptedBrain::with_difficulty(Faction::Athens, 7, ME, AiDifficulty::Hard);
+        let boundary_orders = boundary_brain.orders(&boundary);
+        assert_eq!(
+            pay_order(&boundary_orders),
+            Some((2, Vec::new())),
+            "Hard Athens pays the Levy on the last turn whose 10-turn hold finishes by the limit"
+        );
+        assert!(
+            has_broadcast(&boundary_orders),
+            "Hard Athens fires Broadcast on the same inclusive boundary turn"
+        );
+        assert_valid(&boundary, &boundary_orders);
+
+        // Genuinely expired hold window: T45 with limit 53 only has 9 turn ends (45..=53),
+        // and 45/53 = 84.9% < 85% late window, so Hard Athens must defer both.
+        let mut expired = v.clone();
+        expired.turn = 45;
+        expired.turn_limit = Some(53);
+        let mut expired_brain =
+            crate::ScriptedBrain::with_difficulty(Faction::Athens, 7, ME, AiDifficulty::Hard);
+        let expired_orders = expired_brain.orders(&expired);
+        assert_eq!(
+            pay_order(&expired_orders),
+            None,
+            "Hard Athens must not pay an exposing Age card when the hold window cannot finish"
+        );
+        assert!(
+            !has_broadcast(&expired_orders),
+            "Hard Athens must not Broadcast when neither hold nor late-game window applies"
+        );
+    }
+
+    #[test]
+    fn hard_athens_pays_two_turn_treatise_at_war_when_unthreatened_only() {
+        use legatum_core::Faction;
+
+        let mut v = neighbours().faction(Faction::Athens).build();
+        v.economy.science_per_turn.total = 100;
+        age_card(&mut v, 2, Objective::Treatise, 0, 200);
+        v.objective_progress[0].ready = Some(true);
+        v.objective_progress[0].blocker = None;
+        standing(&mut v, 4);
+
+        let mut normal = planner(&v, 7);
+        normal.difficulty = AiDifficulty::Normal;
+        normal.plan_age_cards();
+        assert_eq!(
+            pay_order(&normal.orders),
+            None,
+            "Normal Athens waits for peace to start a Treatise"
+        );
+
+        let mut hard = planner(&v, 7);
+        hard.difficulty = AiDifficulty::Hard;
+        hard.plan_age_cards();
+        assert_eq!(
+            pay_order(&hard.orders),
+            Some((2, Vec::new())),
+            "Unthreatened Hard Athens starts a 2-turn Treatise even while at war"
+        );
+
+        // Explicit treatise_max_turns limits must still be honored (0 = banked only, 1 < 2 turns).
+        for limit in [0, 1] {
+            let mut capped = planner(&v, 7);
+            capped.difficulty = AiDifficulty::Hard;
+            capped.decisions.treatise_max_turns = limit;
+            capped.plan_age_cards();
+            assert_eq!(
+                pay_order(&capped.orders),
+                None,
+                "Hard Athens must respect explicit treatise_max_turns = {limit}"
+            );
+        }
+
+        // With an enemy military unit threatening our city, Hard Athens must not start it.
+        let mut threatened = neighbours()
+            .faction(Faction::Athens)
+            .unit(10, ENEMY, UnitKind::Spearman, off(5, 8))
+            .build();
+        threatened.economy.science_per_turn.total = 100;
+        age_card(&mut threatened, 2, Objective::Treatise, 0, 200);
+        threatened.objective_progress[0].ready = Some(true);
+        threatened.objective_progress[0].blocker = None;
+        standing(&mut threatened, 4);
+        let mut hard_t = planner(&threatened, 7);
+        hard_t.difficulty = AiDifficulty::Hard;
+        hard_t.plan_age_cards();
+        assert_eq!(
+            pay_order(&hard_t.orders),
+            None,
+            "Threatened Hard Athens must still hold off on starting a Treatise"
+        );
     }
 }
