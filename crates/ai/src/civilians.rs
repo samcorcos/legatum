@@ -1999,16 +1999,8 @@ impl Planner<'_> {
         let need_sites = self.scouts_needed_for_sites();
         let sparta_opening =
             self.sparta_opening_seeking() && self.decisions.sparta_center_search > 0;
-        let defer_passive_sentry = !need_sites && !sparta_opening && self.scouts_needed_for_recon();
         if !need_sites && !sparta_opening {
-            self.post_sentry(
-                &scouts,
-                if defer_passive_sentry {
-                    SentryMode::ActiveOnly
-                } else {
-                    SentryMode::All
-                },
-            );
+            self.post_sentry(&scouts);
         }
         for s in &scouts {
             if self.has_acted(s.id) {
@@ -2032,9 +2024,6 @@ impl Planner<'_> {
                 self.move_or_hold(s, to);
             }
         }
-        if defer_passive_sentry {
-            self.post_sentry(&scouts, SentryMode::PassiveOnly);
-        }
         // A temporarily unsafe frontier is still work to revisit after clearance or
         // expiry. Scouts cost no upkeep, so one with nothing to explore just waits;
         // disbanding it would save nothing and give away its sight.
@@ -2053,27 +2042,6 @@ impl Planner<'_> {
             && self.ctx.own_cities.len() < 4
             && !self.ctx.frontier.is_empty()
             && self.count_good_sites(1) == 0
-    }
-
-    /// Gene `scout_recon_before_passive_sentry` (default 0, opt-in): when enabled, an
-    /// unexplored frontier remains, and at least one living rival still has cities whose
-    /// locations are unknown in our `PlayerView`, passive sentry posts yield to exploration
-    /// first (active border/war threats still claim sentries before exploring).
-    fn scouts_needed_for_recon(&self) -> bool {
-        if !self.hard_defense()
-            || self.decisions.scout_recon_before_passive_sentry == 0
-            || self.ctx.frontier.is_empty()
-        {
-            return false;
-        }
-        let v = self.view();
-        v.players
-            .iter()
-            .filter(|p| p.alive && !v.same_team(v.me, p.id) && p.cities > 0)
-            .any(|p| {
-                let known = v.cities.iter().filter(|c| c.owner == p.id).count() as u32;
-                known < p.cities
-            })
     }
 
     /// Explore toward a unit we actually saw from the public leader's other war. A city
@@ -2181,48 +2149,13 @@ impl Planner<'_> {
             .map(|(h, _)| h)
     }
 
-    /// True when a watched neighbour poses an active threat that warrants holding a sentry
-    /// post even while other living rivals still have unknown cities to locate.
-    fn active_sentry_threat(
-        &self,
-        p: &legatum_core::view::PlayerPublic,
-        assessment: Option<&crate::opponents::OpponentAssessment>,
-    ) -> bool {
-        let v = self.view();
-        if v.at_war(v.me, p.id) {
-            return true;
-        }
-        let spear = legatum_core::data::unit_stats(UnitKind::Spearman).strength;
-        if assessment.is_some_and(|r| {
-            r.border_strength >= 2 * spear || r.border_strength_change >= spear / 2
-        }) {
-            return true;
-        }
-        if v.units.iter().any(|u| {
-            u.owner == p.id
-                && u.military
-                && u.kind != UnitKind::Scout
-                && self
-                    .ctx
-                    .own_cities
-                    .iter()
-                    .any(|c| c.pos.distance(u.pos) <= 8)
-        }) {
-            return true;
-        }
-        self.ctx.own_cities.len() < 4
-            && assessment.is_some_and(|r| r.rush_capable)
-            && v.army_of(p.id) > v.army_of(v.me)
-            && crate::opportunity::legal_declaration(v, p.team)
-    }
-
     /// Hard next to a rusher (`OpponentAssessment::aggressive_neighbor`: rush-capable by its
     /// public rules within striking range, or massing at our border, or a declarer of wars):
     /// one Scout stands sentry on the tile we may enter that is closest to its city nearest us,
     /// so its army is seen while it gathers and the border readiness (Walls, a shooter, the
     /// defended expansion) starts in time (user, 2026-10-07: "I park my scout around their
     /// cities to get visibility on their troop movements... to get an early warning").
-    fn post_sentry(&mut self, scouts: &[&UnitView], mode: SentryMode) {
+    fn post_sentry(&mut self, scouts: &[&UnitView]) {
         if !self.hard_defense() || self.decisions.sentry == 0 {
             return;
         }
@@ -2268,14 +2201,7 @@ impl Planner<'_> {
             if !(rusher || self.decisions.sentry >= 2 && d <= crate::opponents::NEIGHBOR_RADIUS) {
                 continue;
             }
-            let include = match mode {
-                SentryMode::All => true,
-                SentryMode::ActiveOnly => self.active_sentry_threat(p, assessment),
-                SentryMode::PassiveOnly => !self.active_sentry_threat(p, assessment),
-            };
-            if include {
-                watched.push((!rusher, d, c.pos));
-            }
+            watched.push((!rusher, d, c.pos));
         }
         watched.sort();
         let mut free: Vec<&UnitView> = scouts
@@ -2568,13 +2494,6 @@ impl Planner<'_> {
 
 /// How far from the watched city a sentry post may be (`post_sentry`).
 const SENTRY_RADIUS: i32 = 6;
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum SentryMode {
-    All,
-    ActiveOnly,
-    PassiveOnly,
-}
 
 #[cfg(test)]
 mod timeout_tests {

@@ -25,7 +25,7 @@
 //! `wars` records the seat's fronts (living rival teams at War with it) at the start of each
 //! turn and every war and Peace that began for it (`rush_ladder/wars.rs`).
 //! `--assembly-trace 1` adds `assembly_capture` to each row: how far every seat's waiting
-//! operations got towards the safe target capture of gene `operation_assembly_capture`, and
+//! operations got towards safely occupying their empty 0 HP target, and
 //! every empire's faction and final cities, VP and survival, and the captures and final owner of
 //! every city a waiting operation found at 0 HP (docs/sim-results/ai-quality/operation-assembly-capture/).
 //! Decision traces are optional separate JSONL files (inclusive window) with the measured

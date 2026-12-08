@@ -950,123 +950,6 @@ impl Planner<'_> {
             }))
     }
 
-    /// True when a visible at-war enemy combat unit can strike `city` within 2 turns
-    /// (or the city is already threatened this turn). Uses only observed view data.
-    pub(crate) fn imminent_city_threat(&self, city: &CityView) -> bool {
-        if self.defense_risk(city, None).threatened {
-            return true;
-        }
-        let v = self.view();
-        self.ctx.enemy_units.iter().any(|e| {
-            e.military
-                && composition::is_combat(e.kind)
-                && !e.owner.is_barbarian()
-                && v.at_war(v.me, e.owner)
-                && self.ctx.reachable(e.pos, city.pos)
-                && crate::door::strike_turns(e, city.pos) <= 2
-        })
-    }
-
-    /// True when this is the empire's last surviving city with a reachable at-war enemy near
-    /// or recently seen near the gate, and our combat army is at most one unit.
-    pub(crate) fn last_city_at_war_underdefended(&self, city: &CityView) -> bool {
-        if self.ctx.own_cities.len() != 1 || city.detail.as_ref().is_none_or(|d| d.resistance > 0) {
-            return false;
-        }
-        let v = self.view();
-        let reachable_enemy = self.ctx.enemy_units.iter().any(|enemy| {
-            enemy.military
-                && !enemy.owner.is_barbarian()
-                && v.at_war(v.me, enemy.owner)
-                && enemy.pos.distance(city.pos) <= self.decisions.lone_city_radius
-                && self.ctx.reachable(enemy.pos, city.pos)
-        }) || self.ctx.remembered_threats.iter().any(|enemy| {
-            v.turn.saturating_sub(enemy.seen_turn) <= 5
-                && !enemy.owner.is_barbarian()
-                && v.at_war(v.me, enemy.owner)
-                && enemy.pos.distance(city.pos) <= self.decisions.lone_city_radius
-                && self.ctx.reachable(enemy.pos, city.pos)
-        });
-        if !reachable_enemy {
-            return false;
-        }
-        let combat_units = self
-            .ctx
-            .own_units
-            .iter()
-            .filter(|u| u.military && composition::is_combat(u.kind))
-            .count();
-        combat_units <= 1
-    }
-
-    /// Suppress optional economic `BuyItem` purchases (buildings, improvements, Settlers)
-    /// when at war with an imminently threatened city or last-city existential war that
-    /// has not yet bought a defender this turn and still has a buyable combat unit option.
-    pub(crate) fn suppress_economic_buy(&self) -> bool {
-        if self.decisions.imminent_city_defense == 0 {
-            return false;
-        }
-        let v = self.view();
-        if !v
-            .players
-            .iter()
-            .any(|p| p.alive && p.id != v.me && v.at_war(v.me, p.id))
-        {
-            return false;
-        }
-        self.ctx.own_cities.iter().any(|c| {
-            let Some(d) = c.detail.as_ref() else {
-                return false;
-            };
-            if d.resistance > 0
-                || self
-                    .orders
-                    .iter()
-                    .any(|o| matches!(o, Order::BuyItem { city, .. } if *city == c.id))
-            {
-                return false;
-            }
-            let can_buy_defender = d.options.iter().any(|o| {
-                is_military_unit(o.item)
-                    && o.buy_cost.is_some_and(|cost| cost > 0)
-                    && o.buy_block
-                        .is_none_or(|b| matches!(b, legatum_core::economy::BuyBlock::NotEnoughGold))
-            });
-            if !can_buy_defender {
-                return false;
-            }
-            if self.last_city_at_war_underdefended(c) {
-                return true;
-            }
-            if !self.imminent_city_threat(c) {
-                return false;
-            }
-            let held = self
-                .ctx
-                .own_units
-                .iter()
-                .filter(|u| {
-                    u.military && composition::is_combat(u.kind) && u.pos.distance(c.pos) <= 2
-                })
-                .count();
-            let approaching_power: i32 = self
-                .ctx
-                .enemy_units
-                .iter()
-                .filter(|e| {
-                    e.military
-                        && composition::is_combat(e.kind)
-                        && !e.owner.is_barbarian()
-                        && v.at_war(v.me, e.owner)
-                        && self.ctx.reachable(e.pos, c.pos)
-                        && crate::door::strike_turns(e, c.pos) <= 2
-                })
-                .map(|e| crate::analysis::threat_power(v, e))
-                .sum();
-            held < 2 || approaching_power > self.local_defense(c)
-        })
-    }
-
     /// What losing this unit would cost us, in Production: its Production value scaled by
     /// health, plus the stake it holds. The only defender standing in a city at risk
     /// carries that city (a newly captured city in resistance, a damaged one, or one with
@@ -1544,25 +1427,13 @@ impl Planner<'_> {
                 city_tally.army -= 1;
                 city_tally.rangers -= i32::from(composition::is_ranged_line(unit));
             }
-            // Gene `war_footing`: a long peacetime build is reconsidered with an enemy army near.
-            let footing = self.decisions.war_footing > 0
-                && self.difficulty == AiDifficulty::Hard
-                && !self.keep_committed_settler(c)
-                && d.producing.is_some_and(|item| {
-                    !is_military_unit(item)
-                        && !matches!(item, ProductionItem::Building { building }
-                            if data::building_family(building) == BuildingKind::Walls)
-                })
-                && d.turns_to_complete.is_some_and(|t| t > 2)
-                && self.enemy_near(c, 8)
-                && (self.decisions.war_footing < 2 || self.footing_outmatched(c));
             let egypt_stalled = self.faction == Faction::Egypt
                 && self.difficulty == AiDifficulty::Hard
                 && self.decisions.egypt_food_buildings > 0
                 && self.view().rule_experiments.egypt_construction()
                 && matches!(d.producing, Some(ProductionItem::Building { .. }))
                 && d.yields.total.food <= 2 * c.population;
-            if (reconsider || footing || abandon_wonder || egypt_stalled || d.producing.is_none()
+            if (reconsider || abandon_wonder || egypt_stalled || d.producing.is_none()
                 || matches!(d.producing, Some(ProductionItem::Project { .. })))
                 && d.resistance <= 0
                 && !self
@@ -2498,18 +2369,15 @@ impl Planner<'_> {
     /// as the city's doubled Food per worked tile less the 2 Food the citizen eats. Settlers and
     /// military units are never displaced (threat defense and expansion decide those), and an
     /// idle city grows.
-    /// Hard Egypt grows instead of training a Settler or combat unit while the city is out of
-    /// danger (`egypt_grow_to`, `egypt_peace_army`): a building Nile city does not grow, so
-    /// every unit it trains in peace costs it population.
+    /// Hard Egypt grows instead of training a combat unit while the city is out of danger and
+    /// the army already meets `egypt_peace_army`: a building Nile city does not grow, so every
+    /// unit it trains in peace costs it population.
     fn egypt_grow_instead(&self, c: &CityView, unit: UnitKind) -> bool {
         if self.difficulty != AiDifficulty::Hard {
             return false;
         }
-        let grow_to = self.decisions.egypt_grow_to;
         let peace_army = self.decisions.egypt_peace_army;
-        let settler = unit == UnitKind::Settler;
-        let combat = composition::is_combat(unit);
-        if !(settler || combat) || (grow_to <= 0 && peace_army <= 0) {
+        if !composition::is_combat(unit) || peace_army <= 0 {
             return false;
         }
         let view = self.view();
@@ -2530,25 +2398,19 @@ impl Planner<'_> {
         if danger {
             return false;
         }
-        if grow_to > 0 && c.population < grow_to {
-            return true;
-        }
-        if combat && peace_army > 0 {
-            let cities = view.cities.iter().filter(|x| x.owner == me).count() as i64;
-            let army = view
-                .units
-                .iter()
-                .filter(|u| {
-                    u.owner == me
-                        && u.military
-                        && u.kind != UnitKind::Scout
-                        && composition::is_combat(u.kind)
-                })
-                .count() as i64;
-            let cap = (cities * i64::from(peace_army) / 100).max(1);
-            return army >= cap;
-        }
-        false
+        let cities = view.cities.iter().filter(|x| x.owner == me).count() as i64;
+        let army = view
+            .units
+            .iter()
+            .filter(|u| {
+                u.owner == me
+                    && u.military
+                    && u.kind != UnitKind::Scout
+                    && composition::is_combat(u.kind)
+            })
+            .count() as i64;
+        let cap = (cities * i64::from(peace_army) / 100).max(1);
+        army >= cap
     }
 
     fn egypt_nile_choice(
@@ -2672,9 +2534,6 @@ impl Planner<'_> {
         } else {
             None
         };
-        let door = door
-            .or_else(|| self.war_footing_build(c))
-            .or_else(|| self.early_army_build(c, tally));
         let chosen = door
             .or_else(|| self.rome_opening_build(c))
             .or_else(|| self.choose_item_inner(ci, c, tally));
@@ -3046,107 +2905,6 @@ impl Planner<'_> {
             }
             _ => true,
         }
-    }
-
-    /// Gene `early_army`: the cheapest melee unit while the empire is below its opening floor.
-    fn early_army_build(&self, c: &CityView, tally: &Tally) -> Option<ProductionItem> {
-        let cap = self.decisions.early_army;
-        if cap == 0 || self.difficulty != AiDifficulty::Hard {
-            return None;
-        }
-        let turn = self.view().turn;
-        if turn >= 30 {
-            return None;
-        }
-        let floor = (1 + i32::from(turn >= 3) + i32::from(turn >= 12)).min(cap);
-        if tally.army >= floor {
-            return None;
-        }
-        self.quick_defender(c, false)
-            .and_then(|item| self.early_choice(item, "early army floor"))
-    }
-
-    /// True when an empire at war with us has a military unit within `radius` of this city.
-    fn enemy_near(&self, c: &CityView, radius: i32) -> bool {
-        let v = self.view();
-        v.units.iter().any(|u| {
-            u.military
-                && u.owner != v.me
-                && v.at_war(v.me, u.owner)
-                && u.pos.distance(c.pos) <= radius
-        })
-    }
-
-    /// Gene `war_footing`: an enemy army near the city puts it on a war footing: finish Walls
-    /// under way, otherwise train the strongest defender per turn of training.
-    fn war_footing_build(&self, c: &CityView) -> Option<ProductionItem> {
-        if self.decisions.war_footing == 0
-            || self.difficulty != AiDifficulty::Hard
-            || !self.enemy_near(c, 8)
-            || (self.decisions.war_footing >= 2 && !self.footing_outmatched(c))
-        {
-            return None;
-        }
-        if let Some(item @ ProductionItem::Building { building }) =
-            c.detail.as_ref().and_then(|d| d.producing)
-            && data::building_family(building) == BuildingKind::Walls
-        {
-            return self.early_choice(item, "war footing: finish Walls");
-        }
-        self.quick_defender(c, true)
-            .and_then(|item| self.early_choice(item, "war footing: defender"))
-    }
-
-    /// Level 2 of `war_footing`: only an empire that declared on us, with more force near the
-    /// city than defends it.
-    fn footing_outmatched(&self, c: &CityView) -> bool {
-        let v = self.view();
-        let declared_on_us = v.diplomacy.relations.iter().any(|r| {
-            (r.a == v.team || r.b == v.team)
-                && r.state == legatum_core::diplomacy::RelationState::War
-                && !r.declarers.is_empty()
-                && !r.declarers.contains(&v.team)
-        });
-        let ci = self.ctx.own_cities.iter().position(|o| o.id == c.id);
-        declared_on_us && ci.is_some_and(|ci| self.ctx.threat[ci] > self.local_defense(c))
-    }
-
-    /// The melee (or, with `ranged`, also ranged) unit with the most strength per turn of
-    /// training that this city can start now; with `ranged` false, the cheapest melee unit.
-    fn quick_defender(&self, c: &CityView, ranged: bool) -> Option<ProductionItem> {
-        let rules = self.view().rule_experiments;
-        let candidates: Vec<_> = c
-            .detail
-            .as_ref()?
-            .options
-            .iter()
-            .filter(|o| o.turns > 0 && o.resource_blocker.is_none())
-            .filter_map(|o| match o.item {
-                ProductionItem::Unit { unit }
-                    if composition::is_melee_line(unit)
-                        || (ranged && composition::is_ranged_line(unit)) =>
-                {
-                    Some((o, unit))
-                }
-                _ => None,
-            })
-            .collect();
-        let floor = self.modern_floor(candidates.iter().map(|(_, unit)| *unit));
-        candidates
-            .into_iter()
-            .filter(|(_, unit)| data::unit_era_tier(*unit) >= floor)
-            .max_by_key(|(o, unit)| {
-                let stats = rules.unit_stats_for(self.faction, *unit);
-                if ranged {
-                    (
-                        stats.strength.max(stats.ranged) * 100 / o.turns.max(1),
-                        -o.cost,
-                    )
-                } else {
-                    (-o.cost, stats.strength)
-                }
-            })
-            .map(|(o, _)| o.item)
     }
 
     fn early_choice(&self, item: ProductionItem, gate: &'static str) -> Option<ProductionItem> {
@@ -5593,15 +5351,7 @@ impl Planner<'_> {
         let added_upkeep = upkeep(military + purchased + 1) - upkeep(military);
         for (ci, c) in self.ctx.own_cities.iter().enumerate() {
             let d = c.detail.as_ref().expect("own city");
-            let imminent_defense = self.decisions.imminent_city_defense > 0;
-            let imminent_undefended = imminent_defense
-                && self.imminent_city_threat(c)
-                && !self.ctx.own_units.iter().any(|u| {
-                    u.military && composition::is_combat(u.kind) && u.pos.distance(c.pos) <= 2
-                });
             let exposed_capture = self.last_city_front(c)
-                || (imminent_defense && self.last_city_at_war_underdefended(c))
-                || imminent_undefended
                 || self.ctx.own_cities.iter().any(|front| {
                     front.id != c.id
                         && front.hp * 2 <= front.max_hp
@@ -6013,20 +5763,7 @@ impl Planner<'_> {
         cities
             .sort_by_key(|(threat, c)| (std::cmp::Reverse(*threat - self.local_defense(c)), c.id));
         for (threat, c) in cities {
-            let imminent_defense = self.decisions.imminent_city_defense > 0;
-            let imminent = imminent_defense && self.imminent_city_threat(c);
-            let last_city = imminent_defense && self.last_city_at_war_underdefended(c);
-            let held = self
-                .ctx
-                .own_units
-                .iter()
-                .filter(|u| {
-                    u.military && composition::is_combat(u.kind) && u.pos.distance(c.pos) <= 2
-                })
-                .count();
-            let needs_defender = (threat > 0 && self.local_defense(c) < threat * 5 / 4)
-                || (imminent && held < 2)
-                || last_city;
+            let needs_defender = threat > 0 && self.local_defense(c) < threat * 5 / 4;
             if !needs_defender
                 || self
                     .orders
@@ -6039,7 +5776,7 @@ impl Planner<'_> {
             if d.resistance > 0 {
                 continue;
             }
-            if !imminent && !last_city && self.military_upgrade_hold(c) {
+            if self.military_upgrade_hold(c) {
                 continue;
             }
             let units = self.upkeep_unit_count();
@@ -6051,15 +5788,8 @@ impl Planner<'_> {
                 .max(0)
                 * 10;
             let keep = keep.max(self.live_goal_floor());
-            // Gene `buy_hold` 2: readiness leaves the held Gold unless an attack can arrive now
-            // (or, with `imminent_city_defense` > 0, within 2 turns or at an empire's lone
-            // underdefended city at war).
-            let release_hold = if imminent_defense {
-                imminent || last_city
-            } else {
-                self.defense_risk(c, None).threatened
-            };
-            let keep = if self.decisions.buy_hold >= 2 && !release_hold {
+            // Gene `buy_hold` 2: readiness leaves the held Gold unless an attack can arrive now.
+            let keep = if self.decisions.buy_hold >= 2 && !self.defense_risk(c, None).threatened {
                 keep.max(self.gold_reserve() + self.held_gold())
             } else {
                 keep
@@ -6137,8 +5867,8 @@ impl Planner<'_> {
 
     /// Hard Mongols: buy adjacent explored unowned strategic-resource tiles (Iron first, then
     /// Coal/Oil) within work radius so cities can Mine them immediately instead of waiting for
-    /// natural border growth. Runs inside `plan_buy` after `suppress_economic_buy` using the
-    /// shared economic purchase reserve and decision-view tile quote.
+    /// natural border growth. Runs inside `plan_buy` using the shared economic purchase reserve
+    /// and decision-view tile quote.
     fn buy_mongol_strategic_tiles(&mut self, reserve: i32) {
         use legatum_core::resources::Resource;
         let v = self.view();
@@ -6368,9 +6098,6 @@ impl Planner<'_> {
                     return;
                 }
             }
-        }
-        if self.suppress_economic_buy() {
-            return;
         }
         // Gene `buy_hold`: routine purchases leave the Gold the spike and emergencies want.
         let held = self.held_gold();
@@ -6689,13 +6416,10 @@ impl Planner<'_> {
                     .sum();
                 enemy > self.local_defense(c)
             };
-            let imminent_defense = self.decisions.imminent_city_defense > 0;
-            let imminent = imminent_defense && self.imminent_city_threat(c);
-            let last_city = imminent_defense && self.last_city_at_war_underdefended(c);
-            if ((!near_enemy || (held >= 2 && !outmatched)) && !last_city) || d.resistance > 0 {
+            if !near_enemy || (held >= 2 && !outmatched) || d.resistance > 0 {
                 continue;
             }
-            if !imminent && !last_city && self.military_upgrade_hold(c) {
+            if self.military_upgrade_hold(c) {
                 continue;
             }
             // A city that already has this turn's purchase (door defense, a rescue) has its
@@ -6707,10 +6431,11 @@ impl Planner<'_> {
             {
                 continue;
             }
-            // With `imminent_city_defense` > 0, imminent 2-turn threats and last-city existential
-            // wars spend held Gold down to solvency and live goals (while still respecting a saved
-            // cash goal unless falling); preemptive buys keep the usual reserve and held Gold.
-            let keep = if (imminent || last_city || (self.mongol_horde() && near_enemy))
+            // A Mongol horde near an enemy spends held Gold down to solvency and live goals (while
+            // still respecting a saved cash goal unless falling); preemptive buys keep the usual
+            // reserve and held Gold.
+            let keep = if self.mongol_horde()
+                && near_enemy
                 && !(self.saving_for_goal() && !self.hoard_spent_at_war())
             {
                 ((self.marginal_military_upkeep() - self.view().economy.gold_per_turn.total).max(0)
@@ -6723,12 +6448,7 @@ impl Planner<'_> {
                     * 10)
                     .max(self.gold_reserve())
                     .max(self.live_goal_floor());
-                let release_hold = if imminent_defense {
-                    imminent || last_city || (self.mongol_horde() && near_enemy)
-                } else {
-                    self.defense_risk(c, None).threatened
-                };
-                if self.decisions.buy_hold >= 2 && !release_hold {
+                if self.decisions.buy_hold >= 2 && !self.defense_risk(c, None).threatened {
                     keep.max(self.gold_reserve() + self.held_gold())
                 } else {
                     keep
@@ -10080,9 +9800,9 @@ mod coastal_fish_tests {
     }
 
     #[test]
-    fn mongol_strategic_tile_buy_respects_economic_guard_and_air_budget() {
+    fn mongol_strategic_tile_buy_counts_in_the_air_budget() {
         use legatum_core::resources::Resource;
-        use legatum_core::{GameSetup, TechId, Terrain, UnitKind, new_game, player_view};
+        use legatum_core::{GameSetup, TechId, Terrain, new_game, player_view};
 
         let mut setup = GameSetup::all_ai(957);
         setup.players.truncate(2);
@@ -10092,7 +9812,6 @@ mod coastal_fish_tests {
         setup.players[1].difficulty = AiDifficulty::Hard;
         let mut state = new_game(&setup);
         let me = state.players[0].id;
-        let rival = state.players[1].id;
         state.player_mut(me).techs.insert(TechId::BronzeWorking);
         state.player_mut(me).techs.insert(TechId::IronWorking);
         state.player_mut(me).gold = 400;
@@ -10146,54 +9865,6 @@ mod coastal_fish_tests {
         assert!(
             spent >= expected_quote,
             "air::planned_gold_spent ({spent}) must include BuyTile quote ({expected_quote})"
-        );
-
-        // Under active war threat right beside the city with `imminent_city_defense` enabled and
-        // ample Gold (400, well above reserve), `suppress_economic_buy` blocks the tile purchase
-        // so held Gold and the city purchase slot stay protected.
-        let adj = city_pos
-            .neighbors()
-            .into_iter()
-            .find(|&h| {
-                state
-                    .map
-                    .get(h)
-                    .is_some_and(|t| t.terrain.is_land() && t.terrain != Terrain::Mountains)
-                    && !state.units.values().any(|u| u.pos == h)
-            })
-            .expect("adjacent land tile");
-        state.player_mut(me).gold = 400;
-        let me_team = state.player(me).team;
-        let rival_team = state.player(rival).team;
-        if let Some(dip) = state.diplomacy.as_mut()
-            && let Some(rel) = dip.relations.iter_mut().find(|r| {
-                (r.a == me_team && r.b == rival_team) || (r.b == me_team && r.a == rival_team)
-            })
-        {
-            rel.state = legatum_core::diplomacy::RelationState::War;
-        }
-        let mut enemy = state
-            .units
-            .values()
-            .find(|u| u.owner == rival)
-            .expect("rival unit")
-            .clone();
-        let next_uid =
-            legatum_core::UnitId(state.units.keys().map(|id| id.0).max().unwrap_or(0) + 1);
-        enemy.id = next_uid;
-        enemy.kind = UnitKind::Spearman;
-        enemy.pos = adj;
-        state.units.insert(next_uid, enemy);
-        let war_view = player_view(&state, me);
-        let mut war_brain =
-            crate::ScriptedBrain::with_difficulty(Faction::Mongols, 957, me, AiDifficulty::Hard);
-        war_brain.decisions.imminent_city_defense = 1;
-        let war_orders = war_brain.plan(&war_view);
-        assert!(
-            !war_orders
-                .iter()
-                .any(|o| matches!(o, Order::BuyTile { city, .. } if *city == city_id)),
-            "threatened Hard Mongols must not spend Gold/buy slot on BuyTile; orders={war_orders:?}"
         );
     }
 }
