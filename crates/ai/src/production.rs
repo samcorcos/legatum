@@ -6982,6 +6982,9 @@ mod bombardment_purchase_tests {
         let pick = |view: &legatum_core::PlayerView| {
             let mut p = Planner::new(view, Knobs::for_faction(Faction::India), Faction::India, 7);
             p.difficulty = legatum_core::AiDifficulty::Hard;
+            // Every tech is known, so the supply-shortage floor would refuse both Era I options;
+            // this test is about stored Production, not that floor.
+            p.decisions.no_obsolete_supply_fallback = 0;
             p.choose_item_inner(1, &view.cities[1], &tally)
         };
         let mut view = view;
