@@ -397,6 +397,7 @@ impl ScriptedBrain {
                     joint_tactics: false,
                     value_fn: false,
                     win_plan: false,
+                    neural_tactics: false,
                     ..c
                 }),
             search_log: Vec::new(),
@@ -1186,13 +1187,18 @@ impl ScriptedBrain {
             None => orders,
         };
         // Hard+Search tactics: the engaged units' orders this turn are searched.
-        match self
-            .search
-            .filter(|c| (c.tactics || c.joint_tactics) && self.difficulty == AiDifficulty::Hard)
-        {
+        match self.search.filter(|c| {
+            (c.tactics || c.joint_tactics || c.neural_tactics)
+                && self.difficulty == AiDifficulty::Hard
+        }) {
             Some(config) => {
                 let before = trace.before(&orders);
-                let (orders, event) = if config.joint_tactics {
+                let (orders, event) = if config.neural_tactics {
+                    (
+                        crate::search::neural_tactics::refine_attack_orders(view, orders),
+                        None,
+                    )
+                } else if config.joint_tactics {
                     crate::search::joint_tactics::choose(self, &config, view, orders)
                 } else {
                     crate::search::tactics::choose(self, &config, view, orders)

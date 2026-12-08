@@ -14,6 +14,8 @@
 
 mod determinize;
 pub mod joint_tactics;
+pub mod neural_tactics;
+pub mod neural_tactics_weights;
 pub mod tactics;
 pub mod value_fn;
 pub mod win_plan;
@@ -133,6 +135,9 @@ pub struct SearchConfig {
     /// value-guided tech queue, surplus gold upgrades/buys, and diplomacy restraint).
     #[serde(default)]
     pub win_plan: bool,
+    /// `nt`: Default-off sim-only attack-only Neural Tactical Combat Transformer (#1122 Step 2b).
+    #[serde(default)]
+    pub neural_tactics: bool,
 }
 
 fn one() -> u8 {
@@ -170,6 +175,7 @@ impl Default for SearchConfig {
             joint_tactics_budget: 0,
             value_fn: false,
             win_plan: false,
+            neural_tactics: false,
         }
     }
 }
@@ -260,10 +266,11 @@ impl SearchConfig {
                 "jtb" => c.joint_tactics_budget = num()?.min(u16::MAX as u32) as u16,
                 "vf" => c.value_fn = true,
                 "wp" => c.win_plan = true,
+                "nt" => c.neural_tactics = true,
                 "omniscient" => c.omniscient = true,
                 _ => {
                     return Err(format!(
-                        "unknown search option '{part}' (k, h, d, o, oh, v, t, e, p, w, g, f, s, sh, x, xh, xc, z, r, a, c, y, jt, jtb, vf, wp, omniscient)"
+                        "unknown search option '{part}' (k, h, d, o, oh, v, t, e, p, w, g, f, s, sh, x, xh, xc, z, r, a, c, y, jt, jtb, vf, wp, nt, omniscient)"
                     ));
                 }
             }
@@ -339,6 +346,9 @@ impl SearchConfig {
         }
         if self.win_plan {
             s += "-wp";
+        }
+        if self.neural_tactics {
+            s += "-nt";
         }
         if self.omniscient {
             s += "-omniscient";
