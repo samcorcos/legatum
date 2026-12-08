@@ -4521,27 +4521,11 @@ impl Planner<'_> {
                                 + supply
                                 - self.legacy_foundry_food_cost(building)
                         }
-                        BuildingKind::University => {
-                            140 + k.science * 5
-                                + self.trailing_science_building_bonus(
-                                    ci,
-                                    c,
-                                    opt,
-                                    t,
-                                    BuildingKind::University,
-                                )
-                        }
+                        BuildingKind::University => 140 + k.science * 5,
                         BuildingKind::ResearchLab => {
                             let window = 40;
                             if opt.turns >= 0 && opt.turns + window <= self.turns_remaining() {
                                 200 + k.science * 6
-                                    + self.trailing_science_building_bonus(
-                                        ci,
-                                        c,
-                                        opt,
-                                        t,
-                                        BuildingKind::ResearchLab,
-                                    )
                             } else {
                                 0
                             }
@@ -4640,16 +4624,7 @@ impl Planner<'_> {
                             };
                             80 + k.economy * 3 + toll + self.swiss_market_priority() + goal
                         }
-                        BuildingKind::Library => {
-                            80 + k.science * 4
-                                + self.trailing_science_building_bonus(
-                                    ci,
-                                    c,
-                                    opt,
-                                    t,
-                                    BuildingKind::Library,
-                                )
-                        }
+                        BuildingKind::Library => 80 + k.science * 4,
                         BuildingKind::YamRelayStation => self.hall_value(c, opt.turns),
                         BuildingKind::ImperialDiwan => {
                             if self.faction == Faction::India && self.goal_pending() {
@@ -4736,50 +4711,6 @@ impl Planner<'_> {
                         BuildingKind::Castle | BuildingKind::StarFort => return 0,
                     }
             }
-        }
-    }
-
-    /// Catch-up science-building priority for a Hard empire trailing the public leader in
-    /// era, VP, or science pace (`trailing_science_focus`). Strict Pillar 6 (public standings
-    /// only) and never overrides immediate city-defense survival emergencies or basic garrisons.
-    fn trailing_science_building_bonus(
-        &self,
-        ci: usize,
-        c: &CityView,
-        opt: &ProductionOption,
-        t: &Tally,
-        building: BuildingKind,
-    ) -> i32 {
-        let pressure = self.trailing_science_pressure();
-        if pressure <= 0 {
-            return 0;
-        }
-        let d = c.detail.as_ref().expect("own city detail");
-        let threat = self.ctx.threat[ci] - self.ctx.barbarian_threat[ci];
-        let cities = self.ctx.own_cities.len() as i32;
-        if threat > 0
-            || self.assessed_border_threat(c.pos)
-            || self.threat_exposure(c) >= 2
-            || self.conqueror_alarm(c) > self.local_defense(c)
-            || self.last_city_front(c)
-            || self.visible_threat_approach(c)
-            || (!c.walls && t.army < cities)
-        {
-            return 0;
-        }
-        // Only boost in productive, fed cities that can finish the building with time to pay off.
-        if opt.turns <= 0
-            || opt.turns > 28
-            || opt.turns + 30 > self.turns_remaining()
-            || d.yields.total.food < 2 * c.population
-        {
-            return 0;
-        }
-        match building {
-            BuildingKind::Library => 900 + pressure * 300,
-            BuildingKind::University => 1100 + pressure * 350,
-            BuildingKind::ResearchLab => 900 + pressure * 300,
-            _ => 0,
         }
     }
 
@@ -8655,166 +8586,6 @@ mod ai_caps_tests {
             run(860, &[TechId::MilitaryEngineering]),
             3,
             "with MilitaryEngineering rounding (5 * 88 = 440 reserve), 3rd buy should be affordable"
-        );
-    }
-
-    #[test]
-    fn trailing_ai_prioritizes_library_and_university_in_safe_productive_city() {
-        let mut view = ViewBuilder::new(24, 16)
-            .known_techs(&[
-                TechId::Writing,
-                TechId::Education,
-                TechId::BronzeWorking,
-                TechId::Masonry,
-                TechId::Currency,
-            ])
-            .city(1, ME, off(4, 6), 6)
-            .unit(10, ME, UnitKind::Spearman, off(4, 6))
-            .build();
-        view.turn = 95;
-        view.turn_limit = Some(300);
-        view.economy.science_per_turn.total = 8;
-        view.players[0].era = 2; // Classical (1-based)
-        view.players[0].vp = 2;
-        view.players[2].era = 4; // Leader is 2 eras ahead
-        view.players[2].vp = 9;
-        view.players[2].science = 40;
-
-        let city = &mut view.cities[0];
-        city.walls = true;
-        let detail = city.detail.as_mut().unwrap();
-        detail.yields.total.food = 14;
-        detail.yields.total.production = 12;
-        detail.buildings.push(BuildingKind::Workshop);
-        detail.buildings.push(BuildingKind::Granary);
-
-        let mut lib_opt = detail
-            .options
-            .iter()
-            .find(|o| {
-                o.item
-                    == ProductionItem::Building {
-                        building: BuildingKind::Library,
-                    }
-            })
-            .cloned()
-            .expect("Library option");
-        lib_opt.turns = 7;
-        lib_opt.yields = detail.yields.clone();
-
-        let mut uni_opt = lib_opt.clone();
-        uni_opt.item = ProductionItem::Building {
-            building: BuildingKind::University,
-        };
-        uni_opt.cost = 160;
-        uni_opt.turns = 14;
-
-        let mut p_on = Planner::new(&view, Knobs::for_faction(Faction::Rome), Faction::Rome, 7);
-        p_on.difficulty = AiDifficulty::Hard;
-        p_on.decisions.trailing_science_focus = 1;
-
-        let mut p_off = Planner::new(&view, Knobs::for_faction(Faction::Rome), Faction::Rome, 7);
-        p_off.difficulty = AiDifficulty::Hard;
-        assert_eq!(p_off.decisions.trailing_science_focus, 0);
-
-        let mut tally = empty_tally();
-        tally.army = 2;
-        assert_eq!(
-            p_off.trailing_science_building_bonus(
-                0,
-                &view.cities[0],
-                &lib_opt,
-                &tally,
-                BuildingKind::Library,
-            ),
-            0,
-            "default trailing_science_focus=0 must be a no-op"
-        );
-        let lib_on = p_on.item_value(0, &view.cities[0], &lib_opt, &tally);
-        let lib_off = p_off.item_value(0, &view.cities[0], &lib_opt, &tally);
-        let uni_on = p_on.item_value(0, &view.cities[0], &uni_opt, &tally);
-        let uni_off = p_off.item_value(0, &view.cities[0], &uni_opt, &tally);
-
-        assert!(
-            lib_on > lib_off + 1000,
-            "trailing Hard AI should strongly boost Library in a safe productive city ({lib_on} vs {lib_off})"
-        );
-        assert!(
-            uni_on > uni_off + 1200,
-            "trailing Hard AI should strongly boost University in a safe productive city ({uni_on} vs {uni_off})"
-        );
-    }
-
-    #[test]
-    fn trailing_ai_does_not_override_survival_emergency_for_library_or_university() {
-        let mut view = ViewBuilder::new(24, 16)
-            .known_techs(&[TechId::Writing, TechId::Education, TechId::Masonry])
-            .city(1, ME, off(4, 6), 6)
-            .unit(10, ME, UnitKind::Spearman, off(4, 6))
-            // Hostile army right beside the city -> immediate survival threat (ViewBuilder sets war)
-            .unit(20, ENEMY, UnitKind::Knight, off(5, 6))
-            .unit(21, ENEMY, UnitKind::Knight, off(5, 5))
-            .build();
-        view.turn = 95;
-        view.turn_limit = Some(300);
-        view.economy.science_per_turn.total = 8;
-        view.players[0].era = 2;
-        view.players[0].vp = 2;
-        view.players[2].era = 4;
-        view.players[2].vp = 9;
-        view.players[2].science = 40;
-
-        let city = &mut view.cities[0];
-        let detail = city.detail.as_mut().unwrap();
-        detail.yields.total.food = 14;
-        detail.yields.total.production = 12;
-        let mut lib_opt = detail
-            .options
-            .iter()
-            .find(|o| {
-                o.item
-                    == ProductionItem::Building {
-                        building: BuildingKind::Library,
-                    }
-            })
-            .cloned()
-            .expect("Library option");
-        lib_opt.turns = 7;
-        lib_opt.yields = detail.yields.clone();
-
-        let mut uni_opt = lib_opt.clone();
-        uni_opt.item = ProductionItem::Building {
-            building: BuildingKind::University,
-        };
-        uni_opt.cost = 160;
-        uni_opt.turns = 14;
-
-        let mut p = Planner::new(&view, Knobs::for_faction(Faction::Rome), Faction::Rome, 7);
-        p.difficulty = AiDifficulty::Hard;
-        p.decisions.trailing_science_focus = 1;
-        let mut tally = empty_tally();
-        tally.army = 2;
-        assert_eq!(
-            p.trailing_science_building_bonus(
-                0,
-                &view.cities[0],
-                &lib_opt,
-                &tally,
-                BuildingKind::Library,
-            ),
-            0,
-            "trailing science bonus must be 0 under immediate city-defense emergency"
-        );
-        assert_eq!(
-            p.trailing_science_building_bonus(
-                0,
-                &view.cities[0],
-                &uni_opt,
-                &tally,
-                BuildingKind::University,
-            ),
-            0,
-            "trailing science bonus for University must be 0 under immediate city-defense emergency"
         );
     }
 }

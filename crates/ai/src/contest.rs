@@ -224,8 +224,7 @@ impl Planner<'_> {
     /// Known camps a rival Celts' Raise the Warbands needs, while that team holds its target (or
     /// is projected at it) with no more than the goal's VP to spare. At War with the Celts the
     /// force walks in; at Peace (no armed unit may enter their land) the removal needs a legal
-    /// surprise declaration this turn, which the multi-front rule never blocks against a team
-    /// holding a victory countdown.
+    /// surprise declaration this turn.
     pub(crate) fn denial_sources(&self) -> Vec<DenialSource> {
         let v = self.view();
         let mut out = Vec::new();
@@ -236,10 +235,7 @@ impl Planner<'_> {
         {
             let team = v.team_of(p.id);
             let needs_war = !v.at_war(v.me, p.id);
-            if needs_war
-                && (!crate::opportunity::legal_declaration(v, team)
-                    || self.multifront_war_blocked(team))
-            {
+            if needs_war && !crate::opportunity::legal_declaration(v, team) {
                 continue;
             }
             let Some(goal) = p
