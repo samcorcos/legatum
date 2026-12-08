@@ -82,7 +82,7 @@ The summary (`tools/sim/summarize_matrix.py`) validates complete shard/seed cove
 
 ## Notes & Limits
 
-- **Scope:** The hosted matrix is a paired screening/confirmation tool; the designer-seat gate still applies for AI changes.
+- **Scope:** Pair the hosted matrix with the public, checked-in human-win playtest checkpoint suite (`tools/sim/human_bench.py`, `docs/sim-results/human-bench/README.md`) to verify AI changes against human-style play — do not require private out-of-Git tapes.
 - **Security:** `workflow_dispatch` only, `permissions: contents: read`, zero secrets, SHA-pinned actions.
 - **Shard cap:** `shards` is bounded to `1..16` and `games_per_shard` to `1..100` (each shard has a 30-minute timeout on 4 vCPUs; `--all-factions` requires `games_per_shard % 88 == 0`).
 - **Determinism:** Every shard uses disjoint seeds `seed_start + shard * games_per_shard`, so baseline and candidate play the exact same seeds and rosters.

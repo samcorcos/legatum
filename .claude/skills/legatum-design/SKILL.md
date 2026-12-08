@@ -44,7 +44,7 @@ Current principles and decisions, one line each with date and who. The user's fu
 - The race panel offers **Join the coalition** against a rival that leads the next team by 3 VP or is near winning (2026-12-04): a War declaration plus Alliance offers when others already fight it, and otherwise a pledge to the coalition pact. Players rarely ally against a runaway themselves; 3 VP is where a lead starts to decide the game (418 web games).
 - Army size follows intent, no middle ground (user, 2026-10-30).
 - His games always train the AI (user, 2026-11-07, correcting an invented rule). No expensive cloud training batches (user, 2026-11-07).
-- Measure how Hard feels against a human (the designer-seat score), not only AI against AI.
+- Measure how Hard performs against human play (checked-in saved games where the human won via `tools/sim/human_bench.py` and `scenarios/`), not only AI against AI — never depend on private out-of-Git tapes.
 
 ## Current decisions worth knowing before proposing
 

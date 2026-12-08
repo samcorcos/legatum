@@ -267,7 +267,7 @@ def summarize(
         f"- **Baseline:** `{baseline_label}`",
         f"- **Candidate:** `{candidate_label}`",
         f"- **Paired games:** `{n}` scored / `{len(seeds)}` total (seeds `{seeds[0]}..{seeds[-1]}`, panics: base `{b_panics}`, cand `{c_panics}`)",
-        "- **Note:** Hosted matrix is a paired screening/confirmation run; the designer-seat gate still applies.",
+        "- **Note:** Pair with the checked-in human-win checkpoint suite (`tools/sim/human_bench.py`) for human-play verification.",
         "",
         "| Metric | Baseline | Candidate | Delta |",
         "|---|---:|---:|---:|",
