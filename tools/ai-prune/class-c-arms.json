@@ -1,0 +1,166 @@
+{
+ "arms": [
+  {
+   "label": "control",
+   "params": {}
+  },
+  {
+   "label": "faction_control",
+   "params": {
+    "faction_overrides": {
+     "Rome": {}
+    }
+   },
+   "factions": [
+    "Rome"
+   ]
+  },
+  {
+   "label": "runaway_coalition_37",
+   "params": {
+    "decisions": {
+     "runaway_coalition": 37
+    }
+   }
+  },
+  {
+   "label": "decisive_buy",
+   "params": {
+    "decisions": {
+     "decisive_buy": 0
+    }
+   }
+  },
+  {
+   "label": "contest_hold",
+   "params": {
+    "decisions": {
+     "contest_hold": 0
+    }
+   }
+  },
+  {
+   "label": "rome_second_war",
+   "params": {
+    "faction_overrides": {
+     "Rome": {
+      "rome_second_war": 0
+     },
+     "Sparta": {
+      "rome_second_war": 0
+     }
+    }
+   },
+   "factions": [
+    "Rome",
+    "Sparta"
+   ]
+  },
+  {
+   "label": "focus_fire",
+   "params": {
+    "decisions": {
+     "focus_fire": 0
+    }
+   }
+  },
+  {
+   "label": "siege_stance",
+   "params": {
+    "decisions": {
+     "siege_stance": 0
+    }
+   }
+  },
+  {
+   "label": "reachable_wars",
+   "params": {
+    "decisions": {
+     "reachable_wars": 0
+    }
+   }
+  },
+  {
+   "label": "busy_leader_front",
+   "params": {
+    "decisions": {
+     "busy_leader_front": 0
+    }
+   }
+  },
+  {
+   "label": "celts_playbook",
+   "params": {
+    "faction_overrides": {
+     "Celts": {
+      "celts_playbook": 0
+     }
+    }
+   },
+   "factions": [
+    "Celts"
+   ]
+  },
+  {
+   "label": "stale_nominee",
+   "params": {
+    "decisions": {
+     "stale_nominee": 0
+    }
+   }
+  },
+  {
+   "label": "hard_purchase_scorer",
+   "params": {
+    "decisions": {
+     "hard_purchase_scorer": 0
+    }
+   }
+  },
+  {
+   "label": "ruin_collect",
+   "params": {
+    "decisions": {
+     "ruin_collect": 0
+    }
+   }
+  },
+  {
+   "label": "rome_drill_rotation",
+   "params": {
+    "faction_overrides": {
+     "Rome": {
+      "rome_drill_rotation": 0
+     }
+    }
+   },
+   "factions": [
+    "Rome"
+   ]
+  },
+  {
+   "label": "peace_army_sites",
+   "params": {
+    "decisions": {
+     "peace_army_sites": 0
+    }
+   }
+  },
+  {
+   "label": "hollow_read",
+   "params": {
+    "decisions": {
+     "hollow_read": 0
+    }
+   }
+  },
+  {
+   "label": "sentry",
+   "params": {
+    "decisions": {
+     "sentry": 0
+    }
+   }
+  }
+ ]
+}
