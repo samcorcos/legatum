@@ -92,6 +92,7 @@ Current principles and decisions, one line each with date and who. The user's fu
 
 Use a short template: broken rule, flavour-linked constraint, path to 10 VP, visible counter. State the feasibility check result from `legatum-rules`. Offer a recommendation, not a menu. When the user pushes back, update this skill (one line here, detail in a reference) in the same turn.
 
+- **"Don't do this" is a valid outcome** (maintainer, 2026-12-08). Every design and peer review first asks whether the thing should exist at all and what happens if the requirement is deleted (pillar 1). When the answer is "nothing that matters", recommend not doing it, with the reason, what to do instead and what evidence would change the answer. It is a recommendation for the maintainer's final call (`needs-human`), never an automatic close. Method in `.claude/agents/legatum-design-reviewer.md` (step 0).
 - A building's effect must fit its identity; no dead buildings (a building that gives a faction nothing is not offered) (user and lead, 2026-10-05).
 - Never propose dropping a resource requirement because the AI misuses it (user, 2026-11-01: "a flaw in ai gameplay").
 - Every missing Civ 6 system has a recorded reason in the rules reference (`not-in-game.md`) (user, 2026-10-18).

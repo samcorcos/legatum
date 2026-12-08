@@ -8,6 +8,12 @@ Complements 6p Hard FFA benchmarks by evaluating Hard AI against:
   2. Curated human-playtest mid-game checkpoint scenarios
      (`tools/sim/fixtures/human-checkpoints.json`) via `legatum-sim scenario`,
      reporting per-checkpoint and per-category Hard hold/win rates and paired deltas.
+     Hard plays the scenario's seat, which in most checkpoints is the side the human played.
+  3. Recorded human games (`tools/sim/fixtures/human-games/`, `human_replay.py`): the human's
+     recorded orders, and a scripted stand-in for them, against the AI under test from turn 1,
+     plus Hard in the human's seat racing the human's city count.
+
+A paired run ends with `Gate: PASS` or `Gate: FAIL` (exit code 1) by the rule in `gate()`.
 
 Subcommands:
   run     Execute legatum-sim for proxy and/or checkpoints and write summary.json + report.md.
@@ -34,6 +40,56 @@ DEFAULT_MANIFEST = SCRIPT_DIR / "fixtures" / "human-checkpoints.json"
 
 sys.path.insert(0, str(SCRIPT_DIR))
 from summarize_matrix import mcnemar_two_sided_p  # noqa: E402
+import human_replay  # noqa: E402
+
+DEFAULT_GAMES = human_replay.DEFAULT_GAMES
+ALPHA = 0.05  # McNemar significance for a checkpoint or proxy regression
+
+
+def gate(report: dict[str, Any]) -> list[str]:
+    """Reasons a paired run fails; empty means PASS.
+
+    - proxy: the candidate panics, or Hard stops the proxy less often with McNemar p < ALPHA;
+    - checkpoints: pooled, or any category (`defense` included), loses more runs than it gains
+      with McNemar p < ALPHA;
+    - replay: `human_replay.verdict` (a recorded conquest lands more often, the human seat is
+      countered less often, or Hard in the human seat founds fewer cities, beyond the margins).
+    """
+    fails = []
+    proxy = report.get("proxy")
+    if proxy and "gate_verdict" in proxy:
+        if proxy["gate_verdict"] != "OK":
+            fails.append(f"proxy: {proxy['gate_verdict']} ({proxy['gate_reason']})")
+        flips = proxy["hard_stop_flips"]
+        if flips["lost"] > flips["gained"] and flips["mcnemar_p"] < ALPHA:
+            fails.append(
+                f"proxy: Hard stop rate {proxy['hard_stop_delta_pp']:+.1f} points "
+                f"(McNemar p = {flips['mcnemar_p']:.3f})"
+            )
+    cps = report.get("checkpoints")
+    if cps and "flips" in cps:
+        groups = [("pooled", cps["flips"])] + [
+            (f"category {name}", {k: roll[k] for k in ("gained", "lost", "mcnemar_p")})
+            for name, roll in cps["by_category"].items()
+        ]
+        for name, f in groups:
+            if f["lost"] > f["gained"] and f["mcnemar_p"] < ALPHA:
+                fails.append(
+                    f"checkpoints {name}: {f['lost']} runs lost vs {f['gained']} gained "
+                    f"(McNemar p = {f['mcnemar_p']:.3f})"
+                )
+    if report.get("replay"):
+        fails += human_replay.verdict(report["replay"])
+    return fails
+
+
+def gate_text(report: dict[str, Any], paired: bool) -> str:
+    if not paired:
+        return "Gate: no verdict (single arm; pass --cand-bin or --cand-params for a paired run)"
+    fails = gate(report)
+    if not fails:
+        return "Gate: PASS"
+    return "Gate: FAIL\n" + "\n".join(f"- {f}" for f in fails)
 
 
 def wilson_ci95(wins: int, n: int) -> tuple[float, float]:
@@ -1087,6 +1143,9 @@ def render_markdown(
                 )
             lines.append("")
 
+    if report.get("replay"):
+        lines.extend([human_replay.render(report["replay"], baseline_label, candidate_label), ""])
+
     return "\n".join(lines)
 
 
@@ -1225,6 +1284,27 @@ def cmd_run(args: argparse.Namespace) -> int:
         else:
             report["proxy"] = summarize_proxy_arm(base_run["games"])
 
+    if args.mode in ("all", "replay"):
+        # --ids names checkpoints or games; in --mode all it selects checkpoints only.
+        games = human_replay.load_games(
+            Path(args.games), split=args.split,
+            ids=args.ids.split(",") if args.ids and args.mode == "replay" else None,
+        )
+        salts = 4 if (args.smoke and args.replay_salts is None) else (args.replay_salts or 64)
+        base_rb = human_replay.resolve_replay_bin(args.base_replay_bin, base_bin)
+        base_dir = human_replay.run_arm(
+            base_rb, out_root / "replay" / "base", games, label="base",
+            salts=salts, params=base_params, threads=args.threads,
+        )
+        cand_dir = None
+        if paired and cand_bin is not None:
+            cand_rb = human_replay.resolve_replay_bin(args.cand_replay_bin, cand_bin)
+            cand_dir = human_replay.run_arm(
+                cand_rb, out_root / "replay" / "cand", games, label="cand",
+                salts=salts, params=cand_params, threads=args.threads,
+            )
+        report["replay"] = human_replay.summarize(base_dir, cand_dir, games)
+
     if args.mode in ("all", "checkpoints"):
         base_cp_dir = _run_checkpoints_arm(
             base_bin,
@@ -1252,15 +1332,17 @@ def cmd_run(args: argparse.Namespace) -> int:
         baseline_label=args.baseline_label,
         candidate_label=args.candidate_label if paired else None,
     )
+    report["gate"] = gate(report) if paired else None
+    md += "\n\n" + gate_text(report, paired)
     (out_root / "summary.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     (out_root / "report.md").write_text(md + "\n", encoding="utf-8")
     sys.stdout.write(md + "\n")
-    return 0
+    return 1 if paired and report["gate"] else 0
 
 
 def cmd_report(args: argparse.Namespace) -> int:
-    if not args.proxy_base and not args.checkpoints_base:
-        raise SystemExit("Provide at least one of --proxy-base or --checkpoints-base")
+    if not args.proxy_base and not args.checkpoints_base and not args.replay_base:
+        raise SystemExit("Provide at least one of --proxy-base, --checkpoints-base or --replay-base")
 
     manifest = load_manifest(
         Path(args.manifest),
@@ -1270,7 +1352,7 @@ def cmd_report(args: argparse.Namespace) -> int:
         ids=args.ids.split(",") if args.ids else None,
     )
     report: dict[str, Any] = {}
-    paired = bool(args.proxy_cand or args.checkpoints_cand)
+    paired = bool(args.proxy_cand or args.checkpoints_cand or args.replay_cand)
 
     if args.proxy_base:
         base_run = load_proxy_run(Path(args.proxy_base), prefix=args.proxy_base_prefix)
@@ -1296,11 +1378,19 @@ def cmd_report(args: argparse.Namespace) -> int:
         else:
             report["checkpoints"] = summarize_checkpoint_arm(base_dir, manifest)
 
+    if args.replay_base:
+        games = human_replay.load_games(Path(args.games), split=args.split)
+        report["replay"] = human_replay.summarize(
+            Path(args.replay_base), Path(args.replay_cand) if args.replay_cand else None, games
+        )
+
     md = render_markdown(
         report,
         baseline_label=args.baseline_label,
         candidate_label=args.candidate_label if paired else None,
     )
+    report["gate"] = gate(report) if paired else None
+    md += "\n\n" + gate_text(report, paired)
     if args.json:
         Path(args.json).parent.mkdir(parents=True, exist_ok=True)
         Path(args.json).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
@@ -1308,7 +1398,7 @@ def cmd_report(args: argparse.Namespace) -> int:
         Path(args.md).parent.mkdir(parents=True, exist_ok=True)
         Path(args.md).write_text(md + "\n", encoding="utf-8")
     sys.stdout.write(md + "\n")
-    return 0
+    return 1 if paired and report["gate"] else 0
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -1328,7 +1418,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_run = sub.add_parser("run", help="Run legatum-sim proxy and/or checkpoints and emit report")
     add_common_filters(p_run)
-    p_run.add_argument("--mode", choices=["all", "proxy", "checkpoints"], default="all")
+    p_run.add_argument("--mode", choices=["all", "proxy", "checkpoints", "replay"], default="all")
     p_run.add_argument("--out", required=True, help="Output directory for raw runs, summary.json, and report.md")
     p_run.add_argument("--sim-bin", default=None, help="Path to legatum-sim binary (single-arm or default base)")
     p_run.add_argument("--base-bin", default=None, help="Baseline legatum-sim binary")
@@ -1340,6 +1430,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--runs", type=int, default=None, help="Runs per checkpoint scenario (default 16, or 2 with --smoke)")
     p_run.add_argument("--seed", type=int, default=1, help="Starting seed for Proxy-vs-Hard games")
     p_run.add_argument("--threads", type=int, default=None, help="Worker threads passed to legatum-sim")
+    p_run.add_argument("--games", default=str(DEFAULT_GAMES), help="Recorded human games manifest")
+    p_run.add_argument("--replay-salts", type=int, default=None, help="Runs per recorded game and mode (default 64, or 4 with --smoke)")
+    p_run.add_argument("--base-replay-bin", default=None, help="Baseline hill_suite (default: examples/hill_suite beside the baseline legatum-sim)")
+    p_run.add_argument("--cand-replay-bin", default=None, help="Candidate hill_suite (default: beside the candidate legatum-sim)")
     p_run.set_defaults(func=cmd_run)
 
     p_rep = sub.add_parser("report", help="Summarize existing legatum-sim proxy and/or checkpoint outputs")
@@ -1350,6 +1444,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_rep.add_argument("--proxy-cand-prefix", default=None, help="Shard filename prefix when --proxy-cand is a dir")
     p_rep.add_argument("--checkpoints-base", default=None, help="Directory of baseline <id>-baseline.json files")
     p_rep.add_argument("--checkpoints-cand", default=None, help="Directory of candidate <id>-baseline.json files")
+    p_rep.add_argument("--games", default=str(DEFAULT_GAMES), help="Recorded human games manifest")
+    p_rep.add_argument("--replay-base", default=None, help="Directory of baseline replay JSONL files")
+    p_rep.add_argument("--replay-cand", default=None, help="Directory of candidate replay JSONL files")
     p_rep.add_argument("--json", default=None, help="Optional path to write summary JSON")
     p_rep.add_argument("--md", default=None, help="Optional path to write Markdown report")
     p_rep.set_defaults(func=cmd_report)

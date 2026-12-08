@@ -1608,17 +1608,18 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         weight: 1,
         tone: toneFor(e.player),
       });
-    case 'UnitPromoted':
-      return line('combat', `${unitLabel(ctx, e.unit, e.owner, e.unit_kind)} was promoted to level ${e.level} (+${e.level * STRENGTH_PERCENT}% strength)`, {
+    case 'UnitPromoted': {
+      const healText = e.healed > 0 ? `, +${e.healed} health` : '';
+      return line('combat', `${unitLabel(ctx, e.unit, e.owner, e.unit_kind)} was promoted to level ${e.level} (+${e.level * STRENGTH_PERCENT}% strength${healText})`, {
         at: e.at,
         players: [e.owner],
         weight: 1,
         tone: toneFor(e.owner),
         promotion: { level: e.level, faction: ctx.playerFaction?.(e.owner) },
       });
+    }
     case 'UnitSpecialized': {
-      const healText = e.healed > 0 ? ` and healed +${e.healed} health` : '';
-      return line('combat', `${unitLabel(ctx, e.unit, e.owner, e.unit_kind)} specialized in ${perkName(e.perk)} (${perkSummary(e.perk)})${healText}`, {
+      return line('combat', `${unitLabel(ctx, e.unit, e.owner, e.unit_kind)} specialized in ${perkName(e.perk)} (${perkSummary(e.perk)})`, {
         at: e.at,
         players: [e.owner],
         weight: 1,

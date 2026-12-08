@@ -642,7 +642,7 @@ it('shows Harrying on pre-Modern mounted unit cards and descriptions, never on f
   }
 });
 
-it('shows inline A/B veteran promotion picker with instant heal and queues PromoteUnit', async () => {
+it('shows inline A/B veteran promotion picker and queues PromoteUnit', async () => {
   const { view, unit, client } = await spearman({ tech: false, owned: true, gold: 100 });
   unit.hp = 72;
   unit.level = 2;
@@ -655,10 +655,10 @@ it('shows inline A/B veteran promotion picker with instant heal and queues Promo
   // Chosen perk pill renders under rank.
   expect(container.querySelector('[data-testid="unit-veteran-perks"]')?.textContent).toContain('Bulwark');
 
-  // Inline A/B picker shows Tier 2, +20 health, and both binary choices.
+  // Inline A/B picker shows Tier 2 and both binary choices (promotion heal already happened on level-up).
   const picker = container.querySelector('[data-testid="veteran-promotion-picker"]');
   expect(picker?.textContent).toContain('Promotion · Tier 2');
-  expect(picker?.textContent).toContain('+20 health');
+  expect(picker?.textContent).not.toContain('+20 health');
   const choiceB = container.querySelector<HTMLButtonElement>('[data-testid="promote-choice-Breacher"]')!;
   expect(choiceB.textContent).toContain('Breacher');
   expect(choiceB.textContent).toContain('+20% attack vs cities');

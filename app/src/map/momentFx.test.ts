@@ -211,7 +211,7 @@ describe('payoff moments plan', () => {
     const events = [
       { type: 'TreatyActivated', relation },
       { type: 'EraObjectiveScored', player: 2, era: 2, slot: 1, objective: 'Gain 4 cities' },
-      { type: 'UnitPromoted', unit: 3, owner: 0, unit_kind: 'Spearman', level: 1, at: { q: 7, r: 6 } },
+      { type: 'UnitPromoted', unit: 3, owner: 0, unit_kind: 'Spearman', level: 1, healed: 0, at: { q: 7, r: 6 } },
     ] as Event[];
     const plan = buildMomentPlan(events, withUnit, withUnit, 600)!;
     const alliance = plan.seals.filter((x) => x.kind === 'alliance');

@@ -6,6 +6,18 @@
 //!              [--war-turn 61] [--storm 3] [--report 60] [--arms control,NAME=PARAMS.json]
 //!              [--threads N] [--hybrid-defend on|off] [--accept-rules 49|50|51|52|53|54]
 //!
+//!   hill_suite --game tools/sim/fixtures/human-games/rome-1.json --out RUNS.jsonl --end 60
+//!              --mode hybrid|storm|hard|quiet|tape [--salts 64] [--salt-start 0] [--seat-arm on]
+//!   hill_suite --tape TAPE.json --states STATES.jsonl --seat 0 --end 101 --id NAME --extract OUT.json
+//!
+//! `--game` reads a checked-in recorded human game (format `legatum-human-game`, see
+//! `tools/sim/human_replay.py`) in place of `--tape` and `--states`: the position at turn 1 and,
+//! per turn, only the human seat's orders and its own units and cities in the recording. It
+//! branches at turn 1, the seat is the recorded human seat, and `--end` stays within the
+//! recording. `--extract` writes such a file from a hash-verified recording (`--end` is the first
+//! turn left out). `--salt-start` shifts the salts (disjoint ranges measure run-to-run noise).
+//! `--seat-arm on` gives an AI-played seat (hard, storm, quiet) the arm's params too.
+//!
 //! `--states` is `audit_states` output (every recorded hash checked). `--accept-rules 49` reads states
 //! written by a rules-49 engine through `legatum_wasm::json::upgrade_value_from_49`, and
 //! `--accept-rules 50`, `51`, `52`, `53` or `54` reads rules-50 to rules-54 states through `upgrade_value_from_50`
@@ -45,7 +57,7 @@
 //!
 //! Each line: mode, arm, salt, end turn, winner team and win turn (the last turn resolved), the
 //! seat's captures ([turn, from, city, name]), losses ([turn, to, city, name], plus "razed" when
-//! sacked), misfires, cities and VP at the end, every seat's cities, cities founded since the
+//! sacked), misfires, cities and VP at the end, its cities at the start of every 25th turn, every seat's cities, cities founded since the
 //! branch, Science per turn and VP at `--report`, and the hybrid counters.
 //!
 //! Traces (stderr): `HILL_TRACE=<salt>:<arm>:<city name>` prints that city each turn (holder, HP, build, units
@@ -62,11 +74,17 @@ use legatum_core::{
 };
 use legatum_wasm::tape::Tape;
 use rayon::prelude::*;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, Write};
 
 struct Args {
+    /// A checked-in recorded human game (`--game`), in place of `--tape` and `--states`.
+    game: String,
+    /// Write the window as a checked-in recorded game (`--extract OUT.json --id NAME`).
+    extract: String,
+    id: String,
     tape: String,
     states: String,
     out: String,
@@ -74,6 +92,10 @@ struct Args {
     branch: u32,
     end: u32,
     salts: u64,
+    /// First salt (`--salt-start`), so two disjoint salt ranges can measure run-to-run noise.
+    salt_start: u64,
+    /// `--seat-arm on`: an AI-played seat (hard, storm, quiet) also plays the arm's params.
+    seat_arm: bool,
     mode: String,
     victim: Option<PlayerId>,
     war_turn: Option<u32>,
@@ -88,6 +110,9 @@ struct Args {
 
 fn parse_args() -> Args {
     let mut a = Args {
+        game: String::new(),
+        extract: String::new(),
+        id: String::new(),
         tape: String::new(),
         states: String::new(),
         out: String::new(),
@@ -95,6 +120,8 @@ fn parse_args() -> Args {
         branch: 0,
         end: 0,
         salts: 48,
+        salt_start: 0,
+        seat_arm: false,
         mode: "tape".into(),
         victim: None,
         war_turn: None,
@@ -109,6 +136,9 @@ fn parse_args() -> Args {
     while let Some(flag) = it.next() {
         let v = it.next().expect("option needs a value");
         match flag.as_str() {
+            "--game" => a.game = v,
+            "--extract" => a.extract = v,
+            "--id" => a.id = v,
             "--tape" => a.tape = v,
             "--states" => a.states = v,
             "--out" => a.out = v,
@@ -116,6 +146,8 @@ fn parse_args() -> Args {
             "--branch" => a.branch = v.parse().unwrap(),
             "--end" => a.end = v.parse().unwrap(),
             "--salts" => a.salts = v.parse().unwrap(),
+            "--salt-start" => a.salt_start = v.parse().unwrap(),
+            "--seat-arm" => a.seat_arm = v == "on",
             "--mode" => a.mode = v,
             "--victim" => a.victim = Some(PlayerId(v.parse().unwrap())),
             "--war-turn" => a.war_turn = Some(v.parse().unwrap()),
@@ -165,7 +197,25 @@ fn parse_args() -> Args {
             other => panic!("unknown option {other}"),
         }
     }
-    assert!(!a.tape.is_empty() && !a.states.is_empty() && !a.out.is_empty());
+    if a.game.is_empty() {
+        assert!(
+            !a.tape.is_empty() && !a.states.is_empty(),
+            "--tape and --states, or --game"
+        );
+    } else {
+        assert!(
+            a.tape.is_empty() && a.states.is_empty(),
+            "--game replaces --tape and --states"
+        );
+    }
+    if a.extract.is_empty() {
+        assert!(!a.out.is_empty(), "--out");
+    } else {
+        assert!(
+            a.game.is_empty() && !a.id.is_empty(),
+            "--extract reads --tape and --states and needs --id"
+        );
+    }
     assert!(a.end > a.branch, "--end must be after --branch");
     assert!(
         ["tape", "hybrid", "hard", "storm", "quiet"].contains(&a.mode.as_str()),
@@ -208,10 +258,13 @@ fn brain(state: &GameState, p: PlayerId, params: Option<&AiParams>, salt: u64) -
 struct Snapshot {
     state: GameState,
     memory: BTreeMap<PlayerId, OpponentMemory>,
+    /// His recorded orders by turn.
+    orders: BTreeMap<u32, Vec<Order>>,
     /// Hybrid only: his seat in the recorded game at the start of each turn, branch..=end.
     recorded: BTreeMap<u32, Recorded>,
 }
 
+#[derive(Serialize, Deserialize)]
 struct RecUnit {
     id: u32,
     kind: UnitKind,
@@ -220,7 +273,7 @@ struct RecUnit {
 }
 
 /// His units and cities at the start of a recorded turn.
-#[derive(Default)]
+#[derive(Default, Serialize, Deserialize)]
 struct Recorded {
     units: Vec<RecUnit>,
     cities: Vec<(u32, Hex)>,
@@ -341,6 +394,7 @@ fn warm(tape: &Tape, args: &Args) -> Snapshot {
                     .filter_map(|(id, b)| b.opponent_memory().map(|m| (*id, m)))
                     .collect(),
                 state: state.clone(),
+                orders: his_orders(tape, args.seat),
                 recorded: BTreeMap::new(),
             };
             if args.mode != "hybrid" {
@@ -366,18 +420,193 @@ fn warm(tape: &Tape, args: &Args) -> Snapshot {
         }
         state = read(&t.hash);
     }
-    let mut snap = snap.unwrap_or_else(|| panic!("branch turn {} is not on the tape", args.branch));
-    // A war he declares within the next few turns is his plan, not a surprise to defend against.
-    let turns: Vec<u32> = snap.recorded.keys().copied().collect();
+    snap.unwrap_or_else(|| panic!("branch turn {} is not on the tape", args.branch))
+}
+
+fn his_orders(tape: &Tape, seat: PlayerId) -> BTreeMap<u32, Vec<Order>> {
+    tape.turns
+        .iter()
+        .map(|t| (t.turn, t.orders.get(&seat).cloned().unwrap_or_default()))
+        .collect()
+}
+
+/// A war he declares within the next few turns is his plan, not a surprise to defend against.
+fn look_ahead_wars(recorded: &mut BTreeMap<u32, Recorded>) {
+    let turns: Vec<u32> = recorded.keys().copied().collect();
     for t in turns {
-        let soon: BTreeSet<_> = snap
-            .recorded
+        let soon: BTreeSet<_> = recorded
             .range(t..=t + WAR_LOOKAHEAD)
             .flat_map(|(_, r)| r.wars.iter().copied())
             .collect();
-        snap.recorded.get_mut(&t).unwrap().wars = soon;
+        recorded.get_mut(&t).unwrap().wars = soon;
     }
-    snap
+}
+
+/// A recorded human game checked into the repository (`tools/sim/fixtures/human-games/`): the
+/// position at the first recorded turn on this engine's format, then per turn only the human
+/// seat's orders and where his own units and cities stood in the recording (what the hybrid seat
+/// needs to translate them). No other seat's orders, no names beyond the anonymised seat labels.
+#[derive(Serialize, Deserialize)]
+struct GameFixture {
+    format: String,
+    version: u32,
+    id: String,
+    seat: u8,
+    /// What happened in the recording, for the gate's report (see `recorded_facts`).
+    recorded: Value,
+    state: legatum_wasm::scenario::EncodedState,
+    turns: Vec<FixtureTurn>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct FixtureTurn {
+    turn: u32,
+    orders: Vec<Order>,
+    seat: Recorded,
+}
+
+const GAME_FORMAT: &str = "legatum-human-game";
+
+fn load_game(args: &mut Args) -> Snapshot {
+    let file: GameFixture =
+        serde_json::from_str(&std::fs::read_to_string(&args.game).expect("read game"))
+            .expect("recorded game json");
+    assert_eq!(file.format, GAME_FORMAT, "not a recorded human game");
+    assert_eq!(file.version, 1, "unsupported recorded game version");
+    // Read like `rehash_scenarios` does: a rules bump after the cut does not refuse the
+    // position (it carries no rules of its own); a state-format change still fails here.
+    let state =
+        legatum_wasm::scenario::decode_state_unchecked(&file.state).expect("recorded game state");
+    args.seat = PlayerId(file.seat);
+    let first = file.turns.first().expect("recorded turns").turn;
+    let last = file.turns.last().unwrap().turn;
+    assert_eq!(state.turn, first, "state is the first recorded turn");
+    if args.branch == 0 {
+        args.branch = first;
+    }
+    assert_eq!(
+        args.branch, first,
+        "a recorded game branches at its first turn"
+    );
+    assert!(
+        args.end <= last + 1,
+        "--end {} is past the recording (T{last})",
+        args.end
+    );
+    let memory = state
+        .players
+        .iter()
+        .filter_map(|p| {
+            brain(&state, p.id, None, 0)
+                .opponent_memory()
+                .map(|m| (p.id, m))
+        })
+        .collect();
+    let mut orders = BTreeMap::new();
+    let mut recorded = BTreeMap::new();
+    for t in file.turns {
+        orders.insert(t.turn, t.orders);
+        recorded.insert(t.turn, t.seat);
+    }
+    look_ahead_wars(&mut recorded);
+    Snapshot {
+        state,
+        memory,
+        orders,
+        recorded,
+    }
+}
+
+/// The recording's own facts in his seat: cities at each checkpoint turn, and his first war and
+/// first capture (with the victim) inside the window.
+fn recorded_facts(states: &[GameState], seat: PlayerId) -> Value {
+    let mut cities = BTreeMap::new();
+    let mut first_capture: Option<(u32, u8)> = None;
+    let mut war: BTreeMap<u8, u32> = BTreeMap::new();
+    for w in states.windows(2) {
+        let (before, after) = (&w[0], &w[1]);
+        for p in &before.players {
+            if p.id != seat && before.at_war(seat, p.id) {
+                war.entry(p.id.0).or_insert(before.turn);
+            }
+        }
+        if first_capture.is_none() {
+            for c in after.cities.values().filter(|c| c.owner == seat) {
+                if let Some(old) = before.cities.get(&c.id)
+                    && old.owner != seat
+                {
+                    first_capture = Some((before.turn, old.owner.0));
+                }
+            }
+        }
+    }
+    for s in states {
+        if s.turn.is_multiple_of(25) {
+            cities.insert(s.turn.to_string(), s.cities_of(seat).count());
+        }
+    }
+    let victim = first_capture.map(|(_, v)| v);
+    json!({
+        "faction": states[0].player(seat).faction,
+        "turns": [states[0].turn, states.last().unwrap().turn - 1],
+        "cities": cities,
+        "first_capture": first_capture.map(|(t, _)| t),
+        "victim": victim,
+        "victim_faction": victim.map(|v| states[0].player(PlayerId(v)).faction),
+        "war_on_victim": victim.and_then(|v| war.get(&v)),
+        "victim_eliminated": victim.and_then(|v| {
+            states.iter().find(|s| !s.player(PlayerId(v)).alive).map(|s| s.turn - 1)
+        }),
+    })
+}
+
+/// `--extract`: write turns `--branch`..`--end` of a hash-verified recording as a checked-in game.
+fn extract(tape: &Tape, args: &Args) {
+    let reader = std::io::BufReader::new(std::fs::File::open(&args.states).expect("states file"));
+    let mut lines = reader.lines();
+    let mut read = |expect: &str| -> GameState {
+        let line = lines.next().expect("states file too short").unwrap();
+        let hash = legatum_core::state::fnv1a(line.as_bytes());
+        assert_eq!(hash.to_string(), expect, "recorded state hash");
+        recorded_state(&line, args.accept)
+    };
+    let mut states = vec![read(&tape.initial_hash.to_string())];
+    let mut turns = Vec::new();
+    for t in &tape.turns {
+        if t.turn >= args.end {
+            break;
+        }
+        let state = states.last().unwrap();
+        let his = t.orders.get(&args.seat).cloned().unwrap_or_default();
+        turns.push(FixtureTurn {
+            turn: t.turn,
+            seat: recorded_seat(state, args.seat, &his),
+            orders: his,
+        });
+        states.push(read(&t.hash));
+    }
+    assert_eq!(
+        states[0].turn, 1,
+        "a recorded game starts at the first turn"
+    );
+    let file = GameFixture {
+        format: GAME_FORMAT.into(),
+        version: 1,
+        id: args.id.clone(),
+        seat: args.seat.0,
+        recorded: recorded_facts(&states, args.seat),
+        state: legatum_wasm::scenario::encode_state(&states[0]),
+        turns,
+    };
+    let mut out = serde_json::to_string(&file).unwrap();
+    out.push('\n');
+    std::fs::write(&args.extract, out).expect("write recorded game");
+    eprintln!(
+        "hill_suite: wrote {} turns of seat {} -> {}",
+        file.turns.len(),
+        args.seat.0,
+        args.extract
+    );
 }
 
 fn recorded_state(line: &str, accept: Option<u32>) -> GameState {
@@ -1099,13 +1328,7 @@ impl Hybrid {
     }
 }
 
-fn play(
-    snap: &Snapshot,
-    tape: &Tape,
-    args: &Args,
-    arm: &(String, Option<AiParams>),
-    salt: u64,
-) -> Value {
+fn play(snap: &Snapshot, args: &Args, arm: &(String, Option<AiParams>), salt: u64) -> Value {
     let mut state = snap.state.clone();
     let seat = args.seat;
     if std::env::var("HILL_TRACE").is_ok() {
@@ -1142,7 +1365,11 @@ fn play(
         .iter()
         .filter(|p| p.alive && (p.id != seat || seat_ai || hybrid))
         .map(|p| {
-            let params = if p.id == seat { None } else { arm.1.as_ref() };
+            let params = if p.id == seat && !(seat_ai && args.seat_arm) {
+                None
+            } else {
+                arm.1.as_ref()
+            };
             let mut b = brain(&state, p.id, params, salt);
             if let Some(m) = snap.memory.get(&p.id) {
                 b.restore_opponent_memory(m.clone());
@@ -1150,11 +1377,7 @@ fn play(
             (p.id, b)
         })
         .collect();
-    let recorded: BTreeMap<u32, _> = tape
-        .turns
-        .iter()
-        .map(|t| (t.turn, t.orders.get(&seat).cloned().unwrap_or_default()))
-        .collect();
+    let recorded = &snap.orders;
     let n = state.players.len();
     let mut founded = vec![0u32; n];
     let mut captures: Vec<Value> = Vec::new();
@@ -1174,8 +1397,12 @@ fn play(
             "science trace observer has no living AI brain at branch"
         );
     }
+    let mut seat_cities_at: BTreeMap<u32, usize> = BTreeMap::new();
     while !state.finished && state.turn <= args.end {
         let turn = state.turn;
+        if turn.is_multiple_of(25) {
+            seat_cities_at.insert(turn, state.cities_of(seat).count());
+        }
         if args.report == Some(turn) {
             report = Some(report_line(&state, &founded));
         }
@@ -1356,6 +1583,7 @@ fn play(
         "misfires": misfires, "seat_orders": seat_orders,
         "misfire_first": misfire_turns.keys().next(),
         "seat_cities": state.cities_of(seat).count(),
+        "seat_cities_at": seat_cities_at,
         "seat_vp": legatum_core::scoring::vp_total(&state, seat),
         "cities": state.players.iter().map(|p| state.cities_of(p.id).count()).collect::<Vec<_>>(),
         "city_owner": state.cities.values().map(|c| (c.id.0, c.owner.0)).collect::<BTreeMap<_, _>>(),
@@ -1365,19 +1593,29 @@ fn play(
 }
 
 fn main() {
-    let args = parse_args();
-    let tape =
-        Tape::from_json(&std::fs::read_to_string(&args.tape).expect("read tape")).expect("tape");
-    let snap = warm(&tape, &args);
+    let mut args = parse_args();
+    let snap = if args.game.is_empty() {
+        let tape = Tape::from_json(&std::fs::read_to_string(&args.tape).expect("read tape"))
+            .expect("tape");
+        if !args.extract.is_empty() {
+            extract(&tape, &args);
+            return;
+        }
+        let mut snap = warm(&tape, &args);
+        look_ahead_wars(&mut snap.recorded);
+        snap
+    } else {
+        load_game(&mut args)
+    };
     eprintln!("hill_suite: warmed to T{} ({})", snap.state.turn, args.mode);
     let jobs: Vec<(usize, u64)> = (0..args.arms.len())
-        .flat_map(|a| (0..args.salts).map(move |s| (a, s)))
+        .flat_map(|a| (args.salt_start..args.salt_start + args.salts).map(move |s| (a, s)))
         // `HILL_ONLY_SALT=<s>`: play just that salt (traces).
         .filter(|&(_, s)| std::env::var("HILL_ONLY_SALT").map_or(true, |v| v == s.to_string()))
         .collect();
     let rows: Vec<Value> = jobs
         .par_iter()
-        .map(|&(a, s)| play(&snap, &tape, &args, &args.arms[a], s))
+        .map(|&(a, s)| play(&snap, &args, &args.arms[a], s))
         .collect();
     let mut out = std::io::BufWriter::new(std::fs::File::create(&args.out).unwrap());
     for r in &rows {

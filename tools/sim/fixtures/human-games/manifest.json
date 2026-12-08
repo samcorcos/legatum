@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "description": "Recorded games the human won, checked in as orders only (the human seat's orders and its own units and cities per turn, the turn-1 position, seat labels anonymised). Played by tools/sim/human_replay.py through human_bench.py. Never trace or tune on held_out games; a new recorded win enters as held_out and the oldest held_out game moves to train.",
+  "games": [
+    {
+      "id": "rome-1",
+      "path": "rome-1.json",
+      "split": "train",
+      "note": "Rome takes the Celtic capital on turn 25 with three Spearmen (6 players)"
+    },
+    {
+      "id": "rome-2",
+      "path": "rome-2.json",
+      "split": "train",
+      "note": "Rome takes India's first city on turn 26 and eliminates India by turn 39 (6 players)"
+    },
+    {
+      "id": "rome-3",
+      "path": "rome-3.json",
+      "split": "held_out",
+      "note": "Rome takes the Celtic capital on turn 23 and eliminates the Celts by turn 33 (6 players)"
+    }
+  ]
+}

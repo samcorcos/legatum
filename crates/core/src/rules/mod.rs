@@ -71,8 +71,8 @@ pub(crate) fn project_unit_orders_before_cities(
     let mut promoted = BTreeSet::new();
     let mut promoted_state: Option<GameState> = None;
     // Veteran promotions are free actions that resolve first in `apply_unit_orders`; validate
-    // and project them before other unit orders so e.g. `SleepUnit { until_healed: true }` sees
-    // the post-promotion HP and perks.
+    // and project them before other unit orders so e.g. `SleepUnit { until_healed: true }` and
+    // movement checks see the post-promotion perks (promotion healing already applied on level-up).
     for (index, order) in orders.iter().enumerate() {
         let Order::PromoteUnit { unit, perk } = order else {
             continue;
@@ -88,7 +88,6 @@ pub(crate) fn project_unit_orders_before_cities(
             let proj = promoted_state.get_or_insert_with(|| state.clone());
             if let Some(u) = proj.units.get_mut(unit) {
                 u.promotions.push(*perk);
-                u.hp = (u.hp + promotion::PROMOTION_HEAL_HP).min(data::UNIT_HP);
             }
         }
     }

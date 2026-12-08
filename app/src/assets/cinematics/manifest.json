@@ -183,10 +183,10 @@
       "durationSeconds": 11.005
     },
     "unit/archer": {
-      "url": "https://cinematics.playlegatum.com/unit/archer/f49ed2fe1f7c6de590a5c835f95328d4ac836eb926993b6b124287cd10cc2059.mp4",
-      "sha256": "f49ed2fe1f7c6de590a5c835f95328d4ac836eb926993b6b124287cd10cc2059",
-      "bytes": 1176484,
-      "durationSeconds": 8.043
+      "url": "https://cinematics.playlegatum.com/unit/archer/3890d3c0a8e0b7509dd6aff53d2ce19726a692c88d2d18ab5bd2b33e0301b8c6.mp4",
+      "sha256": "3890d3c0a8e0b7509dd6aff53d2ce19726a692c88d2d18ab5bd2b33e0301b8c6",
+      "bytes": 3064971,
+      "durationSeconds": 7.93
     },
     "unit/arquebusier": {
       "url": "https://cinematics.playlegatum.com/unit/arquebusier/2760fc966fc3e079740b5d8b222ec95a1b569ef21fc4ad99646eded5c463b41e.mp4",
@@ -213,10 +213,10 @@
       "durationSeconds": 3.5
     },
     "unit/bomber": {
-      "url": "https://cinematics.playlegatum.com/unit/bomber/447a6b6fe2bf836bce3866a1fd9c5bf8fcf8a7d4133207517235313f2d77e619.mp4",
-      "sha256": "447a6b6fe2bf836bce3866a1fd9c5bf8fcf8a7d4133207517235313f2d77e619",
-      "bytes": 678040,
-      "durationSeconds": 8.043
+      "url": "https://cinematics.playlegatum.com/unit/bomber/7726f9237cf7c572c9c678b91240986c11d4e2702c19fd7a011890a7ecba5e94.mp4",
+      "sha256": "7726f9237cf7c572c9c678b91240986c11d4e2702c19fd7a011890a7ecba5e94",
+      "bytes": 1574273,
+      "durationSeconds": 7.85
     },
     "unit/cataphract": {
       "url": "https://cinematics.playlegatum.com/unit/cataphract/6b672b177684342a0e4c3d2bacea932a03469ac780d478094dd1430392e5a7f0.mp4",
@@ -423,10 +423,10 @@
       "durationSeconds": 8.043
     },
     "unit/spearman": {
-      "url": "https://cinematics.playlegatum.com/unit/spearman/d9af5192c0eee8972228b5cd1e0eb7b26ccce58076db01faf12891a7cb020c3d.mp4",
-      "sha256": "d9af5192c0eee8972228b5cd1e0eb7b26ccce58076db01faf12891a7cb020c3d",
-      "bytes": 1302089,
-      "durationSeconds": 8.043
+      "url": "https://cinematics.playlegatum.com/unit/spearman/b95d1f774c70f1ac798490563c508db2179b80558c11fdde0b6c48613a1c478e.mp4",
+      "sha256": "b95d1f774c70f1ac798490563c508db2179b80558c11fdde0b6c48613a1c478e",
+      "bytes": 3360573,
+      "durationSeconds": 7.85
     },
     "unit/stealth-bomber": {
       "url": "https://cinematics.playlegatum.com/unit/stealth-bomber/306fc6e2d46b2936fcbc4dd4856aa8a45074072899a86cd657a2cecdab030a7c.mp4",

@@ -3,7 +3,7 @@
 exports[`WASM promotion behavior > wasm matches the fixtureClient exactly 1`] = `
 {
   "forecastAfter": {
-    "attacker_hp": 70,
+    "attacker_hp": 90,
     "attacker_strength": {
       "parts": [
         [
@@ -16,10 +16,10 @@ exports[`WASM promotion behavior > wasm matches the fixtureClient exactly 1`] = 
         ],
         [
           "Wounded",
-          -3,
+          -1,
         ],
       ],
-      "total": 19,
+      "total": 21,
     },
     "defender_hp": 70,
     "defender_strength": {
@@ -35,8 +35,8 @@ exports[`WASM promotion behavior > wasm matches the fixtureClient exactly 1`] = 
       ],
       "total": 17,
     },
-    "expected_damage_to_attacker": 28,
-    "expected_damage_to_defender": 32,
+    "expected_damage_to_attacker": 26,
+    "expected_damage_to_defender": 35,
     "loss_chance": 0,
     "ranged": false,
     "win_chance": 0,
@@ -75,7 +75,7 @@ exports[`WASM promotion behavior > wasm matches the fixtureClient exactly 1`] = 
   },
   "lines": [
     "Your Spearman attacked Byzantium's Spearman at this tile, from 1 tile W: defender −30 health, attacker −30 health (70 health left). Needs orders.",
-    "Your Spearman was promoted to level 1 (+10% strength)",
+    "Your Spearman was promoted to level 1 (+10% strength, +20 health)",
   ],
   "melee": [
     {
@@ -128,6 +128,7 @@ exports[`WASM promotion behavior > wasm matches the fixtureClient exactly 1`] = 
         "q": 4,
         "r": 4,
       },
+      "healed": 20,
       "level": 1,
       "owner": 0,
       "type": "UnitPromoted",
@@ -137,7 +138,7 @@ exports[`WASM promotion behavior > wasm matches the fixtureClient exactly 1`] = 
   ],
   "mine": [
     {
-      "hp": 80,
+      "hp": 100,
       "id": 4,
       "level": 1,
       "xp": 17,
@@ -242,7 +243,7 @@ exports[`WASM promotion behavior > wasm matches the fixtureClient exactly 1`] = 
   },
   "theirs": [
     {
-      "hp": 80,
+      "hp": 100,
       "id": 4,
       "level": 1,
       "xp": null,

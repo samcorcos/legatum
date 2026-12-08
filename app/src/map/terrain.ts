@@ -17,6 +17,7 @@ import { drawFeatureArt, drawOrganicSprite, getTerrainVariant, isOrganic, organi
 import { drawGroundFeature, groundTexture, GROUND_KINDS, improvementGroundTexture, requestTerrainTexture, terrainArtSettlements, terrainArtEpoch, terrainTextureKey, terrainTexturePending, waterTexture, type GroundKind, type GroundTextureKind, type ImprovementGroundKind } from './groundTerrain';
 import { buildForest, drawTree, rockTexture, treesReady, type Forest } from './forest';
 import { mineLayout, minePiecesReady, type MineSpot } from './minePieces';
+import { quarryLayout, quarryPiecesReady, type QuarrySpot } from './quarryPieces';
 import { BANNER_SHIFT, millLogs, millPiecesReady, millSawmill, millTreePick, millTreeRole, type MillPiece } from './millPieces';
 import { encodeTerrain, reliefPending, requestRelief, takeRelief } from './reliefJobs';
 import { ROCK_DETAIL_TEXELS, highlands, reliefSig, rockDetailTile, type ReliefPatch } from './relief';
@@ -267,6 +268,7 @@ const IMP_IRRIGATED = 2;
 const IMP_PASTURE = 3;
 const IMP_LUMBER = 4;
 const IMP_MINE = 5;
+const IMP_QUARRY = 6;
 
 const IMP_GROUND_LAYERS: readonly [number, ImprovementGroundKind][] = [
   [IMP_FARM, 'farm'],
@@ -310,6 +312,8 @@ export function improvementGroundCode(t: PlayerView['tiles'][number]): number {
     case 'LumberMill': return IMP_LUMBER;
     // Only a plain Mine on Hills is drawn into its land (minePieces.ts); elsewhere, and a Deep Mine, keep the disc.
     case 'Mine': return t.terrain === 'Hills' && !t.improvement.upgraded ? IMP_MINE : IMP_NONE;
+    // A plain Quarry is drawn into its land (quarryPieces.ts); a Deep Quarry keeps its disc until it has pieces of its own.
+    case 'Quarry': return !t.improvement.upgraded ? IMP_QUARRY : IMP_NONE;
     default: return IMP_NONE;
   }
 }
@@ -1705,6 +1709,7 @@ export class TerrainCache {
       this.chunkZoom = zoom;
       // Remembered towns sit under the fog wash with their land; towns in sight are drawn after the territory tint (below).
       this.drawMines(g, tiles, false);
+      this.drawQuarries(g, tiles, false);
       const waiting = traceCityArt(() => this.drawTowns(g, tiles, s, false));
       // 10. Fog: desaturate and wash explored-but-unseen hexes.
       const fog = new Path2D();
@@ -1733,6 +1738,7 @@ export class TerrainCache {
       // 11. Current territory above the fog tint; the later hatch still marks unseen land.
       this.drawTerritory(g, tiles, x0, y0, s, px);
       this.drawMines(g, tiles, true);
+      this.drawQuarries(g, tiles, true);
       // Towns in sight above the territory tint: under it a town came out paler than the farms round it (improvements are
       // drawn later, in screen space), and at a 0.18 seat-colour tint a grown city read as a few grey roofs.
       for (const k of traceCityArt(() => this.drawTowns(g, tiles, s, true))) waiting.add(k);
@@ -2292,6 +2298,10 @@ export class TerrainCache {
     return this.impGround[tile] === IMP_MINE && this.tiles[tile].terrain === 'Hills' && bakesFields(this.chunkZoom);
   }
 
+  private quarryTile(tile: number): boolean {
+    return this.impGround[tile] === IMP_QUARRY && bakesFields(this.chunkZoom);
+  }
+
   /**
    * A mill hex just above a city (its NW or NE neighbour) sits beside the city's banner; its sawmill steps
    * sideways, away from the city, so the banner does not cover it (as `improvementLayout` moves a disc).
@@ -2321,6 +2331,30 @@ export class TerrainCache {
     g.imageSmoothingQuality = 'high';
     g.globalAlpha = (sight ? 1 : this.style.fog.glyph) * this.artFade;
     // Each piece's foot sits at its spot; the sprites carry their own contact shadows.
+    for (const { x, y, spot: { piece: p } } of spots) g.drawImage(p.img, x - p.w / 2, y - p.h, p.w, p.h);
+    g.restore();
+  }
+
+  /**
+   * Quarries stand on their land as loose pieces: a stepped cut face, stacked stone blocks and a modest working
+   * (quarryPieces.ts). Like towns and mines, those in sight are drawn above the territory tint; remembered ones sit
+   * under the fog wash with their land.
+   */
+  private drawQuarries(g: Ctx2D, tiles: number[], sight: boolean) {
+    // Only the organic terrain draws quarries into their land; elsewhere the disc stays (improvementArt.ts::fieldsOnly).
+    if (!this.plans || !quarryPiecesReady()) return;
+    const spots: { x: number; y: number; spot: QuarrySpot }[] = [];
+    for (const i of tiles) {
+      if (!this.quarryTile(i) || this.tiles[i].visible !== sight) continue;
+      const cx = centerX(i, this.w), cy = centerY(i, this.w);
+      for (const spot of quarryLayout(i, this.millShift(i))) spots.push({ x: cx + spot.dx, y: cy + spot.dy, spot });
+    }
+    if (!spots.length) return;
+    spots.sort((a, b) => a.y - b.y);
+    g.save();
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'high';
+    g.globalAlpha = (sight ? 1 : this.style.fog.glyph) * this.artFade;
     for (const { x, y, spot: { piece: p } } of spots) g.drawImage(p.img, x - p.w / 2, y - p.h, p.w, p.h);
     g.restore();
   }

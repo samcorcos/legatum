@@ -12,7 +12,6 @@ import { pendingSpend } from './productionPurchases';
 import { isThreat, unqueuedTeams } from '../diplomacy';
 import { distance, hexEq, tileIndex } from '../hex';
 import { reachTiles } from '../map/reach';
-import { PROMOTION_HEAL_HP } from '../promotion';
 import type { Order, PlayerView } from '../types';
 import type { AdvisorContext, AdvisorStep, Practice, Suggestion } from './advisorModel';
 
@@ -136,7 +135,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       return lesson(
         'promotion',
         `Promote your ${unitLabel}`,
-        `Choose one of two veteran perks for your ${unitLabel}. Promoting is a free action and heals up to ${PROMOTION_HEAL_HP} health.`,
+        `Choose one of two veteran perks for your ${unitLabel}. Promoting is a free action — this unit still acts this turn.`,
         [
           { instruction: `${click} your ${unitLabel}.`, target: { kind: 'tile', hex: promotable.pos } },
           { instruction: `${click} a perk in the promotion picker.`, target: control('promote') },

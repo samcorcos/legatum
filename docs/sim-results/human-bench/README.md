@@ -1,58 +1,86 @@
-# Human-Playtest Checkpoint & Proxy-vs-Hard Benchmark Suite
+# Human gate: recorded games, checkpoints and the Proxy
 
-Complements 6p Hard FFA benchmarks (`ai-bench.yml`) so Hard AI changes are validated against human-style play rather than only trading FFA win-rate points between AIs (#1104).
+`tools/sim/human_bench.py` is the merge gate for Hard AI changes. It measures Hard against human play, not only AI against AI, from files in this repository. A Hard default change (a gene default, a faction branch, a shipped behaviour) merges only with a paired run that prints `Gate: PASS`, posted on the pull request with the candidate's head SHA. There are no exceptions. Pair it with hosted `ai-bench.yml` censuses for win rates across factions.
 
-## Components
+## Parts
 
-1. **Proxy-vs-Hard Benchmark** (`legatum-sim --proxy 0 --rotate-proxy --proxy-version 7 --difficulty hard --players 8`)
-   - Measures **Hard stop rate** (games won by a Hard AI), **Proxy win rate** (with 95% Wilson CIs), **Proxy survival rate**, and **median win turns**.
-   - In paired mode (`baseline` vs `candidate`), reports matched-seed deltas and exact two-sided McNemar p-values on discordant Hard-stop flips.
-2. **Human-Playtest Checkpoint Suite** (`tools/sim/fixtures/human-checkpoints.json`)
-   - 12 curated mid-game scenarios from real human playtests across three categories (`stop_leader`, `defense`, `timing_push`) spanning both `train` and `held_out` splits.
-   - Runs each checkpoint via `legatum-sim scenario <file> --difficulty hard` and summarizes per-checkpoint, per-category, and pooled Hard hold/win rates (plus paired McNemar p-values when comparing two arms).
+1. **Recorded human games** (`tools/sim/fixtures/human-games/`, `tools/sim/human_replay.py`). Games the human won, checked in as orders only: the turn-1 position, and per turn the human seat's orders and where its own units and cities stood. Seat labels are anonymised (`Player 1`, `AI 2`), and no other seat's orders, names, times or identifiers are kept. `crates/sim/examples/hill_suite.rs --game` plays each game on the current engine, with the arm under test in every AI seat:
+   - `hybrid` (turns 1 to 60): the human's recorded orders, translated to the live game. Hard fills in any order that no longer applies.
+   - `storm` (turns 1 to 60): Hard with the scripted rusher in the human seat. It declares on the recorded first victim on the recorded war turn and sends every unit at it. This is the stand-in once recorded orders stop fitting.
+   - `race` (turns 1 to 100): Hard with the arm's params in the human seat, counting its cities against the human's.
+
+   Metrics per run, from the AI's side: `conquest`, the human seat takes a city by the recorded first capture plus 10 turns (lower is better); `counter`, the human seat loses a city by turn 60 (higher is better); `cities`, the race seat's cities at the start of turn 100 (higher is better).
+2. **Checkpoints** (`tools/sim/fixtures/human-checkpoints.json`, `legatum-sim scenario`). 12 mid-game positions cut from human playtests. Hard plays the scenario's seat, which in most checkpoints is the side the human played: they test whether Hard can finish what the human did (`stop_leader`, `timing_push`) or hold late (`defense`, turn 132 or later). They do not test surviving an early conqueror; the recorded games do.
+3. **Proxy** (`legatum-sim --proxy 0 --rotate-proxy --proxy-version 7`). A scripted human-style seat against Hard: Hard stop rate, Proxy win and survival rates.
+
+## Pass rule
+
+A paired run (baseline against candidate, same salts and seeds) fails when any of these holds:
+
+- **Recorded games**, pooled over every game, per mode and metric: the candidate moves the metric the wrong way by more than its margin (`conquest` 5 points, `counter` 10 points, `cities` 0.7), or the paired interval of the move (2.5 standard errors) lies wholly on the wrong side. The margins are about twice the A/A spread between two disjoint 64-salt ranges of the same build (pooled over the three games: `conquest` 2.1 points, `counter` 1.0 to 4.7 points, `cities` 0.35); Z = 2.5 keeps the chance that a neutral change fails one of the five pooled rows near 3%. With the checkpoint and Proxy tests, the whole gate fails a neutral change roughly 10% of the time.
+- **Checkpoints**: pooled, or any one category (`defense` included), loses more runs than it gains with exact McNemar p < 0.05.
+- **Proxy**: the candidate panics, or Hard stops the Proxy less often with McNemar p < 0.05.
+
+Defaults: 64 runs per recorded game and mode, 16 per checkpoint, 16 Proxy games. A single-arm run reports numbers and no verdict.
+
+## What it is and is not
+
+The recorded-game part is a regression tripwire for Hard AI defaults on three recorded Rome openings. The runs vary dice and AI draws on three fixed maps, so its intervals say nothing about maps it has not seen; more recorded wins widen it. At baseline the recorded orders never land (`hybrid` conquest 0%), so `hybrid` catches an early defence that comes too late, and `storm` conquest on rome-2 is already 100%, so it can only show gains there. `hybrid counter` is mostly the recorded orders marching away from home and carries little signal. The gate constrains Hard AI defaults only, not deliberate rules changes, such as one that makes early rushes stronger.
+
+## Held-out games
+
+Each game and checkpoint is `train` or `held_out`. Never trace or tune on a `held_out` one. While iterating, run the gate with `--split train`; run it on everything only for the final run posted on the pull request. Each new recorded human win enters as `held_out`, and the oldest `held_out` game then moves to `train`. Every public file can be read by anyone, so the held-out set guards against our own tuning, not against outsiders.
 
 ## Usage
 
-### Fast local smoke check
+Build both binaries (the replay uses the `hill_suite` example beside `legatum-sim`):
 
 ```sh
-cargo build --release -p legatum-sim --bin legatum-sim
+cargo build --release -p legatum-sim --bin legatum-sim --example hill_suite
 python3 tools/sim/human_bench.py run --smoke --out /tmp/human-bench-smoke
 ```
 
-### Paired baseline vs candidate comparison
+Paired, two builds (each build's `target/release/examples/hill_suite` is found beside its `legatum-sim`):
 
 ```sh
 python3 tools/sim/human_bench.py run \
-  --base-bin /path/to/base/legatum-sim \
-  --cand-bin /path/to/cand/legatum-sim \
-  --baseline-label master \
-  --candidate-label my-branch \
-  --proxy-games 64 \
-  --runs 16 \
+  --base-bin /path/to/base/target/release/legatum-sim \
+  --cand-bin /path/to/cand/target/release/legatum-sim \
+  --baseline-label master --candidate-label my-branch \
   --out /tmp/human-bench-paired
 ```
 
-You can also compare two parameter files against the same binary with `--base-params` / `--cand-params`, or run only one part with `--mode proxy` or `--mode checkpoints`.
+A gene change can use one build with `--base-params` / `--cand-params`. `--mode replay`, `--mode checkpoints` or `--mode proxy` runs one part. The recorded games take about 4 minutes per arm on 4 cores.
 
-### Offline reporting (e.g., from downloaded CI artifacts)
+Offline reporting from saved outputs takes `--replay-base DIR --replay-cand DIR` next to the Proxy and checkpoint options:
 
 ```sh
 python3 tools/sim/human_bench.py report \
-  --proxy-base /path/to/base-proxy.json \
-  --proxy-cand /path/to/cand-proxy.json \
-  --checkpoints-base /path/to/base-checkpoints/ \
-  --checkpoints-cand /path/to/cand-checkpoints/ \
-  --baseline-label master \
-  --candidate-label cand \
-  --md report.md \
-  --json summary.json
+  --replay-base /tmp/human-bench-paired/replay/base --replay-cand /tmp/human-bench-paired/replay/cand \
+  --checkpoints-base /path/to/base-checkpoints/ --checkpoints-cand /path/to/cand-checkpoints/ \
+  --baseline-label master --candidate-label cand --md report.md --json summary.json
 ```
 
-## Updating checkpoints
+## Adding a recorded game
 
-Add new archived human-playtest scenarios via `tools/scenarios/cut.sh` (see `scenarios/README.md`) and register them in `tools/sim/fixtures/human-checkpoints.json`. Verify manifest integrity and report logic with:
+Replay the recording on its own engine with `audit_states` (0 hash mismatches), then cut it on the current engine:
 
 ```sh
-python3 -m unittest tools/sim/test_human_bench.py
+hill_suite --tape TAPE.json --states STATES.jsonl --seat 0 --end 101 --id rome-4 --extract tools/sim/fixtures/human-games/rome-4.json
 ```
+
+Pass `--accept-rules 49` (or 50 to 54) for states from those rules. Before committing, check the file holds no names, times or identifiers (`python3 -m unittest tools/sim/test_human_bench.py` checks seat labels and common leaks), give it an id that says nothing about when it was played, and register it in `manifest.json` as `held_out`. After an intentional state-format change, `rehash_scenarios` re-encodes the games' positions as it does the scenarios'.
+
+## Baseline
+
+Rules 121, shipped Hard in every AI seat, 64 runs per game and mode. The human's numbers are from the recordings.
+
+| game | split | recorded first capture | hybrid conquest | hybrid counter | storm conquest | storm counter | race cities at turn 100 (human) |
+|---|---|---|---:|---:|---:|---:|---:|
+| rome-1 | train | Celts, turn 25 | 0% | 73% | 2% | 8% | 6.2 (11) |
+| rome-2 | train | India, turn 26 | 0% | 0% | 100% | 11% | 5.1 (16) |
+| rome-3 | held_out | Celts, turn 23 | 0% | 0% | 0% | 8% | 2.7 (14) |
+
+Today's Hard survives the human's recorded orders in every run, but the scripted rusher still takes India's city in every run of rome-2, and Hard in the human's seat founds a third to a half of the human's cities.
+
+Known-bad check: the same run with the early Walls defence switched off for the AI seats (`rush_walls` 0, `rush_prior_turn` 0) prints `Gate: FAIL`. The recorded orders then take a city in 34% of runs (100% on rome-3), and the scripted rusher in 98%.

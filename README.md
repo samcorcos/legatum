@@ -160,7 +160,7 @@ The game offers three AI levels: Easy, Normal and Hard. For all three:
 
 Two research tools in this repository can read the full game state: a search diagnostic in the simulator, and the battle-study code that produces training data for future AIs. Each needs its own setup flag, which no player level sets. The simulator can also run Hard with a forward search that plays candidate plans on the real engine from the seat's own fogged view.
 
-AI strength is measured. The AI is scored against milestones recorded from human games, and its parameters are tuned by hill-climbing on rented compute and checked on games it has not seen. It is not yet as good as a strong human, which is why that work is first on the [Roadmap](#roadmap).
+AI strength is measured. A change to the Hard AI merges only after it plays recorded human wins, checked into the repository, and is no worse than the current AI at stopping the human's early conquests and at keeping pace in the city race, with some of the games held back from tuning (see [the human gate](docs/sim-results/human-bench/README.md)). It is not yet as good as a strong human, which is why that work is first on the [Roadmap](#roadmap).
 
 ## Determinism and simulation
 

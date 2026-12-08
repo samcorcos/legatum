@@ -33,7 +33,7 @@ pub struct PendingPromotion {
 }
 
 /// Apply valid queued `Order::PromoteUnit` choices onto `view.me`'s own units in `view`
-/// (adding the perk, +`PROMOTION_HEAL_HP` capped at `UNIT_HP`, and any movement bonus).
+/// (adding the perk and any movement bonus; promotion healing already applies on level-up).
 pub fn project_promotions_on_view(view: &mut PlayerView, pending: &[PendingPromotion]) {
     let mut seen = std::collections::BTreeSet::new();
     for p in pending {
@@ -54,7 +54,6 @@ pub fn project_promotions_on_view(view: &mut PlayerView, pending: &[PendingPromo
             continue;
         }
         u.promotions.push(p.perk);
-        u.hp = (u.hp + crate::rules::promotion::PROMOTION_HEAL_HP).min(data::UNIT_HP);
         let move_delta = crate::rules::promotion::movement_bonus(&[p.perk]);
         u.max_moves += move_delta;
         u.moves_left += move_delta;

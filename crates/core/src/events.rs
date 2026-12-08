@@ -846,6 +846,8 @@ pub enum Event {
         owner: PlayerId,
         unit_kind: UnitKind,
         level: u8,
+        /// Health restored automatically on level-up (+20 per level gained, capped at 100).
+        healed: i32,
         at: Hex,
     },
     /// A ground combat unit chose an A/B veteran specialization (`Order::PromoteUnit`).
@@ -854,7 +856,6 @@ pub enum Event {
         owner: PlayerId,
         unit_kind: UnitKind,
         perk: VeteranPerk,
-        healed: i32,
         at: Hex,
     },
     /// A land military unit pillaged an at-War empire's improved resource tile (`Order::Pillage`).

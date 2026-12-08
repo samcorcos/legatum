@@ -12,6 +12,7 @@ import { improvementWorldScale } from './worldScale';
 import { improvementGroundTexture } from './groundTerrain';
 import { millPiecesReady } from './millPieces';
 import { minePiecesReady } from './minePieces';
+import { quarryPiecesReady } from './quarryPieces';
 import { isOrganic } from './terrainVariant';
 
 const ART_MIN = 22;
@@ -118,6 +119,9 @@ export function fieldsOnly(kind: ImprovementKind, pillaged: boolean, upgraded = 
   // A Mine on Hills is drawn into its hills (a small working and spoil heaps, `minePieces.ts`); a Deep Mine keeps its disc
   // until it has pieces of its own.
   if (kind === 'Mine') return !upgraded && terrain === 'Hills' && minePiecesReady() && isOrganic();
+  // A Quarry is drawn into its land as loose pieces (cut face, stone blocks and working, `quarryPieces.ts`); a Deep Quarry
+  // keeps its disc until it has pieces of its own.
+  if (kind === 'Quarry') return !upgraded && quarryPiecesReady() && isOrganic();
   return false;
 }
 
