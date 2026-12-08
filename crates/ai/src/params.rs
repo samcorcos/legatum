@@ -454,6 +454,7 @@ decision_params! {
     settler_raid_range: 2, 0, 2, "Hard: exposed rival Settler raid reach (0: adjacent; 1: this turn; 2: this turn or next)";
     founding_survival_weight: 0, 0, 400, "Percent of a new city's site value charged for projected pre-Walls ranged damage from a visible war enemy (0: established site scores)";
     peace_settler_capture: 0, 0, 200, "Hard multiplayer: scale the chance of a surprise war for a free Settler; 0 keeps the prior settler routing policy";
+    early_settler_escort: 0, 0, 4, "Hard (#1124): while we hold at most this many cities and turn <= 50, raise the flat peace-snipe Settler capture prior from 10% to 50% (above settler_risk_escort=40) so early Settlers request an escort or wait near peaceful rival Scouts/troops, relaxing automatically in the late game (0: off)";
     settler_risk_escort: 40, 1, 200, "Trip exposure at which an exposed Settler seeks an escort or waits";
     settler_risk_avoid: 100, 1, 300, "Trip exposure at which a site becomes a last resort";
     lone_city_radius: 4, 2, 8, "A lone surviving city builds no Settler while an army of a rival at war stands this close (playtest 8.4: eight kept a one-city empire at one city for 94 turns)";

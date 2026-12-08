@@ -282,7 +282,16 @@ impl Planner<'_> {
             0
         };
         if self.decisions.peace_settler_capture == 0 {
-            return record.max(10);
+            let early_floor = if self.hard_defense()
+                && self.decisions.early_settler_escort > 0
+                && self.ctx.own_cities.len() <= self.decisions.early_settler_escort as usize
+                && v.turn <= 50
+            {
+                50
+            } else {
+                10
+            };
+            return record.max(early_floor);
         }
         let nearest_cities = v
             .cities
@@ -3754,5 +3763,40 @@ mod peace_army_site_tests {
         let mut busy = planner(&view, 7);
         busy.difficulty = AiDifficulty::Hard;
         assert!(busy.peace_army_site_risk(exposed) < peace);
+    }
+
+    #[test]
+    fn early_settler_escort_raises_peace_snipe_prior_early_and_relaxes_late() {
+        let mut state = legatum_core::new_game(&legatum_core::GameSetup::all_ai(7));
+        state.turn = 15;
+        let me = state.players[0].id;
+        let rival = state.players[1].id;
+        let me_team = state.players[0].team;
+        let rival_team = state.players[1].team;
+        state.diplomacy.as_mut().unwrap().meet(me_team, rival_team);
+        let view = legatum_core::player_view(&state, me);
+
+        // Default gene=0 preserves the 10% prior.
+        let mut off = planner(&view, 7);
+        off.difficulty = AiDifficulty::Hard;
+        off.decisions.peace_settler_capture = 0;
+        off.decisions.early_settler_escort = 0;
+        assert_eq!(off.peace_settler_capture_chance(rival), 10);
+
+        // Gene=3 on Hard with turn <= 50 and <= 3 cities raises the floor to 50% (> settler_risk_escort=40).
+        let mut on_early = planner(&view, 7);
+        on_early.difficulty = AiDifficulty::Hard;
+        on_early.decisions.peace_settler_capture = 0;
+        on_early.decisions.early_settler_escort = 3;
+        assert_eq!(on_early.peace_settler_capture_chance(rival), 50);
+
+        // Relaxes automatically in the late game (turn > 50).
+        state.turn = 60;
+        let late_view = legatum_core::player_view(&state, me);
+        let mut on_late = planner(&late_view, 7);
+        on_late.difficulty = AiDifficulty::Hard;
+        on_late.decisions.peace_settler_capture = 0;
+        on_late.decisions.early_settler_escort = 3;
+        assert_eq!(on_late.peace_settler_capture_chance(rival), 10);
     }
 }
