@@ -473,7 +473,10 @@ fn load_game(args: &mut Args) -> Snapshot {
             .expect("recorded game json");
     assert_eq!(file.format, GAME_FORMAT, "not a recorded human game");
     assert_eq!(file.version, 1, "unsupported recorded game version");
-    let state = legatum_wasm::scenario::decode_state(&file.state).expect("recorded game state");
+    // Read like `rehash_scenarios` does: a rules bump after the cut does not refuse the
+    // position (it carries no rules of its own); a state-format change still fails here.
+    let state = legatum_wasm::scenario::decode_state_unchecked(&file.state)
+        .expect("recorded game state");
     args.seat = PlayerId(file.seat);
     let first = file.turns.first().expect("recorded turns").turn;
     let last = file.turns.last().unwrap().turn;
