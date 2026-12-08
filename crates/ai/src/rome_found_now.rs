@@ -61,18 +61,9 @@ impl Planner<'_> {
             && self.decisions.rome_found_now > 0
     }
 
-    /// A melee unit the rules let found a city this turn (including a newly promoted
-    /// veteran whose free Phase-1 `PromoteUnit` +20 HP heal brings it to full health
-    /// before `FoundCity` resolves in Phase 5).
+    /// A melee unit the rules let found a city this turn.
     fn rome_veteran(u: &UnitView) -> bool {
-        let effective_hp = if u.promotion_choices.is_some() {
-            (u.hp + legatum_core::rules::promotion::PROMOTION_HEAL_HP).min(data::UNIT_HP)
-        } else {
-            u.hp
-        };
-        u.level >= 1
-            && effective_hp == data::UNIT_HP
-            && data::unit_class(u.kind) == Some(UnitClass::Melee)
+        u.level >= 1 && u.hp == data::UNIT_HP && data::unit_class(u.kind) == Some(UnitClass::Melee)
     }
 
     /// The veteran is the unit inside one of our cities and an at-war unit is in view within

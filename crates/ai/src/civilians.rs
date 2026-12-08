@@ -467,12 +467,7 @@ impl Planner<'_> {
             let wounded = |u: &UnitView| {
                 u.level >= 1
                     && (own_cities < 4 || u.level == 1)
-                    && (if u.promotion_choices.is_some() {
-                        (u.hp + legatum_core::rules::promotion::PROMOTION_HEAL_HP)
-                            .min(legatum_core::data::UNIT_HP)
-                    } else {
-                        u.hp
-                    }) < legatum_core::data::UNIT_HP
+                    && u.hp < legatum_core::data::UNIT_HP
             };
             let kept: Vec<UnitId> = if found_now {
                 self.ctx
