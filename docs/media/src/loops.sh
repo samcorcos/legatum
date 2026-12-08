@@ -8,4 +8,4 @@ loop loop-era       era       0.3  2.2 720 12 78                      # 1600: th
 loop loop-race      race      1.0  5.6 720 10 62                      # 652
 loop loop-research  research  2.0  3.5 720 10 60                      # 154
 loop loop-diplomacy diplomacy 2.4  3.8 720  8 50                     # 135
-loop loop-factions  factions  0.4  9.6 720  6 46 1648:927:136:75             # 274: the whole picker, a native 16:9 crop (no padding)
+loop loop-factions  factions  0.4  9.6 720  6 46                      # 274: the whole picker fills the 16:9 frame

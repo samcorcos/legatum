@@ -218,6 +218,9 @@ clip('era', async (page) => {
   // A veteran's promotion card can come first: clear it before filming. Then the new Age's score sheet, and Continue
   // (Return) opens the era takeover.
   for (let i = 0; i < 4 && (await page.locator('.promo-modal').count()); i++) { await page.keyboard.press('Escape'); await page.clock.runFor(300); }
+  // The Age sheet is taller than the 1440x810 recording window: film it as a 1600x900 window would show it.
+  await page.evaluate(() => { document.documentElement.style.zoom = '0.9'; });
+  await page.clock.runFor(300);
   const film = await Film.start(page, 'era');
   await film.frames(150);
   await film.still('era-tech');
