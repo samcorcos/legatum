@@ -1285,9 +1285,11 @@ def cmd_run(args: argparse.Namespace) -> int:
             report["proxy"] = summarize_proxy_arm(base_run["games"])
 
     if args.mode in ("all", "replay"):
+        # --ids names checkpoints or games; in --mode all it selects checkpoints only.
         games = human_replay.load_games(
-            Path(args.games), split=args.split, ids=args.ids.split(",") if args.ids else None
-        ) if args.mode == "replay" else human_replay.load_games(Path(args.games), split=args.split)
+            Path(args.games), split=args.split,
+            ids=args.ids.split(",") if args.ids and args.mode == "replay" else None,
+        )
         salts = 4 if (args.smoke and args.replay_salts is None) else (args.replay_salts or 64)
         base_rb = human_replay.resolve_replay_bin(args.base_replay_bin, base_bin)
         base_dir = human_replay.run_arm(

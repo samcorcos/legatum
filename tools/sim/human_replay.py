@@ -39,8 +39,9 @@ RACE_END = 100
 # A candidate fails a replay metric when it moves the metric the wrong way by more than its
 # margin, or when the paired interval (Z standard errors) of the move lies wholly on the wrong
 # side. Margins are about twice the A/A spread measured between disjoint salt ranges of the same
-# build (README); Z = 2.5 keeps the chance that one of the six pooled rows fails a neutral change
-# near 5%.
+# build (README); Z = 2.5 keeps the chance that one of the five pooled rows fails a neutral change
+# near 3%. With the checkpoint and Proxy tests the whole gate fails a neutral change roughly 10%
+# of the time: a tripwire, so rerun on fresh salts (--salt-start) before acting on a lone FAIL.
 MARGIN = {"conquest": 5.0, "counter": 10.0, "cities": 0.7}  # points, points, cities at turn 100
 Z = 2.5
 

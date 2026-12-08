@@ -17,7 +17,7 @@ Helper programs around the engine. Everything here is optional for building and 
 | `tools/decision-audit/` | Designer-seat decision audits, tape building and diff reports. | `tools/sim/nightly.sh`, `crates/sim` examples and tests, playtest reviews | active |
 | `tools/design/` | Brand tokens and app icon. | App styles and art README, `tools/gates/hygiene.py` | active |
 | `tools/gates/` | The merge gates: static checks, art, engine invariants, hygiene, markers. | `ci.yml`, `CLAUDE.md`, `CONTRIBUTING.md`, `tools/ci/local-ci.sh`, scenario lint tests | active |
-| `tools/hill-climb/` | Hard AI hill-climb measurement suite: two engine builds compared on recorded decision points. | Run by hand by the AI hill-climb work | active |
+| `tools/hill-climb/` | Hard AI hill-climb measurement suite: two engine builds compared on recorded decision points (private tapes). Its `hybrid` mode now runs publicly through `tools/sim/human_bench.py`. | Run by hand | historical |
 | `tools/league/` | Tuned-opening export (`export_tuned.py`) for Hard v2. | `crates/ai` (`hard_v2.rs`, `tuned_openings.rs`) | historical |
 | `tools/ops/` | Agent worktrees, background jobs, landing, test timing and Playwright worker helpers. | `scripts/build-wasm.sh`, `.config/nextest.toml`, `tools/astra/`, `tools/cloud/`, `tools/release/check.sh` | active |
 | `tools/perf/` | Performance budgets and profiles for AI turns and app load. | `app/e2e/perf-app.spec.ts`, `scripts/perf-wasm-*.mjs`, perf agent and workflow skill | active |

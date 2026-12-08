@@ -17,15 +17,19 @@
 
 A paired run (baseline against candidate, same salts and seeds) fails when any of these holds:
 
-- **Recorded games**, pooled over every game, per mode and metric: the candidate moves the metric the wrong way by more than its margin (`conquest` 5 points, `counter` 10 points, `cities` 0.7), or the paired interval of the move (2.5 standard errors) lies wholly on the wrong side. The margins are about twice the A/A spread between two disjoint 64-salt ranges of the same build (pooled over the three games: `conquest` 2.1 points, `counter` 1.0 to 4.7 points, `cities` 0.35); Z = 2.5 keeps the chance that a neutral change fails one of the six pooled rows near 5%.
+- **Recorded games**, pooled over every game, per mode and metric: the candidate moves the metric the wrong way by more than its margin (`conquest` 5 points, `counter` 10 points, `cities` 0.7), or the paired interval of the move (2.5 standard errors) lies wholly on the wrong side. The margins are about twice the A/A spread between two disjoint 64-salt ranges of the same build (pooled over the three games: `conquest` 2.1 points, `counter` 1.0 to 4.7 points, `cities` 0.35); Z = 2.5 keeps the chance that a neutral change fails one of the five pooled rows near 3%. With the checkpoint and Proxy tests, the whole gate fails a neutral change roughly 10% of the time.
 - **Checkpoints**: pooled, or any one category (`defense` included), loses more runs than it gains with exact McNemar p < 0.05.
 - **Proxy**: the candidate panics, or Hard stops the Proxy less often with McNemar p < 0.05.
 
 Defaults: 64 runs per recorded game and mode, 16 per checkpoint, 16 Proxy games. A single-arm run reports numbers and no verdict.
 
+## What it is and is not
+
+The recorded-game part is a regression tripwire for Hard AI defaults on three recorded Rome openings. The runs vary dice and AI draws on three fixed maps, so its intervals say nothing about maps it has not seen; more recorded wins widen it. At baseline the recorded orders never land (`hybrid` conquest 0%), so `hybrid` catches an early defence that comes too late, and `storm` conquest on rome-2 is already 100%, so it can only show gains there. `hybrid counter` is mostly the recorded orders marching away from home and carries little signal. The gate constrains Hard AI defaults only, not deliberate rules changes, such as one that makes early rushes stronger.
+
 ## Held-out games
 
-Each game and checkpoint is `train` or `held_out`. Never trace or tune on a `held_out` one: report its numbers only. Each new recorded human win enters as `held_out`, and the oldest `held_out` game then moves to `train`. Every public file can be read by anyone, so the held-out set guards against our own tuning, not against outsiders.
+Each game and checkpoint is `train` or `held_out`. Never trace or tune on a `held_out` one. While iterating, run the gate with `--split train`; run it on everything only for the final run posted on the pull request. Each new recorded human win enters as `held_out`, and the oldest `held_out` game then moves to `train`. Every public file can be read by anyone, so the held-out set guards against our own tuning, not against outsiders.
 
 ## Usage
 
@@ -71,11 +75,11 @@ Pass `--accept-rules 49` (or 50 to 54) for states from those rules. Before commi
 
 Rules 121, shipped Hard in every AI seat, 64 runs per game and mode. The human's numbers are from the recordings.
 
-| game | split | recorded first capture | hybrid conquest | storm conquest | storm counter | race cities at turn 100 (human) |
-|---|---|---|---:|---:|---:|---:|
-| rome-1 | train | Celts, turn 25 | 0% | 2% | 8% | 6.2 (11) |
-| rome-2 | train | India, turn 26 | 0% | 100% | 11% | 5.1 (16) |
-| rome-3 | held_out | Celts, turn 23 | 0% | 0% | 8% | 2.7 (14) |
+| game | split | recorded first capture | hybrid conquest | hybrid counter | storm conquest | storm counter | race cities at turn 100 (human) |
+|---|---|---|---:|---:|---:|---:|---:|
+| rome-1 | train | Celts, turn 25 | 0% | 73% | 2% | 8% | 6.2 (11) |
+| rome-2 | train | India, turn 26 | 0% | 0% | 100% | 11% | 5.1 (16) |
+| rome-3 | held_out | Celts, turn 23 | 0% | 0% | 0% | 8% | 2.7 (14) |
 
 Today's Hard survives the human's recorded orders in every run, but the scripted rusher still takes India's city in every run of rome-2, and Hard in the human's seat founds a third to a half of the human's cities.
 
