@@ -791,9 +791,11 @@ impl Planner<'_> {
     }
 
     pub(crate) fn enemy_exposure_key(&self, pos: Hex) -> (i32, i32) {
-        let war = self.ctx.threat_units.iter().filter(|e| e.military).fold(
-            (0, 0),
-            |(power, depth), e| {
+        self.ctx
+            .threat_units
+            .iter()
+            .filter(|e| e.military)
+            .fold((0, 0), |(power, depth), e| {
                 // A reach that cannot cover the distance adds nothing, so skip its (costly)
                 // check: `remaining` below is the same either way.
                 let distance = e.pos.distance(pos);
@@ -817,106 +819,7 @@ impl Planner<'_> {
                 } else {
                     (power, depth)
                 }
-            },
-        );
-        if self.decisions.peace_exposure_percent == 0 {
-            return war;
-        }
-        self.view()
-            .units
-            .iter()
-            .filter(|e| {
-                e.military
-                    && !self.view().same_team(self.view().me, e.owner)
-                    && !self.view().at_war(self.view().me, e.owner)
             })
-            .fold(war, |(power, depth), e| {
-                let distance = e.pos.distance(pos);
-                let reach =
-                    if e.ranged > 0 && distance <= e.range && self.ranged_unit_clear(e, e.pos, pos)
-                    {
-                        e.range
-                    } else if distance <= e.max_moves {
-                        e.max_moves
-                    } else {
-                        0
-                    };
-                if reach == 0 || distance > reach {
-                    return (power, depth);
-                }
-                let chance = self.peace_declaration_percent(e.owner, e.pos)
-                    * self.decisions.peace_exposure_percent
-                    / 100;
-                (
-                    power + threat_power(self.view(), e) * chance / 100,
-                    depth + (reach + 1 - distance) * chance / 100,
-                )
-            })
-    }
-
-    /// A public, tunable prior rather than a claim to know the rival's hidden orders.
-    /// The guarantee is a real legal barrier; proximity, past declarations and a force
-    /// farther from home raise the price of standing in that force's reach.
-    pub(crate) fn peace_declaration_percent(&self, owner: legatum_core::PlayerId, at: Hex) -> i32 {
-        let v = self.view();
-        if v.same_team(v.me, owner) || v.at_war(v.me, owner) {
-            return 0;
-        }
-        let relation = v.diplomacy.relations.iter().find(|r| {
-            (r.a == v.team && r.b == v.team_of(owner)) || (r.b == v.team && r.a == v.team_of(owner))
-        });
-        if relation.is_some_and(|r| r.guarantee_until > v.turn) {
-            return 0;
-        }
-        let wars = self
-            .opponents
-            .and_then(|o| o.rivals.get(&owner))
-            .map_or_else(
-                || {
-                    v.diplomacy
-                        .relations
-                        .iter()
-                        .filter(|r| r.declarers.contains(&v.team_of(owner)))
-                        .count() as i32
-                },
-                |r| r.declared_wars as i32,
-            );
-        let near_ours = self.ctx.own_cities.iter().map(|c| c.pos.distance(at)).min();
-        let near_theirs = v
-            .cities
-            .iter()
-            .filter(|c| c.owner == owner)
-            .map(|c| c.pos.distance(at))
-            .min();
-        let mut chance = 10 + 8 * wars.min(4);
-        if let Some(d) = near_ours {
-            chance += (8 - d).max(0) * 4;
-            if near_theirs.is_some_and(|home| d < home) {
-                chance += 15;
-            }
-            if d <= 8 {
-                let invaders: i32 = v
-                    .units
-                    .iter()
-                    .filter(|u| u.owner == owner && u.military && u.pos.distance(at) <= 3)
-                    .map(|u| threat_power(v, u))
-                    .sum();
-                let defenders: i32 = v
-                    .units
-                    .iter()
-                    .filter(|u| v.same_team(v.me, u.owner) && u.military && u.pos.distance(at) <= 3)
-                    .map(|u| threat_power(v, u))
-                    .sum();
-                chance += ((invaders - defenders).max(0) / 2).min(35);
-            }
-        }
-        if self.top_threat_team() == Some(v.team_of(owner)) {
-            chance += 15;
-        }
-        if v.allied(v.me, owner) {
-            chance /= 4;
-        }
-        chance.clamp(0, 90)
     }
 
     /// Potential fire at an arrival, without assuming another unit will absorb the shot.

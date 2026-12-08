@@ -658,11 +658,11 @@ impl Planner<'_> {
             }
             // Open: no soldier inside or beside it, and either it doesn't fire (no Walls) or
             // it's already half broken.
-            let guarded = self.ctx.enemy_units.iter().any(|e| {
-                e.military
-                    && (e.kind != UnitKind::Scout || self.decisions.scout_threat > 0)
-                    && e.pos.distance(c.pos) <= 1
-            });
+            let guarded = self
+                .ctx
+                .enemy_units
+                .iter()
+                .any(|e| e.military && e.kind != UnitKind::Scout && e.pos.distance(c.pos) <= 1);
             // Gene `siege_stance`: walls that still fire are a siege for the shooters near
             // them when those (and our aircraft) can zero the city within the gene's turns.
             let walls_up = legatum_core::city_fires(c)

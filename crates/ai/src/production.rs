@@ -3332,13 +3332,10 @@ impl Planner<'_> {
         if (self.assessed_border_threat(c.pos)
             || self.threat_exposure(c) >= 2
             || (self.decisions.neighbour_alarm > 0 && alarm > self.local_defense(c)))
-            && (!c.walls
-                || (self.decisions.walled_defense_percent > 0 && self.defense_risk(c, None).falls)
-                || alarm > self.local_defense(c))
+            && (!c.walls || alarm > self.local_defense(c))
         {
             if c.walls {
-                let stake =
-                    city_keep_value(c) * self.decisions.walled_defense_percent.max(alarm) / 100;
+                let stake = city_keep_value(c) * alarm / 100;
                 let candidates: Vec<_> = c
                     .detail
                     .as_ref()?

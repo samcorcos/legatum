@@ -835,7 +835,7 @@ impl Planner<'_> {
                     .iter()
                     .filter(|e| {
                         e.military
-                            && (e.kind != UnitKind::Scout || self.decisions.scout_threat > 0)
+                            && e.kind != UnitKind::Scout
                             && v.team_of(e.owner) == team
                             && e.pos.distance(home.pos) <= 6
                             && self.ctx.reachable(e.pos, home.pos)

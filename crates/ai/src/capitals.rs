@@ -655,8 +655,6 @@ mod tests {
         let target = |v: &PlayerView| {
             let mut p = planner(v, 1);
             p.difficulty = legatum_core::AiDifficulty::Hard;
-            p.decisions.peace_exposure_percent = 100;
-            p.decisions.threat_horizon_turns = 2;
             p.conquest_city().map(|c| c.id)
         };
         assert_eq!(target(&v), Some(CityId(4)), "the easier, richer city first");

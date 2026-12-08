@@ -126,7 +126,7 @@ fn declaration_reach(
     seen
 }
 
-/// Gene `capital_guard`: Settlers this near an empty capital in a rival army's reach go home.
+/// Settlers this near an empty, pressed capital (`capital_pressed`) go home.
 const CAPITAL_RECALL: i32 = 4;
 /// Gene `escort_buy`: how near a Settler (or the city training one) a rival army must stand.
 const SECOND_TROOP_RADIUS: i32 = 6;
@@ -699,10 +699,8 @@ impl Planner<'_> {
         // another army. This is avoidance, never permission to attack a neutral unit.
         for u in &rivals {
             // The old policy ignored peaceful Scouts; the new prior includes them only
-            // when a declaration is plausible enough to warrant an escort. The separate
-            // Scout gene can still force caution for every peaceful Scout.
+            // when a declaration is plausible enough to warrant an escort.
             if !v.at_war(v.me, u.owner)
-                && !(u.kind == UnitKind::Scout && self.decisions.peace_scout_danger > 0)
                 // Gene `snipe_read`: a known sniper's Scout takes a Settler like any troop.
                 && !self.recent_surprise_war(u.owner)
                 && ((self.decisions.peace_settler_capture > 0 || self.early_settler_escort_active())
@@ -742,19 +740,12 @@ impl Planner<'_> {
                 .iter()
                 .filter(|u| {
                     u.military
-                        && (u.kind != UnitKind::Scout || self.decisions.scout_threat > 0)
+                        && u.kind != UnitKind::Scout
                         && u.pos.distance(c.pos) <= crate::analysis::THREAT_RADIUS
                         && !(u.owner.is_barbarian() && self.view().barbarians_spare_me())
                         && (u.owner.is_barbarian() || aimed(u, c.pos))
                 })
-                .map(|u| {
-                    let weight = if u.kind == UnitKind::Scout {
-                        self.decisions.scout_threat
-                    } else {
-                        100
-                    };
-                    threat_power(v, u) * weight / 100
-                })
+                .map(|u| threat_power(v, u))
                 .sum();
         }
         for (i, c) in self.ctx.own_cities.iter().enumerate() {
@@ -763,38 +754,13 @@ impl Planner<'_> {
                 .filter(|u| {
                     aimed(u, c.pos)
                         && !u.owner.is_barbarian()
-                        && (u.kind != UnitKind::Scout || self.decisions.scout_threat > 0)
-                        && if self.decisions.threat_horizon_turns > 0 {
-                            declaration_arrival_turns(
-                                v,
-                                u,
-                                c.pos,
-                                self.decisions.threat_horizon_turns as u32,
-                            )
-                            .is_some()
-                        } else {
-                            u.pos.distance(c.pos) <= 5 && reachable(u, c.pos)
-                        }
+                        && u.kind != UnitKind::Scout
+                        && v.at_war(v.me, u.owner)
+                        && u.pos.distance(c.pos) <= 5
+                        && reachable(u, c.pos)
                 })
                 .collect();
-            let pressure: i32 = approaching
-                .iter()
-                .map(|u| {
-                    let chance = if v.at_war(v.me, u.owner) {
-                        100
-                    } else {
-                        self.peace_declaration_percent(u.owner, u.pos)
-                            * self.decisions.peace_exposure_percent
-                            / 100
-                    };
-                    let weight = if u.kind == UnitKind::Scout {
-                        self.decisions.scout_threat
-                    } else {
-                        100
-                    };
-                    threat_power(v, u) * chance * weight / 10_000
-                })
-                .sum();
+            let pressure: i32 = approaching.iter().map(|u| threat_power(v, u)).sum();
             threats[i] = threats[i].max(pressure + self.ctx.barbarian_threat[i]).max(
                 if front_ready && self.local_defense(c) > 0 {
                     0
@@ -838,7 +804,7 @@ impl Planner<'_> {
                 .filter(|u| {
                     u.military
                         && !u.owner.is_barbarian()
-                        && (u.kind != UnitKind::Scout || self.decisions.scout_threat > 0)
+                        && u.kind != UnitKind::Scout
                         && u.pos.distance(c.pos) <= 4
                 })
                 .count();
@@ -849,7 +815,7 @@ impl Planner<'_> {
                 u.military
                     && crate::composition::charges(u.kind)
                     && !u.owner.is_barbarian()
-                    && (u.kind != UnitKind::Scout || self.decisions.scout_threat > 0)
+                    && u.kind != UnitKind::Scout
                     && self.arrives(u, c.pos)
             }) {
                 continue;
@@ -968,50 +934,15 @@ impl Planner<'_> {
         })
     }
 
-    /// Gene `capital_guard`: a rival army stands within the threat radius of the capital and
-    /// can walk to it: two or more troops (not Scouts) of one empire at war or at Peace with a
-    /// legal declaration, or one of an empire at war or with a recent surprise war
-    /// (`recent_surprise_war`). Barbarians never assault a city. A single troop of a quiet
-    /// neighbour is not enough: in the `india-take-the-settler` Lab position a Spartan Spearman
-    /// parked three hexes from Leipzig for twenty turns, and holding the garrison for it froze
-    /// Germany's first Settler (Germany's cities at T36 2.90 to 1.87 over 200 runs).
-    fn capital_in_rival_reach(&self, capital: legatum_core::Hex) -> bool {
-        let v = self.view();
-        let mut troops: BTreeMap<legatum_core::PlayerId, usize> = BTreeMap::new();
-        for u in v.units.iter().filter(|u| {
-            u.military
-                && u.kind != UnitKind::Scout
-                && !u.owner.is_barbarian()
-                && !v.same_team(v.me, u.owner)
-                && !v.allied(v.me, u.owner)
-                && (v.at_war(v.me, u.owner)
-                    || crate::opportunity::legal_declaration(v, v.team_of(u.owner)))
-                && u.pos.distance(capital) <= crate::analysis::THREAT_RADIUS
-                && self.ctx.reachable(u.pos, capital)
-        }) {
-            *troops.entry(u.owner).or_default() += 1;
-        }
-        troops
-            .into_iter()
-            .any(|(owner, n)| n >= 2 || v.at_war(v.me, owner) || self.recent_surprise_war(owner))
-    }
-
-    /// Gene `capital_guard` (8.9.25 India, T12-T22: Germany's only Spearman walked its first
-    /// Settler out of Leipzig with a Spartan and then an Indian Spearman in reach of the empty
-    /// capital; India killed the escort, took the Settler and walked into Leipzig): while a
-    /// rival army is in reach of the capital, its last troop stays home. A lone defender in it
-    /// is held back from escorts. An empty capital calls its Settlers within
+    /// While the capital is pressed (`capital_pressed`: under the capitals victory, rules 37,
+    /// a known rival unit in reach of our original capital), its last troop stays home. A lone
+    /// defender in it is held back from escorts. An empty capital calls its Settlers within
     /// `CAPITAL_RECALL` hexes home (their escorts walk back with them), and the nearest troop
     /// beside a Settler that gets home this turn goes home with it. Returns the troop held.
     fn hold_capital_guard<'u>(&mut self, army: &[&'u UnitView]) -> Option<&'u UnitView> {
         let city = self.ctx.capital()?;
         let capital = city.pos;
-        // The capitals victory (rules 37) makes the capital's fall a loss of the game: a known
-        // rival unit in reach holds the guard whatever the gene says.
-        let pressed = self.capital_pressed(city);
-        if (self.decisions.capital_guard == 0 && !pressed)
-            || !(pressed || self.capital_in_rival_reach(capital))
-        {
+        if !self.capital_pressed(city) {
             return None;
         }
         let troop = |u: &UnitView| u.military && u.kind != UnitKind::Scout;
@@ -1075,7 +1006,7 @@ impl Planner<'_> {
         Some(guard)
     }
 
-    /// Gene `capital_guard`: a threatened Settler whose escort holds the capital stays in, or
+    /// A threatened Settler whose escort holds the capital stays in, or
     /// goes back to, the nearest city it reaches this turn instead of travelling alone.
     fn keep_settler_home(&mut self, s: &UnitView) -> bool {
         let Some(home) = self
@@ -1398,7 +1329,7 @@ impl Planner<'_> {
                 }
                 continue;
             }
-            // Gene `capital_guard`: the troop that would walk with it is holding the capital.
+            // The troop that would walk with it is holding the capital.
             if escort.is_none() && held_home.is_some() && !found && self.keep_settler_home(s) {
                 continue;
             }
@@ -1562,8 +1493,6 @@ mod tests {
     fn planner(v: &PlayerView) -> Planner<'_> {
         let mut p = Planner::new(v, Knobs::for_faction(v.faction_of(ME)), v.faction_of(ME), 1);
         p.difficulty = AiDifficulty::Hard;
-        p.decisions.peace_exposure_percent = 100;
-        p.decisions.threat_horizon_turns = 2;
         p
     }
 
@@ -1613,29 +1542,7 @@ mod tests {
             p.ctx.enemy_units.is_empty(),
             "a neutral is not an attack target"
         );
-        assert!(
-            p.ctx.threat[0] > 0,
-            "one peaceful soldier carries weighted declaration risk"
-        );
-        let mut legacy = planner(&v);
-        legacy.decisions.peace_exposure_percent = 0;
-        legacy.prepare_hard_defense();
-        assert_eq!(legacy.ctx.threat[0], 0);
-        v = ViewBuilder { view: v }
-            .unit(6, ENEMY, UnitKind::Archer, Hex::new(10, 5))
-            .build();
-        let mut p = planner(&v);
-        p.prepare_hard_defense();
-        assert!(
-            p.ctx.threat[0] > 0,
-            "an approaching group warrants readiness"
-        );
-        v = ViewBuilder { view: v }
-            .unit(7, ENEMY, UnitKind::Archer, Hex::new(9, 7))
-            .build();
-        let mut p = planner(&v);
-        p.prepare_hard_defense();
-        assert!(p.ctx.threat[0] > 0, "a visible army warrants readiness");
+        assert_eq!(p.ctx.threat[0], 0, "a soldier at Peace is no city threat");
         v.diplomacy.actions[0].blocked_reason = Some("Protected treaty".into());
         let mut p = planner(&v);
         p.prepare_hard_defense();
@@ -1643,7 +1550,7 @@ mod tests {
     }
 
     #[test]
-    fn a_peaceful_scout_endangers_settlers_only_by_gene_or_at_war() {
+    fn a_peaceful_scout_endangers_settlers_only_by_capture_risk() {
         let mut v = ViewBuilder::new(24, 16)
             .city(1, ME, Hex::new(6, 6), 3)
             .owner(Hex::new(10, 6), ENEMY)
@@ -1666,24 +1573,22 @@ mod tests {
             upkeep: 0,
             betrayal: false,
         });
-        let danger = |v: &PlayerView, scout_gene: i32, capture_gene: i32| {
+        let danger = |v: &PlayerView, capture_gene: i32| {
             let mut p = planner(v);
-            p.decisions.peace_scout_danger = scout_gene;
             p.decisions.peace_settler_capture = capture_gene;
             p.prepare_hard_defense();
             p.ctx.settler_danger[at]
         };
-        assert!(!danger(&v, 0, 0), "the old policy ignored a Scout at Peace");
-        assert!(danger(&v, 1, 0), "the scout gene restores the old caution");
+        assert!(!danger(&v, 0), "the old policy ignored a Scout at Peace");
         assert!(
-            danger(&v, 0, 100),
+            danger(&v, 100),
             "a cheap surprise war makes the Scout a capture risk"
         );
         // An armed rival at Peace still counts.
         let armed = ViewBuilder { view: v.clone() }
             .unit(6, ENEMY, UnitKind::Spearman, Hex::new(10, 5))
             .build();
-        assert!(danger(&armed, 0, 0));
+        assert!(danger(&armed, 0));
     }
 
     #[test]
