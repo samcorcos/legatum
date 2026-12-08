@@ -20,10 +20,7 @@
 
 use crate::scripted::Planner;
 use legatum_core::data;
-use legatum_core::{
-    AiDifficulty, BuildingKind, Order, PlayerId, ProductionItem, ScienceConversion, TechId,
-    UnitClass, UnitKind,
-};
+use legatum_core::{Order, ScienceConversion, TechId};
 
 /// Value every technology has for opening the next era, so no technology is worth nothing.
 pub(crate) const ERA_STEP_VALUE: i32 = 25;
@@ -252,105 +249,7 @@ impl Planner<'_> {
                 order.insert(0, current);
             }
         }
-        if self.difficulty == AiDifficulty::Hard
-            && self.decisions.counter_tech > 0
-            && let Some(counter) = self.counter_tech_choice()
-            && let Some(at) = order.iter().position(|tech| *tech == counter)
-        {
-            order.remove(at);
-            order.insert(0, counter);
-        }
         order
-    }
-
-    /// If no currently researchable technology unlocks a useful counter, pick the cheapest
-    /// remaining legal technology to advance toward the next era sooner.
-    fn counter_tech_choice(&self) -> Option<TechId> {
-        let v = self.view();
-        let runaway = self.runaway_read().map(|r| r.team);
-        let best_ours = v
-            .units
-            .iter()
-            .filter(|u| u.owner == v.me && u.military)
-            .map(|u| data::unit_era_tier(u.kind))
-            .max()
-            .unwrap_or(0);
-        let enemy = v
-            .units
-            .iter()
-            .filter(|u| {
-                u.military
-                    && u.owner != PlayerId::BARBARIAN
-                    && !v.same_team(v.me, u.owner)
-                    && data::unit_era_tier(u.kind) >= v.research.era
-                    && (((v.at_war(v.me, u.owner) || runaway == Some(v.team_of(u.owner)))
-                        && data::unit_era_tier(u.kind) > best_ours)
-                        || self.ctx.own_cities.iter().any(|c| {
-                            u.pos.distance(c.pos) <= 6
-                                && !v.units.iter().any(|defender| {
-                                    defender.owner == v.me
-                                        && defender.military
-                                        && defender.pos.distance(c.pos) <= 2
-                                        && matches!(
-                                            data::unit_class(defender.kind),
-                                            Some(UnitClass::Melee | UnitClass::Ranged)
-                                        )
-                                        && data::unit_era_tier(defender.kind)
-                                            >= data::unit_era_tier(u.kind)
-                                })
-                        }))
-            })
-            .max_by_key(|u| {
-                (
-                    data::unit_era_tier(u.kind),
-                    u.strength,
-                    std::cmp::Reverse(u.id),
-                )
-            })?;
-        let wanted = match data::unit_class(enemy.kind)? {
-            UnitClass::Mounted => UnitClass::Melee,
-            UnitClass::Ranged => UnitClass::Mounted,
-            UnitClass::Melee => UnitClass::Ranged,
-            UnitClass::Air => UnitClass::Air,
-        };
-        let candidates = &v.research.available;
-        let unlocks = |tech: TechId, class: UnitClass, minimum_tier: u8| {
-            UnitKind::ALL.iter().any(|kind| {
-                data::unit_stats(*kind).requires == Some(tech)
-                    && data::unit_class(*kind) == Some(class)
-                    && data::unit_era_tier(*kind) >= minimum_tier
-                    && data::available_to_faction(
-                        self.faction,
-                        ProductionItem::Unit { unit: *kind },
-                    )
-            })
-        };
-        candidates
-            .iter()
-            .filter(|option| unlocks(option.tech, wanted, data::unit_era_tier(enemy.kind)))
-            .min_by_key(|option| (option.cost.total, option.tech))
-            .or_else(|| {
-                candidates
-                    .iter()
-                    .filter(|option| {
-                        unlocks(
-                            option.tech,
-                            UnitClass::Melee,
-                            data::unit_era_tier(enemy.kind),
-                        ) || unlocks(
-                            option.tech,
-                            UnitClass::Ranged,
-                            data::unit_era_tier(enemy.kind),
-                        )
-                    })
-                    .min_by_key(|option| (option.cost.total, option.tech))
-            })
-            .or_else(|| {
-                candidates
-                    .iter()
-                    .min_by_key(|option| (option.cost.total, option.tech))
-            })
-            .map(|option| option.tech)
     }
 
     /// The tech's own value, scaled by the committed strategy's research weight.
@@ -409,14 +308,7 @@ impl Planner<'_> {
             .iter()
             .any(|c| self.aggressive_neighbour(c));
         // A rival an era ahead within reach has better units than we can build: a threat.
-        let mine = if self.decisions.era_transition_scoring == 0 {
-            v.research.era
-        } else {
-            v.players
-                .iter()
-                .find(|p| p.id == v.me)
-                .map_or(v.research.era + 1, |p| p.era)
-        };
+        let mine = v.research.era;
         let behind_neighbour = v.players.iter().any(|p| {
             p.alive
                 && !v.same_team(v.me, p.id)
@@ -608,13 +500,11 @@ impl Planner<'_> {
             0
         };
         let great_work = self.missing_great_work() > 0;
-        let trailing_sci = self.trailing_science_pressure();
         faction_priority
             + foundation
             + self.goal_tech_priority(tech)
             + work_priority
             + self.reveal_tech_value(tech)
-            + self.leader_counter_tech_bonus(tech)
             + match tech {
                 TechId::Irrigation => {
                     40 + k.economy / 2 + k.expansion / 4 + 60 * stalled_growth.min(3)
@@ -651,9 +541,7 @@ impl Planner<'_> {
                         + self.decisions.currency_tech_bonus
                         + if broke { 160 } else { 0 }
                 }
-                TechId::Writing => {
-                    30 + k.science * 3 / 4 + if slow_science { 100 } else { 0 } + trailing_sci * 120
-                }
+                TechId::Writing => 30 + k.science * 3 / 4 + if slow_science { 100 } else { 0 },
                 TechId::Mathematics => {
                     if self.has_reachable_enemy_city() {
                         100 + k.aggression * 2 + k.military
@@ -737,8 +625,8 @@ impl Planner<'_> {
                 TechId::Chivalry => {
                     20 + k.military / 2 + if arms_race || threatened { 90 } else { 0 }
                 }
-                TechId::Education => 80 + k.science * 2 + trailing_sci * 160,
-                TechId::PrintingPress => 80 + k.science * 2 + k.economy / 2 + trailing_sci * 80,
+                TechId::Education => 80 + k.science * 2,
+                TechId::PrintingPress => 80 + k.science * 2 + k.economy / 2,
                 TechId::CropRotation => {
                     70 + k.economy + 60 * stalled_growth.min(3) + self.decisions.crop_tech_bonus
                 }
@@ -789,7 +677,7 @@ impl Planner<'_> {
                 // The Stock Exchange and +1 Science per University family.
                 TechId::Electricity => 80 + k.economy + k.science / 2 + if broke { 120 } else { 0 },
                 // The Research Lab.
-                TechId::Electronics => 100 + k.economy + k.science + trailing_sci * 140,
+                TechId::Electronics => 100 + k.economy + k.science,
                 // The Supermarket, the Food line's third building.
                 TechId::GreenRevolution => 70 + k.economy + 60 * stalled_growth.min(3),
                 TechId::FusionPower => 100 + k.economy + self.ctx.own_cities.len() as i32 * 12,
@@ -926,146 +814,6 @@ impl Planner<'_> {
             10 + k.expansion / 5
         }
     }
-
-    /// How far behind the public leader this empire is in era, VP, or science pace (0..=3).
-    /// Strict Pillar 6: reads only public `PlayerView::players` standings and own science income.
-    pub(crate) fn trailing_science_pressure(&self) -> i32 {
-        if self.difficulty != AiDifficulty::Hard || self.decisions.trailing_science_focus == 0 {
-            return 0;
-        }
-        let v = self.view();
-        let my_era = i32::from(v.era_of(v.me));
-        let my_vp = v.players.iter().find(|p| p.id == v.me).map_or(0, |p| p.vp);
-        let my_sci = v.economy.science_per_turn.total;
-        let mut leader_era = my_era;
-        let mut leader_vp = my_vp;
-        let mut leader_sci = my_sci;
-        for p in &v.players {
-            if !p.alive || p.id.is_barbarian() || v.same_team(v.me, p.id) {
-                continue;
-            }
-            leader_era = leader_era.max(i32::from(v.era_of(p.id)));
-            leader_vp = leader_vp.max(p.vp);
-            leader_sci = leader_sci.max(p.science);
-        }
-        let era_gap = (leader_era - my_era).max(0);
-        let vp_gap = leader_vp.saturating_sub(my_vp) as i32;
-        let sci_behind = leader_sci >= 12 && my_sci * 4 < leader_sci * 3;
-        let late_sci_behind = v.turn >= 55 && leader_sci >= 16 && my_sci * 3 < leader_sci * 2;
-        if era_gap == 0 && !(vp_gap >= 2 && sci_behind) && !late_sci_behind {
-            return 0;
-        }
-        let mut level = era_gap.min(2);
-        if vp_gap >= 2 && sci_behind {
-            level += 1;
-        }
-        if late_sci_behind {
-            level += 1;
-        }
-        level.clamp(1, 3)
-    }
-
-    /// Soft, bounded research bonus for current-era technologies that unlock counters to the
-    /// unit classes a leading rival is visibly fielding (strict Pillar 6: inspects only
-    /// `PlayerView::units`, `air_sightings`, `air_contacts`, and public `PlayerView::players`).
-    pub(crate) fn leader_counter_tech_bonus(&self, tech: TechId) -> i32 {
-        if self.difficulty != AiDifficulty::Hard || self.decisions.leader_counter_research == 0 {
-            return 0;
-        }
-        let v = self.view();
-        let my_era = v.era_of(v.me);
-        let max_rival_vp = v
-            .players
-            .iter()
-            .filter(|p| p.alive && !p.id.is_barbarian() && !v.same_team(v.me, p.id))
-            .map(|p| p.vp)
-            .max()
-            .unwrap_or(0);
-        let runaway_team = self.runaway_read().map(|r| r.team);
-        let is_leader = |owner: PlayerId| -> bool {
-            if owner.is_barbarian() || v.same_team(v.me, owner) {
-                return false;
-            }
-            let Some(p) = v.players.iter().find(|p| p.id == owner && p.alive) else {
-                return false;
-            };
-            (max_rival_vp > 0 && p.vp >= max_rival_vp.saturating_sub(1))
-                || v.era_of(owner) > my_era
-                || runaway_team == Some(p.team)
-        };
-
-        let mut want_melee = 0i32;
-        let mut want_mounted = 0i32;
-        let mut want_ranged = 0i32;
-        let mut want_air = 0i32;
-
-        for u in &v.units {
-            if !u.military || !is_leader(u.owner) {
-                continue;
-            }
-            let Some(class) = data::unit_class(u.kind) else {
-                continue;
-            };
-            let tier_weight = if data::unit_era_tier(u.kind) >= v.research.era {
-                2
-            } else {
-                1
-            };
-            let proximity_bonus = if v.at_war(v.me, u.owner)
-                || self
-                    .ctx
-                    .own_cities
-                    .iter()
-                    .any(|c| u.pos.distance(c.pos) <= 8)
-            {
-                1
-            } else {
-                0
-            };
-            let weight = tier_weight + proximity_bonus;
-            match class {
-                UnitClass::Mounted => want_melee += weight,
-                UnitClass::Ranged => want_mounted += weight,
-                UnitClass::Melee => want_ranged += weight,
-                UnitClass::Air => want_air += weight,
-            }
-        }
-        for sighting in &v.air_sightings {
-            if is_leader(sighting.owner) {
-                want_air += 2;
-            }
-        }
-        for contact in &v.air_contacts {
-            if is_leader(contact.owner) && v.turn.saturating_sub(contact.turn) <= 20 {
-                want_air += 1;
-            }
-        }
-        if want_melee == 0 && want_mounted == 0 && want_ranged == 0 && want_air == 0 {
-            return 0;
-        }
-
-        let mut demand = 0i32;
-        for kind in UnitKind::ALL {
-            if data::unit_stats(kind).requires != Some(tech) {
-                continue;
-            }
-            if !data::available_to_faction(self.faction, ProductionItem::Unit { unit: kind }) {
-                continue;
-            }
-            let class_demand = match data::unit_class(kind) {
-                Some(UnitClass::Melee) => want_melee,
-                Some(UnitClass::Mounted) => want_mounted,
-                Some(UnitClass::Ranged) => want_ranged,
-                Some(UnitClass::Air) => want_air,
-                None => 0,
-            };
-            demand = demand.max(class_demand);
-        }
-        if want_air > 0 && data::building_stats(BuildingKind::AirDefence).requires == Some(tech) {
-            demand = demand.max(want_air);
-        }
-        (demand * 60).min(240)
-    }
 }
 
 #[cfg(test)]
@@ -1074,17 +822,15 @@ mod tests {
     use crate::fixture::{ENEMY, ME, ViewBuilder, assert_valid, off};
     use crate::{Brain, Knobs, ScriptedBrain};
     use legatum_core::eras;
-    use legatum_core::{AiDifficulty, Faction, PlayerView, UnitKind};
+    use legatum_core::{Faction, PlayerView, UnitKind};
 
     fn planner(view: &PlayerView) -> Planner<'_> {
-        let mut p = Planner::new(
+        Planner::new(
             view,
             Knobs::for_faction(Faction::Switzerland),
             Faction::Switzerland,
             7,
-        );
-        p.decisions.era_transition_scoring = 1;
-        p
+        )
     }
 
     fn queue_of(p: &Planner<'_>) -> Vec<TechId> {
@@ -1108,101 +854,6 @@ mod tests {
             .build();
         view.turn_limit = None;
         view
-    }
-
-    #[test]
-    fn counter_tech_prioritizes_a_city_defender_against_newer_melee() {
-        let view = ViewBuilder {
-            view: view_in_era(4),
-        }
-        .unit(20, ME, UnitKind::Pikeman, off(5, 5))
-        .unit(21, ENEMY, UnitKind::Rifleman, off(7, 5))
-        .build();
-        let mut candidate = planner(&view);
-        candidate.difficulty = AiDifficulty::Hard;
-        candidate.decisions.counter_tech = 1;
-        assert_eq!(candidate.counter_tech_choice(), Some(TechId::Cannonry));
-        assert_eq!(candidate.research_order()[0], TechId::Cannonry);
-        let mut baseline = planner(&view);
-        baseline.decisions.counter_tech = 0;
-        assert_eq!(baseline.research_order(), planner(&view).research_order());
-    }
-
-    #[test]
-    fn counter_tech_uses_diffusion_price_and_requires_a_known_threat() {
-        let mut view = ViewBuilder {
-            view: view_in_era(4),
-        }
-        .unit(21, ENEMY, UnitKind::Biplane, off(7, 5))
-        .build();
-        // No aircraft unlocks in Industrial, so the best interim land defender wins.
-        for option in &mut view.research.available {
-            option.cost.total = if option.tech == TechId::Cannonry {
-                178
-            } else {
-                250
-            };
-        }
-        let mut candidate = planner(&view);
-        candidate.difficulty = AiDifficulty::Hard;
-        candidate.decisions.counter_tech = 1;
-        assert_eq!(candidate.counter_tech_choice(), Some(TechId::Cannonry));
-        let mut quiet = ViewBuilder {
-            view: view_in_era(4),
-        }
-        .unit(21, ENEMY, UnitKind::Biplane, off(18, 18))
-        .build();
-        quiet.diplomacy.legacy = false;
-        let mut candidate = planner(&quiet);
-        candidate.decisions.counter_tech = 1;
-        assert_eq!(candidate.counter_tech_choice(), None);
-    }
-
-    #[test]
-    fn counter_tech_skips_a_counter_the_faction_cannot_train() {
-        let view = ViewBuilder {
-            view: view_in_era(4),
-        }
-        .unit(20, ME, UnitKind::Pikeman, off(5, 5))
-        .unit(21, ENEMY, UnitKind::FieldCannon, off(7, 5))
-        .build();
-        let mut candidate = Planner::new(
-            &view,
-            Knobs::for_faction(Faction::Aztecs),
-            Faction::Aztecs,
-            7,
-        );
-        candidate.difficulty = AiDifficulty::Hard;
-        candidate.decisions.counter_tech = 1;
-        assert_eq!(candidate.counter_tech_choice(), Some(TechId::Rifling));
-    }
-
-    #[test]
-    fn counter_tech_uses_the_city_garrison_even_with_a_modern_unit_elsewhere() {
-        let view = ViewBuilder {
-            view: view_in_era(4),
-        }
-        .unit(20, ME, UnitKind::Pikeman, off(5, 5))
-        .unit(21, ME, UnitKind::FieldCannon, off(18, 18))
-        .unit(22, ENEMY, UnitKind::Rifleman, off(7, 5))
-        .build();
-        let mut candidate = planner(&view);
-        candidate.difficulty = AiDifficulty::Hard;
-        candidate.decisions.counter_tech = 1;
-        assert_eq!(candidate.counter_tech_choice(), Some(TechId::Cannonry));
-    }
-
-    #[test]
-    fn counter_tech_ignores_barbarians() {
-        let view = ViewBuilder {
-            view: view_in_era(3),
-        }
-        .unit(21, PlayerId::BARBARIAN, UnitKind::Musketman, off(7, 5))
-        .build();
-        let mut candidate = planner(&view);
-        candidate.difficulty = AiDifficulty::Hard;
-        candidate.decisions.counter_tech = 1;
-        assert_eq!(candidate.counter_tech_choice(), None);
     }
 
     #[test]
@@ -1363,23 +1014,6 @@ mod tests {
     }
 
     #[test]
-    fn equal_public_era_does_not_trigger_an_arms_emergency() {
-        for era in 0..legatum_core::eras::LAST_ERA {
-            let mut v = ViewBuilder {
-                view: view_in_era(era),
-            }
-            .city(2, ENEMY, off(12, 5), 4)
-            .era_of(0, era + 1)
-            .era_of(2, era + 1)
-            .build();
-            v.diplomacy.legacy = false;
-            assert!(!planner(&v).research_signals().urgent, "equal era {era}");
-            v.players[2].era += 1;
-            assert!(planner(&v).research_signals().urgent, "ahead era {era}");
-        }
-    }
-
-    #[test]
     fn a_brain_never_orders_an_invalid_research_queue() {
         for era in 0..eras::ERA_COUNT as u8 {
             let view = view_in_era(era);
@@ -1388,130 +1022,6 @@ mod tests {
                 let orders = brain.orders(&view);
                 assert_valid(&view, &orders);
             }
-        }
-    }
-
-    #[test]
-    fn trailing_science_pressure_boosts_science_techs_when_behind_leader() {
-        let mut view = view_in_era(2); // Medieval: Education unlocks University
-        view.turn = 90;
-        view.economy.science_per_turn.total = 10;
-        view.players[0].era = 3; // 1-based Medieval (0-based 2)
-        view.players[0].vp = 2;
-        view.players[2].era = 4; // Leader is an era ahead (Renaissance)
-        view.players[2].vp = 8;
-        view.players[2].science = 35;
-
-        let mut p_on = planner(&view);
-        p_on.difficulty = AiDifficulty::Hard;
-        p_on.decisions.trailing_science_focus = 1;
-        assert!(p_on.trailing_science_pressure() >= 2);
-
-        let mut p_off = planner(&view);
-        p_off.difficulty = AiDifficulty::Hard;
-        assert_eq!(p_off.decisions.trailing_science_focus, 0);
-        assert_eq!(p_off.trailing_science_pressure(), 0);
-
-        assert!(
-            p_on.tech_value(TechId::Education) > p_off.tech_value(TechId::Education),
-            "trailing Hard AI should value Education more to catch up in science"
-        );
-    }
-
-    #[test]
-    fn leader_counter_research_steers_toward_counter_to_visible_leader_units() {
-        // Medieval era: Feudalism unlocks Pikeman (Melee, counters Mounted),
-        // Chivalry unlocks Knight (Mounted, counters Ranged),
-        // Machinery unlocks Crossbowman (Ranged, counters Melee).
-        let mut base = view_in_era(2);
-        base.turn = 90;
-        base.players[0].vp = 2;
-        base.players[2].vp = 8; // ENEMY is the public VP leader
-
-        // Visible leader Knights (Mounted) -> boosts Feudalism (Pikeman / Melee counter)
-        let with_knights = ViewBuilder { view: base.clone() }
-            .unit(30, ENEMY, UnitKind::Knight, off(9, 5))
-            .unit(31, ENEMY, UnitKind::Knight, off(9, 6))
-            .build();
-        let mut p_default = planner(&with_knights);
-        p_default.difficulty = AiDifficulty::Hard;
-        assert_eq!(p_default.decisions.leader_counter_research, 0);
-        assert_eq!(
-            p_default.leader_counter_tech_bonus(TechId::Feudalism),
-            0,
-            "default leader_counter_research=0 must be a no-op"
-        );
-
-        let mut p_knights = planner(&with_knights);
-        p_knights.difficulty = AiDifficulty::Hard;
-        p_knights.decisions.leader_counter_research = 1;
-        assert!(
-            p_knights.leader_counter_tech_bonus(TechId::Feudalism) > 0,
-            "visible leader Mounted units should boost Melee counter tech (Feudalism)"
-        );
-        assert_eq!(
-            p_knights.leader_counter_tech_bonus(TechId::Chivalry),
-            0,
-            "visible leader Mounted units should not boost Mounted tech"
-        );
-
-        // Visible leader Crossbowmen (Ranged) -> boosts Chivalry (Knight / Mounted counter)
-        let with_ranged = ViewBuilder { view: base.clone() }
-            .unit(32, ENEMY, UnitKind::Crossbowman, off(9, 5))
-            .unit(33, ENEMY, UnitKind::Crossbowman, off(9, 6))
-            .build();
-        let mut p_ranged = planner(&with_ranged);
-        p_ranged.difficulty = AiDifficulty::Hard;
-        p_ranged.decisions.leader_counter_research = 1;
-        assert!(
-            p_ranged.leader_counter_tech_bonus(TechId::Chivalry) > 0,
-            "visible leader Ranged units should boost Mounted counter tech (Chivalry)"
-        );
-        assert_eq!(p_ranged.leader_counter_tech_bonus(TechId::Feudalism), 0);
-
-        // Modern era: visible leader air sighting -> boosts AirDefence tech (GuidedMissiles)
-        let mut modern = view_in_era(6);
-        modern.turn = 160;
-        modern.players[0].vp = 4;
-        modern.players[2].vp = 10;
-        modern.air_sightings.push(legatum_core::view::AirSighting {
-            owner: ENEMY,
-            kind: UnitKind::Bomber,
-            city: legatum_core::CityId(99),
-        });
-        let mut p_air = planner(&modern);
-        p_air.difficulty = AiDifficulty::Hard;
-        p_air.decisions.leader_counter_research = 1;
-        assert!(
-            p_air.leader_counter_tech_bonus(TechId::GuidedMissiles) > 0,
-            "visible leader air sightings should boost GuidedMissiles (Air Defence)"
-        );
-    }
-
-    #[test]
-    fn leader_counter_research_does_not_react_to_unseen_leader_units() {
-        // Strict Pillar 6: ENEMY leads in public VP and era, but has NO visible units or air sightings
-        // in PlayerView. The counter-research bonus must remain 0 for every available tech.
-        let mut view = view_in_era(2);
-        view.turn = 95;
-        view.players[0].vp = 2;
-        view.players[2].vp = 10;
-        view.players[2].era = 5;
-        view.players[2].army = 500;
-        assert!(
-            view.units.iter().all(|u| u.owner != ENEMY),
-            "fixture must contain no visible enemy units"
-        );
-        let mut p = planner(&view);
-        p.difficulty = AiDifficulty::Hard;
-        p.decisions.leader_counter_research = 1;
-        for opt in &view.research.available {
-            assert_eq!(
-                p.leader_counter_tech_bonus(opt.tech),
-                0,
-                "unseen leader units must not trigger counter bonus on {:?}",
-                opt.tech
-            );
         }
     }
 

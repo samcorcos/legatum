@@ -43,9 +43,6 @@ pub struct ScriptedBrain {
     /// Hard+Search: plan review points are decided by rollouts (`search`). None, the default,
     /// is plain Hard.
     pub search: Option<crate::search::SearchConfig>,
-    /// Search rollouts have no search hook but must play the same Sparta war policy as the
-    /// live searched seat; plain Hard keeps its proven plan and tactical thresholds.
-    sparta_search_policy: bool,
     pub(crate) search_log: Vec<crate::search::SearchEvent>,
     /// Rollout-only policy level (0 = full scripted Hard; see `SearchConfig::rollout_policy`).
     /// Never set on a brain that plays the real game.
@@ -60,39 +57,14 @@ pub struct ScriptedBrain {
 }
 
 #[cfg(test)]
-mod sparta_search_policy_tests {
+mod sparta_war_policy_tests {
     use super::*;
-
-    #[test]
-    fn plain_hard_keeps_prior_war_policy_but_search_rollouts_keep_the_new_one() {
-        let mut brain =
-            ScriptedBrain::with_difficulty(Faction::Sparta, 1, PlayerId(0), AiDifficulty::Hard);
-        brain.decisions.sparta_conquest_bundle = 1;
-        brain.decisions.sparta_force_campaign = 1;
-        brain.decisions.sparta_march_min_hp = 20;
-        brain.decisions.sparta_capture_heal_forecast = 1;
-        brain.decisions.sparta_search_only = 1;
-        let hard = brain.planner_decisions();
-        assert_eq!(hard.sparta_force_campaign, 0);
-        assert_eq!(hard.sparta_march_min_hp, 30);
-        assert_eq!(hard.sparta_capture_heal_forecast, 0);
-
-        let searched = brain.with_search(crate::search::SearchConfig::default());
-        for decisions in [
-            searched.planner_decisions(),
-            searched.rollout_copy().planner_decisions(),
-        ] {
-            assert_eq!(decisions.sparta_force_campaign, 1);
-            assert_eq!(decisions.sparta_march_min_hp, 20);
-            assert_eq!(decisions.sparta_capture_heal_forecast, 1);
-        }
-    }
 
     #[test]
     fn plain_hard_plays_the_sparta_war_policy_by_default() {
         // Hard Sparta retune (Refs #1050): keeps sparta_rome_opening / sparta_chain_opening and
         // capture-heal valuation while clearing legacy pre-upkeep war-bloat overrides and raising
-        // the recovery floor to 50. `multifront_war_cap` stays opt-in (0) pending #608.
+        // the recovery floor to 50.
         let brain =
             ScriptedBrain::with_difficulty(Faction::Sparta, 1, PlayerId(0), AiDifficulty::Hard);
         let hard = brain.planner_decisions();
@@ -102,7 +74,6 @@ mod sparta_search_policy_tests {
         assert_eq!(hard.recover_hp, 50);
         assert_eq!(hard.sparta_capture_heal_forecast, 1);
         assert_eq!(hard.army_hard_extra, 0);
-        assert_eq!(hard.multifront_war_cap, 0);
     }
 
     #[test]
@@ -184,7 +155,6 @@ mod sparta_search_policy_tests {
                 assert_eq!(d.sparta_conquest_bundle, 1, "{label}");
                 assert_eq!(d.sparta_march_min_hp, 20, "{label}");
                 assert_eq!(d.recover_hp, 20, "{label}");
-                assert_eq!(d.multifront_war_cap, 0, "{label}");
             }
         }
     }
@@ -283,7 +253,6 @@ mod swiss_playbook_difficulty_tests {
             ),
         ] {
             assert_eq!(hard.base, crate::params::HARD_ROME_BASE_KNOBS, "{label}");
-            assert_eq!(hard.decisions.multifront_war_cap, 0, "{label}");
             assert_eq!(hard.decisions.walls_near_enemy_bonus, 150, "{label}");
 
             assert_eq!(normal.base, stock, "{label}");
@@ -375,7 +344,6 @@ impl ScriptedBrain {
             planning_campaigns: None,
             plan_layer: true,
             search: None,
-            sparta_search_policy: false,
             search_log: Vec::new(),
             fast: 0,
             oracle: None,
@@ -387,7 +355,6 @@ impl ScriptedBrain {
     /// Hard+Search: this brain decides its plan review points by rollouts.
     pub fn with_search(mut self, config: crate::search::SearchConfig) -> Self {
         self.search = Some(config);
-        self.sparta_search_policy = true;
         self
     }
 
@@ -432,7 +399,6 @@ impl ScriptedBrain {
                     win_plan: false,
                     ..c
                 }),
-            sparta_search_policy: self.sparta_search_policy,
             search_log: Vec::new(),
             fast: 0,
             oracle: None,
@@ -511,17 +477,6 @@ impl ScriptedBrain {
         {
             decisions.swiss_playbook = 2;
         }
-        if self.faction == Faction::Sparta
-            && decisions.sparta_search_only > 0
-            && !self.sparta_search_policy
-        {
-            decisions.sparta_conquest_bundle = 0;
-            decisions.sparta_force_campaign = 0;
-            decisions.sparta_strike_min_hp = 50;
-            decisions.sparta_expedition_min_hp = 60;
-            decisions.sparta_march_min_hp = 30;
-            decisions.sparta_capture_heal_forecast = 0;
-        }
         decisions.for_faction(self.faction)
     }
 
@@ -535,8 +490,6 @@ impl ScriptedBrain {
         p.plan_diplomacy();
         p.pass("execute_snipe");
         p.execute_snipe();
-        p.pass("execute_field_strike");
-        p.execute_field_strike();
         p.pass("plan_egress");
         p.plan_egress();
         p.plan_research();
@@ -884,7 +837,6 @@ impl ScriptedBrain {
             planning_campaigns: self.planning_campaigns.clone(),
             plan_layer: self.plan_layer,
             search: self.search,
-            sparta_search_policy: self.sparta_search_policy,
             search_log: self.search_log.clone(),
             fast: self.fast,
             oracle: self.oracle.clone(),
@@ -1473,8 +1425,6 @@ pub(crate) struct Planner<'a> {
     pub(crate) roman_founder: Option<UnitId>,
     /// Gene `rome_found_now`: the Roman veterans founding or walking to their site this turn.
     pub(crate) rome_founders_now: BTreeSet<UnitId>,
-    /// Gene `rome_recruit_captures`: lock cities a veteran stood aside from this turn.
-    pub(crate) rome_capture_aside: Vec<Hex>,
     /// Gene `rome_colonia`: the Roman veteran sent to found the Colonia Victrix this turn.
     pub(crate) colonia_founder: Option<UnitId>,
     /// Gene `rome_colonia`: cities the would-be founder stood aside from this turn
@@ -1674,7 +1624,6 @@ impl<'a> Planner<'a> {
             escort_sites: Vec::new(),
             roman_founder: None,
             rome_founders_now: BTreeSet::new(),
-            rome_capture_aside: Vec::new(),
             colonia_founder: None,
             colonia_aside: Vec::new(),
             gold_left: view.economy.gold,
@@ -1733,22 +1682,10 @@ impl<'a> Planner<'a> {
         self.acted.remove(&unit);
     }
 
-    /// Gene `rome_recruit_captures`: take back this turn's order for `unit` so it can be given
-    /// another (`rome_found_now.rs::rome_capture_guard`).
-    pub(crate) fn release_unit_order(&mut self, unit: UnitId) {
-        self.orders
-            .retain(|o| legatum_core::rules::units::order_unit(o) != Some(unit));
-        self.acted.remove(&unit);
-    }
-
     /// Issue a unit-action order, unless the unit already has one. Returns whether it was issued.
     pub fn unit_order(&mut self, unit: UnitId, order: Order) -> bool {
         if self.has_acted(unit) {
             return false;
-        }
-        // Gene `rome_recruit_captures`: a recruit, not a veteran, takes the occupation lock.
-        if let Some(placed) = self.rome_capture_guard(unit, &order) {
-            return placed;
         }
         // Rome's Colonia founder never walks into an occupation lock (`goal_colonia.rs`).
         if let Some(placed) = self.colonia_lock_guard(unit, &order) {

@@ -30,10 +30,7 @@ impl ScriptedBrain {
     pub(crate) fn assess_opponents(&mut self, v: &PlayerView) {
         self.opponents.threats.runaway_read = self.decisions.runaway_read;
         self.opponents.threats.hollow_read = self.decisions.hollow_read;
-        self.opponents.threats.army_threat_weight = self.decisions.army_threat_weight;
-        self.opponents.threats.threat_horizon_turns = self.decisions.threat_horizon_turns;
-        self.opponents
-            .update_with_risk(v, self.decisions.assessment_interval > 0);
+        self.opponents.update(v);
         let threat = self.opponents.threatening_neighbor();
         let known_targets = self.opponents.rivals.values().any(|r| !r.cities.is_empty());
         let no_targets = known_targets && !self.opponents.has_viable_target(early(v));
@@ -101,20 +98,9 @@ impl Planner<'_> {
         if self.rush_walls_threat(pos) {
             return true;
         }
-        // Gene `prior_needs_army`: the faction prior alone (no army seen massing, no war
-        // declared) counts only when the rival's public army is at least `prior_needs_army`
-        // percent of ours; a neighbour we already out-muscle cannot rush us (playtest 8.9.2:
-        // AI Sparta, three units to the Mongols' one, spent turns 15-25 on an Archer and Walls
-        // against them instead of its own rush).
-        let v = self.view();
-        let army = |p: legatum_core::PlayerId| v.army_of(p);
-        let ours = army(v.me);
-        let pct = self.decisions.prior_needs_army;
-        let able =
-            |r: &crate::opponents::OpponentAssessment| pct == 0 || army(r.id) * 100 >= ours * pct;
         self.opponents.is_some_and(|model| {
             model.rivals.values().any(|r| {
-                (r.observed_aggression() || prior && r.aggressive_neighbor() && able(r))
+                (r.observed_aggression() || prior && r.aggressive_neighbor())
                     && (r.cities.iter().any(|c| c.pos.distance(pos) <= 10)
                         || self
                             .view()

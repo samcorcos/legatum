@@ -20,26 +20,18 @@ const SIEGE_RAID: i32 = 4;
 const SIEGE_HOLD_FRONT: i32 = 8;
 
 impl Planner<'_> {
-    /// The enemy our plan's war fights, for a war under way: Contain or Campaign only. Gene
-    /// `siege_scope` 1 narrows it to the wars on the leader (the strict VP leader, a team
-    /// counting down, our diplomatic target), where every coalition member's front counts.
+    /// The enemy our plan's war fights, for a war under way: Contain or Campaign only.
     fn siege_enemy(&self) -> Option<TeamId> {
-        // Gene `siege_exempt` 1: the former Germany, Sparta and Celtic exclusion (they storm,
-        // run no field campaigns or raze rather than besiege), kept as a comparison arm.
-        if self.decisions.siege_exempt > 0 {
-            return None;
-        }
         let v = self.view();
-        let against = match self.routed_plan().map(|p| &p.kind) {
+        match self.routed_plan().map(|p| &p.kind) {
             Some(crate::plan::PlanKind::Contain { against })
             | Some(crate::plan::PlanKind::Campaign { against, .. })
                 if v.teams_at_war(v.team, *against) =>
             {
-                *against
+                Some(*against)
             }
-            _ => return None,
-        };
-        (self.decisions.siege_scope == 0 || self.leader_war(against)).then_some(against)
+            _ => None,
+        }
     }
 
     /// Whether a failed campaign's army should stay at the front (`war_siege`): our plan
@@ -168,11 +160,6 @@ impl Planner<'_> {
             if near.len() < 2 || shooters < self.decisions.siege_shooters.max(1) {
                 continue;
             }
-            // Gene `siege_walled_only`: an open city is stormed (the assault coordinator), not
-            // sieged; the combat lab found a storm the better policy in most open-city cases.
-            if self.decisions.siege_walled_only > 0 && !c.walls {
-                continue;
-            }
             // The defence directly: `targets` drops a Mongol-walled city whose capture
             // forecast failed, and a siege is how such a city is taken.
             let their = self.city_defence_weight(c);
@@ -231,17 +218,6 @@ impl Planner<'_> {
         });
         let mut shooter_spots: Vec<Hex> = Vec::new();
         let mut gun_spots: Vec<Hex> = Vec::new();
-        // Gene `joint_assault`: against a city that strikes (Walls, HP left), plan every tile
-        // first and send them only together (`joint_entry`); `planned` holds the tiles taken.
-        let firing = self
-            .ctx
-            .enemy_cities
-            .iter()
-            .copied()
-            .find(|c| c.pos == city && c.walls && c.hp > 0)
-            .filter(|_| self.decisions.joint_assault > 0);
-        let mut plans: Vec<(&UnitView, Hex)> = Vec::new();
-        let mut planned = crate::analysis::HexSet::new(self.view().width, self.view().height);
         for u in near {
             if self.has_acted(u.id) {
                 continue;
@@ -276,28 +252,16 @@ impl Planner<'_> {
                 .flat_map(|r| city.ring(*r))
                 .filter(|h| {
                     self.free_tile_for(u, *h)
-                        && !planned.contains(h)
                         && (*h == u.pos || self.ctx.reachable(u.pos, *h))
                         && (!shooter || self.ranged_unit_clear(u, *h, city))
-                        // It survives the city's strongest strike (gene `siege_floor` 0), or
-                        // keeps that much HP after an average one; one unit takes the strike
+                        // It survives the city's strongest strike; one unit takes the strike
                         // each turn and goes to heal (`recover_wounded`) while the rest fire.
-                        && if self.decisions.siege_floor == 0 {
-                            u.hp - self.city_damage_now(u) - self.max_city_damage_at(u, *h) > 0
-                        } else {
-                            u.hp - self.city_damage_now(u) - self.city_damage_at(u, *h)
-                                >= self.decisions.siege_floor
-                        }
+                        && u.hp - self.city_damage_now(u) - self.max_city_damage_at(u, *h) > 0
                         && self.enemy_exposure_key(*h).0 * 2 <= mine
-                        // Gene `joint_assault`: not in another walled city's range on the way.
-                        && (firing.is_none() || !self.in_other_city_fire(*h, city))
                 })
                 .min_by_key(|h| {
                     let terrain = self.view().tile(*h).and_then(|t| t.terrain);
                     (
-                        // Gene `joint_assault`: a tile one turn's move away, so the force massed
-                        // outside the range steps in on one turn.
-                        firing.is_some() && h.distance(u.pos) > u.max_moves.max(1),
                         // Shooters stand as far out as their range allows; the screen stands
                         // next to a shooter.
                         if shooter {
@@ -329,93 +293,8 @@ impl Planner<'_> {
             }
             // A shooter already in place fires (`fire_from_holds` turns its hold into the best
             // shot, the city when nothing better is in range).
-            if firing.is_some() {
-                planned.insert(to);
-                plans.push((u, to));
-            } else {
-                self.go_to(u, to);
-            }
+            self.go_to(u, to);
         }
-        if let Some(target) = firing {
-            self.joint_entry(target, &plans);
-        }
-    }
-
-    /// Gene `joint_assault`: the siege tiles of a city that strikes are all within its two-hex
-    /// range. The planned units that can be in range this turn (within one move of it) step in
-    /// only when the siege forecast of that group, on its tiles, takes the city: units arriving
-    /// later would walk in one at a time and each take the city's strike (and its garrison's
-    /// shots) alone. Otherwise every planned unit stages just outside the range, where the
-    /// next turn's group forms.
-    pub(super) fn joint_entry(&mut self, city: &CityView, plans: &[(&UnitView, Hex)]) {
-        let entering: Vec<(&UnitView, Hex, i32)> = plans
-            .iter()
-            .filter(|(u, to)| u.pos == *to || u.pos.distance(city.pos) <= 2 + u.max_moves.max(1))
-            .map(|&(u, to)| (u, to, i32::from(u.pos != to)))
-            .collect();
-        // Value 2: a force that all steps in on this turn goes in whatever the forecast says, as
-        // the siege always did (waiting brings nobody else); only a part of it waits.
-        let whole = self.decisions.joint_assault >= 2 && entering.len() == plans.len();
-        let takes = whole
-            || entering
-                .iter()
-                .any(|(u, _, _)| crate::composition::charges(u.kind))
-                && self
-                    .forecast_siege_rounds(
-                        self.view(),
-                        city,
-                        &entering,
-                        // Our Bombers that can strike it break the city with the force.
-                        &self.planes_in_reach(city),
-                        (self.decisions.joint_window > 0).then_some(self.decisions.joint_window),
-                    )
-                    .is_some();
-        for &(u, to) in plans {
-            if takes {
-                self.go_to(u, to);
-                continue;
-            }
-            let d = u.pos.distance(city.pos);
-            let staging = (3..=4)
-                .find_map(|r| self.campaign_staging_spot(u, city.pos, r))
-                .or_else(|| {
-                    // No safe staging tile: the nearest free one outside the range will do.
-                    (d > 4)
-                        .then(|| {
-                            (3..=4)
-                                .flat_map(|r| city.pos.ring(r))
-                                .filter(|h| {
-                                    self.free_tile_for(u, *h)
-                                        && self.ctx.reachable(u.pos, *h)
-                                        && !self.in_other_city_fire(*h, city.pos)
-                                })
-                                .min_by_key(|h| {
-                                    (self.enemy_exposure_key(*h), h.distance(u.pos), *h)
-                                })
-                        })
-                        .flatten()
-                });
-            match staging {
-                Some(h) => self.go_to(u, h),
-                None if d > 2 => self.hold_or_upgrade(u),
-                None => match self.out_of_city_range(u, Some(city)) {
-                    Some(h) => {
-                        self.go_to(u, h);
-                        self.retreats.insert(u.id);
-                    }
-                    None => self.hold_or_upgrade(u),
-                },
-            }
-        }
-    }
-
-    /// Whether `h` is within the two-hex strike of an enemy city other than `target` that can
-    /// fire (Walls and HP left).
-    pub(super) fn in_other_city_fire(&self, h: Hex, target: Hex) -> bool {
-        self.ctx
-            .enemy_cities
-            .iter()
-            .any(|c| c.pos != target && c.walls && c.hp > 0 && c.pos.distance(h) <= 2)
     }
 
     /// No city to siege: strike the enemy's field units near our army, on the same strength
@@ -817,59 +696,6 @@ mod tests {
             screen.distance(CITY),
             2,
             "Walls strike: the screen keeps off the walls"
-        );
-    }
-
-    /// Gene `joint_assault` (8.9.25 Celts: Aztec units walked into Lugdunum's strike range one
-    /// at a time): a force that cannot reach its tiles in range this turn stages outside it.
-    #[test]
-    fn joint_assault_stages_outside_the_strike_range_until_the_force_can_step_in() {
-        let view = front();
-        let mut p = planner(&view, 100);
-        p.decisions.joint_assault = 1;
-        let army = p.ctx.own_units.clone();
-        p.siege_war(&army, false);
-        let moves = moves(&p);
-        assert_eq!(moves.len(), 3, "{:?}", p.orders);
-        for (unit, to) in moves {
-            assert!(
-                to.distance(CITY) >= 3,
-                "{unit:?} waits outside the walls' range, not at {to:?}"
-            );
-        }
-    }
-
-    /// The same front three hexes out, against a broken city: the group in reach takes it, so it
-    /// steps into range together.
-    #[test]
-    fn joint_assault_steps_in_together_when_the_group_in_reach_takes_the_city() {
-        let mut view = front();
-        for (id, pos) in [
-            (1, Hex::new(11, 9)),
-            (2, Hex::new(11, 10)),
-            (3, Hex::new(11, 8)),
-        ] {
-            view.units
-                .iter_mut()
-                .find(|u| u.id == UnitId(id))
-                .unwrap()
-                .pos = pos;
-        }
-        view.cities.iter_mut().find(|c| c.pos == CITY).unwrap().hp = 20;
-        view.units
-            .iter_mut()
-            .find(|u| u.id == UnitId(50))
-            .unwrap()
-            .hp = 20;
-        let mut p = planner(&view, 100);
-        p.decisions.joint_assault = 1;
-        let army = p.ctx.own_units.clone();
-        p.siege_war(&army, false);
-        let moves = moves(&p);
-        assert_eq!(moves.len(), 3, "{:?}", p.orders);
-        assert!(
-            moves.iter().all(|(_, to)| to.distance(CITY) <= 2),
-            "{moves:?}"
         );
     }
 

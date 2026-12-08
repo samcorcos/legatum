@@ -17,16 +17,6 @@ fn plan(view: &PlayerView, difficulty: AiDifficulty) -> Vec<Order> {
     orders
 }
 
-/// `plan` with gene `buy_hold` pinned to 0: this test is about readiness funding and the treasury
-/// reserve, which buy_hold 3 (default since 2026-10-31) holds Gold from; the gene has its own tests.
-fn plan_without_hold(view: &PlayerView, difficulty: AiDifficulty) -> Vec<Order> {
-    let mut brain = crate::fixture::brain(view, 7, difficulty);
-    brain.decisions.buy_hold = 0;
-    let orders = brain.plan(view);
-    assert_valid(view, &orders);
-    orders
-}
-
 /// `plan` with gene `runaway_coalition` pinned to 0: these tests are about the ordinary Peace
 /// gates; the runaway gate refuses Peace with a runaway even when home is overrun.
 fn plan_without_runaway(view: &PlayerView, difficulty: AiDifficulty) -> Vec<Order> {
@@ -213,13 +203,7 @@ fn scout_can_capture_broken_city_so_a_free_spearman_garrisons_it() {
         .find(|c| c.id == legatum_core::CityId(1))
         .unwrap()
         .hp = 0;
-    let mut p = crate::fixture::planner(&view, 7);
-    p.difficulty = AiDifficulty::Hard;
-    p.prepare_hard_defense();
-    assert!(
-        p.ctx.threat[0] > 0,
-        "a capturing Scout has nonzero threat power"
-    );
+    let p = crate::fixture::planner(&view, 7);
     let scout = view.units.iter().find(|u| u.id == UnitId(50)).unwrap();
     assert!(
         p.enemy_threat(scout, scout.hp) >= legatum_core::data::CITY_HP,
@@ -231,18 +215,10 @@ fn scout_can_capture_broken_city_so_a_free_spearman_garrisons_it() {
         Order::MoveUnit { unit: UnitId(1), to } if *to == city)),
         "the free Spearman should protect the city: {orders:?}"
     );
-    let mut legacy = crate::fixture::planner(&view, 7);
-    legacy.difficulty = AiDifficulty::Hard;
-    legacy.decisions.scout_threat = 0;
-    legacy.prepare_hard_defense();
-    assert_eq!(
-        legacy.ctx.threat[0], 0,
-        "zero gene restores the old Scout exclusion"
-    );
 }
 
 #[test]
-fn walled_city_forecast_to_fall_continues_defender_production() {
+fn walls_end_threat_driven_defender_production() {
     let city = Hex::new(6, 6);
     let mut view = ViewBuilder::new(24, 16)
         .city(1, ME, city, 3)
@@ -274,29 +250,18 @@ fn walled_city_forecast_to_fall_continues_defender_production() {
     let mut p = crate::fixture::planner(&view, 7);
     p.difficulty = AiDifficulty::Hard;
     p.opponents = Some(&model);
+    p.decisions.army_door_production = 0;
     p.prepare_hard_defense();
     let home = p.ctx.own_cities[0];
     assert!(
         p.defense_risk(home, None).falls,
-        "the siege forecast must put the city at risk"
+        "the siege forecast puts the city at risk"
     );
     p.plan_threat_defense();
     assert!(
-        p.orders.iter().any(|o| matches!(o,
-        Order::SetProduction { city: legatum_core::CityId(1), item: ProductionItem::Unit { unit } }
-            if legatum_core::data::unit_stats(*unit).military)),
-        "Walls should not end defence while the city is forecast to fall: {:?}",
+        p.orders.is_empty(),
+        "Walls are the stopping point: {:?}",
         p.orders
-    );
-    let mut legacy = crate::fixture::planner(&view, 7);
-    legacy.difficulty = AiDifficulty::Hard;
-    legacy.opponents = Some(&model);
-    legacy.decisions.walled_defense_percent = 0;
-    legacy.decisions.army_door_production = 0;
-    legacy.plan_threat_defense();
-    assert!(
-        legacy.orders.is_empty(),
-        "zero gene restores the Walls stopping point"
     );
 }
 
@@ -488,7 +453,7 @@ fn action(view: &mut PlayerView, order: Order) {
 }
 
 #[test]
-fn peaceful_army_at_the_gate_has_tactical_exposure() {
+fn peaceful_army_at_the_gate_adds_no_tactical_exposure() {
     let mut view = ViewBuilder::new(24, 16)
         .city(1, ME, Hex::new(8, 8), 3)
         .unit(1, ME, UnitKind::Archer, Hex::new(7, 8))
@@ -503,291 +468,24 @@ fn peaceful_army_at_the_gate_has_tactical_exposure() {
             breach: false,
         },
     );
-    let mut p = crate::fixture::planner(&view, 7);
-    assert!(p.enemy_exposure_key(Hex::new(7, 8)).0 > 0);
-    let archer = p.ctx.own_units[0];
-    p.avoid_free_damage(&[archer]);
-    assert!(
-        p.orders.iter().any(|order| matches!(order,
-            Order::MoveUnit { unit: UnitId(1), to }
-                if *to == Hex::new(8, 8) || to.distance(Hex::new(9, 8)) > 2
-        )),
-        "a field archer should take city cover or leave their reach: {:?}",
-        p.orders
-    );
-    let mut legacy = crate::fixture::planner(&view, 7);
-    legacy.decisions.peace_exposure_percent = 0;
-    assert_eq!(legacy.enemy_exposure_key(Hex::new(7, 8)).0, 0);
+    let p = crate::fixture::planner(&view, 7);
+    assert_eq!(p.enemy_exposure_key(Hex::new(7, 8)).0, 0);
 }
 
 #[test]
-fn fast_army_two_turns_away_threatens_a_peaceful_city() {
-    let city = Hex::new(6, 6);
-    let mut view = ViewBuilder::new(28, 16)
-        .city(1, ME, city, 3)
-        .unit(50, ENEMY, UnitKind::Horseman, Hex::new(13, 6))
-        .unit(51, ENEMY, UnitKind::Horseman, Hex::new(13, 7))
-        .unit(52, ENEMY, UnitKind::Horseman, Hex::new(13, 5))
-        .build();
-    relation(&mut view, RelationState::Peace);
-    action(
-        &mut view,
-        Order::DeclareWar {
-            against: TeamId(2),
-            breach: false,
-        },
-    );
-    let mut p = crate::fixture::planner(&view, 7);
-    p.difficulty = AiDifficulty::Hard;
-    p.prepare_hard_defense();
-    assert!(
-        p.ctx.threat[0] > 0,
-        "mounted army can arrive within two turns"
-    );
-    let mut legacy = crate::fixture::planner(&view, 7);
-    legacy.difficulty = AiDifficulty::Hard;
-    legacy.decisions.threat_horizon_turns = 0;
-    legacy.prepare_hard_defense();
-    assert_eq!(legacy.ctx.threat[0], 0);
-}
-
-#[test]
-fn nearby_army_refreshes_opponent_assessment_next_turn() {
+fn nearby_army_keeps_the_five_turn_assessment() {
     let mut view = ViewBuilder::new(28, 16)
         .city(1, ME, Hex::new(6, 6), 3)
         .unit(50, ENEMY, UnitKind::Horseman, Hex::new(13, 6))
         .build();
     relation(&mut view, RelationState::Peace);
     let mut brain = crate::fixture::brain(&view, 7, AiDifficulty::Hard);
-    let mut old_view = view.clone();
     brain.plan(&view);
     assert_eq!(brain.opponents.rivals[&ENEMY].assessed_turn, 20);
     view.turn = 21;
     view.units[0].pos = Hex::new(12, 6);
     brain.plan(&view);
-    assert_eq!(brain.opponents.rivals[&ENEMY].assessed_turn, 21);
-    let mut legacy = crate::fixture::brain(&old_view, 7, AiDifficulty::Hard);
-    legacy.decisions.assessment_interval = 0;
-    legacy.plan(&old_view);
-    old_view.turn = 21;
-    old_view.units[0].pos = Hex::new(12, 6);
-    legacy.plan(&old_view);
-    assert_eq!(legacy.opponents.rivals[&ENEMY].assessed_turn, 20);
-}
-
-#[test]
-fn unseen_approach_and_rival_border_call_for_a_settler_escort() {
-    let from = Hex::new(4, 6);
-    let site = Hex::new(11, 6);
-    let mut view = ViewBuilder::new(30, 14)
-        .city(1, ME, Hex::new(2, 6), 3)
-        .unit(1, ME, UnitKind::Settler, from)
-        .unit(2, ME, UnitKind::Spearman, Hex::new(3, 6))
-        .owner(Hex::new(10, 9), ENEMY)
-        .build();
-    relation(&mut view, RelationState::Peace);
-    action(
-        &mut view,
-        Order::DeclareWar {
-            against: TeamId(2),
-            breach: false,
-        },
-    );
-    for h in [Hex::new(7, 5), Hex::new(8, 5), Hex::new(9, 5)] {
-        let i = view.index(h).unwrap();
-        view.tiles[i].visible = false;
-        view.tiles[i].explored = false;
-        view.tiles[i].terrain = None;
-    }
-    let mut p = crate::fixture::planner(&view, 7);
-    p.difficulty = AiDifficulty::Hard;
-    assert!(p.settler_trip_risk(from, site) >= p.decisions.settler_risk_escort);
-    p.orders.push(Order::MoveUnit {
-        unit: UnitId(1),
-        to: site,
-    });
-    let guard = p
-        .ctx
-        .own_units
-        .iter()
-        .copied()
-        .filter(|u| u.military)
-        .collect::<Vec<_>>();
-    p.guard_exposed_settlers(&guard);
-    assert!(p.orders.iter().any(|o| matches!(
-        o,
-        Order::MoveUnit {
-            unit: UnitId(2),
-            ..
-        }
-    )));
-    let mut legacy = crate::fixture::planner(&view, 7);
-    legacy.difficulty = AiDifficulty::Hard;
-    legacy.decisions.fog_escort_percent = 0;
-    assert_eq!(legacy.settler_trip_risk(from, site), 0);
-    legacy.orders.push(Order::MoveUnit {
-        unit: UnitId(1),
-        to: site,
-    });
-    let guard = legacy
-        .ctx
-        .own_units
-        .iter()
-        .copied()
-        .filter(|u| u.military)
-        .collect::<Vec<_>>();
-    legacy.guard_exposed_settlers(&guard);
-    assert!(!legacy.orders.iter().any(|o| matches!(
-        o,
-        Order::MoveUnit {
-            unit: UnitId(2),
-            ..
-        }
-    )));
-
-    let mut alone = view.clone();
-    alone.units.retain(|u| u.id == UnitId(1));
-    let mut p = crate::fixture::planner(&alone, 7);
-    p.difficulty = AiDifficulty::Hard;
-    p.orders.push(Order::MoveUnit {
-        unit: UnitId(1),
-        to: site,
-    });
-    p.guard_exposed_settlers(&[]);
-    // It does not cross the unseen flank alone, and it does not wait for a guard on open
-    // ground either: it goes back to its city.
-    assert!(
-        p.orders.contains(&Order::MoveUnit {
-            unit: UnitId(1),
-            to: Hex::new(2, 6)
-        }),
-        "{:?}",
-        p.orders
-    );
-}
-
-#[test]
-fn dispatch_funds_visible_peacetime_fronts_from_one_treasury_only_when_war_is_legal() {
-    let mut view = ViewBuilder::new(36, 20)
-        .city(1, ME, Hex::new(6, 6), 3)
-        .city(2, ME, Hex::new(16, 6), 3)
-        .unit(50, ENEMY, UnitKind::Spearman, Hex::new(10, 6))
-        .unit(51, ENEMY, UnitKind::Archer, Hex::new(10, 5))
-        .unit(52, ENEMY, UnitKind::Spearman, Hex::new(20, 6))
-        .unit(53, ENEMY, UnitKind::Archer, Hex::new(20, 5))
-        .build();
-    relation(&mut view, RelationState::Peace);
-    action(
-        &mut view,
-        Order::DeclareWar {
-            against: TeamId(2),
-            breach: false,
-        },
-    );
-    for city in &mut view.cities {
-        let detail = city.detail.as_mut().unwrap();
-        detail.producing = Some(ProductionItem::Building {
-            building: BuildingKind::Market,
-        });
-        detail.options.retain(|o| {
-            o.item
-                == (ProductionItem::Unit {
-                    unit: UnitKind::Spearman,
-                })
-        });
-        detail.options[0].buy_cost = Some(200);
-    }
-    // Readiness is defense and can spend the ordinary reserve once war is legal.
-    for (gold, expected) in [(300, 1), (500, 2)] {
-        view.economy.gold = gold;
-        let orders = plan_without_hold(&view, AiDifficulty::Hard);
-        let purchases: Vec<_> = orders
-            .iter()
-            .filter(|o| matches!(o, Order::BuyItem { .. }))
-            .collect();
-        assert_eq!(purchases.len(), expected, "{orders:?}");
-        assert!(purchases.iter().all(|o| matches!(
-            o,
-            Order::BuyItem {
-                item: ProductionItem::Unit {
-                    unit: UnitKind::Spearman
-                },
-                ..
-            }
-        )));
-        assert!(100 * purchases.len() as i32 <= gold);
-        assert!(
-            !orders
-                .iter()
-                .any(|o| matches!(o, Order::DeclareWar { .. } | Order::RangedAttack { .. }))
-        );
-    }
-    view.diplomacy.actions[0].blocked_reason = Some("Protected treaty".into());
-    let purchases = |difficulty| {
-        plan_without_hold(&view, difficulty)
-            .into_iter()
-            .filter(|o| matches!(o, Order::BuyItem { .. }))
-            .collect::<Vec<_>>()
-    };
-    // Ordinary army spending can still buy one unit above the smaller reserve;
-    // the protected treaty suppresses the extra readiness purchase.
-    let protected = purchases(AiDifficulty::Hard);
-    assert_eq!(protected.len(), 1, "{protected:?}");
-    assert_eq!(protected, purchases(AiDifficulty::Normal));
-    view.diplomacy.actions[0].blocked_reason = None;
-    assert_eq!(
-        plan_without_hold(&view, AiDifficulty::Normal)
-            .iter()
-            .filter(|o| matches!(o, Order::BuyItem { .. }))
-            .count(),
-        1
-    );
-}
-
-#[test]
-fn dispatch_reserves_upkeep_across_two_readiness_purchases() {
-    let mut view = ViewBuilder::new(36, 20)
-        .city(1, ME, Hex::new(6, 6), 3)
-        .city(2, ME, Hex::new(16, 6), 3)
-        .unit(1, ME, UnitKind::Spearman, Hex::new(3, 14))
-        .unit(2, ME, UnitKind::Spearman, Hex::new(4, 14))
-        .unit(50, ENEMY, UnitKind::Spearman, Hex::new(10, 6))
-        .unit(51, ENEMY, UnitKind::Archer, Hex::new(10, 5))
-        .unit(52, ENEMY, UnitKind::Spearman, Hex::new(20, 6))
-        .unit(53, ENEMY, UnitKind::Archer, Hex::new(20, 5))
-        .build();
-    relation(&mut view, RelationState::Peace);
-    action(
-        &mut view,
-        Order::DeclareWar {
-            against: TeamId(2),
-            breach: false,
-        },
-    );
-    view.economy.gold = 420;
-    view.economy.gold_per_turn.total = 1;
-    for city in &mut view.cities {
-        let detail = city.detail.as_mut().unwrap();
-        detail.producing = Some(ProductionItem::Building {
-            building: BuildingKind::Market,
-        });
-        detail.options.retain(|o| {
-            o.item
-                == ProductionItem::Unit {
-                    unit: UnitKind::Spearman,
-                }
-        });
-        detail.options[0].buy_cost = Some(200);
-    }
-    let orders = plan(&view, AiDifficulty::Hard);
-    assert_eq!(
-        orders
-            .iter()
-            .filter(|o| matches!(o, Order::BuyItem { .. }))
-            .count(),
-        1,
-        "planned purchases must not exceed next turn's upkeep: {orders:?}"
-    );
+    assert_eq!(brain.opponents.rivals[&ENEMY].assessed_turn, 20);
 }
 
 #[test]

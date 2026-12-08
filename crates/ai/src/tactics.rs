@@ -237,39 +237,7 @@ impl Planner<'_> {
                 stake = 400 + 80 * c.population;
             }
         }
-        harm + stake + self.relief_stake(e)
-    }
-
-    /// Gene `relief_kill` (lesson 2 of the Fable seat, 2026-11-13): an enemy melee unit that can
-    /// step into its owner's city when we assault it (`opportunity::relief_units`) is what
-    /// stands between our captor and the city. While one of our melee units can reach that
-    /// city, removing it is worth the gene's percent of the city's value (400 + 80 per
-    /// population, as in the assault forecasts), scaled by how far the city is broken.
-    fn relief_stake(&self, e: &UnitView) -> i32 {
-        if self.decisions.relief_kill == 0 || !e.military || e.ranged > 0 {
-            return 0;
-        }
-        self.ctx
-            .enemy_cities
-            .iter()
-            .filter(|c| {
-                c.visible
-                    && c.owner == e.owner
-                    && c.pos != e.pos
-                    && e.pos.distance(c.pos) <= e.max_moves.max(1)
-                    && c.max_hp > 0
-                    && self.ctx.own_units.iter().any(|m| {
-                        m.military
-                            && composition::charges(m.kind)
-                            && m.pos.distance(c.pos) <= m.max_moves.max(1)
-                    })
-            })
-            .map(|c| {
-                (400 + 80 * c.population) * self.decisions.relief_kill / 100 * (c.max_hp - c.hp)
-                    / c.max_hp
-            })
-            .max()
-            .unwrap_or(0)
+        harm + stake
     }
 
     /// The threat a ranged shot removes (see `enemy_threat`), for an enemy with `remaining` HP
@@ -777,12 +745,6 @@ impl Planner<'_> {
         if u.military && self.city_shield(pos) == CityShield::Full {
             // Its own city takes every attack this turn (core `combat::city_tile_defender`).
             (0, 0)
-        } else if u.kind == legatum_core::UnitKind::Settler
-            && self.decisions.settler_shelter > 0
-            && self.city_shield(pos) == CityShield::Full
-        {
-            // Gene `settler_shelter`: a civilian in a city is captured only with the city.
-            (0, 0)
         } else if u.military {
             self.exposure_key(pos)
         } else {
@@ -791,9 +753,11 @@ impl Planner<'_> {
     }
 
     pub(crate) fn enemy_exposure_key(&self, pos: Hex) -> (i32, i32) {
-        let war = self.ctx.threat_units.iter().filter(|e| e.military).fold(
-            (0, 0),
-            |(power, depth), e| {
+        self.ctx
+            .threat_units
+            .iter()
+            .filter(|e| e.military)
+            .fold((0, 0), |(power, depth), e| {
                 // A reach that cannot cover the distance adds nothing, so skip its (costly)
                 // check: `remaining` below is the same either way.
                 let distance = e.pos.distance(pos);
@@ -817,106 +781,7 @@ impl Planner<'_> {
                 } else {
                     (power, depth)
                 }
-            },
-        );
-        if self.decisions.peace_exposure_percent == 0 {
-            return war;
-        }
-        self.view()
-            .units
-            .iter()
-            .filter(|e| {
-                e.military
-                    && !self.view().same_team(self.view().me, e.owner)
-                    && !self.view().at_war(self.view().me, e.owner)
             })
-            .fold(war, |(power, depth), e| {
-                let distance = e.pos.distance(pos);
-                let reach =
-                    if e.ranged > 0 && distance <= e.range && self.ranged_unit_clear(e, e.pos, pos)
-                    {
-                        e.range
-                    } else if distance <= e.max_moves {
-                        e.max_moves
-                    } else {
-                        0
-                    };
-                if reach == 0 || distance > reach {
-                    return (power, depth);
-                }
-                let chance = self.peace_declaration_percent(e.owner, e.pos)
-                    * self.decisions.peace_exposure_percent
-                    / 100;
-                (
-                    power + threat_power(self.view(), e) * chance / 100,
-                    depth + (reach + 1 - distance) * chance / 100,
-                )
-            })
-    }
-
-    /// A public, tunable prior rather than a claim to know the rival's hidden orders.
-    /// The guarantee is a real legal barrier; proximity, past declarations and a force
-    /// farther from home raise the price of standing in that force's reach.
-    pub(crate) fn peace_declaration_percent(&self, owner: legatum_core::PlayerId, at: Hex) -> i32 {
-        let v = self.view();
-        if v.same_team(v.me, owner) || v.at_war(v.me, owner) {
-            return 0;
-        }
-        let relation = v.diplomacy.relations.iter().find(|r| {
-            (r.a == v.team && r.b == v.team_of(owner)) || (r.b == v.team && r.a == v.team_of(owner))
-        });
-        if relation.is_some_and(|r| r.guarantee_until > v.turn) {
-            return 0;
-        }
-        let wars = self
-            .opponents
-            .and_then(|o| o.rivals.get(&owner))
-            .map_or_else(
-                || {
-                    v.diplomacy
-                        .relations
-                        .iter()
-                        .filter(|r| r.declarers.contains(&v.team_of(owner)))
-                        .count() as i32
-                },
-                |r| r.declared_wars as i32,
-            );
-        let near_ours = self.ctx.own_cities.iter().map(|c| c.pos.distance(at)).min();
-        let near_theirs = v
-            .cities
-            .iter()
-            .filter(|c| c.owner == owner)
-            .map(|c| c.pos.distance(at))
-            .min();
-        let mut chance = 10 + 8 * wars.min(4);
-        if let Some(d) = near_ours {
-            chance += (8 - d).max(0) * 4;
-            if near_theirs.is_some_and(|home| d < home) {
-                chance += 15;
-            }
-            if d <= 8 {
-                let invaders: i32 = v
-                    .units
-                    .iter()
-                    .filter(|u| u.owner == owner && u.military && u.pos.distance(at) <= 3)
-                    .map(|u| threat_power(v, u))
-                    .sum();
-                let defenders: i32 = v
-                    .units
-                    .iter()
-                    .filter(|u| v.same_team(v.me, u.owner) && u.military && u.pos.distance(at) <= 3)
-                    .map(|u| threat_power(v, u))
-                    .sum();
-                chance += ((invaders - defenders).max(0) / 2).min(35);
-            }
-        }
-        if self.top_threat_team() == Some(v.team_of(owner)) {
-            chance += 15;
-        }
-        if v.allied(v.me, owner) {
-            chance /= 4;
-        }
-        chance.clamp(0, 90)
     }
 
     /// Potential fire at an arrival, without assuming another unit will absorb the shot.
@@ -926,38 +791,6 @@ impl Planner<'_> {
             .iter()
             .filter_map(|c| forecast_city_strike(self.view(), c, u, pos))
             .map(|s| s.expected_damage(u.hp))
-            .sum::<i32>()
-            + self.regen_strike_at(u, pos)
-    }
-
-    /// Gene `regen_strike` (lesson 5 of the Fable seat, 2026-11-13: an Arquebusier parked two
-    /// tiles from a broken walled city died to its strike after the city healed 20 HP): a
-    /// walled enemy city at 0 HP with none of our military units beside it heals `CITY_HEAL`
-    /// at the end of the turn and fires at the next turn's ranged phase, before any movement.
-    /// A unit standing within its reach is charged that strike at the gene's percent.
-    fn regen_strike_at(&self, u: &UnitView, pos: Hex) -> i32 {
-        if self.decisions.regen_strike == 0 {
-            return 0;
-        }
-        self.ctx
-            .enemy_cities
-            .iter()
-            .filter(|c| {
-                c.hp == 0
-                    && c.walls
-                    && !self
-                        .ctx
-                        .own_units
-                        .iter()
-                        .any(|m| m.military && m.id != u.id && m.pos.distance(c.pos) == 1)
-                    && pos.distance(c.pos) != 1
-            })
-            .filter_map(|c| {
-                let mut healed = (*c).clone();
-                healed.hp = data::CITY_HEAL.min(c.max_hp);
-                forecast_city_strike(self.view(), &healed, u, pos)
-            })
-            .map(|s| s.expected_damage(u.hp) * self.decisions.regen_strike / 100)
             .sum()
     }
 
@@ -1368,48 +1201,6 @@ mod bombardment_tests {
         fixture::{ENEMY, ME, ViewBuilder},
     };
     use legatum_core::{Faction, UnitId, UnitKind};
-
-    #[test]
-    fn regen_strike_charges_a_tile_near_a_broken_walled_city_that_will_heal() {
-        let city = Hex::new(10, 8);
-        let mut view = ViewBuilder::new(24, 16)
-            .city(9, ENEMY, city, 3)
-            .walled(9)
-            .unit(1, ME, UnitKind::Archer, Hex::new(8, 8))
-            .build();
-        view.cities[0].hp = 0;
-        let mut p = Planner::new(
-            &view,
-            Knobs::for_faction(Faction::Athens),
-            Faction::Athens,
-            7,
-        );
-        let u = p.ctx.own_units[0];
-        assert_eq!(p.city_damage_at(u, u.pos), 0, "a broken city does not fire");
-        p.decisions.regen_strike = 100;
-        assert!(
-            p.city_damage_at(u, u.pos) > 0,
-            "it heals and fires next turn"
-        );
-        let mut blocked = view.clone();
-        let mut beside = blocked.units[0].clone();
-        beside.id = UnitId(2);
-        beside.pos = Hex::new(9, 8);
-        blocked.units.push(beside);
-        let mut p = Planner::new(
-            &blocked,
-            Knobs::for_faction(Faction::Athens),
-            Faction::Athens,
-            7,
-        );
-        p.decisions.regen_strike = 100;
-        let u = p.ctx.own_units.iter().find(|u| u.id == UnitId(1)).unwrap();
-        assert_eq!(
-            p.city_damage_at(u, u.pos),
-            0,
-            "a unit beside the city stops the heal"
-        );
-    }
 
     #[test]
     fn spear_can_plan_a_ranged_charge_on_a_stationary_horse() {

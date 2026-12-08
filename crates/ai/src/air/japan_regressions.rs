@@ -219,7 +219,7 @@ fn fighter_production_counts_coverage_and_a_pending_fighter() {
 }
 
 #[test]
-fn germany_186_finishes_its_useful_bomber_instead_of_restarting_infantry() {
+fn germany_186_restarts_infantry_over_its_bomber() {
     let mut view: PlayerView = load(include_bytes!(
         "../fixtures/japan-1026/T186-p2.view.json.gz"
     ));
@@ -249,29 +249,16 @@ fn germany_186_finishes_its_useful_bomber_instead_of_restarting_infantry() {
         "../fixtures/japan-1026/T186-p2.memory.json.gz"
     ));
     let mut brain = germany().1;
-    brain.restore_opponent_memory(memory.clone().unwrap());
-    let old = brain.orders(&view);
+    brain.restore_opponent_memory(memory.unwrap());
+    let orders = brain.orders(&view);
     assert!(
-        old.contains(&Order::SetProduction {
+        orders.contains(&Order::SetProduction {
             city: CityId(3),
             item: ProductionItem::Unit {
                 unit: UnitKind::Infantry
             }
         }),
-        "restart Infantry without commitment: {old:?}"
-    );
-    brain.restore_opponent_memory(memory.unwrap());
-    brain.decisions.air_commitment = 1;
-    let new = brain.orders(&view);
-    assert!(
-        !new.iter().any(|o| matches!(
-            o,
-            Order::SetProduction {
-                city: CityId(3),
-                ..
-            }
-        )),
-        "finish the Bomber: {new:?}"
+        "restart Infantry: {orders:?}"
     );
 }
 

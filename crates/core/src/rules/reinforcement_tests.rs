@@ -888,7 +888,7 @@ fn rifleman_example(variant: Variant) -> Example {
 #[test]
 fn rifleman_worked_example_prints_turn_by_turn() {
     // Run with --nocapture for the table. Alone the garrison falls on turn 3; with three
-    // supporters the city holds and the three attackers are spent by turn 4 (Rules 121's
+    // supporters the city holds and the three attackers are spent by turn 4 (Rules 122's
     // automatic +20 HP level-up heal keeps two attackers alive at 5-8 HP through turn 3);
     // with every supporter pinned by its own attacker the city falls on turn 4. (Breakable
     // Walls, rules 62: the Walls bar must be broken first, one turn more than half-damage Walls.)

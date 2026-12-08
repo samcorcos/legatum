@@ -6,6 +6,8 @@ const mill = vi.hoisted(() => ({ loaded: false }));
 vi.mock('./millPieces', () => ({ millPiecesReady: () => mill.loaded }));
 const mine = vi.hoisted(() => ({ loaded: false }));
 vi.mock('./minePieces', () => ({ minePiecesReady: () => mine.loaded }));
+const quarry = vi.hoisted(() => ({ loaded: false }));
+vi.mock('./quarryPieces', () => ({ quarryPiecesReady: () => quarry.loaded }));
 const organic = vi.hoisted(() => ({ on: true }));
 vi.mock('./terrainVariant', () => ({ isOrganic: () => organic.on }));
 import { counterFootprint, fieldsOnly, hasPaintedImprovementArt, improvementBounds, improvementDetail, improvementLayout, improvementSize, improvementStem, MIN_IMPROVEMENT_SCALE, missingImprovementArt } from './improvementArt';
@@ -172,4 +174,18 @@ it('draws no disc on a standing Mine on Hills once its working and spoil-heap ar
   expect(fieldsOnly('Mine', false, true, 'Hills')).toBe(false);
   mine.loaded = false;
   expect(fieldsOnly('Mine', false, false, 'Hills')).toBe(false);
+});
+
+it('draws no disc on a standing Quarry once its cut-face, block and working art has loaded', () => {
+  quarry.loaded = true;
+  expect(fieldsOnly('Quarry', false, false, 'Hills')).toBe(true);
+  expect(fieldsOnly('Quarry', false, false, 'Plains')).toBe(true);
+  // Pillaged, Deep Quarry, non-organic, or unloaded art keep the disc.
+  expect(fieldsOnly('Quarry', true, false, 'Hills')).toBe(false);
+  expect(fieldsOnly('Quarry', false, true, 'Hills')).toBe(false);
+  organic.on = false;
+  expect(fieldsOnly('Quarry', false, false, 'Hills')).toBe(false);
+  organic.on = true;
+  quarry.loaded = false;
+  expect(fieldsOnly('Quarry', false, false, 'Hills')).toBe(false);
 });

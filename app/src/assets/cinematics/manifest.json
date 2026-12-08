@@ -225,10 +225,10 @@
       "durationSeconds": 8.043
     },
     "unit/cavalry": {
-      "url": "https://cinematics.playlegatum.com/unit/cavalry/a0ec9b5ca0b2b7317e5b2f64e1593bec71d489c4d7ffb768f0f8665f78a7f608.mp4",
-      "sha256": "a0ec9b5ca0b2b7317e5b2f64e1593bec71d489c4d7ffb768f0f8665f78a7f608",
-      "bytes": 1461335,
-      "durationSeconds": 8.043
+      "url": "https://cinematics.playlegatum.com/unit/cavalry/b4d5ce3f59b12c36a03d428a4be4f29e7ebedf11e4d0013842ae7c8db7cbeede.mp4",
+      "sha256": "b4d5ce3f59b12c36a03d428a4be4f29e7ebedf11e4d0013842ae7c8db7cbeede",
+      "bytes": 6468538,
+      "durationSeconds": 7.85
     },
     "unit/chariot-archer": {
       "url": "https://cinematics.playlegatum.com/unit/chariot-archer/f71c01de7ee200e84aedea9427f230a377f788d9edea0557482770b2ebb1572c.mp4",
@@ -279,10 +279,10 @@
       "durationSeconds": 8.043
     },
     "unit/gaesatae": {
-      "url": "https://cinematics.playlegatum.com/unit/gaesatae/607b4e624ad8aafa7e9010a8aa86fd57f1fef649a9d91e3528fc4954b2245481.mp4",
-      "sha256": "607b4e624ad8aafa7e9010a8aa86fd57f1fef649a9d91e3528fc4954b2245481",
-      "bytes": 1296372,
-      "durationSeconds": 8.043
+      "url": "https://cinematics.playlegatum.com/unit/gaesatae/3e6b9297bb372327a75cb79da882b88a1e55bd5b12e99dfa1567dbdaae946b10.mp4",
+      "sha256": "3e6b9297bb372327a75cb79da882b88a1e55bd5b12e99dfa1567dbdaae946b10",
+      "bytes": 5960409,
+      "durationSeconds": 7.85
     },
     "unit/horseman": {
       "url": "https://cinematics.playlegatum.com/unit/horseman/9680fc0cfc20f469ebebe565f601a7cd3beb0fc9fe0aeaae97f6f812a65e3f32.mp4",
@@ -303,10 +303,10 @@
       "durationSeconds": 8.043
     },
     "unit/infantry": {
-      "url": "https://cinematics.playlegatum.com/unit/infantry/fc2ce908cafc95ca5bb395a21b23269d5361d974f1a902e4f334c89b5d254140.mp4",
-      "sha256": "fc2ce908cafc95ca5bb395a21b23269d5361d974f1a902e4f334c89b5d254140",
-      "bytes": 1728929,
-      "durationSeconds": 8.043
+      "url": "https://cinematics.playlegatum.com/unit/infantry/e0f118970e96d3fe6504c52928126ede3e892810f6a366729411496224a71d63.mp4",
+      "sha256": "e0f118970e96d3fe6504c52928126ede3e892810f6a366729411496224a71d63",
+      "bytes": 4980833,
+      "durationSeconds": 7.85
     },
     "unit/jet-bomber": {
       "url": "https://cinematics.playlegatum.com/unit/jet-bomber/8632634e45262d7c6ce481023eb15a64c221fae969d04b88915a4463792c15c9.mp4",
@@ -393,10 +393,10 @@
       "durationSeconds": 8.043
     },
     "unit/rifleman": {
-      "url": "https://cinematics.playlegatum.com/unit/rifleman/fbab1a074b1cf41acc9af3f1d8b47a748557aee7d6d1a6be4aee06de8c08d157.mp4",
-      "sha256": "fbab1a074b1cf41acc9af3f1d8b47a748557aee7d6d1a6be4aee06de8c08d157",
-      "bytes": 1472820,
-      "durationSeconds": 8.043
+      "url": "https://cinematics.playlegatum.com/unit/rifleman/18d890a9c7ba8c29e2b38a6227b2644d8dfaac9963917b8ff9711efd70e342bd.mp4",
+      "sha256": "18d890a9c7ba8c29e2b38a6227b2644d8dfaac9963917b8ff9711efd70e342bd",
+      "bytes": 5175821,
+      "durationSeconds": 7.85
     },
     "unit/rocket-artillery": {
       "url": "https://cinematics.playlegatum.com/unit/rocket-artillery/43d3c972d63eac1fcc86df4ec2a75e921e7955ec4de900892788a0054cd8bee2.mp4",

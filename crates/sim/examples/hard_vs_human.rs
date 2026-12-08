@@ -2017,6 +2017,7 @@ mod tests {
         // Ancient Sailing (rules 111, #1031) keeps 2/4/4 cities and 1 VP at T100 (0 VP at T60), no win.
         // Rivers (rules 112, #1013) give 2/4/5 cities, 1 VP at T60 and 2 VP at T100, no win.
         // Hard Mongols overhaul (#957) keeps 2/4/5 cities and 1 VP at T60/T100, no win.
+        // Completing G18 one-attack-per-order (rules 121, #1170) turns the tape into a T264 elimination win.
         assert_eq!(
             first_map_game(false),
             json!({
@@ -2025,9 +2026,9 @@ mod tests {
                 "cities_t62": 5,
                 "vp_t100": 1,
                 "vp_t60": 1,
-                "win": false,
-                "win_turn": null,
-                "win_type": null,
+                "win": true,
+                "win_turn": 264,
+                "win_type": "elimination",
             })
         );
     }

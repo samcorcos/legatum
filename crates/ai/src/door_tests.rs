@@ -239,7 +239,6 @@ fn the_door_buys_the_best_unit_once_and_only_while_short() {
         });
     let mut p = planner(&v, 100);
     p.decisions.production_threat_agreement = 1;
-    p.decisions.walled_defense_percent = 100;
     p.plan_door_defense();
     let bought = buys(&p.orders);
     assert_eq!(

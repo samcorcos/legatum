@@ -62,11 +62,7 @@ impl Planner<'_> {
                 .enemy_units
                 .iter()
                 .any(|u| u.military && u.pos == target.pos);
-            // Gene `relief_forecast`: a lone walker only takes the empty fallen city when no
-            // owner's unit stands by to step in first; otherwise the full forecast decides.
-            let relief = self.decisions.relief_forecast > 0
-                && !crate::opportunity::relief_units(self.view(), target.pos).is_empty();
-            if city.hp == 0 && !garrison && !relief {
+            if city.hp == 0 && !garrison {
                 if let Some(u) = self
                     .free(army)
                     .into_iter()
@@ -222,7 +218,7 @@ impl Planner<'_> {
                     )
                 })
                 .sum();
-            if !garrison && !relief && guaranteed_volley >= city.hp {
+            if !garrison && guaranteed_volley >= city.hp {
                 // Simultaneous ranged fire leaves an empty tile. Several melee
                 // arrivals would bounce instead of occupying it; reserve one survivor.
                 let capturer = arrivals
@@ -253,12 +249,8 @@ impl Planner<'_> {
             if arrivals.is_empty() {
                 continue;
             }
-            let Some(capture_turn) = self.city_assault_turn(&arrivals, target.pos) else {
+            if self.city_assault_turn(&arrivals, target.pos).is_none() {
                 continue;
-            };
-            // Gene `charge_preview`: the shots go first, so a charge's preview counts them.
-            if self.decisions.charge_preview > 0 {
-                arrivals.sort_by_key(|(u, to)| !fires_from(u, *to, target.pos));
             }
             // Moving participants enter together. A traffic conflict must not leave a
             // lone front rank exposed while its supporting army stays behind.
@@ -279,8 +271,6 @@ impl Planner<'_> {
                             target: target.pos,
                         },
                     );
-                } else if to == target.pos && capture_turn > 0 && self.charge_loses(u, target.pos) {
-                    self.siege_hold(u, target.pos);
                 } else if to == target.pos {
                     self.assault_attacks.insert(u.id);
                     self.unit_order(u.id, Order::MoveUnit { unit: u.id, to });
@@ -339,13 +329,6 @@ impl Planner<'_> {
             self.decisions.siege_window
         } else {
             4
-        };
-        // Gene `relief_forecast`: the owner's melee units that can step in relieve the city (and
-        // still count as attackers: the defender's orders are unknown).
-        let mut relief = if self.decisions.relief_forecast > 0 {
-            crate::opportunity::relief_units(&projected, target)
-        } else {
-            Vec::new()
         };
         for turn in 0..window {
             let city_hp = projected
@@ -572,38 +555,7 @@ impl Planner<'_> {
                 }
                 projected.me = me;
                 projected.team = team;
-                let cleared = |v: &PlayerView| {
-                    v.cities.iter().any(|c| c.pos == target && c.hp == 0)
-                        && !v
-                            .units
-                            .iter()
-                            .any(|e| e.pos == target && e.military && v.at_war(v.me, e.owner))
-                };
-                if relief.is_empty() {
-                    crate::analysis::damage_tile_defender(&mut projected, target, melee_damage);
-                } else {
-                    // Blow by blow: a cleared city takes the next relief unit, which the
-                    // following blows fight; it is taken only when no relief is left.
-                    for &id in &capturers {
-                        if cleared(&projected)
-                            && !crate::opportunity::relieve(&mut projected, &mut relief, target)
-                        {
-                            break;
-                        }
-                        if let Some(f) =
-                            forecast_attack_mode(&projected, id, target, AttackMode::Melee)
-                        {
-                            crate::analysis::damage_tile_defender(
-                                &mut projected,
-                                target,
-                                f.expected_damage_to_defender,
-                            );
-                        }
-                    }
-                    if cleared(&projected) {
-                        crate::opportunity::relieve(&mut projected, &mut relief, target);
-                    }
-                }
+                crate::analysis::damage_tile_defender(&mut projected, target, melee_damage);
                 for u in &mut projected.units {
                     if let Some(damage) = unit_damage.get(&u.id) {
                         u.hp -= damage;
@@ -643,15 +595,6 @@ impl Planner<'_> {
             }
         }
         None
-    }
-
-    /// Gene `charge_preview`: the engine's preview (this turn's ordered shots counted) has a melee
-    /// charge at `city` dying more often than not, or taking more damage than it deals.
-    pub(super) fn charge_loses(&self, u: &UnitView, city: Hex) -> bool {
-        self.decisions.charge_preview > 0
-            && self.melee_forecast(u, city).is_none_or(|f| {
-                f.loss_chance > 50 || f.expected_damage_to_attacker > f.expected_damage_to_defender
-            })
     }
 }
 
@@ -788,40 +731,6 @@ mod tests {
             Order::MoveUnit { to, .. } if *to == CITY)),
             "{:?}",
             p.orders
-        );
-    }
-
-    #[test]
-    fn relief_forecast_needs_a_second_attacker_for_the_unit_that_steps_in() {
-        // A fallen city with a nearly dead garrison and a partially wounded Spearman beside it that can
-        // relieve it (Fable seat, After the Riflemen: the swap-in beat every lone walk-in).
-        let mut view = ViewBuilder::new(26, 18)
-            .city(9, ENEMY, CITY, 3)
-            .unit(1, ME, UnitKind::Rifleman, Hex::new(9, 8))
-            .unit(2, ME, UnitKind::Rifleman, Hex::new(10, 7))
-            .unit_hp(50, ENEMY, UnitKind::Spearman, CITY, 5)
-            .unit_hp(51, ENEMY, UnitKind::Spearman, Hex::new(11, 8), 55)
-            .build();
-        view.cities[0].hp = 0;
-        let mut p = planner(&view);
-        let army = p.ctx.own_units.clone();
-        let lone = [(army[0], CITY)];
-        let both: Vec<_> = army.iter().map(|&u| (u, CITY)).collect();
-        assert_eq!(
-            p.city_assault_turn(&lone, CITY),
-            Some(0),
-            "gene off: no relief seen"
-        );
-        p.decisions.relief_forecast = 1;
-        assert_ne!(
-            p.city_assault_turn(&lone, CITY),
-            Some(0),
-            "the relief steps in"
-        );
-        assert_eq!(
-            p.city_assault_turn(&both, CITY),
-            Some(0),
-            "the second kills the relief"
         );
     }
 

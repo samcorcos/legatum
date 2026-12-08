@@ -777,12 +777,7 @@ impl OpeningBrain {
         if self.observed_turn != Some(v.turn) {
             self.base.opponents.threats.runaway_read = self.base.decisions.runaway_read;
             self.base.opponents.threats.hollow_read = self.base.decisions.hollow_read;
-            self.base.opponents.threats.army_threat_weight = self.base.decisions.army_threat_weight;
-            self.base.opponents.threats.threat_horizon_turns =
-                self.base.decisions.threat_horizon_turns;
-            self.base
-                .opponents
-                .update_with_risk(v, self.base.decisions.assessment_interval > 0);
+            self.base.opponents.update(v);
             self.primitive_memory.observe(v);
             if self.policy.opening != Opening::Default {
                 self.observe(v);
@@ -1661,7 +1656,6 @@ impl Planner<'_> {
                 break;
             }
             if target == unit(UnitKind::Settler) && !self.opening_admits_settler()
-                || !crate::production::is_military_unit(target) && self.suppress_economic_buy()
                 || !self.opening_allows_optional_military(target)
                 || self
                     .orders

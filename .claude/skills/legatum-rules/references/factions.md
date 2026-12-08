@@ -86,7 +86,7 @@ Sparta city capture has no faction Gold payout; the Swiss capture bounty still a
 The scripted Sparta AI trains a larger field army with ranged support before committing
 its two goal Walls after the first-third opening window, chooses a known nearby rival
 on a projected war route and prefers unwalled cities in the opening. On Hard and Hard + Search (plain Hard since
-2026-10-11, `sparta_search_only` = 0), it trains a modest assault
+2026-10-11), it trains a modest assault
 wing once a reachable unwalled rival city is known, opens a feasible Campaign even when
 the short Search forecast favors Economy, credits capture healing in siege losses, and
 continues to the next exposed city after a capture. Since 2026-11-26 Hard Sparta also plays the committed conquest opening Hard Rome plays (gene `sparta_rome_opening` 1; `rome_opening.rs::conquest_opening_faction`; genes and numbers in `crates/ai/src/params.rs`; since 2026-11-27 gene `sparta_chain_opening` 1 chains the opening to the nearest open capital after an elimination, `rome_finish.rs::rome_opening_last_turn`). Its wounded field units may recover at the normal 10/20 HP rate. These choices are AI policy only. Until 2026-10-11 plain Hard kept its earlier
