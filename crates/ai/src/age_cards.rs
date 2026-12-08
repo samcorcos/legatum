@@ -266,13 +266,13 @@ impl Planner<'_> {
                 } else {
                     i32::MAX
                 };
-                let fast_athens_treatise = self.faction == legatum_core::Faction::Athens
-                    && self.difficulty == legatum_core::AiDifficulty::Hard
+                let fast_treatise = matches!(
+                    self.faction,
+                    legatum_core::Faction::Athens | legatum_core::Faction::India
+                ) && self.difficulty == legatum_core::AiDifficulty::Hard
                     && !self.city_threatened()
                     && turns <= 2;
-                (ready
-                    && turns <= self.decisions.treatise_max_turns
-                    && (peace || fast_athens_treatise))
+                (ready && turns <= self.decisions.treatise_max_turns && (peace || fast_treatise))
                     .then(|| {
                         pay.cost = *amount as i32;
                         pay
@@ -294,8 +294,18 @@ impl Planner<'_> {
                 (ready && (wins || (peace && !self.war_planned()))).then_some(pay)
             }
             (Objective::Emigration, Price::People { .. }) => {
-                pay.cost = p.cities.iter().map(|(_, people)| *people).sum::<i32>() * PERSON_GOLD;
-                (ready && (wins || (peace && self.next_age_near()))).then_some(pay)
+                let people: i32 = p.cities.iter().map(|(_, people)| *people).sum();
+                pay.cost = people * PERSON_GOLD;
+                let total_pop: i32 = self.ctx.own_cities.iter().map(|c| c.population).sum();
+                // Hard India's +1 Food/city and +7%/neighbor Food network produces abundant
+                // population: pay Emigration when unthreatened and the loss is a small share.
+                let india_pop_surplus = self.faction == legatum_core::Faction::India
+                    && self.difficulty == legatum_core::AiDifficulty::Hard
+                    && !self.city_threatened()
+                    && total_pop >= 45
+                    && people * 5 <= total_pop;
+                (ready && (wins || (peace && self.next_age_near()) || india_pop_surplus))
+                    .then_some(pay)
             }
             _ => None,
         }
