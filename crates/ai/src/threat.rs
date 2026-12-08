@@ -1546,7 +1546,9 @@ impl<'a> Planner<'a> {
                                 && o.resource_blocker.is_none()
                                 && matches!(o.item, ProductionItem::Unit { unit }
                                     if crate::composition::is_melee_line(unit)
-                                        || crate::composition::is_ranged_line(unit))
+                                        || crate::composition::is_ranged_line(unit)
+                                        || (self.mongol_horde()
+                                            && crate::composition::is_mounted(unit)))
                         })
                         .max_by_key(|o| {
                             let ProductionItem::Unit { unit } = o.item else {
@@ -1585,9 +1587,15 @@ impl<'a> Planner<'a> {
                                 >= data::unit_stats(unit)
                                     .requires
                                     .map(legatum_core::eras::era_of_tech)
-                                && self.modernization_power(old, 0, data::UNIT_HP, false, c.pos)
-                                    * 4
-                                    >= power * 3)
+                                && (self.mongol_horde()
+                                    || self.modernization_power(
+                                        old,
+                                        0,
+                                        data::UNIT_HP,
+                                        false,
+                                        c.pos,
+                                    ) * 4
+                                        >= power * 3))
                                 || d.options.iter().any(|o| {
                                     o.item == ProductionItem::Unit { unit: old }
                                         && o.turns > 0

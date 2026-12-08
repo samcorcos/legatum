@@ -4444,13 +4444,7 @@ impl Planner<'_> {
                     {
                         return 1900 + kind_bonus;
                     }
-                    let early_floor = if self.mongol_horde()
-                        && (self.opening_exposed(c) || self.assessed_border_threat(c.pos))
-                    {
-                        3
-                    } else {
-                        2
-                    };
+                    let early_floor = if self.mongol_horde() { 3 } else { 2 };
                     let early_defender = if self.mongol_horde() {
                         matches!(
                             unit,
@@ -5857,107 +5851,86 @@ impl Planner<'_> {
         }
     }
 
-    /// Hard Mongols: buy adjacent explored unowned strategic-resource tiles (Iron first, then
-    /// Coal/Oil) within work radius so cities can Mine them immediately instead of waiting for
-    /// natural border growth. Runs inside `plan_buy` using the shared economic purchase reserve
-    /// and decision-view tile quote.
+    /// Hard Mongols & Byzantium: buy adjacent explored unowned strategic-resource tiles
+    /// (Iron, Niter, Coal, Oil) within work radius using the shared economic purchase reserve.
     fn buy_mongol_strategic_tiles(&mut self, reserve: i32) {
         use legatum_core::resources::Resource;
         let v = self.view();
-        let is_hard_byz = self.faction == Faction::Byzantium
-            && self.difficulty == legatum_core::AiDifficulty::Hard;
-        let needed_spare = |res: Resource| -> i32 {
-            match res {
-                Resource::Iron => 4,
-                Resource::Niter if is_hard_byz => 4,
-                Resource::Coal | Resource::Oil => 3,
-                _ => 0,
-            }
-        };
-        let spare_for = |res: Resource| -> Option<i32> {
+        let want = |res: Resource, need: i32| {
             v.supply
                 .iter()
-                .find(|s| s.resource == res && s.revealed)
-                .map(|s| s.spare)
+                .any(|s| s.resource == res && s.revealed && s.spare < need)
         };
-        let want_iron = spare_for(Resource::Iron).is_some_and(|s| s < needed_spare(Resource::Iron));
-        let want_niter = is_hard_byz
-            && spare_for(Resource::Niter).is_some_and(|s| s < needed_spare(Resource::Niter));
-        let want_coal = spare_for(Resource::Coal).is_some_and(|s| s < needed_spare(Resource::Coal));
-        let want_oil = spare_for(Resource::Oil).is_some_and(|s| s < needed_spare(Resource::Oil));
-        if !want_iron && !want_niter && !want_coal && !want_oil {
+        let wants = [
+            want(Resource::Iron, 4),
+            want(Resource::Niter, 4),
+            want(Resource::Coal, 3),
+            want(Resource::Oil, 3),
+        ];
+        if !wants.iter().any(|&w| w) {
             return;
         }
-        let mut bought_tiles = std::collections::BTreeSet::new();
-        let mut candidates: Vec<(i32, i32, legatum_core::CityId, legatum_core::Hex)> = Vec::new();
+        let mut candidates: Vec<(usize, i32, legatum_core::CityId, legatum_core::Hex)> = Vec::new();
         for c in &self.ctx.own_cities {
             let d = c.detail.as_ref().expect("own city detail");
             if c.occupation_lock.is_some()
                 || d.resistance > 0
                 || self.military_upgrade_hold(c)
                 || self.orders.iter().any(|o| {
-                    matches!(
-                        o,
-                        Order::BuyItem { city, .. } | Order::BuyTile { city, .. } if *city == c.id
-                    )
+                    matches!(o, Order::BuyItem { city, .. } | Order::BuyTile { city, .. } if *city == c.id)
                 })
             {
                 continue;
             }
-            for ring in 1..=data::CITY_WORK_RADIUS {
-                for tile in c.pos.ring(ring) {
-                    let Some(price) = tile_buy_quote(c, tile) else {
-                        continue;
-                    };
-                    let Some(tv) = v.tile(tile) else {
-                        continue;
-                    };
-                    if !tv.explored
-                        || tv.owner.is_some()
-                        || tv.terrain.is_none_or(|ter| {
-                            matches!(
-                                ter,
-                                legatum_core::Terrain::Coast
-                                    | legatum_core::Terrain::Ocean
-                                    | legatum_core::Terrain::Mountains
-                            )
-                        })
-                    {
-                        continue;
-                    }
-                    let Some(res) = tv.resource else {
-                        continue;
-                    };
-                    let priority = match res {
-                        Resource::Iron if want_iron => 0,
-                        Resource::Niter if want_niter => 1,
-                        Resource::Coal if want_coal => 2,
-                        Resource::Oil if want_oil => 3,
-                        _ => continue,
-                    };
-                    let touches = tile
-                        .neighbors()
-                        .into_iter()
-                        .any(|n| d.territory.contains(&n));
-                    if touches {
-                        candidates.push((priority, price, c.id, tile));
-                    }
+            for tile in (1..=data::CITY_WORK_RADIUS).flat_map(|r| c.pos.ring(r)) {
+                let Some(price) = tile_buy_quote(c, tile) else {
+                    continue;
+                };
+                let Some(tv) = v.tile(tile) else { continue };
+                if !tv.explored
+                    || tv.owner.is_some()
+                    || tv.terrain.is_none_or(|ter| {
+                        matches!(
+                            ter,
+                            legatum_core::Terrain::Coast
+                                | legatum_core::Terrain::Ocean
+                                | legatum_core::Terrain::Mountains
+                        )
+                    })
+                {
+                    continue;
+                }
+                let prio = match tv.resource {
+                    Some(Resource::Iron) if wants[0] => 0,
+                    Some(Resource::Niter) if wants[1] => 1,
+                    Some(Resource::Coal) if wants[2] => 2,
+                    Some(Resource::Oil) if wants[3] => 3,
+                    _ => continue,
+                };
+                if tile
+                    .neighbors()
+                    .into_iter()
+                    .any(|n| d.territory.contains(&n))
+                {
+                    candidates.push((prio, price, c.id, tile));
                 }
             }
         }
-        candidates.sort_by_key(|&(prio, price, cid, tile)| (prio, price, cid, tile));
-        let mut used_cities = std::collections::BTreeSet::new();
+        candidates.sort();
+        let (mut used_cities, mut bought_tiles) = (
+            std::collections::BTreeSet::new(),
+            std::collections::BTreeSet::new(),
+        );
         for (_, price, city, tile) in candidates {
-            if used_cities.contains(&city) || bought_tiles.contains(&tile) {
-                continue;
+            if !used_cities.contains(&city)
+                && !bought_tiles.contains(&tile)
+                && self.gold_left - price >= reserve
+            {
+                self.gold_left -= price;
+                self.orders.push(Order::BuyTile { city, tile });
+                used_cities.insert(city);
+                bought_tiles.insert(tile);
             }
-            if self.gold_left - price < reserve {
-                continue;
-            }
-            self.gold_left -= price;
-            self.orders.push(Order::BuyTile { city, tile });
-            used_cities.insert(city);
-            bought_tiles.insert(tile);
         }
     }
 
@@ -6106,7 +6079,12 @@ impl Planner<'_> {
                 && self.difficulty == legatum_core::AiDifficulty::Hard)
             || (self.faction == Faction::Rome && self.hard_defense())
         {
-            self.buy_mongol_strategic_tiles(reserve);
+            let tile_reserve = if self.mongol_horde() {
+                hold.max(self.gold_reserve() / 2)
+            } else {
+                reserve
+            };
+            self.buy_mongol_strategic_tiles(tile_reserve);
         }
         let mut bought_any = false;
         let max_buys = self.ctx.own_cities.len();
@@ -6383,8 +6361,7 @@ impl Planner<'_> {
         let mut save: Option<i32> = None;
         for c in self.ctx.own_cities.clone() {
             let d = c.detail.as_ref().expect("own city detail");
-            let radius = self.decisions.frontline_purchase_radius;
-            // Scouts cannot take a garrisoned city; they do not warrant a purchase.
+            let radius = self.decisions.frontline_purchase_radius + i32::from(self.mongol_horde());
             let approaching = |e: &legatum_core::view::UnitView| {
                 e.military
                     && e.kind != UnitKind::Scout
@@ -6408,14 +6385,13 @@ impl Planner<'_> {
                     .sum();
                 enemy > self.local_defense(c)
             };
-            if !near_enemy || (held >= 2 && !outmatched) || d.resistance > 0 {
+            if !near_enemy
+                || (held >= 2 && !outmatched)
+                || d.resistance > 0
+                || self.military_upgrade_hold(c)
+            {
                 continue;
             }
-            if self.military_upgrade_hold(c) {
-                continue;
-            }
-            // A city that already has this turn's purchase (door defense, a rescue) has its
-            // defender; it holds nothing back.
             if self
                 .orders
                 .iter()
@@ -6423,16 +6399,18 @@ impl Planner<'_> {
             {
                 continue;
             }
-            // A Mongol horde near an enemy spends held Gold down to solvency and live goals (while
-            // still respecting a saved cash goal unless falling); preemptive buys keep the usual
-            // reserve and held Gold.
             let keep = if self.mongol_horde()
                 && near_enemy
                 && !(self.saving_for_goal() && !self.hoard_spent_at_war())
             {
-                ((self.marginal_military_upkeep() - self.view().economy.gold_per_turn.total).max(0)
-                    * 10)
-                    .max(self.door_gold_floor())
+                let deficit = (self.marginal_military_upkeep()
+                    - self.view().economy.gold_per_turn.total)
+                    .max(0);
+                if held < 2 {
+                    deficit
+                } else {
+                    (deficit * 10).max(self.door_gold_floor())
+                }
             } else {
                 let keep = ((self.marginal_military_upkeep()
                     - self.view().economy.gold_per_turn.total)

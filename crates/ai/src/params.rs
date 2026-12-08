@@ -1002,6 +1002,11 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::India, "storm_forecast", 2),
     (Faction::India, "walls_near_enemy_bonus", 150),
     (Faction::India, "war_siege", 180),
+    (Faction::Mongols, "production_building_percent", 115),
+    (Faction::Mongols, "recover_hp", 45),
+    (Faction::Mongols, "research_science_percent", 115),
+    (Faction::Mongols, "settler_chain_priority", 1000),
+    (Faction::Mongols, "settler_open_cities", 5),
 ];
 
 /// Hard Byzantium replacement table (replaces the 51 legacy pre-upkeep / pre-Buy-a-City
