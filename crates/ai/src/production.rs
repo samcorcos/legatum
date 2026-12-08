@@ -3355,9 +3355,9 @@ impl Planner<'_> {
                 let floor = self.modern_floor(candidates.iter().map(|(_, unit)| *unit));
                 let chosen = candidates
                     .into_iter()
-                    .filter(|(_, unit)| {
+                    .filter(|(o, unit)| {
                         data::unit_era_tier(*unit) >= floor
-                            || self.obsolete_defender_saves_city(c, *unit)
+                            || self.obsolete_defender_saves_city(c, *unit, o.turns)
                     })
                     .max_by_key(|(o, unit)| {
                         let after = self.defense_risk(
@@ -5942,7 +5942,7 @@ impl Planner<'_> {
                 .filter(|o| match o.item {
                     ProductionItem::Unit { unit } => {
                         data::unit_era_tier(unit) >= floor
-                            || (falls && self.obsolete_defender_saves_city(c, unit))
+                            || self.obsolete_defender_saves_city(c, unit, o.turns)
                     }
                     _ => true,
                 })
@@ -9716,9 +9716,13 @@ mod obsolete_and_thrashing_tests {
 
     #[test]
     fn no_obsolete_supply_fallback_preserves_city_saving_defender_for_unwalled_city() {
+        use legatum_core::{GameSetup, Terrain, new_game, player_view, resolve_turn};
+
+        // 1. Same-turn lethal attack (`turns_to_fall == Some(1)`): combat precedes production,
+        // so a 1-turn Spearman cannot save the city via SetProduction.
         let home = off(8, 8);
         let adj = off(9, 8);
-        let mut v = ViewBuilder::new(28, 18)
+        let mut v_imminent = ViewBuilder::new(28, 18)
             .faction(Faction::Rome)
             .known_techs(&[
                 TechId::BronzeWorking,
@@ -9731,75 +9735,243 @@ mod obsolete_and_thrashing_tests {
             .city(1, ME, home, 3)
             .unit(50, ENEMY, UnitKind::Spearman, adj)
             .build();
-        v.turn = 129;
-        v.research.era = 3; // 0-based Era IV Renaissance
-        v.players.iter_mut().find(|p| p.id == ME).unwrap().era = 4; // 1-based Era IV Renaissance
-        // Low HP unwalled city: falls to adjacent Spearman without a garrison, survives with one.
-        v.cities[0].hp = 15;
-        let detail = v.cities[0].detail.as_mut().unwrap();
-        let template = detail.options[0].clone();
-        let make_opt = |item: ProductionItem, cost: i32, turns: i32, blocked: bool| {
-            let mut opt = template.clone();
-            opt.item = item;
-            opt.cost = cost;
-            opt.turns = turns;
-            opt.resource_blocker = blocked.then(|| "Needs strategic supply".into());
-            opt
-        };
-        detail.options = vec![
-            make_opt(
-                ProductionItem::Unit {
-                    unit: UnitKind::Spearman,
-                },
-                80,
-                1,
-                false,
-            ),
-            make_opt(
-                ProductionItem::Unit {
-                    unit: UnitKind::Musketman,
-                },
-                240,
-                8,
-                true,
-            ),
-            make_opt(
-                ProductionItem::Building {
-                    building: BuildingKind::Market,
-                },
-                120,
-                4,
-                false,
-            ),
-        ];
-        detail.producing = Some(ProductionItem::Building {
-            building: BuildingKind::Market,
-        });
+        v_imminent.turn = 129;
+        v_imminent.research.era = 3;
+        v_imminent
+            .players
+            .iter_mut()
+            .find(|p| p.id == ME)
+            .unwrap()
+            .era = 4;
+        v_imminent.cities[0].hp = 15;
+        let mut p_imminent = hard_planner(&v_imminent);
+        p_imminent.decisions.no_obsolete_supply_fallback = 1;
+        assert_eq!(
+            p_imminent
+                .defense_risk(&v_imminent.cities[0], None)
+                .turns_to_fall,
+            Some(1),
+            "15-HP unwalled city must be forecast to fall on turn 1"
+        );
+        assert!(
+            !p_imminent.obsolete_defender_saves_city(&v_imminent.cities[0], UnitKind::Spearman, 1),
+            "1-turn SetProduction must not be treated as saving a same-turn lethal capture"
+        );
 
-        let affordable = crate::supply::affordable(&v);
-        let mut p = hard_planner(&affordable);
+        // 2. Approaching threat on a real GameState (`front.arrival == 2`): enemy Spearman stands
+        // 3 hexes away (distance 3, 2 moves/turn => reaches adjacent on turn 1, attacks city on
+        // turn 2). A 1-turn Spearman finishes at end of turn 1 before turn 2's lethal attack and
+        // prevents capture when resolved through `resolve_turn`.
+        let mut setup = GameSetup::all_ai(1136);
+        setup.players.truncate(2);
+        setup.players[0].faction = Faction::Rome;
+        setup.players[0].difficulty = AiDifficulty::Hard;
+        setup.players[1].faction = Faction::Celts;
+        setup.players[1].difficulty = AiDifficulty::Hard;
+        let mut state = new_game(&setup);
+        let me = state.players[0].id;
+        let foe = state.players[1].id;
+        for tech in [
+            TechId::BronzeWorking,
+            TechId::IronWorking,
+            TechId::Feudalism,
+            TechId::Chivalry,
+            TechId::Gunpowder,
+            TechId::Currency,
+        ] {
+            state.player_mut(me).techs.insert(tech);
+        }
+        state.player_mut(me).gold = 0; // no purchase possible; tests production exception
+        for t in &mut state.map.tiles {
+            if t.owner == Some(me) {
+                t.resource = None;
+            }
+        }
+        let mut events = Vec::new();
+        legatum_core::resources::update_supply(&mut state, &mut events);
+        let mut enemy = state
+            .units
+            .values()
+            .find(|u| u.owner == foe)
+            .expect("rival unit")
+            .clone();
+        state.units.clear();
+        let city = state
+            .cities
+            .values()
+            .find(|c| c.owner == me)
+            .expect("Roman city")
+            .clone();
+        let city_id = city.id;
+        let city_pos = city.pos;
+        // Find a clear land step-in path: city_pos <- adj_pos <- step2_pos <- enemy_pos (dist 3)
+        // on flat Grassland/Plains so a 2-move Spearman marches to adj_pos on turn 1 and strikes
+        // city_pos on turn 2 (`strike_turns == 2`).
+        let (adj_pos, enemy_pos) = city_pos
+            .neighbors()
+            .into_iter()
+            .find_map(|adj| {
+                let adj_ok = state
+                    .map
+                    .get(adj)
+                    .is_some_and(|t| t.terrain.is_land() && t.terrain != Terrain::Mountains);
+                if !adj_ok {
+                    return None;
+                }
+                let start = city_pos.ring(3).into_iter().find(|&h| {
+                    h.distance(adj) == 2
+                        && state
+                            .map
+                            .get(h)
+                            .is_some_and(|t| t.terrain.is_land() && t.terrain != Terrain::Mountains)
+                })?;
+                Some((adj, start))
+            })
+            .expect("land approach path at distance 3");
+        // Flatten terrain along the approach so move cost is 1 per hex.
+        for h in city_pos.within(3) {
+            if let Some(t) = state.map.get_mut(h)
+                && t.terrain.is_land()
+            {
+                t.terrain = Terrain::Grassland;
+            }
+            if let Some(idx) = state.map.index(h) {
+                state.player_mut(me).explored.set(idx);
+            }
+        }
+        let me_team = state.player(me).team;
+        let foe_team = state.player(foe).team;
+        if let Some(dip) = state.diplomacy.as_mut()
+            && let Some(rel) = dip.relations.iter_mut().find(|r| {
+                (r.a == me_team && r.b == foe_team) || (r.b == me_team && r.a == foe_team)
+            })
+        {
+            rel.state = legatum_core::diplomacy::RelationState::War;
+        }
+        let enemy_id = legatum_core::UnitId(500);
+        enemy.id = enemy_id;
+        enemy.kind = UnitKind::Spearman;
+        enemy.pos = enemy_pos;
+        enemy.hp = data::UNIT_HP;
+        state.units.insert(enemy_id, enemy);
+        // Low HP unwalled city: falls to the approaching enemy on turn 2 without a defender,
+        // survives if a 1-turn Spearman spawns at end of turn 1.
+        let spear_cost = data::unit_stats_for(Faction::Rome, UnitKind::Spearman).cost;
+        {
+            let c_mut = state.cities.get_mut(&city_id).unwrap();
+            c_mut.hp = 15;
+            c_mut.producing = Some(ProductionItem::Building {
+                building: BuildingKind::Market,
+            });
+            c_mut
+                .production_banked
+                .push(legatum_core::state::BankedProduction {
+                    item: ProductionItem::Unit {
+                        unit: UnitKind::Spearman,
+                    },
+                    progress: spear_cost - 1,
+                });
+        }
+        // Make sure the approaching enemy is visible to `me` (e.g. via a friendly Scout nearby).
+        let scout_pos = enemy_pos
+            .neighbors()
+            .into_iter()
+            .find(|&h| h != adj_pos && h.distance(city_pos) >= 2 && state.map.get(h).is_some())
+            .expect("scout tile");
+        let mut scout = state.units[&enemy_id].clone();
+        let scout_id = legatum_core::UnitId(501);
+        scout.id = scout_id;
+        scout.owner = me;
+        scout.kind = UnitKind::Scout;
+        scout.pos = scout_pos;
+        state.units.insert(scout_id, scout);
+
+        let v = player_view(&state, me);
+        let aff = crate::supply::affordable(&v);
+        let mut p = hard_planner(&aff);
         p.decisions.no_obsolete_supply_fallback = 1;
+        let cv = aff.cities.iter().find(|c| c.id == city_id).unwrap();
         assert!(
-            p.defense_risk(&affordable.cities[0], None).falls,
-            "test setup: unwalled low-HP city must be forecast to fall without a defender"
+            !p.defense_risk(cv, None).falls,
+            "enemy at distance 3 cannot capture on turn 1"
         );
         assert!(
-            p.obsolete_defender_saves_city(&affordable.cities[0], UnitKind::Spearman),
-            "test setup: Spearman must prevent capture in the defense forecast"
+            p.obsolete_defender_saves_city(cv, UnitKind::Spearman, 1),
+            "1-turn Spearman finishing before turn-2 arrival must qualify as city-saving"
         );
-        p.plan_emergency_production();
-        assert!(
-            p.orders.iter().any(|o| matches!(
+        p.plan_door_defense();
+        let queued_spear = p.orders.iter().any(|o| {
+            matches!(
                 o,
                 Order::SetProduction {
+                    city,
                     item: ProductionItem::Unit {
                         unit: UnitKind::Spearman
-                    },
-                    ..
-                }
-            )),
-            "unwalled city forecast to fall must preserve the city-saving obsolete defender; orders={:?}",
+                    }
+                } if *city == city_id
+            )
+        });
+        assert!(
+            queued_spear,
+            "door_production must queue the city-saving 1-turn Spearman; orders={:?}",
             p.orders
+        );
+
+        // Resolve 2 turns in the real engine:
+        // - With Spearman queued on turn 1, it spawns before turn 2's attack and the city survives.
+        // - Without Spearman (control), the city is captured on turn 2.
+        let mut orders_t1_save = std::collections::BTreeMap::new();
+        orders_t1_save.insert(
+            me,
+            vec![Order::SetProduction {
+                city: city_id,
+                item: ProductionItem::Unit {
+                    unit: UnitKind::Spearman,
+                },
+            }],
+        );
+        orders_t1_save.insert(
+            foe,
+            vec![Order::MoveUnit {
+                unit: enemy_id,
+                to: adj_pos,
+            }],
+        );
+        let (saved_t1, _) = resolve_turn(&state, &orders_t1_save);
+        assert!(
+            saved_t1
+                .units
+                .values()
+                .any(|u| u.owner == me && u.kind == UnitKind::Spearman && u.pos == city_pos),
+            "1-turn Spearman must spawn at end of turn 1 before enemy arrives"
+        );
+        let mut orders_t2 = std::collections::BTreeMap::new();
+        orders_t2.insert(
+            foe,
+            vec![Order::MoveUnit {
+                unit: enemy_id,
+                to: city_pos,
+            }],
+        );
+        let (saved_t2, _) = resolve_turn(&saved_t1, &orders_t2);
+        assert_eq!(
+            saved_t2.cities[&city_id].owner, me,
+            "trained Spearman must prevent capture through turn 2 resolved combat"
+        );
+
+        let mut orders_t1_ctrl = std::collections::BTreeMap::new();
+        orders_t1_ctrl.insert(
+            foe,
+            vec![Order::MoveUnit {
+                unit: enemy_id,
+                to: adj_pos,
+            }],
+        );
+        let (ctrl_t1, _) = resolve_turn(&state, &orders_t1_ctrl);
+        let (ctrl_t2, _) = resolve_turn(&ctrl_t1, &orders_t2);
+        assert!(
+            ctrl_t2.cities.get(&city_id).is_none_or(|c| c.owner != me),
+            "control without Spearman must lose the city on turn 2"
         );
     }
 

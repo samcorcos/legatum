@@ -458,7 +458,10 @@ impl Planner<'_> {
             let best = candidates
                 .into_iter()
                 .filter(|o| match o.item {
-                    ProductionItem::Unit { unit } => data::unit_era_tier(unit) >= floor,
+                    ProductionItem::Unit { unit } => {
+                        data::unit_era_tier(unit) >= floor
+                            || self.obsolete_defender_saves_city(c, unit, o.turns)
+                    }
                     _ => true,
                 })
                 .max_by_key(|o| {

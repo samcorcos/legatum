@@ -1810,7 +1810,7 @@ impl<'a> Planner<'a> {
                         .filter(|o| match o.item {
                             ProductionItem::Unit { unit } => {
                                 data::unit_era_tier(unit) >= floor
-                                    || self.obsolete_defender_saves_city(c, unit)
+                                    || self.obsolete_defender_saves_city(c, unit, o.turns)
                             }
                             _ => true,
                         })

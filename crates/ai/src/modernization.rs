@@ -194,25 +194,54 @@ impl Planner<'_> {
             && self.difficulty == legatum_core::AiDifficulty::Hard
     }
 
-    /// Whether a below-floor defender is preserved because `city` is forecast to fall without
-    /// one and training `unit` prevents capture (`!after.falls`).
+    /// Whether a below-floor unit training option (`turns` to complete) is preserved because
+    /// an approaching enemy front will strike in `front.arrival > turns` turns (so production
+    /// completes before the attack, since combat precedes production in the resolver), the city
+    /// is not already falling this turn (same-turn rescues stay on the purchase path), and
+    /// adding `unit` prevents capture when that approaching front strikes.
     pub(crate) fn obsolete_defender_saves_city(
         &self,
         city: &legatum_core::view::CityView,
         unit: UnitKind,
+        turns: i32,
     ) -> bool {
-        self.no_obsolete_supply_fallback()
-            && self.defense_risk(city, None).falls
-            && !self
-                .defense_risk(
-                    city,
-                    Some(crate::purchase_defense::purchased_defender(
-                        self.view(),
-                        city,
-                        unit,
-                    )),
-                )
-                .falls
+        if !self.no_obsolete_supply_fallback() || turns <= 0 {
+            return false;
+        }
+        if self.defense_risk(city, None).falls {
+            return false;
+        }
+        let v = self.view();
+        let Some(arrival) = self
+            .ctx
+            .enemy_units
+            .iter()
+            .filter(|e| {
+                e.military
+                    && !e.owner.is_barbarian()
+                    && v.at_war(v.me, e.owner)
+                    && self.ctx.reachable(e.pos, city.pos)
+            })
+            .map(|e| crate::door::strike_turns(e, city.pos))
+            .filter(|&arrival| arrival >= turns && arrival <= crate::door::DOOR_TURNS)
+            .min()
+        else {
+            return false;
+        };
+        let approaching = crate::purchase_defense::city_attacks(v, city, &|e, h| {
+            self.ctx.reachable(e.pos, h) && crate::door::strike_turns(e, h) <= arrival
+        });
+        let before = crate::purchase_defense::city_risk_with(v, city, None, &approaching);
+        if !before.falls {
+            return false;
+        }
+        !crate::purchase_defense::city_risk_with(
+            v,
+            city,
+            Some(crate::purchase_defense::purchased_defender(v, city, unit)),
+            &approaching,
+        )
+        .falls
     }
 
     /// Gene `modern_army`: the lowest era a defender or emergency build may come from when
