@@ -131,6 +131,67 @@ fn military_does_not_duplicate_a_scouts_ruin_order() {
     assert_ne!(move_target(&orders, 2), Some(ruin));
 }
 
+#[test]
+fn hard_sparta_opening_search_takes_adjacent_ruin_before_walking_to_fog() {
+    let capital = off(5, 3);
+    let field_pos = off(4, 6);
+    let ruin = off(4, 7);
+    assert_eq!(field_pos.distance(ruin), 1);
+    let mut view = ViewBuilder::new(16, 12)
+        .faction(Faction::Sparta)
+        .unexplored_from_col(9)
+        .city(1, ME, capital, 2)
+        .unit(1, ME, UnitKind::Spearman, capital)
+        .unit(2, ME, UnitKind::Spearman, field_pos)
+        .ruin(ruin)
+        .build();
+    view.turn = 5;
+    let mut brain = ScriptedBrain::with_difficulty(Faction::Sparta, 7, ME, AiDifficulty::Hard);
+    let orders = brain.orders(&view);
+    assert_valid(&view, &orders);
+    assert_eq!(
+        move_target(&orders, 2),
+        Some(ruin),
+        "field Hoplite adjacent to a safe ruin should claim it instead of walking to fog"
+    );
+}
+
+#[test]
+fn adjacent_military_takes_ruin_when_scout_is_multiple_turns_away() {
+    let ruin = off(9, 5);
+    let view = ViewBuilder::new(16, 12)
+        .city(1, ME, off(2, 5), 3)
+        .unit(1, ME, UnitKind::Scout, off(4, 5))
+        .unit(2, ME, UnitKind::Spearman, off(8, 5))
+        .ruin(ruin)
+        .build();
+    let orders = scripted(&view);
+    assert_eq!(
+        move_target(&orders, 2),
+        Some(ruin),
+        "adjacent Spearman should claim the ruin this turn rather than deferring to a distant Scout"
+    );
+}
+
+#[test]
+fn adjacent_military_still_defends_threatened_city_over_ruin() {
+    let home = off(5, 5);
+    let defender = off(6, 5);
+    let ruin = off(7, 5);
+    let view = ViewBuilder::new(14, 12)
+        .city(1, ME, home, 3)
+        .unit(1, ME, UnitKind::Spearman, defender)
+        .unit(2, ENEMY, UnitKind::Spearman, off(4, 5))
+        .ruin(ruin)
+        .build();
+    let orders = scripted(&view);
+    assert_ne!(
+        move_target(&orders, 1),
+        Some(ruin),
+        "defender near a threatened city must not detour onto an adjacent ruin"
+    );
+}
+
 /// A mid-game view on the full 48x32 map: 6 own cities, ~30 own units, enemies and fog.
 fn midgame_view() -> PlayerView {
     let mut b = ViewBuilder::new(48, 32)

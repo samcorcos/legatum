@@ -299,6 +299,10 @@ impl Planner<'_> {
         }
         self.pass("answer_bombardment");
         self.answer_bombardment(&army);
+        // Any non-combat military unit standing next to a safe ruin takes it this turn
+        // before opening searches, strategic marches, or campaigns walk past it (#1129).
+        self.pass("collect_adjacent_ruins");
+        self.collect_ruins(&army, Some(1));
         self.pass("rome_opening_march");
         self.march_rome_opening(&army);
         self.pass("rome_second_march");
@@ -366,7 +370,7 @@ impl Planner<'_> {
         self.pass("raid_enemy_resources");
         self.raid_enemy_resources(&army);
         self.pass("collect_ruins");
-        self.collect_ruins(&army);
+        self.collect_ruins(&army, None);
         self.pass("commit_idle_defenders");
         self.commit_idle_defenders(&army);
         self.pass("garrison_cities#2");
@@ -3014,12 +3018,15 @@ impl Planner<'_> {
 
     /// A known ruin is a one-time economic gain for any unit that enters it. Compare that gain
     /// with travel, lost fortification and the defensive value of the unit's current post.
-    /// Emergency defence and attacks have already reserved their units; this competes with
-    /// routine garrisons and resting, where nearby safe ruins are usually cheap to take.
-    fn collect_ruins(&mut self, army: &[&UnitView]) {
+    /// Emergency defence and attacks have already reserved their units. When `max_distance` is
+    /// `Some(1)`, this runs ahead of opening searches, marches and campaigns so units standing
+    /// beside a safe ruin step onto it this turn rather than walking away; the unbounded pass
+    /// later competes with routine garrisons and resting.
+    fn collect_ruins(&mut self, army: &[&UnitView], max_distance: Option<i32>) {
         if self.decisions.ruin_collect == 0 {
             return;
         }
+        let adjacent_only = max_distance == Some(1);
         let ruins: Vec<Hex> = self
             .ctx
             .frontier
@@ -3029,8 +3036,23 @@ impl Planner<'_> {
                 self.view().tile(*h).is_some_and(|t| {
                     t.ruin && (t.owner == Some(self.view().me) || t.owner.is_none())
                 }) && self.safe_campaign_tile(*h)
-                    && !self.orders.iter().any(|order| {
-                        matches!(order, Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. } if to == h)
+                    && !self.orders.iter().any(|order| match order {
+                        Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. }
+                            if to == h =>
+                        {
+                            if adjacent_only {
+                                // Only defer a 1-turn adjacent pickup when the already-ordered
+                                // unit will also reach the ruin this turn.
+                                self.ctx
+                                    .own_units
+                                    .iter()
+                                    .find(|u| u.id == *unit)
+                                    .is_none_or(|u| self.reaches_this_turn(u, *h))
+                            } else {
+                                true
+                            }
+                        }
+                        _ => false,
                     })
             })
             .collect();
@@ -3038,10 +3060,18 @@ impl Planner<'_> {
             let best = self
                 .free(army)
                 .into_iter()
-                .filter(|u| self.free_tile_for(u, ruin))
+                .filter(|u| u.occupation_lock.is_none() && self.free_tile_for(u, ruin))
                 .filter_map(|u| {
                     let distance = u.pos.distance(ruin);
-                    if distance == 0 {
+                    if distance == 0 || max_distance.is_some_and(|max| distance > max) {
+                        return None;
+                    }
+                    if adjacent_only
+                        && (!self.reaches_this_turn(u, ruin)
+                            || self.ctx.own_cities.iter().enumerate().any(|(i, c)| {
+                                self.ctx.threat[i] > 0 && u.pos.distance(c.pos) <= DEFEND_RADIUS
+                            }))
+                    {
                         return None;
                     }
                     let post_value =
