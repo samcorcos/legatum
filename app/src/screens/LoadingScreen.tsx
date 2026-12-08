@@ -18,7 +18,7 @@ const TIPS = [
   'A city’s forecast shows what it will make before you commit to it.',
   'A Mongol Keshig shoots or charges each turn, never both.',
   'Scored Age cards are kept for good; world wonders, held goals and rival capitals can be lost.',
-  'Spartan soldiers start as veterans, but Settlers and civic buildings cost Sparta more.',
+  'Spartan soldiers start as veterans, but Settlers and non-military buildings cost Sparta 50% more.',
 ];
 
 /** Fades in over what's behind it; `leaving` fades it out before it unmounts. */
