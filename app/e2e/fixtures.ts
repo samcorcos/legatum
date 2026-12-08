@@ -195,7 +195,7 @@ export const test = testWithFailingRequests.extend<Fixtures>({
     const errors: string[] = [];
     const watch = (ctx: BrowserContext) => {
       ctx.on('console', (message) => {
-        if (message.type() === 'error') errors.push(`console: ${message.text()} (${message.location().url})`);
+        if (message.type() === 'error' && !(process.env.MEDIA_FILMS_DIR && (message.text() + message.location().url).includes('cinematics.playlegatum.com'))) errors.push(`console: ${message.text()} (${message.location().url})`);
       });
       ctx.on('weberror', (error) => {
         const e = error.error();
@@ -206,6 +206,15 @@ export const test = testWithFailingRequests.extend<Fixtures>({
       });
     };
     watch(context);
+    if (process.env.MEDIA_FILMS_DIR) {
+      const { existsSync, readFileSync } = await import('node:fs');
+      await context.route('https://cinematics.playlegatum.com/**', (route) => {
+        const sha = route.request().url().match(/([0-9a-f]{64})\.mp4/)?.[1];
+        const file = sha && `${process.env.MEDIA_FILMS_DIR}/${sha}.mp4`;
+        if (file && existsSync(file)) return route.fulfill({ status: 200, contentType: 'video/mp4', headers: { 'Access-Control-Allow-Origin': '*' }, body: readFileSync(file) });
+        return route.abort('blockedbyclient');
+      });
+    }
     await context.addInitScript(skipPeopleIntro);
     if (saves === 'solo') await context.addInitScript(soloAutosaves);
     if (meetings === 'close') await context.addInitScript(closeMeetingPlates);
