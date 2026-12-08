@@ -188,17 +188,51 @@ impl Planner<'_> {
         self.decisions.modern_army > 0 && self.era_lag(kind) >= 2
     }
 
+    /// Whether `no_obsolete_supply_fallback` is active for this planner.
+    pub(crate) fn no_obsolete_supply_fallback(&self) -> bool {
+        self.decisions.no_obsolete_supply_fallback > 0
+            && self.difficulty == legatum_core::AiDifficulty::Hard
+    }
+
+    /// Whether a below-floor defender is preserved because `city` is forecast to fall without
+    /// one and training `unit` prevents capture (`!after.falls`).
+    pub(crate) fn obsolete_defender_saves_city(
+        &self,
+        city: &legatum_core::view::CityView,
+        unit: UnitKind,
+    ) -> bool {
+        self.no_obsolete_supply_fallback()
+            && self.defense_risk(city, None).falls
+            && !self
+                .defense_risk(
+                    city,
+                    Some(crate::purchase_defense::purchased_defender(
+                        self.view(),
+                        city,
+                        unit,
+                    )),
+                )
+                .falls
+    }
+
     /// Gene `modern_army`: the lowest era a defender or emergency build may come from when
     /// the newest of `units` is from `newest`: one era older still serves, two do not.
+    /// Gene `no_obsolete_supply_fallback`: on Hard, also floor at `empire_era - 1` so a
+    /// strategic-supply shortage never collapses the floor back to Era I fodder.
     pub(crate) fn modern_floor(&self, units: impl Iterator<Item = UnitKind>) -> u8 {
         if self.decisions.modern_army == 0 {
             return 0;
         }
-        units
+        let floor = units
             .map(data::unit_era_tier)
             .max()
             .unwrap_or(0)
-            .saturating_sub(1)
+            .saturating_sub(1);
+        if self.no_obsolete_supply_fallback() {
+            floor.max(self.view().era_of(self.view().me).saturating_sub(1))
+        } else {
+            floor
+        }
     }
 
     /// Gold a refit of `kind` leaves in the treasury. Gene `modern_army`: an obsolete unit's

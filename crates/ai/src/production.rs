@@ -3355,7 +3355,10 @@ impl Planner<'_> {
                 let floor = self.modern_floor(candidates.iter().map(|(_, unit)| *unit));
                 let chosen = candidates
                     .into_iter()
-                    .filter(|(_, unit)| data::unit_era_tier(*unit) >= floor)
+                    .filter(|(_, unit)| {
+                        data::unit_era_tier(*unit) >= floor
+                            || self.obsolete_defender_saves_city(c, *unit)
+                    })
                     .max_by_key(|(o, unit)| {
                         let after = self.defense_risk(
                             c,
@@ -3379,9 +3382,12 @@ impl Planner<'_> {
                             - o.cost
                     })
                     .map(|(o, _)| o.item);
-                return chosen.and_then(|item| {
-                    self.early_choice(item, "anticipatory defense: walled city at risk")
-                });
+                if let Some(item) = chosen {
+                    return self.early_choice(item, "anticipatory defense: walled city at risk");
+                }
+                if !self.no_obsolete_supply_fallback() {
+                    return None;
+                }
             }
             // A garrisoned shooter first (it fires every turn without retaliation and the
             // city shields it), then Walls, which end the rush era. Gene `walls_under_way`:
@@ -5934,7 +5940,10 @@ impl Planner<'_> {
             let best = candidates
                 .into_iter()
                 .filter(|o| match o.item {
-                    ProductionItem::Unit { unit } => data::unit_era_tier(unit) >= floor,
+                    ProductionItem::Unit { unit } => {
+                        data::unit_era_tier(unit) >= floor
+                            || (falls && self.obsolete_defender_saves_city(c, unit))
+                    }
                     _ => true,
                 })
                 .max_by_key(|o| {
@@ -9598,6 +9607,199 @@ mod obsolete_and_thrashing_tests {
                 })
             ),
             "when higher-era units are resource-blocked, fallback must remain available: {chosen:?}"
+        );
+    }
+
+    #[test]
+    fn no_obsolete_supply_fallback_refuses_era1_fodder_and_pivots_to_economy_or_walls() {
+        let home = off(8, 8);
+        let mut v = ViewBuilder::new(28, 18)
+            .faction(Faction::Rome)
+            .known_techs(&[
+                TechId::BronzeWorking,
+                TechId::IronWorking,
+                TechId::Feudalism,
+                TechId::Chivalry,
+                TechId::Gunpowder,
+                TechId::Currency,
+            ])
+            .city(1, ME, home, 6)
+            .walled(1)
+            .unit(1, ME, UnitKind::Musketman, home)
+            .unit(
+                50,
+                ENEMY,
+                UnitKind::Cuirassier,
+                off(home.to_offset().0 + 3, home.to_offset().1),
+            )
+            .build();
+        v.turn = 129;
+        v.research.era = 3; // 0-based Era IV Renaissance
+        v.players.iter_mut().find(|p| p.id == ME).unwrap().era = 4; // 1-based Era IV Renaissance
+        let detail = v.cities[0].detail.as_mut().unwrap();
+        let template = detail.options[0].clone();
+        let make_opt = |item: ProductionItem, cost: i32, turns: i32, blocked: bool| {
+            let mut opt = template.clone();
+            opt.item = item;
+            opt.cost = cost;
+            opt.turns = turns;
+            opt.resource_blocker = blocked.then(|| "Needs strategic supply".into());
+            opt
+        };
+        detail.options = vec![
+            make_opt(
+                ProductionItem::Unit {
+                    unit: UnitKind::Spearman,
+                },
+                80,
+                2,
+                false,
+            ),
+            make_opt(
+                ProductionItem::Unit {
+                    unit: UnitKind::Archer,
+                },
+                80,
+                2,
+                false,
+            ),
+            make_opt(
+                ProductionItem::Unit {
+                    unit: UnitKind::Musketman,
+                },
+                240,
+                8,
+                true,
+            ),
+            make_opt(
+                ProductionItem::Building {
+                    building: BuildingKind::Market,
+                },
+                120,
+                4,
+                false,
+            ),
+            make_opt(
+                ProductionItem::Building {
+                    building: BuildingKind::UpgradeWalls,
+                },
+                140,
+                5,
+                false,
+            ),
+        ];
+
+        let affordable = crate::supply::affordable(&v);
+        let mut p = hard_planner(&affordable);
+        p.decisions.no_obsolete_supply_fallback = 1;
+        assert_eq!(p.city_combat_floor(&affordable.cities[0]), 2);
+        let chosen = p.choose_item(0, &affordable.cities[0], &empty_tally());
+        assert!(
+            !matches!(
+                chosen,
+                Some(ProductionItem::Unit {
+                    unit: UnitKind::Spearman | UnitKind::Archer
+                })
+            ),
+            "Era IV supply-blocked Rome must not train Era I fodder, got {chosen:?}"
+        );
+        assert!(
+            matches!(
+                chosen,
+                Some(ProductionItem::Building {
+                    building: BuildingKind::UpgradeWalls | BuildingKind::Market
+                })
+            ),
+            "supply-blocked city should pivot to UpgradeWalls or Market, got {chosen:?}"
+        );
+    }
+
+    #[test]
+    fn no_obsolete_supply_fallback_preserves_city_saving_defender_for_unwalled_city() {
+        let home = off(8, 8);
+        let adj = off(9, 8);
+        let mut v = ViewBuilder::new(28, 18)
+            .faction(Faction::Rome)
+            .known_techs(&[
+                TechId::BronzeWorking,
+                TechId::IronWorking,
+                TechId::Feudalism,
+                TechId::Chivalry,
+                TechId::Gunpowder,
+                TechId::Currency,
+            ])
+            .city(1, ME, home, 3)
+            .unit(50, ENEMY, UnitKind::Spearman, adj)
+            .build();
+        v.turn = 129;
+        v.research.era = 3; // 0-based Era IV Renaissance
+        v.players.iter_mut().find(|p| p.id == ME).unwrap().era = 4; // 1-based Era IV Renaissance
+        // Low HP unwalled city: falls to adjacent Spearman without a garrison, survives with one.
+        v.cities[0].hp = 15;
+        let detail = v.cities[0].detail.as_mut().unwrap();
+        let template = detail.options[0].clone();
+        let make_opt = |item: ProductionItem, cost: i32, turns: i32, blocked: bool| {
+            let mut opt = template.clone();
+            opt.item = item;
+            opt.cost = cost;
+            opt.turns = turns;
+            opt.resource_blocker = blocked.then(|| "Needs strategic supply".into());
+            opt
+        };
+        detail.options = vec![
+            make_opt(
+                ProductionItem::Unit {
+                    unit: UnitKind::Spearman,
+                },
+                80,
+                1,
+                false,
+            ),
+            make_opt(
+                ProductionItem::Unit {
+                    unit: UnitKind::Musketman,
+                },
+                240,
+                8,
+                true,
+            ),
+            make_opt(
+                ProductionItem::Building {
+                    building: BuildingKind::Market,
+                },
+                120,
+                4,
+                false,
+            ),
+        ];
+        detail.producing = Some(ProductionItem::Building {
+            building: BuildingKind::Market,
+        });
+
+        let affordable = crate::supply::affordable(&v);
+        let mut p = hard_planner(&affordable);
+        p.decisions.no_obsolete_supply_fallback = 1;
+        assert!(
+            p.defense_risk(&affordable.cities[0], None).falls,
+            "test setup: unwalled low-HP city must be forecast to fall without a defender"
+        );
+        assert!(
+            p.obsolete_defender_saves_city(&affordable.cities[0], UnitKind::Spearman),
+            "test setup: Spearman must prevent capture in the defense forecast"
+        );
+        p.plan_emergency_production();
+        assert!(
+            p.orders.iter().any(|o| matches!(
+                o,
+                Order::SetProduction {
+                    item: ProductionItem::Unit {
+                        unit: UnitKind::Spearman
+                    },
+                    ..
+                }
+            )),
+            "unwalled city forecast to fall must preserve the city-saving obsolete defender; orders={:?}",
+            p.orders
         );
     }
 
