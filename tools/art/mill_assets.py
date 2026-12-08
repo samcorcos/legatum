@@ -25,9 +25,12 @@ SHEETS = {
     # The first sawmill turns a water wheel; a forest hex has no stream for it, so it is left out.
     'sawmill-sheet.png': (2, 2, 160, [2, 3, 4], 'mill', 'sawmill'),
 }
-# Loose mine pieces, painted like the towns and scattered over the hill. One scale for the whole sheet keeps the
-# sizes the painter gave them (the widest working becomes 184 px); each piece keeps its own canvas width.
-MINE_PIECES = ('pieces-sheet.png', 4, 3, 184, {'works': [1, 2, 3, 4], 'heap': [5, 6, 7, 8], 'detail': [9, 10, 11, 12]})
+# Loose mine and quarry pieces, painted like the towns and scattered over the land. One scale for the whole sheet keeps
+# the sizes the painter gave them (the widest working becomes 184 px); each piece keeps its own canvas width.
+LOOSE_PIECES = [
+    ('mine', 'pieces-sheet.png', 4, 3, 184, 'works', {'works': [1, 2, 3, 4], 'heap': [5, 6, 7, 8], 'detail': [9, 10, 11, 12]}),
+    ('quarry', 'quarry-sheet.png', 4, 3, 184, 'work', {'cut': [1, 2, 3, 4], 'block': [5, 6, 7, 8], 'work': [9, 10, 11, 12]}),
+]
 
 
 def banded_subjects(sheet: Image.Image, cols: int, rows: int):
@@ -84,24 +87,24 @@ def cut(raw: Path):
             canvas.putalpha(canvas.getchannel('A').point(lambda a: 0 if a < 4 else a))
             canvas.save(OUT / f'{stem}-{n:02d}.png', optimize=True)
         print(f'{stem}: {len(keep)} of {len(found)}')
-    name, cols, rows, widest, groups = MINE_PIECES
-    if not (raw / name).exists():
-        print(f'skip {name}')
-        return
-    out = LIB / 'mine'
-    out.mkdir(parents=True, exist_ok=True)
-    found = list(banded_subjects(key_white(Image.open(raw / name)), cols, rows))
-    scale = widest / max(found[i - 1].width for i in groups['works'])
-    for stem, keep in groups.items():
-        for n, i in enumerate(keep, 1):
-            s = found[i - 1]
-            s = s.resize((max(1, round(s.width * scale)), max(1, round(s.height * scale))), Image.Resampling.LANCZOS)
-            canvas = Image.new('RGBA', (s.width + 8, s.height + 6))
-            canvas.alpha_composite(s, (4, 2))
-            canvas.putalpha(canvas.getchannel('A').point(lambda a: 0 if a < 4 else a))
-            canvas = umber_shadow(canvas)
-            canvas.save(out / f'{stem}-{n:02d}.png', optimize=True)
-        print(f'mine {stem}: {len(keep)}')
+    for folder, name, cols, rows, widest, ref_stem, groups in LOOSE_PIECES:
+        if not (raw / name).exists():
+            print(f'skip {name}')
+            continue
+        out = LIB / folder
+        out.mkdir(parents=True, exist_ok=True)
+        found = list(banded_subjects(key_white(Image.open(raw / name)), cols, rows))
+        scale = widest / max(found[i - 1].width for i in groups[ref_stem])
+        for stem, keep in groups.items():
+            for n, i in enumerate(keep, 1):
+                s = found[i - 1]
+                s = s.resize((max(1, round(s.width * scale)), max(1, round(s.height * scale))), Image.Resampling.LANCZOS)
+                canvas = Image.new('RGBA', (s.width + 8, s.height + 6))
+                canvas.alpha_composite(s, (4, 2))
+                canvas.putalpha(canvas.getchannel('A').point(lambda a: 0 if a < 4 else a))
+                canvas = umber_shadow(canvas)
+                canvas.save(out / f'{stem}-{n:02d}.png', optimize=True)
+            print(f'{folder} {stem}: {len(keep)}')
 
 
 if __name__ == '__main__':
