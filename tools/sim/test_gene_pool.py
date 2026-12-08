@@ -51,52 +51,113 @@ class GenePoolTest(unittest.TestCase):
 
     def test_holm_bonferroni_step_down_monotonicity(self) -> None:
         adj = sm.holm_bonferroni_adjust([0.04, 0.01, 0.03])
-        # Sorted: 0.01 * 3 = 0.03, 0.03 * 2 = 0.06, 0.04 * 1 = 0.04 -> monotone 0.06
         self.assertAlmostEqual(adj[1], 0.03)
         self.assertAlmostEqual(adj[2], 0.06)
         self.assertAlmostEqual(adj[0], 0.06)
         self.assertEqual(sm.holm_bonferroni_adjust([]), [])
 
-    def test_stage1_and_stage2_decision_and_inconclusive_rules(self) -> None:
+    def test_stage1_and_stage2_decision_ci_bound_and_inconclusive_rules(self) -> None:
         manifest = gp.load_manifest()
         s1 = gp.evaluate_stage1(
             manifest,
             [
-                {"arm_id": "a", "faction": "Byzantium", "gene": "walls_garrison_value", "pairs": 240, "gained": 20, "lost": 12, "vp_share_delta_pp": 0.5},
-                {"arm_id": "b", "faction": "Rome", "gene": "war_commit_ratio", "pairs": 240, "gained": 10, "lost": 9, "vp_share_delta_pp": 0.1},
-                {"arm_id": "c", "faction": "Rome", "gene": "walls_garrison_value", "pairs": 100, "gained": 20, "lost": 5, "vp_share_delta_pp": 1.0},
+                {"arm_id": "byzantium__walls_garrison_value_100", "faction": "Byzantium", "gene": "walls_garrison_value", "pairs": 240, "gained": 20, "lost": 12, "vp_share_delta_pp": 0.5},
+                {"arm_id": "rome__war_commit_ratio_140", "faction": "Rome", "gene": "war_commit_ratio", "pairs": 240, "gained": 10, "lost": 9, "vp_share_delta_pp": 0.1},
+                {"arm_id": "rome__walls_garrison_value_100", "faction": "Rome", "gene": "walls_garrison_value", "pairs": 100, "gained": 20, "lost": 5, "vp_share_delta_pp": 1.0},
             ],
         )
         self.assertEqual([r["verdict"] for r in s1], ["ADVANCE", "DROP", "INCOMPLETE"])
 
+        family_ids = [
+            "byzantium__walls_garrison_value_100",
+            "rome__war_commit_ratio_140",
+            "rome__walls_garrison_value_100",
+        ]
         s2 = gp.evaluate_stage2(
             manifest,
             [
-                # Strong confirmed winner + held-out checkpoint improvement -> PROMOTE + expand_pool=True
+                # Strong confirmed winner: +55/-20 over 600 (+5.83 pp, Holm CI lower > +1.5 pp) -> PROMOTE
                 {
-                    "arm_id": "a", "faction": "Byzantium", "gene": "walls_garrison_value",
-                    "pairs": 600, "gained": 55, "lost": 25, "vp_share_delta_pp": 1.2,
+                    "arm_id": "byzantium__walls_garrison_value_100",
+                    "faction": "Byzantium", "gene": "walls_garrison_value",
+                    "pairs": 600, "gained": 55, "lost": 20, "vp_share_delta_pp": 1.2,
                     "guards_passed": True, "held_out_checkpoint_improved": True,
+                    "seed_range": [70001, 70600],
                 },
-                # Hit cap (1200) without resolving MWE/significance -> INCONCLUSIVE
+                # 1,200 pairs with +18/-0: point estimate is +1.50 pp, but Holm CI lower < +1.50 pp -> INCONCLUSIVE at cap
                 {
-                    "arm_id": "b", "faction": "Rome", "gene": "war_commit_ratio",
-                    "pairs": 1200, "gained": 60, "lost": 48, "vp_share_delta_pp": 0.2,
+                    "arm_id": "rome__war_commit_ratio_140",
+                    "faction": "Rome", "gene": "war_commit_ratio",
+                    "pairs": 1200, "gained": 18, "lost": 0, "vp_share_delta_pp": 0.4,
                     "guards_passed": True, "held_out_checkpoint_improved": False,
+                    "seed_range": [71001, 72200],
                 },
                 # Regression guard failed -> REJECT_REGRESSION
                 {
-                    "arm_id": "c", "faction": "Rome", "gene": "walls_garrison_value",
-                    "pairs": 600, "gained": 50, "lost": 20, "vp_share_delta_pp": 0.8,
+                    "arm_id": "rome__walls_garrison_value_100",
+                    "faction": "Rome", "gene": "walls_garrison_value",
+                    "pairs": 600, "gained": 55, "lost": 20, "vp_share_delta_pp": 0.8,
                     "guards_passed": False, "held_out_checkpoint_improved": True,
+                    "seed_range": [73001, 73600],
                 },
             ],
+            stage1_finalist_ids=family_ids,
+            stage1_seed_range=[60001, 60240],
         )
         self.assertTrue(s2["expand_pool"])
         verdicts = {r["arm_id"]: r["verdict"] for r in s2["finalists"]}
-        self.assertEqual(verdicts["a"], "PROMOTE")
-        self.assertEqual(verdicts["b"], "INCONCLUSIVE")
-        self.assertEqual(verdicts["c"], "REJECT_REGRESSION")
+        self.assertEqual(verdicts["byzantium__walls_garrison_value_100"], "PROMOTE")
+        self.assertEqual(verdicts["rome__war_commit_ratio_140"], "INCONCLUSIVE")
+        self.assertEqual(verdicts["rome__walls_garrison_value_100"], "REJECT_REGRESSION")
+
+    def test_stage2_rejects_undeclared_arms_string_bools_missing_evidence_cap_and_overlap(self) -> None:
+        manifest = gp.load_manifest()
+        valid_row = {
+            "arm_id": "byzantium__walls_garrison_value_100",
+            "faction": "Byzantium", "gene": "walls_garrison_value",
+            "pairs": 600, "gained": 55, "lost": 20, "vp_share_delta_pp": 1.0,
+            "guards_passed": True, "held_out_checkpoint_improved": True,
+            "seed_range": [70001, 70600],
+        }
+        # Undeclared arm rejected
+        bad_arm = dict(valid_row, arm_id="not-in-pilot")
+        with self.assertRaisesRegex(ValueError, "Unknown or undeclared arm_id"):
+            gp.evaluate_stage2(manifest, [bad_arm])
+
+        # String "false" for boolean guard rejected
+        bad_bool = dict(valid_row, guards_passed="false")
+        with self.assertRaisesRegex(ValueError, "explicit boolean"):
+            gp.evaluate_stage2(manifest, [bad_bool])
+
+        # Missing vp_share_delta_pp rejected
+        no_vp = dict(valid_row)
+        del no_vp["vp_share_delta_pp"]
+        with self.assertRaisesRegex(ValueError, "finite number"):
+            gp.evaluate_stage2(manifest, [no_vp])
+
+        # Sample above cap (1200) rejected
+        over_cap = dict(valid_row, pairs=1201)
+        with self.assertRaisesRegex(ValueError, "exceeds predeclared cap"):
+            gp.evaluate_stage2(manifest, [over_cap])
+
+        # Omitted frozen Stage 1 finalist rejected (prevents Holm family shrinking)
+        with self.assertRaisesRegex(ValueError, "frozen Stage 1 family"):
+            gp.evaluate_stage2(
+                manifest,
+                [valid_row],
+                stage1_finalist_ids=[
+                    "byzantium__walls_garrison_value_100",
+                    "rome__war_commit_ratio_140",
+                ],
+            )
+
+        # Overlapping Stage 1 and Stage 2 seed ranges rejected
+        with self.assertRaisesRegex(ValueError, "overlaps Stage 1"):
+            gp.evaluate_stage2(
+                manifest,
+                [valid_row],
+                stage1_seed_range=[70500, 70740],
+            )
 
     def test_summarize_matrix_reports_per_faction_flips_and_vp_delta(self) -> None:
         base = {

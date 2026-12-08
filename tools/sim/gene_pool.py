@@ -10,14 +10,17 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
+from statistics import NormalDist
 from typing import Any
 
 from summarize_matrix import holm_bonferroni_adjust, mcnemar_two_sided_p
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_MANIFEST = REPO_ROOT / "tools" / "sim" / "fixtures" / "gene-pool-pilot.json"
+_STD_NORMAL = NormalDist()
 
 
 def load_manifest(path: Path = DEFAULT_MANIFEST) -> dict[str, Any]:
@@ -111,34 +114,107 @@ def build_arm_params(manifest: dict[str, Any]) -> list[dict[str, Any]]:
     return arms
 
 
+def _require_bool(row: dict[str, Any], key: str, arm_id: str) -> bool:
+    if key not in row or not isinstance(row[key], bool):
+        raise ValueError(f"Arm {arm_id!r}: {key!r} must be an explicit boolean, got {row.get(key)!r}")
+    return row[key]
+
+
+def _require_number(row: dict[str, Any], key: str, arm_id: str) -> float:
+    val = row.get(key)
+    if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val):
+        raise ValueError(f"Arm {arm_id!r}: {key!r} must be a finite number, got {val!r}")
+    return float(val)
+
+
+def _require_nonneg_int(row: dict[str, Any], key: str, arm_id: str) -> int:
+    val = row.get(key)
+    if isinstance(val, bool) or not isinstance(val, int) or val < 0:
+        raise ValueError(f"Arm {arm_id!r}: {key!r} must be a non-negative int, got {val!r}")
+    return val
+
+
+def _parse_seed_range(raw: Any, label: str) -> tuple[int, int]:
+    if not isinstance(raw, (list, tuple)) or len(raw) != 2:
+        raise ValueError(f"{label}: seed range must be [start, end], got {raw!r}")
+    lo, hi = raw[0], raw[1]
+    if isinstance(lo, bool) or isinstance(hi, bool) or not isinstance(lo, int) or not isinstance(hi, int):
+        raise ValueError(f"{label}: seed bounds must be ints, got {raw!r}")
+    if lo < 0 or hi < lo:
+        raise ValueError(f"{label}: invalid seed range [{lo}, {hi}]")
+    return lo, hi
+
+
+def _validate_arm_row(
+    row: dict[str, Any],
+    manifest_arms: dict[str, dict[str, Any]],
+    seen: set[str],
+) -> tuple[str, int, int, int, float]:
+    if not isinstance(row, dict):
+        raise ValueError(f"Result row must be an object, got {row!r}")
+    arm_id = row.get("arm_id")
+    if not isinstance(arm_id, str) or arm_id not in manifest_arms:
+        raise ValueError(f"Unknown or undeclared arm_id {arm_id!r} (not in pilot manifest)")
+    if arm_id in seen:
+        raise ValueError(f"Duplicate result row for arm_id {arm_id!r}")
+    seen.add(arm_id)
+
+    expected = manifest_arms[arm_id]
+    if row.get("faction") != expected["faction"] or row.get("gene") != expected["gene"]:
+        raise ValueError(
+            f"Arm {arm_id!r}: faction/gene ({row.get('faction')!r}, {row.get('gene')!r}) "
+            f"does not match manifest ({expected['faction']!r}, {expected['gene']!r})"
+        )
+    pairs = _require_nonneg_int(row, "pairs", arm_id)
+    gained = _require_nonneg_int(row, "gained", arm_id)
+    lost = _require_nonneg_int(row, "lost", arm_id)
+    if gained + lost > pairs:
+        raise ValueError(f"Arm {arm_id!r}: discordant flips ({gained}+{lost}) exceed pairs ({pairs})")
+    vp_delta = _require_number(row, "vp_share_delta_pp", arm_id)
+    return arm_id, pairs, gained, lost, vp_delta
+
+
+def paired_diff_lower_bound_pp(pairs: int, gained: int, lost: int, alpha_two_sided: float) -> float:
+    """Lower bound (pp) of the two-sided Wald CI for paired win-rate difference at alpha_two_sided."""
+    if pairs <= 0:
+        return -100.0
+    if not (0.0 < alpha_two_sided < 1.0):
+        raise ValueError(f"alpha_two_sided must be in (0, 1), got {alpha_two_sided!r}")
+    diff = (gained - lost) / pairs
+    var = ((gained + lost) - ((gained - lost) ** 2) / pairs) / (pairs * pairs)
+    se = math.sqrt(max(0.0, var))
+    z = _STD_NORMAL.inv_cdf(1.0 - alpha_two_sided / 2.0)
+    return (diff - z * se) * 100.0
+
+
 def evaluate_stage1(manifest: dict[str, Any], results: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Triage Stage 1 screening arms against the predeclared effect-size bar."""
     cfg = manifest["protocol"]["stage1_screen"]
     min_pairs = int(cfg["pairs_per_target_faction"])
     min_delta = float(cfg["min_wr_delta_pp"])
+    manifest_arms = {a["arm_id"]: a for a in build_arm_params(manifest)}
+    seen: set[str] = set()
     evaluated: list[dict[str, Any]] = []
     for row in results:
-        pairs = int(row["pairs"])
-        gained = int(row["gained"])
-        lost = int(row["lost"])
+        arm_id, pairs, gained, lost, vp_delta = _validate_arm_row(row, manifest_arms, seen)
         wr_delta_pp = (gained - lost) / pairs * 100.0 if pairs > 0 else 0.0
         p_val = mcnemar_two_sided_p(gained, lost)
         if pairs < min_pairs:
             verdict = "INCOMPLETE"
-        elif wr_delta_pp >= min_delta and float(row.get("vp_share_delta_pp", 0.0)) >= 0.0:
+        elif wr_delta_pp >= min_delta and vp_delta >= 0.0:
             verdict = "ADVANCE"
         else:
             verdict = "DROP"
         evaluated.append(
             {
-                "arm_id": row["arm_id"],
+                "arm_id": arm_id,
                 "faction": row["faction"],
                 "gene": row["gene"],
                 "pairs": pairs,
                 "gained": gained,
                 "lost": lost,
                 "wr_delta_pp": wr_delta_pp,
-                "vp_share_delta_pp": float(row.get("vp_share_delta_pp", 0.0)),
+                "vp_share_delta_pp": vp_delta,
                 "mcnemar_p": p_val,
                 "verdict": verdict,
             }
@@ -146,8 +222,16 @@ def evaluate_stage1(manifest: dict[str, Any], results: list[dict[str, Any]]) -> 
     return evaluated
 
 
-def evaluate_stage2(manifest: dict[str, Any], finalists: list[dict[str, Any]]) -> dict[str, Any]:
-    """Evaluate Stage 2 confirmation finalists with Holm-Bonferroni correction and regression guards."""
+def evaluate_stage2(
+    manifest: dict[str, Any],
+    finalists: list[dict[str, Any]],
+    *,
+    stage1_finalist_ids: list[str] | None = None,
+    stage1_seed_range: tuple[int, int] | list[int] | None = None,
+) -> dict[str, Any]:
+    """Evaluate Stage 2 confirmation finalists with Holm-Bonferroni CI lower bound and guards."""
+    if not isinstance(finalists, list) or not finalists:
+        raise ValueError("Stage 2 finalists list must be non-empty")
     cfg = manifest["protocol"]["stage2_confirm"]
     min_pairs = int(cfg["min_pairs_per_target_faction"])
     max_cap = int(cfg["max_pairs_cap"])
@@ -155,25 +239,65 @@ def evaluate_stage2(manifest: dict[str, Any], finalists: list[dict[str, Any]]) -
     mwe = float(cfg["min_worthwhile_effect_pp"])
     min_vp = float(cfg["min_vp_share_delta_pp"])
 
-    raw_p = [mcnemar_two_sided_p(int(r["gained"]), int(r["lost"])) for r in finalists]
+    manifest_arms = {a["arm_id"]: a for a in build_arm_params(manifest)}
+    seen: set[str] = set()
+    parsed_rows: list[tuple[dict[str, Any], str, int, int, int, float, bool, bool, tuple[int, int]]] = []
+    s1_bounds = _parse_seed_range(stage1_seed_range, "stage1_seed_range") if stage1_seed_range is not None else None
+
+    for row in finalists:
+        arm_id, pairs, gained, lost, vp_delta = _validate_arm_row(row, manifest_arms, seen)
+        if pairs > max_cap:
+            raise ValueError(f"Arm {arm_id!r}: pairs ({pairs}) exceeds predeclared cap ({max_cap})")
+        guards_ok = _require_bool(row, "guards_passed", arm_id)
+        held_out_improved = _require_bool(row, "held_out_checkpoint_improved", arm_id)
+        confirm_bounds = _parse_seed_range(row.get("seed_range"), f"Arm {arm_id!r}.seed_range")
+        if s1_bounds is not None:
+            if not (confirm_bounds[1] < s1_bounds[0] or confirm_bounds[0] > s1_bounds[1]):
+                raise ValueError(
+                    f"Arm {arm_id!r}: confirmation seed_range {list(confirm_bounds)} overlaps "
+                    f"Stage 1 seed_range {list(s1_bounds)}"
+                )
+        parsed_rows.append((row, arm_id, pairs, gained, lost, vp_delta, guards_ok, held_out_improved, confirm_bounds))
+
+    if stage1_finalist_ids is not None:
+        if not isinstance(stage1_finalist_ids, list) or not stage1_finalist_ids:
+            raise ValueError("stage1_finalist_ids must be a non-empty list of arm IDs")
+        expected_ids = set(stage1_finalist_ids)
+        if len(expected_ids) != len(stage1_finalist_ids):
+            raise ValueError("stage1_finalist_ids contains duplicate arm IDs")
+        unknown_ids = expected_ids - set(manifest_arms)
+        if unknown_ids:
+            raise ValueError(f"stage1_finalist_ids contains undeclared arm(s): {sorted(unknown_ids)}")
+        if seen != expected_ids:
+            missing = sorted(expected_ids - seen)
+            extra = sorted(seen - expected_ids)
+            raise ValueError(
+                f"Stage 2 finalists must match frozen Stage 1 family: missing={missing}, extra={extra}"
+            )
+
+    m = len(parsed_rows)
+    raw_p = [mcnemar_two_sided_p(gained, lost) for (_, _, _, gained, lost, _, _, _, _) in parsed_rows]
     holm_p = holm_bonferroni_adjust(raw_p)
+
+    # Compute Holm step-down effective alpha per finalist (rank by raw_p).
+    order = sorted(range(m), key=lambda i: raw_p[i])
+    eff_alpha = [alpha] * m
+    for rank, idx in enumerate(order):
+        eff_alpha[idx] = alpha / (m - rank)
 
     rows: list[dict[str, Any]] = []
     any_expand_worthy = False
-    for row, p_raw, p_adj in zip(finalists, raw_p, holm_p):
-        pairs = int(row["pairs"])
-        gained = int(row["gained"])
-        lost = int(row["lost"])
+    for idx, (row, arm_id, pairs, gained, lost, vp_delta, guards_ok, held_out_improved, confirm_bounds) in enumerate(parsed_rows):
         wr_delta_pp = (gained - lost) / pairs * 100.0 if pairs > 0 else 0.0
-        vp_delta_pp = float(row.get("vp_share_delta_pp", 0.0))
-        guards_ok = bool(row.get("guards_passed", True))
-        held_out_improved = bool(row.get("held_out_checkpoint_improved", False))
+        p_raw = raw_p[idx]
+        p_adj = holm_p[idx]
+        ci_lower_pp = paired_diff_lower_bound_pp(pairs, gained, lost, eff_alpha[idx])
 
         if pairs < min_pairs:
             verdict = "INCOMPLETE"
-        elif not guards_ok or vp_delta_pp < min_vp:
+        elif not guards_ok or vp_delta < min_vp:
             verdict = "REJECT_REGRESSION"
-        elif wr_delta_pp >= mwe and p_adj < alpha:
+        elif ci_lower_pp >= mwe and p_adj < alpha:
             verdict = "PROMOTE"
             if held_out_improved:
                 any_expand_worthy = True
@@ -184,14 +308,16 @@ def evaluate_stage2(manifest: dict[str, Any], finalists: list[dict[str, Any]]) -
 
         rows.append(
             {
-                "arm_id": row["arm_id"],
+                "arm_id": arm_id,
                 "faction": row["faction"],
                 "gene": row["gene"],
                 "pairs": pairs,
                 "gained": gained,
                 "lost": lost,
+                "seed_range": list(confirm_bounds),
                 "wr_delta_pp": wr_delta_pp,
-                "vp_share_delta_pp": vp_delta_pp,
+                "holm_ci_lower_pp": ci_lower_pp,
+                "vp_share_delta_pp": vp_delta,
                 "mcnemar_p": p_raw,
                 "holm_p": p_adj,
                 "guards_passed": guards_ok,
@@ -201,7 +327,7 @@ def evaluate_stage2(manifest: dict[str, Any], finalists: list[dict[str, Any]]) -
         )
 
     return {
-        "family_size": len(finalists),
+        "family_size": m,
         "alpha": alpha,
         "min_worthwhile_effect_pp": mwe,
         "expand_pool": any_expand_worthy,
@@ -238,7 +364,15 @@ def main(argv: list[str] | None = None) -> int:
     if args.stage == "1":
         out = evaluate_stage1(manifest, payload)
     else:
-        out = evaluate_stage2(manifest, payload)
+        if isinstance(payload, dict):
+            out = evaluate_stage2(
+                manifest,
+                payload["finalists"],
+                stage1_finalist_ids=payload.get("stage1_finalist_ids"),
+                stage1_seed_range=payload.get("stage1_seed_range"),
+            )
+        else:
+            out = evaluate_stage2(manifest, payload)
     print(json.dumps(out, indent=2))
     return 0
 
