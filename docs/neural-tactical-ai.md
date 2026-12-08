@@ -1,8 +1,10 @@
 # Training a Deterministic Neural Tactical AI on Cloud GPUs
 
+> **Status:** Both neural models described below are **offline experiments**, not part of the shipped browser AI yet. On `master` today, `crates/ai/src/search/value_fn.rs` is an opt-in 18-feature fixed-point logistic evaluator (`#765`), while the 19-input quantized MLP refit is in Draft PR `#1120` (`#1103`) and the Entity-Attention tactical Transformer is tracked in `#1122`.
+
 One of Legatum's core design rules is that **the AI never cheats**: Easy, Normal, and Hard get no extra yields, no cheaper units, no combat bonuses, and no extra sight. A harder AI has to *decide better* — while still running deterministically in the browser (WebAssembly) in milliseconds per turn.
 
-This guide explains how we use offline cloud GPUs (PyTorch on NVIDIA L4 GPUs) to train small neural networks for Legatum's AI, what failed along the way, and how to build a similar pipeline for your own strategy game.
+This guide explains how we run offline cloud GPU experiments (PyTorch on NVIDIA L4 GPUs) to train small neural networks for Legatum's AI, what failed along the way, and how to build a similar pipeline for your own strategy game.
 
 ---
 
@@ -13,10 +15,10 @@ When people think of "ML for a 4X game," the first instinct is end-to-end reinfo
 - **The action space is huge and variable:** dozens of cities, tech trees, diplomacy deals, and hundreds of hexes.
 - **Rules keep changing:** every balance patch invalidates a monolithic end-to-end policy.
 
-Instead, we split the AI into two clean offline-learned components that plug into the deterministic Rust engine:
+Instead, we split our offline learning work into two bounded components designed to plug into the deterministic Rust engine:
 
-1. **Position Value Evaluator (`crates/ai/src/search/value_fn.rs`):** A tiny quantized MLP (`19 -> 64 -> 32 -> 1`, ~3,400 `i32` weights) trained on self-play game snapshots to predict win probability from `PlayerView` features. Takes ~13 seconds to train on an L4 GPU and refits cleanly after rule changes.
-2. **Bounded Tactical Combat Policy (Entity-Attention Transformer):** Where Hard AI actually loses to humans is *fighting wars* — feeding units piecemeal into city fire, ignoring exposed shooters, failing to surround cities, or letting wounded units die. A local siege or border clash lasts 1–12 turns with 10–16 visible entities and dense combat feedback. That is the exact sweet spot for GPU RL.
+1. **Position Value Evaluator (`#1103`, Draft PR `#1120`):** On `master`, `crates/ai/src/search/value_fn.rs` is an opt-in 18-feature fixed-point logistic regression. Our offline GPU experiment tests replacing its linear dot product with a compact quantized MLP (`19 -> 64 -> 32 -> 1`, ~3,400 `i32` weights) trained on self-play game snapshots to predict win probability from `PlayerView` features (~13 seconds to train on an L4 GPU once data is generated).
+2. **Bounded Tactical Combat Policy (`#1122`, offline experiment):** Where Hard AI actually loses to humans is *fighting wars* — feeding units piecemeal into city fire, ignoring exposed shooters, failing to surround cities, or letting wounded units die. A local siege or border clash lasts 1–12 turns with 10–16 visible entities and dense combat feedback. That is the exact sweet spot for GPU RL.
 
 ---
 
@@ -106,13 +108,16 @@ Two changes completely eliminated passive turtling:
 
 ---
 
-## 5. Shipping Deterministically in Browser WebAssembly
+## 5. Path to Deterministic Browser WebAssembly
 
-A browser 4X game cannot ship PyTorch or depend on a GPU at runtime, and Legatum requires bit-identical native and WASM replays (`docs/learnings.md`).
+A browser 4X game cannot ship PyTorch or depend on a GPU at runtime, and Legatum requires bit-identical native and WASM replays (`docs/learnings.md`). Here is what we have measured so far versus what remains a target for Rust/WASM integration:
 
-- **Lossless INT8 quantization:** Post-training `int8` weight quantization of our `77,709`-parameter Transformer (~78 KB of weights) preserved 100% of the float capture rate and exchange gains on both held-out benchmarks (`33.59%` real captures, `24.22%` synthetic captures).
-- **Zero-allocation integer inference:** Just like `crates/ai/src/search/value_fn.rs`, weights export to static integer arrays with `i64` accumulators and truncating division — no heap allocations, no floating-point drift across CPUs/WASM, and sub-millisecond inference per combat theater.
-- **Adapting to future rule changes:** Because inputs are relative shares and live `forecast_attack_mode` outputs (not hardcoded unit IDs), minor balance tweaks barely move the policy; after major combat or pacing reworks, re-running the offline GPU pipeline refreshes the weights in ~45–75 minutes on a single L4 GPU.
+- **Measured offline (`#1122` [results](https://github.com/samcorcos/legatum/issues/1122#issuecomment-7507173373)):**
+  - **Model size & training time:** `77,709` parameters (~78 KB at 1 byte per weight), trained in ~40–75 minutes per generation on a single NVIDIA L4 GPU.
+  - **Aggregate INT8 parity on evaluated suites:** Post-training `int8` weight quantization preserved aggregate capture rate and net Production exchange on both held-out evaluation suites (Gen 3: `33.59%` real / `24.22%` synthetic captures; Gen 4: `30.47%` real / `24.22%` synthetic captures, `−16.9` real net exchange). Per-decision equivalence and full-game 6-player win-rate impact are not yet measured.
+- **Targets for future Rust/WASM integration (not yet implemented or benchmarked in-engine):**
+  - **Zero-allocation integer inference:** Following the fixed-point pattern in `crates/ai/src/search/value_fn.rs`, export weights to static integer arrays with `i64` accumulators and truncating division, targeting zero heap allocations, bit-exact native/WASM parity, and sub-millisecond inference per combat theater (to be verified with golden-vector tests and WASM latency benchmarks before shipping).
+  - **Refitting after rules changes:** Because the inputs are relative shares and live `forecast_attack_mode` outputs rather than hardcoded unit IDs, the design is intended to tolerate minor balance tweaks and support offline refitting after major combat reworks; actual cross-patch robustness remains to be measured as rules evolve.
 
 ---
 
