@@ -182,7 +182,7 @@ def summarize(
     plain_games = search_games = 0
     b_ms: list[float] = []
     c_ms: list[float] = []
-    # [n, bw, cw, gained, lost, b_vp_sum, c_vp_sum]
+    # Per-faction tallies: games, base wins, cand wins, gained, lost, base VP share, cand VP share.
     by_faction: dict[str, list[float]] = defaultdict(lambda: [0, 0, 0, 0, 0, 0.0, 0.0])
 
     for s in seeds:
