@@ -75,4 +75,7 @@ fi
 2. **Concurrency & 503 fallbacks:** Colab may cap concurrent GPU VMs (typically 2) or return HTTP 503 on a specific tier (`A100`/`H100`/`G4`); build a fallback loop (`L4 → T4` for inference/audio; `L4` preferred when stepping Rust `rayon` arenas because `L4` has 12 vCPUs vs. `T4`'s 2 vCPUs).
 3. **Never leak personal account details on GitHub:** Do not post personal compute-unit balances, quota numbers, or credentials in issues, PRs, or committed docs (`AGENTS.md`).
 4. **Licence & provenance gates:** Before generating shippable art or audio, verify model weights licences against `docs/design/sound-sources.md` (e.g., `ACE-Step v1.5` MIT is approved; `Stable Audio Open` and `MusicGen` are rejected) or `legatum-art`, and record model commit/weights SHA-256, prompt, and seed for every generated asset.
-5. **Ask before expensive runs:** Check with the maintainer before launching multi-hour `H100`/`G4` jobs.
+5. **No paid compute by default:** Use only free allocation. A run that would spend paid compute units needs maintainer approval recorded on its issue, with a cap, before it starts; shrink the experiment instead where possible.
+6. **Only public data leaves the repo:** Upload only files already checked in to this public repository. Never upload recorded player games, private tapes, tokens or account identifiers.
+7. **Use it only for an approved workload:** A design review must have approved the specific GPU run on its issue. The engine is CPU-bound integer Rust, so simulations and evaluations belong on `ai-bench.yml`, not here.
+8. **Trained weights need provenance:** Record trainer commit, data hash, seed and weights SHA-256 before any weight is used in a gate.
