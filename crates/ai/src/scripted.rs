@@ -64,7 +64,7 @@ mod sparta_war_policy_tests {
     fn plain_hard_plays_the_sparta_war_policy_by_default() {
         // Hard Sparta retune (Refs #1050): keeps sparta_rome_opening / sparta_chain_opening and
         // capture-heal valuation while clearing legacy pre-upkeep war-bloat overrides and raising
-        // the recovery floor to 50. `multifront_war_cap` stays opt-in (0) pending #608.
+        // the recovery floor to 50.
         let brain =
             ScriptedBrain::with_difficulty(Faction::Sparta, 1, PlayerId(0), AiDifficulty::Hard);
         let hard = brain.planner_decisions();
@@ -74,7 +74,6 @@ mod sparta_war_policy_tests {
         assert_eq!(hard.recover_hp, 50);
         assert_eq!(hard.sparta_capture_heal_forecast, 1);
         assert_eq!(hard.army_hard_extra, 0);
-        assert_eq!(hard.multifront_war_cap, 0);
     }
 
     #[test]
@@ -156,7 +155,6 @@ mod sparta_war_policy_tests {
                 assert_eq!(d.sparta_conquest_bundle, 1, "{label}");
                 assert_eq!(d.sparta_march_min_hp, 20, "{label}");
                 assert_eq!(d.recover_hp, 20, "{label}");
-                assert_eq!(d.multifront_war_cap, 0, "{label}");
             }
         }
     }
@@ -255,7 +253,6 @@ mod swiss_playbook_difficulty_tests {
             ),
         ] {
             assert_eq!(hard.base, crate::params::HARD_ROME_BASE_KNOBS, "{label}");
-            assert_eq!(hard.decisions.multifront_war_cap, 0, "{label}");
             assert_eq!(hard.decisions.walls_near_enemy_bonus, 150, "{label}");
 
             assert_eq!(normal.base, stock, "{label}");

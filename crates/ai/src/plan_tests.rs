@@ -1229,7 +1229,7 @@ fn early_science_containment_is_proportionate_and_never_suicidal() {
 }
 
 #[test]
-fn economy_plan_lock_breaks_to_contain_during_rival_vp_hold() {
+fn economy_plan_lock_holds_during_rival_vp_hold() {
     let mut view = ViewBuilder::new(28, 16)
         .faction(legatum_core::Faction::Celts)
         .city(1, ME, Hex::new(3, 6), 6)
@@ -1277,7 +1277,7 @@ fn economy_plan_lock_breaks_to_contain_during_rival_vp_hold() {
         });
     crate::fixture::set_armies(&mut view, &[(ME, 870), (ENEMY, 700)]);
 
-    let choose = |with_hold: bool, gene: i32| {
+    let choose = |with_hold: bool| {
         let mut v = view.clone();
         v.standings = [
             (v.team, ME, 4, None),
@@ -1310,7 +1310,6 @@ fn economy_plan_lock_breaks_to_contain_during_rival_vp_hold() {
         );
         p.difficulty = AiDifficulty::Hard;
         p.plan_routing = true;
-        p.decisions.vp_hold_contain_coalition = gene;
         p.campaigns.plan.active = Some(Plan {
             kind: PlanKind::Economy,
             start_turn: 79,
@@ -1326,18 +1325,13 @@ fn economy_plan_lock_breaks_to_contain_during_rival_vp_hold() {
     };
 
     assert_eq!(
-        choose(true, 0),
+        choose(true),
         PlanKind::Economy,
-        "default vp_hold_contain_coalition=0 preserves shipped Economy review_turn lock"
+        "an active rival VP hold keeps the Economy review_turn lock"
     );
     assert_eq!(
-        choose(false, 1),
+        choose(false),
         PlanKind::Economy,
-        "without a rival VP hold, Economy keeps its review_turn lock even with gene enabled"
-    );
-    assert_eq!(
-        choose(true, 1),
-        PlanKind::Contain { against: rival },
-        "with vp_hold_contain_coalition=1, an active rival VP hold breaks the Economy review_turn lock immediately to Contain"
+        "without a rival VP hold, Economy keeps its review_turn lock"
     );
 }
