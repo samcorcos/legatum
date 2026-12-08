@@ -538,7 +538,7 @@ fn recorded_facts(states: &[GameState], seat: PlayerId) -> Value {
         }
     }
     for s in states {
-        if s.turn % 25 == 0 {
+        if s.turn.is_multiple_of(25) {
             cities.insert(s.turn.to_string(), s.cities_of(seat).count());
         }
     }
@@ -1397,7 +1397,7 @@ fn play(snap: &Snapshot, args: &Args, arm: &(String, Option<AiParams>), salt: u6
     let mut seat_cities_at: BTreeMap<u32, usize> = BTreeMap::new();
     while !state.finished && state.turn <= args.end {
         let turn = state.turn;
-        if turn % 25 == 0 {
+        if turn.is_multiple_of(25) {
             seat_cities_at.insert(turn, state.cities_of(seat).count());
         }
         if args.report == Some(turn) {
