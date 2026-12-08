@@ -48,13 +48,17 @@ def run_gen4_eval(
     seed: int,
     mode: str,
     quantize_int8: bool = True,
+    device_name: str = "cpu",
 ):
     actual_sha256 = sha256_file(weights_path)
     if expected_sha256 and actual_sha256 != expected_sha256:
         raise ValueError(
             f"Checkpoint digest mismatch for {weights_path}: got {actual_sha256}, expected {expected_sha256}"
         )
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    if device_name == "auto":
+        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    else:
+        device = torch.device(device_name)
     model = EntityAttentionPolicy(feat_dim=24, d_model=64, nlayers=2).to(device)
     model.load_state_dict(torch.load(weights_path, map_location=device, weights_only=True))
     if quantize_int8:
@@ -267,6 +271,7 @@ def main():
     ap.add_argument("--env-bin", required=True)
     ap.add_argument("--weights", required=True)
     ap.add_argument("--expected-sha256", default=FROZEN_GEN4_SHA256)
+    ap.add_argument("--device", default="cpu", choices=["cpu", "cuda", "auto"])
     ap.add_argument("--n-synth", type=int, default=256)
     ap.add_argument("--n-real", type=int, default=512)
     ap.add_argument("--synth-seed", type=int, default=1900001)
@@ -293,11 +298,13 @@ def main():
     env_bin_sha256 = sha256_file(args.env_bin)
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
 
+    resolved_device = "cuda" if (args.device == "auto" and torch.cuda.is_available()) else ("cpu" if args.device == "auto" else args.device)
     report = {
         "commit": commit,
         "env_bin_sha256": env_bin_sha256,
         "weights_sha256": weights_sha256,
         "pytorch_version": torch.__version__,
+        "device": resolved_device,
         "disjointness_check": {
             "excluded_train_selection_real_range": [600001, TRAIN_SEL_REAL_MAX],
             "excluded_train_selection_synth_range": [100001, TRAIN_SEL_SYNTH_MAX],
@@ -340,6 +347,7 @@ def main():
             seed,
             "real" if is_real else "synth",
             quantize_int8=True,
+            device_name=resolved_device,
         )
         by_policy["gen4_int8"] = gen4_rows
         validate_paired_rows(by_policy, manifest)
