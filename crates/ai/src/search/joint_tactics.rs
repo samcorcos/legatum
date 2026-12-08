@@ -41,21 +41,20 @@ const ENGAGE_DIST: i32 = 3;
 /// Radius of the local tactical arena cutout (11x11 hexes).
 const ARENA_WINDOW: i32 = 5;
 /// Maximum theaters searched in one turn.
-const MAX_THEATERS: usize = 2;
+const MAX_THEATERS: usize = 3;
 /// Maximum friendly combat units searched per theater.
-const MAX_THEATER_UNITS: usize = 7;
+const MAX_THEATER_UNITS: usize = 10;
 /// Default total arena rollout budget per turn.
-const DEFAULT_BUDGET: usize = 140;
-/// Screening CRN samples during coordinate descent (1 Hard-foe + 1 Sortie-foe).
+const DEFAULT_BUDGET: usize = 240;
+/// Screening samples during coordinate descent (1 Hard-foe + 1 Sortie-foe; combat is deterministic).
 const SCREEN_SAMPLES: usize = 2;
-/// Search CRN samples for squad restarts and descent confirmation (2 Hard-foe + 2 Sortie-foe).
-const SEARCH_SAMPLES: usize = 4;
-/// Disjoint out-of-sample confirmation samples (6 Hard-foe + 6 Sortie-foe) to eliminate
-/// winner's curse when deciding whether to override Hard's orders.
-const CONFIRM_SAMPLES: usize = 12;
-/// Rollout horizon in turns (Turn 1 candidate + Turn 2 strength-aware tactical continuation).
+/// Search samples for squad restarts and descent (1 Hard-foe + 1 Sortie-foe; combat is deterministic).
+const SEARCH_SAMPLES: usize = 2;
+/// Exact confirmation samples (1 Hard-foe + 1 Sortie-foe) under deterministic Rules 103 combat.
+const CONFIRM_SAMPLES: usize = 2;
+/// Rollout horizon in turns (Turn 1 candidate + Turn 2 exact deterministic tactical continuation).
 const HORIZON: u32 = 2;
-/// Minimum Production-equivalent improvement over Hard on fresh confirmation seeds.
+/// Minimum Production-equivalent improvement over Hard on deterministic confirmation.
 const MIN_GAIN: i64 = 20;
 /// Maximum age (in turns) of remembered fog threats included in the arena.
 const MAX_THREAT_AGE: u32 = 2;
@@ -328,8 +327,10 @@ impl ViewArena {
                         tile.terrain = terrain;
                         tile.owner = tv.owner.filter(|o| is_combatant(*o));
                         tile.road = tv.road;
+                        tile.resource = tv.resource;
                         tile.improved = tv.improvement.is_some();
                         tile.pillaged = tv.improvement.is_some_and(|imp| imp.pillaged);
+                        tile.terrain_improvement = tv.improvement.map(|imp| imp.kind);
                     }
                 }
             }
@@ -1165,7 +1166,18 @@ fn unit_portfolio(
         }
     }
 
-    // 3. Hold / Fortify (and Heal if critically wounded).
+    // 3. Pillage enemy heal-yielding improvement (Farm/Pasture) when wounded; eval_arena scores
+    // combat HP/survival rather than Gold, so avoid spending search budget on 0-heal Gold raids.
+    if u.hp < 90
+        && let Some(state_unit) = arena.state.units.get(&unit)
+        && let Some(preview) =
+            legatum_core::rules::units::pillage_preview(&arena.state, u.owner, state_unit)
+        && preview.heal > 0
+    {
+        push_unique(Order::Pillage { unit });
+    }
+
+    // 4. Hold / Fortify (and Heal if critically wounded).
     // Never stall a healthy unit that Hard ordered to march/reposition (non-attack MoveUnit)
     // into a passive SkipUnit: a short-horizon local arena cannot see the macro destination
     // (e.g. reinforcing a threatened city 4 hexes away).
@@ -1681,17 +1693,9 @@ pub(crate) fn choose(
             let n = CONFIRM_SAMPLES as i64;
             let mean_d = sum_d / n;
             final_gain = mean_d;
-            let ss: i128 = diffs
-                .iter()
-                .map(|&d| {
-                    let e = i128::from(d - mean_d);
-                    e * e
-                })
-                .sum();
-            // Sample variance = ss / (n - 1). Require mean_d >= MIN_GAIN and
-            // mean_d^2 * n >= 2 * (ss / (n - 1)), i.e. t >= sqrt(2) ~= 1.41.
-            let lhs = i128::from(mean_d) * i128::from(mean_d) * i128::from(n) * i128::from(n - 1);
-            mean_d >= MIN_GAIN && lhs >= 2 * ss
+            // Under deterministic Rules 103 combat, require non-regression against both
+            // Hard-foe and Sortie-foe responses plus a clear average gain >= MIN_GAIN.
+            mean_d >= MIN_GAIN && diffs.iter().all(|&d| d >= 0)
         } else {
             false
         };
@@ -2000,5 +2004,65 @@ mod tests {
             brain_a.log, brain_b.log,
             "hidden true-state unit position must not alter search log"
         );
+    }
+
+    #[test]
+    fn arena_preserves_quarry_and_farm_pillage_payouts() {
+        use legatum_core::types::ImprovementKind;
+        use legatum_core::view::TileImprovement;
+
+        let mut view = ViewBuilder::new(16, 12)
+            .city(1, ME, Hex::new(3, 5), 5)
+            .city(2, ENEMY, Hex::new(10, 5), 5)
+            .unit(10, ME, UnitKind::Spearman, Hex::new(8, 5))
+            .unit(11, ME, UnitKind::Spearman, Hex::new(8, 6))
+            .unit(20, ENEMY, UnitKind::Spearman, Hex::new(9, 5))
+            .build();
+        let mut tiles = (*view.tiles).clone();
+        let quarry_hex = Hex::new(8, 5);
+        let farm_hex = Hex::new(8, 6);
+        for (h, kind) in [
+            (quarry_hex, ImprovementKind::Quarry),
+            (farm_hex, ImprovementKind::Farm),
+        ] {
+            let (c, r) = h.to_offset();
+            let idx = (r * view.width + c) as usize;
+            tiles[idx].terrain = Some(Terrain::Plains);
+            tiles[idx].owner = Some(ENEMY);
+            tiles[idx].improvement = Some(TileImprovement {
+                kind,
+                upgraded: false,
+                railways: false,
+                pillaged: false,
+            });
+        }
+        view.tiles = tiles.into();
+
+        let theater = Theater {
+            kind: TheaterKind::Attack,
+            center: Hex::new(9, 5),
+            city: Some(legatum_core::CityId(2)),
+            enemy: ENEMY,
+            units: vec![UnitId(10), UnitId(11)],
+        };
+        let arena = ViewArena::from_view(&view, &theater, 7);
+
+        let u_quarry = arena.state.units.get(&UnitId(10)).expect("quarry raider");
+        let p_quarry = legatum_core::rules::units::pillage_preview(&arena.state, ME, u_quarry)
+            .expect("quarry should be pillageable");
+        assert_eq!(p_quarry.improvement, ImprovementKind::Quarry);
+        assert_eq!(p_quarry.heal, 0, "Quarry on Plains must not promise heal");
+        assert!(p_quarry.gold > 0, "Quarry on Plains must promise Gold");
+
+        let u_farm = arena.state.units.get(&UnitId(11)).expect("farm raider");
+        let p_farm = legatum_core::rules::units::pillage_preview(&arena.state, ME, u_farm)
+            .expect("farm should be pillageable");
+        assert_eq!(p_farm.improvement, ImprovementKind::Farm);
+        assert_eq!(
+            p_farm.heal,
+            legatum_core::improvements::PILLAGE_HEAL,
+            "Farm on Plains must promise healing"
+        );
+        assert_eq!(p_farm.gold, 0, "Farm on Plains must not promise Gold");
     }
 }
