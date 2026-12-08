@@ -7,8 +7,8 @@
 use crate::analysis::{defense_power, offense_power};
 use crate::goal_sparta_wild::DENIAL_CAMP_RANGE;
 use crate::scripted::Planner;
-use legatum_core::Hex;
 use legatum_core::view::UnitView;
+use legatum_core::{Faction, Hex};
 
 /// Known camps this close to one of our cities are worth clearing.
 const CAMP_RANGE: i32 = 8;
@@ -65,6 +65,8 @@ impl Planner<'_> {
                 }
             }
         }
+        let rome_barb_hunter =
+            self.faction == Faction::Rome && self.hard_defense() && self.rome_wants_more_cities();
         let mut camps: Vec<(bool, i32, Hex, bool)> = self
             .view()
             .barbarian_camps
@@ -80,7 +82,9 @@ impl Planner<'_> {
                 } else {
                     0
                 };
-                let range = CAMP_RANGE + far + if denial { DENIAL_CAMP_RANGE } else { 0 };
+                let rome_extra = if rome_barb_hunter { 2 } else { 0 };
+                let range =
+                    CAMP_RANGE + far.max(rome_extra) + if denial { DENIAL_CAMP_RANGE } else { 0 };
                 (home <= range).then_some((!denial, home * 10 - land, c.pos, c.visible))
             })
             .collect();
@@ -102,7 +106,21 @@ impl Planner<'_> {
                 .filter(|u| u.hp >= CLEAR_MIN_HP && u.pos.distance(pos) <= CLEAR_SEARCH)
                 .filter(|u| self.ctx.reachable(u.pos, pos))
                 .collect();
-            ready.sort_by_key(|u| (u.pos.distance(pos), u.id));
+            if rome_barb_hunter {
+                // Prioritize level-0 melee recruits (highest XP first) so Roman soldiers
+                // convert Barbarian camps into level-1 founders via Rome's +50% Barbarian bonus.
+                ready.sort_by_key(|u| {
+                    let recruit = crate::composition::is_melee_line(u.kind) && u.level == 0;
+                    (
+                        !recruit,
+                        std::cmp::Reverse(if recruit { u.xp.unwrap_or(0) } else { 0 }),
+                        u.pos.distance(pos),
+                        u.id,
+                    )
+                });
+            } else {
+                ready.sort_by_key(|u| (u.pos.distance(pos), u.id));
+            }
             let guard = self
                 .ctx
                 .enemy_units
@@ -111,6 +129,33 @@ impl Planner<'_> {
                 .copied();
             match guard {
                 Some(g) if visible => {
+                    // Hard Rome (+50% combat strength vs. Barbarians, Rules 117): a single
+                    // healthy melee unit that beats the guard with the +50% bonus can solo-clear
+                    // the camp and earn instant promotion XP.
+                    if rome_barb_hunter
+                        && let Some(solo) = ready.iter().copied().find(|u| {
+                            crate::composition::is_melee_line(u.kind)
+                                && offense_power(self.view(), u) * 150
+                                    / defense_power(self.view(), g).max(1)
+                                    >= self.attack_threshold()
+                        })
+                    {
+                        if solo.pos.distance(pos) <= 1 {
+                            if self.reaches_this_turn(solo, pos) {
+                                self.unit_order(
+                                    solo.id,
+                                    legatum_core::Order::MoveUnit {
+                                        unit: solo.id,
+                                        to: pos,
+                                    },
+                                );
+                            }
+                        } else if let Some(to) = self.campaign_staging_spot(solo, pos, 1) {
+                            self.go_to(solo, to);
+                            self.mil_dest.insert(pos);
+                        }
+                        continue;
+                    }
                     // Guards never leave and barbarians never heal: a ranged unit can wear
                     // the guard down without retaliation.
                     if let Some(r) = ready
@@ -122,7 +167,15 @@ impl Planner<'_> {
                         continue;
                     }
                     let pair: Vec<&UnitView> = ready.into_iter().take(2).collect();
-                    let mine: i32 = pair.iter().map(|u| offense_power(self.view(), u)).sum();
+                    let bonus = if self.faction == Faction::Rome {
+                        150
+                    } else {
+                        100
+                    };
+                    let mine: i32 = pair
+                        .iter()
+                        .map(|u| offense_power(self.view(), u) * bonus / 100)
+                        .sum();
                     if pair.len() < 2
                         || mine * 100 / defense_power(self.view(), g).max(1)
                             < self.attack_threshold()

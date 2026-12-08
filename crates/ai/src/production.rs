@@ -3699,7 +3699,15 @@ impl Planner<'_> {
             && (c.is_capital || c.population >= 3)
             && self.ctx.own_cities.len() < 5
             && self.view().turn <= 90
-            && tally.army < (self.ctx.own_cities.len() as i32 + 2).min(6)
+            && {
+                let early_push = self.ctx.own_cities.len() < 4 && self.view().turn <= 70;
+                let cap = if early_push {
+                    (self.ctx.own_cities.len() as i32 + 3).min(7)
+                } else {
+                    (self.ctx.own_cities.len() as i32 + 2).min(6)
+                };
+                tally.army < cap
+            }
             && let Some(item) = c
                 .detail
                 .as_ref()?
@@ -3710,7 +3718,11 @@ impl Planner<'_> {
                         && o.resource_blocker.is_none()
                         && matches!(o.item, ProductionItem::Unit { unit }
                             if legatum_core::data::unit_class(unit) == Some(legatum_core::UnitClass::Melee)
-                                && !self.troop_unfunded(ci, c, unit))
+                                && (!self.troop_unfunded(ci, c, unit)
+                                    || (self.ctx.own_cities.len() < 4
+                                        && self.view().turn <= 70
+                                        && self.planned_net_gold(1) >= -4
+                                        && self.planned_runway(1) != Some(0))))
                 })
                 .max_by_key(|o| {
                     let ProductionItem::Unit { unit } = o.item else {
@@ -4863,7 +4875,8 @@ impl Planner<'_> {
                     return 0;
                 }
                 let hard_core_infra = if (self.mongol_horde()
-                    || (self.faction == Faction::Aztecs && self.difficulty == AiDifficulty::Hard))
+                    || (self.faction == Faction::Aztecs && self.difficulty == AiDifficulty::Hard)
+                    || (self.faction == Faction::Rome && self.hard_defense() && cities >= 2))
                     && !threatened
                     && t.army >= cities
                     && matches!(
@@ -6571,12 +6584,13 @@ impl Planner<'_> {
             .max(self.frontline_upgrade_reserve())
             .max(hold)
             .max(self.gold_reserve() + held);
-        // Hard Mongols and Hard Byzantium: buy an adjacent revealed strategic-resource tile
-        // (Iron first, then Coal/Oil) within work radius using the shared economic purchase
+        // Hard Mongols, Hard Byzantium, and Hard Rome: buy an adjacent revealed strategic-resource
+        // tile (Iron first, then Coal/Oil) within work radius using the shared economic purchase
         // reserve and decision-view quote.
         if self.mongol_horde()
             || (self.faction == Faction::Byzantium
                 && self.difficulty == legatum_core::AiDifficulty::Hard)
+            || (self.faction == Faction::Rome && self.hard_defense())
         {
             self.buy_mongol_strategic_tiles(reserve);
         }
@@ -6740,13 +6754,17 @@ impl Planner<'_> {
             })
             .count() as i32;
         let target = if self.view().turn <= 40 {
-            4
+            5
         } else {
             (self.ctx.own_cities.len() as i32 + 2).min(6)
         };
         if melee_count >= target {
             return false;
         }
+        let early_push = self.ctx.own_cities.len() < 4
+            && self.view().turn <= 70
+            && self.planned_net_gold(1) >= -4
+            && self.planned_runway(1) != Some(0);
         let floor = hold.max(if self.view().turn <= 40 { 0 } else { 20 });
         let mut best: Option<(i32, legatum_core::CityId, ProductionItem, i32)> = None;
         for (ci, city) in self.ctx.own_cities.iter().enumerate() {
@@ -6767,14 +6785,19 @@ impl Planner<'_> {
                 if data::unit_class(unit) != Some(legatum_core::UnitClass::Melee)
                     || opt.buy_block.is_some()
                     || opt.resource_blocker.is_some()
-                    || self.troop_unfunded(ci, city, unit)
+                    || (self.troop_unfunded(ci, city, unit) && !early_push)
                 {
                     continue;
                 }
                 let Some(cost) = opt.buy_cost else {
                     continue;
                 };
-                if self.gold_left - cost < floor || !self.affordable_beyond_runway(cost) {
+                let can_afford = if early_push {
+                    self.gold_left - cost >= floor + 20
+                } else {
+                    self.gold_left - cost >= floor && self.affordable_beyond_runway(cost)
+                };
+                if !can_afford {
                     continue;
                 }
                 let strength = data::unit_stats_for(Faction::Rome, unit).strength;

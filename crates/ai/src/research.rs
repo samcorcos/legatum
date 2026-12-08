@@ -522,7 +522,40 @@ impl Planner<'_> {
         } = *s;
         let d = &self.decisions;
         let faction_priority = match tech {
-            TechId::BronzeWorking => d.bronze_bias + if self.mongol_iron_push() { 260 } else { 0 },
+            TechId::BronzeWorking => {
+                d.bronze_bias
+                    + if self.mongol_iron_push() {
+                        260
+                    } else if self.faction == legatum_core::Faction::Rome
+                        && self.hard_defense()
+                        && !self.view().research.known.contains(&TechId::IronWorking)
+                    {
+                        200
+                    } else {
+                        0
+                    }
+            }
+            TechId::IronWorking
+                if self.faction == legatum_core::Faction::Rome && self.hard_defense() =>
+            {
+                200
+            }
+            TechId::Mathematics
+                if self.faction == legatum_core::Faction::Rome
+                    && self.hard_defense()
+                    && self.view().research.known.contains(&TechId::IronWorking)
+                    && self.has_reachable_enemy_city() =>
+            {
+                100
+            }
+            TechId::Engineering
+                if self.faction == legatum_core::Faction::Rome
+                    && self.hard_defense()
+                    && self.view().research.known.contains(&TechId::Mathematics)
+                    && self.has_reachable_enemy_city() =>
+            {
+                100
+            }
             TechId::Irrigation => d.irrigation_bias,
             TechId::Currency => {
                 if self.mongol_iron_push() {
@@ -536,7 +569,10 @@ impl Planner<'_> {
             TechId::Chivalry => d.chivalry_bias,
             TechId::Writing | TechId::CodeOfLaws | TechId::Philosophy => d.scribe_bias,
             TechId::Education | TechId::PrintingPress | TechId::Electronics
-                if self.mongol_horde() && !self.mongol_iron_push() =>
+                if (self.mongol_horde() && !self.mongol_iron_push())
+                    || (self.faction == legatum_core::Faction::Rome
+                        && self.hard_defense()
+                        && self.view().research.known.contains(&TechId::IronWorking)) =>
             {
                 120
             }

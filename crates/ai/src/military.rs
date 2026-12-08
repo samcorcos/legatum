@@ -183,6 +183,10 @@ impl Planner<'_> {
         self.pillage_heal(&army);
         self.pass("recover_wounded");
         self.recover_wounded(&army);
+        // Hard Rome (+50% vs. Barbarians, Rules 117): let level-0 melee recruits claim
+        // safe Barbarian kills BEFORE ranged/focus fire can steal the killing blow and XP.
+        self.pass("rome_barbarian_xp_hunt");
+        self.rome_barbarian_xp_hunt(&army);
         // Gene `focus_fire`: joint kill plans take their units before single-unit attacks.
         self.pass("focus_fire");
         self.focus_fire(&army);
@@ -804,6 +808,150 @@ impl Planner<'_> {
                 .find(|r| r.domain == "capture" && r.outcome == "selected")
         {
             row.selected_order = self.orders.get(before).cloned();
+        }
+    }
+
+    /// Hard Rome (+50% combat strength vs. Barbarians, Rules 117): let healthy level-0 melee
+    /// recruits take immediate favourable Barbarian kills (even during the opening) and farm
+    /// nearby Barbarian units/camps while at peace with rivals so Rome earns early level-1
+    /// founders instead of stalling at 1–2 cities.
+    fn rome_barbarian_xp_hunt(&mut self, army: &[&UnitView]) {
+        if self.faction != Faction::Rome
+            || !self.hard_defense()
+            || self.decisions.roman_founders == 0
+            || !self.rome_wants_more_cities()
+        {
+            return;
+        }
+        let v = self.view();
+        if v.faction_goal.as_ref().is_some_and(|g| g.done) {
+            return;
+        }
+        let at_war_rival = v
+            .players
+            .iter()
+            .any(|p| p.id != v.me && p.alive && !p.id.is_barbarian() && v.at_war(v.me, p.id));
+        let has_open_target = self.rome_opening_city().is_some_and(|c| !c.walls);
+        let homes: Vec<Hex> = self.ctx.own_cities.iter().map(|c| c.pos).collect();
+        let home_distance = |h: Hex| homes.iter().map(|c| c.distance(h)).min().unwrap_or(0);
+        let mut candidates: Vec<&UnitView> = self
+            .free(army)
+            .into_iter()
+            .filter(|u| {
+                crate::composition::is_melee_line(u.kind)
+                    && u.level == 0
+                    && u.hp >= 60
+                    && self.roman_unit_can_leave(u)
+                    && !self.ctx.enemy_cities.iter().any(|c| {
+                        !c.owner.is_barbarian()
+                            && v.at_war(v.me, c.owner)
+                            && c.pos.distance(u.pos) <= 4
+                    })
+                    && !self.ctx.enemy_units.iter().any(|e| {
+                        e.military
+                            && !e.owner.is_barbarian()
+                            && v.at_war(v.me, e.owner)
+                            && e.pos.distance(u.pos) <= 4
+                    })
+            })
+            .collect();
+        candidates.sort_by_key(|u| (std::cmp::Reverse(u.xp.unwrap_or(0)), u.id));
+        let mut taken: Vec<Hex> = Vec::new();
+        let mut hunters = 0usize;
+        for u in candidates {
+            // Pass A: immediate 1-turn Barbarian kill or empty-camp clear (safe with +50% bonus).
+            let immediate = self
+                .ctx
+                .enemy_units
+                .iter()
+                .filter(|e| {
+                    e.military
+                        && e.owner.is_barbarian()
+                        && !self.ctx.enemy_cities.iter().any(|c| c.pos == e.pos)
+                        && u.pos.distance(e.pos) <= u.max_moves.max(1)
+                })
+                .filter_map(|e| {
+                    let f = self.melee_forecast(u, e.pos)?;
+                    (f.win_chance >= 70 && f.loss_chance <= 15).then_some((f.win_chance, e.pos))
+                })
+                .chain(
+                    v.barbarian_camps
+                        .iter()
+                        .filter(|c| {
+                            u.pos.distance(c.pos) <= u.max_moves.max(1)
+                                && !self.ctx.enemy_units.iter().any(|e| e.pos == c.pos)
+                        })
+                        .map(|c| (100u32, c.pos)),
+                )
+                .filter(|(_, h)| !taken.contains(h) && self.reaches_this_turn(u, *h))
+                .max_by_key(|(w, h)| (*w, std::cmp::Reverse(*h)))
+                .map(|(_, h)| h);
+            if let Some(to) = immediate {
+                self.unit_order(u.id, Order::MoveUnit { unit: u.id, to });
+                taken.push(to);
+                continue;
+            }
+            // Pass B: short-range Barbarian hunt while below 6 cities (at most 2 recruits at
+            // peace, or 1 home recruit on a short 4-hex detour during war when not near the
+            // rival front; from turn 45 onward at peace, surplus melee beyond 1/city may range
+            // out to 18 hexes to turn distant unclaimed-frontier camps into cities #4–#6).
+            if self.ctx.own_cities.len() >= 6
+                || hunters >= if at_war_rival { 1 } else { 2 }
+                || self.defending(u.pos)
+            {
+                continue;
+            }
+            let surplus_midgame = !at_war_rival
+                && v.turn >= 45
+                && self
+                    .ctx
+                    .own_units
+                    .iter()
+                    .filter(|m| {
+                        crate::composition::is_melee_line(m.kind) && m.occupation_lock.is_none()
+                    })
+                    .count()
+                    > self.ctx.own_cities.len();
+            let max_home = if at_war_rival {
+                8
+            } else if surplus_midgame {
+                18
+            } else if !has_open_target && self.ctx.own_cities.len() < 4 {
+                12
+            } else {
+                10
+            };
+            let max_walk = if at_war_rival {
+                4
+            } else if surplus_midgame {
+                18
+            } else if !has_open_target && self.ctx.own_cities.len() < 4 {
+                10
+            } else {
+                7
+            };
+            let prey = self
+                .ctx
+                .enemy_units
+                .iter()
+                .filter(|e| e.military && e.owner.is_barbarian())
+                .map(|e| e.pos)
+                .chain(v.barbarian_camps.iter().map(|c| c.pos))
+                .filter(|h| {
+                    !taken.contains(h)
+                        && u.pos.distance(*h) <= max_walk
+                        && home_distance(*h) <= max_home
+                        && self.ctx.reachable(u.pos, *h)
+                })
+                .min_by_key(|h| (u.pos.distance(*h), *h));
+            if let Some(h) = prey
+                && let Some(to) = self.campaign_staging_spot(u, h, 1)
+                && !self.mil_dest.contains(&to)
+            {
+                self.go_to(u, to);
+                taken.push(h);
+                hunters += 1;
+            }
         }
     }
 

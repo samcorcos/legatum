@@ -97,6 +97,9 @@ impl Planner<'_> {
             return false;
         }
         let v = self.view();
+        if !v.at_war(v.me, city.owner) && city.walls {
+            return false;
+        }
         let ranged_garrison = v
             .units
             .iter()

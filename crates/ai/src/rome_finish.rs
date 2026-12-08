@@ -111,7 +111,34 @@ impl Planner<'_> {
     pub(crate) fn rome_finish_refuses_peace(&self, against: TeamId) -> bool {
         self.rome_victim()
             .is_some_and(|victim| self.view().team_of(victim) == against)
-            && !self.rome_walled_peace(against)
+            && !(self.rome_walled_peace(against) || self.rome_walled_no_siege_peace(against))
+    }
+
+    /// Hard Rome only: even before taking a city, if every known city of the opening victim
+    /// has finished Walls (with none about to fall) and Rome has no Siege unit, end the
+    /// unwinnable opening war instead of stalling until turn 50.
+    pub(crate) fn rome_walled_no_siege_peace(&self, against: TeamId) -> bool {
+        let v = self.view();
+        if self.faction != Faction::Rome
+            || !self.rome_finish()
+            || self.decisions.rome_walled_peace == 0
+            || !v.teams_at_war(v.team, against)
+            || self.ctx.own_units.iter().any(|u| u.siege)
+        {
+            return false;
+        }
+        let Some(victim) = self.rome_victim() else {
+            return false;
+        };
+        if v.team_of(victim) != against {
+            return false;
+        }
+        let known: Vec<_> = v
+            .cities
+            .iter()
+            .filter(|city| city.owner == victim)
+            .collect();
+        !known.is_empty() && known.iter().all(|city| city.walls && city.hp > 60)
     }
 
     /// A captured city is frozen and the victim's remaining known cities have completed
@@ -209,6 +236,20 @@ impl Planner<'_> {
             && v.units
                 .iter()
                 .any(|u| u.owner == city.owner && u.pos == city.pos && u.military && u.ranged > 0);
+        let rome_matchup = if self.faction == Faction::Rome {
+            match v
+                .players
+                .iter()
+                .find(|p| p.id == city.owner)
+                .map(|p| p.faction)
+            {
+                Some(Faction::India) => 5,
+                Some(Faction::Aztecs | Faction::Mongols) => -4,
+                _ => 0,
+            }
+        } else {
+            0
+        };
         distance
             + (known - 1).clamp(0, 3) * CITY_COUNT_HEXES
             + if self.rome_finish_stubborn(city.owner) {
@@ -216,6 +257,7 @@ impl Planner<'_> {
             } else {
                 0
             }
+            + rome_matchup
             + if city.walls_building {
                 WALLS_UNDER_WAY_HEXES
             } else {
@@ -266,10 +308,17 @@ impl Planner<'_> {
                 .map_or(i32::MAX, |(x, d)| self.rome_finish_score(x, *d))
         };
         let open = |c: &CityView| {
-            !c.walls
-                && (v.turn >= STUBBORN_FROM_TURN
-                    || v.at_war(v.me, c.owner)
-                    || !self.rome_finish_stubborn(c.owner))
+            let defer_stubborn = if self.faction == Faction::Rome {
+                // Egypt now grows peacefully in the opening (#1051): still prefer softer
+                // rivals via `STUBBORN_HEXES` when both are visible, but don't sit idle
+                // until turn 25 when Egypt is the only reachable neighbour.
+                v.players
+                    .iter()
+                    .any(|p| p.id == c.owner && p.faction == Faction::Sparta)
+            } else {
+                self.rome_finish_stubborn(c.owner)
+            };
+            !c.walls && (v.turn >= STUBBORN_FROM_TURN || v.at_war(v.me, c.owner) || !defer_stubborn)
         };
         let best = candidates
             .iter()
@@ -309,7 +358,7 @@ impl Planner<'_> {
         if walls && hp > 0 {
             return;
         }
-        let mut wing: Vec<(&UnitView, u32, u32, i32)> = Vec::new();
+        let mut wing: Vec<(&UnitView, u32, u32, i32, i32)> = Vec::new();
         for u in self.free(army) {
             if data::unit_class(u.kind) != Some(UnitClass::Melee)
                 || u.occupation_lock.is_some()
@@ -322,9 +371,18 @@ impl Planner<'_> {
             let Some(f) = self.melee_forecast(u, pos) else {
                 continue;
             };
+            let hit_hp_after = if self.faction == Faction::Rome {
+                if u.level >= 1 && self.rome_wants_more_cities() {
+                    50
+                } else {
+                    35
+                }
+            } else {
+                HIT_HP_AFTER
+            };
             let fit = if hp > 0 {
                 f.loss_chance <= HIT_MAX_LOSS
-                    && u.hp - f.expected_damage_to_attacker >= HIT_HP_AFTER
+                    && u.hp - f.expected_damage_to_attacker >= hit_hp_after
             } else {
                 f.loss_chance <= STORM_MAX_LOSS
             };
@@ -334,23 +392,29 @@ impl Planner<'_> {
                     f.win_chance,
                     f.loss_chance,
                     f.expected_damage_to_defender,
+                    f.expected_damage_to_attacker,
                 ));
             }
         }
         // A lone hit on a fallen city's garrison only spends HP: it heals as much resting.
+        // For Hard Rome, also avoid trickle-feeding a lone Spearman into a healthy (>40 HP)
+        // standing city when it would take heavy retaliation (>15 dmg) without a second attacker.
         let garrisoned = self
             .view()
             .units
             .iter()
             .any(|e| e.pos == pos && e.military && e.owner == owner);
-        let storm = hp > 0
-            || !garrisoned
-            || wing.iter().map(|w| w.3).sum::<i32>() >= STORM_MIN_DAMAGE
-            || wing.iter().any(|w| w.1 >= 50);
+        let lone_trickle =
+            self.faction == Faction::Rome && hp > 40 && wing.len() == 1 && wing[0].4 > 15;
+        let storm = !lone_trickle
+            && (hp > 0
+                || !garrisoned
+                || wing.iter().map(|w| w.3).sum::<i32>() >= STORM_MIN_DAMAGE
+                || wing.iter().any(|w| w.1 >= 50));
         // Best odds first: the engine resolves the round's melee in order.
-        wing.sort_by_key(|(u, win, loss, _)| (std::cmp::Reverse(*win), *loss, u.id));
+        wing.sort_by_key(|(u, win, loss, _, _)| (std::cmp::Reverse(*win), *loss, u.id));
         if storm {
-            for (u, _, _, _) in wing {
+            for (u, _, _, _, _) in wing {
                 self.unit_order(
                     u.id,
                     Order::MoveUnit {
@@ -444,13 +508,20 @@ impl Planner<'_> {
         let Some(city) = self.rome_opening_city() else {
             return false;
         };
+        if self.faction == Faction::Rome
+            && u.level >= 1
+            && u.hp < 60
+            && self.rome_wants_more_cities()
+        {
+            return false;
+        }
         v.at_war(v.me, city.owner)
             && (!city.walls || city.hp <= 0)
             && u.pos.distance(city.pos) <= 2
             && (u.hp >= HOLD_MIN_HP
                 || !self.ctx.enemy_units.iter().any(|e| {
                     e.military
-                        && e.pos != city.pos
+                        && (e.pos != city.pos || (self.faction == Faction::Rome && e.ranged > 0))
                         && e.pos.distance(u.pos) <= 2
                         && v.at_war(v.me, e.owner)
                 }))

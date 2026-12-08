@@ -268,3 +268,76 @@ fn only_walled_peace_opens_the_second_war_early() {
     assert!(p.campaigns.rome_walled_peace_window);
     assert!(p.rome_second_on());
 }
+
+#[test]
+fn hard_rome_walled_no_siege_peace_escapes_zero_capture_walled_war() {
+    let mut v = walled_victim_after_capture();
+    v.cities
+        .iter_mut()
+        .find(|city| city.id == CityId(9))
+        .unwrap()
+        .occupation_lock = None;
+    let enemy_team = v.team_of(ENEMY);
+    let mut p = hard(&v, 1);
+    p.decisions.rome_walled_peace = 1;
+    p.campaigns.rome_victim = Some(ENEMY);
+    assert!(p.rome_walled_no_siege_peace(enemy_team));
+    assert!(!p.rome_finish_refuses_peace(enemy_team));
+    // A walled city about to fall (hp <= 60) keeps the war going.
+    v.cities
+        .iter_mut()
+        .find(|city| city.owner == ENEMY)
+        .unwrap()
+        .hp = 50;
+    let mut near_fall = hard(&v, 1);
+    near_fall.decisions.rome_walled_peace = 1;
+    near_fall.campaigns.rome_victim = Some(ENEMY);
+    assert!(!near_fall.rome_walled_no_siege_peace(enemy_team));
+}
+
+#[test]
+fn hard_rome_releases_wounded_veteran_from_opening_hold() {
+    use crate::fixture::off;
+    use legatum_core::diplomacy::{Relation, RelationState};
+    let mut v = ViewBuilder::new(20, 14)
+        .faction(Faction::Rome)
+        .city(1, ME, off(3, 6), 3)
+        .city(5, ENEMY, off(9, 6), 3)
+        .unit(1, ME, UnitKind::Spearman, off(8, 6))
+        .unit(2, ME, UnitKind::Spearman, off(8, 7))
+        .build();
+    v.turn = 25;
+    v.diplomacy.legacy = false;
+    let enemy_team = v.team_of(ENEMY);
+    v.diplomacy.relations.push(Relation {
+        a: TeamId(0),
+        b: enemy_team,
+        state: RelationState::War,
+        effective_turn: 20,
+        guarantee_until: 0,
+        version: 1,
+        security: None,
+        war_id: None,
+        declarers: Vec::new(),
+    });
+    v.units
+        .iter_mut()
+        .find(|u| u.id == UnitId(1))
+        .unwrap()
+        .level = 1;
+    v.units.iter_mut().find(|u| u.id == UnitId(1)).unwrap().hp = 45;
+    v.units.iter_mut().find(|u| u.id == UnitId(2)).unwrap().hp = 45;
+    let mut p = hard(&v, 1);
+    p.campaigns.rome_opening_target = Some(CityId(5));
+    p.campaigns.rome_victim = Some(ENEMY);
+    let vet = v.units.iter().find(|u| u.id == UnitId(1)).unwrap();
+    let recruit = v.units.iter().find(|u| u.id == UnitId(2)).unwrap();
+    assert!(
+        !p.rome_finish_holds(vet),
+        "wounded level-1+ Roman veteran (<60 HP) retreats to heal and found"
+    );
+    assert!(
+        p.rome_finish_holds(recruit),
+        "wounded level-0 recruit at 45 HP still holds beside the open city"
+    );
+}

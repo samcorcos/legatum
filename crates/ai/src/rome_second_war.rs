@@ -25,6 +25,10 @@ impl Planner<'_> {
                 && self.decisions.sparta_finish_60 > 0
                 && self.rome_opening_active())
             && (self.view().turn >= FIRST_TURN
+                || (self.faction == Faction::Rome
+                    && self.view().turn >= 25
+                    && !self.rome_opening_active()
+                    && self.campaigns.rome_victim.is_none())
                 || (self.faction == Faction::Sparta
                     && self.decisions.sparta_second_war_from > 0
                     && self.view().turn >= self.decisions.sparta_second_war_from as u32
@@ -113,24 +117,38 @@ impl Planner<'_> {
             .map(|unit| unit.pos.distance(city.pos))
             .min()
             .unwrap_or(i32::MAX / 4);
-        let preferred = matches!(
-            faction,
-            Faction::Athens | Faction::India | Faction::Switzerland
-        );
+        let preferred = if self.faction == Faction::Rome {
+            matches!(
+                faction,
+                Faction::Athens | Faction::Aztecs | Faction::Germany | Faction::Switzerland
+            )
+        } else {
+            matches!(
+                faction,
+                Faction::Athens | Faction::India | Faction::Switzerland
+            )
+        };
+        let colony_bonus = if self.faction == Faction::Rome && !city.is_capital && !city.walls {
+            6
+        } else {
+            0
+        };
         (
             faction == Faction::Sparta,
             faction == Faction::Mongols,
             distance + 4 * visible_military + 2 * known_cities + 5 * i32::from(city.walls_building)
-                - 3 * i32::from(preferred),
+                - 3 * i32::from(preferred)
+                - colony_bonus,
             city.id,
         )
     }
 
     pub(crate) fn choose_rome_second_war(&mut self) {
-        if let Some(victim) = self.campaigns.rome_victim
-            && self.rome_walled_peace(self.view().team_of(victim))
-        {
-            self.campaigns.rome_walled_peace_window = true;
+        if let Some(victim) = self.campaigns.rome_victim {
+            let team = self.view().team_of(victim);
+            if self.rome_walled_peace(team) || self.rome_walled_no_siege_peace(team) {
+                self.campaigns.rome_walled_peace_window = true;
+            }
         }
         if !self.rome_second_on() || self.takes_no_cities() {
             return;
@@ -171,7 +189,19 @@ impl Planner<'_> {
         let unfinished_victim = (self.faction == Faction::Rome)
             .then_some(victim_open)
             .flatten();
-        if fit < 4 && self.campaigns.rome_second_enemy.is_none() && unfinished_victim.is_none() {
+        let soft_colony = (self.faction == Faction::Rome && fit >= 3)
+            .then(|| {
+                soft.iter()
+                    .copied()
+                    .filter(|city| !city.is_capital && !city.walls)
+                    .min_by_key(|city| self.rome_second_score(city))
+            })
+            .flatten();
+        if fit < 4
+            && soft_colony.is_none()
+            && self.campaigns.rome_second_enemy.is_none()
+            && unfinished_victim.is_none()
+        {
             return;
         }
         let prior_enemy = self.campaigns.rome_second_enemy;
@@ -195,7 +225,7 @@ impl Planner<'_> {
                         .min_by_key(|city| self.rome_second_score(city))
                 })
         } else {
-            committed
+            committed.or(soft_colony)
         };
         let Some(city) = chosen else {
             self.campaigns.rome_second_target = None;
@@ -310,9 +340,18 @@ impl Planner<'_> {
             })
             .filter_map(|unit| {
                 let forecast = self.melee_forecast(unit, pos)?;
+                let hit_hp_after = if self.faction == Faction::Rome {
+                    if unit.level >= 1 && self.rome_wants_more_cities() {
+                        50
+                    } else {
+                        35
+                    }
+                } else {
+                    HIT_HP_AFTER
+                };
                 let fit = if hp > 0 {
                     forecast.loss_chance <= HIT_MAX_LOSS
-                        && unit.hp - forecast.expected_damage_to_attacker >= HIT_HP_AFTER
+                        && unit.hp - forecast.expected_damage_to_attacker >= hit_hp_after
                 } else {
                     forecast.loss_chance <= STORM_MAX_LOSS
                 };
@@ -321,6 +360,7 @@ impl Planner<'_> {
                     forecast.win_chance,
                     forecast.loss_chance,
                     forecast.expected_damage_to_defender,
+                    forecast.expected_damage_to_attacker,
                 ))
             })
             .collect();
@@ -329,15 +369,18 @@ impl Planner<'_> {
             .units
             .iter()
             .any(|unit| unit.pos == pos && unit.military && unit.owner == owner);
+        if self.faction == Faction::Rome && hp > 40 && wing.len() == 1 && wing[0].4 > 15 {
+            return;
+        }
         if hp == 0
             && garrisoned
-            && wing.iter().map(|(_, _, _, damage)| damage).sum::<i32>() < STORM_MIN_DAMAGE
-            && !wing.iter().any(|(_, win, _, _)| *win >= 50)
+            && wing.iter().map(|(_, _, _, damage, _)| damage).sum::<i32>() < STORM_MIN_DAMAGE
+            && !wing.iter().any(|(_, win, _, _, _)| *win >= 50)
         {
             return;
         }
-        wing.sort_by_key(|(id, win, loss, _)| (std::cmp::Reverse(*win), *loss, *id));
-        for (id, _, _, _) in wing {
+        wing.sort_by_key(|(id, win, loss, _, _)| (std::cmp::Reverse(*win), *loss, *id));
+        for (id, _, _, _, _) in wing {
             self.unit_order(id, Order::MoveUnit { unit: id, to: pos });
         }
     }

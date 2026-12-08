@@ -1245,7 +1245,11 @@ impl Planner<'_> {
             // human ally is never the one called when an AI ally has a lower TeamId.
             offers.sort_by_key(|(score, team, kind, _)| {
                 (
-                    std::cmp::Reverse(*kind == TreatyKind::Peace && self.rome_walled_peace(*team)),
+                    std::cmp::Reverse(
+                        *kind == TreatyKind::Peace
+                            && (self.rome_walled_peace(*team)
+                                || self.rome_walled_no_siege_peace(*team)),
+                    ),
                     // Deals: Open Borders and Trade wait for any Peace or Alliance worth offering.
                     *kind == TreatyKind::Trade,
                     *kind == TreatyKind::OpenBorders,
@@ -1745,7 +1749,9 @@ impl Planner<'_> {
         }
         // The walled Roman opening has no open victim city left to win. Rome's side
         // offers and accepts at once; the defender's ordinary score is untouched.
-        if kind == TreatyKind::Peace && self.rome_walled_peace(other) {
+        if kind == TreatyKind::Peace
+            && (self.rome_walled_peace(other) || self.rome_walled_no_siege_peace(other))
+        {
             return Ok(0);
         }
         // Apply the same campaign assessment to incoming peace as to our own offers.
@@ -2694,7 +2700,7 @@ impl Planner<'_> {
         } else {
             self.endangered()
         };
-        if self.rome_walled_peace(against) {
+        if self.rome_walled_peace(against) || self.rome_walled_no_siege_peace(against) {
             return (true, "Roman victim walled");
         }
         // Gene `rome_opening_finish`: the opening's victim gets no Peace while it runs.

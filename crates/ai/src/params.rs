@@ -954,9 +954,11 @@ pub const BUILTIN_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Egypt, "egypt_peace_army", 100),
 ];
 
-/// Hard Rome's base personality before difficulty scaling: keeps full military
-/// tempo (70/60) while boosting mid-game economy (95) and science (85).
-pub const HARD_ROME_BASE_KNOBS: Knobs = Knobs::new(75, 70, 85, 95, 60);
+/// Hard Rome's base personality before difficulty scaling: relies on the early
+/// conquest/founder passes for T1–T70 melee mass while setting military to 65
+/// (just below the 70 `army_military_bonus` threshold) so mature cities maximize
+/// economy (100) and science (95) with disciplined post-opening aggression (25).
+pub const HARD_ROME_BASE_KNOBS: Knobs = Knobs::new(75, 65, 95, 100, 25);
 
 /// Hard Sparta's base personality before difficulty scaling (#1050): raises mid-game
 /// economy (95), science (80), and expansion (75) while Easy/Normal keep `Knobs::for_faction`.
@@ -985,6 +987,7 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Aztecs, "army_hard_extra", 1),
     (Faction::Aztecs, "second_front_temperament", -50),
     (Faction::Rome, "walls_near_enemy_bonus", 150),
+    (Faction::Rome, "second_front_temperament", -50),
     // Hard Sparta (#1050): keep the committed conquest opening while clearing legacy
     // pre-upkeep war-bloat/detour overrides and raising the recovery floor to 50.
     // Easy and Normal keep `BUILTIN_FACTION_DECISIONS`; `multifront_war_cap` stays opt-in (#608).
