@@ -2,31 +2,29 @@
 # Model: Google Flow (`Veo 3.1 - Quality`, Text-to-Video, 16:9, 8s, 1080p Upscaled)
 # Date: 2026-12-08
 # Replaces 2026-11-28 720p Gemini Omni 1.2 Flash cut.
-# Delivery: https://cinematics.playlegatum.com/defeat/8fffc0fa2fcf7b90538f2943a707da1b3d75576c50e53fce1507b34066896dce.mp4
-# SHA-256: 8fffc0fa2fcf7b90538f2943a707da1b3d75576c50e53fce1507b34066896dce
-# Bytes: 10747205
-# Format: 1920x1080, 24 fps, 15.10 s, H.264 CRF 27 yuv420p + AAC 96k +faststart
+# Delivery: https://cinematics.playlegatum.com/defeat/52c50ed8e69d3a5932c80c4041053c1519d87f0a60285a2b6d3ee38c2993ad92.mp4
+# SHA-256: 52c50ed8e69d3a5932c80c4041053c1519d87f0a60285a2b6d3ee38c2993ad92
+# Bytes: 7805246
+# Format: 1920x1080, 24 fps, 10.458 s, H.264 CRF 27 yuv420p + AAC 96k +faststart
 
-## Shot 1 — Quiet Empty Civic Courtyard (7.85 s, 1080p Upscaled)
+## Shot 1 — Quiet Empty Civic Courtyard (trimmed 2.00..7.85 s = 5.85 s, 1080p Upscaled)
+# Trimmed to start at 2.00 s to skip an early floating foreground olive twig.
 Full-frame 16:9 edge-to-edge live-action cinematography filling the entire frame from top edge to bottom edge with zero black bars. Single continuous unbroken one-take slow forward glide, zero cuts, zero transitions, zero wipes, zero fades. Muted late-afternoon golden-grey light across an intact, completely deserted Roman Mediterranean civic courtyard around 100 CE. The camera drifts slowly beneath a plain pale limestone colonnade toward an empty stone square with a dry weathered basin fountain, empty stone benches, and a closed heavy timber door. Dry olive leaves skitter quietly across the paving stones and a plain unmarked linen sun-shade stirs softly in the breeze. Completely peaceful, intact, and still. Quiet wind through stone arches, rustling dry leaves, and faint distant birds. Pure natural environmental audio only, zero voices, zero speech, zero music.
 
-## Shot 2 — Still Artisan's Workshop at Dusk (7.85 s, 1080p Upscaled)
+## Shot 2 — Still Artisan's Workshop at Dusk (trimmed 0.00..5.20 s = 5.20 s, 1080p Upscaled)
 Full-frame 16:9 edge-to-edge live-action cinematography filling the entire frame from top edge to bottom edge with zero black bars. Single continuous unbroken one-take slow close lateral track, zero cuts, zero transitions, zero wipes, zero fades. Low slanting evening sunlight pouring through an open doorway into an empty ancient Roman artisan's workshop around 100 CE. The camera glides slowly along a worn heavy timber workbench holding an unfinished hammered bronze bowl, a hand hammer, iron tongs, and an extinguished clay charcoal hearth with cold grey ash. Fine dust motes drift slowly in the golden light beams while a plain undyed linen doorway curtain stirs gently in the evening air. Soft breeze through the doorway and faint quiet room ambience. Pure natural environmental audio only, zero voices, zero speech, zero music.
 
 ## Final Cut Command
-# Both raw shots are native full-bleed 1920x1080. Shot 2's raw audio included an unintended flute
-# melody caught during listening QA, so shot 2's audio is replaced with a gently low-passed and
-# attenuated continuation of shot 1's pure wind/courtyard ambience (zero music, zero speech).
+# Both raw shots are native full-bleed 1920x1080. Audio uses a footstep-free pure wind segment from
+# shot 1 (low-passed at 1800 Hz) across the full cut so there is zero music and zero footsteps.
 ffmpeg -y \
-  -i defeat_s1_1080p.mp4 \
-  -i defeat_s2_1080p.mp4 \
+  -ss 2.00 -i defeat_s1_1080p.mp4 \
+  -t 5.20 -i defeat_s2_1080p.mp4 \
   -filter_complex "\
     [0:v]setsar=1,fps=24,format=yuv420p[v0]; \
     [1:v]setsar=1,fps=24,format=yuv420p[v1]; \
-    [v0][v1]xfade=transition=fade:duration=0.6:offset=7.25,fade=t=in:st=0:d=0.35,fade=t=out:st=14.4:d=0.7[v]; \
-    [0:a]asplit=2[a0][a1raw]; \
-    [a1raw]lowpass=f=2200,volume=0.72[a1]; \
-    [a0][a1]acrossfade=d=0.6:c1=tri:c2=tri,afade=t=in:st=0:d=0.35,afade=t=out:st=14.4:d=0.7[a]" \
+    [v0][v1]xfade=transition=fade:duration=0.6:offset=5.25,fade=t=in:st=0:d=0.35,fade=t=out:st=9.75:d=0.7[v]; \
+    [0:a]atrim=start=3.5:end=5.8,asetpts=PTS-STARTPTS,aloop=loop=5:size=110400,atrim=duration=10.45,asetpts=PTS-STARTPTS,lowpass=f=1800,volume=0.8,afade=t=in:st=0:d=0.4,afade=t=out:st=9.75:d=0.7[a]" \
   -map "[v]" -map "[a]" \
   -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p \
   -c:a aac -b:a 96k -ar 48000 -ac 2 \

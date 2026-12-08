@@ -2,30 +2,31 @@
 # Model: Google Flow (`Veo 3.1 - Quality`, Text-to-Video, 16:9, 8s, 1080p Upscaled)
 # Date: 2026-12-08
 # Replaces 2026-11-28 720p Gemini Omni 1.2 Flash cut.
-# Delivery: https://cinematics.playlegatum.com/victory/d4bfb9d6977573b4c596fe165fcfce7927d38d9e91052d6286d17b36af73e34e.mp4
-# SHA-256: d4bfb9d6977573b4c596fe165fcfce7927d38d9e91052d6286d17b36af73e34e
-# Bytes: 6140170
-# Format: 1920x1080, 24 fps, 15.10 s, H.264 CRF 27 yuv420p + AAC 96k +faststart
+# Delivery: https://cinematics.playlegatum.com/victory/d699bd67d79da3481649b222c6e40f48a608660db39914c59d5db37e16a5cd60.mp4
+# SHA-256: d699bd67d79da3481649b222c6e40f48a608660db39914c59d5db37e16a5cd60
+# Bytes: 3323450
+# Format: 1920x1080, 24 fps, 7.625 s, H.264 CRF 27 yuv420p + AAC 96k +faststart
 
-## Shot 1 — Sunlit Civic Courtyard Gathering (v2, 7.85 s, 1080p Upscaled)
-# v1 rejected during QA due to modern sailboats visible in the distant harbor; v2 uses a hilltop
-# courtyard overlooking olive groves and empty open Mediterranean sea.
+## Shot 1 — Sunlit Civic Courtyard Gathering (v2, trimmed 0.00..3.80 s = 3.80 s, 1080p Upscaled)
+# v1 rejected due to modern sailboats in the distant harbor; v2 uses a hilltop courtyard overlooking
+# olive groves and empty open Mediterranean sea, trimmed at 3.80 s before a late hand-prop artifact.
 Full-frame 16:9 edge-to-edge live-action cinematography filling the entire frame from top edge to bottom edge with zero black bars. Single continuous unbroken one-take gentle steadicam glide, zero cuts, zero transitions, zero wipes, zero fades. Clear late-afternoon Mediterranean sunlight in a peaceful hilltop limestone civic courtyard of a Greek town around 300 BCE. Townsfolk in plain undyed linen chitons and himations warmly greet two older citizens arriving through a modest pale limestone colonnade, fresh olive branches laid on a carved stone table, and sun-drenched olive groves and distant open blue Mediterranean sea stretching to an empty horizon beyond the terrace wall. Realistic faces, natural gestures, warm sunlit stone. Soft footsteps on paving stones, light breeze through olive trees, and distant birds. Pure natural environmental audio only, zero voices, zero speech, zero music.
 
-## Shot 2 — Carving the Laurel Relief (7.85 s, 1080p Upscaled)
+## Shot 2 — Carving the Laurel Relief (trimmed 0.00..4.40 s = 4.40 s, 1080p Upscaled)
+# Trimmed at 4.40 s right after the crisp chisel tap and limestone dust puff, before a late tool-tip morph.
 Full-frame 16:9 edge-to-edge live-action cinematography filling the entire frame from top edge to bottom edge with zero black bars. Single continuous unbroken one-take close tracking shot, zero cuts, zero transitions, zero wipes, zero fades. Soft directional afternoon daylight inside a sunlit ancient Greek stone workshop around 300 BCE. A master artisan in a plain undyed linen tunic makes one calm, measured finishing tap with an iron chisel and wooden mallet on a shallow carved botanical laurel-leaf relief—two curved leafy branches framing an empty smooth stone center—on a pale limestone slab, sending a fine puff of stone dust into the warm light. Authentic hands, fine chisel marks, warm limestone texture. One gentle metallic chisel tap, falling limestone dust, and quiet breeze through an open shutter. Pure natural environmental audio only, zero voices, zero speech, zero music.
 
 ## Final Cut Command
 # Shot 1 is native full-bleed 1920x1080; shot 2 carried 108 px top/bottom letterbox bars, so it is
 # center-cropped to exact 16:9 active picture (1536x864) and Lanczos-scaled to 1920x1080.
 ffmpeg -y \
-  -i victory_s1_v2_1080p.mp4 \
-  -i victory_s2_1080p.mp4 \
+  -t 3.80 -i victory_s1_v2_1080p.mp4 \
+  -t 4.40 -i victory_s2_1080p.mp4 \
   -filter_complex "\
     [0:v]setsar=1,fps=24,format=yuv420p[v0]; \
     [1:v]crop=1536:864:192:108,scale=1920:1080:flags=lanczos,setsar=1,fps=24,format=yuv420p[v1]; \
-    [v0][v1]xfade=transition=fade:duration=0.6:offset=7.25,fade=t=in:st=0:d=0.35,fade=t=out:st=14.4:d=0.7[v]; \
-    [0:a][1:a]acrossfade=d=0.6:c1=tri:c2=tri,afade=t=in:st=0:d=0.35,afade=t=out:st=14.4:d=0.7[a]" \
+    [v0][v1]xfade=transition=fade:duration=0.6:offset=3.20,fade=t=in:st=0:d=0.35,fade=t=out:st=6.90:d=0.7[v]; \
+    [0:a][1:a]acrossfade=d=0.6:c1=tri:c2=tri,afade=t=in:st=0:d=0.35,afade=t=out:st=6.90:d=0.7[a]" \
   -map "[v]" -map "[a]" \
   -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p \
   -c:a aac -b:a 96k -ar 48000 -ac 2 \
