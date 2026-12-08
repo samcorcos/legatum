@@ -9,7 +9,7 @@ import { isReadOnlyObserver, useGame } from '../store';
 import type { Hex, PlayerView } from '../types';
 import { distance, hexEq, hexToPixel, pixelToHex, tileIndex, within } from '../hex';
 import { chariotTerrainNote, joinRoute, planTurns, previewPath, previewRoute, routeMovesLeft, roadBonusNote, routeTurnsText, routeRiskText, routeDangerText, isCalmRouteNote, type PathStep, type RouteRisk } from '../path';
-import { draw, HEX_SIZE, perf, screenToWorld, stepTerrain, terrainLanded, terrainStats, worldBounds, ambientClipRects, hoverClipBoxes, idleClipBoxes, orderConfirmClipBoxes, type Camera, type SelectionRing, type TerritoryOverlay } from './render';
+import { draw, HEX_SIZE, perf, screenToWorld, stepTerrain, terrainLanded, terrainStats, worldBounds, ambientClipRects, fogRevealClipBoxes, hoverClipBoxes, idleClipBoxes, orderConfirmClipBoxes, type Camera, type SelectionRing, type TerritoryOverlay } from './render';
 import { fontEpoch } from './sprites';
 import { onIconLoad } from '../icons';
 import { onMapFeatureLoad } from './mapFeatures';
@@ -66,6 +66,7 @@ import { emptyGesture, fitWorldCamera, gestureStep, isDoubleTap, LONG_PRESS_MS, 
 import { sameOrderContext, tapOrder, type TapOrder } from './tapOrders';
 import { coord, setUnitOrder } from '../orders';
 import { ORDER_CONFIRM_MS, SELECT_BURST_MS, queuedConfirmTargets } from './selectionMark';
+import { FOG_REVEAL_MS, newlyExploredHexes } from './fogReveal';
 import { notifyMapCamera, registerMapCamera } from './camera';
 import { alarmedCities } from '../siege';
 import { useCityAlarms } from '../ui/useCityAlarms';
@@ -457,6 +458,20 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     st.ctx = ctx;
     st.keys = nextKeys;
   }, [confirmTargets, seat, view?.turn, reducedMotion, combatFx.enabled]);
+  const prevExploreView = useRef<PlayerView | null>(null);
+  const fogRevealsRef = useRef<{ hex: Hex; at: number }[]>([]);
+  useEffect(() => {
+    const still = motionStill(reducedMotion, combatFx.enabled);
+    if (!view || still) {
+      fogRevealsRef.current = [];
+    } else {
+      const newly = newlyExploredHexes(prevExploreView.current, view);
+      if (newly.length) {
+        for (const hex of newly) fogRevealsRef.current.push({ hex, at: -1 });
+      }
+    }
+    prevExploreView.current = view;
+  }, [view, reducedMotion, combatFx.enabled]);
   const stops = useMemo(() => (ownSel && orders ? routeStops(orders, ownSel.id) : []), [ownSel, orders]);
   const cityFocuses = useMemo(() => cityFocusesFor(view, orders), [view, orders]);
   const cityBuilds = useMemo(() => cityBuildsFor(view, orders), [view, orders]);
@@ -846,8 +861,9 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     // The selection the last frame drew, and when it changed (its burst plays from then).
     let lastSel = '';
     let selAt = -Infinity;
-    // Where the last frame drew active order-confirmation ripples, so clipped frames erase them cleanly.
+    // Where the last frame drew active order-confirmation ripples and fog-reveal veils, so clipped frames erase them cleanly.
     let lastConfirmBoxes: Rect[] = [];
+    let lastFogBoxes: Rect[] = [];
     // The smoke and siege-ring boxes the last full frame drew: what an ambient-only frame repaints.
     let lastAmbient: Rect[] = [];
     // Idle life's clock, and where it painted last (an idle tick repaints those boxes and the new ones).
@@ -887,6 +903,16 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       const activeConfirms = confirmState.current.active;
       const orderConfirmLive = !still && activeConfirms.length > 0;
       const confirmClean = lastConfirmBoxes.length > 0 && !orderConfirmLive;
+      const fogBuf = fogRevealsRef.current;
+      if (still) {
+        if (fogBuf.length) fogBuf.length = 0;
+      } else if (fogBuf.length) {
+        for (const r of fogBuf) if (r.at < 0) r.at = t;
+        fogRevealsRef.current = fogBuf.filter((r) => t - r.at < FOG_REVEAL_MS);
+      }
+      const activeFogs = fogRevealsRef.current;
+      const fogRevealLive = !still && activeFogs.length > 0;
+      const fogRevealClean = lastFogBoxes.length > 0 && !fogRevealLive;
       const plan = !still ? f.anim?.plan ?? null : null;
       const fxT = plan && f.anim ? animT : -1;
       const fxRunning = !!plan && fxLive(plan, fxT);
@@ -940,7 +966,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         smoulderTick = hasVisibleSmoulder(f.view.cities, cam.current, size.current.w, size.current.h);
       }
       const hoverMoved = hoverDirty.current && !dirty.current;
-      if (!dirty.current && !hoverMoved && !animating && !motionEnding && !pulse && !cueLive && !arrowLive && !pingLive && !celebrating && !orderConfirmLive && !confirmClean && !siegePulse && !smoulderTick && !idleTick) {
+      if (!dirty.current && !hoverMoved && !animating && !motionEnding && !pulse && !cueLive && !arrowLive && !pingLive && !celebrating && !orderConfirmLive && !confirmClean && !fogRevealLive && !fogRevealClean && !siegePulse && !smoulderTick && !idleTick) {
         // Only the terrain wants this frame: paint a stage of it and draw the map once a chunk is whole. Redrawing
         // the whole map for every stage cost a slow machine more than the painting did.
         if (!terrainWaiting || !stepTerrain()) return;
@@ -952,7 +978,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       // smoke, idle life): repaint just their boxes, with the rest of the map's clock held. A full redraw of a crowded
       // late-game map 20 to 30 times a second only for these kept the main thread busy and made hover and clicks lag.
       // The pointer reaching a new tile is the same kind of frame: the old and new hover marks and routes are a few boxes.
-      const pulseOnly = !(spriteIdleActive && idleTick) && (pulse || siegePulse || smoulderTick || idleTick || hoverMoved || orderConfirmLive || confirmClean) && !dirty.current && !animating && !motionEnding && !cueLive && !arrowLive && !pingLive && !celebrating
+      const pulseOnly = !(spriteIdleActive && idleTick) && (pulse || siegePulse || smoulderTick || idleTick || hoverMoved || orderConfirmLive || confirmClean || fogRevealLive || fogRevealClean) && !dirty.current && !animating && !motionEnding && !cueLive && !arrowLive && !pingLive && !celebrating
         && (!pulse || !!lastRing) && (!(siegePulse || smoulderTick) || lastAmbient.length > 0);
       const drawT = pulseOnly ? lastFullT : t;
       if (!pulseOnly) lastFullT = t;
@@ -961,6 +987,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       lastIdleT = idleT;
       const idleNow = !idleLife ? [] : idleTick || !pulseOnly ? idleClipBoxes(f.view, cam.current, size.current.w, size.current.h, idleT) : lastIdleBoxes;
       const confirmNow = orderConfirmLive ? orderConfirmClipBoxes(activeConfirms, cam.current, size.current.w, size.current.h) : [];
+      const fogNow = fogRevealLive ? fogRevealClipBoxes(activeFogs, cam.current, size.current.w, size.current.h) : [];
       const hoverNow = hoverClipBoxes({ view: f.view, cam: cam.current, width: size.current.w, height: size.current.h, hover: f.hover?.hex ?? null,
         path: f.pathInfo?.steps ?? null, pathRisk: f.pathInfo?.risk?.hex ?? null, pathUnreachable: f.pathInfo?.unreachable ?? null,
         selectedUnit: f.selection?.kind === 'unit' ? f.selection.id : null, pendingMarks: f.pendingMarks });
@@ -968,9 +995,10 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       const hoverBanners = hoverMoved ? lastBannerCovers
         .filter((b) => [...lastHoverBoxes, ...hoverNow].some((h) => h.x < b.x + b.w && h.x + h.w > b.x && h.y < b.y + b.h && h.y + h.h > b.y))
         .map((b) => ({ x: b.x - 16, y: b.y - 16, w: b.w + 32, h: b.h + 32 })) : [];
-      const clipBoxes = pulseOnly ? ambientClipRects(lastRing, [...lastAmbient, ...(idleTick ? [...lastIdleBoxes, ...idleNow] : []), ...(orderConfirmLive || confirmClean ? [...lastConfirmBoxes, ...confirmNow] : []), ...(hoverMoved ? [...lastHoverBoxes, ...hoverNow, ...hoverBanners] : [])], size.current.dpr) : [];
+      const clipBoxes = pulseOnly ? ambientClipRects(lastRing, [...lastAmbient, ...(idleTick ? [...lastIdleBoxes, ...idleNow] : []), ...(orderConfirmLive || confirmClean ? [...lastConfirmBoxes, ...confirmNow] : []), ...(fogRevealLive || fogRevealClean ? [...lastFogBoxes, ...fogNow] : []), ...(hoverMoved ? [...lastHoverBoxes, ...hoverNow, ...hoverBanners] : [])], size.current.dpr) : [];
       lastIdleBoxes = idleNow;
       lastConfirmBoxes = confirmNow;
+      lastFogBoxes = fogNow;
       lastHoverBoxes = hoverNow;
       hoverDirty.current = false;
       dirty.current = false;
@@ -1054,6 +1082,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         pulseTime: still ? 0 : t,
         selectBurstMs,
         orderConfirms: orderConfirmLive ? activeConfirms.map((c) => ({ hex: c.hex, attack: c.attack, ms: t - c.at })) : undefined,
+        fogReveals: fogRevealLive ? activeFogs.map((r) => ({ hex: r.hex, ms: t - r.at })) : undefined,
         hover: f.hover?.hex ?? null,
         hoverSelect: f.hoverSelect,
         pingArmed: f.pingArmed,

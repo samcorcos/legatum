@@ -53,6 +53,7 @@ import { aircraftPassProgress, drawCombatFx, drawSiegeAmbient, siegeAmbientBox }
 import { smoulderVisible } from './smoulder';
 import type { March, MomentHold, MomentPlan } from './momentFx';
 import { drawWaterGlints, idleBoxes, type IdleView } from './idleLife';
+import { fogRevealAlpha } from './fogReveal';
 import { drawLandmarks, drawLandmarkSeals, LANDMARK_REF_ZOOM, landmarkBoxes, landmarksOf, referenceMarkContext, townCover } from './landmarks';
 import { drawConstructionSites } from './constructionFx';
 import { constructionStage, sitesOf, type ConstructionSite } from './constructionSites';
@@ -180,6 +181,8 @@ export interface RenderInput {
   selectBurstMs?: number | null;
   /** Quiet ground ripples when a move/attack order is newly queued. */
   orderConfirms?: readonly { hex: Hex; attack: boolean; ms: number }[];
+  /** Parchment veils lifting off newly explored hexes after discovery. */
+  fogReveals?: readonly { hex: Hex; ms: number }[];
   hover: Hex | null;
   lens?: MapLens;
   lensTiles?: LensTile[];
@@ -525,6 +528,24 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   const idleView: IdleView | null = inp.idle ? { toScreen: (p) => worldToScreen(cam, w, h, p.x, p.y), hexPx, far: isFar(hexPx), w, h, dpr } : null;
   const idleT = inp.idleT ?? inp.time;
   const idleLive = idleView ? drawWaterGlints(ctx, view, idleT, idleView) : 0;
+  // Parchment veil lifting smoothly off newly explored tiles (fogReveal.ts).
+  if (inp.fogReveals?.length) {
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = S.unexplored;
+    for (const r of inp.fogReveals) {
+      const a = fogRevealAlpha(r.ms);
+      if (a === null) continue;
+      const wp = hexToPixel(r.hex, HEX_SIZE);
+      const p = worldToScreen(cam, w, h, wp.x, wp.y);
+      if (p.x < -hexPx * 2 || p.x > w + hexPx * 2 || p.y < -hexPx * 2 || p.y > h + hexPx * 2) continue;
+      ctx.globalAlpha = a;
+      ctx.beginPath();
+      hexPath(ctx, p.x, p.y, hexPx * 1.03);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
   const siege = inp.siege ?? NO_SIEGE;
   // A captured city's banner keeps its old owner until it flips (momentFx.ts).
   const held = moments?.hold.cityOwner;
@@ -1814,6 +1835,18 @@ export function orderConfirmClipBoxes(confirms: readonly { hex: Hex }[], cam: Ca
   const half = hexPx * 1.15 + 6;
   return confirms.map((c) => {
     const wp = hexToPixel(c.hex, HEX_SIZE);
+    const p = worldToScreen(cam, w, h, wp.x, wp.y);
+    return { x: p.x - half, y: p.y - half, w: half * 2, h: half * 2 };
+  });
+}
+
+/** Screen-space CSS pixel boxes covering newly explored hexes while their parchment veil lifts. */
+export function fogRevealClipBoxes(reveals: readonly { hex: Hex }[], cam: Camera, w: number, h: number): Rect[] {
+  if (!reveals.length) return [];
+  const hexPx = HEX_SIZE * cam.zoom;
+  const half = hexPx * 1.08 + 4;
+  return reveals.map((r) => {
+    const wp = hexToPixel(r.hex, HEX_SIZE);
     const p = worldToScreen(cam, w, h, wp.x, wp.y);
     return { x: p.x - half, y: p.y - half, w: half * 2, h: half * 2 };
   });
