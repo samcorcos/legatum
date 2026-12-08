@@ -275,7 +275,7 @@ export function ScoreLedger({ model, turn, close, closeRef }: { model: VpModel; 
       <table className="sl-table">
         <thead>
           <tr className="sl-cols">
-            <th scope="col" className="sl-corner"><span className="sl-corner-text">How to score</span><span className="sl-corner-sub">The race, best first. Your column is gilt.</span></th>
+            <th scope="col" className="sl-corner"><span className="sl-corner-text">How to score</span><span className="sl-corner-sub">{columns.some(({ e }) => e.isMe) ? 'The race, best first. Your column is gilt.' : 'The race, best first.'}</span></th>
             {columns.map(({ row, e }) => <ColumnHead key={e.id} row={row} e={e} span={row.members.length} showDecadence={model.raceRules.rules.decadenceSlope > 0} />)}
           </tr>
         </thead>

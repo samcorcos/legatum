@@ -129,20 +129,24 @@ it('hides an empire you have not met: only its rank and VP show, no name, crest,
   expect(buildVpModel(atWar).empires.find((e) => e.id === rival.id)!.unmet).toBe(false);
 });
 
-it('in observer mode, suppresses personal Age-card status, mine class, and You headers while keeping public scorers', () => {
+it('in observer mode, suppresses personal Age-card status, mine class, gilt legend, and You headers while keeping public scorers', () => {
   const view = structuredClone(useGame.getState().views![0]);
-  // Ensure era 1 has a card ready for seat 0 and era 2 has a card already scored by seat 0.
-  const era1 = view.eras.find((ev) => ev.era === 1);
-  const era2 = view.eras.find((ev) => ev.era === 2);
-  if (era1 && era1.objectives[0]) {
-    era1.scored_by = era1.scored_by.filter((s) => s.player !== view.me);
-    view.objective_progress = [
-      ...(view.objective_progress ?? []).filter((p) => !(p.era === 1 && p.slot === era1.objectives[0].slot)),
-      { era: 1, slot: era1.objectives[0].slot, current: era1.objectives[0].target, target: era1.objectives[0].target, ready: true, entered: true, era_scored: false },
-    ];
-  }
-  if (era2 && era2.objectives[0] && !era2.scored_by.some((s) => s.player === view.me)) {
-    era2.scored_by.push({ player: view.me, slot: era2.objectives[0].slot, turn: view.turn });
+  // Human mode keeps the gilt-column legend.
+  act(() => root.render(<ObjectiveSheet />));
+  expect(sheet().querySelector('.sl-corner-sub')!.textContent).toBe('The race, best first. Your column is gilt.');
+
+  // Configure Age 2 (Classical) as ready for seat 0 and Age 3 (Medieval) as already scored by seat 0.
+  const era2 = view.eras.find((ev) => ev.era === 2)!;
+  const era3 = view.eras.find((ev) => ev.era === 3)!;
+  expect(era2?.objectives[0]).toBeDefined();
+  expect(era3?.objectives[0]).toBeDefined();
+  era2.scored_by = era2.scored_by.filter((s) => s.player !== view.me);
+  view.objective_progress = [
+    ...(view.objective_progress ?? []).filter((p) => !(p.era === 2 && p.slot === era2.objectives[0].slot)),
+    { era: 2, slot: era2.objectives[0].slot, current: era2.objectives[0].target, target: era2.objectives[0].target, ready: true, entered: true, era_scored: false },
+  ];
+  if (!era3.scored_by.some((s) => s.player === view.me)) {
+    era3.scored_by.push({ player: view.me, slot: era3.objectives[0].slot, turn: view.turn });
   }
   act(() => useGame.setState({
     views: [view],
@@ -150,22 +154,27 @@ it('in observer mode, suppresses personal Age-card status, mine class, and You h
   }));
   act(() => root.render(<ObjectiveSheet />));
 
-  // No column header says "You" or gets .mine.
+  // Legend omits "Your column is gilt." and no column header says "You" or gets .mine.
+  expect(sheet().querySelector('.sl-corner-sub')!.textContent).toBe('The race, best first.');
   const colNames = [...sheet().querySelectorAll('.sl-col-name')].map((el) => el.textContent?.trim());
   expect(colNames.length).toBeGreaterThan(0);
   expect(colNames).not.toContain('You');
   expect(sheet().querySelector('.sl-col.mine')).toBeNull();
 
-  // Expand both era rows and verify neutral Age-card rendering.
-  for (const id of ['era-1', 'era-2']) {
-    const btn = row(id)?.querySelector<HTMLButtonElement>('.sl-row-btn');
-    if (btn && btn.getAttribute('aria-expanded') !== 'true') act(() => btn.click());
-  }
-  expect(sheet().textContent).not.toContain('You can pay this now');
-  expect(sheet().querySelector('.vh-obj.mine')).toBeNull();
-  expect(sheet().querySelector('.vh-obj-pay')).toBeNull();
-  // Public scorer marker and text still render for the scored card.
-  const era2Detail = sheet().querySelector('[data-objective]')?.closest('.vh-objs');
-  expect(era2Detail).not.toBeNull();
-  expect(sheet().textContent).toContain('Scored with this');
+  // Open Age 2 (ready for seat 0): personal status and pay button stay hidden.
+  const btn2 = row('era-2')!.querySelector<HTMLButtonElement>('.sl-row-btn')!;
+  if (btn2.getAttribute('aria-expanded') !== 'true') act(() => btn2.click());
+  const detail2 = sheet().querySelector('#sl-detail-era-2')!;
+  expect(detail2).not.toBeNull();
+  expect(detail2.textContent).not.toContain('You can pay this now');
+  expect(detail2.querySelector('.vh-obj.mine')).toBeNull();
+  expect(detail2.querySelector('.vh-obj-pay')).toBeNull();
+
+  // Open Age 3 (scored by seat 0): no .mine class, but public scorer text renders.
+  const btn3 = row('era-3')!.querySelector<HTMLButtonElement>('.sl-row-btn')!;
+  if (btn3.getAttribute('aria-expanded') !== 'true') act(() => btn3.click());
+  const detail3 = sheet().querySelector('#sl-detail-era-3')!;
+  expect(detail3).not.toBeNull();
+  expect(detail3.querySelector('.vh-obj.mine')).toBeNull();
+  expect(detail3.textContent).toContain('Scored with this');
 });
