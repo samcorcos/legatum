@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "id": "gene-pool-pilot-2x2",
+  "issue": 1102,
+  "description": "Bounded 2x2 portable behavioral gene-pool pilot crossing Byzantium and Rome with two shared strategic decisions (one change per arm).",
+  "prerequisites": [
+    "#961 initial Class B ablation waves",
+    "#1104 human-playtest checkpoint suite",
+    "#1089 Byzantium baseline coordination"
+  ],
+  "factions": [
+    {
+      "faction": "Byzantium",
+      "archetype": "tall_defensive_economic",
+      "regression_checks": [
+        "capital_survival_rate",
+        "vp_share_non_negative",
+        "human_checkpoint_held_out"
+      ],
+      "rosters": [
+        "Byzantium,Rome,Sparta,Egypt,Athens,Mongols",
+        "Byzantium,Germany,India,Switzerland,Aztecs,Celts"
+      ]
+    },
+    {
+      "faction": "Rome",
+      "archetype": "early_expansion_tempo",
+      "regression_checks": [
+        "veteran_founding_rate",
+        "vp_share_non_negative",
+        "human_checkpoint_held_out"
+      ],
+      "rosters": [
+        "Rome,Byzantium,Sparta,Egypt,Athens,Mongols",
+        "Rome,Germany,India,Switzerland,Aztecs,Celts"
+      ]
+    }
+  ],
+  "genes": [
+    {
+      "name": "walls_garrison_value",
+      "min": 0,
+      "max": 200,
+      "baseline": 0,
+      "challenger": 100,
+      "rationale": "Shared Walls-as-garrison production valuation vs troop defense; tests whether explicit Walls valuation improves survival without stalling expansion."
+    },
+    {
+      "name": "war_commit_ratio",
+      "min": 100,
+      "max": 250,
+      "baseline": 100,
+      "challenger": 140,
+      "rationale": "Campaign commitment multiplier on personality power ratio; tests stricter war-commitment discipline across defensive and tempo-conquest factions."
+    }
+  ],
+  "protocol": {
+    "difficulty": "Hard",
+    "players": 6,
+    "rotate_factions": true,
+    "stage1_screen": {
+      "pairs_per_target_faction": 240,
+      "min_wr_delta_pp": 2.0
+    },
+    "stage2_confirm": {
+      "min_pairs_per_target_faction": 600,
+      "max_pairs_cap": 1200,
+      "family_wise_correction": "holm_bonferroni",
+      "alpha": 0.05,
+      "min_worthwhile_effect_pp": 1.5,
+      "min_vp_share_delta_pp": 0.0,
+      "require_held_out_checkpoint_improvement_for_expansion": true
+    },
+    "promotion_target": "BUILTIN_HARD_FACTION_DECISIONS",
+    "pruning_non_inferiority": {
+      "min_ci95_lower_pp": -1.0,
+      "min_vp_share_delta_pp": 0.0
+    }
+  }
+}
