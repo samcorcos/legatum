@@ -65,7 +65,19 @@ macro_rules! decision_params {
         }
         #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
         #[serde(default, deny_unknown_fields)]
-        pub struct DecisionOverrides { $($(#[$field_attr])* #[serde(skip_serializing_if = "Option::is_none")] pub $field: Option<i32>,)* }
+        pub struct DecisionOverrides {
+            $($(#[$field_attr])* #[serde(skip_serializing_if = "Option::is_none")] pub $field: Option<i32>,)*
+            // Retired always-off Class B genes (#961): accepted only when 0 so pre-removal
+            // schema-1 `--print-ai-params` stock dumps stay readable; never serialized out.
+            #[serde(skip_serializing)] pub named_fund: Option<i32>,
+            #[serde(skip_serializing)] pub siege_survival_clock: Option<i32>,
+            #[serde(skip_serializing)] pub learned_macro: Option<i32>,
+            #[serde(skip_serializing)] pub learned_value: Option<i32>,
+            #[serde(skip_serializing)] pub hollow_march: Option<i32>,
+            #[serde(skip_serializing)] pub intel_value: Option<i32>,
+            #[serde(skip_serializing)] pub sentry_posts: Option<i32>,
+            #[serde(skip_serializing)] pub counter_composition: Option<i32>,
+        }
 
         impl DecisionParams {
             pub fn genes() -> Vec<DecisionGene> {
@@ -102,7 +114,30 @@ macro_rules! decision_params {
         }
 
         impl DecisionOverrides {
+            fn reject_retired_nonzero(&self, scope: &str) -> Result<(), String> {
+                for (name, value) in [
+                    ("named_fund", self.named_fund),
+                    ("siege_survival_clock", self.siege_survival_clock),
+                    ("learned_macro", self.learned_macro),
+                    ("learned_value", self.learned_value),
+                    ("hollow_march", self.hollow_march),
+                    ("intel_value", self.intel_value),
+                    ("sentry_posts", self.sentry_posts),
+                    ("counter_composition", self.counter_composition),
+                ] {
+                    if let Some(v) = value
+                        && v != 0
+                    {
+                        return Err(format!(
+                            "{scope}.{name} is retired and only 0 is accepted (got {v})"
+                        ));
+                    }
+                }
+                Ok(())
+            }
+
             fn validate(&self, faction: Faction) -> Result<(), String> {
+                self.reject_retired_nonzero(&format!("faction_overrides.{faction:?}"))?;
                 $(if let Some(value) = self.$field {
                     if !($min..=$max).contains(&value) {
                         return Err(format!("faction_overrides.{faction:?}.{} must be within {}..={}",
@@ -129,6 +164,7 @@ macro_rules! decision_params {
             }
 
             fn validate_global(&self) -> Result<(), String> {
+                self.reject_retired_nonzero("explicit_decisions")?;
                 $(if let Some(value) = self.$field {
                     if !($min..=$max).contains(&value) {
                         return Err(format!("explicit_decisions.{} must be within {}..={}",
@@ -153,6 +189,7 @@ macro_rules! decision_params {
             fn from_all(params: &DecisionParams) -> Self {
                 Self {
                     $($field: Some(params.$field),)*
+                    ..Self::default()
                 }
             }
 
@@ -164,12 +201,14 @@ macro_rules! decision_params {
                     } else {
                         None
                     },)*
+                    ..Self::default()
                 }
             }
 
             fn merge(&self, higher: &Self) -> Self {
                 Self {
                     $($field: higher.$field.or(self.$field),)*
+                    ..Self::default()
                 }
             }
         }
@@ -1179,6 +1218,16 @@ struct RawAiParams {
 impl<'de> Deserialize<'de> for AiParams {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let raw = RawAiParams::deserialize(deserializer)?;
+        raw.decisions
+            .reject_retired_nonzero("decisions")
+            .map_err(serde::de::Error::custom)?;
+        raw.explicit_decisions
+            .reject_retired_nonzero("explicit_decisions")
+            .map_err(serde::de::Error::custom)?;
+        for (faction, ov) in &raw.faction_overrides {
+            ov.reject_retired_nonzero(&format!("faction_overrides.{faction:?}"))
+                .map_err(serde::de::Error::custom)?;
+        }
         // Recognize stock template dumps explicitly via `decisions_mode == StockDefaults`
         // (preserved across metadata-only renames so renaming an exported `--print-ai-params`
         // file never alters Switzerland/Sparta/Hard Rome built-ins). Deliberate equal-default
@@ -2377,5 +2426,64 @@ mod tests {
             ScriptedBrain::with_params(Faction::Rome, 1, PlayerId(0), AiDifficulty::Hard, &legacy)
                 .planner_decisions();
         assert_eq!(rd.walls_near_enemy_bonus, 150);
+    }
+
+    #[test]
+    fn retired_class_b_batch2_genes_accept_zero_in_stock_exports_and_reject_nonzero() {
+        let retired = [
+            "named_fund",
+            "siege_survival_clock",
+            "learned_macro",
+            "learned_value",
+            "hollow_march",
+            "intel_value",
+            "sentry_posts",
+            "counter_composition",
+        ];
+        // Pre-removal dense schema-1 stock export containing all 8 retired genes as 0.
+        let mut stock_json = serde_json::to_value(AiParams::builtin()).unwrap();
+        let decisions = stock_json["decisions"].as_object_mut().unwrap();
+        for name in retired {
+            decisions.insert(name.into(), serde_json::json!(0));
+        }
+        let parsed: AiParams = serde_json::from_value(stock_json).unwrap();
+        parsed.validate().unwrap();
+        for f in Faction::ALL {
+            for d in [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard] {
+                assert_eq!(
+                    parsed.decisions_for(f, d),
+                    AiParams::builtin().decisions_for(f, d),
+                    "{f:?} {d:?}"
+                );
+            }
+        }
+        // Retired genes are never serialized back out.
+        let round_tripped = serde_json::to_value(&parsed).unwrap();
+        let rt_decisions = round_tripped["decisions"].as_object().unwrap();
+        for name in retired {
+            assert!(!rt_decisions.contains_key(name), "re-serialized {name}");
+        }
+        // Nonzero retired overrides fail with an explicit error; unknown fields still fail.
+        for name in retired {
+            let err = serde_json::from_str::<AiParams>(&format!(
+                r#"{{"schema":1,"name":"t","decisions":{{"{name}":1}}}}"#
+            ))
+            .unwrap_err()
+            .to_string();
+            assert!(err.contains("retired"), "{name}: {err}");
+
+            let ferr = serde_json::from_str::<AiParams>(&format!(
+                r#"{{"schema":1,"name":"t","faction_overrides":{{"Rome":{{"{name}":1}}}}}}"#
+            ))
+            .unwrap_err()
+            .to_string();
+            assert!(ferr.contains("retired"), "faction {name}: {ferr}");
+        }
+        assert!(
+            serde_json::from_str::<AiParams>(
+                r#"{"schema":1,"name":"t","decisions":{"definitely_unknown_gene":0}}"#
+            )
+            .is_err()
+        );
     }
 }
