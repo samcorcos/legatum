@@ -547,7 +547,8 @@ mod tests {
         // Rules 119: Strengthen the Walls of Constantinople to 10x ordinary Walls HP (#1108):
         // `combat::CONSTANTINOPLE_WALLS_HP` = `[1000, 1500, ..., 5000]`; save shape unchanged.
         // Rules 120: nine technology cards gain a second line (#984); save shape unchanged.
-        assert_eq!(legatum_core::RULES_VERSION, 120);
+        // Rules 121: +20 HP promotion heal applies automatically on level-up in `grant_xp` (#1171); save shape unchanged.
+        assert_eq!(legatum_core::RULES_VERSION, 121);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);
@@ -570,7 +571,7 @@ mod tests {
         );
         assert_eq!(state.cities[&city].producing, Some(grow), "{events:?}");
         let save = state_to_json(&state);
-        assert!(save.contains("\"save_version\":120"));
+        assert!(save.contains("\"save_version\":121"));
         assert!(!save.contains("capitals_taken"));
         assert!(
             state

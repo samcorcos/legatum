@@ -10610,7 +10610,7 @@
   "rollMax": 100,
   "rollMin": 100,
   "romeBarbarianBonusPercent": 50,
-  "saveVersion": 120,
+  "saveVersion": 121,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,

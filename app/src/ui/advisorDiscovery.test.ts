@@ -899,7 +899,6 @@ describe('feature discovery', () => {
     const unselected = discoverySuggestion(ctx, seen, [], {});
     expect(unselected?.id).toBe('promotion');
     expect(unselected?.current).toBe(0);
-    expect(unselected?.why).toContain('20 health');
     expect(unselected?.why).toContain('free action');
     expect(unselected?.steps[0].target).toEqual({ kind: 'tile', hex: unit.pos });
     expect(unselected?.steps[1].target).toEqual({ kind: 'control', name: 'promote' });

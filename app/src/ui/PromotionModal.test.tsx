@@ -66,7 +66,7 @@ it('opens automatically, picks perks with 1/2 hotkeys without overwriting normal
   const modal = container.querySelector('[data-testid="promotion-modal"]');
   expect(modal).not.toBeNull();
   expect(modal?.textContent).toContain('Tier 1');
-  expect(modal?.textContent).toContain('+20 health');
+  expect(modal?.textContent).not.toContain('+20 health');
   expect(modal?.textContent).toContain('Free action — this unit still acts this turn');
   expect(modal?.textContent).toContain('1 of 2 ready');
   expect(modal?.textContent).toContain('Bulwark');

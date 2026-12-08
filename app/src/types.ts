@@ -1577,8 +1577,8 @@ export type Event =
   | { type: 'ResourcesRevealed'; player: PlayerId; resource: Resource; city: CityId | null; sources: number; supply: number }
   /** The number of your buildings and units idle for lack of `resource` changed (0: supply covers every user again). */
   | { type: 'SupplyShortage'; player: PlayerId; resource: Resource; idle: number; supplied: number; used: number }
-  | { type: 'UnitPromoted'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; level: number; at: Hex }
-  | { type: 'UnitSpecialized'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; perk: VeteranPerk; healed: number; at: Hex }
+  | { type: 'UnitPromoted'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; level: number; healed: number; at: Hex }
+  | { type: 'UnitSpecialized'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; perk: VeteranPerk; at: Hex }
   | { type: 'SpartaKillHeal'; player: PlayerId; unit: UnitId; victim_owner: PlayerId; unit_kind: UnitKind; hp_healed: number }
   | { type: 'SpartaConquest'; city: CityId; player: PlayerId; units_healed: number }
   | { type: 'OrderFailed'; player: PlayerId; reason: string }

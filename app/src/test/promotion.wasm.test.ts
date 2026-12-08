@@ -76,9 +76,9 @@ describe('WASM promotion behavior', () => {
     const { soldier, ranger, enemy } = r.ids;
     expect(r.forecastBefore!.attacker_strength.parts.some(([l]) => l.startsWith('Promotion'))).toBe(false);
     expect(r.melee.filter((e) => e.type === 'UnitPromoted')).toEqual([
-      { type: 'UnitPromoted', unit: soldier, owner: 0, unit_kind: 'Spearman', level: 1, at: fromOffset(6, 4) },
+      { type: 'UnitPromoted', unit: soldier, owner: 0, unit_kind: 'Spearman', level: 1, healed: 20, at: fromOffset(6, 4) },
     ]);
-    expect(r.lines).toContain('Your Spearman was promoted to level 1 (+10% strength)');
+    expect(r.lines).toContain('Your Spearman was promoted to level 1 (+10% strength, +20 health)');
     expect(r.forecastAfter!.attacker_strength.parts[1]).toEqual(['Level 1: +10%', 2]);
     expect(r.shotForecast!.ranged).toBe(true);
     // 13 + 4 melee attack; the Archer's shot is 20/15 + 1 + 1 = 3; the enemy defended twice: 3 + 2.
@@ -92,7 +92,7 @@ describe('WASM promotion behavior', () => {
     (expect(play('wasm')).toMatchSnapshot(), void (play('fixtureClient')));
   });
 
-  it.skipIf(!available)('projects pending PromoteUnit (+20 HP and perk) in single and combined forecasts to match turn resolution', () => {
+  it.skipIf(!available)('projects pending PromoteUnit (perk) in single and combined forecasts to match turn resolution', () => {
     const { s, soldier, ranger, enemy } = fixture(16);
     s.units.find((u) => u.id === soldier)!.hp = 70;
     const client = makeCore();
@@ -101,7 +101,7 @@ describe('WASM promotion behavior', () => {
     const pending = [{ unit: soldier, perk: 'Shock' as const }];
 
     const single = client.forecast(0, soldier, target, 'Melee', pending)!;
-    expect(single.attacker_hp).toBe(90);
+    expect(single.attacker_hp).toBe(70);
     expect(single.attacker_strength.parts.some(([l]) => l === 'Shock (+15%)')).toBe(true);
 
     const combined = client.combinedForecast(0, target, [
@@ -122,7 +122,7 @@ describe('WASM promotion behavior', () => {
     const enemyAfter = after.units.find((u) => u.id === enemy)!;
     const soldierAfter = after.units.find((u) => u.id === soldier)!;
     expect(100 - enemyAfter.hp).toBe(single.expected_damage_to_defender);
-    expect(90 - soldierAfter.hp).toBe(single.expected_damage_to_attacker);
+    expect(70 - soldierAfter.hp).toBe(single.expected_damage_to_attacker);
   });
 
   it.skipIf(!available)('includes a 2-move unit with queued Vanguard in a 3-tile combined charge preview and matches resolution', async () => {

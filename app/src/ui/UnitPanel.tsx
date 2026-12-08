@@ -37,7 +37,7 @@ import { isExploring } from '../automation';
 import { PlayerBadge } from './PlayerBadge';
 import { useScrollHint } from './useScrollHint';
 import { useUnitCardLeads } from './turnLead';
-import { MAX_LEVEL, MAX_UNIT_NAME_CHARS, PROMOTION_HEAL_HP, STRENGTH_PERCENT, perkName, perkSummary, strengthBonus } from '../promotion';
+import { MAX_LEVEL, MAX_UNIT_NAME_CHARS, STRENGTH_PERCENT, perkName, perkSummary, strengthBonus } from '../promotion';
 import { Star } from '../brand/ornaments';
 import { attackableEnemies, unitEra } from '../map/unitEra';
 import { EraTab } from './EraTab';
@@ -472,12 +472,10 @@ function VeteranPromotionPicker({ unit, pending }: { unit: UnitView; pending?: O
   const choices = unit.promotion_choices;
   if (!choices) return null;
   const tier = (unit.promotions?.length ?? 0) + 1;
-  const heal = Math.min(PROMOTION_HEAL_HP, Math.max(0, 100 - unit.hp));
   return (
     <section className="unit-promote" aria-label="Veteran promotion" data-testid="veteran-promotion-picker">
       <div className="promote-head">
         <span><Star size={10} /> Promotion · Tier {tier}</span>
-        <span className="promote-heal">{heal > 0 ? `+${heal} health` : 'Full health'}</span>
       </div>
       <div className="promote-choices">
         {choices.map((perk) => {
@@ -485,7 +483,7 @@ function VeteranPromotionPicker({ unit, pending }: { unit: UnitView; pending?: O
           return (
             <Tip key={perk} className="promote-choice-wrap" content={<>
               <p><b>{perkName(perk)}:</b> {perkSummary(perk)}.</p>
-              <p>{heal > 0 ? `Restores +${heal} health immediately (to ${unit.hp + heal}/100).` : `Restores up to +${PROMOTION_HEAL_HP} health when wounded.`} Free action — this unit still acts this turn; persists through unit upgrades.</p>
+              <p>Free action — this unit still acts this turn; persists through unit upgrades.</p>
             </>}>
               <button type="button" className={`promote-choice${active ? ' active' : ''}`} aria-pressed={active} data-testid={`promote-choice-${perk}`} onClick={() => promoteSelected(perk)}>
                 <span className="promote-choice-name">{perkName(perk)}</span>

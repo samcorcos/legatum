@@ -133,10 +133,6 @@
   color: #7a5c0a;
 }
 .game .refined-unit-panel .promote-head > span:first-child { display: inline-flex; align-items: center; gap: 5px; }
-.game .refined-unit-panel .promote-heal {
-  font: 600 10px/1.2 var(--sans); letter-spacing: 0; text-transform: none;
-  color: var(--good, #2e6b3e);
-}
 .game .refined-unit-panel .promote-choices {
   display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
 }
