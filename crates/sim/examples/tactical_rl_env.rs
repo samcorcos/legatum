@@ -1482,7 +1482,15 @@ fn main() -> io::Result<()> {
         match cmd[0] {
             0 => {
                 envs.par_iter_mut().enumerate().for_each(|(i, e)| {
-                    e.reset(base_seed + i as u64, &real_pool);
+                    if e.is_real && !real_pool.is_empty() {
+                        *e = EnvInstance::from_snapshot(
+                            &real_pool[i % real_pool.len()],
+                            base_seed + i as u64,
+                            is_eval,
+                        );
+                    } else {
+                        e.reset(base_seed + i as u64, &real_pool);
+                    }
                 });
                 write_obs(&mut stdout, &envs)?;
             }
