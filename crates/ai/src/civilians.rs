@@ -3816,15 +3816,56 @@ mod peace_army_site_tests {
         state.diplomacy.as_mut().unwrap().meet(me_team, rival_team);
 
         let cap_pos = state.cities.values().find(|c| c.owner == me).unwrap().pos;
-        let scout_pos = cap_pos
+        // Convert `me`'s first starting unit into an explicit Settler on `cap_pos`, and keep
+        // the second starting unit as a Scout spotter on a neighbor of `cap_pos` so the
+        // distance-3 rival Scout is visible while leaving `exposed_tile` and `safe_tile` free.
+        let mut my_ids: Vec<_> = state
+            .units
+            .values()
+            .filter(|u| u.owner == me)
+            .map(|u| u.id)
+            .collect();
+        my_ids.sort();
+        let settler_id = my_ids[0];
+        let spotter_id = my_ids[1];
+        {
+            let u = state.units.get_mut(&settler_id).unwrap();
+            u.kind = UnitKind::Settler;
+            u.pos = cap_pos;
+        }
+        let is_passable = |h: Hex| {
+            state.map.get(h).is_some_and(|t| {
+                t.terrain.is_land() && t.terrain != legatum_core::Terrain::Mountains
+            })
+        };
+        let (exposed_tile, scout_pos, safe_tile, spotter_pos) = cap_pos
             .neighbors()
             .into_iter()
-            .find(|&h| {
-                state.map.get(h).is_some_and(|t| {
-                    t.terrain.is_land() && t.terrain != legatum_core::Terrain::Mountains
-                }) && !state.units.values().any(|u| u.pos == h)
+            .filter(|&e| is_passable(e))
+            .find_map(|e| {
+                let s = e.within(2).into_iter().find(|&s| {
+                    s.distance(cap_pos) == 3
+                        && is_passable(s)
+                        && !state.units.values().any(|u| u.pos == s)
+                })?;
+                let safe = cap_pos.neighbors().into_iter().find(|&ok| {
+                    ok != e
+                        && ok.distance(s) >= 4
+                        && is_passable(ok)
+                        && !state.units.values().any(|u| u.pos == ok)
+                })?;
+                let spot = cap_pos
+                    .neighbors()
+                    .into_iter()
+                    .find(|&sp| sp != e && sp != safe && sp.distance(s) <= 2 && is_passable(sp))?;
+                Some((e, s, safe, spot))
             })
-            .expect("passable neighbor");
+            .expect("geometry with exposed tile, distance-3 scout, safe neighbor, and spotter");
+        {
+            let sp = state.units.get_mut(&spotter_id).unwrap();
+            sp.kind = UnitKind::Scout;
+            sp.pos = spotter_pos;
+        }
         let rival_unit = state
             .units
             .values_mut()
@@ -3834,6 +3875,14 @@ mod peace_army_site_tests {
         rival_unit.pos = scout_pos;
         let view = legatum_core::player_view(&state, me);
         let scout_idx = view.index(scout_pos).unwrap();
+        let exposed_idx = view.index(exposed_tile).unwrap();
+        let safe_idx = view.index(safe_tile).unwrap();
+        let settler = view
+            .units
+            .iter()
+            .find(|u| u.id == settler_id)
+            .expect("settler in view")
+            .clone();
 
         let mut p_off = planner(&view, 7);
         p_off.difficulty = AiDifficulty::Hard;
@@ -3841,6 +3890,8 @@ mod peace_army_site_tests {
         p_off.decisions.early_settler_escort = 0;
         p_off.prepare_hard_defense();
         assert!(!p_off.ctx.settler_danger[scout_idx]);
+        assert!(!p_off.ctx.settler_danger[exposed_idx]);
+        assert!(!p_off.ctx.settler_danger[safe_idx]);
 
         let mut p_on = planner(&view, 7);
         p_on.difficulty = AiDifficulty::Hard;
@@ -3848,6 +3899,8 @@ mod peace_army_site_tests {
         p_on.decisions.early_settler_escort = 3;
         p_on.prepare_hard_defense();
         assert!(p_on.ctx.settler_danger[scout_idx]);
+        assert!(p_on.ctx.settler_danger[exposed_idx]);
+        assert!(!p_on.ctx.settler_danger[safe_idx]);
 
         // Above-floor threshold control: settler_risk_escort = 60 > 50% early floor -> not marked.
         let mut p_high_thresh = planner(&view, 7);
@@ -3858,40 +3911,47 @@ mod peace_army_site_tests {
         p_high_thresh.prepare_hard_defense();
         assert!(!p_high_thresh.ctx.settler_danger[scout_idx]);
 
-        // Verify Settler route decision respects the danger map: a Settler on cap_pos trying to
-        // move to a passable tile adjacent to the peaceful Scout avoids the Scout's reach when
-        // early_settler_escort=3 (unlike gene=0), while a distant safe tile proceeds in both.
-        if let Some(settler) = view
-            .units
-            .iter()
-            .find(|u| u.owner == me && u.kind == UnitKind::Settler)
-            .cloned()
-            && let Some(exposed_tile) = scout_pos.neighbors().into_iter().find(|&h| {
-                h != cap_pos
-                    && h != scout_pos
-                    && view
-                        .index(h)
-                        .is_some_and(|i| p_on.ctx.settler_danger[i] && !p_off.ctx.settler_danger[i])
-                    && view.tile(h).is_some_and(|t| {
-                        t.terrain.is_some_and(|tr| {
-                            tr.is_land() && tr != legatum_core::Terrain::Mountains
-                        })
-                    })
+        // Unconditional Settler route assertions:
+        // 1) Exposed tile: gene=0 walks onto it, gene=3 refuses to walk onto it.
+        p_off.move_settler(&settler, exposed_tile);
+        p_on.move_settler(&settler, exposed_tile);
+        let steps_to = |orders: &[Order], dest: Hex| {
+            orders.iter().any(|o| {
+                matches!(o, Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. } if *to == dest)
             })
-        {
-            p_off.move_settler(&settler, exposed_tile);
-            p_on.move_settler(&settler, exposed_tile);
-            let off_steps_exposed = p_off.orders.iter().any(|o| matches!(o, Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. } if *to == exposed_tile));
-            let on_steps_exposed = p_on.orders.iter().any(|o| matches!(o, Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. } if *to == exposed_tile));
-            assert!(
-                off_steps_exposed,
-                "gene=0 should walk onto peaceful-Scout-reachable tile"
-            );
-            assert!(
-                !on_steps_exposed,
-                "gene=3 should refuse to walk onto peaceful-Scout-reachable tile"
-            );
-        }
+        };
+        assert!(
+            steps_to(&p_off.orders, exposed_tile),
+            "gene=0 should walk onto peaceful-Scout-reachable tile"
+        );
+        assert!(
+            !steps_to(&p_on.orders, exposed_tile),
+            "gene=3 should refuse to walk onto peaceful-Scout-reachable tile"
+        );
+
+        // 2) Safe-route control: both gene=0 and gene=3 proceed onto `safe_tile`.
+        let mut p_off_safe = planner(&view, 7);
+        p_off_safe.difficulty = AiDifficulty::Hard;
+        p_off_safe.decisions.peace_settler_capture = 0;
+        p_off_safe.decisions.early_settler_escort = 0;
+        p_off_safe.prepare_hard_defense();
+        p_off_safe.move_settler(&settler, safe_tile);
+
+        let mut p_on_safe = planner(&view, 7);
+        p_on_safe.difficulty = AiDifficulty::Hard;
+        p_on_safe.decisions.peace_settler_capture = 0;
+        p_on_safe.decisions.early_settler_escort = 3;
+        p_on_safe.prepare_hard_defense();
+        p_on_safe.move_settler(&settler, safe_tile);
+
+        assert!(
+            steps_to(&p_off_safe.orders, safe_tile),
+            "gene=0 should proceed on safe control route"
+        );
+        assert!(
+            steps_to(&p_on_safe.orders, safe_tile),
+            "gene=3 should proceed on safe control route"
+        );
 
         state.turn = 60;
         let late_view = legatum_core::player_view(&state, me);
