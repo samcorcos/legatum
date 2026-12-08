@@ -119,26 +119,34 @@ class GenePoolTest(unittest.TestCase):
             "guards_passed": True, "held_out_checkpoint_improved": True,
             "seed_range": [70001, 70600],
         }
+        s1_ids = ["byzantium__walls_garrison_value_100"]
+        s1_seeds = [60001, 60240]
+
         # Undeclared arm rejected
         bad_arm = dict(valid_row, arm_id="not-in-pilot")
         with self.assertRaisesRegex(ValueError, "Unknown or undeclared arm_id"):
-            gp.evaluate_stage2(manifest, [bad_arm])
+            gp.evaluate_stage2(manifest, [bad_arm], stage1_finalist_ids=s1_ids, stage1_seed_range=s1_seeds)
 
         # String "false" for boolean guard rejected
         bad_bool = dict(valid_row, guards_passed="false")
         with self.assertRaisesRegex(ValueError, "explicit boolean"):
-            gp.evaluate_stage2(manifest, [bad_bool])
+            gp.evaluate_stage2(manifest, [bad_bool], stage1_finalist_ids=s1_ids, stage1_seed_range=s1_seeds)
 
         # Missing vp_share_delta_pp rejected
         no_vp = dict(valid_row)
         del no_vp["vp_share_delta_pp"]
         with self.assertRaisesRegex(ValueError, "finite number"):
-            gp.evaluate_stage2(manifest, [no_vp])
+            gp.evaluate_stage2(manifest, [no_vp], stage1_finalist_ids=s1_ids, stage1_seed_range=s1_seeds)
 
         # Sample above cap (1200) rejected
-        over_cap = dict(valid_row, pairs=1201)
+        over_cap = dict(valid_row, pairs=1201, seed_range=[70001, 71201])
         with self.assertRaisesRegex(ValueError, "exceeds predeclared cap"):
-            gp.evaluate_stage2(manifest, [over_cap])
+            gp.evaluate_stage2(manifest, [over_cap], stage1_finalist_ids=s1_ids, stage1_seed_range=s1_seeds)
+
+        # Impossible pair count vs seed_range ([1, 1] with 600 pairs) rejected
+        bad_span = dict(valid_row, seed_range=[1, 1])
+        with self.assertRaisesRegex(ValueError, "does not match pairs"):
+            gp.evaluate_stage2(manifest, [bad_span], stage1_finalist_ids=s1_ids, stage1_seed_range=s1_seeds)
 
         # Omitted frozen Stage 1 finalist rejected (prevents Holm family shrinking)
         with self.assertRaisesRegex(ValueError, "frozen Stage 1 family"):
@@ -149,6 +157,7 @@ class GenePoolTest(unittest.TestCase):
                     "byzantium__walls_garrison_value_100",
                     "rome__war_commit_ratio_140",
                 ],
+                stage1_seed_range=s1_seeds,
             )
 
         # Overlapping Stage 1 and Stage 2 seed ranges rejected
@@ -156,8 +165,28 @@ class GenePoolTest(unittest.TestCase):
             gp.evaluate_stage2(
                 manifest,
                 [valid_row],
+                stage1_finalist_ids=s1_ids,
                 stage1_seed_range=[70500, 70740],
             )
+
+        # CLI rejects bare list, missing Stage 1 fields, dropped finalists, overlapping seeds, and impossible spans.
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "s2.json"
+            p.write_text(json.dumps([valid_row]))
+            with self.assertRaisesRegex(ValueError, "must be an object"):
+                gp.main(["evaluate", "--stage", "2", "--input", str(p)])
+
+            p.write_text(json.dumps({"finalists": [valid_row]}))
+            with self.assertRaisesRegex(ValueError, "missing required field"):
+                gp.main(["evaluate", "--stage", "2", "--input", str(p)])
+
+            p.write_text(json.dumps({
+                "stage1_finalist_ids": s1_ids,
+                "stage1_seed_range": s1_seeds,
+                "finalists": [bad_span],
+            }))
+            with self.assertRaisesRegex(ValueError, "does not match pairs"):
+                gp.main(["evaluate", "--stage", "2", "--input", str(p)])
 
     def test_summarize_matrix_reports_per_faction_flips_and_vp_delta(self) -> None:
         base = {

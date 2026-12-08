@@ -226,12 +226,16 @@ def evaluate_stage2(
     manifest: dict[str, Any],
     finalists: list[dict[str, Any]],
     *,
-    stage1_finalist_ids: list[str] | None = None,
-    stage1_seed_range: tuple[int, int] | list[int] | None = None,
+    stage1_finalist_ids: list[str],
+    stage1_seed_range: tuple[int, int] | list[int],
 ) -> dict[str, Any]:
     """Evaluate Stage 2 confirmation finalists with Holm-Bonferroni CI lower bound and guards."""
     if not isinstance(finalists, list) or not finalists:
         raise ValueError("Stage 2 finalists list must be non-empty")
+    if not isinstance(stage1_finalist_ids, list) or not stage1_finalist_ids:
+        raise ValueError("stage1_finalist_ids is required and must be a non-empty list of arm IDs")
+    s1_bounds = _parse_seed_range(stage1_seed_range, "stage1_seed_range")
+
     cfg = manifest["protocol"]["stage2_confirm"]
     min_pairs = int(cfg["min_pairs_per_target_faction"])
     max_cap = int(cfg["max_pairs_cap"])
@@ -242,7 +246,6 @@ def evaluate_stage2(
     manifest_arms = {a["arm_id"]: a for a in build_arm_params(manifest)}
     seen: set[str] = set()
     parsed_rows: list[tuple[dict[str, Any], str, int, int, int, float, bool, bool, tuple[int, int]]] = []
-    s1_bounds = _parse_seed_range(stage1_seed_range, "stage1_seed_range") if stage1_seed_range is not None else None
 
     for row in finalists:
         arm_id, pairs, gained, lost, vp_delta = _validate_arm_row(row, manifest_arms, seen)
@@ -251,29 +254,31 @@ def evaluate_stage2(
         guards_ok = _require_bool(row, "guards_passed", arm_id)
         held_out_improved = _require_bool(row, "held_out_checkpoint_improved", arm_id)
         confirm_bounds = _parse_seed_range(row.get("seed_range"), f"Arm {arm_id!r}.seed_range")
-        if s1_bounds is not None:
-            if not (confirm_bounds[1] < s1_bounds[0] or confirm_bounds[0] > s1_bounds[1]):
-                raise ValueError(
-                    f"Arm {arm_id!r}: confirmation seed_range {list(confirm_bounds)} overlaps "
-                    f"Stage 1 seed_range {list(s1_bounds)}"
-                )
+        seed_span = confirm_bounds[1] - confirm_bounds[0] + 1
+        if seed_span != pairs:
+            raise ValueError(
+                f"Arm {arm_id!r}: seed_range {list(confirm_bounds)} covers {seed_span} seed(s), "
+                f"which does not match pairs ({pairs})"
+            )
+        if not (confirm_bounds[1] < s1_bounds[0] or confirm_bounds[0] > s1_bounds[1]):
+            raise ValueError(
+                f"Arm {arm_id!r}: confirmation seed_range {list(confirm_bounds)} overlaps "
+                f"Stage 1 seed_range {list(s1_bounds)}"
+            )
         parsed_rows.append((row, arm_id, pairs, gained, lost, vp_delta, guards_ok, held_out_improved, confirm_bounds))
 
-    if stage1_finalist_ids is not None:
-        if not isinstance(stage1_finalist_ids, list) or not stage1_finalist_ids:
-            raise ValueError("stage1_finalist_ids must be a non-empty list of arm IDs")
-        expected_ids = set(stage1_finalist_ids)
-        if len(expected_ids) != len(stage1_finalist_ids):
-            raise ValueError("stage1_finalist_ids contains duplicate arm IDs")
-        unknown_ids = expected_ids - set(manifest_arms)
-        if unknown_ids:
-            raise ValueError(f"stage1_finalist_ids contains undeclared arm(s): {sorted(unknown_ids)}")
-        if seen != expected_ids:
-            missing = sorted(expected_ids - seen)
-            extra = sorted(seen - expected_ids)
-            raise ValueError(
-                f"Stage 2 finalists must match frozen Stage 1 family: missing={missing}, extra={extra}"
-            )
+    expected_ids = set(stage1_finalist_ids)
+    if len(expected_ids) != len(stage1_finalist_ids):
+        raise ValueError("stage1_finalist_ids contains duplicate arm IDs")
+    unknown_ids = expected_ids - set(manifest_arms)
+    if unknown_ids:
+        raise ValueError(f"stage1_finalist_ids contains undeclared arm(s): {sorted(unknown_ids)}")
+    if seen != expected_ids:
+        missing = sorted(expected_ids - seen)
+        extra = sorted(seen - expected_ids)
+        raise ValueError(
+            f"Stage 2 finalists must match frozen Stage 1 family: missing={missing}, extra={extra}"
+        )
 
     m = len(parsed_rows)
     raw_p = [mcnemar_two_sided_p(gained, lost) for (_, _, _, gained, lost, _, _, _, _) in parsed_rows]
@@ -364,15 +369,19 @@ def main(argv: list[str] | None = None) -> int:
     if args.stage == "1":
         out = evaluate_stage1(manifest, payload)
     else:
-        if isinstance(payload, dict):
-            out = evaluate_stage2(
-                manifest,
-                payload["finalists"],
-                stage1_finalist_ids=payload.get("stage1_finalist_ids"),
-                stage1_seed_range=payload.get("stage1_seed_range"),
+        if not isinstance(payload, dict):
+            raise ValueError(
+                "Stage 2 input must be an object with 'stage1_finalist_ids', 'stage1_seed_range', and 'finalists'"
             )
-        else:
-            out = evaluate_stage2(manifest, payload)
+        for req_key in ("stage1_finalist_ids", "stage1_seed_range", "finalists"):
+            if req_key not in payload:
+                raise ValueError(f"Stage 2 input missing required field {req_key!r}")
+        out = evaluate_stage2(
+            manifest,
+            payload["finalists"],
+            stage1_finalist_ids=payload["stage1_finalist_ids"],
+            stage1_seed_range=payload["stage1_seed_range"],
+        )
     print(json.dumps(out, indent=2))
     return 0
 
