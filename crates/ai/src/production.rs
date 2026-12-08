@@ -1819,10 +1819,189 @@ impl Planner<'_> {
             && self.difficulty == legatum_core::AiDifficulty::Hard
     }
 
+    /// Walls' defensive work per Production relative to another home troop. The enemy units
+    /// are only those in our view; a known nearby city supplies a conservative one-unit prior.
+    /// A campaign gives the troop credit for attacking, so Walls cannot consume its field army.
+    fn walls_garrison_ratio(&self, c: &CityView) -> i32 {
+        if self.decisions.walls_garrison_value == 0 {
+            return 0;
+        }
+        let rules = self.view().rule_experiments;
+        let wall = ProductionItem::Building {
+            building: BuildingKind::Walls,
+        };
+        let wall_cost = c
+            .detail
+            .as_ref()
+            .and_then(|d| d.options.iter().find(|o| o.item == wall))
+            .map_or_else(
+                || rules.base_production_cost(self.faction, wall),
+                |o| o.cost,
+            )
+            .max(1);
+        let troop = c
+            .detail
+            .as_ref()
+            .and_then(|d| {
+                d.options
+                    .iter()
+                    .filter_map(|o| match o.item {
+                        ProductionItem::Unit { unit }
+                            if unit != UnitKind::Scout
+                                && rules.unit_stats_for(self.faction, unit).military =>
+                        {
+                            Some((unit, o.cost))
+                        }
+                        _ => None,
+                    })
+                    .min_by_key(|(_, cost)| *cost)
+            })
+            .unwrap_or((
+                UnitKind::Spearman,
+                rules.unit_stats_for(self.faction, UnitKind::Spearman).cost,
+            ));
+        let troop_strength = rules.unit_stats_for(self.faction, troop.0).strength;
+        let (near_count, seen_strength, siege) = self
+            .view()
+            .units
+            .iter()
+            .filter(|u| {
+                u.military
+                    && !self.view().same_team(self.view().me, u.owner)
+                    && !(u.owner.is_barbarian() && self.view().barbarians_spare_me())
+                    && u.pos.distance(c.pos) <= 6
+            })
+            .fold((0_i32, 0_i32, false), |(count, strength, siege), u| {
+                (
+                    count + 1,
+                    strength.max(u.strength.max(u.ranged)),
+                    siege || u.siege || data::built_in_siege(u.kind),
+                )
+            });
+        let known_front = self.view().cities.iter().any(|e| {
+            !self.view().same_team(self.view().me, e.owner) && e.pos.distance(c.pos) <= 12
+        });
+        if near_count == 0 && !known_front && !c.walls {
+            return 0;
+        }
+        let threat_strength = if near_count > 0 {
+            seen_strength
+        } else {
+            troop_strength
+        };
+        let attacks = near_count.clamp(1, 3);
+        let era = self.view().era_of(self.view().me);
+        let open = legatum_core::combat::city_defense_for_rules(
+            rules,
+            self.faction,
+            c.population,
+            false,
+            0,
+            c.hp,
+            era,
+        )
+        .total;
+        let walled = legatum_core::combat::city_defense_for_rules(
+            rules,
+            self.faction,
+            c.population,
+            true,
+            0,
+            c.hp,
+            era,
+        )
+        .total;
+        let percent = legatum_core::combat::wall_damage_percent(1, u8::from(siege), false);
+        let incoming_open = legatum_core::combat::base_damage(threat_strength, open);
+        let incoming_walled =
+            legatum_core::combat::base_damage(threat_strength, walled) * percent / 100;
+        // Four attacks on city HP and two return shots are the short siege a new defender
+        // can influence. Walls' 200 HP shield is represented by the saved damage per hit.
+        let wall_defense = (incoming_open - incoming_walled).max(0) * 4
+            + legatum_core::combat::base_damage(walled, threat_strength) * 2 * attacks.min(2);
+        // The unit can take up to its own 100 HP, then fight back. Its other service is
+        // damage it could deal to the current plan's target, from this city's front.
+        let unit_defense =
+            data::UNIT_HP + legatum_core::combat::base_damage(troop_strength, threat_strength);
+        let plan = self.campaigns.plan.active.as_ref().map(|p| &p.kind);
+        let plan_unit = match plan {
+            Some(crate::plan::PlanKind::Snipe {
+                settler: target, ..
+            }) => self.view().units.iter().find(|u| u.id == *target),
+            _ => None,
+        };
+        let plan_city = match plan {
+            Some(crate::plan::PlanKind::Campaign { target, .. }) => {
+                self.view().cities.iter().find(|e| e.id == *target)
+            }
+            Some(crate::plan::PlanKind::Contain { against }) => self
+                .view()
+                .cities
+                .iter()
+                .filter(|e| self.view().team_of(e.owner) == *against)
+                .min_by_key(|e| e.pos.distance(c.pos)),
+            _ => None,
+        };
+        let active_attack = plan_unit.is_some()
+            || plan_city.is_some()
+            || self.strategy == Some(crate::Strategy::Rush)
+            || self.campaigns.plan.posture == Some(crate::plan::Posture::Military);
+        let city_target = if plan_unit.is_some() {
+            None
+        } else {
+            plan_city.or_else(|| {
+                self.view()
+                    .cities
+                    .iter()
+                    .filter(|e| !self.view().same_team(self.view().me, e.owner))
+                    .min_by_key(|e| e.pos.distance(c.pos))
+            })
+        };
+        let attack_damage = plan_unit
+            .filter(|u| u.pos.distance(c.pos) <= 12)
+            .map(|u| legatum_core::combat::base_damage(troop_strength, u.strength))
+            .or_else(|| {
+                city_target
+                    .filter(|e| e.pos.distance(c.pos) <= 12)
+                    .map(|e| {
+                        let hit = legatum_core::combat::base_damage(troop_strength, e.strength);
+                        hit * legatum_core::combat::wall_damage_percent(u8::from(e.walls), 0, false)
+                            / 100
+                    })
+            })
+            .unwrap_or(0);
+        let offense = if active_attack {
+            attack_damage * 4
+        } else {
+            attack_damage * self.knobs.aggression * 2 / 100
+        };
+        (wall_defense * troop.1.max(1) * self.decisions.walls_garrison_value
+            / (wall_cost * (unit_defense + offense).max(1)))
+        .clamp(0, 400)
+    }
+
     /// The cities a troop must garrison: every city, or under `redoubt_garrison` only those
     /// with no Redoubt standing, under way or buildable (before Masonry, or a captured city
     /// that cannot build one yet).
     pub(crate) fn troop_garrison_cities(&self) -> i32 {
+        if self.decisions.walls_garrison_value > 0 {
+            let walls = ProductionItem::Building {
+                building: BuildingKind::Walls,
+            };
+            return self
+                .ctx
+                .own_cities
+                .iter()
+                .filter(|c| {
+                    self.walls_garrison_ratio(c) < 100
+                        || !c.walls
+                            && !c.detail.as_ref().is_some_and(|d| {
+                                d.producing == Some(walls)
+                                    || d.options.iter().any(|o| o.item == walls)
+                            })
+                })
+                .count() as i32;
+        }
         if !self.redoubt_garrison() {
             return self.ctx.own_cities.len() as i32;
         }
@@ -1903,7 +2082,13 @@ impl Planner<'_> {
                     + i32::from(pressure >= 80);
             }
             // Gene `celts_playbook` part 1: a sheltered Celtic city needs no home guard.
-            let guarded = self.garrisoned_city_count();
+            // Gene `walls_garrison_value`: the cities whose Walls beat a troop need none.
+            let guarded = if self.decisions.walls_garrison_value > 0 {
+                self.troop_garrison_cities()
+                    .min(self.garrisoned_city_count())
+            } else {
+                self.garrisoned_city_count()
+            };
             let mongol_unwalled_extra = if self.mongol_horde() {
                 if cities >= 5 {
                     3
@@ -4352,7 +4537,11 @@ impl Planner<'_> {
                     // Gene `swiss_playbook`: walled cities need no troop; the two free
                     // units stay the floor. Gene `celts_playbook` part 1: sheltered Celtic
                     // cities need none either (`guarded`).
-                    let minimum = if self.redoubt_garrison() {
+                    let minimum = if self.decisions.walls_garrison_value > 0 {
+                        self.troop_garrison_cities()
+                            .min(guarded)
+                            .max(data::FREE_MILITARY_UNITS)
+                    } else if self.redoubt_garrison() {
                         self.troop_garrison_cities().max(data::FREE_MILITARY_UNITS)
                     } else {
                         guarded
@@ -4672,7 +4861,22 @@ impl Planner<'_> {
                                 && self.goal_pending()
                                 && self.view().turn >= 60
                             {
+                                let missing = self
+                                    .ctx
+                                    .own_cities
+                                    .iter()
+                                    .filter(|city| {
+                                        city.detail.as_ref().is_some_and(|d| {
+                                            !data::has_building(&d.buildings, BuildingKind::Market)
+                                        })
+                                    })
+                                    .count() as i32;
                                 self.decisions.india_office_goal_value
+                                    + if (1..=2).contains(&missing) {
+                                        self.decisions.india_last_office_value / missing
+                                    } else {
+                                        0
+                                    }
                             } else {
                                 0
                             };
@@ -4713,6 +4917,13 @@ impl Planner<'_> {
                         }
                         // Gene `swiss_playbook`: a founded city's Redoubt is its garrison,
                         // worth what the garrison floor pays a missing troop.
+                        BuildingKind::Walls
+                            if self.decisions.walls_garrison_value > 0
+                                && self.walls_garrison_ratio(c) >= 100 =>
+                        {
+                            GARRISON_FLOOR_VALUE * self.walls_garrison_ratio(c).min(150) / 150
+                                + k.military * 2
+                        }
                         BuildingKind::Walls if self.redoubt_garrison() && !c.is_capital => {
                             GARRISON_FLOOR_VALUE + k.military * 2
                         }
@@ -7507,11 +7718,18 @@ mod india_office_tests {
             Planner::new(&view, Knobs::for_faction(Faction::India), Faction::India, 7);
         planner.difficulty = legatum_core::AiDifficulty::Hard;
         planner.decisions.india_office_goal_value = 0;
+        planner.decisions.india_last_office_value = 0;
         let ordinary = planner.item_base_value(1, city, &office, &tally);
         planner.decisions.india_office_goal_value = 800;
         assert_eq!(
             planner.item_base_value(1, city, &office, &tally) - ordinary,
             800
+        );
+        // Two cities still lack an Office, so each gets half the last-Office value.
+        planner.decisions.india_last_office_value = 1200;
+        assert_eq!(
+            planner.item_base_value(1, city, &office, &tally) - ordinary,
+            1400
         );
     }
 
@@ -8230,6 +8448,59 @@ mod aztecs_tests {
             ) > 0,
             "Aztec mirror must preserve defensive Walls Flower Wars denial bonus"
         );
+    }
+}
+
+#[cfg(test)]
+mod walls_garrison_tests {
+    use super::*;
+    use crate::Knobs;
+    use crate::fixture::{ENEMY, ME, ViewBuilder, off};
+    use legatum_core::TechId;
+
+    #[test]
+    fn shared_gene_prices_visible_defense_against_troops_and_campaigns() {
+        for faction in [Faction::India, Faction::Athens, Faction::Switzerland] {
+            let mut view = ViewBuilder::new(26, 18)
+                .faction(faction)
+                .known_techs(&[TechId::Masonry])
+                .city(1, ME, off(5, 5), 3)
+                .city(2, ENEMY, off(13, 5), 3)
+                .unit(10, ENEMY, UnitKind::Spearman, off(9, 5))
+                .build();
+            view.diplomacy.legacy = false;
+            let mut p = Planner::new(&view, Knobs::new(40, 35, 40, 70, 20), faction, 1);
+            assert_eq!(p.walls_garrison_ratio(&view.cities[0]), 0);
+            p.decisions.walls_garrison_value = 100;
+            let defensive = p.walls_garrison_ratio(&view.cities[0]);
+            assert!(defensive > 0, "{faction:?}: {defensive}");
+            // At the higher price, Walls no longer replace this city's troop outright.
+            assert_eq!(p.troop_garrison_cities(), 1);
+            p.strategy = Some(crate::Strategy::Rush);
+            let offensive = p.walls_garrison_ratio(&view.cities[0]);
+            assert!(
+                defensive > offensive,
+                "{faction:?}: {defensive} > {offensive}"
+            );
+            drop(p);
+            let walls = ProductionItem::Building {
+                building: BuildingKind::Walls,
+            };
+            view.rule_experiments.walls_cost = Some(120);
+            let quoted = view.rule_experiments.base_production_cost(faction, walls);
+            let option = view.cities[0]
+                .detail
+                .as_mut()
+                .unwrap()
+                .options
+                .iter_mut()
+                .find(|o| o.item == walls)
+                .unwrap();
+            option.cost = quoted;
+            let mut expensive = Planner::new(&view, Knobs::new(40, 35, 40, 70, 20), faction, 1);
+            expensive.decisions.walls_garrison_value = 100;
+            assert!(expensive.walls_garrison_ratio(&view.cities[0]) < defensive);
+        }
     }
 }
 

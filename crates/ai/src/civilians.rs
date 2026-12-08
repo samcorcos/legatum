@@ -1682,6 +1682,7 @@ impl Planner<'_> {
                 self.rush_capital_production(h, turns) + site.score / 8
             } else {
                 site.score * self.settlement_productivity(h) / 100
+                    - turns * self.decisions.settler_travel_penalty
             };
             if roman_founder && s.kind != UnitKind::Settler {
                 // Each travel turn keeps a proven founder in the field, unable to
