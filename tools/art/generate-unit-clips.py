@@ -333,10 +333,10 @@ UNIT_PROMPTS: Dict[str, Dict[str, str]] = {
     },
     "howitzer": {
         "idle": (
-            "WWI heavy howitzer artillery piece idling in place at the ready: "
-            "the heavy gun barrel visibly elevates and depresses slightly on its recoil cradle as if sighting a target, "
-            "a light wisp of warm gunsmoke curls gently from the muzzle, "
-            "while the spoked wheels and split trail stay firmly planted on the exact same spot."
+            "WWI heavy howitzer artillery piece idling at the ready in place: "
+            "the heavy gun barrel visibly elevates and depresses smoothly on its recoil cradle as if sighting a target, "
+            "elevation handwheel turning slightly, while the spoked wheels and split trail stay firmly planted on the exact same spot. "
+            "No smoke, no haze, no dust, crisp solid edges."
         ),
         "move": (
             "Game sprite animation on a treadmill: WWI howitzer rolling steadily forward in place at a slow march pace "
@@ -351,9 +351,10 @@ UNIT_PROMPTS: Dict[str, Dict[str, str]] = {
     "landship": {
         "idle": (
             "WWI rhomboid landship tank idling heavily in place: "
-            "noticeable mechanical diesel-engine chug and gentle rhythmic hull vibration on its suspension, "
-            "side sponson gun barrel pivots slightly as if scanning, "
-            "steady wisps of dark exhaust smoke puffing from the rear pipe, tracks anchored on the exact same spot."
+            "rhythmic mechanical engine rock and visible hull vibration on its suspension, "
+            "side sponson gun barrel visibly pivots and elevates slightly as if scanning a target, "
+            "tracks stay firmly anchored on the exact same spot. "
+            "No smoke, no exhaust, no steam, crisp solid edges."
         ),
         "move": (
             "Game sprite animation on a treadmill: WWI rhomboid landship tank clanking steadily forward in place "
@@ -654,9 +655,10 @@ UNIT_PROMPTS: Dict[str, Dict[str, str]] = {
     "rocket-artillery": {
         "idle": (
             "Modern 6x6 rocket artillery launcher truck idling at the ready in place: "
-            "the elevated multi-tube rocket launcher pod visibly elevates and traverses slightly as if tracking a target, "
-            "the truck chassis gently hums on its suspension with light exhaust wisps rising from the cab exhaust stack, "
-            "while all six rubber tires stay firmly anchored on the exact same spot."
+            "the elevated multi-tube rocket launcher pod visibly elevates and depresses smoothly as if tracking a target, "
+            "truck cab and chassis gently rock on the suspension with engine idle vibration, "
+            "while all six rubber tires stay firmly anchored on the exact same spot. "
+            "No smoke, no exhaust, no haze, crisp solid edges."
         ),
         "move": (
             "Game sprite animation on a treadmill: 6x6 rocket artillery launcher truck rolling steadily forward in place "
@@ -671,9 +673,10 @@ UNIT_PROMPTS: Dict[str, Dict[str, str]] = {
     "main-battle-tank": {
         "idle": (
             "Modern main battle tank idling alertly in place: "
-            "the armoured turret and main cannon slowly traverse left and right scanning the sector, "
-            "radio antenna whips gently, subtle turbine engine rock on the suspension with faint rear heat shimmer, "
-            "while treads stay firmly anchored on the exact same spot."
+            "the armoured turret and main cannon visibly traverse left and right scanning the sector, "
+            "gentle turbine engine idle vibration on the suspension, "
+            "while treads stay firmly anchored on the exact same spot. "
+            "No smoke, no exhaust, no heat shimmer, crisp solid edges."
         ),
         "move": (
             "Game sprite animation on a treadmill: modern main battle tank driving steadily forward in place "

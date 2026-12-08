@@ -19,8 +19,8 @@
   "cycles": {
     "idle": {
       "fps": {
-        "se": 5.5,
-        "sw": 5.5
+        "se": 7.4,
+        "sw": 7.4
       },
       "loop": true,
       "sheet": "landship-idle-sheet.webp"

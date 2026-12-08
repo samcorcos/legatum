@@ -19,8 +19,8 @@
   "cycles": {
     "idle": {
       "fps": {
-        "se": 7.7,
-        "sw": 7.7
+        "se": 5.0,
+        "sw": 5.0
       },
       "loop": true,
       "sheet": "mechanised-infantry-idle-sheet.webp"
