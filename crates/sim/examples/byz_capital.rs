@@ -399,7 +399,7 @@ mod tests {
 
     fn args() -> Args {
         Args {
-            arms: vec![arm("off"), arm("on:byz_capital_existential=1")],
+            arms: vec![arm("off"), arm("on:byz_capital_guard=200")],
             games: 1,
             seed: 48201,
             players: 4,
@@ -424,8 +424,8 @@ mod tests {
     #[test]
     fn the_same_arm_repeats_exactly_and_the_row_is_complete() {
         let a = args();
-        assert_eq!(a.arms[0].1.decisions.byz_capital_existential, 0);
-        assert_eq!(a.arms[1].1.decisions.byz_capital_existential, 1);
+        assert_eq!(a.arms[0].1.decisions.byz_capital_guard, 100);
+        assert_eq!(a.arms[1].1.decisions.byz_capital_guard, 200);
         let x = play(&a, &a.arms[1].1, 0);
         let y = play(&a, &a.arms[1].1, 0);
         assert_eq!(x.row, y.row);
