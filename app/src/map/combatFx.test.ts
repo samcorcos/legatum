@@ -165,8 +165,13 @@ describe('what flies', () => {
     expect(shotKindFor('Crossbowman', 2, null, false)).toBe('bolts');
     expect(shotKindFor('Arquebusier', 3, null, false)).toBe('shot');
     expect(shotKindFor('FieldCannon', 4, null, false)).toBe('ball');
-    expect(shotKindFor('Artillery', 5, null, false)).toBe('shell');
-    expect(shotKindFor('Bomber', 5, null, false)).toBe('bombs');
+    expect(shotKindFor('Howitzer', 5, null, false)).toBe('shell');
+    expect(shotKindFor('Artillery', 6, null, false)).toBe('shell');
+    expect(shotKindFor('RocketArtillery', 7, null, false)).toBe('rocket');
+    expect(shotKindFor('CombatDrone', 8, null, false)).toBe('drone');
+    expect(shotKindFor('Bomber', 6, null, false)).toBe('bombs');
+    expect(shotKindFor('StealthBomber', 8, null, false)).toBe('bombs');
+    expect(shotKindFor('StealthFighter', 8, null, false)).toBe('bombs');
     // A siege crew throws stones at a city, or shot from a bombard.
     expect(shotKindFor('Archer', 0, 'catapult', true)).toBe('stone');
     expect(shotKindFor('Crossbowman', 2, 'trebuchet', true)).toBe('stone');

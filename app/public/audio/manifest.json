@@ -1937,5 +1937,35 @@
     "license": "GPL-2.0-or-later",
     "modified": "silence trimmed, cut to at most 2.5 s, 3 ms fade-in and 10 ms fade-out; static gain -3.4 dB (now -20.2 LUFS, -6.9 dBTP); mixed to mono, resampled to 44.1 kHz, encoded as AAC-LC 64 kb/s .m4a; metadata stripped",
     "gain": 0.64
+  },
+  {
+    "file": "fx/rocket-launch-1.m4a",
+    "events": [
+      "fx:rocketLaunch:1"
+    ],
+    "title": "MLRS Rocket Launch (take 1)",
+    "author": "Legatum",
+    "source": "https://flow.google.com",
+    "generator": "Google Flow (Veo 3.1)",
+    "attribution": "Legatum (generated with Google Flow, Veo 3.1)",
+    "license": "LicenseRef-Legatum-Original",
+    "rationale": "Rocket Artillery launches a missile salvo (take 1).",
+    "modified": "extracted audio from Google Flow Veo 3.1 clip (0.54-1.50 s), 5 ms fade-in and 40 ms fade-out; static gain -8.7 dB (now -20.1 LUFS, -5.4 dBTP); mixed to mono, resampled to 44.1 kHz, encoded as AAC-LC 64 kb/s .m4a; metadata stripped",
+    "gain": 0.64
+  },
+  {
+    "file": "fx/rocket-launch-2.m4a",
+    "events": [
+      "fx:rocketLaunch:2"
+    ],
+    "title": "MLRS Rocket Launch (take 2)",
+    "author": "Legatum",
+    "source": "https://flow.google.com",
+    "generator": "Google Flow (Veo 3.1)",
+    "attribution": "Legatum (generated with Google Flow, Veo 3.1)",
+    "license": "LicenseRef-Legatum-Original",
+    "rationale": "Rocket Artillery launches a missile salvo (take 2).",
+    "modified": "extracted audio from Google Flow Veo 3.1 clip (1.54-2.45 s), 5 ms fade-in and 40 ms fade-out; static gain -0.7 dB (now -20.1 LUFS, -6.2 dBTP); mixed to mono, resampled to 44.1 kHz, encoded as AAC-LC 64 kb/s .m4a; metadata stripped",
+    "gain": 0.64
   }
 ]

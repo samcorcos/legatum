@@ -30,7 +30,7 @@ export interface Pt { x: number; y: number }
 /** The aircraft kinds a strike can fly. */
 const AIR_CRAFT = ['Biplane', 'Bomber', 'JetBomber', 'Fighter', 'JetFighter', 'StealthBomber', 'StealthFighter'] as const;
 /** What flies: by the shooter's kind and era (a city's walls by its owner's era). */
-export type ShotKind = 'arrows' | 'bolts' | 'shot' | 'stone' | 'ball' | 'shell' | 'drone' | 'bombs';
+export type ShotKind = 'arrows' | 'bolts' | 'shot' | 'stone' | 'ball' | 'shell' | 'rocket' | 'drone' | 'bombs';
 
 export interface FxShot {
   kind: ShotKind;
@@ -68,6 +68,8 @@ export interface FxClash {
   guns: boolean;
   /** Cartridge rifles (the Industrial era or later), which the gunshot recording fits; a musket has its own. */
   rifles?: boolean;
+  /** Armoured vehicles (tanks and autonomous armour): fire a tank gun, not small arms, and have no hooves. */
+  armour?: boolean;
   atCity: boolean;
   hit: boolean;
   seed: number;
@@ -108,9 +110,9 @@ export interface CombatPlan {
   hp: Map<string, { t: number; hp: number }[]>;
 }
 
-export const FLIGHT_MS: Record<ShotKind, number> = { arrows: 680, bolts: 440, shot: 170, stone: 920, ball: 540, shell: 700, drone: 560, bombs: 760 };
+export const FLIGHT_MS: Record<ShotKind, number> = { arrows: 680, bolts: 440, shot: 170, stone: 920, ball: 540, shell: 700, rocket: 700, drone: 560, bombs: 760 };
 /** Peak height of the arc as a share of the distance flown. */
-export const ARC: Record<ShotKind, number> = { arrows: 0.34, bolts: 0.12, shot: 0.02, stone: 0.48, ball: 0.17, shell: 0.4, drone: 0.06, bombs: 0 };
+export const ARC: Record<ShotKind, number> = { arrows: 0.34, bolts: 0.12, shot: 0.02, stone: 0.48, ball: 0.17, shell: 0.4, rocket: 0.4, drone: 0.06, bombs: 0 };
 // Short volleys stay 150 to 300 ms apart (a volley and its answer read even in a 1.4 s trailer shot).
 const STAGGER_MS = 190;
 const STAGGER_CAP_MS = 1100;
@@ -143,9 +145,10 @@ export function shotKindFor(kind: UnitKind | null, era: number, siege: string | 
     case 'Crossbowman': return 'bolts';
     case 'Arquebusier': return 'shot';
     case 'FieldCannon': return 'ball';
-    case 'Howitzer': case 'Artillery': case 'RocketArtillery': return 'shell';
+    case 'Howitzer': case 'Artillery': return 'shell';
+    case 'RocketArtillery': return 'rocket';
     case 'CombatDrone': return 'drone';
-    case 'Biplane': case 'Bomber': case 'JetBomber': case 'Fighter': case 'JetFighter': return 'bombs';
+    case 'Biplane': case 'Bomber': case 'JetBomber': case 'Fighter': case 'JetFighter': case 'StealthBomber': case 'StealthFighter': return 'bombs';
     default: return cityShotKind(era);
   }
 }
@@ -240,6 +243,7 @@ export function buildCombatPlan(events: Event[], before: PlayerView | null, afte
   }
 
   // Melee: the clash lands mid-step of its round.
+  const ARMOUR = new Set<UnitKind>(['EarlyTank', 'Tank', 'MainBattleTank', 'AutonomousArmour']);
   const clashes: FxClash[] = [];
   events.forEach((e, i) => {
     if (e.type !== 'Battle' || e.ranged) return;
@@ -255,6 +259,7 @@ export function buildCombatPlan(events: Event[], before: PlayerView | null, afte
     clashes.push({
       attacker: id, defender: e.defender.kind === 'Unit' ? e.defender.unit : null, from, to, t,
       lunge: !steppedIn, mounted: !!kind && unitClass(kind) === 'Mounted', guns: !!kind && unitEraTier(kind) >= 3, rifles: !!kind && unitEraTier(kind) >= 4,
+      armour: !!kind && ARMOUR.has(kind),
       atCity: e.defender.kind === 'City', hit: e.damage_to_defender > 0 || e.damage_to_attacker > 0, seed: 7 + i * 13,
     });
     impact.set(i, t);
@@ -449,7 +454,7 @@ export function flinch(dt: number): number {
 
 /** How far a shooter kicks back (share of a hex) `dt` ms after it fires: guns hard, bows barely. */
 export function recoil(dt: number, kind: ShotKind): number {
-  const amount = kind === 'ball' || kind === 'shell' ? 0.13 : kind === 'shot' || kind === 'stone' ? 0.07 : 0.035;
+  const amount = kind === 'ball' || kind === 'shell' || kind === 'rocket' ? 0.13 : kind === 'shot' || kind === 'stone' ? 0.07 : 0.035;
   if (dt < 0 || dt > 420) return 0;
   return dt < 50 ? amount * (dt / 50) : amount * (1 - easeInOut((dt - 50) / 370));
 }
