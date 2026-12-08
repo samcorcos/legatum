@@ -87,11 +87,6 @@ pub(crate) fn kill_chance(hp: i32, attacks: &[Vec<i32>]) -> i64 {
     (u128::from(counts[hp]) * 10_000 / u128::from(total)) as i64
 }
 
-/// Chance, out of 10,000, that one shot with forecast `f` deals at least `hp`.
-pub(crate) fn shot_kill_chance(hp: i32, f: &BattleForecast) -> i64 {
-    kill_chance(hp, &[rolls(f)])
-}
-
 fn rolls(f: &BattleForecast) -> Vec<i32> {
     (combat::ROLL_MIN..=combat::ROLL_MAX)
         .map(|roll| combat::damage(f.attacker_strength.total, f.defender_strength.total, roll))
