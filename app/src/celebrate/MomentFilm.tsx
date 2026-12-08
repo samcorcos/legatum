@@ -28,8 +28,12 @@ export function MomentFilm({ moment, children }: { moment: Moment; children: Rea
   const panel = useRef<HTMLDivElement>(null);
   const playing = !!url && !done;
   useEffect(() => {
-    if (!playing) panel.current?.querySelector<HTMLButtonElement>('[data-primary-action]')?.focus({ preventScroll: true });
-  }, [playing]);
+    if (!playing) {
+      played.add(moment);
+      setDone(true);
+      panel.current?.querySelector<HTMLButtonElement>('[data-primary-action]')?.focus({ preventScroll: true });
+    }
+  }, [playing, moment]);
   useEffect(() => {
     if (!settling) return;
     const timer = setTimeout(() => setSettling(false), FILM_SETTLE_MS);
@@ -43,7 +47,7 @@ export function MomentFilm({ moment, children }: { moment: Moment; children: Rea
       if (ended.current && performance.now() - ended.current < FILM_SETTLE_MS && (e.key === 'Enter' || e.key === 'Escape')) {
         e.preventDefault(); e.stopImmediatePropagation(); return;
       }
-      if (e.key === 'Tab' && !panel.current?.querySelector('video')) {
+      if (e.key === 'Tab' && !panel.current?.querySelector('video') && panel.current?.querySelector('[aria-modal="true"]')) {
         const buttons = [...(panel.current?.querySelectorAll<HTMLElement>('button, a[href], summary') ?? [])]
           .filter(el => !el.closest('details:not([open])') || el.matches('summary'));
         const index = buttons.indexOf(document.activeElement as HTMLElement);
