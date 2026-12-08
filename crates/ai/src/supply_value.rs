@@ -4,8 +4,8 @@
 //! A deposit is worth what its supply would put to work or keep working, in Production per turn
 //! (the public economy metric the win-chance model already counts, so a deposit lands in the
 //! same currency as everything else a plan weighs). The users that wait on a resource are: idle
-//! users first, then cities ready for the era's key building that needs it (Market, Forge,
-//! University, Bank, Factory, Research Lab: its yield, priced like the tile score), units
+//! users first, then cities ready for the era's key building that needs it (Forge,
+//! University, Bank, Factory, Stock Exchange, Research Lab: its yield, priced like the tile score), units
 //! whose upgrade into the era's army needs it (the stronger unit's premium, spread over the
 //! planning horizon), and aircraft whose strength or construction needs Oil. Spare supply goes
 //! to the most valuable users, so more supply is worth the next ones in line. Only public facts
@@ -110,7 +110,7 @@ fn demand(view: &PlayerView, resource: Resource) -> Option<Demand> {
             .research
             .known
             .contains(&legatum_core::TechId::FusionPower)
-            || !matches!(building, BuildingKind::Factory | BuildingKind::ResearchLab)
+            || !resources::fusion_waives(*building)
     }) {
         let tech = data::building_stats(building).requires;
         let known = tech.is_none_or(|t| view.research.known.contains(&t));

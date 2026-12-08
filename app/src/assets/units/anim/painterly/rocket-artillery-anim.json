@@ -19,8 +19,8 @@
   "cycles": {
     "idle": {
       "fps": {
-        "se": 8.0,
-        "sw": 8.0
+        "se": 5.0,
+        "sw": 5.0
       },
       "loop": true,
       "sheet": "rocket-artillery-idle-sheet.webp"

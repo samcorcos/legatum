@@ -32,7 +32,7 @@ export function benefitLine(entry: TechCardUnlock): string {
     .replace(/^(\+1 \w+) for each Workshop, .+$/, 'Workshops and upgrades $1')
     .replace(/^(\+1 \w+) for each Library, .+$/, 'Libraries and upgrades $1')
     .replace(/^Land units cost 10% less Production$/, 'Land units 10% cheaper')
-    .replace(/^Factories and Research Labs need no Coal or Oil$/, 'Factories and Labs need no Coal or Oil')
+    .replace(/^Factories, Stock Exchanges and Research Labs no longer need Coal or Oil$/, 'Factories, Stock Exchanges and Labs need no Coal or Oil')
     .replace(/^Reveal the whole map to your team; units still need sight$/, 'Reveal the whole map to your team')
     .replace(/^Each Research Lab gains (.+)$/, 'Research Labs $1')
     .replace(/^Upgrade Gold costs [-−]50%$/, 'Upgrade Gold −50%')

@@ -73,3 +73,16 @@ Generated via Google Antigravity `image-generator` (Nano Banana 3) on 2026-12-08
 > Row 3, four small quarry workings and details at village-house scale (matching `works-03.png` door/wall/roof scale): (9) modest single-storey stone-and-timber mason's shed with weathered tile roof and stone blocks by the door; (10) small weathered timber A-frame stone hoist / shear-legs crane with rope pulley and windlass; (11) heavy wooden stone sledge loaded with cut limestone blocks; (12) small low cluster of timber rollers, split rubble stones, and wedges.
 >
 > BACKGROUND: uniform digital RGB(255,255,255) pure white everywhere around the 12 pieces, with wide clean empty white bands separating all 3 rows and 4 columns.
+
+## Pasture pieces (`pasture/pen-01` … `-04`, `pasture/shelter-01` … `-04`, `pasture/detail-01` … `-04`)
+
+Generated via Google Antigravity `image-generator` (Nano Banana 3) on 2026-12-08 with three style references (`app/public/terrain/library/mine/works-03.png`, `app/public/terrain/library/mine/heap-01.png`, and `app/src/assets/cities/classical-town.png`), trimmed 8 px on outer edges, and cut by `tools/art/mill_assets.py` (`LOOSE_PIECES` `pasture`: rows split at the sheet's empty bands, one scale for the whole sheet with the widest pen at 184 px, white-keyed + `umber_shadow`). 1 earlier draft rejected for slightly sharper ink contours; 12 of 12 pieces accepted from the softer oil/gouache pass. All 12 cut sprites measure `corners alpha = [0, 0, 0, 0]`, `border_max = 0`, `rim_pale = 0`, with all timber rails, wattle weaves, thatch edges, and loose straw intact on dark and green ground.
+
+> Match the lineless painterly oil/gouache finish of the attached reference miniatures (`mine/works-03.png`, `mine/heap-01.png`, `classical-town.png`): warm weathered umber/brown timber, warm stone grey, rich golden-ochre/tan straw and thatch (never pale near-white straw), upper-left lighting, oblique three-quarter camera. No animals, no people, no ground patch, no grass, no dirt apron, no base, no disc, no pale grey cast shadow.
+>
+> Landscape 3:2 specimen sheet of TWELVE separate loose pieces of a pre-industrial rural livestock pasture in a 4-column by 3-row grid with wide empty pure-white gutters, no labels, no grid lines, no text:
+> Row 1, four weathered dark-timber / wattle paddock fence pens & sections (anchor pieces): (1) rectangular split-rail wooden paddock enclosure; (2) L-shaped woven-wattle pasture fence corner; (3) low three-sided wooden corral pen; (4) curved drystone-and-timber pasture pen with wooden gate.
+> Row 2, four small modest rural pasture shelters (quieter than town houses): (5) tiny timber-and-thatch shepherd's cot; (6) open-sided wooden hay shelter over a mound of loose ochre hay; (7) modest stone-footed timber livestock byre with dark-brown tiled roof; (8) low open lean-to feed shed with warm ochre thatch.
+> Row 3, four low all-era pasture details (loose hay only, no modern bales): (9) conical stacked loose hayrick tied with rope; (10) carved wooden water trough with wooden bucket; (11) pair of loose haycocks with wooden rake; (12) slatted wooden feed crib filled with loose ochre hay.
+>
+> BACKGROUND: uniform digital RGB(255,255,255) pure white everywhere around the 12 pieces, with wide clean empty white bands separating all 3 rows and 4 columns.

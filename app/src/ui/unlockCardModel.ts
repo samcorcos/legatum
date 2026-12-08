@@ -228,6 +228,7 @@ const EFFECT_WHY: [RegExp, string][] = [
   [/(?:per Granary family|for each Granary and Mill)/, 'Every {Granary} you own adds more Food.'],
   [/(?:per Workshop family|for each Workshop, )/, 'Every {Workshop} you own adds more Production.'],
   [/^Factories \+2 Production$/, 'Each supplied Factory adds 2 Production.'],
+  [/^Factories, Stock Exchanges and Research Labs no longer need Coal or Oil$/, 'Fusion replaces fossil fuels for these buildings: Factories no longer use Coal, and Stock Exchanges and Research Labs no longer use Oil, freeing that supply for units and aircraft. Earlier building tiers still keep their Iron and Niter.'],
   [/^Pastures \+1 Production$/, 'Every Pasture and Ranch you work adds 1 Production: no orders.'],
   [/free of upkeep$/, 'City upkeep starts one city later, so a growing empire keeps more Gold.'],
   [/^Technologies others know cost/, 'Where tech diffusion applies, takes another 5% of the listed Science cost off (up to 55% combined with diffusion).'],

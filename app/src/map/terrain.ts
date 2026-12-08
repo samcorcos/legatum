@@ -17,7 +17,8 @@ import { drawFeatureArt, drawOrganicSprite, getTerrainVariant, isOrganic, organi
 import { drawGroundFeature, groundTexture, GROUND_KINDS, improvementGroundTexture, requestTerrainTexture, terrainArtSettlements, terrainArtEpoch, terrainTextureKey, terrainTexturePending, waterTexture, type GroundKind, type GroundTextureKind, type ImprovementGroundKind } from './groundTerrain';
 import { buildForest, drawTree, rockTexture, treesReady, type Forest } from './forest';
 import { mineLayout, minePiecesReady, type MineSpot } from './minePieces';
-import { quarryLayout, quarryPiecesReady, type QuarrySpot } from './quarryPieces';
+import { quarryLayout, quarryPiecesReady } from './quarryPieces';
+import { pastureLayout, pasturePiecesReady } from './pasturePieces';
 import { BANNER_SHIFT, millLogs, millPiecesReady, millSawmill, millTreePick, millTreeRole, type MillPiece } from './millPieces';
 import { encodeTerrain, reliefPending, requestRelief, takeRelief } from './reliefJobs';
 import { ROCK_DETAIL_TEXELS, highlands, reliefSig, rockDetailTile, type ReliefPatch } from './relief';
@@ -269,18 +270,20 @@ const IMP_PASTURE = 3;
 const IMP_LUMBER = 4;
 const IMP_MINE = 5;
 const IMP_QUARRY = 6;
+const IMP_RANCH = 7;
 
-const IMP_GROUND_LAYERS: readonly [number, ImprovementGroundKind][] = [
-  [IMP_FARM, 'farm'],
-  [IMP_IRRIGATED, 'irrigated-farm'],
-  [IMP_PASTURE, 'pasture'],
+const IMP_GROUND_LAYERS: readonly [readonly number[], ImprovementGroundKind][] = [
+  [[IMP_FARM], 'farm'],
+  [[IMP_IRRIGATED], 'irrigated-farm'],
+  [[IMP_PASTURE, IMP_RANCH], 'pasture'],
 ];
 
 /**
  * How strongly each painted improvement ground shows. Farms have no painted disc on top
  * (`improvementArt.ts`), so their fields carry the whole read: a fuller, nearly opaque core
  * that still feathers into the open land and merges across neighbouring farm hexes.
- * Pastures keep their disc and the quieter ground beneath it.
+ * Pastures keep this quieter meadow wash beneath their loose fence/detail pieces (`pasturePieces.ts`),
+ * and Ranch keeps its disc over the same wash.
  */
 export function improvementGroundLook(kind: ImprovementGroundKind): { reach: number; inner: number; mid: number; alpha: number; edge: boolean } {
   return kind === 'pasture'
@@ -308,7 +311,7 @@ export function improvementGroundCode(t: PlayerView['tiles'][number]): number {
   if (!t.explored || !t.improvement || t.improvement.pillaged) return IMP_NONE;
   switch (t.improvement.kind) {
     case 'Farm': return t.improvement.upgraded ? IMP_IRRIGATED : IMP_FARM;
-    case 'Pasture': return IMP_PASTURE;
+    case 'Pasture': return t.improvement.upgraded ? IMP_RANCH : IMP_PASTURE;
     case 'LumberMill': return IMP_LUMBER;
     // Only a plain Mine on Hills is drawn into its land (minePieces.ts); elsewhere, and a Deep Mine, keep the disc.
     case 'Mine': return t.terrain === 'Hills' && !t.improvement.upgraded ? IMP_MINE : IMP_NONE;
@@ -1559,14 +1562,14 @@ export class TerrainCache {
       // at near/normal zoom; far tier stays a clean glyph view.
       if (bakesFields(zoom) && this.impGround.length) {
         const rg = ctx2d(sc.rock);
-        for (const [code, kind] of IMP_GROUND_LAYERS) {
+        for (const [codes, kind] of IMP_GROUND_LAYERS) {
           const texture = improvementGroundTexture(kind);
           if (!texture) continue;
           const look = improvementGroundLook(kind);
           const discR = HEX_SIZE * look.reach;
           let any = false;
           for (const i of tiles) {
-            if (this.impGround[i] === code) { any = true; break; }
+            if (codes.includes(this.impGround[i])) { any = true; break; }
           }
           if (!any) continue;
           // 1. Soft radial union mask on sc.rock: adjacent matching hexes sum smoothly to 1.0 across
@@ -1577,7 +1580,7 @@ export class TerrainCache {
           rg.clearRect(0, 0, CHUNK, CHUNK);
           rg.setTransform(s, 0, 0, s, -x0 * s, -y0 * s);
           for (const i of tiles) {
-            if (this.impGround[i] !== code) continue;
+            if (!codes.includes(this.impGround[i])) continue;
             const cx = centerX(i, this.w);
             const cy = centerY(i, this.w);
             const grad = rg.createRadialGradient(cx, cy, discR * look.inner, cx, cy, discR);
@@ -1595,10 +1598,10 @@ export class TerrainCache {
             // by a few stepped hex outlines either side of the shared edge.
             const cut = new Set<number>();
             for (const i of tiles) {
-              if (this.impGround[i] !== code) continue;
+              if (!codes.includes(this.impGround[i])) continue;
               for (let e = 0; e < 6; e++) {
                 const j = neighborIndex(i, e, this.w, this.h);
-                if (j >= 0 && this.impGround[j] !== code) cut.add(j);
+                if (j >= 0 && !codes.includes(this.impGround[j])) cut.add(j);
               }
             }
             rg.globalCompositeOperation = 'destination-out';
@@ -1707,9 +1710,8 @@ export class TerrainCache {
       drawRivers(g, this.rivers, x0, y0, x0 + cw, y0 + cw, S, px);
       yield this.settle(canvas);
       this.chunkZoom = zoom;
-      // Remembered towns sit under the fog wash with their land; towns in sight are drawn after the territory tint (below).
-      this.drawMines(g, tiles, false);
-      this.drawQuarries(g, tiles, false);
+      // Remembered towns and loose improvement pieces sit under the fog wash with their land; those in sight draw after the territory tint.
+      this.drawLoosePieces(g, tiles, false);
       const waiting = traceCityArt(() => this.drawTowns(g, tiles, s, false));
       // 10. Fog: desaturate and wash explored-but-unseen hexes.
       const fog = new Path2D();
@@ -1737,8 +1739,7 @@ export class TerrainCache {
       this.chunkZoom = zoom;
       // 11. Current territory above the fog tint; the later hatch still marks unseen land.
       this.drawTerritory(g, tiles, x0, y0, s, px);
-      this.drawMines(g, tiles, true);
-      this.drawQuarries(g, tiles, true);
+      this.drawLoosePieces(g, tiles, true);
       // Towns in sight above the territory tint: under it a town came out paler than the farms round it (improvements are
       // drawn later, in screen space), and at a 0.18 seat-colour tint a grown city read as a few grey roofs.
       for (const k of traceCityArt(() => this.drawTowns(g, tiles, s, true))) waiting.add(k);
@@ -2302,6 +2303,10 @@ export class TerrainCache {
     return this.impGround[tile] === IMP_QUARRY && bakesFields(this.chunkZoom);
   }
 
+  private pastureTile(tile: number): boolean {
+    return this.impGround[tile] === IMP_PASTURE && bakesFields(this.chunkZoom);
+  }
+
   /**
    * A mill hex just above a city (its NW or NE neighbour) sits beside the city's banner; its sawmill steps
    * sideways, away from the city, so the banner does not cover it (as `improvementLayout` moves a disc).
@@ -2312,17 +2317,24 @@ export class TerrainCache {
   }
 
   /**
-   * Mines stand on their hills as loose pieces: a working, spoil heaps and details (minePieces.ts). Like towns, those in sight are drawn
-   * above the territory tint, which otherwise greys them; remembered ones sit under the fog wash with their land.
+   * Land improvements drawn as loose pieces (Mines on Hills, plain Quarries, plain Pastures). Like towns, those in
+   * sight are drawn above the territory tint; remembered ones sit under the fog wash with their land.
    */
-  private drawMines(g: Ctx2D, tiles: number[], sight: boolean) {
-    // Only the organic terrain draws mines into their land; elsewhere the disc stays (improvementArt.ts::fieldsOnly).
-    if (!this.plans || !minePiecesReady()) return;
+  private drawLoosePieces(g: Ctx2D, tiles: number[], sight: boolean) {
+    // Only the organic terrain draws loose improvement pieces; elsewhere the disc stays (improvementArt.ts::fieldsOnly).
+    if (!this.plans) return;
+    const mines = minePiecesReady(), quarries = quarryPiecesReady(), pastures = pasturePiecesReady();
+    if (!mines && !quarries && !pastures) return;
     const spots: { x: number; y: number; spot: MineSpot }[] = [];
     for (const i of tiles) {
-      if (!this.mineHill(i) || this.tiles[i].visible !== sight) continue;
+      if (this.tiles[i].visible !== sight) continue;
+      let layout: MineSpot[] | null = null;
+      if (mines && this.mineHill(i)) layout = mineLayout(i, this.millShift(i));
+      else if (quarries && this.quarryTile(i)) layout = quarryLayout(i, this.millShift(i));
+      else if (pastures && this.pastureTile(i)) layout = pastureLayout(i, this.millShift(i));
+      if (!layout?.length) continue;
       const cx = centerX(i, this.w), cy = centerY(i, this.w);
-      for (const spot of mineLayout(i, this.millShift(i))) spots.push({ x: cx + spot.dx, y: cy + spot.dy, spot });
+      for (const spot of layout) spots.push({ x: cx + spot.dx, y: cy + spot.dy, spot });
     }
     if (!spots.length) return;
     spots.sort((a, b) => a.y - b.y);
@@ -2331,30 +2343,6 @@ export class TerrainCache {
     g.imageSmoothingQuality = 'high';
     g.globalAlpha = (sight ? 1 : this.style.fog.glyph) * this.artFade;
     // Each piece's foot sits at its spot; the sprites carry their own contact shadows.
-    for (const { x, y, spot: { piece: p } } of spots) g.drawImage(p.img, x - p.w / 2, y - p.h, p.w, p.h);
-    g.restore();
-  }
-
-  /**
-   * Quarries stand on their land as loose pieces: a stepped cut face, stacked stone blocks and a modest working
-   * (quarryPieces.ts). Like towns and mines, those in sight are drawn above the territory tint; remembered ones sit
-   * under the fog wash with their land.
-   */
-  private drawQuarries(g: Ctx2D, tiles: number[], sight: boolean) {
-    // Only the organic terrain draws quarries into their land; elsewhere the disc stays (improvementArt.ts::fieldsOnly).
-    if (!this.plans || !quarryPiecesReady()) return;
-    const spots: { x: number; y: number; spot: QuarrySpot }[] = [];
-    for (const i of tiles) {
-      if (!this.quarryTile(i) || this.tiles[i].visible !== sight) continue;
-      const cx = centerX(i, this.w), cy = centerY(i, this.w);
-      for (const spot of quarryLayout(i, this.millShift(i))) spots.push({ x: cx + spot.dx, y: cy + spot.dy, spot });
-    }
-    if (!spots.length) return;
-    spots.sort((a, b) => a.y - b.y);
-    g.save();
-    g.imageSmoothingEnabled = true;
-    g.imageSmoothingQuality = 'high';
-    g.globalAlpha = (sight ? 1 : this.style.fog.glyph) * this.artFade;
     for (const { x, y, spot: { piece: p } } of spots) g.drawImage(p.img, x - p.w / 2, y - p.h, p.w, p.h);
     g.restore();
   }

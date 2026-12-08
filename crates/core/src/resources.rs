@@ -8,8 +8,8 @@
 //! `SUPPLY_PER_DEPOSIT` of its resource, plus `SUPPLY_PER_MINE` with a Mine on it. An era's new
 //! units and its key building use 1 of that era's resource for as long as they exist
 //! (`unit_need`, `building_need`): the units from the Classical era on (turn-1 units are free; an
-//! upgrade switches to the new era's resource), and Forge, University, Bank, Factory and
-//! Research Lab (a higher tier keeps its lower tiers' needs). A new
+//! upgrade switches to the new era's resource), and Forge, University, Bank, Factory, Stock Exchange
+//! and Research Lab (a higher tier keeps its lower tiers' needs). A new
 //! user can start, be bought or be upgraded to only while supply is spare, counting builds in
 //! progress that hold supply for when they finish. Supply is counted at the end of every turn
 //! (`update_supply`): when an empire uses more than it has (a deposit lost, a city captured), the
@@ -88,13 +88,13 @@ pub fn era_resource(era: u8) -> Option<Resource> {
 }
 
 /// The building tiers that use supply, lowest era first (`building_need`).
-/// The Machine Age's Stock Exchange uses nothing: the era shares the World War era's Oil, and its units and
-/// aircraft already draw on it (lead's call, 2026-11-14).
-pub const SUPPLY_TIERS: [BuildingKind; 5] = [
+/// Food buildings (Mill, Supermarket) and Air Defence remain free of strategic supply.
+pub const SUPPLY_TIERS: [BuildingKind; 6] = [
     BuildingKind::Forge,
     BuildingKind::University,
     BuildingKind::Bank,
     BuildingKind::Factory,
+    BuildingKind::StockExchange,
     BuildingKind::ResearchLab,
 ];
 
@@ -555,9 +555,9 @@ pub fn supplied_ignoring_levy(state: &GameState, p: PlayerId, resource: Resource
 }
 
 /// The building tier's own need, its era's resource (`SUPPLY_TIERS`): Forge and
-/// University Iron, Bank Niter, Factory Coal, Research Lab Oil (the Stock Exchange none). A higher tier keeps its lower
-/// tiers' needs (a Factory city holds the Forge tier below it, so it uses Iron and Coal). Walls,
-/// food buildings, Roadworks, Great Works and faction landmarks need nothing.
+/// University Iron, Bank Niter, Factory Coal, Stock Exchange and Research Lab Oil. A higher tier keeps its lower
+/// tiers' needs (a Factory city holds the Forge tier below it, so it uses Iron and Coal; a Stock Exchange
+/// city uses Niter and Oil). Walls, food buildings, Air Defence, Roadworks, Great Works and faction landmarks need nothing.
 pub fn building_need(building: BuildingKind) -> Option<Resource> {
     if SUPPLY_TIERS.contains(&building) {
         era_resource(
@@ -570,12 +570,18 @@ pub fn building_need(building: BuildingKind) -> Option<Resource> {
     }
 }
 
-/// Fusion releases the Factory and Research Lab tiers from their own supply. Lower tiers
-/// continue to use their historical resources.
+/// Whether Fusion Power waives a building tier's own fossil-fuel (Coal/Oil) supply.
+pub fn fusion_waives(building: BuildingKind) -> bool {
+    matches!(
+        building,
+        BuildingKind::Factory | BuildingKind::StockExchange | BuildingKind::ResearchLab
+    )
+}
+
+/// Fusion releases the Factory, Stock Exchange and Research Lab tiers from their own Coal/Oil
+/// supply. Lower tiers continue to use their historical resources (Iron, Niter).
 pub fn building_need_for(player: &Player, building: BuildingKind) -> Option<Resource> {
-    if player.techs.contains(&TechId::FusionPower)
-        && matches!(building, BuildingKind::Factory | BuildingKind::ResearchLab)
-    {
+    if player.techs.contains(&TechId::FusionPower) && fusion_waives(building) {
         None
     } else {
         building_need(building)

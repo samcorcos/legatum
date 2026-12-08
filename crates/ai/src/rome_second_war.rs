@@ -74,6 +74,22 @@ impl Planner<'_> {
             .count()
     }
 
+    fn rome_unit_covers_walls(&self, u: &UnitView, walls_level: u8) -> bool {
+        legatum_core::forecast::siege_cover(self.view(), u) >= walls_level.max(1)
+    }
+
+    fn rome_siege_covers(&self, city: &CityView) -> bool {
+        if self.faction != Faction::Rome || !city.walls {
+            return false;
+        }
+        self.ctx
+            .own_units
+            .iter()
+            .filter(|u| self.rome_second_fit(u) && self.rome_unit_covers_walls(u, city.walls_level))
+            .count()
+            >= 2
+    }
+
     fn rome_second_soft(&self, city: &CityView) -> bool {
         let v = self.view();
         let at_war = v.at_war(v.me, city.owner);
@@ -86,7 +102,7 @@ impl Planner<'_> {
             && self.rome_second_visible_defenders(city) <= SOFT_DEFENDERS;
         !city.owner.is_barbarian()
             && !v.same_team(v.me, city.owner)
-            && !city.walls
+            && (!city.walls || self.rome_siege_covers(city))
             && (at_war
                 || (fresh_neighbour
                     && crate::opportunity::legal_declaration(v, v.team_of(city.owner))))
@@ -264,7 +280,7 @@ impl Planner<'_> {
         let target = self.campaigns.rome_second_target?;
         self.view().cities.iter().find(|city| {
             city.id == target
-                && !city.walls
+                && (!city.walls || self.rome_siege_covers(city))
                 && Some(self.view().team_of(city.owner)) == self.campaigns.rome_second_enemy
         })
     }
@@ -281,7 +297,11 @@ impl Planner<'_> {
                 .ctx
                 .own_units
                 .iter()
-                .filter(|unit| self.rome_second_fit(unit) && unit.pos.distance(city.pos) <= 4)
+                .filter(|unit| {
+                    self.rome_second_fit(unit)
+                        && unit.pos.distance(city.pos) <= 4
+                        && (!city.walls || self.rome_unit_covers_walls(unit, city.walls_level))
+                })
                 .count();
             if staged < 2 {
                 return None;
@@ -316,7 +336,14 @@ impl Planner<'_> {
         let Some(city) = self.rome_second_city() else {
             return;
         };
-        let (pos, hp, owner, visible) = (city.pos, city.hp, city.owner, city.visible);
+        let (pos, hp, owner, visible, walled, walls_level) = (
+            city.pos,
+            city.hp,
+            city.owner,
+            city.visible,
+            city.walls,
+            city.walls_level,
+        );
         if !visible || !self.view().at_war(self.view().me, owner) {
             return;
         }
@@ -328,6 +355,7 @@ impl Planner<'_> {
                     && unit.occupation_lock.is_none()
                     && self.roman_unit_can_leave(unit)
                     && !self.last_garrison_under_attack(unit)
+                    && (!walled || hp <= 0 || self.rome_unit_covers_walls(unit, walls_level))
                     && unit.pos.distance(pos) <= unit.max_moves.max(1)
                     && self.reaches_this_turn(unit, pos)
             })
@@ -608,5 +636,130 @@ mod tests {
         p.choose_rome_second_war();
         assert_eq!(p.campaigns.rome_second_target, None);
         assert_eq!(p.campaigns.rome_second_enemy, None);
+    }
+
+    #[test]
+    fn mixed_builtin_and_bought_siege_uses_core_siege_cover_for_target_staging_and_assault() {
+        // CityId(3) is a level-2 walled city. Unit 1 is built-in Siege Infantry (covers tier 3
+        // even without Siege tech), Unit 2 is a bought-Siege Legionary (covers tier 1 with
+        // Mathematics, tier 2 with Engineering), and Unit 3 is an uncovered Spearman.
+        let mut v = view();
+        v.turn = 60;
+        v.cities.retain(|c| c.id != CityId(2));
+        let target = v.cities.iter_mut().find(|c| c.id == CityId(3)).unwrap();
+        target.walls = true;
+        target.walls_level = 2;
+        target.visible = true;
+        let tpos = target.pos;
+        v.units.clear();
+        let make_unit = |id: u32, kind: UnitKind, pos: legatum_core::Hex, siege: bool| {
+            let mut b = crate::fixture::ViewBuilder::new(2, 2)
+                .unit(id, legatum_core::PlayerId(0), kind, pos)
+                .build();
+            let mut u = b.units.pop().unwrap();
+            u.siege = siege;
+            u
+        };
+        let adj1 = legatum_core::Hex::new(tpos.q - 1, tpos.r);
+        let adj2 = legatum_core::Hex::new(tpos.q, tpos.r - 1);
+        let adj3 = legatum_core::Hex::new(tpos.q + 1, tpos.r);
+        let far = legatum_core::Hex::new(tpos.q - 2, tpos.r);
+        v.units.push(make_unit(1, UnitKind::Infantry, adj1, false));
+        v.units.push(make_unit(2, UnitKind::Phalangite, adj2, true));
+        v.units.push(make_unit(3, UnitKind::Spearman, adj3, false));
+        v.units.push(make_unit(4, UnitKind::Spearman, far, false));
+        v.research.known = vec![legatum_core::TechId::Mathematics];
+
+        // With only Mathematics, bought Siege is tier 1 (< walls_level 2), so only Infantry
+        // covers the city (1 < 2) -> target must be rejected.
+        let mut p_low = planner(&v, 9);
+        p_low.difficulty = AiDifficulty::Hard;
+        p_low.decisions.rome_second_war = 1;
+        p_low.choose_rome_second_war();
+        assert_eq!(
+            p_low.campaigns.rome_second_target, None,
+            "tier-1 bought Siege must not satisfy level-2 walls"
+        );
+
+        // With Machinery known, bought Siege reaches tier 2, so the mixed force (built-in
+        // Infantry + bought-Siege Legionary) covers level-2 walls for target selection and staging.
+        v.research.known.push(legatum_core::TechId::Machinery);
+        let mut p_ok = planner(&v, 9);
+        p_ok.difficulty = AiDifficulty::Hard;
+        p_ok.decisions.rome_second_war = 1;
+        p_ok.choose_rome_second_war();
+        assert_eq!(p_ok.campaigns.rome_second_target, Some(CityId(3)));
+        assert!(
+            matches!(
+                p_ok.rome_second_declaration(),
+                Some(Order::DeclareWar {
+                    against: TeamId(3),
+                    breach: false
+                })
+            ),
+            "two covering units (built-in + bought) staged within 4 hexes should declare"
+        );
+
+        // Move bought-Siege unit 2 out of staging range (dist > 4): only 1 covering unit remains
+        // staged even though uncovered Spearman unit 3 is adjacent -> declaration must wait.
+        v.units
+            .iter_mut()
+            .find(|u| u.id == legatum_core::UnitId(2))
+            .unwrap()
+            .pos = legatum_core::Hex::new(tpos.q - 6, tpos.r);
+        let mut p_wait = planner(&v, 9);
+        p_wait.difficulty = AiDifficulty::Hard;
+        p_wait.decisions.rome_second_war = 1;
+        p_wait.choose_rome_second_war();
+        assert_eq!(p_wait.campaigns.rome_second_target, Some(CityId(3)));
+        assert_eq!(
+            p_wait.rome_second_declaration(),
+            None,
+            "uncovered adjacent unit must not satisfy walled staging"
+        );
+
+        // At war with all three adjacent, assault orders only the two covering units (1 and 2),
+        // skipping the uncovered Spearman (3).
+        v.units
+            .iter_mut()
+            .find(|u| u.id == legatum_core::UnitId(2))
+            .unwrap()
+            .pos = adj2;
+        v.diplomacy.relations.push(Relation {
+            a: TeamId(0),
+            b: TeamId(3),
+            state: RelationState::War,
+            effective_turn: 59,
+            guarantee_until: 0,
+            version: 1,
+            security: None,
+            war_id: None,
+            declarers: vec![],
+        });
+        let mut p_war = planner(&v, 9);
+        p_war.difficulty = AiDifficulty::Hard;
+        p_war.decisions.rome_second_war = 1;
+        p_war.campaigns.rome_second_enemy = Some(TeamId(3));
+        p_war.choose_rome_second_war();
+        let army: Vec<_> = p_war.ctx.own_units.clone();
+        p_war.rome_second_assault(&army);
+        let attackers: Vec<u32> = p_war
+            .orders
+            .iter()
+            .filter_map(|o| match o {
+                Order::MoveUnit { unit, to } if *to == tpos => Some(unit.0),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            attackers.contains(&1) && attackers.contains(&2),
+            "both covering units (built-in + bought) should assault: {:?}",
+            attackers
+        );
+        assert!(
+            !attackers.contains(&3),
+            "uncovered Spearman must not assault level-2 walled city: {:?}",
+            attackers
+        );
     }
 }

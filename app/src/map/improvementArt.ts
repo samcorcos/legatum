@@ -13,6 +13,7 @@ import { improvementGroundTexture } from './groundTerrain';
 import { millPiecesReady } from './millPieces';
 import { minePiecesReady } from './minePieces';
 import { quarryPiecesReady } from './quarryPieces';
+import { pasturePiecesReady } from './pasturePieces';
 import { isOrganic } from './terrainVariant';
 
 const ART_MIN = 22;
@@ -122,6 +123,9 @@ export function fieldsOnly(kind: ImprovementKind, pillaged: boolean, upgraded = 
   // A Quarry is drawn into its land as loose pieces (cut face, stone blocks and working, `quarryPieces.ts`); a Deep Quarry
   // keeps its disc until it has pieces of its own.
   if (kind === 'Quarry') return !upgraded && quarryPiecesReady() && isOrganic();
+  // A Pasture is drawn into its meadow as loose pieces (fenced pen, low details and optional small shelter,
+  // `pasturePieces.ts`); a Ranch keeps its disc until it has pieces of its own.
+  if (kind === 'Pasture') return !upgraded && pasturePiecesReady() && isOrganic();
   return false;
 }
 

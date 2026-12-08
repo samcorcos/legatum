@@ -10610,7 +10610,7 @@
   "rollMax": 100,
   "rollMin": 100,
   "romeBarbarianBonusPercent": 50,
-  "saveVersion": 122,
+  "saveVersion": 123,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,
@@ -18637,6 +18637,7 @@
       "Factory": "Coal",
       "Forge": "Iron",
       "ResearchLab": "Oil",
+      "StockExchange": "Oil",
       "University": "Iron"
     },
     "eraResources": [
@@ -19335,7 +19336,7 @@
       ],
       "FusionPower": [
         "+5 Production in every city",
-        "Factories and Research Labs need no Coal or Oil"
+        "Factories, Stock Exchanges and Research Labs no longer need Coal or Oil"
       ],
       "GreenRevolution": [
         "Can build Aquaculture on Coast (+1 Food)",
@@ -19500,7 +19501,7 @@
       ],
       "FusionPower": [
         "+5 Production in every city",
-        "Factories and Research Labs need no Coal or Oil"
+        "Factories, Stock Exchanges and Research Labs no longer need Coal or Oil"
       ],
       "GreenRevolution": [
         "Can build Aquaculture on Coast (+1 Food)",
@@ -19665,7 +19666,7 @@
       ],
       "FusionPower": [
         "+5 Production in every city",
-        "Factories and Research Labs need no Coal or Oil"
+        "Factories, Stock Exchanges and Research Labs no longer need Coal or Oil"
       ],
       "GreenRevolution": [
         "Can build Aquaculture on Coast (+1 Food)",
@@ -19833,7 +19834,7 @@
       ],
       "FusionPower": [
         "+5 Production in every city",
-        "Factories and Research Labs need no Coal or Oil"
+        "Factories, Stock Exchanges and Research Labs no longer need Coal or Oil"
       ],
       "GreenRevolution": [
         "Can build Aquaculture on Coast (+1 Food)",
@@ -19996,7 +19997,7 @@
         "Cities see 1 tile farther"
       ],
       "FusionPower": [
-        "Factories and Research Labs need no Coal or Oil"
+        "Factories, Stock Exchanges and Research Labs no longer need Coal or Oil"
       ],
       "GreenRevolution": [
         "Can build Aquaculture on Coast (+1 Food)",
@@ -20155,7 +20156,7 @@
       ],
       "FusionPower": [
         "+5 Production in every city",
-        "Factories and Research Labs need no Coal or Oil"
+        "Factories, Stock Exchanges and Research Labs no longer need Coal or Oil"
       ],
       "GreenRevolution": [
         "Can build Aquaculture on Coast (+1 Food)",
@@ -20323,7 +20324,7 @@
       ],
       "FusionPower": [
         "+5 Production in every city",
-        "Factories and Research Labs need no Coal or Oil"
+        "Factories, Stock Exchanges and Research Labs no longer need Coal or Oil"
       ],
       "GreenRevolution": [
         "Can build Aquaculture on Coast (+1 Food)",
@@ -20491,7 +20492,7 @@
       ],
       "FusionPower": [
         "+5 Production in every city",
-        "Factories and Research Labs need no Coal or Oil"
+        "Factories, Stock Exchanges and Research Labs no longer need Coal or Oil"
       ],
       "GreenRevolution": [
         "Can build Aquaculture on Coast (+1 Food)",
@@ -20659,7 +20660,7 @@
       ],
       "FusionPower": [
         "+5 Production in every city",
-        "Factories and Research Labs need no Coal or Oil"
+        "Factories, Stock Exchanges and Research Labs no longer need Coal or Oil"
       ],
       "GreenRevolution": [
         "Can build Aquaculture on Coast (+1 Food)",
@@ -20827,7 +20828,7 @@
       ],
       "FusionPower": [
         "+5 Production in every city",
-        "Factories and Research Labs need no Coal or Oil"
+        "Factories, Stock Exchanges and Research Labs no longer need Coal or Oil"
       ],
       "GreenRevolution": [
         "Can build Aquaculture on Coast (+1 Food)",
@@ -20995,7 +20996,7 @@
       ],
       "FusionPower": [
         "+5 Production in every city",
-        "Factories and Research Labs need no Coal or Oil"
+        "Factories, Stock Exchanges and Research Labs no longer need Coal or Oil"
       ],
       "GreenRevolution": [
         "Can build Aquaculture on Coast (+1 Food)",

@@ -19,8 +19,8 @@
   "cycles": {
     "idle": {
       "fps": {
-        "se": 7.4,
-        "sw": 7.4
+        "se": 5.1,
+        "sw": 5.1
       },
       "loop": true,
       "sheet": "artillery-idle-sheet.webp"

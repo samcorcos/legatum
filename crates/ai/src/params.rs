@@ -931,6 +931,10 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Aztecs, "second_front_temperament", -50),
     (Faction::Rome, "walls_near_enemy_bonus", 150),
     (Faction::Rome, "second_front_temperament", -50),
+    (Faction::Rome, "unit_preservation", 135),
+    (Faction::Rome, "veteran_value_percent", 50),
+    (Faction::Rome, "war_siege", 120),
+    (Faction::Rome, "recover_hp", 50),
     // Hard Sparta (#1050): keep the committed conquest opening while clearing legacy
     // pre-upkeep war-bloat/detour overrides and raising the recovery floor to 50.
     // Easy and Normal keep `BUILTIN_FACTION_DECISIONS`.

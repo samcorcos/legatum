@@ -2918,10 +2918,27 @@ impl Planner<'_> {
 
     fn choose_item_inner(&self, ci: usize, c: &CityView, tally: &Tally) -> Option<ProductionItem> {
         // Anticipatory defense precedes a greedy opening's fixed Settler quota.
+        // Hard Rome's capital keeps pumping its initial melee stream through T35 (while
+        // <=2 cities and <6 army) unless an at-war rival military unit is actually within 4
+        // hexes, rather than diverting 12+ turns into a peacetime Archer + Walls.
+        let rome_capital_melee_stream = self.faction == Faction::Rome
+            && self.hard_defense()
+            && self.decisions.roman_founders > 0
+            && c.is_capital
+            && self.ctx.own_cities.len() == 1
+            && self.view().turn <= 30
+            && tally.army < 5
+            && !self.ctx.threat_units.iter().any(|e| {
+                e.military
+                    && !e.owner.is_barbarian()
+                    && self.view().at_war(self.view().me, e.owner)
+                    && e.pos.distance(c.pos) <= 4
+            });
         let alarm = self.conqueror_alarm(c);
-        if (self.assessed_border_threat(c.pos)
-            || self.threat_exposure(c) >= 2
-            || (self.decisions.neighbour_alarm > 0 && alarm > self.local_defense(c)))
+        if !rome_capital_melee_stream
+            && (self.assessed_border_threat(c.pos)
+                || self.threat_exposure(c) >= 2
+                || (self.decisions.neighbour_alarm > 0 && alarm > self.local_defense(c)))
             && (!c.walls || alarm > self.local_defense(c))
         {
             if c.walls {
@@ -3280,7 +3297,9 @@ impl Planner<'_> {
             && self.view().turn <= 90
             && {
                 let early_push = self.ctx.own_cities.len() < 4 && self.view().turn <= 70;
-                let cap = if early_push {
+                let cap = if c.is_capital && self.view().turn <= 50 && self.ctx.own_cities.len() < 5 {
+                    (self.ctx.own_cities.len() as i32 + 5).clamp(6, 8)
+                } else if early_push {
                     (self.ctx.own_cities.len() as i32 + 3).min(7)
                 } else {
                     (self.ctx.own_cities.len() as i32 + 2).min(6)
@@ -3696,7 +3715,7 @@ impl Planner<'_> {
         };
         // Another Iron or Coal user can crowd out the remaining Foundry chain.
         // Price its opportunity cost; a valuable defender can still outbid it.
-        let supply_cost = match legatum_core::resources::item_need(opt.item) {
+        let supply_cost = match crate::supply::item_need_for_view(self.view(), opt.item) {
             Some(resource)
                 if c.detail
                     .as_ref()
@@ -4500,8 +4519,20 @@ impl Planner<'_> {
                 } else {
                     0
                 };
+                let rome_market_pivot = if self.faction == Faction::Rome
+                    && self.hard_defense()
+                    && cities >= 3
+                    && !threatened
+                    && matches!(building, BuildingKind::Market | BuildingKind::Bank)
+                    && self.view().economy.gold_per_turn.total <= 2
+                {
+                    350
+                } else {
+                    0
+                };
                 self.infrastructure_bonus(ci, c, building)
                     + hard_core_infra
+                    + rome_market_pivot
                     + self.goal_building_bonus(c, building, opt.turns)
                     + if !threatened {
                         self.work_bonus(c.id, building)

@@ -1052,7 +1052,10 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
         Robotics => &[("Mechanised Infantry can upgrade to Hunter-Killers", Other)],
         FusionPower => &[
             ("+5 Production in every city", Production),
-            ("Factories and Research Labs need no Coal or Oil", Other),
+            (
+                "Factories, Stock Exchanges and Research Labs no longer need Coal or Oil",
+                Other,
+            ),
         ],
         StealthTechnology => &[
             (

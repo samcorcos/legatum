@@ -58,8 +58,9 @@ describe('TerrainCache painted improvement ground', () => {
     const mill = improvementGroundCode(tile({ terrain: 'Forest', improvement: { kind: 'LumberMill', upgraded: false } }));
 
     expect(none).toBe(0);
-    expect(new Set([farm, irrigated, pasture, mill]).size).toBe(4);
-    expect(ranch).toBe(pasture);
+    expect(new Set([farm, irrigated, pasture, ranch, mill]).size).toBe(5);
+    expect(ranch).not.toBe(0);
+    expect(ranch).not.toBe(pasture);
 
     // Pillaged or unexplored improvements never paint a thriving ground patch or clear a glade.
     expect(improvementGroundCode(tile({ improvement: { kind: 'Farm', upgraded: true, pillaged: true } }))).toBe(0);
@@ -115,5 +116,13 @@ describe('TerrainCache painted improvement ground', () => {
     // Upgrading to Irrigated Farm dirties the chunk.
     TerrainCache.prototype.update.call(cache as unknown as TerrainCache, makeView({ kind: 'Farm', upgraded: true }) as never);
     expect(staleNear).toHaveBeenCalledTimes(2);
+
+    // Building a Pasture, upgrading it to Ranch, and reverting to Pasture each dirty the chunk so loose pieces clear/return.
+    TerrainCache.prototype.update.call(cache as unknown as TerrainCache, makeView({ kind: 'Pasture', upgraded: false }) as never);
+    expect(staleNear).toHaveBeenCalledTimes(3);
+    TerrainCache.prototype.update.call(cache as unknown as TerrainCache, makeView({ kind: 'Pasture', upgraded: true }) as never);
+    expect(staleNear).toHaveBeenCalledTimes(4);
+    TerrainCache.prototype.update.call(cache as unknown as TerrainCache, makeView({ kind: 'Pasture', upgraded: false }) as never);
+    expect(staleNear).toHaveBeenCalledTimes(5);
   });
 });

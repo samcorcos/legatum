@@ -48,13 +48,17 @@ def run_gen4_eval(
     seed: int,
     mode: str,
     quantize_int8: bool = True,
+    device_name: str = "cpu",
 ):
     actual_sha256 = sha256_file(weights_path)
     if expected_sha256 and actual_sha256 != expected_sha256:
         raise ValueError(
             f"Checkpoint digest mismatch for {weights_path}: got {actual_sha256}, expected {expected_sha256}"
         )
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    if device_name == "auto":
+        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    else:
+        device = torch.device(device_name)
     model = EntityAttentionPolicy(feat_dim=24, d_model=64, nlayers=2).to(device)
     model.load_state_dict(torch.load(weights_path, map_location=device, weights_only=True))
     if quantize_int8:
@@ -178,7 +182,9 @@ def cluster_paired_compare(rows_a: list[dict], rows_b: list[dict], n_boot: int =
     if len(by_idx_b) != len(rows_b):
         raise ValueError("Duplicate idx in baseline rows")
     clusters = defaultdict(list)
+    both_atk_clusters = defaultdict(list)
     a_only_cap, b_only_cap, both_cap = 0, 0, 0
+    n_both_attacked = 0
     for ra in rows_a:
         idx = int(ra["idx"])
         if idx not in by_idx_b:
@@ -193,7 +199,11 @@ def cluster_paired_compare(rows_a: list[dict], rows_b: list[dict], n_boot: int =
             b_only_cap += 1
         elif ca and cb:
             both_cap += 1
-        clusters[ra["source_match_id"]].append((ca - cb, ra["net_exchange"] - rb["net_exchange"]))
+        ex_delta = ra["net_exchange"] - rb["net_exchange"]
+        clusters[ra["source_match_id"]].append((ca - cb, ex_delta))
+        if int(ra["attacks_declined"]) == 0 and int(rb["attacks_declined"]) == 0:
+            n_both_attacked += 1
+            both_atk_clusters[ra["source_match_id"]].append(ex_delta)
 
     keys = sorted(clusters.keys())
     cluster_cap = np.array([np.mean([x[0] for x in clusters[k]]) for k in keys], dtype=np.float64)
@@ -210,6 +220,20 @@ def cluster_paired_compare(rows_a: list[dict], rows_b: list[dict], n_boot: int =
 
     cap_diff = float(np.sum(cluster_cap * weights) / np.sum(weights) * 100.0)
     ex_diff = float(np.sum(cluster_ex * weights) / np.sum(weights))
+
+    ba_keys = sorted(both_atk_clusters.keys())
+    if ba_keys:
+        ba_ex = np.array([np.mean(both_atk_clusters[k]) for k in ba_keys], dtype=np.float64)
+        ba_w = np.array([len(both_atk_clusters[k]) for k in ba_keys], dtype=np.float64)
+        ba_idx = rng.integers(0, len(ba_keys), size=(n_boot, len(ba_keys)))
+        ba_ws = ba_w[ba_idx]
+        boot_ba = (ba_ex[ba_idx] * ba_ws).sum(axis=1) / ba_ws.sum(axis=1)
+        ba_diff = float(np.sum(ba_ex * ba_w) / np.sum(ba_w))
+        ba_ci = [round(float(np.percentile(boot_ba, 2.5)), 1), round(float(np.percentile(boot_ba, 97.5)), 1)]
+    else:
+        ba_diff = 0.0
+        ba_ci = [0.0, 0.0]
+
     return {
         "n_positions": len(rows_a),
         "n_source_matches": m,
@@ -220,6 +244,10 @@ def cluster_paired_compare(rows_a: list[dict], rows_b: list[dict], n_boot: int =
         "cap_ci95_pp": [round(float(np.percentile(boot_cap, 2.5)), 2), round(float(np.percentile(boot_cap, 97.5)), 2)],
         "net_exchange_diff": round(ex_diff, 1),
         "net_exchange_ci95": [round(float(np.percentile(boot_ex, 2.5)), 1), round(float(np.percentile(boot_ex, 97.5)), 1)],
+        "n_both_attacked": n_both_attacked,
+        "n_both_attacked_matches": len(ba_keys),
+        "both_attacked_net_exchange_diff": round(ba_diff, 1),
+        "both_attacked_net_exchange_ci95": ba_ci,
     }
 
 
@@ -243,8 +271,9 @@ def main():
     ap.add_argument("--env-bin", required=True)
     ap.add_argument("--weights", required=True)
     ap.add_argument("--expected-sha256", default=FROZEN_GEN4_SHA256)
+    ap.add_argument("--device", default="cpu", choices=["cpu", "cuda", "auto"])
     ap.add_argument("--n-synth", type=int, default=256)
-    ap.add_argument("--n-real", type=int, default=128)
+    ap.add_argument("--n-real", type=int, default=512)
     ap.add_argument("--synth-seed", type=int, default=1900001)
     ap.add_argument("--real-seed", type=int, default=1200001)
     ap.add_argument("--out-dir", required=True)
@@ -269,11 +298,13 @@ def main():
     env_bin_sha256 = sha256_file(args.env_bin)
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
 
+    resolved_device = "cuda" if (args.device == "auto" and torch.cuda.is_available()) else ("cpu" if args.device == "auto" else args.device)
     report = {
         "commit": commit,
         "env_bin_sha256": env_bin_sha256,
         "weights_sha256": weights_sha256,
         "pytorch_version": torch.__version__,
+        "device": resolved_device,
         "disjointness_check": {
             "excluded_train_selection_real_range": [600001, TRAIN_SEL_REAL_MAX],
             "excluded_train_selection_synth_range": [100001, TRAIN_SEL_SYNTH_MAX],
@@ -316,6 +347,7 @@ def main():
             seed,
             "real" if is_real else "synth",
             quantize_int8=True,
+            device_name=resolved_device,
         )
         by_policy["gen4_int8"] = gen4_rows
         validate_paired_rows(by_policy, manifest)
@@ -338,7 +370,11 @@ def main():
         vs_jt = cluster_paired_compare(gen4_rows, by_policy["jt"])
         vs_hard = cluster_paired_compare(gen4_rows, by_policy["hard"])
         by_match = build_by_source_match(by_policy)
-        bar_pass = (vs_jt["net_exchange_ci95"][0] > 0.0) and (vs_jt["cap_diff_pp"] >= 0.0)
+        bar_pass = (
+            (vs_jt["net_exchange_ci95"][0] > 0.0)
+            and (vs_jt["cap_diff_pp"] >= 0.0)
+            and (vs_jt["both_attacked_net_exchange_diff"] > 0.0)
+        )
 
         report["suites"][suite] = {
             "seed": seed,
@@ -352,7 +388,8 @@ def main():
         for p, s in summaries.items():
             print(f"  {p:<10}: cap={s['capture_rate_pct']:5.2f}% ({s['captures']}/{s['n']}), loss={s['mean_own_loss']:5.1f}, kill={s['mean_enemy_kill']:5.1f}, net={s['net_exchange']:+6.1f}, declined={s['attacks_declined_pct']:4.1f}%, no_atk_turns={s['mean_turns_no_attack']:.2f}")
         print(f"  Gen4 vs jt  (clustered by {vs_jt['n_source_matches']} matches): cap={vs_jt['cap_diff_pp']:+.2f} pp {vs_jt['cap_ci95_pp']} (disc +{vs_jt['a_only_captured']}/-{vs_jt['b_only_captured']}), net={vs_jt['net_exchange_diff']:+.1f} {vs_jt['net_exchange_ci95']}")
-        print(f"  Fable Step 2a Bar (ex_ci_lo > 0 & cap >= jt): {'PASS' if bar_pass else 'FAIL'}\n")
+        print(f"  Both-attacked subset ({vs_jt['n_both_attacked']} pos / {vs_jt['n_both_attacked_matches']} matches): net={vs_jt['both_attacked_net_exchange_diff']:+.1f} {vs_jt['both_attacked_net_exchange_ci95']}")
+        print(f"  Fable Step 2a Bar (ex_ci_lo > 0 & cap >= jt & both_atk > 0): {'PASS' if bar_pass else 'FAIL'}\n")
 
     out_path = os.path.join(args.out_dir, "step2a_paired_report.json")
     with open(out_path, "w") as f:

@@ -333,8 +333,10 @@ UNIT_PROMPTS: Dict[str, Dict[str, str]] = {
     },
     "howitzer": {
         "idle": (
-            "WWI heavy howitzer artillery piece (and crew if present) at the ready in place: subtle calm idle loop, "
-            "carriage and spoked wheels completely still, slight breathing/ready shift if crew is present."
+            "WWI heavy howitzer artillery piece idling at the ready in place: "
+            "the heavy gun barrel visibly elevates and depresses smoothly on its recoil cradle as if sighting a target, "
+            "elevation handwheel turning slightly, while the spoked wheels and split trail stay firmly planted on the exact same spot. "
+            "No smoke, no haze, no dust, crisp solid edges."
         ),
         "move": (
             "Game sprite animation on a treadmill: WWI howitzer rolling steadily forward in place at a slow march pace "
@@ -348,8 +350,11 @@ UNIT_PROMPTS: Dict[str, Dict[str, str]] = {
     },
     "landship": {
         "idle": (
-            "WWI rhomboid landship tank idling in place: subtle mechanical engine vibration, "
-            "tiny faint exhaust wisp near the rear pipe, hull and armored sponsons stationary."
+            "WWI rhomboid landship tank idling heavily in place: "
+            "rhythmic mechanical engine rock and visible hull vibration on its suspension, "
+            "side sponson gun barrel visibly pivots and elevates slightly as if scanning a target, "
+            "tracks stay firmly anchored on the exact same spot. "
+            "No smoke, no exhaust, no steam, crisp solid edges."
         ),
         "move": (
             "Game sprite animation on a treadmill: WWI rhomboid landship tank clanking steadily forward in place "
@@ -378,8 +383,10 @@ UNIT_PROMPTS: Dict[str, Dict[str, str]] = {
     },
     "artillery": {
         "idle": (
-            "Modern towed artillery gun (and crew if present) at the ready in place: subtle calm idle loop, "
-            "gun carriage and rubber-tired wheels completely still, slight ready shift if crew is present."
+            "Modern towed artillery gun idling at the ready in place: "
+            "the long gun barrel visibly elevates and depresses smoothly on its hydraulic cradle as if sighting a target, "
+            "while the rubber-tired wheels and split trails stay firmly anchored on the exact same spot. "
+            "No smoke, no haze, no dust, crisp solid edges."
         ),
         "move": (
             "Game sprite animation on a treadmill: Modern artillery carriage rolling steadily forward in place "
@@ -583,8 +590,10 @@ UNIT_PROMPTS: Dict[str, Dict[str, str]] = {
     },
     "barbarian-artillery": {
         "idle": (
-            "Two-man barbarian wheeled heavy gun crew at the ready in place: subtle calm breathing loop, "
-            "gunner crouched at breech, loader gripping trails, wheels completely still."
+            "Two-man barbarian wheeled heavy gun crew idling actively at the ready in place: "
+            "crouched gunner visibly adjusts the gun sight and shifts shoulders while breathing steadily, "
+            "loader behind the trails shifts weight from foot to foot and glances alertly forward, "
+            "gun barrel nudges slightly while spoked wheels remain anchored on the exact same spot."
         ),
         "move": (
             "Game sprite animation on a treadmill: two-man barbarian gun crew wheeling the heavy carriage steadily forward in place "
@@ -628,8 +637,12 @@ UNIT_PROMPTS: Dict[str, Dict[str, str]] = {
     },
     "mechanised-infantry": {
         "idle": (
-            "Modern 8x8 armoured personnel carrier with dismounted infantry soldier at the ready in place: "
-            "subtle engine vibration on the APC, soldier breathes calmly and shifts weight slightly with rifle ready."
+            "Modern 8x8 armoured personnel carrier with dismounted infantry soldier idling alertly in place: "
+            "the APC roof turret slowly pans left and right scanning the horizon with gentle diesel engine vibration, "
+            "while the infantry soldier on the rear ramp clearly shifts weight, "
+            "scans left and right, and raises/lowers the rifle slightly at the ready. "
+            "Tires and boots stay anchored on the exact same spot. "
+            "No smoke, no exhaust, no haze, crisp solid edges."
         ),
         "move": (
             "Game sprite animation on a treadmill: armoured 8x8 APC rolling steadily forward in place with all tires rotating smoothly "
@@ -643,8 +656,11 @@ UNIT_PROMPTS: Dict[str, Dict[str, str]] = {
     },
     "rocket-artillery": {
         "idle": (
-            "Modern 6x6 rocket artillery launcher truck idling in place: subtle engine vibration, "
-            "elevated rocket launcher pod steady, tires completely stationary."
+            "Modern 6x6 rocket artillery launcher truck idling at the ready in place: "
+            "the elevated multi-tube rocket launcher pod visibly elevates and depresses smoothly as if tracking a target, "
+            "truck cab and chassis gently rock on the suspension with engine idle vibration, "
+            "while all six rubber tires stay firmly anchored on the exact same spot. "
+            "No smoke, no exhaust, no haze, crisp solid edges."
         ),
         "move": (
             "Game sprite animation on a treadmill: 6x6 rocket artillery launcher truck rolling steadily forward in place "
@@ -658,8 +674,11 @@ UNIT_PROMPTS: Dict[str, Dict[str, str]] = {
     },
     "main-battle-tank": {
         "idle": (
-            "Modern main battle tank idling in place: subtle turbine engine vibration, gentle radio antenna sway, "
-            "composite hull and turret steady."
+            "Modern main battle tank idling alertly in place: "
+            "the armoured turret and main cannon visibly traverse left and right scanning the sector, "
+            "gentle turbine engine idle vibration on the suspension, "
+            "while treads stay firmly anchored on the exact same spot. "
+            "No smoke, no exhaust, no heat shimmer, crisp solid edges."
         ),
         "move": (
             "Game sprite animation on a treadmill: modern main battle tank driving steadily forward in place "

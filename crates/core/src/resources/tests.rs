@@ -731,12 +731,23 @@ fn each_era_uses_its_own_resource() {
         (University, Resource::Iron),
         (Bank, Resource::Niter),
         (Factory, Resource::Coal),
+        (StockExchange, Resource::Oil),
         (ResearchLab, Resource::Oil),
     ] {
         assert_eq!(building_need(b), Some(r), "{b:?}");
     }
     for free in [
-        Granary, Market, Workshop, Library, Walls, Castle, StarFort, Mill, Roadworks,
+        Granary,
+        Market,
+        Workshop,
+        Library,
+        Walls,
+        Castle,
+        StarFort,
+        Mill,
+        Supermarket,
+        AirDefence,
+        Roadworks,
     ] {
         assert_eq!(building_need(free), None, "{free:?}");
     }
@@ -747,6 +758,40 @@ fn each_era_uses_its_own_resource() {
     // Copper is a visible bonus tile with no supply users.
     assert!(known_to(Resource::Copper, &BTreeSet::new()));
     assert!(!is_strategic(Resource::Copper));
+}
+
+#[test]
+fn stock_exchange_requires_oil_until_fusion_power() {
+    let (mut s, c, _) = swiss_iron_game();
+    let city = s.cities.get_mut(&c).unwrap();
+    city.population = 8;
+    city.buildings.insert(BuildingKind::Bank);
+    city.buildings.insert(BuildingKind::StockExchange);
+    assert_eq!(
+        building_need_for(s.player(P0), BuildingKind::StockExchange),
+        Some(Resource::Oil)
+    );
+    assert_eq!(in_use(&s, P0, Resource::Niter), 1);
+    assert_eq!(in_use(&s, P0, Resource::Oil), 1);
+
+    // Fusion Power releases Stock Exchange (and Factory / Research Lab) from Coal/Oil,
+    // while keeping Bank's Niter requirement.
+    s.player_mut(P0).techs.insert(TechId::FusionPower);
+    assert_eq!(
+        building_need_for(s.player(P0), BuildingKind::StockExchange),
+        None
+    );
+    assert_eq!(building_need_for(s.player(P0), BuildingKind::Factory), None);
+    assert_eq!(
+        building_need_for(s.player(P0), BuildingKind::ResearchLab),
+        None
+    );
+    assert_eq!(
+        building_need_for(s.player(P0), BuildingKind::Bank),
+        Some(Resource::Niter)
+    );
+    assert_eq!(in_use(&s, P0, Resource::Niter), 1);
+    assert_eq!(in_use(&s, P0, Resource::Oil), 0);
 }
 
 #[test]

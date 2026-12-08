@@ -506,6 +506,7 @@ impl ScriptedBrain {
         p.plan_raze();
         p.pass("plan_settlers");
         p.plan_settlers();
+        p.plan_rome_peace_siege_buys();
         p.pass("stalk_settlers");
         p.stalk_settlers();
         p.pass("refresh_stale_nominee");

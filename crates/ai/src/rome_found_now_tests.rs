@@ -400,3 +400,75 @@ fn second_veteran_founds_when_first_takes_the_last_spare_iron() {
         "gold should only be deducted for the single upgrade"
     );
 }
+
+#[test]
+fn wounded_veteran_heals_before_founding_in_order_generation_and_turn_resolution() {
+    use crate::Brain;
+    let site = Hex::new(HOME.q, HOME.r + 4);
+    let far_rival = Hex::new(HOME.q + 16, HOME.r);
+    let v = at_peace(veteran(rome(1).city(99, ENEMY, far_rival, 3), 1, site, 85).build());
+    let prior = crate::search::prior_map(&v, 1049);
+    let mut state = crate::search::determinize(&v, &prior, 1049);
+    let mut brain = crate::ScriptedBrain::with_difficulty(
+        Faction::Rome,
+        1,
+        ME,
+        legatum_core::AiDifficulty::Hard,
+    );
+
+    // Turn 1: veteran is wounded (85 HP < 100 HP) — must not issue FoundCity, and turn
+    // resolution heals it without founding a second city yet.
+    let view1 = legatum_core::player_view(&state, ME);
+    let orders1 = brain.plan(&view1);
+    assert!(
+        legatum_core::rules::validate_orders(&state, ME, &orders1).is_empty(),
+        "turn-1 orders must validate: {:?}",
+        orders1
+    );
+    assert!(
+        !orders1
+            .iter()
+            .any(|o| matches!(o, Order::FoundCity { unit } if *unit == UnitId(1))),
+        "wounded veteran at 85 HP must not issue FoundCity: {:?}",
+        orders1
+    );
+    let (next, _) =
+        legatum_core::resolve_turn(&state, &std::collections::BTreeMap::from([(ME, orders1)]));
+    state = next;
+    let cities_after_t1 = state.cities.values().filter(|c| c.owner == ME).count();
+    assert_eq!(
+        cities_after_t1, 1,
+        "wounded veteran must not have founded a city on turn 1"
+    );
+
+    // Once healed to full HP on the founding site, order generation issues FoundCity and
+    // turn resolution creates Rome's second city.
+    let vet = state.units.get_mut(&UnitId(1)).unwrap();
+    vet.hp = data::UNIT_HP;
+    vet.pos = site;
+    let view2 = legatum_core::player_view(&state, ME);
+    let orders2 = brain.plan(&view2);
+    assert!(
+        legatum_core::rules::validate_orders(&state, ME, &orders2).is_empty(),
+        "turn-2 orders must validate: {:?}",
+        orders2
+    );
+    assert!(
+        orders2
+            .iter()
+            .any(|o| matches!(o, Order::FoundCity { unit } if *unit == UnitId(1))),
+        "healed full-HP veteran must issue FoundCity: {:?}",
+        orders2
+    );
+    let (after_found, _) =
+        legatum_core::resolve_turn(&state, &std::collections::BTreeMap::from([(ME, orders2)]));
+    let cities_after_t2 = after_found
+        .cities
+        .values()
+        .filter(|c| c.owner == ME)
+        .count();
+    assert_eq!(
+        cities_after_t2, 2,
+        "turn resolution of FoundCity must create Rome's second city"
+    );
+}

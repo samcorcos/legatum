@@ -90,16 +90,26 @@ impl Planner<'_> {
         if self.rome_garrison_alarm(u) {
             return Some(Kept::Garrison);
         }
-        // Gene `rome_opening_march`: the opening siege keeps the units at its walls,
-        // EXCEPT when Rome still has fewer than 3 cities: founding city #2 and #3 right away
-        // beats holding a veteran hostage until T51 (unless the city is about to fall now).
+        // Gene `rome_opening_march`: while Rome still has fewer than 6 cities and a 5+ melee
+        // army (or 2+ wing recruits), rotate newly promoted veterans out to found cities #2–#6
+        // instead of holding them hostage at the opening siege (unless the city is about to
+        // fall immediately).
         if let Some(city) = self.rome_opening_city()
             && self.view().at_war(self.view().me, city.owner)
             && !(self.rome_drill() && self.rome_wing_recruits(city.pos) >= 2)
         {
             let own_cities = self.ctx.own_cities.len();
+            let free_melee = self
+                .ctx
+                .own_units
+                .iter()
+                .filter(|m| {
+                    data::unit_class(m.kind) == Some(UnitClass::Melee)
+                        && m.occupation_lock.is_none()
+                })
+                .count();
             let about_to_fall = !city.walls && city.hp <= 60 && u.pos.distance(city.pos) <= 2;
-            if own_cities >= 3
+            if (own_cities >= 3 && (own_cities >= 6 || free_melee < 5))
                 && (u.pos.distance(city.pos) <= 3 || (self.rome_finish() && !city.walls))
                 || about_to_fall
             {
