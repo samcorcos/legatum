@@ -3,11 +3,17 @@ name: Sim example runner
 # Manual CPU runner for `crates/sim/examples/*` binaries (e.g. `rush_ladder`, `exploiter_pilot`)
 # fanned out across 1..16 parallel 4-vCPU `ubuntu-latest` runners so CPU-heavy sweeps never run
 # on a local workstation or consume GPU credits.
+#
+# Security & privacy notice:
+# - Dispatch builds and executes code from `inputs.ref`: operators MUST only dispatch trusted
+#   repository branches/commits (never untrusted fork code).
+# - All dispatched arguments, logs, and uploaded artifacts are PUBLIC on this repository; never
+#   pass secrets or private account data.
 on:
   workflow_dispatch:
     inputs:
       ref:
-        description: "Branch, tag, or commit SHA to build and run"
+        description: "Trusted repository branch, tag, or commit SHA to build and run"
         required: true
         default: "master"
         type: string
@@ -16,7 +22,7 @@ on:
         required: true
         type: string
       args_json:
-        description: "JSON array of CLI string args (optional {seed} and {out} placeholders substituted per shard)"
+        description: "JSON array of CLI string args ({seed}, {games}, {out} substituted per shard; {seed} and {games} required when shards > 1)"
         required: false
         default: "[]"
         type: string
@@ -31,7 +37,7 @@ on:
         default: "1"
         type: string
       games_per_shard:
-        description: "Seed stride per shard (seed = seed_start + shard * games_per_shard)"
+        description: "Games per shard (used by {games} placeholder and seed stride: seed_start + shard * games_per_shard)"
         required: false
         default: "50"
         type: string
@@ -46,6 +52,8 @@ jobs:
     timeout-minutes: 30
     outputs:
       shards: ${{ steps.plan.outputs.shards }}
+      shard_count: ${{ steps.plan.outputs.shard_count }}
+      games_per_shard: ${{ steps.plan.outputs.games_per_shard }}
       example: ${{ steps.plan.outputs.example }}
       args_json: ${{ steps.plan.outputs.args_json }}
       commit_sha: ${{ steps.build.outputs.sha }}
@@ -96,16 +104,30 @@ jobs:
           if seed_start < 0 or seed_start + shards * games - 1 > U64_MAX:
               sys.exit("seed range overflows u64")
 
+          # Single source of truth for sharded seed/count ranges:
+          # when shards > 1, require both {seed} and {games} placeholders so shards cannot overlap.
+          if shards > 1:
+              has_seed = any("{seed}" in a for a in parsed_args)
+              has_games = any("{games}" in a for a in parsed_args)
+              if not (has_seed and has_games):
+                  sys.exit(
+                      "When shards > 1, args_json must include both {seed} and {games} "
+                      "placeholders so every shard runs a disjoint seed range."
+                  )
+
           plan = [
               {
                   "shard": s,
                   "seed": str(seed_start + s * games),
                   "seed_end": str(seed_start + (s + 1) * games - 1),
+                  "games": str(games),
               }
               for s in range(shards)
           ]
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
               out.write(f"shards={json.dumps(plan)}\n")
+              out.write(f"shard_count={shards}\n")
+              out.write(f"games_per_shard={games}\n")
               out.write(f"example={example}\n")
               out.write(f"args_json={json.dumps(parsed_args)}\n")
           PY
@@ -154,6 +176,7 @@ jobs:
           ARGS_JSON: ${{ needs.build.outputs.args_json }}
           SHARD: ${{ matrix.item.shard }}
           SEED: ${{ matrix.item.seed }}
+          GAMES: ${{ matrix.item.games }}
         run: |
           python3 - <<'PY'
           import json, os, stat, subprocess, sys
@@ -161,6 +184,7 @@ jobs:
           example = os.environ["EXAMPLE"]
           shard = int(os.environ["SHARD"])
           seed = os.environ["SEED"]
+          games = os.environ["GAMES"]
           raw_args = json.loads(os.environ["ARGS_JSON"])
 
           bin_path = os.path.join("/tmp/sim-example-bin", example)
@@ -170,10 +194,13 @@ jobs:
           os.makedirs(out_dir, exist_ok=True)
           out_path = os.path.join(out_dir, f"shard_{shard:02d}.jsonl")
           log_path = os.path.join(out_dir, f"shard_{shard:02d}.log")
+          meta_path = os.path.join(out_dir, f"shard_{shard:02d}.meta.json")
 
-          cmd = [bin_path] + [
-              a.replace("{seed}", seed).replace("{out}", out_path) for a in raw_args
+          rendered_args = [
+              a.replace("{seed}", seed).replace("{games}", games).replace("{out}", out_path)
+              for a in raw_args
           ]
+          cmd = [bin_path] + rendered_args
           print("Running:", cmd, flush=True)
           with open(log_path, "w") as logf:
               proc = subprocess.Popen(
@@ -184,6 +211,18 @@ jobs:
                   sys.stdout.write(line)
                   logf.write(line)
               rc = proc.wait()
+
+          meta = {
+              "shard": shard,
+              "seed": seed,
+              "games": games,
+              "command": [example] + rendered_args,
+              "exit_code": rc,
+              "ok": rc == 0,
+          }
+          with open(meta_path, "w") as mf:
+              json.dump(meta, mf, indent=2)
+
           if rc != 0:
               sys.exit(rc)
           PY
@@ -199,7 +238,7 @@ jobs:
   summary:
     name: Summary
     needs: [build, run]
-    if: always()
+    if: always() && needs.build.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - name: Download all shard outputs
@@ -209,29 +248,94 @@ jobs:
           path: /tmp/all-shards
           merge-multiple: true
 
-      - name: Write job summary
+      - name: Verify shard completeness and write manifest
+        id: verify
         env:
           EXAMPLE: ${{ needs.build.outputs.example }}
           COMMIT_SHA: ${{ needs.build.outputs.commit_sha }}
+          SHARD_COUNT: ${{ needs.build.outputs.shard_count }}
           ARGS_JSON: ${{ needs.build.outputs.args_json }}
+          RUN_RESULT: ${{ needs.run.result }}
         run: |
-          {
-            echo "## Sim example: \`$EXAMPLE\` (\`${COMMIT_SHA:0:9}\`)"
-            echo ""
-            echo "Args: \`$ARGS_JSON\`"
-            echo ""
-            for log in /tmp/all-shards/shard_*.log; do
-              [ -f "$log" ] || continue
-              echo "### $(basename "$log")"
-              echo '```'
-              tail -n 40 "$log"
-              echo '```'
-            done
-          } >> "$GITHUB_STEP_SUMMARY"
+          python3 - <<'PY'
+          import glob, json, os
 
-      - name: Upload combined results
+          shard_count = int(os.environ["SHARD_COUNT"])
+          requested = list(range(shard_count))
+          completed = []
+          missing_or_failed = []
+          shard_meta = []
+
+          for s in requested:
+              mp = f"/tmp/all-shards/shard_{s:02d}.meta.json"
+              if not os.path.isfile(mp):
+                  missing_or_failed.append({"shard": s, "reason": "missing_artifact"})
+                  continue
+              meta = json.load(open(mp))
+              shard_meta.append(meta)
+              if meta.get("ok") is True and meta.get("exit_code") == 0:
+                  completed.append(s)
+              else:
+                  missing_or_failed.append(
+                      {"shard": s, "reason": f"exit_code={meta.get('exit_code')}"}
+                  )
+
+          complete = (
+              os.environ["RUN_RESULT"] == "success"
+              and len(completed) == shard_count
+              and len(missing_or_failed) == 0
+          )
+          manifest = {
+              "complete": complete,
+              "run_result": os.environ["RUN_RESULT"],
+              "commit_sha": os.environ["COMMIT_SHA"],
+              "example": os.environ["EXAMPLE"],
+              "args_json": json.loads(os.environ["ARGS_JSON"]),
+              "requested_shards": requested,
+              "completed_shards": completed,
+              "missing_or_failed_shards": missing_or_failed,
+              "shards": shard_meta,
+          }
+          os.makedirs("/tmp/all-shards", exist_ok=True)
+          with open("/tmp/all-shards/manifest.json", "w") as f:
+              json.dump(manifest, f, indent=2)
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"complete={'true' if complete else 'false'}\n")
+
+          status_badge = "COMPLETE" if complete else "PARTIAL / FAILED (do not use as complete evidence)"
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as sm:
+              sm.write(f"## Sim example: `{manifest['example']}` (`{manifest['commit_sha'][:9]}`) — {status_badge}\n\n")
+              sm.write(f"- Requested shards: `{requested}`\n")
+              sm.write(f"- Completed shards: `{completed}`\n")
+              if missing_or_failed:
+                  sm.write(f"- Missing/failed shards: `{missing_or_failed}`\n")
+              sm.write(f"- Args: `{os.environ['ARGS_JSON']}`\n\n")
+              for log in sorted(glob.glob("/tmp/all-shards/shard_*.log")):
+                  sm.write(f"### {os.path.basename(log)}\n```\n")
+                  lines = open(log).readlines()
+                  sm.writelines(lines[-40:])
+                  sm.write("```\n")
+          PY
+
+      - name: Upload complete results
+        if: steps.verify.outputs.complete == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: sim-example-results
           path: /tmp/all-shards/
           retention-days: 7
+
+      - name: Upload partial debug logs
+        if: steps.verify.outputs.complete != 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sim-example-partial-debug
+          path: /tmp/all-shards/
+          retention-days: 3
+
+      - name: Fail job when cohort is incomplete
+        if: steps.verify.outputs.complete != 'true'
+        run: |
+          echo "ERROR: one or more shards failed or are missing; see sim-example-partial-debug." >&2
+          exit 1
