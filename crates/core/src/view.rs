@@ -504,6 +504,10 @@ pub struct ProductionOption {
     /// For a tile wonder: the yield replaced on completion.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wonder: Option<WonderPreview>,
+    /// True when completing or buying this item consumes 1 city population (Settlers, and Russian
+    /// land military under Mass Conscription).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub consumes_population: bool,
 }
 
 /// A researched item the city can't choose now, and why.
@@ -688,6 +692,15 @@ pub fn item_min_population(item: ProductionItem) -> i32 {
             data::building_min_population(building)
         }
         _ => 0,
+    }
+}
+
+/// The population `item` needs in `owner`'s city, including Russian Mass Conscription's pop >= 2 gate.
+pub fn item_min_population_for(state: &GameState, owner: PlayerId, item: ProductionItem) -> i32 {
+    if economy::consumes_population(state, owner, item) {
+        data::SETTLER_MIN_POP
+    } else {
+        item_min_population(item)
     }
 }
 
@@ -3195,14 +3208,16 @@ fn city_detail(
     // minimum size (a Settler's population gate also applies while it is built).
     let mut population_unlocks: Vec<PopulationUnlock> = all_items()
         .filter(|_| full)
-        .filter(|item| item_min_population(*item) > 1)
+        .filter(|item| item_min_population_for(state, c.owner, *item) > 1)
         .filter(|item| {
             let mut grown = c.clone();
-            grown.population = grown.population.max(item_min_population(*item));
+            grown.population = grown
+                .population
+                .max(item_min_population_for(state, c.owner, *item));
             economy::can_continue_production(state, &grown, *item)
         })
         .map(|item| PopulationUnlock {
-            population: item_min_population(item),
+            population: item_min_population_for(state, c.owner, item),
             item,
         })
         .collect();
@@ -3330,6 +3345,7 @@ fn city_detail(
                     }
                     _ => None,
                 },
+                consumes_population: economy::consumes_population(state, c.owner, item),
             }
         })
         .collect();

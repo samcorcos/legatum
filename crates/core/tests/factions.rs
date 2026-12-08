@@ -1255,9 +1255,9 @@ fn fulfill_goal(s: &mut GameState) {
                 .insert(BuildingKind::ImperialDiwan);
             s.player_mut(P).diwan_city = Some(c);
         }
-        // The broadcast and the retirement of veterans are actions: the action marks the goal done
-        // (see `rules::actions` tests for what they require).
-        Faction::Athens | Faction::Sparta | Faction::Aztecs => {
+        // The broadcast, retirement of veterans, New Fire and Scorched Earth are actions: the
+        // action marks the goal done (see `rules::actions` and `russia` tests for what they require).
+        Faction::Athens | Faction::Sparta | Faction::Aztecs | Faction::Russia => {
             s.player_mut(P).faction_goal_done = true
         }
         f => {
@@ -1302,7 +1302,10 @@ fn every_goal_requires_own_state_out_of_resistance_and_awards_its_vp_once() {
         assert!(!goals::reached(&s, P));
         fulfill_goal(&mut s);
         assert!(goals::reached(&s, P), "{f:?}");
-        let action_goal = matches!(f, Faction::Athens | Faction::Sparta | Faction::Aztecs);
+        let action_goal = matches!(
+            f,
+            Faction::Athens | Faction::Sparta | Faction::Aztecs | Faction::Russia
+        );
         if !matches!(
             f,
             Faction::Switzerland
@@ -1395,7 +1398,7 @@ fn goal_thresholds_do_not_accept_nearly_complete_empires_or_allied_territory() {
                 s.player_mut(P).gold = goal - 1;
             }
             // Action goals have no threshold: their requirements are validated in `rules::actions`.
-            Faction::Athens | Faction::Sparta | Faction::Aztecs => continue,
+            Faction::Athens | Faction::Sparta | Faction::Aztecs | Faction::Russia => continue,
             // A rival holds the goal's city: its founder no longer scores.
             Faction::India | Faction::Egypt | Faction::Rome => {
                 s.cities.values_mut().next().unwrap().owner = PlayerId(1);

@@ -20,6 +20,7 @@ export const FACTION_PALETTE: Record<Faction, { color: string; ink: string }> = 
   Switzerland: { color: '#1fa3a8', ink: '#12858c' }, // deep teal
   Egypt: { color: '#3aa774', ink: '#1e6549' }, // Nile green
   Rome: { color: '#b87f67', ink: '#84462d' }, // terracotta
+  Russia: { color: '#5c70e6', ink: '#3043b2' }, // imperial cobalt
 };
 
 /**

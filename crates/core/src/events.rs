@@ -730,6 +730,13 @@ pub enum Event {
         receivers: Vec<PlayerId>,
         techs_each: u8,
     },
+    /// Russia enacted Scorched Earth (`Action::ScorchedEarth`): destroyed all owned tile
+    /// improvements for +2 permanent VP. Public.
+    ScorchedEarth {
+        player: PlayerId,
+        improvements_destroyed: u32,
+        strategic_destroyed: u32,
+    },
     /// The first Yam Relay Station's roads were laid (`roads::extend`): every city now joins `city`,
     /// the Station's city of `owner` (a Mongols empire), at `at`; `linked` cities were joined.
     /// Public.

@@ -5950,6 +5950,7 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
           "total": 120,
         },
       },
+      "consumes_population": true,
       "cost": 120,
       "item": {
         "kind": "Unit",

@@ -12055,6 +12055,1265 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
 
 exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Rome 190`] = `null`;
 
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 1`] = `0`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 2`] = `
+{
+  "parts": [],
+  "total": 0,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 3`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      356,
+    ],
+  ],
+  "total": 356,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 4`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 5`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 6`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      368,
+    ],
+  ],
+  "total": 368,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 7`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 8`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 9`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      372,
+    ],
+  ],
+  "total": 372,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 10`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 11`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 12`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      376,
+    ],
+  ],
+  "total": 376,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 13`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 14`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 15`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      480,
+    ],
+  ],
+  "total": 480,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 16`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 17`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 18`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      490,
+    ],
+  ],
+  "total": 490,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 19`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 20`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 21`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      500,
+    ],
+  ],
+  "total": 500,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 22`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 23`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 24`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      510,
+    ],
+  ],
+  "total": 510,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 25`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 26`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 27`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      520,
+    ],
+  ],
+  "total": 520,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 28`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 29`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 30`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      530,
+    ],
+  ],
+  "total": 530,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 31`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 32`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 33`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      680,
+    ],
+  ],
+  "total": 680,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 34`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 35`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 36`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      700,
+    ],
+  ],
+  "total": 700,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 37`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 38`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 39`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      720,
+    ],
+  ],
+  "total": 720,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 40`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 41`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 42`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      740,
+    ],
+  ],
+  "total": 740,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 43`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 44`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 45`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      760,
+    ],
+  ],
+  "total": 760,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 46`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 47`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 48`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      960,
+    ],
+  ],
+  "total": 960,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 49`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 50`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 51`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      985,
+    ],
+  ],
+  "total": 985,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 52`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 53`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 54`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      1010,
+    ],
+  ],
+  "total": 1010,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 55`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 56`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 57`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      1035,
+    ],
+  ],
+  "total": 1035,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 58`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 59`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 60`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      1060,
+    ],
+  ],
+  "total": 1060,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 61`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 62`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 63`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      1350,
+    ],
+  ],
+  "total": 1350,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 64`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 65`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 66`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      1390,
+    ],
+  ],
+  "total": 1390,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 67`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 68`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 69`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      1430,
+    ],
+  ],
+  "total": 1430,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 70`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 71`] = `
+[
+  {
+    "label": "A",
+    "yields": {
+      "food": 0,
+      "gold": 0,
+      "production": 5,
+      "science": 0,
+    },
+  },
+  {
+    "label": "B",
+    "yields": {
+      "food": 0,
+      "gold": 0,
+      "production": 5,
+      "science": 0,
+    },
+  },
+]
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 72`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      1470,
+    ],
+  ],
+  "total": 1470,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 73`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 74`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 75`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      1510,
+    ],
+  ],
+  "total": 1510,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 76`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 77`] = `
+[
+  {
+    "label": "A",
+    "yields": {
+      "food": 0,
+      "gold": 0,
+      "production": 3,
+      "science": 0,
+    },
+  },
+]
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 78`] = `
+{
+  "food": 24,
+  "gold": 9,
+  "production": 17,
+  "science": 25,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 79`] = `
+{
+  "parts": [
+    [
+      "Population growth",
+      142,
+    ],
+  ],
+  "total": 142,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 80`] = `
+{
+  "food": 17,
+  "gold": 1,
+  "production": 3,
+  "science": 3,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 81`] = `
+{
+  "parts": [
+    [
+      "Population growth",
+      94,
+    ],
+  ],
+  "total": 94,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 82`] = `
+{
+  "parts": [
+    [
+      "Base upgrade Gold",
+      116,
+    ],
+    [
+      "Military Engineering (50%)",
+      -58,
+    ],
+    [
+      "Base upgrade Gold",
+      160,
+    ],
+    [
+      "Military Engineering (50%)",
+      -80,
+    ],
+  ],
+  "total": 138,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 83`] = `138`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 84`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 85`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 86`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 87`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 88`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 89`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 90`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 91`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 92`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 93`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 94`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 95`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 96`] = `0`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 97`] = `
+{
+  "parts": [],
+  "total": 0,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 98`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      356,
+    ],
+  ],
+  "total": 356,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 99`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 100`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 101`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      368,
+    ],
+  ],
+  "total": 368,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 102`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 103`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 104`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      372,
+    ],
+  ],
+  "total": 372,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 105`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 106`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 107`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      376,
+    ],
+  ],
+  "total": 376,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 108`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 109`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 110`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      480,
+    ],
+  ],
+  "total": 480,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 111`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 112`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 113`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      490,
+    ],
+  ],
+  "total": 490,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 114`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 115`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 116`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      500,
+    ],
+  ],
+  "total": 500,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 117`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 118`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 119`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      510,
+    ],
+  ],
+  "total": 510,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 120`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 121`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 122`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      520,
+    ],
+  ],
+  "total": 520,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 123`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 124`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 125`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      530,
+    ],
+  ],
+  "total": 530,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 126`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 127`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 128`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      680,
+    ],
+  ],
+  "total": 680,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 129`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 130`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 131`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      700,
+    ],
+  ],
+  "total": 700,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 132`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 133`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 134`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      720,
+    ],
+  ],
+  "total": 720,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 135`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 136`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 137`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      740,
+    ],
+  ],
+  "total": 740,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 138`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 139`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 140`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      760,
+    ],
+  ],
+  "total": 760,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 141`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 142`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 143`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      960,
+    ],
+  ],
+  "total": 960,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 144`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 145`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 146`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      985,
+    ],
+  ],
+  "total": 985,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 147`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 148`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 149`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      1010,
+    ],
+  ],
+  "total": 1010,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 150`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 151`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 152`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      1035,
+    ],
+  ],
+  "total": 1035,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 153`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 154`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 155`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      1060,
+    ],
+  ],
+  "total": 1060,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 156`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 157`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 158`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      1350,
+    ],
+  ],
+  "total": 1350,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 159`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 160`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 161`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      1390,
+    ],
+  ],
+  "total": 1390,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 162`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 163`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 164`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      1430,
+    ],
+  ],
+  "total": 1430,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 165`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 166`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 167`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      1470,
+    ],
+  ],
+  "total": 1470,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 168`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 169`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 170`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      1510,
+    ],
+  ],
+  "total": 1510,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 171`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 172`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 173`] = `
+{
+  "food": 24,
+  "gold": 9,
+  "production": 28,
+  "science": 26,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 174`] = `
+{
+  "parts": [
+    [
+      "Population growth",
+      142,
+    ],
+  ],
+  "total": 142,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 175`] = `
+{
+  "food": 17,
+  "gold": 3,
+  "production": 9,
+  "science": 3,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 176`] = `
+{
+  "parts": [
+    [
+      "Population growth",
+      94,
+    ],
+  ],
+  "total": 94,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 177`] = `
+{
+  "parts": [
+    [
+      "Base upgrade Gold",
+      116,
+    ],
+    [
+      "Military Engineering (50%)",
+      -58,
+    ],
+    [
+      "Base upgrade Gold",
+      160,
+    ],
+    [
+      "Military Engineering (50%)",
+      -80,
+    ],
+    [
+      "Base upgrade Gold",
+      100,
+    ],
+    [
+      "Military Engineering (50%)",
+      -50,
+    ],
+    [
+      "Base upgrade Gold",
+      120,
+    ],
+    [
+      "Military Engineering (50%)",
+      -60,
+    ],
+    [
+      "Base upgrade Gold",
+      140,
+    ],
+    [
+      "Military Engineering (50%)",
+      -70,
+    ],
+  ],
+  "total": 318,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 178`] = `318`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 179`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 180`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 181`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 182`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 183`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 184`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 185`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 186`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 187`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 188`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 189`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Russia 190`] = `null`;
+
 exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Sparta 1`] = `0`;
 
 exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Sparta 2`] = `
@@ -17494,6 +18753,508 @@ exports[`WASM purchase behavior > Rome unit strengths and health-weighted Army m
 `;
 
 exports[`WASM purchase behavior > Rome unit strengths and health-weighted Army metric agree with native scoring 3`] = `2519`;
+
+exports[`WASM purchase behavior > Russia unit strengths and health-weighted Army metric agree with native scoring 1`] = `
+[
+  {
+    "kind": "Scout",
+    "moves": 3,
+    "ranged": 0,
+    "strength": 5,
+    "upgrade": null,
+  },
+  {
+    "kind": "Settler",
+    "moves": 2,
+    "ranged": 0,
+    "strength": 0,
+    "upgrade": null,
+  },
+  {
+    "kind": "Spearman",
+    "moves": 2,
+    "ranged": 0,
+    "strength": 20,
+    "upgrade": null,
+  },
+  {
+    "kind": "Archer",
+    "moves": 2,
+    "ranged": 15,
+    "strength": 8,
+    "upgrade": null,
+  },
+  {
+    "kind": "Pikeman",
+    "moves": 2,
+    "ranged": 0,
+    "strength": 29,
+    "upgrade": null,
+  },
+  {
+    "kind": "Crossbowman",
+    "moves": 2,
+    "ranged": 28,
+    "strength": 20,
+    "upgrade": null,
+  },
+  {
+    "kind": "Musketman",
+    "moves": 2,
+    "ranged": 0,
+    "strength": 35,
+    "upgrade": null,
+  },
+  {
+    "kind": "Horseman",
+    "moves": 4,
+    "ranged": 0,
+    "strength": 26,
+    "upgrade": null,
+  },
+  {
+    "kind": "Knight",
+    "moves": 4,
+    "ranged": 0,
+    "strength": 38,
+    "upgrade": null,
+  },
+  {
+    "kind": "Cavalry",
+    "moves": 4,
+    "ranged": 0,
+    "strength": 53,
+    "upgrade": null,
+  },
+  {
+    "kind": "Tank",
+    "moves": 5,
+    "ranged": 0,
+    "strength": 64,
+    "upgrade": 86,
+  },
+  {
+    "kind": "AutonomousArmour",
+    "moves": 6,
+    "ranged": 0,
+    "strength": 92,
+    "upgrade": null,
+  },
+  {
+    "kind": "Rifleman",
+    "moves": 2,
+    "ranged": 0,
+    "strength": 41,
+    "upgrade": null,
+  },
+  {
+    "kind": "Infantry",
+    "moves": 2,
+    "ranged": 0,
+    "strength": 60,
+    "upgrade": 70,
+  },
+  {
+    "kind": "HunterKiller",
+    "moves": 2,
+    "ranged": 0,
+    "strength": 86,
+    "upgrade": null,
+  },
+  {
+    "kind": "FieldCannon",
+    "moves": 2,
+    "ranged": 44,
+    "strength": 34,
+    "upgrade": null,
+  },
+  {
+    "kind": "Artillery",
+    "moves": 2,
+    "ranged": 66,
+    "strength": 52,
+    "upgrade": 55,
+  },
+  {
+    "kind": "CombatDrone",
+    "moves": 3,
+    "ranged": 97,
+    "strength": 77,
+    "upgrade": null,
+  },
+  {
+    "kind": "Fighter",
+    "moves": 1,
+    "ranged": 70,
+    "strength": 70,
+    "upgrade": 70,
+  },
+  {
+    "kind": "Bomber",
+    "moves": 1,
+    "ranged": 77,
+    "strength": 43,
+    "upgrade": 80,
+  },
+  {
+    "kind": "StealthFighter",
+    "moves": 1,
+    "ranged": 89,
+    "strength": 89,
+    "upgrade": null,
+  },
+  {
+    "kind": "StealthBomber",
+    "moves": 1,
+    "ranged": 98,
+    "strength": 55,
+    "upgrade": null,
+  },
+  {
+    "kind": "Phalangite",
+    "moves": 2,
+    "ranged": 0,
+    "strength": 24,
+    "upgrade": 42,
+  },
+  {
+    "kind": "CompositeArcher",
+    "moves": 2,
+    "ranged": 21,
+    "strength": 14,
+    "upgrade": 46,
+  },
+  {
+    "kind": "Cataphract",
+    "moves": 4,
+    "ranged": 0,
+    "strength": 31,
+    "upgrade": 54,
+  },
+  {
+    "kind": "Arquebusier",
+    "moves": 2,
+    "ranged": 36,
+    "strength": 27,
+    "upgrade": null,
+  },
+  {
+    "kind": "Cuirassier",
+    "moves": 4,
+    "ranged": 0,
+    "strength": 45,
+    "upgrade": null,
+  },
+  {
+    "kind": "TrenchInfantry",
+    "moves": 2,
+    "ranged": 0,
+    "strength": 50,
+    "upgrade": 130,
+  },
+  {
+    "kind": "Howitzer",
+    "moves": 2,
+    "ranged": 54,
+    "strength": 42,
+    "upgrade": 105,
+  },
+  {
+    "kind": "EarlyTank",
+    "moves": 3,
+    "ranged": 0,
+    "strength": 58,
+    "upgrade": 160,
+  },
+  {
+    "kind": "Biplane",
+    "moves": 1,
+    "ranged": 41,
+    "strength": 41,
+    "upgrade": 130,
+  },
+  {
+    "kind": "MechanisedInfantry",
+    "moves": 3,
+    "ranged": 0,
+    "strength": 72,
+    "upgrade": null,
+  },
+  {
+    "kind": "MainBattleTank",
+    "moves": 5,
+    "ranged": 0,
+    "strength": 76,
+    "upgrade": null,
+  },
+  {
+    "kind": "RocketArtillery",
+    "moves": 2,
+    "ranged": 79,
+    "strength": 62,
+    "upgrade": null,
+  },
+  {
+    "kind": "JetFighter",
+    "moves": 1,
+    "ranged": 84,
+    "strength": 84,
+    "upgrade": null,
+  },
+  {
+    "kind": "JetBomber",
+    "moves": 1,
+    "ranged": 92,
+    "strength": 52,
+    "upgrade": null,
+  },
+]
+`;
+
+exports[`WASM purchase behavior > Russia unit strengths and health-weighted Army metric agree with native scoring 2`] = `
+[
+  {
+    "cost": 54,
+    "item": {
+      "kind": "Unit",
+      "unit": "Scout",
+    },
+  },
+  {
+    "cost": 153,
+    "item": {
+      "kind": "Unit",
+      "unit": "Settler",
+    },
+  },
+  {
+    "cost": 36,
+    "item": {
+      "kind": "Unit",
+      "unit": "Spearman",
+    },
+  },
+  {
+    "cost": 59,
+    "item": {
+      "kind": "Unit",
+      "unit": "Archer",
+    },
+  },
+  {
+    "cost": 68,
+    "item": {
+      "kind": "Unit",
+      "unit": "Pikeman",
+    },
+  },
+  {
+    "cost": 96,
+    "item": {
+      "kind": "Unit",
+      "unit": "Crossbowman",
+    },
+  },
+  {
+    "cost": 94,
+    "item": {
+      "kind": "Unit",
+      "unit": "Musketman",
+    },
+  },
+  {
+    "cost": 49,
+    "item": {
+      "kind": "Unit",
+      "unit": "Horseman",
+    },
+  },
+  {
+    "cost": 91,
+    "item": {
+      "kind": "Unit",
+      "unit": "Knight",
+    },
+  },
+  {
+    "cost": 170,
+    "item": {
+      "kind": "Unit",
+      "unit": "Cavalry",
+    },
+  },
+  {
+    "cost": 231,
+    "item": {
+      "kind": "Unit",
+      "unit": "Tank",
+    },
+  },
+  {
+    "cost": 315,
+    "item": {
+      "kind": "Unit",
+      "unit": "AutonomousArmour",
+    },
+  },
+  {
+    "cost": 130,
+    "item": {
+      "kind": "Unit",
+      "unit": "Rifleman",
+    },
+  },
+  {
+    "cost": 180,
+    "item": {
+      "kind": "Unit",
+      "unit": "Infantry",
+    },
+  },
+  {
+    "cost": 248,
+    "item": {
+      "kind": "Unit",
+      "unit": "HunterKiller",
+    },
+  },
+  {
+    "cost": 155,
+    "item": {
+      "kind": "Unit",
+      "unit": "FieldCannon",
+    },
+  },
+  {
+    "cost": 198,
+    "item": {
+      "kind": "Unit",
+      "unit": "Artillery",
+    },
+  },
+  {
+    "cost": 252,
+    "item": {
+      "kind": "Unit",
+      "unit": "CombatDrone",
+    },
+  },
+  {
+    "cost": 552,
+    "item": {
+      "kind": "Unit",
+      "unit": "StealthFighter",
+    },
+  },
+  {
+    "cost": 636,
+    "item": {
+      "kind": "Unit",
+      "unit": "StealthBomber",
+    },
+  },
+  {
+    "cost": 49,
+    "item": {
+      "kind": "Unit",
+      "unit": "Phalangite",
+    },
+  },
+  {
+    "cost": 75,
+    "item": {
+      "kind": "Unit",
+      "unit": "CompositeArcher",
+    },
+  },
+  {
+    "cost": 67,
+    "item": {
+      "kind": "Unit",
+      "unit": "Cataphract",
+    },
+  },
+  {
+    "cost": 122,
+    "item": {
+      "kind": "Unit",
+      "unit": "Arquebusier",
+    },
+  },
+  {
+    "cost": 125,
+    "item": {
+      "kind": "Unit",
+      "unit": "Cuirassier",
+    },
+  },
+  {
+    "cost": 153,
+    "item": {
+      "kind": "Unit",
+      "unit": "TrenchInfantry",
+    },
+  },
+  {
+    "cost": 175,
+    "item": {
+      "kind": "Unit",
+      "unit": "Howitzer",
+    },
+  },
+  {
+    "cost": 198,
+    "item": {
+      "kind": "Unit",
+      "unit": "EarlyTank",
+    },
+  },
+  {
+    "cost": 340,
+    "item": {
+      "kind": "Unit",
+      "unit": "Biplane",
+    },
+  },
+  {
+    "cost": 211,
+    "item": {
+      "kind": "Unit",
+      "unit": "MechanisedInfantry",
+    },
+  },
+  {
+    "cost": 270,
+    "item": {
+      "kind": "Unit",
+      "unit": "MainBattleTank",
+    },
+  },
+  {
+    "cost": 222,
+    "item": {
+      "kind": "Unit",
+      "unit": "RocketArtillery",
+    },
+  },
+  {
+    "cost": 470,
+    "item": {
+      "kind": "Unit",
+      "unit": "JetFighter",
+    },
+  },
+  {
+    "cost": 540,
+    "item": {
+      "kind": "Unit",
+      "unit": "JetBomber",
+    },
+  },
+]
+`;
+
+exports[`WASM purchase behavior > Russia unit strengths and health-weighted Army metric agree with native scoring 3`] = `2519`;
 
 exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, matching WASM for India 1`] = `
 [

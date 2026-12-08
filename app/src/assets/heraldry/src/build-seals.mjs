@@ -499,6 +499,54 @@ function rome(S) {
   S.cut(fringe + 'M242 388H270', 1.2);
 }
 
+function russia(S) {
+  // Monomakh's Cap: the sable-trimmed domed crown of Rus' topped with a cross, framed by wheat ears.
+  // Wheat wreath cradling the base
+  for (const side of [-1, 1]) {
+    const stem = `M${256 + side * 20} 378Q${256 + side * 126} 342 ${256 + side * 136} 218`;
+    S.solid(
+      `M${256 + side * 18} 382Q${256 + side * 130} 346 ${256 + side * 140} 218L${256 + side * 132} 218Q${256 + side * 122} 338 ${256 + side * 18} 374Z`,
+      { halo: 2.2, clip: 'field' },
+    );
+    for (let k = 0; k < 5; k++) {
+      const t = 0.25 + k * 0.16;
+      const y = 352 - k * 27;
+      const x = 256 + side * (78 + Math.sin(t * Math.PI) * 56);
+      const ang = side * (32 - k * 9);
+      S.solid(leaf([x, y], ang, 30, 9).d, { halo: 1.8, clip: 'field' });
+    }
+    void stem;
+  }
+  // Fur trim band (sable)
+  const brim = 'M146 318Q256 302 366 318C374 342 368 364 352 370Q256 356 160 370C144 364 138 342 146 318Z';
+  S.solid(brim, { halo: 3.4 });
+  S.clip('brim', brim);
+  S.shade('M256 300H380V380H256Z', { a: 62, s: 3.2, w: 1.1 }, { clip: 'brim' });
+  let fur = '';
+  for (let x = 160; x <= 352; x += 14) fur += `M${x} 316L${x - 4} 366`;
+  S.cut(fur, 1.3, { clip: 'brim' });
+  // Eight-lobed gold dome rising above the sable brim
+  const dome = 'M162 316C164 236 202 184 256 176C310 184 348 236 350 316Q256 300 162 316Z';
+  S.solid(dome, { halo: 3.4 });
+  S.clip('dome', dome);
+  S.shade('M256 172H360V322H256Z', { a: 60, s: 3.2, w: 1.1 }, { clip: 'dome' });
+  S.cut(
+    'M256 178V304M256 178C220 202 198 248 196 310M256 178C292 202 314 248 316 310M168 274Q256 260 344 274',
+    1.5,
+    { clip: 'dome' },
+  );
+  // Crown jewels on the dome
+  S.cutFill(circle(256, 242, 10) + circle(212, 258, 7) + circle(300, 258, 7));
+  S.solid(star4(256, 242, 7.5, 2.2), { halo: 0.8 });
+  // Finial orb and Orthodox-style cross
+  S.solid(circle(256, 166, 16), { halo: 2.6 });
+  S.cut(circle(256, 166, 10), 1.2);
+  S.solid(
+    rect(250, 96, 12, 62) + rect(230, 114, 52, 11) + rect(240, 102, 32, 7) + poly([[240, 140], [272, 132], [272, 139], [240, 147]]),
+    { halo: 2.6 },
+  );
+}
+
 const FACTIONS = {
   switzerland: ['Switzerland', switzerland],
   india: ['India', india],
@@ -511,6 +559,7 @@ const FACTIONS = {
   aztecs: ['Aztecs', aztecs],
   egypt: ['Egypt', egypt],
   rome: ['Rome', rome],
+  russia: ['Russia', russia],
 };
 
 const only = process.argv[2];
@@ -608,6 +657,12 @@ const GLYPHS = {
     fill(rect(4.6, 4.7, 14.8, 1.6) + rect(4.8, 6.3, 1.6, 3.9) + rect(17.6, 6.3, 1.6, 3.9)),
     fill(ring(12, 10.4, 1.7, 3.9)),
     fill(circle(12, 17.4, 3.1)),
+  ],
+  russia: () => [
+    // Monomakh's Cap: cross finial, royal dome, sable fur brim
+    fill(rect(11.1, 1.4, 1.8, 7.6) + rect(8.4, 3.6, 7.2, 1.6) + rect(9.6, 6.2, 4.8, 1.2)),
+    fill('M5 17.4C5.2 11.4 8.2 8.2 12 7.8C15.8 8.2 18.8 11.4 19 17.4Q12 16.2 5 17.4Z'),
+    fill('M3.2 18.2Q12 16.9 20.8 18.2C21.4 19.9 21 21.6 19.6 22.1Q12 21 4.4 22.1C3 21.6 2.6 19.9 3.2 18.2Z'),
   ],
 };
 

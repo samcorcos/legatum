@@ -121,7 +121,8 @@ pub mod rules;
 /// 122: Promotion heal on level-up (#1171): the +20 HP promotion heal (`promotion::PROMOTION_HEAL_HP`, capped at 100) now applies automatically when a unit gains a level in `rules::promotion::grant_xp` during turn resolution (before the next turn starts) rather than when queuing `Order::PromoteUnit`. `Event::UnitPromoted` gains `healed`; `Event::UnitSpecialized` drops `healed`. Save shape is unchanged.
 /// 123: Stock Exchange requires 1 Oil (`resources::SUPPLY_TIERS`, keeping Bank's Niter), and Fusion Power waives Stock Exchange's Oil alongside Factory's Coal and Research Lab's Oil (`resources::fusion_waives`, `building_need_for`; #1193). Food buildings (Mill, Supermarket) and Air Defence remain free of strategic supply. Save shape is unchanged.
 /// 124: Mongols start with a Horseman and a Scout instead of a Spearman and a Scout (#1204): `game::starting_units` spawns `[UnitKind::Scout, UnitKind::Horseman]` for `Faction::Mongols` unless `FactionRule::MongolsStartHorseman` is ablated. Save shape is unchanged.
-pub const RULES_VERSION: u32 = 124;
+/// 125: Russia joins (#1217): Mass Conscription (`FactionRule::RussiaConscription`) halves Production and Gold cost of land military units (Melee, Ranged, Mounted; not Scouts, Settlers, or Aircraft) while requiring city population >= 2 and consuming 1 population on completion/purchase (with `settle_territory` border release and pop-1 pause/bank); Cossack (`FactionRule::RussiaCossack`) replaces Cavalry with +20% combat strength in or adjacent to own territory; Zemstvo (`FactionRule::RussiaZemstvo`) replaces Mill with +4 Food and +1 Production; Scorched Earth (`GoalRule::ScorchedEarth`, `Action::ScorchedEarth`, `FactionRule::RussiaGoal`) destroys all owned tile improvements (requires >= 20 standing improvements) for +2 permanent VP (`Player::scorched_earth_used`, `Event::ScorchedEarth`).
+pub const RULES_VERSION: u32 = 125;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;

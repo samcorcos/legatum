@@ -91,7 +91,7 @@ export const BUILDING_KINDS: BuildingKind[] = [
 ];
 /** Every technology in research order: five or six per era, nine eras (core `eras::TECHS`, exported with the rules). */
 export const TECHS: TechId[] = RULES.techOrder as TechId[];
-export const FACTIONS: Faction[] = ["Switzerland", "India", "Byzantium", "Germany", "Celts", "Mongols", "Sparta", "Athens", "Aztecs", "Egypt", "Rome"];
+export const FACTIONS: Faction[] = ["Switzerland", "India", "Byzantium", "Germany", "Celts", "Mongols", "Sparta", "Athens", "Aztecs", "Egypt", "Rome", "Russia"];
 export const GREAT_WORK_ICON = 'milestone-great-library';
 export const GREAT_WORK_NAME = 'World wonder';
 export const GREAT_WORK_RULE = 'Complete a world wonder';
@@ -468,6 +468,7 @@ const UNIQUE_PIECE: Record<Exclude<Faction, 'Aztecs' | 'Celts'>, UniquePiece> & 
   Athens: { name: 'Lyceum', replaces: 'Library', cost: 70, effect: '+5 Science', requires: 'Writing', rules: [] },
   Egypt: { name: 'Royal Granary', replaces: 'Granary', cost: 50, effect: '+3 Food total', rules: [] },
   Rome: { name: 'Castrum', replaces: 'Walls', cost: 100, effect: '+10 city strength', requires: 'Masonry', rules: ['Upgrading a melee unit here restores 50 health.'] },
+  Russia: { name: 'Zemstvo', replaces: 'Mill', cost: 200, effect: '+4 Food, +1 Production', requires: 'Feudalism', rules: [] },
 };
 /** Egypt's Grow project (the Nile): the city grows with its surplus Food instead of building. */
 export const isGrow = (item: ProductionItem | null | undefined): boolean => item?.kind === 'Project' && item.project === 'Grow';
@@ -540,6 +541,7 @@ const CARD_SUMMARY: Partial<Record<Faction, Partial<Record<string, string>>>> = 
   Mongols: { 'u:Cataphract': 'Rides or shoots at range 2; a shot cannot take a city' },
   Athens: { 'b:Library': '+5 Science' },
   Egypt: { 'u:Archer': `${RULES.specialUnitNumbers.chariotArcherMoves} moves, +${RULES.specialUnitNumbers.chariotArcherVolleyPercent}% shooting melee units; Forest or Hills take its whole turn` },
+  Russia: { 'u:Cavalry': `+${RULES.cossackHomelandPercent}% combat strength in or next to own territory` },
 };
 
 /** Core `goals::spec`, exported with the rules: every number a goal counts toward comes from here. */
@@ -659,6 +661,12 @@ export const FACTION_GOAL: Record<Faction, FactionGoal> = {
     ask: () => `Found a city with a level ${RULES.coloniaLevel} melee veteran within ${RULES.coloniaBorderReach} tiles of a rival's land`,
     detail: () => `Found a city with a level ${RULES.coloniaLevel} melee veteran within ${RULES.coloniaBorderReach} tiles of a rival's land. Whoever holds that city scores ${goalVp('Rome')} VP`,
   },
+  Russia: {
+    name: 'Scorched Earth', live: goalLive('Russia'), held: goalHeld('Russia'), icon: 'goal-new-fire', action: 'Enact Scorched Earth',
+    rule: () => `Destroy all owned tile improvements (requires at least ${RULES.russiaScorchedEarthMinImprovements}) for ${goalVp('Russia')} permanent VP`,
+    ask: () => `Enact Scorched Earth with at least ${RULES.russiaScorchedEarthMinImprovements} owned tile improvements`,
+    detail: () => `Destroy every tile improvement your empire owns (requires at least ${RULES.russiaScorchedEarthMinImprovements} standing improvements) to score ${goalVp('Russia')} permanent VP`,
+  },
 };
 
 
@@ -695,6 +703,7 @@ export const FACTION_INFO: Record<Faction, FactionInfo> = {
   Sparta: factionInfo("sparta", "Sparta", "Train in the agoge. Hold the line.", `Spartan military units start at level 1, gain experience 50% faster, and alone can reach level 6, Spartan Veteran. Each level adds ${RULES.promotion.strengthPercent}% to a unit's strength. Hoplites gain +${HOPLITE_PHALANX_STRENGTH} strength next to another Hoplite. The melee line fights at full strength when wounded. Destroying an enemy military unit restores up to 100 health, shared among surviving Spartan melee infantry that hit it that turn. Capturing a city fully heals Spartan melee infantry within 2 tiles.`, uniquePieceText(UNIQUE_PIECE.Sparta), goalLine('Sparta'), `Settlers and non-military buildings cost 50% more Production, except Walls and its upgrades and the Agoge.`),
   Athens: factionInfo("athens", "Athens", "Debate in the agora. Study at the Lyceum.", "Every ruin also gives you 20 Science.", uniquePieceText(UNIQUE_PIECE.Athens), goalLine('Athens'), `Markets yield only +1 Gold instead of +3, at the normal ${RULES.buildingStats.Market.cost} Production cost. A rival that captures one of your cities gets one free technology you know and it lacks (once per city for each rival).`),
   Rome: factionInfo('rome', 'Rome', 'Serve the legion. Earn the land.', 'A full-health melee veteran (level 1 or higher) can found a city; the unit is consumed.', 'Legionary replaces the Phalangite: a city it founds starts at population 2. ' + uniquePieceText(UNIQUE_PIECE.Rome), goalLine('Rome'), 'Rome cannot train or buy Settlers.'),
+  Russia: factionInfo('russia', 'Russia', 'Endless land. Endless levies.', 'Mass Conscription: land military units (melee, ranged, mounted; not Scouts or Aircraft) cost 50% Production and 50% Gold.', `Cossack replaces Cavalry: +${RULES.cossackHomelandPercent}% combat strength in or next to own territory. ` + uniquePieceText(UNIQUE_PIECE.Russia), goalLine('Russia'), 'Every land military unit requires city population 2+ and consumes 1 population on training or purchase.'),
 
 };
 
@@ -755,7 +764,7 @@ export const factionName = (faction: Faction): string => FACTION_INFO[faction].n
 export const FACTION_ADJECTIVE: Record<Faction, string> = {
   Switzerland: 'Swiss', Mongols: 'Mongol', Sparta: 'Spartan', Germany: 'German',
   Aztecs: 'Aztec', India: 'Indian', Byzantium: 'Byzantine', Celts: 'Celtic', Athens: 'Athenian',
-  Egypt: 'Egyptian', Rome: 'Roman',
+  Egypt: 'Egyptian', Rome: 'Roman', Russia: 'Russian',
 };
 
 /** Faction replacement names, generated from core (`data::building_name_for`, `unit_name_for`). */
@@ -847,6 +856,7 @@ export const FACTION_PIECES: Record<Exclude<Faction, 'Aztecs' | 'Celts'>, { item
   Athens: { item: { kind: 'Building', building: 'Library' }, name: 'Lyceum' },
   Egypt: { item: { kind: 'Building', building: 'Granary' }, name: 'Royal Granary' },
   Rome: { item: { kind: 'Building', building: 'Walls' }, name: 'Castrum' },
+  Russia: { item: { kind: 'Building', building: 'Mill' }, name: 'Zemstvo' },
 };
 
 /** What a production card says about an item: a faction piece's own short line, else the description. */
@@ -1039,6 +1049,7 @@ export function specialUnitEdge(faction: Faction): string {
     case 'Mongols': return `${own.ranged} ranged · range ${own.range}: shoots or charges each turn`;
     case 'Byzantium': return `+${own.strength - plain.strength} strength, +${own.cost - plain.cost} Production`;
     case 'Rome': return 'A city it founds starts at population 2';
+    case 'Russia': return `+${RULES.cossackHomelandPercent}% combat strength in or next to own territory`;
   }
 }
 export function buildingStatsFor(faction: Faction, kind: BuildingKind) {

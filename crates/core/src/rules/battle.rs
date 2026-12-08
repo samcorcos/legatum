@@ -125,6 +125,14 @@ fn unit_defense_on(
         u.kind,
         has_phalanx_neighbour(state, u),
     );
+    combat::add_cossack_homeland_bonus_rules(
+        &mut strength,
+        off,
+        faction,
+        made_by,
+        u.kind,
+        combat::in_or_adjacent_own_territory(state, u.owner, u.pos),
+    );
     crate::resources::add_unsupplied(
         &mut strength,
         made_by,
@@ -207,6 +215,14 @@ fn plan_fight_inner(
         target_wounded,
     );
     let rules = state.setup.rule_experiments;
+    combat::add_cossack_homeland_bonus_rules(
+        &mut attacker_strength,
+        rules.faction_rules_off,
+        state.player(a.owner).faction,
+        state.made_by(a),
+        a.kind,
+        combat::in_or_adjacent_own_territory(state, a.owner, a.pos),
+    );
     let covered = siege_cover(state, a);
     if let Target::Unit(d) = target {
         let d_unit = &state.units[&d];
@@ -280,6 +296,14 @@ fn plan_fight_inner(
                     state.made_by(d),
                     d.kind,
                     has_phalanx_neighbour(state, d),
+                );
+                combat::add_cossack_homeland_bonus_rules(
+                    &mut strength,
+                    state.setup.rule_experiments.faction_rules_off,
+                    state.player(d.owner).faction,
+                    state.made_by(d),
+                    d.kind,
+                    combat::in_or_adjacent_own_territory(state, d.owner, d.pos),
                 );
                 crate::resources::add_unsupplied(
                     &mut strength,
@@ -1451,6 +1475,14 @@ pub fn resolve_ranged(
                 state.made_by(u),
                 u.kind,
                 has_phalanx_neighbour(state, u),
+            );
+            combat::add_cossack_homeland_bonus_rules(
+                &mut defense,
+                state.setup.rule_experiments.faction_rules_off,
+                state.player(u.owner).faction,
+                state.made_by(u),
+                u.kind,
+                combat::in_or_adjacent_own_territory(state, u.owner, u.pos),
             );
             crate::resources::add_unsupplied(
                 &mut defense,

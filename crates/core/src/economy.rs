@@ -1510,6 +1510,8 @@ fn undiscounted_production_cost(
         (faction_cost * 3 + 1) / 2
     } else if mongols_horse_discount(state, owner, item) {
         faction_cost * MONGOLS_HORSE_COST_PERCENT / 100
+    } else if russia_conscription_applies(state, owner, item) {
+        faction_cost * data::RUSSIA_CONSCRIPTION_COST_PERCENT / 100
     } else {
         faction_cost
     };
@@ -1543,6 +1545,33 @@ pub fn mongols_horse_discount(
             .rule_experiments
             .rule_off(FactionRule::MongolsHorseDiscount)
         && matches!(item, ProductionItem::Unit { unit } if data::is_horse_mounted(unit))
+}
+
+/// Russia's Mass Conscription (#1217): halves Production (and Gold) cost of land military units
+/// (Melee, Ranged, Mounted; not Scouts, Settlers, or Aircraft), requires city population >= 2,
+/// and consumes 1 population on completion or purchase.
+pub fn russia_conscription_applies(
+    state: &GameState,
+    owner: crate::types::PlayerId,
+    item: ProductionItem,
+) -> bool {
+    state.player(owner).faction == Faction::Russia
+        && !state
+            .setup
+            .rule_experiments
+            .rule_off(FactionRule::RussiaConscription)
+        && matches!(item, ProductionItem::Unit { unit } if data::is_conscript_unit(unit))
+}
+
+/// Whether completing or buying `item` consumes 1 city population (and requires population >= 2).
+pub fn consumes_population(
+    state: &GameState,
+    owner: crate::types::PlayerId,
+    item: ProductionItem,
+) -> bool {
+    item == ProductionItem::Unit {
+        unit: UnitKind::Settler,
+    } || russia_conscription_applies(state, owner, item)
 }
 
 fn military_science_discount(
@@ -1787,6 +1816,12 @@ pub fn buy_quote(state: &GameState, city: &City, item: ProductionItem) -> Option
             production.total * MONGOLS_HORSE_COST_PERCENT / 100 - production.total,
         );
     }
+    if russia_conscription_applies(state, city.owner, item) {
+        production.add(
+            "Russia: Mass Conscription -50%",
+            production.total * data::RUSSIA_CONSCRIPTION_COST_PERCENT / 100 - production.total,
+        );
+    }
     if matches!(item, ProductionItem::Improvement { improvement, tile } if crate::improvements::is_repair_kind(state, tile, improvement))
     {
         production.add("Repair (50%)", production.total / 2 - production.total);
@@ -1932,19 +1967,31 @@ pub(crate) fn buy_check_with_supply<R: Reason>(
             }),
         ));
     }
-    if item
-        == (ProductionItem::Unit {
-            unit: UnitKind::Settler,
-        })
-        && city.population < SETTLER_MIN_POP
-    {
+    if consumes_population(state, city.owner, item) && city.population < SETTLER_MIN_POP {
+        let name = match item {
+            ProductionItem::Unit { unit } => {
+                data::unit_name_for(state.player(city.owner).faction, unit)
+            }
+            _ => "Settler",
+        };
         return Some((
             BuyBlock::SettlerPopulation,
             R::word(|| {
-                format!(
-                    "Settler needs population {SETTLER_MIN_POP} (currently {})",
-                    city.population
-                )
+                if item
+                    == (ProductionItem::Unit {
+                        unit: UnitKind::Settler,
+                    })
+                {
+                    format!(
+                        "Settler needs population {SETTLER_MIN_POP} (currently {})",
+                        city.population
+                    )
+                } else {
+                    format!(
+                        "{name} needs population {SETTLER_MIN_POP} (Mass Conscription; currently {})",
+                        city.population
+                    )
+                }
             }),
         ));
     }
@@ -2373,8 +2420,8 @@ pub(crate) fn production_check_at_era<R: Reason>(
             building_check_at_era(state, city, building, starting, era)
                 .or_else(|| crate::landmarks::check(state, city, building, tile))
         }
-        // As in Civ 6, a Settler needs population 2 to be chosen, queued or continued: it
-        // consumes one population on completion.
+        // As in Civ 6, a Settler (and Russian Mass Conscription land military) needs population 2
+        // to be chosen, queued or continued: it consumes one population on completion.
         ProductionItem::Unit {
             unit: UnitKind::Settler,
         } if city.population < SETTLER_MIN_POP => Some(R::word(|| {
@@ -2383,6 +2430,18 @@ pub(crate) fn production_check_at_era<R: Reason>(
                 city.population
             )
         })),
+        ProductionItem::Unit { unit }
+            if russia_conscription_applies(state, city.owner, item)
+                && city.population < SETTLER_MIN_POP =>
+        {
+            Some(R::word(|| {
+                format!(
+                    "{} needs population {SETTLER_MIN_POP} (Mass Conscription; currently {})",
+                    data::unit_name_for(state.player(city.owner).faction, unit),
+                    city.population
+                )
+            }))
+        }
         ProductionItem::Improvement { improvement, tile } => {
             crate::improvements::check(state, city, improvement, tile)
         }

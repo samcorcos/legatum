@@ -467,6 +467,54 @@ pub fn add_rome_barbarian_bonus_rules(
     }
 }
 
+/// The breakdown line of Russia's Cossack homeland defence bonus.
+pub const COSSACK_HOMELAND_LABEL: &str = "Cossack: homeland defence (+20%)";
+
+/// Whether `pos` is in `owner`'s territory or adjacent to a tile owned by `owner`.
+pub fn in_or_adjacent_own_territory(
+    state: &crate::state::GameState,
+    owner: crate::types::PlayerId,
+    pos: crate::hex::Hex,
+) -> bool {
+    state.map.get(pos).is_some_and(|t| t.owner == Some(owner))
+        || pos
+            .neighbors()
+            .into_iter()
+            .any(|h| state.map.get(h).is_some_and(|t| t.owner == Some(owner)))
+}
+
+/// Strength a Russian Cossack gains when fighting in or adjacent to own territory
+/// (`data::COSSACK_HOMELAND_PERCENT` of its base strength, rounded down).
+pub fn cossack_homeland_bonus_rules(
+    off: FactionRuleSet,
+    faction: Faction,
+    made_by: Faction,
+    kind: UnitKind,
+    homeland: bool,
+) -> i32 {
+    if homeland && data::is_cossack_rules(off, made_by, kind) {
+        let stats = data::unit_stats_made_by_rules(off, faction, made_by, kind);
+        stats.strength * data::COSSACK_HOMELAND_PERCENT / 100
+    } else {
+        0
+    }
+}
+
+/// Add Russia's Cossack homeland defence bonus to a strength breakdown.
+pub fn add_cossack_homeland_bonus_rules(
+    b: &mut Breakdown,
+    off: FactionRuleSet,
+    faction: Faction,
+    made_by: Faction,
+    kind: UnitKind,
+    homeland: bool,
+) {
+    let bonus = cossack_homeland_bonus_rules(off, faction, made_by, kind, homeland);
+    if bonus != 0 {
+        b.add(COSSACK_HOMELAND_LABEL, bonus);
+    }
+}
+
 /// Build an attacker's strength in the same order for resolution and both forecasts.
 /// `meeting` is only meaningful for a melee fight; `city` adds the city-specific modifiers.
 /// `faction` is the owner's (its faction-wide rules); `made_by` the faction whose version of the

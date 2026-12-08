@@ -188,6 +188,13 @@ fn class_bonuses(view: &PlayerView, u: &UnitView, d: &UnitView, ranged: bool) ->
                 u.kind,
                 ranged,
                 d.owner.is_barbarian(),
+            )
+            + combat::cossack_homeland_bonus_rules(
+                off,
+                view.faction_of(u.owner),
+                view.made_by(u),
+                u.kind,
+                super::view_in_or_adjacent_own_territory(view, u.owner, u.pos),
             );
     let defense =
         combat::fight_class_bonus_for_rules(off, view.made_by(d), d.kind, u.kind, false, ranged).1
@@ -216,6 +223,13 @@ fn class_bonuses(view: &PlayerView, u: &UnitView, d: &UnitView, ranged: bool) ->
                 d.kind,
                 false,
                 u.owner.is_barbarian(),
+            )
+            + combat::cossack_homeland_bonus_rules(
+                off,
+                view.faction_of(d.owner),
+                view.made_by(d),
+                d.kind,
+                super::view_in_or_adjacent_own_territory(view, d.owner, d.pos),
             );
     (attack, defense)
 }
@@ -253,6 +267,14 @@ fn defense_on_city(view: &PlayerView, city: &CityView, u: &UnitView, fortify: i3
         made_by,
         u.kind,
         phalanx_neighbour(view, u),
+    );
+    combat::add_cossack_homeland_bonus_rules(
+        &mut d,
+        view.rule_experiments.faction_rules_off,
+        view.faction_of(u.owner),
+        made_by,
+        u.kind,
+        super::view_in_or_adjacent_own_territory(view, u.owner, city.pos),
     );
     crate::resources::add_unsupplied(&mut d, made_by, u.kind, false, u.unsupplied);
     d.total

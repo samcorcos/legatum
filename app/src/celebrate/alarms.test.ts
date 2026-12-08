@@ -85,7 +85,7 @@ describe('alarmsForTurn', () => {
   });
 
   it('headline: the faction as a people, always "declare"', () => {
-    const faction = ({ Switzerland: 'Swiss', India: 'Indians', Byzantium: 'Byzantines', Germany: 'Germans', Celts: 'Celts', Mongols: 'Mongols', Sparta: 'Spartans', Athens: 'Athenians', Aztecs: 'Aztecs', Egypt: 'Egyptians', Rome: 'Romans' } as const)[named(1).faction];
+    const faction = ({ Switzerland: 'Swiss', India: 'Indians', Byzantium: 'Byzantines', Germany: 'Germans', Celts: 'Celts', Mongols: 'Mongols', Sparta: 'Spartans', Athens: 'Athenians', Aztecs: 'Aztecs', Egypt: 'Egyptians', Rome: 'Romans', Russia: 'Russians' } as const)[named(1).faction];
     expect(alarmHeadline(view, alarmsForTurn([war(0, 1, [1])], prev, view))).toBe(`The ${faction} declare war on you`);
   });
 
@@ -170,7 +170,7 @@ describe('victory hold alarm', () => {
   };
   const faction = (team: number) => {
     const f = named(team).faction;
-    return ({ Switzerland: 'Swiss', India: 'Indians', Byzantium: 'Byzantines', Germany: 'Germans', Celts: 'Celts', Mongols: 'Mongols', Sparta: 'Spartans', Athens: 'Athenians', Aztecs: 'Aztecs', Egypt: 'Egyptians', Rome: 'Romans' } as const)[f];
+    return ({ Switzerland: 'Swiss', India: 'Indians', Byzantium: 'Byzantines', Germany: 'Germans', Celts: 'Celts', Mongols: 'Mongols', Sparta: 'Spartans', Athens: 'Athenians', Aztecs: 'Aztecs', Egypt: 'Egyptians', Rome: 'Romans', Russia: 'Russians' } as const)[f];
   };
 
   it('every viewer gets one: yours, your ally\'s and a rival\'s, each worded from their side', () => {

@@ -196,6 +196,7 @@ pub fn visible_events(
                 | Event::TombPaused { .. }
                 | Event::TombRaised { .. }
                 | Event::SignalBroadcast { .. }
+                | Event::ScorchedEarth { .. }
                 | Event::RoadsLaid { .. }
                 | Event::WildCalled { .. }
                 | Event::MegaprojectStarted { .. }

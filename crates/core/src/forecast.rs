@@ -239,6 +239,14 @@ pub fn forecast_city_strike(
             phalanx_neighbour(view, unit),
         );
     }
+    combat::add_cossack_homeland_bonus_rules(
+        &mut attacker_defense,
+        view.rule_experiments.faction_rules_off,
+        view.faction_of(unit.owner),
+        view.made_by(unit),
+        unit.kind,
+        view_in_or_adjacent_own_territory(view, unit.owner, pos),
+    );
     crate::resources::add_unsupplied(
         &mut attacker_defense,
         view.made_by(unit),
@@ -267,6 +275,19 @@ fn phalanx_neighbour(view: &PlayerView, u: &crate::view::UnitView) -> bool {
                     && crate::data::is_hoplite_rules(off, view.made_by(o), o.kind)
             })
         })
+}
+
+/// Whether `pos` is in `owner`'s territory or adjacent to a tile owned by `owner` in the view.
+pub(crate) fn view_in_or_adjacent_own_territory(
+    view: &PlayerView,
+    owner: PlayerId,
+    pos: Hex,
+) -> bool {
+    view.tile(pos).is_some_and(|t| t.owner == Some(owner))
+        || pos
+            .neighbors()
+            .into_iter()
+            .any(|h| view.tile(h).is_some_and(|t| t.owner == Some(owner)))
 }
 
 /// Whether a known city fires in the ranged phase: it has Walls (any tier) and HP left
@@ -717,6 +738,14 @@ pub fn forecast_attack_mode(
         expected_damage: 0,
         break_chance: 0,
     });
+    combat::add_cossack_homeland_bonus_rules(
+        &mut attacker_strength,
+        view.rule_experiments.faction_rules_off,
+        view.faction_of(att.owner),
+        view.made_by(&att),
+        att.kind,
+        view_in_or_adjacent_own_territory(view, att.owner, att.pos),
+    );
     if let Defender::Unit { owner, kind, .. } = defender {
         combat::add_fight_class_bonus_rules(
             &mut attacker_strength,
@@ -779,6 +808,14 @@ pub fn forecast_attack_mode(
                     made_by,
                     kind,
                     phalanx_neighbour(view, u),
+                );
+                combat::add_cossack_homeland_bonus_rules(
+                    &mut strength,
+                    view.rule_experiments.faction_rules_off,
+                    faction,
+                    made_by,
+                    kind,
+                    view_in_or_adjacent_own_territory(view, u.owner, target),
                 );
                 crate::resources::add_unsupplied(&mut strength, made_by, kind, false, u.unsupplied);
             }

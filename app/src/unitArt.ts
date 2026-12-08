@@ -43,6 +43,7 @@ const FACTION_ART: Partial<Record<Faction, Partial<Record<UnitKind, string>>>> =
   Rome: { Phalangite: 'legionary' },
   Aztecs: { Spearman: 'eagle-warrior' },
   Egypt: { Archer: 'chariot-archer' },
+  Russia: { Cavalry: 'cossack' },
   Celts: { Phalangite: 'gaesatae' },
   Athens: { CompositeArcher: 'peltast' },
   India: { Knight: 'war-elephant' },

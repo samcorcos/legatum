@@ -3818,14 +3818,35 @@ impl Planner<'_> {
                 if threatened {
                     0
                 } else {
-                    let food_support = peaceful_opening_chain
+                    let food_support = (peaceful_opening_chain
                         && c.population < 2
-                        && opt.improvement.as_ref().is_some_and(|i| i.gain.food > 0);
-                    let base = self.improvement_value(opt);
-                    if base > 0 && food_support {
-                        base + self.decisions.settler_chain_priority * 3
+                        && opt.improvement.as_ref().is_some_and(|i| i.gain.food > 0))
+                        || (self.faction == Faction::Russia
+                            && c.population < 3
+                            && opt.improvement.as_ref().is_some_and(|i| i.gain.food > 0));
+                    let russia_goal_push = if self.faction == Faction::Russia
+                        && self.goal_pending()
+                        && self
+                            .view()
+                            .actions
+                            .scorched_earth
+                            .as_ref()
+                            .is_some_and(|se| se.improvements < se.required)
+                    {
+                        65
                     } else {
-                        base
+                        0
+                    };
+                    let base = self.improvement_value(opt);
+                    if base > 0 {
+                        base + russia_goal_push
+                            + if food_support {
+                                self.decisions.settler_chain_priority * 3
+                            } else {
+                                0
+                            }
+                    } else {
+                        0
                     }
                 }
             }
@@ -4167,6 +4188,18 @@ impl Planner<'_> {
                     }
                 }
                 unit if composition::is_combat(unit) => {
+                    // Russia Mass Conscription: avoid draining a pop-2 city down to pop 1 before
+                    // it has a Granary unless it is threatened or the empire is short on defenders.
+                    if self.faction == Faction::Russia
+                        && opt.consumes_population
+                        && c.population <= 2
+                        && !threatened
+                        && self.ctx.threat[ci] == 0
+                        && !data::has_building(&d.buildings, BuildingKind::Granary)
+                        && t.army >= cities
+                    {
+                        return 0;
+                    }
                     // A Pikeman takes the Iron a Forge-ready city is waiting for unless its
                     // strength is worth more than the Production the Forge would add.
                     if let Some(iron) = legatum_core::resources::unit_need(unit)
@@ -4528,7 +4561,18 @@ impl Planner<'_> {
                     }
                     + match building {
                         BuildingKind::Mill | BuildingKind::Supermarket => {
-                            if d.yields.total.food - 2 * c.population < 4 {
+                            if self.faction == Faction::Russia
+                                && building == BuildingKind::Mill
+                                && self
+                                    .rule_on(legatum_core::experiments::FactionRule::RussiaZemstvo)
+                            {
+                                // Zemstvo gives +4 Food and +1 Production, fueling Mass Conscription.
+                                if d.yields.total.food - 2 * c.population < 5 {
+                                    240 + k.economy * 3 + k.expansion
+                                } else {
+                                    140 + k.economy * 2
+                                }
+                            } else if d.yields.total.food - 2 * c.population < 4 {
                                 180 + k.economy * 3 + k.expansion
                             } else {
                                 50 + k.economy
@@ -4639,6 +4683,13 @@ impl Planner<'_> {
                                 // Royal Granary gives +3 base Food (+4.5 with Nile), acting as
                                 // both Granary and Workshop for Hard Egypt.
                                 160 + k.economy * 2 + k.expansion
+                            } else if self.faction == Faction::Russia
+                                && self.rule_on(
+                                    legatum_core::experiments::FactionRule::RussiaConscription,
+                                )
+                            {
+                                // Russia needs Food to stay >= pop 2 and sustain Mass Conscription.
+                                180 + k.economy * 2 + k.expansion
                             } else {
                                 100 + k.economy * 2 + k.expansion
                             }

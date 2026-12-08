@@ -279,6 +279,9 @@ pub fn default_veteran_name(faction: Faction, kind: UnitKind, id: UnitId) -> Str
         (Switzerland, Some(Melee)) => ["Swiss Guard", "Alpine Pike", "Halberdiers"],
         (Switzerland, Some(Ranged)) => ["Crossbow Guild", "Marksmen", "Redoubt Battery"],
         (Switzerland, Some(Mounted)) => ["Dragoon Corps", "Alpine Lancers", "Swiss Horse"],
+        (Russia, Some(Melee)) => ["Streltsy", "Preobrazhensky", "Guards Division"],
+        (Russia, Some(Ranged)) => ["Siberian Rifles", "Katyusha Battery", "Jaeger Corps"],
+        (Russia, Some(Mounted)) => ["Don Cossacks", "Hussar Regiment", "Guard Lancers"],
         (_, _) => ["Veteran Corps", "Guard Regiment", "Vanguard"],
     };
     let ord = ordinal(id.0.saturating_add(1));

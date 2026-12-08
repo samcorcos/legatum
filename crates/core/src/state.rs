@@ -1014,6 +1014,10 @@ pub struct Player {
     /// (`goals::tomb_city`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tomb_city: Option<CityId>,
+    /// Russia's Scorched Earth (`Action::ScorchedEarth`, `goals::GoalRule::ScorchedEarth`):
+    /// whether the one-time action has been used.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub scorched_earth_used: bool,
     /// Free technologies a rival's Share the Signal broadcast left this empire to choose
     /// (`Action::ChooseFreeTechs`). The prompt persists across turns; nothing auto-picks.
     #[serde(default, skip_serializing_if = "is_zero_u8")]
@@ -1247,6 +1251,7 @@ static BARBARIAN_PLAYER: std::sync::LazyLock<Player> = std::sync::LazyLock::new(
     tomb_work: false,
     tomb_turns: 0,
     tomb_city: None,
+    scorched_earth_used: false,
     faction_goal_reached_before: false,
     free_techs_pending: 0,
     free_techs_from: None,

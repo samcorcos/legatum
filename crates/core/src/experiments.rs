@@ -144,6 +144,13 @@ faction_rules! {
     // Mongols start with a Horseman instead of a Spearman (rules 124, #1204): the starting
     // escort in `game::try_new_game` is a Horseman alongside the Scout.
     MongolsStartHorseman => ("mongols_start_horseman", Mongols, Strength),
+    // Russia (rules 125, #1217): Mass Conscription halves land military Production/Gold cost and
+    // consumes 1 population (pop >= 2 gate); Cossack (+20% in/adjacent own territory); Zemstvo
+    // (+4 Food, +1 Production); Scorched Earth goal.
+    RussiaConscription => ("russia_conscription", Russia, Strength),
+    RussiaCossack => ("russia_cossack", Russia, Strength),
+    RussiaZemstvo => ("russia_zemstvo", Russia, Strength),
+    RussiaGoal => ("russia_goal", Russia, Strength),
 }
 
 impl FactionRule {

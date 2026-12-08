@@ -219,4 +219,25 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     ],
     counteredBy: 'Capture an Athenian city for a free technology Athens knows.',
   },
+  Russia: {
+    identity: 'Endless land, endless levies',
+    lore: 'Across vast steppe and forest, Russia raised massive conscript armies from its populous heartland and burned the countryside before invaders.',
+    ratings: { aggression: 4, economy: 3, complexity: 3 },
+    pairs: [
+      {
+        strength: 'Mass Conscription: land military units cost 50% Production and 50% Gold.',
+        strengthDetail: 'Mass Conscription halves the Production and Gold cost of land military units (melee, ranged and mounted; Scouts and Aircraft are unaffected).',
+        price: 'Every land military unit requires city population 2+ and consumes 1 population on training or purchase.',
+        strengthIcon: 'unit-spearman',
+        priceIcon: 'milestone-twenty-population',
+      },
+      {
+        strength: 'Zemstvo replaces the Mill and gives +4 Food and +1 Production.',
+        strengthIcon: 'building-mill',
+        onCard: true,
+      },
+      specialRow('Russia', 'unit-cavalry'),
+    ],
+    counteredBy: 'Strike size-1 frontier cities that cannot conscript defenders, pillage their Farms and Zemstvos, and avoid fighting Cossacks beside Russian borders.',
+  },
 };

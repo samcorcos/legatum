@@ -1392,6 +1392,21 @@ pub const PANZER_MOVES: i32 = 1;
 /// Rome (rules 117, #1092): percent of base strength (or ranged strength when shooting) gained by
 /// Roman units when fighting Barbarians, both attacking and defending.
 pub const ROME_BARBARIAN_BONUS_PERCENT: i32 = 50;
+/// Russia (rules 124, #1217): Mass Conscription halves Production (and therefore Gold) cost of
+/// land military units (Melee, Ranged, Mounted) while requiring city pop >= 2 and consuming 1 pop.
+pub const RUSSIA_CONSCRIPTION_COST_PERCENT: i32 = 50;
+/// Russian Cossack (replaces Cavalry): percent of base strength gained when fighting in or
+/// adjacent to own territory.
+pub const COSSACK_HOMELAND_PERCENT: i32 = 20;
+
+/// Land military units subject to Russia's Mass Conscription: Melee, Ranged, and Mounted
+/// (not Scouts, Settlers, or Aircraft).
+pub fn is_conscript_unit(kind: UnitKind) -> bool {
+    matches!(
+        unit_class(kind),
+        Some(UnitClass::Melee | UnitClass::Ranged | UnitClass::Mounted)
+    )
+}
 
 /// The unit kind a faction's special unit replaces (`unit_name_for` names it): every faction has
 /// exactly one (user, 2026-11-14).
@@ -1407,6 +1422,7 @@ pub fn special_unit(faction: Faction) -> UnitKind {
         Faction::Athens => UnitKind::CompositeArcher,
         Faction::Egypt => UnitKind::Archer,
         Faction::Rome => UnitKind::Phalangite,
+        Faction::Russia => UnitKind::Cavalry,
     }
 }
 
@@ -1473,6 +1489,14 @@ pub fn is_panzer_rules(off: FactionRuleSet, faction: Faction, kind: UnitKind) ->
     faction == Faction::Germany
         && kind == UnitKind::Tank
         && !off.contains(FactionRule::GermanyPanzer)
+}
+
+/// Whether this faction's unit of this kind is a Russian Cossack (replaces Cavalry: +20% combat
+/// strength when fighting in or adjacent to own territory).
+pub fn is_cossack_rules(off: FactionRuleSet, faction: Faction, kind: UnitKind) -> bool {
+    faction == Faction::Russia
+        && kind == UnitKind::Cavalry
+        && !off.contains(FactionRule::RussiaCossack)
 }
 
 /// Buildings a faction can never construct, with the reason shown in choices and validation.
@@ -1833,6 +1857,10 @@ pub fn building_stats_for_rules(
         {
             s.yields.food = 3;
         }
+        (Faction::Russia, BuildingKind::Mill) if !off.contains(FactionRule::RussiaZemstvo) => {
+            s.yields.food = 4;
+            s.yields.production = 1;
+        }
         (Faction::Athens, BuildingKind::Market)
             if !off.contains(FactionRule::AthensWeakMarkets) =>
         {
@@ -1924,6 +1952,7 @@ pub fn unit_name_for(faction: Faction, kind: UnitKind) -> &'static str {
         (Faction::Switzerland, UnitKind::Pikeman) => "Reisläufer",
         (Faction::Germany, UnitKind::Tank) => "Panzer",
         (Faction::Egypt, UnitKind::Archer) => "Chariot Archer",
+        (Faction::Russia, UnitKind::Cavalry) => "Cossack",
         _ => unit_name(kind),
     }
 }
@@ -1942,6 +1971,7 @@ pub fn faction_name(faction: Faction) -> &'static str {
         Faction::Aztecs => "Aztecs",
         Faction::Egypt => "Egypt",
         Faction::Rome => "Rome",
+        Faction::Russia => "Russia",
     }
 }
 
@@ -1959,6 +1989,7 @@ pub fn faction_adjective(faction: Faction) -> &'static str {
         Faction::Athens => "Athenian",
         Faction::Aztecs => "Aztec",
         Faction::Rome => "Roman",
+        Faction::Russia => "Russian",
     }
 }
 
@@ -2070,6 +2101,7 @@ pub fn building_name_for(faction: Faction, kind: BuildingKind) -> &'static str {
         (Faction::India, BuildingKind::Market) => "Revenue Office",
         (Faction::Egypt, BuildingKind::Granary) => "Royal Granary",
         (Faction::Rome, BuildingKind::Walls) => "Castrum",
+        (Faction::Russia, BuildingKind::Mill) => "Zemstvo",
         _ => building_name(kind),
     }
 }

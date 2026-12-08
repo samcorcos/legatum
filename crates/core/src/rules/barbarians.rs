@@ -648,7 +648,14 @@ fn melee_odds(state: &GameState, u: &crate::state::Unit, d: &crate::state::Unit)
             terrain,
             d.fortify,
             super::promotion::level_for_rules(off, def_faction, d.xp),
-        ) + combat::rome_barbarian_bonus_rules(off, def_faction, def_made_by, d.kind, false, true);
+        ) + combat::rome_barbarian_bonus_rules(off, def_faction, def_made_by, d.kind, false, true)
+            + combat::cossack_homeland_bonus_rules(
+                off,
+                def_faction,
+                def_made_by,
+                d.kind,
+                combat::in_or_adjacent_own_territory(state, d.owner, d.pos),
+            );
     (combat::base_damage(atk, def), combat::base_damage(def, atk))
 }
 

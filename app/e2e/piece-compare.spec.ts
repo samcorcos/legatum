@@ -36,6 +36,7 @@ const SAYS: Record<(typeof FACTIONS)[number], string[]> = {
   Sparta: ['+5 strength next to another Hoplite (the phalanx).', 'It is lost on upgrade.', 'Agoge only Sparta can build it', 'start one level higher'],
   Athens: ['(Library: 80)', '(Library: +3)', 'Peltast replaces Composite Archer', '(Composite Archer: 2)'],
   Egypt: ['Royal Granary replaces Granary', 'Chariot Archer replaces Archer'],
+  Russia: ['Zemstvo replaces Mill', 'Cossack replaces Cavalry'],
 };
 
 for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) {

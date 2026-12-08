@@ -1,0 +1,1 @@
+Nano Banana 3 (Gemini image-generator), 2026-12-08: 1:1 tabletop miniature of a 19th-century Imperial Russian Don Cossack cavalryman in dark navy-blue cherkesska with silver gazyr loops, black papakha, curved sabre, and tall pika lance on a bay steppe horse mid-canter over a cream-tan round stone base on #FF00FF magenta. Keyed with tools/art/unit-art.py --edge-key.

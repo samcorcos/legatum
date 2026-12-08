@@ -52,6 +52,7 @@ pub fn blank_game(setup: &GameSetup, map: Map) -> GameState {
             tomb_work: false,
             tomb_turns: 0,
             tomb_city: None,
+            scorched_earth_used: false,
             faction_goal_reached_before: false,
             free_techs_pending: 0,
             free_techs_from: None,

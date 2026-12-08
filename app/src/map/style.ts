@@ -174,7 +174,7 @@ export const ATLAS: MapStyle = {
     // two factions collapse together for protan, deutan or tritan sight (seatColors.test.ts checks it).
     border: {
       Athens: '#4f93ff', Celts: '#37c095', Sparta: '#b7000f', Mongols: '#bd8625', Byzantium: '#7e3298', Egypt: '#329664', Rome: '#8c4b46',
-      India: '#f255a7', Aztecs: '#c1c21c', Germany: '#727272', Switzerland: '#065a66',
+      India: '#f255a7', Aztecs: '#c1c21c', Germany: '#727272', Switzerland: '#065a66', Russia: '#0c2050',
     },
   },
   tone: {

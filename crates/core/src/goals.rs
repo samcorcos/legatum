@@ -56,6 +56,8 @@ pub enum GoalRule {
     Colonia,
     /// Egypt: hold the royal tomb, which every city stops to build (Held).
     Tomb,
+    /// Russia: destroy all owned tile improvements (requiring >= 20) for +2 permanent VP.
+    ScorchedEarth,
 }
 
 /// Switzerland: the treasury a hoard needs.
@@ -84,6 +86,10 @@ pub const COLONIA_BORDER_REACH: i32 = 2;
 /// stands. The count is kept when the work is paused.
 pub const TOMB_TURNS: u32 = 15;
 
+/// Russia, Scorched Earth (`GoalRule::ScorchedEarth`): minimum standing owned tile improvements
+/// required to enact Scorched Earth.
+pub const RUSSIA_SCORCHED_EARTH_MIN_IMPROVEMENTS: i32 = 20;
+
 /// The rules facts of a faction's goal. Text (names, rule sentences) lives in the app's
 /// `FACTION_GOAL`, which reads these numbers from the generated rules.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -111,6 +117,7 @@ pub fn default_rule(faction: Faction) -> GoalRule {
         Faction::Aztecs => GoalRule::Swarm,
         Faction::Egypt => GoalRule::Tomb,
         Faction::Rome => GoalRule::Colonia,
+        Faction::Russia => GoalRule::ScorchedEarth,
     }
 }
 
@@ -145,6 +152,7 @@ pub fn goal_switch(rule: GoalRule) -> Option<FactionRule> {
         GoalRule::Sakoku => None,
         GoalRule::Colonia => Some(FactionRule::RomeGoal),
         GoalRule::Tomb => Some(FactionRule::EgyptGoal),
+        GoalRule::ScorchedEarth => Some(FactionRule::RussiaGoal),
     }
 }
 
@@ -209,6 +217,12 @@ pub fn spec_for(rule: GoalRule) -> GoalSpec {
         GoalRule::Colonia => goal(GoalKind::Held, 1, "Colonia Victrix held"),
         // The royal tomb: held, not counted.
         GoalRule::Tomb => goal(GoalKind::Held, 1, "Royal Tomb held"),
+        // Scorched Earth: permanent, destroy all owned improvements (min 20).
+        GoalRule::ScorchedEarth => goal(
+            GoalKind::Permanent,
+            RUSSIA_SCORCHED_EARTH_MIN_IMPROVEMENTS,
+            "owned tile improvements",
+        ),
     }
 }
 
@@ -241,9 +255,11 @@ pub fn reached(state: &GameState, p: PlayerId) -> bool {
     match rule(state, p) {
         GoalRule::None => false,
         GoalRule::Hoard => player.gold >= rule_target(GoalRule::Hoard),
-        // the New Fire, the broadcast and the retirement are actions: the action itself sets
-        // `faction_goal_done`.
-        GoalRule::Swarm | GoalRule::Broadcast | GoalRule::Retire => player.faction_goal_done,
+        // the New Fire, the broadcast, the retirement and Scorched Earth are actions: the action
+        // itself sets `faction_goal_done`.
+        GoalRule::Swarm | GoalRule::Broadcast | GoalRule::Retire | GoalRule::ScorchedEarth => {
+            player.faction_goal_done
+        }
         GoalRule::Sakoku => sakoku_holding(state, p),
         GoalRule::Diwan => diwan_holder(state, p) == Some(p),
         GoalRule::Walls => constantinople_walls_city(state, p).is_some(),
@@ -316,6 +332,26 @@ pub fn wild_camp_cities(state: &GameState, p: PlayerId) -> (i32, i32) {
 /// Population the empire can offer: every city keeps at least 1.
 pub fn spare_population(state: &GameState, p: PlayerId) -> i32 {
     state.cities_of(p).map(|c| (c.population - 1).max(0)).sum()
+}
+
+/// Russia, Scorched Earth: `(standing owned tile improvements, improved known strategic deposits)`.
+/// Only intact (`improved && !pillaged`) improvements count toward the threshold; executing
+/// Scorched Earth clears every owned tile's improvement state.
+pub fn scorched_earth_counts(state: &GameState, p: PlayerId) -> (i32, i32) {
+    let techs = &state.player(p).techs;
+    let mut improvements = 0;
+    let mut strategic = 0;
+    for t in &state.map.tiles {
+        if t.owner == Some(p) && t.improved && !t.pillaged {
+            improvements += 1;
+            if t.resource.is_some_and(|r| {
+                crate::resources::is_strategic(r) && crate::resources::known_to(r, techs)
+            }) {
+                strategic += 1;
+            }
+        }
+    }
+    (improvements, strategic)
 }
 
 /// What the New Fire takes from each city, as `(city, population lost)` in city-id order: one
@@ -800,6 +836,15 @@ pub fn view(state: &GameState, p: PlayerId) -> Option<FactionGoalView> {
             }
         }
         GoalRule::Broadcast => (0, 1, "The Learning is not shared yet".to_string()),
+        GoalRule::ScorchedEarth => {
+            let (improvements, _) = scorched_earth_counts(state, p);
+            let target = RUSSIA_SCORCHED_EARTH_MIN_IMPROVEMENTS;
+            (
+                improvements.min(target),
+                target,
+                format!("{improvements} of {target} tile improvements"),
+            )
+        }
         GoalRule::Colonia => {
             let holds = colonia_holder(state, p) == Some(p);
             match colonia_city(state, p).map(|c| (c.owner, c.name.as_str())) {

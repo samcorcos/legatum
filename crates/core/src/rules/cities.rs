@@ -2061,7 +2061,7 @@ fn complete_item(
     let agoge = c.buildings.contains(&BuildingKind::Agoge);
     match item {
         ProductionItem::Unit { unit } => {
-            if unit == UnitKind::Settler && c.population < SETTLER_MIN_POP {
+            if economy::consumes_population(state, owner, item) && c.population < SETTLER_MIN_POP {
                 return false;
             }
             if data::is_aircraft(unit) {
@@ -2092,6 +2092,9 @@ fn complete_item(
             if unit == UnitKind::Settler {
                 state.cities.get_mut(&id).expect("city exists").population -= 1;
                 state.player_mut(owner).settlers_trained += 1;
+            } else if economy::russia_conscription_applies(state, owner, item) {
+                state.cities.get_mut(&id).expect("city exists").population -= 1;
+                settle_territory(state, id, events);
             }
         }
         ProductionItem::Project { .. } => return false,

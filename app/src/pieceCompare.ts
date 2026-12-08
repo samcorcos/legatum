@@ -87,6 +87,13 @@ const PIECES: Partial<Record<Faction, Record<string, PieceSpec>>> = {
     },
   },
   Athens: { 'b:Library': { against: building('Library') }, 'u:CompositeArcher': { against: unit('CompositeArcher') } },
+  Russia: {
+    'b:Mill': { against: building('Mill') },
+    'u:Cavalry': {
+      against: unit('Cavalry'),
+      rules: [{ text: `+${RULES.cossackHomelandPercent}% combat strength in or next to own territory.`, tone: 'good' }],
+    },
+  },
 };
 
 /** The item keys that have a comparison for `faction`. */

@@ -171,10 +171,11 @@ pub enum Faction {
     Aztecs,
     Egypt,
     Rome,
+    Russia,
 }
 
 impl Faction {
-    pub const ALL: [Faction; 11] = [
+    pub const ALL: [Faction; 12] = [
         Self::Switzerland,
         Self::India,
         Self::Byzantium,
@@ -186,6 +187,7 @@ impl Faction {
         Self::Aztecs,
         Self::Egypt,
         Self::Rome,
+        Self::Russia,
     ];
 }
 

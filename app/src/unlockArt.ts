@@ -54,6 +54,7 @@ const REPLACEMENTS: Partial<Record<Faction, Partial<Record<BuildingKind, true>>>
   India: { Market: true },
   Egypt: { Granary: true },
   Rome: { Walls: true },
+  Russia: { Mill: true },
 };
 
 export function buildingArtSlug(building: BuildingKind, faction?: Faction): string {

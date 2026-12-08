@@ -28,6 +28,7 @@ export const GREETING: Record<Faction, Greeting> = {
   Germany: { native: 'Seid gegrüßt.', meaning: 'Be greeted.', line: 'The German Empire greets you. Our forges never rest. Let us be neighbours, not rivals.' },
   Switzerland: { line: 'The Confederates greet you. Come as a guest and the passes are open. Come as an army and they are not.' },
   India: { native: 'Namaste.', meaning: 'I bow to you.', line: 'The court of Hindustan greets you. Many peoples live under one emperor here. There is room for one more friend.' },
+  Russia: { native: 'Zdravstvuyte.', meaning: 'Be in health.', line: 'Moscow greets you. Our lands are wide and our winters are long. Come as a friend, and you will find warmth at our hearth.' },
 };
 
 /** Short lines spoken by the other people at the peace table and on receiving a declaration. */
@@ -43,6 +44,7 @@ export const PEACE_OFFER: Record<Faction, string> = {
   Germany: 'Our princes have spent enough on war. Let the borders stand in peace.',
   Switzerland: 'Our cantons ask for quiet in the valleys. Let us agree to peace.',
   India: 'Let the court record an end to this war, and our people tend their fields.',
+  Russia: 'Enough blood has been spent on the snow. Let our peoples keep their borders in peace.',
 };
 
 export const WAR_REPLY: Record<Faction, string> = {
@@ -57,4 +59,5 @@ export const WAR_REPLY: Record<Faction, string> = {
   Germany: 'Our princes will answer your declaration together.',
   Switzerland: 'The passes are narrow, and we know every one.',
   India: 'The court has heard your challenge. Our armies will answer.',
+  Russia: 'March into our lands, then. You will find our armies endless and our fields bare.',
 };
