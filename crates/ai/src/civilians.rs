@@ -1019,8 +1019,9 @@ impl Planner<'_> {
             && self.hard_defense()
             && self.decisions.roman_founders > 0
             && site.quality > 0;
+        let site_quality = self.india_site_value(h, site.quality);
         let preferred = roman_site
-            || (site.quality >= quality_floor
+            || (site_quality >= quality_floor
                 && site
                     .nearest_city
                     .is_none_or(|home| home <= self.decisions.settler_max_site_distance));
@@ -1031,7 +1032,7 @@ impl Planner<'_> {
             return None;
         }
         // As in `choose_site`: the Iron and Coal the site claims, and its first ring.
-        let score = site.score
+        let score = self.india_site_value(h, site.score)
             + 3 * crate::supply_value::site_gain(v, h, self.decisions.settlement_claim_timeline)
                 * self.decisions.supply_value_percent
                 / 100;
@@ -1759,7 +1760,8 @@ impl Planner<'_> {
                 ctx.site_score.basics().legal_base_score(self.view(), i)
             } else {
                 ctx.site_score[i]
-            };
+            }
+            .map(|q| self.india_site_value(h, q));
             // Rome cannot train Settlers. A spare veteran or a captured Settler
             // is already a paid-for city if it can reach safe land. The ordinary
             // quality and capital-distance floors can strand either of them.
@@ -1804,7 +1806,7 @@ impl Planner<'_> {
             let mut value = if first_city && self.rushing() {
                 self.rush_capital_production(h, turns) + site.score / 8
             } else {
-                site.score * self.settlement_productivity(h) / 100
+                self.india_site_value(h, site.score) * self.settlement_productivity(h) / 100
                     - turns * self.decisions.settler_travel_penalty
             };
             if roman_founder && s.kind != UnitKind::Settler {
