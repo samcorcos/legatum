@@ -308,8 +308,12 @@ impl Planner<'_> {
             return None;
         }
         let v = self.view();
+        let open_end = self.decisions.goal_open_end > 0;
+        let time_to_hold = v.turn + crate::goal_actions::hold_turns(v)
+            <= crate::goal_actions::last_turn(v, open_end);
         let broadcast_vp = if self.faction == legatum_core::Faction::Athens
             && self.difficulty == legatum_core::AiDifficulty::Hard
+            && time_to_hold
             && v.actions
                 .broadcast
                 .as_ref()
@@ -745,13 +749,15 @@ mod tests {
     }
 
     #[test]
-    fn hard_athens_counts_ready_broadcast_toward_winning_age_card_while_normal_waits() {
+    fn hard_athens_coordinates_age_card_and_broadcast_to_start_hold_together() {
         use legatum_core::Faction;
         use legatum_core::rules::actions::BroadcastView;
 
-        // At war with a neighbour and at 7/10 VP: a 1-VP Levy alone leaves 2 VP short,
-        // so Normal Athens refuses it while Hard Athens sees 7 + 1 + 2 (Broadcast) = 10 VP.
+        // Early turn (T60, well below the 85% late-game Broadcast window), at war with a
+        // neighbour, at 7/10 VP with a ready 1-VP Levy and ready 2-VP Broadcast.
         let mut v = neighbours().faction(Faction::Athens).build();
+        v.turn = 60;
+        v.turn_limit = None;
         levy(&mut v);
         standing(&mut v, 7);
         v.actions.broadcast = Some(BroadcastView {
@@ -760,22 +766,57 @@ mod tests {
             blocker: None,
         });
 
-        let mut normal = planner(&v, 7);
-        normal.difficulty = AiDifficulty::Normal;
-        normal.plan_age_cards();
+        let has_broadcast = |orders: &[Order]| {
+            orders.contains(&Order::Action {
+                action: Action::Broadcast,
+            })
+        };
+
+        // Normal Athens keeps the existing threshold: refuses both Levy and Broadcast.
+        let mut normal_brain =
+            crate::ScriptedBrain::with_difficulty(Faction::Athens, 7, ME, AiDifficulty::Normal);
+        let normal_orders = normal_brain.orders(&v);
         assert_eq!(
-            pay_order(&normal.orders),
+            pay_order(&normal_orders),
             None,
             "Normal Athens must keep existing Age-card threshold"
         );
+        assert!(
+            !has_broadcast(&normal_orders),
+            "Normal Athens must not Broadcast at 7/10 VP before the late window"
+        );
 
-        let mut hard = planner(&v, 7);
-        hard.difficulty = AiDifficulty::Hard;
-        hard.plan_age_cards();
+        // Hard Athens orders BOTH PayAgeCard and Broadcast on the same turn (7 + 1 + 2 = 10 VP).
+        let mut hard_brain =
+            crate::ScriptedBrain::with_difficulty(Faction::Athens, 7, ME, AiDifficulty::Hard);
+        let hard_orders = hard_brain.orders(&v);
         assert_eq!(
-            pay_order(&hard.orders),
+            pay_order(&hard_orders),
             Some((2, Vec::new())),
             "Hard Athens pays the Levy that brings it within Broadcast range of target"
+        );
+        assert!(
+            has_broadcast(&hard_orders),
+            "Hard Athens fires Broadcast on the same turn so the projected 10 VP starts the hold"
+        );
+        assert_valid(&v, &hard_orders);
+
+        // When too few turns remain to complete the VP hold (and before the 85% late window:
+        // T50 of 59 is 84.7% and 50 + 10 > 59), Hard Athens must defer both.
+        let mut expired = v.clone();
+        expired.turn = 50;
+        expired.turn_limit = Some(59);
+        let mut expired_brain =
+            crate::ScriptedBrain::with_difficulty(Faction::Athens, 7, ME, AiDifficulty::Hard);
+        let expired_orders = expired_brain.orders(&expired);
+        assert_eq!(
+            pay_order(&expired_orders),
+            None,
+            "Hard Athens must not pay an exposing Age card when the hold window cannot finish"
+        );
+        assert!(
+            !has_broadcast(&expired_orders),
+            "Hard Athens must not Broadcast when neither hold nor late-game window applies"
         );
     }
 

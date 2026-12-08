@@ -152,20 +152,60 @@ fn swarm_now(view: &PlayerView, open_end: bool, closer: bool, hard: bool) -> boo
     rite_pays(view, net, late_percent, open_end)
 }
 
-/// Whether the Athens broadcast now.
-fn broadcast_now(view: &PlayerView, open_end: bool) -> bool {
+/// Instant VP from any `Action::PayAgeCard` already queued on this turn (excludes
+/// multi-turn `Price::Science` Treatises that have not yet been banked).
+fn queued_instant_age_card_vp(view: &PlayerView, orders: &[Order]) -> u32 {
+    orders
+        .iter()
+        .filter_map(|o| match o {
+            Order::Action {
+                action: Action::PayAgeCard { era, .. },
+            } => Some(*era),
+            _ => None,
+        })
+        .filter_map(|era| {
+            let progress = view
+                .objective_progress
+                .iter()
+                .find(|p| p.era == era && p.entered && !p.era_scored)?;
+            let card = view
+                .eras
+                .iter()
+                .find(|e| e.era == era)?
+                .objectives
+                .iter()
+                .find(|o| o.slot == progress.slot)?;
+            let price = card.price.as_ref()?;
+            if matches!(
+                price,
+                legatum_core::objectives::Price::Science { amount } if progress.current < *amount
+            ) {
+                return None;
+            }
+            Some(card.vp)
+        })
+        .sum()
+}
+
+/// Whether the Athens broadcast now. `pending_vp` is instant VP from an Age card already
+/// queued on this turn (used by Hard Athens so `PayAgeCard` and `Broadcast` close together).
+fn broadcast_now(view: &PlayerView, open_end: bool, pending_vp: u32) -> bool {
     let Some(b) = &view.actions.broadcast else {
         return false;
     };
     if view.faction_of(view.me) != Faction::Athens || b.blocker.is_some() {
         return false;
     }
-    let Some((vp, _)) = standing(view) else {
+    let Some((vp, target)) = standing(view) else {
         return false;
     };
+    let projected_vp = vp + pending_vp;
+    if projected_vp >= target {
+        return is_late(view, BROADCAST_LATE_PERCENT, open_end);
+    }
     rite_pays(
         view,
-        vp + legatum_core::goals::spec(Faction::Athens).vp,
+        projected_vp + legatum_core::goals::spec(Faction::Athens).vp,
         BROADCAST_LATE_PERCENT,
         open_end,
     )
@@ -399,7 +439,12 @@ pub fn with_goal_actions_for_difficulty(
     decisions: &crate::DecisionParams,
     hard: bool,
 ) {
-    let actions = goal_actions_inner(view, open_end, decisions, hard);
+    let pending_athens_vp = if hard && view.faction_of(view.me) == Faction::Athens {
+        queued_instant_age_card_vp(view, orders)
+    } else {
+        0
+    };
+    let actions = goal_actions_inner(view, open_end, decisions, hard, pending_athens_vp);
     let conflict = vow_rides_with_diplomacy(view, orders);
     orders.extend(actions.into_iter().filter(|o| {
         !(conflict
@@ -416,14 +461,14 @@ pub fn with_goal_actions_for_difficulty(
 #[cfg(test)]
 pub fn goal_actions(view: &PlayerView) -> Vec<Order> {
     let d = crate::DecisionParams::default();
-    goal_actions_inner(view, d.goal_open_end > 0, &d, false)
+    goal_actions_inner(view, d.goal_open_end > 0, &d, false, 0)
 }
 
 /// The goal actions a Hard brain orders this turn, from the view alone.
 #[cfg(test)]
 pub fn goal_actions_hard(view: &PlayerView) -> Vec<Order> {
     let d = crate::DecisionParams::default();
-    goal_actions_inner(view, d.goal_open_end > 0, &d, true)
+    goal_actions_inner(view, d.goal_open_end > 0, &d, true, 0)
 }
 
 fn goal_actions_inner(
@@ -431,6 +476,7 @@ fn goal_actions_inner(
     open_end: bool,
     decisions: &crate::DecisionParams,
     hard: bool,
+    pending_athens_vp: u32,
 ) -> Vec<Order> {
     let mut out = Vec::new();
     if let Some(free) = &view.actions.free_techs {
@@ -465,7 +511,7 @@ fn goal_actions_inner(
             action: Action::Sakoku { close: false },
         });
     }
-    if broadcast_now(view, open_end) {
+    if broadcast_now(view, open_end, pending_athens_vp) {
         out.push(Order::Action {
             action: Action::Broadcast,
         });
@@ -597,7 +643,7 @@ mod tests {
             ..Default::default()
         };
         let closer = |v: &PlayerView| {
-            goal_actions_inner(v, false, &decisions, false).contains(&Order::Action {
+            goal_actions_inner(v, false, &decisions, false, 0).contains(&Order::Action {
                 action: Action::Swarm,
             })
         };
