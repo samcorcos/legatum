@@ -1707,9 +1707,11 @@ mod bombardment_tests {
         view.units[0].level = 2;
 
         let mut p = Planner::new(&view, Knobs::for_faction(Faction::Rome), Faction::Rome, 7);
+        p.decisions.unit_preservation = 135;
+        p.decisions.veteran_value_percent = 35;
         let vet = &view.units[0];
         let foe = &view.units[1];
-        // Veteran level 2 at default veteran_value_percent=35 should be valued 1.70x a recruit.
+        // Veteran level 2 at veteran_value_percent=35 should be valued 1.70x a recruit.
         let vet_cost = p.effective_unit_cost(vet);
         let foe_cost = p.effective_unit_cost(foe);
         assert!(
@@ -1719,12 +1721,14 @@ mod bombardment_tests {
         // Promoted unit pulls back to recover at a higher HP threshold than base recover_hp (60).
         assert_eq!(p.recover_hp_for(vet), 70);
         // Sparta melee under SpartaKillHeal must NOT raise passive rest recovery threshold.
-        let p_sparta = Planner::new(
+        let mut p_sparta = Planner::new(
             &view,
             Knobs::for_faction(Faction::Sparta),
             Faction::Sparta,
             7,
         );
+        p_sparta.decisions.unit_preservation = 135;
+        p_sparta.decisions.veteran_value_percent = 35;
         assert_eq!(p_sparta.recover_hp_for(vet), p_sparta.decisions.recover_hp);
 
         // With preservation=135 & veteran_value_percent=35, a wounded veteran rejects an even
