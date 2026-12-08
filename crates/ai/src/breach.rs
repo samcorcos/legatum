@@ -51,8 +51,8 @@ impl Planner<'_> {
             .copied()
             .flatten());
         let av = self.attack_view().into_owned();
-        // The key, the units with their tiles, and whether the storm takes the city this turn.
-        type Pick<'u> = ((bool, bool, i64, Hex), Vec<(&'u UnitView, Hex)>, bool);
+        // The key and the units with their tiles.
+        type Pick<'u> = ((bool, bool, i64, Hex), Vec<(&'u UnitView, Hex)>);
         let mut best: Option<Pick> = None;
         // Gene `stance_plan_war`: only the war the plan fights (its Campaign or Contain enemy)
         // or the running campaign's city. A stance on another war's city keeps a war alive the
@@ -133,7 +133,7 @@ impl Planner<'_> {
                     -(worth - i64::from(siege.losses)) / i64::from(siege.turns.max(1)),
                     c.pos,
                 );
-                if best.as_ref().is_none_or(|(k, _, _)| key < *k) {
+                if best.as_ref().is_none_or(|(k, _)| key < *k) {
                     // The rest close in on their assault tiles, unless an enemy field unit
                     // stands within two tiles of them (it would block or catch the approach;
                     // the other passes deal with it).
@@ -155,7 +155,6 @@ impl Planner<'_> {
                             .chain(approach)
                             .map(|(u, h, _)| (*u, *h))
                             .collect(),
-                        siege.turns <= 1,
                     ));
                 }
                 continue;
@@ -179,11 +178,11 @@ impl Planner<'_> {
                 continue;
             }
             let key = (Some(c.id) != target, true, i64::from(turns), c.pos);
-            if best.as_ref().is_none_or(|(k, _, _)| key < *k) {
-                best = Some((key, near.iter().map(|u| (*u, c.pos)).collect(), false));
+            if best.as_ref().is_none_or(|(k, _)| key < *k) {
+                best = Some((key, near.iter().map(|u| (*u, c.pos)).collect()));
             }
         }
-        let Some(((_, siege, _, city), mut units, captures_now)) = best else {
+        let Some(((_, siege, _, city), units)) = best else {
             return;
         };
         if siege {
@@ -195,10 +194,6 @@ impl Planner<'_> {
                 }
             }
             return;
-        }
-        // Gene `charge_preview`: the shots go first, so a charge's preview counts them.
-        if self.decisions.charge_preview > 0 {
-            units.sort_by_key(|(u, _)| !crate::composition::shooter_only(u.kind, u.ranged));
         }
         for (u, tile) in units {
             if self.has_acted(u.id) {
@@ -218,12 +213,6 @@ impl Planner<'_> {
                         target: city,
                     },
                 );
-            } else if !shooter
-                && self.reaches_this_turn(u, city)
-                && !captures_now
-                && self.charge_loses(u, city)
-            {
-                self.siege_hold(u, city);
             } else if !shooter && self.reaches_this_turn(u, city) {
                 self.assault_attacks.insert(u.id);
                 self.unit_order(
