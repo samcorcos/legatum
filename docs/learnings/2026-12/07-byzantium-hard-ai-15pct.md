@@ -13,20 +13,22 @@ In 6-player Hard AI FFA (default 9-faction pool, plain shipped Hard, no search),
 - **`crates/ai/src/goal_forge_heir.rs`:** Defer starting `WallsOfConstantinople` until `turns <= 24 || turn >= 95`; once ready or already started, scale by build duration (`375 * turns.clamp(1, 24)` / `450 * turns.clamp(1, 28)`) so short routine builds do not interrupt it.
 - **`crates/ai/src/byzantium.rs`:** Affordable-first `BuyCity` selection; never lock Gold in `city_buy_savings` while at war; immediate `byz_capital_defender_upgrade` within 2 hexes when an at-War enemy is within 6 hexes; `buy_byz_capital_defense` emergency Gold purchase (unit / Walls / `AirDefence` against wartime `Flight`) when an at-War enemy is within 7 hexes with `< 3` local units or Constantinople walls drop below 75% HP.
 - **`crates/ai/src/capitals.rs`:** Proportional wartime Constantinople recall (`enemies_close`, `enemies_near`, walls `< 75%` HP) that protects active siegers (`<= 2` hexes from an enemy city) unless Constantinople faces `2+` close enemies or `< 75%` walls, and allows pulling lone garrisons from unthreatened outer cities during a real siege.
-- **`crates/ai/src/production.rs` & `crates/ai/src/research.rs`:** Modern-era quality gate (`fresh_value >= 70%` of ref) + duration scaling on `byz_capital_garrison_value`, peaceful neighbor hijack guard once a guard is present, `< 75%` HP gate on `UpgradeWalls`, Constantinople `AirDefence` (`+600/+400/+250`), Fighter interception (`+500`), Bomber push (`+250`), budgeted strategic tile buying (`Iron`/`Niter`/`Coal`/`Oil`) via `Order::BuyTile`, and research bonuses on `Engineering` (`+40`) plus `Education`/`PrintingPress`/`Electronics`/`Flight` (`+100` post-`IronWorking`).
+- **`crates/ai/src/production.rs`, `crates/ai/src/air.rs`, & `crates/ai/src/research.rs`:** Modern-era quality gate (`fresh_value >= 70%` of ref) + constant `4×` scaling on `byz_capital_garrison_value` (independent of build turns so `60 / (60 + turns)` prefers faster defenders), peaceful neighbor hijack guard once a guard is present, `< 75%` HP gate on `UpgradeWalls`, WallsOfConstantinople start-threshold enforcement in production scoring (`0` when deferred), Constantinople `AirDefence` (`+600/+400/+250`), Fighter interception (`+500`, gated on `air::city_has_hangar_space`), Bomber push (`+250`), budgeted strategic tile buying (`Iron`/`Niter`/`Coal`/`Oil`) via `Order::BuyTile`, and research bonuses on `Engineering` (`+40`) plus `Education`/`PrintingPress`/`Electronics`/`Flight` (`+100` post-`IronWorking`).
+- **`crates/ai/src/capitals.rs` (post-review fix):** Only count newly recalled units (`dist > 2`) toward the reinforcement quota (distance-2 units already counted in `local_defenders` do not consume reinforcement slots), and strip all competing per-unit orders via `legatum_core::rules::units::order_unit` when `guard_capital` pulls a unit into an empty threatened capital.
 
-## Paired 6-Player Hard FFA Verification (Rules 119, `origin/master` `c6c9dd171` vs `57bf586f2`, plain shipped Hard, 0 panics)
+## Paired 6-Player Hard FFA Verification (Rules 119, post-review exact head `3333e05a6` vs `origin/master` `e0e881b55`, plain shipped Hard, 0 panics)
 | Cohort | Run ID | Games | Byz Seats | Base WR | Cand WR | Delta | Flips | McNemar p | Alive | Non-Byz Diffs |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `60001..60300` | `47956667422` | 300 | 195 | 24/195 (12.31%) | 27/195 (13.85%) | +1.54 pp | +20/-17 | 0.7428 | 38.5% → 45.6% | 0/105 |
-| `70001..70300` | `47956671905` | 300 | 207 | 22/207 (10.63%) | 27/207 (13.04%) | +2.42 pp | +22/-17 | 0.5224 | 36.7% → 41.5% | 0/93 |
-| `80001..80300` (unseen) | `47953736657` | 300 | 186 | 16/186 (8.60%) | 30/186 (16.13%) | +7.53 pp | +25/-11 | 0.0288 | 33.9% → 47.3% | 0/114 |
-| `90001..90300` (unseen) | `47953741131` | 300 | 178 | 23/178 (12.92%) | 26/178 (14.61%) | +1.69 pp | +17/-14 | 0.7201 | 33.7% → 44.9% | 0/122 |
-| **Unseen `80k+90k`** | — | **600** | **364** | **39/364 (10.71%)** | **56/364 (15.38%)** | **+4.67 pp** | **+42/-25** | **0.0498** | **33.8% → 46.2%** | **0/236** |
-| **Full Pooled** | — | **1,200** | **766** | **85/766 (11.10%)** | **110/766 (14.36%)** | **+3.26 pp** | **+84/-59** | **0.0444** | **35.8% → 44.8%** | **0/434** |
+| `60001..60300` | `47977534978` | 300 | 195 | 26/195 (13.33%) | 27/195 (13.85%) | +0.51 pp | +19/-18 | 1.0000 | 39.0% → 49.2% | 0/105 |
+| `70001..70300` | `47977539255` | 300 | 207 | 20/207 (9.66%) | 25/207 (12.08%) | +2.42 pp | +23/-18 | 0.5327 | 37.7% → 43.5% | 0/93 |
+| `80001..80300` (held-out) | `47977543120` | 300 | 186 | 19/186 (10.22%) | 23/186 (12.37%) | +2.15 pp | +17/-13 | 0.5847 | 37.1% → 43.5% | 0/114 |
+| `90001..90300` (held-out) | `47977546660` | 300 | 178 | 17/178 (9.55%) | 22/178 (12.36%) | +2.81 pp | +18/-13 | 0.4731 | 29.8% → 46.6% | 0/122 |
+| **Held-out `80k+90k`** | — | **600** | **364** | **36/364 (9.89%)** | **45/364 (12.36%)** | **+2.47 pp** | **+35/-26** | **0.3057** | **33.5% → 45.1%** | **0/236** |
+| **Full Pooled** | — | **1,200** | **766** | **82/766 (10.70%)** | **97/766 (12.66%)** | **+1.96 pp** | **+77/-62** | **0.2349** | **36.0% → 45.7%** | **0/434** |
 
-- 95% Wilson CI on full 1,200-game pooled WR: `[12.05%, 17.02%]` (unseen 600g: `[12.04%, 19.45%]`), 4/4 cohorts positive.
-- Only the Hard-only `scripted_hard_city_fire_tape` pin moved (`8102957250753741603` → `9045873806455347204`); all Easy/Normal tape pins unchanged.
+- 95% Wilson CI on full 1,200-game pooled WR: `[10.49%, 15.21%]` (held-out 600g: `[9.37%, 16.14%]`), **4/4 cohorts positive**, Alive `36.0% → 45.7%` (+9.7 pp), EndCities `3.31 → 3.86`, Buildings `43.5 → 45.0`, Techs `38.2 → 39.1`.
+- Pre-review / pre-Aztecs-Part-2 comparison (`c6c9dd171` vs `57bf586f2`, runs `47956667422`, `47956671905`, `47953736657`, `47953741131`): unseen `80k+90k` `10.71% → 15.38% (+4.67 pp, p = 0.0498)`, full 1,200g `11.10% → 14.36% (+3.26 pp, p = 0.0444)`.
+- Only the Hard-only `scripted_hard_city_fire_tape` pin moved (`2097033939950230538` → `8268857632765438511`); all Easy/Normal tape pins unchanged. Private `hill_suite` `cells.json` is not present in this workspace; `#1087` remains open (`Refs #1087`) for follow-up toward sustained ≥15% and designer-seat confirmation.
 
 ## What did not work (avoid repeating)
 - Enabling `byz_capital_existential = 1` froze BuyCity/Settlers/Campaigns/Buildings and tanked WR (`4.6%–6.7%`).
