@@ -27,7 +27,7 @@ In 6-player Hard AI FFA (default 9-faction pool, plain shipped Hard, no search),
 
 - 95% Wilson CI on full 1,200-game pooled WR: `[7.77%, 11.96%]` (held-out 600g: `[6.06%, 11.83%]`), Alive `34.9% → 39.2%` (+4.3 pp), EndCities `2.94 → 3.40`, `0/434` non-Byzantium diffs, `0` panics.
 - Historical Rules 119 runs (with `multifront_war_cap = 1`, prior to Rules 120): `c6c9dd171` vs `57bf586f2` (`47956667422`/`47956671905`/`47953736657`/`47953741131`) scored `10.71% → 15.38%` held-out (`11.10% → 14.36%` pooled); `e0e881b55` vs `3333e05a6` (`47977534978`/`47977539255`/`47977543120`/`47977546660`) scored `9.89% → 12.36%` held-out (`10.70% → 12.66%` pooled).
-- Only the Hard-only `scripted_hard_city_fire_tape` pin moved (`3396702616717601710` → `17153619165616305272` on `85c97c6f1`); all Easy/Normal tape pins (`default_ai_tapes`) remain bit-identical to `origin/master`. Private `hill_suite` `cells.json` is not present in this workspace; `#1087` remains open (`Refs #1087`) for follow-up toward sustained ≥15% and designer-seat confirmation.
+- Only the Hard-only `scripted_hard_city_fire_tape` pin moved (`1419354423767313305` → `7945808792921923515` on `f5cb574e1`); all Easy/Normal tape pins (`default_ai_tapes`) remain bit-identical to `origin/master`. Private `hill_suite` `cells.json` is not present in this workspace; `#1087` remains open (`Refs #1087`) for follow-up toward sustained ≥15% and designer-seat confirmation.
 
 ## What did not work (avoid repeating)
 - Enabling `byz_capital_existential = 1` froze BuyCity/Settlers/Campaigns/Buildings and tanked WR (`4.6%–6.7%`).
