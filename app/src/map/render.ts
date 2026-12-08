@@ -34,7 +34,7 @@ import { syncedAttackElapsedMs, unitAnimFrame, unitAnimMeta, type UnitAnimFrame,
 import { siegePropFor, siegePropImage, siegePropRect, type SiegeProp } from '../siegeProps';
 import { attackableEnemies, drawEraPlaque, drawStrengthChip, matchupStrength, plaqueHeight, unitEra } from './unitEra';
 import { rankLevel } from '../rankInsignia';
-import { FONTS, type BannerSpec, type GoalSeal, bannerMetersSize, bannerRect, drawBadge, drawBanner, drawBannerMeters, type BannerMeter, barbarianMiniature, drawBarbarianToken, drawLabel, drawPip, drawPromotion, drawRankInsignia, drawSprite, drawTag, drawToken, drawTokenHealth, fontEpoch, miniatureGeometry, nameSprite, sealSprite, TOKEN_INK, capitalSealRadius, CAPITAL_GILT } from './sprites';
+import { animatedFigureRect, FONTS, type BannerSpec, type GoalSeal, bannerMetersSize, bannerRect, drawBadge, drawBanner, drawBannerMeters, type BannerMeter, barbarianMiniature, drawBarbarianToken, drawLabel, drawPip, drawPromotion, drawRankInsignia, drawSprite, drawTag, drawToken, drawTokenHealth, fontEpoch, miniatureGeometry, nameSprite, sealSprite, TOKEN_INK, capitalSealRadius, CAPITAL_GILT } from './sprites';
 import { mapFeatureImage, RUIN_MASS } from './mapFeatures';
 import { BARBARIAN, isBarbarian } from '../barbarians';
 import type { Rect } from './compass';
@@ -1218,10 +1218,9 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     if (shift) { x += shift.x * z; y += shift.y * z; }
     const faction = factionOf.get(u.owner);
     const animFrame = !far ? resolveUnitAnimFrame(u, faction, inp) : null;
-    if (!far && inp.spriteIdle && inp.idle && inp.spriteMode && inp.spriteMode !== 'off' && !inp.reducedMotion) {
-      if (unitAnimMeta(u.kind as UnitKind, faction, inp.spriteMode, isBarbarian(u.owner))?.cycles.idle) {
-        spriteIdleVisible = true;
-      }
+    if (animFrame && inp.spriteIdle && inp.idle && !inp.unitMotion?.has(u.id)) {
+      const r = animatedFigureRect(animFrame.meta, x, y, tw);
+      if (r.x + r.w > 0 && r.x < w && r.y + r.h > 0 && r.y < h) spriteIdleVisible = true;
     }
     const stride = inp.march?.get(u.id);
     // Animated sprites already animate their stride; keep their ground anchor fixed instead of applying static token lift.
