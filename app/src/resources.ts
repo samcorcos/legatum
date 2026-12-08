@@ -39,7 +39,7 @@ export const RESOURCE_USERS: Partial<Record<Resource, string>> = {
   Iron: 'your Classical and Medieval units, Forges and Universities',
   Niter: 'your gunpowder units and Banks',
   Coal: 'your Industrial units and Factories',
-  Oil: 'your Machine Age, World War and Modern units, aircraft and Research Labs',
+  Oil: 'your Machine Age, World War and Modern units, aircraft, Stock Exchanges and Research Labs',
   Silicon: 'your Future units',};
 
 /** Who needs a resource, in the viewer's faction's building names. */
@@ -54,15 +54,15 @@ export function resourceUsersThisEra(resource: Resource, era: number, faction?: 
       : `${forges}, Universities, Siege and Iron units from earlier eras`;
   if (resource === 'Niter') return era === 3 ? 'Musketmen, Arquebusiers, Cuirassiers and Banks' : 'Banks and gunpowder units from earlier eras';
   if (resource === 'Coal') return era === 4 ? 'Riflemen, Field Cannons, Cavalry and Factories' : 'Factories and Industrial units from earlier eras';
-  if (resource === 'Oil') return era === 5 ? 'Trench Infantry, Howitzers, Early Tanks and Biplanes'
-    : era === 6 ? 'Infantry, Artillery, Tanks, Fighters, Bombers and Research Labs'
-      : era === 7 ? 'Mechanised Infantry, Rocket Artillery, Main Battle Tanks, Jet Fighters, Jet Bombers and Research Labs' : 'Research Labs and Oil units from earlier eras';
+  if (resource === 'Oil') return era === 5 ? 'Trench Infantry, Howitzers, Early Tanks, Biplanes and Stock Exchanges'
+    : era === 6 ? 'Infantry, Artillery, Tanks, Fighters, Bombers, Stock Exchanges and Research Labs'
+      : era === 7 ? 'Mechanised Infantry, Rocket Artillery, Main Battle Tanks, Jet Fighters, Jet Bombers, Stock Exchanges and Research Labs' : 'Stock Exchanges, Research Labs and Oil units from earlier eras';
   if (resource === ERA_RESOURCES[ERA_RESOURCES.length - 1]) return 'Hunter-Killers, Combat Drones, Autonomous Armour and Stealth aircraft';
   return 'bonus Gold on a worked Copper tile';
 }
 
 /** The building tiers that use supply, lowest era first (core `SUPPLY_TIERS`; also the order of `SupplyUser`). */
-export const SUPPLY_TIERS: BuildingKind[] = (['Market', 'Forge', 'University', 'Bank', 'Factory', 'ResearchLab'] as BuildingKind[]).filter((b) => b in BUILDING_NEEDS);
+export const SUPPLY_TIERS: BuildingKind[] = (['Market', 'Forge', 'University', 'Bank', 'Factory', 'StockExchange', 'ResearchLab'] as BuildingKind[]).filter((b) => b in BUILDING_NEEDS);
 
 export const isStrategic = (r: Resource): boolean => RESOURCE_INFO[r].class === 'Strategic';
 

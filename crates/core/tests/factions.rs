@@ -1656,7 +1656,7 @@ fn research_cards_show_only_what_helps_the_faction() {
         data::tech_card_effects(TechId::FusionPower),
         vec![
             "+5 Production in every city",
-            "Factories and Research Labs need no Coal or Oil"
+            "Factories, Stock Exchanges and Research Labs no longer need Coal or Oil"
         ]
     );
 

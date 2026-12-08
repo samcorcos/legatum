@@ -4,7 +4,7 @@ import { iconUrl, resourceArtUrl } from '../icons';
 import { eraResource } from '../resources';
 import type { Faction, ResearchView, TechUnlock, UnitKind } from '../types';
 import { techCardUnlocks } from './techCardUnlocks';
-import { parseUpgradeEffect } from './unlockCardModel';
+import { parseUpgradeEffect, unlockHover } from './unlockCardModel';
 import RULES from '../rules.generated.json';
 
 const research = { unlocks: [] } as unknown as ResearchView;
@@ -19,9 +19,21 @@ describe('tech card effect icons', () => {
     expect(icons('Feudalism')).toEqual(['unit-phalangite']);
     expect(icons('MilitaryEngineering')).toEqual(['yield-gold']);
     expect(icons('PrintingPress')).toEqual(['building-library', 'building-market']);
-    expect(icons('FusionPower')).toEqual(['yield-production', 'building-researchlab']);
+    expect(icons('FusionPower')).toEqual(['yield-production', 'building-stockexchange']);
     expect(icons('StealthTechnology')).toContain('resource-silicon');
     expect(icons('IronWorking')).toContain('resource-iron');
+  });
+
+  it('Fusion Power card shows and explains the Coal and Oil waiver for Stock Exchanges', () => {
+    const entries = techCardUnlocks(research, 'FusionPower', 'India');
+    const waiver = entries.find((e) => e.label.includes('Stock Exchanges'));
+    expect(waiver?.label).toBe('Factories, Stock Exchanges and Research Labs no longer need Coal or Oil');
+    const hover = unlockHover(waiver!, 'India');
+    expect(hover.type).toBe('effect');
+    if (hover.type === 'effect') {
+      expect(hover.why).toContain('Stock Exchanges');
+      expect(hover.why).toContain('Oil');
+    }
   });
 
   it('every effect icon exists in the icon set', () => {

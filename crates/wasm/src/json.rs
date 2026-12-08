@@ -548,7 +548,7 @@ mod tests {
         // `combat::CONSTANTINOPLE_WALLS_HP` = `[1000, 1500, ..., 5000]`; save shape unchanged.
         // Rules 120: nine technology cards gain a second line (#984); save shape unchanged.
         // Rules 121: complete G18 one-attack-per-order (#1170); save shape unchanged.
-        assert_eq!(legatum_core::RULES_VERSION, 121);
+        assert_eq!(legatum_core::RULES_VERSION, 122);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);
