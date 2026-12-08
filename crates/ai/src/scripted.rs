@@ -498,6 +498,11 @@ impl ScriptedBrain {
 
     pub(crate) fn planner_decisions(&self) -> crate::DecisionParams {
         let mut decisions = self.decisions;
+        // Easy and Normal preserve legacy tape pins (symmetric 1:1 tactical trades, promotion-blind).
+        if self.difficulty != AiDifficulty::Hard {
+            decisions.unit_preservation = 100;
+            decisions.veteran_value_percent = 0;
+        }
         // The third Swiss playbook level was measured for Hard alone. Easy and Normal keep
         // the level-two Settler valuation even when Hard Switzerland uses level three.
         if self.faction == Faction::Switzerland

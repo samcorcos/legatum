@@ -1147,9 +1147,39 @@ impl Planner<'_> {
         false
     }
 
+    /// Production-equivalent value of a unit scaled by its veteran promotion level
+    /// (`veteran_value_percent` per level).
+    pub(crate) fn effective_unit_cost(&self, u: &UnitView) -> i32 {
+        let base = self
+            .view()
+            .rule_experiments
+            .unit_stats_for(self.view().faction_of(u.owner), u.kind)
+            .cost
+            .max(1);
+        let vet_pct = self.decisions.veteran_value_percent.max(0);
+        base * (100 + i32::from(u.level) * vet_pct) / 100
+    }
+
+    /// Recovery HP threshold for a specific unit: promoted units pull back to heal
+    /// earlier when `veteran_value_percent > 0` (except Sparta melee under `SpartaKillHeal`,
+    /// which heals only by kills and captures).
+    pub(crate) fn recover_hp_for(&self, u: &UnitView) -> i32 {
+        let base = self.decisions.recover_hp;
+        let sparta_kill_heal_melee = self.faction == legatum_core::Faction::Sparta
+            && self.rule_on(legatum_core::experiments::FactionRule::SpartaKillHeal)
+            && data::unit_class(u.kind) == Some(legatum_core::UnitClass::Melee);
+        if self.decisions.veteran_value_percent > 0 && u.level > 0 && !sparta_kill_heal_melee {
+            (base + (i32::from(u.level) * 5).min(20)).min(85).max(base)
+        } else {
+            base
+        }
+    }
+
     pub(crate) fn recover_wounded(&mut self, army: &[&UnitView]) {
-        let recover_hp = self.decisions.recover_hp;
-        for u in self.free(army).into_iter().filter(|u| u.hp < recover_hp) {
+        for u in self.free(army) {
+            if u.hp >= self.recover_hp_for(u) {
+                continue;
+            }
             if self.exposure_at(u.pos) == 0 {
                 let home = self
                     .view()
@@ -1268,18 +1298,8 @@ impl Planner<'_> {
         if self.decisions.melee_response_weight == 0 {
             return true;
         }
-        let my_cost = self
-            .view()
-            .rule_experiments
-            .unit_stats_for(self.faction, u.kind)
-            .cost
-            .max(1);
-        let their_cost = self
-            .view()
-            .rule_experiments
-            .unit_stats_for(self.view().faction_of(e.owner), e.kind)
-            .cost
-            .max(1);
+        let my_cost = self.effective_unit_cost(u);
+        let their_cost = self.effective_unit_cost(e);
         let hp_after = (u.hp - f.expected_damage_to_attacker).max(1);
         // While the city shield stands the strike damages the city, not its garrison.
         // That garrison remains alive to answer from the tile on the next turn.
@@ -1316,8 +1336,11 @@ impl Planner<'_> {
         } else {
             f.expected_damage_to_defender.min(e.hp) * their_cost / e.hp.max(1)
         };
-        (prize + self.flower_wars_value(u, e, f)) * 100
-            >= (loss + duel_loss) * self.decisions.melee_response_weight
+        let preservation = i64::from(self.decisions.unit_preservation.max(100));
+        i64::from(prize + self.flower_wars_value(u, e, f)) * 10_000
+            >= i64::from(loss + duel_loss)
+                * i64::from(self.decisions.melee_response_weight)
+                * preservation
     }
 
     pub(crate) fn avoid_free_damage(&mut self, army: &[&UnitView]) {
@@ -1672,5 +1695,46 @@ mod bombardment_tests {
         );
         hard.difficulty = legatum_core::AiDifficulty::Hard;
         assert_eq!(hard.flower_wars_campaign_value(enemy_city), 0);
+    }
+
+    #[test]
+    fn unit_preservation_and_veteran_value_protect_promoted_units() {
+        let mut view = ViewBuilder::new(24, 16)
+            .city(1, ME, Hex::new(6, 8), 2)
+            .unit_hp(1, ME, UnitKind::Spearman, Hex::new(8, 8), 65)
+            .unit(50, ENEMY, UnitKind::Spearman, Hex::new(9, 8))
+            .build();
+        view.units[0].level = 2;
+
+        let mut p = Planner::new(&view, Knobs::for_faction(Faction::Rome), Faction::Rome, 7);
+        let vet = &view.units[0];
+        let foe = &view.units[1];
+        // Veteran level 2 at default veteran_value_percent=35 should be valued 1.70x a recruit.
+        let vet_cost = p.effective_unit_cost(vet);
+        let foe_cost = p.effective_unit_cost(foe);
+        assert!(
+            vet_cost > foe_cost * 3 / 2,
+            "expected lvl-2 veteran ({vet_cost}) > 1.5x lvl-0 recruit ({foe_cost})"
+        );
+        // Promoted unit pulls back to recover at a higher HP threshold than base recover_hp (60).
+        assert_eq!(p.recover_hp_for(vet), 70);
+        // Sparta melee under SpartaKillHeal must NOT raise passive rest recovery threshold.
+        let p_sparta = Planner::new(
+            &view,
+            Knobs::for_faction(Faction::Sparta),
+            Faction::Sparta,
+            7,
+        );
+        assert_eq!(p_sparta.recover_hp_for(vet), p_sparta.decisions.recover_hp);
+
+        // With preservation=135 & veteran_value_percent=35, a wounded veteran rejects an even
+        // duel that symmetric/promotion-blind scoring (100 / 0) accepts.
+        let mut f_even = p.melee_forecast(vet, foe.pos).expect("melee forecast");
+        f_even.expected_damage_to_defender = 35;
+        f_even.expected_damage_to_attacker = 22;
+        assert!(!p.melee_reply_pays(vet, foe, &f_even));
+        p.decisions.unit_preservation = 100;
+        p.decisions.veteran_value_percent = 0;
+        assert!(p.melee_reply_pays(vet, foe, &f_even));
     }
 }

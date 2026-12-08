@@ -2289,11 +2289,7 @@ impl Planner<'_> {
             data::HEAL_FIELD
         };
         let regained = heal.min(data::UNIT_HP - u.hp).max(0);
-        let cost = self
-            .view()
-            .rule_experiments
-            .unit_stats_for(self.faction, u.kind)
-            .cost;
+        let cost = self.effective_unit_cost(u);
         let healing = regained * cost * self.decisions.ranged_survival_weight / 10_000;
         let exposed = self.city_shield(u.pos) != crate::tactics::CityShield::Full;
         let incoming = if exposed {
@@ -2318,11 +2314,7 @@ impl Planner<'_> {
         } else {
             self.incoming_at(u, to, u.hp, None)
         };
-        let cost = self
-            .view()
-            .rule_experiments
-            .unit_stats_for(self.faction, u.kind)
-            .cost;
+        let cost = self.effective_unit_cost(u);
         let avoided = (now - there).max(0) * cost * self.decisions.ranged_survival_weight / 30_000;
         let saved_unit = if now >= u.hp && there < u.hp {
             cost * self.decisions.ranged_survival_weight / 60
@@ -3729,8 +3721,31 @@ impl Planner<'_> {
         if !self.view().tile(target).is_some_and(|t| t.visible) {
             return true;
         }
-        self.melee_forecast(u, target)
-            .is_none_or(|f| f.loss_chance as i32 > max_loss && f.win_chance < 50)
+        let preservation = self.decisions.unit_preservation.max(100);
+        let capturing_broken_city = self
+            .ctx
+            .enemy_cities
+            .iter()
+            .any(|c| c.pos == target && c.hp == 0);
+        let effective_max_loss = if preservation > 100 && !capturing_broken_city {
+            let scaled = (max_loss * 100 / preservation).max(15);
+            if self.decisions.veteran_value_percent > 0 && u.level > 0 {
+                (scaled - i32::from(u.level) * 5).max(10)
+            } else {
+                scaled
+            }
+        } else {
+            max_loss
+        };
+        self.melee_forecast(u, target).is_none_or(|f| {
+            let loss = f.loss_chance as i32;
+            if preservation > 100 && !capturing_broken_city {
+                // Reject high-death-chance coinflips on non-capture attacks even when win_chance >= 50.
+                loss > effective_max_loss
+            } else {
+                loss > effective_max_loss && f.win_chance < 50
+            }
+        })
     }
 
     pub(crate) fn strike(&mut self, u: &UnitView, target: Hex, immediate: bool) {

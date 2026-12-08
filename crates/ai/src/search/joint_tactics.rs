@@ -690,9 +690,30 @@ fn fast_tactical_orders_state(
     out
 }
 
+/// Tactical unit preservation & veteran-valuation weights derived from `DecisionParams`.
+#[derive(Clone, Copy, Debug)]
+struct PreservationWeights {
+    own_loss_pct: i64,
+    veteran_value_pct: i64,
+}
+
+impl PreservationWeights {
+    fn from_decisions(d: &crate::DecisionParams) -> Self {
+        Self {
+            own_loss_pct: i64::from(d.unit_preservation.max(100)),
+            veteran_value_pct: i64::from(d.veteran_value_percent.max(0)),
+        }
+    }
+
+    fn effective_cost(self, base_cost: i32, level: u8) -> i64 {
+        i64::from(base_cost.max(1)) * (100 + i64::from(level) * self.veteran_value_pct) / 100
+    }
+}
+
 /// Tactical evaluation of an arena rollout outcome in Production-equivalent points.
 /// When `value_ctx` is `Some` (Layer 3 `SearchConfig::value_fn`), adds a calibrated
 /// win-probability bonus from the arena's net city, population, capital, and army deltas.
+#[allow(clippy::too_many_arguments)]
 fn score_arena(
     start: &GameState,
     end: &GameState,
@@ -701,6 +722,7 @@ fn score_arena(
     center_arena: Hex,
     decided_turn: Option<u32>,
     value_ctx: Option<&super::value_fn::PositionFeatures>,
+    preservation: PreservationWeights,
 ) -> i64 {
     let mut total = 0i64;
     let early_turns = i64::from(HORIZON + 1 - decided_turn.unwrap_or(HORIZON + 1).min(HORIZON + 1));
@@ -765,21 +787,29 @@ fn score_arena(
         }
     }
 
-    // 2. Symmetric unit kills & HP deltas (Production cost + kill conversion bonus).
+    // 2. Unit kills & HP deltas (veteran-adjusted Production cost + asymmetric own-loss preservation).
     for u in start.units.values().filter(|u| is_combat_unit(u.kind)) {
-        let stats = data::unit_stats_for(start.player(u.owner).faction, u.kind);
-        let cost = i64::from(stats.cost);
+        let u_faction = start.player(u.owner).faction;
+        let stats = data::unit_stats_for(u_faction, u.kind);
+        let u_level = legatum_core::rules::promotion::level_for_rules(
+            start.setup.rule_experiments.faction_rules_off,
+            u_faction,
+            u.xp,
+        );
+        let cost = preservation.effective_cost(stats.cost, u_level);
         let army_val = stats.strength.max(stats.ranged) * 10;
         let end_u = end.units.get(&u.id).filter(|e| e.owner == u.owner);
         if u.owner == me {
             match end_u {
                 None => {
-                    total -= cost + 25;
+                    total -= (cost + 25) * preservation.own_loss_pct / 100;
                     d_own_army -= army_val;
                 }
                 Some(e) => {
                     let hp_lost = i64::from(u.hp - e.hp);
-                    total -= cost * hp_lost * 75 / (i64::from(data::UNIT_HP) * 100);
+                    total -= (cost * hp_lost * 75 / (i64::from(data::UNIT_HP) * 100))
+                        * preservation.own_loss_pct
+                        / 100;
                     d_own_army -= army_val * (u.hp - e.hp) / data::UNIT_HP;
                     // Small positional progress incentive on Attack so units don't stall.
                     if theater.kind == TheaterKind::Attack {
@@ -871,6 +901,7 @@ fn rollout_one(
     foe_t1: &BTreeMap<PlayerId, Vec<Order>>,
     dice_seed: u64,
     value_ctx: Option<&super::value_fn::PositionFeatures>,
+    preservation: PreservationWeights,
 ) -> i64 {
     let mut s = arena.clone();
     s.dice_seed = Some(dice_seed);
@@ -913,7 +944,16 @@ fn rollout_one(
             }
         }
     }
-    score_arena(arena, &s, me, theater, center_arena, decided, value_ctx)
+    score_arena(
+        arena,
+        &s,
+        me,
+        theater,
+        center_arena,
+        decided,
+        value_ctx,
+        preservation,
+    )
 }
 
 /// Evaluate a candidate Turn-1 order vector on `n_samples` CRN seeds (alternating Hard/Sortie foe).
@@ -930,6 +970,7 @@ fn eval_candidate(
     n_samples: usize,
     budget_left: &mut usize,
     value_ctx: Option<&super::value_fn::PositionFeatures>,
+    preservation: PreservationWeights,
 ) -> i64 {
     let mut combined = Vec::with_capacity(base_other.len() + unit_orders.len());
     combined.extend_from_slice(base_other);
@@ -951,6 +992,7 @@ fn eval_candidate(
             foe_t1,
             seed,
             value_ctx,
+            preservation,
         );
         *budget_left -= 1;
     }
@@ -983,6 +1025,7 @@ fn unit_portfolio(
     theater: &Theater,
     hard_order: &Order,
     pinned: bool,
+    preservation: PreservationWeights,
 ) -> Vec<Order> {
     let Some(u) = arena_view.units.iter().find(|u| u.id == unit) else {
         return vec![hard_order.clone()];
@@ -1151,9 +1194,19 @@ fn unit_portfolio(
             push_unique(Order::MoveUnit { unit, to: adv });
         }
 
-        // Best retreat/safe tile (only when critically wounded or ranged unit adjacent to melee).
+        // Best retreat/safe tile (wounded units, veterans earlier, or ranged unit adjacent to melee).
         let adj_enemy = foes.iter().any(|e| e.pos.distance(u.pos) == 1);
-        if u.hp < 50 || (u.ranged > 0 && adj_enemy) {
+        let retreat_hp = if preservation.own_loss_pct > 100 {
+            let vet_bump = if preservation.veteran_value_pct > 0 {
+                (i32::from(u.level) * 5).min(15)
+            } else {
+                0
+            };
+            60 + vet_bump
+        } else {
+            50
+        };
+        if u.hp < retreat_hp || (u.ranged > 0 && adj_enemy) {
             let safety = |h: Hex| foes.iter().map(|e| e.pos.distance(h)).min().unwrap_or(99);
             if let Some(&ret) = dist_cost
                 .keys()
@@ -1175,9 +1228,14 @@ fn unit_portfolio(
         }
         _ => false,
     };
+    let heal_hp = if preservation.own_loss_pct > 100 {
+        65
+    } else {
+        55
+    };
     if !hard_is_non_attack_move || u.hp <= 45 {
         push_unique(Order::SkipUnit { unit });
-        if u.hp < 55 {
+        if u.hp < heal_hp {
             push_unique(Order::SleepUnit {
                 unit,
                 until_healed: true,
@@ -1411,6 +1469,7 @@ pub(crate) fn choose(
     let value_feats = config
         .value_fn
         .then(|| super::value_fn::PositionFeatures::extract(view));
+    let preservation = PreservationWeights::from_decisions(&brain.planner_decisions());
 
     // Pinned units: occupation-locked units OR garrisons currently defending a threatened own city.
     let mut pinned_positions: BTreeSet<Hex> = view
@@ -1515,6 +1574,7 @@ pub(crate) fn choose(
             SEARCH_SAMPLES,
             &mut budget,
             value_feats.as_ref(),
+            preservation,
         );
         let mut best_orders = restarts[0].1.clone();
         let mut best_score = hard_score;
@@ -1536,6 +1596,7 @@ pub(crate) fn choose(
                 SEARCH_SAMPLES,
                 &mut budget,
                 value_feats.as_ref(),
+                preservation,
             );
             if sc > best_score {
                 best_score = sc;
@@ -1558,6 +1619,7 @@ pub(crate) fn choose(
                     theater,
                     hard_o,
                     pinned_units.contains(&uid),
+                    preservation,
                 )
             })
             .collect();
@@ -1580,6 +1642,7 @@ pub(crate) fn choose(
                     SCREEN_SAMPLES,
                     &mut budget,
                     value_feats.as_ref(),
+                    preservation,
                 );
                 let mut best_u_opt: Option<(i64, Order)> = None;
                 let mut trial = best_orders.clone();
@@ -1603,6 +1666,7 @@ pub(crate) fn choose(
                         SCREEN_SAMPLES,
                         &mut budget,
                         value_feats.as_ref(),
+                        preservation,
                     );
                     if sc > current_screen && best_u_opt.as_ref().is_none_or(|(b, _)| sc > *b) {
                         best_u_opt = Some((sc, opt.clone()));
@@ -1624,6 +1688,7 @@ pub(crate) fn choose(
                         SEARCH_SAMPLES,
                         &mut budget,
                         value_feats.as_ref(),
+                        preservation,
                     );
                     if confirmed > best_score {
                         best_score = confirmed;
@@ -1663,6 +1728,7 @@ pub(crate) fn choose(
                     foe_t1,
                     seed,
                     value_feats.as_ref(),
+                    preservation,
                 );
                 let s_best = rollout_one(
                     &arena.state,
@@ -1673,6 +1739,7 @@ pub(crate) fn choose(
                     foe_t1,
                     seed,
                     value_feats.as_ref(),
+                    preservation,
                 );
                 let d = s_best - s_hard;
                 diffs[i] = d;
@@ -2000,5 +2067,24 @@ mod tests {
             brain_a.log, brain_b.log,
             "hidden true-state unit position must not alter search log"
         );
+    }
+
+    #[test]
+    fn preservation_weights_penalize_own_unit_and_veteran_losses_asymmetrically() {
+        let d = crate::DecisionParams {
+            unit_preservation: 135,
+            veteran_value_percent: 35,
+            ..crate::DecisionParams::default()
+        };
+        let w = PreservationWeights::from_decisions(&d);
+        assert_eq!(w.effective_cost(100, 0), 100);
+        assert_eq!(w.effective_cost(100, 1), 135);
+        assert_eq!(w.effective_cost(100, 2), 170);
+
+        let sym = PreservationWeights {
+            own_loss_pct: 100,
+            veteran_value_pct: 0,
+        };
+        assert_eq!(sym.effective_cost(100, 2), 100);
     }
 }

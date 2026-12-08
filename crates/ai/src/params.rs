@@ -215,6 +215,8 @@ decision_params! {
     attack_ratio_percent: 100, 70, 150, "Multiplier on personality-derived local attack power ratio";
     counterattack_loss_percent: 25, 0, 60, "Maximum forecast loss chance for a counterattack or garrison sortie";
     melee_response_weight: 100, 0, 300, "Charge a melee duel for the enemy response at its post-kill and plausible pursuit positions (0: immediate duel only)";
+    unit_preservation: 135, 100, 250, "Hard (#1130): tactical own-unit loss aversion multiplier in percent (100 = symmetric 1:1 trades; >100 weighs own unit death/damage heavier than enemy kills in melee reply, ranged survival, too_risky, and joint_tactics without damping strategic war/siege aggression)";
+    veteran_value_percent: 35, 0, 100, "Hard (#1130): percent of base Production cost added per veteran promotion level in tactical trade, ranged survival, recovery HP, and joint_tactics scoring (0: promotion-blind)";
     counterattack_win_percent: 75, 40, 100, "Forecast win chance sufficient for a sortie";
     staging_damage_percent: 100, 50, 200, "Safety charge on forecast damage during assault staging";
     escort_home_distance: 2, 0, 6, "Escort settlement sites farther than this from home";
