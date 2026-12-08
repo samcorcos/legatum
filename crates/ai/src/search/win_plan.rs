@@ -508,7 +508,7 @@ fn refine_diplomacy(
 ) {
     // A. Veto suicidal new war declarations when already at war and not clearly stronger,
     // or when defending our own VP hold. Never veto wars against a rival in a VP hold or
-    // approaching victory, and never veto a same-turn Snipe / FieldStrike.
+    // approaching victory, and never veto a war with a same-turn attack.
     let best_rival_vp = view
         .standings
         .iter()

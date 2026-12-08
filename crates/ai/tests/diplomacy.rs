@@ -89,11 +89,16 @@ fn campaign_ai_does_not_declare_during_a_saved_peace_truce() {
     );
 }
 
-/// The pre-8.8.1 plain-Hard Sparta policy (`sparta_search_only` = 1): no forced
+/// The pre-8.8.1 plain-Hard Sparta war policy: no forced
 /// campaign or follow-up targets, so peace is judged on strength and danger alone.
 fn legacy_choices(view: &PlayerView) -> Vec<Order> {
     let mut brain = ScriptedBrain::new(Faction::Sparta, 99, PlayerId(0));
-    brain.decisions.sparta_search_only = 1;
+    brain.decisions.sparta_conquest_bundle = 0;
+    brain.decisions.sparta_force_campaign = 0;
+    brain.decisions.sparta_strike_min_hp = 50;
+    brain.decisions.sparta_expedition_min_hp = 60;
+    brain.decisions.sparta_march_min_hp = 30;
+    brain.decisions.sparta_capture_heal_forecast = 0;
     brain
         .orders(view)
         .into_iter()

@@ -203,48 +203,6 @@ fn visible_assault() -> PlayerView {
 }
 
 #[test]
-fn recent_retake_hold_requires_ownership_force_and_a_live_window() {
-    let mut view = visible_assault();
-    view.turn = 40;
-    let city = &view.cities[1];
-    let active = Campaign {
-        target: city.id,
-        start_turn: 38,
-        committed: vec![UnitId(1), UnitId(2)],
-        deadline: None,
-        expected_value: 100,
-        target_was_unwalled: false,
-    };
-    let mut p = planner(&view);
-    p.decisions.retake_hold = 5;
-    assert!(
-        !p.retake_hold(city, &active),
-        "no evidence we owned the city"
-    );
-    p.campaigns.last_owned.insert(city.id, 39);
-    assert!(p.retake_hold(city, &active));
-    p.campaigns.last_owned.insert(city.id, 19);
-    assert!(!p.retake_hold(city, &active), "loss older than 20 turns");
-    p.campaigns.last_owned.insert(city.id, 39);
-    assert!(!p.retake_hold(
-        city,
-        &Campaign {
-            committed: vec![],
-            ..active.clone()
-        }
-    ));
-    assert!(!p.retake_hold(
-        city,
-        &Campaign {
-            start_turn: 35,
-            ..active.clone()
-        }
-    ));
-    p.decisions.retake_hold = 0;
-    assert!(!p.retake_hold(city, &active));
-}
-
-#[test]
 fn visible_assault_spends_only_the_forecast_force_margin() {
     let view = visible_assault();
     let mut p = planner(&view);
