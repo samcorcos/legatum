@@ -4782,10 +4782,12 @@ impl Planner<'_> {
                             // Never pick obsolete low-tier defenders over modern era units when
                             // defending Constantinople, while keeping the bonus independent of
                             // build turns so `60 / (60 + turns)` still prefers faster defenders.
+                            // Scale by a constant 4x so a threatened Constantinople prioritizes
+                            // training a modern defender over routine economy/wonder builds.
                             let ref_val = self.byz_capital_reference_unit_value(c).max(1);
                             let unit_val = legatum_core::army::fresh_value(self.faction, unit);
                             if unit_val * 100 >= ref_val * 70 {
-                                byz_cap_guard
+                                byz_cap_guard * 4
                             } else {
                                 0
                             }
