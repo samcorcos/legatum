@@ -86,11 +86,9 @@ fn a_holder_scoring_a_rome_or_egypt_goal_is_a_reason_for_war() {
 #[test]
 fn we_garrison_and_defend_a_goal_city_we_hold_first() {
     let mut v = world();
-    v.players[0].faction = Faction::Rome;
-    v.colonias = vec![goal_city(ME, ME, 1, off(4, 4))];
-    // `rome_colonia` is off by default (2026-11-23); the guard is the gene's behaviour.
-    let mut p = hard(&v);
-    p.decisions.rome_colonia = 1;
+    v.players[0].faction = Faction::Egypt;
+    v.royal_tombs = vec![goal_city(ME, ME, 1, off(4, 4))];
+    let p = hard(&v);
     assert!(p.holds_goal_city(city(&v, 1)));
     assert!(p.goal_city_unguarded(city(&v, 1)));
     assert_eq!(p.hall_defense_percent(city(&v, 1)), 150);
@@ -98,16 +96,12 @@ fn we_garrison_and_defend_a_goal_city_we_hold_first() {
         .unit(10, ME, UnitKind::Spearman, off(4, 4))
         .unit(11, ME, UnitKind::Spearman, off(5, 4))
         .build();
-    let mut guarded = hard(&v);
-    guarded.decisions.rome_colonia = 1;
+    let guarded = hard(&v);
     assert!(!guarded.goal_city_unguarded(city(&v, 1)));
-    // A captured one is ours to hold too; with the Rome gene off our own is ordinary.
+    // A captured one is ours to hold too.
     let mut captured = world();
     captured.royal_tombs = vec![goal_city(ENEMY, ME, 1, off(4, 4))];
     assert!(hard(&captured).holds_goal_city(city(&captured, 1)));
-    let off_gene = hard(&v);
-    assert_eq!(off_gene.decisions.rome_colonia, 0);
-    assert!(!off_gene.holds_goal_city(city(&v, 1)));
 }
 
 #[test]

@@ -1425,11 +1425,6 @@ pub(crate) struct Planner<'a> {
     pub(crate) roman_founder: Option<UnitId>,
     /// Gene `rome_found_now`: the Roman veterans founding or walking to their site this turn.
     pub(crate) rome_founders_now: BTreeSet<UnitId>,
-    /// Gene `rome_colonia`: the Roman veteran sent to found the Colonia Victrix this turn.
-    pub(crate) colonia_founder: Option<UnitId>,
-    /// Gene `rome_colonia`: cities the would-be founder stood aside from this turn
-    /// (`colonia_lock_guard`): it does not follow another unit in.
-    pub(crate) colonia_aside: Vec<Hex>,
     /// Gold not yet committed this turn.
     pub gold_left: i32,
     /// Outgoing Gold per turn committed this turn by accepted incoming demands or outgoing offers.
@@ -1624,8 +1619,6 @@ impl<'a> Planner<'a> {
             escort_sites: Vec::new(),
             roman_founder: None,
             rome_founders_now: BTreeSet::new(),
-            colonia_founder: None,
-            colonia_aside: Vec::new(),
             gold_left: view.economy.gold,
             gpt_committed: 0,
             resource_committed: BTreeMap::new(),
@@ -1686,10 +1679,6 @@ impl<'a> Planner<'a> {
     pub fn unit_order(&mut self, unit: UnitId, order: Order) -> bool {
         if self.has_acted(unit) {
             return false;
-        }
-        // Rome's Colonia founder never walks into an occupation lock (`goal_colonia.rs`).
-        if let Some(placed) = self.colonia_lock_guard(unit, &order) {
-            return placed;
         }
         if !self.acted.insert(unit) {
             return false;

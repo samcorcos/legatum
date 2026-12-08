@@ -1864,7 +1864,6 @@ impl Planner<'_> {
                 "own hold",
                 40 * i32::from(crate::hold::own_hold(v).is_some()),
             ),
-            ("vow at stake", 60 * i32::from(self.vow_at_stake())),
             ("coalition disengage", 30 * i32::from(disengage_coalition)),
             // Gene `war_pressure`: a war our units have not fought for a while is
             // easier to end, one point per idle turn past the grace, up to 30.
@@ -2360,11 +2359,6 @@ impl Planner<'_> {
         } else if self.vp_peace_cost(against) > self.vp_war_loss(against) {
             return (false, "VP cost of peace");
         }
-        // Gene `vow_hold`: a closed country whose vow holds or scores soon wants every war over,
-        // whatever the plan: it cannot start wars of its own and can protect its cities.
-        if self.vow_at_stake() {
-            return (true, "vow at stake");
-        }
         if self.view().cities.iter().any(|city| {
             self.view().team_of(city.owner) == against
                 && (self.sparta_open_followup(city) || self.sparta_chain_target(city))
@@ -2826,62 +2820,6 @@ mod tests {
         // Holding a captured city: the gene keeps the war; off, the Peace is signed.
         assert!(wants_peace(0, true));
         assert!(!wants_peace(2, true));
-    }
-
-    #[test]
-    fn a_closed_country_with_its_vow_at_stake_accepts_peace_whatever_its_plan_fights() {
-        use crate::plan::{Plan, PlanKind};
-        let mut v = ViewBuilder::new(24, 16)
-            .faction(Faction::India)
-            .city(1, ME, off(4, 6), 6)
-            .city(2, ENEMY, off(14, 6), 3)
-            .build();
-        v.turn = 190;
-        v.diplomacy.legacy = false;
-        crate::fixture::set_armies(&mut v, &[(ME, 300), (ENEMY, 40)]);
-        v.actions.sakoku = Some(legatum_core::rules::actions::SakokuView {
-            closed: true,
-            turns: 27,
-            target: 30,
-            holding: false,
-            blocker: None,
-        });
-        let against = v.team_of(ENEMY);
-        v.diplomacy
-            .relations
-            .push(legatum_core::diplomacy::Relation {
-                a: v.team,
-                b: against,
-                state: RelationState::War,
-                effective_turn: 150,
-                guarantee_until: 0,
-                version: 1,
-                security: None,
-                war_id: Some(1),
-                declarers: vec![against],
-            });
-        let wants_peace = |gene: i32| {
-            let mut p = Planner::new(&v, Knobs::for_faction(Faction::India), Faction::India, 1);
-            p.difficulty = legatum_core::AiDifficulty::Hard;
-            p.plan_routing = true;
-            p.decisions.vow_hold = gene;
-            p.campaigns.plan.active = Some(Plan {
-                kind: PlanKind::Campaign {
-                    against,
-                    target: legatum_core::CityId(2),
-                },
-                start_turn: 189,
-                review_turn: 200,
-                reserve: 0,
-                value: 500,
-                terms: Vec::new(),
-                breach: false,
-                misses: 0,
-            });
-            p.wants_peace(against)
-        };
-        assert!(!wants_peace(0), "the plan fights this war");
-        assert!(wants_peace(1), "three turns from the vow's VP: end it");
     }
 
     #[test]
