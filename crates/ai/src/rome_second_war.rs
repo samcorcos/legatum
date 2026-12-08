@@ -393,6 +393,20 @@ impl Planner<'_> {
         if self.faction == Faction::Rome && hp > 40 && wing.len() == 1 && wing[0].4 > 15 {
             return;
         }
+        // Synchronized wave assault: avoid trickling 1-2 melee into a healthy city when another
+        // fit melee reinforcement is 1 turn behind (within 3 hexes).
+        if self.faction == Faction::Rome && hp > 50 && wing.len() < 3 {
+            let wing_ids: Vec<_> = wing.iter().map(|(id, _, _, _, _)| *id).collect();
+            let joining_soon = self.ctx.own_units.iter().any(|u| {
+                !wing_ids.contains(&u.id)
+                    && self.rome_second_fit(u)
+                    && (!walled || self.rome_unit_covers_walls(u, walls_level))
+                    && u.pos.distance(pos) <= 3
+            });
+            if joining_soon {
+                return;
+            }
+        }
         if hp == 0
             && garrisoned
             && wing.iter().map(|(_, _, _, damage, _)| damage).sum::<i32>() < STORM_MIN_DAMAGE
