@@ -17,3 +17,6 @@
 - **Retired names.** Removed genes are listed once in the `@retired [...]` section of the
   `decision_params!` invocation (`RETIRED_GENES`): saved parameter files that still name them
   load when the value is 0 and fail with a "retired" error otherwise.
+  A retired entry may carry serde attributes: `sparta_search_only` keeps its legacy alias
+  `oathbound_search_only`, so a file using the old spelling loads at 0 and fails otherwise
+  (`params.rs`, `@retired`).
