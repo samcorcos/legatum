@@ -3696,7 +3696,7 @@ impl Planner<'_> {
         };
         // Another Iron or Coal user can crowd out the remaining Foundry chain.
         // Price its opportunity cost; a valuable defender can still outbid it.
-        let supply_cost = match legatum_core::resources::item_need(opt.item) {
+        let supply_cost = match crate::supply::item_need_for_view(self.view(), opt.item) {
             Some(resource)
                 if c.detail
                     .as_ref()

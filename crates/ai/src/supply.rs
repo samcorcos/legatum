@@ -9,6 +9,22 @@ use legatum_core::{
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
+/// Supply an item needs for this view's owner (matching core `resources::item_need_for`).
+pub(crate) fn item_need_for_view(view: &PlayerView, item: ProductionItem) -> Option<Resource> {
+    match item {
+        ProductionItem::Building { building }
+            if view
+                .research
+                .known
+                .contains(&legatum_core::TechId::FusionPower)
+                && resources::fusion_waives(building) =>
+        {
+            None
+        }
+        _ => resources::item_need(item),
+    }
+}
+
 /// The view with production options that have no supply removed from own cities (blocked
 /// by core, or needing a resource our own Levy holds), so no brain chooses a Pikeman it has no
 /// Iron for. Borrowed unchanged when none is blocked.
@@ -16,7 +32,7 @@ pub(crate) fn affordable(view: &PlayerView) -> Cow<'_, PlayerView> {
     let held = levied(view);
     let unsupplied = |o: &legatum_core::view::ProductionOption| {
         o.resource_blocker.is_some()
-            || resources::item_need(o.item).is_some_and(|r| held.contains(&r))
+            || item_need_for_view(view, o.item).is_some_and(|r| held.contains(&r))
     };
     let blocked = view
         .cities
@@ -214,15 +230,15 @@ fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, BTreeMap<Resource,
             continue;
         }
         if buy {
-            keep[i] = take(&mut spare, item.and_then(resources::item_need));
+            keep[i] = take(&mut spare, item.and_then(|it| item_need_for_view(view, it)));
             continue;
         }
         // Replacing a held build gives its supply back before the new one takes some.
-        let freed = current.and_then(resources::item_need);
+        let freed = current.and_then(|it| item_need_for_view(view, it));
         if let Some(r) = freed {
             *spare.entry(r).or_default() += 1;
         }
-        keep[i] = take(&mut spare, item.and_then(resources::item_need));
+        keep[i] = take(&mut spare, item.and_then(|it| item_need_for_view(view, it)));
         if keep[i] {
             producing.insert(id, item);
         } else if let Some(r) = freed {
@@ -470,5 +486,103 @@ mod tests {
         let before = power(spearman);
         spearman.unsupplied = None;
         assert_eq!(power(spearman), before);
+    }
+
+    #[test]
+    fn post_fusion_stock_exchange_needs_no_oil_in_filter_or_budget() {
+        let stock_exchange = ProductionItem::Building {
+            building: BuildingKind::StockExchange,
+        };
+        let early_tank = ProductionItem::Unit {
+            unit: UnitKind::EarlyTank,
+        };
+        let market = ProductionItem::Building {
+            building: BuildingKind::Market,
+        };
+        let mut view = ViewBuilder::new(20, 20)
+            .known_techs(&[
+                legatum_core::TechId::Electricity,
+                legatum_core::TechId::Combustion,
+                legatum_core::TechId::FusionPower,
+            ])
+            .city(1, ME, off(4, 4), 8)
+            .city(2, ME, off(8, 4), 8)
+            .build();
+        view.supply.push(resources::SupplyView {
+            resource: Resource::Oil,
+            revealed_by: Some(legatum_core::TechId::Combustion),
+            revealed: true,
+            supplied: Breakdown {
+                total: 2,
+                parts: vec![],
+            },
+            deposits: vec![],
+            used: Breakdown {
+                total: 2,
+                parts: vec![],
+            },
+            idle: vec![],
+            held: vec![],
+            spare: 0,
+        });
+        // Add a post-Fusion Stock Exchange option (core sets supply_need = None) and levy Oil.
+        let mut opt = view.cities[0].detail.as_ref().unwrap().options[0].clone();
+        opt.item = stock_exchange;
+        opt.supply_need = None;
+        opt.resource_blocker = None;
+        view.cities[0].detail.as_mut().unwrap().options.push(opt);
+        let me = view.players.iter().position(|p| p.id == ME).unwrap();
+        view.players[me].levy = Some(legatum_core::objectives::Levy {
+            until: 50,
+            resources: vec![Resource::Oil],
+        });
+        assert!(
+            affordable(&view).cities[0]
+                .detail
+                .as_ref()
+                .unwrap()
+                .options
+                .iter()
+                .any(|o| o.item == stock_exchange),
+            "post-Fusion Stock Exchange must not be filtered out by an Oil levy"
+        );
+        view.players[me].levy = None;
+
+        // At 0 spare Oil, post-Fusion Stock Exchange production and buy both pass.
+        let set_se = Order::SetProduction {
+            city: legatum_core::CityId(1),
+            item: stock_exchange,
+        };
+        let buy_se = Order::BuyItem {
+            city: legatum_core::CityId(2),
+            item: stock_exchange,
+        };
+        assert_eq!(
+            within_budget(&view, vec![set_se.clone(), buy_se.clone()]),
+            vec![set_se.clone(), buy_se]
+        );
+
+        // Replacing an in-progress post-Fusion Stock Exchange must not credit spare Oil.
+        view.cities[0].detail.as_mut().unwrap().producing = Some(stock_exchange);
+        let switch_to_market = Order::SetProduction {
+            city: legatum_core::CityId(1),
+            item: market,
+        };
+        let train_tank = Order::SetProduction {
+            city: legatum_core::CityId(2),
+            item: early_tank,
+        };
+        assert_eq!(
+            within_budget(&view, vec![switch_to_market.clone(), train_tank.clone()]),
+            vec![switch_to_market]
+        );
+
+        // With 1 spare Oil, a post-Fusion Stock Exchange plus a subsequent Oil user both pass.
+        view.cities[0].detail.as_mut().unwrap().producing = None;
+        view.supply[0].spare = 1;
+        assert_eq!(
+            within_budget(&view, vec![set_se.clone(), train_tank.clone()]),
+            vec![set_se, train_tank]
+        );
     }
 }
