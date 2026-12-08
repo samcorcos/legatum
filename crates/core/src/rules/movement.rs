@@ -50,8 +50,10 @@
 //! 4. **Damage.** Every fight is computed from the snapshot and all damage is applied together,
 //!    so mutual kills happen. Every unit that attacked (including meeting participants) has its
 //!    movement ended for the turn and its fortification cleared. **One attack per order**
-//!    (G18, Civ 6): a fighter whose opponent survived ends its order when movement is over. It
-//!    stays where it fought with no destination and needs orders; it never re-attacks next turn.
+//!    (G18, rules 121): every surviving unit that attacked (including meeting participants and
+//!    assaults on an ungarrisoned 0-HP city) ends its order when movement is over, whether or
+//!    not the target survived or the attacker advanced; it returns to the order queue and never
+//!    re-attacks next turn.
 //!    **Peaceful contests** (Sam, 2026-11-22). Units of different teams that are not at war
 //!    with each other stepping onto the same tile (no city there) never fight: the team with
 //!    the most combined strength among its claimants (meeting strength after damage; civilians
@@ -299,14 +301,15 @@ struct Pursuit {
     fought_escort: BTreeSet<UnitId>,
     /// Pursuers stopped beside a civilian target because it stands in a hostile city.
     sheltered: BTreeSet<UnitId>,
-    /// Units whose melee fight or meeting this turn left the other side standing. Their order
-    /// ends after movement: one attack per order, never a standing re-attack (G18).
+    /// Surviving units that attacked this turn (including meeting participants and assaults on
+    /// an ungarrisoned 0-HP city). Their order ends after movement: one attack per order, never
+    /// a standing re-attack (G18, rules 121).
     engaged: BTreeSet<UnitId>,
 }
 
-/// One attack per order (G18): a unit that fought and left its opponent standing keeps its
-/// tile, drops its destination, route and attack target, and needs orders. A winner that could
-/// not advance keeps its move onto the now empty tile.
+/// One attack per order (G18, rules 121): every surviving unit that attacked drops its
+/// destination, route and attack target after movement completes (so a winner that cleared its
+/// tile still finishes advancing in the same round) and returns to the order queue.
 fn end_engaged_orders(state: &mut GameState, engaged: &BTreeSet<UnitId>) {
     for id in engaged {
         if let Some(u) = state.units.get_mut(id) {
@@ -2273,28 +2276,22 @@ fn movement_round(
     let chain = battle::carried_damage(state, &fights, &leaving, &relief_cities);
     let at = |h: Hex| occ.get(&h).copied().unwrap_or_default();
     battle::apply_movement_fights(state, &fights, &chain, events);
-    // One attack per order: a fighter whose opponent still stands ends its order (G18).
-    for f in &fights {
-        let target_stands = match f.target {
-            Target::Unit(d) => state.units.contains_key(&d),
-            Target::City(c) => state.cities.get(&c).is_some_and(|c| c.hp > 0),
-        };
-        pursuit.engaged.extend(
-            [
-                Some((f.attacker, target_stands)),
-                match (f.kind, f.target) {
-                    (FightKind::Meeting, Target::Unit(d)) => {
-                        Some((d, state.units.contains_key(&f.attacker)))
-                    }
-                    _ => None,
-                },
-            ]
-            .into_iter()
-            .flatten()
-            .filter(|(u, other_stands)| *other_stands && state.units.contains_key(u))
-            .map(|(u, _)| u),
-        );
-    }
+    // One attack per order (G18, rules 121): every surviving unit that attacked (including
+    // meeting participants and assaults on an ungarrisoned 0-HP city) ends its order after
+    // movement completes and returns to the order queue, whether or not its target survived
+    // or the attacker advanced.
+    pursuit.engaged.extend(
+        attackers
+            .iter()
+            .copied()
+            .chain(
+                intents
+                    .values()
+                    .filter(|i| matches!(i.step, Step::Attack(_)))
+                    .map(|i| i.unit),
+            )
+            .filter(|u| state.units.contains_key(u)),
+    );
     for id in &attackers {
         if let Some(u) = state.units.get_mut(id) {
             u.moves_left = 0;

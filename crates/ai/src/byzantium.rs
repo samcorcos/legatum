@@ -29,9 +29,7 @@ use crate::scripted::Planner;
 use legatum_core::buy_city::CityBuyView;
 use legatum_core::experiments::FactionRule;
 use legatum_core::view::{CityView, UnitView};
-use legatum_core::{
-    BuildingKind, CityId, Faction, Hex, Order, ProductionItem, UnitKind, army, data,
-};
+use legatum_core::{BuildingKind, Faction, Hex, Order, ProductionItem, UnitKind, army, data};
 
 /// Gold per population beyond the first: the growth turns a founded city would still need.
 const POP_GOLD: i32 = 120;
@@ -55,25 +53,6 @@ pub(crate) struct Appraisal {
     pub ready: bool,
     /// Only the treasury blocks it.
     pub short_of_gold: bool,
-}
-
-/// Own-view threat snapshot for Byzantium's capital under gene `byz_capital_existential`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct ByzCapitalThreat {
-    /// Whether a visible or remembered rival force approaches Constantinople.
-    pub threatened: bool,
-    /// Earliest estimated turns until an approaching rival unit can strike (0 if adjacent).
-    pub earliest_arrival: i32,
-    /// Effective approaching enemy combat strength (Siege, era gap, and proximity weighted).
-    pub threat_strength: i32,
-    /// Effective local defending combat strength within 2 hexes of Constantinople.
-    pub local_defense: i32,
-    /// Required effective defending strength (wall-health and empire-rider adjusted).
-    pub required_defense: i32,
-    /// Positive when `local_defense < required_defense`.
-    pub defense_shortfall: i32,
-    /// Whole-empire existential valuation in production-score units.
-    pub stake_value: i32,
 }
 
 impl Planner<'_> {
@@ -159,7 +138,7 @@ impl Planner<'_> {
             return;
         }
         let v = self.view();
-        if self.war_at_home() || self.byz_capital_under_existential_threat().is_some() {
+        if self.war_at_home() {
             return;
         }
         let good: Vec<Appraisal> = self
@@ -231,177 +210,6 @@ impl Planner<'_> {
         self.ctx.own_cities.len() as i32 - 1
     }
 
-    /// Own-view threat assessment for Byzantium's capital under gene `byz_capital_existential`.
-    /// Reads only `PlayerView` (visible units, public era/strength, walls HP) and legitimately
-    /// remembered threats (`ctx.remembered_threats`). Never reads hidden enemy state.
-    pub(crate) fn byz_capital_threat(&self, city: &CityView) -> ByzCapitalThreat {
-        let riders = self.byz_capital_riders(city);
-        if self.decisions.byz_capital_existential == 0 || riders <= 0 {
-            return ByzCapitalThreat::default();
-        }
-        let v = self.view();
-        let own_era = v
-            .players
-            .iter()
-            .find(|p| p.id == v.me)
-            .map_or(1, |p| p.era.max(1));
-        let mut threat_strength = 0i32;
-        let mut earliest_arrival = i32::MAX;
-
-        for u in &v.units {
-            if !u.military
-                || u.kind == UnitKind::Scout
-                || u.owner.is_barbarian()
-                || v.same_team(v.me, u.owner)
-            {
-                continue;
-            }
-            let at_war = v.at_war(v.me, u.owner);
-            if !at_war && !crate::opportunity::legal_declaration(v, v.team_of(u.owner)) {
-                continue;
-            }
-            if !self.ctx.reachable(u.pos, city.pos) {
-                continue;
-            }
-            let enemy_era = v
-                .players
-                .iter()
-                .find(|p| p.id == u.owner)
-                .map_or(1, |p| p.era.max(1));
-            let era_gap = enemy_era.saturating_sub(own_era).min(3) as i32;
-            let dist = u.pos.distance(city.pos);
-            let moves = u.max_moves.max(1);
-            let arrival = if dist <= 1 {
-                0
-            } else {
-                (dist - 1 + moves - 1) / moves
-            };
-            let in_approach = if at_war {
-                dist <= 10 || arrival <= 4
-            } else if u.siege || era_gap > 0 {
-                dist <= 8 || arrival <= 3
-            } else {
-                dist <= crate::capitals::CAPITAL_REACH
-            };
-            if !in_approach {
-                continue;
-            }
-            let base =
-                army::combat_value(u.strength, u.ranged, u.hp, u.level, u.unsupplied.is_some());
-            let siege_mult = if u.siege { 150 } else { 100 };
-            let era_mult = 100 + 25 * era_gap;
-            let prox_mult = if arrival <= 2 {
-                100
-            } else if arrival == 3 {
-                85
-            } else {
-                70
-            };
-            let weighted = (i64::from(base)
-                * i64::from(siege_mult)
-                * i64::from(era_mult)
-                * i64::from(prox_mult)
-                / 1_000_000)
-                .max(1) as i32;
-            threat_strength = threat_strength.saturating_add(weighted);
-            earliest_arrival = earliest_arrival.min(arrival);
-        }
-
-        for o in &self.ctx.remembered_threats {
-            if o.owner.is_barbarian()
-                || v.same_team(v.me, o.owner)
-                || o.kind == UnitKind::Scout
-                || v.units.iter().any(|u| u.id == o.unit)
-            {
-                continue;
-            }
-            let at_war = v.at_war(v.me, o.owner);
-            if !at_war && !crate::opportunity::legal_declaration(v, v.team_of(o.owner)) {
-                continue;
-            }
-            let dist = o.pos.distance(city.pos);
-            let limit = if at_war { 9 } else { 7 };
-            if dist > limit {
-                continue;
-            }
-            let enemy_era = v
-                .players
-                .iter()
-                .find(|p| p.id == o.owner)
-                .map_or(1, |p| p.era.max(1));
-            let era_gap = enemy_era.saturating_sub(own_era).min(3) as i32;
-            let moves = data::unit_stats(o.kind).moves.max(1);
-            let arrival = if dist <= 1 {
-                0
-            } else {
-                (dist - 1 + moves - 1) / moves
-            };
-            let base = army::fresh_value(v.faction_of(o.owner), o.kind);
-            let age = v.turn.saturating_sub(o.seen_turn);
-            let age_mult = if age <= 2 { 80 } else { 60 };
-            let era_mult = 100 + 25 * era_gap;
-            let weighted = (i64::from(base) * i64::from(age_mult) * i64::from(era_mult) / 10_000)
-                .max(1) as i32;
-            threat_strength = threat_strength.saturating_add(weighted);
-            earliest_arrival = earliest_arrival.min(arrival);
-        }
-
-        if threat_strength == 0 {
-            return ByzCapitalThreat::default();
-        }
-
-        let local_defense: i32 = self
-            .ctx
-            .own_units
-            .iter()
-            .filter(|u| {
-                legatum_core::rules::is_military(u.kind)
-                    && u.kind != UnitKind::Scout
-                    && u.pos.distance(city.pos) <= 2
-            })
-            .map(|u| {
-                let cv =
-                    army::combat_value(u.strength, u.ranged, u.hp, u.level, u.unsupplied.is_some());
-                if u.pos.distance(city.pos) <= 1 {
-                    cv
-                } else {
-                    cv * 75 / 100
-                }
-            })
-            .sum();
-
-        let wall_mult = if !city.walls {
-            125
-        } else if city.walls_max_hp > 0 && city.walls_hp * 2 < city.walls_max_hp {
-            115
-        } else {
-            100
-        };
-        let margin_mult = (120 + 10 * riders).min(160);
-        let threat_req =
-            (i64::from(threat_strength) * i64::from(wall_mult) * i64::from(margin_mult) / 10_000)
-                as i32;
-        let ref_unit = self.byz_capital_reference_unit_value(city);
-        let floor_req = self.byz_capital_wanted_guards(city) * ref_unit;
-        let required_defense = threat_req.max(floor_req);
-        let defense_shortfall = (required_defense - local_defense).max(0);
-        let stake_value = self.byz_capital_existential_stake(city);
-
-        ByzCapitalThreat {
-            threatened: true,
-            earliest_arrival: if earliest_arrival == i32::MAX {
-                0
-            } else {
-                earliest_arrival
-            },
-            threat_strength,
-            local_defense,
-            required_defense,
-            defense_shortfall,
-            stake_value,
-        }
-    }
-
     /// Fresh combat value of the strongest non-Scout combat unit the capital can train,
     /// used as the quality baseline so obsolete units are not counted as modern guards.
     pub(crate) fn byz_capital_reference_unit_value(&self, city: &CityView) -> i32 {
@@ -422,51 +230,11 @@ impl Planner<'_> {
             .unwrap_or_else(|| army::fresh_value(self.faction, UnitKind::Spearman))
     }
 
-    /// Whole-empire existential valuation of Constantinople: scales with the keep value of
-    /// every dependent city at stake plus the capital's unique goal.
-    pub(crate) fn byz_capital_existential_stake(&self, city: &CityView) -> i32 {
-        if self.byz_capital_riders(city) <= 0 {
-            return 0;
-        }
-        let dependent_keep: i32 = self
-            .ctx
-            .own_cities
-            .iter()
-            .filter(|c| c.id != city.id)
-            .map(|c| crate::production::city_keep_value(c))
-            .sum();
-        let goal_stake = if self.goal_pending() { 600 } else { 0 };
-        (1600 + dependent_keep * 5 * self.decisions.byz_capital_guard / 100 + goal_stake)
-            .min(12_000)
-    }
-
-    /// Returns Constantinople's id and threat snapshot when `byz_capital_existential` is enabled
-    /// and the capital is both threatened and under-defended.
-    pub(crate) fn byz_capital_under_existential_threat(
-        &self,
-    ) -> Option<(CityId, ByzCapitalThreat)> {
-        if self.decisions.byz_capital_existential == 0 || self.faction != Faction::Byzantium {
-            return None;
-        }
-        let capital = self.ctx.own_cities.iter().copied().find(|c| c.is_capital)?;
-        let threat = self.byz_capital_threat(capital);
-        (threat.threatened && threat.defense_shortfall > 0).then_some((capital.id, threat))
-    }
-
-    /// Whether `u` is an upgradeable defender near Constantinople while Constantinople is
-    /// existentially threatened and under-defended, OR (Hard Byzantium) when an at-War enemy is
-    /// within 6 hexes of Constantinople and `u` stands within 2 hexes.
+    /// Whether `u` is an upgradeable defender near Constantinople: Hard Byzantium, an at-War
+    /// enemy within 6 hexes of Constantinople and `u` within 2 hexes of it.
     pub(crate) fn byz_capital_defender_upgrade(&self, u: &UnitView) -> bool {
         if u.upgrade_cost.is_none() {
             return false;
-        }
-        if let Some((cap_id, _)) = self.byz_capital_under_existential_threat() {
-            return self
-                .ctx
-                .own_cities
-                .iter()
-                .find(|c| c.id == cap_id)
-                .is_some_and(|cap| u.pos.distance(cap.pos) <= 3);
         }
         if self.faction == Faction::Byzantium && self.difficulty == legatum_core::AiDifficulty::Hard
         {
@@ -495,78 +263,54 @@ impl Planner<'_> {
         false
     }
 
-    /// Production value of training a reinforcing combat unit in a nearby non-capital Byzantine
-    /// city while Constantinople is existentially threatened and under-defended.
-    pub(crate) fn byz_capital_reinforce_value(&self, city: &CityView) -> i32 {
-        if self.decisions.byz_capital_existential == 0 || city.is_capital {
-            return 0;
-        }
-        let Some((cap_id, threat)) = self.byz_capital_under_existential_threat() else {
-            return 0;
-        };
-        let Some(capital) = self.ctx.own_cities.iter().find(|c| c.id == cap_id) else {
-            return 0;
-        };
-        if city.pos.distance(capital.pos) <= 8 && self.ctx.reachable(city.pos, capital.pos) {
-            (threat.stake_value * 3 / 4).max(2400)
-        } else {
-            0
-        }
-    }
-
     /// Emergency Gold purchase for Constantinople (Walls/UpgradeWalls, AirDefence, or strongest
-    /// combat unit) when `byz_capital_existential` is enabled and Constantinople remains
-    /// under-defended after local defender upgrades, OR for Hard Byzantium when an at-War enemy
-    /// is within 7 hexes of Constantinople and fewer than 3 friendly combat units stand within 2
-    /// hexes.
+    /// combat unit) for Hard Byzantium when an at-War enemy is within 7 hexes of Constantinople
+    /// (or its Walls are damaged) and fewer than 3 friendly combat units stand within 2 hexes.
     pub(crate) fn buy_byz_capital_defense(&mut self) {
-        let (cap_id, local_defense_zero) =
-            if let Some((id, threat)) = self.byz_capital_under_existential_threat() {
-                (id, threat.local_defense == 0)
-            } else if self.faction == Faction::Byzantium
-                && self.difficulty == legatum_core::AiDifficulty::Hard
-            {
-                let Some(capital) = self
-                    .ctx
-                    .own_cities
-                    .iter()
-                    .copied()
-                    .find(|c| self.byz_capital_riders(c) > 0)
-                else {
-                    return;
-                };
-                let v = self.view();
-                let walls_damaged =
-                    capital.walls_max_hp > 0 && capital.walls_hp * 4 < capital.walls_max_hp * 3;
-                let war_close = walls_damaged
-                    || v.units.iter().any(|u| {
-                        u.military
-                            && u.kind != UnitKind::Scout
-                            && !u.owner.is_barbarian()
-                            && v.at_war(v.me, u.owner)
-                            && u.pos.distance(capital.pos) <= 7
-                            && self.ctx.reachable(u.pos, capital.pos)
-                    });
-                if !war_close {
-                    return;
-                }
-                let local_units = self
-                    .ctx
-                    .own_units
-                    .iter()
-                    .filter(|u| {
-                        legatum_core::rules::is_military(u.kind)
-                            && u.kind != UnitKind::Scout
-                            && u.pos.distance(capital.pos) <= 2
-                    })
-                    .count();
-                if local_units >= 3 && !walls_damaged {
-                    return;
-                }
-                (capital.id, local_units == 0)
-            } else {
+        let (cap_id, local_defense_zero) = if self.faction == Faction::Byzantium
+            && self.difficulty == legatum_core::AiDifficulty::Hard
+        {
+            let Some(capital) = self
+                .ctx
+                .own_cities
+                .iter()
+                .copied()
+                .find(|c| self.byz_capital_riders(c) > 0)
+            else {
                 return;
             };
+            let v = self.view();
+            let walls_damaged =
+                capital.walls_max_hp > 0 && capital.walls_hp * 4 < capital.walls_max_hp * 3;
+            let war_close = walls_damaged
+                || v.units.iter().any(|u| {
+                    u.military
+                        && u.kind != UnitKind::Scout
+                        && !u.owner.is_barbarian()
+                        && v.at_war(v.me, u.owner)
+                        && u.pos.distance(capital.pos) <= 7
+                        && self.ctx.reachable(u.pos, capital.pos)
+                });
+            if !war_close {
+                return;
+            }
+            let local_units = self
+                .ctx
+                .own_units
+                .iter()
+                .filter(|u| {
+                    legatum_core::rules::is_military(u.kind)
+                        && u.kind != UnitKind::Scout
+                        && u.pos.distance(capital.pos) <= 2
+                })
+                .count();
+            if local_units >= 3 && !walls_damaged {
+                return;
+            }
+            (capital.id, local_units == 0)
+        } else {
+            return;
+        };
         let Some(capital) = self.ctx.own_cities.iter().copied().find(|c| c.id == cap_id) else {
             return;
         };
@@ -581,7 +325,7 @@ impl Planner<'_> {
         let Some(d) = capital.detail.as_ref() else {
             return;
         };
-        // Keep only immediate upkeep solvency; existential defense bypasses routine reserves.
+        // Keep only immediate upkeep solvency; capital defense bypasses routine reserves.
         let keep =
             (self.marginal_military_upkeep() - self.view().economy.gold_per_turn.total).max(0);
         let budget = (self.gold_left - keep).max(0);
@@ -671,9 +415,6 @@ impl Planner<'_> {
 
     /// Our capital carries other cities and a rival unit can reach it.
     pub(crate) fn byz_capital_pressed(&self, city: &CityView) -> bool {
-        if self.decisions.byz_capital_existential > 0 {
-            return self.byz_capital_threat(city).threatened;
-        }
         self.byz_capital_riders(city) > 0 && self.rival_unit_in_reach(city.pos)
     }
 
@@ -684,16 +425,8 @@ impl Planner<'_> {
     }
 
     /// Production value of one more guard trained in the pressed capital while it has fewer than
-    /// it wants (or, under `byz_capital_existential`, while effective local defense falls short
-    /// of the approaching threat); 0 otherwise.
+    /// it wants; 0 otherwise.
     pub(crate) fn byz_capital_garrison_value(&self, city: &CityView) -> i32 {
-        if self.decisions.byz_capital_existential > 0 {
-            let threat = self.byz_capital_threat(city);
-            if !threat.threatened || threat.defense_shortfall <= 0 {
-                return 0;
-            }
-            return threat.stake_value;
-        }
         if !self.byz_capital_pressed(city) {
             return 0;
         }
@@ -715,20 +448,6 @@ impl Planner<'_> {
 
     /// Production value of Walls (or their upgrade) in the pressed capital; 0 otherwise.
     pub(crate) fn byz_capital_walls_value(&self, city: &CityView) -> i32 {
-        if self.decisions.byz_capital_existential > 0 {
-            let threat = self.byz_capital_threat(city);
-            if !threat.threatened {
-                return 0;
-            }
-            let urgent = threat.defense_shortfall > 0
-                || !city.walls
-                || (city.walls_max_hp > 0 && city.walls_hp * 2 < city.walls_max_hp);
-            return if urgent {
-                threat.stake_value
-            } else {
-                threat.stake_value * 3 / 4
-            };
-        }
         if !self.byz_capital_pressed(city) {
             return 0;
         }

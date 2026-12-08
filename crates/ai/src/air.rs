@@ -484,32 +484,6 @@ fn city_builds_air(city: &legatum_core::view::CityView) -> bool {
     })
 }
 
-/// A committed aircraft has a job when it finishes; do not count its own queue as coverage.
-pub(crate) fn useful_build(
-    view: &PlayerView,
-    city: &legatum_core::view::CityView,
-    unit: UnitKind,
-) -> bool {
-    match unit {
-        kind if data::is_fighter(kind) => {
-            coverage::guard_value(view, city, Some(legatum_core::UnitId(u32::MAX)), &[]) > 0
-        }
-        kind if data::is_bomber(kind) => {
-            let unlimited = data::has_unlimited_air_range(kind);
-            let range = data::unit_stats(kind).range;
-            view.cities.iter().any(|c| {
-                view.at_war(view.me, c.owner) && (unlimited || c.pos.distance(city.pos) <= range)
-            }) || view.units.iter().any(|u| {
-                u.military
-                    && !u.owner.is_barbarian()
-                    && view.at_war(view.me, u.owner)
-                    && (unlimited || u.pos.distance(city.pos) <= range)
-            })
-        }
-        _ => false,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

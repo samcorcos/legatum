@@ -21,18 +21,11 @@ impl Planner<'_> {
             && self.difficulty == AiDifficulty::Hard
             && self.decisions.rome_second_war > 0
             && self.view().turn <= LAST_TURN
-            && !(self.faction == Faction::Sparta
-                && self.decisions.sparta_finish_60 > 0
-                && self.rome_opening_active())
             && (self.view().turn >= FIRST_TURN
                 || (self.faction == Faction::Rome
                     && self.view().turn >= 25
                     && !self.rome_opening_active()
                     && self.campaigns.rome_victim.is_none())
-                || (self.faction == Faction::Sparta
-                    && self.decisions.sparta_second_war_from > 0
-                    && self.view().turn >= self.decisions.sparta_second_war_from as u32
-                    && !self.rome_opening_active())
                 || (self.decisions.rome_walled_peace > 0
                     && self.campaigns.rome_walled_peace_window))
     }
@@ -610,7 +603,6 @@ mod tests {
         p.decisions.rome_opening_finish = 1;
         p.decisions.rome_second_war = 1;
         p.decisions.sparta_rome_opening = 1;
-        p.decisions.sparta_finish_60 = 0;
         p.campaigns.rome_victim = Some(PlayerId(2));
         p.choose_rome_opening();
         p.choose_rome_second_war();

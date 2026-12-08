@@ -174,10 +174,9 @@ fn passive_sentry_recon_view() -> PlayerView {
     view
 }
 
-fn plan_recon_scout(v: &PlayerView, recon_gene: i32) -> Order {
+fn plan_recon_scout(v: &PlayerView) -> Order {
     let mut b = crate::fixture::brain(v, 7, AiDifficulty::Hard);
     b.decisions.sentry = 1;
-    b.decisions.scout_recon_before_passive_sentry = recon_gene;
     b.plan(v)
         .into_iter()
         .find(|o| {
@@ -192,72 +191,14 @@ fn plan_recon_scout(v: &PlayerView, recon_gene: i32) -> Order {
         .expect("Scout must receive an order")
 }
 
-/// Issue #524 (opt-in gene `scout_recon_before_passive_sentry = 1`): once an empire has 4+
-/// cities, a passive sentry next to a peaceful `aggressive_neighbor` yields to exploration
-/// while another living rival still has unknown city locations and unexplored frontier remains.
-/// When all rival cities are known, or the watched neighbour is an active war threat, the
-/// sentry stays on duty.
+/// Issue #524: a Hard empire's passive sentry holds its post next to a peaceful
+/// `aggressive_neighbor` even while another rival still has unknown city locations.
 #[test]
-fn large_empire_explores_unknown_rival_cities_before_passive_sentry() {
-    let view = passive_sentry_recon_view();
-    let rival2 = legatum_core::PlayerId(3);
-
-    // Contacted rival2 has 3 public cities and 0 known cities: Scout explores instead of parking.
-    let explore = plan_recon_scout(&view, 1);
-    assert!(
-        matches!(
-            explore,
-            Order::MoveUnit {
-                unit: UnitId(1),
-                ..
-            }
-        ),
-        "Scout should explore when a contacted rival has unknown cities: {explore:?}"
-    );
-
-    // Positive control 1: once no living rival has unknown cities, passive sentry holds post.
-    let mut all_known = view.clone();
-    all_known.players[rival2.0 as usize].cities = 0;
-    assert_eq!(
-        plan_recon_scout(&all_known, 1),
-        Order::SkipUnit { unit: UnitId(1) },
-        "with all rival cities known, passive sentry holds its post"
-    );
-
-    // Positive control 2: when the watched neighbour is an active war threat, sentry stays
-    // on duty even though rival2 still has unknown cities.
-    let mut active_war = view.clone();
-    active_war.diplomacy.relations[0].state = RelationState::War;
-    active_war.units[0].pos = Hex::new(9, 6);
-    let war_order = plan_recon_scout(&active_war, 1);
-    match war_order {
-        Order::SkipUnit { unit: UnitId(1) } => {}
-        Order::MoveUnit {
-            unit: UnitId(1),
-            to,
-        } => {
-            assert!(
-                to.distance(Hex::new(12, 6)) <= 3,
-                "active war sentry should watch the enemy city rather than exploring away: {to:?}"
-            );
-        }
-        other => panic!("unexpected Scout order: {other:?}"),
-    }
-}
-
-/// Issue #524: `scout_recon_before_passive_sentry` defaults to `0`, preserving shipped
-/// Hard AI sentry-first behavior until paired full-game and held-out acceptance passes.
-#[test]
-fn default_passive_sentry_preserves_shipped_behavior() {
-    assert_eq!(
-        crate::DecisionParams::default().scout_recon_before_passive_sentry,
-        0,
-        "scout_recon_before_passive_sentry must default to 0 until accepted"
-    );
+fn passive_sentry_holds_its_post_while_rival_cities_are_unknown() {
     let view = passive_sentry_recon_view();
     assert_eq!(
-        plan_recon_scout(&view, 0),
+        plan_recon_scout(&view),
         Order::SkipUnit { unit: UnitId(1) },
-        "with default gene=0, passive sentry holds its post as shipped"
+        "passive sentry holds its post"
     );
 }

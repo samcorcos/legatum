@@ -18,7 +18,6 @@ fn tally() -> Tally {
         rangers: 0,
         scouts: 0,
         settler_pipeline: 0,
-        slow_settlers: 0,
         relay_started: false,
         sites: 0,
     }
@@ -190,213 +189,6 @@ fn the_swiss_hoard_savings_are_spendable_while_the_plan_fights_a_war() {
 }
 
 #[test]
-fn last_city_at_war_with_one_unit_suppresses_quarry_buy_and_prioritizes_defender() {
-    let quarry = ProductionItem::Improvement {
-        improvement: legatum_core::ImprovementKind::Quarry,
-        tile: Hex::from_offset(6, 5),
-    };
-    let build_view = |spearman_cost: i32| {
-        let mut v = ViewBuilder::new(24, 16)
-            .faction(Faction::Germany)
-            .known_techs(&[TechId::Masonry])
-            .gold(89)
-            .city(1, ME, Hex::from_offset(5, 5), 3)
-            .city(2, ENEMY, Hex::from_offset(14, 5), 3)
-            .unit(1, ME, UnitKind::Spearman, Hex::from_offset(5, 5))
-            .unit(50, ENEMY, UnitKind::Spearman, Hex::from_offset(9, 5))
-            .build();
-        v.turn = 22;
-        v.economy.gold_per_turn.total = 2;
-        let d = v.cities[0].detail.as_mut().unwrap();
-        d.producing = Some(quarry);
-        d.turns_to_complete = Some(6);
-        let mut spear_opt = d
-            .options
-            .iter()
-            .find(|o| o.item == SPEARMAN)
-            .cloned()
-            .expect("spearman option");
-        spear_opt.turns = 5;
-        spear_opt.buy_cost = Some(spearman_cost);
-        spear_opt.buy_block =
-            (spearman_cost > 89).then_some(legatum_core::economy::BuyBlock::NotEnoughGold);
-        let mut quarry_opt = spear_opt.clone();
-        quarry_opt.item = quarry;
-        quarry_opt.cost = 30;
-        quarry_opt.turns = 6;
-        quarry_opt.buy_cost = Some(60);
-        quarry_opt.buy_block = None;
-        quarry_opt.yields.total.production = d.yields.total.production + 2;
-        d.options = vec![spear_opt, quarry_opt];
-        v
-    };
-
-    // Case 1: defender is unaffordable (100 > 89 Gold) — must NOT spend 60 Gold on Quarry,
-    // and must switch production to a defender.
-    let v_save = build_view(100);
-    let mut p_save = Planner::new(
-        &v_save,
-        Knobs::for_faction(Faction::Germany),
-        Faction::Germany,
-        7,
-    );
-    p_save.difficulty = AiDifficulty::Hard;
-    p_save.decisions.imminent_city_defense = 1;
-    p_save.plan_cities();
-    assert!(
-        !p_save
-            .orders
-            .iter()
-            .any(|o| matches!(o, Order::BuyItem { item, .. } if *item == quarry)),
-        "last city at war with army=1 must not buy Quarry: {:?}",
-        p_save.orders
-    );
-    assert!(
-        p_save.orders.iter().any(|o| matches!(
-            o,
-            Order::SetProduction {
-                city: CityId(1),
-                item: ProductionItem::Unit { .. }
-            }
-        )),
-        "last city at war should train a defender instead of Quarry: {:?}",
-        p_save.orders
-    );
-
-    // Case 2: defender is affordable (80 <= 89 Gold) — buys defender instead of Quarry.
-    let v_buy = build_view(80);
-    let mut p_buy = Planner::new(
-        &v_buy,
-        Knobs::for_faction(Faction::Germany),
-        Faction::Germany,
-        7,
-    );
-    p_buy.difficulty = AiDifficulty::Hard;
-    p_buy.decisions.imminent_city_defense = 1;
-    p_buy.plan_cities();
-    assert!(
-        p_buy.orders.contains(&Order::BuyItem {
-            city: CityId(1),
-            item: SPEARMAN,
-        }),
-        "last city at war with 89 Gold should buy affordable defender: {:?}",
-        p_buy.orders
-    );
-    assert!(
-        !p_buy
-            .orders
-            .iter()
-            .any(|o| matches!(o, Order::BuyItem { item, .. } if *item == quarry)),
-        "must not buy Quarry: {:?}",
-        p_buy.orders
-    );
-}
-
-#[test]
-fn late_game_city_with_enemy_army_two_turns_away_buys_or_trains_defender() {
-    let build_view = |gold: i32| {
-        let mut v = ViewBuilder::new(28, 16)
-            .faction(Faction::Germany)
-            .known_techs(&TechId::ALL)
-            .gold(gold)
-            .city(1, ME, Hex::from_offset(6, 6), 8)
-            .city(2, ME, Hex::from_offset(18, 6), 8)
-            .city(3, ENEMY, Hex::from_offset(24, 6), 8)
-            // Enemy army 4 hexes away: Riflemen (2 moves) arrive in 2 turns.
-            .unit(50, ENEMY, UnitKind::Rifleman, Hex::from_offset(10, 6))
-            .unit(51, ENEMY, UnitKind::Rifleman, Hex::from_offset(10, 7))
-            .unit(52, ENEMY, UnitKind::FieldCannon, Hex::from_offset(11, 6))
-            .build();
-        v.turn = 140;
-        v.economy.gold_per_turn.total = 40;
-        let rifle = ProductionItem::Unit {
-            unit: UnitKind::Rifleman,
-        };
-        let d = v.cities[0].detail.as_mut().unwrap();
-        d.producing = Some(GRANARY);
-        d.turns_to_complete = Some(8);
-        for o in &mut d.options {
-            if o.item == rifle {
-                o.turns = 4;
-                o.buy_cost = Some(300);
-                o.buy_block =
-                    (gold < 300).then_some(legatum_core::economy::BuyBlock::NotEnoughGold);
-            } else if o.item == GRANARY {
-                o.turns = 8;
-                o.buy_cost = Some(120);
-                o.buy_block = None;
-            }
-        }
-        v
-    };
-
-    // With 350 Gold (below default buy_hold=3 reserve, enough for a 300-Gold Rifleman):
-    // must release held Gold to buy a combat defender rather than holding or buying Granary.
-    let v_gold = build_view(350);
-    let mut p_gold = Planner::new(
-        &v_gold,
-        Knobs::for_faction(Faction::Germany),
-        Faction::Germany,
-        7,
-    );
-    p_gold.difficulty = AiDifficulty::Hard;
-    p_gold.decisions.imminent_city_defense = 1;
-    assert_eq!(p_gold.decisions.buy_hold, 3);
-    p_gold.plan_cities();
-    assert!(
-        p_gold.orders.iter().any(|o| matches!(
-            o,
-            Order::BuyItem {
-                city: CityId(1),
-                item
-            } if is_military_unit(*item)
-        )),
-        "late-game city 2 turns from enemy army should buy a defender: {:?}",
-        p_gold.orders
-    );
-    assert!(
-        !p_gold
-            .orders
-            .iter()
-            .any(|o| matches!(o, Order::BuyItem { item, .. } if *item == GRANARY)),
-        "must not buy economic building while threatened: {:?}",
-        p_gold.orders
-    );
-
-    // With 150 Gold (cannot afford defender, CAN afford 120-Gold Granary):
-    // must NOT buy Granary and must switch production to train a combat defender.
-    let v_train = build_view(150);
-    let mut p_train = Planner::new(
-        &v_train,
-        Knobs::for_faction(Faction::Germany),
-        Faction::Germany,
-        7,
-    );
-    p_train.difficulty = AiDifficulty::Hard;
-    p_train.decisions.imminent_city_defense = 1;
-    p_train.plan_cities();
-    assert!(
-        !p_train
-            .orders
-            .iter()
-            .any(|o| matches!(o, Order::BuyItem { item, .. } if *item == GRANARY)),
-        "must preserve Gold instead of buying Granary when enemy is 2 turns away: {:?}",
-        p_train.orders
-    );
-    assert!(
-        p_train.orders.iter().any(|o| matches!(
-            o,
-            Order::SetProduction {
-                city: CityId(1),
-                item
-            } if is_military_unit(*item)
-        )),
-        "must switch production to train a defender when enemy is 2 turns away: {:?}",
-        p_train.orders
-    );
-}
-
-#[test]
 fn peaceful_unthreatened_city_still_buys_economic_item_normally() {
     let mut v = ViewBuilder::new(24, 16)
         .faction(Faction::Athens)
@@ -421,8 +213,6 @@ fn peaceful_unthreatened_city_still_buys_economic_item_normally() {
         }
     }
     let mut p = planner(&v);
-    p.decisions.imminent_city_defense = 1;
-    assert!(!p.suppress_economic_buy());
     p.plan_buy(&mut tally());
     assert!(
         p.orders.contains(&Order::BuyItem {
@@ -435,7 +225,7 @@ fn peaceful_unthreatened_city_still_buys_economic_item_normally() {
 }
 
 #[test]
-fn imminent_city_defense_default_off_preserves_shipped_behavior() {
+fn the_buy_hold_reserve_stays_held_for_a_two_turn_threat() {
     let mut v = ViewBuilder::new(28, 16)
         .faction(Faction::Germany)
         .known_techs(&TechId::ALL)
@@ -467,49 +257,24 @@ fn imminent_city_defense_default_off_preserves_shipped_behavior() {
         }
     }
 
-    let mut p_off = Planner::new(
+    let mut p = Planner::new(
         &v,
         Knobs::for_faction(Faction::Germany),
         Faction::Germany,
         7,
     );
-    p_off.difficulty = AiDifficulty::Hard;
-    assert_eq!(p_off.decisions.imminent_city_defense, 0);
-    assert!(!p_off.suppress_economic_buy());
-    p_off.buy_ready_defenders();
-    p_off.buy_frontline_defender(&mut tally());
+    p.difficulty = AiDifficulty::Hard;
+    p.buy_ready_defenders();
+    p.buy_frontline_defender(&mut tally());
     assert!(
-        !p_off.orders.iter().any(|o| matches!(
+        !p.orders.iter().any(|o| matches!(
             o,
             Order::BuyItem {
                 city: CityId(1),
                 item
             } if is_military_unit(*item)
         )),
-        "default imminent_city_defense=0 must keep buy_hold=3 reserve intact: {:?}",
-        p_off.orders
-    );
-
-    let mut p_on = Planner::new(
-        &v,
-        Knobs::for_faction(Faction::Germany),
-        Faction::Germany,
-        7,
-    );
-    p_on.difficulty = AiDifficulty::Hard;
-    p_on.decisions.imminent_city_defense = 1;
-    assert!(p_on.suppress_economic_buy());
-    p_on.buy_ready_defenders();
-    p_on.buy_frontline_defender(&mut tally());
-    assert!(
-        p_on.orders.iter().any(|o| matches!(
-            o,
-            Order::BuyItem {
-                city: CityId(1),
-                item
-            } if is_military_unit(*item)
-        )),
-        "imminent_city_defense=1 should release held Gold for a 2-turn threat: {:?}",
-        p_on.orders
+        "a 2-turn threat must keep the buy_hold=3 reserve intact: {:?}",
+        p.orders
     );
 }

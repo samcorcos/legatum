@@ -256,10 +256,6 @@ impl Planner<'_> {
         })
     }
 
-    /// Percent chance that a rival at Peace treats a free Settler as worth a surprise war.
-    /// The city's distance is public and proxies the retaliation that declaration invites;
-    /// a remote army can take the prize without exposing its own towns. Human opponents
-    /// receive a stronger prior because the AI cannot read their private aggression.
     /// Gene `early_settler_escort` (#1124): true on Hard while the empire still has at most
     /// `early_settler_escort` cities and `turn <= 50`, when losing a Settler is game-ending.
     pub(crate) fn early_settler_escort_active(&self) -> bool {
@@ -269,6 +265,9 @@ impl Planner<'_> {
             && self.view().turn <= 50
     }
 
+    /// Percent chance that a rival at Peace treats a free Settler as worth a surprise war: 50
+    /// while the early Settler escort is active and 10 otherwise, or a known sniper's
+    /// `snipe_read` if higher.
     pub(crate) fn peace_settler_capture_chance(&self, owner: legatum_core::PlayerId) -> i32 {
         let v = self.view();
         if v.same_team(v.me, owner) || v.allied(v.me, owner) {
@@ -290,41 +289,12 @@ impl Planner<'_> {
         } else {
             0
         };
-        if self.decisions.peace_settler_capture == 0 {
-            let early_floor = if self.early_settler_escort_active() {
-                50
-            } else {
-                10
-            };
-            return record.max(early_floor);
-        }
-        let nearest_cities = v
-            .cities
-            .iter()
-            .filter(|c| v.same_team(c.owner, owner))
-            .flat_map(|theirs| {
-                self.ctx
-                    .own_cities
-                    .iter()
-                    .map(move |ours| theirs.pos.distance(ours.pos))
-            })
-            .min();
-        // No shared frontier means the declaration is cheap for the raider. A city
-        // within striking distance makes retaliation and territorial loss plausible.
-        let cheap_war = match nearest_cities {
-            Some(0..=6) => 20,
-            Some(7..=10) => 40,
-            _ => 65,
-        };
-        let human = v.players.iter().any(|p| p.id == owner && p.is_human);
-        let aggression = if human {
-            15
+        let early_floor = if self.early_settler_escort_active() {
+            50
         } else {
-            crate::knobs::Knobs::for_faction(v.faction_of(owner)).aggression / 5
+            10
         };
-        ((cheap_war + aggression + 15) * self.decisions.peace_settler_capture / 100)
-            .max(record)
-            .clamp(0, 100)
+        record.max(early_floor)
     }
 
     /// Gene `snipe_read`: `owner` is a known Settler sniper. Either its team alone declared a war
@@ -442,60 +412,7 @@ impl Planner<'_> {
                 risk += 50;
             }
         }
-        risk.max(self.fog_route_risk(from, to))
-    }
-
-    /// The unseen flank of a route is a chance of losing a city-sized civilian,
-    /// not evidence of a particular hidden army. A known rival border makes that
-    /// uncertainty more consequential; faction speed and past wars are public.
-    pub(crate) fn fog_route_risk(&self, from: Hex, to: Hex) -> i32 {
-        if self.decisions.fog_escort_percent == 0
-            || self.difficulty != legatum_core::AiDifficulty::Hard
-            || from == to
-        {
-            return 0;
-        }
-        let v = self.view();
-        let route = v
-            .movement_path(v.me, UnitKind::Settler, from, to)
-            .unwrap_or_else(|| vec![to]);
-        let unseen_steps = route
-            .iter()
-            .filter(|step| {
-                step.within_iter(2)
-                    .any(|near| v.tile(near).is_some_and(|t| !t.visible))
-            })
-            .count() as i32;
-        if unseen_steps == 0 {
-            return 0;
-        }
-        let mut rival_risk = 0;
-        for step in &route {
-            for border in step.within_iter(4) {
-                let Some(owner) = v.tile(border).and_then(|t| t.owner) else {
-                    continue;
-                };
-                if v.same_team(v.me, owner) || v.allied(v.me, owner) {
-                    continue;
-                }
-                let distance = step.distance(border);
-                let wars = self
-                    .opponents
-                    .and_then(|o| o.rivals.get(&owner))
-                    .map_or(0, |r| r.declared_wars as i32);
-                rival_risk = rival_risk.max(
-                    20 + 5 * (4 - distance)
-                        + 10 * i32::from(crate::opponents::rush_capable(v.faction_of(owner)))
-                        + 5 * wars.min(3),
-                );
-            }
-        }
-        let prior = if rival_risk > 0 {
-            rival_risk + 8 * unseen_steps.min(3)
-        } else {
-            5 + 3 * unseen_steps.min(5)
-        };
-        prior * self.decisions.fog_escort_percent / 100
+        risk
     }
 
     /// A rival could stand beside this tile after its next move and take a Settler left on
@@ -514,7 +431,7 @@ impl Planner<'_> {
     }
 
     pub fn plan_settlers(&mut self) {
-        if self.decisions.found_here > 0 || self.found_now() {
+        if self.found_now() {
             let turn = self.view().turn;
             self.campaigns
                 .found_tried
@@ -547,17 +464,16 @@ impl Planner<'_> {
             // `rome_wounded_fights_on` says so. Once established (>= 4 cities), only pull
             // level-1 recruits back to heal for founding so elite level-2+ fighters stay in war.
             let own_cities = self.ctx.own_cities.len();
-            let wounded = |p: &Self, u: &UnitView| {
-                (u.level >= 1
+            let wounded = |u: &UnitView| {
+                u.level >= 1
                     && (own_cities < 4 || u.level == 1)
-                    && u.hp < legatum_core::data::UNIT_HP)
-                    || p.rome_near_veteran_hurt(u)
+                    && u.hp < legatum_core::data::UNIT_HP
             };
             let kept: Vec<UnitId> = if found_now {
                 self.ctx
                     .own_units
                     .iter()
-                    .filter(|u| wounded(self, u) && self.rome_wounded_fights_on(u))
+                    .filter(|u| wounded(u) && self.rome_wounded_fights_on(u))
                     .map(|u| u.id)
                     .collect()
             } else {
@@ -578,7 +494,7 @@ impl Planner<'_> {
                 .iter()
                 .copied()
                 .filter(|u| {
-                    wounded(self, u)
+                    wounded(u)
                         && legatum_core::data::unit_class(u.kind) == Some(UnitClass::Melee)
                         && !self.has_acted(u.id)
                         && self.exposure_at(u.pos) == 0
@@ -599,7 +515,7 @@ impl Planner<'_> {
                     .iter()
                     .copied()
                     .filter(|u| {
-                        wounded(self, u)
+                        wounded(u)
                             && legatum_core::data::unit_class(u.kind) == Some(UnitClass::Melee)
                             && !self.has_acted(u.id)
                             && self.exposure_at(u.pos) > 0
@@ -607,18 +523,8 @@ impl Planner<'_> {
                             && !in_siege(u)
                     })
                     .collect();
-                let walk_home = self.rome_recruit_captures();
                 for u in exposed {
-                    // Gene `rome_recruit_captures`: with no safer tile in one move, it walks
-                    // home instead of fighting on where it stands.
-                    if !self.retreat(u)
-                        && walk_home
-                        && let Some(home) = self.ctx.nearest_own_city(u.pos).map(|c| c.pos)
-                        && home != u.pos
-                        && self.move_or_hold(u, home)
-                    {
-                        self.retreats.insert(u.id);
-                    }
+                    self.retreat(u);
                 }
             }
         }
@@ -800,7 +706,7 @@ impl Planner<'_> {
             return;
         }
         if self.unit_exposure_key(s, s.pos).0 > 0 {
-            // Gene `found_here`: founding ends the exposure.
+            // Gene `found_now`: founding ends the exposure.
             if self.found_here_value(s).is_some() {
                 self.found_here(s);
                 return;
@@ -833,7 +739,7 @@ impl Planner<'_> {
         }
         let scored = self.choose_site_scored(s);
         settler_note(s.id, || format!("chosen {scored:?} from {:?}", s.pos));
-        // Gene `found_here`: the search chose another tile, home or nothing; founding here
+        // Gene `found_now`: the search chose another tile, home or nothing; founding here
         // now is worth at least as much.
         let here = if scored.is_none_or(|(_, site)| site != s.pos) {
             self.found_here_value(s)
@@ -936,24 +842,18 @@ impl Planner<'_> {
         }
     }
 
-    /// Gene `found_here`: the value of founding on the Settler's own tile this turn, or None
+    /// Gene `found_now`: the value of founding on the Settler's own tile this turn, or None
     /// when the tile is not a legal, preferred site. The site search leaves a tile out for
     /// hazards to a Settler on a trip (an enemy army within the threat radius, danger, its trip
     /// risk, exposure) and for a foreign border that could hide a city within spacing. A Settler
-    /// that founds where it stands takes no trip: only an enemy that can reach it this turn
-    /// still matters (founding resolves after movement), and a hidden city costs one turn.
-    /// What stays is the fresh city's own risk, charged on both sides of the swing (we lose it,
-    /// the captor gains it).
-    ///
-    /// Gene `found_now` uses the same value with three changes: the chance of capture before
-    /// the found order resolves is priced per unit (`found_now_capture_percent`) instead of
-    /// ruling the tile out, only empires at war count toward the fresh city's loss
-    /// (barbarians never assault a city), the search's pre-Walls damage forecast is charged
-    /// at war (gene `founding_survival_weight`), and the tile must pass the site search's
-    /// border verdicts (`found_now_border_risk`).
+    /// that founds where it stands takes no trip: only the chance it is captured before the
+    /// found order resolves matters (founding resolves after movement), priced per unit
+    /// (`found_now_capture_percent`), and the tile must pass the site search's border verdicts
+    /// (`found_now_border_risk`). What stays is the fresh city's own risk from empires at war
+    /// (barbarians never assault a city), charged on both sides of the swing (we lose it, the
+    /// captor gains it).
     fn found_here_value(&self, s: &UnitView) -> Option<i32> {
-        let now = self.found_now();
-        if self.decisions.found_here == 0 && !now {
+        if !self.found_now() {
             return None;
         }
         let v = self.view();
@@ -963,7 +863,7 @@ impl Planner<'_> {
             Some("enemy war tile")
         } else if self.turns_remaining() <= 8 {
             Some("too late in the game")
-        } else if now && self.found_now_border_risk(h) {
+        } else if self.found_now_border_risk(h) {
             Some("border risk")
         } else if self.settle_targets.iter().any(|t| t.distance(h) <= gap) {
             Some("another settler's target")
@@ -996,31 +896,20 @@ impl Planner<'_> {
             return None;
         };
         // Founding resolves after movement and combat: a Settler an enemy can reach this
-        // turn is captured before it founds, so this tile needs the Settler safe today.
-        let capture = if now {
-            self.found_now_capture_percent(h)
-        } else if self.settler_capturable_this_turn(h) {
-            100
-        } else {
-            0
-        };
+        // turn may be captured before it founds.
+        let capture = self.found_now_capture_percent(h);
         if capture >= 100 {
             settler_note(s.id, || "found here: capturable this turn".into());
             return None;
         }
-        // Level 2 also takes land below the preferred quality: the search's alternative for
-        // this Settler is then a far fallback or home, a zero-value wait.
-        let quality_floor = if self.decisions.found_here >= 2 {
-            1
-        } else {
-            self.decisions.settler_min_site_score
-        };
+        let quality_floor = self.decisions.settler_min_site_score;
         let roman_site = self.faction == Faction::Rome
             && self.hard_defense()
             && self.decisions.roman_founders > 0
             && site.quality > 0;
+        let site_quality = self.india_site_value(h, site.quality);
         let preferred = roman_site
-            || (site.quality >= quality_floor
+            || (site_quality >= quality_floor
                 && site
                     .nearest_city
                     .is_none_or(|home| home <= self.decisions.settler_max_site_distance));
@@ -1031,21 +920,14 @@ impl Planner<'_> {
             return None;
         }
         // As in `choose_site`: the Iron and Coal the site claims, and its first ring.
-        let score = site.score
-            + 3 * crate::supply_value::site_gain(v, h, self.decisions.settlement_claim_timeline)
-                * self.decisions.supply_value_percent
-                / 100;
+        let score = self.india_site_value(h, site.score)
+            + 3 * crate::supply_value::site_gain(v, h) * self.decisions.supply_value_percent / 100;
         let score = self.peace_army_site_score(h, score);
         let value = score * self.settlement_productivity(h) / 100;
-        let loss = self.fresh_city_loss(h, now);
+        let loss = self.fresh_city_loss(h);
         // Captured before it founds, or founded and then lost: either way both sides swing.
         let lost = capture + (100 - capture) * loss / 100;
-        let mut net = value - value.max(0) * 2 * lost / 100;
-        // Gene `found_now`: the site search's own war forecast for a new city (gene
-        // `founding_survival_weight`) applies to founding here too.
-        if now && self.decisions.founding_survival_weight > 0 && self.at_war() {
-            net -= self.founding_survival_cost(value, self.founding_damage_before_defense(h, 0));
-        }
+        let net = value - value.max(0) * 2 * lost / 100;
         settler_note(s.id, || {
             format!("found here: value {value} capture {capture}% loss {loss}% net {net}")
         });
@@ -1053,9 +935,9 @@ impl Planner<'_> {
     }
 
     /// Percent chance a city founded at `h` this turn falls to the visible attack: the at-war
-    /// military that can reach it by next turn against a new city's defence. `empires_only`
-    /// (gene `found_now`) leaves barbarians out: their raiders never assault a city.
-    pub(crate) fn fresh_city_loss(&self, h: Hex, empires_only: bool) -> i32 {
+    /// military of empires that can reach it by next turn against a new city's defence.
+    /// Barbarians are left out: their raiders never assault a city.
+    pub(crate) fn fresh_city_loss(&self, h: Hex) -> i32 {
         let v = self.view();
         let pressure: i32 = self
             .ctx
@@ -1064,7 +946,7 @@ impl Planner<'_> {
             .filter(|e| {
                 e.military
                     && e.kind != UnitKind::Scout
-                    && !(empires_only && e.owner.is_barbarian())
+                    && !e.owner.is_barbarian()
                     && v.at_war(self.ctx.me, e.owner)
                     && e.pos.distance(h) <= e.max_moves.max(1) + e.range.max(1)
             })
@@ -1168,7 +1050,7 @@ impl Planner<'_> {
     /// Gene `found_now`: percent chance the land at `site` is taken before a Settler arriving in
     /// `turns` turns founds there: 50 for a visible foreign Settler that can get within its
     /// city gap of the site by then, and for every other empire whose nearest known city lies
-    /// within a Settler's reach of it (twice its city gap plus 2, as `land_contest_value`), the
+    /// within a Settler's reach of it (twice its city gap plus 2), the
     /// gene's percent a turn times `(reach + 1 - d) / reach`, over `turns + 1` turns.
     /// Only units and cities in our view count.
     pub(crate) fn site_claim_percent(&self, site: Hex, turns: i32) -> i32 {
@@ -1208,7 +1090,7 @@ impl Planner<'_> {
         (i32::from(settler) * 50 + per_turn * window).min(100)
     }
 
-    /// Gene `found_here`: found on the Settler's own tile now, remembering the order so a
+    /// Gene `found_now`: found on the Settler's own tile now, remembering the order so a
     /// failed found (an unseen city within spacing) is not repeated next turn.
     fn found_here(&mut self, s: &UnitView) {
         settler_note(s.id, || "found here".into());
@@ -1644,13 +1526,10 @@ impl Planner<'_> {
             };
             // Iron and Coal this site would claim are worth the Forges and Factories their
             // supply would put to work, at the site score's 3 points per Production.
-            site.score +=
-                3 * crate::supply_value::site_gain(
-                    self.view(),
-                    site.pos,
-                    self.decisions.settlement_claim_timeline,
-                ) * self.decisions.supply_value_percent
-                    / 100;
+            site.score += 3
+                * crate::supply_value::site_gain(self.view(), site.pos)
+                * self.decisions.supply_value_percent
+                / 100;
             let h = site.pos;
             site.score = self.peace_army_site_score(h, site.score);
             let i = self.view().index(h).expect("known site");
@@ -1714,11 +1593,6 @@ impl Planner<'_> {
                 }
                 continue;
             }
-            let founding_damage = if self.decisions.founding_survival_weight > 0 && at_war {
-                self.founding_damage_before_defense(h, turns)
-            } else {
-                0
-            };
             if timed_out
                 && let Some((arrival, path)) = self.nearby_settler_route(s, h)
                 && !self.route_reveals_settlement_risk(h, &path)
@@ -1727,13 +1601,7 @@ impl Planner<'_> {
                 // detours. Still evaluate normal travel below: a crowded homeland
                 // may have no legal site within two turns, and returning home then
                 // would trap the settler forever.
-                let value = if self.decisions.founding_survival_weight == 0 {
-                    // Preserve the original integer evaluation exactly when the gene is off.
-                    site.score * self.settlement_productivity(h) / (100 * (arrival + 1))
-                } else {
-                    let raw = site.score * self.settlement_productivity(h) / 100;
-                    (raw - self.founding_survival_cost(raw, founding_damage)) / (arrival + 1)
-                };
+                let value = site.score * self.settlement_productivity(h) / (100 * (arrival + 1));
                 if timeout_best.is_none_or(|(b, _)| value > b) {
                     timeout_best = Some((value, h));
                 }
@@ -1759,7 +1627,8 @@ impl Planner<'_> {
                 ctx.site_score.basics().legal_base_score(self.view(), i)
             } else {
                 ctx.site_score[i]
-            };
+            }
+            .map(|q| self.india_site_value(h, q));
             // Rome cannot train Settlers. A spare veteran or a captured Settler
             // is already a paid-for city if it can reach safe land. The ordinary
             // quality and capital-distance floors can strand either of them.
@@ -1783,8 +1652,7 @@ impl Planner<'_> {
                     ));
                     self.note_option(row);
                 }
-                let safe_score =
-                    site.score - self.founding_survival_cost(site.score, founding_damage);
+                let safe_score = site.score;
                 if let Some(label) = label {
                     settler_note(s.id, || {
                         format!(
@@ -1804,7 +1672,7 @@ impl Planner<'_> {
             let mut value = if first_city && self.rushing() {
                 self.rush_capital_production(h, turns) + site.score / 8
             } else {
-                site.score * self.settlement_productivity(h) / 100
+                self.india_site_value(h, site.score) * self.settlement_productivity(h) / 100
                     - turns * self.decisions.settler_travel_penalty
             };
             if roman_founder && s.kind != UnitKind::Settler {
@@ -1813,8 +1681,6 @@ impl Planner<'_> {
                 // site over a distant marginally richer one.
                 value -= turns * 30;
             }
-            value -= self.founding_survival_cost(value, founding_damage);
-            value += self.land_contest_value(h, value);
             value += self.science_land_contest_value(h, value);
             value += self.site_strategy_value(h, value, s);
             if self.hard_defense() && !first_city && !spearman {
@@ -1884,22 +1750,11 @@ impl Planner<'_> {
                 "timeout {timeout_best:?} best {best:?} distant {distant_capital:?} fallback {fallback:?} risky {risky:?} at_war {at_war}"
             )
         });
-        // Keeping a trained Settler for a later, safer opening is the zero-value outside
-        // option. Only the new gene compares founding against that option; the established
-        // planner still takes its best site, even if its score is negative.
-        let worthwhile = |candidate: Option<(i32, Hex)>| {
-            if self.decisions.founding_survival_weight > 0 {
-                candidate.filter(|(value, _)| *value > 0)
-            } else {
-                candidate
-            }
-        };
-        let preferred_choice = worthwhile(timeout_best)
-            .or(worthwhile(best))
-            .or(worthwhile(distant_capital));
+        // The planner takes its best site, even if its score is negative.
+        let preferred_choice = timeout_best.or(best).or(distant_capital);
         // Gene `fallback_risk`: the far fallback is checked for the trip risk the preferred
         // sites were dropped for; a fallback no safer than the least risky of them loses to it.
-        let fallback = match (preferred_choice, worthwhile(fallback), dropped_for_risk) {
+        let fallback = match (preferred_choice, fallback, dropped_for_risk) {
             (None, Some((_, site)), Some((dropped_risk, value, near)))
                 if self.decisions.fallback_risk > 0 && self.hard_defense() && !first_city =>
             {
@@ -1922,7 +1777,7 @@ impl Planner<'_> {
         // alternatives when the preferred site's Peace exposure is real.
         let chosen =
             if preferred_choice.is_some_and(|(_, site)| self.peace_army_site_risk(site) > 0) {
-                match (preferred_choice, worthwhile(fallback)) {
+                match (preferred_choice, fallback) {
                     (Some(preferred), Some(fallback))
                         if fallback.0 > preferred.0
                             && self.peace_army_site_risk(fallback.1)
@@ -1933,12 +1788,12 @@ impl Planner<'_> {
                     (preferred, fallback) => preferred.or(fallback),
                 }
             } else {
-                preferred_choice.or(worthwhile(fallback))
+                preferred_choice.or(fallback)
             };
         let chosen = chosen.or(if at_war {
             None
         } else {
-            worthwhile(risky.map(|(_, value, site)| (value, site)))
+            risky.map(|(_, value, site)| (value, site))
         });
         if let Some(trace) = &self.decision_trace {
             let mut trace = trace.borrow_mut();
@@ -1963,33 +1818,6 @@ impl Planner<'_> {
             }
         }
         chosen
-    }
-
-    /// Gene `land_contest`: what founding on `site` denies a neighbour. The nearest known
-    /// city of another team's empire (barbarians aside) would send its next Settlers within
-    /// about twice its city gap plus 2; a site inside that reach is land the neighbour takes
-    /// if we do not, worth the gene's percent of the site's `value`, more the closer it lies
-    /// to that city. Only cities in our view count, so nothing hidden is read.
-    pub(crate) fn land_contest_value(&self, site: Hex, value: i32) -> i32 {
-        let gene = self.decisions.land_contest;
-        if gene == 0 || !self.hard_defense() || value <= 0 || self.ctx.own_cities.is_empty() {
-            return 0;
-        }
-        let v = self.view();
-        let Some((d, owner)) = v
-            .cities
-            .iter()
-            .filter(|c| !c.owner.is_barbarian() && !v.same_team(v.me, c.owner))
-            .map(|c| (c.pos.distance(site), c.owner))
-            .min()
-        else {
-            return 0;
-        };
-        let reach = 2 * v.rule_experiments.min_city_gap(v.faction_of(owner)) + 2;
-        if d > reach {
-            return 0;
-        }
-        value * gene / 100 * (reach + 1 - d) / reach
     }
 
     /// Bounded expansion-denial bonus for a safe, reachable site inside a scaling science
@@ -2087,143 +1915,6 @@ impl Planner<'_> {
         )
     }
 
-    /// The fraction of a fresh, unwalled city's HP a visible wartime shooter could remove
-    /// before this site can build Walls. Movement uses known passable terrain and current
-    /// border permissions; unknown LOS is opaque. A future shooter is charged only when it
-    /// can actually reach a firing tile within three turns of founding (five at most).
-    /// The site can still win if its net value beats keeping the Settler for later.
-    fn founding_damage_before_defense(&self, site: Hex, found_in: i32) -> i32 {
-        use legatum_core::{BuildingKind, combat, data, los, path};
-        let v = self.view();
-        let faction = v.faction_of(v.me);
-        let center_prod = v.tile(site).and_then(|t| t.terrain).map_or(0, |terrain| {
-            data::terrain_yields(faction, terrain).production
-        });
-        let mut workers: Vec<i32> = site
-            .neighbors()
-            .into_iter()
-            .filter_map(|h| v.tile(h))
-            .filter(|tile| tile.explored && tile.owner.is_none_or(|owner| owner == v.me))
-            .filter_map(|tile| tile.terrain)
-            .map(|terrain| data::terrain_yields(faction, terrain).production)
-            .collect();
-        workers.sort_unstable_by(|a, b| b.cmp(a));
-        // Optimistic early production makes Walls arrive sooner, so this does not
-        // exaggerate exposure on marginal terrain.
-        let production = (data::CITY_CENTER_YIELDS.production
-            + center_prod
-            + workers.into_iter().take(2).sum::<i32>())
-        .max(data::CITY_MIN_PRODUCTION);
-        let walls_cost = v.rule_experiments.base_production_cost(
-            faction,
-            legatum_core::ProductionItem::Building {
-                building: BuildingKind::Walls,
-            },
-        );
-        let walls_turns = (walls_cost + production - 1) / production;
-        let defense = combat::city_defense_strength_for_rules(
-            v.rule_experiments.faction_rules_off,
-            faction,
-            1,
-            false,
-            data::CITY_HP,
-            v.era_of(v.me),
-        )
-        .total;
-        let movement_horizon = (found_in + 3).clamp(3, 5);
-        let mut damage = 0;
-        for enemy in self.ctx.threat_units.iter().filter(|enemy| {
-            enemy.military
-                && enemy.ranged > 0
-                && enemy.range > 0
-                && v.at_war(v.me, enemy.owner)
-                && enemy.pos.distance(site)
-                    <= movement_horizon * enemy.max_moves.max(1) + enemy.range
-        }) {
-            let entry = v.entry_table(enemy.owner, enemy.kind);
-            let shot = site
-                .within(enemy.range)
-                .into_iter()
-                .filter(|&fire| fire != site)
-                .filter(|&fire| {
-                    v.tile(fire).is_some_and(|tile| {
-                        tile.explored
-                            && tile.move_cost().is_some()
-                            && entry.can_enter(v, tile.owner)
-                    })
-                })
-                .filter(|&fire| {
-                    los::ranged_clear_with_tech(
-                        enemy.kind,
-                        matches!(
-                            enemy.kind,
-                            UnitKind::Artillery | UnitKind::RocketArtillery | UnitKind::CombatDrone
-                        ),
-                        v.cities
-                            .iter()
-                            .any(|c| c.owner == enemy.owner && c.pos == fire && c.walls),
-                        fire,
-                        site,
-                        |h| v.tile(h).and_then(|tile| tile.terrain),
-                    )
-                })
-                .filter_map(|fire| {
-                    if fire == enemy.pos {
-                        return Some(0);
-                    }
-                    let route = v.movement_path_with(&entry, enemy.pos, fire)?;
-                    if route.iter().any(|&h| {
-                        h == site
-                            || !v
-                                .tile(h)
-                                .is_some_and(|t| t.explored && t.move_cost().is_some())
-                            || v.units.iter().any(|u| u.pos == h)
-                    }) {
-                        return None;
-                    }
-                    let turns = path::path_turns(
-                        &route,
-                        |h| v.tile(h).and_then(|t| t.move_cost()).unwrap_or(i32::MAX),
-                        (enemy.pos, enemy.max_moves, enemy.max_moves),
-                        |h| {
-                            v.tile(h).is_some_and(|t| {
-                                t.road > 0 || t.terrain == Some(legatum_core::Terrain::Coast)
-                            })
-                        },
-                        |_| false,
-                    );
-                    (turns <= movement_horizon).then_some(turns + 1)
-                })
-                .min();
-            let Some(shot) = shot else { continue };
-            let shots_before_walls = (walls_turns - (shot - found_in).max(0) + 1).clamp(0, 2);
-            if shots_before_walls == 0 {
-                continue;
-            }
-            let attack = combat::unit_ranged_strength_for_rules(
-                v.rule_experiments.faction_rules_off,
-                v.faction_of(enemy.owner),
-                v.made_by(enemy),
-                enemy.kind,
-                enemy.hp,
-                enemy.level,
-            )
-            .total
-                - enemy.unsupplied_loss.unwrap_or(0)
-                + data::siege_city_bonus(enemy.kind);
-            damage += combat::base_damage(attack, defense) * shots_before_walls;
-        }
-        (damage * 100 / data::CITY_HP).clamp(0, 100)
-    }
-
-    fn founding_survival_cost(&self, value: i32, damage_percent: i32) -> i32 {
-        let scaled = i64::from(value.max(0))
-            * i64::from(self.decisions.founding_survival_weight)
-            * i64::from(damage_percent)
-            / 10_000;
-        scaled.min(i64::from(i32::MAX)) as i32
-    }
-
     /// The shared scorer infers an unseen foreign city only from borders visible right now.
     /// A settler walking away from such a border forgets it, the site looks legal again and
     /// it turns back; near the site it sees the border and turns away. Apply the same
@@ -2297,18 +1988,8 @@ impl Planner<'_> {
         // a neighbour: sentry duty from the first turns kept a one-city empire from ever
         // seeing a site (gene `sentry_needs_sites`).
         let need_sites = self.scouts_needed_for_sites();
-        let sparta_opening =
-            self.sparta_opening_seeking() && self.decisions.sparta_center_search > 0;
-        let defer_passive_sentry = !need_sites && !sparta_opening && self.scouts_needed_for_recon();
-        if !need_sites && !sparta_opening {
-            self.post_sentry(
-                &scouts,
-                if defer_passive_sentry {
-                    SentryMode::ActiveOnly
-                } else {
-                    SentryMode::All
-                },
-            );
+        if !need_sites {
+            self.post_sentry(&scouts);
         }
         for s in &scouts {
             if self.has_acted(s.id) {
@@ -2332,9 +2013,6 @@ impl Planner<'_> {
                 self.move_or_hold(s, to);
             }
         }
-        if defer_passive_sentry {
-            self.post_sentry(&scouts, SentryMode::PassiveOnly);
-        }
         // A temporarily unsafe frontier is still work to revisit after clearance or
         // expiry. Scouts cost no upkeep, so one with nothing to explore just waits;
         // disbanding it would save nothing and give away its sight.
@@ -2353,27 +2031,6 @@ impl Planner<'_> {
             && self.ctx.own_cities.len() < 4
             && !self.ctx.frontier.is_empty()
             && self.count_good_sites(1) == 0
-    }
-
-    /// Gene `scout_recon_before_passive_sentry` (default 0, opt-in): when enabled, an
-    /// unexplored frontier remains, and at least one living rival still has cities whose
-    /// locations are unknown in our `PlayerView`, passive sentry posts yield to exploration
-    /// first (active border/war threats still claim sentries before exploring).
-    fn scouts_needed_for_recon(&self) -> bool {
-        if !self.hard_defense()
-            || self.decisions.scout_recon_before_passive_sentry == 0
-            || self.ctx.frontier.is_empty()
-        {
-            return false;
-        }
-        let v = self.view();
-        v.players
-            .iter()
-            .filter(|p| p.alive && !v.same_team(v.me, p.id) && p.cities > 0)
-            .any(|p| {
-                let known = v.cities.iter().filter(|c| c.owner == p.id).count() as u32;
-                known < p.cities
-            })
     }
 
     /// Explore toward a unit we actually saw from the public leader's other war. A city
@@ -2481,48 +2138,13 @@ impl Planner<'_> {
             .map(|(h, _)| h)
     }
 
-    /// True when a watched neighbour poses an active threat that warrants holding a sentry
-    /// post even while other living rivals still have unknown cities to locate.
-    fn active_sentry_threat(
-        &self,
-        p: &legatum_core::view::PlayerPublic,
-        assessment: Option<&crate::opponents::OpponentAssessment>,
-    ) -> bool {
-        let v = self.view();
-        if v.at_war(v.me, p.id) {
-            return true;
-        }
-        let spear = legatum_core::data::unit_stats(UnitKind::Spearman).strength;
-        if assessment.is_some_and(|r| {
-            r.border_strength >= 2 * spear || r.border_strength_change >= spear / 2
-        }) {
-            return true;
-        }
-        if v.units.iter().any(|u| {
-            u.owner == p.id
-                && u.military
-                && u.kind != UnitKind::Scout
-                && self
-                    .ctx
-                    .own_cities
-                    .iter()
-                    .any(|c| c.pos.distance(u.pos) <= 8)
-        }) {
-            return true;
-        }
-        self.ctx.own_cities.len() < 4
-            && assessment.is_some_and(|r| r.rush_capable)
-            && v.army_of(p.id) > v.army_of(v.me)
-            && crate::opportunity::legal_declaration(v, p.team)
-    }
-
     /// Hard next to a rusher (`OpponentAssessment::aggressive_neighbor`: rush-capable by its
     /// public rules within striking range, or massing at our border, or a declarer of wars):
     /// one Scout stands sentry on the tile we may enter that is closest to its city nearest us,
     /// so its army is seen while it gathers and the border readiness (Walls, a shooter, the
     /// defended expansion) starts in time (user, 2026-10-07: "I park my scout around their
     /// cities to get visibility on their troop movements... to get an early warning").
-    fn post_sentry(&mut self, scouts: &[&UnitView], mode: SentryMode) {
+    fn post_sentry(&mut self, scouts: &[&UnitView]) {
         if !self.hard_defense() || self.decisions.sentry == 0 {
             return;
         }
@@ -2568,14 +2190,7 @@ impl Planner<'_> {
             if !(rusher || self.decisions.sentry >= 2 && d <= crate::opponents::NEIGHBOR_RADIUS) {
                 continue;
             }
-            let include = match mode {
-                SentryMode::All => true,
-                SentryMode::ActiveOnly => self.active_sentry_threat(p, assessment),
-                SentryMode::PassiveOnly => !self.active_sentry_threat(p, assessment),
-            };
-            if include {
-                watched.push((!rusher, d, c.pos));
-            }
+            watched.push((!rusher, d, c.pos));
         }
         watched.sort();
         let mut free: Vec<&UnitView> = scouts
@@ -2684,19 +2299,6 @@ impl Planner<'_> {
                     .unwrap_or(0);
                 cost -= from_home.min(12) * self.decisions.recon_weight;
             }
-            if self.sparta_opening_seeking()
-                && self.decisions.sparta_center_search > 0
-                && let Some(home) = ctx.capital().map(|c| c.pos)
-            {
-                let centre = Hex::from_offset(self.view().width / 2, self.view().height / 2);
-                let direct = home.distance(centre);
-                if h.distance(home) <= self.decisions.sparta_opening_search + 4
-                    && h.distance(home) + h.distance(centre) <= direct + 4
-                    && h.distance(centre) < direct
-                {
-                    cost -= 80;
-                }
-            }
             if s.goto == Some(h) {
                 if Self::stuck(s) {
                     continue;
@@ -2743,7 +2345,7 @@ mod sparta_1025_founding_tests {
     use super::*;
     use crate::{Brain, Knobs, ScriptedBrain};
     use flate2::read::GzDecoder;
-    use legatum_core::{AiDifficulty, Faction, Hex, PlayerView, UnitId};
+    use legatum_core::{AiDifficulty, Faction, PlayerView, UnitId};
     use std::io::Read;
 
     // Original setup.seed in sparta-win-final-20261025-0902.legatum.
@@ -2757,7 +2359,7 @@ mod sparta_1025_founding_tests {
         serde_json::from_slice(&data).expect("historical India view")
     }
 
-    fn brain(v: &PlayerView, weight: i32) -> ScriptedBrain {
+    fn brain(v: &PlayerView) -> ScriptedBrain {
         let mut brain = ScriptedBrain::with_knobs(
             Faction::India,
             SEED,
@@ -2765,7 +2367,6 @@ mod sparta_1025_founding_tests {
             Knobs::for_faction(Faction::India),
         );
         brain.difficulty = AiDifficulty::Hard;
-        brain.decisions.founding_survival_weight = weight;
         brain
     }
 
@@ -2784,58 +2385,11 @@ mod sparta_1025_founding_tests {
     }
 
     #[test]
-    fn exposed_kyoto_is_deferred_for_a_walled_home_city() {
+    fn exposed_kyoto_is_founded() {
         let v = view();
         let settler = v.units.iter().find(|u| u.id == UnitId(89)).unwrap();
         assert_eq!(
-            settler_89_order(&brain(&v, 0).plan(&v)),
-            Order::FoundCity { unit: settler.id }
-        );
-
-        let mut p = Planner::new(&v, Knobs::for_faction(Faction::India), Faction::India, SEED);
-        p.difficulty = AiDifficulty::Hard;
-        p.decisions.founding_survival_weight = 200;
-        assert_eq!(p.founding_damage_before_defense(settler.pos, 0), 100);
-        assert_eq!(p.founding_damage_before_defense(Hex::new(17, 13), 2), 100);
-        assert_eq!(p.founding_survival_cost(100, 50), 100);
-        assert_eq!(p.founding_survival_cost(100, 100), 200);
-
-        let improved = settler_89_order(&brain(&v, 200).plan(&v));
-        let home = Hex::new(13, 14);
-        let path = [Hex::new(15, 12), Hex::new(14, 13), home];
-        assert_eq!(
-            improved,
-            Order::MoveUnitPath {
-                unit: settler.id,
-                to: home,
-                path: path.to_vec(),
-                stop_on_block: true,
-            }
-        );
-        assert!(
-            v.cities
-                .iter()
-                .any(|c| c.pos == home && c.owner == v.me && c.walls)
-        );
-        let mut from = settler.pos;
-        for to in path {
-            assert_eq!(from.distance(to), 1);
-            assert!(
-                v.tile(to)
-                    .is_some_and(|t| t.explored && t.move_cost().is_some())
-            );
-            assert_eq!(
-                v.movement_path(v.me, settler.kind, from, to),
-                Some(vec![to])
-            );
-            from = to;
-        }
-
-        // Same historical view with only the visible shooter removed: the gene still founds.
-        let mut no_shooter = v.clone();
-        no_shooter.units.retain(|u| u.id != UnitId(40));
-        assert_eq!(
-            settler_89_order(&brain(&no_shooter, 200).plan(&no_shooter)),
+            settler_89_order(&brain(&v).plan(&v)),
             Order::FoundCity { unit: settler.id }
         );
     }
@@ -2916,13 +2470,6 @@ impl Planner<'_> {
 
 /// How far from the watched city a sentry post may be (`post_sentry`).
 const SENTRY_RADIUS: i32 = 6;
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum SentryMode {
-    All,
-    ActiveOnly,
-    PassiveOnly,
-}
 
 #[cfg(test)]
 mod timeout_tests {
@@ -3148,120 +2695,7 @@ mod scouting_tests {
 }
 
 #[cfg(test)]
-mod found_here_tests {
-    //! Gene `found_here` (decision audit round 3, 2026-10-31).
-    use super::*;
-    use crate::{
-        Knobs,
-        fixture::{ENEMY, ME, ViewBuilder, off},
-    };
-    use legatum_core::{Faction, PlayerView};
-
-    fn planner(view: &PlayerView, gene: i32) -> Planner<'_> {
-        let mut p = Planner::new(
-            view,
-            Knobs::for_faction(Faction::Switzerland),
-            Faction::Switzerland,
-            7,
-        );
-        p.decisions.found_here = gene;
-        p
-    }
-
-    fn founds(orders: &[Order]) -> bool {
-        orders
-            .iter()
-            .any(|o| matches!(o, Order::FoundCity { unit } if *unit == UnitId(1)))
-    }
-
-    /// A Settler on a legal site with enemy Spearmen (2 moves) at `distance` from it.
-    fn settler_with_spearmen(distance: i32, spearmen: usize) -> PlayerView {
-        let settler = off(9, 8);
-        let mut b = ViewBuilder::new(20, 16).city(1, ME, off(3, 8), 3).unit(
-            1,
-            ME,
-            UnitKind::Settler,
-            settler,
-        );
-        for (i, h) in settler
-            .ring(distance)
-            .into_iter()
-            .take(spearmen)
-            .enumerate()
-        {
-            b = b.unit(2 + i as u32, ENEMY, UnitKind::Spearman, h);
-        }
-        b.build()
-    }
-
-    #[test]
-    fn a_settler_founds_beside_an_army_that_cannot_reach_it_this_turn() {
-        // Within the threat radius (3), beyond a Spearman's two moves.
-        let view = settler_with_spearmen(3, 1);
-        let mut off_planner = planner(&view, 0);
-        off_planner.plan_settlers();
-        assert!(
-            !founds(&off_planner.orders),
-            "the site search drops a tile with an enemy army near"
-        );
-        let mut on = planner(&view, 1);
-        on.plan_settlers();
-        assert!(founds(&on.orders), "one Spearman can't take a fresh city");
-        // The order is remembered, so a failed found is not repeated next turn.
-        assert_eq!(
-            on.campaigns.found_tried,
-            vec![(UnitId(1), off(9, 8), view.turn)]
-        );
-    }
-
-    #[test]
-    fn a_settler_an_enemy_can_reach_this_turn_does_not_found_there() {
-        // Founding resolves after movement: the Spearman would capture it first.
-        let view = settler_with_spearmen(1, 1);
-        let mut p = planner(&view, 1);
-        let ((), notes) = trace_settler(UnitId(1), None, || p.plan_settlers());
-        assert!(!founds(&p.orders));
-        assert!(
-            notes.iter().any(|n| n.contains("capturable this turn")),
-            "{notes:?}"
-        );
-    }
-
-    #[test]
-    fn an_army_that_would_take_the_fresh_city_keeps_the_settler_off_the_tile() {
-        let view = settler_with_spearmen(3, 6);
-        let mut p = planner(&view, 1);
-        let ((), notes) = trace_settler(UnitId(1), None, || p.plan_settlers());
-        assert!(!founds(&p.orders));
-        let loss = notes.iter().find_map(|n| {
-            n.split("loss ")
-                .nth(1)?
-                .split('%')
-                .next()?
-                .parse::<i32>()
-                .ok()
-        });
-        assert!(
-            loss.is_some_and(|l| l >= 50),
-            "the fresh city is forecast to fall: {notes:?}"
-        );
-    }
-
-    #[test]
-    fn a_found_that_failed_here_last_turn_is_not_repeated() {
-        let view = settler_with_spearmen(3, 1);
-        let mut p = planner(&view, 1);
-        p.campaigns
-            .found_tried
-            .push((UnitId(1), off(9, 8), view.turn.saturating_sub(1)));
-        p.plan_settlers();
-        assert!(!founds(&p.orders));
-    }
-}
-
-#[cfg(test)]
-mod settler_shelter_tests {
-    //! Gene `settler_shelter` (decision audit round 5, 2026-10-31).
+mod settler_near_army_tests {
     use super::*;
     use crate::{
         Knobs,
@@ -3270,39 +2704,60 @@ mod settler_shelter_tests {
     use legatum_core::Faction;
 
     #[test]
-    fn a_settler_in_a_city_one_spearman_cannot_break_stays_inside() {
-        // A Spearman two hexes away reaches the city this turn but cannot take a full city.
+    fn the_site_search_drops_a_tile_with_an_enemy_army_near() {
+        // A Settler on a legal site with an enemy Spearman within the threat radius (3),
+        // beyond its two moves.
+        let settler = off(9, 8);
+        let view = ViewBuilder::new(20, 16)
+            .city(1, ME, off(3, 8), 3)
+            .unit(1, ME, UnitKind::Settler, settler)
+            .unit(2, ENEMY, UnitKind::Spearman, settler.ring(3)[0])
+            .build();
+        let mut p = Planner::new(
+            &view,
+            Knobs::for_faction(Faction::Switzerland),
+            Faction::Switzerland,
+            7,
+        );
+        p.plan_settlers();
+        assert!(
+            !p.orders
+                .iter()
+                .any(|o| matches!(o, Order::FoundCity { unit } if *unit == UnitId(1)))
+        );
+    }
+}
+
+#[cfg(test)]
+mod settler_in_city_tests {
+    use super::*;
+    use crate::{
+        Knobs,
+        fixture::{ENEMY, ME, ViewBuilder, off},
+    };
+    use legatum_core::Faction;
+
+    #[test]
+    fn a_settler_in_a_city_an_enemy_can_reach_retreats() {
+        // A Spearman two hexes away reaches the city this turn but cannot take a full city;
+        // the Settler still counts its reach as exposure.
         let city = off(6, 8);
         let view = ViewBuilder::new(20, 16)
             .city(1, ME, city, 3)
             .unit(1, ME, UnitKind::Settler, city)
             .unit(2, ENEMY, UnitKind::Spearman, off(8, 8))
             .build();
-        let notes = |gene| {
-            let mut p = Planner::new(
-                &view,
-                Knobs::for_faction(Faction::Switzerland),
-                Faction::Switzerland,
-                7,
-            );
-            p.decisions.settler_shelter = gene;
-            assert_eq!(p.city_shield(city), crate::tactics::CityShield::Full);
-            let ((), notes) = trace_settler(UnitId(1), None, || p.plan_settlers());
-            (notes, p.orders)
-        };
-        let (off_notes, _) = notes(0);
-        assert!(
-            off_notes.iter().any(|n| n.starts_with("exposed at")),
-            "gene off: the Spearman's reach makes the Settler retreat: {off_notes:?}"
+        let mut p = Planner::new(
+            &view,
+            Knobs::for_faction(Faction::Switzerland),
+            Faction::Switzerland,
+            7,
         );
-        let (on_notes, _) = notes(1);
+        assert_eq!(p.city_shield(city), crate::tactics::CityShield::Full);
+        let ((), notes) = trace_settler(UnitId(1), None, || p.plan_settlers());
         assert!(
-            !on_notes.iter().any(|n| n.starts_with("exposed at")),
-            "gene on: the held city shelters it: {on_notes:?}"
-        );
-        assert!(
-            on_notes.iter().any(|n| n.starts_with("chosen")),
-            "gene on: the site search plans it (a safe route or a wait): {on_notes:?}"
+            notes.iter().any(|n| n.starts_with("exposed at")),
+            "the Spearman's reach makes the Settler retreat: {notes:?}"
         );
     }
 }
@@ -3455,50 +2910,6 @@ mod fallback_risk_tests {
 }
 
 #[cfg(test)]
-mod land_contest_tests {
-    //! Gene `land_contest` (land race, 2026-11-02).
-    use super::*;
-    use crate::{
-        Knobs,
-        fixture::{ENEMY, ME, ViewBuilder, off},
-    };
-    use legatum_core::{AiDifficulty, Faction, PlayerView};
-
-    fn hard(v: &PlayerView, gene: i32) -> Planner<'_> {
-        let mut p = Planner::new(v, Knobs::for_faction(Faction::Germany), Faction::Germany, 3);
-        p.difficulty = AiDifficulty::Hard;
-        p.decisions.land_contest = gene;
-        p
-    }
-
-    #[test]
-    fn land_a_neighbour_would_take_is_worth_more_the_closer_it_lies() {
-        let v = ViewBuilder::new(30, 12)
-            .city(1, ME, off(4, 6), 3)
-            .city(2, ENEMY, off(16, 6), 3)
-            .build();
-        let p = hard(&v, 100);
-        let near = p.land_contest_value(off(13, 6), 200);
-        let mid = p.land_contest_value(off(10, 6), 200);
-        assert!(near > mid && mid > 0, "near {near}, mid {mid}");
-        assert_eq!(
-            p.land_contest_value(off(6, 6), 200),
-            0,
-            "out of the rival's reach"
-        );
-        assert!(hard(&v, 200).land_contest_value(off(13, 6), 200) > near);
-        assert_eq!(
-            hard(&v, 0).land_contest_value(off(13, 6), 200),
-            0,
-            "gene off"
-        );
-        let mut normal = hard(&v, 100);
-        normal.difficulty = AiDifficulty::Normal;
-        assert_eq!(normal.land_contest_value(off(13, 6), 200), 0, "Hard only");
-    }
-}
-
-#[cfg(test)]
 mod found_now_tests {
     //! Gene `found_now` (decision diff patterns, 2026-11-03).
     use super::*;
@@ -3605,7 +3016,7 @@ mod found_now_tests {
             });
         assert!(
             hard(&v, 10).found_now_capture_percent(settler) <= 10,
-            "at most the prior for a surprise war (`peace_settler_capture` 0)"
+            "at most the prior for a surprise war"
         );
         let (found, notes) = founds(&mut hard(&v, 10));
         assert!(
@@ -3784,14 +3195,12 @@ mod peace_army_site_tests {
         // Default gene=0 preserves the 10% prior.
         let mut off = planner(&view, 7);
         off.difficulty = AiDifficulty::Hard;
-        off.decisions.peace_settler_capture = 0;
         off.decisions.early_settler_escort = 0;
         assert_eq!(off.peace_settler_capture_chance(rival), 10);
 
         // Gene=3 on Hard with turn <= 50 and <= 3 cities raises the floor to 50% (> settler_risk_escort=40).
         let mut on_early = planner(&view, 7);
         on_early.difficulty = AiDifficulty::Hard;
-        on_early.decisions.peace_settler_capture = 0;
         on_early.decisions.early_settler_escort = 3;
         assert_eq!(on_early.peace_settler_capture_chance(rival), 50);
 
@@ -3800,7 +3209,6 @@ mod peace_army_site_tests {
         let late_view = legatum_core::player_view(&state, me);
         let mut on_late = planner(&late_view, 7);
         on_late.difficulty = AiDifficulty::Hard;
-        on_late.decisions.peace_settler_capture = 0;
         on_late.decisions.early_settler_escort = 3;
         assert_eq!(on_late.peace_settler_capture_chance(rival), 10);
     }
@@ -3886,7 +3294,6 @@ mod peace_army_site_tests {
 
         let mut p_off = planner(&view, 7);
         p_off.difficulty = AiDifficulty::Hard;
-        p_off.decisions.peace_settler_capture = 0;
         p_off.decisions.early_settler_escort = 0;
         p_off.prepare_hard_defense();
         assert!(!p_off.ctx.settler_danger[scout_idx]);
@@ -3895,7 +3302,6 @@ mod peace_army_site_tests {
 
         let mut p_on = planner(&view, 7);
         p_on.difficulty = AiDifficulty::Hard;
-        p_on.decisions.peace_settler_capture = 0;
         p_on.decisions.early_settler_escort = 3;
         p_on.prepare_hard_defense();
         assert!(p_on.ctx.settler_danger[scout_idx]);
@@ -3905,7 +3311,6 @@ mod peace_army_site_tests {
         // Above-floor threshold control: settler_risk_escort = 60 > 50% early floor -> not marked.
         let mut p_high_thresh = planner(&view, 7);
         p_high_thresh.difficulty = AiDifficulty::Hard;
-        p_high_thresh.decisions.peace_settler_capture = 0;
         p_high_thresh.decisions.early_settler_escort = 3;
         p_high_thresh.decisions.settler_risk_escort = 60;
         p_high_thresh.prepare_hard_defense();
@@ -3932,14 +3337,12 @@ mod peace_army_site_tests {
         // 2) Safe-route control: both gene=0 and gene=3 proceed onto `safe_tile`.
         let mut p_off_safe = planner(&view, 7);
         p_off_safe.difficulty = AiDifficulty::Hard;
-        p_off_safe.decisions.peace_settler_capture = 0;
         p_off_safe.decisions.early_settler_escort = 0;
         p_off_safe.prepare_hard_defense();
         p_off_safe.move_settler(&settler, safe_tile);
 
         let mut p_on_safe = planner(&view, 7);
         p_on_safe.difficulty = AiDifficulty::Hard;
-        p_on_safe.decisions.peace_settler_capture = 0;
         p_on_safe.decisions.early_settler_escort = 3;
         p_on_safe.prepare_hard_defense();
         p_on_safe.move_settler(&settler, safe_tile);
@@ -3957,7 +3360,6 @@ mod peace_army_site_tests {
         let late_view = legatum_core::player_view(&state, me);
         let mut p_late = planner(&late_view, 7);
         p_late.difficulty = AiDifficulty::Hard;
-        p_late.decisions.peace_settler_capture = 0;
         p_late.decisions.early_settler_escort = 3;
         p_late.prepare_hard_defense();
         assert!(!p_late.ctx.settler_danger[scout_idx]);

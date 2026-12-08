@@ -324,33 +324,21 @@ impl Planner<'_> {
     }
 
     /// At War with `enemy` and losing it: its army presses one of our cities, a city is
-    /// collapsing, our side's army is at most `LOSING_PERCENT` of theirs, or we are fighting
-    /// multiple fronts while outnumbered across all active wars.
+    /// collapsing, or our side's army is at most `LOSING_PERCENT` of theirs.
     pub(crate) fn losing_war(&self, enemy: TeamId) -> bool {
         let v = self.view();
-        let multifront_outnumbered = self.decisions.multifront_war_cap > 0
-            && self.active_war_teams().len() >= 2
-            && strength(v, v.team) * 100
-                <= self.total_war_enemies_strength().max(1) * LOSING_PERCENT;
         v.teams_at_war(v.team, enemy)
             && (self.endangered_by(enemy)
                 || self.collapsing()
-                || multifront_outnumbered
                 || self.war_balance(enemy) <= LOSING_PERCENT)
     }
 
     /// At War with `enemy` and winning it: our side's army is at least `WINNING_PERCENT` of
-    /// theirs, none of our cities is in danger, and (when `multifront_war_cap > 0` on 2+
-    /// fronts) our army still clears `WINNING_PERCENT` against all active enemies combined.
+    /// theirs and none of our cities is in danger.
     pub(crate) fn winning_war(&self, enemy: TeamId) -> bool {
         let v = self.view();
-        let multifront_overextended = self.decisions.multifront_war_cap > 0
-            && self.active_war_teams().len() >= 2
-            && strength(v, v.team) * 100
-                < self.total_war_enemies_strength().max(1) * WINNING_PERCENT;
         v.teams_at_war(v.team, enemy)
             && !self.endangered()
-            && !multifront_overextended
             && self.war_balance(enemy) >= WINNING_PERCENT
     }
 

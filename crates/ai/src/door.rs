@@ -469,39 +469,11 @@ impl Planner<'_> {
                         unreachable!()
                     };
                     (
-                        i64::from(self.door_power(unit, level, data::UNIT_HP, c.pos))
-                            * 1000
+                        i64::from(self.door_power(unit, level, data::UNIT_HP, c.pos)) * 1000
                             / i64::from(o.turns + 1),
                         std::cmp::Reverse(o.cost),
                         std::cmp::Reverse(o.item),
                     )
-                })
-                .or_else(|| {
-                    (self.decisions.imminent_city_defense > 0 && f.arrival <= 2).then(|| {
-                        d.options
-                            .iter()
-                            .filter(|o| {
-                                o.turns > 0
-                                    && o.resource_blocker.is_none()
-                                    && matches!(o.item, ProductionItem::Unit { unit } if composition::is_combat(unit))
-                            })
-                            .min_by_key(|o| {
-                                let ProductionItem::Unit { unit } = o.item else {
-                                    unreachable!()
-                                };
-                                (
-                                    o.turns,
-                                    std::cmp::Reverse(self.door_power(
-                                        unit,
-                                        level,
-                                        data::UNIT_HP,
-                                        c.pos,
-                                    )),
-                                    o.cost,
-                                    o.item,
-                                )
-                            })
-                    })?
                 });
             if let Some(o) = best {
                 self.door_cities.push(c.id);

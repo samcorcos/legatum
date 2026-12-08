@@ -248,7 +248,6 @@ fn strike_genes(base: &DecisionParams) -> DecisionParams {
     d.min_seat_war_odds = 0;
     d.campaign_range = 24;
     d.march_turns = 12;
-    d.early_walled_skip = 0;
     d.campaign_wall_cost = 0;
     d.target_wall_cost = 0;
     d.early_campaign_value = 400;
@@ -354,7 +353,6 @@ fn generate(
     // Found now: Settlers first, found on the tile, the nearest decent site.
     let mut d = *base;
     d.found_now = 100;
-    d.found_here = 2;
     d.settler_priority = 4000;
     d.settler_chain = 1;
     d.settler_chain_priority = 10000;
@@ -380,7 +378,6 @@ fn generate(
     d.escort_home_distance = 0;
     d.escort_search_distance = 12;
     d.escort_buy = 100;
-    d.capital_guard = 1;
     ops.push(Operation {
         name: "escort_settlers".into(),
         template: "escort",
@@ -393,7 +390,6 @@ fn generate(
     let mut d = *base;
     d.settler_raid = 1;
     d.settler_raid_range = 2;
-    d.peace_settler_capture = 200;
     d.settler_stalk = 4;
     d.stalk_contact = 1;
     let snipe = candidates
@@ -411,7 +407,6 @@ fn generate(
     // Post lookouts on the passes toward every bordering rival.
     let mut d = *base;
     d.sentry = 2;
-    d.military_scout = 300;
     ops.push(Operation {
         name: "lookouts".into(),
         template: "lookouts",
@@ -443,7 +438,6 @@ fn generate(
     d.army_military_bonus = 0;
     d.army_war_extra = 0;
     d.walls_garrison = 1;
-    d.walls_peace_quota = 1;
     d.troop_runway = 80;
     d.buy_hold = 3;
     d.research_economy_percent = 200;
@@ -466,7 +460,6 @@ fn generate(
         .collect();
     if !at_war.is_empty() {
         let mut d = *base;
-        d.peace_strong = 50;
         d.peace_redeclare = 2;
         d.campaign_commit = 1000;
         d.leader_commit = 2;
@@ -666,7 +659,6 @@ fn widen_leader(
     }
     let mut hold = strike;
     hold.contest_hold = 300;
-    hold.camp_land = 300;
     hold.vp_hold_break = 300;
     hold.late_capture_value = 200;
     hold.leader_commit = 2;
@@ -681,7 +673,6 @@ fn widen_leader(
     });
     let mut air = *base;
     air.air_defense = 300;
-    air.air_commitment = 1;
     air.door_defense = 300;
     air.walls_garrison = 1;
     air.keep_walls = 1;
@@ -703,7 +694,6 @@ fn widen_leader(
     let war = ops.iter().find(|o| o.template == "buy_strike").cloned();
     let mut light = *base;
     light.walls_garrison = 1;
-    light.walls_peace_quota = 1;
     light.army_banker = 1;
     if faction == legatum_core::Faction::Celts {
         light.celts_playbook = 7;

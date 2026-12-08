@@ -139,12 +139,6 @@ pub struct ThreatTracker {
     /// Gene `hollow_read`, set by the brain before each observation (never saved).
     #[serde(skip)]
     pub hollow_read: i32,
-    /// Gene set by the brain before an observation; 0 restores the capped score.
-    #[serde(skip)]
-    pub army_threat_weight: i32,
-    /// Reuse the city-readiness arrival horizon for border-army sightings.
-    #[serde(skip)]
-    pub threat_horizon_turns: i32,
 }
 
 /// Public signs that the strict VP leader `team` is running away economically (gene
@@ -553,19 +547,7 @@ impl ThreatTracker {
                 .filter(|u| {
                     u.owner == p.id
                         && u.military
-                        && own.iter().any(|h| {
-                            if self.threat_horizon_turns > 0 {
-                                crate::hard_defense::declaration_arrival_turns(
-                                    view,
-                                    u,
-                                    *h,
-                                    self.threat_horizon_turns as u32,
-                                )
-                                .is_some()
-                            } else {
-                                h.distance(u.pos) <= NEAR_RADIUS
-                            }
-                        })
+                        && own.iter().any(|h| h.distance(u.pos) <= NEAR_RADIUS)
                 })
                 .map(unit_power)
                 .sum();
@@ -945,25 +927,7 @@ impl ThreatTracker {
                     + crate::hold::rival_hold_of(view, p.team)
                         .map_or(0, |h| 100 + h.elapsed_permille() / 10);
                 // A visible army at our border matters relative to what we field ourselves.
-                let army = if near_army > 0 && self.army_threat_weight > 0 {
-                    let public_value = |id| view.army_of(id);
-                    let own_army_value: i32 = view
-                        .units
-                        .iter()
-                        .filter(|u| u.owner == view.me)
-                        .map(crate::hold::army_value)
-                        .sum();
-                    let public_excess =
-                        ((i64::from((public_value(p.id) - public_value(view.me)).max(0))
-                            * i64::from(own_army.max(1)))
-                            / i64::from(own_army_value.max(1)))
-                        .min(i64::from(i32::MAX)) as i32;
-                    let numerator = (near_army as i64 * 40
-                        + near_army_trend.max(0) as i64 * 10
-                        + public_excess as i64 * 10)
-                        * self.army_threat_weight as i64;
-                    (numerator / (100 * own_army.max(15) as i64)).clamp(0, i32::MAX as i64) as i32
-                } else if near_army > 0 {
+                let army = if near_army > 0 {
                     (near_army * 20 / own_army.max(1)).min(20)
                         + if near_army_trend > 0 { 5 } else { 0 }
                 } else {
@@ -1661,12 +1625,7 @@ impl<'a> Planner<'a> {
             .iter()
             .copied()
             .map(|c| (c, self.threat_exposure(c)))
-            .filter(|(c, e)| {
-                *e > 0
-                    || (c.walls
-                        && self.decisions.walled_defense_percent > 0
-                        && self.defense_risk(c, None).falls)
-            })
+            .filter(|(_, e)| *e > 0)
             .collect();
         for (c, exposure) in exposed {
             let Some(d) = c.detail.as_ref() else {
@@ -1785,12 +1744,8 @@ impl<'a> Planner<'a> {
                     continue;
                 }
                 let warning = self.conqueror_alarm(c);
-                if (self.decisions.walled_defense_percent > 0 && self.defense_risk(c, None).falls)
-                    || warning > self.local_defense(c)
-                {
-                    let stake = crate::production::city_keep_value(c)
-                        * self.decisions.walled_defense_percent.max(warning)
-                        / 100;
+                if warning > self.local_defense(c) {
+                    let stake = crate::production::city_keep_value(c) * warning / 100;
                     let candidates: Vec<_> = d
                         .options
                         .iter()
@@ -2055,9 +2010,9 @@ pub(crate) fn log_decisions(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Knobs;
     use crate::fixture::{ENEMY, ME, ViewBuilder, off};
     use crate::opponents::OpponentAssessments;
-    use crate::{Brain, Knobs};
     use legatum_core::diplomacy::Relation;
     use legatum_core::{AiDifficulty, BuildingKind, Order, ProductionItem, TechId, UnitKind};
 
@@ -2101,47 +2056,6 @@ mod tests {
         }
         v.turn = 30;
         v
-    }
-
-    #[test]
-    fn quiet_border_army_is_a_top_threat_relative_to_ours() {
-        let mut v = world();
-        v.diplomacy.relations[2].state = RelationState::Peace;
-        v.diplomacy.relations[2].declarers.clear();
-        let v = ViewBuilder { view: v }
-            .unit(1, ME, UnitKind::Spearman, off(3, 8))
-            .unit(50, ENEMY, UnitKind::Horseman, off(9, 8))
-            .unit(51, ENEMY, UnitKind::Horseman, off(10, 8))
-            .build();
-        let mut brain = crate::fixture::brain(&v, 7, AiDifficulty::Hard);
-        brain.plan(&v);
-        let threat = brain.opponents.threats.get(ENEMY).unwrap();
-        assert!(threat.score >= TOP_THREAT, "quiet massing army: {threat:?}");
-        assert_eq!(brain.opponents.threats.top().map(|t| t.rival), Some(ENEMY));
-        let mut legacy = crate::fixture::brain(&v, 7, AiDifficulty::Hard);
-        legacy.decisions.army_threat_weight = 0;
-        legacy.plan(&v);
-        assert!(legacy.opponents.threats.get(ENEMY).unwrap().score < TOP_THREAT);
-
-        let mut approach = v.clone();
-        approach
-            .units
-            .iter_mut()
-            .find(|u| u.id.0 == 50)
-            .unwrap()
-            .pos = off(11, 8);
-        approach
-            .units
-            .iter_mut()
-            .find(|u| u.id.0 == 51)
-            .unwrap()
-            .pos = off(11, 7);
-        let mut warned = crate::fixture::brain(&approach, 7, AiDifficulty::Hard);
-        warned.plan(&approach);
-        assert!(
-            warned.opponents.threats.get(ENEMY).unwrap().score >= TOP_THREAT,
-            "a two-turn mounted approach is still a border buildup"
-        );
     }
 
     fn capture(v: &mut PlayerView, city: u32, to: PlayerId) {
