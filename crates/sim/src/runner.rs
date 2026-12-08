@@ -1748,40 +1748,6 @@ mod tests {
     }
 
     #[test]
-    fn parameterized_search_seat_keeps_search_and_uses_macro_gene() {
-        for (mode, learned_opening) in [(1, true), (2, false), (3, true)] {
-            for players in [2, 4] {
-                let mut opts = opening_opts();
-                opts.lobby.players = players;
-                opts.lobby.map_size = crate::lobby::MapSize::Small;
-                opts.turn_limit = Some(4);
-                let mut params = legatum_ai::AiParams::builtin();
-                params.decisions.learned_macro = mode;
-                let params = Box::leak(Box::new(params));
-                opts.tuning = super::Tuning {
-                    difficulty: Some(legatum_core::AiDifficulty::Hard),
-                    params: Some(params),
-                    search: Some(legatum_ai::search::SearchConfig::parse("k=2,h=6,d=2").unwrap()),
-                    search_rotation: true,
-                    duel_matrix: players == 2,
-                    ..Default::default()
-                };
-                let (record, _) = super::run_game(0, 7_100_001, &opts);
-                let seat = record.players.iter().find(|p| p.id == 0).unwrap();
-                assert!(seat.brain.starts_with("scripted+search"), "{}", seat.brain);
-                assert_eq!(
-                    seat.opening
-                        .search_events
-                        .iter()
-                        .any(|e| e.trigger == "learned:opening"),
-                    learned_opening && players >= 4,
-                    "mode {mode}, players {players}"
-                );
-            }
-        }
-    }
-
-    #[test]
     fn duel_opponent_names_an_opening_or_a_proxy_version() {
         use super::DuelOpponent;
         assert_eq!(

@@ -310,12 +310,6 @@ fn germany_t13_buys_a_second_troop_when_it_has_the_gold() {
     assert_eq!(buys(&brain.orders(&view)), vec![guard]);
     let (mut view, mut brain) = germany(fixture!("T13-p5"));
     rich(&mut view);
-    brain.decisions.hard_purchase_scorer = 0;
-    brain.decisions.named_fund = 1;
-    assert_eq!(buys(&brain.orders(&view)), vec![escort]);
-    let (mut view, mut brain) = germany(fixture!("T13-p5"));
-    rich(&mut view);
-    brain.decisions.named_fund = 1;
     brain.decisions.escort_buy = 0;
     assert!(!buys(&brain.orders(&view)).contains(&escort));
     let (view, mut brain) = germany(fixture!("T13-p5"));

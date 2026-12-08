@@ -3,6 +3,8 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { CelebrationProvider, MomentLane } from './MomentLane';
+import { momentsForTurn, planMoments } from './moments';
+import { tileIndex } from '../hex';
 import { celebrationFixture } from '../test/celebrationFixture';
 import { useGame } from '../store';
 import { cancelFeedback, useCombatFx } from '../feel';
@@ -92,4 +94,79 @@ it('plays the film in a full-screen layer, not inside the zero-height moment lan
   const layer = host.querySelector('video')?.closest('.moment-film');
   expect(layer).not.toBeNull();
   expect(layer?.querySelector('.et-skip')).not.toBeNull();
+});
+it('natural wonder discovery selects the slug film, runs Show on map on Return, and stays stable when motion toggles', async () => {
+  const report = useGame.getState().report!;
+  const base = report.moments![0][0];
+  const at = { q: 3, r: 2 };
+  const jumpTo = vi.fn();
+  useGame.setState({ jumpTo, report: { ...report, moments: [[{ ...base, id: 'nw-film', wonder: undefined, naturalWonder: 'IguazuFalls', at, title: 'Iguazu Falls', kicker: 'Natural wonder discovered' }]] } });
+  // Start with animations off -> fallback card renders without film, and re-enabling animations must not restart the film.
+  useCombatFx.getState().update({ enabled: false });
+  vi.mocked(filmUrl).mockReturnValue('test-only.mp4');
+  render(); await act(async () => {});
+  expect(host.querySelector('video')).toBeNull();
+  expect(host.querySelector('h2')?.textContent).toBe('Iguazu Falls');
+  expect(host.querySelector('article')?.getAttribute('aria-modal')).toBe('true');
+  act(() => useCombatFx.getState().update({ enabled: true }));
+  await act(async () => {});
+  expect(host.querySelector('video')).toBeNull();
+  // Return runs Show on map primary action and dismisses the held card.
+  press('Enter');
+  expect(jumpTo).toHaveBeenCalledWith(at);
+  expect(host.querySelector('h2')).toBeNull();
+});
+it('per-seat natural wonder discovery handles two seats, shared vision, rejoin baseline, and crowded turns', () => {
+  const view = useGame.getState().views![0];
+  const at = { q: 2, r: 1 };
+  const idx = tileIndex(at, view.width, view.height);
+  const hidden = view.tiles.map((t, i) => i === idx ? { ...t, explored: false, visible: false, wonder: null } : t);
+  const revealed = view.tiles.map((t, i) => i === idx ? { ...t, explored: true, visible: true, wonder: 'IguazuFalls' as const, wonder_found: true } : t);
+  const before = { ...view, tiles: hidden };
+  const after = { ...view, turn: view.turn + 1, tiles: revealed };
+
+  // 1. Rejoin/load (before === null): already-known wonder tiles produce no replay card.
+  expect(momentsForTurn([], view.me, null, after).filter((m) => m.naturalWonder)).toHaveLength(0);
+
+  // 2. Second empire sees an already-claimed wonder later (no WonderDiscovered event): gets film without payout.
+  const later = momentsForTurn([], view.me, before, after).filter((m) => m.naturalWonder === 'IguazuFalls');
+  expect(later).toHaveLength(1);
+  expect(later[0].deltas).toEqual([]);
+  expect(later[0].at).toEqual(at);
+
+  // 3. Shared vision teammate payout: teammate gets ONE card with both the film and partner reward attribution.
+  const mateId = view.players.find((p) => p.id !== view.me)!.id;
+  const teamView = { ...after, players: after.players.map((p) => p.id === mateId ? { ...p, team: after.team } : p) };
+  const shared = momentsForTurn([{ type: 'WonderDiscovered', owner: mateId, wonder: 'IguazuFalls', at, gold: 80, science: 0 }], view.me, { ...before, players: teamView.players }, teamView);
+  const sharedNw = shared.filter((m) => m.naturalWonder === 'IguazuFalls');
+  expect(sharedNw).toHaveLength(1);
+  expect(sharedNw[0].partner).toBe(true);
+  expect(sharedNw[0].effect).toContain('+80 Gold');
+
+  // 4. Crowded turn: naturalWonder is never folded into collapsed behind other major moments.
+  const report = useGame.getState().report!;
+  const base = report.moments![0][0];
+  const crowded = planMoments([
+    { ...base, id: 'm1', eventIndex: 0, tier: 'major', wonder: undefined },
+    { ...base, id: 'm2', eventIndex: 1, tier: 'major', wonder: undefined },
+    { ...base, id: 'm3', eventIndex: 2, tier: 'major', wonder: undefined },
+    { ...base, id: 'm4', eventIndex: 3, tier: 'major', wonder: undefined },
+    { ...later[0], id: 'nw-crowded', eventIndex: 4 },
+  ]);
+  expect(crowded.shown.some((m) => m.id === 'nw-crowded')).toBe(true);
+  expect(crowded.collapsed.some((m) => m.id === 'nw-crowded')).toBe(false);
+
+  // 5. Two-turn aircraft-sight -> later Scout payout: turn 1 plays film with unclaimed wording, turn 2 pays reward without a second film.
+  const unclaimedTiles = view.tiles.map((t, i) => i === idx ? { ...t, explored: true, visible: true, wonder: 'IguazuFalls' as const, wonder_found: false } : t);
+  const turn1After = { ...view, turn: view.turn + 1, tiles: unclaimedTiles };
+  const turn1 = momentsForTurn([], view.me, before, turn1After).filter((m) => m.naturalWonder === 'IguazuFalls');
+  expect(turn1).toHaveLength(1);
+  expect(turn1[0].effect).toBe('No discovery reward this turn');
+  expect(turn1[0].details.join(' ')).toContain('80 Gold');
+  const turn2After = { ...view, turn: view.turn + 2, tiles: revealed };
+  const turn2 = momentsForTurn([{ type: 'WonderDiscovered', owner: view.me, wonder: 'IguazuFalls', at, gold: 80, science: 0 }], view.me, turn1After, turn2After);
+  const turn2Card = turn2.find((m) => m.title === 'Iguazu Falls')!;
+  expect(turn2Card).toBeDefined();
+  expect(turn2Card.effect).toBe('+80 Gold');
+  expect(turn2Card.naturalWonder).toBeUndefined();
 });

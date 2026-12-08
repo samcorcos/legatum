@@ -1438,6 +1438,24 @@ pub fn resting_heal(state: &GameState, u: &crate::state::Unit) -> Breakdown {
             data::HEAL_FIELD
         },
     );
+    // Replaceable Parts: field repairs away from home.
+    if !home
+        && state
+            .player(u.owner)
+            .techs
+            .contains(&TechId::ReplaceableParts)
+    {
+        result.add("Replaceable Parts", data::REPLACEABLE_PARTS_FIELD_HEAL);
+    }
+    // Mass Mobilisation: replacements reach a unit at home.
+    if home
+        && state
+            .player(u.owner)
+            .techs
+            .contains(&TechId::MassMobilisation)
+    {
+        result.add("Mass Mobilisation", data::MASS_MOBILISATION_HOME_HEAL);
+    }
     let perk_heal = super::promotion::rest_heal_bonus(&u.promotions);
     if perk_heal > 0 {
         result.add("Stalwart", perk_heal);

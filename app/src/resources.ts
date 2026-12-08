@@ -1,7 +1,7 @@
 // Map resources (G11 increment 1): display data exported from crates/core/src/resources.rs by
 // crates/ai/tests/ui_rules.rs, plus the words the UI uses for them. The core is authoritative.
 import { IMPROVEMENT_INFO, RULES, TECH_NAME, forgesName, itemName, pluralUnit } from './data';
-import { improvementGain, improvementKindFor, improvementRailwaysBonus, improvementUpgradeYields } from './improvements';
+import { improvementGain, improvementKindFor, improvementProductionBonusTech, improvementUpgradeYields } from './improvements';
 import { empireOfPlayer, PEOPLE_NAME } from './empires';
 import { distance, hexAt } from './hex';
 import { terrainYields } from './settlement';
@@ -225,10 +225,10 @@ const ZERO: Yields = { food: 0, production: 0, gold: 0, science: 0 };
 /** A resource's worked-tile bonus (the view only lists resources the viewer knows). */
 const resourceBonus = (r: Resource | null | undefined): Yields => (r ? RESOURCE_INFO[r].bonus : ZERO);
 
-/** An improved resource's bonus, with the upgrade's extra yield and Steam Power's Mine bonus when applicable. */
+/** An improved resource's bonus, with the upgrade's extra yield and a technology's +1 Production (Steam Power on Mines, Horsemanship on Pastures) when applicable. */
 function improvedTileBonus(r: Resource, upgraded: boolean, railways = false): Yields {
   const b = resourceBonus(r), up = upgraded ? improvementUpgradeYields(r) : ZERO;
-  const rails = railways && improvementRailwaysBonus(r) ? 1 : 0;
+  const rails = railways && improvementProductionBonusTech(r) ? 1 : 0;
   return { food: b.food + up.food, production: b.production + up.production + rails, gold: b.gold + up.gold, science: b.science + up.science };
 }
 

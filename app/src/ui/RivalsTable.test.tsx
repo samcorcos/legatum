@@ -247,3 +247,20 @@ it('folds unmet 0-VP rivals into one row per shared VP target, never under anoth
   expect(single).toHaveLength(1);
   expect(single[0].querySelector('.rv-vp')!.textContent).toBe('0/14');
 });
+
+it('in observer empire-perspective mode, never labels the inspected empire at war with itself in ribbon or rivals table', () => {
+  act(() => useGame.setState({
+    observer: { ...useGame.getState().observer, active: true, perspective: view.me },
+  }));
+
+  const inspectedRibbon = host.querySelector<HTMLElement>(`[data-testid="leader-ribbon-team-${view.team}"]`);
+  expect(inspectedRibbon).not.toBeNull();
+  expect(inspectedRibbon!.classList.contains('war')).toBe(false);
+  expect(inspectedRibbon!.getAttribute('aria-label') ?? '').not.toMatch(/\bWar\b/);
+
+  const inspectedRow = host.querySelector<HTMLElement>('.rv-row.mine');
+  expect(inspectedRow).not.toBeNull();
+  expect(inspectedRow!.classList.contains('at-war')).toBe(false);
+  expect(inspectedRow!.querySelector('.rv-rel.war')).toBeNull();
+  expect(inspectedRow!.textContent).not.toContain('War');
+});

@@ -130,7 +130,7 @@ export function RivalsTable({ view, model, relationOf, onOpen, observerPerspecti
         </span>;
         // Public chips get their own line across the row, so a long one never runs into the numbers.
         const chips = !unmet && <span className="rv-status">
-          {!row.isMine && bordersOpen(view, row.team) && <Tip hoverOnly content="Open Borders: your units may enter each other’s land."><span className="rv-borders" data-testid="rivals-open-borders"
+          {!observing && !row.isMine && bordersOpen(view, row.team) && <Tip hoverOnly content="Open Borders: your units may enter each other’s land."><span className="rv-borders" data-testid="rivals-open-borders"
             ><TreatyEmblem kind="OpenBorders" size={12} />Open Borders</span></Tip>}
           <ClosedChip members={row.members} />
           <TombChip members={row.members} />

@@ -29,7 +29,7 @@ export function vpProgress(vp: number, target: number): number {
  */
 export function buildTracks(
   view: Pick<PlayerView, 'standings' | 'players' | 'team'>,
-  { aliveOnly = false }: { aliveOnly?: boolean } = {},
+  { aliveOnly = false, neutral = false }: { aliveOnly?: boolean; neutral?: boolean } = {},
 ): TeamTrack[] {
   const byId = new Map(view.players.map((p) => [p.id, p]));
   const rows = view.standings.map((s: TeamStanding) => {
@@ -43,7 +43,7 @@ export function buildTracks(
       target: s.target,
       progress: vpProgress(s.vp, s.target),
       needed: Math.max(0, s.target - s.vp),
-      isMine: s.team === view.team,
+      isMine: !neutral && s.team === view.team,
       alive: members.some((m) => m.alive),
       rank: 0,
     };

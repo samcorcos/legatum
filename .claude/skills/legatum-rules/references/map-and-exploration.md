@@ -35,7 +35,7 @@ with no worthwhile founding site may take a nearby own-border ruin on a short, s
 threatened city garrison retains its high defensive value (`crates/ai/src/military.rs::collect_ruins`,
 `crates/ai/src/civilians.rs::idle_settler_ruin`, `crates/ai/src/civilians.rs::choose_frontier`).
 
-**Vision**: unit sight is 2 by default, city sight 3; Hills give either source +1 sight. The Mongol
+**Vision**: unit sight is 2 by default, city sight 3 (4 with Flight); Hills give either source +1 sight. The Mongol
 Scout no longer sees further (the Mongol Outrider and its sight 3 were removed with the Keshig, 2026-10-17):
 every unit sees `data::UNIT_SIGHT` (2). No technology extends sight (Salvage Protocols was removed).
 Each team always sees every tile owned by any of its members and every tile within one hex of that
@@ -47,7 +47,7 @@ tile adjacent to the sight source is always visible. This governs fog, including
 block beyond themselves from low ground; a Hills viewer sees over Forest and Hills. Edge-aligned
 lines are blocked only when both edge tiles block. The line uses integer cube-coordinate
 interpolation and opposite fixed tie-break nudges (`crates/core/src/los.rs::blocker,rounded_step`,
-`visibility.rs::native_visible_tiles`, `data.rs::UNIT_SIGHT`, `CITY_SIGHT`, `view.rs::unit_view`). On every explored
+`visibility.rs::native_visible_tiles`, `data.rs::UNIT_SIGHT`, `CITY_SIGHT` (one more for an empire that knows Flight, rules 120, `visibility::city_sight`), `view.rs::unit_view`). On every explored
 tile, `view.rs::player_view_detail` shows current territory ownership and current city existence,
 owner and name: founding appears, capture changes the banner and razing removes it even under fog.
 `CityView.great_works` also lists the city's completed world wonders on visible and explored city tiles,

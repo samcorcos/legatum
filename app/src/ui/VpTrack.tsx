@@ -36,7 +36,7 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
   const drawerRef = useRef<HTMLDivElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
   const [rivalsOpen, setRivalsOpen] = useState(false);
-  const model = useMemo(() => (view ? buildVpModel(view) : null), [view]);
+  const model = useMemo(() => (view ? buildVpModel(view, { neutral: observer.active }) : null), [view, observer.active]);
 
   const restoreOpenerFocus = () => {
     const opener = openerRef.current?.isConnected
@@ -86,7 +86,7 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
   if (!view) return null;
   const finished = view.finished;
   const victoryClosed = view.finished || !!view.continued_after_victory;
-  const tracks = buildTracks(view, { aliveOnly: true });
+  const tracks = buildTracks(view, { aliveOnly: true, neutral: observer.active });
   // Incoming offers still awaiting a valid response: the same list as "Respond to offer".
   const incoming = pendingDecisions(view, orders[seat] ?? [], errors[seat] ?? [], { humans, orders, errors })
     .filter((d) => d.kind === 'diplomacy').length;
@@ -107,7 +107,7 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
   // A seat's relation with a team, as its row shows it; a declaration queued this turn reads as on the city card.
   const relationOf = (row: VpRow): RowRelation | null => {
     if (fullMap) return null;
-    if (row.isMine) return null;
+    if (row.isMine || row.team === view.team) return null;
     if (declaredOn(row.team)) {
       // A surprise war starts this turn; one that breaks an Alliance starts next turn (the War plate says the same).
       const war = warDeclaration(view, row.team);

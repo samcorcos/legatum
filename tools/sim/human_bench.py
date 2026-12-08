@@ -1,0 +1,1367 @@
+#!/usr/bin/env python3
+"""Human-Playtest Checkpoint & Proxy-vs-Hard Benchmark Runner and Reporter (#1104).
+
+Complements 6p Hard FFA benchmarks by evaluating Hard AI against:
+  1. Proxy-vs-Hard lobbies (`legatum-sim --proxy ... --difficulty hard`), reporting
+     Proxy win rate, Hard stop rate, Proxy survival rate, median win turns, and
+     paired baseline-vs-candidate deltas with exact two-sided McNemar p-values.
+  2. Curated human-playtest mid-game checkpoint scenarios
+     (`tools/sim/fixtures/human-checkpoints.json`) via `legatum-sim scenario`,
+     reporting per-checkpoint and per-category Hard hold/win rates and paired deltas.
+
+Subcommands:
+  run     Execute legatum-sim for proxy and/or checkpoints and write summary.json + report.md.
+  report  Generate report.md (and optional summary.json) from existing legatum-sim JSON outputs.
+"""
+
+from __future__ import annotations
+
+import argparse
+import glob
+import json
+import math
+import os
+import statistics
+import subprocess
+import sys
+from collections import defaultdict
+from pathlib import Path
+from typing import Any
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+REPO_ROOT = SCRIPT_DIR.parent.parent
+DEFAULT_MANIFEST = SCRIPT_DIR / "fixtures" / "human-checkpoints.json"
+
+sys.path.insert(0, str(SCRIPT_DIR))
+from summarize_matrix import mcnemar_two_sided_p  # noqa: E402
+
+
+def wilson_ci95(wins: int, n: int) -> tuple[float, float]:
+    """95% Wilson score interval as (lo, hi) in [0, 1]."""
+    if n <= 0:
+        return (0.0, 0.0)
+    z = 1.959964
+    p = wins / n
+    den = 1.0 + z * z / n
+    center = (p + z * z / (2.0 * n)) / den
+    radius = z * math.sqrt(max(0.0, p * (1.0 - p) / n + z * z / (4.0 * n * n))) / den
+    return (max(0.0, center - radius), min(1.0, center + radius))
+
+
+def median_or_none(values: list[float | int]) -> float | None:
+    return float(statistics.median(values)) if values else None
+
+
+def load_manifest(
+    path: Path,
+    *,
+    smoke_only: bool = False,
+    category: str | None = None,
+    split: str | None = None,
+    ids: list[str] | None = None,
+) -> dict[str, Any]:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    checkpoints = list(data.get("checkpoints", []))
+    if smoke_only:
+        checkpoints = [c for c in checkpoints if c.get("smoke")]
+    if category:
+        checkpoints = [c for c in checkpoints if c.get("category") == category]
+    if split:
+        checkpoints = [c for c in checkpoints if c.get("split") == split]
+    if ids:
+        wanted = set(ids)
+        checkpoints = [c for c in checkpoints if c["id"] in wanted]
+        found = {c["id"] for c in checkpoints}
+        missing = sorted(wanted - found)
+        if missing:
+            raise ValueError(f"Unknown checkpoint id(s) in manifest: {', '.join(missing)}")
+    return {
+        "version": data.get("version", 1),
+        "description": data.get("description", ""),
+        "categories": data.get("categories", {}),
+        "checkpoints": checkpoints,
+    }
+
+
+def _normalize_setup_protocol(setup: dict[str, Any]) -> dict[str, Any]:
+    """Normalize GameSetup fields serialized by legatum-sim, excluding per-game seed/factions."""
+    norm: dict[str, Any] = {
+        "legacy_all_war": False,
+        "barbarians": False,
+        "ai_alliances": False,
+        "deals": False,
+        "rule_experiments": {},
+    }
+    for k, v in setup.items():
+        if k in ("seed", "players"):
+            continue
+        norm[k] = v
+    players = setup.get("players")
+    if isinstance(players, list):
+        norm["player_count"] = len(players)
+        norm["player_seats"] = [
+            {
+                "team": p.get("team"),
+                "is_human": bool(p.get("is_human", False)),
+                "difficulty": p.get("difficulty"),
+            }
+            for p in players
+            if isinstance(p, dict)
+        ]
+    else:
+        norm["player_count"] = None
+        norm["player_seats"] = None
+    return norm
+
+
+_PER_SHARD_CLI_FLAGS_WITH_VALUE = {
+    "--seed",
+    "--games",
+    "--out-dir",
+    "--label",
+    "--threads",
+    "--tape-out",
+    "--out",
+    "--json",
+    "--status-file",
+}
+
+
+def _normalize_command_treatment(command: Any) -> list[str] | None:
+    """Normalize RunMeta.command for within-arm treatment comparison.
+
+    Drops argv[0] and per-shard varying flags (`--seed`, `--games`, `--out-dir`,
+    `--label`, `--threads`, etc.) while keeping all treatment flags such as
+    `--hard-v2-handoff`, `--hard-v2`, `--ai-params`, `--search`, etc.
+    """
+    if not isinstance(command, list) or not command:
+        return None
+    args = [str(x) for x in command[1:]]
+    kept: list[str] = []
+    i = 0
+    while i < len(args):
+        tok = args[i]
+        if tok in _PER_SHARD_CLI_FLAGS_WITH_VALUE:
+            i += 2
+            continue
+        if any(tok.startswith(f"{flag}=") for flag in _PER_SHARD_CLI_FLAGS_WITH_VALUE):
+            i += 1
+            continue
+        kept.append(tok)
+        i += 1
+    return kept
+
+
+def _extract_meta_treatment(meta: dict[str, Any], payload: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Extract treatment-defining fields that must stay constant across shards of one arm."""
+    top_ai_params = payload.get("ai_params") if isinstance(payload, dict) else None
+    top_opp_params = payload.get("opponent_params") if isinstance(payload, dict) else None
+    return {
+        "brain": meta.get("brain"),
+        "ai_params": top_ai_params if top_ai_params is not None else meta.get("ai_params"),
+        "opponent_params": top_opp_params if top_opp_params is not None else meta.get("opponent_params"),
+        "search": meta.get("search"),
+        "command_treatment": _normalize_command_treatment(meta.get("command")),
+    }
+
+
+def _extract_shard_opponent_brains(file_games: list[dict[str, Any]]) -> list[str]:
+    """Return sorted distinct non-proxy opponent brain prefixes in a shard."""
+    prefixes: set[str] = set()
+    for g in file_games:
+        if _is_panic(g):
+            continue
+        proxy_seat = detect_proxy_seat(g)
+        for p in g.get("players") or []:
+            if int(p["id"]) == proxy_seat:
+                continue
+            brain = p.get("brain")
+            if brain is not None:
+                prefixes.add(str(brain).split(":", 1)[0])
+    return sorted(prefixes)
+
+
+def _extract_meta_protocol(meta: dict[str, Any]) -> dict[str, Any]:
+    """Extract protocol-relevant fields from legatum-sim RunMeta."""
+    proxy = meta.get("proxy")
+    proxy_proto = None
+    if isinstance(proxy, dict):
+        proxy_proto = {
+            "seat": proxy.get("seat"),
+            "rotate": proxy.get("rotate"),
+            "difficulty": proxy.get("difficulty"),
+            "start": proxy.get("start"),
+            "version": proxy.get("version"),
+            "opening": proxy.get("opening"),
+        }
+    setup = meta.get("first_setup")
+    setup_proto = _normalize_setup_protocol(setup) if isinstance(setup, dict) else None
+    return {
+        "proxy": proxy_proto,
+        "proxy_version": meta.get("proxy_version"),
+        "difficulty_rotation": meta.get("difficulty_rotation"),
+        "strategies": meta.get("strategies") or [],
+        "strategy_matchups": bool(meta.get("strategy_matchups", False)),
+        "all_factions": bool(meta.get("all_factions", False)),
+        "safety_cap": meta.get("safety_cap"),
+        "turn_limit": meta.get("turn_limit"),
+        "first_setup": setup_proto,
+    }
+
+
+def load_proxy_run(path_or_dir: Path, prefix: str | None = None) -> dict[str, Any]:
+    """Load legatum-sim proxy games + run metadata, verifying shard seed coverage."""
+    if path_or_dir.is_file():
+        paths = [path_or_dir]
+    elif path_or_dir.is_dir():
+        pattern = f"{prefix}_*.json" if prefix else "*.json"
+        paths = [Path(p) for p in sorted(glob.glob(str(path_or_dir / pattern)))]
+        if not paths:
+            raise ValueError(f"No JSON files matching {pattern!r} in {path_or_dir}")
+    else:
+        raise ValueError(f"Proxy input path does not exist: {path_or_dir}")
+
+    games: dict[int, dict[str, Any]] = {}
+    metas: list[dict[str, Any]] = []
+    protocols: list[dict[str, Any]] = []
+    treatments: list[dict[str, Any]] = []
+    shard_opp_brains: list[list[str]] = []
+    planned_seeds: set[int] = set()
+    has_planned_seeds = False
+
+    for path in paths:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        file_games = payload.get("games")
+        if not isinstance(file_games, list):
+            raise ValueError(f"Missing games list in {path.name}")
+        file_seed_set: set[int] = set()
+        for g in file_games:
+            seed = int(g["seed"])
+            if seed in games:
+                raise ValueError(f"Duplicate seed {seed} in {path.name}")
+            games[seed] = g
+            file_seed_set.add(seed)
+
+        opp_brains = _extract_shard_opponent_brains(file_games)
+        if opp_brains:
+            if shard_opp_brains and opp_brains != shard_opp_brains[0]:
+                raise ValueError(
+                    f"Inconsistent opponent treatment across shards in {path.name}: "
+                    f"opponent brains {opp_brains} != {shard_opp_brains[0]}"
+                )
+            shard_opp_brains.append(opp_brains)
+
+        meta = payload.get("meta")
+        if isinstance(meta, dict):
+            metas.append(meta)
+            proto = _extract_meta_protocol(meta)
+            if protocols and proto != protocols[0]:
+                raise ValueError(
+                    f"Inconsistent proxy protocol across shards in {path.name}: "
+                    f"{proto} != {protocols[0]}"
+                )
+            protocols.append(proto)
+
+            treatment = _extract_meta_treatment(meta, payload)
+            if treatments and treatment != treatments[0]:
+                raise ValueError(
+                    f"Inconsistent opponent treatment across shards in {path.name}: "
+                    f"{treatment} != {treatments[0]}"
+                )
+            treatments.append(treatment)
+
+            first_seed_raw = meta.get("first_seed")
+            expected_count = meta.get("games")
+            if first_seed_raw is not None and expected_count is not None:
+                has_planned_seeds = True
+                first_seed = int(first_seed_raw)
+                expected = set(range(first_seed, first_seed + int(expected_count)))
+                if file_seed_set != expected:
+                    missing = sorted(expected - file_seed_set)
+                    extra = sorted(file_seed_set - expected)
+                    raise ValueError(
+                        f"Incomplete planned seed coverage in {path.name}: "
+                        f"missing {len(missing)}, extra {len(extra)}"
+                    )
+                planned_seeds.update(expected)
+
+    if metas and len(metas) != len(paths):
+        raise ValueError(f"Some proxy shard files in {path_or_dir} are missing run metadata")
+
+    return {
+        "games": games,
+        "metas": metas,
+        "protocol": protocols[0] if protocols else None,
+        "planned_seeds": sorted(planned_seeds) if has_planned_seeds else None,
+    }
+
+
+def load_proxy_games(path_or_dir: Path, prefix: str | None = None) -> dict[int, dict[str, Any]]:
+    """Backwards-compatible helper returning only the seed->game dict."""
+    return load_proxy_run(path_or_dir, prefix=prefix)["games"]
+
+
+def detect_proxy_seat(game: dict[str, Any]) -> int:
+    telemetry = game.get("telemetry") or {}
+    proxy_meta = telemetry.get("proxy")
+    if isinstance(proxy_meta, dict) and proxy_meta.get("seat") is not None:
+        return int(proxy_meta["seat"])
+    players = game.get("players") or []
+    proxy_players = [
+        p for p in players if str(p.get("brain", "")).lower().startswith("proxy")
+    ]
+    if len(proxy_players) == 1:
+        return int(proxy_players[0]["id"])
+    raise ValueError(
+        f"Seed {game.get('seed')}: unable to identify unique proxy seat "
+        f"(found {len(proxy_players)} proxy brain entries)"
+    )
+
+
+def _proxy_identity(game: dict[str, Any], proxy_seat: int) -> dict[str, Any]:
+    """Extract per-game Proxy identity (version, brain, opponent difficulties) for protocol checks."""
+    telemetry = game.get("telemetry") or {}
+    proxy_meta = telemetry.get("proxy") if isinstance(telemetry.get("proxy"), dict) else {}
+    players = game.get("players") or []
+    proxy_player = next((p for p in players if int(p["id"]) == proxy_seat), None)
+    if proxy_player is None:
+        raise ValueError(f"Seed {game.get('seed')}: proxy seat {proxy_seat} not in players list")
+
+    proxy_brain = proxy_meta.get("benchmark_brain") or proxy_player.get("brain")
+    proxy_version = proxy_meta.get("proxy_version")
+    opp_difficulties = tuple(
+        (int(p["id"]), str(p.get("difficulty", "")))
+        for p in players
+        if int(p["id"]) != proxy_seat
+    )
+    return {
+        "proxy_seat": proxy_seat,
+        "proxy_version": proxy_version,
+        "proxy_brain": str(proxy_brain) if proxy_brain is not None else None,
+        "player_count": len(players),
+        "opp_difficulties": opp_difficulties,
+    }
+
+
+def _is_panic(game: dict[str, Any]) -> bool:
+    return bool(game.get("panic")) or str(game.get("outcome", "")).lower() == "panic"
+
+
+def _winner_players(game: dict[str, Any]) -> list[int]:
+    if "winner_players" in game and game["winner_players"] is not None:
+        return [int(x) for x in game["winner_players"]]
+    return [int(p["id"]) for p in (game.get("players") or []) if p.get("won")]
+
+
+def _validate_hard_opponents(game: dict[str, Any], proxy_seat: int) -> None:
+    players = game.get("players") or []
+    non_hard = [
+        (int(p["id"]), p.get("difficulty"))
+        for p in players
+        if int(p["id"]) != proxy_seat and str(p.get("difficulty") or "").lower() != "hard"
+    ]
+    if non_hard:
+        raise ValueError(
+            f"Seed {game.get('seed')}: Proxy-vs-Hard benchmark requires Hard opponents "
+            f"(found non-Hard seat(s): {non_hard})"
+        )
+
+
+def _seed_coverage_summary(seeds: list[int]) -> dict[str, Any]:
+    if not seeds:
+        return {
+            "seed_coverage_contiguous": True,
+            "missing_seed_gaps": 0,
+            "missing_seed_sample": [],
+        }
+    unique = sorted(set(seeds))
+    missing_count = (unique[-1] - unique[0] + 1) - len(unique)
+    sample: list[int] = []
+    if missing_count > 0:
+        for prev, nxt in zip(unique, unique[1:]):
+            if nxt > prev + 1:
+                take = min(nxt - prev - 1, 10 - len(sample))
+                sample.extend(range(prev + 1, prev + 1 + take))
+                if len(sample) >= 10:
+                    break
+    return {
+        "seed_coverage_contiguous": missing_count == 0,
+        "missing_seed_gaps": missing_count,
+        "missing_seed_sample": sample,
+    }
+
+
+def _classify_proxy_game(game: dict[str, Any]) -> dict[str, Any]:
+    proxy_seat = detect_proxy_seat(game)
+    _validate_hard_opponents(game, proxy_seat)
+    players = game.get("players") or []
+    proxy_player = next((p for p in players if int(p["id"]) == proxy_seat), None)
+    if proxy_player is None:
+        raise ValueError(f"Seed {game.get('seed')}: proxy seat {proxy_seat} not in players list")
+
+    outcome = str(game.get("outcome", "")).lower()
+    winners = _winner_players(game)
+    turns = int(game.get("turns", 0))
+    stalled = outcome in ("stalled", "unfinished")
+    draw = (not stalled) and (outcome == "draw" or not winners)
+    proxy_win = (not stalled) and (not draw) and (proxy_seat in winners)
+    hard_stop = (not stalled) and (not draw) and bool(winners) and (proxy_seat not in winners)
+    return {
+        "proxy_seat": proxy_seat,
+        "faction": str(proxy_player.get("faction", "Unknown")),
+        "proxy_alive": bool(proxy_player.get("alive", False)),
+        "turns": turns,
+        "stalled": stalled,
+        "draw": draw,
+        "proxy_win": proxy_win,
+        "hard_stop": hard_stop,
+    }
+
+
+def summarize_proxy_arm(games: dict[int, dict[str, Any]]) -> dict[str, Any]:
+    seeds = sorted(games)
+    scored = panics = stalls = draws = 0
+    proxy_wins = hard_stops = proxy_survived = 0
+    proxy_win_turns: list[int] = []
+    hard_win_turns: list[int] = []
+    by_faction: dict[str, list[int]] = defaultdict(lambda: [0, 0, 0])  # [n, proxy_wins, hard_stops]
+
+    for seed in seeds:
+        g = games[seed]
+        if _is_panic(g):
+            panics += 1
+            continue
+        scored += 1
+        info = _classify_proxy_game(g)
+        fac = info["faction"]
+        by_faction[fac][0] += 1
+        if info["proxy_alive"]:
+            proxy_survived += 1
+        if info["stalled"]:
+            stalls += 1
+        elif info["draw"]:
+            draws += 1
+        elif info["proxy_win"]:
+            proxy_wins += 1
+            proxy_win_turns.append(info["turns"])
+            by_faction[fac][1] += 1
+        elif info["hard_stop"]:
+            hard_stops += 1
+            hard_win_turns.append(info["turns"])
+            by_faction[fac][2] += 1
+
+    proxy_wr = (proxy_wins / scored) if scored else 0.0
+    hard_stop_rate = (hard_stops / scored) if scored else 0.0
+    survival_rate = (proxy_survived / scored) if scored else 0.0
+
+    coverage = _seed_coverage_summary(seeds)
+    return {
+        "total_games": len(seeds),
+        "scored": scored,
+        "panics": panics,
+        "stalls": stalls,
+        "draws": draws,
+        "proxy_wins": proxy_wins,
+        "proxy_win_rate": proxy_wr,
+        "proxy_win_ci95": list(wilson_ci95(proxy_wins, scored)),
+        "hard_stops": hard_stops,
+        "hard_stop_rate": hard_stop_rate,
+        "hard_stop_ci95": list(wilson_ci95(hard_stops, scored)),
+        "proxy_survived": proxy_survived,
+        "proxy_survival_rate": survival_rate,
+        "proxy_median_win_turn": median_or_none(proxy_win_turns),
+        "hard_median_win_turn": median_or_none(hard_win_turns),
+        "seed_coverage_contiguous": coverage["seed_coverage_contiguous"],
+        "missing_seed_gaps": coverage["missing_seed_gaps"],
+        "missing_seed_sample": coverage["missing_seed_sample"],
+        "by_faction": {
+            fac: {"games": v[0], "proxy_wins": v[1], "hard_stops": v[2]}
+            for fac, v in sorted(by_faction.items())
+        },
+    }
+
+
+def compare_proxy_arms(
+    base_games: dict[int, dict[str, Any]],
+    cand_games: dict[int, dict[str, Any]],
+    *,
+    base_protocol: dict[str, Any] | None = None,
+    cand_protocol: dict[str, Any] | None = None,
+    base_planned_seeds: list[int] | None = None,
+    cand_planned_seeds: list[int] | None = None,
+) -> dict[str, Any]:
+    if (base_protocol is None) != (cand_protocol is None):
+        raise ValueError("Run metadata missing from one arm; cannot validate proxy protocol")
+    if base_protocol is not None and cand_protocol is not None and base_protocol != cand_protocol:
+        raise ValueError(
+            f"Proxy benchmark protocol mismatch between baseline and candidate: "
+            f"{base_protocol} != {cand_protocol}"
+        )
+    if base_planned_seeds is not None and cand_planned_seeds is not None:
+        if base_planned_seeds != cand_planned_seeds:
+            raise ValueError("Planned seed ranges differ between baseline and candidate")
+
+    if set(base_games) != set(cand_games):
+        only_b = sorted(set(base_games) - set(cand_games))
+        only_c = sorted(set(cand_games) - set(base_games))
+        raise ValueError(
+            f"Unpaired proxy seeds: {len(only_b)} baseline-only, {len(only_c)} candidate-only"
+        )
+    seeds = sorted(base_games)
+    if not seeds:
+        raise ValueError("No proxy games found to compare")
+
+    paired_base_games: dict[int, dict[str, Any]] = {}
+    paired_cand_games: dict[int, dict[str, Any]] = {}
+    hard_gained = 0
+    hard_lost = 0
+    proxy_gained = 0
+    proxy_lost = 0
+    base_panics = 0
+    cand_panics = 0
+
+    for seed in seeds:
+        bg, cg = base_games[seed], cand_games[seed]
+        bp, cp = _is_panic(bg), _is_panic(cg)
+        base_panics += int(bp)
+        cand_panics += int(cp)
+        if bp or cp:
+            continue
+
+        b_seat = detect_proxy_seat(bg)
+        c_seat = detect_proxy_seat(cg)
+        if b_seat != c_seat:
+            raise ValueError(f"Seed {seed}: proxy seat mismatch ({b_seat} vs {c_seat})")
+
+        b_ident = _proxy_identity(bg, b_seat)
+        c_ident = _proxy_identity(cg, c_seat)
+        if b_ident != c_ident:
+            raise ValueError(
+                f"Seed {seed}: proxy protocol/identity mismatch ({b_ident} vs {c_ident})"
+            )
+
+        b_roster = [(int(p["id"]), str(p.get("faction", ""))) for p in (bg.get("players") or [])]
+        c_roster = [(int(p["id"]), str(p.get("faction", ""))) for p in (cg.get("players") or [])]
+        if b_roster != c_roster:
+            raise ValueError(f"Seed {seed}: roster mismatch between baseline and candidate")
+
+        paired_base_games[seed] = bg
+        paired_cand_games[seed] = cg
+
+        b_info = _classify_proxy_game(bg)
+        c_info = _classify_proxy_game(cg)
+
+        if c_info["hard_stop"] and not b_info["hard_stop"]:
+            hard_gained += 1
+        elif b_info["hard_stop"] and not c_info["hard_stop"]:
+            hard_lost += 1
+
+        if c_info["proxy_win"] and not b_info["proxy_win"]:
+            proxy_gained += 1
+        elif b_info["proxy_win"] and not c_info["proxy_win"]:
+            proxy_lost += 1
+
+    # Paired summaries use the exact same valid-pair population as McNemar.
+    paired_base = summarize_proxy_arm(paired_base_games)
+    paired_cand = summarize_proxy_arm(paired_cand_games)
+    # Per-arm descriptive summaries retain all non-panic games for each arm individually.
+    base_descriptive = summarize_proxy_arm(base_games)
+    cand_descriptive = summarize_proxy_arm(cand_games)
+
+    paired_scored = len(paired_base_games)
+    if cand_panics > 0:
+        gate_verdict = "FAIL"
+        gate_reason = f"candidate panicked on {cand_panics} game(s)"
+    elif base_panics > 0:
+        gate_verdict = "INVALID"
+        gate_reason = f"baseline panicked on {base_panics} game(s)"
+    elif paired_scored == 0:
+        gate_verdict = "INVALID"
+        gate_reason = "no valid paired games"
+    else:
+        gate_verdict = "OK"
+        gate_reason = "all paired games completed without panics"
+
+    coverage = _seed_coverage_summary(seeds)
+    return {
+        "seeds": [seeds[0], seeds[-1]],
+        "total_seeds": len(seeds),
+        "seed_coverage_contiguous": coverage["seed_coverage_contiguous"],
+        "missing_seed_gaps": coverage["missing_seed_gaps"],
+        "missing_seed_sample": coverage["missing_seed_sample"],
+        "paired_scored": paired_scored,
+        "base_panics": base_panics,
+        "cand_panics": cand_panics,
+        "gate_valid": gate_verdict == "OK",
+        "gate_verdict": gate_verdict,
+        "gate_reason": gate_reason,
+        "paired_baseline": paired_base,
+        "paired_candidate": paired_cand,
+        "baseline_descriptive": base_descriptive,
+        "candidate_descriptive": cand_descriptive,
+        "hard_stop_delta_pp": (paired_cand["hard_stop_rate"] - paired_base["hard_stop_rate"]) * 100.0,
+        "proxy_wr_delta_pp": (paired_cand["proxy_win_rate"] - paired_base["proxy_win_rate"]) * 100.0,
+        "proxy_survival_delta_pp": (
+            paired_cand["proxy_survival_rate"] - paired_base["proxy_survival_rate"]
+        ) * 100.0,
+        "hard_stop_flips": {
+            "gained": hard_gained,
+            "lost": hard_lost,
+            "mcnemar_p": mcnemar_two_sided_p(hard_gained, hard_lost),
+        },
+        "proxy_win_flips": {
+            "gained": proxy_gained,
+            "lost": proxy_lost,
+            "mcnemar_p": mcnemar_two_sided_p(proxy_gained, proxy_lost),
+        },
+    }
+
+
+def _load_checkpoint_file(directory: Path, checkpoint_id: str) -> dict[str, Any]:
+    path = directory / f"{checkpoint_id}-baseline.json"
+    if not path.is_file():
+        raise ValueError(f"Missing checkpoint result file: {path}")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _has_assisted_told(val: Any) -> bool:
+    """Return True if a scenario `told` field indicates objective assistance.
+
+    `crates/sim/src/scenario_told.rs` records both unassisted planner switches
+    `[turn, "plan ..."]` and assisted directives `[turn, "told ..."]` in `told`.
+    Only unassisted `"plan ..."` entries (or empty/absent `told`) are permitted.
+    """
+    if val is None or val is False or val == "" or val == []:
+        return False
+    if isinstance(val, list):
+        for entry in val:
+            if (
+                isinstance(entry, (list, tuple))
+                and len(entry) == 2
+                and isinstance(entry[0], int)
+                and isinstance(entry[1], str)
+                and entry[1].startswith("plan ")
+            ):
+                continue
+            return True
+        return False
+    return True
+
+
+def _index_checkpoint_runs(data: dict[str, Any], checkpoint_id: str, arm_label: str) -> dict[int, dict[str, Any]]:
+    results = data.get("results")
+    if not isinstance(results, list) or not results:
+        raise ValueError(f"Checkpoint {checkpoint_id!r} ({arm_label}): results list is missing or empty")
+    expected_runs = data.get("runs")
+    if expected_runs is not None and len(results) != int(expected_runs):
+        raise ValueError(
+            f"Checkpoint {checkpoint_id!r} ({arm_label}): expected {expected_runs} runs, "
+            f"found {len(results)}"
+        )
+    if _has_assisted_told(data.get("told")):
+        raise ValueError(
+            f"Checkpoint {checkpoint_id!r} ({arm_label}): assisted 'told' scenario run "
+            f"({data.get('told')!r}) is not allowed in unassisted Hard checkpoint reports"
+        )
+    by_run: dict[int, dict[str, Any]] = {}
+    for row in results:
+        if "run" not in row:
+            raise ValueError(f"Checkpoint {checkpoint_id!r} ({arm_label}): result row missing 'run'")
+        run_id = int(row["run"])
+        if run_id in by_run:
+            raise ValueError(f"Checkpoint {checkpoint_id!r} ({arm_label}): duplicate run id {run_id}")
+        if _has_assisted_told(row.get("told")):
+            raise ValueError(
+                f"Checkpoint {checkpoint_id!r} ({arm_label}) run {run_id}: assisted 'told' run "
+                f"({row.get('told')!r}) is not allowed in unassisted Hard checkpoint reports"
+            )
+        by_run[run_id] = row
+    return by_run
+
+
+def _checkpoint_protocol(data: dict[str, Any], checkpoint_id: str, arm_label: str) -> dict[str, Any]:
+    scenario = data.get("scenario")
+    if not isinstance(scenario, dict):
+        raise ValueError(f"Checkpoint {checkpoint_id!r} ({arm_label}): missing scenario metadata")
+    actual_id = scenario.get("id")
+    if actual_id != checkpoint_id:
+        raise ValueError(
+            f"Checkpoint {checkpoint_id!r} ({arm_label}): scenario.id mismatch ({actual_id!r})"
+        )
+    difficulty = data.get("difficulty")
+    if not isinstance(difficulty, str) or difficulty.lower() != "hard":
+        raise ValueError(
+            f"Checkpoint {checkpoint_id!r} ({arm_label}): Hard checkpoint report requires Hard "
+            f"difficulty, found {difficulty!r}"
+        )
+    return {
+        "id": actual_id,
+        "revision": scenario.get("revision"),
+        "state_hash": scenario.get("state_hash"),
+        "seat": scenario.get("seat"),
+        "faction": scenario.get("faction"),
+        "difficulty": difficulty,
+    }
+
+
+def _is_scenario_win(run_row: dict[str, Any]) -> bool:
+    return str(run_row.get("outcome", "")).lower() == "won"
+
+
+def _rollup_single_checkpoints(items: list[dict[str, Any]]) -> dict[str, Any]:
+    runs = sum(x["runs"] for x in items)
+    wins = sum(x["wins"] for x in items)
+    return {
+        "checkpoints": len(items),
+        "total_runs": runs,
+        "wins": wins,
+        "pooled_win_rate": (wins / runs) if runs else 0.0,
+        "checkpoint_mean_win_rate": sum(x["win_rate"] for x in items) / len(items),
+        "mean_score": sum(x["mean_score"] * x["runs"] for x in items) / runs if runs else 0.0,
+    }
+
+
+def _rollup_paired_checkpoints(items: list[dict[str, Any]]) -> dict[str, Any]:
+    runs = sum(x["runs"] for x in items)
+    b_wins = sum(x["base_wins"] for x in items)
+    c_wins = sum(x["cand_wins"] for x in items)
+    gained = sum(x["gained"] for x in items)
+    lost = sum(x["lost"] for x in items)
+    base_cp_mean = sum(x["base_win_rate"] for x in items) / len(items)
+    cand_cp_mean = sum(x["cand_win_rate"] for x in items) / len(items)
+    return {
+        "checkpoints": len(items),
+        "runs": runs,
+        "base_wins": b_wins,
+        "cand_wins": c_wins,
+        "pooled_base_win_rate": (b_wins / runs) if runs else 0.0,
+        "pooled_cand_win_rate": (c_wins / runs) if runs else 0.0,
+        "win_delta_pp": ((c_wins - b_wins) / runs * 100.0) if runs else 0.0,
+        "checkpoint_mean_base_win_rate": base_cp_mean,
+        "checkpoint_mean_cand_win_rate": cand_cp_mean,
+        "checkpoint_mean_win_delta_pp": (cand_cp_mean - base_cp_mean) * 100.0,
+        "gained": gained,
+        "lost": lost,
+        "mcnemar_p": mcnemar_two_sided_p(gained, lost),
+    }
+
+
+def summarize_checkpoint_arm(
+    directory: Path,
+    manifest: dict[str, Any],
+) -> dict[str, Any]:
+    if not manifest["checkpoints"]:
+        raise ValueError("Manifest contains no checkpoints to summarize")
+    entries = []
+    by_category: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    by_split: dict[str, list[dict[str, Any]]] = defaultdict(list)
+
+    for cp in manifest["checkpoints"]:
+        data = _load_checkpoint_file(directory, cp["id"])
+        _checkpoint_protocol(data, cp["id"], "arm")
+        by_run = _index_checkpoint_runs(data, cp["id"], "arm")
+        results = [by_run[k] for k in sorted(by_run)]
+        n = len(results)
+        wins = sum(1 for r in results if _is_scenario_win(r))
+        scores = [float(r.get("score", 0)) for r in results]
+        entry = {
+            "id": cp["id"],
+            "title": (data.get("scenario") or {}).get("title", cp["id"]),
+            "category": cp["category"],
+            "split": cp["split"],
+            "runs": n,
+            "wins": wins,
+            "win_rate": (wins / n) if n else 0.0,
+            "win_ci95": list(wilson_ci95(wins, n)),
+            "mean_score": (sum(scores) / n) if n else 0.0,
+        }
+        entries.append(entry)
+        by_category[cp["category"]].append(entry)
+        by_split[cp["split"]].append(entry)
+
+    overall = _rollup_single_checkpoints(entries)
+    return {
+        "checkpoints_found": len(entries),
+        "checkpoints_expected": len(manifest["checkpoints"]),
+        "total_runs": overall["total_runs"],
+        "total_wins": overall["wins"],
+        "pooled_win_rate": overall["pooled_win_rate"],
+        "checkpoint_mean_win_rate": overall["checkpoint_mean_win_rate"],
+        "by_split": {s: _rollup_single_checkpoints(items) for s, items in sorted(by_split.items())},
+        "by_category": {c: _rollup_single_checkpoints(items) for c, items in sorted(by_category.items())},
+        "checkpoints": entries,
+    }
+
+
+def compare_checkpoint_arms(
+    base_dir: Path,
+    cand_dir: Path,
+    manifest: dict[str, Any],
+) -> dict[str, Any]:
+    if not manifest["checkpoints"]:
+        raise ValueError("Manifest contains no checkpoints to compare")
+
+    paired_entries = []
+    by_category: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    by_split: dict[str, list[dict[str, Any]]] = defaultdict(list)
+
+    for cp in manifest["checkpoints"]:
+        cid = cp["id"]
+        base_data = _load_checkpoint_file(base_dir, cid)
+        cand_data = _load_checkpoint_file(cand_dir, cid)
+
+        base_proto = _checkpoint_protocol(base_data, cid, "baseline")
+        cand_proto = _checkpoint_protocol(cand_data, cid, "candidate")
+        if base_proto != cand_proto:
+            raise ValueError(
+                f"Checkpoint {cid!r}: metadata mismatch between baseline and candidate "
+                f"({base_proto} != {cand_proto})"
+            )
+
+        b_by_run = _index_checkpoint_runs(base_data, cid, "baseline")
+        c_by_run = _index_checkpoint_runs(cand_data, cid, "candidate")
+        if set(b_by_run) != set(c_by_run):
+            only_b = sorted(set(b_by_run) - set(c_by_run))
+            only_c = sorted(set(c_by_run) - set(b_by_run))
+            raise ValueError(
+                f"Checkpoint {cid!r}: run sets differ between arms "
+                f"({len(only_b)} baseline-only, {len(only_c)} candidate-only)"
+            )
+        run_ids = sorted(b_by_run)
+
+        b_wins = c_wins = gained = lost = 0
+        b_scores: list[float] = []
+        c_scores: list[float] = []
+        for r_idx in run_ids:
+            br, cr = b_by_run[r_idx], c_by_run[r_idx]
+            if (br.get("seed") is None) != (cr.get("seed") is None):
+                raise ValueError(f"Checkpoint {cid!r} run {r_idx}: seed missing in one arm")
+            if br.get("seed") is not None and str(br["seed"]) != str(cr["seed"]):
+                raise ValueError(
+                    f"Checkpoint {cid!r} run {r_idx}: seed mismatch "
+                    f"({br['seed']} vs {cr['seed']})"
+                )
+            bw = _is_scenario_win(br)
+            cw = _is_scenario_win(cr)
+            b_wins += int(bw)
+            c_wins += int(cw)
+            if cw and not bw:
+                gained += 1
+            elif bw and not cw:
+                lost += 1
+            b_scores.append(float(br.get("score", 0)))
+            c_scores.append(float(cr.get("score", 0)))
+
+        n = len(run_ids)
+        entry = {
+            "id": cid,
+            "title": (base_data.get("scenario") or {}).get("title", cid),
+            "category": cp["category"],
+            "split": cp["split"],
+            "runs": n,
+            "base_wins": b_wins,
+            "cand_wins": c_wins,
+            "base_win_rate": b_wins / n,
+            "cand_win_rate": c_wins / n,
+            "win_delta_pp": (c_wins - b_wins) / n * 100.0,
+            "base_mean_score": sum(b_scores) / n,
+            "cand_mean_score": sum(c_scores) / n,
+            "score_delta": (sum(c_scores) - sum(b_scores)) / n,
+            "gained": gained,
+            "lost": lost,
+            "mcnemar_p": mcnemar_two_sided_p(gained, lost),
+        }
+        paired_entries.append(entry)
+        by_category[cp["category"]].append(entry)
+        by_split[cp["split"]].append(entry)
+
+    overall = _rollup_paired_checkpoints(paired_entries)
+    return {
+        "checkpoints_paired": len(paired_entries),
+        "total_paired_runs": overall["runs"],
+        "total_base_wins": overall["base_wins"],
+        "total_cand_wins": overall["cand_wins"],
+        "pooled_base_win_rate": overall["pooled_base_win_rate"],
+        "pooled_cand_win_rate": overall["pooled_cand_win_rate"],
+        "win_delta_pp": overall["win_delta_pp"],
+        "checkpoint_mean_base_win_rate": overall["checkpoint_mean_base_win_rate"],
+        "checkpoint_mean_cand_win_rate": overall["checkpoint_mean_cand_win_rate"],
+        "checkpoint_mean_win_delta_pp": overall["checkpoint_mean_win_delta_pp"],
+        "flips": {
+            "gained": overall["gained"],
+            "lost": overall["lost"],
+            "mcnemar_p": overall["mcnemar_p"],
+        },
+        "by_split": {s: _rollup_paired_checkpoints(items) for s, items in sorted(by_split.items())},
+        "by_category": {c: _rollup_paired_checkpoints(items) for c, items in sorted(by_category.items())},
+        "checkpoints": paired_entries,
+    }
+
+
+def _fmt_turn(val: float | None) -> str:
+    return f"T{val:g}" if val is not None else "—"
+
+
+def _fmt_pct_ci(rate: float, ci: list[float]) -> str:
+    return f"{rate * 100:.1f}% ({ci[0] * 100:.1f}–{ci[1] * 100:.1f}%)"
+
+
+def render_markdown(
+    report: dict[str, Any],
+    *,
+    baseline_label: str = "baseline",
+    candidate_label: str | None = None,
+) -> str:
+    lines = ["# Human-Playtest & Proxy-vs-Hard Benchmark Report", ""]
+    if candidate_label:
+        lines.append(f"- **Baseline:** `{baseline_label}`")
+        lines.append(f"- **Candidate:** `{candidate_label}`")
+    else:
+        lines.append(f"- **Arm:** `{baseline_label}`")
+    lines.append("")
+
+    proxy = report.get("proxy")
+    if proxy:
+        lines.extend(["## 1. Proxy-vs-Hard Benchmark", ""])
+        if "paired_baseline" in proxy and "paired_candidate" in proxy:
+            b, c = proxy["paired_baseline"], proxy["paired_candidate"]
+            hf = proxy["hard_stop_flips"]
+            lines.extend([
+                f"**Gate status: {proxy['gate_verdict']}** ({proxy['gate_reason']}).",
+                "",
+            ])
+            if not proxy.get("seed_coverage_contiguous", True):
+                lines.extend([
+                    f"> **Coverage note:** discontinuous seed coverage — "
+                    f"`{proxy['missing_seed_gaps']}` missing seed(s) in "
+                    f"`{proxy['seeds'][0]}..{proxy['seeds'][1]}` "
+                    f"(e.g. `{proxy['missing_seed_sample']}`).",
+                    "",
+                ])
+            lines.extend([
+                f"Valid paired games: `{proxy['paired_scored']}` / `{proxy['total_seeds']}` total "
+                f"(seeds `{proxy['seeds'][0]}..{proxy['seeds'][1]}`, "
+                f"panics: base `{proxy['base_panics']}`, cand `{proxy['cand_panics']}`). "
+                "Paired counts and deltas below use only the identical non-panic pair set; "
+                "higher **Hard stop rate** and lower **Proxy win rate** favor Hard AI.",
+                "",
+                "| Metric (paired valid set) | Baseline | Candidate | Delta |",
+                "|---|---:|---:|---:|",
+                f"| **Hard stop rate** | {b['hard_stops']}/{b['scored']} ({_fmt_pct_ci(b['hard_stop_rate'], b['hard_stop_ci95'])}) | "
+                f"{c['hard_stops']}/{c['scored']} ({_fmt_pct_ci(c['hard_stop_rate'], c['hard_stop_ci95'])}) | "
+                f"**{proxy['hard_stop_delta_pp']:+.1f} pp** |",
+                f"| **Proxy win rate** | {b['proxy_wins']}/{b['scored']} ({_fmt_pct_ci(b['proxy_win_rate'], b['proxy_win_ci95'])}) | "
+                f"{c['proxy_wins']}/{c['scored']} ({_fmt_pct_ci(c['proxy_win_rate'], c['proxy_win_ci95'])}) | "
+                f"{proxy['proxy_wr_delta_pp']:+.1f} pp |",
+                f"| **Hard stop flips (McNemar)** | — | +{hf['gained']} / -{hf['lost']} | `p = {hf['mcnemar_p']:.4f}` |",
+                f"| **Proxy survival rate** | {b['proxy_survived']}/{b['scored']} ({b['proxy_survival_rate'] * 100:.1f}%) | "
+                f"{c['proxy_survived']}/{c['scored']} ({c['proxy_survival_rate'] * 100:.1f}%) | "
+                f"{proxy['proxy_survival_delta_pp']:+.1f} pp |",
+                f"| **Median win turn (Proxy / Hard)** | {_fmt_turn(b['proxy_median_win_turn'])} / {_fmt_turn(b['hard_median_win_turn'])} | "
+                f"{_fmt_turn(c['proxy_median_win_turn'])} / {_fmt_turn(c['hard_median_win_turn'])} | — |",
+                f"| **Stalls / Draws** | {b['stalls']} / {b['draws']} | {c['stalls']} / {c['draws']} | — |",
+                "",
+            ])
+            if proxy["base_panics"] > 0 or proxy["cand_panics"] > 0:
+                bd = proxy["baseline_descriptive"]
+                cd = proxy["candidate_descriptive"]
+                lines.extend([
+                    f"_Descriptive per-arm rates (all non-panic games in each arm): "
+                    f"baseline Hard stop {bd['hard_stops']}/{bd['scored']} ({bd['hard_stop_rate'] * 100:.1f}%), "
+                    f"candidate Hard stop {cd['hard_stops']}/{cd['scored']} ({cd['hard_stop_rate'] * 100:.1f}%)._",
+                    "",
+                ])
+        else:
+            if not proxy.get("seed_coverage_contiguous", True):
+                lines.extend([
+                    f"> **Coverage note:** discontinuous seed coverage — "
+                    f"`{proxy['missing_seed_gaps']}` missing seed(s) "
+                    f"(e.g. `{proxy['missing_seed_sample']}`).",
+                    "",
+                ])
+            lines.extend([
+                f"Games: `{proxy['scored']}` scored / `{proxy['total_games']}` total (panics: `{proxy['panics']}`).",
+                "",
+                "| Metric | Value |",
+                "|---|---:|",
+                f"| **Hard stop rate** | {proxy['hard_stops']}/{proxy['scored']} ({_fmt_pct_ci(proxy['hard_stop_rate'], proxy['hard_stop_ci95'])}) |",
+                f"| **Proxy win rate** | {proxy['proxy_wins']}/{proxy['scored']} ({_fmt_pct_ci(proxy['proxy_win_rate'], proxy['proxy_win_ci95'])}) |",
+                f"| **Proxy survival rate** | {proxy['proxy_survived']}/{proxy['scored']} ({proxy['proxy_survival_rate'] * 100:.1f}%) |",
+                f"| **Median win turn (Proxy / Hard)** | {_fmt_turn(proxy['proxy_median_win_turn'])} / {_fmt_turn(proxy['hard_median_win_turn'])} |",
+                f"| **Stalls / Draws** | {proxy['stalls']} / {proxy['draws']} |",
+                "",
+            ])
+
+    ck = report.get("checkpoints")
+    if ck:
+        lines.extend(["## 2. Human-Playtest Checkpoint Suite", ""])
+        if "checkpoints_paired" in ck:
+            flips = ck["flips"]
+            lines.extend([
+                f"Paired checkpoints: `{ck['checkpoints_paired']}` (`{ck['total_paired_runs']}` paired runs). "
+                f"Run-weighted pooled hold/win rate: **{ck['total_base_wins']}/{ck['total_paired_runs']} "
+                f"({ck['pooled_base_win_rate'] * 100:.1f}%) → {ck['total_cand_wins']}/{ck['total_paired_runs']} "
+                f"({ck['pooled_cand_win_rate'] * 100:.1f}%)** "
+                f"(**{ck['win_delta_pp']:+.1f} pp**, flips `+{flips['gained']} / -{flips['lost']}`, McNemar `p = {flips['mcnemar_p']:.4f}`).",
+                "",
+                f"_Descriptive equal-weighted checkpoint average: "
+                f"{ck['checkpoint_mean_base_win_rate'] * 100:.1f}% → {ck['checkpoint_mean_cand_win_rate'] * 100:.1f}% "
+                f"({ck['checkpoint_mean_win_delta_pp']:+.1f} pp)._",
+                "",
+                "| Split | Checkpoints | Runs | Pooled Base WR | Pooled Cand WR | Delta | Flips (McNemar) |",
+                "|---|---:|---:|---:|---:|---:|---:|",
+            ])
+            split_order = [s for s in ("held_out", "train") if s in ck["by_split"]] + [
+                s for s in sorted(ck["by_split"]) if s not in ("held_out", "train")
+            ]
+            for sp in split_order:
+                row = ck["by_split"][sp]
+                lines.append(
+                    f"| `{sp}` | {row['checkpoints']} | {row['runs']} | "
+                    f"{row['base_wins']}/{row['runs']} ({row['pooled_base_win_rate'] * 100:.1f}%) | "
+                    f"{row['cand_wins']}/{row['runs']} ({row['pooled_cand_win_rate'] * 100:.1f}%) | "
+                    f"{row['win_delta_pp']:+.1f} pp | +{row['gained']}/-{row['lost']} (`p={row['mcnemar_p']:.3f}`) |"
+                )
+            lines.extend([
+                "",
+                "| Category | Checkpoints | Runs | Pooled Base WR | Pooled Cand WR | Delta | Flips (McNemar) |",
+                "|---|---:|---:|---:|---:|---:|---:|",
+            ])
+            for cat, row in ck["by_category"].items():
+                lines.append(
+                    f"| `{cat}` | {row['checkpoints']} | {row['runs']} | "
+                    f"{row['pooled_base_win_rate'] * 100:.1f}% | "
+                    f"{row['pooled_cand_win_rate'] * 100:.1f}% | {row['win_delta_pp']:+.1f} pp | "
+                    f"+{row['gained']}/-{row['lost']} (`p={row['mcnemar_p']:.3f}`) |"
+                )
+            lines.extend([
+                "",
+                "| Checkpoint | Category | Split | Runs | Base WR | Cand WR | Δ WR | Δ Score |",
+                "|---|---|---|---:|---:|---:|---:|---:|",
+            ])
+            for item in ck["checkpoints"]:
+                lines.append(
+                    f"| `{item['id']}` | `{item['category']}` | `{item['split']}` | {item['runs']} | "
+                    f"{item['base_win_rate'] * 100:.1f}% | {item['cand_win_rate'] * 100:.1f}% | "
+                    f"{item['win_delta_pp']:+.1f} pp | {item['score_delta']:+.1f} |"
+                )
+            lines.append("")
+        else:
+            lines.extend([
+                f"Checkpoints: `{ck['checkpoints_found']}/{ck['checkpoints_expected']}` "
+                f"(`{ck['total_runs']}` runs). Run-weighted pooled hold/win rate: "
+                f"**{ck['total_wins']}/{ck['total_runs']} ({ck['pooled_win_rate'] * 100:.1f}%)** "
+                f"_(descriptive equal-weighted checkpoint average: {ck['checkpoint_mean_win_rate'] * 100:.1f}%)_.",
+                "",
+                "| Split | Checkpoints | Runs | Pooled WR | Mean Score |",
+                "|---|---:|---:|---:|---:|",
+            ])
+            split_order = [s for s in ("held_out", "train") if s in ck["by_split"]] + [
+                s for s in sorted(ck["by_split"]) if s not in ("held_out", "train")
+            ]
+            for sp in split_order:
+                row = ck["by_split"][sp]
+                lines.append(
+                    f"| `{sp}` | {row['checkpoints']} | {row['total_runs']} | "
+                    f"{row['wins']}/{row['total_runs']} ({row['pooled_win_rate'] * 100:.1f}%) | {row['mean_score']:.0f} |"
+                )
+            lines.extend([
+                "",
+                "| Category | Checkpoints | Runs | Pooled WR | Mean Score |",
+                "|---|---:|---:|---:|---:|",
+            ])
+            for cat, row in ck["by_category"].items():
+                lines.append(
+                    f"| `{cat}` | {row['checkpoints']} | {row['total_runs']} | "
+                    f"{row['pooled_win_rate'] * 100:.1f}% | {row['mean_score']:.0f} |"
+                )
+            lines.extend([
+                "",
+                "| Checkpoint | Category | Split | Runs | Win/Hold Rate | Mean Score |",
+                "|---|---|---|---:|---:|---:|",
+            ])
+            for item in ck["checkpoints"]:
+                lines.append(
+                    f"| `{item['id']}` | `{item['category']}` | `{item['split']}` | {item['runs']} | "
+                    f"{item['wins']}/{item['runs']} ({item['win_rate'] * 100:.1f}%) | {item['mean_score']:.0f} |"
+                )
+            lines.append("")
+
+    return "\n".join(lines)
+
+
+def resolve_sim_bin(explicit: str | None) -> Path:
+    if explicit:
+        path = Path(explicit)
+        if not path.is_file():
+            raise FileNotFoundError(f"legatum-sim binary not found: {path}")
+        return path
+    target_dir = Path(os.environ.get("CARGO_TARGET_DIR", str(REPO_ROOT / "target")))
+    candidate = target_dir / "release" / "legatum-sim"
+    if candidate.is_file():
+        return candidate
+    raise FileNotFoundError(
+        f"legatum-sim binary not found at {candidate}. Build with "
+        "`cargo build --release -p legatum-sim --bin legatum-sim` or pass --sim-bin."
+    )
+
+
+def _run_proxy_arm(
+    sim_bin: Path,
+    out_dir: Path,
+    *,
+    label: str,
+    proxy_version: int,
+    games: int,
+    seed: int,
+    threads: int | None,
+    ai_params: Path | None,
+) -> Path:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    cmd = [
+        str(sim_bin),
+        "--proxy", "0",
+        "--rotate-proxy",
+        "--proxy-version", str(proxy_version),
+        "--difficulty", "hard",
+        "--players", "8",
+        "--games", str(games),
+        "--seed", str(seed),
+        "--out-dir", str(out_dir),
+        "--label", label,
+    ]
+    if threads is not None:
+        cmd.extend(["--threads", str(threads)])
+    if ai_params is not None:
+        cmd.extend(["--ai-params", str(ai_params)])
+    subprocess.run(cmd, cwd=str(REPO_ROOT), check=True)
+    matches = sorted(out_dir.glob(f"*{label}.json"))
+    if not matches:
+        raise FileNotFoundError(f"Expected legatum-sim JSON output for label {label!r} in {out_dir}")
+    return matches[-1]
+
+
+def _run_checkpoints_arm(
+    sim_bin: Path,
+    out_dir: Path,
+    manifest: dict[str, Any],
+    *,
+    runs: int,
+    threads: int | None,
+    ai_params: Path | None,
+) -> Path:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for cp in manifest["checkpoints"]:
+        scenario_path = REPO_ROOT / cp["path"]
+        cmd = [
+            str(sim_bin),
+            "scenario",
+            str(scenario_path),
+            "--runs", str(runs),
+            "--difficulty", "hard",
+            "--out", str(out_dir),
+        ]
+        if threads is not None:
+            cmd.extend(["--threads", str(threads)])
+        if ai_params is not None:
+            cmd.extend(["--ai-params", str(ai_params)])
+        subprocess.run(cmd, cwd=str(REPO_ROOT), check=True)
+    return out_dir
+
+
+def cmd_run(args: argparse.Namespace) -> int:
+    manifest = load_manifest(
+        Path(args.manifest),
+        smoke_only=args.smoke,
+        category=args.category,
+        split=args.split,
+        ids=args.ids.split(",") if args.ids else None,
+    )
+    proxy_games = 2 if (args.smoke and args.proxy_games is None) else (args.proxy_games or 16)
+    cp_runs = 2 if (args.smoke and args.runs is None) else (args.runs or 16)
+
+    paired = bool(args.cand_bin or args.cand_params)
+    base_bin = resolve_sim_bin(args.base_bin or args.sim_bin)
+    cand_bin = resolve_sim_bin(args.cand_bin or args.base_bin or args.sim_bin) if paired else None
+    base_params = Path(args.base_params) if args.base_params else None
+    cand_params = Path(args.cand_params) if args.cand_params else None
+
+    out_root = Path(args.out)
+    out_root.mkdir(parents=True, exist_ok=True)
+    report: dict[str, Any] = {}
+
+    if args.mode in ("all", "proxy"):
+        base_proxy_json = _run_proxy_arm(
+            base_bin,
+            out_root / "proxy" / "base",
+            label="base-proxy",
+            proxy_version=args.proxy_version,
+            games=proxy_games,
+            seed=args.seed,
+            threads=args.threads,
+            ai_params=base_params,
+        )
+        base_run = load_proxy_run(base_proxy_json)
+        if paired and cand_bin is not None:
+            cand_proxy_json = _run_proxy_arm(
+                cand_bin,
+                out_root / "proxy" / "cand",
+                label="cand-proxy",
+                proxy_version=args.proxy_version,
+                games=proxy_games,
+                seed=args.seed,
+                threads=args.threads,
+                ai_params=cand_params,
+            )
+            cand_run = load_proxy_run(cand_proxy_json)
+            report["proxy"] = compare_proxy_arms(
+                base_run["games"],
+                cand_run["games"],
+                base_protocol=base_run["protocol"],
+                cand_protocol=cand_run["protocol"],
+                base_planned_seeds=base_run["planned_seeds"],
+                cand_planned_seeds=cand_run["planned_seeds"],
+            )
+        else:
+            report["proxy"] = summarize_proxy_arm(base_run["games"])
+
+    if args.mode in ("all", "checkpoints"):
+        base_cp_dir = _run_checkpoints_arm(
+            base_bin,
+            out_root / "checkpoints" / "base",
+            manifest,
+            runs=cp_runs,
+            threads=args.threads,
+            ai_params=base_params,
+        )
+        if paired and cand_bin is not None:
+            cand_cp_dir = _run_checkpoints_arm(
+                cand_bin,
+                out_root / "checkpoints" / "cand",
+                manifest,
+                runs=cp_runs,
+                threads=args.threads,
+                ai_params=cand_params,
+            )
+            report["checkpoints"] = compare_checkpoint_arms(base_cp_dir, cand_cp_dir, manifest)
+        else:
+            report["checkpoints"] = summarize_checkpoint_arm(base_cp_dir, manifest)
+
+    md = render_markdown(
+        report,
+        baseline_label=args.baseline_label,
+        candidate_label=args.candidate_label if paired else None,
+    )
+    (out_root / "summary.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    (out_root / "report.md").write_text(md + "\n", encoding="utf-8")
+    sys.stdout.write(md + "\n")
+    return 0
+
+
+def cmd_report(args: argparse.Namespace) -> int:
+    if not args.proxy_base and not args.checkpoints_base:
+        raise SystemExit("Provide at least one of --proxy-base or --checkpoints-base")
+
+    manifest = load_manifest(
+        Path(args.manifest),
+        smoke_only=args.smoke,
+        category=args.category,
+        split=args.split,
+        ids=args.ids.split(",") if args.ids else None,
+    )
+    report: dict[str, Any] = {}
+    paired = bool(args.proxy_cand or args.checkpoints_cand)
+
+    if args.proxy_base:
+        base_run = load_proxy_run(Path(args.proxy_base), prefix=args.proxy_base_prefix)
+        if args.proxy_cand:
+            cand_run = load_proxy_run(Path(args.proxy_cand), prefix=args.proxy_cand_prefix)
+            report["proxy"] = compare_proxy_arms(
+                base_run["games"],
+                cand_run["games"],
+                base_protocol=base_run["protocol"],
+                cand_protocol=cand_run["protocol"],
+                base_planned_seeds=base_run["planned_seeds"],
+                cand_planned_seeds=cand_run["planned_seeds"],
+            )
+        else:
+            report["proxy"] = summarize_proxy_arm(base_run["games"])
+
+    if args.checkpoints_base:
+        base_dir = Path(args.checkpoints_base)
+        if args.checkpoints_cand:
+            report["checkpoints"] = compare_checkpoint_arms(
+                base_dir, Path(args.checkpoints_cand), manifest
+            )
+        else:
+            report["checkpoints"] = summarize_checkpoint_arm(base_dir, manifest)
+
+    md = render_markdown(
+        report,
+        baseline_label=args.baseline_label,
+        candidate_label=args.candidate_label if paired else None,
+    )
+    if args.json:
+        Path(args.json).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.json).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    if args.md:
+        Path(args.md).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.md).write_text(md + "\n", encoding="utf-8")
+    sys.stdout.write(md + "\n")
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    def add_common_filters(p: argparse.ArgumentParser) -> None:
+        p.add_argument("--manifest", default=str(DEFAULT_MANIFEST), help="Checkpoint manifest JSON")
+        p.add_argument("--smoke", action="store_true", help="Run smoke subset (2 proxy games, 2 runs on smoke checkpoints)")
+        p.add_argument("--category", choices=["stop_leader", "defense", "timing_push"], default=None)
+        p.add_argument("--split", choices=["train", "held_out"], default=None)
+        p.add_argument("--ids", default=None, help="Comma-separated checkpoint IDs to include")
+        p.add_argument("--baseline-label", default="baseline")
+        p.add_argument("--candidate-label", default="candidate")
+
+    p_run = sub.add_parser("run", help="Run legatum-sim proxy and/or checkpoints and emit report")
+    add_common_filters(p_run)
+    p_run.add_argument("--mode", choices=["all", "proxy", "checkpoints"], default="all")
+    p_run.add_argument("--out", required=True, help="Output directory for raw runs, summary.json, and report.md")
+    p_run.add_argument("--sim-bin", default=None, help="Path to legatum-sim binary (single-arm or default base)")
+    p_run.add_argument("--base-bin", default=None, help="Baseline legatum-sim binary")
+    p_run.add_argument("--cand-bin", default=None, help="Candidate legatum-sim binary (enables paired mode)")
+    p_run.add_argument("--base-params", default=None, help="Optional --ai-params JSON for baseline arm")
+    p_run.add_argument("--cand-params", default=None, help="Optional --ai-params JSON for candidate arm (enables paired mode)")
+    p_run.add_argument("--proxy-version", type=int, default=7, choices=[2, 4, 5, 6, 7])
+    p_run.add_argument("--proxy-games", type=int, default=None, help="Proxy-vs-Hard games (default 16, or 2 with --smoke)")
+    p_run.add_argument("--runs", type=int, default=None, help="Runs per checkpoint scenario (default 16, or 2 with --smoke)")
+    p_run.add_argument("--seed", type=int, default=1, help="Starting seed for Proxy-vs-Hard games")
+    p_run.add_argument("--threads", type=int, default=None, help="Worker threads passed to legatum-sim")
+    p_run.set_defaults(func=cmd_run)
+
+    p_rep = sub.add_parser("report", help="Summarize existing legatum-sim proxy and/or checkpoint outputs")
+    add_common_filters(p_rep)
+    p_rep.add_argument("--proxy-base", default=None, help="Baseline proxy JSON file or directory of shards")
+    p_rep.add_argument("--proxy-cand", default=None, help="Candidate proxy JSON file or directory of shards")
+    p_rep.add_argument("--proxy-base-prefix", default=None, help="Shard filename prefix when --proxy-base is a dir")
+    p_rep.add_argument("--proxy-cand-prefix", default=None, help="Shard filename prefix when --proxy-cand is a dir")
+    p_rep.add_argument("--checkpoints-base", default=None, help="Directory of baseline <id>-baseline.json files")
+    p_rep.add_argument("--checkpoints-cand", default=None, help="Directory of candidate <id>-baseline.json files")
+    p_rep.add_argument("--json", default=None, help="Optional path to write summary JSON")
+    p_rep.add_argument("--md", default=None, help="Optional path to write Markdown report")
+    p_rep.set_defaults(func=cmd_report)
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    return int(args.func(args))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

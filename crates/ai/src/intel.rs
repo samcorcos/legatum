@@ -2,8 +2,7 @@
 //! likely routes. None of these estimates reveals an unseen current unit position.
 
 use crate::scripted::Planner;
-use legatum_core::view::CityView;
-use legatum_core::{PlayerId, UnitClass, UnitKind, data};
+use legatum_core::{UnitKind, data};
 
 impl Planner<'_> {
     /// Give a reachable, high-value stale conquest nominee a current sighting. This uses only
@@ -81,117 +80,6 @@ impl Planner<'_> {
                 return;
             }
         }
-    }
-}
-
-impl Planner<'_> {
-    /// Production-equivalent value of finding (or continuing to watch) this rival's army.
-    /// A strong army last seen many turns ago is more worth searching for than a small one
-    /// currently in sight. Fresh knowledge still has a maintenance value.
-    pub(crate) fn information_value(&self, rival: PlayerId) -> i32 {
-        if !self.hard_defense() || self.decisions.intel_value == 0 {
-            return 0;
-        }
-        let v = self.view();
-        let public = v.army_of(rival);
-        let visible: i32 = v
-            .units
-            .iter()
-            .filter(|u| u.owner == rival && u.military)
-            .map(crate::hold::army_value)
-            .sum();
-        let last = if visible > 0 {
-            Some(v.turn)
-        } else {
-            v.observed_threats
-                .iter()
-                .filter(|o| o.owner == rival)
-                .map(|o| o.seen_turn)
-                .max()
-        };
-        let age = last.map_or(10, |turn| v.turn.saturating_sub(turn).min(10)) as i32;
-        let strength = public.max(visible).max(10);
-        ((i64::from(strength) * i64::from(2 + age) * i64::from(self.decisions.intel_value) / 1000)
-            .clamp(0, 1200)) as i32
-    }
-
-    /// Visible force on an approach four movement turns away. This adds preparation time to
-    /// the two-turn emergency horizon; it does not treat old sightings as live attackers.
-    pub(crate) fn early_warning_power(&self, city: &CityView) -> i32 {
-        if !self.hard_defense()
-            || self.decisions.intel_value == 0
-            || self.decisions.threat_horizon_turns == 0
-        {
-            return 0;
-        }
-        let v = self.view();
-        v.units
-            .iter()
-            .filter(|u| {
-                u.military
-                    && u.kind != UnitKind::Scout
-                    && !u.owner.is_barbarian()
-                    && !v.same_team(v.me, u.owner)
-                    && (v.at_war(v.me, u.owner)
-                        || crate::opportunity::legal_declaration(v, v.team_of(u.owner)))
-                    && v.tile(u.pos).is_some_and(|t| t.visible)
-                    && crate::hard_defense::declaration_arrival_turns(v, u, city.pos, 4).is_some()
-                    && self
-                        .ctx
-                        .own_cities
-                        .iter()
-                        .all(|other| u.pos.distance(city.pos) <= u.pos.distance(other.pos))
-            })
-            .map(|u| {
-                let current = crate::analysis::threat_power(v, u);
-                let declare = if v.at_war(v.me, u.owner) {
-                    100
-                } else {
-                    self.peace_declaration_percent(u.owner, u.pos)
-                        * self.decisions.peace_exposure_percent
-                        / 100
-                };
-                current * declare * (100 + self.decisions.intel_value) / 10_000
-            })
-            .sum()
-    }
-
-    /// Extra Production value for a unit whose class answers the approaching visible army.
-    /// The class triangle already lives in `composition_bonus`; this term prices the city
-    /// stake while a known army is on its way and fades with stale sightings.
-    pub(crate) fn early_counter_value(&self, city: &CityView, unit: UnitKind) -> i32 {
-        if !self.hard_defense() || self.decisions.counter_composition == 0 {
-            return 0;
-        }
-        let Some(class) = crate::composition::class(unit) else {
-            return 0;
-        };
-        let countered = match class {
-            UnitClass::Melee => UnitClass::Mounted,
-            UnitClass::Mounted => UnitClass::Ranged,
-            UnitClass::Ranged => UnitClass::Melee,
-            _ => return 0,
-        };
-        let v = self.view();
-        let mut total = 0;
-        let mut match_power = 0;
-        for enemy in v.units.iter().filter(|u| {
-            u.military
-                && !v.same_team(v.me, u.owner)
-                && !u.owner.is_barbarian()
-                && crate::hard_defense::declaration_arrival_turns(v, u, city.pos, 4).is_some()
-        }) {
-            let power = crate::analysis::threat_power(v, enemy);
-            total += power;
-            if crate::composition::class(enemy.kind) == Some(countered) {
-                match_power += power;
-            }
-        }
-        if total == 0 {
-            return 0;
-        }
-        let stake = crate::production::city_keep_value(city);
-        stake * match_power * self.decisions.counter_composition / total / 10
     }
 }
 

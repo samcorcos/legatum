@@ -69,6 +69,10 @@ pub fn era_scaled(design: i32, era: u8) -> i32 {
 }
 pub const HEAL_FIELD: i32 = 10;
 pub const HEAL_TERRITORY: i32 = 20;
+/// Mass Mobilisation: a resting unit in its own territory heals this much more.
+pub const MASS_MOBILISATION_HOME_HEAL: i32 = 10;
+/// Replaceable Parts: a resting unit outside its own territory heals this much more.
+pub const REPLACEABLE_PARTS_FIELD_HEAL: i32 = 5;
 /// HP a city regains at the end of a turn, unless it took damage that turn or an at-war
 /// military unit is adjacent (`rules::cities::heal_cities`). Empty to full takes 10 turns.
 pub const CITY_HEAL: i32 = 20;
@@ -87,6 +91,8 @@ pub const PROMOTION_STRENGTH_PERCENT: i32 = 10;
 /// plus these bonuses, rounded half up and capped (Civ 6).
 pub const XP_MELEE_BONUS: i32 = 2;
 pub const XP_RANGED_BONUS: i32 = 1;
+/// Ballistics: extra XP for a land unit each time it shoots at a unit.
+pub const BALLISTICS_XP_BONUS: i32 = 1;
 pub const XP_INITIATOR_BONUS: i32 = 1;
 pub const XP_UNIT_FIGHT_CAP: i32 = 8;
 /// Attacking a city; the attack that drops it to 0 HP earns `XP_CITY_DEFEATED` instead.
@@ -155,6 +161,8 @@ pub const FREE_MILITARY_UNITS: i32 = 2;
 pub const UPKEEP_PER_UNIT: i32 = 1;
 pub const BUY_COST_PERCENT: i32 = 200;
 pub const SWISS_BUY_PERCENT: i32 = 175;
+/// Banking: buying a unit or building with Gold costs this much less (percent).
+pub const BANKING_BUY_DISCOUNT_PERCENT: i32 = 10;
 /// Upgrading costs this percent of the production cost difference, in gold, in own territory.
 pub const UPGRADE_COST_PERCENT: i32 = 200;
 /// Settlers cost this plus SETTLER_COST_STEP per settler the empire already trained.
@@ -169,6 +177,8 @@ pub const SETTLER_COST_STEP: i32 = 50;
 /// turn, scaling quadratically through `CITY_UPKEEP_FREE + CITY_UPKEEP_RATE_CAP` cities and then
 /// linearly at `CITY_UPKEEP_RATE_CAP` Gold per city.
 pub const CITY_UPKEEP_FREE: i32 = 5;
+/// Code of Laws: this many more cities are free of city upkeep.
+pub const CODE_OF_LAWS_FREE_CITIES: i32 = 1;
 /// Maximum Gold per city charged by city upkeep.
 pub const CITY_UPKEEP_RATE_CAP: i32 = 5;
 /// "Most Advanced" compares science generated over this many recent turns.
@@ -199,6 +209,9 @@ pub const GERMANY_GOAL_CITIES: i32 = 4;
 pub const TECH_DIFFUSION_PER_EMPIRE: i32 = 10;
 /// The most diffusion can take off (era overhaul: raised from 30 to 50, start value).
 pub const TECH_DIFFUSION_MAX: i32 = 50;
+/// Education: a technology at least one other living empire knows costs this much less again
+/// (percent of its listed cost, on top of diffusion).
+pub const EDUCATION_DIFFUSION_PERCENT: i32 = 5;
 /// Railways: extra moves for a unit that starts its turn on a road (1 without them).
 pub const ROAD_MOVES: i32 = 1;
 pub const RAILWAY_MOVES: i32 = 2;
@@ -207,6 +220,8 @@ pub const COAST_MOVES: i32 = 1;
 
 pub const UNIT_SIGHT: i32 = 2;
 pub const CITY_SIGHT: i32 = 3;
+/// Flight: every city of an empire that knows it sees this much farther (spotter aircraft).
+pub const FLIGHT_CITY_SIGHT: i32 = 1;
 
 /// Extra Food in every India city from its city network.
 pub const INDIA_NETWORK_FOOD: i32 = 1;
@@ -935,7 +950,10 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
             ("+1 Food in every city", Other),
             ("Can build Farms on Grassland and Plains (+1 Food)", Other),
         ],
-        CodeOfLaws => &[("Every city claims its best available ring-2 tile", Other)],
+        CodeOfLaws => &[
+            ("Every city claims its best available ring-2 tile", Other),
+            ("1 more city is free of upkeep", Other),
+        ],
         Mathematics => &[
             ("Spearmen can upgrade to Phalangites", Other),
             ("Units can equip Siege: full damage to Walls level I", Siege),
@@ -945,7 +963,10 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
             "Mines upgrade: Deep Mine (+1 Gold on Copper, +1 Production on Iron and Coal)",
             Other,
         )],
-        Horsemanship => &[("Horsemen can upgrade to Cataphracts", HorseUpgrade)],
+        Horsemanship => &[
+            ("Horsemen can upgrade to Cataphracts", HorseUpgrade),
+            ("Pastures +1 Production", Production),
+        ],
         Feudalism => &[("Phalangites can upgrade to Pikemen", Other)],
         Machinery => &[
             ("Composite Archers can upgrade to Crossbowmen", Other),
@@ -982,13 +1003,22 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
             ("Cuirassiers can upgrade to Cavalry", HorseUpgrade),
             ("Land units cost 10% less Production", Other),
         ],
-        Cannonry => &[("Arquebusiers can upgrade to Field Cannons", Other)],
+        Cannonry => &[
+            ("Arquebusiers can upgrade to Field Cannons", Other),
+            (
+                "Ranged land units earn 1 more experience per shot at a unit.",
+                Other,
+            ),
+        ],
         Railways => &[
             ("Units that start a turn on a road get +2 moves", Other),
             ("Roadworks link cities within 12 tiles", Other),
         ],
         SteamPower => &[("Mines on a resource +1 Production", Production)],
-        ReplaceableParts => &[("Riflemen can upgrade to Trench Infantry", Other)],
+        ReplaceableParts => &[
+            ("Riflemen can upgrade to Trench Infantry", Other),
+            ("Units heal 5 more outside your territory", Other),
+        ],
         AssemblyLine => &[("Factories +2 Production", Production)],
         Combustion => &[
             ("Cavalry can upgrade to Early Tanks", HorseUpgrade),
@@ -998,7 +1028,10 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
             "Field Cannons can upgrade to Howitzers: fire over terrain at targets your team can see",
             Other,
         )],
-        MassMobilisation => &[("Trench Infantry can upgrade to Infantry", Other)],
+        MassMobilisation => &[
+            ("Trench Infantry can upgrade to Infantry", Other),
+            ("Units heal 10 more in your territory", Other),
+        ],
         Rocketry => &[("Howitzers can upgrade to Artillery", Other)],
         ArmouredWarfare => &[("Early Tanks can upgrade to Tanks", Other)],
         AirPower => &[("Each Biplane can upgrade to either one, your choice", Other)],
@@ -1051,8 +1084,11 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
             ("Fishing Boats upgrade: Aquaculture (+1 Food)", Other),
         ],
         Sailing => &[("Units can embark onto Coast", Other)],
-        Currency | Writing | Education | Banking | Industrialization | Flight | Electricity
-        | Electronics => &[],
+        Education => &[("Technologies others know cost 5% less", Other)],
+        Banking => &[("Production Gold purchases cost 10% less", Other)],
+        Flight => &[("Cities see 1 tile farther", Other)],
+        Electricity => &[("+1 Science per University family", CityScience)],
+        Currency | Writing | Industrialization | Electronics => &[],
     }
 }
 

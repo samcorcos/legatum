@@ -121,7 +121,6 @@ pub(crate) fn tech_unlocks_for(
     cache: &mut crate::yields_cache::ViewCache,
 ) -> Vec<TechUnlock> {
     let p = state.player(player);
-    let buy_percent = economy::buy_percent(state, player);
     let items = data::production_items();
     // Per-city previews shared across items: a build's Production depends on the item only
     // through its auto focus, and a unit leaves the city's buildings (so its after-yields)
@@ -153,7 +152,8 @@ pub(crate) fn tech_unlocks_for(
                 name: String::new(),
                 cost,
                 cost_breakdown: cost_breakdown(state, player, item),
-                buy_cost: (!economy::is_unbuyable(item)).then_some(cost * buy_percent / 100),
+                buy_cost: (!economy::is_unbuyable(item))
+                    .then_some(economy::buy_price_for(state, player, cost)),
                 yields: Yields::ZERO,
                 city_strength: 0,
                 unit_strength: 0,

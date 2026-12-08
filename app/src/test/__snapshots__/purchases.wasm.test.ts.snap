@@ -3121,7 +3121,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 23,
   "gold": 7,
   "production": 27,
-  "science": 29,
+  "science": 30,
 }
 `;
 
@@ -4380,7 +4380,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 23,
   "gold": 9,
   "production": 27,
-  "science": 25,
+  "science": 26,
 }
 `;
 
@@ -5639,7 +5639,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 23,
   "gold": 9,
   "production": 27,
-  "science": 25,
+  "science": 26,
 }
 `;
 
@@ -6898,7 +6898,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 23,
   "gold": 9,
   "production": 27,
-  "science": 25,
+  "science": 26,
 }
 `;
 
@@ -8157,7 +8157,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 20,
   "gold": 9,
   "production": 31,
-  "science": 25,
+  "science": 26,
 }
 `;
 
@@ -9426,7 +9426,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 24,
   "gold": 9,
   "production": 27,
-  "science": 25,
+  "science": 26,
 }
 `;
 
@@ -10685,7 +10685,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 23,
   "gold": 9,
   "production": 27,
-  "science": 25,
+  "science": 26,
 }
 `;
 
@@ -11944,7 +11944,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 23,
   "gold": 9,
   "production": 27,
-  "science": 25,
+  "science": 26,
 }
 `;
 
@@ -13203,7 +13203,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 23,
   "gold": 9,
   "production": 27,
-  "science": 25,
+  "science": 26,
 }
 `;
 
@@ -14462,7 +14462,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 23,
   "gold": 13,
   "production": 27,
-  "science": 25,
+  "science": 26,
 }
 `;
 
@@ -19293,8 +19293,12 @@ exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on ho
         "Field",
         10,
       ],
+      [
+        "Replaceable Parts",
+        5,
+      ],
     ],
-    "total": 10,
+    "total": 15,
   },
   {
     "parts": [
@@ -19302,8 +19306,12 @@ exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on ho
         "Field",
         10,
       ],
+      [
+        "Replaceable Parts",
+        5,
+      ],
     ],
-    "total": 10,
+    "total": 15,
   },
   {
     "parts": [
@@ -19311,29 +19319,33 @@ exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on ho
         "Field",
         10,
       ],
+      [
+        "Replaceable Parts",
+        5,
+      ],
     ],
-    "total": 10,
+    "total": 15,
   },
 ]
 `;
 
-exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 2`] = `10`;
+exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 2`] = `15`;
 
-exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 3`] = `10`;
+exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 3`] = `15`;
 
-exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 4`] = `10`;
+exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 4`] = `15`;
 
-exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 5`] = `10`;
+exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 5`] = `15`;
 
-exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 6`] = `10`;
+exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 6`] = `15`;
 
-exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 7`] = `10`;
+exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 7`] = `15`;
 
-exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 8`] = `50`;
+exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 8`] = `55`;
 
-exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 9`] = `50`;
+exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 9`] = `55`;
 
-exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 10`] = `50`;
+exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 10`] = `55`;
 
 exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 11`] = `
 [
@@ -19343,8 +19355,12 @@ exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on ho
         "Field",
         10,
       ],
+      [
+        "Replaceable Parts",
+        5,
+      ],
     ],
-    "total": 10,
+    "total": 15,
   },
   {
     "parts": [
@@ -19352,8 +19368,12 @@ exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on ho
         "Field",
         10,
       ],
+      [
+        "Replaceable Parts",
+        5,
+      ],
     ],
-    "total": 10,
+    "total": 15,
   },
   {
     "parts": [
@@ -19361,29 +19381,33 @@ exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on ho
         "Field",
         10,
       ],
+      [
+        "Replaceable Parts",
+        5,
+      ],
     ],
-    "total": 10,
+    "total": 15,
   },
 ]
 `;
 
-exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 12`] = `10`;
+exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 12`] = `15`;
 
-exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 13`] = `10`;
+exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 13`] = `15`;
 
-exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 14`] = `10`;
+exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 14`] = `15`;
 
-exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 15`] = `10`;
+exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 15`] = `15`;
 
-exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 16`] = `10`;
+exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 16`] = `15`;
 
-exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 17`] = `10`;
+exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 17`] = `15`;
 
-exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 18`] = `50`;
+exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 18`] = `55`;
 
-exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 19`] = `50`;
+exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 19`] = `55`;
 
-exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 20`] = `50`;
+exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 20`] = `55`;
 
 exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 21`] = `
 [
@@ -19393,8 +19417,12 @@ exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on ho
         "Field",
         10,
       ],
+      [
+        "Replaceable Parts",
+        5,
+      ],
     ],
-    "total": 10,
+    "total": 15,
   },
   {
     "parts": [
@@ -19402,8 +19430,12 @@ exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on ho
         "Field",
         10,
       ],
+      [
+        "Replaceable Parts",
+        5,
+      ],
     ],
-    "total": 10,
+    "total": 15,
   },
   {
     "parts": [
@@ -19411,29 +19443,33 @@ exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on ho
         "Field",
         10,
       ],
+      [
+        "Replaceable Parts",
+        5,
+      ],
     ],
-    "total": 10,
+    "total": 15,
   },
 ]
 `;
 
-exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 22`] = `10`;
+exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 22`] = `15`;
 
-exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 23`] = `10`;
+exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 23`] = `15`;
 
-exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 24`] = `10`;
+exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 24`] = `15`;
 
-exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 25`] = `10`;
+exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 25`] = `15`;
 
-exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 26`] = `10`;
+exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 26`] = `15`;
 
-exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 27`] = `10`;
+exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 27`] = `15`;
 
-exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 28`] = `50`;
+exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 28`] = `55`;
 
-exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 29`] = `50`;
+exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 29`] = `55`;
 
-exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 30`] = `50`;
+exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 30`] = `55`;
 
 exports[`WASM purchase behavior > Sparta healing forecasts resolve exactly on home, foreign and allied land 31`] = `
 [

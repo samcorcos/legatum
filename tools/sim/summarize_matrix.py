@@ -28,13 +28,35 @@ def mcnemar_two_sided_p(gained: int, lost: int) -> float:
     return min(1.0, 2.0 * tail)
 
 
+def holm_bonferroni_adjust(p_values: list[float]) -> list[float]:
+    """Return Holm-Bonferroni step-down family-wise adjusted p-values in original order."""
+    m = len(p_values)
+    if m == 0:
+        return []
+    indexed = sorted(enumerate(p_values), key=lambda kv: kv[1])
+    adjusted = [0.0] * m
+    running_max = 0.0
+    for rank, (orig_idx, p) in enumerate(indexed):
+        if not (0.0 <= p <= 1.0) or math.isnan(p):
+            raise ValueError(f"p-value must be in [0, 1], got {p!r}")
+        adj = min(1.0, p * (m - rank))
+        running_max = max(running_max, adj)
+        adjusted[orig_idx] = running_max
+    return adjusted
+
+
 def detect_search_player_id(game: dict) -> int | None:
     """Return the player id running search in this game, or None for a plain-Hard game."""
     players = game.get("players") or []
     for p in players:
-        if p.get("brain", "").startswith("scripted+") or p.get("search_events"):
+        if (p.get("brain") or "").startswith("scripted+"):
             return int(p["id"])
-    non_plain = [p for p in players if p.get("brain") != "scripted"]
+    # Shipped Hard can log joint tactical search without an experimental search seat.
+    # Use events as a fallback only for older records that omit the brain label.
+    for p in players:
+        if not p.get("brain") and p.get("search_events"):
+            return int(p["id"])
+    non_plain = [p for p in players if p.get("brain") not in (None, "", "scripted")]
     if len(non_plain) == 1:
         return int(non_plain[0]["id"])
     return None
@@ -160,7 +182,8 @@ def summarize(
     plain_games = search_games = 0
     b_ms: list[float] = []
     c_ms: list[float] = []
-    by_faction: dict[str, list[int]] = defaultdict(lambda: [0, 0, 0])  # [n, bw, cw]
+    # Per-faction tallies: games, base wins, cand wins, gained, lost, base VP share, cand VP share.
+    by_faction: dict[str, list[float]] = defaultdict(lambda: [0, 0, 0, 0, 0, 0.0, 0.0])
 
     for s in seeds:
         bg, cg = base[s], cand[s]
@@ -200,9 +223,15 @@ def summarize(
                 b_ms.extend(bp.get("decision_ms", []))
                 c_ms.extend(cp.get("decision_ms", []))
                 fac = str(cp.get("faction", "Unknown"))
+                fb_win = bool(bp.get("won"))
+                fc_win = bool(cp.get("won"))
                 by_faction[fac][0] += 1
-                by_faction[fac][1] += int(bool(bp.get("won")))
-                by_faction[fac][2] += int(bool(cp.get("won")))
+                by_faction[fac][1] += int(fb_win)
+                by_faction[fac][2] += int(fc_win)
+                by_faction[fac][3] += int(fc_win and not fb_win)
+                by_faction[fac][4] += int(fb_win and not fc_win)
+                by_faction[fac][5] += max(0, bp.get("vp", 0)) / b_tot_vp
+                by_faction[fac][6] += max(0, cp.get("vp", 0)) / c_tot_vp
         else:
             search_games += 1
             b_ms.extend(bsp.get("decision_ms", []))
@@ -211,6 +240,10 @@ def summarize(
             by_faction[fac][0] += 1
             by_faction[fac][1] += int(b_win)
             by_faction[fac][2] += int(c_win)
+            by_faction[fac][3] += int(c_win and not b_win)
+            by_faction[fac][4] += int(b_win and not c_win)
+            by_faction[fac][5] += max(0, bsp.get("vp", 0)) / b_tot_vp
+            by_faction[fac][6] += max(0, csp.get("vp", 0)) / c_tot_vp
 
     n = scored
     abs_wr = ((cw - bw) / n * 100.0) if n else 0.0
@@ -279,16 +312,20 @@ def summarize(
     count_col = "Seat appearances" if plain_full_lobby else "Games"
     lines.extend(
         [
-            f"| Faction | {count_col} | Baseline | Candidate | Delta |",
-            "|---|---:|---:|---:|---:|",
+            f"| Faction | {count_col} | Baseline | Candidate | Delta | Flips (McNemar) | VP Share Δ |",
+            "|---|---:|---:|---:|---:|---:|---:|",
         ]
     )
     for fac in sorted(by_faction):
-        fn, fbw, fcw = by_faction[fac]
+        fn_f, fbw_f, fcw_f, fg_f, fl_f, fb_vp, fc_vp = by_faction[fac]
+        fn, fbw, fcw, fg, fl = int(fn_f), int(fbw_f), int(fcw_f), int(fg_f), int(fl_f)
         f_delta = (fcw - fbw) / fn * 100.0
+        f_p = mcnemar_two_sided_p(fg, fl)
+        f_vp_delta = (fc_vp - fb_vp) / fn * 100.0
         lines.append(
             f"| {fac} | {fn} | {fbw}/{fn} ({fbw / fn * 100:.1f}%) | "
-            f"{fcw}/{fn} ({fcw / fn * 100:.1f}%) | {f_delta:+.1f} pp |"
+            f"{fcw}/{fn} ({fcw / fn * 100:.1f}%) | {f_delta:+.1f} pp | "
+            f"+{fg}/-{fl} (`p={f_p:.3f}`) | {f_vp_delta:+.2f} pp |"
         )
     lines.append("")
     return "\n".join(lines)

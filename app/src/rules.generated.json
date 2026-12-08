@@ -9621,7 +9621,7 @@
     "forResource": {
       "Cattle": {
         "kind": "Pasture",
-        "railwaysBonus": false,
+        "productionBonusTech": "Horsemanship",
         "upgradeYields": {
           "food": 1,
           "gold": 0,
@@ -9631,7 +9631,7 @@
       },
       "Coal": {
         "kind": "Mine",
-        "railwaysBonus": true,
+        "productionBonusTech": "SteamPower",
         "upgradeYields": {
           "food": 0,
           "gold": 0,
@@ -9641,7 +9641,7 @@
       },
       "Copper": {
         "kind": "Mine",
-        "railwaysBonus": true,
+        "productionBonusTech": "SteamPower",
         "upgradeYields": {
           "food": 0,
           "gold": 1,
@@ -9651,7 +9651,7 @@
       },
       "Fish": {
         "kind": "FishingBoats",
-        "railwaysBonus": false,
+        "productionBonusTech": null,
         "upgradeYields": {
           "food": 1,
           "gold": 0,
@@ -9661,7 +9661,7 @@
       },
       "Iron": {
         "kind": "Mine",
-        "railwaysBonus": true,
+        "productionBonusTech": "SteamPower",
         "upgradeYields": {
           "food": 0,
           "gold": 0,
@@ -9671,7 +9671,7 @@
       },
       "Niter": {
         "kind": "SaltpetreWorks",
-        "railwaysBonus": false,
+        "productionBonusTech": null,
         "upgradeYields": {
           "food": 1,
           "gold": 0,
@@ -9681,7 +9681,7 @@
       },
       "Oil": {
         "kind": "OilWell",
-        "railwaysBonus": false,
+        "productionBonusTech": null,
         "upgradeYields": {
           "food": 0,
           "gold": 1,
@@ -9691,7 +9691,7 @@
       },
       "Silicon": {
         "kind": "QuartzMine",
-        "railwaysBonus": true,
+        "productionBonusTech": "SteamPower",
         "upgradeYields": {
           "food": 0,
           "gold": 0,
@@ -9701,7 +9701,7 @@
       },
       "Stone": {
         "kind": "Quarry",
-        "railwaysBonus": false,
+        "productionBonusTech": null,
         "upgradeYields": {
           "food": 0,
           "gold": 0,
@@ -9711,7 +9711,7 @@
       },
       "Wheat": {
         "kind": "Farm",
-        "railwaysBonus": false,
+        "productionBonusTech": null,
         "upgradeYields": {
           "food": 1,
           "gold": 0,
@@ -10610,7 +10610,7 @@
   "rollMax": 100,
   "rollMin": 100,
   "romeBarbarianBonusPercent": 50,
-  "saveVersion": 119,
+  "saveVersion": 120,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,
@@ -18777,7 +18777,7 @@
       "GuidedMissiles": true,
       "Guilds": true,
       "Gunpowder": true,
-      "Horsemanship": false,
+      "Horsemanship": true,
       "Industrialization": true,
       "IronWorking": true,
       "Irrigation": true,
@@ -19288,18 +19288,22 @@
         "Rocket Artillery can upgrade to Combat Drones",
         "Main Battle Tanks can upgrade to Autonomous Armour"
       ],
-      "Banking": [],
+      "Banking": [
+        "Production Gold purchases cost 10% less"
+      ],
       "BronzeWorking": [
         "Can build Mines on bare Hills (+1 Production)"
       ],
       "Cannonry": [
-        "Arquebusiers can upgrade to Field Cannons"
+        "Arquebusiers can upgrade to Field Cannons",
+        "Ranged land units earn 1 more experience per shot at a unit."
       ],
       "Chivalry": [
         "Cataphracts can upgrade to Knights"
       ],
       "CodeOfLaws": [
-        "Every city claims its best available ring-2 tile"
+        "Every city claims its best available ring-2 tile",
+        "1 more city is free of upkeep"
       ],
       "Combustion": [
         "Cavalry can upgrade to Early Tanks",
@@ -19313,8 +19317,12 @@
         "+1 Food per Granary family"
       ],
       "Currency": [],
-      "Education": [],
-      "Electricity": [],
+      "Education": [
+        "Technologies others know cost 5% less"
+      ],
+      "Electricity": [
+        "+1 Science per University family"
+      ],
       "Electronics": [],
       "Engineering": [
         "Archers can upgrade to Composite Archers"
@@ -19322,7 +19330,9 @@
       "Feudalism": [
         "Phalangites can upgrade to Pikemen"
       ],
-      "Flight": [],
+      "Flight": [
+        "Cities see 1 tile farther"
+      ],
       "FusionPower": [
         "+5 Production in every city",
         "Factories and Research Labs need no Coal or Oil"
@@ -19342,7 +19352,8 @@
         "Crossbowmen can upgrade to Arquebusiers"
       ],
       "Horsemanship": [
-        "Horsemen can upgrade to Cataphracts"
+        "Horsemen can upgrade to Cataphracts",
+        "Pastures +1 Production"
       ],
       "Industrialization": [],
       "IronWorking": [
@@ -19365,7 +19376,8 @@
         "Quarries upgrade: Deep Quarry (+1 Production)"
       ],
       "MassMobilisation": [
-        "Trench Infantry can upgrade to Infantry"
+        "Trench Infantry can upgrade to Infantry",
+        "Units heal 10 more in your territory"
       ],
       "Mathematics": [
         "Spearmen can upgrade to Phalangites",
@@ -19401,7 +19413,8 @@
         "+20% Production in every city"
       ],
       "ReplaceableParts": [
-        "Riflemen can upgrade to Trench Infantry"
+        "Riflemen can upgrade to Trench Infantry",
+        "Units heal 5 more outside your territory"
       ],
       "Rifling": [
         "Musketmen can upgrade to Riflemen: Siege built in"
@@ -19443,16 +19456,20 @@
         "Rocket Artillery can upgrade to Combat Drones",
         "Main Battle Tanks can upgrade to Autonomous Armour"
       ],
-      "Banking": [],
+      "Banking": [
+        "Production Gold purchases cost 10% less"
+      ],
       "BronzeWorking": [
         "Can build Mines on bare Hills (+1 Production)"
       ],
       "Cannonry": [
-        "Arquebusiers can upgrade to Field Cannons"
+        "Arquebusiers can upgrade to Field Cannons",
+        "Ranged land units earn 1 more experience per shot at a unit."
       ],
       "Chivalry": [],
       "CodeOfLaws": [
-        "Every city claims its best available ring-2 tile"
+        "Every city claims its best available ring-2 tile",
+        "1 more city is free of upkeep"
       ],
       "Combustion": [
         "Oil Wells +1 Gold"
@@ -19465,8 +19482,12 @@
         "+1 Food per Granary family"
       ],
       "Currency": [],
-      "Education": [],
-      "Electricity": [],
+      "Education": [
+        "Technologies others know cost 5% less"
+      ],
+      "Electricity": [
+        "+1 Science per University family"
+      ],
       "Electronics": [],
       "Engineering": [
         "Archers can upgrade to Composite Archers"
@@ -19474,7 +19495,9 @@
       "Feudalism": [
         "Phalangites can upgrade to Pikemen"
       ],
-      "Flight": [],
+      "Flight": [
+        "Cities see 1 tile farther"
+      ],
       "FusionPower": [
         "+5 Production in every city",
         "Factories and Research Labs need no Coal or Oil"
@@ -19493,7 +19516,9 @@
         "Pikemen can upgrade to Musketmen",
         "Crossbowmen can upgrade to Arquebusiers"
       ],
-      "Horsemanship": [],
+      "Horsemanship": [
+        "Pastures +1 Production"
+      ],
       "Industrialization": [],
       "IronWorking": [
         "Mines upgrade: Deep Mine (+1 Gold on Copper, +1 Production on Iron and Coal)"
@@ -19515,7 +19540,8 @@
         "Quarries upgrade: Deep Quarry (+1 Production)"
       ],
       "MassMobilisation": [
-        "Trench Infantry can upgrade to Infantry"
+        "Trench Infantry can upgrade to Infantry",
+        "Units heal 10 more in your territory"
       ],
       "Mathematics": [
         "Spearmen can upgrade to Phalangites",
@@ -19549,7 +19575,8 @@
         "+20% Production in every city"
       ],
       "ReplaceableParts": [
-        "Riflemen can upgrade to Trench Infantry"
+        "Riflemen can upgrade to Trench Infantry",
+        "Units heal 5 more outside your territory"
       ],
       "Rifling": [
         "Musketmen can upgrade to Riflemen: Siege built in"
@@ -19591,18 +19618,22 @@
         "Rocket Artillery can upgrade to Combat Drones",
         "Main Battle Tanks can upgrade to Autonomous Armour"
       ],
-      "Banking": [],
+      "Banking": [
+        "Production Gold purchases cost 10% less"
+      ],
       "BronzeWorking": [
         "Can build Mines on bare Hills (+1 Production)"
       ],
       "Cannonry": [
-        "Arquebusiers can upgrade to Field Cannons"
+        "Arquebusiers can upgrade to Field Cannons",
+        "Ranged land units earn 1 more experience per shot at a unit."
       ],
       "Chivalry": [
         "Cataphracts can upgrade to Knights"
       ],
       "CodeOfLaws": [
-        "Every city claims its best available ring-2 tile"
+        "Every city claims its best available ring-2 tile",
+        "1 more city is free of upkeep"
       ],
       "Combustion": [
         "Cavalry can upgrade to Early Tanks",
@@ -19616,8 +19647,12 @@
         "+1 Food per Granary family"
       ],
       "Currency": [],
-      "Education": [],
-      "Electricity": [],
+      "Education": [
+        "Technologies others know cost 5% less"
+      ],
+      "Electricity": [
+        "+1 Science per University family"
+      ],
       "Electronics": [],
       "Engineering": [
         "Archers can upgrade to Composite Archers"
@@ -19625,7 +19660,9 @@
       "Feudalism": [
         "Phalangites can upgrade to Pikemen"
       ],
-      "Flight": [],
+      "Flight": [
+        "Cities see 1 tile farther"
+      ],
       "FusionPower": [
         "+5 Production in every city",
         "Factories and Research Labs need no Coal or Oil"
@@ -19645,7 +19682,8 @@
         "Crossbowmen can upgrade to Arquebusiers"
       ],
       "Horsemanship": [
-        "Horsemen can upgrade to Cataphracts"
+        "Horsemen can upgrade to Cataphracts",
+        "Pastures +1 Production"
       ],
       "Industrialization": [],
       "IronWorking": [
@@ -19668,7 +19706,8 @@
         "Quarries upgrade: Deep Quarry (+1 Production)"
       ],
       "MassMobilisation": [
-        "Trench Infantry can upgrade to Infantry"
+        "Trench Infantry can upgrade to Infantry",
+        "Units heal 10 more in your territory"
       ],
       "Mathematics": [
         "Spearmen can upgrade to Phalangites",
@@ -19704,7 +19743,8 @@
         "+20% Production in every city"
       ],
       "ReplaceableParts": [
-        "Riflemen can upgrade to Trench Infantry"
+        "Riflemen can upgrade to Trench Infantry",
+        "Units heal 5 more outside your territory"
       ],
       "Rifling": [
         "Musketmen can upgrade to Riflemen: Siege built in"
@@ -19746,18 +19786,22 @@
         "Rocket Artillery can upgrade to Combat Drones",
         "Main Battle Tanks can upgrade to Autonomous Armour"
       ],
-      "Banking": [],
+      "Banking": [
+        "Production Gold purchases cost 10% less"
+      ],
       "BronzeWorking": [
         "Can build Mines on bare Hills (+1 Production)"
       ],
       "Cannonry": [
-        "Arquebusiers can upgrade to Field Cannons"
+        "Arquebusiers can upgrade to Field Cannons",
+        "Ranged land units earn 1 more experience per shot at a unit."
       ],
       "Chivalry": [
         "Cataphracts can upgrade to Knights"
       ],
       "CodeOfLaws": [
-        "Every city claims its best available ring-2 tile"
+        "Every city claims its best available ring-2 tile",
+        "1 more city is free of upkeep"
       ],
       "Combustion": [
         "Cavalry can upgrade to Early Tanks",
@@ -19771,8 +19815,12 @@
         "+1 Food per Granary family"
       ],
       "Currency": [],
-      "Education": [],
-      "Electricity": [],
+      "Education": [
+        "Technologies others know cost 5% less"
+      ],
+      "Electricity": [
+        "+1 Science per University family"
+      ],
       "Electronics": [],
       "Engineering": [
         "Archers can upgrade to Composite Archers"
@@ -19780,7 +19828,9 @@
       "Feudalism": [
         "Phalangites can upgrade to Pikemen"
       ],
-      "Flight": [],
+      "Flight": [
+        "Cities see 1 tile farther"
+      ],
       "FusionPower": [
         "+5 Production in every city",
         "Factories and Research Labs need no Coal or Oil"
@@ -19800,7 +19850,8 @@
         "Crossbowmen can upgrade to Arquebusiers"
       ],
       "Horsemanship": [
-        "Horsemen can upgrade to Cataphracts"
+        "Horsemen can upgrade to Cataphracts",
+        "Pastures +1 Production"
       ],
       "Industrialization": [],
       "IronWorking": [
@@ -19823,7 +19874,8 @@
         "Quarries upgrade: Deep Quarry (+1 Production)"
       ],
       "MassMobilisation": [
-        "Trench Infantry can upgrade to Infantry"
+        "Trench Infantry can upgrade to Infantry",
+        "Units heal 10 more in your territory"
       ],
       "Mathematics": [
         "Spearmen can upgrade to Phalangites",
@@ -19859,7 +19911,8 @@
         "+20% Production in every city"
       ],
       "ReplaceableParts": [
-        "Riflemen can upgrade to Trench Infantry"
+        "Riflemen can upgrade to Trench Infantry",
+        "Units heal 5 more outside your territory"
       ],
       "Rifling": [
         "Musketmen can upgrade to Riflemen: Siege built in"
@@ -19899,16 +19952,20 @@
         "Rocket Artillery can upgrade to Combat Drones",
         "Main Battle Tanks can upgrade to Autonomous Armour"
       ],
-      "Banking": [],
+      "Banking": [
+        "Production Gold purchases cost 10% less"
+      ],
       "BronzeWorking": [],
       "Cannonry": [
-        "Arquebusiers can upgrade to Field Cannons"
+        "Arquebusiers can upgrade to Field Cannons",
+        "Ranged land units earn 1 more experience per shot at a unit."
       ],
       "Chivalry": [
         "Cataphracts can upgrade to Knights"
       ],
       "CodeOfLaws": [
-        "Every city claims its best available ring-2 tile"
+        "Every city claims its best available ring-2 tile",
+        "1 more city is free of upkeep"
       ],
       "Combustion": [
         "Cavalry can upgrade to Early Tanks",
@@ -19922,8 +19979,12 @@
         "+1 Food per Granary family"
       ],
       "Currency": [],
-      "Education": [],
-      "Electricity": [],
+      "Education": [
+        "Technologies others know cost 5% less"
+      ],
+      "Electricity": [
+        "+1 Science per University family"
+      ],
       "Electronics": [],
       "Engineering": [
         "Archers can upgrade to Composite Archers"
@@ -19931,7 +19992,9 @@
       "Feudalism": [
         "Phalangites can upgrade to Pikemen"
       ],
-      "Flight": [],
+      "Flight": [
+        "Cities see 1 tile farther"
+      ],
       "FusionPower": [
         "Factories and Research Labs need no Coal or Oil"
       ],
@@ -19968,7 +20031,8 @@
       ],
       "Masonry": [],
       "MassMobilisation": [
-        "Trench Infantry can upgrade to Infantry"
+        "Trench Infantry can upgrade to Infantry",
+        "Units heal 10 more in your territory"
       ],
       "Mathematics": [
         "Spearmen can upgrade to Phalangites",
@@ -20003,7 +20067,8 @@
         "Reveal the whole map to your team; units still need sight"
       ],
       "ReplaceableParts": [
-        "Riflemen can upgrade to Trench Infantry"
+        "Riflemen can upgrade to Trench Infantry",
+        "Units heal 5 more outside your territory"
       ],
       "Rifling": [
         "Musketmen can upgrade to Riflemen: Siege built in"
@@ -20043,18 +20108,22 @@
         "Rocket Artillery can upgrade to Combat Drones",
         "Main Battle Tanks can upgrade to Autonomous Armour"
       ],
-      "Banking": [],
+      "Banking": [
+        "Production Gold purchases cost 10% less"
+      ],
       "BronzeWorking": [
         "Can build Mines on bare Hills (+1 Production)"
       ],
       "Cannonry": [
-        "Arquebusiers can upgrade to Field Cannons"
+        "Arquebusiers can upgrade to Field Cannons",
+        "Ranged land units earn 1 more experience per shot at a unit."
       ],
       "Chivalry": [
         "Cataphracts can upgrade to Knights"
       ],
       "CodeOfLaws": [
-        "Every city claims its best available ring-2 tile"
+        "Every city claims its best available ring-2 tile",
+        "1 more city is free of upkeep"
       ],
       "Combustion": [
         "Cavalry can upgrade to Early Tanks",
@@ -20068,8 +20137,12 @@
         "+1 Food per Granary family"
       ],
       "Currency": [],
-      "Education": [],
-      "Electricity": [],
+      "Education": [
+        "Technologies others know cost 5% less"
+      ],
+      "Electricity": [
+        "+1 Science per University family"
+      ],
       "Electronics": [],
       "Engineering": [
         "Archers can upgrade to Composite Archers"
@@ -20077,7 +20150,9 @@
       "Feudalism": [
         "Phalangites can upgrade to Pikemen"
       ],
-      "Flight": [],
+      "Flight": [
+        "Cities see 1 tile farther"
+      ],
       "FusionPower": [
         "+5 Production in every city",
         "Factories and Research Labs need no Coal or Oil"
@@ -20097,7 +20172,8 @@
         "Crossbowmen can upgrade to Arquebusiers"
       ],
       "Horsemanship": [
-        "Horsemen can upgrade to Cataphracts"
+        "Horsemen can upgrade to Cataphracts",
+        "Pastures +1 Production"
       ],
       "Industrialization": [],
       "IronWorking": [
@@ -20120,7 +20196,8 @@
         "Quarries upgrade: Deep Quarry (+1 Production)"
       ],
       "MassMobilisation": [
-        "Trench Infantry can upgrade to Infantry"
+        "Trench Infantry can upgrade to Infantry",
+        "Units heal 10 more in your territory"
       ],
       "Mathematics": [
         "Spearmen can upgrade to Phalangites",
@@ -20156,7 +20233,8 @@
         "+20% Production in every city"
       ],
       "ReplaceableParts": [
-        "Riflemen can upgrade to Trench Infantry"
+        "Riflemen can upgrade to Trench Infantry",
+        "Units heal 5 more outside your territory"
       ],
       "Rifling": [
         "Musketmen can upgrade to Riflemen: Siege built in"
@@ -20198,18 +20276,22 @@
         "Rocket Artillery can upgrade to Combat Drones",
         "Main Battle Tanks can upgrade to Autonomous Armour"
       ],
-      "Banking": [],
+      "Banking": [
+        "Production Gold purchases cost 10% less"
+      ],
       "BronzeWorking": [
         "Can build Mines on bare Hills (+1 Production)"
       ],
       "Cannonry": [
-        "Arquebusiers can upgrade to Field Cannons"
+        "Arquebusiers can upgrade to Field Cannons",
+        "Ranged land units earn 1 more experience per shot at a unit."
       ],
       "Chivalry": [
         "Cataphracts can upgrade to Knights"
       ],
       "CodeOfLaws": [
-        "Every city claims its best available ring-2 tile"
+        "Every city claims its best available ring-2 tile",
+        "1 more city is free of upkeep"
       ],
       "Combustion": [
         "Cavalry can upgrade to Early Tanks",
@@ -20223,8 +20305,12 @@
         "+1 Food per Granary family"
       ],
       "Currency": [],
-      "Education": [],
-      "Electricity": [],
+      "Education": [
+        "Technologies others know cost 5% less"
+      ],
+      "Electricity": [
+        "+1 Science per University family"
+      ],
       "Electronics": [],
       "Engineering": [
         "Archers can upgrade to Composite Archers"
@@ -20232,7 +20318,9 @@
       "Feudalism": [
         "Phalangites can upgrade to Pikemen"
       ],
-      "Flight": [],
+      "Flight": [
+        "Cities see 1 tile farther"
+      ],
       "FusionPower": [
         "+5 Production in every city",
         "Factories and Research Labs need no Coal or Oil"
@@ -20252,7 +20340,8 @@
         "Crossbowmen can upgrade to Arquebusiers"
       ],
       "Horsemanship": [
-        "Horsemen can upgrade to Cataphracts"
+        "Horsemen can upgrade to Cataphracts",
+        "Pastures +1 Production"
       ],
       "Industrialization": [],
       "IronWorking": [
@@ -20275,7 +20364,8 @@
         "Quarries upgrade: Deep Quarry (+1 Production)"
       ],
       "MassMobilisation": [
-        "Trench Infantry can upgrade to Infantry"
+        "Trench Infantry can upgrade to Infantry",
+        "Units heal 10 more in your territory"
       ],
       "Mathematics": [
         "Spearmen can upgrade to Phalangites",
@@ -20311,7 +20401,8 @@
         "+20% Production in every city"
       ],
       "ReplaceableParts": [
-        "Riflemen can upgrade to Trench Infantry"
+        "Riflemen can upgrade to Trench Infantry",
+        "Units heal 5 more outside your territory"
       ],
       "Rifling": [
         "Musketmen can upgrade to Riflemen: Siege built in"
@@ -20353,18 +20444,22 @@
         "Rocket Artillery can upgrade to Combat Drones",
         "Main Battle Tanks can upgrade to Autonomous Armour"
       ],
-      "Banking": [],
+      "Banking": [
+        "Production Gold purchases cost 10% less"
+      ],
       "BronzeWorking": [
         "Can build Mines on bare Hills (+1 Production)"
       ],
       "Cannonry": [
-        "Arquebusiers can upgrade to Field Cannons"
+        "Arquebusiers can upgrade to Field Cannons",
+        "Ranged land units earn 1 more experience per shot at a unit."
       ],
       "Chivalry": [
         "Cataphracts can upgrade to Knights"
       ],
       "CodeOfLaws": [
-        "Every city claims its best available ring-2 tile"
+        "Every city claims its best available ring-2 tile",
+        "1 more city is free of upkeep"
       ],
       "Combustion": [
         "Cavalry can upgrade to Early Tanks",
@@ -20378,8 +20473,12 @@
         "+1 Food per Granary family"
       ],
       "Currency": [],
-      "Education": [],
-      "Electricity": [],
+      "Education": [
+        "Technologies others know cost 5% less"
+      ],
+      "Electricity": [
+        "+1 Science per University family"
+      ],
       "Electronics": [],
       "Engineering": [
         "Archers can upgrade to Composite Archers"
@@ -20387,7 +20486,9 @@
       "Feudalism": [
         "Phalangites can upgrade to Pikemen"
       ],
-      "Flight": [],
+      "Flight": [
+        "Cities see 1 tile farther"
+      ],
       "FusionPower": [
         "+5 Production in every city",
         "Factories and Research Labs need no Coal or Oil"
@@ -20407,7 +20508,8 @@
         "Crossbowmen can upgrade to Arquebusiers"
       ],
       "Horsemanship": [
-        "Horsemen can upgrade to Cataphracts"
+        "Horsemen can upgrade to Cataphracts",
+        "Pastures +1 Production"
       ],
       "Industrialization": [],
       "IronWorking": [
@@ -20430,7 +20532,8 @@
         "Quarries upgrade: Deep Quarry (+1 Production)"
       ],
       "MassMobilisation": [
-        "Trench Infantry can upgrade to Infantry"
+        "Trench Infantry can upgrade to Infantry",
+        "Units heal 10 more in your territory"
       ],
       "Mathematics": [
         "Spearmen can upgrade to Phalangites",
@@ -20466,7 +20569,8 @@
         "+20% Production in every city"
       ],
       "ReplaceableParts": [
-        "Riflemen can upgrade to Trench Infantry"
+        "Riflemen can upgrade to Trench Infantry",
+        "Units heal 5 more outside your territory"
       ],
       "Rifling": [
         "Musketmen can upgrade to Riflemen: Siege built in"
@@ -20508,18 +20612,22 @@
         "Rocket Artillery can upgrade to Combat Drones",
         "Main Battle Tanks can upgrade to Autonomous Armour"
       ],
-      "Banking": [],
+      "Banking": [
+        "Production Gold purchases cost 10% less"
+      ],
       "BronzeWorking": [
         "Can build Mines on bare Hills (+1 Production)"
       ],
       "Cannonry": [
-        "Arquebusiers can upgrade to Field Cannons"
+        "Arquebusiers can upgrade to Field Cannons",
+        "Ranged land units earn 1 more experience per shot at a unit."
       ],
       "Chivalry": [
         "Cataphracts can upgrade to Knights"
       ],
       "CodeOfLaws": [
-        "Every city claims its best available ring-2 tile"
+        "Every city claims its best available ring-2 tile",
+        "1 more city is free of upkeep"
       ],
       "Combustion": [
         "Cavalry can upgrade to Early Tanks",
@@ -20533,8 +20641,12 @@
         "+1 Food per Granary family"
       ],
       "Currency": [],
-      "Education": [],
-      "Electricity": [],
+      "Education": [
+        "Technologies others know cost 5% less"
+      ],
+      "Electricity": [
+        "+1 Science per University family"
+      ],
       "Electronics": [],
       "Engineering": [
         "Archers can upgrade to Composite Archers"
@@ -20542,7 +20654,9 @@
       "Feudalism": [
         "Phalangites can upgrade to Pikemen"
       ],
-      "Flight": [],
+      "Flight": [
+        "Cities see 1 tile farther"
+      ],
       "FusionPower": [
         "+5 Production in every city",
         "Factories and Research Labs need no Coal or Oil"
@@ -20562,7 +20676,8 @@
         "Crossbowmen can upgrade to Arquebusiers"
       ],
       "Horsemanship": [
-        "Horsemen can upgrade to Cataphracts"
+        "Horsemen can upgrade to Cataphracts",
+        "Pastures +1 Production"
       ],
       "Industrialization": [],
       "IronWorking": [
@@ -20585,7 +20700,8 @@
         "Quarries upgrade: Deep Quarry (+1 Production)"
       ],
       "MassMobilisation": [
-        "Trench Infantry can upgrade to Infantry"
+        "Trench Infantry can upgrade to Infantry",
+        "Units heal 10 more in your territory"
       ],
       "Mathematics": [
         "Spearmen can upgrade to Phalangites",
@@ -20621,7 +20737,8 @@
         "+20% Production in every city"
       ],
       "ReplaceableParts": [
-        "Riflemen can upgrade to Trench Infantry"
+        "Riflemen can upgrade to Trench Infantry",
+        "Units heal 5 more outside your territory"
       ],
       "Rifling": [
         "Musketmen can upgrade to Riflemen: Siege built in"
@@ -20663,18 +20780,22 @@
         "Rocket Artillery can upgrade to Combat Drones",
         "Main Battle Tanks can upgrade to Autonomous Armour"
       ],
-      "Banking": [],
+      "Banking": [
+        "Production Gold purchases cost 10% less"
+      ],
       "BronzeWorking": [
         "Can build Mines on bare Hills (+1 Production)"
       ],
       "Cannonry": [
-        "Arquebusiers can upgrade to Field Cannons"
+        "Arquebusiers can upgrade to Field Cannons",
+        "Ranged land units earn 1 more experience per shot at a unit."
       ],
       "Chivalry": [
         "Cataphracts can upgrade to Knights"
       ],
       "CodeOfLaws": [
-        "Every city claims its best available ring-2 tile"
+        "Every city claims its best available ring-2 tile",
+        "1 more city is free of upkeep"
       ],
       "Combustion": [
         "Cavalry can upgrade to Early Tanks",
@@ -20688,8 +20809,12 @@
         "+1 Food per Granary family"
       ],
       "Currency": [],
-      "Education": [],
-      "Electricity": [],
+      "Education": [
+        "Technologies others know cost 5% less"
+      ],
+      "Electricity": [
+        "+1 Science per University family"
+      ],
       "Electronics": [],
       "Engineering": [
         "Archers can upgrade to Composite Archers"
@@ -20697,7 +20822,9 @@
       "Feudalism": [
         "Phalangites can upgrade to Pikemen"
       ],
-      "Flight": [],
+      "Flight": [
+        "Cities see 1 tile farther"
+      ],
       "FusionPower": [
         "+5 Production in every city",
         "Factories and Research Labs need no Coal or Oil"
@@ -20717,7 +20844,8 @@
         "Crossbowmen can upgrade to Arquebusiers"
       ],
       "Horsemanship": [
-        "Horsemen can upgrade to Cataphracts"
+        "Horsemen can upgrade to Cataphracts",
+        "Pastures +1 Production"
       ],
       "Industrialization": [],
       "IronWorking": [
@@ -20740,7 +20868,8 @@
         "Quarries upgrade: Deep Quarry (+1 Production)"
       ],
       "MassMobilisation": [
-        "Trench Infantry can upgrade to Infantry"
+        "Trench Infantry can upgrade to Infantry",
+        "Units heal 10 more in your territory"
       ],
       "Mathematics": [
         "Spearmen can upgrade to Phalangites",
@@ -20776,7 +20905,8 @@
         "+20% Production in every city"
       ],
       "ReplaceableParts": [
-        "Riflemen can upgrade to Trench Infantry"
+        "Riflemen can upgrade to Trench Infantry",
+        "Units heal 5 more outside your territory"
       ],
       "Rifling": [
         "Musketmen can upgrade to Riflemen: Siege built in"
@@ -20818,18 +20948,22 @@
         "Rocket Artillery can upgrade to Combat Drones",
         "Main Battle Tanks can upgrade to Autonomous Armour"
       ],
-      "Banking": [],
+      "Banking": [
+        "Production Gold purchases cost 10% less"
+      ],
       "BronzeWorking": [
         "Can build Mines on bare Hills (+1 Production)"
       ],
       "Cannonry": [
-        "Arquebusiers can upgrade to Field Cannons"
+        "Arquebusiers can upgrade to Field Cannons",
+        "Ranged land units earn 1 more experience per shot at a unit."
       ],
       "Chivalry": [
         "Cataphracts can upgrade to Knights"
       ],
       "CodeOfLaws": [
-        "Every city claims its best available ring-2 tile"
+        "Every city claims its best available ring-2 tile",
+        "1 more city is free of upkeep"
       ],
       "Combustion": [
         "Cavalry can upgrade to Early Tanks",
@@ -20843,8 +20977,12 @@
         "+1 Food per Granary family"
       ],
       "Currency": [],
-      "Education": [],
-      "Electricity": [],
+      "Education": [
+        "Technologies others know cost 5% less"
+      ],
+      "Electricity": [
+        "+1 Science per University family"
+      ],
       "Electronics": [],
       "Engineering": [
         "Archers can upgrade to Composite Archers"
@@ -20852,7 +20990,9 @@
       "Feudalism": [
         "Phalangites can upgrade to Pikemen"
       ],
-      "Flight": [],
+      "Flight": [
+        "Cities see 1 tile farther"
+      ],
       "FusionPower": [
         "+5 Production in every city",
         "Factories and Research Labs need no Coal or Oil"
@@ -20872,7 +21012,8 @@
         "Crossbowmen can upgrade to Arquebusiers"
       ],
       "Horsemanship": [
-        "Horsemen can upgrade to Cataphracts"
+        "Horsemen can upgrade to Cataphracts",
+        "Pastures +1 Production"
       ],
       "Industrialization": [],
       "IronWorking": [
@@ -20895,7 +21036,8 @@
         "Quarries upgrade: Deep Quarry (+1 Production)"
       ],
       "MassMobilisation": [
-        "Trench Infantry can upgrade to Infantry"
+        "Trench Infantry can upgrade to Infantry",
+        "Units heal 10 more in your territory"
       ],
       "Mathematics": [
         "Spearmen can upgrade to Phalangites",
@@ -20931,7 +21073,8 @@
         "+20% Production in every city"
       ],
       "ReplaceableParts": [
-        "Riflemen can upgrade to Trench Infantry"
+        "Riflemen can upgrade to Trench Infantry",
+        "Units heal 5 more outside your territory"
       ],
       "Rifling": [
         "Musketmen can upgrade to Riflemen: Siege built in"

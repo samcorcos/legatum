@@ -259,22 +259,23 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
 .tree-node.queued .tn-meta, .tree-node.researching .tn-meta { margin-right: 16px; }
 .tn-benefits { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 3px 10px; flex: 1; min-height: 0; overflow: hidden; font: 12px/1.25 var(--sans); }
 .tn-chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; }
-.tn-chip img { width: 24px; height: 24px; flex: none; object-fit: contain; border-radius: 50%; background: var(--panel); }
-.tree-node.known .tn-chip img { opacity: .6; }
+.tn-chip :is(img, .tn-chip-icon) { width: 24px; height: 24px; flex: none; object-fit: contain; border-radius: 50%; background: var(--panel); }
+.tn-chip-icon { display: grid; place-items: center; }
+.tree-node.known .tn-chip :is(img, .tn-chip-icon) { opacity: .6; }
 .tree-node[data-density='dense'] .tn-benefits { font-size: 11px; line-height: 1.15; gap: 1px 8px; }
-.tree-node[data-density='dense'] .tn-chip img { width: 18px; height: 18px; }
+.tree-node[data-density='dense'] .tn-chip :is(img, .tn-chip-icon) { width: 18px; height: 18px; }
 .tree-node[data-density='tight'] .tn-benefits { font-size: 10.5px; line-height: 1.1; gap: 0 7px; }
-.tree-node[data-density='tight'] .tn-chip img { width: 15px; height: 15px; }
+.tree-node[data-density='tight'] .tn-chip :is(img, .tn-chip-icon) { width: 15px; height: 15px; }
 .tn-badge { top: -9px; right: -9px; width: 26px; height: 26px; font-size: 13px; z-index: 1; }
 .tree-canvas[data-size='roomy'] .tn-head b { font-size: 21px; }
 .tree-canvas[data-size='roomy'] .tn-benefits { font-size: 13px; gap: 4px 10px; }
-.tree-canvas[data-size='roomy'] .tn-chip img { width: 26px; height: 26px; }
+.tree-canvas[data-size='roomy'] .tn-chip :is(img, .tn-chip-icon) { width: 26px; height: 26px; }
 .tree-canvas[data-size='roomy'] .tree-node { padding: 9px 12px; gap: 6px; }
 .tree-canvas[data-size='roomy'] .tree-node.selected, .tree-canvas[data-size='roomy'] .tree-node.researching { padding: 8px 11px; }
 .tree-canvas .tree-node[data-density='dense'] .tn-benefits { font-size: 11px; line-height: 1.15; gap: 1px 8px; }
-.tree-canvas .tree-node[data-density='dense'] .tn-chip img { width: 18px; height: 18px; }
+.tree-canvas .tree-node[data-density='dense'] .tn-chip :is(img, .tn-chip-icon) { width: 18px; height: 18px; }
 .tree-canvas .tree-node[data-density='tight'] .tn-benefits { font-size: 10.5px; line-height: 1.1; gap: 0 7px; }
-.tree-canvas .tree-node[data-density='tight'] .tn-chip img { width: 15px; height: 15px; }
+.tree-canvas .tree-node[data-density='tight'] .tn-chip :is(img, .tn-chip-icon) { width: 15px; height: 15px; }
 /* The tree gets the height: a slimmer toolbar and footer line. */
 .tree-toolbar { min-height: 32px; }
 .tree-toolbar .btn { min-height: 26px; padding: 3px 10px; }
@@ -287,7 +288,7 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
 .tree-canvas .tree-node[data-density='packed'] { padding-block: 3px; gap: 1px; }
 .tree-canvas .tree-node[data-density='packed'] .tn-head b { font-size: 16px; }
 .tree-canvas .tree-node[data-density='packed'] .tn-benefits { font-size: 10.5px; line-height: 1.12; gap: 0 8px; }
-.tree-canvas .tree-node[data-density='packed'] .tn-chip img { display: none; }
+.tree-canvas .tree-node[data-density='packed'] .tn-chip :is(img, .tn-chip-icon) { display: none; }
 /* Hover preview: the order a click would give each card on its path, drawn as an outline of the real badge. */
 .tn-badge.preview { background: var(--panel); color: #3c697b; border: 2px dashed #3c697b; box-shadow: none; }
 .tree-node.previewed { border: 2px solid #3c697b; }

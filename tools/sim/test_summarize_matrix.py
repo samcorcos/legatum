@@ -76,6 +76,38 @@ class SummarizeMatrixTest(unittest.TestCase):
         self.assertIn("1/3 (33.33%)", md_search_vs_plain)
         self.assertIn("+0 / -2", md_search_vs_plain)
 
+    def test_stock_tactical_events_do_not_select_an_experimental_seat(self) -> None:
+        factions = ["Athens", "Sparta", "Rome"]
+        base = make_game(1, None, factions, winner_seat=1, ms=[5])
+        candidate = make_game(1, None, factions, winner_seat=0, ms=[5])
+        base["players"][1]["search_events"] = [{"kind": "joint_tactics"}]
+        candidate["players"][0]["search_events"] = [{"kind": "joint_tactics"}]
+
+        report = summarize({1: base}, {1: candidate}, "base", "candidate")
+        self.assertIn("| Sparta | 1 | 1/1 (100.0%) | 0/1 (0.0%) |", report)
+
+    def test_explicit_search_seats_still_need_to_match(self) -> None:
+        factions = ["Athens", "Sparta", "Rome"]
+        base = make_game(1, 1, factions, winner_seat=1, ms=[5])
+        candidate = make_game(1, 2, factions, winner_seat=2, ms=[5])
+        base["players"][0]["search_events"] = [{"kind": "joint_tactics"}]
+        candidate["players"][0]["search_events"] = [{"kind": "joint_tactics"}]
+
+        with self.assertRaisesRegex(ValueError, r"mismatched search seat \(1 vs 2\)"):
+            summarize({1: base}, {1: candidate}, "base", "candidate")
+
+    def test_reports_without_brain_labels_still_infer_search_from_events(self) -> None:
+        factions = ["Athens", "Sparta", "Rome"]
+        base = make_game(1, None, factions, winner_seat=0, ms=[5])
+        candidate = make_game(1, 1, factions, winner_seat=1, ms=[5])
+        for game in (base, candidate):
+            for player in game["players"]:
+                del player["brain"]
+
+        report = summarize({1: base}, {1: candidate}, "base", "candidate")
+        self.assertIn("0/1 (0.00%)", report)
+        self.assertIn("1/1 (100.00%)", report)
+
     def test_missing_shards_and_duplicate_seeds_fail(self) -> None:
         factions = ["Mongols", "Rome"]
         with tempfile.TemporaryDirectory() as tmp:

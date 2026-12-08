@@ -457,11 +457,7 @@ impl Planner<'_> {
         u.military
             && u.kind != UnitKind::Scout
             && u.hp >= min_hp
-            && !self
-                .ctx
-                .own_cities
-                .iter()
-                .any(|c| c.pos == u.pos && !self.garrison_spared(c))
+            && !self.ctx.own_cities.iter().any(|c| c.pos == u.pos)
             && u.pos.distance(target) <= approach * u.max_moves.max(1) + 2
     }
 

@@ -50,16 +50,6 @@ pub struct PausedCampaign {
     pub deadline: Option<u32>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct FundDelivery {
-    pub ordered_turn: u32,
-    pub bought_in: Option<CityId>,
-    pub kind: Option<legatum_core::UnitKind>,
-    pub unit: Option<UnitId>,
-    pub destination: CityId,
-    pub offensive: bool,
-}
-
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct CampaignMemory {
@@ -67,10 +57,6 @@ pub struct CampaignMemory {
     /// Gene `rome_opening_march`: the early city objective, retained through plan reviews.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rome_opening_target: Option<CityId>,
-    /// A Gold-fund recruit or refit keeps the objective it was paid for until it reaches
-    /// the front. The purchase resolves after planning, so its unit id is bound next turn.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub fund_deliveries: Vec<FundDelivery>,
     /// A failed plan cannot restart on the same observation; new strength, damage,
     /// a cleared wall, or a funded clock must improve it first.
     pub paused: Option<PausedCampaign>,

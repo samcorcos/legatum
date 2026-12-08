@@ -9,12 +9,12 @@
 .wonder-history ul { padding-left: 20px; }
 .moment-lane:has(.moment-world-wonder) { z-index: 80; }
 .world-wonder-backdrop { position: fixed; inset: 0; background: #100e0a99; pointer-events: auto; }
-.moment-card.legendary.moment-world-wonder { position: fixed; inset: 16px 0; margin: auto; width: min(740px, calc(100vw - 32px)); height: fit-content; max-height: calc(100dvh - 32px); padding: 20px 28px 12px; border-width: 6px; }
+.moment-card.moment-world-wonder { position: fixed; inset: 16px 0; margin: auto; width: min(740px, calc(100vw - 32px)); height: fit-content; max-height: calc(100dvh - 32px); padding: 20px 28px 12px; border-width: 6px; }
 .moment-world-wonder .moment-heading .moment-wonder-art { max-height: 140px; width: auto; max-width: 100%; object-fit: contain; }
 .moment-world-wonder .moment-heading { padding-right: 20px; }
 .moment-world-wonder footer { padding-top: 12px; }
 @media (max-width: 600px) {
-  .moment-card.legendary.moment-world-wonder { padding: 16px 14px 10px; }
+  .moment-card.moment-world-wonder { padding: 16px 14px 10px; }
   .moment-world-wonder .moment-heading .moment-wonder-art { max-height: 90px; }
 }
 

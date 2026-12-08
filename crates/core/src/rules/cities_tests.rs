@@ -120,7 +120,10 @@ fn walls_upgrade_one_level_at_a_time_with_era_caps_and_gold_quotes() {
             cost
         );
         let gold_cost = economy::buy_cost_for(&state, city(&state, id), upgrade);
-        assert_eq!(gold_cost, Some(cost * 2));
+        assert_eq!(
+            gold_cost,
+            Some(cost * economy::buy_percent(&state, P0) / 100)
+        );
         assert!(
             economy::buy_check::<String>(&state, city(&state, id), upgrade, gold_cost).is_none()
         );
@@ -849,14 +852,15 @@ fn buy_any_item_preserves_construction_and_spends_full_price_once() {
     };
     let mut events = Vec::new();
     apply_city_orders(&mut s, P0, &[buy.clone(), buy.clone()], &mut events);
-    assert_eq!(s.player(P0).gold, 256);
+    // The Spearman at 180% of its Production price (Banking is known): 129 Gold, paid once.
+    assert_eq!(s.player(P0).gold, 271);
     assert_eq!(city(&s, c).producing, Some(market));
     assert_eq!(city(&s, c).production_stored, 10);
     assert_eq!(s.units_at(at(5, 5)).next().unwrap().moves_left, 0);
     assert_eq!(
         events
             .iter()
-            .filter(|e| matches!(e, Event::ItemBought { gold: 144, .. }))
+            .filter(|e| matches!(e, Event::ItemBought { gold: 129, .. }))
             .count(),
         1
     );
@@ -3099,15 +3103,16 @@ fn experimental_city_research_tracks_ownership_diffusion_and_resolution() {
 }
 
 #[test]
-fn city_upkeep_is_paid_and_forecast_and_no_tech_discounts_it() {
+fn city_upkeep_is_paid_and_forecast_and_only_code_of_laws_moves_it() {
     let mut s = two_players();
     for (x, y) in [(5, 5), (12, 5), (5, 12), (12, 12)] {
         found(&mut s, P0, at(x, y));
     }
     // Four cities are within the free six: nothing to pay.
     assert_eq!(economy::upkeep(&s, P0), 0);
-    // With two free cities, each of the four costs 4 - 2 = 2 Gold.
-    s.setup.rule_experiments.city_upkeep_free = Some(2);
+    // With two free cities (one, and one more from Code of Laws), each of the four costs
+    // 4 - 2 = 2 Gold. No other technology moves the bill.
+    s.setup.rule_experiments.city_upkeep_free = Some(1);
     s.player_mut(P0).gold = 100;
     s.player_mut(P0).techs.extend(TechId::ALL);
     assert_eq!(economy::upkeep(&s, P0), 8);
@@ -3165,7 +3170,7 @@ fn city_upkeep_rate_caps_at_five_gold_per_city() {
     assert_eq!(economy::city_upkeep(&s, P0), 55);
     assert_eq!(economy::added_city_upkeep(&s, P0), 5);
     assert_eq!(
-        economy::city_upkeep_label(&s),
+        economy::city_upkeep_label(&s, P0),
         "City upkeep (free up to 5 cities, max 5 Gold/city)"
     );
     assert_eq!(
@@ -4134,4 +4139,158 @@ fn india_provincial_city_sends_its_gold_before_a_revenue_office() {
             .iter()
             .any(|(label, _)| label.contains("regional court"))
     );
+}
+
+// The second lines on nine technology cards (rules 106): each reuses an existing rule.
+
+#[test]
+fn horsemanship_adds_one_production_to_a_pasture() {
+    use crate::resources::Resource;
+    let without = crate::improvements::resource_yields(Resource::Cattle, |_| false);
+    let with =
+        crate::improvements::resource_yields(Resource::Cattle, |t| t == TechId::Horsemanship);
+    assert_eq!(with.production, without.production + 1);
+    assert_eq!(with.food, without.food);
+    // Steam Power's Mine bonus is separate.
+    assert_eq!(
+        crate::improvements::production_bonus_tech(Resource::Iron),
+        Some(TechId::SteamPower)
+    );
+    assert_eq!(
+        crate::improvements::production_bonus_tech(Resource::Wheat),
+        None
+    );
+}
+
+#[test]
+fn code_of_laws_frees_one_more_city_of_upkeep() {
+    let mut s = two_players();
+    for (x, y) in [(3, 3), (9, 3), (15, 3), (3, 9), (9, 9), (15, 9)] {
+        found(&mut s, P0, at(x, y));
+    }
+    assert_eq!(economy::city_upkeep_free(&s, P0), data::CITY_UPKEEP_FREE);
+    assert_eq!(economy::city_upkeep(&s, P0), 6);
+    s.player_mut(P0).techs.insert(TechId::CodeOfLaws);
+    assert_eq!(
+        economy::city_upkeep_free(&s, P0),
+        data::CITY_UPKEEP_FREE + 1
+    );
+    assert_eq!(economy::city_upkeep(&s, P0), 0);
+    assert_eq!(
+        economy::city_upkeep_label(&s, P0),
+        "City upkeep (free up to 6 cities, max 5 Gold/city)"
+    );
+    // The rival's bill does not move.
+    assert_eq!(economy::city_upkeep_free(&s, P1), data::CITY_UPKEEP_FREE);
+}
+
+#[test]
+fn education_takes_a_further_five_percent_off_a_technology_a_rival_knows() {
+    let mut s = two_players();
+    let tech = TechId::Banking;
+    let listed = data::tech_stats(tech).cost;
+    s.player_mut(P0).techs.insert(TechId::Education);
+    // Nobody else knows it: nothing to learn from abroad.
+    assert_eq!(economy::tech_cost(&s, P0, tech).total, listed);
+    s.player_mut(P1).techs.insert(tech);
+    assert_eq!(
+        economy::tech_cost(&s, P0, tech).total,
+        listed * (100 - data::TECH_DIFFUSION_PER_EMPIRE - data::EDUCATION_DIFFUSION_PERCENT) / 100
+    );
+    s.player_mut(P0).techs.remove(&TechId::Education);
+    assert_eq!(
+        economy::tech_cost(&s, P0, tech).total,
+        listed * (100 - data::TECH_DIFFUSION_PER_EMPIRE) / 100
+    );
+}
+
+#[test]
+fn banking_takes_a_tenth_off_gold_purchases() {
+    let mut s = test_game(&[(Faction::Athens, 0), (Faction::Switzerland, 1)]);
+    assert_eq!(economy::buy_percent(&s, P0), data::BUY_COST_PERCENT);
+    assert_eq!(economy::buy_discount_percent(&s, P0), 0);
+    assert_eq!(economy::buy_price_for(&s, P0, 200), 400);
+    assert_eq!(economy::buy_percent(&s, P1), data::SWISS_BUY_PERCENT);
+    assert_eq!(economy::buy_discount_percent(&s, P1), 0);
+    assert_eq!(economy::buy_price_for(&s, P1, 200), 350);
+
+    s.player_mut(P0).techs.insert(TechId::Banking);
+    s.player_mut(P1).techs.insert(TechId::Banking);
+    assert_eq!(economy::buy_discount_percent(&s, P0), 10);
+    assert_eq!(economy::buy_discount_percent(&s, P1), 10);
+    assert_eq!(economy::buy_price_for(&s, P0, 200), 360);
+    // Swiss 175% × 90% = 157.5%: exact final rounding gives 315, not 314 from truncating to 157%.
+    assert_eq!(economy::buy_price_for(&s, P1, 200), 315);
+
+    // Also verify `buy_cost_for` and `buy_quote` agree on an actual city purchase item.
+    let swiss_city = found(&mut s, P1, at(5, 5));
+    let item = ProductionItem::Unit {
+        unit: UnitKind::Spearman,
+    };
+    let city = city(&s, swiss_city);
+    let quote = economy::buy_quote(&s, city, item).unwrap();
+    assert_eq!(quote.gold_percent, data::SWISS_BUY_PERCENT);
+    assert_eq!(quote.discount_percent, 10);
+    assert_eq!(
+        economy::buy_cost_for(&s, city, item),
+        Some(quote.gold_price(0))
+    );
+}
+
+#[test]
+fn ballistics_adds_one_xp_to_a_shot() {
+    use crate::rules::promotion::{unit_fight_xp, unit_fight_xp_with};
+    assert_eq!(
+        unit_fight_xp_with(20, 20, false, true, true, data::BALLISTICS_XP_BONUS),
+        unit_fight_xp(20, 20, false, true, true) + 1
+    );
+    // The cap on one fight still holds.
+    assert_eq!(
+        unit_fight_xp_with(5, 44, true, true, true, data::BALLISTICS_XP_BONUS),
+        data::XP_UNIT_FIGHT_CAP as u32
+    );
+}
+
+#[test]
+fn replaceable_parts_and_mass_mobilisation_speed_healing() {
+    let mut s = two_players();
+    found(&mut s, P0, at(5, 5));
+    let home = spawn_unit(&mut s, P0, UnitKind::Spearman, at(5, 6));
+    let away = spawn_unit(&mut s, P0, UnitKind::Spearman, at(15, 15));
+    let heal = |s: &GameState, id| crate::rules::units::resting_heal(s, &s.units[&id]).total;
+    assert_eq!(heal(&s, home), data::HEAL_TERRITORY);
+    assert_eq!(heal(&s, away), data::HEAL_FIELD);
+    s.player_mut(P0).techs.insert(TechId::ReplaceableParts);
+    assert_eq!(heal(&s, home), data::HEAL_TERRITORY);
+    assert_eq!(heal(&s, away), data::HEAL_FIELD + 5);
+    s.player_mut(P0).techs.insert(TechId::MassMobilisation);
+    assert_eq!(heal(&s, home), data::HEAL_TERRITORY + 10);
+    assert_eq!(heal(&s, away), data::HEAL_FIELD + 5);
+}
+
+#[test]
+fn flight_lets_a_city_see_one_tile_farther() {
+    let mut s = two_players();
+    found(&mut s, P0, at(10, 10));
+    assert_eq!(visibility::city_sight(&s, P0), data::CITY_SIGHT);
+    let far = at(10, 10 + data::CITY_SIGHT + 1);
+    let idx = s.map.index(far).unwrap();
+    assert!(!visibility::visible_tiles(&s, TeamId(0)).get(idx));
+    s.player_mut(P0).techs.insert(TechId::Flight);
+    assert_eq!(visibility::city_sight(&s, P0), data::CITY_SIGHT + 1);
+    assert!(visibility::visible_tiles(&s, TeamId(0)).get(idx));
+    assert_eq!(visibility::city_sight(&s, P1), data::CITY_SIGHT);
+}
+
+#[test]
+fn electricity_adds_one_science_to_a_university_city() {
+    let mut s = two_players();
+    let id = found(&mut s, P0, at(5, 5));
+    city_mut(&mut s, id)
+        .buildings
+        .extend([BuildingKind::Library, BuildingKind::University]);
+    let science = |s: &GameState| economy::city_yields(s, city(s, id)).total.science;
+    let before = science(&s);
+    s.player_mut(P0).techs.insert(TechId::Electricity);
+    assert_eq!(science(&s), before + 1);
 }
