@@ -1086,7 +1086,6 @@ fn science_land_contest_prioritizes_safe_sites_near_scaling_athens_only() {
         3,
     );
     hard.difficulty = AiDifficulty::Hard;
-    hard.decisions.land_contest = 0;
 
     // Default (science_containment == 0) preserves shipped behavior.
     assert_eq!(hard.decisions.science_containment, 0);

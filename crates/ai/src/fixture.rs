@@ -21,7 +21,6 @@ fn test_decisions() -> crate::DecisionParams {
         peace_exposure_percent: 100,
         threat_horizon_turns: 2,
         assessment_interval: 1,
-        fog_escort_percent: 85,
         army_threat_weight: 100,
         field_strike: 100,
         scout_threat: 100,
@@ -30,7 +29,6 @@ fn test_decisions() -> crate::DecisionParams {
         walled_defense_percent: 100,
         production_threat_agreement: 0,
         era_transition_scoring: 1,
-        settlement_claim_timeline: 1,
         ..crate::DecisionParams::default()
     }
 }
