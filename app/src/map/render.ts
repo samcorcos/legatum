@@ -17,7 +17,7 @@ import { GOAL_CITY_ICON, goalCities, goalSealFor, isColoniaFounder, tombChip, to
 import type { PathStep } from '../path';
 import { iconEpoch, tintedIcon } from '../icons';
 import type { LookId } from '../brand/look';
-import { SELECT_HALO, SELECT_INK, SELECT_ORB, orderConfirmRing, selectionBreath, selectionBurst, selectionOrbit } from './selectionMark';
+import { SELECT_HALO, SELECT_INK, orderConfirmRing, selectionBreath, selectionBurst, selectionOrbit } from './selectionMark';
 import { MAP_STYLES, mapBorderColor, mapPlayerColor, type MapStyle } from './style';
 import { blockedCityDirs, cityBannerRise, cityDrawDrop, cityDrawScale, cityStem, cityTier, placeCity } from './cityArt';
 import { CITY_DROP, TerrainCache, TOWN_OVAL } from './terrain';
@@ -1020,7 +1020,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     if (!ring) continue;
     const p = S2(c.hex);
     const rad = hexPx * ring.scale;
-    const stroke = c.attack ? S.ink.attack : SELECT_ORB;
+    const stroke = c.attack ? S.ink.attack : SELECT_INK;
     ctx.save();
     ctx.beginPath();
     ctx.arc(p.x, p.y, rad, 0, Math.PI * 2);
@@ -1901,36 +1901,40 @@ function drawSelection(ctx: CanvasRenderingContext2D, x: number, y: number, hexP
   ctx.strokeStyle = SELECT_INK;
   ctx.lineWidth = line;
   ctx.stroke();
-  // A slow orbiting gilt-vellum compass bead with a fine tapered tail along the ring.
+  // A slow orbiting white compass bead with a fine tapered tail along the ring.
   if (orbit !== null) {
     const tail = 0.62;
     const steps = 6;
     ctx.lineCap = 'round';
+    // Pass 1: continuous dark halo behind the tail, then Pass 2: smooth tapered white ink on top (no seam lines).
+    ctx.beginPath();
+    ctx.arc(0, 0, ringR, orbit - tail, orbit);
+    ctx.globalAlpha = 0.55;
+    ctx.strokeStyle = SELECT_HALO;
+    ctx.lineWidth = line + 2.4;
+    ctx.stroke();
     for (let s = 0; s < steps; s++) {
       const a0 = orbit - tail * ((steps - s) / steps);
       const a1 = orbit - tail * ((steps - s - 1) / steps);
+      const frac = (s + 1) / steps;
       ctx.beginPath();
       ctx.arc(0, 0, ringR, a0, a1);
-      ctx.globalAlpha = ((s + 1) / steps) * 0.85;
-      ctx.strokeStyle = SELECT_ORB;
-      ctx.lineWidth = line + 0.6 * ((s + 1) / steps);
+      ctx.globalAlpha = frac * 0.95;
+      ctx.strokeStyle = SELECT_INK;
+      ctx.lineWidth = line + 0.8 * frac;
       ctx.stroke();
     }
     const ox = Math.cos(orbit) * ringR;
     const oy = Math.sin(orbit) * ringR;
     const orbR = Math.max(2.3, Math.min(3.8, hexPx * 0.085));
     ctx.beginPath();
-    ctx.arc(ox, oy, orbR + 1.3, 0, Math.PI * 2);
-    ctx.globalAlpha = 0.9;
+    ctx.arc(ox, oy, orbR + 1.4, 0, Math.PI * 2);
+    ctx.globalAlpha = 0.92;
     ctx.fillStyle = SELECT_HALO;
     ctx.fill();
     ctx.beginPath();
     ctx.arc(ox, oy, orbR, 0, Math.PI * 2);
     ctx.globalAlpha = 1;
-    ctx.fillStyle = SELECT_ORB;
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(ox, oy, orbR * 0.45, 0, Math.PI * 2);
     ctx.fillStyle = SELECT_INK;
     ctx.fill();
   }

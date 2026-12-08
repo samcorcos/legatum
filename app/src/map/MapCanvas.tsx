@@ -448,8 +448,10 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     if (!ctx || ctx !== st.ctx || still) {
       st.active = [];
     } else {
-      for (const item of confirmTargets) {
-        if (!st.keys.has(item.key)) st.active.push({ hex: item.hex, attack: item.attack, at: -1 });
+      const added = confirmTargets.filter((item) => !st.keys.has(item.key));
+      // Only ripple individual player orders, not bulk-inserted queues.
+      if (added.length <= 2) {
+        for (const item of added) st.active.push({ hex: item.hex, attack: item.attack, at: -1 });
       }
     }
     st.ctx = ctx;

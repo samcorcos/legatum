@@ -1,5 +1,5 @@
 // The selection mark: a bright white tile edge on a dark halo, a calm breathing wash
-// inside it, a ring round the unit with a slow orbiting gilt-vellum compass bead,
+// inside it, a ring round the unit with a slow orbiting white compass bead,
 // and a ring that bursts out from the tile when the selection changes. White is
 // no empire's colour (they are all muted), stays apart from the advisor's gilt ring and the red route and enemy
 // marks, and needs no colour vision; the dark halo keeps it visible on pale parchment, snow and sea alike.
@@ -9,8 +9,6 @@ import type { Hex, Order, OrderError } from '../types';
 export const SELECT_INK = '#ffffff';
 /** The dark halo under the bright ink. */
 export const SELECT_HALO = '#0b1924';
-/** Warm pale gilt-vellum for the orbiting compass bead and order confirmation ring. */
-export const SELECT_ORB = '#f6e1a4';
 /** How long the burst lasts when the selection changes, in ms. */
 export const SELECT_BURST_MS = 700;
 /** Full revolution period of the orbiting compass bead on the selection ring, in ms. */
