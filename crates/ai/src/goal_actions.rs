@@ -33,6 +33,12 @@ pub(crate) fn hold_turns(_view: &PlayerView) -> u32 {
     legatum_core::data::VP_HOLD_TURNS
 }
 
+/// Whether a victory hold started on this turn finishes by `last_turn`: this turn counts as the
+/// first of `hold_turns`, so the final required turn end is `turn + hold_turns - 1`.
+pub(crate) fn hold_fits_limit(view: &PlayerView, open_end: bool) -> bool {
+    view.turn.saturating_add(hold_turns(view).saturating_sub(1)) <= last_turn(view, open_end)
+}
+
 /// The game's last turn: the turn limit, and with no limit (`open_end`, gene `goal_open_end`) there
 /// is none to plan against: such a game ends when somebody wins, however long that takes, so a
 /// goal whose build needs 50 turns is not "too late" at turn 800. The earlier fiction (the end a
@@ -189,7 +195,7 @@ fn queued_instant_age_card_vp(view: &PlayerView, orders: &[Order]) -> u32 {
 
 /// Whether the Athens broadcast now. `pending_vp` is instant VP from an Age card already
 /// queued on this turn (used by Hard Athens so `PayAgeCard` and `Broadcast` close together).
-fn broadcast_now(view: &PlayerView, open_end: bool, pending_vp: u32) -> bool {
+fn broadcast_now(view: &PlayerView, open_end: bool, pending_vp: u32, hard: bool) -> bool {
     let Some(b) = &view.actions.broadcast else {
         return false;
     };
@@ -203,12 +209,13 @@ fn broadcast_now(view: &PlayerView, open_end: bool, pending_vp: u32) -> bool {
     if projected_vp >= target {
         return is_late(view, BROADCAST_LATE_PERCENT, open_end);
     }
-    rite_pays(
-        view,
-        projected_vp + legatum_core::goals::spec(Faction::Athens).vp,
-        BROADCAST_LATE_PERCENT,
-        open_end,
-    )
+    let gain = legatum_core::goals::spec(Faction::Athens).vp;
+    if hard {
+        let crosses = vp < target && projected_vp + gain >= target;
+        return (crosses && hold_fits_limit(view, open_end))
+            || is_late(view, BROADCAST_LATE_PERCENT, open_end);
+    }
+    rite_pays(view, projected_vp + gain, BROADCAST_LATE_PERCENT, open_end)
 }
 
 /// The Sparta's retirement window: the 2 VP take the team to the target with time to hold it,
@@ -511,7 +518,7 @@ fn goal_actions_inner(
             action: Action::Sakoku { close: false },
         });
     }
-    if broadcast_now(view, open_end, pending_athens_vp) {
+    if broadcast_now(view, open_end, pending_athens_vp, hard) {
         out.push(Order::Action {
             action: Action::Broadcast,
         });

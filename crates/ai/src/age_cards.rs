@@ -271,8 +271,8 @@ impl Planner<'_> {
                     && !self.city_threatened()
                     && turns <= 2;
                 (ready
-                    && ((peace && turns <= self.decisions.treatise_max_turns)
-                        || fast_athens_treatise))
+                    && turns <= self.decisions.treatise_max_turns
+                    && (peace || fast_athens_treatise))
                     .then(|| {
                         pay.cost = *amount as i32;
                         pay
@@ -309,8 +309,7 @@ impl Planner<'_> {
         }
         let v = self.view();
         let open_end = self.decisions.goal_open_end > 0;
-        let time_to_hold = v.turn + crate::goal_actions::hold_turns(v)
-            <= crate::goal_actions::last_turn(v, open_end);
+        let time_to_hold = crate::goal_actions::hold_fits_limit(v, open_end);
         let broadcast_vp = if self.faction == legatum_core::Faction::Athens
             && self.difficulty == legatum_core::AiDifficulty::Hard
             && time_to_hold
@@ -801,11 +800,30 @@ mod tests {
         );
         assert_valid(&v, &hard_orders);
 
-        // When too few turns remain to complete the VP hold (and before the 85% late window:
-        // T50 of 59 is 84.7% and 50 + 10 > 59), Hard Athens must defer both.
+        // Boundary turn: a payment on T50 counts T50 as hold turn 1 and completes the 10-turn
+        // hold on T59 before the turn-limit fallback (50/59 = 84.7% < 85% late window).
+        let mut boundary = v.clone();
+        boundary.turn = 50;
+        boundary.turn_limit = Some(59);
+        let mut boundary_brain =
+            crate::ScriptedBrain::with_difficulty(Faction::Athens, 7, ME, AiDifficulty::Hard);
+        let boundary_orders = boundary_brain.orders(&boundary);
+        assert_eq!(
+            pay_order(&boundary_orders),
+            Some((2, Vec::new())),
+            "Hard Athens pays the Levy on the last turn whose 10-turn hold finishes by the limit"
+        );
+        assert!(
+            has_broadcast(&boundary_orders),
+            "Hard Athens fires Broadcast on the same inclusive boundary turn"
+        );
+        assert_valid(&boundary, &boundary_orders);
+
+        // Genuinely expired hold window: T45 with limit 53 only has 9 turn ends (45..=53),
+        // and 45/53 = 84.9% < 85% late window, so Hard Athens must defer both.
         let mut expired = v.clone();
-        expired.turn = 50;
-        expired.turn_limit = Some(59);
+        expired.turn = 45;
+        expired.turn_limit = Some(53);
         let mut expired_brain =
             crate::ScriptedBrain::with_difficulty(Faction::Athens, 7, ME, AiDifficulty::Hard);
         let expired_orders = expired_brain.orders(&expired);
@@ -848,6 +866,19 @@ mod tests {
             Some((2, Vec::new())),
             "Unthreatened Hard Athens starts a 2-turn Treatise even while at war"
         );
+
+        // Explicit treatise_max_turns limits must still be honored (0 = banked only, 1 < 2 turns).
+        for limit in [0, 1] {
+            let mut capped = planner(&v, 7);
+            capped.difficulty = AiDifficulty::Hard;
+            capped.decisions.treatise_max_turns = limit;
+            capped.plan_age_cards();
+            assert_eq!(
+                pay_order(&capped.orders),
+                None,
+                "Hard Athens must respect explicit treatise_max_turns = {limit}"
+            );
+        }
 
         // With an enemy military unit threatening our city, Hard Athens must not start it.
         let mut threatened = neighbours()
