@@ -973,12 +973,19 @@ pub const HARD_SPARTA_BASE_KNOBS: Knobs = Knobs::new(75, 55, 80, 95, 55);
 /// conquest wins while Easy/Normal keep `Knobs::for_faction`.
 pub const HARD_ATHENS_BASE_KNOBS: Knobs = Knobs::new(100, 48, 100, 90, 52);
 
+/// Hard India's base personality before difficulty scaling (#1151): raises mid-game science (90)
+/// and economy (100) to compound India's +7%/neighbor city-network bonus and zero-upkeep
+/// Revenue Offices while keeping disciplined core expansion (75) and defense (58).
+/// Easy and Normal keep `Knobs::for_faction`.
+pub const HARD_INDIA_BASE_KNOBS: Knobs = Knobs::new(75, 58, 90, 100, 35);
+
 /// Built-in base personality for a faction and difficulty before difficulty scaling.
 pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
     match (faction, difficulty) {
         (Faction::Rome, AiDifficulty::Hard) => HARD_ROME_BASE_KNOBS,
         (Faction::Sparta, AiDifficulty::Hard) => HARD_SPARTA_BASE_KNOBS,
         (Faction::Athens, AiDifficulty::Hard) => HARD_ATHENS_BASE_KNOBS,
+        (Faction::India, AiDifficulty::Hard) => HARD_INDIA_BASE_KNOBS,
         _ => Knobs::for_faction_difficulty(faction, difficulty),
     }
 }
@@ -1036,6 +1043,26 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Athens, "strike_eagerness", 0),
     (Faction::Athens, "walls_near_enemy_bonus", 150),
     (Faction::Athens, "war_siege", 120),
+    // Hard India (#1151): pack a tight low-corruption core around the capital, rush Currency
+    // for zero-upkeep Revenue Offices and the Imperial Diwan (+2 VP), fortify frontier cities,
+    // and compound India's +7% network yields into economy, science, and decisive sieges.
+    // Easy and Normal keep `BUILTIN_FACTION_DECISIONS`.
+    (Faction::India, "currency_bias", 100),
+    (Faction::India, "india_diwan_commit", 1),
+    (Faction::India, "india_last_office_value", 1600),
+    (Faction::India, "law_tech_bonus", 0),
+    (Faction::India, "production_building_percent", 115),
+    (Faction::India, "production_military_percent", 105),
+    (Faction::India, "recover_hp", 50),
+    (Faction::India, "research_economy_percent", 115),
+    (Faction::India, "research_science_percent", 110),
+    (Faction::India, "second_front_temperament", -50),
+    (Faction::India, "settler_chain_priority", 1200),
+    (Faction::India, "settler_max_site_distance", 6),
+    (Faction::India, "settler_min_site_score", 45),
+    (Faction::India, "settler_open_cities", 5),
+    (Faction::India, "walls_near_enemy_bonus", 150),
+    (Faction::India, "war_siege", 160),
 ];
 
 /// Hard Byzantium replacement table (replaces the 51 legacy pre-upkeep / pre-Buy-a-City

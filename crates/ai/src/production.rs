@@ -4293,6 +4293,29 @@ impl Planner<'_> {
                     // How many cities to want is a value question, not a quota: land (room,
                     // sites), time left and the rising price decide when expansion stops.
                     // Opt-in strategy personalities and timid Easy keep their city targets.
+                    let india_hard = self.faction == Faction::India
+                        && self.difficulty == legatum_core::AiDifficulty::Hard;
+                    let india_settler_pause = india_hard && {
+                        // Avoid endless late-game corrupt colonies that bloat Settler cost,
+                        // get sniped, and repeatedly reset the Imperial Diwan's all-Offices gate.
+                        let late_core_full = cities + t.settler_pipeline >= 6
+                            && self.view().turn >= 100;
+                        let diwan_almost_ready = self.goal_pending()
+                            && cities >= 4
+                            && self.view().turn >= 65
+                            && self
+                                .ctx
+                                .own_cities
+                                .iter()
+                                .filter(|city| {
+                                    city.detail.as_ref().is_some_and(|d| {
+                                        !data::has_building(&d.buildings, BuildingKind::Market)
+                                    })
+                                })
+                                .count()
+                                <= 2;
+                        late_core_full || diwan_almost_ready
+                    };
                     let want = match self.strategy {
                         Some(s) => cities + t.settler_pipeline < s.target_cities(),
                         None if self.difficulty == legatum_core::AiDifficulty::Easy => {
@@ -4302,6 +4325,7 @@ impl Planner<'_> {
                             !(self.mongol_horde()
                                 && cities + t.settler_pipeline >= 6
                                 && self.view().turn < 150)
+                                && !india_settler_pause
                         }
                     } && self.wild_allows_settling();
                     // Production, a short journey, founding, then a few turns to contribute.
@@ -4309,6 +4333,16 @@ impl Planner<'_> {
                     let time = opt.turns >= 0 && opt.turns + 24 < self.turns_remaining();
                     // Any good site in the empire's reach counts, not only this city's
                     // surroundings: the core city trains the Settler for the frontier.
+                    let india_capital = if india_hard
+                        && !self
+                            .view()
+                            .rule_experiments
+                            .rule_off(legatum_core::experiments::FactionRule::IndiaCorruption)
+                    {
+                        self.ctx.own_cities.iter().find(|city| city.is_capital).map(|city| city.pos)
+                    } else {
+                        None
+                    };
                     let best_site = self
                         .ctx
                         .site_score
@@ -4319,10 +4353,16 @@ impl Planner<'_> {
                             score
                                 .filter(|s| *s >= self.decisions.settler_min_site_score)
                                 .filter(|_| {
-                                    self.ctx.own_cities.iter().any(|home| {
-                                        home.pos.distance(h)
-                                            <= self.decisions.settler_max_site_distance
-                                    }) && self.ctx.reachable(c.pos, h)
+                                    let cap_ok = india_capital.is_none_or(|cap| {
+                                        cap.distance(h)
+                                            <= legatum_core::data::INDIA_CAPITAL_RADIUS + 3
+                                    });
+                                    cap_ok
+                                        && self.ctx.own_cities.iter().any(|home| {
+                                            home.pos.distance(h)
+                                                <= self.decisions.settler_max_site_distance
+                                        })
+                                        && self.ctx.reachable(c.pos, h)
                                         && !self.ctx.in_danger(h)
                                 })
                         })
