@@ -270,11 +270,12 @@ const IMP_PASTURE = 3;
 const IMP_LUMBER = 4;
 const IMP_MINE = 5;
 const IMP_QUARRY = 6;
+const IMP_RANCH = 7;
 
-const IMP_GROUND_LAYERS: readonly [number, ImprovementGroundKind][] = [
-  [IMP_FARM, 'farm'],
-  [IMP_IRRIGATED, 'irrigated-farm'],
-  [IMP_PASTURE, 'pasture'],
+const IMP_GROUND_LAYERS: readonly [readonly number[], ImprovementGroundKind][] = [
+  [[IMP_FARM], 'farm'],
+  [[IMP_IRRIGATED], 'irrigated-farm'],
+  [[IMP_PASTURE, IMP_RANCH], 'pasture'],
 ];
 
 /**
@@ -310,7 +311,7 @@ export function improvementGroundCode(t: PlayerView['tiles'][number]): number {
   if (!t.explored || !t.improvement || t.improvement.pillaged) return IMP_NONE;
   switch (t.improvement.kind) {
     case 'Farm': return t.improvement.upgraded ? IMP_IRRIGATED : IMP_FARM;
-    case 'Pasture': return IMP_PASTURE;
+    case 'Pasture': return t.improvement.upgraded ? IMP_RANCH : IMP_PASTURE;
     case 'LumberMill': return IMP_LUMBER;
     // Only a plain Mine on Hills is drawn into its land (minePieces.ts); elsewhere, and a Deep Mine, keep the disc.
     case 'Mine': return t.terrain === 'Hills' && !t.improvement.upgraded ? IMP_MINE : IMP_NONE;
@@ -1561,14 +1562,14 @@ export class TerrainCache {
       // at near/normal zoom; far tier stays a clean glyph view.
       if (bakesFields(zoom) && this.impGround.length) {
         const rg = ctx2d(sc.rock);
-        for (const [code, kind] of IMP_GROUND_LAYERS) {
+        for (const [codes, kind] of IMP_GROUND_LAYERS) {
           const texture = improvementGroundTexture(kind);
           if (!texture) continue;
           const look = improvementGroundLook(kind);
           const discR = HEX_SIZE * look.reach;
           let any = false;
           for (const i of tiles) {
-            if (this.impGround[i] === code) { any = true; break; }
+            if (codes.includes(this.impGround[i])) { any = true; break; }
           }
           if (!any) continue;
           // 1. Soft radial union mask on sc.rock: adjacent matching hexes sum smoothly to 1.0 across
@@ -1579,7 +1580,7 @@ export class TerrainCache {
           rg.clearRect(0, 0, CHUNK, CHUNK);
           rg.setTransform(s, 0, 0, s, -x0 * s, -y0 * s);
           for (const i of tiles) {
-            if (this.impGround[i] !== code) continue;
+            if (!codes.includes(this.impGround[i])) continue;
             const cx = centerX(i, this.w);
             const cy = centerY(i, this.w);
             const grad = rg.createRadialGradient(cx, cy, discR * look.inner, cx, cy, discR);
@@ -1597,10 +1598,10 @@ export class TerrainCache {
             // by a few stepped hex outlines either side of the shared edge.
             const cut = new Set<number>();
             for (const i of tiles) {
-              if (this.impGround[i] !== code) continue;
+              if (!codes.includes(this.impGround[i])) continue;
               for (let e = 0; e < 6; e++) {
                 const j = neighborIndex(i, e, this.w, this.h);
-                if (j >= 0 && this.impGround[j] !== code) cut.add(j);
+                if (j >= 0 && !codes.includes(this.impGround[j])) cut.add(j);
               }
             }
             rg.globalCompositeOperation = 'destination-out';
@@ -2303,7 +2304,7 @@ export class TerrainCache {
   }
 
   private pastureTile(tile: number): boolean {
-    return this.impGround[tile] === IMP_PASTURE && !this.tiles[tile].improvement?.upgraded && bakesFields(this.chunkZoom);
+    return this.impGround[tile] === IMP_PASTURE && bakesFields(this.chunkZoom);
   }
 
   /**
