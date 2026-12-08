@@ -289,12 +289,20 @@ def _seed_coverage_summary(seeds: list[int]) -> dict[str, Any]:
             "missing_seed_gaps": 0,
             "missing_seed_sample": [],
         }
-    expected = set(range(seeds[0], seeds[-1] + 1))
-    missing = sorted(expected - set(seeds))
+    unique = sorted(set(seeds))
+    missing_count = (unique[-1] - unique[0] + 1) - len(unique)
+    sample: list[int] = []
+    if missing_count > 0:
+        for prev, nxt in zip(unique, unique[1:]):
+            if nxt > prev + 1:
+                take = min(nxt - prev - 1, 10 - len(sample))
+                sample.extend(range(prev + 1, prev + 1 + take))
+                if len(sample) >= 10:
+                    break
     return {
-        "seed_coverage_contiguous": len(missing) == 0,
-        "missing_seed_gaps": len(missing),
-        "missing_seed_sample": missing[:10],
+        "seed_coverage_contiguous": missing_count == 0,
+        "missing_seed_gaps": missing_count,
+        "missing_seed_sample": sample,
     }
 
 
@@ -531,6 +539,30 @@ def _load_checkpoint_file(directory: Path, checkpoint_id: str) -> dict[str, Any]
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def _has_assisted_told(val: Any) -> bool:
+    """Return True if a scenario `told` field indicates objective assistance.
+
+    `crates/sim/src/scenario_told.rs` records both unassisted planner switches
+    `[turn, "plan ..."]` and assisted directives `[turn, "told ..."]` in `told`.
+    Only unassisted `"plan ..."` entries (or empty/absent `told`) are permitted.
+    """
+    if val is None or val is False or val == "" or val == []:
+        return False
+    if isinstance(val, list):
+        for entry in val:
+            if (
+                isinstance(entry, (list, tuple))
+                and len(entry) == 2
+                and isinstance(entry[0], int)
+                and isinstance(entry[1], str)
+                and entry[1].startswith("plan ")
+            ):
+                continue
+            return True
+        return False
+    return True
+
+
 def _index_checkpoint_runs(data: dict[str, Any], checkpoint_id: str, arm_label: str) -> dict[int, dict[str, Any]]:
     results = data.get("results")
     if not isinstance(results, list) or not results:
@@ -541,7 +573,7 @@ def _index_checkpoint_runs(data: dict[str, Any], checkpoint_id: str, arm_label: 
             f"Checkpoint {checkpoint_id!r} ({arm_label}): expected {expected_runs} runs, "
             f"found {len(results)}"
         )
-    if data.get("told"):
+    if _has_assisted_told(data.get("told")):
         raise ValueError(
             f"Checkpoint {checkpoint_id!r} ({arm_label}): assisted 'told' scenario run "
             f"({data.get('told')!r}) is not allowed in unassisted Hard checkpoint reports"
@@ -553,7 +585,7 @@ def _index_checkpoint_runs(data: dict[str, Any], checkpoint_id: str, arm_label: 
         run_id = int(row["run"])
         if run_id in by_run:
             raise ValueError(f"Checkpoint {checkpoint_id!r} ({arm_label}): duplicate run id {run_id}")
-        if row.get("told"):
+        if _has_assisted_told(row.get("told")):
             raise ValueError(
                 f"Checkpoint {checkpoint_id!r} ({arm_label}) run {run_id}: assisted 'told' run "
                 f"({row.get('told')!r}) is not allowed in unassisted Hard checkpoint reports"
@@ -572,7 +604,7 @@ def _checkpoint_protocol(data: dict[str, Any], checkpoint_id: str, arm_label: st
             f"Checkpoint {checkpoint_id!r} ({arm_label}): scenario.id mismatch ({actual_id!r})"
         )
     difficulty = data.get("difficulty")
-    if difficulty is not None and str(difficulty).lower() != "hard":
+    if not isinstance(difficulty, str) or difficulty.lower() != "hard":
         raise ValueError(
             f"Checkpoint {checkpoint_id!r} ({arm_label}): Hard checkpoint report requires Hard "
             f"difficulty, found {difficulty!r}"
@@ -855,6 +887,13 @@ def render_markdown(
                     "",
                 ])
         else:
+            if not proxy.get("seed_coverage_contiguous", True):
+                lines.extend([
+                    f"> **Coverage note:** discontinuous seed coverage — "
+                    f"`{proxy['missing_seed_gaps']}` missing seed(s) "
+                    f"(e.g. `{proxy['missing_seed_sample']}`).",
+                    "",
+                ])
             lines.extend([
                 f"Games: `{proxy['scored']}` scored / `{proxy['total_games']}` total (panics: `{proxy['panics']}`).",
                 "",

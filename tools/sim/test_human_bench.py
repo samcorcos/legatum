@@ -515,7 +515,7 @@ class HumanBenchTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "requires Hard opponents"):
             hb.summarize_proxy_arm({1: base_g})
 
-    def test_rejects_told_assisted_checkpoint_run_and_non_hard_difficulty(self) -> None:
+    def test_told_distinguishes_unassisted_plan_logs_and_rejects_missing_difficulty(self) -> None:
         manifest = {
             "schema": 1,
             "checkpoints": [
@@ -527,34 +527,55 @@ class HumanBenchTest(unittest.TestCase):
             b_dir, c_dir = root / "base", root / "cand"
             b_dir.mkdir()
             c_dir.mkdir()
+            # Unassisted `plan ...` tuple array in `told` must be accepted.
             base_payload = {
                 "scenario": {"id": "cp-a", "title": "A", "revision": 1, "state_hash": "abc", "seat": 0, "faction": "Rome"},
                 "difficulty": "Hard",
                 "runs": 1,
-                "results": [{"run": 0, "seed": 100, "outcome": "lost", "score": 10}],
+                "results": [{
+                    "run": 0, "seed": 100, "outcome": "lost", "score": 10,
+                    "told": [[12, "plan Economy (Default)"], [20, "plan Campaign (Opportunity)"]],
+                }],
             }
+            cand_plan_only = {
+                "scenario": {"id": "cp-a", "title": "A", "revision": 1, "state_hash": "abc", "seat": 0, "faction": "Rome"},
+                "difficulty": "Hard",
+                "runs": 1,
+                "results": [{
+                    "run": 0, "seed": 100, "outcome": "won", "score": 100,
+                    "told": [[12, "plan Economy (Default)"]],
+                }],
+            }
+            (b_dir / "cp-a-baseline.json").write_text(json.dumps(base_payload))
+            (c_dir / "cp-a-baseline.json").write_text(json.dumps(cand_plan_only))
+            comp = hb.compare_checkpoint_arms(b_dir, c_dir, manifest)
+            self.assertEqual(comp["total_cand_wins"], 1)
+
+            # Assisted `told ...` tuple entry must be rejected.
             cand_assisted = {
                 "scenario": {"id": "cp-a", "title": "A", "revision": 1, "state_hash": "abc", "seat": 0, "faction": "Rome"},
                 "difficulty": "Hard",
                 "runs": 1,
-                "results": [{"run": 0, "seed": 100, "outcome": "won", "score": 100, "told": "capture Rome"}],
+                "results": [{
+                    "run": 0, "seed": 100, "outcome": "won", "score": 100,
+                    "told": [[12, "plan Economy (Default)"], [15, "told Capture(CityId(1))"]],
+                }],
             }
-            (b_dir / "cp-a-baseline.json").write_text(json.dumps(base_payload))
             (c_dir / "cp-a-baseline.json").write_text(json.dumps(cand_assisted))
             with self.assertRaisesRegex(ValueError, "assisted 'told'"):
                 hb.compare_checkpoint_arms(b_dir, c_dir, manifest)
 
-            cand_normal = {
+            # Missing or null difficulty must also be rejected.
+            cand_no_diff = {
                 "scenario": {"id": "cp-a", "title": "A", "revision": 1, "state_hash": "abc", "seat": 0, "faction": "Rome"},
-                "difficulty": "Normal",
                 "runs": 1,
                 "results": [{"run": 0, "seed": 100, "outcome": "won", "score": 100}],
             }
-            (c_dir / "cp-a-baseline.json").write_text(json.dumps(cand_normal))
+            (c_dir / "cp-a-baseline.json").write_text(json.dumps(cand_no_diff))
             with self.assertRaisesRegex(ValueError, "requires Hard difficulty"):
                 hb.compare_checkpoint_arms(b_dir, c_dir, manifest)
 
-    def test_discloses_discontinuous_seed_coverage(self) -> None:
+    def test_discloses_discontinuous_and_sparse_seed_coverage(self) -> None:
         base = {1: make_proxy_game(1, 0, 0), 3: make_proxy_game(3, 1, 0)}
         cand = {1: make_proxy_game(1, 0, 1), 3: make_proxy_game(3, 1, 1)}
         comp = hb.compare_proxy_arms(base, cand)
@@ -564,6 +585,19 @@ class HumanBenchTest(unittest.TestCase):
         md = hb.render_markdown({"proxy": comp}, baseline_label="base", candidate_label="cand")
         self.assertIn("discontinuous seed coverage", md)
         self.assertIn("[2]", md)
+
+        # Single-arm Markdown also discloses discontinuous seed coverage.
+        single = hb.summarize_proxy_arm(base)
+        single_md = hb.render_markdown({"proxy": single}, baseline_label="base")
+        self.assertIn("discontinuous seed coverage", single_md)
+
+        # Sparse seeds (1 and 1_000_000_000) must work in O(1) memory without allocating the range.
+        sparse_base = {1: make_proxy_game(1, 0, 0), 1_000_000_000: make_proxy_game(1_000_000_000, 1, 0)}
+        sparse_cand = {1: make_proxy_game(1, 0, 1), 1_000_000_000: make_proxy_game(1_000_000_000, 1, 1)}
+        sparse_comp = hb.compare_proxy_arms(sparse_base, sparse_cand)
+        self.assertFalse(sparse_comp["seed_coverage_contiguous"])
+        self.assertEqual(sparse_comp["missing_seed_gaps"], 999_999_998)
+        self.assertEqual(sparse_comp["missing_seed_sample"], list(range(2, 12)))
 
 
 if __name__ == "__main__":
