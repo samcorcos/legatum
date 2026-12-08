@@ -4298,7 +4298,7 @@ impl Planner<'_> {
                     let india_settler_pause = india_hard && {
                         // Avoid endless late-game corrupt colonies that bloat Settler cost,
                         // get sniped, and repeatedly reset the Imperial Diwan's all-Offices gate.
-                        let late_core_full = cities + t.settler_pipeline >= 6
+                        let late_core_full = cities + t.settler_pipeline >= 8
                             && self.view().turn >= 100;
                         let diwan_almost_ready = self.goal_pending()
                             && cities >= 4
@@ -4355,7 +4355,7 @@ impl Planner<'_> {
                                 .filter(|_| {
                                     let cap_ok = india_capital.is_none_or(|cap| {
                                         cap.distance(h)
-                                            <= legatum_core::data::INDIA_CAPITAL_RADIUS + 3
+                                            <= legatum_core::data::INDIA_CAPITAL_RADIUS + 4
                                     });
                                     cap_ok
                                         && self.ctx.own_cities.iter().any(|home| {

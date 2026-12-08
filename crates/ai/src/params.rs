@@ -973,7 +973,7 @@ pub const HARD_SPARTA_BASE_KNOBS: Knobs = Knobs::new(75, 55, 80, 95, 55);
 /// conquest wins while Easy/Normal keep `Knobs::for_faction`.
 pub const HARD_ATHENS_BASE_KNOBS: Knobs = Knobs::new(100, 48, 100, 90, 52);
 
-/// Hard India's base personality before difficulty scaling (#1151): raises mid-game science (90)
+/// Hard India's base personality before difficulty scaling (#1151): raises mid-game science (95)
 /// and economy (100) to compound India's +7%/neighbor city-network bonus and zero-upkeep
 /// Revenue Offices while keeping disciplined core expansion (75) and defense (58).
 /// Easy and Normal keep `Knobs::for_faction`.
@@ -1058,9 +1058,9 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::India, "research_science_percent", 115),
     (Faction::India, "second_front_temperament", -50),
     (Faction::India, "settler_chain_priority", 1200),
-    (Faction::India, "settler_max_site_distance", 6),
-    (Faction::India, "settler_min_site_score", 45),
-    (Faction::India, "settler_open_cities", 5),
+    (Faction::India, "settler_max_site_distance", 7),
+    (Faction::India, "settler_min_site_score", 40),
+    (Faction::India, "settler_open_cities", 6),
     (Faction::India, "storm_forecast", 2),
     (Faction::India, "walls_near_enemy_bonus", 150),
     (Faction::India, "war_siege", 180),
