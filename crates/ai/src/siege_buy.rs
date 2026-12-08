@@ -763,4 +763,55 @@ mod tests {
         );
         assert_eq!(p.siege_savings, 0);
     }
+
+    #[test]
+    fn hard_rome_pre_equips_zero_gold_siege_at_peace_and_normal_rome_does_not() {
+        let mut view = staged(0, 0);
+        // Set Rome at Peace (no walled_war_target), turn 50, with 2 spare Iron.
+        view.players[0].faction = legatum_core::Faction::Rome;
+        view.turn = 50;
+        view.diplomacy.relations.clear();
+        view.supply.push(legatum_core::resources::SupplyView {
+            resource: legatum_core::resources::Resource::Iron,
+            revealed_by: Some(TechId::BronzeWorking),
+            revealed: true,
+            supplied: Breakdown::default(),
+            deposits: Vec::new(),
+            used: Breakdown::default(),
+            idle: Vec::new(),
+            held: Vec::new(),
+            spare: 2,
+        });
+
+        let mut normal = Planner::new(
+            &view,
+            Knobs::for_faction(legatum_core::Faction::Rome),
+            legatum_core::Faction::Rome,
+            1,
+        );
+        normal.difficulty = legatum_core::AiDifficulty::Normal;
+        normal.decisions.siege_for_walls = 1;
+        normal.plan_siege_buys();
+        assert!(
+            siege_bought(&normal).is_empty(),
+            "Normal Rome must not pre-equip Siege at Peace: {:?}",
+            normal.orders
+        );
+
+        let mut hard = Planner::new(
+            &view,
+            Knobs::for_faction(legatum_core::Faction::Rome),
+            legatum_core::Faction::Rome,
+            1,
+        );
+        hard.difficulty = legatum_core::AiDifficulty::Hard;
+        hard.decisions.siege_for_walls = 1;
+        hard.plan_siege_buys();
+        assert_eq!(
+            siege_bought(&hard).len(),
+            2,
+            "Hard Rome should pre-equip 0-Gold Siege at Peace up to spare Iron: {:?}",
+            hard.orders
+        );
+    }
 }

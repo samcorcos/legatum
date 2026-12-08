@@ -400,3 +400,25 @@ fn second_veteran_founds_when_first_takes_the_last_spare_iron() {
         "gold should only be deducted for the single upgrade"
     );
 }
+
+#[test]
+fn newly_promoted_veteran_healed_by_promote_unit_founds_same_turn() {
+    let site = Hex::new(HOME.q, HOME.r + 4);
+    let mut v = at_peace(veteran(rome(1), 1, site, 85).build());
+    // 85 HP + 20 HP from Phase-1 PromoteUnit reaches 100 HP before Phase-5 FoundCity.
+    v.units
+        .iter_mut()
+        .find(|u| u.id == UnitId(1))
+        .unwrap()
+        .promotion_choices = Some([
+        legatum_core::VeteranPerk::Bulwark,
+        legatum_core::VeteranPerk::Shock,
+    ]);
+    let mut p = hard(&v, 1);
+    p.plan_settlers();
+    assert!(
+        founds(&p, 1),
+        "newly promoted veteran at 85 HP with pending +20 HP PromoteUnit should found same turn: {:?}",
+        p.orders
+    );
+}
