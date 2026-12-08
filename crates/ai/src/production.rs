@@ -5078,7 +5078,14 @@ impl Planner<'_> {
                         BuildingKind::Roadworks => self.roadworks_value(c),
                         BuildingKind::WallsOfConstantinople => {
                             let v = self.constantinople_walls_value(c, opt.turns);
-                            if v > 0 { v + k.military * 2 } else { 0 }
+                            if self.faction == Faction::Byzantium
+                                && self.difficulty == legatum_core::AiDifficulty::Hard
+                                && v == 0
+                            {
+                                0
+                            } else {
+                                v + k.military * 2
+                            }
                         }
                         BuildingKind::Walls if self.capital_pressed(c) => {
                             CAPITAL_PRESSED_VALUE + k.military * 2

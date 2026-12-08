@@ -383,8 +383,7 @@ impl Planner<'_> {
                             && !v.units.iter().any(|e| {
                                 e.military
                                     && e.kind != UnitKind::Scout
-                                    && !e.owner.is_barbarian()
-                                    && v.at_war(v.me, e.owner)
+                                    && (e.owner.is_barbarian() || v.at_war(v.me, e.owner))
                                     && e.pos.distance(u.pos) <= 5
                             })
                     };
@@ -521,7 +520,13 @@ impl Planner<'_> {
         let Some(u) = army
             .iter()
             .copied()
-            .filter(|u| u.pos.distance(pos) <= 3 && u.moves_left > 0 && !sole_garrison(u))
+            .filter(|u| {
+                u.pos.distance(pos) <= 3
+                    && u.moves_left > 0
+                    && !sole_garrison(u)
+                    && self.can_defend_at(u, pos)
+                    && self.ctx.reachable(u.pos, pos)
+            })
             .min_by_key(|u| (u.pos.distance(pos), u.ranged > 0, u.id))
         else {
             return;

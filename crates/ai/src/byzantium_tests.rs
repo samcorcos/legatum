@@ -691,42 +691,50 @@ fn hard_byzantium_production_chooser_enforces_walls_start_threshold_and_keeps_st
         .build();
     v.turn = 60;
     let d = v.cities[0].detail.as_mut().unwrap();
-    d.options = vec![
-        opt(
-            ProductionItem::Building {
-                building: BuildingKind::WallsOfConstantinople,
-            },
-            600,
-            35,
-        ),
-        opt(
-            ProductionItem::Building {
-                building: BuildingKind::Granary,
-            },
-            60,
-            4,
-        ),
-    ];
-    let mut p = planner(&v);
+    // Sole option: deferred unstarted >24-turn WallsOfConstantinople before T95 must score 0
+    // on Hard and NOT be selected even with no competing option.
+    d.options = vec![opt(
+        ProductionItem::Building {
+            building: BuildingKind::WallsOfConstantinople,
+        },
+        600,
+        35,
+    )];
+    let mut p = hard_byz_planner(&v);
     p.plan_cities();
     let chosen = p.orders.iter().find_map(|o| match o {
         Order::SetProduction { item, .. } => Some(*item),
         _ => None,
     });
     assert_eq!(
-        chosen,
-        Some(ProductionItem::Building {
-            building: BuildingKind::Granary,
-        }),
-        "unstarted >24-turn WallsOfConstantinople before T95 must score 0 and lose to Granary"
+        chosen, None,
+        "Hard Byzantium must not select unstarted >24-turn WallsOfConstantinople before T95 even as sole option"
     );
 
-    // Once WallsOfConstantinople is already underway, the chooser keeps it even if >24 turns remain.
+    // Easy/Normal preserve the original fallback (`+ k.military * 2`) when helper returns 0.
+    let mut v_late_normal = v.clone();
+    v_late_normal.turn = 295;
+    let mut p_normal = crate::fixture::planner(&v_late_normal, 7);
+    p_normal.difficulty = legatum_core::AiDifficulty::Normal;
+    p_normal.plan_cities();
+    let chosen_normal = p_normal.orders.iter().find_map(|o| match o {
+        Order::SetProduction { item, .. } => Some(*item),
+        _ => None,
+    });
+    assert_eq!(
+        chosen_normal,
+        Some(ProductionItem::Building {
+            building: BuildingKind::WallsOfConstantinople,
+        }),
+        "Normal Byzantium must preserve legacy fallback when constantinople_walls_value returns 0"
+    );
+
+    // Once WallsOfConstantinople is already underway on Hard, the chooser keeps it even if >24 turns remain.
     let mut v_started = v.clone();
     v_started.cities[0].detail.as_mut().unwrap().producing = Some(ProductionItem::Building {
         building: BuildingKind::WallsOfConstantinople,
     });
-    let mut p_started = planner(&v_started);
+    let mut p_started = hard_byz_planner(&v_started);
     p_started.plan_cities();
     let chosen_started = p_started.orders.iter().find_map(|o| match o {
         Order::SetProduction { item, .. } => Some(*item),
@@ -945,5 +953,79 @@ fn hard_byzantium_capital_recall_counts_new_reinforcements_once_and_guard_replac
             to: off(4, 4),
         }],
         "guard_capital must replace UpgradeUnit so unit 1 has exactly one order"
+    );
+}
+
+#[test]
+fn hard_byzantium_guard_capital_skips_water_blocked_unit_and_picks_reachable_defender() {
+    use legatum_core::Terrain;
+
+    // Empty threatened capital at (4, 4); impassable Ocean at (5, 4) and surrounding (6, 4) so
+    // closer unit 1 at (6, 4) (dist 2, with existing UpgradeUnit) cannot reach (4, 4), while
+    // farther unit 2 at (1, 4) (dist 3) has a clear land route into (4, 4).
+    let mut b = ViewBuilder::new(16, 12)
+        .faction(Faction::Byzantium)
+        .city(1, ME, off(4, 4), 6)
+        .unit(1, ME, UnitKind::Spearman, off(6, 4))
+        .unit(2, ME, UnitKind::Pikeman, off(1, 4))
+        .unit(90, ENEMY, UnitKind::Musketman, off(4, 7))
+        .city(20, ENEMY, off(12, 9), 5);
+    for h in off(6, 4).ring(1) {
+        b = b.terrain(h, Terrain::Ocean);
+    }
+    let v = b.build();
+    let mut p = hard_byz_planner(&v);
+    p.orders.push(Order::UpgradeUnit { unit: UnitId(1) });
+    p.guard_capital();
+    assert!(
+        p.orders.contains(&Order::UpgradeUnit { unit: UnitId(1) }),
+        "water-blocked unit 1 must keep its UpgradeUnit order, got {:?}",
+        p.orders
+    );
+    assert!(
+        p.orders.contains(&Order::MoveUnit {
+            unit: UnitId(2),
+            to: off(4, 4),
+        }),
+        "reachable land unit 2 must be chosen to guard the empty capital, got {:?}",
+        p.orders
+    );
+}
+
+#[test]
+fn hard_byzantium_outer_city_garrison_stays_when_barbarian_raider_is_nearby() {
+    // Constantinople under real siege (2 close enemies, allow_outer = true), outer city 2 at
+    // (10, 4) has a lone garrison (unit 2) with a visible barbarian raider adjacent at (11, 4).
+    // Unit 2 must NOT be pulled away to leave city 2 undefended against the raider.
+    let mut v = ViewBuilder::new(24, 16)
+        .faction(Faction::Byzantium)
+        .city(1, ME, off(4, 4), 6)
+        .city(2, ME, off(10, 4), 4)
+        .unit(1, ME, UnitKind::Pikeman, off(4, 4))
+        .unit(2, ME, UnitKind::Pikeman, off(10, 4))
+        .unit(90, ENEMY, UnitKind::Musketman, off(4, 7))
+        .unit(91, ENEMY, UnitKind::Musketman, off(5, 7))
+        .unit(92, PlayerId::BARBARIAN, UnitKind::Spearman, off(11, 4))
+        .city(20, ENEMY, off(20, 12), 5)
+        .build();
+    v.byzantine_capitals = vec![CapitalFallView {
+        player: ME,
+        capital: Some(CityId(1)),
+    }];
+    let mut p = hard_byz_planner(&v);
+    let army: Vec<_> = p
+        .ctx
+        .own_units
+        .iter()
+        .copied()
+        .filter(|u| u.military && u.kind != UnitKind::Scout)
+        .collect();
+    p.secure_capital(&army);
+    assert!(
+        !p.orders
+            .iter()
+            .any(|o| legatum_core::rules::units::order_unit(o) == Some(UnitId(2))),
+        "lone outer-city garrison unit 2 must not be recalled while a barbarian raider threatens city 2, got {:?}",
+        p.orders
     );
 }
