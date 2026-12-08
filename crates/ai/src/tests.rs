@@ -192,6 +192,118 @@ fn adjacent_military_still_defends_threatened_city_over_ruin() {
     );
 }
 
+#[test]
+fn adjacent_military_takes_ruin_when_river_blocks_competing_scout() {
+    use legatum_core::game::{blank_game, spawn_unit};
+    use legatum_core::rules::cities::found_city;
+    use legatum_core::state::Map;
+    use legatum_core::visibility::update_explored;
+
+    let mut setup = GameSetup::all_ai(7);
+    setup.barbarians = false;
+    setup.width = 16;
+    setup.height = 12;
+    setup.players.truncate(2);
+    setup.players[0].faction = Faction::Switzerland;
+    setup.players[1].faction = Faction::Byzantium;
+    let mut map = Map::new(setup.width, setup.height, Terrain::Grassland);
+    let ruin = off(7, 5);
+    let before_ruin = off(6, 5);
+    // Scout is 3 hexes west on flat land; an unbridged river on the last edge raises its
+    // 3-hex route from 3 moves to 4, so it cannot reach the ruin this turn.
+    map.set_river_edge(before_ruin, before_ruin.direction_to(ruin).unwrap());
+    map.get_mut(ruin).unwrap().ruin = true;
+    let me = PlayerId(0);
+    let rival = PlayerId(1);
+    let mut state = blank_game(&setup, map);
+    let settler = spawn_unit(&mut state, me, UnitKind::Settler, off(1, 5));
+    found_city(&mut state, settler, &mut Vec::new()).unwrap();
+    let enemy_settler = spawn_unit(&mut state, rival, UnitKind::Settler, off(14, 10));
+    found_city(&mut state, enemy_settler, &mut Vec::new()).unwrap();
+    let scout = spawn_unit(&mut state, me, UnitKind::Scout, off(4, 5));
+    let spearman = spawn_unit(&mut state, me, UnitKind::Spearman, off(8, 5));
+    for i in 0..state.map.len() {
+        state.player_mut(me).explored.set(i);
+    }
+    update_explored(&mut state);
+    let view = player_view(&state, me);
+    let mut brain = ScriptedBrain::with_knobs(
+        Faction::Switzerland,
+        7,
+        me,
+        Knobs::for_faction(Faction::Switzerland),
+    );
+    let orders = brain.orders(&view);
+    assert_valid(&view, &orders);
+    assert!(
+        orders.iter().any(|o| matches!(
+            o,
+            Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. }
+                if *unit == scout && *to == ruin
+        )),
+        "precondition: Scout should target the ruin so the competing-order river check runs"
+    );
+    assert_eq!(
+        move_target(&orders, spearman.0),
+        Some(ruin),
+        "adjacent Spearman should claim the ruin when an unbridged river keeps the Scout short"
+    );
+    let mut all_orders = std::collections::BTreeMap::new();
+    all_orders.insert(me, orders);
+    all_orders.insert(rival, Vec::new());
+    let (resolved, _) = resolve_turn(&state, &all_orders);
+    assert!(
+        !resolved.map.get(ruin).unwrap().ruin,
+        "resolved turn must collect the ruin"
+    );
+}
+
+#[test]
+fn adjacent_military_defends_threatened_supply_deposit_over_ruin() {
+    use legatum_core::resources::{DepositView, SupplyView};
+    use legatum_core::types::Breakdown;
+
+    let home = off(5, 5);
+    let deposit = off(8, 5);
+    let enemy = off(11, 5); // distance 6 from city (outside city threat), distance 3 from deposit
+    let defender = off(4, 5);
+    let ruin = off(3, 5);
+    let mut view = ViewBuilder::new(16, 12)
+        .city(1, ME, home, 3)
+        .unit(1, ME, UnitKind::Spearman, defender)
+        .unit(2, ENEMY, UnitKind::Spearman, enemy)
+        .ruin(ruin)
+        .build();
+    let mut supplied = Breakdown::default();
+    supplied.add("deposit", 1);
+    let mut used = Breakdown::default();
+    used.add("users", 1);
+    view.supply.push(SupplyView {
+        resource: Resource::Iron,
+        revealed_by: None,
+        revealed: true,
+        supplied,
+        deposits: vec![DepositView {
+            hex: deposit,
+            city: Some(CityId(1)),
+            mined: true,
+            pillaged: false,
+            blocked: false,
+            supply: 1,
+        }],
+        used,
+        idle: Vec::new(),
+        held: Vec::new(),
+        spare: 0,
+    });
+    let orders = scripted(&view);
+    assert_ne!(
+        move_target(&orders, 1),
+        Some(ruin),
+        "only defender near a threatened supply deposit must not detour onto an adjacent ruin"
+    );
+}
+
 /// A mid-game view on the full 48x32 map: 6 own cities, ~30 own units, enemies and fog.
 fn midgame_view() -> PlayerView {
     let mut b = ViewBuilder::new(48, 32)
