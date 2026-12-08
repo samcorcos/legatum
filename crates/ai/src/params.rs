@@ -285,7 +285,6 @@ decision_params! {
     flower_wars_value: 100, 0, 300, "Aztec captive value as a percent of the nearest city growth cost; rivals value denying captives with ranged units and Walls";
     egypt_food_buildings: 0, 0, 1, "Hard Egypt: value buildings by turns of surplus Food and lost growth, and wait for growth after the Royal Granary (1: on)";
     chariot_archer_bonus: 0, 0, 300, "Production value added to Egypt's Chariot Archer (its Archer: 3 moves, +40% shooting the melee line) while the army is below quota, so Egypt fields its fast defender against a foot rush (Sam, 2026-11-25)";
-    egypt_grow_to: 0, 0, 20, "Hard Egypt on the Nile: while no enemy or Barbarian military unit is in sight within 8 hexes of a city, the city chooses Grow instead of a Settler or combat unit until it reaches this population (0: off)";
     egypt_peace_army: 0, 0, 300, "Hard Egypt on the Nile: while no enemy or Barbarian military unit is in sight within 8 hexes of a city, the city chooses Grow instead of a new combat unit once Egypt's land army (Scouts aside) is at least this percent of its city count, at least 1 (0: off)";
     egypt_grow_payback: 30, 0, 200, "Egypt on the Nile: a city chooses Grow instead of a building, wonder or improvement when the Food the next population costs is repaid by its extra surplus within this many turns (0: never grows by choice)";
     scribe_bias: 0, 0, 300, "Research value added to Writing, Code of Laws and Philosophy; former hard-coded faction bias (climb program stage 1): Athens 140";
@@ -375,9 +374,6 @@ decision_params! {
     purchase_min_value: 0, 0, 150, "Minimum production decision value for a discretionary purchase";
     frontline_purchase_radius: 5, 2, 9, "Visible enemy approach distance that triggers defensive purchases";
     research_military_percent: 100, 40, 200, "Weight military technology preferences";
-    counter_tech: 0, 0, 1, "Hard: when an observed rival outclasses the field army, research the cheapest available matching counter or advance toward its era";
-    trailing_science_focus: 0, 0, 1, "Hard (opt-in candidate, default 0 awaiting hill-climb gate): when trailing the public leader in era, VP, or science pace, boost Library, University, and Research Lab in safe productive cities (never overriding city defense emergencies) and boost science-building techs (0: off)";
-    leader_counter_research: 0, 0, 1, "Hard (opt-in candidate, default 0 awaiting hill-climb gate): steer tech value toward current-era units and Air Defence that counter visible units of leading rivals, respecting value-per-Science and hysteresis (strict Pillar 6: visible units and air contacts only; 0: off)";
     research_economy_percent: 100, 40, 200, "Weight economic technology preferences";
     research_science_percent: 100, 40, 200, "Weight science technology preferences";
     production_military_percent: 100, 40, 200, "Weight military unit production preferences";
@@ -396,7 +392,6 @@ decision_params! {
     late_capture_value: 100, 0, 200, "Hard: value a capture that starts our VP hold or breaks a rival hold even if the win-chance softmax is saturated, and value a feasible city-by-city elimination path in a late duel; percent of the secondary race value (0: off)";
     sentry: 1, 0, 2, "Hard: a Scout stands sentry by the nearest city of each rush-capable or aggressive neighbour (2: of every bordering rival)";
     sentry_needs_sites: 1, 0, 1, "Hard: while an empire with fewer than four cities knows no good city site, its Scouts explore instead of standing sentry or watching approaches (0: off; Mongols 8.9.73.1 review: the Swiss sentry stood by his capital T7-T63 and the Swiss never settled)";
-    scout_recon_before_passive_sentry: 0, 0, 1, "Hard (opt-in candidate, default 0 awaiting paired full-game and held-out acceptance, #524): while an unexplored frontier remains and any living rival still has cities whose locations are unknown in our PlayerView, defer passive sentry duty until after exploration while keeping active war, border-massing, visible nearby military, and early (< 4 cities) stronger rush-capable neighbours on sentry first (0: off, preserves shipped sentry-first behavior)";
     army_growth_trigger: 150, 0, 400, "Hard: before turn 40, a rival within 12 hexes whose public army exceeds ours by this percent is a border threat (0: off)";
     rush_walls: 1, 0, 1, "Hard: a rush-capable rival within 12 hexes (or unplaced, in small lobbies or before rush_prior_turn) brings the Walls tech, a shooter and Walls first";
     rush_prior_turn: 45, 0, 100, "Hard (with rush_walls): before this turn a rush-capable rival whose cities we have not seen makes our capital a border city in a lobby of any size, not only of four or fewer (0: off, small lobbies only). Default 45 since 2026-12-05: one seat vs five, 4,000 paired held-out games, VP share +0.45 +/- 0.17 points, wins +0.2 +/- 0.7, seats eliminated before turn 50 381 to 241, cities on turn 100 4.23 to 4.37; recorded human early conquests replayed on their maps succeed on time 61% to 48% (tools/ai-quality/rush_replays.py)";
@@ -456,7 +451,6 @@ decision_params! {
     contain_share: 250, 0, 1000, "Hard: permille of the leader's win chance a containment war at full strength and reach takes away";
     contain_campaign: 1, 0, 1, "Hard: a containment war marches on the target's softest VP-bearing city and runs a campaign there (playtest 8.4)";
     coalition_alliance: 1, 0, 1, "Hard: an Alliance between two teams at war with the same leader weighs upkeep against the leader's win instead of applying the 20-turn treasury veto (playtest 8.4)";
-    vp_hold_contain_coalition: 0, 0, 1, "Hard (opt-in candidate, default 0 awaiting paired hill-suite/AI-gate validation, #607): during an active rival VP hold (hold::rival_hold_of), break passive Economy/Peace review_turn locks to switch to a higher-valued war plan against the holder, allow Contain against the holder to bypass the funded-forecast commit gate and +100 urgent_front gap with 2+ non-Scout military units or an active leader front, and (with coalition_alliance) accept/retain a non-holding partner already fighting the holder even before our own declaration (0: off, preserves shipped behavior)";
     search_race: 1, 0, 1, "Hard+Search: a containment option's rollout mean gains its analytic leader's race, the part of its worth past the rollout horizon (playtest 8.4)";
     campaign_march_patience: 0, 0, 24, "Hard Sparta: turns a chosen, still-unwalled Campaign may stage despite a temporarily missing siege forecast";
     planned_stage: 0, 0, 1, "Hard Sparta: stage the field force toward a chosen Campaign city before its local siege can open";
@@ -472,7 +466,6 @@ decision_params! {
     sack_loss_percent: 60, 0, 200, "Hard, Celts, strike value: percent of a city's keep value a sack counts as the victim's lost output, in place of the keep value itself (a kept city is worth that to its captor; a razed one is worth the harm to its owner)";
     raze_value: 1, 0, 1, "Hard (decision audit 2026-10-31: Hard razed captured cities in four of the designer's five wins; he kept them all): keep or raze a captured city by value, its output over 40 turns from our yield per population, and growth, less the Decadence its output adds, against the Gold to defend it or the forecast loss to its former owner; razing pays population x 10 Gold (0: the pressure gate and city_keep_value comparison); default 1 since 2026-10-31: 2,048-game gate (batch w29-1031-013833, control 358/2,048) with buy_hold 3: seat-only +5.03 pp [+2.98, +7.08], opponents-only +3.47 [+1.48, +5.46]; alone, opponents-only +2.10 [+0.44, +3.76]";
     buy_hold: 3, 0, 3, "Hard (decision audit 2026-10-31: in the designer's seat Hard made 80 to 396 purchases a game, he made 0 to 7): a purchase competes with keeping the Gold. Routine purchases (buildings, improvements, Settlers, surplus army) spend only the Gold above its later uses, the upgrade bill for units whose next form is researched or due within 10 turns and, at war or under threat, a defender for each threatened city (two at most), capped at 25 turns of income; upgrades, rescues, door defense, threat, victory, goal and hoard purchases don't see it (2: readiness and frontline defenders also leave it unless an attack can reach the city this turn; 3: it also banks the army spike, the dearest unit we can buy now for each of up to four cities); default 3 since 2026-10-31: 2,048-game gate (batch w29-1031-013833, control 358/2,048) with raze_value 1: seat-only +5.03 pp [+2.98, +7.08], opponents-only +3.47 [+1.48, +5.46]; alone, opponents-only +2.54 [+0.53, +4.55]";
-    imminent_city_defense: 0, 0, 1, "Hard (#366, default-off candidate pending paired full-game and short-warning-cohort validation): release buy_hold >= 2 held Gold and military_upgrade_hold in buy_ready_defenders and buy_frontline_defender when a city faces a visible at-war enemy within 2 strike turns or is the empire's lone underdefended city at war (<= 1 combat unit), suppress optional economic BuyItem purchases in plan_buy and plan_opening_buy while such a city can still buy a defender, treat undefended imminent threats and underdefended last cities at war as exposed_capture in plan_emergency_production, and fall back to training the fastest available combat defender in door_production when arrival <= 2 and no combat unit finishes within arrival + DOOR_TURNS (0: shipped behavior)";
     raze_pressure_percent: 130, 0, 400, "Hard: enemy counterattack pressure relative to the local garrison above which a captured city may be razed after loot, denial and keep value are compared (0 permits consideration under any pressure)";
     supply_value_percent: 100, 0, 300, "Strategic supply (user, 2026-10-19: resources are a reason for war): a known strategic deposit (each era's resource) is worth this percent of the Production its supply would put to work, idle users first, then cities ready for the era's key building and units waiting to upgrade; counted in campaign targets (and the owner's loss), city sites and Mines (0: deposits are only tiles)";
     industry_priority: 300, 0, 1000, "Strategic supply: a Forge or Factory with the supply it uses spare is worth this many production points per Production per turn it yields, on top of its payback value, so a city with a Workshop and spare Iron (or a Forge and spare Coal) builds it ahead of lesser buildings (0: payback value only)";
@@ -516,7 +509,6 @@ decision_params! {
     campaign_commit: 300, 0, 1000, "Hard: value charged to any plan that walks away from a Campaign war we declared while its target city stands open (no Walls), for peace or another war (0: off; playtest 8.9.2 Sparta; default 300 since 2026-10-17)";
     peace_redeclare: 2, 0, 2, "Hard: while the army holds a city it just captured (2: or fought the enemy in the last 8 turns), no Peace (offered or accepted) with an enemy whose charges for declaring again (aggressor risk, second front, broken peace, peace credibility) exceed the retaliation it can bring meanwhile, unless the empire is endangered (playtest 8.9.5 Athens: Sparta signed Peace after every capture and declared again, Nagoya changed hands 11 times; 0: off; default 2 since 2026-10-21: all-AI wars per game 47.2 -> 36.3, declarations within 10 turns of a Peace 13.4 -> 8.1 per game, human-seat benchmark seat-only -0.6 pp [-3.2, +2.1], opponents-only -1.2 [-4.5, +2.1])";
     peace_pair_scope: 1, 0, 1, "All difficulties: price Peace for the named enemy only, preserving other wars; value removing one member of an enemy Alliance while its ally still fights (0: legacy global-danger valuation)";
-    multifront_war_cap: 0, 0, 1, "Opt-in candidate (default 0 awaiting paired hill_suite acceptance, #608): cap prospective offensive wars (including automatic defender joins) at 2 fronts unless targeting a VP countdown holder, block a 2nd non-coalition offensive front while endangered/collapsing/below 90% of current enemies, add secondary-front Peace consolidation (overextended_multifront, bypassing peace_redeclare and rival_redeclare_percent even with a dominant army), and check combined-enemy strength in deals winning_war/losing_war on 2+ fronts (0: off, preserves shipped behavior)";
     siege_window: 0, 0, 8, "Hard: rounds past the arrival that the siege forecast and the city-assault check play out (0: the built-in four; combat lab 2026-10-17: a four-round window calls a third of winnable cities hopeless, melee storms often take five or six)";
     runaway_read: 1, 0, 1, "Hard: read an economic runaway from public signs: the threat race starts at 30% of the target and adds a live faction goal and the public Power lead; the strict VP leader is not discounted by distance; such a leader is containable from 30% (0: off; playtest 8.9.2 Switzerland; default 1 since 2026-10-18 with coalition_front and walled_quota 4: seat-only +1.5 pp [-0.4, +3.3], opponents-only -0.5 [-2.7, +1.8] at 256 salts; Golden Horde 43% -> 100%)";
     leader_commit: 0, 0, 2, "Hard: wars on the leader are commitments: a plan that ends our war with the strict VP leader at half its target pays the VP that war could still take; 2 also makes every faction declare a Contain war only with a funded siege route to a named city (contain_commit) (0: off; playtest 8.9.2 Switzerland, user 2026-10-17)";
@@ -594,7 +586,6 @@ decision_params! {
     aztecs_playbook: 0, 0, 7, "Hard Aztecs (the designer's two Playtest 8.9.22 wins, 2026-11-05; docs/sim-results/ai-quality/aztecs-playbook-1105/README.md): bit flags for his plan, each a valuation on the Aztec seat only. 1: Walls first in every frontier city (an unallied rival empire's known city within open_prize_radius), and Walls before the shooter whenever no visible army can arrive first (the stock rule also assumes one from the rival's nearest city, and waits for the opening's hand-off); he queued Walls first in 26 of his new or captured cities while Hard in his seat lost its fresh unwalled colonies (Tlacopan T77, Xochimilco T123) to neighbours at war. 2: the New Fire as the closer: when the rite starts the VP hold, only the cities it shrinks must be clear of an enemy army (he kindled it at War with four empires on T144, 8 to 10 VP, and won on that hold; the stock rite waits while any city has an enemy army within three hexes). 4: a lean war army: a conquest or containment war wants one unit per city plus 1, not plus army_war_extra (5); he fought every war with 4 to 9 units for up to 20 cities, and Hard in his seat held 9 to 12 units for 6 cities (AI-only screening, Aztec seats only: plus 2 +1.6 pp, plus 1 +2.9 pp, plus 0 +2.7 pp of Aztec win rate) (0: off; 7: all three). Hard Aztecs play 7 by default since 2026-11-05 (`BUILTIN_FACTION_DECISIONS`)";
     walls_garrison: 1, 0, 1, "Hard, every faction (strategy-gap quota ablation, 2026-11-05; docs/design/strategy-gap/fable.md arm A3): the `swiss_playbook` 1 rule without its faction test. A city's Walls are its garrison: a walled city (or one with Walls under way or buildable) needs no troop of its own, so the garrison floor counts only the other cities beyond the two free units, a founded city's Walls are priced as the troop they replace, Walls come before the anticipatory shooter, and Masonry gains the Swiss Redoubt's research bonus. The Hard peacetime quota still counts every city except under `army_banker` (0: off). Shared default 1 since 2026-11-06 (docs/sim-results/strategy-gap-1105/: 4,096 eight-empire Hard games per arm, own effect +1.7 to +5.0 pp for each of the eight factions it reaches, held out on seed 8241001; human-seat gate rivals arm -3.03 pp [-5.37, -0.78], seat arm +1.90 [-0.20, +4.10])";
     india_playbook: 0, 0, 6, "Hard India plays the designer's 8.9.25 plan (2026-11-05 review, section 4d; docs/sim-results/ai-quality/india-playbook-1105/): bit flags, India only. Bit 1 (Walls as a city's garrison) is retired: every Hard faction plays it through `walls_garrison` since 2026-11-06. 2: remove India's extra network guard and use the shared defend margin (200) and door defense (100). 4: while at War with the strict VP leader at 60% of its target, refuse Peace. Shared default 0; Hard India plays 2 via BUILTIN_FACTION_DECISIONS. Measured on the pre-`walls_garrison` AI: bits 1+2 gained 6.03 percentage points [+4.79, +7.27] of India win share and 5.27 [+4.03, +6.52] on held-out seed 8241001, bit 1 alone 4.39 and bit 2 alone 1.06 [-0.01, +2.13]; bit 4 alone measured -0.05 and stays off";
-    operation_assembly_capture: 0, 0, 1, "Opt-in candidate: an assembling operation may use one adjacent unreleased melee unit to capture its visible empty zero-HP target at war when the known route and melee risk checks pass; does not enable operations or change their phase (0: off)";
     operations: 0, 0, 1, "Hard (AI strategy reset increment 1b, 2026-11-07): honour a committed operation (`operation.rs`): its rostered units take orders from the operation executor before every other military pass (a home city actually under attack releases the units near it, logged), its plan outranks the plan layer and faction rules such as Sparta's campaign rule until it completes or aborts, a strike declares War when assembled and refuses Peace while it runs, and a bought strike spends the treasury where the strike assembles. Nothing in live play creates an operation yet; offline only (`operation_search`) (0: off)";
     forecast_garrison_holds: 1, 0, 2, "Hard (siege forecast calibration, 2026-11-08; `opportunity.rs::forecast_siege_rounds`): the strike forecast no longer has the besieged city's own garrison charge out at the weakest attacker every round; it holds the city and only shoots if it can. In the combat lab Hard garrisons made 0 melee sorties in 403 siege turns, and the old assumption made the forecast call winnable storms hopeless. 1: only in the siege stance's storm test (`breach.rs`); 2: in every siege forecast, including the plan layer's campaign and Peace valuations (on India 8.9.25 from T80, level 2 kept a losing war going: seat −12.5 pp). 0: off. Default on since 2026-11-08 with forecast_garrison_holds 1, siege_stance 6, stance_home_guard 6 and stance_plan_war 1 (docs/sim-results/ai-quality/siege-forecast-1108/: combat lab 29.8% to 41.7%, war suite +5.6, designer seat at 200 salts +1.2 [-0.5, +2.9] (held out +0.5 [-2.0, +3.0]), human seat seat-only +1.46 [-0.05, +2.98] and rivals-only -1.86 [-3.61, -0.10])";
     stance_plan_war: 1, 0, 1, "Hard, with siege_stance (2026-11-08, from the India 8.9.25 designer-seat losses): the storm and siege stance only take on cities of the enemy the plan fights (its Campaign or Contain war) and the running campaign's or conquest's city. A stance on any other war's city turned a dead war into a pressing one, so Hard refused the Peace it signs without the stance. 0: off. Default on since 2026-11-08 with forecast_garrison_holds 1, siege_stance 6, stance_home_guard 6 and stance_plan_war 1 (docs/sim-results/ai-quality/siege-forecast-1108/: combat lab 29.8% to 41.7%, war suite +5.6, designer seat at 200 salts +1.2 [-0.5, +2.9] (held out +0.5 [-2.0, +3.0]), human seat seat-only +1.46 [-0.05, +2.98] and rivals-only -1.86 [-3.61, -0.10])";
@@ -603,17 +594,13 @@ decision_params! {
     refit_before_siege: 1, 0, 3, "Hard (Lab card After the Riflemen, 2026-11-13, docs/sim-results/ai-quality/campaign-holds-1113/; `siege_buy.rs::wall_proof_refits`): Gold goes to a refit that brings Siege built in before Siege is bought. The force near the walled city our war marches on: each unit whose refit gives a Siege-built-in kind, orderable now or unlocked by the technology we finish within this many turns, keeps its refit Gold in hand (cheapest first, as far as Gold plus that many turns of income reaches); Siege is bought only beyond it, never for a unit about to refit, and nothing is saved for Siege while a refit waits. In 26 of 50 runs Hard bought Siege for a Horseman on T135, a turn before Cannonry, and could not refit two Arquebusiers to Field Cannons (74 Gold each, Siege built in); 24 of those 26 lost. 0: off. Default 1 since 2026-11-14 (designer approved after the full-game gate, docs/sim-results/ai-quality/refit-gate-1114/: 1,024 paired human-seat games, win 33.1% to 34.9%, +1.8 pp [0.0, +3.7], no measure worse)";
     runaway_coalition: 55, 0, 63, "Hard (designer's Horde scenario and the 8.9.26 reviews, 2026-11-07; `runaway.rs`): bit flags against a runaway leader read from public information only (the strict VP leader with a VP lead, an army lead, cities captured recently, empires eliminated, or a hold). 1: diplomacy: an Alliance with anyone at war with the runaway is valued by how much of the runaway's army the pair can bring, a call to arms against it is answered, and no Peace is offered to or accepted from it while it runs away (unless one of our cities is about to fall). 2: second front: an empire at war with the runaway, or allied with one that is, commits an operation (`operation.rs`, the executor honoured for it) on the runaway's weakest city in reach when half the runaway's public army is visibly 8+ tiles from that city 4: standing bloc (A1, 2026-11-08, designer's wariness design): each empire keeps a hidden wariness toward every other from public signs (recent captures, 3 to 5 a roll-over and 1 to 2 almost nothing; eliminations; visible army build-up; VP lead; all scaled by nearness), and values an Alliance, at Peace included, with a partner wary of the same empire by the weaker wariness, the share of that empire's army the pair can bring and adjacency, chosen by a seeded draw; the bloc-size cost is waived for a bloc wary of the same empire. 16: coalition wars fight at once: at war with an empire we are wary of that another empire also fights, an operation strikes its weakest reachable city with no army-away test, keeping one defender in each city its army is near. 32: wary guard: one extra home troop per city within 10 tiles of the empire we fear most, by seeded draw (docs/design/ai-strategy/eu4-coalitions-2026-11-08.md). 8: strike a hollow runaway (A2): a runaway counting down or reading as hollow is struck on any weakly held city in reach by an operation that needs no army away and no war under way (it declares when assembled). Default 55 since 2026-11-08 (bits 1, 2, 4, 16, 32; bit 8 off; main's call after the 55 arm: seat +0.39 pp, designer seat held out 57.4 -> 58.5; docs/sim-results/ai-quality/coalition-bloc-1108/); bits 1 and 2 were on (3) since 2026-11-07 (lead's call): Horde scenario Byzantine starting cities held 0.50 -> 3.12, Peace with the Mongols 1.25 -> 0.59 a run, Sparta's second front in 41 of 64 runs; full games barely move (human-seat rivals arm +0.54 pp [-0.88, +1.90], census best/worst 2.45 -> 2.37 and 2.51 -> 2.46): the gate's Hard seat is rarely the runaway, the designer usually is (docs/sim-results/ai-quality/coalition-front-1107/)";
     coalition_pact: 1, 0, 1, "Hard (coalition pact, rules 97, #891; `runaway.rs::coalition_pledge`): join the coalition pact against the race panel's coalition target by a seeded draw each turn whose percent is half our hidden wariness of it (no cutoff to game). The pact itself launches the members' joint declaration (`diplomacy::pact`). 0: never pledge";
-    runaway_bloc: 0, 0, 3, "Hard: 1 reads public Alliance sides as one runaway bloc for VP, army, captures and wariness, with every member a threat target; 2 offers and accepts Peace with another noncollapsing defender of that runaway bloc after eight idle war turns and without a nearly captured city. 0 preserves the existing single-team read";
     reachable_wars: 1, 0, 1, "Hard (Germany 8.9.43 review, 2026-11-15): a new Contain, runaway-leader Campaign, or coalition war needs two own field units near the same known target city and enough local army to meet nearby defenders, a per-city share of unseen public army and one-turn nearby purchases from public Gold. A new Contain or Campaign war waits after a recent Campaign against another empire; a Contain declaration during another war and a second-front operation need a funded campaign forecast. 0: old declaration pricing";
     leader_war: 1, 0, 1, "Hard (Swiss 8.9.72 review, idea 58): a VP contender's clearly best Contain war may replace a different front when two units can reach a known city before the race closes. The reach estimate counts purchases near that city; Swiss Gold within one defender purchase of the Reserve is valued as VP at risk. 0: keep reachable_wars without the exception";
     held_shot_stepin: 1, 0, 1, "Hard (hill-climb candidate D2, a bug on every rules version made worse by rules 47's held shots; `military.rs::may_close_into`): a free unit closing in on its own besieged city (the `relief` branch of `defend`, taken when every safe tile beside the city is taken or under fire) no longer steps into the city itself when the city is at 0 HP and the unit cannot survive there (`can_defend_at` false). Traced on M51-geneva: the Swiss Horseman at 100 HP stepped into empty Geneva on T67 with six Cataphracts in range and six in melee reach, so the held volley and the charge killed it with the city lost anyway. 0: it may step in";
     storm_fallen: 1, 0, 1, "Hard (rules-50 stall trace, seed 21999: Egypt held Mongol Karakorum at 0 HP for 888 turns to the 1,200-turn cap with 21 units within 8 hexes and 3 melee attacks in all; the coastal city has two land neighbours, one held by Egypt's own CombatDrone shooting from it, so every charger's staging search found no tile and held, and an adjacent Mongol unit kept the open-city capture off it; `military.rs::storm_fallen`): before withdrawals and strikes, a fallen (0 HP) enemy city at war whose every land neighbour is held is stormed by a free charger beside it whose forecast is not too risky; otherwise the nearest charger in the open-city radius works in through our own non-capturing units, swapping places each turn with the one on its next step. Units near an own threatened city stay home. A city with a free land tile beside it is left to the ordinary passes (an earlier version that also staged chargers there moved B40-zürich-139 by -29 pp) (0: off)";
     german_industry_food: 1, 0, 1, "Hard Germany prices the Food lost to each Production building, especially in a small city; 0 restores the former Ruhr Foundry-only Food valuation";
-    early_army: 0, 0, 3, "Hard (survive the rush; `production.rs::early_army_build`): before turn 30 a city with nothing under way trains the cheapest melee unit while the empire's combat units, fielded and under way, number fewer than the floor: 2 from turn 3 and 3 from turn 12, capped at this value. Real games showed 58% of Hard empires still on their starting unit at turn 20. Off: in full games it cost cities (T40 -0.21) (0: off)";
     keep_unit_build: 2, 0, 2, "Hard (survive the rush; `production.rs::keeps_unit_build`, `keeps_committed_unit`): a combat unit under way is reconsidered only for another combat unit, once it holds Production only for a newer era's unit, and not even for a newer combat unit if it finishes within 2 turns or is non-obsolete and at least half built (shared with threat/emergency passes when finishing before any forecast siege deadline); 2: Walls may still replace it unless the unit finishes next turn (0: any switch). Default 2 since 2026-11-26: rusher test capital lost by T100 70.0% to 66.0%, full games win 14.8% to 15.0% (400 seeds, one seat vs five); level 1 cut rusher losses to 57% but lowered full-game survival 5.5 points (docs/learnings/2026-11/26-survive-the-rush-genes.md)";
-    war_footing: 0, 0, 2, "Hard (survive the rush; `production.rs::war_footing_build`): while an empire at war with us has a military unit within 8 hexes of a city, that city stops a non-military build that is more than two turns from done and trains the strongest quick defender, after finishing Walls under way; 2: only in a war declared on us, and only while the threat near the city exceeds its local defence (0: off; level 1 cut full-game wins 14.8% to 7.0%, level 2 measured neutral)";
     capital_keep: 0, 0, 1, "Hard (survive the rush; `capitals.rs::guard_capital`): while a military unit of an empire at war with us stands within 6 hexes of our capital, the capital is never left empty: the last unit inside stays, and an empty capital calls the nearest free unit within 3 hexes that is not another city's only garrison (0: off)";
-    capital_coalition: 0, 0, 1, "Hard (survive the rush; `runaway.rs::capital_coalition_declaration`): an empire that holds another empire's original capital and captured a city in the last 15 turns is declared on by a Hard neighbour at Peace with it, within 8 to 16 hexes, at no other war, whose public army is at least half the captor's, when the declaration is legal and breaks no treaty (0: off)";
     science_containment: 0, 0, 1, "Hard (opt-in candidate, default 0 awaiting paired Hard evaluation, #599): read public research-growth pressure (`threat::science_pressure`: realized public Science/era lead plus discounted unrealized Athenian Lyceum city-base capacity) to add a bounded <=35% expansion-denial bonus for safe border sites inside a scaling science rival's Settler reach (`civilians.rs::science_land_contest_value`), reprice feasible Campaign/Contain targets against it (`plan.rs`), and allow early pre-VP Contain nomination subject to home-safety, single-front, funded siege-route, and >=80% coalition-force guardrails (`plan.rs::science_containment_target`) (0: off, preserves shipped behavior)";
     @retired [
         // Class B batch 2 (#1109).
@@ -632,6 +619,11 @@ decision_params! {
         capture_horizon, contain_after_campaign, peace_retaliation, plan_persist_skip, peace_strong,
         peace_prize, peace_siege_value, coalition_own_read, border_raid, assault_wing,
         assault_wing_forecast, era_transition_scoring, sparta_search_only,
+        // Class B batch 4.
+        early_army, war_footing, imminent_city_defense, egypt_grow_to,
+        scout_recon_before_passive_sentry, operation_assembly_capture, counter_tech,
+        trailing_science_focus, leader_counter_research, vp_hold_contain_coalition,
+        multifront_war_cap, runaway_bloc, capital_coalition,
     ]
 }
 
@@ -927,14 +919,14 @@ pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
 /// Hard-only built-in per-faction decision defaults applied on top of `BUILTIN_FACTION_DECISIONS`.
 const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     // Hard Aztecs (#1088): lean peacetime guard and disciplined 2nd-front temperament.
-    // Easy/Normal keep `BUILTIN_FACTION_DECISIONS`; `multifront_war_cap` stays opt-in (#608).
+    // Easy/Normal keep `BUILTIN_FACTION_DECISIONS`.
     (Faction::Aztecs, "army_hard_extra", 1),
     (Faction::Aztecs, "second_front_temperament", -50),
     (Faction::Rome, "walls_near_enemy_bonus", 150),
     (Faction::Rome, "second_front_temperament", -50),
     // Hard Sparta (#1050): keep the committed conquest opening while clearing legacy
     // pre-upkeep war-bloat/detour overrides and raising the recovery floor to 50.
-    // Easy and Normal keep `BUILTIN_FACTION_DECISIONS`; `multifront_war_cap` stays opt-in (#608).
+    // Easy and Normal keep `BUILTIN_FACTION_DECISIONS`.
     (Faction::Sparta, "army_hard_extra", 0),
     (Faction::Sparta, "army_item_bonus", 0),
     (Faction::Sparta, "sparta_march_min_hp", 50),
@@ -2022,7 +2014,6 @@ mod tests {
             }
         }
         assert_eq!(expected_hard.base, HARD_ROME_BASE_KNOBS);
-        assert_eq!(expected_hard.decisions.multifront_war_cap, 0);
         assert_eq!(expected_hard.decisions.walls_near_enemy_bonus, 150);
 
         // Explicit equal-default JSON overrides must win over Hard Rome's built-in defaults
@@ -2053,7 +2044,6 @@ mod tests {
                 brain.knobs,
                 difficulty::scale_knobs(stock_rome, AiDifficulty::Hard)
             );
-            assert_eq!(brain.decisions.multifront_war_cap, 0);
             assert_eq!(brain.decisions.walls_near_enemy_bonus, 0);
         }
 
@@ -2068,7 +2058,6 @@ mod tests {
             AiDifficulty::Hard,
             &blank_rt,
         );
-        assert_eq!(blank_rt_brain.decisions.multifront_war_cap, 0);
         assert_eq!(blank_rt_brain.decisions.walls_near_enemy_bonus, 150);
 
         // Case 1 — Rename-only parity on `--print-ai-params` export: changing only the
@@ -2092,7 +2081,6 @@ mod tests {
                 AiDifficulty::Hard,
                 params,
             );
-            assert_eq!(rome.decisions.multifront_war_cap, 0);
             assert_eq!(rome.decisions.walls_near_enemy_bonus, 150);
             assert_eq!(
                 params
@@ -2135,7 +2123,6 @@ mod tests {
                 AiDifficulty::Hard,
                 params,
             );
-            assert_eq!(rome.decisions.multifront_war_cap, 0);
             assert_eq!(rome.decisions.walls_near_enemy_bonus, 0);
             assert_eq!(
                 params
@@ -2174,7 +2161,6 @@ mod tests {
                 AiDifficulty::Hard,
                 params,
             );
-            assert_eq!(b.decisions.multifront_war_cap, 0);
             assert_eq!(b.decisions.walls_near_enemy_bonus, 0);
         }
 
@@ -2201,7 +2187,6 @@ mod tests {
             AiDifficulty::Hard,
             &legacy_untouched,
         );
-        assert_eq!(legacy_brain.decisions.multifront_war_cap, 0);
         assert_eq!(legacy_brain.decisions.walls_near_enemy_bonus, 150);
         assert_eq!(
             legacy_untouched
@@ -2233,7 +2218,6 @@ mod tests {
             AiDifficulty::Hard,
             &legacy_renamed,
         );
-        assert_eq!(legacy_renamed_rome.decisions.multifront_war_cap, 0);
         assert_eq!(legacy_renamed_rome.decisions.walls_near_enemy_bonus, 150);
         assert_eq!(
             legacy_renamed
@@ -2268,7 +2252,6 @@ mod tests {
             AiDifficulty::Hard,
             &legacy_with_fo,
         );
-        assert_eq!(legacy_with_fo_rome.decisions.multifront_war_cap, 0);
         assert_eq!(legacy_with_fo_rome.decisions.walls_near_enemy_bonus, 0);
         assert_eq!(
             legacy_with_fo
@@ -2301,7 +2284,6 @@ mod tests {
             AiDifficulty::Hard,
             &fo_override,
         );
-        assert_eq!(fo_brain.decisions.multifront_war_cap, 0);
         assert_eq!(fo_brain.decisions.walls_near_enemy_bonus, 0);
     }
 
@@ -2333,7 +2315,6 @@ mod tests {
             assert_eq!(sparta.sparta_march_min_hp, 20);
             assert_eq!(sparta.recover_hp, 20);
             assert_eq!(sparta.sparta_force_campaign, 0);
-            assert_eq!(sparta.multifront_war_cap, 0);
 
             let rome = ScriptedBrain::with_params(
                 Faction::Rome,
@@ -2344,7 +2325,6 @@ mod tests {
             )
             .planner_decisions();
             assert_eq!(rome.walls_near_enemy_bonus, 0);
-            assert_eq!(rome.multifront_war_cap, 0);
         }
 
         // 2. Builtin template with explicit benchmark overrides (`set_decision_override`, as used
@@ -2374,7 +2354,6 @@ mod tests {
             assert_eq!(sd.sparta_march_min_hp, 20);
             assert_eq!(sd.recover_hp, 20);
             assert_eq!(sd.sparta_force_campaign, 0);
-            assert_eq!(sd.multifront_war_cap, 0);
 
             let rome = ScriptedBrain::with_params(
                 Faction::Rome,
@@ -2386,13 +2365,11 @@ mod tests {
             assert_eq!(rome.base, HARD_ROME_BASE_KNOBS);
             let rd = rome.planner_decisions();
             assert_eq!(rd.walls_near_enemy_bonus, 0);
-            assert_eq!(rd.multifront_war_cap, 0);
         }
 
         // 3. Real pre-PR renamed legacy stock dump (no `decisions_mode`, no `difficulty` map,
         //    missing a newer decision field): preserves the dump's explicit `factions` base knobs
-        //    for both Sparta and Rome while applying current Hard decision defaults (and keeping
-        //    `multifront_war_cap` opt-in at 0 for both).
+        //    for both Sparta and Rome while applying current Hard decision defaults.
         let mut legacy_json = serde_json::to_value(AiParams::builtin()).unwrap();
         legacy_json["name"] = "renamed-pre-pr-stock".into();
         legacy_json.as_object_mut().unwrap().remove("source");
@@ -2404,7 +2381,7 @@ mod tests {
         legacy_json["decisions"]
             .as_object_mut()
             .unwrap()
-            .remove("multifront_war_cap");
+            .remove("science_containment");
         let legacy: AiParams = serde_json::from_value(legacy_json).unwrap();
         for (faction, expected_base) in [
             (Faction::Sparta, Knobs::for_faction(Faction::Sparta)),
@@ -2416,11 +2393,6 @@ mod tests {
             assert_eq!(
                 brain.knobs,
                 difficulty::scale_knobs(expected_base, AiDifficulty::Hard),
-                "{faction:?}"
-            );
-            assert_eq!(
-                brain.planner_decisions().multifront_war_cap,
-                0,
                 "{faction:?}"
             );
         }
@@ -2613,7 +2585,6 @@ mod tests {
             assert_eq!(b.base, legacy_knobs, "{d:?}");
             assert_eq!(b.knobs, difficulty::scale_knobs(legacy_knobs, d), "{d:?}");
             assert_eq!(b.decisions.army_hard_extra, 8, "{d:?}");
-            assert_eq!(b.decisions.multifront_war_cap, 0, "{d:?}");
         }
 
         let blank: AiParams = serde_json::from_str(r#"{"schema":1,"name":"blank"}"#).unwrap();
@@ -2625,7 +2596,6 @@ mod tests {
         assert_eq!(stock_hard.base, Knobs::new(70, 65, 95, 100, 45));
         assert_eq!(stock_hard.decisions.army_hard_extra, 1);
         assert_eq!(stock_hard.decisions.army_rush_extra, 2);
-        assert_eq!(stock_hard.decisions.multifront_war_cap, 0);
         assert_eq!(stock_hard.decisions.buy_city_value, 300);
         assert_eq!(stock_hard.decisions.buy_city_bank_turns, 12);
         assert_eq!(stock_hard.decisions.walls_near_enemy_bonus, 150);
@@ -2655,7 +2625,6 @@ mod tests {
             &custom,
         );
         assert_eq!(custom_brain.decisions.army_hard_extra, 4);
-        assert_eq!(custom_brain.decisions.multifront_war_cap, 0);
         assert_eq!(custom_brain.decisions.buy_city_value, 300);
     }
 }
