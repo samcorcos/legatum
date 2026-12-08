@@ -273,10 +273,10 @@ impl Planner<'_> {
                 (ready
                     && ((peace && turns <= self.decisions.treatise_max_turns)
                         || fast_athens_treatise))
-                .then(|| {
-                    pay.cost = *amount as i32;
-                    pay
-                })
+                    .then(|| {
+                        pay.cost = *amount as i32;
+                        pay
+                    })
             }
             (Objective::Triumph, Price::Veterans { units, .. }) => {
                 let need = usize::from(*units);
