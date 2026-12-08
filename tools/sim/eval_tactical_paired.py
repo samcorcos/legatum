@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 """Reproducible single-commit paired by-match evaluator for #1122 Step 2a.
 
+Requires PyTorch >= 2.0 (uses `torch.load(..., weights_only=True)` after verifying the
+published SHA-256 digest of the frozen checkpoint).
+
 Runs `hard`, `jt`, `storm`, and frozen Gen 4 (INT8) on ONE single Rules-120 commit,
-writes snapshot manifests with `source_match_id`, computes discordant capture counts,
-95% cluster-bootstrap confidence intervals grouped by `source_match_id`, and passivity
-metrics (`attacks_declined`, `turns_no_attack`), and evaluates Fable's pre-stated bar:
+writes snapshot manifests with `source_match_id`, strictly validates per-snapshot pairing
+across every arm, emits compact `by_source_match` paired rows + discordant capture counts +
+95% cluster-bootstrap CIs grouped by `source_match_id` + passivity metrics, and checks
+Fable's pre-stated bar:
   - Net exchange 95% CI over `jt` excludes zero (lower bound > 0)
   - Captures are not below `jt`
 """
@@ -25,11 +29,34 @@ import torch
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from train_tactical_ppo import EntityAttentionPolicy, RustBatchedEnv
 
+FROZEN_GEN4_SHA256 = "28fa6ff8f1d5516dc73540cd143d2133f83810d7b87e52ddc3858881181919fe"
 
-def run_gen4_eval(env_bin: str, weights_path: str, n_eval: int, seed: int, mode: str, quantize_int8: bool = True):
+
+def sha256_file(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def run_gen4_eval(
+    env_bin: str,
+    weights_path: str,
+    expected_sha256: str,
+    n_eval: int,
+    seed: int,
+    mode: str,
+    quantize_int8: bool = True,
+):
+    actual_sha256 = sha256_file(weights_path)
+    if expected_sha256 and actual_sha256 != expected_sha256:
+        raise ValueError(
+            f"Checkpoint digest mismatch for {weights_path}: got {actual_sha256}, expected {expected_sha256}"
+        )
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = EntityAttentionPolicy(feat_dim=24, d_model=64, nlayers=2).to(device)
-    model.load_state_dict(torch.load(weights_path, map_location=device))
+    model.load_state_dict(torch.load(weights_path, map_location=device, weights_only=True))
     if quantize_int8:
         with torch.no_grad():
             for p in model.parameters():
@@ -86,13 +113,79 @@ def run_gen4_eval(env_bin: str, weights_path: str, n_eval: int, seed: int, mode:
     return rows
 
 
+def validate_paired_rows(by_policy: dict[str, list[dict]], manifest: list[dict]):
+    """Strictly verify every arm has identical length, unique idx, and matching source_match_id."""
+    expected = {int(m["idx"]): int(m["source_match_id"]) for m in manifest}
+    if len(expected) != len(manifest):
+        raise ValueError("Duplicate idx in snapshot manifest")
+    for policy, rows in by_policy.items():
+        if len(rows) != len(expected):
+            raise ValueError(f"Policy {policy} has {len(rows)} rows, expected {len(expected)}")
+        seen = set()
+        for r in rows:
+            idx = int(r["idx"])
+            src = int(r["source_match_id"])
+            if idx in seen:
+                raise ValueError(f"Policy {policy} has duplicate idx={idx}")
+            seen.add(idx)
+            if idx not in expected:
+                raise ValueError(f"Policy {policy} has unexpected idx={idx}")
+            if src != expected[idx]:
+                raise ValueError(
+                    f"Policy {policy} idx={idx} source_match_id mismatch: {src} != {expected[idx]}"
+                )
+
+
+def build_by_source_match(by_policy: dict[str, list[dict]]) -> list[dict]:
+    """Emit compact per-source-match paired captures and exchange deltas."""
+    idx_maps = {p: {int(r["idx"]): r for r in rows} for p, rows in by_policy.items()}
+    grouped = defaultdict(list)
+    for r in by_policy["hard"]:
+        grouped[int(r["source_match_id"])].append(int(r["idx"]))
+
+    out = []
+    for match_id in sorted(grouped.keys()):
+        idxs = sorted(grouped[match_id])
+        g4_caps = sum(int(idx_maps["gen4_int8"][i]["captured"]) for i in idxs)
+        jt_caps = sum(int(idx_maps["jt"][i]["captured"]) for i in idxs)
+        hd_caps = sum(int(idx_maps["hard"][i]["captured"]) for i in idxs)
+        g4_only = sum(1 for i in idxs if idx_maps["gen4_int8"][i]["captured"] and not idx_maps["jt"][i]["captured"])
+        jt_only = sum(1 for i in idxs if idx_maps["jt"][i]["captured"] and not idx_maps["gen4_int8"][i]["captured"])
+        g4_ex = sum(idx_maps["gen4_int8"][i]["net_exchange"] for i in idxs)
+        jt_ex = sum(idx_maps["jt"][i]["net_exchange"] for i in idxs)
+        hd_ex = sum(idx_maps["hard"][i]["net_exchange"] for i in idxs)
+        out.append({
+            "source_match_id": match_id,
+            "n_pos": len(idxs),
+            "hard_caps": hd_caps,
+            "jt_caps": jt_caps,
+            "gen4_caps": g4_caps,
+            "gen4_only_vs_jt": g4_only,
+            "jt_only_vs_gen4": jt_only,
+            "hard_net_sum": hd_ex,
+            "jt_net_sum": jt_ex,
+            "gen4_net_sum": g4_ex,
+            "gen4_minus_jt_net_mean": round((g4_ex - jt_ex) / len(idxs), 1),
+        })
+    return out
+
+
 def cluster_paired_compare(rows_a: list[dict], rows_b: list[dict], n_boot: int = 5000, rng_seed: int = 42):
     """Compare policy A vs baseline B paired by idx, clustered by source_match_id."""
-    by_idx_b = {r["idx"]: r for r in rows_b}
+    if len(rows_a) != len(rows_b):
+        raise ValueError(f"Mismatched row counts: {len(rows_a)} vs {len(rows_b)}")
+    by_idx_b = {int(r["idx"]): r for r in rows_b}
+    if len(by_idx_b) != len(rows_b):
+        raise ValueError("Duplicate idx in baseline rows")
     clusters = defaultdict(list)
     a_only_cap, b_only_cap, both_cap = 0, 0, 0
     for ra in rows_a:
-        rb = by_idx_b[ra["idx"]]
+        idx = int(ra["idx"])
+        if idx not in by_idx_b:
+            raise ValueError(f"Missing baseline row for idx={idx}")
+        rb = by_idx_b[idx]
+        if int(ra["source_match_id"]) != int(rb["source_match_id"]):
+            raise ValueError(f"source_match_id mismatch at idx={idx}: {ra['source_match_id']} != {rb['source_match_id']}")
         ca, cb = int(ra["captured"]), int(rb["captured"])
         if ca and not cb:
             a_only_cap += 1
@@ -149,6 +242,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--env-bin", required=True)
     ap.add_argument("--weights", required=True)
+    ap.add_argument("--expected-sha256", default=FROZEN_GEN4_SHA256)
     ap.add_argument("--n-synth", type=int, default=256)
     ap.add_argument("--n-real", type=int, default=128)
     ap.add_argument("--synth-seed", type=int, default=900001)
@@ -157,10 +251,17 @@ def main():
     args = ap.parse_args()
 
     os.makedirs(args.out_dir, exist_ok=True)
-    weights_sha256 = hashlib.sha256(open(args.weights, "rb").read()).hexdigest()
+    weights_sha256 = sha256_file(args.weights)
+    env_bin_sha256 = sha256_file(args.env_bin)
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
 
-    report = {"commit": commit, "weights_sha256": weights_sha256, "suites": {}}
+    report = {
+        "commit": commit,
+        "env_bin_sha256": env_bin_sha256,
+        "weights_sha256": weights_sha256,
+        "pytorch_version": torch.__version__,
+        "suites": {},
+    }
 
     for suite, is_real, n_eval, seed in [
         ("SYNTH", False, args.n_synth, args.synth_seed),
@@ -179,6 +280,7 @@ def main():
         print(f"Running {suite} baselines ({n_eval} positions, seed={seed})...", flush=True)
         subprocess.run(cmd, check=True)
 
+        manifest = json.load(open(manifest_path))
         by_policy = defaultdict(list)
         with open(base_jsonl) as f:
             for line in f:
@@ -186,12 +288,22 @@ def main():
                 by_policy[r["policy"]].append(r)
 
         print(f"Running {suite} frozen Gen 4 INT8...", flush=True)
-        gen4_rows = run_gen4_eval(args.env_bin, args.weights, len(by_policy["hard"]), seed, "real" if is_real else "synth", quantize_int8=True)
+        gen4_rows = run_gen4_eval(
+            args.env_bin,
+            args.weights,
+            args.expected_sha256,
+            len(by_policy["hard"]),
+            seed,
+            "real" if is_real else "synth",
+            quantize_int8=True,
+        )
         by_policy["gen4_int8"] = gen4_rows
+        validate_paired_rows(by_policy, manifest)
 
         summaries = {p: summarize_arm(rs) for p, rs in by_policy.items()}
         vs_jt = cluster_paired_compare(gen4_rows, by_policy["jt"])
         vs_hard = cluster_paired_compare(gen4_rows, by_policy["hard"])
+        by_match = build_by_source_match(by_policy)
         bar_pass = (vs_jt["net_exchange_ci95"][0] > 0.0) and (vs_jt["cap_diff_pp"] >= 0.0)
 
         report["suites"][suite] = {
@@ -199,6 +311,7 @@ def main():
             "summaries": summaries,
             "gen4_vs_jt": vs_jt,
             "gen4_vs_hard": vs_hard,
+            "by_source_match": by_match,
             "fable_step2a_bar_pass": bar_pass,
         }
         print(f"\n=== {suite} SUMMARY (commit {commit[:10]}) ===")

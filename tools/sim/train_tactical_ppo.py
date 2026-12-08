@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Gen 2 Entity-Attention Transformer + optional Behavior-Cloning Warm-Start + PPO (#1122).
 
-Matches `tactical_rl_env_v2.rs` (`FEAT_DIM = 24`, `NUM_ACTIONS = 12`).
+Requires PyTorch >= 2.0 (uses `torch.load(..., weights_only=True)`).
+Matches `tactical_rl_env.rs` (`FEAT_DIM = 24`, `NUM_ACTIONS = 12`).
 Supports:
   - `--bc-steps N`: collect winning scripted-macro episodes (smart-charge/ranged-city/kill-confirm/retreat)
     and pretrain the Transformer with supervised cross-entropy before PPO fine-tuning.
@@ -331,7 +332,7 @@ def main():
 
     if args.init_weights:
         print(f"Warm-starting from {args.init_weights}...", flush=True)
-        model.load_state_dict(torch.load(args.init_weights, map_location=device))
+        model.load_state_dict(torch.load(args.init_weights, map_location=device, weights_only=True))
     elif args.bc_steps > 0:
         bc_warmstart(model, train_env, device, n_steps=args.bc_steps)
 
@@ -452,7 +453,7 @@ def main():
                 best_eval = {"synth": ev_s, "real": ev_r}
                 torch.save(model.state_dict(), args.out_weights)
 
-    model.load_state_dict(torch.load(args.out_weights, map_location=device))
+    model.load_state_dict(torch.load(args.out_weights, map_location=device, weights_only=True))
     with torch.no_grad():
         for p in model.parameters():
             if p.ndim >= 2:
