@@ -369,7 +369,7 @@ class HumanBenchTest(unittest.TestCase):
             (c_dir / "cp-b-baseline.json").write_text(json.dumps(make_checkpoint_json(
                 "cp-b", "B", [("Won", 500), ("Won", 510)], difficulty="Normal"
             )))
-            with self.assertRaisesRegex(ValueError, "metadata mismatch"):
+            with self.assertRaisesRegex(ValueError, "requires Hard difficulty"):
                 hb.compare_checkpoint_arms(b_dir, c_dir, manifest)
 
     def test_checkpoints_unequal_runs_match_mcnemar_and_split_held_out(self) -> None:
@@ -502,6 +502,68 @@ class HumanBenchTest(unittest.TestCase):
             parsed = json.loads(json_out.read_text(encoding="utf-8"))
             self.assertIn("proxy", parsed)
             self.assertIn("checkpoints", parsed)
+
+    def test_rejects_non_hard_proxy_opponents(self) -> None:
+        base_g = make_proxy_game(1, 0, 0)
+        cand_g = make_proxy_game(1, 0, 1)
+        for g in (base_g, cand_g):
+            for p in g["players"]:
+                if p["id"] != 0:
+                    p["difficulty"] = "Normal"
+        with self.assertRaisesRegex(ValueError, "requires Hard opponents"):
+            hb.compare_proxy_arms({1: base_g}, {1: cand_g})
+        with self.assertRaisesRegex(ValueError, "requires Hard opponents"):
+            hb.summarize_proxy_arm({1: base_g})
+
+    def test_rejects_told_assisted_checkpoint_run_and_non_hard_difficulty(self) -> None:
+        manifest = {
+            "schema": 1,
+            "checkpoints": [
+                {"id": "cp-a", "path": "x.json", "category": "defense", "split": "held_out", "smoke": True},
+            ],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            b_dir, c_dir = root / "base", root / "cand"
+            b_dir.mkdir()
+            c_dir.mkdir()
+            base_payload = {
+                "scenario": {"id": "cp-a", "title": "A", "revision": 1, "state_hash": "abc", "seat": 0, "faction": "Rome"},
+                "difficulty": "Hard",
+                "runs": 1,
+                "results": [{"run": 0, "seed": 100, "outcome": "lost", "score": 10}],
+            }
+            cand_assisted = {
+                "scenario": {"id": "cp-a", "title": "A", "revision": 1, "state_hash": "abc", "seat": 0, "faction": "Rome"},
+                "difficulty": "Hard",
+                "runs": 1,
+                "results": [{"run": 0, "seed": 100, "outcome": "won", "score": 100, "told": "capture Rome"}],
+            }
+            (b_dir / "cp-a-baseline.json").write_text(json.dumps(base_payload))
+            (c_dir / "cp-a-baseline.json").write_text(json.dumps(cand_assisted))
+            with self.assertRaisesRegex(ValueError, "assisted 'told'"):
+                hb.compare_checkpoint_arms(b_dir, c_dir, manifest)
+
+            cand_normal = {
+                "scenario": {"id": "cp-a", "title": "A", "revision": 1, "state_hash": "abc", "seat": 0, "faction": "Rome"},
+                "difficulty": "Normal",
+                "runs": 1,
+                "results": [{"run": 0, "seed": 100, "outcome": "won", "score": 100}],
+            }
+            (c_dir / "cp-a-baseline.json").write_text(json.dumps(cand_normal))
+            with self.assertRaisesRegex(ValueError, "requires Hard difficulty"):
+                hb.compare_checkpoint_arms(b_dir, c_dir, manifest)
+
+    def test_discloses_discontinuous_seed_coverage(self) -> None:
+        base = {1: make_proxy_game(1, 0, 0), 3: make_proxy_game(3, 1, 0)}
+        cand = {1: make_proxy_game(1, 0, 1), 3: make_proxy_game(3, 1, 1)}
+        comp = hb.compare_proxy_arms(base, cand)
+        self.assertFalse(comp["seed_coverage_contiguous"])
+        self.assertEqual(comp["missing_seed_gaps"], 1)
+        self.assertEqual(comp["missing_seed_sample"], [2])
+        md = hb.render_markdown({"proxy": comp}, baseline_label="base", candidate_label="cand")
+        self.assertIn("discontinuous seed coverage", md)
+        self.assertIn("[2]", md)
 
 
 if __name__ == "__main__":

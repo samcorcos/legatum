@@ -268,8 +268,39 @@ def _winner_players(game: dict[str, Any]) -> list[int]:
     return [int(p["id"]) for p in (game.get("players") or []) if p.get("won")]
 
 
+def _validate_hard_opponents(game: dict[str, Any], proxy_seat: int) -> None:
+    players = game.get("players") or []
+    non_hard = [
+        (int(p["id"]), p.get("difficulty"))
+        for p in players
+        if int(p["id"]) != proxy_seat and str(p.get("difficulty") or "").lower() != "hard"
+    ]
+    if non_hard:
+        raise ValueError(
+            f"Seed {game.get('seed')}: Proxy-vs-Hard benchmark requires Hard opponents "
+            f"(found non-Hard seat(s): {non_hard})"
+        )
+
+
+def _seed_coverage_summary(seeds: list[int]) -> dict[str, Any]:
+    if not seeds:
+        return {
+            "seed_coverage_contiguous": True,
+            "missing_seed_gaps": 0,
+            "missing_seed_sample": [],
+        }
+    expected = set(range(seeds[0], seeds[-1] + 1))
+    missing = sorted(expected - set(seeds))
+    return {
+        "seed_coverage_contiguous": len(missing) == 0,
+        "missing_seed_gaps": len(missing),
+        "missing_seed_sample": missing[:10],
+    }
+
+
 def _classify_proxy_game(game: dict[str, Any]) -> dict[str, Any]:
     proxy_seat = detect_proxy_seat(game)
+    _validate_hard_opponents(game, proxy_seat)
     players = game.get("players") or []
     proxy_player = next((p for p in players if int(p["id"]) == proxy_seat), None)
     if proxy_player is None:
@@ -330,6 +361,7 @@ def summarize_proxy_arm(games: dict[int, dict[str, Any]]) -> dict[str, Any]:
     hard_stop_rate = (hard_stops / scored) if scored else 0.0
     survival_rate = (proxy_survived / scored) if scored else 0.0
 
+    coverage = _seed_coverage_summary(seeds)
     return {
         "total_games": len(seeds),
         "scored": scored,
@@ -346,6 +378,9 @@ def summarize_proxy_arm(games: dict[int, dict[str, Any]]) -> dict[str, Any]:
         "proxy_survival_rate": survival_rate,
         "proxy_median_win_turn": median_or_none(proxy_win_turns),
         "hard_median_win_turn": median_or_none(hard_win_turns),
+        "seed_coverage_contiguous": coverage["seed_coverage_contiguous"],
+        "missing_seed_gaps": coverage["missing_seed_gaps"],
+        "missing_seed_sample": coverage["missing_seed_sample"],
         "by_faction": {
             fac: {"games": v[0], "proxy_wins": v[1], "hard_stops": v[2]}
             for fac, v in sorted(by_faction.items())
@@ -454,9 +489,13 @@ def compare_proxy_arms(
         gate_verdict = "OK"
         gate_reason = "all paired games completed without panics"
 
+    coverage = _seed_coverage_summary(seeds)
     return {
         "seeds": [seeds[0], seeds[-1]],
         "total_seeds": len(seeds),
+        "seed_coverage_contiguous": coverage["seed_coverage_contiguous"],
+        "missing_seed_gaps": coverage["missing_seed_gaps"],
+        "missing_seed_sample": coverage["missing_seed_sample"],
         "paired_scored": paired_scored,
         "base_panics": base_panics,
         "cand_panics": cand_panics,
@@ -502,6 +541,11 @@ def _index_checkpoint_runs(data: dict[str, Any], checkpoint_id: str, arm_label: 
             f"Checkpoint {checkpoint_id!r} ({arm_label}): expected {expected_runs} runs, "
             f"found {len(results)}"
         )
+    if data.get("told"):
+        raise ValueError(
+            f"Checkpoint {checkpoint_id!r} ({arm_label}): assisted 'told' scenario run "
+            f"({data.get('told')!r}) is not allowed in unassisted Hard checkpoint reports"
+        )
     by_run: dict[int, dict[str, Any]] = {}
     for row in results:
         if "run" not in row:
@@ -509,6 +553,11 @@ def _index_checkpoint_runs(data: dict[str, Any], checkpoint_id: str, arm_label: 
         run_id = int(row["run"])
         if run_id in by_run:
             raise ValueError(f"Checkpoint {checkpoint_id!r} ({arm_label}): duplicate run id {run_id}")
+        if row.get("told"):
+            raise ValueError(
+                f"Checkpoint {checkpoint_id!r} ({arm_label}) run {run_id}: assisted 'told' run "
+                f"({row.get('told')!r}) is not allowed in unassisted Hard checkpoint reports"
+            )
         by_run[run_id] = row
     return by_run
 
@@ -522,13 +571,19 @@ def _checkpoint_protocol(data: dict[str, Any], checkpoint_id: str, arm_label: st
         raise ValueError(
             f"Checkpoint {checkpoint_id!r} ({arm_label}): scenario.id mismatch ({actual_id!r})"
         )
+    difficulty = data.get("difficulty")
+    if difficulty is not None and str(difficulty).lower() != "hard":
+        raise ValueError(
+            f"Checkpoint {checkpoint_id!r} ({arm_label}): Hard checkpoint report requires Hard "
+            f"difficulty, found {difficulty!r}"
+        )
     return {
         "id": actual_id,
         "revision": scenario.get("revision"),
         "state_hash": scenario.get("state_hash"),
         "seat": scenario.get("seat"),
         "faction": scenario.get("faction"),
-        "difficulty": data.get("difficulty"),
+        "difficulty": difficulty,
     }
 
 
@@ -757,6 +812,16 @@ def render_markdown(
             lines.extend([
                 f"**Gate status: {proxy['gate_verdict']}** ({proxy['gate_reason']}).",
                 "",
+            ])
+            if not proxy.get("seed_coverage_contiguous", True):
+                lines.extend([
+                    f"> **Coverage note:** discontinuous seed coverage — "
+                    f"`{proxy['missing_seed_gaps']}` missing seed(s) in "
+                    f"`{proxy['seeds'][0]}..{proxy['seeds'][1]}` "
+                    f"(e.g. `{proxy['missing_seed_sample']}`).",
+                    "",
+                ])
+            lines.extend([
                 f"Valid paired games: `{proxy['paired_scored']}` / `{proxy['total_seeds']}` total "
                 f"(seeds `{proxy['seeds'][0]}..{proxy['seeds'][1]}`, "
                 f"panics: base `{proxy['base_panics']}`, cand `{proxy['cand_panics']}`). "
