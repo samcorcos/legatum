@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Score the AI on the war scenarios cut from the user's playtests (scenarios/war/, docs in
-# docs/sim-results/hard-vs-human/war-scenarios.md). The hill-climb command for AI changes.
+# docs/sim-results/hard-vs-human/war-scenarios.md). A diagnostic; the merge gate for AI changes is
+# tools/sim/human_bench.py.
 #
 #   tools/sim/war-scenarios.sh [--brain hard|hard+search|training] [--runs 64]
 #                              [--ai-params FILE [--params-seats seat|opponents|all]]

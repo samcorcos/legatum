@@ -672,5 +672,89 @@ class HumanBenchTest(unittest.TestCase):
             self.assertEqual(sorted(ok_run["games"]), [1, 2])
 
 
+
+def _replay_row(salt: int, captures=(), losses=(), cities_t100: int | None = None) -> dict:
+    row = {"salt": salt, "captures": [list(c) for c in captures], "losses": [list(c) for c in losses],
+           "seat_cities": cities_t100 or 0}
+    if cities_t100 is not None:
+        row["seat_cities_at"] = {"100": cities_t100}
+    return row
+
+
+class HumanReplayTests(unittest.TestCase):
+    def _write(self, d: Path, name: str, rows: list[dict]) -> None:
+        d.mkdir(parents=True, exist_ok=True)
+        (d / name).write_text("".join(json.dumps(r) + "\n" for r in rows))
+
+    def _games(self) -> list[dict]:
+        rec = {"first_capture": 25, "victim": 3, "war_on_victim": 20}
+        return [{"id": "g", "split": "train", "recorded": rec}]
+
+    def test_replay_fails_when_recorded_conquest_lands_more_often(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            n = 40
+            for arm, hit in (("base", 2), ("cand", 30)):
+                d = root / arm
+                self._write(d, "g.hybrid.jsonl", [_replay_row(s, losses=[(50, 3, 1, "x")]) for s in range(n)])
+                # Captured on T30: inside the recorded capture (25) + 10 grace turns.
+                self._write(d, "g.storm.jsonl", [
+                    _replay_row(s, captures=[(30, 3, 4, "y")] if s < hit else []) for s in range(n)
+                ])
+                self._write(d, "g.race.jsonl", [_replay_row(s, cities_t100=6) for s in range(n)])
+            summary = hb.human_replay.summarize(root / "base", root / "cand", self._games())
+            fails = hb.human_replay.verdict(summary)
+            self.assertEqual(len(fails), 1)
+            self.assertIn("storm conquest", fails[0])
+            # A capture after the grace window does not count as the conquest landing.
+            late = hb.human_replay.run_metrics(_replay_row(0, captures=[(36, 3, 4, "y")]), "storm",
+                                                {"first_capture": 25})
+            self.assertEqual(late["conquest"], 0.0)
+            self.assertEqual(hb.gate({"replay": summary}), fails)
+
+    def test_replay_passes_identical_arms_and_flags_fewer_race_cities(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for arm, cities in (("base", 6), ("cand", 5)):
+                d = root / arm
+                self._write(d, "g.hybrid.jsonl", [_replay_row(s) for s in range(20)])
+                self._write(d, "g.storm.jsonl", [_replay_row(s) for s in range(20)])
+                self._write(d, "g.race.jsonl", [_replay_row(s, cities_t100=cities) for s in range(20)])
+            same = hb.human_replay.summarize(root / "base", root / "base", self._games())
+            self.assertEqual(hb.human_replay.verdict(same), [])
+            fewer = hb.human_replay.summarize(root / "base", root / "cand", self._games())
+            fails = hb.human_replay.verdict(fewer)
+            self.assertEqual(len(fails), 1)
+            self.assertIn("race cities", fails[0])
+
+    def test_checkpoint_category_regression_fails_gate(self) -> None:
+        roll = {"gained": 0, "lost": 8, "mcnemar_p": hb.mcnemar_two_sided_p(0, 8)}
+        report = {"checkpoints": {"flips": {"gained": 4, "lost": 4, "mcnemar_p": 1.0},
+                                  "by_category": {"defense": roll}}}
+        fails = hb.gate(report)
+        self.assertEqual(len(fails), 1)
+        self.assertIn("category defense", fails[0])
+        self.assertEqual(hb.gate_text(report, paired=False).split(" (")[0], "Gate: no verdict")
+
+    def test_checked_in_games_are_anonymised_orders_only(self) -> None:
+        games = hb.human_replay.load_games(hb.DEFAULT_GAMES)
+        self.assertGreaterEqual(sum(g["recorded"]["faction"] == "Rome" for g in games), 2)
+        self.assertIn("held_out", {g["split"] for g in games})
+        for g in games:
+            raw = g["file"].read_text(encoding="utf-8")
+            data = json.loads(raw)
+            self.assertEqual(set(data), {"format", "version", "id", "seat", "recorded", "state", "turns"})
+            for turn in data["turns"]:
+                self.assertEqual(set(turn), {"turn", "orders", "seat"})
+            state = json.loads(__import__("gzip").decompress(
+                __import__("base64").b64decode(data["state"]["data"])).decode("utf-8"))
+            names = {p["name"] for p in state["players"]} | {p["name"] for p in state["setup"]["players"]}
+            for name in names:
+                self.assertRegex(name, r"^(Player|AI) \d+$")
+            text = raw + json.dumps(state)
+            for needle in ("web-", "@", "/Users/", "/home/", "http", "coach"):
+                self.assertNotIn(needle, text, f"{g['id']}: {needle!r}")
+
+
 if __name__ == "__main__":
     unittest.main()
