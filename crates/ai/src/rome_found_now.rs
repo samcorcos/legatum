@@ -492,7 +492,7 @@ impl Planner<'_> {
 
     /// Percent chance a city founded at `h` this turn falls to the at-war units in view.
     fn rome_fresh_city_loss(&self, h: Hex) -> i32 {
-        self.fresh_city_loss(h, true)
+        self.fresh_city_loss(h)
     }
 }
 

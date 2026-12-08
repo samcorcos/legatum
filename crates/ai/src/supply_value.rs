@@ -430,21 +430,14 @@ pub(crate) fn capture_value(view: &PlayerView, city: &CityView) -> (i32, i32) {
     })
 }
 
-/// Supply a new city at `pos` would claim from known, unowned deposits in its work radius,
-/// as Production per turn put to work for us.
-pub(crate) fn site_gain(view: &PlayerView, pos: Hex, claim_timeline: i32) -> i32 {
-    let mut supply: BTreeMap<Resource, [i32; 3]> = BTreeMap::new();
+/// Supply a new city at `pos` would claim from the known strategic deposits in its work
+/// radius, owned ones included, as Production per turn put to work for us.
+pub(crate) fn site_gain(view: &PlayerView, pos: Hex) -> i32 {
+    let mut supply: BTreeMap<Resource, i32> = BTreeMap::new();
     for h in pos.within_iter(data::CITY_WORK_RADIUS) {
         let Some(t) = view.tile(h) else { continue };
-        if (claim_timeline == 0 || t.owner.is_none())
-            && let Some(r) = t.resource.filter(|r| resources::is_strategic(*r))
-        {
-            let ring = if claim_timeline == 0 {
-                0
-            } else {
-                pos.distance(h).min(2) as usize
-            };
-            supply.entry(r).or_default()[ring] += resources::deposit_supply(
+        if let Some(r) = t.resource.filter(|r| resources::is_strategic(*r)) {
+            *supply.entry(r).or_default() += resources::deposit_supply(
                 view.players
                     .iter()
                     .find(|p| p.id == view.me)
@@ -455,14 +448,7 @@ pub(crate) fn site_gain(view: &PlayerView, pos: Hex, claim_timeline: i32) -> i32
             );
         }
     }
-    supply
-        .into_iter()
-        .map(|(r, rings)| {
-            let immediate = own_gain(view, r, rings[0] + rings[1]);
-            let eventual = own_gain(view, r, rings.iter().sum());
-            immediate + (eventual - immediate) / 2
-        })
-        .sum()
+    supply.into_iter().map(|(r, n)| own_gain(view, r, n)).sum()
 }
 
 #[cfg(test)]
@@ -506,26 +492,15 @@ mod tests {
     }
 
     #[test]
-    fn a_settlement_only_gains_new_deposits_on_the_claim_timeline() {
+    fn a_settlement_gains_the_deposits_in_its_work_radius() {
         let mut v = ready_view(1);
         v.supply = vec![supply(Resource::Iron, 0, 0)];
         let site = Hex::new(14, 10);
         let owned = Hex::new(15, 10);
-        let outer = Hex::new(16, 10);
         let i = v.index(owned).unwrap();
         v.tiles[i].owner = Some(ME);
         v.tiles[i].resource = Some(Resource::Iron);
-        assert_eq!(site_gain(&v, site, 1), 0, "owned supply adds nothing");
-        let i = v.index(outer).unwrap();
-        v.tiles[i].resource = Some(Resource::Iron);
-        assert!(
-            site_gain(&v, site, 1) < own_gain(&v, Resource::Iron, 2),
-            "outer-ring supply arrives after founding"
-        );
-        assert!(
-            site_gain(&v, site, 0) > 0,
-            "zero reproduces the old valuation"
-        );
+        assert!(site_gain(&v, site) > 0);
     }
 
     #[test]

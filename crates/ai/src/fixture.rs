@@ -18,11 +18,9 @@ fn test_decisions() -> crate::DecisionParams {
         modernization_value: 0,
         modernization_upgrade: 0,
         modernization_return: 0,
-        fog_escort_percent: 85,
         // Existing fixtures predate the capitals victory; its tests turn the gene on.
         capitals: 0,
         production_threat_agreement: 0,
-        settlement_claim_timeline: 1,
         ..crate::DecisionParams::default()
     }
 }

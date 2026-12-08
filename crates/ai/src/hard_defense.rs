@@ -703,12 +703,10 @@ impl Planner<'_> {
             if !v.at_war(v.me, u.owner)
                 // Gene `snipe_read`: a known sniper's Scout takes a Settler like any troop.
                 && !self.recent_surprise_war(u.owner)
-                && ((self.decisions.peace_settler_capture > 0 || self.early_settler_escort_active())
+                && (self.early_settler_escort_active()
                     && self.peace_settler_capture_chance(u.owner)
                         < self.decisions.settler_risk_escort
-                    || self.decisions.peace_settler_capture == 0
-                        && !self.early_settler_escort_active()
-                        && u.kind == UnitKind::Scout)
+                    || !self.early_settler_escort_active() && u.kind == UnitKind::Scout)
             {
                 continue;
             }
@@ -867,9 +865,6 @@ impl Planner<'_> {
                     || !u.owner.is_barbarian()
                         && (v.at_war(v.me, u.owner)
                             || crate::opportunity::legal_declaration(v, v.team_of(u.owner))))
-                && (self.decisions.peace_settler_capture == 0
-                    || self.peace_settler_capture_chance(u.owner)
-                        >= self.decisions.settler_risk_escort)
                 && u.pos.distance(tile) <= u.max_moves
                 && self.ctx.reachable(u.pos, tile)
         })
@@ -1286,10 +1281,7 @@ impl Planner<'_> {
                 || fog >= self.decisions.settler_risk_escort;
             // The threat comes from what we cannot see (fog, a rival's border): the wait tile
             // cannot be judged safe by the units in sight.
-            let fog_driven = near_rival_city
-                || fog >= self.decisions.settler_risk_escort
-                || self.fog_route_risk(s.pos, destination.unwrap_or(s.pos))
-                    >= self.decisions.settler_risk_escort;
+            let fog_driven = near_rival_city || fog >= self.decisions.settler_risk_escort;
             let paired = self
                 .campaigns
                 .settler_escorts
@@ -1373,9 +1365,7 @@ impl Planner<'_> {
             let Some(u) = escort else {
                 let unsafe_next = self
                     .settler_arrival(s)
-                    .is_some_and(|a| self.snipe_exposed(a))
-                    || self.fog_route_risk(s.pos, destination.unwrap_or(s.pos))
-                        >= self.decisions.settler_risk_escort;
+                    .is_some_and(|a| self.snipe_exposed(a));
                 if !found
                     && !self.settler_capturable_this_turn(s.pos)
                     && unsafe_next
@@ -1573,22 +1563,17 @@ mod tests {
             upkeep: 0,
             betrayal: false,
         });
-        let danger = |v: &PlayerView, capture_gene: i32| {
+        let danger = |v: &PlayerView| {
             let mut p = planner(v);
-            p.decisions.peace_settler_capture = capture_gene;
             p.prepare_hard_defense();
             p.ctx.settler_danger[at]
         };
-        assert!(!danger(&v, 0), "the old policy ignored a Scout at Peace");
-        assert!(
-            danger(&v, 100),
-            "a cheap surprise war makes the Scout a capture risk"
-        );
+        assert!(!danger(&v), "an unarmed Scout at Peace is no danger");
         // An armed rival at Peace still counts.
         let armed = ViewBuilder { view: v.clone() }
             .unit(6, ENEMY, UnitKind::Spearman, Hex::new(10, 5))
             .build();
-        assert!(danger(&armed, 0));
+        assert!(danger(&armed));
     }
 
     #[test]
@@ -1932,67 +1917,6 @@ mod tests {
             moves -= cost;
         }
         assert!(path.iter().any(|h| p.snipe_exposed(*h)));
-    }
-
-    #[test]
-    fn sixteen_seeded_surprise_war_trips_avoid_immediate_capture() {
-        for seed in 0..16 {
-            let from = Hex::new(19 + seed % 4, 10 + seed / 4);
-            let scout = Hex::new(from.q - 4, from.r);
-            let destination = Hex::new(from.q - 3, from.r);
-            let mut v = ViewBuilder::new(28, 20)
-                .faction(legatum_core::Faction::Sparta)
-                .city(1, ME, Hex::new(6, 6), 3)
-                .unit(1, ME, UnitKind::Settler, from)
-                .unit(50, ENEMY, UnitKind::Scout, scout)
-                .build();
-            v.turn = 27;
-            v.diplomacy.legacy = false;
-            let enemy_team = v.team_of(ENEMY);
-            v.diplomacy.actions.push(DiplomaticAction {
-                new_wars: Vec::new(),
-                calls: Vec::new(),
-                also_agree: Vec::new(),
-                order: Order::DeclareWar {
-                    against: enemy_team,
-                    breach: false,
-                },
-                effective_turn: v.turn,
-                cost: 0,
-                blocked_reason: None,
-                upkeep: 0,
-                betrayal: false,
-            });
-
-            let mut p = planner(&v);
-            p.decisions.peace_settler_capture = 100;
-            p.unit_order(
-                legatum_core::UnitId(1),
-                Order::MoveUnitPath {
-                    unit: legatum_core::UnitId(1),
-                    path: vec![
-                        Hex::new(from.q - 1, from.r),
-                        Hex::new(from.q - 2, from.r),
-                        destination,
-                    ],
-                    to: destination,
-                    stop_on_block: true,
-                },
-            );
-            assert!(
-                p.settler_trip_risk(from, destination) >= p.decisions.settler_risk_escort,
-                "seed {seed}"
-            );
-            assert!(!p.settler_capturable_this_turn(from), "seed {seed}");
-            p.guard_exposed_settlers(&[]);
-            let arrival = p.settler_arrival(p.ctx.own_units[0]).unwrap_or(from);
-            assert!(
-                !p.settler_capturable_this_turn(arrival),
-                "seed {seed}: {:?}",
-                p.orders
-            );
-            assert_ne!(arrival, destination, "seed {seed}");
-        }
     }
 
     /// 8.9.40 Byzantium T96: he took Athens's Settler on T17 and Athens forgot after 20 turns.

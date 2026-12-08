@@ -69,7 +69,7 @@ pub struct CampaignMemory {
     /// is on). A city first noted out of sight starts its clock on that turn.
     #[serde(default)]
     pub city_seen: std::collections::BTreeMap<CityId, u32>,
-    /// Gene `found_here`: the found orders given last turn on a tile the site search left out
+    /// Gene `found_now`: the found orders given last turn on a tile the site search left out
     /// (Settler, tile, turn). A Settler still standing there failed to found (an unseen city
     /// within spacing), so it rescouts instead of ordering the same found again.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

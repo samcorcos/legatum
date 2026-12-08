@@ -745,12 +745,6 @@ impl Planner<'_> {
         if u.military && self.city_shield(pos) == CityShield::Full {
             // Its own city takes every attack this turn (core `combat::city_tile_defender`).
             (0, 0)
-        } else if u.kind == legatum_core::UnitKind::Settler
-            && self.decisions.settler_shelter > 0
-            && self.city_shield(pos) == CityShield::Full
-        {
-            // Gene `settler_shelter`: a civilian in a city is captured only with the city.
-            (0, 0)
         } else if u.military {
             self.exposure_key(pos)
         } else {
