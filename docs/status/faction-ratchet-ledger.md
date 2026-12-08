@@ -1,6 +1,7 @@
 # Faction AI Ratchet Census Ledger
 
-- **Run ID:** `48152750017` · **Commit:** `e43f7943` · **Seeds:** `1210001..1211056 (1056 games)`
+- **Run ID:** `48152750017` · **Commit:** `e43f7943` · **Seeds:** `1210001..1211056 (1056 games)` · **Scored:** `1056/1056` (`panics: 0`)
+- **Sample status:** descriptive only (`768 < 1536` seats/faction; target recommendations suppressed)
 - **Best / Worst WR ratio:** `18.23% / 4.56% = 4.00x` (Pillar 8 target `<= 1.50x`)
 - **Active slots:** `Byzantium, Mongols, Rome` · **Cooldown:** `none`
 
@@ -18,8 +19,6 @@
 | 10 | Mongols | 768 | 10.68% [8.7, 13.1] | 41.4% | 25.8% | 2.60 | 2.51 | 3.04 | 3.52 | 8.51 | 29.2 | 23.8 | 18.0% | 17.3% | 23.3% | 135.3 |
 | 11 | Rome | 768 | 4.56% [3.3, 6.3] | 47.1% | 9.7% | 2.27 | 2.36 | 2.77 | 2.52 | 5.35 | 33.3 | 24.6 | 8.1% | 6.6% | 38.2% | 183.8 |
 
-## Next Recommended Targets (excluding active & cooldown)
+## Target Selection
 
-- **Sparta** — `11.20%` WR (`[9.2%, 13.6%]`), `Alive 66.9%`, `WR|Alive 16.7%`, `EndC 4.95` (`AlvEndC 7.39`), `Bld 29.2`
-- **Celts** — `11.20%` WR (`[9.2%, 13.6%]`), `Alive 72.7%`, `WR|Alive 15.4%`, `EndC 4.22` (`AlvEndC 5.81`), `Bld 44.9`
-- **Aztecs** — `11.46%` WR (`[9.4%, 13.9%]`), `Alive 61.7%`, `WR|Alive 18.6%`, `EndC 3.90` (`AlvEndC 6.32`), `Bld 35.5`
+_Descriptive ledger only (`768` seats/faction < `1536` selection floor; pool disjoint `--all-factions` dispatches via repeatable `--dir` to reach 2,112 games / 1,536 seats per faction before automated target selection)._
