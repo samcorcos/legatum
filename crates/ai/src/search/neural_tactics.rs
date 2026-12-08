@@ -609,7 +609,7 @@ pub fn refine_attack_orders(view: &PlayerView, mut orders: Vec<Order>) -> Vec<Or
                     && !data::is_aircraft(u.kind)
                     && !own_city_positions.contains(&u.pos)
                     && !assigned_units.contains(&u.id)
-                    && u.pos.distance(city_pos) <= 6
+                    && u.pos.distance(city_pos) <= 3
             })
             .collect();
         if own_units.len() < 2 {
@@ -734,15 +734,18 @@ pub fn refine_attack_orders(view: &PlayerView, mut orders: Vec<Order>) -> Vec<Or
             let best_action = (0..NUM_ACTIONS)
                 .max_by_key(|&a| (logits[a], std::cmp::Reverse(a)))
                 .unwrap_or(0) as u8;
+            // Hand back to Hard AI on passive/retreat actions (0=skip, 4=hold, 6=retreat)
+            // so armies never freeze indefinitely outside an unwinnable siege in full games.
+            if matches!(best_action, 0 | 4 | 6) {
+                continue;
+            }
+            let decoded =
+                decode_action(view, city_pos, target_city.hp, u, best_action, &enemy_units);
+            if matches!(decoded, Order::SkipUnit { .. }) {
+                continue;
+            }
             assigned_units.insert(u.id);
-            new_orders.push(decode_action(
-                view,
-                city_pos,
-                target_city.hp,
-                u,
-                best_action,
-                &enemy_units,
-            ));
+            new_orders.push(decoded);
         }
     }
 
