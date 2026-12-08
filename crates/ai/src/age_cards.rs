@@ -266,13 +266,13 @@ impl Planner<'_> {
                 } else {
                     i32::MAX
                 };
-                let fast_treatise = matches!(
-                    self.faction,
-                    legatum_core::Faction::Athens | legatum_core::Faction::India
-                ) && self.difficulty == legatum_core::AiDifficulty::Hard
+                let fast_athens_treatise = self.faction == legatum_core::Faction::Athens
+                    && self.difficulty == legatum_core::AiDifficulty::Hard
                     && !self.city_threatened()
                     && turns <= 2;
-                (ready && turns <= self.decisions.treatise_max_turns && (peace || fast_treatise))
+                (ready
+                    && turns <= self.decisions.treatise_max_turns
+                    && (peace || fast_athens_treatise))
                     .then(|| {
                         pay.cost = *amount as i32;
                         pay
@@ -294,18 +294,8 @@ impl Planner<'_> {
                 (ready && (wins || (peace && !self.war_planned()))).then_some(pay)
             }
             (Objective::Emigration, Price::People { .. }) => {
-                let people: i32 = p.cities.iter().map(|(_, people)| *people).sum();
-                pay.cost = people * PERSON_GOLD;
-                let total_pop: i32 = self.ctx.own_cities.iter().map(|c| c.population).sum();
-                // Hard India's +1 Food/city and +7%/neighbor Food network produces abundant
-                // population: pay Emigration when unthreatened and the loss is a small share.
-                let india_pop_surplus = self.faction == legatum_core::Faction::India
-                    && self.difficulty == legatum_core::AiDifficulty::Hard
-                    && !self.city_threatened()
-                    && total_pop >= 45
-                    && people * 5 <= total_pop;
-                (ready && (wins || (peace && self.next_age_near()) || india_pop_surplus))
-                    .then_some(pay)
+                pay.cost = p.cities.iter().map(|(_, people)| *people).sum::<i32>() * PERSON_GOLD;
+                (ready && (wins || (peace && self.next_age_near()))).then_some(pay)
             }
             _ => None,
         }
@@ -907,58 +897,6 @@ mod tests {
             pay_order(&hard_t.orders),
             None,
             "Threatened Hard Athens must still hold off on starting a Treatise"
-        );
-    }
-
-    #[test]
-    fn hard_india_pays_fast_treatise_and_surplus_emigration_when_unthreatened() {
-        use legatum_core::Faction;
-
-        let mut v = neighbours().faction(Faction::India).build();
-        v.economy.science_per_turn.total = 100;
-        age_card(&mut v, 2, Objective::Treatise, 0, 200);
-        v.objective_progress[0].ready = Some(true);
-        v.objective_progress[0].blocker = None;
-        standing(&mut v, 4);
-
-        let mut normal = planner(&v, 7);
-        normal.difficulty = AiDifficulty::Normal;
-        normal.plan_age_cards();
-        assert_eq!(pay_order(&normal.orders), None);
-
-        let mut hard = planner(&v, 7);
-        hard.difficulty = AiDifficulty::Hard;
-        hard.plan_age_cards();
-        assert_eq!(pay_order(&hard.orders), Some((2, Vec::new())));
-
-        // Emigration with abundant population (total_pop >= 45, loss <= 20% of total_pop).
-        let mut em = neighbours()
-            .faction(Faction::India)
-            .city(2, ME, off(8, 8), 25)
-            .build();
-        em.cities[0].population = 25;
-        age_card(&mut em, 2, Objective::Emigration, 0, 5);
-        em.objective_progress[0].ready = Some(true);
-        em.objective_progress[0].blocker = None;
-        em.objective_progress[0].cities = vec![(legatum_core::CityId(1), 5)];
-        standing(&mut em, 4);
-
-        let mut normal_em = planner(&em, 7);
-        normal_em.difficulty = AiDifficulty::Normal;
-        normal_em.plan_age_cards();
-        assert_eq!(
-            pay_order(&normal_em.orders),
-            None,
-            "Normal India must wait for peace and age patience before Emigration"
-        );
-
-        let mut hard_em = planner(&em, 7);
-        hard_em.difficulty = AiDifficulty::Hard;
-        hard_em.plan_age_cards();
-        assert_eq!(
-            pay_order(&hard_em.orders),
-            Some((2, Vec::new())),
-            "Unthreatened Hard India with >=45 pop and <=20% loss pays Emigration"
         );
     }
 }

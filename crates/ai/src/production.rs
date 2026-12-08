@@ -4293,29 +4293,6 @@ impl Planner<'_> {
                     // How many cities to want is a value question, not a quota: land (room,
                     // sites), time left and the rising price decide when expansion stops.
                     // Opt-in strategy personalities and timid Easy keep their city targets.
-                    let india_hard = self.faction == Faction::India
-                        && self.difficulty == legatum_core::AiDifficulty::Hard;
-                    let india_settler_pause = india_hard && {
-                        // Avoid endless late-game corrupt colonies that bloat Settler cost,
-                        // get sniped, and repeatedly reset the Imperial Diwan's all-Offices gate.
-                        let late_core_full =
-                            cities + t.settler_pipeline >= 8 && self.view().turn >= 100;
-                        let diwan_almost_ready = self.goal_pending()
-                            && cities >= 4
-                            && self.view().turn >= 65
-                            && self
-                                .ctx
-                                .own_cities
-                                .iter()
-                                .filter(|city| {
-                                    city.detail.as_ref().is_some_and(|d| {
-                                        !data::has_building(&d.buildings, BuildingKind::Market)
-                                    })
-                                })
-                                .count()
-                                <= 2;
-                        late_core_full || diwan_almost_ready
-                    };
                     let want = match self.strategy {
                         Some(s) => cities + t.settler_pipeline < s.target_cities(),
                         None if self.difficulty == legatum_core::AiDifficulty::Easy => {
@@ -4325,7 +4302,6 @@ impl Planner<'_> {
                             !(self.mongol_horde()
                                 && cities + t.settler_pipeline >= 6
                                 && self.view().turn < 150)
-                                && !india_settler_pause
                         }
                     } && self.wild_allows_settling();
                     // Production, a short journey, founding, then a few turns to contribute.
@@ -4333,20 +4309,6 @@ impl Planner<'_> {
                     let time = opt.turns >= 0 && opt.turns + 24 < self.turns_remaining();
                     // Any good site in the empire's reach counts, not only this city's
                     // surroundings: the core city trains the Settler for the frontier.
-                    let india_capital = if india_hard
-                        && !self
-                            .view()
-                            .rule_experiments
-                            .rule_off(legatum_core::experiments::FactionRule::IndiaCorruption)
-                    {
-                        self.ctx
-                            .own_cities
-                            .iter()
-                            .find(|city| city.is_capital)
-                            .map(|city| city.pos)
-                    } else {
-                        None
-                    };
                     let best_site = self
                         .ctx
                         .site_score
@@ -4355,18 +4317,13 @@ impl Planner<'_> {
                         .filter_map(|(i, score)| {
                             let h = self.ctx.hex_at(i);
                             score
+                                .map(|s| self.india_site_value(h, s))
                                 .filter(|s| *s >= self.decisions.settler_min_site_score)
                                 .filter(|_| {
-                                    let cap_ok = india_capital.is_none_or(|cap| {
-                                        cap.distance(h)
-                                            <= legatum_core::data::INDIA_CAPITAL_RADIUS + 4
-                                    });
-                                    cap_ok
-                                        && self.ctx.own_cities.iter().any(|home| {
-                                            home.pos.distance(h)
-                                                <= self.decisions.settler_max_site_distance
-                                        })
-                                        && self.ctx.reachable(c.pos, h)
+                                    self.ctx.own_cities.iter().any(|home| {
+                                        home.pos.distance(h)
+                                            <= self.decisions.settler_max_site_distance
+                                    }) && self.ctx.reachable(c.pos, h)
                                         && !self.ctx.in_danger(h)
                                 })
                         })
@@ -4516,6 +4473,44 @@ impl Planner<'_> {
                     // Before 4 cities, expansion helps Germany reach its Foundry goal minimum.
                     // The negative cost adds a bounded value to ordinary settlement.
                     let value = (value - self.factory_goal_expansion_cost()).max(0);
+                    // Value-based expansion opportunity cost for Hard India: when the Imperial
+                    // Diwan (+2 VP) is nearly unlocked or a mature core already has 6+ cities,
+                    // price the added Revenue Office / Diwan-delay burden smoothly rather than
+                    // imposing a hard city cap, so exceptional sites still clear the bar.
+                    let value = if value > 0
+                        && self.faction == Faction::India
+                        && self.difficulty == legatum_core::AiDifficulty::Hard
+                    {
+                        let diwan_delay =
+                            if self.goal_pending() && cities >= 4 && self.view().turn >= 60 {
+                                let missing = self
+                                    .ctx
+                                    .own_cities
+                                    .iter()
+                                    .filter(|city| {
+                                        city.detail.as_ref().is_some_and(|d| {
+                                            !data::has_building(&d.buildings, BuildingKind::Market)
+                                        })
+                                    })
+                                    .count();
+                                match missing {
+                                    0 => 1800,
+                                    1 => 1200,
+                                    2 => 800,
+                                    _ => 0,
+                                }
+                            } else {
+                                0
+                            };
+                        let late_office_drag = if self.view().turn >= 100 && cities >= 6 {
+                            (cities - 5) * 400
+                        } else {
+                            0
+                        };
+                        (value - diwan_delay - late_office_drag).max(0)
+                    } else {
+                        value
+                    };
                     gates.value = value;
                     self.record_settler(gates);
                     value

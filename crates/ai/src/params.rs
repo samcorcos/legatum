@@ -1061,6 +1061,7 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::India, "settler_max_site_distance", 7),
     (Faction::India, "settler_min_site_score", 40),
     (Faction::India, "settler_open_cities", 6),
+    (Faction::India, "settler_travel_penalty", 8),
     (Faction::India, "storm_forecast", 2),
     (Faction::India, "walls_near_enemy_bonus", 150),
     (Faction::India, "war_siege", 180),
