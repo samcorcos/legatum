@@ -65,7 +65,7 @@ import { atWar, relationWith } from '../diplomacy';
 import { emptyGesture, fitWorldCamera, gestureStep, isDoubleTap, LONG_PRESS_MS, MIN_ZOOM, zoomCamera, type GestureEvent, type Point, type Tap } from './gestures';
 import { sameOrderContext, tapOrder, type TapOrder } from './tapOrders';
 import { coord, setUnitOrder } from '../orders';
-import { SELECT_BURST_MS } from './selectionMark';
+import { ORDER_CONFIRM_MS, SELECT_BURST_MS } from './selectionMark';
 import { notifyMapCamera, registerMapCamera } from './camera';
 import { alarmedCities } from '../siege';
 import { useCityAlarms } from '../ui/useCityAlarms';
@@ -820,6 +820,10 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     // The selection the last frame drew, and when it changed (its burst plays from then).
     let lastSel = '';
     let selAt = -Infinity;
+    // Queued move/attack destinations seen on this seat+turn, so newly queued orders get a quiet ground ripple.
+    let lastPendingCtx = '';
+    let lastPendingKeys = new Set<string>();
+    let orderConfirms: { hex: Hex; attack: boolean; at: number }[] = [];
     // The smoke and siege-ring boxes the last full frame drew: what an ambient-only frame repaints.
     let lastAmbient: Rect[] = [];
     // Idle life's clock, and where it painted last (an idle tick repaints those boxes and the new ones).
@@ -849,6 +853,21 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       const selKey = f.selection ? `${f.selection.kind}:${f.selection.id}` : '';
       if (selKey !== lastSel) { lastSel = selKey; selAt = selKey ? t : -Infinity; }
       const selectBurstMs = !still && t - selAt < SELECT_BURST_MS ? t - selAt : null;
+      const pendingCtx = `${f.seat}:${f.view.turn}`;
+      const curPendingKeys = new Set<string>();
+      for (const l of f.pendingLines) curPendingKeys.add(`${l.from.q},${l.from.r}->${l.to.q},${l.to.r}:${l.attack ? 1 : 0}`);
+      if (pendingCtx !== lastPendingCtx || still) {
+        orderConfirms = [];
+      } else {
+        for (const l of f.pendingLines) {
+          const k = `${l.from.q},${l.from.r}->${l.to.q},${l.to.r}:${l.attack ? 1 : 0}`;
+          if (!lastPendingKeys.has(k)) orderConfirms.push({ hex: l.to, attack: l.attack, at: t });
+        }
+        orderConfirms = orderConfirms.filter((c) => t - c.at < ORDER_CONFIRM_MS);
+      }
+      lastPendingCtx = pendingCtx;
+      lastPendingKeys = curPendingKeys;
+      const orderConfirmLive = !still && orderConfirms.length > 0;
       const plan = !still ? f.anim?.plan ?? null : null;
       const fxT = plan && f.anim ? animT : -1;
       const fxRunning = !!plan && fxLive(plan, fxT);
@@ -886,7 +905,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       const celebrating = !still && !!f.celebration.active && t - celebStarted < EFFECT_MS + 50;
       // One full unclipped frame after any full-frame animation/effect ends so movement reach
       // (suppressed while unitPos.size > 0) and cleared overlays repaint across the whole map.
-      const fullMotion = animating || celebrating || cueLive || arrowLive || pingLive;
+      const fullMotion = animating || celebrating || cueLive || arrowLive || pingLive || orderConfirmLive;
       const motionEnding = fullMotionEnding(hadFullMotion, fullMotion);
       hadFullMotion = fullMotion;
       const siegePulse = !still && f.siege.size > 0 && t - lastPulse > 33;
@@ -902,7 +921,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         smoulderTick = hasVisibleSmoulder(f.view.cities, cam.current, size.current.w, size.current.h);
       }
       const hoverMoved = hoverDirty.current && !dirty.current;
-      if (!dirty.current && !hoverMoved && !animating && !motionEnding && !pulse && !cueLive && !arrowLive && !pingLive && !celebrating && !siegePulse && !smoulderTick && !idleTick) {
+      if (!dirty.current && !hoverMoved && !animating && !motionEnding && !pulse && !cueLive && !arrowLive && !pingLive && !celebrating && !orderConfirmLive && !siegePulse && !smoulderTick && !idleTick) {
         // Only the terrain wants this frame: paint a stage of it and draw the map once a chunk is whole. Redrawing
         // the whole map for every stage cost a slow machine more than the painting did.
         if (!terrainWaiting || !stepTerrain()) return;
@@ -914,7 +933,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       // smoke, idle life): repaint just their boxes, with the rest of the map's clock held. A full redraw of a crowded
       // late-game map 20 to 30 times a second only for these kept the main thread busy and made hover and clicks lag.
       // The pointer reaching a new tile is the same kind of frame: the old and new hover marks and routes are a few boxes.
-      const pulseOnly = !(spriteIdleActive && idleTick) && (pulse || siegePulse || smoulderTick || idleTick || hoverMoved) && !dirty.current && !animating && !motionEnding && !cueLive && !arrowLive && !pingLive && !celebrating
+      const pulseOnly = !(spriteIdleActive && idleTick) && (pulse || siegePulse || smoulderTick || idleTick || hoverMoved) && !dirty.current && !animating && !motionEnding && !cueLive && !arrowLive && !pingLive && !celebrating && !orderConfirmLive
         && (!pulse || !!lastRing) && (!(siegePulse || smoulderTick) || lastAmbient.length > 0);
       const drawT = pulseOnly ? lastFullT : t;
       if (!pulseOnly) lastFullT = t;
@@ -1013,6 +1032,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         time: still ? 0 : drawT,
         pulseTime: still ? 0 : t,
         selectBurstMs,
+        orderConfirms: orderConfirmLive ? orderConfirms.map((c) => ({ hex: c.hex, attack: c.attack, ms: t - c.at })) : undefined,
         hover: f.hover?.hex ?? null,
         hoverSelect: f.hoverSelect,
         pingArmed: f.pingArmed,
