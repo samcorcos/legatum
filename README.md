@@ -49,7 +49,7 @@ These are the design rules the project holds itself to. Where the game falls sho
 - **Eleven peoples, each with a goal.** Switzerland, India, Byzantium, Germany, the Celts, the Mongols, Sparta, Athens, the Aztecs, Egypt and Rome each have a signature strength, a drawback that pays for it and a faction goal worth 2 VP. <!-- peoples-count -->
 - **An AI that plays by your rules.** Easy, Normal and Hard get no extra yields, no cheaper costs, no stronger units and no extra sight. Each AI empire plans from the same fogged view a player in its seat would have. A harder level decides better. The exact scope is under [What the AI can see and do](#what-the-ai-can-see-and-do).
 - **Strategy with a counter.** Rushing, expanding wide, turtling, building an economy and playing diplomatically are each designed to have an answer, so the best plan depends on your people, the map and your neighbours. Expansion, by settling or by conquest, is the core loop. Staying small is deliberately weak.
-- **Close to the end.** A leader can pull ahead, but tech diffusion can cut a technology's cost by up to 50% when other empires know it, a public warning names whoever is closest to winning, and the Hard AI will go to war to contain them.
+- **Close to the end.** A leader can pull ahead, but tech diffusion can cut a technology's cost by up to 55% when other empires know it, a public warning names whoever is closest to winning, and the Hard AI will go to war to contain them.
 - **The next action is obvious.** The aim is one clear primary button on each screen and a reason on anything you cannot do.
 
 ## See it
@@ -86,11 +86,11 @@ These clips are recorded from the running game.
     <td valign="top"><sub><b>Technologies worth wanting.</b> Every unlock is illustrated, and a hover shows what it beats, what it loses to and how it compares with what it replaces.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/media/loop-diplomacy.webp" alt="Diplomacy, Inbox tab: an empire declined an Alliance, with every factor in its decision listed." width="100%"></td>
+    <td width="50%"><img src="docs/media/loop-diplomacy.webp" alt="Diplomacy: an empire declined an Alliance, with every factor in its decision listed." width="100%"></td>
     <td width="50%"><img src="docs/media/loop-factions.webp" alt="The faction picker: the peoples, each with a sheet of strengths and the price that pays for them." width="100%"></td>
   </tr>
   <tr>
-    <td valign="top"><sub><b>Diplomacy shows its reasoning.</b> When an empire refuses a proposal, the inbox lists every factor in its decision.</sub></td>
+    <td valign="top"><sub><b>Diplomacy shows its reasoning.</b> When an empire refuses a proposal, Diplomacy lists every factor in its decision.</sub></td>
     <td valign="top"><sub><b>Choosing a people.</b> Every strength is paired with the price that pays for it.</sub></td>
   </tr>
 </table>
@@ -99,10 +99,10 @@ These clips are recorded from the running game.
 
 - **A hex map.** Fog of war, terrain, resources, improvements you build from a city's production list, roads, eight natural wonders (real ones, such as Mount Fuji and Victoria Falls), barbarian camps and ruins.
 - **Nine eras, 50 technologies.** You finish an era's technologies to enter the next, in any order. From the Classical era on, new units and key buildings need a strategic resource (Iron, Niter, Coal, Oil or Silicon). <!-- eras-count -->
-- **Three land unit classes and aircraft, no navy.** All fighting is on land. Until the World War era the melee line beats mounted units and mounted units beat ranged units, each by a bonus the forecast shows. Aircraft arrive with Flight in the Machine Age.
+- **Three land unit classes and aircraft, no navy.** There are no ships: with Sailing, land units can cross coastal water, where they fight without terrain or fortification bonuses. Until the World War era the melee line beats mounted units and mounted units beat ranged units, each by a bonus the forecast shows. Aircraft arrive with Flight in the Machine Age.
 - **Diplomacy with Peace, Alliance, Open Borders and War.** Offers can carry Gold, and you can give Gold to any empire you have met. An Alliance fights as one side, a call to arms is one decision card, and a public warning shows when rivals line up against a leader.
 - **Asymmetric peoples.** Each has its own rules, units or buildings, and a drawback that pays for them.
-- **A public victory race.** A team wins by holding its VP target for ten turns: 10 VP for one empire, 20 for a team of two. VP come from World Age cards (one random card per Age that you pay for, 1 VP in the early Ages and 2 VP from the Machine Age, kept for good), rival original capitals while you hold them, world wonders and faction goals. A team also wins when it is the only one still holding an original capital of its own.
+- **A public victory race.** A team wins by holding its VP target for ten turns: 10 VP for one empire, 20 for a team of two. VP come from World Age cards (one card per Age: pay its price, or for some cards make the capture, and its VP are yours for good: 1 VP through the World War Age, 2 VP in the Modern and Future Ages), rival original capitals while you hold them, the world wonders you built while you hold them, and faction goals. A team also wins when it is the only one still holding an original capital of its own.
 - **Solo or together.** Single Player is you against one to seven AI empires (five by default). Multiplayer is online: Host Game lists your game for others and Join Game shows publicly listed hosted games, including full and locked games. Every seat starts on its own team; give two seats the same team number to play together against the AI empires.
 - **Art and sound.** The painted art is AI-generated (see [How it was made](#how-it-was-made)). The music and sound effects are third-party works: CC0 recordings by Kenney and others; music, battle sounds and land sounds from 0 A.D. by Wildfire Games under CC BY-SA 3.0; later-era music from FreeCol (CC BY 4.0), Unknown Horizons and the Warzone 2100 soundtracks (CC BY-SA 3.0); music for the Aztecs by Alexandr Zhelanov under CC BY 3.0 and 4.0; three Freesound recordings under CC BY 4.0 and 3.0; and twelve music and sound files from The Battle for Wesnoth and Warzone 2100 under the GPL, version 2 or later. Credits are in the game.
 - **A post-game report.** The victory race over time, empires over time, an event timeline and a statistics table.
@@ -207,7 +207,7 @@ Every game played in the browser version is uploaded to us, so we can measure ho
 Direction, in rough order of how soon it matters:
 
 - **An AI that plays like a strong human.** The AI is being tuned against milestones recorded from human games, and it has not reached its targets yet. This comes before faction balance work, because balance numbers mean little while the AI is weak.
-- **Faction balance.** The aim is that the best people's win rate is at most 1.5 times the worst's, checked on about 2,000 games plus held-out seeds. It is not met yet: the 2026-11-22 census ([results](docs/sim-results/2026-11-22-census-eleven-factions-rules50.md)) (before Egypt and Rome had faction goals) has Egypt at 21.4% and Rome at 2.3% of wins, a ratio of 9.1 (2.6 among the nine finished peoples). Balance changes add drawbacks or deepen a weak identity; they do not flatten strengths.
+- **Faction balance.** The aim is that the best people's win rate is at most 1.5 times the worst's, checked on about 2,000 games plus held-out seeds. It is not met yet: the 2026-12-04 census ([results](docs/sim-results/2026-12-04-census-eleven-factions-rules88.md), 2,112 games) has the Celts at 17.2% and Rome at 4.0% of wins, a ratio of 4.3. Balance changes add drawbacks or deepen a weak identity; they do not flatten strengths.
 - **A late-game way to score for stalemated games.** A stalled game should have a hard path to two more points in the Future era. It waits until simulations show it is needed.
 - **Delegation for the mid-game.** War across a big empire is tedious by hand. Generals who run a campaign for you are planned once the AI's own campaign logic is good enough to trust.
 

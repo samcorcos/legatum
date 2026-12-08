@@ -16,7 +16,7 @@
     { "clip": "research", "ss": 2.6, "t": 2.6, "caption": "Build.", "sqx": 420 },
     { "clip": "era", "ss": 0.2, "t": 1.6, "sqx": 420 },
     { "clip": "era", "ss": 4.4, "t": 3.4, "caption": "Nine eras.", "captionAt": "top", "sqx": 420 },
-    { "clip": "forecast", "ss": 3.0, "t": 2.9, "caption": "Know the odds.", "sqx": 760 },
+    { "clip": "forecast", "ss": 3.0, "t": 2.9, "caption": "Know the outcome.", "sqx": 760 },
     { "clip": "battle-b", "ss": 0.3, "t": 2.6, "caption": "Then strike.", "crop": [24, 14, 1872, 1053], "sqx": 200 },
     { "clip": "air", "ss": 1.0, "t": 2.2, "crop": [24, 14, 1872, 1053], "sqx": 320 },
     { "clip": "race", "ss": 3.6, "t": 3.0, "caption": "The race is public.", "sqx": 40 },
