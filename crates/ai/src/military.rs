@@ -2873,13 +2873,42 @@ impl Planner<'_> {
         }
     }
 
+    /// Single-step cost from `from` into `next` for `u` under resolver-compatible border,
+    /// occupancy, and per-edge movement rules (including unbridged rivers).
+    fn resolver_step_cost(&self, u: &UnitView, from: Hex, next: Hex, target: Hex) -> Option<i32> {
+        let v = self.view();
+        let tile = v.tile(next)?;
+        if !v.passage_allowed(u.owner, u.kind, tile.owner) {
+            return None;
+        }
+        if v.cities
+            .iter()
+            .any(|c| c.pos == next && !v.same_team(u.owner, c.owner) && !v.allied(u.owner, c.owner))
+        {
+            return None;
+        }
+        if v.units
+            .iter()
+            .any(|o| o.pos == next && !v.same_team(u.owner, o.owner) && !v.allied(u.owner, o.owner))
+        {
+            return None;
+        }
+        if next == target && !self.free_tile_for(u, next) {
+            return None;
+        }
+        v.unit_step_cost_from(u, from, next)
+    }
+
     /// Whether `path` (starting from `u.pos`) reaches `target` within `u`'s single-turn
-    /// movement budget under the engine's exact per-edge costs (including unbridged rivers).
+    /// movement budget under resolver-compatible border, occupancy, and per-edge costs.
     fn path_reaches_this_turn(&self, u: &UnitView, path: &[Hex], target: Hex) -> bool {
         let mut cur = u.pos;
         let mut moves = u.max_moves;
         for &next in path {
-            let Some(cost) = self.view().unit_step_cost_from(u, cur, next) else {
+            if cur.distance(next) != 1 {
+                return false;
+            }
+            let Some(cost) = self.resolver_step_cost(u, cur, next, target) else {
                 return false;
             };
             if !legatum_core::rules::movement::can_step(moves, u.max_moves, cost) {
@@ -2895,7 +2924,8 @@ impl Planner<'_> {
     }
 
     /// Whether an already-queued move order targeting `ruin` will arrive this turn under
-    /// the engine's per-edge movement costs and (for `MoveUnitPath`) its submitted route.
+    /// resolver-compatible border, occupancy, per-edge costs, and (for `MoveUnitPath`) its
+    /// submitted route.
     fn competing_order_reaches_this_turn(&self, order: &Order, ruin: Hex) -> bool {
         match order {
             Order::MoveUnitPath { unit, to, path, .. } if *to == ruin => self
@@ -2910,7 +2940,13 @@ impl Planner<'_> {
                 .iter()
                 .find(|u| u.id == *unit)
                 .is_none_or(|u| {
-                    self.known_path_this_turn(u, ruin)
+                    u.pos.distance(ruin) <= u.max_moves.max(1)
+                        && legatum_core::path::find_path_by_step(
+                            self.movement_map(),
+                            u.pos,
+                            ruin,
+                            |from, next| self.resolver_step_cost(u, from, next, ruin),
+                        )
                         .is_some_and(|path| self.path_reaches_this_turn(u, &path, ruin))
                 }),
             _ => false,

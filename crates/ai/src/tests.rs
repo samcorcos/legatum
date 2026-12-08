@@ -259,6 +259,91 @@ fn adjacent_military_takes_ruin_when_river_blocks_competing_scout() {
 }
 
 #[test]
+fn adjacent_military_takes_ruin_when_neutral_unit_forces_scout_detour() {
+    use legatum_core::game::{blank_game, spawn_unit};
+    use legatum_core::rules::cities::found_city;
+    use legatum_core::state::Map;
+    use legatum_core::visibility::update_explored;
+
+    let mut setup = GameSetup::all_ai(7);
+    setup.barbarians = false;
+    setup.width = 16;
+    setup.height = 12;
+    setup.players.truncate(2);
+    setup.players[0].faction = Faction::Switzerland;
+    setup.players[1].faction = Faction::Byzantium;
+    let mut map = Map::new(setup.width, setup.height, Terrain::Mountains);
+    let scout_start = off(4, 5);
+    let blocker_pos = off(5, 5);
+    let ruin = off(7, 5);
+    let spearman_pos = off(8, 5);
+    // Unique 3-step corridor: (4,5) -> (5,5) -> (6,5) -> (7,5), plus a 4-step northern
+    // detour around the neutral blocker at (5,5): (4,5) -> (5,4) -> (6,4) -> (6,5) -> (7,5).
+    for h in [
+        off(1, 5),
+        off(14, 10),
+        scout_start,
+        blocker_pos,
+        off(6, 5),
+        ruin,
+        spearman_pos,
+        off(5, 4),
+        off(6, 4),
+    ] {
+        map.get_mut(h).unwrap().terrain = Terrain::Grassland;
+    }
+    map.get_mut(ruin).unwrap().ruin = true;
+    let me = PlayerId(0);
+    let neutral = PlayerId(1);
+    let mut state = blank_game(&setup, map);
+    let settler = spawn_unit(&mut state, me, UnitKind::Settler, off(1, 5));
+    found_city(&mut state, settler, &mut Vec::new()).unwrap();
+    let neutral_settler = spawn_unit(&mut state, neutral, UnitKind::Settler, off(14, 10));
+    found_city(&mut state, neutral_settler, &mut Vec::new()).unwrap();
+    let scout = spawn_unit(&mut state, me, UnitKind::Scout, scout_start);
+    let _neutral_blocker = spawn_unit(&mut state, neutral, UnitKind::Settler, blocker_pos);
+    let spearman = spawn_unit(&mut state, me, UnitKind::Spearman, spearman_pos);
+    for i in 0..state.map.len() {
+        state.player_mut(me).explored.set(i);
+    }
+    update_explored(&mut state);
+    let view = player_view(&state, me);
+    let mut brain = ScriptedBrain::with_knobs(
+        Faction::Switzerland,
+        7,
+        me,
+        Knobs::for_faction(Faction::Switzerland),
+    );
+    let orders = brain.orders(&view);
+    assert_valid(&view, &orders);
+    assert!(
+        orders.iter().any(|o| matches!(
+            o,
+            Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. }
+                if *unit == scout && *to == ruin
+        )),
+        "precondition: Scout should target the ruin so the competing-order detour check runs"
+    );
+    assert_eq!(
+        move_target(&orders, spearman.0),
+        Some(ruin),
+        "adjacent Spearman should claim the ruin when a neutral blocker forces the Scout onto a 4-step detour"
+    );
+    let mut all_orders = std::collections::BTreeMap::new();
+    all_orders.insert(me, orders);
+    all_orders.insert(neutral, Vec::new());
+    let (resolved, _) = resolve_turn(&state, &all_orders);
+    assert_eq!(
+        resolved.units[&spearman].pos, ruin,
+        "Spearman must enter the ruin this turn"
+    );
+    assert!(
+        !resolved.map.get(ruin).unwrap().ruin,
+        "resolved turn must collect the ruin"
+    );
+}
+
+#[test]
 fn adjacent_military_defends_threatened_supply_deposit_over_ruin() {
     use legatum_core::resources::{DepositView, SupplyView};
     use legatum_core::types::Breakdown;
