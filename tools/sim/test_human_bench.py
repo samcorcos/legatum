@@ -599,6 +599,52 @@ class HumanBenchTest(unittest.TestCase):
         self.assertEqual(sparse_comp["missing_seed_gaps"], 999_999_998)
         self.assertEqual(sparse_comp["missing_seed_sample"], list(range(2, 12)))
 
+    def test_rejects_mixed_opponent_treatment_across_shards_but_allows_arm_treatment_change(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            mixed_dir = root / "mixed_cand"
+            mixed_dir.mkdir()
+            g1 = make_proxy_game(1, 0, 0)
+            g2 = make_proxy_game(2, 1, 0)
+            for p in g2["players"]:
+                if p["id"] != 1:
+                    p["brain"] = "hard-v2-handoff:standard"
+            p1 = make_proxy_payload([g1], first_seed=1)
+            p1["meta"]["command"] = ["legatum-sim", "--proxy", "0", "--difficulty", "hard", "--seed", "1", "--games", "1"]
+            p2 = make_proxy_payload([g2], first_seed=2)
+            p2["meta"]["command"] = ["legatum-sim", "--proxy", "0", "--difficulty", "hard", "--hard-v2-handoff", "--seed", "2", "--games", "1"]
+            (mixed_dir / "shard_0.json").write_text(json.dumps(p1))
+            (mixed_dir / "shard_1.json").write_text(json.dumps(p2))
+
+            with self.assertRaisesRegex(ValueError, "Inconsistent opponent treatment across shards"):
+                hb.load_proxy_run(mixed_dir)
+
+            # Intentional baseline (plain Hard) vs candidate (all shards --hard-v2-handoff) is allowed.
+            base_dir = root / "base"
+            cand_dir = root / "cand"
+            base_dir.mkdir()
+            cand_dir.mkdir()
+            b1 = make_proxy_payload([make_proxy_game(1, 0, 0)], first_seed=1)
+            b1["meta"]["command"] = ["legatum-sim", "--proxy", "0", "--difficulty", "hard", "--seed", "1", "--games", "1"]
+            c1_g = make_proxy_game(1, 0, 1)
+            for p in c1_g["players"]:
+                if p["id"] != 0:
+                    p["brain"] = "hard-v2-handoff:standard"
+            c1 = make_proxy_payload([c1_g], first_seed=1)
+            c1["meta"]["command"] = ["legatum-sim", "--proxy", "0", "--difficulty", "hard", "--hard-v2-handoff", "--seed", "1", "--games", "1"]
+            (base_dir / "shard_0.json").write_text(json.dumps(b1))
+            (cand_dir / "shard_0.json").write_text(json.dumps(c1))
+
+            b_run = hb.load_proxy_run(base_dir)
+            c_run = hb.load_proxy_run(cand_dir)
+            comp = hb.compare_proxy_arms(
+                b_run["games"], c_run["games"],
+                base_protocol=b_run["protocol"], cand_protocol=c_run["protocol"],
+                base_planned_seeds=b_run["planned_seeds"], cand_planned_seeds=c_run["planned_seeds"],
+            )
+            self.assertEqual(comp["gate_verdict"], "OK")
+            self.assertAlmostEqual(comp["hard_stop_delta_pp"], 100.0)
+
 
 if __name__ == "__main__":
     unittest.main()

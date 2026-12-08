@@ -114,6 +114,70 @@ def _normalize_setup_protocol(setup: dict[str, Any]) -> dict[str, Any]:
     return norm
 
 
+_PER_SHARD_CLI_FLAGS_WITH_VALUE = {
+    "--seed",
+    "--games",
+    "--out-dir",
+    "--label",
+    "--threads",
+    "--tape-out",
+    "--out",
+    "--json",
+}
+
+
+def _normalize_command_treatment(command: Any) -> list[str] | None:
+    """Normalize RunMeta.command for within-arm treatment comparison.
+
+    Drops argv[0] and per-shard varying flags (`--seed`, `--games`, `--out-dir`,
+    `--label`, `--threads`, etc.) while keeping all treatment flags such as
+    `--hard-v2-handoff`, `--hard-v2`, `--ai-params`, `--search`, etc.
+    """
+    if not isinstance(command, list) or not command:
+        return None
+    args = [str(x) for x in command[1:]]
+    kept: list[str] = []
+    i = 0
+    while i < len(args):
+        tok = args[i]
+        if tok in _PER_SHARD_CLI_FLAGS_WITH_VALUE:
+            i += 2
+            continue
+        if any(tok.startswith(f"{flag}=") for flag in _PER_SHARD_CLI_FLAGS_WITH_VALUE):
+            i += 1
+            continue
+        kept.append(tok)
+        i += 1
+    return kept
+
+
+def _extract_meta_treatment(meta: dict[str, Any]) -> dict[str, Any]:
+    """Extract treatment-defining fields that must stay constant across shards of one arm."""
+    return {
+        "brain": meta.get("brain"),
+        "ai_params": meta.get("ai_params"),
+        "opponent_params": meta.get("opponent_params"),
+        "search": meta.get("search"),
+        "command_treatment": _normalize_command_treatment(meta.get("command")),
+    }
+
+
+def _extract_shard_opponent_brains(file_games: list[dict[str, Any]]) -> list[str]:
+    """Return sorted distinct non-proxy opponent brain prefixes in a shard."""
+    prefixes: set[str] = set()
+    for g in file_games:
+        if _is_panic(g):
+            continue
+        proxy_seat = detect_proxy_seat(g)
+        for p in g.get("players") or []:
+            if int(p["id"]) == proxy_seat:
+                continue
+            brain = p.get("brain")
+            if brain is not None:
+                prefixes.add(str(brain).split(":", 1)[0])
+    return sorted(prefixes)
+
+
 def _extract_meta_protocol(meta: dict[str, Any]) -> dict[str, Any]:
     """Extract protocol-relevant fields from legatum-sim RunMeta."""
     proxy = meta.get("proxy")
@@ -130,7 +194,6 @@ def _extract_meta_protocol(meta: dict[str, Any]) -> dict[str, Any]:
     setup = meta.get("first_setup")
     setup_proto = _normalize_setup_protocol(setup) if isinstance(setup, dict) else None
     return {
-        "brain": meta.get("brain"),
         "proxy": proxy_proto,
         "proxy_version": meta.get("proxy_version"),
         "difficulty_rotation": meta.get("difficulty_rotation"),
@@ -158,6 +221,8 @@ def load_proxy_run(path_or_dir: Path, prefix: str | None = None) -> dict[str, An
     games: dict[int, dict[str, Any]] = {}
     metas: list[dict[str, Any]] = []
     protocols: list[dict[str, Any]] = []
+    treatments: list[dict[str, Any]] = []
+    shard_opp_brains: list[list[str]] = []
     planned_seeds: set[int] = set()
     has_planned_seeds = False
 
@@ -174,6 +239,15 @@ def load_proxy_run(path_or_dir: Path, prefix: str | None = None) -> dict[str, An
             games[seed] = g
             file_seed_set.add(seed)
 
+        opp_brains = _extract_shard_opponent_brains(file_games)
+        if opp_brains:
+            if shard_opp_brains and opp_brains != shard_opp_brains[0]:
+                raise ValueError(
+                    f"Inconsistent opponent treatment across shards in {path.name}: "
+                    f"opponent brains {opp_brains} != {shard_opp_brains[0]}"
+                )
+            shard_opp_brains.append(opp_brains)
+
         meta = payload.get("meta")
         if isinstance(meta, dict):
             metas.append(meta)
@@ -184,6 +258,14 @@ def load_proxy_run(path_or_dir: Path, prefix: str | None = None) -> dict[str, An
                     f"{proto} != {protocols[0]}"
                 )
             protocols.append(proto)
+
+            treatment = _extract_meta_treatment(meta)
+            if treatments and treatment != treatments[0]:
+                raise ValueError(
+                    f"Inconsistent opponent treatment across shards in {path.name}: "
+                    f"{treatment} != {treatments[0]}"
+                )
+            treatments.append(treatment)
 
             first_seed_raw = meta.get("first_seed")
             expected_count = meta.get("games")
