@@ -18,7 +18,6 @@ fn tally() -> Tally {
         rangers: 0,
         scouts: 0,
         settler_pipeline: 0,
-        slow_settlers: 0,
         relay_started: false,
         sites: 0,
     }
