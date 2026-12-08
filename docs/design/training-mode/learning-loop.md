@@ -96,7 +96,7 @@ For the coach, the window diffs get a tactical layer per engagement and the take
 1. **Hardest positions first.** The fixed lab cells, 35 war scenarios and every Scenario Lab cut where Hard scores 0/50 (`history.jsonl`: scenario mean 18%). A few hundred positions, under $1, and the ones that matter.
 2. **Exploiter seats in self-play.** Hard-vs-Hard never attacks like a human; Proxy v6 beats Hard 75% (learnings 10-06), the `storm` seat and the `peace_cycler` seat exist. Put one exploiter in a quarter of self-play games so the teacher labels defences against human-style attacks.
 3. **A league in the gate, against overfitting to Hard.** Keep the two previous Hard versions and the exploiters as frozen opponents; a round passes only if the new Hard is non-inferior against the whole population, not just the current Hard. This is what the 10-27 plan's increment 4 meant, started early and cheap.
-4. **Budget line per round in the ledger**: labels $25 to $40, gates $5 to $15, league $5. Two rounds a week in a heavy week is about $120; the nightly is $0.29 a day. Spot preemption: slice batches short and rerun lost seed ranges (`tools/sim/value-generate.sh` already does).
+4. **Budget line per round in the ledger**: labels $25 to $40, gates $5 to $15, league $5. Two rounds a week in a heavy week is about $120; the nightly is $0.29 a day. Spot preemption: slice batches short and rerun lost seed ranges (as the retired `tools/sim/value-generate.sh` wrapper did through pre-removal revision `460a63bec`).
 
 ## 9. How we know it works
 
