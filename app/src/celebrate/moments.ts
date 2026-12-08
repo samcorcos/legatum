@@ -16,7 +16,7 @@ import { eraName } from '../ui/eraResearch';
 import { cardTitle, howSentence } from './ageCardText';
 import { KEPT, heldWith, vpCardFor, type VpCard, type VpGain } from './vpCards';
 const wonderHeldWith = (city: string): string => `Hold ${city} to keep the point. Losing it denies your point without awarding VP to the captor.`;
-import { WONDER_INFO, wonderArt, wonderBonusSentence } from '../wonders';
+import { WONDER_INFO, wonderArt, wonderBonusSentence, wonderDiscoveryLine } from '../wonders';
 import { isAircraft, readyNotice } from '../airText';
 import { revealedByTech } from '../resources';
 import { GOAL_CITY_ICON, GOAL_CITY_TITLE, goalCities, goalCitiesAt, goalCityKindOf, tombSites } from '../goalCities';
@@ -175,6 +175,7 @@ function attachNaturalWondersForTurn(out: Moment[], before: PlayerView | null, a
       continue;
     }
     const name = WONDER_INFO[wonder].name;
+    const claimed = !!tile.wonder_found;
     out.push({
       id: `${after.turn}:nw:${idx}`,
       eventIndex: base + extra++,
@@ -185,9 +186,9 @@ function attachNaturalWondersForTurn(out: Moment[], before: PlayerView | null, a
       at,
       title: name,
       kicker: 'Natural wonder discovered',
-      effect: 'Already discovered by another empire',
+      effect: claimed ? 'Already discovered by another empire' : 'No discovery reward this turn',
       lore: 'A landmark enters the atlas, and the first witness carries its story home.',
-      details: [`${wonderBonusSentence(wonder)} It scores no VP.`, 'Discovery reward: already paid to the first empire to see it.'],
+      details: [`${wonderBonusSentence(wonder)} It scores no VP.`, wonderDiscoveryLine(wonder, claimed)],
       deltas: [],
       art: wonderArt(wonder, 'a'),
       naturalWonder: wonder,
@@ -371,7 +372,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
       case 'WonderDiscovered': {
         const name = WONDER_INFO[e.wonder].name;
         const reward = e.gold ? `+${e.gold} Gold` : `+${e.science} stored Science`;
-        push(i, e.owner, { naturalWonder: e.owner === viewer ? e.wonder : undefined, tier: 'major', at: e.at, title: name,
+        push(i, e.owner, { tier: 'major', at: e.at, title: name,
           kicker: 'Natural wonder discovered', effect: reward,
           lore: 'A landmark enters the atlas, and the first witness carries its story home.',
           details: [`${wonderBonusSentence(e.wonder)} It scores no VP.`],
