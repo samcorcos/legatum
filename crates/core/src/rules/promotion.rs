@@ -1014,6 +1014,39 @@ mod tests {
                 ..
             } if *unit == a
         )));
+
+        // Uniform level-up scope: crossing level 4 (above veteran tier 3) also heals +20 HP.
+        s.units.get_mut(&a).unwrap().xp = threshold(3).unwrap();
+        s.units.get_mut(&a).unwrap().hp = 55;
+        events.clear();
+        let to_l4 = threshold(4).unwrap() - s.units[&a].xp;
+        grant_xp(&mut s, &[(a, to_l4)], &mut events);
+        assert_eq!(s.units[&a].hp, 75);
+        assert!(events.iter().any(|e| matches!(
+            e,
+            Event::UnitPromoted {
+                unit,
+                level: 4,
+                healed: 20,
+                ..
+            } if *unit == a
+        )));
+
+        // Aircraft ghosts share `grant_xp` and heal +20 HP on level-up as well.
+        let plane = unit(&mut s, 0, UnitKind::Fighter, hex(4, 3));
+        s.units.get_mut(&plane).unwrap().hp = 65;
+        events.clear();
+        grant_xp(&mut s, &[(plane, threshold(1).unwrap())], &mut events);
+        assert_eq!(s.units[&plane].hp, 85);
+        assert!(events.iter().any(|e| matches!(
+            e,
+            Event::UnitPromoted {
+                unit,
+                level: 1,
+                healed: 20,
+                ..
+            } if *unit == plane
+        )));
     }
 
     #[test]
