@@ -1,0 +1,66 @@
+---
+name: legatum-colab-gpu
+description: Use Google Colab cloud GPUs (T4, L4, A100, H100, G4 Blackwell) and TPUs via the local `colab --auth=adc` CLI for offline GPU workloads in Legatum — PyTorch neural evaluators and tactical RL training, MIT-licensed audio generation (ACE-Step v1.5), and approved offline vision/asset experiments. Load whenever planning or running GPU-accelerated experiments so agents know cloud GPUs are available alongside GitHub Actions CPUs (`legatum-ai-bench`) and historic gameplay recordings.
+---
+
+# Offline Cloud GPUs via Google Colab (`colab --auth=adc`)
+
+Alongside parallel CPU runners on GitHub Actions ([`legatum-ai-bench`](../legatum-ai-bench/SKILL.md)) and historic playtest recordings, the maintainer's local environment provides headless Google Colab GPU/TPU access via `~/.local/bin/colab` (`google-colab-cli`) with Application Default Credentials (`--auth=adc`).
+
+## When to Use Colab GPUs vs. GitHub Actions CPUs
+
+| Workload | Use | Why |
+| --- | --- | --- |
+| Pure CPU `legatum-sim` benchmarks, paired win-rate gates, faction censuses | **GitHub Actions (`ai-bench.yml`)** | Free on this public repo; up to 16 × 4-vCPU runners in parallel. |
+| PyTorch training (`value_fn` MLP, Entity-Attention tactical RL, offline calibration/distillation) | **Colab GPU (`L4` / `A100` / `H100`)** | Fast CUDA training; `L4` also gives 12 vCPUs + 52 GB RAM for Rust `rayon` arena stepping alongside GPU PPO. |
+| Offline MIT-licensed audio generation (`ACE-Step v1.5` per `docs/design/sound-sources.md`) | **Colab GPU (`T4` / `L4`)** | `T4` (16 GB VRAM) generates 15 stings in ~3 minutes. |
+| Approved offline art/vision pilots (only open-licence weights approved in design review) | **Colab GPU (`L4` / `A100` / `G4`)** | High VRAM (`24–96 GB`) for diffusion/LoRA experiments. |
+
+> **Design rule:** Never ship PyTorch or require a GPU in the browser. Any learned model targeting `crates/ai/` must export quantized integer weights (`i8`/`i32` with `i64` accumulators) and pass per-decision golden-vector parity tests (native = WASM), full-game paired gates, and Pillar 5/6 checks. See `docs/neural-tactical-ai.md`.
+
+## CLI & Auth Check
+
+Always pass `--auth=adc` **before** the subcommand. Check availability first (costs zero compute):
+
+```sh
+~/.local/bin/colab --auth=adc usage
+~/.local/bin/colab --auth=adc sessions
+```
+
+If `~/.local/bin/colab` is missing or auth fails, report it rather than improvising a workaround.
+
+## Recommended Workflow (Safe Auto-Cleanup)
+
+Prefer **`colab ssh`** over `colab exec` for multi-minute jobs (`colab exec` uses a Jupyter websocket that can drop on long silent steps). Always wrap persistent sessions in a `trap` that stops the VM on exit:
+
+```sh
+#!/usr/bin/env bash
+set -euo pipefail
+COLAB="$HOME/.local/bin/colab"
+SESSION="legatum-exp"
+
+cleanup() {
+  "$COLAB" --auth=adc stop -s "$SESSION" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+# Fallback order when a tier has temporary HTTP 503 capacity:
+for GPU in L4 T4; do
+  if "$COLAB" --auth=adc new -s "$SESSION" --gpu "$GPU"; then
+    break
+  fi
+  sleep 2
+done
+
+"$COLAB" --auth=adc upload -s "$SESSION" local_script.py /content/local_script.py
+"$COLAB" --auth=adc ssh -s "$SESSION" -- 'python3 -u /content/local_script.py'
+"$COLAB" --auth=adc download -s "$SESSION" /content/out.json ./out.json
+```
+
+## Operational Gotchas (Learned in Practice)
+
+1. **Always stop VMs when finished:** Verify `Active assignments: 0` via `colab --auth=adc usage` after every run. Never leave idle GPU VMs running.
+2. **Concurrency & 503 fallbacks:** Colab may cap concurrent GPU VMs (typically 2) or return HTTP 503 on a specific tier (`A100`/`H100`/`G4`); build a fallback loop (`L4 → T4` for inference/audio; `L4` preferred when stepping Rust `rayon` arenas because `L4` has 12 vCPUs vs. `T4`'s 2 vCPUs).
+3. **Never leak personal account details on GitHub:** Do not post personal compute-unit balances, quota numbers, or credentials in issues, PRs, or committed docs (`AGENTS.md`).
+4. **Licence & provenance gates:** Before generating shippable art or audio, verify model weights licences against `docs/design/sound-sources.md` (e.g., `ACE-Step v1.5` MIT is approved; `Stable Audio Open` and `MusicGen` are rejected) or `legatum-art`, and record model commit/weights SHA-256, prompt, and seed for every generated asset.
+5. **Ask before expensive runs:** Check with the maintainer before launching multi-hour `H100`/`G4` jobs.
