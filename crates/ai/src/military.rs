@@ -3701,29 +3701,19 @@ impl Planner<'_> {
         if !self.view().tile(target).is_some_and(|t| t.visible) {
             return true;
         }
-        let preservation = self.decisions.unit_preservation.max(100);
-        let capturing_broken_city = self
-            .ctx
-            .enemy_cities
-            .iter()
-            .any(|c| c.pos == target && c.hp == 0);
-        let effective_max_loss = if preservation > 100 && !capturing_broken_city {
-            let scaled = (max_loss * 100 / preservation).max(15);
-            if self.decisions.veteran_value_percent > 0 && u.level > 0 {
-                (scaled - i32::from(u.level) * 5).max(10)
-            } else {
-                scaled
-            }
-        } else {
-            max_loss
-        };
+        let avoid_attacker_death = self.decisions.unit_preservation > 100
+            && !self
+                .ctx
+                .enemy_cities
+                .iter()
+                .any(|c| c.pos == target && c.hp == 0);
         self.melee_forecast(u, target).is_none_or(|f| {
-            let loss = f.loss_chance as i32;
-            if preservation > 100 && !capturing_broken_city {
-                // Reject high-death-chance coinflips on non-capture attacks even when win_chance >= 50.
-                loss > effective_max_loss
+            if avoid_attacker_death {
+                // Combat is deterministic (loss_chance is 0 or 100): reject any forecast
+                // attacker death (including mutual kills) on non-capture attacks.
+                f.loss_chance > 0
             } else {
-                loss > effective_max_loss && f.win_chance < 50
+                f.loss_chance as i32 > max_loss && f.win_chance < 50
             }
         })
     }

@@ -1194,18 +1194,12 @@ fn unit_portfolio(
             push_unique(Order::MoveUnit { unit, to: adv });
         }
 
-        // Best retreat/safe tile (wounded units, veterans earlier, or ranged unit adjacent to melee).
+        // Best retreat/safe tile (graded smoothly with preservation/veteran weights, or ranged adjacent to melee).
         let adj_enemy = foes.iter().any(|e| e.pos.distance(u.pos) == 1);
-        let retreat_hp = if preservation.own_loss_pct > 100 {
-            let vet_bump = if preservation.veteran_value_pct > 0 {
-                (i32::from(u.level) * 5).min(15)
-            } else {
-                0
-            };
-            60 + vet_bump
-        } else {
-            50
-        };
+        let pres_bonus = ((preservation.own_loss_pct - 100) / 4).clamp(0, 20) as i32;
+        let vet_bonus =
+            ((i64::from(u.level) * preservation.veteran_value_pct) / 7).clamp(0, 15) as i32;
+        let retreat_hp = 50 + pres_bonus + vet_bonus;
         if u.hp < retreat_hp || (u.ranged > 0 && adj_enemy) {
             let safety = |h: Hex| foes.iter().map(|e| e.pos.distance(h)).min().unwrap_or(99);
             if let Some(&ret) = dist_cost
@@ -1228,11 +1222,7 @@ fn unit_portfolio(
         }
         _ => false,
     };
-    let heal_hp = if preservation.own_loss_pct > 100 {
-        65
-    } else {
-        55
-    };
+    let heal_hp = 55 + ((preservation.own_loss_pct - 100) / 4).clamp(0, 20) as i32;
     if !hard_is_non_attack_move || u.hp <= 45 {
         push_unique(Order::SkipUnit { unit });
         if u.hp < heal_hp {

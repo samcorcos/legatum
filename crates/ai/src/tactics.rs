@@ -1169,7 +1169,9 @@ impl Planner<'_> {
             && self.rule_on(legatum_core::experiments::FactionRule::SpartaKillHeal)
             && data::unit_class(u.kind) == Some(legatum_core::UnitClass::Melee);
         if self.decisions.veteran_value_percent > 0 && u.level > 0 && !sparta_kill_heal_melee {
-            (base + (i32::from(u.level) * 5).min(20)).min(85).max(base)
+            let vet_bonus =
+                (i32::from(u.level) * self.decisions.veteran_value_percent.max(0) / 7).min(20);
+            (base + vet_bonus).min(85).max(base)
         } else {
             base
         }
@@ -1740,5 +1742,59 @@ mod bombardment_tests {
         p.decisions.unit_preservation = 100;
         p.decisions.veteran_value_percent = 0;
         assert!(p.melee_reply_pays(vet, foe, &f_even));
+    }
+
+    #[test]
+    fn too_risky_rejects_mutual_kill_when_preserving_but_keeps_broken_city_capture() {
+        let city_pos = Hex::new(9, 8);
+        // Low-HP melee duel: deterministic mutual kill (both win_chance and loss_chance == 100).
+        let field_view = ViewBuilder::new(24, 16)
+            .city(1, ME, Hex::new(6, 8), 2)
+            .unit_hp(1, ME, UnitKind::Spearman, Hex::new(8, 8), 10)
+            .unit_hp(50, ENEMY, UnitKind::Spearman, city_pos, 10)
+            .build();
+        let mut p = Planner::new(
+            &field_view,
+            Knobs::for_faction(Faction::Rome),
+            Faction::Rome,
+            7,
+        );
+        let u = &field_view.units[0];
+        let f = p.melee_forecast(u, city_pos).expect("melee forecast");
+        assert_eq!(f.loss_chance, 100);
+        assert_eq!(f.win_chance, 100);
+        // Default (100): mutual kill is allowed because win_chance >= 50.
+        assert!(!p.too_risky(u, city_pos));
+        // Preserving (>100): mutual kill on a field tile is rejected.
+        p.decisions.unit_preservation = 135;
+        assert!(p.too_risky(u, city_pos));
+
+        // Broken-city exception: capturing a 0-HP enemy city stays allowed even when preserving.
+        let mut city_view = ViewBuilder::new(24, 16)
+            .city(1, ME, Hex::new(6, 8), 2)
+            .city(2, ENEMY, city_pos, 2)
+            .unit_hp(1, ME, UnitKind::Spearman, Hex::new(8, 8), 10)
+            .unit_hp(50, ENEMY, UnitKind::Spearman, city_pos, 10)
+            .build();
+        city_view
+            .cities
+            .iter_mut()
+            .find(|c| c.pos == city_pos)
+            .unwrap()
+            .hp = 0;
+        let mut p_city = Planner::new(
+            &city_view,
+            Knobs::for_faction(Faction::Rome),
+            Faction::Rome,
+            7,
+        );
+        p_city.decisions.unit_preservation = 135;
+        let u_city = &city_view.units[0];
+        let f_city = p_city
+            .melee_forecast(u_city, city_pos)
+            .expect("broken city melee forecast");
+        assert_eq!(f_city.loss_chance, 100);
+        assert_eq!(f_city.win_chance, 100);
+        assert!(!p_city.too_risky(u_city, city_pos));
     }
 }
