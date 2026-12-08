@@ -17,7 +17,7 @@
 
 A paired run (baseline against candidate, same salts and seeds) fails when any of these holds:
 
-- **Recorded games**, pooled over every game, per mode and metric: the candidate moves the metric the wrong way by more than its margin (`conquest` 5 points, `counter` 10 points, `cities` 0.3), or the paired interval of the move (2.5 standard errors) lies wholly on the wrong side. The margins are about twice the A/A spread between two disjoint salt ranges of the same build; Z = 2.5 keeps the chance that a neutral change fails one of the six pooled rows near 5%.
+- **Recorded games**, pooled over every game, per mode and metric: the candidate moves the metric the wrong way by more than its margin (`conquest` 5 points, `counter` 10 points, `cities` 0.7), or the paired interval of the move (2.5 standard errors) lies wholly on the wrong side. The margins are about twice the A/A spread between two disjoint 64-salt ranges of the same build (pooled over the three games: `conquest` 2.1 points, `counter` 1.0 to 4.7 points, `cities` 0.35); Z = 2.5 keeps the chance that a neutral change fails one of the six pooled rows near 5%.
 - **Checkpoints**: pooled, or any one category (`defense` included), loses more runs than it gains with exact McNemar p < 0.05.
 - **Proxy**: the candidate panics, or Hard stops the Proxy less often with McNemar p < 0.05.
 
@@ -69,4 +69,14 @@ Pass `--accept-rules 49` (or 50 to 54) for states from those rules. Before commi
 
 ## Baseline
 
-Filled in with the first full run.
+Rules 121, shipped Hard in every AI seat, 64 runs per game and mode. The human's numbers are from the recordings.
+
+| game | split | recorded first capture | hybrid conquest | storm conquest | storm counter | race cities at turn 100 (human) |
+|---|---|---|---:|---:|---:|---:|
+| rome-1 | train | Celts, turn 25 | 0% | 2% | 8% | 6.2 (11) |
+| rome-2 | train | India, turn 26 | 0% | 100% | 11% | 5.1 (16) |
+| rome-3 | held_out | Celts, turn 23 | 0% | 0% | 8% | 2.7 (14) |
+
+Today's Hard survives the human's recorded orders in every run, but the scripted rusher still takes India's city in every run of rome-2, and Hard in the human's seat founds a third to a half of the human's cities.
+
+Known-bad check: the same run with the early Walls defence switched off for the AI seats (`rush_walls` 0, `rush_prior_turn` 0) prints `Gate: FAIL`. The recorded orders then take a city in 34% of runs (100% on rome-3), and the scripted rusher in 98%.

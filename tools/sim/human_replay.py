@@ -41,7 +41,7 @@ RACE_END = 100
 # side. Margins are about twice the A/A spread measured between disjoint salt ranges of the same
 # build (README); Z = 2.5 keeps the chance that one of the six pooled rows fails a neutral change
 # near 5%.
-MARGIN = {"conquest": 5.0, "counter": 10.0, "cities": 0.3}  # points, points, cities at turn 100
+MARGIN = {"conquest": 5.0, "counter": 10.0, "cities": 0.7}  # points, points, cities at turn 100
 Z = 2.5
 
 
