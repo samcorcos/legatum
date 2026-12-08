@@ -703,8 +703,10 @@ impl Planner<'_> {
             // Scout gene can still force caution for every peaceful Scout.
             if !v.at_war(v.me, u.owner)
                 && !(u.kind == UnitKind::Scout && self.decisions.peace_scout_danger > 0)
-                // Gene `snipe_read`: a known sniper's Scout takes a Settler like any troop.
+                // Gene `snipe_read` / `early_settler_escort`: a known sniper's Scout, or any
+                // peaceful Scout during the early-game escort window, marks settler danger.
                 && !self.recent_surprise_war(u.owner)
+                && !self.early_settler_escort_active()
                 && (self.decisions.peace_settler_capture > 0
                     && self.peace_settler_capture_chance(u.owner)
                         < self.decisions.settler_risk_escort

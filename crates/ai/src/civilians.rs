@@ -260,6 +260,15 @@ impl Planner<'_> {
     /// The city's distance is public and proxies the retaliation that declaration invites;
     /// a remote army can take the prize without exposing its own towns. Human opponents
     /// receive a stronger prior because the AI cannot read their private aggression.
+    /// Gene `early_settler_escort` (#1124): true on Hard while the empire still has at most
+    /// `early_settler_escort` cities and `turn <= 50`, when losing a Settler is game-ending.
+    pub(crate) fn early_settler_escort_active(&self) -> bool {
+        self.hard_defense()
+            && self.decisions.early_settler_escort > 0
+            && self.ctx.own_cities.len() <= self.decisions.early_settler_escort as usize
+            && self.view().turn <= 50
+    }
+
     pub(crate) fn peace_settler_capture_chance(&self, owner: legatum_core::PlayerId) -> i32 {
         let v = self.view();
         if v.same_team(v.me, owner) || v.allied(v.me, owner) {
@@ -282,11 +291,7 @@ impl Planner<'_> {
             0
         };
         if self.decisions.peace_settler_capture == 0 {
-            let early_floor = if self.hard_defense()
-                && self.decisions.early_settler_escort > 0
-                && self.ctx.own_cities.len() <= self.decisions.early_settler_escort as usize
-                && v.turn <= 50
-            {
+            let early_floor = if self.early_settler_escort_active() {
                 50
             } else {
                 10
@@ -3798,5 +3803,59 @@ mod peace_army_site_tests {
         on_late.decisions.peace_settler_capture = 0;
         on_late.decisions.early_settler_escort = 3;
         assert_eq!(on_late.peace_settler_capture_chance(rival), 10);
+    }
+
+    #[test]
+    fn early_settler_escort_marks_peaceful_scout_danger_and_relaxes_late() {
+        let mut state = legatum_core::new_game(&legatum_core::GameSetup::all_ai(7));
+        state.turn = 15;
+        let me = state.players[0].id;
+        let rival = state.players[1].id;
+        let me_team = state.players[0].team;
+        let rival_team = state.players[1].team;
+        state.diplomacy.as_mut().unwrap().meet(me_team, rival_team);
+
+        let cap_pos = state.cities.values().find(|c| c.owner == me).unwrap().pos;
+        let scout_pos = cap_pos
+            .neighbors()
+            .into_iter()
+            .find(|&h| {
+                state.map.get(h).is_some_and(|t| {
+                    t.terrain.is_land() && t.terrain != legatum_core::Terrain::Mountains
+                }) && !state.units.values().any(|u| u.pos == h)
+            })
+            .expect("passable neighbor");
+        let rival_unit = state
+            .units
+            .values_mut()
+            .find(|u| u.owner == rival && legatum_core::rules::is_military(u.kind))
+            .expect("rival starting unit");
+        rival_unit.kind = UnitKind::Scout;
+        rival_unit.pos = scout_pos;
+        let view = legatum_core::player_view(&state, me);
+        let scout_idx = view.index(scout_pos).unwrap();
+
+        let mut p_off = planner(&view, 7);
+        p_off.difficulty = AiDifficulty::Hard;
+        p_off.decisions.peace_settler_capture = 0;
+        p_off.decisions.early_settler_escort = 0;
+        p_off.prepare_hard_defense();
+        assert!(!p_off.ctx.settler_danger[scout_idx]);
+
+        let mut p_on = planner(&view, 7);
+        p_on.difficulty = AiDifficulty::Hard;
+        p_on.decisions.peace_settler_capture = 0;
+        p_on.decisions.early_settler_escort = 3;
+        p_on.prepare_hard_defense();
+        assert!(p_on.ctx.settler_danger[scout_idx]);
+
+        state.turn = 60;
+        let late_view = legatum_core::player_view(&state, me);
+        let mut p_late = planner(&late_view, 7);
+        p_late.difficulty = AiDifficulty::Hard;
+        p_late.decisions.peace_settler_capture = 0;
+        p_late.decisions.early_settler_escort = 3;
+        p_late.prepare_hard_defense();
+        assert!(!p_late.ctx.settler_danger[scout_idx]);
     }
 }
