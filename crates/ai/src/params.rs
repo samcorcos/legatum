@@ -975,12 +975,19 @@ pub const HARD_SPARTA_BASE_KNOBS: Knobs = Knobs::new(75, 55, 80, 95, 55);
 /// conquest wins while Easy/Normal keep `Knobs::for_faction`.
 pub const HARD_ATHENS_BASE_KNOBS: Knobs = Knobs::new(100, 48, 100, 90, 52);
 
+/// Hard India's base personality before difficulty scaling (#1151): raises mid-game science (95)
+/// and economy (100) to compound India's +7%/neighbor city-network bonus and zero-upkeep
+/// Revenue Offices while keeping disciplined core expansion (75) and defense (58).
+/// Easy and Normal keep `Knobs::for_faction`.
+pub const HARD_INDIA_BASE_KNOBS: Knobs = Knobs::new(75, 58, 95, 100, 35);
+
 /// Built-in base personality for a faction and difficulty before difficulty scaling.
 pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
     match (faction, difficulty) {
         (Faction::Rome, AiDifficulty::Hard) => HARD_ROME_BASE_KNOBS,
         (Faction::Sparta, AiDifficulty::Hard) => HARD_SPARTA_BASE_KNOBS,
         (Faction::Athens, AiDifficulty::Hard) => HARD_ATHENS_BASE_KNOBS,
+        (Faction::India, AiDifficulty::Hard) => HARD_INDIA_BASE_KNOBS,
         _ => Knobs::for_faction_difficulty(faction, difficulty),
     }
 }
@@ -1038,6 +1045,28 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Athens, "strike_eagerness", 0),
     (Faction::Athens, "walls_near_enemy_bonus", 150),
     (Faction::Athens, "war_siege", 120),
+    // Hard India (#1151): pack a tight low-corruption core around the capital, rush Currency
+    // for zero-upkeep Revenue Offices and the Imperial Diwan (+2 VP), fortify frontier cities,
+    // and compound India's +7% network yields into economy, science, and decisive sieges.
+    // Easy and Normal keep `BUILTIN_FACTION_DECISIONS`.
+    (Faction::India, "currency_bias", 100),
+    (Faction::India, "india_diwan_commit", 1),
+    (Faction::India, "india_last_office_value", 1600),
+    (Faction::India, "law_tech_bonus", 0),
+    (Faction::India, "production_building_percent", 120),
+    (Faction::India, "production_military_percent", 110),
+    (Faction::India, "recover_hp", 45),
+    (Faction::India, "research_economy_percent", 115),
+    (Faction::India, "research_science_percent", 115),
+    (Faction::India, "second_front_temperament", -50),
+    (Faction::India, "settler_chain_priority", 1200),
+    (Faction::India, "settler_max_site_distance", 7),
+    (Faction::India, "settler_min_site_score", 40),
+    (Faction::India, "settler_open_cities", 6),
+    (Faction::India, "settler_travel_penalty", 8),
+    (Faction::India, "storm_forecast", 2),
+    (Faction::India, "walls_near_enemy_bonus", 150),
+    (Faction::India, "war_siege", 180),
 ];
 
 /// Hard Byzantium replacement table (replaces the 51 legacy pre-upkeep / pre-Buy-a-City
@@ -2738,5 +2767,48 @@ mod tests {
         assert_eq!(custom_brain.decisions.army_hard_extra, 4);
         assert_eq!(custom_brain.decisions.multifront_war_cap, 0);
         assert_eq!(custom_brain.decisions.buy_city_value, 300);
+    }
+
+    #[test]
+    fn hard_india_defaults_preserve_easy_normal_and_respect_explicit_overrides() {
+        use crate::scripted::ScriptedBrain;
+        use legatum_core::PlayerId;
+
+        for difficulty in [AiDifficulty::Easy, AiDifficulty::Normal] {
+            let brain = ScriptedBrain::with_difficulty(Faction::India, 1, PlayerId(0), difficulty);
+            assert_eq!(brain.base, Knobs::for_faction(Faction::India));
+            let d = brain.planner_decisions();
+            assert_eq!(d.law_tech_bonus, 80);
+            assert_eq!(d.currency_bias, 0);
+            assert_eq!(d.india_diwan_commit, 0);
+            assert_eq!(d.india_last_office_value, 0);
+            assert_eq!(d.walls_near_enemy_bonus, 0);
+            assert_eq!(d.settler_max_site_distance, 10);
+            assert_eq!(d.campaign_contain_only, 1);
+        }
+
+        let hard =
+            ScriptedBrain::with_difficulty(Faction::India, 1, PlayerId(0), AiDifficulty::Hard);
+        assert_eq!(hard.base, HARD_INDIA_BASE_KNOBS);
+        let hd = hard.planner_decisions();
+        assert_eq!(hd.law_tech_bonus, 0);
+        assert_eq!(hd.currency_bias, 100);
+        assert_eq!(hd.india_diwan_commit, 1);
+        assert_eq!(hd.india_last_office_value, 1600);
+        assert_eq!(hd.walls_near_enemy_bonus, 150);
+        assert_eq!(hd.settler_max_site_distance, 7);
+        assert_eq!(hd.settler_min_site_score, 40);
+        assert_eq!(hd.settler_open_cities, 6);
+        assert_eq!(hd.storm_forecast, 2);
+        assert_eq!(hd.campaign_contain_only, 1);
+
+        let params: AiParams = serde_json::from_str(
+            r#"{"schema":1,"name":"india-override","faction_overrides":{"India":{"india_diwan_commit":0,"currency_bias":0}}}"#,
+        )
+        .unwrap();
+        let over = params.decisions_for(Faction::India, AiDifficulty::Hard);
+        assert_eq!(over.india_diwan_commit, 0);
+        assert_eq!(over.currency_bias, 0);
+        assert_eq!(over.walls_near_enemy_bonus, 150);
     }
 }

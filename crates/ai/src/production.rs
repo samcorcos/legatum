@@ -4317,6 +4317,7 @@ impl Planner<'_> {
                         .filter_map(|(i, score)| {
                             let h = self.ctx.hex_at(i);
                             score
+                                .map(|s| self.india_site_value(h, s))
                                 .filter(|s| *s >= self.decisions.settler_min_site_score)
                                 .filter(|_| {
                                     self.ctx.own_cities.iter().any(|home| {
@@ -4472,6 +4473,44 @@ impl Planner<'_> {
                     // Before 4 cities, expansion helps Germany reach its Foundry goal minimum.
                     // The negative cost adds a bounded value to ordinary settlement.
                     let value = (value - self.factory_goal_expansion_cost()).max(0);
+                    // Value-based expansion opportunity cost for Hard India: when the Imperial
+                    // Diwan (+2 VP) is nearly unlocked or a mature core already has 6+ cities,
+                    // price the added Revenue Office / Diwan-delay burden smoothly rather than
+                    // imposing a hard city cap, so exceptional sites still clear the bar.
+                    let value = if value > 0
+                        && self.faction == Faction::India
+                        && self.difficulty == legatum_core::AiDifficulty::Hard
+                    {
+                        let diwan_delay =
+                            if self.goal_pending() && cities >= 4 && self.view().turn >= 60 {
+                                let missing = self
+                                    .ctx
+                                    .own_cities
+                                    .iter()
+                                    .filter(|city| {
+                                        city.detail.as_ref().is_some_and(|d| {
+                                            !data::has_building(&d.buildings, BuildingKind::Market)
+                                        })
+                                    })
+                                    .count();
+                                match missing {
+                                    0 => 1800,
+                                    1 => 1200,
+                                    2 => 800,
+                                    _ => 0,
+                                }
+                            } else {
+                                0
+                            };
+                        let late_office_drag = if self.view().turn >= 100 && cities >= 6 {
+                            (cities - 5) * 400
+                        } else {
+                            0
+                        };
+                        (value - diwan_delay - late_office_drag).max(0)
+                    } else {
+                        value
+                    };
                     gates.value = value;
                     self.record_settler(gates);
                     value
