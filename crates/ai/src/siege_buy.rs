@@ -308,6 +308,7 @@ impl<'a> Planner<'a> {
             return;
         }
         let Some(target) = self.walled_war_target() else {
+            self.plan_rome_peace_siege_buys();
             return;
         };
         let near = |u: &&UnitView| {
@@ -392,6 +393,80 @@ impl<'a> Planner<'a> {
             self.gold_left + SIEGE_SAVING_TURNS * self.view().economy.gold_per_turn.total.max(0);
         if saving > 0 && saving <= reachable {
             self.siege_savings = saving;
+        }
+    }
+
+    /// Hard Rome only: Siege costs 0 Gold (1 spare Iron, equipped in own land once Mathematics
+    /// is known). Pre-equip up to 3 military units standing in own territory at Peace so Roman
+    /// armies march out already able to ignore Walls instead of waiting until war is declared.
+    fn plan_rome_peace_siege_buys(&mut self) {
+        if self.faction != legatum_core::Faction::Rome
+            || !self.hard_defense()
+            || !self.siege_useful()
+        {
+            return;
+        }
+        let mut have = self.own_siege().len() as i32;
+        if have >= 3 {
+            return;
+        }
+        let mut iron = self.siege_iron_spare();
+        if iron < 1 {
+            return;
+        }
+        let keep = self.ordinary_gold_reserve();
+        let mut buyers: Vec<&UnitView> = self
+            .ctx
+            .own_units
+            .iter()
+            .copied()
+            .filter(|u| {
+                u.military
+                    && u.kind != UnitKind::Scout
+                    && !data::has_siege(u.kind, u.siege)
+                    && !self.has_acted(u.id)
+                    && !self.rome_founders_now.contains(&u.id)
+                    && u.occupation_lock.is_none()
+                    && u.siege_offer.as_ref().is_some_and(|o| o.blocker.is_none())
+            })
+            .filter(|u| {
+                !self.ctx.own_cities.iter().any(|c| c.pos == u.pos)
+                    || self
+                        .ctx
+                        .own_units
+                        .iter()
+                        .filter(|o| o.military && o.pos == u.pos && o.id != u.id)
+                        .count()
+                        > 0
+            })
+            .collect();
+        buyers.sort_by_key(|u| {
+            (
+                !crate::composition::charges(u.kind),
+                std::cmp::Reverse(
+                    data::unit_stats_for(legatum_core::Faction::Rome, u.kind).strength,
+                ),
+                u.id,
+            )
+        });
+        for u in buyers {
+            let reserve_iron = if self.view().turn < 45 && have >= 1 {
+                1
+            } else {
+                0
+            };
+            if have >= 3 || iron <= reserve_iron {
+                break;
+            }
+            let cost = u.siege_offer.as_ref().map_or(0, |o| o.price.total);
+            if cost > 0 && (self.gold_left - cost < keep || !self.affordable_beyond_runway(cost)) {
+                continue;
+            }
+            self.gold_left -= cost;
+            iron -= 1;
+            have += 1;
+            self.mil_dest.insert(u.pos);
+            self.unit_order(u.id, Order::UpgradeSiege { unit: u.id });
         }
     }
 }

@@ -2925,9 +2925,9 @@ impl Planner<'_> {
             && self.hard_defense()
             && self.decisions.roman_founders > 0
             && c.is_capital
-            && self.ctx.own_cities.len() <= 2
-            && self.view().turn <= 35
-            && tally.army < 6
+            && self.ctx.own_cities.len() == 1
+            && self.view().turn <= 30
+            && tally.army < 5
             && !self.ctx.threat_units.iter().any(|e| {
                 e.military
                     && !e.owner.is_barbarian()
@@ -4519,8 +4519,20 @@ impl Planner<'_> {
                 } else {
                     0
                 };
+                let rome_market_pivot = if self.faction == Faction::Rome
+                    && self.hard_defense()
+                    && cities >= 3
+                    && !threatened
+                    && matches!(building, BuildingKind::Market | BuildingKind::Bank)
+                    && self.view().economy.gold_per_turn.total <= 2
+                {
+                    350
+                } else {
+                    0
+                };
                 self.infrastructure_bonus(ci, c, building)
                     + hard_core_infra
+                    + rome_market_pivot
                     + self.goal_building_bonus(c, building, opt.turns)
                     + if !threatened {
                         self.work_bonus(c.id, building)

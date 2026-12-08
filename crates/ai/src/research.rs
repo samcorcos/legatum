@@ -438,7 +438,7 @@ impl Planner<'_> {
                     && self.view().research.known.contains(&TechId::IronWorking)
                     && self.has_reachable_enemy_city() =>
             {
-                100
+                180
             }
             TechId::Engineering
                 if self.faction == legatum_core::Faction::Rome
@@ -446,7 +446,15 @@ impl Planner<'_> {
                     && self.view().research.known.contains(&TechId::Mathematics)
                     && self.has_reachable_enemy_city() =>
             {
-                100
+                120
+            }
+            TechId::Machinery
+                if self.faction == legatum_core::Faction::Rome
+                    && self.hard_defense()
+                    && self.view().research.known.contains(&TechId::Engineering)
+                    && self.has_reachable_enemy_city() =>
+            {
+                150
             }
             TechId::Irrigation => d.irrigation_bias,
             TechId::Currency => {

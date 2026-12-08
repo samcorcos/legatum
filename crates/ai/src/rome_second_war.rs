@@ -74,6 +74,25 @@ impl Planner<'_> {
             .count()
     }
 
+    fn rome_siege_covers(&self, city: &CityView) -> bool {
+        if self.faction != Faction::Rome || !city.walls {
+            return false;
+        }
+        let known: std::collections::BTreeSet<_> =
+            self.view().research.known.iter().copied().collect();
+        let tier = data::siege_tier(&known);
+        let need = city.walls_level.max(1);
+        if tier < need {
+            return false;
+        }
+        self.ctx
+            .own_units
+            .iter()
+            .filter(|u| self.rome_second_fit(u) && data::has_siege(u.kind, u.siege))
+            .count()
+            >= 2
+    }
+
     fn rome_second_soft(&self, city: &CityView) -> bool {
         let v = self.view();
         let at_war = v.at_war(v.me, city.owner);
@@ -86,7 +105,7 @@ impl Planner<'_> {
             && self.rome_second_visible_defenders(city) <= SOFT_DEFENDERS;
         !city.owner.is_barbarian()
             && !v.same_team(v.me, city.owner)
-            && !city.walls
+            && (!city.walls || self.rome_siege_covers(city))
             && (at_war
                 || (fresh_neighbour
                     && crate::opportunity::legal_declaration(v, v.team_of(city.owner))))
@@ -264,7 +283,7 @@ impl Planner<'_> {
         let target = self.campaigns.rome_second_target?;
         self.view().cities.iter().find(|city| {
             city.id == target
-                && !city.walls
+                && (!city.walls || self.rome_siege_covers(city))
                 && Some(self.view().team_of(city.owner)) == self.campaigns.rome_second_enemy
         })
     }
@@ -281,7 +300,11 @@ impl Planner<'_> {
                 .ctx
                 .own_units
                 .iter()
-                .filter(|unit| self.rome_second_fit(unit) && unit.pos.distance(city.pos) <= 4)
+                .filter(|unit| {
+                    self.rome_second_fit(unit)
+                        && unit.pos.distance(city.pos) <= 4
+                        && (!city.walls || data::has_siege(unit.kind, unit.siege))
+                })
                 .count();
             if staged < 2 {
                 return None;
@@ -316,7 +339,8 @@ impl Planner<'_> {
         let Some(city) = self.rome_second_city() else {
             return;
         };
-        let (pos, hp, owner, visible) = (city.pos, city.hp, city.owner, city.visible);
+        let (pos, hp, owner, visible, walled) =
+            (city.pos, city.hp, city.owner, city.visible, city.walls);
         if !visible || !self.view().at_war(self.view().me, owner) {
             return;
         }
@@ -328,6 +352,7 @@ impl Planner<'_> {
                     && unit.occupation_lock.is_none()
                     && self.roman_unit_can_leave(unit)
                     && !self.last_garrison_under_attack(unit)
+                    && (!walled || hp <= 0 || data::has_siege(unit.kind, unit.siege))
                     && unit.pos.distance(pos) <= unit.max_moves.max(1)
                     && self.reaches_this_turn(unit, pos)
             })
