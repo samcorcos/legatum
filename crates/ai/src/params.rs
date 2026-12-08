@@ -56,7 +56,7 @@ pub struct DecisionGene {
 
 macro_rules! decision_params {
     ($($(#[$field_attr:meta])* $field:ident: $default:expr, $min:expr, $max:expr, $description:expr;)*
-     @retired [$($retired:ident),* $(,)?]) => {
+     @retired [$($(#[$retired_attr:meta])* $retired:ident),* $(,)?]) => {
         /// Genes removed with their code (#961), still accepted as 0 in saved parameter files.
         pub const RETIRED_GENES: &[&str] = &[$(stringify!($retired)),*];
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -72,7 +72,7 @@ macro_rules! decision_params {
             $($(#[$field_attr])* #[serde(skip_serializing_if = "Option::is_none")] pub $field: Option<i32>,)*
             // Retired always-off Class B genes (#961): accepted only when 0 so pre-removal
             // schema-1 `--print-ai-params` stock dumps stay readable; never serialized out.
-            $(#[serde(skip_serializing)] pub $retired: Option<i32>,)*
+            $($(#[$retired_attr])* #[serde(skip_serializing)] pub $retired: Option<i32>,)*
         }
 
         impl DecisionParams {
@@ -620,7 +620,9 @@ decision_params! {
         siege_scope, siege_walled_only, siege_exempt, early_walled_skip, field_strike, retake_hold,
         capture_horizon, contain_after_campaign, peace_retaliation, plan_persist_skip, peace_strong,
         peace_prize, peace_siege_value, coalition_own_read, border_raid, assault_wing,
-        assault_wing_forecast, era_transition_scoring, sparta_search_only,
+        assault_wing_forecast, era_transition_scoring,
+        #[serde(alias = "oathbound_search_only")]
+        sparta_search_only,
         // Class B batch 4.
         early_army, war_footing, imminent_city_defense, egypt_grow_to,
         scout_recon_before_passive_sentry, operation_assembly_capture, counter_tech,
@@ -2492,6 +2494,19 @@ mod tests {
             )
             .is_err()
         );
+        // A retired gene's legacy spelling still loads at 0 and is rejected otherwise.
+        serde_json::from_str::<AiParams>(
+            r#"{"schema":1,"name":"t","decisions":{"oathbound_search_only":0}}"#,
+        )
+        .unwrap()
+        .validate()
+        .unwrap();
+        let err = serde_json::from_str::<AiParams>(
+            r#"{"schema":1,"name":"t","decisions":{"oathbound_search_only":1}}"#,
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(err.contains("retired"), "{err}");
 
         // Legacy mode-less density boundary: threshold stays at the pre-removal half
         // (`(FIELD_COUNT + RETIRED_FIELD_COUNT) / 2`) and retired zeros count toward legacy density.
