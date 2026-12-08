@@ -141,6 +141,9 @@ faction_rules! {
     // Roman frontier bonus (rules 117, #1092): Roman units gain +50% combat strength when fighting
     // Barbarians, both attacking and defending (`combat::rome_barbarian_bonus_rules`).
     RomeBarbarianBonus => ("rome_barbarian_bonus", Rome, Strength),
+    // Mongols start with a Horseman instead of a Spearman (rules 124, #1204): the starting
+    // escort in `game::try_new_game` is a Horseman alongside the Scout.
+    MongolsStartHorseman => ("mongols_start_horseman", Mongols, Strength),
 }
 
 impl FactionRule {

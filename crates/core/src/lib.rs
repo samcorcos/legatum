@@ -120,7 +120,8 @@ pub mod rules;
 /// 121: Complete G18 one-attack-per-order (#1170): every surviving unit that attacks (including meeting participants and assaults on an ungarrisoned 0-HP city) clears its destination, route, and attack target after movement completes (`rules/movement.rs::movement_round`, `end_engaged_orders`) and returns to the order queue, even if its target died or it could not advance (e.g. killing a city's garrison while the city still has HP, a blocked multi-attacker, a bounced ranged attack on a 0-HP city, or winning a fight along a multi-turn route). Save shape is unchanged.
 /// 122: Promotion heal on level-up (#1171): the +20 HP promotion heal (`promotion::PROMOTION_HEAL_HP`, capped at 100) now applies automatically when a unit gains a level in `rules::promotion::grant_xp` during turn resolution (before the next turn starts) rather than when queuing `Order::PromoteUnit`. `Event::UnitPromoted` gains `healed`; `Event::UnitSpecialized` drops `healed`. Save shape is unchanged.
 /// 123: Stock Exchange requires 1 Oil (`resources::SUPPLY_TIERS`, keeping Bank's Niter), and Fusion Power waives Stock Exchange's Oil alongside Factory's Coal and Research Lab's Oil (`resources::fusion_waives`, `building_need_for`; #1193). Food buildings (Mill, Supermarket) and Air Defence remain free of strategic supply. Save shape is unchanged.
-pub const RULES_VERSION: u32 = 123;
+/// 124: Mongols start with a Horseman and a Scout instead of a Spearman and a Scout (#1204): `game::starting_units` spawns `[UnitKind::Scout, UnitKind::Horseman]` for `Faction::Mongols` unless `FactionRule::MongolsStartHorseman` is ablated. Save shape is unchanged.
+pub const RULES_VERSION: u32 = 124;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;

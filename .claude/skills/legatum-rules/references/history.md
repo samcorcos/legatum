@@ -5,6 +5,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 124 (2026-12-08).** Mongols start with a Horseman and a Scout instead of a Spearman and a Scout (#1204; `setup.md`, `factions.md`): `crates/core/src/game.rs::starting_units` spawns `[UnitKind::Scout, UnitKind::Horseman]` for `Faction::Mongols` unless `FactionRule::MongolsStartHorseman` is switched off. Save shape is unchanged; version-123 saves are refused as usual and tapes/pins move.
+
 **Rules 123 (2026-12-08).** Stock Exchange requires 1 Oil (#1193; `economy-and-purchases.md`, `air.md`, `research-and-eras.md`, `units.md`): `BuildingKind::StockExchange` joins `resources::SUPPLY_TIERS` (so a Stock Exchange city uses Niter + Oil), and `TechId::FusionPower` waives Stock Exchange's Oil alongside Factory's Coal and Research Lab's Oil (`resources::fusion_waives`, `building_need_for`). Food buildings (`Mill`, `Supermarket`) and `AirDefence` remain free of strategic supply. Save shape is unchanged; version-122 saves are refused as usual.
 
 **Rules 122 (2026-12-08).** Promotion heal on level-up (#1171; `combat.md`): the `+20 HP` promotion heal (`promotion::PROMOTION_HEAL_HP`, capped at 100) now applies automatically when a unit gains a level in `rules::promotion::grant_xp` during turn resolution (before the next turn starts) rather than when queuing `Order::PromoteUnit`, so units enter the turn with their healed HP already applied and never conflict with queued `Heal` orders. `Event::UnitPromoted` gains `healed`; `Event::UnitSpecialized` drops `healed`. Save shape is unchanged; version-121 saves are refused as usual and tapes/pins move.
