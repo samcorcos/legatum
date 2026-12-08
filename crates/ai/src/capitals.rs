@@ -399,6 +399,7 @@ impl Planner<'_> {
                         .into_iter()
                         .filter(|u| {
                             u.kind != UnitKind::Scout
+                                && u.occupation_lock.is_none()
                                 && !active_sieger(u)
                                 && (!alone(u) || outer_safe(u))
                                 && u.pos.distance(pos) > 1
@@ -500,12 +501,15 @@ impl Planner<'_> {
             self.orders.push(Order::SkipUnit { unit: id });
             return;
         }
-        // Units already ordered into the capital count.
+        // Units already ordered into the capital count (skip occupation-locked units whose
+        // leaving order will be dropped by the final filter).
         if army.iter().any(|u| {
-            self.orders.iter().any(|o| {
-                matches!(o, Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. }
-                    if *unit == u.id && *to == pos)
-            }) && u.pos.distance(pos) <= 1
+            u.occupation_lock.is_none()
+                && self.orders.iter().any(|o| {
+                    matches!(o, Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. }
+                        if *unit == u.id && *to == pos)
+                })
+                && u.pos.distance(pos) <= 1
         }) {
             return;
         }
@@ -523,6 +527,7 @@ impl Planner<'_> {
             .filter(|u| {
                 u.pos.distance(pos) <= 3
                     && u.moves_left > 0
+                    && u.occupation_lock.is_none()
                     && !sole_garrison(u)
                     && self.can_defend_at(u, pos)
                     && self.ctx.reachable(u.pos, pos)

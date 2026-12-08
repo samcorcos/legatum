@@ -1043,7 +1043,6 @@ const BUILTIN_HARD_BYZANTIUM_DECISIONS: &[(&str, i32)] = &[
     ("campaign_persist", 150),
     ("capital_keep", 1),
     ("conquest_min_cities", 3),
-    ("multifront_war_cap", 1),
     ("peace_credibility", 400),
     ("production_military_percent", 115),
     ("production_settler_percent", 130),
@@ -2699,7 +2698,7 @@ mod tests {
         assert_eq!(stock_hard.base, Knobs::new(70, 65, 95, 100, 45));
         assert_eq!(stock_hard.decisions.army_hard_extra, 1);
         assert_eq!(stock_hard.decisions.army_rush_extra, 2);
-        assert_eq!(stock_hard.decisions.multifront_war_cap, 1);
+        assert_eq!(stock_hard.decisions.multifront_war_cap, 0);
         assert_eq!(stock_hard.decisions.buy_city_value, 300);
         assert_eq!(stock_hard.decisions.buy_city_bank_turns, 12);
         assert_eq!(stock_hard.decisions.walls_near_enemy_bonus, 150);

@@ -1029,3 +1029,104 @@ fn hard_byzantium_outer_city_garrison_stays_when_barbarian_raider_is_nearby() {
         p.orders
     );
 }
+
+#[test]
+fn hard_byzantium_rally_and_guard_skip_occupation_locked_garrison_in_full_orders() {
+    use crate::Brain;
+    use legatum_core::AiDifficulty;
+
+    // Case 1 (rally): Constantinople at (4, 4) under siege by 2 close enemies (target = 3,
+    // local_defenders = 2 from unit 1 inside + unit 2 on ring 2, need = 1). Unit 3 at (7, 4)
+    // (dist 3) is occupation-locked in captured city 2; legal unit 4 at (9, 4) (dist 5) is free.
+    // Full filtered order list must skip locked unit 3 and recall legal unit 4.
+    let mut v = ViewBuilder::new(24, 16)
+        .faction(Faction::Byzantium)
+        .city(1, ME, off(4, 4), 6)
+        .city(2, ME, off(7, 4), 4)
+        .unit(1, ME, UnitKind::Pikeman, off(4, 4))
+        .unit(2, ME, UnitKind::Pikeman, off(6, 4))
+        .unit(3, ME, UnitKind::Pikeman, off(7, 4))
+        .unit(4, ME, UnitKind::Pikeman, off(9, 4))
+        .unit(90, ENEMY, UnitKind::Musketman, off(4, 7))
+        .unit(91, ENEMY, UnitKind::Musketman, off(5, 7))
+        .city(20, ENEMY, off(20, 12), 5)
+        .build();
+    v.byzantine_capitals = vec![CapitalFallView {
+        player: ME,
+        capital: Some(CityId(1)),
+    }];
+    v.units
+        .iter_mut()
+        .find(|u| u.id == UnitId(3))
+        .unwrap()
+        .occupation_lock = Some(ENEMY);
+
+    let mut p = hard_byz_planner(&v);
+    let army: Vec<_> = p
+        .ctx
+        .own_units
+        .iter()
+        .copied()
+        .filter(|u| u.military && u.kind != UnitKind::Scout)
+        .collect();
+    p.secure_capital(&army);
+    crate::drop_leaving_orders_of_locked_units(&v, &mut p.orders);
+    assert!(
+        !p.orders
+            .iter()
+            .any(|o| legatum_core::rules::units::order_unit(o) == Some(UnitId(3))),
+        "occupation-locked unit 3 must not be ordered to leave city 2, got {:?}",
+        p.orders
+    );
+    assert!(
+        p.orders.iter().any(|o| matches!(
+            o,
+            Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. }
+                if *unit == UnitId(4) && to.distance(off(4, 4)) <= 1
+        )),
+        "legal spare unit 4 must be recalled when nearer unit 3 is occupation-locked, got {:?}",
+        p.orders
+    );
+
+    // Case 2 (guard_capital via full Brain::orders): empty threatened capital at (4, 4),
+    // closer unit 1 at (5, 4) (dist 1) is occupation-locked, farther unit 2 at (2, 4) (dist 2)
+    // is free. Full Brain::orders must NOT select locked unit 1 and MUST move legal unit 2 into
+    // Constantinople.
+    let mut v2 = ViewBuilder::new(24, 16)
+        .faction(Faction::Byzantium)
+        .city(1, ME, off(4, 4), 6)
+        .city(2, ME, off(5, 4), 4)
+        .unit(1, ME, UnitKind::Pikeman, off(5, 4))
+        .unit(2, ME, UnitKind::Pikeman, off(2, 4))
+        .unit(90, ENEMY, UnitKind::Musketman, off(4, 7))
+        .city(20, ENEMY, off(20, 12), 5)
+        .build();
+    v2.units
+        .iter_mut()
+        .find(|u| u.id == UnitId(1))
+        .unwrap()
+        .occupation_lock = Some(ENEMY);
+    let mut brain = crate::scripted::ScriptedBrain::with_difficulty(
+        Faction::Byzantium,
+        7,
+        ME,
+        AiDifficulty::Hard,
+    );
+    let full_orders = brain.orders(&v2);
+    assert!(
+        !full_orders.iter().any(|o| matches!(
+            o,
+            Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. }
+                if *unit == UnitId(1) && *to != off(5, 4)
+        )),
+        "full Brain::orders must not move occupation-locked unit 1, got {full_orders:?}"
+    );
+    assert!(
+        full_orders.iter().any(|o| matches!(
+            o,
+            Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. }
+                if *unit == UnitId(2) && *to == off(4, 4)
+        )),
+        "full Brain::orders must move legal unit 2 into the empty capital, got {full_orders:?}"
+    );
+}
