@@ -4489,7 +4489,55 @@ impl Planner<'_> {
                             self.view(),
                             self.decisions.supply_war_percent,
                         );
-                        (air_value - self.decisions.industry_priority * oil_alternative).max(0)
+                        let byz_fighter_guard = if self.faction == Faction::Byzantium
+                            && self.difficulty == legatum_core::AiDifficulty::Hard
+                            && c.is_capital
+                            && crate::air::city_has_hangar_space(self.view(), c)
+                            && matches!(
+                                unit,
+                                UnitKind::Fighter | UnitKind::JetFighter | UnitKind::StealthFighter
+                            ) {
+                            let v_air = self.view();
+                            let flight_era =
+                                legatum_core::eras::era_of_tech(legatum_core::TechId::Flight);
+                            let rival_air = v_air.players.iter().any(|p| {
+                                p.alive
+                                    && !p.id.is_barbarian()
+                                    && !v_air.same_team(v_air.me, p.id)
+                                    && v_air.era_of(p.id) >= flight_era
+                            });
+                            let has_cap_fighter = v_air.aircraft.iter().any(|a| {
+                                a.owner == v_air.me
+                                    && a.city == c.id
+                                    && matches!(
+                                        a.kind,
+                                        UnitKind::Fighter
+                                            | UnitKind::JetFighter
+                                            | UnitKind::StealthFighter
+                                    )
+                            });
+                            if rival_air && !has_cap_fighter {
+                                500
+                            } else {
+                                0
+                            }
+                        } else {
+                            0
+                        };
+                        let byz_bomber_push = if self.faction == Faction::Byzantium
+                            && self.difficulty == legatum_core::AiDifficulty::Hard
+                            && air_value > 0
+                            && matches!(
+                                unit,
+                                UnitKind::Bomber | UnitKind::JetBomber | UnitKind::StealthBomber
+                            ) {
+                            250
+                        } else {
+                            0
+                        };
+                        (air_value + byz_fighter_guard + byz_bomber_push
+                            - self.decisions.industry_priority * oil_alternative)
+                            .max(0)
                     }
                 }
                 unit if composition::is_combat(unit) => {
@@ -4705,10 +4753,49 @@ impl Planner<'_> {
                     // The fall of Constantinople (gene `byz_capital_guard`): the capital's
                     // guards grow with the cities riding on it. Rivals of Byzantium (gene
                     // `byz_border_guard`): a defender raises a touching city's price.
-                    let guard = self
+                    let byz_cap_guard = self
                         .byz_capital_garrison_value(c)
-                        .max(self.byz_capital_reinforce_value(c))
-                        .max(self.byz_border_guard_value(c));
+                        .max(self.byz_capital_reinforce_value(c));
+                    let guard = if byz_cap_guard > 0
+                        && self.faction == Faction::Byzantium
+                        && self.difficulty == legatum_core::AiDifficulty::Hard
+                    {
+                        // Never let peaceful neighbors walking within 6 hexes hijack Constantinople
+                        // out of Libraries/Markets/WallsOfConstantinople once it already has a guard.
+                        let v_g = self.view();
+                        let war_near = v_g.units.iter().any(|u| {
+                            u.military
+                                && u.kind != UnitKind::Scout
+                                && !u.owner.is_barbarian()
+                                && v_g.at_war(v_g.me, u.owner)
+                                && u.pos.distance(c.pos) <= 8
+                                && self.ctx.reachable(u.pos, c.pos)
+                        });
+                        let has_guard = self.ctx.own_units.iter().any(|u| {
+                            legatum_core::rules::is_military(u.kind)
+                                && u.kind != UnitKind::Scout
+                                && u.pos.distance(c.pos) <= 1
+                        });
+                        if !war_near && has_guard {
+                            0
+                        } else {
+                            // Never pick obsolete low-tier defenders over modern era units when
+                            // defending Constantinople, while keeping the bonus independent of
+                            // build turns so `60 / (60 + turns)` still prefers faster defenders.
+                            // Scale by a constant 4x so a threatened Constantinople prioritizes
+                            // training a modern defender over routine economy/wonder builds.
+                            let ref_val = self.byz_capital_reference_unit_value(c).max(1);
+                            let unit_val = legatum_core::army::fresh_value(self.faction, unit);
+                            if unit_val * 100 >= ref_val * 70 {
+                                byz_cap_guard * 4
+                            } else {
+                                0
+                            }
+                        }
+                    } else {
+                        byz_cap_guard
+                    }
+                    .max(self.byz_border_guard_value(c));
                     if guard > 0 && k.military > 0 && solvent && unit != UnitKind::Scout {
                         return guard + kind_bonus;
                     }
@@ -4890,8 +4977,13 @@ impl Planner<'_> {
                             }) + self.agoge_value(c)
                         }
                         // The fall of Constantinople: Walls for a capital that carries the empire.
-                        BuildingKind::Walls | BuildingKind::UpgradeWalls
-                            if self.byz_capital_walls_value(c) > 0 =>
+                        BuildingKind::Walls if self.byz_capital_walls_value(c) > 0 => {
+                            self.byz_capital_walls_value(c) + k.military * 2
+                        }
+                        BuildingKind::UpgradeWalls
+                            if self.byz_capital_walls_value(c) > 0
+                                && (self.difficulty != legatum_core::AiDifficulty::Hard
+                                    || c.walls_hp * 4 < c.walls_max_hp * 3) =>
                         {
                             self.byz_capital_walls_value(c) + k.military * 2
                         }
@@ -4985,7 +5077,15 @@ impl Planner<'_> {
                         }
                         BuildingKind::Roadworks => self.roadworks_value(c),
                         BuildingKind::WallsOfConstantinople => {
-                            self.constantinople_walls_value(c, opt.turns) + k.military * 2
+                            let v = self.constantinople_walls_value(c, opt.turns);
+                            if self.faction == Faction::Byzantium
+                                && self.difficulty == legatum_core::AiDifficulty::Hard
+                                && v == 0
+                            {
+                                0
+                            } else {
+                                v + k.military * 2
+                            }
                         }
                         BuildingKind::Walls if self.capital_pressed(c) => {
                             CAPITAL_PRESSED_VALUE + k.military * 2
@@ -5160,7 +5260,24 @@ impl Planner<'_> {
         } else {
             0
         };
+        let byz_cap_air_bonus = if self.faction == Faction::Byzantium
+            && self.difficulty == legatum_core::AiDifficulty::Hard
+            && c.is_capital
+        {
+            if war_in_range {
+                600
+            } else if rival_in_range {
+                400
+            } else if any_rival_air {
+                250
+            } else {
+                0
+            }
+        } else {
+            0
+        };
         unwalled_air_bonus
+            + byz_cap_air_bonus
             + if war_in_range {
                 if key_city {
                     500 + k.military * 2
@@ -6217,9 +6334,12 @@ impl Planner<'_> {
     fn buy_mongol_strategic_tiles(&mut self, reserve: i32) {
         use legatum_core::resources::Resource;
         let v = self.view();
+        let is_hard_byz = self.faction == Faction::Byzantium
+            && self.difficulty == legatum_core::AiDifficulty::Hard;
         let needed_spare = |res: Resource| -> i32 {
             match res {
                 Resource::Iron => 4,
+                Resource::Niter if is_hard_byz => 4,
                 Resource::Coal | Resource::Oil => 3,
                 _ => 0,
             }
@@ -6231,9 +6351,11 @@ impl Planner<'_> {
                 .map(|s| s.spare)
         };
         let want_iron = spare_for(Resource::Iron).is_some_and(|s| s < needed_spare(Resource::Iron));
+        let want_niter = is_hard_byz
+            && spare_for(Resource::Niter).is_some_and(|s| s < needed_spare(Resource::Niter));
         let want_coal = spare_for(Resource::Coal).is_some_and(|s| s < needed_spare(Resource::Coal));
         let want_oil = spare_for(Resource::Oil).is_some_and(|s| s < needed_spare(Resource::Oil));
-        if !want_iron && !want_coal && !want_oil {
+        if !want_iron && !want_niter && !want_coal && !want_oil {
             return;
         }
         let mut bought_tiles = std::collections::BTreeSet::new();
@@ -6278,8 +6400,9 @@ impl Planner<'_> {
                     };
                     let priority = match res {
                         Resource::Iron if want_iron => 0,
-                        Resource::Coal if want_coal => 1,
-                        Resource::Oil if want_oil => 2,
+                        Resource::Niter if want_niter => 1,
+                        Resource::Coal if want_coal => 2,
+                        Resource::Oil if want_oil => 3,
                         _ => continue,
                     };
                     let touches = tile
@@ -6448,9 +6571,13 @@ impl Planner<'_> {
             .max(self.frontline_upgrade_reserve())
             .max(hold)
             .max(self.gold_reserve() + held);
-        // Hard Mongols: buy an adjacent revealed strategic-resource tile (Iron first) within
-        // work radius using the shared economic purchase reserve and decision-view quote.
-        if self.mongol_horde() {
+        // Hard Mongols and Hard Byzantium: buy an adjacent revealed strategic-resource tile
+        // (Iron first, then Coal/Oil) within work radius using the shared economic purchase
+        // reserve and decision-view quote.
+        if self.mongol_horde()
+            || (self.faction == Faction::Byzantium
+                && self.difficulty == legatum_core::AiDifficulty::Hard)
+        {
             self.buy_mongol_strategic_tiles(reserve);
         }
         let mut bought_any = false;

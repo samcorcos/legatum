@@ -230,7 +230,27 @@ impl Planner<'_> {
         {
             return 0;
         }
-        goals::spec(Faction::Byzantium).vp as i32 * WALLS_BUILD_VALUE_PER_VP
+        let base = goals::spec(Faction::Byzantium).vp as i32 * WALLS_BUILD_VALUE_PER_VP;
+        // Hard Byzantium: defer the 600-Production Walls of Constantinople until Constantinople
+        // can finish it in <= 24 turns (or turn >= 95) so a 40-turn build at T50-T90 does not
+        // freeze early expansion, Science, and Gold infrastructure; once ready or started, scale
+        // by build duration so short Farms/routine builds do not interrupt it.
+        if self.difficulty == legatum_core::AiDifficulty::Hard {
+            let already_started = c.detail.as_ref().is_some_and(|d| {
+                d.producing
+                    == Some(legatum_core::ProductionItem::Building {
+                        building: BuildingKind::WallsOfConstantinople,
+                    })
+            });
+            if already_started {
+                return base.max(450 * turns.clamp(1, 28));
+            }
+            if turns > 24 && self.view().turn < 95 {
+                return 0;
+            }
+            return base.max(375 * turns.clamp(1, 24));
+        }
+        base
     }
 
     /// What taking `city` denies through the Walls of Constantinople: their goal VP, which the

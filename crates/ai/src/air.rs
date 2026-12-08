@@ -384,6 +384,25 @@ pub(crate) fn production_value_with_policy(
     production_value_with_prizes(view, city, unit, defense, orders, false)
 }
 
+pub(crate) fn city_has_hangar_space(
+    view: &PlayerView,
+    city: &legatum_core::view::CityView,
+) -> bool {
+    let me = view.me;
+    let based = view
+        .aircraft
+        .iter()
+        .filter(|a| a.owner == me && a.city == city.id)
+        .count()
+        + usize::from(city_builds_air(city));
+    based
+        < if view.research.known.contains(&TechId::StealthTechnology) {
+            data::STEALTH_AIR_BASE_CAP
+        } else {
+            data::AIR_BASE_CAP
+        }
+}
+
 pub(crate) fn production_value_with_prizes(
     view: &PlayerView,
     city: &legatum_core::view::CityView,
@@ -393,19 +412,7 @@ pub(crate) fn production_value_with_prizes(
     prize_guard: bool,
 ) -> i32 {
     let me = view.me;
-    let based = view
-        .aircraft
-        .iter()
-        .filter(|a| a.owner == me && a.city == city.id)
-        .count()
-        + usize::from(city_builds_air(city));
-    if based
-        >= if view.research.known.contains(&TechId::StealthTechnology) {
-            data::STEALTH_AIR_BASE_CAP
-        } else {
-            data::AIR_BASE_CAP
-        }
-    {
+    if !city_has_hangar_space(view, city) {
         return 0;
     }
     let own = |kind: UnitKind| {

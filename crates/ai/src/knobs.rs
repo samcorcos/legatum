@@ -63,10 +63,13 @@ impl Knobs {
     /// - Hard Mongols: cannot build Walls, so economy/science/war discipline keeps cities safe.
     /// - Hard Aztecs: economy- and science-first mid/late-game scaling with disciplined
     ///   aggression so strong T100-T150 empires convert instead of stalling at T200+.
+    /// - Hard Byzantium: balanced expansion/economy/science/offense to fund Buy a city and
+    ///   protect Constantinople without pre-upkeep military bloat.
     pub fn for_faction_difficulty(faction: Faction, difficulty: AiDifficulty) -> Self {
         match (faction, difficulty) {
             (Faction::Mongols, AiDifficulty::Hard) => Knobs::new(60, 70, 95, 100, 0),
             (Faction::Aztecs, AiDifficulty::Hard) => Knobs::new(75, 55, 90, 100, 20),
+            (Faction::Byzantium, AiDifficulty::Hard) => Knobs::new(70, 65, 95, 100, 45),
             _ => Self::for_faction(faction),
         }
     }
@@ -136,7 +139,7 @@ mod tests {
             );
         }
         for f in Faction::ALL {
-            if f != Faction::Aztecs && f != Faction::Mongols {
+            if !matches!(f, Faction::Aztecs | Faction::Mongols | Faction::Byzantium) {
                 assert_eq!(
                     Knobs::for_faction_difficulty(f, AiDifficulty::Hard),
                     Knobs::for_faction(f)
@@ -146,22 +149,31 @@ mod tests {
     }
 
     #[test]
-    fn hard_mongols_knobs_preserve_easy_and_normal() {
+    fn hard_faction_knobs_preserve_easy_and_normal() {
         use legatum_core::AiDifficulty;
+        for f in [Faction::Mongols, Faction::Byzantium] {
+            assert_eq!(
+                Knobs::for_faction_difficulty(f, AiDifficulty::Easy),
+                Knobs::for_faction(f)
+            );
+            assert_eq!(
+                Knobs::for_faction_difficulty(f, AiDifficulty::Normal),
+                Knobs::for_faction(f)
+            );
+            let hard = Knobs::for_faction_difficulty(f, AiDifficulty::Hard);
+            assert_eq!(hard, hard.clamped());
+        }
         assert_eq!(
-            Knobs::for_faction_difficulty(Faction::Mongols, AiDifficulty::Easy),
-            Knobs::for_faction(Faction::Mongols)
+            Knobs::for_faction_difficulty(Faction::Mongols, AiDifficulty::Hard).aggression,
+            0
         );
         assert_eq!(
-            Knobs::for_faction_difficulty(Faction::Mongols, AiDifficulty::Normal),
-            Knobs::for_faction(Faction::Mongols)
+            Knobs::for_faction_difficulty(Faction::Byzantium, AiDifficulty::Hard),
+            Knobs::new(70, 65, 95, 100, 45)
         );
-        let hard = Knobs::for_faction_difficulty(Faction::Mongols, AiDifficulty::Hard);
-        assert_eq!(hard, hard.clamped());
-        assert_eq!(hard.aggression, 0);
         for f in Faction::ALL
             .into_iter()
-            .filter(|f| *f != Faction::Mongols && *f != Faction::Aztecs)
+            .filter(|f| !matches!(*f, Faction::Mongols | Faction::Aztecs | Faction::Byzantium))
         {
             assert_eq!(
                 Knobs::for_faction_difficulty(f, AiDifficulty::Hard),

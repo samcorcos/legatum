@@ -1034,6 +1034,29 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Athens, "war_siege", 120),
 ];
 
+/// Hard Byzantium replacement table (replaces the 51 legacy pre-upkeep / pre-Buy-a-City
+/// `BUILTIN_FACTION_DECISIONS` entries for Hard Byzantium only, leaving Easy and Normal on
+/// `BUILTIN_FACTION_DECISIONS` so Easy/Normal tape pins stay bit-identical).
+const BUILTIN_HARD_BYZANTIUM_DECISIONS: &[(&str, i32)] = &[
+    ("army_hard_extra", 1),
+    ("army_rush_extra", 2),
+    ("buy_city_bank_turns", 12),
+    ("buy_city_value", 300),
+    ("campaign_persist", 150),
+    ("capital_keep", 1),
+    ("conquest_min_cities", 3),
+    ("peace_credibility", 400),
+    ("production_military_percent", 115),
+    ("production_settler_percent", 130),
+    ("recover_hp", 50),
+    ("second_front_temperament", -50),
+    ("storm_forecast", 2),
+    ("surplus_purchase_percent", 320),
+    ("veteran_infantry_bonus", 150),
+    ("walls_near_enemy_bonus", 150),
+    ("war_siege", 250),
+];
+
 impl DecisionParams {
     /// The shared defaults with this faction's built-in entries applied.
     pub fn builtin_for(faction: Faction) -> Self {
@@ -1068,6 +1091,18 @@ impl DecisionParams {
     ) -> Self {
         let shared = Self::default();
         let orig = self;
+        if faction == Faction::Byzantium && difficulty == AiDifficulty::Hard {
+            for &(name, value) in BUILTIN_HARD_BYZANTIUM_DECISIONS {
+                if !explicit.is_present(name) && orig.get_named(name) == shared.get_named(name) {
+                    let known = self.set_named(name, value);
+                    debug_assert!(
+                        known,
+                        "unknown gene {name} in BUILTIN_HARD_BYZANTIUM_DECISIONS"
+                    );
+                }
+            }
+            return self;
+        }
         for &(f, name, value) in BUILTIN_FACTION_DECISIONS {
             if f == faction
                 && !explicit.is_present(name)
@@ -2643,5 +2678,59 @@ mod tests {
         assert_eq!(over.war_siege, 0);
         assert_eq!(over.second_front_temperament, 0);
         assert_eq!(over.settler_min_site_score, 40);
+    }
+
+    #[test]
+    fn hard_byzantium_defaults_preserve_easy_normal_and_respect_overrides() {
+        let legacy_knobs = Knobs::for_faction(Faction::Byzantium);
+        for d in [AiDifficulty::Easy, AiDifficulty::Normal] {
+            let b = ScriptedBrain::with_difficulty(Faction::Byzantium, 1, PlayerId(0), d);
+            assert_eq!(b.base, legacy_knobs, "{d:?}");
+            assert_eq!(b.knobs, difficulty::scale_knobs(legacy_knobs, d), "{d:?}");
+            assert_eq!(b.decisions.army_hard_extra, 8, "{d:?}");
+            assert_eq!(b.decisions.multifront_war_cap, 0, "{d:?}");
+        }
+
+        let blank: AiParams = serde_json::from_str(r#"{"schema":1,"name":"blank"}"#).unwrap();
+        let builtin = AiParams::builtin();
+        let round_trip: AiParams =
+            serde_json::from_str(&serde_json::to_string(&builtin).unwrap()).unwrap();
+        let stock_hard =
+            ScriptedBrain::with_difficulty(Faction::Byzantium, 1, PlayerId(0), AiDifficulty::Hard);
+        assert_eq!(stock_hard.base, Knobs::new(70, 65, 95, 100, 45));
+        assert_eq!(stock_hard.decisions.army_hard_extra, 1);
+        assert_eq!(stock_hard.decisions.army_rush_extra, 2);
+        assert_eq!(stock_hard.decisions.multifront_war_cap, 0);
+        assert_eq!(stock_hard.decisions.buy_city_value, 300);
+        assert_eq!(stock_hard.decisions.buy_city_bank_turns, 12);
+        assert_eq!(stock_hard.decisions.walls_near_enemy_bonus, 150);
+        for params in [&blank, &builtin, &round_trip] {
+            let via = ScriptedBrain::with_params(
+                Faction::Byzantium,
+                1,
+                PlayerId(0),
+                AiDifficulty::Hard,
+                params,
+            );
+            assert_eq!(via.base, stock_hard.base, "{}", params.name);
+            assert_eq!(via.knobs, stock_hard.knobs, "{}", params.name);
+            assert_eq!(via.decisions, stock_hard.decisions, "{}", params.name);
+        }
+
+        let custom: AiParams = serde_json::from_str(
+            r#"{"schema":1,"name":"byz-custom","faction_overrides":{"Byzantium":{"army_hard_extra":4,"multifront_war_cap":0}}}"#,
+        )
+        .unwrap();
+        custom.validate().unwrap();
+        let custom_brain = ScriptedBrain::with_params(
+            Faction::Byzantium,
+            1,
+            PlayerId(0),
+            AiDifficulty::Hard,
+            &custom,
+        );
+        assert_eq!(custom_brain.decisions.army_hard_extra, 4);
+        assert_eq!(custom_brain.decisions.multifront_war_cap, 0);
+        assert_eq!(custom_brain.decisions.buy_city_value, 300);
     }
 }
