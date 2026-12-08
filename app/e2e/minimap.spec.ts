@@ -270,4 +270,46 @@ for (const size of [
       await context.close();
     }
   });
+
+  test(`desktop ${size.width}x${size.height} with unit selected + active Settle: unit panel actions remain visible and clear of Settle legend (#1189)`, async ({ browser, baseURL, watchErrors }) => {
+    test.setTimeout(90_000);
+    const { context, page } = await start(browser, baseURL, watchErrors, size, false);
+    try {
+      await page.evaluate(() => {
+        const s = (window as unknown as GameWindow).legatum.getState();
+        const v = s.views![s.seat];
+        const u = v.units.find((x) => x.owner === v.me)!;
+        s.select({ kind: 'unit', id: u.id });
+      });
+      const unitPanel = page.locator('.unit-panel');
+      await expect(unitPanel).toBeVisible();
+      const minimap = page.getByRole('region', { name: 'Minimap' });
+      await minimap.getByRole('radio', { name: 'Settle' }).click();
+      const legend = minimap.locator('.lens-legend');
+      await expect(legend).toBeVisible();
+
+      const unitBox = (await unitPanel.boundingBox())!;
+      const legendBox = (await legend.boundingBox())!;
+      const sidebarBox = (await page.locator('.right-sidebar').boundingBox())!;
+      const legendOverlapsUnit =
+        unitBox.x < legendBox.x + legendBox.width &&
+        unitBox.x + unitBox.width > legendBox.x &&
+        unitBox.y < legendBox.y + legendBox.height &&
+        unitBox.y + unitBox.height > legendBox.y;
+      expect(legendOverlapsUnit, `.lens-legend must not overlap .unit-panel at ${size.width}x${size.height}`).toBe(false);
+      const legendOverlapsSidebar =
+        sidebarBox.x < legendBox.x + legendBox.width &&
+        sidebarBox.x + sidebarBox.width > legendBox.x &&
+        sidebarBox.y < legendBox.y + legendBox.height &&
+        sidebarBox.y + sidebarBox.height > legendBox.y;
+      expect(legendOverlapsSidebar, `.lens-legend must not overlap .right-sidebar at ${size.width}x${size.height}`).toBe(false);
+      if (size.width >= 800) expect(await overlaps(page)).toEqual([]);
+
+      await minimap.getByRole('radio', { name: 'Default' }).click();
+      await expect(legend).toHaveCount(0);
+      await expect(minimap.getByTestId('minimap-canvas')).toBeVisible();
+    } finally {
+      await context.close();
+    }
+  });
 }
