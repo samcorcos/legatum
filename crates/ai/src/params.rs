@@ -174,12 +174,26 @@ macro_rules! decision_params {
                 Ok(())
             }
 
+            const RETIRED_FIELD_COUNT: usize = 8;
+
+            fn retired_present_count(&self) -> usize {
+                usize::from(self.named_fund.is_some())
+                    + usize::from(self.siege_survival_clock.is_some())
+                    + usize::from(self.learned_macro.is_some())
+                    + usize::from(self.learned_value.is_some())
+                    + usize::from(self.hollow_march.is_some())
+                    + usize::from(self.intel_value.is_some())
+                    + usize::from(self.sentry_posts.is_some())
+                    + usize::from(self.counter_composition.is_some())
+            }
+
             fn present_count(&self) -> usize {
                 0 $(+ usize::from(self.$field.is_some()))*
             }
 
             fn is_dense_legacy_dump(&self) -> bool {
-                self.present_count() * 2 >= Self::FIELD_COUNT
+                let legacy_total = Self::FIELD_COUNT + Self::RETIRED_FIELD_COUNT;
+                (self.present_count() + self.retired_present_count()) * 2 >= legacy_total
             }
 
             fn is_empty(&self) -> bool {
@@ -2484,6 +2498,67 @@ mod tests {
                 r#"{"schema":1,"name":"t","decisions":{"definitely_unknown_gene":0}}"#
             )
             .is_err()
+        );
+
+        // Legacy mode-less density boundary: threshold stays at the pre-removal half
+        // (`(FIELD_COUNT + 8) / 2`) and retired zeros count toward legacy density.
+        let legacy_half =
+            (DecisionOverrides::FIELD_COUNT + DecisionOverrides::RETIRED_FIELD_COUNT).div_ceil(2);
+        let all_keys: Vec<&str> = DecisionParams::genes()
+            .into_iter()
+            .map(|g| g.name.strip_prefix("decision.").unwrap())
+            .filter(|&k| k != "walls_near_enemy_bonus")
+            .collect();
+
+        // 1) Just below legacy_half surviving keys (no retired zeros) with explicit
+        // `walls_near_enemy_bonus: 0` must remain Explicit and honor 0 (not Rome's 150).
+        let mut explicit_map = serde_json::Map::new();
+        explicit_map.insert("walls_near_enemy_bonus".into(), serde_json::json!(0));
+        for &k in all_keys.iter().take(legacy_half - 2) {
+            explicit_map.insert(
+                k.into(),
+                serde_json::json!(DecisionParams::default().get_named(k).unwrap()),
+            );
+        }
+        assert_eq!(explicit_map.len(), legacy_half - 1);
+        let explicit_params: AiParams = serde_json::from_value(serde_json::json!({
+            "schema": 1,
+            "name": "boundary-explicit",
+            "decisions": explicit_map,
+        }))
+        .unwrap();
+        assert_eq!(
+            explicit_params
+                .decisions_for(Faction::Rome, AiDifficulty::Hard)
+                .walls_near_enemy_bonus,
+            0
+        );
+
+        // 2) `legacy_half - 8` surviving keys + 8 retired zeros reaches `legacy_half`
+        // and classifies as a legacy StockDefaults dump, restoring Rome's built-in 150.
+        let mut stock_map = serde_json::Map::new();
+        stock_map.insert("walls_near_enemy_bonus".into(), serde_json::json!(0));
+        for &k in all_keys.iter().take(legacy_half - 9) {
+            stock_map.insert(
+                k.into(),
+                serde_json::json!(DecisionParams::default().get_named(k).unwrap()),
+            );
+        }
+        for name in retired {
+            stock_map.insert(name.into(), serde_json::json!(0));
+        }
+        assert_eq!(stock_map.len(), legacy_half);
+        let stock_params: AiParams = serde_json::from_value(serde_json::json!({
+            "schema": 1,
+            "name": "boundary-stock",
+            "decisions": stock_map,
+        }))
+        .unwrap();
+        assert_eq!(
+            stock_params
+                .decisions_for(Faction::Rome, AiDifficulty::Hard)
+                .walls_near_enemy_bonus,
+            150
         );
     }
 }
