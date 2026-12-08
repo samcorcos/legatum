@@ -385,8 +385,8 @@ UNIT_PROMPTS: Dict[str, Dict[str, str]] = {
         "idle": (
             "Modern towed artillery gun idling at the ready in place: "
             "the long gun barrel visibly elevates and depresses smoothly on its hydraulic cradle as if sighting a target, "
-            "faint heat haze and light wisp of barrel smoke curling from the muzzle brake, "
-            "while the rubber-tired wheels and split trails stay firmly anchored on the exact same spot."
+            "while the rubber-tired wheels and split trails stay firmly anchored on the exact same spot. "
+            "No smoke, no haze, no dust, crisp solid edges."
         ),
         "move": (
             "Game sprite animation on a treadmill: Modern artillery carriage rolling steadily forward in place "
@@ -638,9 +638,11 @@ UNIT_PROMPTS: Dict[str, Dict[str, str]] = {
     "mechanised-infantry": {
         "idle": (
             "Modern 8x8 armoured personnel carrier with dismounted infantry soldier idling alertly in place: "
-            "the APC roof turret slowly pans left and right scanning the horizon with gentle diesel engine vibration "
-            "and a faint exhaust wisp, while the infantry soldier on the rear ramp clearly shifts weight, "
-            "scans left and right, and raises/lowers the rifle slightly at the ready. Tires and boots stay anchored on the exact same spot."
+            "the APC roof turret slowly pans left and right scanning the horizon with gentle diesel engine vibration, "
+            "while the infantry soldier on the rear ramp clearly shifts weight, "
+            "scans left and right, and raises/lowers the rifle slightly at the ready. "
+            "Tires and boots stay anchored on the exact same spot. "
+            "No smoke, no exhaust, no haze, crisp solid edges."
         ),
         "move": (
             "Game sprite animation on a treadmill: armoured 8x8 APC rolling steadily forward in place with all tires rotating smoothly "
