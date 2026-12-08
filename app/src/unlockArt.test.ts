@@ -11,7 +11,8 @@ const TECHS = RULES.techOrder as TechId[];
 /** Every painting the full set must have: each building, each faction replacement, each improvement
  * and its upgrade, and every effect line that is not a unit or improvement upgrade. */
 /** Pieces whose painting is owed: empty once every building, unique building, and wonder is painted. */
-const OWED = new Set<string>();
+// Owed: the second lines of Replaceable Parts (field healing), Flight (city sight) and Mass Mobilisation (healing at home) have no painting that fits within one era.
+const OWED = new Set<string>(['effect-replaceableparts', 'effect-flight', 'effect-massmobilisation']);
 
 function expectedSlugs() {
   const slugs = new Set<string>();

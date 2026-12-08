@@ -237,6 +237,18 @@ pub fn upgrade_yields(resource: Resource) -> Yields {
     }
 }
 
+/// The technology that adds +1 Production to the improved form of `resource`: Steam Power on
+/// Mines and Quartz Mines, Horsemanship on Pastures (draught animals).
+pub fn production_bonus_tech(resource: Resource) -> Option<TechId> {
+    if railways_boosts_resource(resource) {
+        Some(TechId::SteamPower)
+    } else if kind_for(resource) == ImprovementKind::Pasture {
+        Some(TechId::Horsemanship)
+    } else {
+        None
+    }
+}
+
 /// What an improved resource adds to its tile for an owner with this knowledge.
 pub fn resource_yields(resource: Resource, knows: impl Fn(TechId) -> bool) -> Yields {
     if !resources::known(resource, &knows) {
@@ -246,7 +258,7 @@ pub fn resource_yields(resource: Resource, knows: impl Fn(TechId) -> bool) -> Yi
     if upgraded(kind_for(resource), &knows) {
         y += upgrade_yields(resource);
     }
-    if railways_boosts_resource(resource) && knows(TechId::SteamPower) {
+    if production_bonus_tech(resource).is_some_and(&knows) {
         y.production += 1;
     }
     y

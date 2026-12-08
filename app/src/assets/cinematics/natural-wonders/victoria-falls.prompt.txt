@@ -1,0 +1,10 @@
+Victoria Falls (Natural Wonder discovery, v2), #1113, 2026-12-07. Google Flow (Veo 3.1 - Quality), 1080p Upscaled 16:9, 7.85s.
+Review note: v1 rejected in peer review: railed walkway and crowded viewing platform visible on left cliff (2.2-5.8s). v2 verified across 1s, 2.5s, 4s, 5.5s, 7s: pure wild basalt chasm and savanna woodland with zero human structures.
+
+Prompt (v2):
+Single continuous unbroken one-take aerial shot, zero cuts, zero transitions, zero wipes, zero fades. Slow steady forward glide above a wide shimmering African river flowing through untouched golden-green savanna woodland directly toward the dramatic sheer drop of Victoria Falls, where an immense unbroken sheet of white water plunges into a deep narrow smoking basalt fissure with towering backlit mist clouds rising in warm sunrise light. Every cliff edge and opposite gorge rim is purely wild dense green trees, wet black basalt rock, and swirling mist with zero human presence: completely untouched prehistoric wilderness, no walkways, no viewing platforms, no crowds, no people, no railings, no fences, no bridges, no trails, no buildings, no boats, no signs, no text, no logos. Refined painterly cinematic realism, deep charcoal basalt, warm ivory mist, golden morning light and rich riverine woodland. Native ambient sound only: deep thunderous waterfall roar and rushing mist; no speech, voices, narration, or music.
+
+Cut:
+ffmpeg -i wonder-victoria-falls-v2-1080p.mp4 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.4:d=0.45" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.15:d=0.7" -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p -c:a aac -b:a 96k -movflags +faststart victoria-falls-v2.mp4
+
+Immutable R2 object verified by full HTTPS GET (SHA-256 + bytes) and Range 206.

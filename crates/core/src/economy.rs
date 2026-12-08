@@ -811,6 +811,10 @@ fn yields_base<const FULL: bool>(
             y.add("Printing Press", Yields::new(0, 0, 0, 1));
         }
     }
+    // Electricity: lit laboratories. +1 Science per University family.
+    if knows(TechId::Electricity) && data::has_building(&city.buildings, BuildingKind::University) {
+        y.add("Electricity: University", Yields::new(0, 0, 0, 1));
+    }
 
     let rules = state.setup.rule_experiments;
     match owner.faction {
@@ -1036,7 +1040,7 @@ pub(crate) fn upkeep_breakdown_with_military(
     }
     let (gross, offset, offices) = city_upkeep_charge_and_offset(state, p);
     if gross > 0 {
-        b.add(city_upkeep_label(state), gross);
+        b.add(city_upkeep_label(state, p), gross);
     }
     if !offices.is_empty() {
         b.parts.push((revenue_offices_label(&offices), -offset));
@@ -1046,23 +1050,33 @@ pub(crate) fn upkeep_breakdown_with_military(
 }
 
 /// The breakdown line for city upkeep.
-pub fn city_upkeep_label(state: &GameState) -> String {
+pub fn city_upkeep_label(state: &GameState, p: PlayerId) -> String {
     format!(
         "City upkeep (free up to {} cities, max {} Gold/city)",
-        state.setup.rule_experiments.city_upkeep_free(),
+        city_upkeep_free(state, p),
         crate::data::CITY_UPKEEP_RATE_CAP
     )
+}
+
+/// The cities this empire owns free of city upkeep: the base count, one more with Code of Laws.
+pub fn city_upkeep_free(state: &GameState, p: PlayerId) -> i32 {
+    state.setup.rule_experiments.city_upkeep_free()
+        + if state.player(p).techs.contains(&TechId::CodeOfLaws) {
+            data::CODE_OF_LAWS_FREE_CITIES
+        } else {
+            0
+        }
 }
 
 pub fn city_upkeep(state: &GameState, p: PlayerId) -> i32 {
     let cities = state.cities_of(p).count() as i32;
     let liable = cities - exempt_india_cities(state, p).count() as i32;
-    city_upkeep_total(state, cities, liable)
+    city_upkeep_total(state, p, cities, liable)
 }
 
 fn city_upkeep_charge_and_offset(state: &GameState, p: PlayerId) -> (i32, i32, Vec<String>) {
     let cities = state.cities_of(p).count() as i32;
-    let gross = city_upkeep_total(state, cities, cities);
+    let gross = city_upkeep_total(state, p, cities, cities);
     let net = city_upkeep(state, p);
     let mut offices: Vec<_> = exempt_india_cities(state, p)
         .map(|city| city.name.clone())
@@ -1087,18 +1101,19 @@ fn exempt_india_cities(state: &GameState, p: PlayerId) -> impl Iterator<Item = &
     })
 }
 
-fn city_upkeep_total(state: &GameState, cities: i32, liable: i32) -> i32 {
+fn city_upkeep_total(state: &GameState, p: PlayerId, cities: i32, liable: i32) -> i32 {
     state
         .setup
         .rule_experiments
-        .city_upkeep_with_liable(cities, liable)
+        .city_upkeep_with_free(cities, liable, city_upkeep_free(state, p))
 }
 
 /// Extra Gold per turn if this empire gains one city, using the same rounding as its total bill.
 pub fn added_city_upkeep(state: &GameState, p: PlayerId) -> i32 {
     let cities = state.cities_of(p).count() as i32;
     let liable = cities - exempt_india_cities(state, p).count() as i32;
-    city_upkeep_total(state, cities + 1, liable + 1) - city_upkeep_total(state, cities, liable)
+    city_upkeep_total(state, p, cities + 1, liable + 1)
+        - city_upkeep_total(state, p, cities, liable)
 }
 
 /// Gold saved each turn if this owned city builds an Indian Revenue Office now.
@@ -1115,7 +1130,7 @@ pub fn revenue_office_upkeep_savings(state: &GameState, city: &City) -> i32 {
     }
     let cities = state.cities_of(p).count() as i32;
     let liable = cities - exempt_india_cities(state, p).count() as i32;
-    city_upkeep_total(state, cities, liable) - city_upkeep_total(state, cities, liable - 1)
+    city_upkeep_total(state, p, cities, liable) - city_upkeep_total(state, p, cities, liable - 1)
 }
 
 /// Food a city needs to grow, less decadence (rounding down once).
@@ -1257,7 +1272,7 @@ pub(crate) fn base_player_income(state: &GameState, p: crate::types::PlayerId) -
     }
     let (gross, offset, offices) = city_upkeep_charge_and_offset(state, p);
     if gross > 0 {
-        gold.add(city_upkeep_label(state), -gross);
+        gold.add(city_upkeep_label(state, p), -gross);
     }
     if !offices.is_empty() {
         gold.parts.push((revenue_offices_label(&offices), offset));
@@ -1386,6 +1401,18 @@ pub fn tech_cost(state: &GameState, p: crate::types::PlayerId, tech: TechId) -> 
         },
         discounted - base,
     );
+    // Education: scholars read abroad. A technology another empire knows costs a further 5% of
+    // its listed cost less.
+    if others > 0 && state.player(p).techs.contains(&TechId::Education) {
+        let further = base * (100 - pct - data::EDUCATION_DIFFUSION_PERCENT) / 100;
+        b.add(
+            format!(
+                "Education (a further {}%)",
+                data::EDUCATION_DIFFUSION_PERCENT
+            ),
+            further - discounted,
+        );
+    }
     if state.setup.rule_experiments.city_research {
         let extra = (state.cities_of(p).count() as i32 - 2).max(0);
         b.add(
@@ -1561,8 +1588,9 @@ pub fn city_production_cost(state: &GameState, city: &City, item: ProductionItem
     )
 }
 
-/// The Gold a purchase costs this empire, in percent of the Production price: 175 for the Swiss
-/// (`swiss_cheap_buys`), 200 for everyone else.
+/// The base Gold rate a purchase costs this empire, in percent of the Production price: 175 for
+/// the Swiss (`swiss_cheap_buys`), 200 for everyone else. Banking's discount applies alongside
+/// this rate before final Gold rounding (`buy_discount_percent`, `buy_gold_price`).
 pub fn buy_percent(state: &GameState, owner: PlayerId) -> i32 {
     if state.player(owner).faction == Faction::Switzerland
         && !state
@@ -1574,6 +1602,37 @@ pub fn buy_percent(state: &GameState, owner: PlayerId) -> i32 {
     } else {
         BUY_COST_PERCENT
     }
+}
+
+/// Percentage discount applied to production Gold purchases (`BANKING_BUY_DISCOUNT_PERCENT` once
+/// Banking is researched, 0 otherwise).
+pub fn buy_discount_percent(state: &GameState, owner: PlayerId) -> i32 {
+    if state.player(owner).techs.contains(&TechId::Banking) {
+        BANKING_BUY_DISCOUNT_PERCENT
+    } else {
+        0
+    }
+}
+
+/// Final Gold price for `production` at `gold_percent` and `discount_percent`, carrying the exact
+/// combined multiplier through to final integer rounding so e.g. Swiss 175% × 90% (= 157.5%)
+/// yields 315 Gold on a 200-Production item rather than truncating 157.5% to 157% (314 Gold).
+pub fn buy_gold_price(production: i32, gold_percent: i32, discount_percent: i32) -> i32 {
+    (i64::from(production) * i64::from(gold_percent) * i64::from(100 - discount_percent) / 10_000)
+        as i32
+}
+
+/// Final Gold price for `production` for `owner`.
+pub fn buy_price_for(state: &GameState, owner: PlayerId, production: i32) -> i32 {
+    buy_gold_price(
+        production,
+        buy_percent(state, owner),
+        buy_discount_percent(state, owner),
+    )
+}
+
+fn is_zero_i32(v: &i32) -> bool {
+    *v == 0
 }
 
 /// Items that can never be bought, only produced: initial Walls, the Walls of Constantinople and
@@ -1615,11 +1674,10 @@ pub fn buy_cost_for(state: &GameState, city: &City, item: ProductionItem) -> Opt
         undiscounted_production_cost(state, city.owner, item, scale)
     };
     let total = full + first_settler_discount(item, scale, full);
-    let percent = buy_percent(state, city.owner);
-    let price = total * percent / 100;
+    let price = buy_price_for(state, city.owner, total);
     debug_assert_eq!(
         Some(price),
-        buy_quote(state, city, item).map(|q| q.production.total * q.gold_percent / 100)
+        buy_quote(state, city, item).map(|q| q.gold_price(0))
     );
     Some(price)
 }
@@ -1629,7 +1687,19 @@ pub fn buy_cost_for(state: &GameState, city: &City, item: ProductionItem) -> Opt
 pub struct BuyQuote {
     pub production: Breakdown,
     pub gold_percent: i32,
+    #[serde(default, skip_serializing_if = "is_zero_i32")]
+    pub discount_percent: i32,
     pub additional_settler_production: i32,
+}
+
+impl BuyQuote {
+    pub fn gold_price(&self, extra_production: i32) -> i32 {
+        buy_gold_price(
+            self.production.total + extra_production,
+            self.gold_percent,
+            self.discount_percent,
+        )
+    }
 }
 
 pub fn buy_quote(state: &GameState, city: &City, item: ProductionItem) -> Option<BuyQuote> {
@@ -1735,6 +1805,7 @@ pub fn buy_quote(state: &GameState, city: &City, item: ProductionItem) -> Option
     Some(BuyQuote {
         production,
         gold_percent: buy_percent(state, city.owner),
+        discount_percent: buy_discount_percent(state, city.owner),
         additional_settler_production: additional,
     })
 }

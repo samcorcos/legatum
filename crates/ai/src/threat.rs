@@ -1478,12 +1478,6 @@ impl<'a> Planner<'a> {
         else {
             return false;
         };
-        if self.hard_defense()
-            && self.decisions.siege_survival_clock > 0
-            && let Some(fall) = self.defense_risk(c, None).production_deadline()
-        {
-            return turns < fall;
-        }
         let v = self.view();
         let hostile = |owner: legatum_core::PlayerId| {
             !owner.is_barbarian()
@@ -1618,11 +1612,7 @@ impl<'a> Planner<'a> {
                             _ => None,
                         })
                         .or(d.producing);
-                    let fall_turn = (self.decisions.siege_survival_clock > 0
-                        && self.hard_defense())
-                    .then(|| self.defense_risk(c, None).production_deadline())
-                    .flatten();
-                    let keep = self.keeps_committed_unit(c, fall_turn)
+                    let keep = self.keeps_committed_unit(c, None)
                         || matches!(already, Some(ProductionItem::Unit { unit: old })
                         if crate::composition::is_combat(old)
                             && ((data::unit_stats(old)
@@ -1670,13 +1660,7 @@ impl<'a> Planner<'a> {
             .own_cities
             .iter()
             .copied()
-            .map(|c| {
-                (
-                    c,
-                    self.threat_exposure(c)
-                        .max(u8::from(self.early_warning_power(c) > 0)),
-                )
-            })
+            .map(|c| (c, self.threat_exposure(c)))
             .filter(|(c, e)| {
                 *e > 0
                     || (c.walls
@@ -1714,11 +1698,6 @@ impl<'a> Planner<'a> {
                 && !c.walls
                 && let Some(ProductionItem::Building { building }) = d.producing
                 && data::building_family(building) == BuildingKind::Walls
-                && (self.decisions.siege_survival_clock == 0
-                    || self
-                        .defense_risk(c, None)
-                        .production_deadline()
-                        .is_none_or(|fall| d.turns_to_complete.is_some_and(|turns| turns < fall)))
             {
                 continue;
             }
@@ -1802,10 +1781,7 @@ impl<'a> Planner<'a> {
                 continue;
             }
             if c.walls {
-                let fall_turn = (self.decisions.siege_survival_clock > 0 && self.hard_defense())
-                    .then(|| self.defense_risk(c, None).production_deadline())
-                    .flatten();
-                if self.keeps_committed_unit(c, fall_turn) {
+                if self.keeps_committed_unit(c, None) {
                     continue;
                 }
                 let warning = self.conqueror_alarm(c);

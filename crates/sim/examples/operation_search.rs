@@ -46,7 +46,6 @@
 //! instead of plain Hard tactics.
 use legatum_ai::plan::PlanKind;
 use legatum_ai::search::OracleNode;
-use legatum_ai::value_net;
 use legatum_ai::winchance::WinFacts;
 use legatum_ai::{Brain, DecisionParams, OpponentMemory, ScriptedBrain};
 use legatum_core::rng::{Rng, purpose};
@@ -412,7 +411,6 @@ fn generate(
     // Post lookouts on the passes toward every bordering rival.
     let mut d = *base;
     d.sentry = 2;
-    d.sentry_posts = 300;
     d.military_scout = 300;
     ops.push(Operation {
         name: "lookouts".into(),
@@ -596,7 +594,6 @@ fn widen(ops: &mut Vec<Operation>, base: &DecisionParams, faction: legatum_core:
             let mut veteran = combine(base, &[&strike.genes.unwrap_or(*base), &kit]);
             veteran.veteran_drill = 6;
             veteran.army_war_extra = 2;
-            veteran.hollow_march = 15;
             ops.push(Operation {
                 name: format!("veteran_strike:{target}"),
                 template: "veteran_strike",
@@ -653,7 +650,6 @@ fn widen_leader(
         empty.sort();
         if let Some((_, city, name)) = empty.first() {
             let mut d = strike;
-            d.hollow_march = 15;
             d.march_turns = 8;
             ops.push(Operation {
                 name: format!("strike_empty:{name}"),
@@ -1066,10 +1062,6 @@ fn search(snap: &Snapshot, a: &Args) -> Value {
     });
     let facts = WinFacts::of(&view);
     let team = view.team;
-    let features = value_net::inputs(&facts)
-        .into_iter()
-        .find(|(t, _)| *t == team)
-        .map(|(_, x)| x.to_vec());
     let raw = facts
         .features()
         .into_iter()
@@ -1088,7 +1080,7 @@ fn search(snap: &Snapshot, a: &Args) -> Value {
         "best": ops[bi].name, "best_template": ops[bi].template,
         "regret_pp": rows[bi]["gain_pp"], "regret_lo": rows[bi]["gain_lo"], "regret_hi": rows[bi]["gain_hi"],
         "confirm": confirmed, "truth": truth_row,
-        "features": {"value_net_inputs": features, "win_features": raw,
+        "features": {"win_features": raw,
             "hand_chance": facts.chance()},
         "timing_ms": {"selection": selected.duration_since(started).as_millis() as u64,
             "total": started.elapsed().as_millis() as u64},

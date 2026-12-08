@@ -119,6 +119,14 @@ export function effectArtSlugOrUnit(tech: TechId, label: string): { slug: string
   if (/^Fishing Boats upgrade/.test(label)) return { slug: improvementArtSlug('FishingBoats', true) };
   if (/^Mines upgrade/.test(label)) return { slug: improvementArtSlug('Mine', true) };
   if (/^Quarries upgrade/.test(label)) return { slug: improvementArtSlug('Quarry', true) };
+  // The second lines of rules 120 borrow a painting that shows the rule, never the card's own unit or building.
+  // Replaceable Parts's, Flight's and Mass Mobilisation's lines have none that fits within one era: they fall through to their own slug and draw the row's icon until painted (owed).
+  if (/^Pastures \+1/.test(label)) return { slug: improvementArtSlug('Pasture') };
+  if (/free of upkeep$/.test(label)) return { slug: 'project-gold' };
+  if (tech === 'Education') return { slug: 'project-science' };
+  if (tech === 'Banking') return { slug: 'project-gold' };
+  if (tech === 'Cannonry') return { slug: 'effect-metallurgy' };
+  if (/\bUniversity\b/.test(label)) return { slug: buildingArtSlug('University') };
   // One painting per rule: a row names its own building or improvement, so two rows of a card never share an image.
   if (/\bGranary\b/.test(label)) return { slug: buildingArtSlug('Granary') };
   if (/\bWorkshop\b/.test(label)) return { slug: buildingArtSlug('Workshop') };

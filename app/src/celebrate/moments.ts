@@ -1,5 +1,5 @@
 import type { UnitIntroCard } from './unitIntroModel';
-import type { BuildingKind, CityView, Event, Faction, Hex, PlayerId, PlayerView, ProductionItem, Resource, RuinReward, TeamId, TileContestRule, TreatyKind, UnitKind } from '../types';
+import type { BuildingKind, CityView, Event, Faction, Hex, PlayerId, PlayerView, ProductionItem, Resource, RuinReward, TeamId, TileContestRule, TreatyKind, UnitKind, Wonder } from '../types';
 import { ageName, BUILDING_NAME, BUILDING_STATS, FACTION_GOAL, factionGoalVp, RULES, TECH_NAME, isGreatWork, itemName, theName, wallLevelLabel } from '../data';
 import { TECH_QUOTE } from '../techQuotes';
 import { claimedTile, growthUnlocks } from '../milestones';
@@ -7,7 +7,7 @@ import { yieldsText } from '../cityProgress';
 import { empireLocation, empireNameOf, empireOfPlayer, placeName, UNKNOWN_EMPIRE, unmetTeam, type EmpireLocation } from '../empires';
 import { isBarbarian } from '../barbarians';
 import { blockedQueueHead, wonderLostLine } from '../wonderRace';
-import { distance } from '../hex';
+import { distance, fromOffset, hexAt, hexEq } from '../hex';
 import { allianceTerms } from '../treaties';
 import { unlockCardFor, type UnlockCard } from './unlockCard';
 import { eraUpCardFor, type EraUpCard } from './eraUp';
@@ -16,10 +16,9 @@ import { eraName } from '../ui/eraResearch';
 import { cardTitle, howSentence } from './ageCardText';
 import { KEPT, heldWith, vpCardFor, type VpCard, type VpGain } from './vpCards';
 const wonderHeldWith = (city: string): string => `Hold ${city} to keep the point. Losing it denies your point without awarding VP to the captor.`;
-import { WONDER_INFO, wonderArt, wonderBonusSentence } from '../wonders';
+import { WONDER_INFO, wonderArt, wonderBonusSentence, wonderDiscoveryLine } from '../wonders';
 import { isAircraft, readyNotice } from '../airText';
 import { revealedByTech } from '../resources';
-import { hexAt } from '../hex';
 import { GOAL_CITY_ICON, GOAL_CITY_TITLE, goalCities, goalCitiesAt, goalCityKindOf, tombSites } from '../goalCities';
 
 export type Tier = 'minor' | 'notable' | 'major' | 'legendary';
@@ -46,6 +45,8 @@ export interface Moment {
   unitIntro?: UnitIntroCard;
   /** Only the viewer completing a current world wonder opens its film and held reward card. */
   wonder?: BuildingKind;
+  /** Only the viewer discovering a natural wonder opens its discovery film and held reward card. */
+  naturalWonder?: Wonder;
   /** Your own entry into a new era: held like the unlock card (phase C replaces its rendering, `EraUpTakeover`). */
   eraUp?: EraUpCard;
   /** A World Age has begun: the score check every player gets (`ScoreCheck`), held like the era-up. */
@@ -147,7 +148,53 @@ export interface MeetingCard {
 }
 
 /** Whether a moment waits for the player (its own controls, Return or Esc close it) instead of timing out. */
-export const heldMoment = (m: Moment | null | undefined): boolean => !!(m?.wonder || m?.unitIntro || m?.unlock || m?.eraUp || m?.scoreCheck || m?.meeting || m?.raid || m?.vp);
+export const heldMoment = (m: Moment | null | undefined): boolean => !!(m?.wonder || m?.naturalWonder || m?.unitIntro || m?.unlock || m?.eraUp || m?.scoreCheck || m?.meeting || m?.raid || m?.vp);
+
+/**
+ * Natural wonders first revealed to the active seat this turn (from `before`/`after` tile exploration).
+ * When a `WonderDiscovered` event already produced a card for that tile (own discovery or shared-vision
+ * teammate payout), attach `naturalWonder` to that card so there is one card with the right reward
+ * attribution. Later explorers who see an already-claimed wonder get a held discovery card without a
+ * second payout. On load/rejoin (`before === null`), already-known tiles are baselined with no replay.
+ */
+function attachNaturalWondersForTurn(out: Moment[], before: PlayerView | null, after: PlayerView, viewer: PlayerId, base: number): void {
+  if (!before || before.tiles.length !== after.tiles.length) return;
+  const me = after.players.find((p) => p.id === viewer);
+  if (!me) return;
+  let extra = 0;
+  for (let idx = 0; idx < after.tiles.length; idx++) {
+    const tile = after.tiles[idx];
+    if (!tile?.explored || !tile.wonder) continue;
+    const wonder = tile.wonder;
+    const prev = before.tiles[idx];
+    if (prev?.explored && prev.wonder) continue;
+    const at = fromOffset(idx % after.width, Math.floor(idx / after.width));
+    const existing = out.find((m) => m.kicker === 'Natural wonder discovered' && m.at && hexEq(m.at, at));
+    if (existing) {
+      existing.naturalWonder = wonder;
+      continue;
+    }
+    const name = WONDER_INFO[wonder].name;
+    const claimed = !!tile.wonder_found;
+    out.push({
+      id: `${after.turn}:nw:${idx}`,
+      eventIndex: base + extra++,
+      tier: 'major',
+      owner: viewer,
+      faction: me.faction,
+      partner: false,
+      at,
+      title: name,
+      kicker: 'Natural wonder discovered',
+      effect: claimed ? 'Already discovered by another empire' : 'No discovery reward this turn',
+      lore: 'A landmark enters the atlas, and the first witness carries its story home.',
+      details: [`${wonderBonusSentence(wonder)} It scores no VP.`, wonderDiscoveryLine(wonder, claimed)],
+      deltas: [],
+      art: wonderArt(wonder, 'a'),
+      naturalWonder: wonder,
+    });
+  }
+}
 
 /**
  * The empires the viewer met this turn, one held meeting card each. Only a turn played with its earlier view known
@@ -834,6 +881,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
   if (raid >= 0 && me) out.unshift({ id: `${after.turn}:${raid}:raid`, eventIndex: raid, owner: viewer, faction: me.faction, partner: false, tier: 'major',
     at: null, title: 'Barbarians raid your city', effect: '', lore: '', details: [], deltas: [], loss: true, raid: true });
   out.push(...meetingsForTurn(before, after, events.length));
+  attachNaturalWondersForTurn(out, before, after, viewer, events.length + 100);
   return out.sort((a, b) => TIER_ORDER[b.tier] - TIER_ORDER[a.tier] || a.eventIndex - b.eventIndex);
 }
 
@@ -871,8 +919,8 @@ function attachVpCards(out: Moment[], points: { moment: Moment; amount: number; 
  */
 export function planMoments(moments: readonly Moment[]): { shown: Moment[]; collapsed: Moment[] } {
   const gained = moments.filter((m) => m.vp).sort((a, b) => a.eventIndex - b.eventIndex);
-  const meets = moments.filter((m) => (m.meeting || m.unitIntro) && !m.vp);
-  const rest = planOthers(moments.filter((m) => !m.meeting && !m.unitIntro && !m.vp));
+  const meets = moments.filter((m) => (m.meeting || m.unitIntro || m.naturalWonder) && !m.vp);
+  const rest = planOthers(moments.filter((m) => !m.meeting && !m.unitIntro && !m.naturalWonder && !m.vp));
   const at = rest.shown.findIndex((m) => !m.eraUp && !m.scoreCheck);
   const k = at < 0 ? rest.shown.length : at;
   return { shown: [...gained, ...rest.shown.slice(0, k), ...meets, ...rest.shown.slice(k)], collapsed: rest.collapsed };

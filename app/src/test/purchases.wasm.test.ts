@@ -250,7 +250,8 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     const item = { kind: 'Building' as const, building: 'UpgradeWalls' as const };
     const core = makeCore(); core.load(coreFixture(s));
     const option = core.view(0).cities.find((c) => c.id === a.id)!.detail!.options.find((o) => o.item.kind === 'Building' && o.item.building === 'UpgradeWalls')!;
-    expect([option.cost, option.buy_cost]).toEqual([240, 480]);
+    // Every technology is known: Banking takes a tenth off the 200%.
+    expect([option.cost, option.buy_cost]).toEqual([240, 432]);
     expect(core.validate(0, [{ type: 'BuyItem', city: a.id, item }])).toHaveLength(0);
     core.endTurn({ 0: [{ type: 'BuyItem', city: a.id, item }] });
     const updated = core.view(0).cities.find((c) => c.id === a.id)!;
@@ -650,7 +651,8 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     const { s, a } = fixture();
     const market = { kind: 'Building', building: 'Workshop' } as const;
     const monument = { kind: 'Building', building: 'Granary' } as const;
-    const price = productionCost(s, 0, spearman) * 2;
+    // The fixture knows every technology: Banking makes it 180%.
+    const price = Math.floor(productionCost(s, 0, spearman) * 180 / 100);
     const { reports: [events], state } = play(s, [{ 0: [
       { type: 'SetProductionQueue', city: a.id, queue: [market, monument] },
       { type: 'BuyItem', city: a.id, item: spearman },
@@ -777,8 +779,8 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     const { s, a, b } = fixture();
     if (blocked) block(s, a, 0, 'Settler');
     const { reports, state } = play(s, [{ 0: [{ type: 'BuyItem', city: a.id, item: settler }, { type: 'BuyItem', city: b.id, item: settler }] }]);
-    // 2 cities -> scale 1 (216, then 306); blocking city a with 7 friendly Settlers -> scale 8 (846), with Military Science -10%.
-    expect(purchases(reports[0]).map((e) => e.gold)).toEqual(blocked ? [846] : [216, 306]);
+    // 2 cities -> scale 1 (194, then 275); blocking city a with 7 friendly Settlers -> scale 8 (761), with Military Science -10% and Banking's 180%.
+    expect(purchases(reports[0]).map((e) => e.gold)).toEqual(blocked ? [761] : [194, 275]);
     expect(state.players[0].settlersTrained).toBe(blocked ? 1 : 2);
   });
 
@@ -789,7 +791,7 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
       { type: 'BuyItem', city: a.id, item: settler },
       { type: 'BuyItem', city: b.id, item: settler },
     ] }]);
-    expect(purchases(reports[0]).map((e) => e.gold)).toEqual([324, 458]);
+    expect(purchases(reports[0]).map((e) => e.gold)).toEqual([291, 412]);
     expect(state.players[0].settlersTrained).toBe(2);
   });
 
@@ -835,7 +837,7 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
       { 0: [{ type: 'BuyItem', city: a.id, item: spearman }, { type: 'BuyItem', city: a.id, item: spearman }] },
     ]);
     expect(failures(reports[0])[0].reason).toContain('resisting');
-    expect(purchases(reports[1])[0].gold).toBe(144);
+    expect(purchases(reports[1])[0].gold).toBe(129);
     expect(failures(reports[1])).toHaveLength(1);
     expect(state.cities[0].prod).toBe(33);
   });
@@ -860,8 +862,14 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     s.players[0].faction = s.setup.players[0].faction = 'Switzerland';
     spawnUnit(s, 0, 'Spearman', a.pos, false);
     spawnUnit(s, 0, 'Spearman', fromOffset(5, 4), false);
-    const { reports: [events] } = play(s, [{ 0: [{ type: 'BuyItem', city: a.id, item: spearman }] }]);
-    expect(purchases(events)[0].gold).toBe(Math.floor(productionCost(s, 0, spearman) * 1.75));
+    // Scout (54 Production after Military Science) distinguishes exact 175% × 90% (= 157.5%, 85 Gold)
+    // from truncated 157% (84 Gold).
+    const scout = { kind: 'Unit', unit: 'Scout' } as const;
+    const prod = productionCost(s, 0, scout);
+    const exact = Math.floor(prod * 175 * 90 / 10_000);
+    expect(exact).not.toBe(Math.floor(prod * 157 / 100));
+    const { reports: [events] } = play(s, [{ 0: [{ type: 'BuyItem', city: a.id, item: scout }] }]);
+    expect(purchases(events)[0].gold).toBe(exact);
     expect(completions(events)).toHaveLength(1);
   });
   // A Settler needs population 2 even to continue: at population 1 it is banked and dropped

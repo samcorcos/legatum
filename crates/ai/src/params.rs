@@ -65,7 +65,19 @@ macro_rules! decision_params {
         }
         #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
         #[serde(default, deny_unknown_fields)]
-        pub struct DecisionOverrides { $($(#[$field_attr])* #[serde(skip_serializing_if = "Option::is_none")] pub $field: Option<i32>,)* }
+        pub struct DecisionOverrides {
+            $($(#[$field_attr])* #[serde(skip_serializing_if = "Option::is_none")] pub $field: Option<i32>,)*
+            // Retired always-off Class B genes (#961): accepted only when 0 so pre-removal
+            // schema-1 `--print-ai-params` stock dumps stay readable; never serialized out.
+            #[serde(skip_serializing)] pub named_fund: Option<i32>,
+            #[serde(skip_serializing)] pub siege_survival_clock: Option<i32>,
+            #[serde(skip_serializing)] pub learned_macro: Option<i32>,
+            #[serde(skip_serializing)] pub learned_value: Option<i32>,
+            #[serde(skip_serializing)] pub hollow_march: Option<i32>,
+            #[serde(skip_serializing)] pub intel_value: Option<i32>,
+            #[serde(skip_serializing)] pub sentry_posts: Option<i32>,
+            #[serde(skip_serializing)] pub counter_composition: Option<i32>,
+        }
 
         impl DecisionParams {
             pub fn genes() -> Vec<DecisionGene> {
@@ -102,7 +114,30 @@ macro_rules! decision_params {
         }
 
         impl DecisionOverrides {
+            fn reject_retired_nonzero(&self, scope: &str) -> Result<(), String> {
+                for (name, value) in [
+                    ("named_fund", self.named_fund),
+                    ("siege_survival_clock", self.siege_survival_clock),
+                    ("learned_macro", self.learned_macro),
+                    ("learned_value", self.learned_value),
+                    ("hollow_march", self.hollow_march),
+                    ("intel_value", self.intel_value),
+                    ("sentry_posts", self.sentry_posts),
+                    ("counter_composition", self.counter_composition),
+                ] {
+                    if let Some(v) = value
+                        && v != 0
+                    {
+                        return Err(format!(
+                            "{scope}.{name} is retired and only 0 is accepted (got {v})"
+                        ));
+                    }
+                }
+                Ok(())
+            }
+
             fn validate(&self, faction: Faction) -> Result<(), String> {
+                self.reject_retired_nonzero(&format!("faction_overrides.{faction:?}"))?;
                 $(if let Some(value) = self.$field {
                     if !($min..=$max).contains(&value) {
                         return Err(format!("faction_overrides.{faction:?}.{} must be within {}..={}",
@@ -129,6 +164,7 @@ macro_rules! decision_params {
             }
 
             fn validate_global(&self) -> Result<(), String> {
+                self.reject_retired_nonzero("explicit_decisions")?;
                 $(if let Some(value) = self.$field {
                     if !($min..=$max).contains(&value) {
                         return Err(format!("explicit_decisions.{} must be within {}..={}",
@@ -138,12 +174,26 @@ macro_rules! decision_params {
                 Ok(())
             }
 
+            const RETIRED_FIELD_COUNT: usize = 8;
+
+            fn retired_present_count(&self) -> usize {
+                usize::from(self.named_fund.is_some())
+                    + usize::from(self.siege_survival_clock.is_some())
+                    + usize::from(self.learned_macro.is_some())
+                    + usize::from(self.learned_value.is_some())
+                    + usize::from(self.hollow_march.is_some())
+                    + usize::from(self.intel_value.is_some())
+                    + usize::from(self.sentry_posts.is_some())
+                    + usize::from(self.counter_composition.is_some())
+            }
+
             fn present_count(&self) -> usize {
                 0 $(+ usize::from(self.$field.is_some()))*
             }
 
             fn is_dense_legacy_dump(&self) -> bool {
-                self.present_count() * 2 >= Self::FIELD_COUNT
+                let legacy_total = Self::FIELD_COUNT + Self::RETIRED_FIELD_COUNT;
+                (self.present_count() + self.retired_present_count()) * 2 >= legacy_total
             }
 
             fn is_empty(&self) -> bool {
@@ -153,6 +203,7 @@ macro_rules! decision_params {
             fn from_all(params: &DecisionParams) -> Self {
                 Self {
                     $($field: Some(params.$field),)*
+                    ..Self::default()
                 }
             }
 
@@ -164,12 +215,14 @@ macro_rules! decision_params {
                     } else {
                         None
                     },)*
+                    ..Self::default()
                 }
             }
 
             fn merge(&self, higher: &Self) -> Self {
                 Self {
                     $($field: higher.$field.or(self.$field),)*
+                    ..Self::default()
                 }
             }
         }
@@ -197,13 +250,11 @@ decision_params! {
     walls_garrison_value: 0, 0, 200, "Shared Walls-as-garrison valuation, percent: compare expected city damage saved and dealt per Production with a troop's defence plus its offensive service under the current plan (0: legacy garrison floor)";
     modernization_value: 100, 0, 200, "Weight squared combat strength against observed opponents in unit production and purchases (0: old valuation)";
     hard_purchase_scorer: 1, 0, 1, "Hard: score military purchases by combat against visible foes, survival, mobility and avoided refit cost; hold non-rescue buys for a due upgrade when the city survives (0: original purchase orders)";
-    siege_survival_clock: 0, 0, 1, "Hard: forecast a city's survival through eight turns of visible siege with engine combat forecasts, and use its capture or provisional breach clock as the deadline for defensive builds (0: the former one-turn danger read and production timing). Default 0 since 2026-11-21: on the held-out Athens 8.9.47 and Rome 8.9.67 games (12 hybrid cells, 96 paired runs) the clock cost the AI 17 points of Sam score (8.6 on against 25.6 off, the GitHub master level) while training moved 25.3 to 26.0; it is needed with `leader_war` for the Swiss S131 hold (runs/heldout/genes-table.md). Set 1 to measure the clock";
     production_threat_agreement: 1, 0, 1, "Hard: routine production values a ranged defender after normal weights when emergency or threat exposure sees a nearby visible army; emergency leaves shooter-only choices to routine scoring and routine defers Settlers under visible threat (0: former alternating passes)";
     purchase_generation_floor: 1, 0, 1, "Hard: buy the newest trainable unit in the needed upgrade line; only its immediate predecessor when the newest lacks strategic supply; save Gold when neither is affordable (0: prior orders)";
     modernization_upgrade: 100, 0, 200, "Value funded upgrade chains before optional purchases (0: idle upgrades only)";
     modernization_return: 100, 0, 200, "Value returning to own territory for a funded refit, charging travel and lost service (0: no refit routing)";
     modern_army: 2, 0, 2, "Keep the army near the empire's era (`modernization.rs`, `production.rs`, `threat.rs`): a combat unit two or more eras behind the empire is refitted even when a faction goal (the Swiss hoard) is saving Gold, keeping the ordinary reserve and a held hoard's live VP; defender and emergency builds skip a unit two or more eras older than the newest one the city can train; 2: on Hard, also disband one unrefittable unit three or more eras behind per turn, beyond one such unit per city (0: off)";
-    named_fund: 0, 0, 1, "Off after the 2026-11-15 rules-40 purchase gate: from Sparta 8.9.57 T40 the designer seat won 47/48 against fund-on rivals versus 41/48 against fund-off rivals; Swiss hollow-Mongols war card fell 31/64 to 0/64. Hard: save toward one plan-named Gold fund for a campaign, upgrade wave or visible defence (0: ordinary purchase and income-turn hold policy)";
     capture_vp_accounting: 1, 0, 1, "Price city captures using the captor Germany Foundry goal (0: legacy projection)";
     declare_and_strike: 1, 0, 1, "Attack on the same turn as a valid surprise War declaration (0: wait until the next turn, for A/B comparison)";
     recover_hp: 60, 25, 90, "Recover field troops below this HP";
@@ -417,9 +468,6 @@ decision_params! {
     field_strike: 0, 0, 300, "Win-chance value of preempting a massed rival field army near our city when the local battle forecast pays for a new war (0: no FieldStrike plan)";
     scout_threat: 0, 0, 300, "Count enemy Scouts by their low threat_power and their ability to capture broken cities and civilians (0: exclude Scouts from city threat sums)";
     walled_defense_percent: 0, 0, 300, "Value continued defenders for a walled city when the visible siege forecast still takes it (0: Walls end threat-driven production)";
-    intel_value: 0, 0, 300, "Value fresh knowledge of a rival's army, increasing with public strength and age of its last sighting (0: no explicit information value or four-turn warning)";
-    sentry_posts: 0, 0, 300, "Post Scouts on likely threat approaches where sight and hills reveal an army before arrival, and revisit stale sightings (0: only the old rush-neighbour sentries)";
-    counter_composition: 0, 0, 300, "Extra production value for units that counter the visible or recently seen composition of an approaching rival army (0: old class mix only)";
     #[serde(alias = "tollkeeper_market_priority")]
     swiss_market_priority: 300, 0, 600, "Hard Switzerland: add this production value to Markets while the treasury goal is pending (0: off)";
     strain_percent: 20, 0, 100, "A rival whose weighted decadence reaches this percent is straining: its cities rank higher as campaign targets and are worth a slightly riskier siege (0: off)";
@@ -556,8 +604,6 @@ decision_params! {
     phalanx_formation: 1, 0, 1, "Hard Sparta: Spartan Hoplites stage and march next to each other, since a Hoplite beside another fights with the phalanx bonus (0: ignore adjacency)";
     scout_find: 200, 0, 2000, "Hard: value-scored scouting. In the opening (before turn 40) while a rival capital is unseen, the Scout's frontier choice adds, to the usual 3 points a tile it would reveal, this percent of a point per hex of reach (the map's expected spacing between capitals, about 24 on the 48x32 map) the tile lies inside our nearest city: the land around home is explored before the far edge, so sites and neighbours are known sooner (0: off; default 200 since 2026-10-18: league of 9,000 fresh 8-player games 58% against 51% for the control, 8 seats 57.7% on held-out seeds, 4 seats 54.5%, cities at turn 100 3.54 against 3.26; the fixed-map benchmark with each salt's own dice, seat-only +1.5 pp [-1.7, +4.5]; saturates from 200 to 1600)";
     military_scout: 0, 0, 300, "Hard: value of a safe frontier tile's unexplored land and ruin to an idle military unit, as a percent of a Scout's valuation; distance, lost fortification, exposure, health and distance from home reduce it (0: off)";
-    learned_macro: 0, 0, 3,"Hard+Search distilled integer model: 0 off, 1 plans and openings, 2 plans only, 3 openings only";
-    learned_value: 0, 0, 2, "Hard: the plan's chance-to-win estimate scores each team with 1: the learned value network (crates/ai/data/value_net.json, a small integer MLP trained on Hard self-play outcomes), 2: the same linear formula with its weights refitted on those games (the recalibration alone), instead of the fitted linear WEIGHTS; projected title transfers, the VP hold overlay and the VP race term stay rule-based (0: off, the hand formula; AI war plan step 3)";
     focus_fire: 100, 0, 300, "Hard: battle tactics that concentrate on kills (AI war plan step 2). Before the ordinary passes pick each unit's attack alone, the free shooters and healthy chargers that can reach a visible enemy field unit this turn are priced as one plan: the exact kill chance of their summed rolls, a kill worth the target's cost plus the threat it carries (this percent), against the chargers' split counterattack, death chance and the fire they stand in after the kill, and each attacker's value as a lone hit; the best plan goes first until none pays (0: off)";
     gather_hold: 50, 0, 200, "Hard: stragglers wait for the army (AI war plan step 2). The last military pass: a move that would end where the visible enemy can hit the unit next turn, with its expected share of that fire (split among our units ending beside it) at least this percent of its HP, stops at the last tile of its route below that, or stays; attacks, retreats, coordinated assaults and moves into or beside our own cities are exempt (0: off)";
     door_defense: 100, 0, 300, "Hard: defend where the enemy army is (idea #23, AI war plan W2). A visible enemy field army within three turns' march of a city is weighed (squared strength, this percent) against the defenders near it; the gap is closed with the era's best unit bought there, Gold upgrades of the units already there, the nearest free unit into an empty threatened city and its production, and favourable focused strikes on the attackers' few or wounded units, and a weakened lost city nearby is retaken while lightly held. Everything follows the visible threat and stops when it leaves (0: off)";
@@ -568,7 +614,6 @@ decision_params! {
     war_reaim: 1, 0, 2, "Hard: re-aim, don't quit (AI war plan W2, 8.9.15 Swiss review rec 1). When the plan's campaign against an enemy ends (insufficient army, Walls before arrival, negative value, target gone) or its target drops out of reach, the same enemy's other cities are ranked by value over defence and march time and the best few are priced as campaigns, with the field army's march counted even while another war is on (the war on this enemy is already open); the plan stands down to Peace only when none is winnable. 2: also price an empty target as holding one defender bought there, since the owner can buy one unit per city per turn and its treasury is hidden (0: off; playtest 8.9.15: one bought Arquebusier in Chur ended the Mongol war on the empty, rich leader); default 1 since 2026-10-29 with hollow_read, persist_hollow and peace_own_danger 2: AWS gate rivals-only +0.34 pp [-1.38, +2.07], all seats +0.88 [-0.97, +2.73], Chur T137 3% -> 34%";
     hollow_read: 1, 0, 1, "Hard: read the hollow leader (8.9.15 Swiss review rec 2). An empire whose public army per city is at most half the median empire's, and that shows riches in public (a live goal, a Power lead, an era lead, a visible Swiss capture bounty), adds its hollowness weighted by its cities to its runaway signs without a strict VP lead (nobody more than a tenth of the target ahead of it); such a team is containable from a fifth of its target and its visibly empty cities rank higher as targets (0: off; playtest 8.9.15: one unit for eight cities, 3,600 Gold read 30 to 44 at a VP tie); default 1 since 2026-10-29: AWS gate rivals-only +0.34 pp [-1.39, +2.07], seat-only +1.07 [-0.18, +2.33], Chur T137 3% -> 16%";
     persist_hollow: 1, 0, 1, "Hard: war_reaim and peace_own_danger act only against an enemy that reads as a hollow leader (public army per city at most half the median empire's, and rich in public: threat::hollow_bonus); against anyone else a war ends as before (0: they act against every enemy; W2.2 found blanket persistence cost the AIs +2.1 pp in full games); default 1 since 2026-10-29 with war_reaim 1 and peace_own_danger 2";
-    hollow_march: 0, 0, 15, "Hard: execute a war on a hollow leader (AI war plan W2.4, playtest 8.9.17), a bit mask. While the plan's war target reads hollow (threat::hollow_bonus): 1, an own city with no visible foreign military unit within 6 reachable hexes keeps no standing garrison and its units count toward the campaign forecast's march force (the capital keeps its garrison); 2, the capital too; 4, the war army quota is at least 5 units beyond one per city; 8, while the forecast reads every enemy city out of reach, Gold above 150 buys one march unit a turn up to that quota, Swiss hoard savings notwithstanding. Door defense still answers any army that comes into view (0: off; the Swiss kept five of six units in their cities through 40 turns of war on the designer's ten-city, four-Horseman Mongols, wanted one unit beyond a garrison each and banked 1,400 Gold for their Reserve; with a two-round siege forecast every Mongol city read army too weak)";
     hoard_at_war: 1, 0, 1, "Hard Switzerland: while its plan fights a war and the unheld hoard would not win, Gold saved toward the goal is spendable on the war (0: keep the reserve; default 1).";
     decisive_buy: 1, 0, 2, "Hard (designer-decision patterns 2026-11, fix 2: at the 8.9.24 Swiss T140 he bought a Bomber the turn after Flight for 805 of 4,358 Gold, +2.38 VP in the paired diff; Hard kept the Gold, its plan read Peace and the 5,000 hoard savings were the reserve): a purchase whose forecast effect on a live war is worth more VP than the reserve holds spends the reserve, whatever the plan is called. For every enemy city at war whose capture brings VP (an original capital, a live goal, a Fight objective, a title), the siege forecast of the field force that can reach it (aircraft striking in the volley) runs without and with the bought unit; the gain is the added capture odds times that VP, the price the VP the Gold puts at risk (a Swiss hoard still to bank arrives later by the income turns the purchase costs, out of the turns left; a held hoard is never spent). The purchase leaves the deficit reserve and its upkeep payable, at most one a turn; a Bomber goes to the qualifying city whose range holds the most of the war. 1: Bombers (from the next turn, out of reach of a rival in the Flight era); 2: land units too, marching from the city that buys them (0: off; routine and peacetime buys keep the reserve either way); default 1 since 2026-11-03: the 8.9.24 T140 Bomber fires under the recorded view, in his city (Shangdu), and Hard with it from T140 scores +1.71 VP [+1.14, +2.27] by T161 over 48 paired runs; 2,048-game gate (batch spend-hoard-gate-1103-113520) identical to the control at 1 in every game, rivals-only and seat-only (no benchmark game reaches a decisive Bomber), and neutral at 2 (rivals-only +0.05 pp [-0.98, +1.12], seat-only -0.49 [-1.22, +0.24])";
     decisive_buy_min: 20, 0, 200, "With decisive_buy: the least net gain, in VP percent (added capture odds in percent times the capture's VP, less the price), that releases the reserve";
@@ -1187,6 +1232,16 @@ struct RawAiParams {
 impl<'de> Deserialize<'de> for AiParams {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let raw = RawAiParams::deserialize(deserializer)?;
+        raw.decisions
+            .reject_retired_nonzero("decisions")
+            .map_err(serde::de::Error::custom)?;
+        raw.explicit_decisions
+            .reject_retired_nonzero("explicit_decisions")
+            .map_err(serde::de::Error::custom)?;
+        for (faction, ov) in &raw.faction_overrides {
+            ov.reject_retired_nonzero(&format!("faction_overrides.{faction:?}"))
+                .map_err(serde::de::Error::custom)?;
+        }
         // Recognize stock template dumps explicitly via `decisions_mode == StockDefaults`
         // (preserved across metadata-only renames so renaming an exported `--print-ai-params`
         // file never alters Switzerland/Sparta/Hard Rome built-ins). Deliberate equal-default
@@ -2385,5 +2440,125 @@ mod tests {
             ScriptedBrain::with_params(Faction::Rome, 1, PlayerId(0), AiDifficulty::Hard, &legacy)
                 .planner_decisions();
         assert_eq!(rd.walls_near_enemy_bonus, 150);
+    }
+
+    #[test]
+    fn retired_class_b_batch2_genes_accept_zero_in_stock_exports_and_reject_nonzero() {
+        let retired = [
+            "named_fund",
+            "siege_survival_clock",
+            "learned_macro",
+            "learned_value",
+            "hollow_march",
+            "intel_value",
+            "sentry_posts",
+            "counter_composition",
+        ];
+        // Pre-removal dense schema-1 stock export containing all 8 retired genes as 0.
+        let mut stock_json = serde_json::to_value(AiParams::builtin()).unwrap();
+        let decisions = stock_json["decisions"].as_object_mut().unwrap();
+        for name in retired {
+            decisions.insert(name.into(), serde_json::json!(0));
+        }
+        let parsed: AiParams = serde_json::from_value(stock_json).unwrap();
+        parsed.validate().unwrap();
+        for f in Faction::ALL {
+            for d in [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard] {
+                assert_eq!(
+                    parsed.decisions_for(f, d),
+                    AiParams::builtin().decisions_for(f, d),
+                    "{f:?} {d:?}"
+                );
+            }
+        }
+        // Retired genes are never serialized back out.
+        let round_tripped = serde_json::to_value(&parsed).unwrap();
+        let rt_decisions = round_tripped["decisions"].as_object().unwrap();
+        for name in retired {
+            assert!(!rt_decisions.contains_key(name), "re-serialized {name}");
+        }
+        // Nonzero retired overrides fail with an explicit error; unknown fields still fail.
+        for name in retired {
+            let err = serde_json::from_str::<AiParams>(&format!(
+                r#"{{"schema":1,"name":"t","decisions":{{"{name}":1}}}}"#
+            ))
+            .unwrap_err()
+            .to_string();
+            assert!(err.contains("retired"), "{name}: {err}");
+
+            let ferr = serde_json::from_str::<AiParams>(&format!(
+                r#"{{"schema":1,"name":"t","faction_overrides":{{"Rome":{{"{name}":1}}}}}}"#
+            ))
+            .unwrap_err()
+            .to_string();
+            assert!(ferr.contains("retired"), "faction {name}: {ferr}");
+        }
+        assert!(
+            serde_json::from_str::<AiParams>(
+                r#"{"schema":1,"name":"t","decisions":{"definitely_unknown_gene":0}}"#
+            )
+            .is_err()
+        );
+
+        // Legacy mode-less density boundary: threshold stays at the pre-removal half
+        // (`(FIELD_COUNT + 8) / 2`) and retired zeros count toward legacy density.
+        let legacy_half =
+            (DecisionOverrides::FIELD_COUNT + DecisionOverrides::RETIRED_FIELD_COUNT).div_ceil(2);
+        let all_keys: Vec<&str> = DecisionParams::genes()
+            .into_iter()
+            .map(|g| g.name.strip_prefix("decision.").unwrap())
+            .filter(|&k| k != "walls_near_enemy_bonus")
+            .collect();
+
+        // 1) Just below legacy_half surviving keys (no retired zeros) with explicit
+        // `walls_near_enemy_bonus: 0` must remain Explicit and honor 0 (not Rome's 150).
+        let mut explicit_map = serde_json::Map::new();
+        explicit_map.insert("walls_near_enemy_bonus".into(), serde_json::json!(0));
+        for &k in all_keys.iter().take(legacy_half - 2) {
+            explicit_map.insert(
+                k.into(),
+                serde_json::json!(DecisionParams::default().get_named(k).unwrap()),
+            );
+        }
+        assert_eq!(explicit_map.len(), legacy_half - 1);
+        let explicit_params: AiParams = serde_json::from_value(serde_json::json!({
+            "schema": 1,
+            "name": "boundary-explicit",
+            "decisions": explicit_map,
+        }))
+        .unwrap();
+        assert_eq!(
+            explicit_params
+                .decisions_for(Faction::Rome, AiDifficulty::Hard)
+                .walls_near_enemy_bonus,
+            0
+        );
+
+        // 2) `legacy_half - 8` surviving keys + 8 retired zeros reaches `legacy_half`
+        // and classifies as a legacy StockDefaults dump, restoring Rome's built-in 150.
+        let mut stock_map = serde_json::Map::new();
+        stock_map.insert("walls_near_enemy_bonus".into(), serde_json::json!(0));
+        for &k in all_keys.iter().take(legacy_half - 9) {
+            stock_map.insert(
+                k.into(),
+                serde_json::json!(DecisionParams::default().get_named(k).unwrap()),
+            );
+        }
+        for name in retired {
+            stock_map.insert(name.into(), serde_json::json!(0));
+        }
+        assert_eq!(stock_map.len(), legacy_half);
+        let stock_params: AiParams = serde_json::from_value(serde_json::json!({
+            "schema": 1,
+            "name": "boundary-stock",
+            "decisions": stock_map,
+        }))
+        .unwrap();
+        assert_eq!(
+            stock_params
+                .decisions_for(Faction::Rome, AiDifficulty::Hard)
+                .walls_near_enemy_bonus,
+            150
+        );
     }
 }

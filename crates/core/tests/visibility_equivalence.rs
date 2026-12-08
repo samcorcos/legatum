@@ -3,7 +3,7 @@
 //! visibility iterator or observation helper.
 
 use legatum_core::bitset::BitSet;
-use legatum_core::data::{CITY_SIGHT, UNIT_SIGHT};
+use legatum_core::data::UNIT_SIGHT;
 use legatum_core::game::{blank_game, spawn_unit};
 use legatum_core::los;
 use legatum_core::rng::Rng;
@@ -27,7 +27,7 @@ fn original_visible_tiles(state: &GameState, team: TeamId) -> BitSet {
                 .cities
                 .values()
                 .filter(|c| state.team_of(c.owner) == team)
-                .map(|c| (c.pos, CITY_SIGHT)),
+                .map(|c| (c.pos, legatum_core::visibility::city_sight(state, c.owner))),
         );
     for (pos, base_radius) in sources {
         let radius = base_radius

@@ -2287,7 +2287,6 @@ impl Planner<'_> {
             self.sparta_opening_seeking() && self.decisions.sparta_center_search > 0;
         let defer_passive_sentry = !need_sites && !sparta_opening && self.scouts_needed_for_recon();
         if !need_sites && !sparta_opening {
-            self.watch_approaches(&scouts);
             self.post_sentry(
                 &scouts,
                 if defer_passive_sentry {
@@ -2466,108 +2465,6 @@ impl Planner<'_> {
             })
             .max_by_key(|(h, unseen)| (unseen * 10 - h.distance(at), -scout.pos.distance(*h), *h))
             .map(|(h, _)| h)
-    }
-
-    /// Keep a cheap observer on the line between our city and a strong rival's known city.
-    /// Hills extend the actual core sight radius by one; an old sighting can move the watch
-    /// point toward the last known army route, but is never treated as a live target.
-    fn watch_approaches(&mut self, scouts: &[&UnitView]) {
-        if !self.hard_defense() || self.decisions.sentry_posts == 0 {
-            return;
-        }
-        let v = self.view();
-        let mut rivals: Vec<_> = v
-            .players
-            .iter()
-            .filter(|p| p.alive && !v.same_team(v.me, p.id))
-            .filter_map(|p| {
-                let value = self.information_value(p.id) * self.decisions.sentry_posts / 100;
-                let city = v
-                    .cities
-                    .iter()
-                    .filter(|c| c.owner == p.id)
-                    .min_by_key(|c| {
-                        self.ctx
-                            .own_cities
-                            .iter()
-                            .map(|home| home.pos.distance(c.pos))
-                            .min()
-                            .unwrap_or(i32::MAX)
-                    })?;
-                (value >= 60 || self.top_threat_team() == Some(p.team))
-                    .then_some((value, p.id, city.pos))
-            })
-            .collect();
-        rivals.sort_by_key(|(value, id, _)| (std::cmp::Reverse(*value), *id));
-        for (value, rival, city) in rivals {
-            let Some(home) = self
-                .ctx
-                .own_cities
-                .iter()
-                .min_by_key(|c| c.pos.distance(city))
-            else {
-                return;
-            };
-            let home = home.pos;
-            let stale = v
-                .observed_threats
-                .iter()
-                .filter(|o| o.owner == rival && v.turn.saturating_sub(o.seen_turn) >= 3)
-                .max_by_key(|o| o.seen_turn);
-            let target = stale.map_or(city, |o| o.pos);
-            let Some(s) = scouts
-                .iter()
-                .copied()
-                .filter(|s| !self.has_acted(s.id) && self.unit_exposure_key(s, s.pos).0 == 0)
-                .min_by_key(|s| (s.pos.distance(target), s.id))
-            else {
-                return;
-            };
-            let distance = home.distance(target);
-            let post = target
-                .within(10)
-                .into_iter()
-                .filter(|h| {
-                    let from_home = h.distance(home);
-                    let at_sighting = if stale.is_some() {
-                        let sight = legatum_core::data::UNIT_SIGHT
-                            + i32::from(
-                                v.tile(*h).and_then(|t| t.terrain)
-                                    == Some(legatum_core::Terrain::Hills),
-                            );
-                        (2..=sight).contains(&h.distance(target))
-                    } else {
-                        h.distance(target) >= 4
-                    };
-                    (4..=8).contains(&from_home)
-                        && at_sighting
-                        && from_home + h.distance(target) <= distance + 1
-                        && v.tile(*h).is_some_and(|t| {
-                            t.explored
-                                && t.terrain.and_then(|t| t.move_cost()).is_some()
-                                && v.passage_allowed(v.me, s.kind, t.owner)
-                        })
-                        && self.free_tile_for(s, *h)
-                        && self.safe_scout_tile(s, *h)
-                        && self.ctx.reachable(s.pos, *h)
-                })
-                .max_by_key(|h| {
-                    let hill =
-                        v.tile(*h).and_then(|t| t.terrain) == Some(legatum_core::Terrain::Hills);
-                    let sight = legatum_core::data::UNIT_SIGHT + i32::from(hill);
-                    let score = value * (h.distance(home) + sight).min(9) / 10
-                        + if hill { value / 8 } else { 0 }
-                        - 5 * s.pos.distance(*h)
-                        - 10 * (8 - h.distance(target)).max(0);
-                    (score, std::cmp::Reverse(*h))
-                });
-            if let Some(post) = post {
-                let to = self.campaign_approach(s, post).unwrap_or(post);
-                if self.safe_scout_tile(s, to) {
-                    self.move_or_hold(s, to);
-                }
-            }
-        }
     }
 
     /// True when a watched neighbour poses an active threat that warrants holding a sentry

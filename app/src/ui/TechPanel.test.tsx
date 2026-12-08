@@ -63,6 +63,20 @@ it('lists every benefit on the card, with no "+n more" summary', async () => {
   }
   expect(node('Masonry').textContent).toContain('Walls');
 });
+it('keeps an icon on each of the new effects that has no painting', async () => {
+  await game();
+  render(createElement(TechPanel));
+  for (const [tech, copy] of [
+    ['Flight', 'Cities see 1 tile farther'],
+    ['MassMobilisation', 'Units heal 10 more in your territory'],
+  ] as const) {
+    const row = Array.from(node(tech).querySelectorAll('.tn-chip[data-kind="Effect"]'))
+      .find((entry) => entry.textContent?.includes(copy));
+    expect(row?.querySelector('.tn-chip-icon .icon')).not.toBeNull();
+    expect(row?.querySelector('img')).toBeNull();
+  }
+  expect(node('Cannonry').textContent).toContain('Ranged land units earn 1 more experience per shot at a unit.');
+});
 it('plain click replaces the research queue; Shift+click and + button append to it', async () => {
   const v = await game(); const [a, b, c] = v.research.available.map((t) => t.tech); render(createElement(TechPanel));
   select(a);

@@ -898,10 +898,7 @@ enum Inner {
 }
 
 impl SearchBrain {
-    pub fn new(hard: ScriptedBrain, mut config: SearchConfig) -> Self {
-        if matches!(hard.decisions.learned_macro, 1 | 3) {
-            config.openings = true;
-        }
+    pub fn new(hard: ScriptedBrain, config: SearchConfig) -> Self {
         Self {
             inner: Inner::Hard(Box::new(hard.with_search(config))),
             config,
@@ -946,55 +943,7 @@ impl SearchBrain {
 
     fn choose_opening(&mut self, view: &PlayerView) {
         self.decided = true;
-        // The oracle training set covers four- and eight-player Standard games. The few
-        // two-player benchmark openings are not enough to replace the duel policy.
-        if view.players.len() < 4 && matches!(self.hard().decisions.learned_macro, 1 | 3) {
-            return;
-        }
         let hard = self.hard();
-        if matches!(hard.decisions.learned_macro, 1 | 3) {
-            let per: Vec<i32> = Opening::ALL
-                .iter()
-                .map(|o| {
-                    let f = crate::learned_macro::features(view, &PlanKind::Economy, Some(*o));
-                    crate::learned_macro::value(&f, &PlanKind::Economy, Some(*o))
-                })
-                .collect();
-            let chosen = (0..per.len())
-                .max_by_key(|i| (per[*i], std::cmp::Reverse(*i)))
-                .expect("openings");
-            self.log.push(SearchEvent {
-                turn: view.turn,
-                chance: crate::winchance::WinFacts::of(view).chance(),
-                options: Opening::ALL
-                    .iter()
-                    .zip(&per)
-                    .map(|(o, mean)| SearchOption {
-                        kind: PlanKind::Economy,
-                        opening: Some(*o),
-                        posture: None,
-                        value: 0,
-                        mean: *mean,
-                        samples: Vec::new(),
-                        beyond: 0,
-                    })
-                    .collect(),
-                chosen,
-                analytic: 0,
-                omniscient: false,
-                trigger: "learned:opening".into(),
-                horizon: 0,
-            });
-            if Opening::ALL[chosen] != Opening::Default
-                && let Inner::Hard(base) = std::mem::replace(&mut self.inner, Inner::Empty)
-            {
-                let mut b = OpeningBrain::new(*base, crate::hard_v2::policy(Opening::ALL[chosen]))
-                    .with_handoff();
-                b.primitives_enabled = true;
-                self.inner = Inner::Opening(Box::new(b));
-            }
-            return;
-        }
         let oracle = hard.oracle.as_deref().filter(|_| self.config.omniscient);
         let horizon = SearchConfig::turns(self.config.opening_horizon);
         let starts = starts(&self.config, hard, oracle, view);

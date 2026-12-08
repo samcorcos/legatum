@@ -630,12 +630,15 @@ impl RuleExperiments {
 
     /// City upkeep when some cities set the rate but do not owe the bill.
     pub fn city_upkeep_with_liable(self, cities: i32, liable: i32) -> i32 {
+        self.city_upkeep_with_free(cities, liable, self.city_upkeep_free())
+    }
+
+    /// City upkeep with `free` cities free: an empire that knows Code of Laws has one more
+    /// (`economy::city_upkeep_free`).
+    pub fn city_upkeep_with_free(self, cities: i32, liable: i32, free: i32) -> i32 {
         if self.no_city_upkeep {
             return 0;
         }
-        let free = self
-            .city_upkeep_free
-            .map_or(crate::data::CITY_UPKEEP_FREE, i32::from);
         let percent = i32::from(self.city_upkeep_percent.unwrap_or(100));
         liable * (cities - free).clamp(0, crate::data::CITY_UPKEEP_RATE_CAP) * percent / 100
     }

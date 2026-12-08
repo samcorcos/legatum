@@ -97,7 +97,8 @@ pub struct TileImprovement {
     /// The upgraded form (Deep Mine...): known only for the viewer's own tiles.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub upgraded: bool,
-    /// Steam Power's +1 Production bonus on Mines / Quartz Mines (the field keeps its first name): known only for the viewer's own tiles.
+    /// A technology's +1 Production on the improvement (Steam Power on Mines and Quartz Mines,
+    /// Horsemanship on Pastures; the field keeps its first name): known only for the viewer's own tiles.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub railways: bool,
     /// Pillaged: yields no resource bonus and no improved-deposit supply bonus until repaired.
@@ -1886,8 +1887,9 @@ fn improvement_view(
     let upgraded = has_resource
         && crate::improvements::upgraded(kind, |tech| state.player(me).techs.contains(&tech));
     let railways = has_resource
-        && matches!(kind, ImprovementKind::Mine | ImprovementKind::QuartzMine)
-        && state.player(me).techs.contains(&TechId::SteamPower);
+        && t.resource
+            .and_then(crate::improvements::production_bonus_tech)
+            .is_some_and(|tech| state.player(me).techs.contains(&tech));
     Some(TileImprovement {
         kind,
         upgraded,

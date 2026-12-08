@@ -664,9 +664,10 @@ impl Planner<'_> {
                         + if threatened { 100 } else { 0 }
                         + if arms_race { 100 } else { 0 }
                 }
-                // The Cataphract (the Mongols' Keshig).
+                // The Cataphract (the Mongols' Keshig) and +1 Production per Pasture.
                 TechId::Horsemanship => {
                     20 + k.military / 2
+                        + k.economy / 6
                         + if arms_race { 90 } else { 0 }
                         + if self.mongol_iron_push() { 250 } else { 0 }
                 }
@@ -732,7 +733,8 @@ impl Planner<'_> {
                 }
                 TechId::Combustion => 45 + k.military / 2 + k.economy / 2,
                 // The Stock Exchange, the Gold line's third building.
-                TechId::Electricity => 80 + k.economy + if broke { 120 } else { 0 },
+                // The Stock Exchange and +1 Science per University family.
+                TechId::Electricity => 80 + k.economy + k.science / 2 + if broke { 120 } else { 0 },
                 // The Research Lab.
                 TechId::Electronics => 100 + k.economy + k.science + trailing_sci * 140,
                 // The Supermarket, the Food line's third building.

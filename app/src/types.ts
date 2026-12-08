@@ -448,7 +448,7 @@ export interface ProductionOption {
   buy_blocker?: string | null;
   /** Why buying is blocked, as data (core `economy::BuyBlock`); absent when it isn't blocked. */
   buy_block?: BuyBlock;
-  buy_quote?: { production: Breakdown; gold_percent: number; additional_settler_production: number } | null;
+  buy_quote?: { production: Breakdown; gold_percent: number; discount_percent?: number; additional_settler_production: number } | null;
   yields: CityYields;
   turns: number;
   /** Strategic supply the item uses (1 of this resource) for as long as it exists. */

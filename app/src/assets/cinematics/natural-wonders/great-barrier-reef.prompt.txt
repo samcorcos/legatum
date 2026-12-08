@@ -1,0 +1,9 @@
+Great Barrier Reef (Natural Wonder discovery), #1113, 2026-12-07. Google Flow (Veo 3.1 - Quality), 1080p Upscaled 16:9, 7.85s.
+
+Prompt:
+Single continuous unbroken one-take aerial shot, zero cuts, zero transitions, zero wipes, zero fades. Slow serene forward glide over crystal-clear turquoise and deep cobalt tropical sea, revealing vast intricate coral reefs and pale golden sandbars glowing beneath gentle sunlit swells of the Great Barrier Reef in warm morning light. Refined painterly cinematic realism, luminous aquamarine, turquoise, deep indigo water and warm ivory sandbars. Completely untamed ancient ocean: no boats, ships, buoys, divers, planes, islands with buildings, signs, text, logos, or fantasy. Native ambient sound only: gentle ocean swells, soft surf over outer reef and light sea breeze; no speech, voices, narration, or music.
+
+Cut:
+ffmpeg -i wonder-great-barrier-reef-1080p.mp4 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.4:d=0.45" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.15:d=0.7" -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p -c:a aac -b:a 96k -movflags +faststart great-barrier-reef.mp4
+
+Immutable R2 object verified by full HTTPS GET (SHA-256 + bytes) and Range 206.
