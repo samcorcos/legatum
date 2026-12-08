@@ -183,9 +183,9 @@
       "durationSeconds": 11.005
     },
     "unit/archer": {
-      "url": "https://cinematics.playlegatum.com/unit/archer/84c9be45d0a27debb0f78c44b47497b6385ec3946138eeb2b3a3a333639b213b.mp4",
-      "sha256": "84c9be45d0a27debb0f78c44b47497b6385ec3946138eeb2b3a3a333639b213b",
-      "bytes": 1524514,
+      "url": "https://cinematics.playlegatum.com/unit/archer/3890d3c0a8e0b7509dd6aff53d2ce19726a692c88d2d18ab5bd2b33e0301b8c6.mp4",
+      "sha256": "3890d3c0a8e0b7509dd6aff53d2ce19726a692c88d2d18ab5bd2b33e0301b8c6",
+      "bytes": 3064971,
       "durationSeconds": 7.93
     },
     "unit/arquebusier": {
