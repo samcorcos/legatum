@@ -196,9 +196,12 @@ impl Planner<'_> {
     }
 
     /// Every technology in the final era is already known, so pausing research for a Treatise has
-    /// no research opportunity cost (Hard-only).
+    /// no research opportunity cost (Hard-only, gated on `age_card_war_margin > 0` so setting
+    /// `age_card_close_turns = 1, age_card_war_margin = 0` restores the exact legacy policy).
     fn research_complete(&self) -> bool {
-        if self.difficulty != legatum_core::AiDifficulty::Hard {
+        if self.difficulty != legatum_core::AiDifficulty::Hard
+            || self.decisions.age_card_war_margin == 0
+        {
             return false;
         }
         let r = &self.view().research;
@@ -1693,5 +1696,12 @@ mod tests {
             .age_payment()
             .expect("no tech left to pause");
         assert_eq!(pay.era, 8);
+        let mut legacy = hard_planner(&v, 7);
+        legacy.decisions.age_card_war_margin = 0;
+        assert_eq!(
+            legacy.age_payment(),
+            None,
+            "age_card_war_margin = 0 restores legacy Treatise gate even when research is complete"
+        );
     }
 }
