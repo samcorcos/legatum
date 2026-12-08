@@ -15,7 +15,7 @@ import { YIELD_LABEL, type YieldKey } from './yieldKeys';
 import { strategyTip, supportSuggestion, tipKind, type TipLog } from './advisorTips';
 import type { LockLog } from './advisorTips';
 import { occupiedCityName } from './forecastWarnings';
-import { PROMOTION_HEAL_HP, perkName } from '../promotion';
+import { perkName } from '../promotion';
 import type { BattleForecast, BuildingKind, CityView, Event, Hex, Order, OrderError, PlayerView, ProductionItem, TechId, UnitView } from '../types';
 import type { TurnReport } from '../store';
 
@@ -187,7 +187,7 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
     return 'Pillaging stops the enemy tile’s improvement bonus until repaired.';
   }
   if (order.type === 'PromoteUnit') {
-    return `Choose ${perkName(order.perk)} to keep its perk permanently and heal up to ${PROMOTION_HEAL_HP} health. Promoting uses the unit’s turn.`;
+    return `Choose ${perkName(order.perk)} to keep its perk permanently. Promoting is a free action — this unit still acts this turn.`;
   }
   if (order.type === 'SleepUnit') return unit && canUnitFortify(view, unit) ? 'Fortified units defend better and heal.' : 'Sleeping keeps this unit in place. A nearby enemy can wake it.';
   if (order.type === 'SkipUnit') return 'This unit can wait until the next turn.';

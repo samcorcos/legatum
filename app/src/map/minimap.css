@@ -85,43 +85,47 @@
   z-index: 3;
 }
 
-/* When a tall city panel is open in `.left-dock` on wide-enough viewports (>= 961px), slide the
-   minimap+lens dock cleanly to its right so `.city-panel` keeps full vertical height. Below 961px
-   (e.g. 800x600), keep the minimap pinned bottom-left and let `.left-dock` stack above it via
+/* When a tall city panel is open in `.left-dock` — or when `.unit-panel` is open alongside an
+   active Settle legend — on wide-enough viewports (>= 961px), slide the minimap+lens dock cleanly
+   to its right so `.left-dock` keeps full vertical height and its controls stay unobscured. Below
+   961px (e.g. 800x600), keep the minimap pinned bottom-left and let `.left-dock` stack above it via
    `--lens-height` so it never collides with the right rail. */
 @media (min-width: 961px) {
-  .game:has(.city-panel) .minimap {
+  .game:has(.city-panel) .minimap,
+  .game:has(.unit-panel) .minimap:has(.lens-legend) {
     left: calc(16px + var(--dock-width, 352px) + 12px);
   }
-  .game:has(.city-panel) .left-dock {
+  .game:has(.city-panel) .left-dock,
+  .game:has(.unit-panel):has(.minimap .lens-legend) .left-dock {
     bottom: var(--lens-bottom, max(16px, env(safe-area-inset-bottom)));
   }
-  .game:has(.city-panel) .map-lenses[data-docked='true'] .lens-legend {
+  .game:has(.city-panel) .map-lenses[data-docked='true'] .lens-legend,
+  .game:has(.unit-panel) .map-lenses[data-docked='true'] .lens-legend {
     max-width: min(24rem, calc(100vw - var(--dock-width, 352px) - var(--race-width, 320px) - 56px));
   }
 }
 @media (min-width: 700px) and (max-width: 960px) {
-  /* Narrow desktop with a selected city + active Settle legend: flow the legend inside the
+  /* Narrow desktop with a selected city or unit + active Settle legend: flow the legend inside the
      bottom-left dock in place of the minimap canvas so Minimap's ResizeObserver updates
-     `--lens-height` and `.city-panel` stacks cleanly above it without overlap. */
-  .game:has(.city-panel) .minimap:has(.lens-legend) {
+     `--lens-height` and `.left-dock` stacks cleanly above it without overlap. */
+  .game:has(.city-panel, .unit-panel) .minimap:has(.lens-legend) {
     width: var(--dock-width, 320px);
     max-width: var(--dock-width, 320px);
   }
-  .game:has(.city-panel) .minimap:has(.lens-legend) .minimap-head {
+  .game:has(.city-panel, .unit-panel) .minimap:has(.lens-legend) .minimap-head {
     position: relative;
     display: block;
     border-bottom: 0;
   }
-  .game:has(.city-panel) .minimap:has(.lens-legend) .lens-bar {
+  .game:has(.city-panel, .unit-panel) .minimap:has(.lens-legend) .lens-bar {
     padding-right: 32px;
   }
-  .game:has(.city-panel) .minimap:has(.lens-legend) .minimap-toggle {
+  .game:has(.city-panel, .unit-panel) .minimap:has(.lens-legend) .minimap-toggle {
     position: absolute;
     top: 4px;
     right: 5px;
   }
-  .game:has(.city-panel) .minimap:has(.lens-legend) .lens-legend {
+  .game:has(.city-panel, .unit-panel) .minimap:has(.lens-legend) .lens-legend {
     position: static;
     left: auto;
     bottom: auto;
@@ -135,7 +139,7 @@
     box-shadow: none;
     background: transparent;
   }
-  .game:has(.city-panel) .minimap:has(.lens-legend) .minimap-body {
+  .game:has(.city-panel, .unit-panel) .minimap:has(.lens-legend) .minimap-body {
     display: none;
   }
 }

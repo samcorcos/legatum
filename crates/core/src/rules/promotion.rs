@@ -38,7 +38,7 @@ const IRON_GUARD_XP: i32 = 318;
 
 /// Ground combat units unlock one binary A/B specialization at each of the first 3 levels.
 pub const MAX_VETERAN_TIERS: u8 = 3;
-/// Instant health restored when choosing an A/B veteran specialization (capped at `UNIT_HP`).
+/// Instant health restored automatically per level gained in `grant_xp` (capped at `UNIT_HP`).
 pub const PROMOTION_HEAL_HP: i32 = 20;
 
 /// All 18 veteran specializations, in class/tier order (exported to the UI via `rules.generated.json`).
@@ -652,7 +652,8 @@ pub(crate) fn combat_xp(
     awards
 }
 
-/// Add XP to surviving units and announce each promotion.
+/// Add XP to surviving units, heal `+PROMOTION_HEAL_HP` per level gained (capped at `UNIT_HP`),
+/// and announce each promotion.
 pub(crate) fn grant_xp(state: &mut GameState, awards: &[(UnitId, u32)], events: &mut Vec<Event>) {
     let mut totals: BTreeMap<UnitId, u32> = BTreeMap::new();
     for (id, xp) in awards {
@@ -668,13 +669,18 @@ pub(crate) fn grant_xp(state: &mut GameState, awards: &[(UnitId, u32)], events: 
         u.xp = u.xp.saturating_add(xp);
         let after = level_for_rules(off, faction, u.xp);
         if after > before {
+            let levels_gained = after - before;
+            let before_hp = u.hp;
+            u.hp = (u.hp + PROMOTION_HEAL_HP * i32::from(levels_gained)).min(data::UNIT_HP);
+            let healed = u.hp - before_hp;
             let fight = &mut state.players[u.owner.0 as usize].fight;
-            fight.promotions = fight.promotions.saturating_add(u16::from(after - before));
+            fight.promotions = fight.promotions.saturating_add(u16::from(levels_gained));
             events.push(Event::UnitPromoted {
                 unit: u.id,
                 owner: u.owner,
                 unit_kind: u.kind,
                 level: after,
+                healed,
                 at: u.pos,
             });
         }
@@ -970,7 +976,81 @@ mod tests {
     }
 
     #[test]
-    fn promote_unit_validates_heals_and_persists_across_upgrade() {
+    fn grant_xp_heals_on_level_up_capped_at_full_hp() {
+        let mut s = game(&[0, 1]);
+        let a = unit(&mut s, 0, UnitKind::Spearman, hex(3, 3));
+        s.units.get_mut(&a).unwrap().hp = 89;
+        let mut events = Vec::new();
+        grant_xp(&mut s, &[(a, threshold(1).unwrap())], &mut events);
+        // 89 + 20 -> capped at 100 before the next turn starts.
+        assert_eq!(s.units[&a].hp, 100);
+        assert!(events.iter().any(|e| matches!(
+            e,
+            Event::UnitPromoted {
+                unit,
+                level: 1,
+                healed: 11,
+                ..
+            } if *unit == a
+        )));
+
+        // Gaining XP without crossing a level threshold does not heal.
+        s.units.get_mut(&a).unwrap().hp = 60;
+        events.clear();
+        grant_xp(&mut s, &[(a, 5)], &mut events);
+        assert_eq!(s.units[&a].hp, 60);
+        assert!(events.is_empty());
+
+        // Crossing level 2 heals +20 (60 -> 80).
+        let to_l2 = threshold(2).unwrap() - s.units[&a].xp;
+        grant_xp(&mut s, &[(a, to_l2)], &mut events);
+        assert_eq!(s.units[&a].hp, 80);
+        assert!(events.iter().any(|e| matches!(
+            e,
+            Event::UnitPromoted {
+                unit,
+                level: 2,
+                healed: 20,
+                ..
+            } if *unit == a
+        )));
+
+        // Uniform level-up scope: crossing level 4 (above veteran tier 3) also heals +20 HP.
+        s.units.get_mut(&a).unwrap().xp = threshold(3).unwrap();
+        s.units.get_mut(&a).unwrap().hp = 55;
+        events.clear();
+        let to_l4 = threshold(4).unwrap() - s.units[&a].xp;
+        grant_xp(&mut s, &[(a, to_l4)], &mut events);
+        assert_eq!(s.units[&a].hp, 75);
+        assert!(events.iter().any(|e| matches!(
+            e,
+            Event::UnitPromoted {
+                unit,
+                level: 4,
+                healed: 20,
+                ..
+            } if *unit == a
+        )));
+
+        // Aircraft ghosts share `grant_xp` and heal +20 HP on level-up as well.
+        let plane = unit(&mut s, 0, UnitKind::Fighter, hex(4, 3));
+        s.units.get_mut(&plane).unwrap().hp = 65;
+        events.clear();
+        grant_xp(&mut s, &[(plane, threshold(1).unwrap())], &mut events);
+        assert_eq!(s.units[&plane].hp, 85);
+        assert!(events.iter().any(|e| matches!(
+            e,
+            Event::UnitPromoted {
+                unit,
+                level: 1,
+                healed: 20,
+                ..
+            } if *unit == plane
+        )));
+    }
+
+    #[test]
+    fn promote_unit_validates_and_persists_across_upgrade() {
         let mut s = game(&[0, 1]);
         let a = unit(&mut s, 0, UnitKind::Phalangite, hex(3, 3));
         // Before reaching level 1, no promotion is ready.
@@ -998,13 +1078,13 @@ mod tests {
             Event::UnitSpecialized {
                 unit,
                 perk: VeteranPerk::Shock,
-                healed: 20,
                 ..
             } if *unit == a
         )));
         assert_eq!(next.units[&a].promotions, vec![VeteranPerk::Shock]);
-        // +20 HP from promotion (70 -> 90), plus +10 resting field heal since promotion is a free action (90 -> 100).
-        assert_eq!(next.units[&a].hp, 100);
+        // Picking a specialization does not heal (healing already happened on level-up);
+        // only +10 resting field heal applies since promotion is a free action (70 -> 80).
+        assert_eq!(next.units[&a].hp, 80);
         // No second tier ready yet until level 2.
         assert!(check_promote(&next, PlayerId(0), a, VeteranPerk::Breacher).is_err());
 
@@ -1111,11 +1191,10 @@ mod tests {
             Event::UnitSpecialized {
                 unit,
                 perk: VeteranPerk::Vanguard,
-                healed: 20,
                 ..
             } if *unit == a
         )));
-        assert_eq!(next.units[&a].hp, 95);
+        assert_eq!(next.units[&a].hp, 75);
         assert_eq!(
             next.units[&a].pos, dest,
             "Vanguard +1 move applies immediately"
@@ -1150,7 +1229,9 @@ mod tests {
 
     #[test]
     fn promote_and_heal_validation_matches_resolution() {
-        // 90-HP veteran queuing PromoteUnit (+20 -> 100 HP) + Heal: refused at both validation and resolution.
+        // Because promotion healing already applied on level-up before the turn started,
+        // a still-wounded 90-HP veteran queuing PromoteUnit + Heal is valid at both validation
+        // and resolution (never fails with "already at full health").
         let mut s = game(&[0, 1]);
         let a = unit(&mut s, 0, UnitKind::Spearman, hex(3, 3));
         s.units.get_mut(&a).unwrap().xp = threshold(1).unwrap();
@@ -1165,14 +1246,10 @@ mod tests {
                 until_healed: true,
             },
         ];
-        let errs = crate::rules::validate_orders(&s, PlayerId(0), &os_vec);
-        assert_eq!(errs.len(), 1);
-        assert_eq!(errs[0].index, 1);
-        assert!(errs[0].message.contains("full health"), "{errs:?}");
-
-        // 75-HP veteran queuing PromoteUnit (+20 -> 95 HP) + Heal: valid at validation and resolves cleanly.
-        s.units.get_mut(&a).unwrap().hp = 75;
-        assert!(crate::rules::validate_orders(&s, PlayerId(0), &os_vec).is_empty());
+        assert!(
+            crate::rules::validate_orders(&s, PlayerId(0), &os_vec).is_empty(),
+            "PromoteUnit + Heal must validate for a wounded unit"
+        );
         let (next, events) = resolve_units(&s, &orders(0, os_vec));
         assert!(
             !events
@@ -1207,7 +1284,7 @@ mod tests {
             crate::forecast::AttackMode::Melee,
         )
         .expect("single forecast");
-        assert_eq!(single.attacker_hp, 90);
+        assert_eq!(single.attacker_hp, 70);
         assert!(
             single
                 .attacker_strength
@@ -1249,7 +1326,7 @@ mod tests {
             ),
         );
         assert_eq!(100 - next.units[&d].hp, single.expected_damage_to_defender);
-        assert_eq!(90 - next.units[&a].hp, single.expected_damage_to_attacker);
+        assert_eq!(70 - next.units[&a].hp, single.expected_damage_to_attacker);
     }
 
     #[test]

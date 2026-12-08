@@ -279,7 +279,7 @@ describe('event formatting', () => {
         { type: 'ProductionCompleted', city: 1, owner: 0, item: { kind: 'Unit', unit } },
         { type: 'UnitDestroyed', unit: 7, owner: 0, unit_kind: unit, at },
         { type: 'UnitUpgraded', unit: 7, owner: 0, to: unit, gold: 40 },
-        { type: 'UnitPromoted', unit: 7, owner: 0, unit_kind: unit, level: 2, at },
+        { type: 'UnitPromoted', unit: 7, owner: 0, unit_kind: unit, level: 2, healed: 0, at },
       ]),
       ...BUILDING_KINDS.map((building): Event => ({ type: 'ProductionCompleted', city: 1, owner: 0, item: { kind: 'Building', building } })),
       ...TECHS.map((tech): Event => ({ type: 'TechResearched', player: 0, tech })),
@@ -290,9 +290,11 @@ describe('event formatting', () => {
     }
   });
   it('reports a promotion with its level and strength bonus, on the map', () => {
-    const line = formatEvent({ type: 'UnitPromoted', unit: 7, owner: 0, unit_kind: 'Musketman', level: 3, at: { q: 4, r: 2 } }, { ...ctx, playerFaction: () => 'Sparta' });
+    const line = formatEvent({ type: 'UnitPromoted', unit: 7, owner: 0, unit_kind: 'Musketman', level: 3, healed: 0, at: { q: 4, r: 2 } }, { ...ctx, playerFaction: () => 'Sparta' });
     expect(line.text).toBe('Your Musketman was promoted to level 3 (+30% strength)');
     expect(line).toMatchObject({ category: 'combat', tone: 'good', at: { q: 4, r: 2 }, promotion: { level: 3, faction: 'Sparta' } });
+    const healed = formatEvent({ type: 'UnitPromoted', unit: 7, owner: 0, unit_kind: 'Musketman', level: 3, healed: 11, at: { q: 4, r: 2 } }, { ...ctx, playerFaction: () => 'Sparta' });
+    expect(healed.text).toBe('Your Musketman was promoted to level 3 (+30% strength, +11 health)');
   });
   it('reports bankruptcy disbands with the treasury shortfall', () => {
     const line = formatEvent({ type: 'UnitDisbanded', unit: 7, owner: 0,

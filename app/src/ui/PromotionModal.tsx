@@ -7,7 +7,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { itemName } from '../data';
 import { promoteUnit } from '../commands';
 import { pendingPromoteOrder } from '../orders';
-import { PROMOTION_HEAL_HP, perkName, perkSummary } from '../promotion';
+import { perkName, perkSummary } from '../promotion';
 import { pendingAlarms, useGame } from '../store';
 import type { VeteranPerk } from '../types';
 import { Star } from '../brand/ornaments';
@@ -216,7 +216,6 @@ export function PromotionModal() {
   const faction = view.players.find((p) => p.id === unit.owner)?.faction;
   const unitName = itemName({ kind: 'Unit', unit: unit.kind }, faction);
   const tier = (unit.promotions?.length ?? 0) + 1;
-  const heal = Math.min(PROMOTION_HEAL_HP, Math.max(0, 100 - unit.hp));
   const choices = unit.promotion_choices;
 
   return (
@@ -240,9 +239,6 @@ export function PromotionModal() {
             <div className="promo-title-copy">
               <h2 id={titleId}>{unitName}</h2>
               <div className="promo-meta">
-                <span className="promo-heal-badge" data-testid="promo-modal-heal">
-                  +{PROMOTION_HEAL_HP} health{heal === 0 ? ' (full)' : heal < PROMOTION_HEAL_HP ? ` (+${heal} to full)` : ''}
-                </span>
                 <span className="promo-free-note">Free action — this unit still acts this turn</span>
               </div>
             </div>

@@ -83,6 +83,10 @@ export function foundCityBlocker(view: PlayerView, pos: Hex): string | null {
 export const isFounderCandidate = (view: PlayerView, unit: UnitView): boolean => unit.kind === 'Settler'
   || view.players.find((p) => p.id === unit.owner)?.faction === 'Rome' && unitClass(unit.kind) === 'Melee';
 
+/** True when `unit` is a Settler or a promoted, full-health Roman melee veteran that can actually found a city now. */
+export const isReadyFounder = (view: PlayerView, unit: UnitView): boolean => unit.kind === 'Settler'
+  || (isFounderCandidate(view, unit) && (unit.level ?? 0) >= 1 && unit.hp >= 100);
+
 export function foundCityUnitBlocker(view: PlayerView, unit: UnitView): string | null {
   if (!isFounderCandidate(view, unit)) return 'Only Settlers or Roman melee veterans found cities.';
   if (unit.kind !== 'Settler') {
@@ -94,7 +98,7 @@ export function foundCityUnitBlocker(view: PlayerView, unit: UnitView): string |
 
 /** Current orders override persistent routes, including a cancelled route or founding in place. */
 export function reservedSettlements(view: PlayerView, unit: number, orders: Order[]): Hex[] {
-  return view.units.filter((u) => u.owner === view.me && isFounderCandidate(view, u) && u.id !== unit).flatMap((u) => {
+  return view.units.filter((u) => u.owner === view.me && isReadyFounder(view, u) && u.id !== unit).flatMap((u) => {
     const order = orders.find((o) => UNIT_ACTIONS.has(o.type) && orderUnit(o) === u.id);
     const destination = order?.type === 'MoveUnit' || order?.type === 'MoveUnitPath' ? order.to : order?.type === 'FoundCity' ? u.pos : order ? null : u.goto;
     return destination ? [destination] : [];

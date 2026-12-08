@@ -5,7 +5,7 @@ import { coreFixture } from '../test/coreFixture';
 import { hexAt, neighbors, tileIndex } from '../hex';
 import { buildLensTiles, LENSES, lensMetrics } from './lenses';
 import { settleTileNote, withProxySettler } from './settleAdvice';
-import { knownLegalSite, reservedSettlements, settlementScores, settlementSites } from '../settlement';
+import { isFounderCandidate, isReadyFounder, knownLegalSite, reservedSettlements, settlementScores, settlementSites } from '../settlement';
 import { drawLens } from './drawLens';
 import { MAP_STYLES } from './style';
 import { BAND_FLOORS, SITE_BANDS, siteBandOf } from './siteBands';
@@ -239,4 +239,26 @@ it('human Mongols advice honors the other Settlers’ current orders before thei
   for (const site of [free, taken]) expect(site.breakdown.some((p) => p.label.startsWith('Mongols'))).toBe(false);
   expect(taken.score).toBe(free.score);
   expect(taken.rank).toBeNull();
+});
+
+it('only promoted full-health Roman melee units count as ready founders for auto-Settle and reservations (#1189)', () => {
+  const v = fixture(), base = settler(v);
+  v.players[0].faction = 'Rome';
+  const unpromoted: UnitView = { ...base, id: 10, kind: 'Spearman', military: true, level: 0, hp: 100, goto: { q: 8, r: 5 } };
+  const woundedVet: UnitView = { ...base, id: 11, kind: 'Spearman', military: true, level: 1, hp: 85, goto: { q: 8, r: 4 } };
+  const readyVet: UnitView = { ...base, id: 12, kind: 'Spearman', military: true, level: 1, hp: 100, goto: { q: 9, r: 4 } };
+  const archerVet: UnitView = { ...base, id: 13, kind: 'Archer', military: true, level: 2, hp: 100, goto: { q: 9, r: 5 } };
+  const settlerUnit: UnitView = { ...base, id: 14, kind: 'Settler', military: false, level: 0, hp: 100 };
+
+  expect(isFounderCandidate(v, unpromoted)).toBe(true);
+  expect(isReadyFounder(v, unpromoted)).toBe(false);
+  expect(isFounderCandidate(v, woundedVet)).toBe(true);
+  expect(isReadyFounder(v, woundedVet)).toBe(false);
+  expect(isFounderCandidate(v, readyVet)).toBe(true);
+  expect(isReadyFounder(v, readyVet)).toBe(true);
+  expect(isReadyFounder(v, archerVet)).toBe(false);
+  expect(isReadyFounder(v, settlerUnit)).toBe(true);
+
+  v.units = [unpromoted, woundedVet, readyVet, archerVet];
+  expect(reservedSettlements(v, 99, [])).toEqual([readyVet.goto]);
 });

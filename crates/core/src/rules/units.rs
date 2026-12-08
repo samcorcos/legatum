@@ -900,9 +900,6 @@ pub fn apply_unit_orders(
                     let took_third = u.promotions.len()
                         == usize::from(super::promotion::MAX_VETERAN_TIERS)
                         && u.name.is_none();
-                    let before_hp = u.hp;
-                    u.hp = (u.hp + super::promotion::PROMOTION_HEAL_HP).min(data::UNIT_HP);
-                    let healed = u.hp - before_hp;
                     u.moves_left += super::promotion::movement_bonus(&[*perk]);
                     if took_third {
                         let faction = state.player(player).faction;
@@ -915,7 +912,6 @@ pub fn apply_unit_orders(
                         owner: player,
                         unit_kind: kind,
                         perk: *perk,
-                        healed,
                         at: pos,
                     });
                 }
