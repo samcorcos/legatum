@@ -9973,6 +9973,54 @@ mod obsolete_and_thrashing_tests {
             ctrl_t2.cities.get(&city_id).is_none_or(|c| c.owner != me),
             "control without Spearman must lose the city on turn 2"
         );
+
+        // 3. Two-front regression: when an earlier front (offset 1, distance 3) already captures
+        // the city before a 2-turn build completes AND a second enemy is visible at offset 2
+        // (distance 5), `obsolete_defender_saves_city(..., 2)` must return false rather than
+        // evaluating both fronts together at offset 2 with the defender already present.
+        let mut two_front_v = ViewBuilder::new(28, 18)
+            .faction(Faction::Rome)
+            .known_techs(&[
+                TechId::BronzeWorking,
+                TechId::IronWorking,
+                TechId::Feudalism,
+                TechId::Chivalry,
+                TechId::Gunpowder,
+                TechId::Currency,
+            ])
+            .city(1, ME, home, 3)
+            .unit(
+                50,
+                ENEMY,
+                UnitKind::Spearman,
+                off(home.to_offset().0 + 3, home.to_offset().1),
+            )
+            .unit(
+                51,
+                ENEMY,
+                UnitKind::Spearman,
+                off(home.to_offset().0 + 5, home.to_offset().1),
+            )
+            .build();
+        two_front_v.turn = 129;
+        two_front_v.research.era = 3;
+        two_front_v
+            .players
+            .iter_mut()
+            .find(|p| p.id == ME)
+            .unwrap()
+            .era = 4;
+        two_front_v.cities[0].hp = 15;
+        let mut p_two = hard_planner(&two_front_v);
+        p_two.decisions.no_obsolete_supply_fallback = 1;
+        assert!(
+            p_two.obsolete_defender_saves_city(&two_front_v.cities[0], UnitKind::Spearman, 1),
+            "1-turn build finishes before offset-1 front and saves the city"
+        );
+        assert!(
+            !p_two.obsolete_defender_saves_city(&two_front_v.cities[0], UnitKind::Spearman, 2),
+            "2-turn build must be rejected when offset-1 front already captures before completion"
+        );
     }
 
     #[test]

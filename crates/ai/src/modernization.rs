@@ -195,10 +195,10 @@ impl Planner<'_> {
     }
 
     /// Whether a below-floor unit training option (`turns` to complete) is preserved because
-    /// an approaching enemy front will strike in `front.arrival > turns` turns (so production
-    /// completes before the attack, since combat precedes production in the resolver), the city
-    /// is not already falling this turn (same-turn rescues stay on the purchase path), and
-    /// adding `unit` prevents capture when that approaching front strikes.
+    /// the city survives all combat phases before completion (`strike_turns < turns`, since
+    /// combat precedes production in the resolver), and adding `unit` prevents capture from
+    /// a later approaching front (`turns <= strike_turns <= DOOR_TURNS`). Same-turn and
+    /// pre-completion falls cannot be saved by `SetProduction` and stay on the purchase path.
     pub(crate) fn obsolete_defender_saves_city(
         &self,
         city: &legatum_core::view::CityView,
@@ -208,10 +208,16 @@ impl Planner<'_> {
         if !self.no_obsolete_supply_fallback() || turns <= 0 {
             return false;
         }
+        let v = self.view();
         if self.defense_risk(city, None).falls {
             return false;
         }
-        let v = self.view();
+        let earlier = crate::purchase_defense::city_attacks(v, city, &|e, h| {
+            self.ctx.reachable(e.pos, h) && crate::door::strike_turns(e, h) < turns
+        });
+        if crate::purchase_defense::city_risk_with(v, city, None, &earlier).falls {
+            return false;
+        }
         let Some(arrival) = self
             .ctx
             .enemy_units
