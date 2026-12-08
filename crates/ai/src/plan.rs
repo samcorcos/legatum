@@ -3605,12 +3605,6 @@ impl Planner<'_> {
                 _ => true,
             });
         }
-        if self.byz_capital_under_existential_threat().is_some() {
-            candidates.retain(|c| match &c.kind {
-                PlanKind::Campaign { against, .. } => v.teams_at_war(v.team, *against),
-                _ => true,
-            });
-        }
         // Highest value first; ties keep the stable generation order.
         candidates.sort_by_key(|c| std::cmp::Reverse(c.value));
         let best = candidates

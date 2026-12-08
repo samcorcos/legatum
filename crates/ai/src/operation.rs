@@ -670,8 +670,7 @@ impl Planner<'_> {
                 } else if adjacent.is_empty() {
                     5
                 } else if !adjacent.iter().any(|u| {
-                    !(city.occupation_lock.is_some()
-                        && (self.rome_recruit_captures() || self.colonia_reserved(u)))
+                    !(city.occupation_lock.is_some() && self.colonia_reserved(u))
                         && self.reaches_this_turn(u, pos)
                         && !self.too_risky(u, pos)
                 }) {

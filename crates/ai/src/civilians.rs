@@ -464,17 +464,16 @@ impl Planner<'_> {
             // `rome_wounded_fights_on` says so. Once established (>= 4 cities), only pull
             // level-1 recruits back to heal for founding so elite level-2+ fighters stay in war.
             let own_cities = self.ctx.own_cities.len();
-            let wounded = |p: &Self, u: &UnitView| {
-                (u.level >= 1
+            let wounded = |u: &UnitView| {
+                u.level >= 1
                     && (own_cities < 4 || u.level == 1)
-                    && u.hp < legatum_core::data::UNIT_HP)
-                    || p.rome_near_veteran_hurt(u)
+                    && u.hp < legatum_core::data::UNIT_HP
             };
             let kept: Vec<UnitId> = if found_now {
                 self.ctx
                     .own_units
                     .iter()
-                    .filter(|u| wounded(self, u) && self.rome_wounded_fights_on(u))
+                    .filter(|u| wounded(u) && self.rome_wounded_fights_on(u))
                     .map(|u| u.id)
                     .collect()
             } else {
@@ -495,7 +494,7 @@ impl Planner<'_> {
                 .iter()
                 .copied()
                 .filter(|u| {
-                    wounded(self, u)
+                    wounded(u)
                         && legatum_core::data::unit_class(u.kind) == Some(UnitClass::Melee)
                         && !self.has_acted(u.id)
                         && self.exposure_at(u.pos) == 0
@@ -516,7 +515,7 @@ impl Planner<'_> {
                     .iter()
                     .copied()
                     .filter(|u| {
-                        wounded(self, u)
+                        wounded(u)
                             && legatum_core::data::unit_class(u.kind) == Some(UnitClass::Melee)
                             && !self.has_acted(u.id)
                             && self.exposure_at(u.pos) > 0
@@ -524,18 +523,8 @@ impl Planner<'_> {
                             && !in_siege(u)
                     })
                     .collect();
-                let walk_home = self.rome_recruit_captures();
                 for u in exposed {
-                    // Gene `rome_recruit_captures`: with no safer tile in one move, it walks
-                    // home instead of fighting on where it stands.
-                    if !self.retreat(u)
-                        && walk_home
-                        && let Some(home) = self.ctx.nearest_own_city(u.pos).map(|c| c.pos)
-                        && home != u.pos
-                        && self.move_or_hold(u, home)
-                    {
-                        self.retreats.insert(u.id);
-                    }
+                    self.retreat(u);
                 }
             }
         }
@@ -1999,9 +1988,7 @@ impl Planner<'_> {
         // a neighbour: sentry duty from the first turns kept a one-city empire from ever
         // seeing a site (gene `sentry_needs_sites`).
         let need_sites = self.scouts_needed_for_sites();
-        let sparta_opening =
-            self.sparta_opening_seeking() && self.decisions.sparta_center_search > 0;
-        if !need_sites && !sparta_opening {
+        if !need_sites {
             self.post_sentry(&scouts);
         }
         for s in &scouts {
@@ -2311,19 +2298,6 @@ impl Planner<'_> {
                     .min()
                     .unwrap_or(0);
                 cost -= from_home.min(12) * self.decisions.recon_weight;
-            }
-            if self.sparta_opening_seeking()
-                && self.decisions.sparta_center_search > 0
-                && let Some(home) = ctx.capital().map(|c| c.pos)
-            {
-                let centre = Hex::from_offset(self.view().width / 2, self.view().height / 2);
-                let direct = home.distance(centre);
-                if h.distance(home) <= self.decisions.sparta_opening_search + 4
-                    && h.distance(home) + h.distance(centre) <= direct + 4
-                    && h.distance(centre) < direct
-                {
-                    cost -= 80;
-                }
             }
             if s.goto == Some(h) {
                 if Self::stuck(s) {

@@ -210,8 +210,7 @@ impl Planner<'_> {
             let pos = capital.pos;
             // Inside the threat radius the door-defence and sortie passes decide for the garrison
             // inside the city (it may strike an attacker it forecasts to kill); the pin covers the
-            // approach. Existential Constantinople reinforcements from farther away still rally
-            // even once an enemy reaches the door.
+            // approach.
             let enemy_at_door = v.units.iter().any(|u| {
                 u.military
                     && !u.owner.is_barbarian()
@@ -244,79 +243,12 @@ impl Planner<'_> {
                     }
                 }
             }
-            // Gene `byz_capital_existential`: when Constantinople is threatened and local effective
-            // strength still falls short, call additional reachable reinforcements (by travel time
-            // vs enemy arrival) to screen the capital.
-            if self.decisions.byz_capital_existential > 0 {
-                let threat = self.byz_capital_threat(capital);
-                if threat.threatened && threat.defense_shortfall > 0 {
-                    let reinforce_radius =
-                        (threat.earliest_arrival * 2 + 4).clamp(CAPITAL_REACH, 12);
-                    let mut remaining = threat.defense_shortfall;
-                    let mut candidates: Vec<&UnitView> = self
-                        .free(army)
-                        .into_iter()
-                        .filter(|u| {
-                            !alone(u)
-                                && u.pos.distance(pos) > 1
-                                && u.pos.distance(pos) <= reinforce_radius
-                                && self.ctx.reachable(u.pos, pos)
-                        })
-                        .collect();
-                    candidates.sort_by_key(|u| (u.pos.distance(pos), u.id));
-                    let mut called = 0;
-                    for u in candidates {
-                        if remaining <= 0 || called >= 4 {
-                            break;
-                        }
-                        let dest = if !capital_occupied && self.can_defend_at(u, pos) {
-                            capital_occupied = true;
-                            Some(pos)
-                        } else {
-                            pos.ring(1)
-                                .into_iter()
-                                .filter(|h| {
-                                    v.index(*h).is_some_and(|i| {
-                                        !self.ctx.friendly_military_at[i]
-                                            && !self.ctx.hostile_at[i]
-                                            && !self.ctx.neutral_at[i]
-                                    }) && self.ctx.move_cost(*h).is_some()
-                                        && !self.mil_dest.contains(h)
-                                        && self.ctx.reachable(u.pos, *h)
-                                })
-                                .min_by_key(|h| (h.distance(u.pos), *h))
-                        };
-                        if let Some(to) = dest {
-                            self.go_to(u, to);
-                            let cv = legatum_core::army::combat_value(
-                                u.strength,
-                                u.ranged,
-                                u.hp,
-                                u.level,
-                                u.unsupplied.is_some(),
-                            );
-                            // `byz_capital_threat` already credits non-Scout military units at
-                            // distance 2 with 75% of their combat value in `local_defense`.
-                            let already_counted = if u.pos.distance(pos) == 2
-                                && u.kind != legatum_core::types::UnitKind::Scout
-                            {
-                                cv * 75 / 100
-                            } else {
-                                0
-                            };
-                            remaining -= cv - already_counted;
-                            called += 1;
-                        }
-                    }
-                }
-            }
         }
         // Hard Byzantium wartime tactical rally: when an at-War enemy is within 10 hexes of
         // Constantinople (even before CAPITAL_REACH=6 or after reaching the door) and fewer than
         // 4 friendly combat units defend within 2 hexes, call nearby free combat units to screen
         // Constantinople without freezing empire economy/BuyCity/Settlers.
-        if self.decisions.byz_capital_existential == 0
-            && self.faction == legatum_core::Faction::Byzantium
+        if self.faction == legatum_core::Faction::Byzantium
             && self.difficulty == AiDifficulty::Hard
             && let Some(capital) = self
                 .ctx

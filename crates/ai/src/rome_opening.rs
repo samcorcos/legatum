@@ -47,26 +47,6 @@ impl Planner<'_> {
 
     pub(crate) fn rome_opening_ready(&self, city: &CityView) -> bool {
         let melee = self.rome_opening_melee();
-        if self.faction == Faction::Sparta
-            && self.decisions.sparta_scout_declare > 0
-            && city.visible
-            && !city.walls
-            && self
-                .view()
-                .units
-                .iter()
-                .filter(|u| u.owner == city.owner && u.military && u.pos == city.pos)
-                .count()
-                == 1
-            && melee.iter().any(|u| u.pos.distance(city.pos) == 1)
-            && self
-                .ctx
-                .own_units
-                .iter()
-                .any(|u| u.kind == UnitKind::Scout && u.hp > 0 && u.pos.distance(city.pos) == 1)
-        {
-            return true;
-        }
         // Gene `sparta_opening_ready`: Sparta's veteran Hoplites may strike with fewer.
         // They declare from four hexes: a Hoplite pair one march out still strikes first.
         if self.faction == Faction::Sparta {
@@ -140,19 +120,9 @@ impl Planner<'_> {
     pub(crate) fn rome_opening_build(&self, city: &CityView) -> Option<ProductionItem> {
         // Train the opening melee wing while its victim is still sought.
         let seeking = self.sparta_opening_seeking() && city.is_capital;
-        // Gene `sparta_war_army`: Sparta keeps training melee for its opening and second war
-        // up to this many units.
-        let army = (self.faction == Faction::Sparta
-            && self.conquest_opening_faction()
-            && self.decisions.sparta_war_army > 0)
-            .then_some(self.decisions.sparta_war_army as usize);
-        let second = army.is_some() && self.campaigns.rome_second_target.is_some();
-        let goal = army.map_or(self.rome_opening_melee_goal(), |n| {
-            n.max(self.rome_opening_melee_goal())
-        });
-        if !(self.rome_opening_active() || seeking || second)
-            || (!second && self.view().turn > self.rome_opening_last_turn() - 10)
-            || self.rome_opening_melee().len() >= goal
+        if !(self.rome_opening_active() || seeking)
+            || self.view().turn > self.rome_opening_last_turn() - 10
+            || self.rome_opening_melee().len() >= self.rome_opening_melee_goal()
             || (self.faction == Faction::Rome && !city.is_capital && city.population < 3)
         {
             return None;
@@ -290,8 +260,6 @@ impl Planner<'_> {
         } else {
             self.decisions.sparta_opening_search
         };
-        let centre = Hex::from_offset(self.view().width / 2, self.view().height / 2);
-        let direct = home.distance(centre);
         let land: Vec<Hex> = self
             .ctx
             .frontier
@@ -333,13 +301,7 @@ impl Planner<'_> {
                         && self.free_tile_for(u, *h)
                         && self.ctx.reachable(u.pos, *h)
                 })
-                .min_by_key(|h| {
-                    let cost = u.pos.distance(*h) + h.distance(home);
-                    let toward_centre = self.decisions.sparta_center_search > 0
-                        && h.distance(home) + h.distance(centre) <= direct + 4
-                        && h.distance(centre) < direct;
-                    (cost - if toward_centre { 12 } else { 0 }, *h)
-                });
+                .min_by_key(|h| (u.pos.distance(*h) + h.distance(home), *h));
             if let Some(goal) = goal {
                 taken.push(goal);
                 self.go_to(u, goal);
@@ -609,33 +571,6 @@ mod tests {
     }
 
     #[test]
-    fn sparta_scout_declaration_needs_one_visible_garrison_and_two_adjacent_units() {
-        let mut view = opening_view();
-        view.units.retain(|u| u.id.0 <= 2);
-        view.units[0].pos = off(9, 8);
-        view.units[1].kind = UnitKind::Scout;
-        view.units[1].pos = off(9, 9);
-        let mut guard = view.units[0].clone();
-        guard.id = UnitId(4);
-        guard.owner = ENEMY;
-        guard.pos = off(10, 8);
-        view.units.push(guard);
-        let mut planner = Planner::new(
-            &view,
-            Knobs::for_faction(Faction::Sparta),
-            Faction::Sparta,
-            1,
-        );
-        planner.difficulty = AiDifficulty::Hard;
-        planner.decisions.sparta_rome_opening = 1;
-        planner.decisions.sparta_scout_declare = 1;
-        planner.choose_rome_opening();
-        assert!(planner.rome_opening_ready(planner.rome_opening_city().unwrap()));
-        planner.decisions.sparta_scout_declare = 0;
-        assert!(!planner.rome_opening_ready(planner.rome_opening_city().unwrap()));
-    }
-
-    #[test]
     fn sparta_chains_to_a_capital_after_its_victim_is_gone() {
         let mut view = opening_view();
         view.turn = 45;
@@ -678,26 +613,6 @@ mod tests {
         planner.campaigns.rome_walled_peace_window = true;
         planner.choose_rome_opening();
         assert_eq!(planner.campaigns.rome_opening_target, None);
-    }
-
-    #[test]
-    fn sparta_living_victim_can_keep_the_opening_through_turn_sixty() {
-        let mut view = opening_view();
-        view.turn = 55;
-        let mut planner = Planner::new(
-            &view,
-            Knobs::for_faction(Faction::Sparta),
-            Faction::Sparta,
-            1,
-        );
-        planner.difficulty = AiDifficulty::Hard;
-        planner.decisions.sparta_rome_opening = 1;
-        planner.campaigns.rome_victim = Some(ENEMY);
-        planner.decisions.sparta_finish_60 = 1;
-        assert_eq!(planner.rome_victim(), Some(ENEMY));
-        assert_eq!(planner.rome_opening_last_turn(), 60);
-        planner.decisions.sparta_finish_60 = 0;
-        assert_eq!(planner.rome_victim(), None);
     }
 
     #[test]

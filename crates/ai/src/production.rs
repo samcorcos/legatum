@@ -3833,7 +3833,6 @@ impl Planner<'_> {
                     // A nearby war over an exposed city has first claim on production.
                     // Founding can resume once the local siege is resolved.
                     let local_siege = self.last_city_front(c)
-                        || self.byz_capital_under_existential_threat().is_some()
                         // The threat pass already interrupts a civilian for a
                         // visible approach. Do not resume it in routine
                         // scoring while that same exposure still holds.
@@ -4374,9 +4373,7 @@ impl Planner<'_> {
                     // The fall of Constantinople (gene `byz_capital_guard`): the capital's
                     // guards grow with the cities riding on it. Rivals of Byzantium (gene
                     // `byz_border_guard`): a defender raises a touching city's price.
-                    let byz_cap_guard = self
-                        .byz_capital_garrison_value(c)
-                        .max(self.byz_capital_reinforce_value(c));
+                    let byz_cap_guard = self.byz_capital_garrison_value(c);
                     let guard = if byz_cap_guard > 0
                         && self.faction == Faction::Byzantium
                         && self.difficulty == legatum_core::AiDifficulty::Hard

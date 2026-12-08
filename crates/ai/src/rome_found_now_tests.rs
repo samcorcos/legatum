@@ -314,12 +314,6 @@ fn fallen_city(recruit: Option<i32>) -> PlayerView {
     v
 }
 
-fn recruits(v: &PlayerView, gene: i32) -> Planner<'_> {
-    let mut p = hard(v, 1);
-    p.decisions.rome_recruit_captures = gene;
-    p
-}
-
 fn enter(p: &mut Planner<'_>, unit: u32) -> bool {
     p.unit_order(
         UnitId(unit),
@@ -331,64 +325,12 @@ fn enter(p: &mut Planner<'_>, unit: u32) -> bool {
 }
 
 #[test]
-fn a_recruit_in_reach_takes_the_fallen_city_in_the_veterans_place() {
+fn the_veteran_captures_the_fallen_city_itself_with_a_recruit_in_reach() {
     let v = fallen_city(Some(1));
-    let mut p = recruits(&v, 1);
-    assert!(enter(&mut p, 1));
-    assert_eq!(walks(&p, 2), Some(FALLEN), "{:?}", p.orders);
-    assert!(walks(&p, 1).is_none() && !p.has_acted(UnitId(1)));
-    // A second veteran order on the same city this turn does not follow the recruit in.
-    assert!(!enter(&mut p, 1));
-    // Gene off: the veteran captures and takes the lock.
-    let mut off = recruits(&v, 0);
-    assert!(enter(&mut off, 1));
-    assert_eq!(walks(&off, 1), Some(FALLEN));
-    assert!(walks(&off, 2).is_none());
-}
-
-#[test]
-fn the_capture_waits_one_turn_for_a_recruit_two_turns_away_then_goes_ahead() {
-    let v = fallen_city(Some(4));
-    let mut p = recruits(&v, 1);
-    assert!(!enter(&mut p, 1), "{:?}", p.orders);
-    assert_eq!(p.campaigns.rome_capture_waits, vec![(FALLEN, v.turn)]);
-    // It waited last turn: the veteran takes the city itself.
-    let mut next = recruits(&v, 1);
-    next.campaigns.rome_capture_waits = vec![(FALLEN, v.turn - 1)];
-    assert!(enter(&mut next, 1));
-    assert_eq!(walks(&next, 1), Some(FALLEN));
-}
-
-#[test]
-fn with_no_recruit_the_veteran_captures_and_a_recruit_is_never_held_back() {
-    let v = fallen_city(None);
-    let mut p = recruits(&v, 1);
+    let mut p = hard(&v, 1);
     assert!(enter(&mut p, 1));
     assert_eq!(walks(&p, 1), Some(FALLEN));
-    // The recruit's own capture order stands untouched.
-    let v = fallen_city(Some(1));
-    let mut p = recruits(&v, 1);
-    assert!(enter(&mut p, 2));
-    assert_eq!(walks(&p, 2), Some(FALLEN));
-}
-
-#[test]
-fn a_unit_one_fight_from_promotion_and_badly_hurt_counts_as_a_wounded_veteran() {
-    for (xp, hp, hurt) in [(13, 40, true), (13, 60, false), (7, 40, false)] {
-        let mut v = ViewBuilder::new(48, 24)
-            .faction(Faction::Rome)
-            .city(1, ME, HOME, 3)
-            .unit_hp(1, ME, UnitKind::Spearman, Hex::new(HOME.q + 5, HOME.r), hp)
-            .build();
-        v.units[0].xp = Some(xp);
-        let p = recruits(&v, 1);
-        assert_eq!(
-            p.rome_near_veteran_hurt(&v.units[0]),
-            hurt,
-            "xp {xp} hp {hp}"
-        );
-        assert!(!recruits(&v, 0).rome_near_veteran_hurt(&v.units[0]));
-    }
+    assert!(walks(&p, 2).is_none());
 }
 
 #[test]

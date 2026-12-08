@@ -70,12 +70,7 @@ impl Planner<'_> {
     pub(crate) fn rome_victim(&self) -> Option<PlayerId> {
         let v = self.view();
         let victim = self.campaigns.rome_victim.filter(|_| self.rome_finish())?;
-        let last = if self.faction == Faction::Sparta && self.decisions.sparta_finish_60 > 0 {
-            60
-        } else {
-            FINISH_LAST_TURN
-        };
-        (v.turn <= last
+        (v.turn <= FINISH_LAST_TURN
             && v.players.iter().any(|p| p.id == victim && p.alive)
             && !(self.campaigns.rome_walled_peace_window && !v.at_war(v.me, victim)))
         .then_some(victim)
@@ -83,14 +78,8 @@ impl Planner<'_> {
 
     /// The last turn the opening runs.
     pub(crate) fn rome_opening_last_turn(&self) -> u32 {
-        if self.rome_victim().is_some() {
-            if self.faction == Faction::Sparta && self.decisions.sparta_finish_60 > 0 {
-                60
-            } else {
-                FINISH_LAST_TURN
-            }
-        } else {
-            if self.faction == Faction::Sparta
+        if self.rome_victim().is_some()
+            || (self.faction == Faction::Sparta
                 && self.decisions.sparta_chain_opening > 0
                 && self.campaigns.rome_victim.is_some_and(|victim| {
                     !self
@@ -98,12 +87,11 @@ impl Planner<'_> {
                         .players
                         .iter()
                         .any(|p| p.id == victim && p.alive)
-                })
-            {
-                FINISH_LAST_TURN
-            } else {
-                OPENING_LAST_TURN
-            }
+                }))
+        {
+            FINISH_LAST_TURN
+        } else {
+            OPENING_LAST_TURN
         }
     }
 
