@@ -909,4 +909,56 @@ mod tests {
             "Threatened Hard Athens must still hold off on starting a Treatise"
         );
     }
+
+    #[test]
+    fn hard_india_pays_fast_treatise_and_surplus_emigration_when_unthreatened() {
+        use legatum_core::Faction;
+
+        let mut v = neighbours().faction(Faction::India).build();
+        v.economy.science_per_turn.total = 100;
+        age_card(&mut v, 2, Objective::Treatise, 0, 200);
+        v.objective_progress[0].ready = Some(true);
+        v.objective_progress[0].blocker = None;
+        standing(&mut v, 4);
+
+        let mut normal = planner(&v, 7);
+        normal.difficulty = AiDifficulty::Normal;
+        normal.plan_age_cards();
+        assert_eq!(pay_order(&normal.orders), None);
+
+        let mut hard = planner(&v, 7);
+        hard.difficulty = AiDifficulty::Hard;
+        hard.plan_age_cards();
+        assert_eq!(pay_order(&hard.orders), Some((2, Vec::new())));
+
+        // Emigration with abundant population (total_pop >= 45, loss <= 20% of total_pop).
+        let mut em = neighbours()
+            .faction(Faction::India)
+            .city(2, ME, off(8, 8), 25)
+            .build();
+        em.cities[0].population = 25;
+        age_card(&mut em, 2, Objective::Emigration, 0, 5);
+        em.objective_progress[0].ready = Some(true);
+        em.objective_progress[0].blocker = None;
+        em.objective_progress[0].cities = vec![(legatum_core::CityId(1), 5)];
+        standing(&mut em, 4);
+
+        let mut normal_em = planner(&em, 7);
+        normal_em.difficulty = AiDifficulty::Normal;
+        normal_em.plan_age_cards();
+        assert_eq!(
+            pay_order(&normal_em.orders),
+            None,
+            "Normal India must wait for peace and age patience before Emigration"
+        );
+
+        let mut hard_em = planner(&em, 7);
+        hard_em.difficulty = AiDifficulty::Hard;
+        hard_em.plan_age_cards();
+        assert_eq!(
+            pay_order(&hard_em.orders),
+            Some((2, Vec::new())),
+            "Unthreatened Hard India with >=45 pop and <=20% loss pays Emigration"
+        );
+    }
 }

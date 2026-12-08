@@ -648,6 +648,11 @@ mod tests {
                 view.me,
                 AiDifficulty::Hard,
             );
+            // Pin historical pre-#1151 India knobs/decisions so this regression keeps testing
+            // the recorded raid_arrival_weight A/B decision.
+            brain.base = crate::Knobs::for_faction(Faction::India);
+            brain.knobs = crate::difficulty::scale_knobs(brain.base, AiDifficulty::Hard);
+            brain.decisions = crate::DecisionParams::builtin_for(Faction::India);
             brain.restore_opponent_memory(memory.clone());
             // Keep this a test of the historical arrival decision, before queue revaluation.
             brain.decisions.modernization_value = 0;

@@ -4298,8 +4298,8 @@ impl Planner<'_> {
                     let india_settler_pause = india_hard && {
                         // Avoid endless late-game corrupt colonies that bloat Settler cost,
                         // get sniped, and repeatedly reset the Imperial Diwan's all-Offices gate.
-                        let late_core_full = cities + t.settler_pipeline >= 8
-                            && self.view().turn >= 100;
+                        let late_core_full =
+                            cities + t.settler_pipeline >= 8 && self.view().turn >= 100;
                         let diwan_almost_ready = self.goal_pending()
                             && cities >= 4
                             && self.view().turn >= 65
@@ -4339,7 +4339,11 @@ impl Planner<'_> {
                             .rule_experiments
                             .rule_off(legatum_core::experiments::FactionRule::IndiaCorruption)
                     {
-                        self.ctx.own_cities.iter().find(|city| city.is_capital).map(|city| city.pos)
+                        self.ctx
+                            .own_cities
+                            .iter()
+                            .find(|city| city.is_capital)
+                            .map(|city| city.pos)
                     } else {
                         None
                     };

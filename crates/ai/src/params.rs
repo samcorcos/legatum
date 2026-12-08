@@ -2765,4 +2765,47 @@ mod tests {
         assert_eq!(custom_brain.decisions.multifront_war_cap, 0);
         assert_eq!(custom_brain.decisions.buy_city_value, 300);
     }
+
+    #[test]
+    fn hard_india_defaults_preserve_easy_normal_and_respect_explicit_overrides() {
+        use crate::scripted::ScriptedBrain;
+        use legatum_core::PlayerId;
+
+        for difficulty in [AiDifficulty::Easy, AiDifficulty::Normal] {
+            let brain = ScriptedBrain::with_difficulty(Faction::India, 1, PlayerId(0), difficulty);
+            assert_eq!(brain.base, Knobs::for_faction(Faction::India));
+            let d = brain.planner_decisions();
+            assert_eq!(d.law_tech_bonus, 80);
+            assert_eq!(d.currency_bias, 0);
+            assert_eq!(d.india_diwan_commit, 0);
+            assert_eq!(d.india_last_office_value, 0);
+            assert_eq!(d.walls_near_enemy_bonus, 0);
+            assert_eq!(d.settler_max_site_distance, 10);
+            assert_eq!(d.campaign_contain_only, 1);
+        }
+
+        let hard =
+            ScriptedBrain::with_difficulty(Faction::India, 1, PlayerId(0), AiDifficulty::Hard);
+        assert_eq!(hard.base, HARD_INDIA_BASE_KNOBS);
+        let hd = hard.planner_decisions();
+        assert_eq!(hd.law_tech_bonus, 0);
+        assert_eq!(hd.currency_bias, 100);
+        assert_eq!(hd.india_diwan_commit, 1);
+        assert_eq!(hd.india_last_office_value, 1600);
+        assert_eq!(hd.walls_near_enemy_bonus, 150);
+        assert_eq!(hd.settler_max_site_distance, 7);
+        assert_eq!(hd.settler_min_site_score, 40);
+        assert_eq!(hd.settler_open_cities, 6);
+        assert_eq!(hd.storm_forecast, 2);
+        assert_eq!(hd.campaign_contain_only, 1);
+
+        let params: AiParams = serde_json::from_str(
+            r#"{"schema":1,"name":"india-override","faction_overrides":{"India":{"india_diwan_commit":0,"currency_bias":0}}}"#,
+        )
+        .unwrap();
+        let over = params.decisions_for(Faction::India, AiDifficulty::Hard);
+        assert_eq!(over.india_diwan_commit, 0);
+        assert_eq!(over.currency_bias, 0);
+        assert_eq!(over.walls_near_enemy_bonus, 150);
+    }
 }
