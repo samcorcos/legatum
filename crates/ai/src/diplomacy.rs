@@ -1929,6 +1929,9 @@ impl Planner<'_> {
             terms.push(("dead war", turns));
             terms.push(("rival leader", self.rival_leader_pull(other)));
         }
+        if self.byz_capital_threatened_by(other) {
+            terms.push(("Constantinople threatened", 45));
+        }
         terms.retain(|(_, x)| *x != 0);
         terms
     }
@@ -2335,6 +2338,11 @@ impl Planner<'_> {
         }
         if self.rome_second_refuses_peace(against) {
             return (false, "Roman second war open city");
+        }
+        if self.byz_capital_threatened_by(against)
+            && crate::hold::rival_hold_of(self.view(), against).is_none()
+        {
+            return (true, "Constantinople threatened");
         }
         // Gene `operations`: a committed strike on this team refuses Peace while it runs.
         if self.operation_refuses_peace(against) {

@@ -248,42 +248,11 @@ impl Planner<'_> {
         // Constantinople (even before CAPITAL_REACH=6 or after reaching the door) and fewer than
         // 4 friendly combat units defend within 2 hexes, call nearby free combat units to screen
         // Constantinople without freezing empire economy/BuyCity/Settlers.
-        if self.faction == legatum_core::Faction::Byzantium
-            && self.difficulty == AiDifficulty::Hard
-            && let Some(capital) = self
-                .ctx
-                .own_cities
-                .iter()
-                .copied()
-                .find(|c| self.byz_capital_riders(c) > 0)
-        {
+        if let Some(capital) = self.hard_byz_capital() {
             let pos = capital.pos;
-            let enemies_close = v
-                .units
-                .iter()
-                .filter(|u| {
-                    u.military
-                        && u.kind != UnitKind::Scout
-                        && !u.owner.is_barbarian()
-                        && v.at_war(v.me, u.owner)
-                        && u.pos.distance(pos) <= 6
-                        && self.ctx.reachable(u.pos, pos)
-                })
-                .count();
-            let walls_damaged =
-                capital.walls_max_hp > 0 && capital.walls_hp * 4 < capital.walls_max_hp * 3;
-            let enemies_near = v
-                .units
-                .iter()
-                .filter(|u| {
-                    u.military
-                        && u.kind != UnitKind::Scout
-                        && !u.owner.is_barbarian()
-                        && v.at_war(v.me, u.owner)
-                        && u.pos.distance(pos) <= 9
-                        && self.ctx.reachable(u.pos, pos)
-                })
-                .count();
+            let enemies_close = self.war_enemies_near(pos, 6, None);
+            let walls_damaged = Self::byz_walls_damaged(capital);
+            let enemies_near = self.war_enemies_near(pos, 9, None);
             let war_close = enemies_close > 0 || walls_damaged;
             if enemies_near > 0 || walls_damaged {
                 let mut cap_occ = capital_occupied || army.iter().any(|u| u.pos == pos);
@@ -295,13 +264,19 @@ impl Planner<'_> {
                 // so a single distant enemy unit never yanks 4-5 units off an active offensive
                 // siege, while a real siege (3+ enemies or damaged walls) pulls up to 5 defenders.
                 let target_defenders: usize = if walls_damaged {
-                    (enemies_close + 2).clamp(3, 5)
+                    (enemies_close + 2).clamp(3, 6)
                 } else if enemies_close > 0 {
-                    (enemies_close + 1).clamp(2, 5)
+                    (enemies_close + 1).clamp(2, 6)
                 } else {
                     enemies_near.clamp(1, 3)
                 };
-                let max_range = if war_close { 10 } else { 8 };
+                let max_range = if walls_damaged || enemies_close >= 3 {
+                    14
+                } else if war_close {
+                    10
+                } else {
+                    8
+                };
                 let mut need = target_defenders.saturating_sub(local_defenders);
                 if need > 0 {
                     // If Constantinople falls, every other Byzantine city falls with it. When a
