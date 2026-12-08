@@ -1,7 +1,7 @@
 # Hard Rome AI Part 2: Barbarian XP Farming, Anti-Trickle Sieges & Early Colony Sniping (Refs #1049)
 
-**Date:** 2026-12-08  
-**Branch:** `gemini/rome-ai-10pct-p2` (`Refs #1049` — incremental Hard-Rome-only gain; `#1049` stays open for Part 3 toward `≥10%`)  
+**Date:** 2026-12-08
+**Branch:** `gemini/rome-ai-10pct-p2` (`Refs #1049` — incremental Hard-Rome-only gain; `#1049` stays open for Part 3 toward `≥10%`)
 **Baseline:** `origin/master` `7c5641602` / `85c97c6f1` (Rules 120)
 
 ## Summary
@@ -9,6 +9,8 @@
 Building on Part 1 (`#1069`) and Rules 117 (`#1093`, Rome `+50%` combat strength vs. Barbarians), this 32-iteration campaign (`v25`–`v56`, >15,000 paired GitHub Actions games) lifts Hard Rome on Rules 120 from **6.25% → 7.50% (+1.25 pp, +0.88 pp avg VP share)** across 960 paired 6-player Hard FFA games covering all 10 rival factions, with **Roster A jumping +52% relative (`4.38% → 6.67%`, +1.48 pp VP share)**, **0/480** non-Rome lobby diffs, and **0** panics.
 
 ## Paired Rules 120 GitHub Actions Results (`ai-bench.yml`, plain shipped Hard, `--search none`)
+
+> Note: The 960-game paired Rules 120 runs below were measured on `1542ff605` / `33e664438` before a review fix in `crates/ai/src/barbarians.rs` that gates the guarded-camp `+50%` pair bonus strictly on Hard Rome (`rome_barb_hunter`, leaving Easy/Normal unchanged) and falls through to existing ranged/pair logic when a solo recruit has no executable attack or staging move.
 
 | Cohort (240 paired 6p games each) | Baseline | Candidate (`v56`) | Delta | Paired Flips | VP Share Δ | Run |
 |---|---:|---:|---:|---:|---:|---|

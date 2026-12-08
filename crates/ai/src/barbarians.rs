@@ -131,28 +131,36 @@ impl Planner<'_> {
                 Some(g) if visible => {
                     // Hard Rome (+50% combat strength vs. Barbarians, Rules 117): a single
                     // healthy melee unit that beats the guard with the +50% bonus can solo-clear
-                    // the camp and earn instant promotion XP.
+                    // the camp and earn instant promotion XP, provided it has an executable
+                    // attack or staging move; otherwise fall through to ranged/pair logic.
                     if rome_barb_hunter
-                        && let Some(solo) = ready.iter().copied().find(|u| {
-                            crate::composition::is_melee_line(u.kind)
-                                && offense_power(self.view(), u) * 150
+                        && let Some((solo, staging)) = ready.iter().copied().find_map(|u| {
+                            if !crate::composition::is_melee_line(u.kind)
+                                || offense_power(self.view(), u) * 150
                                     / defense_power(self.view(), g).max(1)
-                                    >= self.attack_threshold()
+                                    < self.attack_threshold()
+                            {
+                                return None;
+                            }
+                            if u.pos.distance(pos) <= 1 {
+                                self.reaches_this_turn(u, pos).then_some((u, None))
+                            } else {
+                                self.campaign_staging_spot(u, pos, 1)
+                                    .map(|to| (u, Some(to)))
+                            }
                         })
                     {
-                        if solo.pos.distance(pos) <= 1 {
-                            if self.reaches_this_turn(solo, pos) {
-                                self.unit_order(
-                                    solo.id,
-                                    legatum_core::Order::MoveUnit {
-                                        unit: solo.id,
-                                        to: pos,
-                                    },
-                                );
-                            }
-                        } else if let Some(to) = self.campaign_staging_spot(solo, pos, 1) {
+                        if let Some(to) = staging {
                             self.go_to(solo, to);
                             self.mil_dest.insert(pos);
+                        } else {
+                            self.unit_order(
+                                solo.id,
+                                legatum_core::Order::MoveUnit {
+                                    unit: solo.id,
+                                    to: pos,
+                                },
+                            );
                         }
                         continue;
                     }
@@ -167,11 +175,7 @@ impl Planner<'_> {
                         continue;
                     }
                     let pair: Vec<&UnitView> = ready.into_iter().take(2).collect();
-                    let bonus = if self.faction == Faction::Rome {
-                        150
-                    } else {
-                        100
-                    };
+                    let bonus = if rome_barb_hunter { 150 } else { 100 };
                     let mine: i32 = pair
                         .iter()
                         .map(|u| offense_power(self.view(), u) * bonus / 100)
@@ -245,5 +249,102 @@ mod camp_land_tests {
         assert!(edge > home, "fog behind the camp counts ({edge} vs {home})");
         p.decisions.camp_land = 0;
         assert_eq!(p.camp_land_value(off(14, 6)), 0, "gene off");
+    }
+
+    #[test]
+    fn hard_rome_pair_bonus_leaves_normal_rome_unchanged_at_threshold() {
+        use legatum_core::view::BarbarianCampView;
+        use legatum_core::{Order, PlayerId, UnitId, UnitKind};
+
+        let camp = off(9, 6);
+        let mut v = ViewBuilder::new(20, 14)
+            .faction(Faction::Rome)
+            .city(1, ME, off(3, 6), 3)
+            .unit(1, ME, UnitKind::Spearman, off(5, 6))
+            .unit(2, ME, UnitKind::Spearman, off(5, 7))
+            .unit(3, PlayerId::BARBARIAN, UnitKind::Infantry, camp)
+            .build();
+        // Give the camp guard `max_moves = 1` so `ring(2)` is safe to stage on, and tune its
+        // HP so `defense_power` sits strictly in the pair-threshold band (too strong for a
+        // Hard Rome solo clear or a Normal Rome raw 100% pair, clearable with Hard Rome's
+        // +50% Barbarian pair bonus).
+        let guard = v.units.iter_mut().find(|u| u.id == UnitId(3)).unwrap();
+        guard.max_moves = 1;
+        guard.hp = 80;
+        v.barbarian_camps.push(BarbarianCampView {
+            pos: camp,
+            visible: true,
+        });
+
+        let army_normal = |p: &mut Planner<'_>| {
+            let army: Vec<_> = p.ctx.own_units.clone();
+            p.clear_barbarian_camps(&army);
+        };
+
+        let mut normal = Planner::new(&v, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
+        normal.difficulty = AiDifficulty::Normal;
+        army_normal(&mut normal);
+        assert!(
+            normal.orders.is_empty(),
+            "Normal Rome must not receive the Hard-only +50% pair bonus: {:?}",
+            normal.orders
+        );
+
+        let mut hard = Planner::new(&v, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
+        hard.difficulty = AiDifficulty::Hard;
+        army_normal(&mut hard);
+        assert_eq!(
+            hard.orders
+                .iter()
+                .filter(|o| matches!(o, Order::MoveUnit { .. } | Order::MoveUnitPath { .. }))
+                .count(),
+            2,
+            "Hard Rome should dispatch the pair toward the guarded camp (off={}, def={}, thresh={}, orders={:?})",
+            super::offense_power(&v, &v.units[0]),
+            super::defense_power(&v, &v.units[2]),
+            hard.attack_threshold(),
+            hard.orders,
+        );
+    }
+
+    #[test]
+    fn blocked_hard_rome_solo_recruit_falls_through_to_ranged_shooter() {
+        use legatum_core::view::BarbarianCampView;
+        use legatum_core::{Order, PlayerId, UnitId, UnitKind};
+
+        let camp = off(9, 6);
+        let mut v = ViewBuilder::new(20, 14)
+            .faction(Faction::Rome)
+            .city(1, ME, off(3, 6), 3)
+            .unit(1, ME, UnitKind::Spearman, off(8, 6))
+            .unit(2, ME, UnitKind::Archer, off(7, 6))
+            .unit(3, PlayerId::BARBARIAN, UnitKind::Spearman, camp)
+            .build();
+        // Adjacent Spearman cannot enter the camp this turn (`reaches_this_turn` is false).
+        v.units
+            .iter_mut()
+            .find(|u| u.id == UnitId(1))
+            .unwrap()
+            .max_moves = 0;
+        v.barbarian_camps.push(BarbarianCampView {
+            pos: camp,
+            visible: true,
+        });
+
+        let mut hard = Planner::new(&v, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
+        hard.difficulty = AiDifficulty::Hard;
+        let army: Vec<_> = hard.ctx.own_units.clone();
+        hard.clear_barbarian_camps(&army);
+        assert!(
+            hard.orders.iter().any(|o| matches!(
+                o,
+                Order::RangedAttack {
+                    unit: UnitId(2),
+                    target
+                } if *target == camp
+            )),
+            "blocked solo Spearman must fall through so the Archer fires: {:?}",
+            hard.orders
+        );
     }
 }
