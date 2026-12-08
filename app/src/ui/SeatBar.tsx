@@ -7,7 +7,7 @@ import { nextDecision as nextPendingDecision, pendingDecisions } from '../turnFl
 import { unitCardLeads } from './turnLead';
 import { EndTurnConfirmation } from './EndTurnConfirmation';
 import { readySelected } from '../commands';
-import { feel } from '../feel';
+import { feel, useCombatFx } from '../feel';
 import { canResolveToEnd, isSeatEliminated, observerController, pendingAlarms, seatSpectator, useGame, type Seat } from '../store';
 import { useCelebration } from '../celebrate/MomentLane';
 import type { Order, OrderError, PlayerView, UnitView } from '../types';
@@ -25,6 +25,8 @@ import { BUILDING_NAME, itemName } from '../data';
 import { empireOfPlayer } from '../empires';
 import { bankruptcyWarning, FORECAST_ASSUMPTIONS, idleProductionWarning, woundedNearEnemies } from './forecastWarnings';
 import { usePhoneLayout } from './usePhoneLayout';
+import { useReducedMotion } from './useReducedMotion';
+import { motionStill } from './motion';
 import { useCoarsePointer } from './useCoarsePointer';
 import { useAdvisor } from './advisorModel';
 import { LastTurnButton } from './TurnReport';
@@ -149,6 +151,7 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, race }: { phoneDe
   const sidebarScroll = useRef<HTMLDivElement>(null);
   const empiresBelow = useRowsBelow(sidebarScroll, '.rv-row');
   const phone = usePhoneLayout();
+  const ctaStill = motionStill(useReducedMotion(), useCombatFx().enabled);
   const touch = useCoarsePointer();
   const net = useGame((s) => s.net);
   const siegeSeen = useGame((s) => s.siegeSeen);
@@ -390,7 +393,7 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, race }: { phoneDe
         <div className="turn-action-dock" data-testid="turn-action-dock">
           <EndTurnConfirmation onConfirm={confirmEndTurn} />
           {countdown}
-          <button className={`cta ${cta.kind}${next?.kind === 'diplomacy' && view.diplomacy?.calls?.some((c) => c.id === next.id) ? ' cta-call' : ''}${stepped ? ' stepped' : ''}${cta.label === 'Choose production' ? ` cta-production${automationNeedsChoice ? ' cta-long' : ''}` : cta.sub.length > 32 || next?.kind === 'siege' ? ' cta-long' : ''}`} onClick={cta.onClick} disabled={!!busy || (view.finished && cta.kind !== 'todo') || disconnected || cta.disabled}>
+          <button className={`cta ${cta.kind}${ctaStill ? ' cta-still' : ''}${next?.kind === 'diplomacy' && view.diplomacy?.calls?.some((c) => c.id === next.id) ? ' cta-call' : ''}${stepped ? ' stepped' : ''}${cta.label === 'Choose production' ? ` cta-production${automationNeedsChoice ? ' cta-long' : ''}` : cta.sub.length > 32 || next?.kind === 'siege' ? ' cta-long' : ''}`} onClick={cta.onClick} disabled={!!busy || (view.finished && cta.kind !== 'todo') || disconnected || cta.disabled}>
             <span className="cta-label">{cta.label}</span>
             <span className="cta-sub">
               <span><Amounts text={cta.sub} /></span> {!cta.act && !touch && !returnOwned && ((cta.kind === 'todo' && !ready[seat]) || cta.kind === 'ready') && <Kbd>Return</Kbd>}

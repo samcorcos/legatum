@@ -2655,10 +2655,12 @@ dialog.settings-modal {
   width: calc(100% - 32px);
   height: 64px;
   margin: 16px 16px 4px;
+}
+.cta:not(.cta-still) {
   transition: background 0.16s ease, box-shadow 0.16s ease, filter 0.14s ease;
 }
 /* One-shot gilt-light sheen when every pending decision is done and the turn is ready to end. */
-.cta.ready:not(.stepped):not(.waiting):not(:disabled)::after {
+.cta.ready:not(.stepped):not(.waiting):not(:disabled):not(.cta-still)::after {
   content: '';
   position: absolute;
   inset: 0;

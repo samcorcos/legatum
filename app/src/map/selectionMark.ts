@@ -3,6 +3,7 @@
 // and a ring that bursts out from the tile when the selection changes. White is
 // no empire's colour (they are all muted), stays apart from the advisor's gilt ring and the red route and enemy
 // marks, and needs no colour vision; the dark halo keeps it visible on pale parchment, snow and sea alike.
+import type { Hex, Order, OrderError } from '../types';
 
 /** The mark's bright ink. */
 export const SELECT_INK = '#ffffff';
@@ -16,6 +17,32 @@ export const SELECT_BURST_MS = 700;
 export const SELECT_ORBIT_MS = 5200;
 /** How long a ground order-confirmation ripple lasts when queuing a move/attack, in ms. */
 export const ORDER_CONFIRM_MS = 320;
+
+export interface OrderConfirmTarget {
+  key: string;
+  hex: Hex;
+  attack: boolean;
+}
+
+/**
+ * Accepted queued move/attack orders for the current turn, independent of unit selection and
+ * excluding persistent `goto` routes, so only newly queued orders trigger a ground ripple.
+ */
+export function queuedConfirmTargets(
+  orders: readonly Order[],
+  errors: readonly OrderError[] | undefined,
+  isAttackHex: (hex: Hex) => boolean,
+): OrderConfirmTarget[] {
+  const out: OrderConfirmTarget[] = [];
+  for (const [i, o] of orders.entries()) {
+    if (o.type !== 'MoveUnit' && o.type !== 'MoveUnitPath' && o.type !== 'RangedAttack') continue;
+    if (errors?.some((e) => e.index === i)) continue;
+    const hex = o.type === 'RangedAttack' ? o.target : o.to;
+    const attack = o.type === 'RangedAttack' || isAttackHex(hex);
+    out.push({ key: `${o.type}:${o.unit}:${hex.q},${hex.r}:${attack ? 1 : 0}`, hex, attack });
+  }
+  return out;
+}
 
 /** The breathing wash's strength, 0..1, on the selection clock (ms). A still map holds it at 0.5. */
 export function selectionBreath(t: number, still: boolean): number {

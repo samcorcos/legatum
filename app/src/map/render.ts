@@ -1807,6 +1807,18 @@ export function idleClipBoxes(view: PlayerView, cam: Camera, w: number, h: numbe
   return idleBoxes(view, t, { toScreen: (p) => worldToScreen(cam, w, h, p.x, p.y), hexPx, far: isFar(hexPx), w, h, dpr: 1 });
 }
 
+/** Screen-space CSS pixel boxes covering active ground order-confirmation ripples for clipped repaints. */
+export function orderConfirmClipBoxes(confirms: readonly { hex: Hex }[], cam: Camera, w: number, h: number): Rect[] {
+  if (!confirms.length) return [];
+  const hexPx = HEX_SIZE * cam.zoom;
+  const half = hexPx * 1.15 + 6;
+  return confirms.map((c) => {
+    const wp = hexToPixel(c.hex, HEX_SIZE);
+    const p = worldToScreen(cam, w, h, wp.x, wp.y);
+    return { x: p.x - half, y: p.y - half, w: half * 2, h: half * 2 };
+  });
+}
+
 /**
  * Where the hover mark and the route preview draw, in CSS pixels: what a frame repaints when only the tile under
  * the pointer changed (MapCanvas clips to these boxes for the old and the new hover instead of redrawing the map).
