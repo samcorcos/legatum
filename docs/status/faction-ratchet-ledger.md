@@ -1,7 +1,7 @@
 # Faction AI Ratchet Census Ledger
 
 - **Run ID:** `48152750017` · **Commit:** `e43f7943` · **Seeds:** `1210001..1211056 (1056 games)` · **Scored:** `1056/1056` (`panics: 0`)
-- **Sample status:** descriptive only (`768 < 1536` seats/faction; target recommendations suppressed)
+- **Sample status:** descriptive only (1056 < 2112 games; 768 < 1536 seats/faction)
 - **Best / Worst WR ratio:** `18.23% / 4.56% = 4.00x` (Pillar 8 target `<= 1.50x`)
 - **Active slots:** `Byzantium, Mongols, Rome` · **Cooldown:** `none`
 
@@ -19,6 +19,6 @@
 | 10 | Mongols | 768 | 10.68% [8.7, 13.1] | 41.4% | 25.8% | 2.60 | 2.51 | 3.04 | 3.52 | 8.51 | 29.2 | 23.8 | 18.0% | 17.3% | 23.3% | 135.3 |
 | 11 | Rome | 768 | 4.56% [3.3, 6.3] | 47.1% | 9.7% | 2.27 | 2.36 | 2.77 | 2.52 | 5.35 | 33.3 | 24.6 | 8.1% | 6.6% | 38.2% | 183.8 |
 
-## Target Selection
+## Manual Triage Note
 
-_Descriptive ledger only (`768` seats/faction < `1536` selection floor; pool disjoint `--all-factions` dispatches via repeatable `--dir` to reach 2,112 games / 1,536 seats per faction before automated target selection)._
+_Descriptive ranking for manual triage only (`#1160`): target selection requires two independent censuses plus pre-stint goal-reach, human-history, and kit-use triage._

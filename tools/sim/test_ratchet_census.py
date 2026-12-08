@@ -54,7 +54,7 @@ def _write_shard(directory: Path, name: str, games: list[dict]) -> None:
 
 
 class RatchetCensusTest(unittest.TestCase):
-    def test_summarize_paired_and_descriptive_suppression(self) -> None:
+    def test_summarize_paired_is_descriptive_and_marks_coverage(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             shard0 = root / "ai-bench-shard-0"
@@ -99,46 +99,34 @@ class RatchetCensusTest(unittest.TestCase):
             base = rc.load_games(str(root), "base", expected_shards=1)
             cand = rc.load_games(str(root), "cand", expected_shards=1)
             rows, meta = rc.summarize_single(cand)
-            self.assertEqual(meta, {"total_games": 3, "scored_games": 3, "panics": 0})
-            self.assertEqual(rows[0]["faction"], "India")
-            self.assertEqual(rows[1]["faction"], "Byzantium")
-            self.assertEqual(rows[2]["faction"], "Egypt")
+            self.assertEqual(meta["scored_games"], 3)
+            self.assertEqual(meta["panics"], 0)
+            self.assertFalse(meta["coverage_verified"])
+            self.assertEqual([r["faction"] for r in rows], ["India", "Byzantium", "Egypt"])
 
-            paired = rc.paired_target_report(base, cand, "Byzantium")
-            self.assertEqual(paired["seats"], 2)
-            self.assertEqual(paired["base_wins"], 0)
-            self.assertEqual(paired["cand_wins"], 1)
-            self.assertEqual(paired["gained"], 1)
-            self.assertEqual(paired["lost"], 0)
-            self.assertEqual(paired["non_target_games"], 1)
-            self.assertEqual(paired["non_target_diffs"], 0)
-            self.assertEqual(paired["base_panics"], 0)
-            self.assertEqual(paired["cand_panics"], 0)
-
-            # Default threshold (1,536 seats) suppresses target recommendations on small samples.
-            md_desc = rc.render_markdown(
-                rows, "Ledger", "123", "abc", "1001..1003", {"Egypt"}, set(), paired=paired, meta=meta
+            # Without expected_seeds, paired report explicitly labels coverage as partial/unverified.
+            paired_unverified = rc.paired_target_report(base, cand, "Byzantium")
+            self.assertFalse(paired_unverified["coverage_verified"])
+            self.assertEqual(paired_unverified["seats"], 2)
+            self.assertEqual(paired_unverified["gained"], 1)
+            self.assertEqual(paired_unverified["lost"], 0)
+            self.assertEqual(paired_unverified["non_target_games"], 1)
+            self.assertEqual(paired_unverified["non_target_diffs"], 0)
+            md_unv = rc.render_markdown(
+                rows, "Ledger", "123", "abc", "1001..1003", {"Egypt"}, set(), paired=paired_unverified, meta=meta
             )
-            self.assertIn("descriptive only", md_desc)
-            self.assertNotIn("## Next Recommended Targets", md_desc)
+            self.assertIn("partial / unverified seed coverage", md_unv)
+            self.assertIn("## Manual Triage Note", md_unv)
+            self.assertNotIn("## Next Recommended Targets", md_unv)
 
-            # When selection threshold is met, recommendations appear and exclude active/cooldown.
-            md_sel = rc.render_markdown(
-                rows,
-                "Ledger",
-                "123",
-                "abc",
-                "1001..1003",
-                {"Egypt"},
-                set(),
-                paired=paired,
-                meta=meta,
-                min_selection_seats=1,
+            # With expected_seeds matching 1001..1003, coverage is verified.
+            expected = rc.build_expected_seeds(1001, 3)
+            paired_verified = rc.paired_target_report(base, cand, "Byzantium", expected_seeds=expected)
+            self.assertTrue(paired_verified["coverage_verified"])
+            md_ver = rc.render_markdown(
+                rows, "Ledger", "123", "abc", "1001..1003", {"Egypt"}, set(), paired=paired_verified, meta=meta
             )
-            self.assertIn("selection-grade", md_sel)
-            self.assertIn("## Next Recommended Targets", md_sel)
-            nxt = rc.select_next_targets(rows, active={"Egypt"}, cooldown={"India"}, limit=3)
-            self.assertEqual([r["faction"] for r in nxt], ["Byzantium"])
+            self.assertIn("verified expected seeds", md_ver)
 
     def test_duplicate_seed_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -162,6 +150,34 @@ class RatchetCensusTest(unittest.TestCase):
             cand = rc.load_games(str(root), "cand")
             with self.assertRaisesRegex(ValueError, "Unpaired seeds"):
                 rc.paired_target_report(base, cand, "Egypt")
+
+    def test_shared_seed_omission_rejected_when_expected_seeds_given(self) -> None:
+        # Both arms omit seed 1002: equal-set check alone passes, but expected_seeds catches it.
+        g1 = _make_game(1001, [(0, "Rome", True, 10, 6, None)], [0])
+        g3 = _make_game(1003, [(0, "Rome", True, 10, 6, None)], [0])
+        base = {1001: g1, 1003: g3}
+        cand = {1001: g1, 1003: g3}
+        expected = rc.build_expected_seeds(1001, 3)
+        with self.assertRaisesRegex(ValueError, "missing 1 expected seed"):
+            rc.summarize_single(cand, expected_seeds=expected)
+        with self.assertRaisesRegex(ValueError, "missing 1 expected seed"):
+            rc.paired_target_report(base, cand, "Rome", expected_seeds=expected)
+
+    def test_incomplete_faction_coverage_flagged_even_at_1536_seats(self) -> None:
+        # A 1-faction Egypt-only fixture with 1,536 seats must stay descriptive-only and flag 1/11 factions.
+        rows = [{"faction": "Egypt", "n": 1536, "wr": 100.0}]
+        meta = {"total_games": 1536, "scored_games": 1536, "panics": 0, "coverage_verified": True}
+        status = rc.describe_sample_status(rows, meta, pooled_dirs=1)
+        self.assertIn("descriptive only", status)
+        self.assertIn("incomplete faction coverage (1/11)", status)
+        self.assertIn("1536 < 2112 games", status)
+
+        # Pooling across multiple --dir sources always notes unverified cross-dispatch provenance.
+        full_rows = [{"faction": f"F{i}", "n": 1536, "wr": 9.1} for i in range(11)]
+        full_meta = {"total_games": 2112, "scored_games": 2112, "panics": 0, "coverage_verified": True}
+        pooled_status = rc.describe_sample_status(full_rows, full_meta, pooled_dirs=2)
+        self.assertIn("descriptive only", pooled_status)
+        self.assertIn("cross-dispatch provenance unverified", pooled_status)
 
     def test_changed_roster_or_seat_order_rejected(self) -> None:
         base = {
@@ -193,7 +209,9 @@ class RatchetCensusTest(unittest.TestCase):
             1003: _make_game(1003, [], [], panic=True),
         }
         rows, meta = rc.summarize_single(cand)
-        self.assertEqual(meta, {"total_games": 3, "scored_games": 2, "panics": 1})
+        self.assertEqual(meta["total_games"], 3)
+        self.assertEqual(meta["scored_games"], 2)
+        self.assertEqual(meta["panics"], 1)
         self.assertEqual(rows[0]["n"], 2)
 
         paired = rc.paired_target_report(base, cand, "Rome")
@@ -232,7 +250,7 @@ class RatchetCensusTest(unittest.TestCase):
         self.assertIn("3.00 (1/2)", md)
         self.assertIn("5.00 (1/2)", md)
 
-    def test_incompatible_prefix_and_target_faction_and_multi_dir_pooling(self) -> None:
+    def test_incompatible_flags_and_multi_dir_pooling(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             d1 = Path(tmp) / "d1"
             d2 = Path(tmp) / "d2"
@@ -245,6 +263,8 @@ class RatchetCensusTest(unittest.TestCase):
 
             with self.assertRaises(SystemExit):
                 rc.main(["summarize", "--dir", str(d1), "--prefix", "base", "--target-faction", "Rome"])
+            with self.assertRaises(SystemExit):
+                rc.main(["summarize", "--dir", str(d1), "--expected-seed-start", "1001"])
 
     def test_seed_blocks_and_stats(self) -> None:
         self.assertEqual(rc.seed_start_for_block(0), 1_210_001)

@@ -3,10 +3,10 @@
 
 Dispatches `--all-factions` Hard censuses through `.github/workflows/ai-bench.yml`
 and summarizes downloaded shard JSONs (single or pooled disjoint dispatches) into
-a ranked 11-faction leaderboard with 95% Wilson intervals, survival/economy/
-elimination triage metrics, paired before/after checks (with exact McNemar
-p-values, exact seat-by-seat roster verification, panic accounting, and
-non-target-lobby diff verification), and selection-grade next-faction targeting.
+a descriptive ranked 11-faction leaderboard with 95% Wilson intervals, survival/
+economy/elimination triage metrics, and paired before/after checks (with exact
+McNemar p-values, exact seat-by-seat roster verification, expected-seed coverage
+verification, panic accounting, and non-target-lobby diff verification).
 
 Standard library only; reuses shard/pair validation helpers from
 `tools/sim/summarize_matrix.py`.
@@ -37,7 +37,9 @@ import summarize_matrix  # noqa: E402
 # Deterministic disjoint seed blocks (100,000 seeds apart) so rolling censuses rotate cleanly.
 SEED_BLOCK_BASE = 1_210_001
 SEED_BLOCK_STRIDE = 100_000
-# Fable's #1160 selection floor: 2,112 eight-player all-faction games = 1,536 seats/faction.
+# Fable's #1160 census coverage floor: 2,112 eight-player all-faction games = 1,536 seats/faction across 11 factions.
+EXPECTED_FACTION_COUNT = 11
+SELECTION_MIN_GAMES = 2112
 SELECTION_MIN_SEATS_PER_FACTION = 1536
 
 
@@ -62,6 +64,14 @@ def seed_start_for_block(block: int) -> int:
     if block < 0:
         raise ValueError("seed block must be >= 0")
     return SEED_BLOCK_BASE + block * SEED_BLOCK_STRIDE
+
+
+def build_expected_seeds(seed_start: int, total_games: int) -> list[int]:
+    """Build an exact contiguous expected-seed list using summarize_matrix's u64-safe planner."""
+    plan = summarize_matrix.plan_shard_seeds(seed_start, shards=1, games_per_shard=total_games)
+    start = int(plan[0]["seed"])
+    end = int(plan[0]["seed_end"])
+    return list(range(start, end + 1))
 
 
 def _load_json(path: str) -> dict[str, Any]:
@@ -148,11 +158,37 @@ def _game_panicked(game: dict[str, Any]) -> bool:
     return bool(game.get("panic"))
 
 
-def summarize_single(games: dict[int, dict[str, Any]]) -> tuple[list[dict[str, Any]], dict[str, int]]:
+def _verify_expected_seeds(
+    games: dict[int, dict[str, Any]],
+    expected_seeds: list[int],
+    arm_label: str,
+) -> list[int]:
+    expected_set = set(expected_seeds)
+    actual_set = set(games)
+    missing = sorted(expected_set - actual_set)
+    extra = sorted(actual_set - expected_set)
+    if missing or extra:
+        raise ValueError(
+            f"Incomplete seed coverage in {arm_label}: "
+            f"missing {len(missing)} expected seed(s), {len(extra)} unexpected seed(s)"
+        )
+    return sorted(expected_seeds)
+
+
+def summarize_single(
+    games: dict[int, dict[str, Any]],
+    expected_seeds: list[int] | None = None,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    if expected_seeds is not None:
+        seeds = _verify_expected_seeds(games, expected_seeds, "census")
+    else:
+        seeds = sorted(games)
+
     by_fac: dict[str, list[dict[str, Any]]] = defaultdict(list)
     panics = 0
     scored_games = 0
-    for g in games.values():
+    for seed in seeds:
+        g = games[seed]
         if _game_panicked(g):
             panics += 1
             continue
@@ -216,10 +252,12 @@ def summarize_single(games: dict[int, dict[str, Any]]) -> tuple[list[dict[str, A
             }
         )
     out.sort(key=lambda r: (-r["wr"], r["faction"]))
-    meta = {
-        "total_games": len(games),
+    meta: dict[str, Any] = {
+        "total_games": len(seeds),
         "scored_games": scored_games,
         "panics": panics,
+        "factions_seen": len(out),
+        "coverage_verified": expected_seeds is not None,
     }
     return out, meta
 
@@ -228,14 +266,20 @@ def paired_target_report(
     base_games: dict[int, dict[str, Any]],
     cand_games: dict[int, dict[str, Any]],
     target_faction: str,
+    expected_seeds: list[int] | None = None,
 ) -> dict[str, Any]:
-    if set(base_games) != set(cand_games):
-        only_b = sorted(set(base_games) - set(cand_games))
-        only_c = sorted(set(cand_games) - set(base_games))
-        raise ValueError(
-            f"Unpaired seeds between arms: {len(only_b)} baseline-only, {len(only_c)} candidate-only"
-        )
-    seeds = sorted(base_games)
+    if expected_seeds is not None:
+        _verify_expected_seeds(base_games, expected_seeds, "baseline")
+        seeds = _verify_expected_seeds(cand_games, expected_seeds, "candidate")
+    else:
+        if set(base_games) != set(cand_games):
+            only_b = sorted(set(base_games) - set(cand_games))
+            only_c = sorted(set(cand_games) - set(base_games))
+            raise ValueError(
+                f"Unpaired seeds between arms: {len(only_b)} baseline-only, {len(only_c)} candidate-only"
+            )
+        seeds = sorted(base_games)
+
     if not seeds:
         raise ValueError("No paired seeds found between baseline and candidate shards")
 
@@ -305,6 +349,7 @@ def paired_target_report(
         "faction": target_faction,
         "paired_games": len(seeds),
         "scored_games": scored_games,
+        "coverage_verified": expected_seeds is not None,
         "base_panics": base_panics,
         "cand_panics": cand_panics,
         "seats": seats,
@@ -325,24 +370,43 @@ def paired_target_report(
     }
 
 
-def select_next_targets(
-    rows: list[dict[str, Any]],
-    active: set[str],
-    cooldown: set[str],
-    limit: int = 3,
-) -> list[dict[str, Any]]:
-    """Pick the lowest-WR factions not currently active or on cooldown."""
-    eligible = [r for r in rows if r["faction"] not in active and r["faction"] not in cooldown]
-    eligible.sort(key=lambda r: (r["wr"], r["alive_pct"], r["faction"]))
-    return eligible[:limit]
-
-
 def _fmt_checkpoint(mean_val: float | None, obs: int, total: int) -> str:
     if mean_val is None:
         return "n/a (0)"
     if obs < total:
         return f"{mean_val:.2f} ({obs}/{total})"
     return f"{mean_val:.2f}"
+
+
+def describe_sample_status(
+    rows: list[dict[str, Any]],
+    meta: dict[str, Any] | None,
+    *,
+    pooled_dirs: int = 1,
+) -> str:
+    """Return an explicit descriptive status covering faction count, games, seats, and provenance."""
+    factions_seen = len(rows)
+    min_seats = min((r["n"] for r in rows), default=0)
+    total_games = int((meta or {}).get("total_games") or 0)
+    coverage_verified = bool((meta or {}).get("coverage_verified"))
+    caveats: list[str] = []
+    if factions_seen < EXPECTED_FACTION_COUNT:
+        caveats.append(f"incomplete faction coverage ({factions_seen}/{EXPECTED_FACTION_COUNT})")
+    if total_games < SELECTION_MIN_GAMES:
+        caveats.append(f"{total_games} < {SELECTION_MIN_GAMES} games")
+    if min_seats < SELECTION_MIN_SEATS_PER_FACTION:
+        caveats.append(f"{min_seats} < {SELECTION_MIN_SEATS_PER_FACTION} seats/faction")
+    if not coverage_verified:
+        caveats.append("unverified seed coverage")
+    if pooled_dirs > 1:
+        caveats.append(f"pooled across {pooled_dirs} directories (cross-dispatch provenance unverified)")
+    if caveats:
+        return f"descriptive only ({'; '.join(caveats)})"
+    return (
+        f"descriptive full-coverage sample "
+        f"({EXPECTED_FACTION_COUNT}/{EXPECTED_FACTION_COUNT} factions, "
+        f"{total_games} games, >= {SELECTION_MIN_SEATS_PER_FACTION} seats/faction, verified seeds)"
+    )
 
 
 def render_markdown(
@@ -354,14 +418,12 @@ def render_markdown(
     active: set[str],
     cooldown: set[str],
     paired: dict[str, Any] | None = None,
-    meta: dict[str, int] | None = None,
-    min_selection_seats: int = SELECTION_MIN_SEATS_PER_FACTION,
+    meta: dict[str, Any] | None = None,
+    pooled_dirs: int = 1,
 ) -> str:
     top_wr = rows[0]["wr"] if rows else 0.0
     bot_wr = rows[-1]["wr"] if rows else 0.0
     ratio = (top_wr / bot_wr) if bot_wr > 0 else float("inf")
-    min_seats = min((r["n"] for r in rows), default=0)
-    selection_grade = bool(rows) and min_seats >= min_selection_seats
     panics = (meta or {}).get("panics", 0)
     scored_games = (meta or {}).get("scored_games")
     total_games = (meta or {}).get("total_games")
@@ -370,16 +432,12 @@ def render_markdown(
         if scored_games is not None and total_games is not None
         else f" · **Panics:** `{panics}`"
     )
-    grade_note = (
-        f"selection-grade (`>= {min_selection_seats}` seats/faction)"
-        if selection_grade
-        else f"descriptive only (`{min_seats} < {min_selection_seats}` seats/faction; target recommendations suppressed)"
-    )
+    status_note = describe_sample_status(rows, meta, pooled_dirs=pooled_dirs)
     lines = [
         f"# {title}",
         "",
         f"- **Run ID:** `{run_id or 'local'}` · **Commit:** `{commit or 'unknown'}` · **Seeds:** `{seeds_desc}`{game_note}",
-        f"- **Sample status:** {grade_note}",
+        f"- **Sample status:** {status_note}",
         f"- **Best / Worst WR ratio:** `{top_wr:.2f}% / {bot_wr:.2f}% = {ratio:.2f}x` (Pillar 8 target `<= 1.50x`)",
         f"- **Active slots:** `{', '.join(sorted(active)) or 'none'}` · **Cooldown:** `{', '.join(sorted(cooldown)) or 'none'}`",
         "",
@@ -397,35 +455,24 @@ def render_markdown(
             f"{r['tech']:.1f} | {r['bld']:.1f} | {r['elim_lt60_pct']:.1f}% | "
             f"{r['elim_mid_pct']:.1f}% | {r['elim_late_pct']:.1f}% | {r['elim_turn']:.1f} |"
         )
-    if selection_grade:
-        nxt = select_next_targets(rows, active, cooldown, limit=3)
-        if nxt:
-            lines.extend(["", "## Next Recommended Targets (excluding active & cooldown)", ""])
-            for r in nxt:
-                lines.append(
-                    f"- **{r['faction']}** — `{r['wr']:.2f}%` WR (`[{r['ci_lo']:.1f}%, {r['ci_hi']:.1f}%]`), "
-                    f"`Alive {r['alive_pct']:.1f}%`, `WR|Alive {r['wr_alive']:.1f}%`, "
-                    f"`EndC {r['endc']:.2f}` (`AlvEndC {r['alive_endc']:.2f}`), `Bld {r['bld']:.1f}`"
-                )
-    else:
-        lines.extend(
-            [
-                "",
-                "## Target Selection",
-                "",
-                f"_Descriptive ledger only (`{min_seats}` seats/faction < `{min_selection_seats}` selection floor; "
-                f"pool disjoint `--all-factions` dispatches via repeatable `--dir` to reach 2,112 games / "
-                f"1,536 seats per faction before automated target selection)._",
-            ]
-        )
+    lines.extend(
+        [
+            "",
+            "## Manual Triage Note",
+            "",
+            "_Descriptive ranking for manual triage only (`#1160`): target selection requires "
+            "two independent censuses plus pre-stint goal-reach, human-history, and kit-use triage._",
+        ]
+    )
     if paired:
+        cov_label = "verified expected seeds" if paired.get("coverage_verified") else "partial / unverified seed coverage"
         lines.extend(
             [
                 "",
                 f"## Paired Candidate Check ({paired['faction']})",
                 "",
                 f"- **Paired games:** `{paired['scored_games']}/{paired['paired_games']}` scored "
-                f"(panics: base `{paired['base_panics']}`, cand `{paired['cand_panics']}`)",
+                f"({cov_label}; panics: base `{paired['base_panics']}`, cand `{paired['cand_panics']}`)",
                 f"- **WR:** `{paired['base_wins']}/{paired['seats']} ({paired['base_wr']:.2f}%)` -> "
                 f"`{paired['cand_wins']}/{paired['seats']} ({paired['cand_wr']:.2f}%)` "
                 f"(**`{paired['delta_pp']:+.2f} pp`**, flips `+{paired['gained']}/-{paired['lost']}`, "
@@ -474,15 +521,24 @@ def cmd_summarize(args: argparse.Namespace) -> int:
         raise SystemExit(
             "ratchet_census: --target-faction compares cand against base and cannot be combined with --prefix base"
         )
+    if (args.expected_seed_start is None) != (args.expected_games is None):
+        raise SystemExit(
+            "ratchet_census: --expected-seed-start and --expected-games must be provided together"
+        )
     try:
+        expected_seeds = (
+            build_expected_seeds(args.expected_seed_start, args.expected_games)
+            if args.expected_seed_start is not None
+            else None
+        )
         cand = load_games(args.dir, args.prefix, expected_shards=args.expected_shards)
         seeds = sorted(cand.keys())
         seeds_desc = f"{seeds[0]}..{seeds[-1]} ({len(seeds)} games)" if seeds else "none"
-        rows, meta = summarize_single(cand)
+        rows, meta = summarize_single(cand, expected_seeds=expected_seeds)
         paired = None
         if args.target_faction:
             base = load_games(args.dir, "base", expected_shards=args.expected_shards)
-            paired = paired_target_report(base, cand, args.target_faction)
+            paired = paired_target_report(base, cand, args.target_faction, expected_seeds=expected_seeds)
     except ValueError as exc:
         raise SystemExit(f"ratchet_census: {exc}") from exc
 
@@ -498,6 +554,7 @@ def cmd_summarize(args: argparse.Namespace) -> int:
         cooldown=cooldown,
         paired=paired,
         meta=meta,
+        pooled_dirs=len(args.dir),
     )
     if args.out:
         Path(args.out).parent.mkdir(parents=True, exist_ok=True)
@@ -531,6 +588,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     p_sum.add_argument("--prefix", default="cand", choices=["cand", "base"])
     p_sum.add_argument("--expected-shards", type=int, default=None, help="Verify shard 00..N-1 presence per --dir")
+    p_sum.add_argument("--expected-seed-start", type=int, default=None, help="Verify exact seed range start")
+    p_sum.add_argument("--expected-games", type=int, default=None, help="Verify exact expected game count")
     p_sum.add_argument("--target-faction", default=None, help="Run paired cand-vs-base check for this faction")
     p_sum.add_argument("--active", default="", help="Comma-separated factions currently in active stints")
     p_sum.add_argument("--cooldown", default="", help="Comma-separated factions on cooldown")
