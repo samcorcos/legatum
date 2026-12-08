@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { buildSetup, newLobby, problems, setObserver } from './lobby';
@@ -227,7 +227,7 @@ describe('AI-vs-AI Observer Mode', () => {
         dispatchEvent: vi.fn(),
       })),
     });
-    // jsdom does not implement HTMLDialogElement.prototype.showModal/close natively
+    // Shim HTMLDialogElement.prototype.showModal/close if the test DOM lacks them
     if (!HTMLDialogElement.prototype.showModal) {
       HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
     }

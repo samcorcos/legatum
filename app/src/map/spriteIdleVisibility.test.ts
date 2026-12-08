@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UnitView } from '../types';
 import { hexToPixel } from '../hex';
@@ -117,6 +117,7 @@ function makeInput(view: RenderInput['view'], cam: { x: number; y: number; zoom:
 describe('draw() spriteIdle visibility bounds', () => {
   const OrigImage = globalThis.Image;
   const OrigPath2D = globalThis.Path2D;
+  const OrigOffscreenCanvas = globalThis.OffscreenCanvas;
 
   beforeEach(() => {
     // Stub HTMLImageElement so sheet images finish loading synchronously on src assignment.
@@ -146,13 +147,16 @@ describe('draw() spriteIdle visibility bounds', () => {
     }
     vi.stubGlobal('Image', SyncImage);
     vi.stubGlobal('Path2D', StubPath2D);
-    // Stub canvas.getContext so sprites.ts offscreen canvases work in jsdom.
+    // The test DOM's OffscreenCanvas has no 2D context: hide it so map canvases are plain
+    // <canvas> elements, then stub canvas.getContext so they draw into a mock.
+    vi.stubGlobal('OffscreenCanvas', undefined);
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => mockCtx());
   });
 
   afterEach(() => {
     vi.stubGlobal('Image', OrigImage);
     vi.stubGlobal('Path2D', OrigPath2D);
+    vi.stubGlobal('OffscreenCanvas', OrigOffscreenCanvas);
     vi.restoreAllMocks();
   });
 
