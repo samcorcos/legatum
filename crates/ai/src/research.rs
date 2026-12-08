@@ -540,6 +540,13 @@ impl Planner<'_> {
             {
                 120
             }
+            TechId::Education | TechId::PrintingPress | TechId::Electronics | TechId::Flight
+                if self.faction == legatum_core::Faction::Byzantium
+                    && self.difficulty == legatum_core::AiDifficulty::Hard
+                    && self.view().research.known.contains(&TechId::IronWorking) =>
+            {
+                100
+            }
             _ => 0,
         };
         let work_priority = if self.view().turn >= self.decisions.work_plan_turn as u32
@@ -618,7 +625,17 @@ impl Planner<'_> {
                         20
                     }
                 }
-                TechId::Engineering => 60 + k.military + if arms_race { 80 } else { 0 },
+                TechId::Engineering => {
+                    60 + k.military
+                        + if arms_race { 80 } else { 0 }
+                        + if self.faction == legatum_core::Faction::Byzantium
+                            && self.difficulty == legatum_core::AiDifficulty::Hard
+                        {
+                            40
+                        } else {
+                            0
+                        }
+                }
                 TechId::IronWorking => {
                     // This technology is also the first chance to see Iron. Price that
                     // information when our cities and army are ready to use Iron supply.

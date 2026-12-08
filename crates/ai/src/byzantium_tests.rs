@@ -581,3 +581,68 @@ fn existential_recall_counts_distance_two_incrementally_and_calls_farther_spare(
         p.orders
     );
 }
+
+#[test]
+fn hard_byzantium_buys_affordable_city_before_banking_and_skips_savings_at_war() {
+    // Two profitable buyable cities: city 11 is affordable now (350g, pop 4), city 12 is
+    // larger/higher gain (pop 9) but unaffordable now (550g, reachable within bank turns).
+    // Hard Byzantium should buy city 11 immediately rather than banking for city 12.
+    let mut v = ViewBuilder::new(20, 12)
+        .faction(Faction::Byzantium)
+        .city(1, ME, off(2, 2), 6)
+        .city(11, ENEMY, off(8, 2), 4)
+        .city(12, ENEMY, off(14, 2), 9)
+        .build();
+    v.turn = 60;
+    peace(&mut v, ME, ENEMY);
+    v.economy.gold = 400;
+    v.economy.gold_per_turn = breakdown(40);
+    let mut expensive = buy(12, ME, 550, Some("Needs 550 Gold: you have 400"));
+    expensive.short_of_gold = 150;
+    v.city_buys = vec![buy(11, ME, 350, None), expensive.clone()];
+    let mut p = planner(&v);
+    p.plan_city_purchase();
+    assert_eq!(buys(&p), vec![CityId(11)]);
+
+    // When only unaffordable city 12 is available and Hard Byzantium is at war, it must NOT
+    // freeze Gold in `city_buy_savings` (so modernization upgrades stay unlocked).
+    let mut v_war = ViewBuilder::new(20, 12)
+        .faction(Faction::Byzantium)
+        .city(1, ME, off(2, 2), 6)
+        .city(12, ENEMY, off(14, 2), 9)
+        .build();
+    v_war.turn = 60;
+    v_war.economy.gold = 400;
+    v_war.economy.gold_per_turn = breakdown(40);
+    v_war.city_buys = vec![expensive];
+    let mut p_war = planner(&v_war);
+    p_war.plan_city_purchase();
+    assert!(buys(&p_war).is_empty());
+    assert_eq!(
+        p_war.city_buy_savings, 0,
+        "Hard Byzantium must not lock Gold in city_buy_savings while at war"
+    );
+}
+
+#[test]
+fn hard_byzantium_defers_slow_walls_of_constantinople_early_and_scales_when_ready() {
+    let mut v = ViewBuilder::new(20, 12)
+        .faction(Faction::Byzantium)
+        .city_with_detail(1, ME, off(2, 2), 5)
+        .build();
+    v.turn = 60;
+    let p_early = planner(&v);
+    // 35 turns at T60 (> 24 turns and < T95): defer so Constantinople snowballs first.
+    assert_eq!(p_early.constantinople_walls_value(&v.cities[0], 35), 0);
+    // Once build time drops to <= 24 turns, it scores strongly with duration scaling.
+    assert_eq!(
+        p_early.constantinople_walls_value(&v.cities[0], 20),
+        375 * 20
+    );
+
+    // At T95+, even a >24-turn build is no longer deferred.
+    let mut v_late = v.clone();
+    v_late.turn = 95;
+    let p_late = planner(&v_late);
+    assert!(p_late.constantinople_walls_value(&v_late.cities[0], 28) > 0);
+}

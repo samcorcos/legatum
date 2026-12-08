@@ -184,14 +184,33 @@ impl Planner<'_> {
                 || (income > 0
                     && (need + income - 1) / income <= self.decisions.buy_city_bank_turns)
         };
-        let Some(best) = good.iter().filter(reach).max_by_key(key).copied() else {
+        let best = if self.difficulty == legatum_core::AiDifficulty::Hard {
+            // Hard Byzantium: always buy an affordable profitable city immediately rather than
+            // holding Gold for a slightly higher-gain unaffordable city several turns away.
+            good.iter()
+                .filter(|a| affordable(a))
+                .max_by_key(key)
+                .or_else(|| good.iter().filter(reach).max_by_key(key))
+                .copied()
+        } else {
+            good.iter().filter(reach).max_by_key(key).copied()
+        };
+        let Some(best) = best else {
             return;
         };
         if affordable(&best) {
             self.orders.push(Order::BuyCity { city: best.city });
             self.gold_left -= best.price;
         } else {
-            self.city_buy_savings = best.price;
+            // Hard Byzantium: never freeze treasury in `city_buy_savings` while at war with any
+            // empire so Gold stays available for army modernization upgrades and defenders.
+            let at_war_any = self.difficulty == legatum_core::AiDifficulty::Hard
+                && v.players
+                    .iter()
+                    .any(|p| p.alive && !p.id.is_barbarian() && v.at_war(v.me, p.id));
+            if !at_war_any {
+                self.city_buy_savings = best.price;
+            }
         }
     }
 
@@ -385,7 +404,7 @@ impl Planner<'_> {
 
     /// Fresh combat value of the strongest non-Scout combat unit the capital can train,
     /// used as the quality baseline so obsolete units are not counted as modern guards.
-    fn byz_capital_reference_unit_value(&self, city: &CityView) -> i32 {
+    pub(crate) fn byz_capital_reference_unit_value(&self, city: &CityView) -> i32 {
         city.detail
             .as_ref()
             .into_iter()
@@ -435,19 +454,45 @@ impl Planner<'_> {
     }
 
     /// Whether `u` is an upgradeable defender near Constantinople while Constantinople is
-    /// existentially threatened and under-defended.
+    /// existentially threatened and under-defended, OR (Hard Byzantium) when an at-War enemy is
+    /// within 6 hexes of Constantinople and `u` stands within 2 hexes.
     pub(crate) fn byz_capital_defender_upgrade(&self, u: &UnitView) -> bool {
-        if self.decisions.byz_capital_existential == 0 || u.upgrade_cost.is_none() {
+        if u.upgrade_cost.is_none() {
             return false;
         }
-        let Some((cap_id, _)) = self.byz_capital_under_existential_threat() else {
-            return false;
-        };
-        self.ctx
-            .own_cities
-            .iter()
-            .find(|c| c.id == cap_id)
-            .is_some_and(|cap| u.pos.distance(cap.pos) <= 3)
+        if let Some((cap_id, _)) = self.byz_capital_under_existential_threat() {
+            return self
+                .ctx
+                .own_cities
+                .iter()
+                .find(|c| c.id == cap_id)
+                .is_some_and(|cap| u.pos.distance(cap.pos) <= 3);
+        }
+        if self.faction == Faction::Byzantium && self.difficulty == legatum_core::AiDifficulty::Hard
+        {
+            let Some(cap) = self
+                .ctx
+                .own_cities
+                .iter()
+                .copied()
+                .find(|c| self.byz_capital_riders(c) > 0)
+            else {
+                return false;
+            };
+            if u.pos.distance(cap.pos) > 2 {
+                return false;
+            }
+            let v = self.view();
+            return v.units.iter().any(|e| {
+                e.military
+                    && e.kind != UnitKind::Scout
+                    && !e.owner.is_barbarian()
+                    && v.at_war(v.me, e.owner)
+                    && e.pos.distance(cap.pos) <= 6
+                    && self.ctx.reachable(e.pos, cap.pos)
+            });
+        }
+        false
     }
 
     /// Production value of training a reinforcing combat unit in a nearby non-capital Byzantine
@@ -469,13 +514,59 @@ impl Planner<'_> {
         }
     }
 
-    /// Emergency Gold purchase for Constantinople (Walls/UpgradeWalls or strongest combat unit)
-    /// when `byz_capital_existential` is enabled and Constantinople remains under-defended after
-    /// local defender upgrades.
+    /// Emergency Gold purchase for Constantinople (Walls/UpgradeWalls, AirDefence, or strongest
+    /// combat unit) when `byz_capital_existential` is enabled and Constantinople remains
+    /// under-defended after local defender upgrades, OR for Hard Byzantium when an at-War enemy
+    /// is within 7 hexes of Constantinople and fewer than 3 friendly combat units stand within 2
+    /// hexes.
     pub(crate) fn buy_byz_capital_defense(&mut self) {
-        let Some((cap_id, threat)) = self.byz_capital_under_existential_threat() else {
-            return;
-        };
+        let (cap_id, local_defense_zero) =
+            if let Some((id, threat)) = self.byz_capital_under_existential_threat() {
+                (id, threat.local_defense == 0)
+            } else if self.faction == Faction::Byzantium
+                && self.difficulty == legatum_core::AiDifficulty::Hard
+            {
+                let Some(capital) = self
+                    .ctx
+                    .own_cities
+                    .iter()
+                    .copied()
+                    .find(|c| self.byz_capital_riders(c) > 0)
+                else {
+                    return;
+                };
+                let v = self.view();
+                let walls_damaged =
+                    capital.walls_max_hp > 0 && capital.walls_hp * 4 < capital.walls_max_hp * 3;
+                let war_close = walls_damaged
+                    || v.units.iter().any(|u| {
+                        u.military
+                            && u.kind != UnitKind::Scout
+                            && !u.owner.is_barbarian()
+                            && v.at_war(v.me, u.owner)
+                            && u.pos.distance(capital.pos) <= 7
+                            && self.ctx.reachable(u.pos, capital.pos)
+                    });
+                if !war_close {
+                    return;
+                }
+                let local_units = self
+                    .ctx
+                    .own_units
+                    .iter()
+                    .filter(|u| {
+                        legatum_core::rules::is_military(u.kind)
+                            && u.kind != UnitKind::Scout
+                            && u.pos.distance(capital.pos) <= 2
+                    })
+                    .count();
+                if local_units >= 3 && !walls_damaged {
+                    return;
+                }
+                (capital.id, local_units == 0)
+            } else {
+                return;
+            };
         let Some(capital) = self.ctx.own_cities.iter().copied().find(|c| c.id == cap_id) else {
             return;
         };
@@ -532,13 +623,40 @@ impl Planner<'_> {
                     .min_by_key(|(cost, _)| *cost)
             })
             .flatten();
+        let flight_era = legatum_core::eras::era_of_tech(legatum_core::TechId::Flight);
+        let v_air = self.view();
+        let war_air_threat = self.faction == Faction::Byzantium
+            && self.difficulty == legatum_core::AiDifficulty::Hard
+            && v_air.players.iter().any(|p| {
+                p.alive
+                    && !p.id.is_barbarian()
+                    && v_air.at_war(v_air.me, p.id)
+                    && v_air.era_of(p.id) >= flight_era
+            });
+        let best_air_def = war_air_threat
+            .then(|| {
+                d.options
+                    .iter()
+                    .find(|o| {
+                        o.item
+                            == ProductionItem::Building {
+                                building: BuildingKind::AirDefence,
+                            }
+                            && o.buy_blocker.is_none()
+                            && o.buy_cost.is_some_and(|c| c <= budget)
+                    })
+                    .and_then(|o| Some((o.buy_cost?, o.item)))
+            })
+            .flatten();
 
-        let pick = if threat.local_defense == 0 {
+        let pick = if local_defense_zero {
             best_unit
                 .map(|(_, _, item, cost)| (item, cost))
                 .or_else(|| best_walls.map(|(cost, item)| (item, cost)))
         } else if walls_urgent && best_walls.is_some() {
             best_walls.map(|(cost, item)| (item, cost))
+        } else if let Some((cost, item)) = best_air_def {
+            Some((item, cost))
         } else {
             best_unit.map(|(_, _, item, cost)| (item, cost))
         };
