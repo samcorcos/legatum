@@ -3849,6 +3849,50 @@ mod peace_army_site_tests {
         p_on.prepare_hard_defense();
         assert!(p_on.ctx.settler_danger[scout_idx]);
 
+        // Above-floor threshold control: settler_risk_escort = 60 > 50% early floor -> not marked.
+        let mut p_high_thresh = planner(&view, 7);
+        p_high_thresh.difficulty = AiDifficulty::Hard;
+        p_high_thresh.decisions.peace_settler_capture = 0;
+        p_high_thresh.decisions.early_settler_escort = 3;
+        p_high_thresh.decisions.settler_risk_escort = 60;
+        p_high_thresh.prepare_hard_defense();
+        assert!(!p_high_thresh.ctx.settler_danger[scout_idx]);
+
+        // Verify Settler route decision respects the danger map: a Settler on cap_pos trying to
+        // move to a passable tile adjacent to the peaceful Scout avoids the Scout's reach when
+        // early_settler_escort=3 (unlike gene=0), while a distant safe tile proceeds in both.
+        if let Some(settler) = view
+            .units
+            .iter()
+            .find(|u| u.owner == me && u.kind == UnitKind::Settler)
+            .cloned()
+            && let Some(exposed_tile) = scout_pos.neighbors().into_iter().find(|&h| {
+                h != cap_pos
+                    && h != scout_pos
+                    && view
+                        .index(h)
+                        .is_some_and(|i| p_on.ctx.settler_danger[i] && !p_off.ctx.settler_danger[i])
+                    && view.tile(h).is_some_and(|t| {
+                        t.terrain.is_some_and(|tr| {
+                            tr.is_land() && tr != legatum_core::Terrain::Mountains
+                        })
+                    })
+            })
+        {
+            p_off.move_settler(&settler, exposed_tile);
+            p_on.move_settler(&settler, exposed_tile);
+            let off_steps_exposed = p_off.orders.iter().any(|o| matches!(o, Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. } if *to == exposed_tile));
+            let on_steps_exposed = p_on.orders.iter().any(|o| matches!(o, Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. } if *to == exposed_tile));
+            assert!(
+                off_steps_exposed,
+                "gene=0 should walk onto peaceful-Scout-reachable tile"
+            );
+            assert!(
+                !on_steps_exposed,
+                "gene=3 should refuse to walk onto peaceful-Scout-reachable tile"
+            );
+        }
+
         state.turn = 60;
         let late_view = legatum_core::player_view(&state, me);
         let mut p_late = planner(&late_view, 7);
