@@ -30,6 +30,7 @@ SHEETS = {
 LOOSE_PIECES = [
     ('mine', 'pieces-sheet.png', 4, 3, 184, 'works', {'works': [1, 2, 3, 4], 'heap': [5, 6, 7, 8], 'detail': [9, 10, 11, 12]}),
     ('quarry', 'quarry-sheet.png', 4, 3, 184, 'work', {'cut': [1, 2, 3, 4], 'block': [5, 6, 7, 8], 'work': [9, 10, 11, 12]}),
+    ('pasture', 'pasture-sheet.png', 4, 3, 184, 'pen', {'pen': [1, 2, 3, 4], 'shelter': [5, 6, 7, 8], 'detail': [9, 10, 11, 12]}),
 ]
 
 
