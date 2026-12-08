@@ -83,6 +83,19 @@ fn planner(v: &PlayerView) -> Planner<'_> {
     p
 }
 
+fn hard_byz_planner(v: &PlayerView) -> Planner<'_> {
+    let mut p = planner(v);
+    p.knobs = crate::knobs::Knobs::for_faction_difficulty(
+        Faction::Byzantium,
+        legatum_core::AiDifficulty::Hard,
+    );
+    p.decisions = crate::params::DecisionParams::builtin_for_difficulty(
+        Faction::Byzantium,
+        legatum_core::AiDifficulty::Hard,
+    );
+    p
+}
+
 fn buys(p: &Planner<'_>) -> Vec<CityId> {
     p.orders
         .iter()
@@ -645,4 +658,292 @@ fn hard_byzantium_defers_slow_walls_of_constantinople_early_and_scales_when_read
     v_late.turn = 95;
     let p_late = planner(&v_late);
     assert!(p_late.constantinople_walls_value(&v_late.cities[0], 28) > 0);
+}
+
+#[test]
+fn hard_byzantium_production_chooser_enforces_walls_start_threshold_and_keeps_started_build() {
+    use legatum_core::BuildingKind;
+    use legatum_core::economy::CityYields;
+    use legatum_core::view::ProductionOption;
+
+    let opt = |item: ProductionItem, cost: i32, turns: i32| ProductionOption {
+        item,
+        cost,
+        production_stored: 0,
+        production_banked: 0,
+        buy_cost: None,
+        buy_blocker: None,
+        buy_block: None,
+        buy_quote: Default::default(),
+        yields: CityYields::empty(),
+        turns,
+        supply_need: None,
+        resource_blocker: None,
+        improvement: None,
+        upkeep: None,
+        wonder: None,
+    };
+
+    let mut v = ViewBuilder::new(20, 12)
+        .faction(Faction::Byzantium)
+        .city_with_detail(1, ME, off(2, 2), 5)
+        .unit(1, ME, UnitKind::Spearman, off(2, 2))
+        .build();
+    v.turn = 60;
+    let d = v.cities[0].detail.as_mut().unwrap();
+    d.options = vec![
+        opt(
+            ProductionItem::Building {
+                building: BuildingKind::WallsOfConstantinople,
+            },
+            600,
+            35,
+        ),
+        opt(
+            ProductionItem::Building {
+                building: BuildingKind::Granary,
+            },
+            60,
+            4,
+        ),
+    ];
+    let mut p = planner(&v);
+    p.plan_cities();
+    let chosen = p.orders.iter().find_map(|o| match o {
+        Order::SetProduction { item, .. } => Some(*item),
+        _ => None,
+    });
+    assert_eq!(
+        chosen,
+        Some(ProductionItem::Building {
+            building: BuildingKind::Granary,
+        }),
+        "unstarted >24-turn WallsOfConstantinople before T95 must score 0 and lose to Granary"
+    );
+
+    // Once WallsOfConstantinople is already underway, the chooser keeps it even if >24 turns remain.
+    let mut v_started = v.clone();
+    v_started.cities[0].detail.as_mut().unwrap().producing = Some(ProductionItem::Building {
+        building: BuildingKind::WallsOfConstantinople,
+    });
+    let mut p_started = planner(&v_started);
+    p_started.plan_cities();
+    let chosen_started = p_started.orders.iter().find_map(|o| match o {
+        Order::SetProduction { item, .. } => Some(*item),
+        _ => None,
+    });
+    assert!(
+        chosen_started.is_none()
+            || chosen_started
+                == Some(ProductionItem::Building {
+                    building: BuildingKind::WallsOfConstantinople,
+                }),
+        "already-started WallsOfConstantinople must not be interrupted, got {chosen_started:?}"
+    );
+}
+
+#[test]
+fn hard_byzantium_capital_guard_does_not_reward_delay_and_respects_hangar_cap() {
+    use legatum_core::TechId;
+    use legatum_core::economy::CityYields;
+    use legatum_core::view::{AircraftView, ProductionOption};
+
+    let opt = |item: ProductionItem, cost: i32, turns: i32| ProductionOption {
+        item,
+        cost,
+        production_stored: 0,
+        production_banked: 0,
+        buy_cost: None,
+        buy_blocker: None,
+        buy_block: None,
+        buy_quote: Default::default(),
+        yields: CityYields::empty(),
+        turns,
+        supply_need: None,
+        resource_blocker: None,
+        improvement: None,
+        upkeep: None,
+        wonder: None,
+    };
+
+    // Part 1: Two modern defenders (both >= 70% of reference value) with different build times,
+    // plus an obsolete Spearman (< 70%). The faster modern defender must win (no delay reward),
+    // and the obsolete defender must not receive the capital guard bonus.
+    let mut v = ViewBuilder::new(24, 16)
+        .faction(Faction::Byzantium)
+        .city_with_detail(1, ME, off(4, 4), 8)
+        .city(2, ME, off(10, 4), 5)
+        .city(3, ME, off(16, 4), 5)
+        .unit(90, ENEMY, UnitKind::Infantry, off(4, 8))
+        .city(20, ENEMY, off(20, 12), 5)
+        .build();
+    v.turn = 140;
+    v.byzantine_capitals = vec![CapitalFallView {
+        player: ME,
+        capital: Some(CityId(1)),
+    }];
+    let d = v.cities[0].detail.as_mut().unwrap();
+    d.options = vec![
+        opt(
+            ProductionItem::Unit {
+                unit: UnitKind::Spearman,
+            },
+            40,
+            1,
+        ),
+        opt(
+            ProductionItem::Unit {
+                unit: UnitKind::Infantry,
+            },
+            120,
+            2,
+        ),
+        opt(
+            ProductionItem::Unit {
+                unit: UnitKind::Tank,
+            },
+            600,
+            12,
+        ),
+    ];
+    let mut p = planner(&v);
+    p.plan_cities();
+    let chosen = p.orders.iter().find_map(|o| match o {
+        Order::SetProduction { item, .. } => Some(*item),
+        _ => None,
+    });
+    assert_eq!(
+        chosen,
+        Some(ProductionItem::Unit {
+            unit: UnitKind::Infantry,
+        }),
+        "capital guard must prefer faster modern Infantry over 12-turn FieldGun and obsolete Spearman"
+    );
+
+    // Part 2: Full capital hangar (3 Bombers) must NOT pick a Fighter even when rival has Flight.
+    let mut v_air = ViewBuilder::new(24, 16)
+        .faction(Faction::Byzantium)
+        .city_with_detail(1, ME, off(4, 4), 8)
+        .unit(1, ME, UnitKind::Infantry, off(4, 4))
+        .city(20, ENEMY, off(14, 4), 5)
+        .build();
+    v_air.turn = 160;
+    v_air.players[ENEMY.0 as usize].era = legatum_core::eras::era_of_tech(TechId::Flight);
+    v_air.aircraft = (101..=100 + legatum_core::data::AIR_BASE_CAP as u32)
+        .map(|i| AircraftView {
+            id: UnitId(i),
+            owner: ME,
+            kind: UnitKind::Bomber,
+            city: CityId(1),
+            hp: 100,
+            level: 0,
+            xp: 0,
+            xp_next: None,
+            upgrade_cost: None,
+            upgrade_options: Vec::new(),
+            unsupplied: None,
+        })
+        .collect();
+    let d_air = v_air.cities[0].detail.as_mut().unwrap();
+    d_air.options = vec![
+        opt(
+            ProductionItem::Unit {
+                unit: UnitKind::Fighter,
+            },
+            160,
+            4,
+        ),
+        opt(
+            ProductionItem::Building {
+                building: legatum_core::BuildingKind::Granary,
+            },
+            60,
+            2,
+        ),
+    ];
+    let mut p_air = planner(&v_air);
+    p_air.plan_cities();
+    let chosen_air = p_air.orders.iter().find_map(|o| match o {
+        Order::SetProduction { item, .. } => Some(*item),
+        _ => None,
+    });
+    assert_eq!(
+        chosen_air,
+        Some(ProductionItem::Building {
+            building: legatum_core::BuildingKind::Granary,
+        }),
+        "full capital hangar must not choose Fighter over Granary"
+    );
+}
+
+#[test]
+fn hard_byzantium_capital_recall_counts_new_reinforcements_once_and_guard_replaces_upgrade() {
+    // Case 1: Occupied capital with 1 defender inside (dist 0), 1 defender on ring 2 (dist 2),
+    // 2 close enemies (target_defenders = 3, local_defenders = 2, need = 1), and 1 spare at dist 4.
+    // The ring-2 unit is already counted in local_defenders, so the dist-4 spare MUST be recalled.
+    let mut v = ViewBuilder::new(24, 16)
+        .faction(Faction::Byzantium)
+        .city(1, ME, off(4, 4), 6)
+        .city(2, ME, off(14, 4), 4)
+        .unit(1, ME, UnitKind::Pikeman, off(4, 4))
+        .unit(2, ME, UnitKind::Pikeman, off(6, 4)) // ring 2
+        .unit(3, ME, UnitKind::Pikeman, off(8, 4)) // dist 4 spare
+        .unit(90, ENEMY, UnitKind::Musketman, off(4, 7))
+        .unit(91, ENEMY, UnitKind::Musketman, off(5, 7))
+        .city(20, ENEMY, off(20, 12), 5)
+        .build();
+    v.byzantine_capitals = vec![CapitalFallView {
+        player: ME,
+        capital: Some(CityId(1)),
+    }];
+    let mut p = hard_byz_planner(&v);
+    let army: Vec<_> = p
+        .ctx
+        .own_units
+        .iter()
+        .copied()
+        .filter(|u| u.military && u.kind != UnitKind::Scout)
+        .collect();
+    p.secure_capital(&army);
+    assert!(
+        p.orders.iter().any(|o| matches!(
+            o,
+            Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. }
+                if *unit == UnitId(3) && to.distance(off(4, 4)) <= 1
+        )),
+        "expected dist-4 spare unit 3 to be recalled rather than ring-2 unit 2 consuming the slot, got {:?}",
+        p.orders
+    );
+
+    // Case 2: Empty threatened capital with a nearby upgradable unit (dist 1) that already
+    // received Order::UpgradeUnit. guard_capital must replace UpgradeUnit with MoveUnit so the
+    // unit has only a single order (no duplicate rejected by core).
+    let mut v2 = ViewBuilder::new(24, 16)
+        .faction(Faction::Byzantium)
+        .city(1, ME, off(4, 4), 6)
+        .unit(1, ME, UnitKind::Spearman, off(5, 4))
+        .unit(90, ENEMY, UnitKind::Musketman, off(4, 7))
+        .city(20, ENEMY, off(20, 12), 5)
+        .build();
+    v2.economy.gold = 200;
+    let u = v2.units.iter_mut().find(|u| u.id == UnitId(1)).unwrap();
+    u.upgrade_cost = Some(100);
+    u.upgrade_to = Some(UnitKind::Phalangite);
+    u.upgrade_breakdown = Some(breakdown(100));
+    let mut p2 = hard_byz_planner(&v2);
+    p2.orders.push(Order::UpgradeUnit { unit: UnitId(1) });
+    p2.guard_capital();
+    let unit1_orders: Vec<_> = p2
+        .orders
+        .iter()
+        .filter(|o| legatum_core::rules::units::order_unit(o) == Some(UnitId(1)))
+        .collect();
+    assert_eq!(
+        unit1_orders,
+        vec![&Order::MoveUnit {
+            unit: UnitId(1),
+            to: off(4, 4),
+        }],
+        "guard_capital must replace UpgradeUnit so unit 1 has exactly one order"
+    );
 }

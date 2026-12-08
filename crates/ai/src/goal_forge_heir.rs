@@ -232,7 +232,7 @@ impl Planner<'_> {
         }
         let base = goals::spec(Faction::Byzantium).vp as i32 * WALLS_BUILD_VALUE_PER_VP;
         // Hard Byzantium: defer the 600-Production Walls of Constantinople until Constantinople
-        // can finish it in <= 22 turns (or turn >= 105) so a 40-turn build at T50-T90 does not
+        // can finish it in <= 24 turns (or turn >= 95) so a 40-turn build at T50-T90 does not
         // freeze early expansion, Science, and Gold infrastructure; once ready or started, scale
         // by build duration so short Farms/routine builds do not interrupt it.
         if self.difficulty == legatum_core::AiDifficulty::Hard {

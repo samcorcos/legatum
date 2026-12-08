@@ -4492,6 +4492,7 @@ impl Planner<'_> {
                         let byz_fighter_guard = if self.faction == Faction::Byzantium
                             && self.difficulty == legatum_core::AiDifficulty::Hard
                             && c.is_capital
+                            && crate::air::city_has_hangar_space(self.view(), c)
                             && matches!(
                                 unit,
                                 UnitKind::Fighter | UnitKind::JetFighter | UnitKind::StealthFighter
@@ -4778,12 +4779,13 @@ impl Planner<'_> {
                         if !war_near && has_guard {
                             0
                         } else {
-                            // Never let `guard / turns` pick obsolete 1-turn Spearmen/Archers over
-                            // modern era defenders when defending Constantinople.
+                            // Never pick obsolete low-tier defenders over modern era units when
+                            // defending Constantinople, while keeping the bonus independent of
+                            // build turns so `60 / (60 + turns)` still prefers faster defenders.
                             let ref_val = self.byz_capital_reference_unit_value(c).max(1);
                             let unit_val = legatum_core::army::fresh_value(self.faction, unit);
                             if unit_val * 100 >= ref_val * 70 {
-                                byz_cap_guard * opt.turns.max(1)
+                                byz_cap_guard
                             } else {
                                 0
                             }
@@ -5073,7 +5075,8 @@ impl Planner<'_> {
                         }
                         BuildingKind::Roadworks => self.roadworks_value(c),
                         BuildingKind::WallsOfConstantinople => {
-                            self.constantinople_walls_value(c, opt.turns) + k.military * 2
+                            let v = self.constantinople_walls_value(c, opt.turns);
+                            if v > 0 { v + k.military * 2 } else { 0 }
                         }
                         BuildingKind::Walls if self.capital_pressed(c) => {
                             CAPITAL_PRESSED_VALUE + k.military * 2

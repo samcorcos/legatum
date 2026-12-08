@@ -409,13 +409,17 @@ impl Planner<'_> {
                         .collect();
                     candidates.sort_by_key(|u| (alone(u), u.pos.distance(pos), u.id));
                     for u in candidates {
-                        if need == 0 {
+                        let already_local = u.pos.distance(pos) <= 2;
+                        if need == 0 && (cap_occ || !already_local) {
                             break;
+                        }
+                        if already_local && cap_occ {
+                            continue;
                         }
                         let dest = if !cap_occ && self.can_defend_at(u, pos) {
                             cap_occ = true;
                             Some(pos)
-                        } else {
+                        } else if !already_local && need > 0 {
                             pos.ring(1)
                                 .into_iter()
                                 .filter(|h| {
@@ -428,10 +432,14 @@ impl Planner<'_> {
                                         && self.ctx.reachable(u.pos, *h)
                                 })
                                 .min_by_key(|h| (h.distance(u.pos), *h))
+                        } else {
+                            None
                         };
                         if let Some(to) = dest {
                             self.go_to(u, to);
-                            need -= 1;
+                            if !already_local {
+                                need -= 1;
+                            }
                         }
                     }
                 }
@@ -519,9 +527,10 @@ impl Planner<'_> {
             return;
         };
         let id = u.id;
-        self.orders.retain(|o| {
-            !order_moves(o, id) && !matches!(o, Order::RangedAttack { unit, .. } if *unit == id)
-        });
+        // Replace any competing unit order (including UpgradeUnit, RangedAttack, MoveUnit, etc.)
+        // so core does not reject this MoveUnit as a duplicate per-unit action.
+        self.orders
+            .retain(|o| legatum_core::rules::units::order_unit(o) != Some(id));
         self.orders.push(Order::MoveUnit { unit: id, to: pos });
     }
 }
