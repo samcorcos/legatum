@@ -128,3 +128,44 @@ it('hides an empire you have not met: only its rank and VP show, no name, crest,
   const atWar = { ...unmet, diplomacy: { ...unmet.diplomacy, relations: [...unmet.diplomacy.relations, { a: view.team, b: rival.team, state: 'War' } as (typeof view.diplomacy.relations)[number]] } };
   expect(buildVpModel(atWar).empires.find((e) => e.id === rival.id)!.unmet).toBe(false);
 });
+
+it('in observer mode, suppresses personal Age-card status, mine class, and You headers while keeping public scorers', () => {
+  const view = structuredClone(useGame.getState().views![0]);
+  // Ensure era 1 has a card ready for seat 0 and era 2 has a card already scored by seat 0.
+  const era1 = view.eras.find((ev) => ev.era === 1);
+  const era2 = view.eras.find((ev) => ev.era === 2);
+  if (era1 && era1.objectives[0]) {
+    era1.scored_by = era1.scored_by.filter((s) => s.player !== view.me);
+    view.objective_progress = [
+      ...(view.objective_progress ?? []).filter((p) => !(p.era === 1 && p.slot === era1.objectives[0].slot)),
+      { era: 1, slot: era1.objectives[0].slot, current: era1.objectives[0].target, target: era1.objectives[0].target, ready: true, entered: true, era_scored: false },
+    ];
+  }
+  if (era2 && era2.objectives[0] && !era2.scored_by.some((s) => s.player === view.me)) {
+    era2.scored_by.push({ player: view.me, slot: era2.objectives[0].slot, turn: view.turn });
+  }
+  act(() => useGame.setState({
+    views: [view],
+    observer: { ...useGame.getState().observer, active: true, perspective: 'god' },
+  }));
+  act(() => root.render(<ObjectiveSheet />));
+
+  // No column header says "You" or gets .mine.
+  const colNames = [...sheet().querySelectorAll('.sl-col-name')].map((el) => el.textContent?.trim());
+  expect(colNames.length).toBeGreaterThan(0);
+  expect(colNames).not.toContain('You');
+  expect(sheet().querySelector('.sl-col.mine')).toBeNull();
+
+  // Expand both era rows and verify neutral Age-card rendering.
+  for (const id of ['era-1', 'era-2']) {
+    const btn = row(id)?.querySelector<HTMLButtonElement>('.sl-row-btn');
+    if (btn && btn.getAttribute('aria-expanded') !== 'true') act(() => btn.click());
+  }
+  expect(sheet().textContent).not.toContain('You can pay this now');
+  expect(sheet().querySelector('.vh-obj.mine')).toBeNull();
+  expect(sheet().querySelector('.vh-obj-pay')).toBeNull();
+  // Public scorer marker and text still render for the scored card.
+  const era2Detail = sheet().querySelector('[data-objective]')?.closest('.vh-objs');
+  expect(era2Detail).not.toBeNull();
+  expect(sheet().textContent).toContain('Scored with this');
+});

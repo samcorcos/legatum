@@ -56,11 +56,11 @@ function EraObjectiveRow({ model, o, scored, era }: { model: VpModel; o: EraObje
   const openPay = useAgePay((s) => s.open);
   const by = o.scorers.map((id) => model.empires.find((e) => e.id === id)).filter((e): e is VpEmpire => !!e);
   const me = model.empires.find((e) => e.isMe);
-  const mineDone = o.scorers.includes(model.me);
+  const mineDone = !observing && o.scorers.includes(model.me);
   // An Age you scored with another card has nothing left to count on this one.
-  const idle = scored && !mineDone;
+  const idle = !observing && scored && !mineDone;
   // The card as the sidebar shows it (a real game has one card per Age, in slot 0).
-  const card = view && !idle ? ageCards(view, orders ?? [], errors ?? []).find((c) => c.era === era && c.slot === o.slot) : undefined;
+  const card = view && !observing && !idle ? ageCards(view, orders ?? [], errors ?? []).find((c) => c.era === era && c.slot === o.slot) : undefined;
   const have = o.mine;
   const count = card && card.status !== 'scored' ? progressWords(card) : null;
   const status = !card || card.status === 'scored' ? null

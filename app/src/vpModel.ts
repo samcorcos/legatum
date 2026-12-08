@@ -258,11 +258,11 @@ export function buildVpModel(view: PlayerView, { neutral = false }: { neutral?: 
     const owners = [...new Set(scored.map((x) => x.player))];
     const objectives: EraObjective[] = ev.objectives.map((o) => {
       const pr = progress.find((x) => x.era === ev.era && x.slot === o.slot);
-      return { slot: o.slot, family: o.family, kind: o.objective.kind, name: o.name || cardName(o.text), vp: o.vp ?? cardVp(ev.era), text: factionObjectiveText(o.text, mePublic?.faction), target: o.target, scorers: scored.filter((x) => x.slot === o.slot).map((x) => x.player), objective: o.objective, mine: pr ? { current: pr.current, target: pr.target, ready: pr.ready } : undefined };
+      return { slot: o.slot, family: o.family, kind: o.objective.kind, name: o.name || cardName(o.text), vp: o.vp ?? cardVp(ev.era), text: factionObjectiveText(o.text, neutral ? undefined : mePublic?.faction), target: o.target, scorers: scored.filter((x) => x.slot === o.slot).map((x) => x.player), objective: o.objective, mine: !neutral && pr ? { current: pr.current, target: pr.target, ready: pr.ready } : undefined };
     });
     const info: EraInfo = {
       era: ev.era, eraName: ev.name, entered: ev.entered_by.filter(isAlive), objectives,
-      myEntered: true, scored: owners, myScored: owners.includes(me),
+      myEntered: !neutral, scored: owners, myScored: !neutral && owners.includes(me),
     };
     const worth = objectives[0]?.vp ?? cardVp(ev.era);
     return {

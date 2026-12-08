@@ -107,7 +107,7 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
   // A seat's relation with a team, as its row shows it; a declaration queued this turn reads as on the city card.
   const relationOf = (row: VpRow): RowRelation | null => {
     if (fullMap) return null;
-    if (row.isMine) return null;
+    if (row.isMine || row.team === view.team) return null;
     if (declaredOn(row.team)) {
       // A surprise war starts this turn; one that breaks an Alliance starts next turn (the War plate says the same).
       const war = warDeclaration(view, row.team);
