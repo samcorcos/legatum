@@ -32,9 +32,14 @@ def detect_search_player_id(game: dict) -> int | None:
     """Return the player id running search in this game, or None for a plain-Hard game."""
     players = game.get("players") or []
     for p in players:
-        if p.get("brain", "").startswith("scripted+") or p.get("search_events"):
+        if (p.get("brain") or "").startswith("scripted+"):
             return int(p["id"])
-    non_plain = [p for p in players if p.get("brain") != "scripted"]
+    # Shipped Hard can log joint tactical search without an experimental search seat.
+    # Use events as a fallback only for older records that omit the brain label.
+    for p in players:
+        if not p.get("brain") and p.get("search_events"):
+            return int(p["id"])
+    non_plain = [p for p in players if p.get("brain") not in (None, "", "scripted")]
     if len(non_plain) == 1:
         return int(non_plain[0]["id"])
     return None
