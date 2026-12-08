@@ -475,8 +475,8 @@ fn load_game(args: &mut Args) -> Snapshot {
     assert_eq!(file.version, 1, "unsupported recorded game version");
     // Read like `rehash_scenarios` does: a rules bump after the cut does not refuse the
     // position (it carries no rules of its own); a state-format change still fails here.
-    let state = legatum_wasm::scenario::decode_state_unchecked(&file.state)
-        .expect("recorded game state");
+    let state =
+        legatum_wasm::scenario::decode_state_unchecked(&file.state).expect("recorded game state");
     args.seat = PlayerId(file.seat);
     let first = file.turns.first().expect("recorded turns").turn;
     let last = file.turns.last().unwrap().turn;
