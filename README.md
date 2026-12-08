@@ -72,18 +72,18 @@ These clips are recorded from the running game.
 </p>
 
 <p align="center">
-  <img src="docs/media/loop-era.webp" alt="Finishing Printing Press opens a card, and entering the Industrial era takes over the screen." width="880">
-  <br><sub><b>Eras you feel.</b> Entering one is a celebrated moment: new units and buildings, the Age card you can pay for a victory point, and your cities rebuilt in the new style.</sub>
+  <img src="docs/media/loop-era.webp" alt="The Industrial Age begins: its new Age card, the older cards still unpaid with their prices, and where every empire stands in the race." width="880">
+  <br><sub><b>Eras you feel.</b> A new Age takes over the screen: its new card, the older cards still unpaid and their prices, and where every empire stands.</sub>
 </p>
 
 <table align="center">
   <tr>
     <td width="50%"><img src="docs/media/loop-race.webp" alt="The Victory race opens into the Score ledger: every way to score, and which of eight empires holds each point." width="100%"></td>
-    <td width="50%"><img src="docs/media/loop-research.webp" alt="The research screen with illustrated unlock cards and a unit hovercard." width="100%"></td>
+    <td width="50%"><img src="docs/media/loop-research.webp" alt="The research tree in the Machine Age: each technology with what it unlocks, and a panel with what you gain." width="100%"></td>
   </tr>
   <tr>
     <td valign="top"><sub><b>The race is always visible.</b> Who holds which wonder, who has scored which Age, and one ledger for every point in the game.</sub></td>
-    <td valign="top"><sub><b>Technologies worth wanting.</b> Every unlock is illustrated, and a hover shows what it beats, what it loses to and how it compares with what it replaces.</sub></td>
+    <td valign="top"><sub><b>Technologies worth wanting.</b> The research tree shows what every technology unlocks, and the side panel says what you gain.</sub></td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/media/loop-diplomacy.webp" alt="Diplomacy: an empire declined an Alliance, with every factor in its decision listed." width="100%"></td>

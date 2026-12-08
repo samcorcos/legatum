@@ -69,10 +69,10 @@
       "durationSeconds": 10.027
     },
     "first-contact/mongols": {
-      "url": "https://cinematics.playlegatum.com/first-contact/mongols/70705c687cd871123450894d602d7934418ffb24375742aca6705fe6eb1af6b8.mp4",
-      "sha256": "70705c687cd871123450894d602d7934418ffb24375742aca6705fe6eb1af6b8",
-      "bytes": 942526,
-      "durationSeconds": 9.0
+      "url": "https://cinematics.playlegatum.com/first-contact/mongols/cb9df23c8b344b0b3f79d00a00d3d0a10522fcaf4f96e986f37c9c24cd6d12ad.mp4",
+      "sha256": "cb9df23c8b344b0b3f79d00a00d3d0a10522fcaf4f96e986f37c9c24cd6d12ad",
+      "bytes": 5150856,
+      "durationSeconds": 7.85
     },
     "first-contact/rome": {
       "url": "https://cinematics.playlegatum.com/first-contact/rome/efd09ea573b6e3d8c30fb1e5c9acf53c11b6fada96d09566c700f11e71d58383.mp4",
@@ -357,16 +357,16 @@
       "durationSeconds": 8.043
     },
     "unit/musketman": {
-      "url": "https://cinematics.playlegatum.com/unit/musketman/09c439181fb281ebd74b926dc972ae500e5e296260d967536082db41645be988.mp4",
-      "sha256": "09c439181fb281ebd74b926dc972ae500e5e296260d967536082db41645be988",
-      "bytes": 1927629,
-      "durationSeconds": 12.032
+      "url": "https://cinematics.playlegatum.com/unit/musketman/09719a02d3210de6e8ac1b3df36a1602a14b5278ce56f6e1d9af079774d7d072.mp4",
+      "sha256": "09719a02d3210de6e8ac1b3df36a1602a14b5278ce56f6e1d9af079774d7d072",
+      "bytes": 3774272,
+      "durationSeconds": 7.0
     },
     "unit/panzer": {
-      "url": "https://cinematics.playlegatum.com/unit/panzer/015f9e710ea2028c8eea625382d8bb371d7acd2d7430ccda75bebba3a6ba121d.mp4",
-      "sha256": "015f9e710ea2028c8eea625382d8bb371d7acd2d7430ccda75bebba3a6ba121d",
-      "bytes": 1029860,
-      "durationSeconds": 8.043
+      "url": "https://cinematics.playlegatum.com/unit/panzer/b614b47f8a5fccdb842a9f05d536e925e1c4f46590729bcc2a61d3bd054ec714.mp4",
+      "sha256": "b614b47f8a5fccdb842a9f05d536e925e1c4f46590729bcc2a61d3bd054ec714",
+      "bytes": 8824315,
+      "durationSeconds": 7.85
     },
     "unit/peltast": {
       "url": "https://cinematics.playlegatum.com/unit/peltast/fffb50795394ceda9e9bccec93b679786449acac0ae25dea14982bf1ca7adfda.mp4",
@@ -495,10 +495,10 @@
       "durationSeconds": 12.032
     },
     "wonders/GrandCanal": {
-      "url": "https://cinematics.playlegatum.com/wonders/GrandCanal/dcb732bb325008ffcf5fd5a5c93b68fe34edc15764d7c3ad8b384bbb1f45fd5c.mp4",
-      "sha256": "dcb732bb325008ffcf5fd5a5c93b68fe34edc15764d7c3ad8b384bbb1f45fd5c",
-      "bytes": 781024,
-      "durationSeconds": 4.0
+      "url": "https://cinematics.playlegatum.com/wonders/GrandCanal/6e36307af3d0df8c6f106660cd6614e7a4f433c24cbdc4b34830701f65329c0c.mp4",
+      "sha256": "6e36307af3d0df8c6f106660cd6614e7a4f433c24cbdc4b34830701f65329c0c",
+      "bytes": 9253502,
+      "durationSeconds": 7.85
     },
     "wonders/GreatLibrary": {
       "url": "https://cinematics.playlegatum.com/wonders/GreatLibrary/34609f0c907716703629d75ac8b60bee2f43982c38cd23449e4bc04c81b94bb5.mp4",
@@ -555,10 +555,10 @@
       "durationSeconds": 10.027
     },
     "wonders/VenetianArsenal": {
-      "url": "https://cinematics.playlegatum.com/wonders/VenetianArsenal/e3809742c0bac01f82c2a9a68d48ea6ef7af73269c5afb53dfb5fd9ad4e0d97d.mp4",
-      "sha256": "e3809742c0bac01f82c2a9a68d48ea6ef7af73269c5afb53dfb5fd9ad4e0d97d",
-      "bytes": 665294,
-      "durationSeconds": 4.0
+      "url": "https://cinematics.playlegatum.com/wonders/VenetianArsenal/ab0933135615a866aa64c17f2e983301d7c2b2bc6b430cc358c785843a34b0fc.mp4",
+      "sha256": "ab0933135615a866aa64c17f2e983301d7c2b2bc6b430cc358c785843a34b0fc",
+      "bytes": 5373669,
+      "durationSeconds": 7.85
     }
   }
 }

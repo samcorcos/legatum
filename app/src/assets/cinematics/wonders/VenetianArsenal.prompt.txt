@@ -16,3 +16,10 @@ Source v2: same saved chat, second output. Full v2 rejected: tire/aerial remain 
 
 Selected v2, interval0–4s. Immutable R2 object verified by full GET checksum/bytes/type and Range206/CORS.
 Cut: ffmpeg -i VenetianArsenal-v2.mp4 -t 4 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=3.6:d=0.4" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=3.3:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart wonders-VenetianArsenal.mp4
+
+Replacement (2026-12-08, #1162): Google Flow (Veo 3.1 - Quality), 1080p Upscaled 16:9, 7.85s single continuous unbroken one-take tracking shot.
+Prompt:
+Single continuous unbroken one-take cinematic tracking shot, zero cuts, zero transitions, zero wipes, zero fades. Slow steady glide along the sheltered teal-water basin of the Renaissance Venetian Arsenal around 1500 in warm golden afternoon light. Long weathered terracotta brick boat sheds with repeated tall brick arches and clay-tiled roofs line the plain pale limestone quay, where wooden galley hull ribs stand under construction beside a completed long low wooden Mediterranean oar-galley with banks of wooden oars at rest and a furled lateen sail moored gently with tan hemp lines. Pure bare stone quays, natural timber, and Renaissance brickwork with zero modern fittings, zero flags, zero coats of arms, zero lettering, zero logos. Refined painterly cinematic realism, warm terracotta brick, pale limestone, dark oak timber, muted teal lagoon water. Native ambient sound only: gentle lagoon water lapping against stone and wood, distant soft mallet taps on timber, light breeze; no speech, shouting, narration, or music.
+QA: Dense 1 fps 8-frame inspection across full 7.85s; zero rubber tires, zero rooftop aerials, zero flags/lettering, zero cuts/wipes.
+Cut: ffmpeg -i venetian-arsenal.mp4 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.4:d=0.45" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.15:d=0.7" -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p -c:a aac -b:a 96k -movflags +faststart wonders-VenetianArsenal.mp4
+Immutable R2 object verified by full HTTPS GET (SHA-256 + bytes) and Range 206.

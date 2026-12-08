@@ -164,13 +164,12 @@ clip('race', async (page) => {
   await settle(page, { ...home, zoom: 1.0 });
   const film = await Film.start(page, 'race');
   await film.frames(30);
-  // The rivals table is always open in the sidebar: rest the pointer on it, no click.
-  const rivals = page.getByRole('table', { name: 'Rivals' }).first();
-  await rivals.scrollIntoViewIfNeeded();
-  await film.glide(await centre(page, rivals.locator('.rv-row').first()), 30, { x: 760, y: 420 });
+  // The leader ribbon is always on screen: rest the pointer on the first empire, no click.
+  const ribbon = page.getByTestId('leader-ribbon').first();
+  await film.glide(await centre(page, ribbon.locator('.lr-track > *').first()), 30, { x: 760, y: 420 });
   await film.frames(110);
   await film.still('race-panel');
-  const link = page.getByRole('button', { name: 'Score ledger', exact: true }).first();
+  const link = page.getByTestId('leader-ribbon-ledger').first();
   await film.glide(await centre(page, link), 30);
   await press(page, film);
   await film.frames(60);
@@ -216,10 +215,16 @@ clip('era', async (page) => {
   const home = await worldOf(page, { q: 8, r: 23 });
   await settle(page, { ...home, zoom: 1.0 });
   await resolveTurn(page, s.turn);
+  // A veteran's promotion card can come first: clear it before filming. Then the new Age's score sheet, and Continue
+  // (Return) opens the era takeover.
+  for (let i = 0; i < 4 && (await page.locator('.promo-modal').count()); i++) { await page.keyboard.press('Escape'); await page.clock.runFor(300); }
+  // The Age sheet is taller than the 1440x810 recording window: film it as a 1600x900 window would show it.
+  await page.evaluate(() => { document.documentElement.style.zoom = '0.9'; });
+  await page.clock.runFor(300);
   const film = await Film.start(page, 'era');
   await film.frames(150);
   await film.still('era-tech');
-  for (let i = 0; i < 6 && !(await page.getByTestId('era-takeover').count()); i++) { await page.keyboard.press('Escape'); await film.frames(20); }
+  await page.keyboard.press('Enter');
   await film.frames(330);
   await film.still('era');
   await film.stop();
@@ -309,13 +314,15 @@ clip('diplomacy', async (page) => {
   await load(page, save(LATE));
   const film = await Film.start(page, 'diplomacy');
   await film.frames(30);
-  // The link sits under the rivals table, always open in the race panel.
-  const inbox = page.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).first();
-  await inbox.scrollIntoViewIfNeeded();
-  await film.frames(10);
-  await film.glide(await centre(page, inbox), 30);
+  // Open the Rivals table from the leader ribbon, then its Diplomacy link.
+  const toggle = page.getByTestId('leader-ribbon-toggle').first();
+  await film.glide(await centre(page, toggle), 30);
   await press(page, film);
-  await inbox.click();
+  await toggle.click();
+  await film.frames(30);
+  const inbox = page.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).first();
+  if (await inbox.count()) { await film.glide(await centre(page, inbox), 30); await press(page, film); await inbox.click(); }
+  else await page.evaluate(() => { (window as unknown as W).legatum.getState().set({ diplomacyOpen: true }); });
   await film.frames(240);
   await film.still('diplomacy');
   await film.stop();
@@ -364,7 +371,7 @@ test.describe('stills', () => {
   });
   clip('stills-race', async (page) => {
     await load(page, save(LATE));
-    await page.getByRole('button', { name: 'Score ledger', exact: true }).first().click();
+    await page.getByTestId('leader-ribbon-ledger').first().click();
     await park(page);
     await run(page, 1500);
     await snap(page, 'victory-race', 2);

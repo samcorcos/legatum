@@ -14,13 +14,12 @@
     { "clip": "growth-a", "ss": 0.3, "t": 1.7, "caption": "Expand.", "crop": [24, 14, 1872, 1053], "sqx": 420 },
     { "clip": "growth-b", "ss": 0.3, "t": 2.1, "caption": "Expand.", "captionIn": 0, "fade": 1.0, "crop": [24, 14, 1872, 1053], "sqx": 420 },
     { "clip": "research", "ss": 2.6, "t": 2.6, "caption": "Build.", "sqx": 420 },
-    { "clip": "era", "ss": 0.2, "t": 1.6, "sqx": 420 },
-    { "clip": "era", "ss": 4.4, "t": 3.4, "caption": "Nine eras.", "captionAt": "top", "sqx": 420 },
+    { "clip": "era", "ss": 0.2, "t": 2.2, "sqx": 420 },
     { "clip": "forecast", "ss": 3.0, "t": 2.9, "caption": "Know the outcome.", "sqx": 760 },
     { "clip": "battle-b", "ss": 0.3, "t": 2.6, "caption": "Then strike.", "crop": [24, 14, 1872, 1053], "sqx": 200 },
     { "clip": "air", "ss": 1.0, "t": 2.2, "crop": [24, 14, 1872, 1053], "sqx": 320 },
     { "clip": "race", "ss": 3.6, "t": 3.0, "caption": "The race is public.", "sqx": 40 },
-    { "clip": "factions", "ss": 0.5, "t": 6.4, "speed": 1.6, "caption": "Choose your people.", "crop": [452, 140, 1300, 731], "sqx": 420 },
+    { "clip": "factions", "ss": 0.5, "t": 6.4, "speed": 1.6, "caption": "Choose your people.", "sqx": 420 },
     { "clip": "late-map", "ss": 4.6, "t": 2.4, "sqx": 420 }
   ],
   "endCard": 4.5

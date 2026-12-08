@@ -9,6 +9,7 @@ import type { CDPSession, Page } from '@playwright/test';
 import { expect } from '../fixtures';
 import { endPlanning } from '../turnActions';
 import { OUT } from './recorder';
+import { eraTechs } from '../../src/data';
 
 export type Hex = { q: number; r: number };
 export type Cam = { x: number; y: number; zoom: number };
@@ -46,6 +47,13 @@ export function save(name: string, opts: { seat?: number; factions?: Record<numb
   // Two of the committed saves list a seat under the wrong people (its cities and units belong to another): put it back.
   for (const [seat, faction] of Object.entries(opts.factions ?? {})) { g.players[+seat].faction = faction; g.setup.players[+seat].faction = faction; }
   for (const c of Array.isArray(g.cities) ? g.cities : Object.values(g.cities) as any[]) if (RENAMED[c.name]) c.name = RENAMED[c.name];
+  // The saves predate the five technologies added to earlier eras (45 -> 50): give each empire the earlier-era
+  // technologies it would have needed to reach the era it is researching in, so the clip shows the era it was in.
+  for (const p of g.players) {
+    let top = 0;
+    for (let e = 0; eraTechs(e).length; e++) if (eraTechs(e).some((t) => p.techs.includes(t))) top = e;
+    for (let e = 0; e < top; e++) for (const t of eraTechs(e)) if (!p.techs.includes(t)) p.techs.push(t);
+  }
   opts.patch?.(g);
   w.game = JSON.stringify(g);
   return { raw: JSON.stringify(w), turn: g.turn };
@@ -67,6 +75,7 @@ export async function load(page: Page, s: { raw: string; turn: number }, prefs: 
   await page.clock.runFor(800);
   const toast = page.getByText(/^Save updated:/);
   if (await toast.count()) await toast.first().locator('xpath=..').getByRole('button').first().click().catch(() => undefined);
+  for (let i = 0; i < 4 && (await page.locator('.promo-modal').count()); i++) { await page.keyboard.press('Escape'); await page.clock.runFor(300); }
   await park(page);
   await page.clock.runFor(400);
 }
@@ -223,7 +232,7 @@ export async function resolveTurn(page: Page, turn: number, orders: any[] = []) 
   const now = await page.evaluate(() => Date.now());
   await page.clock.pauseAt(now + 3000);
   await cinemaOff(page, true);
-  const covers = page.locator('.alarm-screen, .era-takeover, .moment-card.unlock');
+  const covers = page.locator('.alarm-screen, .era-takeover, .moment-card.unlock, .promo-modal');
   for (let i = 0; i < 8 && ((await covers.count()) > 0 || !(await page.locator('[data-overlay-slot="turn-dock"]').count())); i++) {
     await page.keyboard.press('Escape');
     await page.clock.runFor(400);
