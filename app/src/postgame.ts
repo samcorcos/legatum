@@ -120,6 +120,8 @@ export interface PostGame {
   stats: StatRow[];
   /** Whether the record starts mid-game (a save from before history was kept). */
   partial: boolean;
+  /** True in AI-vs-AI observer games where no seat is "You". */
+  neutral: boolean;
 }
 
 
@@ -135,7 +137,7 @@ export function drawnLength(pg: PostGame, history: GameHistory, id: PlayerId): n
   return e?.fell !== undefined ? Math.max(0, Math.min(n, e.fell - history.first_turn + 1)) : n;
 }
 
-export function postGame(view: PlayerView): PostGame | null {
+export function postGame(view: PlayerView, { neutral = false }: { neutral?: boolean } = {}): PostGame | null {
   const h = view.history;
   if (!h || !h.empires.length || !h.empires[0]?.vp.length) return null;
   const n = h.empires[0].vp.length;
@@ -149,8 +151,8 @@ export function postGame(view: PlayerView): PostGame | null {
     const name = empireNameOf([p], view.players);
     return {
       id: p.id, team: p.team, faction: p.faction, name,
-      label: p.id === view.me ? 'You' : name,
-      ink: playerInk(p.id), mine: p.team === myTeam, winner: view.winner !== null && p.team === view.winner,
+      label: !neutral && p.id === view.me ? 'You' : name,
+      ink: playerInk(p.id), mine: !neutral && p.team === myTeam, winner: view.winner !== null && p.team === view.winner,
       alive: p.alive, ...(fell.has(p.id) || !p.alive ? { fell: fell.get(p.id) ?? lastTurn } : {}),
     };
   });
@@ -159,22 +161,23 @@ export function postGame(view: PlayerView): PostGame | null {
   const nameOf = (id: PlayerId | null | undefined) => id === null || id === undefined ? 'Nobody' : id >= 255 ? 'Barbarians' : byId.get(id)?.label ?? `Empire ${id + 1}`;
   const teamName = (team: TeamId) => {
     const members = view.players.filter((p) => p.team === team);
-    if (team === myTeam) return members.length > 1 ? 'Your team' : 'You';
+    if (!neutral && team === myTeam) return members.length > 1 ? 'Your team' : 'You';
     return empireNameOf(members, view.players) || `Team ${team}`;
   };
   const targets = new Set(view.standings.map((s) => s.target));
   const eras = eraBands(h, chronicle);
   const timeline = chronicle.flatMap((c) => {
-    const t = timelineEntry(c, view, nameOf, teamName);
+    const t = timelineEntry(c, view, nameOf, teamName, neutral);
     return t ? [{ ...t, major: MAJOR.has(c.kind) || (c.kind === 'Era' && c.first) }] : [];
   });
-  const markers = chronicle.flatMap((c) => marker(c, view, nameOf, teamName));
+  const markers = chronicle.flatMap((c) => marker(c, view, nameOf, teamName, neutral));
   return {
     firstTurn: h.first_turn, lastTurn, empires,
     target: targets.size === 1 ? [...targets][0] : null,
     eras, markers, timeline,
     stats: empires.map((e) => statRow(e, h, chronicle)),
     partial: h.first_turn > 1,
+    neutral,
   };
 }
 
@@ -192,9 +195,9 @@ export function eraBands(h: GameHistory, chronicle: Chronicle[]): EraBand[] {
   return [...bands.values()].sort((a, b) => a.era - b.era);
 }
 
-function timelineEntry(c: Chronicle, view: PlayerView, nameOf: (id: PlayerId | null | undefined) => string, teamName: (t: TeamId) => string): Omit<TimelineEntry, 'major'> | null {
+function timelineEntry(c: Chronicle, view: PlayerView, nameOf: (id: PlayerId | null | undefined) => string, teamName: (t: TeamId) => string, neutral: boolean): Omit<TimelineEntry, 'major'> | null {
   const team = (id: PlayerId | null | undefined) => (id === null || id === undefined ? null : view.players.find((p) => p.id === id)?.team ?? null);
-  const yoursP = (...ids: (PlayerId | null | undefined)[]) => ids.some((id) => team(id) === view.team);
+  const yoursP = (...ids: (PlayerId | null | undefined)[]) => !neutral && ids.some((id) => team(id) === view.team);
   const base = { turn: c.turn, kind: c.kind };
   switch (c.kind) {
     case 'Founded':
@@ -211,17 +214,17 @@ function timelineEntry(c: Chronicle, view: PlayerView, nameOf: (id: PlayerId | n
     case 'War': {
       const declarer = c.by ?? null;
       const other = declarer === c.a ? c.b : declarer === c.b ? c.a : null;
-      const onYou = other === view.team;
+      const onYou = !neutral && other === view.team;
       const text = declarer !== null && other !== null
         ? `${teamName(declarer)} declared war on ${onYou ? (teamName(other) === 'You' ? 'you' : 'your team') : teamName(other)}`
         : `War between ${teamName(c.a)} and ${teamName(c.b) === 'You' ? 'you' : teamName(c.b)}`;
-      const yours = c.a === view.team || c.b === view.team;
+      const yours = !neutral && (c.a === view.team || c.b === view.team);
       return { ...base, icon: 'unit-spearman', text: text.replace(/^War between You and/, 'War between you and'), who: leaders(view, [c.a, c.b]), tone: yours ? (declarer === view.team ? 'mine' : 'against') : 'neutral', yours };
     }
     case 'Peace': {
-      const yours = c.a === view.team || c.b === view.team;
-      const [x, y] = c.b === view.team ? [c.b, c.a] : [c.a, c.b];
-      const text = x === view.team ? `${teamName(x)} made peace with ${teamName(y)}` : `Peace between ${teamName(x)} and ${teamName(y)}`;
+      const yours = !neutral && (c.a === view.team || c.b === view.team);
+      const [x, y] = !neutral && c.b === view.team ? [c.b, c.a] : [c.a, c.b];
+      const text = !neutral && x === view.team ? `${teamName(x)} made peace with ${teamName(y)}` : `Peace between ${teamName(x)} and ${teamName(y)}`;
       return { ...base, icon: 'treaty-peace', text, who: leaders(view, [c.a, c.b]), tone: yours ? 'mine' : 'neutral', yours };
     }
     case 'Era': {
@@ -247,16 +250,16 @@ function timelineEntry(c: Chronicle, view: PlayerView, nameOf: (id: PlayerId | n
     }
     case 'HoldStarted': {
       const name = teamName(c.team);
-      return { ...base, icon: 'vp', text: `${name} reached the VP target and began to hold it`, who: leaders(view, [c.team]), tone: c.team === view.team ? 'mine' : 'against', yours: c.team === view.team };
+      return { ...base, icon: 'vp', text: `${name} reached the VP target and began to hold it`, who: leaders(view, [c.team]), tone: neutral ? 'neutral' : c.team === view.team ? 'mine' : 'against', yours: !neutral && c.team === view.team };
     }
     case 'HoldBroken': {
       const name = teamName(c.team);
-      return { ...base, icon: 'vp', text: `${name} dropped below the VP target: the hold was broken`, who: leaders(view, [c.team]), tone: c.team === view.team ? 'against' : 'neutral', yours: c.team === view.team };
+      return { ...base, icon: 'vp', text: `${name} dropped below the VP target: the hold was broken`, who: leaders(view, [c.team]), tone: !neutral && c.team === view.team ? 'against' : 'neutral', yours: !neutral && c.team === view.team };
     }
     case 'Won':
-      return { ...base, icon: 'emblem-milestone', text: `${teamName(c.team)} won. ${c.reason.replace(/\.?$/, '.')}`, who: leaders(view, [c.team]), tone: c.team === view.team ? 'mine' : 'against', yours: true };
+      return { ...base, icon: 'emblem-milestone', text: `${teamName(c.team)} won. ${c.reason.replace(/\.?$/, '.')}`, who: leaders(view, [c.team]), tone: neutral ? 'neutral' : c.team === view.team ? 'mine' : 'against', yours: !neutral };
     case 'Drawn':
-      return { ...base, icon: 'emblem-milestone', text: 'The game ended in a draw', who: [], tone: 'neutral', yours: true };
+      return { ...base, icon: 'emblem-milestone', text: 'The game ended in a draw', who: [], tone: 'neutral', yours: !neutral };
     default:
       return null;
   }
@@ -265,18 +268,18 @@ function timelineEntry(c: Chronicle, view: PlayerView, nameOf: (id: PlayerId | n
 const leaders = (view: PlayerView, teams: TeamId[]): PlayerId[] => teams.flatMap((t) => view.players.filter((p) => p.team === t).slice(0, 1).map((p) => p.id));
 
 /** The VP chart's event lanes: wars declared, cities captured or sacked. */
-function marker(c: Chronicle, view: PlayerView, nameOf: (id: PlayerId | null | undefined) => string, teamName: (t: TeamId) => string): Marker[] {
+function marker(c: Chronicle, view: PlayerView, nameOf: (id: PlayerId | null | undefined) => string, teamName: (t: TeamId) => string, neutral: boolean): Marker[] {
   const team = (id: PlayerId | null | undefined) => (id === null || id === undefined ? null : view.players.find((p) => p.id === id)?.team ?? null);
   if (c.kind === 'War') {
     const by = c.by ?? c.a;
     const other = by === c.a ? c.b : c.a;
     const who = view.players.find((p) => p.team === by)?.id ?? null;
     const text = c.by !== null && c.by !== undefined ? `Turn ${c.turn}: ${teamName(by)} declared war on ${teamName(other)}` : `Turn ${c.turn}: war between ${teamName(c.a)} and ${teamName(c.b)}`;
-    return [{ turn: c.turn, lane: 'war', icon: 'unit-spearman', text, who, mine: c.a === view.team || c.b === view.team }];
+    return [{ turn: c.turn, lane: 'war', icon: 'unit-spearman', text, who, mine: !neutral && (c.a === view.team || c.b === view.team) }];
   }
   if (c.kind === 'Captured' || c.kind === 'Razed') {
     const text = `Turn ${c.turn}: ${nameOf(c.by)} ${c.kind === 'Captured' ? 'captured' : c.ordered ? 'razed' : 'sacked'} ${c.city} (${nameOf(c.from)})`;
-    return [{ turn: c.turn, lane: 'capture', icon: c.kind === 'Captured' ? 'emblem-captured' : 'ui-alert', text, who: c.by < 255 ? c.by : null, mine: team(c.by) === view.team || team(c.from) === view.team }];
+    return [{ turn: c.turn, lane: 'capture', icon: c.kind === 'Captured' ? 'emblem-captured' : 'ui-alert', text, who: c.by < 255 ? c.by : null, mine: !neutral && (team(c.by) === view.team || team(c.from) === view.team) }];
   }
   return [];
 }

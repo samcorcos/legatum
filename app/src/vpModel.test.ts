@@ -329,4 +329,12 @@ describe('the view’s typed VP sources and goal progress', () => {
     expect(mine!.members[0].faction).toBe(view.players.find((p) => p.id === view.me)!.faction);
     expect(model.rows.every((r) => r.members.length > 0)).toBe(true);
   });
+
+  it('in neutral observer mode, never labels seat 0 as You or marks it as mine', async () => {
+    const view = await eightEmpireView();
+    const model = buildVpModel(view, { neutral: true });
+    expect(model.empires.every((e) => !e.isMe && !e.isMine && e.name !== 'You')).toBe(true);
+    expect(model.rows.every((r) => !r.isMine && r.label !== 'You' && r.label !== 'Your team')).toBe(true);
+    expect(model.goals.every((g) => !g.progress)).toBe(true);
+  });
 });

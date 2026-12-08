@@ -792,3 +792,25 @@ it('Map Replay offers Download video with progress and Cancel when supported and
     });
   }
 });
+
+it('in an all-AI observer game, shows seat 0 empire name instead of You in final standings and report', () => {
+  withHistory();
+  act(() => useGame.setState({
+    observer: { ...useGame.getState().observer, active: true, perspective: 'god' },
+  }));
+  const dialog = host.querySelector('dialog')!;
+  const names = [...dialog.querySelectorAll('.go-row .go-name')].map((el) => el.textContent?.trim() ?? '');
+  expect(names.length).toBeGreaterThan(0);
+  expect(names.some((n) => n === 'You' || n.startsWith('Your team'))).toBe(false);
+  expect(dialog.querySelector('.go-row.mine')).toBeNull();
+
+  act(() => button('See the game report')!.click());
+  const legendNames = [...dialog.querySelectorAll('.pg-legend .pg-key-name')].map((el) => el.textContent?.trim() ?? '');
+  expect(legendNames.length).toBeGreaterThan(0);
+  expect(legendNames).not.toContain('You');
+  expect(dialog.querySelector('.pg-legend .pg-key.mine')).toBeNull();
+
+  const timelineTab = [...dialog.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((b) => b.textContent?.includes('Timeline'))!;
+  act(() => timelineTab.click());
+  expect([...dialog.querySelectorAll('.pg-switch button')].map((b) => b.textContent)).toEqual(['Key events', 'Every empire']);
+});

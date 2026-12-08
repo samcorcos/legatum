@@ -118,7 +118,7 @@ function TimelineTab({ pg, view }: { pg: PostGame; view: PlayerView }) {
   return (
     <div className="pg-tab pg-timeline" role="tabpanel" aria-label="Timeline">
       <div className="pg-switch" role="radiogroup" aria-label="Which events">
-        <button type="button" role="radio" aria-checked={mineOnly} className={`pg-seg ${mineOnly ? 'on' : ''}`} onClick={() => setMineOnly(true)}>Your story</button>
+        <button type="button" role="radio" aria-checked={mineOnly} className={`pg-seg ${mineOnly ? 'on' : ''}`} onClick={() => setMineOnly(true)}>{pg.neutral ? 'Key events' : 'Your story'}</button>
         <button type="button" role="radio" aria-checked={!mineOnly} className={`pg-seg ${!mineOnly ? 'on' : ''}`} onClick={() => setMineOnly(false)}>Every empire</button>
         <span className="pg-count">{entries.length} events</span>
       </div>

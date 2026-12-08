@@ -133,4 +133,18 @@ describe('postGame', () => {
     expect(pg.partial).toBe(true);
     expect(pg.lastTurn).toBe(45);
   });
+
+  it('uses empire names instead of You across empires, timeline, and markers in neutral observer mode', () => {
+    const pg = postGame(view(history), { neutral: true })!;
+    expect(pg.neutral).toBe(true);
+    expect(pg.empires.map((e) => e.label)).toEqual(['Switzerland', 'Mongols', 'Sparta']);
+    expect(pg.empires.every((e) => !e.mine)).toBe(true);
+    const text = pg.timeline.map((t) => t.text);
+    expect(text).toContain('Switzerland founded Bern');
+    expect(text).toContain('Mongols declared war on Switzerland');
+    expect(text).toContain('Switzerland entered the Classical era first');
+    expect(text.at(-1)).toBe('Switzerland won. Player 1 held 10 of 10 VP for 10 turns.');
+    expect(pg.timeline.every((t) => !t.yours && t.tone === 'neutral')).toBe(true);
+    expect(pg.markers.every((m) => !m.mine)).toBe(true);
+  });
 });
