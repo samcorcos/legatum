@@ -3165,12 +3165,31 @@ impl Planner<'_> {
                     if value <= 0 {
                         return None;
                     }
-                    let to = self.campaign_approach(u, ruin)?;
+                    let to = if adjacent_only {
+                        ruin
+                    } else {
+                        self.campaign_approach(u, ruin)?
+                    };
                     (to != u.pos).then_some((value, u, to))
                 })
                 .max_by_key(|(value, u, _)| (*value, std::cmp::Reverse(u.id)));
             if let Some((_, unit, to)) = best {
-                self.go_to(unit, to);
+                if adjacent_only {
+                    // Submit the exact checked 1-step edge so engine pathfinding cannot
+                    // substitute an equal-cost 2-step road detour that stalls mid-turn.
+                    self.mil_dest.insert(to);
+                    self.unit_order(
+                        unit.id,
+                        Order::MoveUnitPath {
+                            unit: unit.id,
+                            to,
+                            path: vec![to],
+                            stop_on_block: true,
+                        },
+                    );
+                } else {
+                    self.go_to(unit, to);
+                }
             }
         }
     }

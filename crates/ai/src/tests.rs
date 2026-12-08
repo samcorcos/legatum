@@ -33,7 +33,7 @@ fn order_for(orders: &[Order], unit: u32) -> Option<&Order> {
 
 fn move_target(orders: &[Order], unit: u32) -> Option<Hex> {
     match order_for(orders, unit) {
-        Some(Order::MoveUnit { to, .. }) => Some(*to),
+        Some(Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. }) => Some(*to),
         _ => None,
     }
 }
@@ -301,6 +301,78 @@ fn adjacent_military_defends_threatened_supply_deposit_over_ruin() {
         move_target(&orders, 1),
         Some(ruin),
         "only defender near a threatened supply deposit must not detour onto an adjacent ruin"
+    );
+}
+
+#[test]
+fn adjacent_military_crosses_river_directly_onto_hills_ruin_despite_road_neighbor() {
+    use legatum_core::game::{blank_game, spawn_unit};
+    use legatum_core::rules::cities::found_city;
+    use legatum_core::state::Map;
+    use legatum_core::visibility::update_explored;
+
+    let mut setup = GameSetup::all_ai(7);
+    setup.barbarians = false;
+    setup.width = 16;
+    setup.height = 12;
+    setup.players.truncate(2);
+    setup.players[0].faction = Faction::Switzerland;
+    setup.players[1].faction = Faction::Byzantium;
+    let mut map = Map::new(setup.width, setup.height, Terrain::Grassland);
+    let start = off(6, 5);
+    let ruin = off(7, 5);
+    let road_neighbor = start
+        .neighbors()
+        .into_iter()
+        .find(|n| n.distance(ruin) == 1)
+        .expect("shared neighbor");
+    // Direct start -> ruin crosses an unbridged river into Hills (cost 2 + 1 = 3, legal at full
+    // 2 moves). A roaded shared dry neighbor gives an equal-cost 2-step route (1 + 2 = 3) that
+    // engine path tie-breaking prefers, which would stall at the neighbor if MoveUnit were used.
+    map.get_mut(ruin).unwrap().terrain = Terrain::Hills;
+    map.get_mut(ruin).unwrap().ruin = true;
+    map.set_river_edge(start, start.direction_to(ruin).unwrap());
+    map.get_mut(road_neighbor).unwrap().road = 1;
+    let me = PlayerId(0);
+    let rival = PlayerId(1);
+    let mut state = blank_game(&setup, map);
+    let settler = spawn_unit(&mut state, me, UnitKind::Settler, off(1, 5));
+    found_city(&mut state, settler, &mut Vec::new()).unwrap();
+    let enemy_settler = spawn_unit(&mut state, rival, UnitKind::Settler, off(14, 10));
+    found_city(&mut state, enemy_settler, &mut Vec::new()).unwrap();
+    let spearman = spawn_unit(&mut state, me, UnitKind::Spearman, start);
+    for i in 0..state.map.len() {
+        state.player_mut(me).explored.set(i);
+    }
+    update_explored(&mut state);
+    let view = player_view(&state, me);
+    let mut brain = ScriptedBrain::with_knobs(
+        Faction::Switzerland,
+        7,
+        me,
+        Knobs::for_faction(Faction::Switzerland),
+    );
+    let orders = brain.orders(&view);
+    assert_valid(&view, &orders);
+    assert!(
+        orders.iter().any(|o| matches!(
+            o,
+            Order::MoveUnitPath { unit, to, path, .. }
+                if *unit == spearman && *to == ruin && path.as_slice() == [ruin]
+        )),
+        "adjacent pickup must submit the checked 1-step direct path"
+    );
+    let mut all_orders = std::collections::BTreeMap::new();
+    all_orders.insert(me, orders);
+    all_orders.insert(rival, Vec::new());
+    let (resolved, _) = resolve_turn(&state, &all_orders);
+    assert_eq!(
+        resolved.units[&spearman].pos, ruin,
+        "Spearman must enter the Hills ruin this turn instead of stalling on the road detour"
+    );
+    assert!(
+        !resolved.map.get(ruin).unwrap().ruin,
+        "resolved turn must collect the ruin"
     );
 }
 
