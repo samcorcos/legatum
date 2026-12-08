@@ -981,7 +981,7 @@ pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
 /// Hard-only built-in per-faction decision defaults applied on top of `BUILTIN_FACTION_DECISIONS`.
 const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     // Gene-pool pilot arm (#1102, Stage 1 screen only; not for merge).
-    (Faction::Rome, "walls_garrison_value", 100),
+    (Faction::Rome, "war_commit_ratio", 140),
     // Hard Aztecs (#1088): lean peacetime guard and disciplined 2nd-front temperament.
     // Easy/Normal keep `BUILTIN_FACTION_DECISIONS`; `multifront_war_cap` stays opt-in (#608).
     (Faction::Aztecs, "army_hard_extra", 1),
