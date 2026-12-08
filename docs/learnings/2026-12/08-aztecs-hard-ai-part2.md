@@ -11,6 +11,6 @@
     - `130001..130300`: `33/186 (17.74%) -> 30/186 (16.13%, -1.61 pp, +10/-13)`.
     - `140001..140300`: `27/203 (13.30%) -> 38/203 (18.72%, +5.42 pp, +25/-14)`.
     - Both fresh held-out cohorts observed >16% WR (`16.13%` and `18.72%`).
-    - Non-Aztec lobby invariance: `0/211` diffs (100% bit-identical).
+    - Non-Aztec lobby invariance: `0/211` differences in recorded game fields excluding wall-clock time.
   - **Tape pins:** all three Easy/Normal mixed digests (`default_ai_tapes_are_pinned`) remain byte-identical; only `scripted_hard_city_fire_tape` updated (`2097033939950230538`).
   - **Designer-seat note:** private `hill_suite` `cells.json` is not present on this machine; requires a `#1121`-specific maintainer FFA-only gate exception or external 96-pair hybrid run.
