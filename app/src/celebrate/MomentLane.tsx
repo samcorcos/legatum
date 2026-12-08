@@ -257,7 +257,7 @@ export function MomentLane() {
       {card?.unitIntro && !deferred && <UnitIntro key={card.id} card={card.unitIntro} dismiss={dismiss} />}
       {card?.raid && !deferred && <RaidFilm moment={card} campaign={currentCampaign()} dismiss={dismiss} />}
       {card?.meeting && !deferred && <MomentFilm key={card.id} moment={card}><MeetingTakeover moment={card} dismiss={dismiss} /></MomentFilm>}
-      {card && (!heldMoment(card) || (card.wonder && !deferred)) && <MomentCardFilm key={card.id} card={card}><article key={card.id} className={`moment-card ${card.tier} ${card.partner ? 'partner' : ''} ${card.loss ? 'loss' : ''} ${card.wonder ? 'moment-world-wonder' : ''}`} role={card.wonder ? 'dialog' : undefined} aria-modal={card.wonder ? true : undefined} data-tier={card.tier} data-game-overlay={card.wonder ? 'wonder' : undefined} aria-label={card.title} onClick={(e) => { if (!card.wonder && !(e.target as Element).closest('button, a, summary')) dismiss(); }}>
+      {card && (!heldMoment(card) || ((card.wonder || card.naturalWonder) && !deferred)) && <MomentCardFilm key={card.id} card={card}><article key={card.id} className={`moment-card ${card.tier} ${card.partner ? 'partner' : ''} ${card.loss ? 'loss' : ''} ${card.wonder ? 'moment-world-wonder' : ''}`} role={card.wonder ? 'dialog' : undefined} aria-modal={card.wonder ? true : undefined} data-tier={card.tier} data-game-overlay={card.wonder ? 'wonder' : undefined} aria-label={card.title} onClick={(e) => { if (!card.wonder && !card.naturalWonder && !(e.target as Element).closest('button, a, summary')) dismiss(); }}>
         <button className="moment-dismiss" aria-label="Dismiss celebration" onClick={dismiss}><Icon name="ui-cross" size={14} /></button>
         {(card.kicker ?? (card.partner ? 'From your ally' : null)) && <div className="moment-kicker">{card.kicker ?? 'From your ally'}</div>}
         <div className="moment-body">
@@ -300,5 +300,7 @@ export function MomentLane() {
 }
 
 function MomentCardFilm({ card, children }: { card: Moment; children: ReactNode }) {
-  return card.wonder ? <MomentFilm moment={card}><div className="world-wonder-backdrop" data-game-overlay="wonder">{children}</div></MomentFilm> : children;
+  if (card.wonder) return <MomentFilm moment={card}><div className="world-wonder-backdrop" data-game-overlay="wonder">{children}</div></MomentFilm>;
+  if (card.naturalWonder) return <MomentFilm moment={card}>{children}</MomentFilm>;
+  return children;
 }

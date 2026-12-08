@@ -1,0 +1,9 @@
+Mount Fuji (Natural Wonder discovery), #1113, 2026-12-07. Google Flow (Veo 3.1 - Quality), 1080p Upscaled 16:9, 7.85s.
+
+Prompt:
+Single continuous unbroken one-take aerial shot, zero cuts, zero transitions, zero wipes, zero fades. Slow steady forward glide low across a still dark-indigo highland lake framed by ancient cedar forest at first light, with the symmetrical snow-capped cone of Mount Fuji clearly visible and centered ahead from the very first frame, glowing softly in pale rose-gold sunrise light and reflected in the calm water as wispy dawn mist drifts gently along the shoreline. Refined painterly cinematic realism, serene muted indigo, pine green, ivory and soft rose sky. Completely untamed ancient wilderness: no roads, buildings, boats, power lines, people, signs, text, logos, or fantasy. Native ambient sound only: quiet high-altitude wind through pines and gentle water lapping; no speech, voices, narration, or music.
+
+Cut:
+ffmpeg -i wonder-mount-fuji-1080p.mp4 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.4:d=0.45" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.15:d=0.7" -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p -c:a aac -b:a 96k -movflags +faststart mount-fuji.mp4
+
+Immutable R2 object verified by full HTTPS GET (SHA-256 + bytes) and Range 206.

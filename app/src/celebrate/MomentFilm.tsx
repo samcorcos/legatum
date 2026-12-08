@@ -4,6 +4,7 @@ import { useReducedMotion } from '../ui/useReducedMotion';
 import { Cinematic } from './Cinematic';
 import { filmUrl } from './filmManifest';
 import { FILM_SETTLE_MS } from './EraUpTakeover';
+import { WONDER_INFO } from '../wonders';
 import type { Moment } from './moments';
 import './momentFilm.css';
 
@@ -13,7 +14,13 @@ export function MomentFilm({ moment, children }: { moment: Moment; children: Rea
   const reduced = useReducedMotion();
   const animations = useCombatFx(s => s.enabled);
   const leadFaction = moment.meeting?.members[0]?.faction;
-  const id = leadFaction ? `first-contact/${leadFaction.toLowerCase()}` : moment.wonder ? `wonders/${moment.wonder}` : null;
+  const id = leadFaction
+    ? `first-contact/${leadFaction.toLowerCase()}`
+    : moment.wonder
+      ? `wonders/${moment.wonder}`
+      : moment.naturalWonder
+        ? `natural-wonders/${WONDER_INFO[moment.naturalWonder].slug}`
+        : null;
   const url = !reduced && animations && id ? filmUrl(id) : null;
   const [done, setDone] = useState(() => played.has(moment));
   const ended = useRef(0);

@@ -1,5 +1,5 @@
 import type { UnitIntroCard } from './unitIntroModel';
-import type { BuildingKind, CityView, Event, Faction, Hex, PlayerId, PlayerView, ProductionItem, Resource, RuinReward, TeamId, TileContestRule, TreatyKind, UnitKind } from '../types';
+import type { BuildingKind, CityView, Event, Faction, Hex, PlayerId, PlayerView, ProductionItem, Resource, RuinReward, TeamId, TileContestRule, TreatyKind, UnitKind, Wonder } from '../types';
 import { ageName, BUILDING_NAME, BUILDING_STATS, FACTION_GOAL, factionGoalVp, RULES, TECH_NAME, isGreatWork, itemName, theName, wallLevelLabel } from '../data';
 import { TECH_QUOTE } from '../techQuotes';
 import { claimedTile, growthUnlocks } from '../milestones';
@@ -46,6 +46,8 @@ export interface Moment {
   unitIntro?: UnitIntroCard;
   /** Only the viewer completing a current world wonder opens its film and held reward card. */
   wonder?: BuildingKind;
+  /** Only the viewer discovering a natural wonder opens its discovery film and held reward card. */
+  naturalWonder?: Wonder;
   /** Your own entry into a new era: held like the unlock card (phase C replaces its rendering, `EraUpTakeover`). */
   eraUp?: EraUpCard;
   /** A World Age has begun: the score check every player gets (`ScoreCheck`), held like the era-up. */
@@ -147,7 +149,7 @@ export interface MeetingCard {
 }
 
 /** Whether a moment waits for the player (its own controls, Return or Esc close it) instead of timing out. */
-export const heldMoment = (m: Moment | null | undefined): boolean => !!(m?.wonder || m?.unitIntro || m?.unlock || m?.eraUp || m?.scoreCheck || m?.meeting || m?.raid || m?.vp);
+export const heldMoment = (m: Moment | null | undefined): boolean => !!(m?.wonder || m?.naturalWonder || m?.unitIntro || m?.unlock || m?.eraUp || m?.scoreCheck || m?.meeting || m?.raid || m?.vp);
 
 /**
  * The empires the viewer met this turn, one held meeting card each. Only a turn played with its earlier view known
@@ -325,7 +327,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
       case 'WonderDiscovered': {
         const name = WONDER_INFO[e.wonder].name;
         const reward = e.gold ? `+${e.gold} Gold` : `+${e.science} stored Science`;
-        push(i, e.owner, { tier: 'major', at: e.at, title: name,
+        push(i, e.owner, { naturalWonder: e.owner === viewer ? e.wonder : undefined, tier: 'major', at: e.at, title: name,
           kicker: 'Natural wonder discovered', effect: reward,
           lore: 'A landmark enters the atlas, and the first witness carries its story home.',
           details: [`${wonderBonusSentence(e.wonder)} It scores no VP.`],

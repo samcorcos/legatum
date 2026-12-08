@@ -93,3 +93,13 @@ it('plays the film in a full-screen layer, not inside the zero-height moment lan
   expect(layer).not.toBeNull();
   expect(layer?.querySelector('.et-skip')).not.toBeNull();
 });
+it('natural wonder discovery selects the slug film and falls back to the focused reward card on error', async () => {
+  const report = useGame.getState().report!;
+  const base = report.moments![0][0];
+  useGame.setState({ report: { ...report, moments: [[{ ...base, id: 'nw-film', wonder: undefined, naturalWonder: 'IguazuFalls', title: 'Iguazu Falls', kicker: 'Natural wonder discovered' }]] } });
+  vi.mocked(filmUrl).mockReturnValue('test-only.mp4'); render(); await act(async () => {});
+  expect(filmUrl).toHaveBeenCalledWith('natural-wonders/iguazu-falls');
+  act(() => host.querySelector('video')!.dispatchEvent(new Event('error')));
+  expect(host.querySelector('h2')?.textContent).toBe('Iguazu Falls');
+  expect(document.activeElement).toBe(host.querySelector('[data-primary-action]'));
+});

@@ -1,0 +1,9 @@
+Iguazu Falls (Natural Wonder discovery), #1113, 2026-12-07. Google Flow (Veo 3.1 - Quality), 1080p Upscaled 16:9, 7.85s.
+
+Prompt:
+Cinematic sweeping aerial glide in warm early morning light, drifting smoothly above lush emerald subtropical rainforest canopy as mist parts to reveal the vast horseshoe cataracts of Iguazu Falls plunging down dark basalt cliffs into a churning sunlit gorge. Billowing mist rises through golden dawn shafts across the waterfalls. Refined painterly cinematic realism, rich natural greens, warm ochre mist, and deep slate stone. Completely untamed ancient wilderness: no walkways, railings, observation decks, boats, tourists, buildings, signs, text, logos, or fantasy. Native ambient sound only: deep resonant waterfall roar, mist, and distant rainforest birds; no speech, voices, narration, or music.
+
+Cut:
+ffmpeg -i wonder-iguazu-falls-1080p.mp4 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.4:d=0.45" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.15:d=0.7" -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p -c:a aac -b:a 96k -movflags +faststart iguazu-falls.mp4
+
+Immutable R2 object verified by full HTTPS GET (SHA-256 + bytes) and Range 206.
