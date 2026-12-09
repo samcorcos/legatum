@@ -2094,7 +2094,7 @@ fn complete_item(
                 state.player_mut(owner).settlers_trained += 1;
             } else if economy::russia_conscription_applies(state, owner, item) {
                 state.cities.get_mut(&id).expect("city exists").population -= 1;
-                settle_territory(state, id, events);
+                shrink_territory(state, id, events);
             }
         }
         ProductionItem::Project { .. } => return false,
@@ -2842,11 +2842,10 @@ fn claim_tile(state: &mut GameState, id: CityId, tile: Hex) {
     t.city = Some(id);
 }
 
-/// Population is territory: bring this city's grown tiles in line with its population (one per
-/// population above 1). Extra tiles are released one at a time (`next_release`); missing ones
-/// are claimed (`next_claim`), as many as there are free candidates, so a city boxed in by
-/// rivals catches up once land frees. The founding ring never counts.
-pub(crate) fn settle_territory(state: &mut GameState, id: CityId, events: &mut Vec<Event>) {
+/// Release excess grown tiles beyond the city's population allowance (`population - 1`), without
+/// claiming any new tiles. Used when Mass Conscription lowers population during purchase/training
+/// resolution so under-claimed cities never claim tiles early before the normal territory phase.
+pub(crate) fn shrink_territory(state: &mut GameState, id: CityId, events: &mut Vec<Event>) {
     let Some(c) = state.cities.get(&id) else {
         return;
     };
@@ -2889,6 +2888,19 @@ pub(crate) fn settle_territory(state: &mut GameState, id: CityId, events: &mut V
             tile,
         });
     }
+}
+
+/// Population is territory: bring this city's grown tiles in line with its population (one per
+/// population above 1). Extra tiles are released one at a time (`next_release`); missing ones
+/// are claimed (`next_claim`), as many as there are free candidates, so a city boxed in by
+/// rivals catches up once land frees. The founding ring never counts.
+pub(crate) fn settle_territory(state: &mut GameState, id: CityId, events: &mut Vec<Event>) {
+    shrink_territory(state, id, events);
+    let Some(c) = state.cities.get(&id) else {
+        return;
+    };
+    let owner = c.owner;
+    let target = (c.population - 1).max(0) as usize;
     while state.cities[&id].grown_tiles.len() < target {
         let Some(tile) = next_claim(state, &state.cities[&id]) else {
             break;

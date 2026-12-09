@@ -334,24 +334,32 @@ pub fn spare_population(state: &GameState, p: PlayerId) -> i32 {
     state.cities_of(p).map(|c| (c.population - 1).max(0)).sum()
 }
 
-/// Russia, Scorched Earth: `(standing owned tile improvements, improved known strategic deposits)`.
-/// Only intact (`improved && !pillaged`) improvements count toward the threshold; executing
-/// Scorched Earth clears every owned tile's improvement state.
-pub fn scorched_earth_counts(state: &GameState, p: PlayerId) -> (i32, i32) {
+/// Russia, Scorched Earth: `(standing owned improvements, total owned improvements including
+/// pillaged, active strategic deposit improvement bonuses lost)`.
+/// Only intact (`improved && !pillaged`) improvements count toward the >= 20 eligibility gate;
+/// executing Scorched Earth clears every owned tile's improvement state (`total`), and only an
+/// intact resource improvement working a revealed strategic deposit loses its supply bonus.
+pub fn scorched_earth_counts(state: &GameState, p: PlayerId) -> (i32, i32, i32) {
     let techs = &state.player(p).techs;
-    let mut improvements = 0;
+    let mut standing = 0;
+    let mut total = 0;
     let mut strategic = 0;
     for t in &state.map.tiles {
-        if t.owner == Some(p) && t.improved && !t.pillaged {
-            improvements += 1;
-            if t.resource.is_some_and(|r| {
-                crate::resources::is_strategic(r) && crate::resources::known_to(r, techs)
-            }) {
-                strategic += 1;
+        if t.owner == Some(p) && t.improved {
+            total += 1;
+            if !t.pillaged {
+                standing += 1;
+                if t.resource.is_some_and(|r| {
+                    crate::resources::is_strategic(r)
+                        && crate::resources::known_to(r, techs)
+                        && crate::improvements::has_resource_improvement(t, r)
+                }) {
+                    strategic += 1;
+                }
             }
         }
     }
-    (improvements, strategic)
+    (standing, total, strategic)
 }
 
 /// What the New Fire takes from each city, as `(city, population lost)` in city-id order: one
@@ -837,12 +845,12 @@ pub fn view(state: &GameState, p: PlayerId) -> Option<FactionGoalView> {
         }
         GoalRule::Broadcast => (0, 1, "The Learning is not shared yet".to_string()),
         GoalRule::ScorchedEarth => {
-            let (improvements, _) = scorched_earth_counts(state, p);
+            let (standing, _, _) = scorched_earth_counts(state, p);
             let target = RUSSIA_SCORCHED_EARTH_MIN_IMPROVEMENTS;
             (
-                improvements.min(target),
+                standing.min(target),
                 target,
-                format!("{improvements} of {target} tile improvements"),
+                format!("{standing} of {target} tile improvements"),
             )
         }
         GoalRule::Colonia => {

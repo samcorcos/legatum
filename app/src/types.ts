@@ -1054,6 +1054,7 @@ interface BarbarianCampView {
 /** Russia's Scorched Earth action (core `rules::actions::ScorchedEarthView`; own view only). */
 export interface ScorchedEarthView {
   required: number;
+  standing?: number;
   improvements: number;
   strategic_deposits: number;
   blocker?: string | null;

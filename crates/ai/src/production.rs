@@ -3831,7 +3831,7 @@ impl Planner<'_> {
                             .actions
                             .scorched_earth
                             .as_ref()
-                            .is_some_and(|se| se.improvements < se.required)
+                            .is_some_and(|se| se.standing < se.required)
                     {
                         65
                     } else {

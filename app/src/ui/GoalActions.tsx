@@ -65,7 +65,7 @@ export function GoalActionRow() {
   const goalName = st.kind === 'Sakoku' ? 'Sakoku' : goal.name;
   const rule = st.kind === 'Sakoku' ? `Close the country for ${sakoku?.target ?? 30} turn ends to hold +${factionGoalVp(me.faction)} VP` : factionGoalRule(me.faction);
   const terms = st.kind === 'Sakoku' ? 'Reopening loses the held VP' : factionGoalTerms(me.faction);
-  const progress = st.kind === 'Sakoku' || st.kind === 'Tomb' ? view.faction_goal?.label : wild ? `${wild.with_camp} of ${wild.cities} ${wild.cities === 1 ? 'city has' : 'cities have'} a wild camp in ${wild.cities === 1 ? 'its' : 'their'} territory.` : se ? `${se.improvements} of ${se.required} owned tile improvements.` : null;
+  const progress = st.kind === 'Sakoku' || st.kind === 'Tomb' ? view.faction_goal?.label : wild ? `${wild.with_camp} of ${wild.cities} ${wild.cities === 1 ? 'city has' : 'cities have'} a wild camp in ${wild.cities === 1 ? 'its' : 'their'} territory.` : se ? `${se.standing ?? se.improvements} of ${se.required} standing tile improvements.` : null;
   const whyText = why ? (st.kind === 'Swarm' && spare ? `${spare.spare} of ${RULES.swarmPopulation} population to spare: every city keeps 1.` : why) : null;
   // The button's hover carries everything the short window's one-line row leaves out: the rule, the reason it is blocked and the progress.
   const how = st.kind === 'Tomb' ? 'build or pause; you confirm first, and it happens when the turn ends' : 'one action; you confirm first, and it happens when the turn ends';

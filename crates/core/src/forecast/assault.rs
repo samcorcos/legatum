@@ -155,6 +155,14 @@ fn attack_strength(
         ranged,
         across_river,
     );
+    combat::add_cossack_homeland_bonus_rules(
+        &mut b,
+        view.rule_experiments.faction_rules_off,
+        faction,
+        made_by,
+        u.kind,
+        super::view_in_or_adjacent_own_territory(view, u.owner, u.pos),
+    );
     b.total
 }
 
@@ -188,13 +196,6 @@ fn class_bonuses(view: &PlayerView, u: &UnitView, d: &UnitView, ranged: bool) ->
                 u.kind,
                 ranged,
                 d.owner.is_barbarian(),
-            )
-            + combat::cossack_homeland_bonus_rules(
-                off,
-                view.faction_of(u.owner),
-                view.made_by(u),
-                u.kind,
-                super::view_in_or_adjacent_own_territory(view, u.owner, u.pos),
             );
     let defense =
         combat::fight_class_bonus_for_rules(off, view.made_by(d), d.kind, u.kind, false, ranged).1
@@ -223,13 +224,6 @@ fn class_bonuses(view: &PlayerView, u: &UnitView, d: &UnitView, ranged: bool) ->
                 d.kind,
                 false,
                 u.owner.is_barbarian(),
-            )
-            + combat::cossack_homeland_bonus_rules(
-                off,
-                view.faction_of(d.owner),
-                view.made_by(d),
-                d.kind,
-                super::view_in_or_adjacent_own_territory(view, d.owner, d.pos),
             );
     (attack, defense)
 }

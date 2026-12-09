@@ -27,10 +27,10 @@ pub fn scorched_earth_blocker(state: &GameState, p: PlayerId) -> Option<String> 
     if player.scorched_earth_used || player.faction_goal_done {
         return Some("Scorched Earth has already been enacted".into());
     }
-    let (improvements, _) = goals::scorched_earth_counts(state, p);
-    if improvements < goals::RUSSIA_SCORCHED_EARTH_MIN_IMPROVEMENTS {
+    let (standing, _, _) = goals::scorched_earth_counts(state, p);
+    if standing < goals::RUSSIA_SCORCHED_EARTH_MIN_IMPROVEMENTS {
         return Some(format!(
-            "Scorched Earth requires {} owned tile improvements (currently {improvements})",
+            "Scorched Earth requires {} owned tile improvements (currently {standing})",
             goals::RUSSIA_SCORCHED_EARTH_MIN_IMPROVEMENTS
         ));
     }
@@ -364,7 +364,7 @@ pub fn validate_actions_with(
             });
             continue;
         }
-        let seen_state = if matches!(action, Action::PayAgeCard { .. }) {
+        let seen_state = if matches!(action, Action::PayAgeCard { .. } | Action::ScorchedEarth) {
             pay_state
         } else {
             state
@@ -494,9 +494,13 @@ fn scorched_earth(state: &mut GameState, player: PlayerId, events: &mut Vec<Even
     for t in &mut state.map.tiles {
         if t.owner == Some(player) && t.improved {
             improvements_destroyed += 1;
-            if t.resource.is_some_and(|r| {
-                crate::resources::is_strategic(r) && crate::resources::known_to(r, &techs)
-            }) {
+            if !t.pillaged
+                && t.resource.is_some_and(|r| {
+                    crate::resources::is_strategic(r)
+                        && crate::resources::known_to(r, &techs)
+                        && crate::improvements::has_resource_improvement(t, r)
+                })
+            {
                 strategic_destroyed += 1;
             }
             t.improved = false;
@@ -777,11 +781,14 @@ pub struct ActionsView {
     pub scorched_earth: Option<ScorchedEarthView>,
 }
 
-/// Russia's Scorched Earth action: required count, current owned improvements, strategic deposits
-/// that will be destroyed, and any blocker.
+/// Russia's Scorched Earth action: required standing count, current standing improvements, total
+/// owned improvements destroyed (including pillaged), active strategic deposit improvement supply
+/// bonuses lost, and any blocker.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScorchedEarthView {
     pub required: i32,
+    #[serde(default)]
+    pub standing: i32,
     pub improvements: i32,
     pub strategic_deposits: i32,
     pub blocker: Option<String>,
@@ -862,9 +869,10 @@ pub fn view(state: &GameState, me: PlayerId) -> ActionsView {
         && !player.scorched_earth_used
         && !player.faction_goal_done
     {
-        let (improvements, strategic_deposits) = goals::scorched_earth_counts(state, me);
+        let (standing, improvements, strategic_deposits) = goals::scorched_earth_counts(state, me);
         out.scorched_earth = Some(ScorchedEarthView {
             required: goals::RUSSIA_SCORCHED_EARTH_MIN_IMPROVEMENTS,
+            standing,
             improvements,
             strategic_deposits,
             blocker: scorched_earth_blocker(state, me),
