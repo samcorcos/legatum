@@ -314,6 +314,18 @@ export function terrainStats(): TerrainCache['lastStats'] | null {
   return last ? { ...last.lastStats } : null;
 }
 
+/**
+ * Audit cached terrain backing stores across every live `TerrainCache` (called on `visibilitychange`
+ * return or `contextrestored`). Returns true when any cache dropped or rebuilt canvases.
+ */
+export function recoverTerrainCaches(forceReset = false): boolean {
+  let recovered = false;
+  for (const c of caches.values()) {
+    if (c.auditBackingStores(forceReset)) recovered = true;
+  }
+  return recovered;
+}
+
 function labelsFor(view: PlayerView): MapLabel[] {
   if (!labelCache || labelCache.view !== view) labelCache = { view, labels: computeLabels(view) };
   return labelCache.labels;

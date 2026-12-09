@@ -12,7 +12,7 @@ import { CITY_CANVAS, CITY_ERAS, CITY_GROUND, CITY_WORLD, WALLED_TOWN_SCALE, blo
 import { sitesOf } from './constructionSites';
 import { mapBorderColor, mapPlayerColor, type BorderSpec, type MapStyle } from './style';
 import { getBorderVariant, type BorderVariant } from './borderVariant';
-import { MAX_CACHED_LEVELS, cacheLimit, evictionPlan, fallbackLevels, showLanded, stageFits, gestureLevel, affectedChunkKeys } from './chunkCache';
+import { MAX_CACHED_LEVELS, MAX_CHUNKS, cacheLimit, evictionPlan, fallbackLevels, showLanded, stageFits, gestureLevel, affectedChunkKeys } from './chunkCache';
 import { drawFeatureArt, drawOrganicSprite, getTerrainVariant, isOrganic, organicSide } from './terrainVariant';
 import { drawGroundFeature, groundTexture, GROUND_KINDS, improvementGroundTexture, requestTerrainTexture, terrainArtSettlements, terrainArtEpoch, terrainTextureKey, terrainTexturePending, waterTexture, type GroundKind, type GroundTextureKind, type ImprovementGroundKind } from './groundTerrain';
 import { buildForest, drawTree, rockTexture, treesReady, type Forest } from './forest';
@@ -89,6 +89,8 @@ const flushDeferredChunkDraws = typeof navigator !== 'undefined'
  * guards against were WebKit's, so other engines are sampled a quarter as often.
  */
 const BLANK_CHECK_EVERY = flushDeferredChunkDraws ? 6 : 24;
+/** Lower base chunk ceiling on WebKit where Safari enforces a strict process-wide 2D canvas memory cap. */
+const CACHE_BASE_CHUNKS = flushDeferredChunkDraws ? 64 : MAX_CHUNKS;
 /** Device px per world px of a cached level, or of the stand-in. */
 const scaleOf = (lv: number) => (lv === STANDIN ? LEVELS[OVERVIEW] : LEVELS[lv]);
 /** Time a frame may spend rendering chunks while some visible chunk has never been drawn (the veil would show through). */
@@ -362,7 +364,7 @@ export class TerrainCache {
   /** Chunks that failed to draw (frame of the last failure per key) and how many times; retried after `RETRY_FRAMES`. */
   private failedAt = new Map<string, number>();
   private failures = 0;
-  private auditLevel = -1;
+  private auditAll = false;
   private zoomChangedAt = -Infinity;
   private curLevel = -1;
   // Coastline field.
@@ -635,6 +637,8 @@ export class TerrainCache {
     for (const [sig, old] of this.relief) {
       if (this.reliefWant.has(sig)) continue;
       this.relief.delete(sig);
+      old.canvas.width = old.canvas.height = 0;
+      old.rock.width = old.rock.height = 0;
       rects.push(reliefArea(old.patch));
     }
   }
@@ -658,10 +662,12 @@ export class TerrainCache {
   private rockPattern(on: AnyCanvas): CanvasPattern | null {
     if (!this.rockDetail) {
       const size = 512;
-      this.rockDetail = makeCanvas(size, size);
       const img = rockTexture();
       if (img) this.rockDetail = detailFrom(img, size);
-      else ctx2d(this.rockDetail).putImageData(new ImageData(rockDetailTile(size), size, size), 0, 0);
+      else {
+        this.rockDetail = makeCanvas(size, size);
+        ctx2d(this.rockDetail).putImageData(new ImageData(rockDetailTile(size), size, size), 0, 0);
+      }
     }
     const pat = this.pattern(ctx2d(on), 'rock-detail', () => this.rockDetail as CanvasImageSource);
     pat?.setTransform(new DOMMatrix().scale(1 / ROCK_DETAIL_TEXELS));
@@ -1112,9 +1118,20 @@ export class TerrainCache {
     this.unshown = 0;
     this.drawnAt = t0;
     if (this.job || this.queue.length) pending = true;
-    if (this.auditLevel >= 0) {
-      for (const [key, ch] of [...this.chunks]) if (ch.level === this.auditLevel && !ch.stale && this.isBlank(ch)) this.dropChunk(key);
-      this.auditLevel = -1;
+    // Drop any visible (or stand-in) chunk whose 2D context was lost (zero GPU readback) so fallback covers it immediately.
+    for (const lv of level === OVERVIEW ? [level] : [STANDIN, level]) {
+      for (const [cx, cy] of need(lv, 0)) {
+        const key = `${lv}:${cx}:${cy}`;
+        const ch = this.chunks.get(key);
+        if (ch && this.isLost(ch.canvas)) {
+          this.dropChunk(key);
+          this.auditAll = true;
+        }
+      }
+    }
+    if (this.auditAll) {
+      this.auditAll = false;
+      this.auditBackingStores(false);
     }
 
     // Blit: the stand-ins (the stand-in layer, then any other cached level close in scale) only while a visible
@@ -1135,7 +1152,7 @@ export class TerrainCache {
         const ch = this.chunks.get(`${lv}:${cx}:${cy}`);
         // A previous-level chunk from an earlier turn would show borders and fog as they were, so it is skipped
         // (the stand-in layer is refreshed every turn and is better than nothing even for a frame or two).
-        if (!ch || (standIn && ch.stale && lv !== STANDIN)) continue;
+        if (!ch || (standIn && ch.stale && lv !== STANDIN) || this.isLost(ch.canvas)) continue;
         // A stand-in chunk that covers no gap would be clipped away whole.
         if (standIn && !gapRects.some((r) => cx * cw < r[2] && (cx + 1) * cw > r[0] && cy * cw < r[3] && (cy + 1) * cw > r[1])) continue;
         // Stand-ins count as use only where they cover a gap, or a zoom-out would pin its whole old level and push the current one out.
@@ -1180,7 +1197,7 @@ export class TerrainCache {
     // for older ones, and the limit grows with the view, so a big window cannot evict what it shows.
     const ring = need(level, gesture ? 2 : 1);
     const pinned = new Set<string>(ring.map(([cx, cy]) => `${level}:${cx}:${cy}`));
-    const limit = cacheLimit(pinned.size);
+    const limit = cacheLimit(pinned.size, CACHE_BASE_CHUNKS);
     const cachedLevels = new Set<number>();
     for (const c of this.chunks.values()) if (c.level !== STANDIN) cachedLevels.add(c.level);
     if (this.chunks.size > limit || cachedLevels.size > MAX_CACHED_LEVELS) {
@@ -1203,19 +1220,111 @@ export class TerrainCache {
     return pending;
   }
 
-  /** Release every cached chunk and scratch canvas back to the browser immediately. */
-  dispose() {
-    for (const key of [...this.chunks.keys()]) this.dropChunk(key);
+  /**
+   * Recover from browser 2D canvas backing-store eviction or GPU context loss (Safari memory cap,
+   * tab backgrounding, GPU process reset). When `forceReset` is true (e.g. `contextrestored`),
+   * every cached chunk and backing canvas is discarded and rebuilt; otherwise every cached chunk
+   * across all levels (including `STANDIN`) is audited and only blank/lost canvases are dropped.
+   * Returns true if anything was dropped or rebuilt.
+   */
+  auditBackingStores(forceReset = false): boolean {
+    let recovered = false;
+    if (forceReset) {
+      this.cancelJob();
+      if (this.spare) { this.spare.width = this.spare.height = 0; this.spare = null; }
+      if (this.probe) { this.probe.width = this.probe.height = 0; this.probe = null; }
+      for (const key of [...this.chunks.keys()]) { this.dropChunk(key); recovered = true; }
+      this.patterns.clear();
+      this.resetAuxCanvases(false);
+      this.rebuildReliefCanvases();
+      this.buildSoft();
+      return true;
+    }
+    for (const [key, ch] of [...this.chunks]) {
+      if (!ch.stale && this.isBlank(ch)) {
+        this.dropChunk(key);
+        recovered = true;
+      }
+    }
+    let auxLost = false;
+    if (this.scratch && Object.values(this.scratch).some((c) => this.isLost(c))) auxLost = true;
+    if (!auxLost) {
+      for (const c of this.softPool.values()) {
+        if (this.isLost(c)) { auxLost = true; break; }
+      }
+    }
+    if (!auxLost) {
+      for (const r of this.relief.values()) {
+        if (this.isLost(r.canvas) || this.isLost(r.rock)) { auxLost = true; break; }
+      }
+    }
+    if (auxLost) {
+      this.cancelJob();
+      this.patterns.clear();
+      this.resetAuxCanvases(false);
+      this.rebuildReliefCanvases();
+      this.buildSoft();
+      recovered = true;
+    }
+    return recovered;
+  }
+
+  private rebuildReliefCanvases() {
+    for (const r of this.relief.values()) {
+      r.canvas.width = r.canvas.height = 0;
+      r.rock.width = r.rock.height = 0;
+      const canvas = makeCanvas(r.patch.w, r.patch.h);
+      ctx2d(canvas).putImageData(new ImageData(r.patch.rgba, r.patch.w, r.patch.h), 0, 0);
+      const rock = makeCanvas(r.patch.w, r.patch.h);
+      ctx2d(rock).putImageData(new ImageData(r.patch.rock, r.patch.w, r.patch.h), 0, 0);
+      r.canvas = canvas;
+      r.rock = rock;
+    }
+  }
+
+  private resetAuxCanvases(clearRelief: boolean) {
     if (this.scratch) {
       for (const c of Object.values(this.scratch)) { c.width = 0; c.height = 0; }
       this.scratch = null;
     }
+    for (const c of this.softPool.values()) { c.width = 0; c.height = 0; }
+    this.softPool.clear();
+    if (this.rockDetail) { this.rockDetail.width = this.rockDetail.height = 0; this.rockDetail = null; }
+    if (clearRelief) {
+      for (const r of this.relief.values()) {
+        r.canvas.width = r.canvas.height = 0;
+        r.rock.width = r.rock.height = 0;
+      }
+      this.relief.clear();
+    }
+    this.soft = null;
+  }
+
+  /** Release every cached chunk and scratch canvas back to the browser immediately. */
+  dispose() {
+    this.cancelJob();
+    if (this.spare) { this.spare.width = this.spare.height = 0; this.spare = null; }
+    if (this.probe) { this.probe.width = this.probe.height = 0; this.probe = null; }
+    for (const key of [...this.chunks.keys()]) this.dropChunk(key);
+    this.patterns.clear();
+    this.resetAuxCanvases(true);
   }
 
   // ---------------------------------------------------------------- chunk rendering
 
+  private isLost(canvas: AnyCanvas): boolean {
+    if (canvas.width === 0 || canvas.height === 0) return true;
+    const g = ctx2d(canvas) as (Ctx2D & { isContextLost?: () => boolean }) | null;
+    return !g || (typeof g.isContextLost === 'function' && g.isContextLost());
+  }
+
   private isBlank(ch: Chunk): boolean {
-    return ctx2d(ch.canvas).getImageData(CHUNK >> 1, CHUNK >> 1, 1, 1).data[3] < 255;
+    if (this.isLost(ch.canvas)) return true;
+    try {
+      return ctx2d(ch.canvas).getImageData(CHUNK >> 1, CHUNK >> 1, 1, 1).data[3] < 255;
+    } catch {
+      return true;
+    }
   }
 
   /** Forget a chunk and give its canvas memory back at once (Safari holds it until a garbage collection otherwise). */
@@ -1387,7 +1496,7 @@ export class TerrainCache {
     // Every chunk is opaque, so a transparent centre means the platform did not give the canvas a backing store.
     // A readback stalls the GPU, so only one chunk in BLANK_CHECK_EVERY is sampled; a blank one audits the rest of the level.
     if (this.renders % BLANK_CHECK_EVERY === 0 && this.isBlank(ch)) {
-      this.auditLevel = job.lv;
+      this.auditAll = true;
       throw new Error('blank chunk');
     }
   }

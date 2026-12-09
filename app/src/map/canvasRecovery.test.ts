@@ -1,0 +1,207 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { LEVELS, TerrainCache } from './terrain';
+import { MAP_STYLES } from './style';
+import type { PlayerView } from '../types';
+
+interface FakeCtx {
+  canvas: FakeCanvas;
+  alpha: number;
+  lost: boolean;
+  isContextLost: () => boolean;
+  getImageData: (x: number, y: number, w: number, h: number) => { data: Uint8ClampedArray };
+  putImageData: () => void;
+  createImageData: (w: number, h: number) => { data: Uint8ClampedArray; width: number; height: number };
+  createPattern: () => { setTransform: () => void };
+  setTransform: () => void;
+  clearRect: () => void;
+  fillRect: () => void;
+  beginPath: () => void;
+  moveTo: () => void;
+  lineTo: () => void;
+  quadraticCurveTo: () => void;
+  closePath: () => void;
+  fill: () => void;
+  stroke: () => void;
+  save: () => void;
+  restore: () => void;
+  rect: () => void;
+  clip: () => void;
+  drawImage: () => void;
+  globalAlpha: number;
+  globalCompositeOperation: string;
+  fillStyle: unknown;
+  strokeStyle: unknown;
+  lineWidth: number;
+  lineCap: string;
+  lineJoin: string;
+  imageSmoothingEnabled: boolean;
+  filter: string;
+}
+
+class FakeCanvas {
+  width: number;
+  height: number;
+  readonly ctx: FakeCtx;
+
+  constructor(w: number, h: number) {
+    this.width = w;
+    this.height = h;
+    this.ctx = {
+      canvas: this,
+      alpha: 255,
+      lost: false,
+      isContextLost: () => this.ctx.lost,
+      getImageData: (_x, _y, width, height) => {
+        const data = new Uint8ClampedArray(width * height * 4);
+        for (let i = 3; i < data.length; i += 4) data[i] = this.ctx.alpha;
+        return { data };
+      },
+      putImageData: () => {},
+      createImageData: (width, height) => ({ data: new Uint8ClampedArray(width * height * 4), width, height }),
+      createPattern: () => ({ setTransform: () => {} }),
+      setTransform: () => {},
+      clearRect: () => {},
+      fillRect: () => {},
+      beginPath: () => {},
+      moveTo: () => {},
+      lineTo: () => {},
+      quadraticCurveTo: () => {},
+      closePath: () => {},
+      fill: () => {},
+      stroke: () => {},
+      save: () => {},
+      restore: () => {},
+      rect: () => {},
+      clip: () => {},
+      drawImage: () => {},
+      globalAlpha: 1,
+      globalCompositeOperation: 'source-over',
+      fillStyle: '#000',
+      strokeStyle: '#000',
+      lineWidth: 1,
+      lineCap: 'butt',
+      lineJoin: 'miter',
+      imageSmoothingEnabled: true,
+      filter: 'none',
+    };
+  }
+
+  getContext() {
+    return this.ctx;
+  }
+}
+
+function minimalView(): PlayerView {
+  const width = 4;
+  const height = 4;
+  const tiles = Array.from({ length: width * height }, () => ({
+    explored: true,
+    visible: true,
+    terrain: 'Grassland' as const,
+    owner: null,
+    resource: null,
+    improvement: null,
+    road: false,
+    riverEdges: 0,
+    ruins: false,
+    landmark: null,
+    wonder: null,
+    yields: { food: 2, prod: 0, gold: 0, sci: 0 },
+  }));
+  return {
+    width,
+    height,
+    me: 0,
+    turn: 1,
+    tiles,
+    cities: [],
+    units: [],
+    players: [{ id: 0, name: 'Test', alive: true, era: 'Ancient', score: 0 }],
+    rivers: [],
+  } as unknown as PlayerView;
+}
+
+describe('TerrainCache backing-store recovery', () => {
+  const origOffscreen = globalThis.OffscreenCanvas;
+
+  beforeEach(() => {
+    (globalThis as unknown as { OffscreenCanvas: unknown }).OffscreenCanvas = FakeCanvas;
+  });
+
+  afterEach(() => {
+    (globalThis as unknown as { OffscreenCanvas: unknown }).OffscreenCanvas = origOffscreen;
+  });
+
+  it('drops blank and context-lost chunks across all cached levels including STANDIN, keeping healthy ones', () => {
+    const cache = new TerrainCache(minimalView(), MAP_STYLES.atlas, 1);
+    const chunks = (cache as unknown as {
+      chunks: Map<string, { canvas: FakeCanvas; level: number; cx: number; cy: number; stale: boolean; used: number; awaits: null; byArt: boolean }>;
+    }).chunks;
+
+    const healthy = new FakeCanvas(512, 512);
+    const blankView = new FakeCanvas(512, 512);
+    blankView.ctx.alpha = 0;
+    const lostStandIn = new FakeCanvas(512, 512);
+    lostStandIn.ctx.lost = true;
+
+    chunks.set('4:0:0', { canvas: healthy, level: 4, cx: 0, cy: 0, stale: false, used: 1, awaits: null, byArt: false });
+    chunks.set('4:1:0', { canvas: blankView, level: 4, cx: 1, cy: 0, stale: false, used: 1, awaits: null, byArt: false });
+    chunks.set(`${LEVELS.length}:0:0`, { canvas: lostStandIn, level: LEVELS.length, cx: 0, cy: 0, stale: false, used: 1, awaits: null, byArt: false });
+
+    expect(cache.auditBackingStores(false)).toBe(true);
+    expect(chunks.has('4:0:0')).toBe(true);
+    expect(chunks.has('4:1:0')).toBe(false);
+    expect(chunks.has(`${LEVELS.length}:0:0`)).toBe(false);
+    expect(blankView.width).toBe(0);
+    expect(lostStandIn.width).toBe(0);
+
+    // Second audit with all healthy canvases is a no-op.
+    expect(cache.auditBackingStores(false)).toBe(false);
+    cache.dispose();
+  });
+
+  it('rebuilds all cached chunks and auxiliary canvases on forceReset (contextrestored)', () => {
+    const cache = new TerrainCache(minimalView(), MAP_STYLES.atlas, 1);
+    const internal = cache as unknown as {
+      chunks: Map<string, { canvas: FakeCanvas; level: number; cx: number; cy: number; stale: boolean; used: number; awaits: null; byArt: boolean }>;
+      softPool: Map<string, FakeCanvas>;
+    };
+    const ch = new FakeCanvas(512, 512);
+    internal.chunks.set('4:0:0', { canvas: ch, level: 4, cx: 0, cy: 0, stale: false, used: 1, awaits: null, byArt: false });
+    const oldColor = internal.softPool.get('color');
+
+    expect(cache.auditBackingStores(true)).toBe(true);
+    expect(internal.chunks.size).toBe(0);
+    expect(ch.width).toBe(0);
+    expect(oldColor?.width).toBe(0);
+    // Soft layers were rebuilt onto fresh canvases.
+    const newColor = internal.softPool.get('color');
+    expect(newColor).toBeDefined();
+    expect(newColor).not.toBe(oldColor);
+    expect(newColor!.width).toBeGreaterThan(0);
+
+    cache.dispose();
+    expect(internal.softPool.size).toBe(0);
+    expect(newColor!.width).toBe(0);
+  });
+
+  it('immediately drops a visible chunk whose 2D context is lost during draw()', () => {
+    const cache = new TerrainCache(minimalView(), MAP_STYLES.atlas, 1);
+    const chunks = (cache as unknown as {
+      chunks: Map<string, { canvas: FakeCanvas; level: number; cx: number; cy: number; stale: boolean; used: number; awaits: null; byArt: boolean }>;
+    }).chunks;
+
+    const targetLevel = TerrainCache.levelFor(1);
+    const lost = new FakeCanvas(512, 512);
+    lost.ctx.lost = true;
+    chunks.set(`${targetLevel}:0:0`, { canvas: lost, level: targetLevel, cx: 0, cy: 0, stale: false, used: 1, awaits: null, byArt: false });
+
+    const screen = new FakeCanvas(512, 512);
+    // Zero budget prevents immediate repaint so we can verify the lost chunk was dropped and counted as missing.
+    cache.draw(screen.getContext() as unknown as CanvasRenderingContext2D, { x: 100, y: 100, zoom: 1 }, 512, 512, 0);
+
+    expect(lost.width).toBe(0);
+    expect(cache.lastStats.missing).toBeGreaterThan(0);
+    cache.dispose();
+  });
+});
