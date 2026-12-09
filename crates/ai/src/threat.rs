@@ -1576,7 +1576,15 @@ impl<'a> Planner<'a> {
                             _ => None,
                         })
                         .or(d.producing);
-                    let keep = self.keeps_committed_unit(c, None)
+                    let walls_under_way = self.hard_defense()
+                        && self.decisions.keep_walls > 0
+                        && matches!(
+                            already,
+                            Some(ProductionItem::Building { building })
+                                if data::building_family(building) == BuildingKind::Walls
+                        );
+                    let keep = walls_under_way
+                        || self.keeps_committed_unit(c, None)
                         || matches!(already, Some(ProductionItem::Unit { unit: old })
                         if crate::composition::is_combat(old)
                             && ((data::unit_stats(old)
@@ -1869,7 +1877,10 @@ impl<'a> Planner<'a> {
             if !d.options.iter().any(|o| o.item == walls) {
                 continue;
             }
-            if d.producing != Some(walls) && (!defending || self.walls_beat_arrival(c)) {
+            if d.producing != Some(walls)
+                && !self.keeps_committed_unit(c, None)
+                && (!defending || self.walls_beat_arrival(c))
+            {
                 // A scouted threat starts Walls with Production when they finish before
                 // arrival; an in-progress shooter remains the emergency answer otherwise.
                 self.orders.push(Order::SetProduction {
