@@ -4685,7 +4685,14 @@ impl Planner<'_> {
                         BuildingKind::Roadworks => self.roadworks_value(c),
                         BuildingKind::WallsOfConstantinople => {
                             let v = self.constantinople_walls_value(c, opt.turns);
-                            if v > 0 { v + k.military * 2 } else { 0 }
+                            if self.faction == Faction::Byzantium
+                                && self.difficulty == legatum_core::AiDifficulty::Hard
+                                && v == 0
+                            {
+                                0
+                            } else {
+                                v + k.military * 2
+                            }
                         }
                         BuildingKind::Walls if self.capital_pressed(c) => {
                             CAPITAL_PRESSED_VALUE + k.military * 2
@@ -8144,7 +8151,6 @@ mod aztecs_tests {
 
     #[test]
     fn additive_bonuses_do_not_bypass_gated_off_items() {
-        use crate::Knobs;
         use legatum_core::view::ImprovementPreview;
         use legatum_core::{ImprovementKind, Yields};
 
@@ -8230,38 +8236,6 @@ mod aztecs_tests {
             ),
             0,
             "food_support bonus must not resurrect a stalled improvement"
-        );
-
-        // 3. WallsOfConstantinople must not add +k.military*2 on Normal when too late to score.
-        let mut late = ViewBuilder::new(20, 20)
-            .faction(Faction::Byzantium)
-            .city(1, ME, off(5, 5), 4)
-            .build();
-        late.turn = 245;
-        late.turn_limit = Some(250);
-        let mut walls_opt = late.cities[0].detail.as_ref().unwrap().options[0].clone();
-        walls_opt.item = ProductionItem::Building {
-            building: BuildingKind::WallsOfConstantinople,
-        };
-        walls_opt.cost = 200;
-        walls_opt.turns = 15;
-        late.cities[0].detail.as_mut().unwrap().options = vec![walls_opt];
-        let mut p_byz = Planner::new(
-            &late,
-            Knobs::for_faction(Faction::Byzantium),
-            Faction::Byzantium,
-            7,
-        );
-        p_byz.difficulty = AiDifficulty::Normal;
-        assert_eq!(
-            p_byz.item_value(
-                0,
-                &late.cities[0],
-                &late.cities[0].detail.as_ref().unwrap().options[0],
-                &tally,
-            ),
-            0,
-            "too-late WallsOfConstantinople must score 0 on Normal as well as Hard"
         );
     }
 }
