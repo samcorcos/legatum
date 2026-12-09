@@ -644,31 +644,30 @@ fn refine_gold_spending(
     let spent = crate::air::planned_gold_spent(view, orders);
     let mut available_gold = view.economy.gold - spent;
     let net_gpt = view.economy.gold_per_turn.total;
-    let swiss_hoard_held = faction == legatum_core::Faction::Switzerland
-        && view.faction_goal.as_ref().is_some_and(|g| g.done);
-    let swiss_saving_wins = faction == legatum_core::Faction::Switzerland
+    let is_swiss = faction == legatum_core::Faction::Switzerland;
+    let swiss_hoard_held = is_swiss && view.faction_goal.as_ref().is_some_and(|g| g.done);
+    let swiss_saving_wins = is_swiss
         && !swiss_hoard_held
+        && net_gpt > 0
+        && view.economy.gold + net_gpt * 35 >= legatum_core::goals::SWISS_HOARD_GOLD
         && view.standings.iter().any(|s| {
             s.team == view.team && s.vp + legatum_core::goals::spec(faction).vp >= s.target
         });
     let swiss_floor = legatum_core::goals::SWISS_HOARD_GOLD + (-net_gpt).max(0);
     let swiss_strict = swiss_hoard_held || swiss_saving_wins;
-    let swiss_peace_save = faction == legatum_core::Faction::Switzerland
+    let swiss_peace_save = is_swiss
         && !swiss_strict
         && ctx.active_wars == 0
         && ctx.threatened_cities == 0
         && net_gpt > 0
-        && view.economy.gold + net_gpt * 80 >= legatum_core::goals::SWISS_HOARD_GOLD;
+        && view.economy.gold >= 2_500
+        && view.economy.gold + net_gpt * 25 >= legatum_core::goals::SWISS_HOARD_GOLD;
     let upgrade_reserve = if net_gpt < 0 {
         140 + (-net_gpt) * 6
     } else {
         80
     }
-    .max(if swiss_strict || swiss_peace_save {
-        swiss_floor
-    } else {
-        0
-    });
+    .max(if swiss_strict { swiss_floor } else { 0 });
 
     // Track remaining spare strategic supply after orders already in `orders`.
     let mut spare_supply: BTreeMap<Resource, i32> =
