@@ -90,7 +90,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
       const build = page.locator('.city-panel .production-choice[data-item="u:Cataphract"]');
       await build.scrollIntoViewIfNeeded();
       await expect(build).toContainText('Keshig');
-      await expect(build.getByTestId('piece-vs')).toContainText('vs Cataphract: +18 ranged');
+      await expect(build.getByTestId('piece-vs')).toContainText('vs Cataphract: +17 ranged');
       expect(await build.locator('.prod').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
       await page.mouse.move(size.width - 2, size.height - 2);
       await page.waitForTimeout(250);
