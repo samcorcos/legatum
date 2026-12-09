@@ -365,6 +365,7 @@ export class TerrainCache {
   private failedAt = new Map<string, number>();
   private failures = 0;
   private auditAll = false;
+  private readonly onChunkRestored = () => { this.auditAll = true; };
   private zoomChangedAt = -Infinity;
   private curLevel = -1;
   // Coastline field.
@@ -770,8 +771,12 @@ export class TerrainCache {
     const wi = Math.max(1, Math.ceil(w));
     const hi = Math.max(1, Math.ceil(h));
     let c = this.softPool.get(name);
-    if (!c || c.width !== wi || c.height !== hi) {
+    if (!c || c.width !== wi || c.height !== hi || this.isLost(c)) {
       c = makeCanvas(wi, hi);
+      if (this.isLost(c)) {
+        c.width = c.height = 0;
+        throw new Error(`soft canvas unavailable: ${name}`);
+      }
       this.softPool.set(name, c);
     } else {
       const g = ctx2d(c);
@@ -781,6 +786,28 @@ export class TerrainCache {
       g.clearRect(0, 0, wi, hi);
     }
     return c;
+  }
+
+  /**
+   * Build fresh soft layers into a candidate pool and swap atomically on success.
+   * If a 2D context allocation returns null or is lost, any partial canvases are freed
+   * and the previous soft layer stays intact instead of throwing or leaving `this.soft === null`.
+   */
+  private tryRebuildSoft(): boolean {
+    const prevPool = this.softPool;
+    const prevSoft = this.soft;
+    const freshPool = new Map<string, AnyCanvas>();
+    this.softPool = freshPool;
+    try {
+      this.buildSoft();
+      for (const c of prevPool.values()) { c.width = 0; c.height = 0; }
+      return true;
+    } catch {
+      for (const c of freshPool.values()) { c.width = 0; c.height = 0; }
+      this.softPool = prevPool;
+      this.soft = prevSoft;
+      return false;
+    }
   }
 
   /** The blurred layers: land color, hillshade, shallows (low resolution; they are soft anyway). */
@@ -1129,6 +1156,24 @@ export class TerrainCache {
         }
       }
     }
+    // Probe one present visible chunk per draw (round-robin) to catch detached canvases that silently cleared and
+    // restored between frames (`isContextLost() === false` with alpha 0); a hit sweeps the entire cache.
+    if (!this.auditAll && visible.length) {
+      const presentVisible: [number, number][] = [];
+      for (const cell of visible) {
+        const ch = this.chunks.get(`${level}:${cell[0]}:${cell[1]}`);
+        if (ch && !ch.stale) presentVisible.push(cell);
+      }
+      if (presentVisible.length) {
+        const [px, py] = presentVisible[this.frame % presentVisible.length];
+        const probeKey = `${level}:${px}:${py}`;
+        const probeCh = this.chunks.get(probeKey);
+        if (probeCh && this.isBlank(probeCh)) {
+          this.dropChunk(probeKey);
+          this.auditAll = true;
+        }
+      }
+    }
     if (this.auditAll) {
       this.auditAll = false;
       this.auditBackingStores(false);
@@ -1235,9 +1280,9 @@ export class TerrainCache {
       if (this.probe) { this.probe.width = this.probe.height = 0; this.probe = null; }
       for (const key of [...this.chunks.keys()]) { this.dropChunk(key); recovered = true; }
       this.patterns.clear();
-      this.resetAuxCanvases(false);
+      this.resetScratchAndDetail();
       this.rebuildReliefCanvases();
-      this.buildSoft();
+      this.tryRebuildSoft();
       return true;
     }
     for (const [key, ch] of [...this.chunks]) {
@@ -1261,9 +1306,9 @@ export class TerrainCache {
     if (auxLost) {
       this.cancelJob();
       this.patterns.clear();
-      this.resetAuxCanvases(false);
+      this.resetScratchAndDetail();
       this.rebuildReliefCanvases();
-      this.buildSoft();
+      this.tryRebuildSoft();
       recovered = true;
     }
     return recovered;
@@ -1271,33 +1316,28 @@ export class TerrainCache {
 
   private rebuildReliefCanvases() {
     for (const r of this.relief.values()) {
+      const canvas = makeCanvas(r.patch.w, r.patch.h);
+      const rock = makeCanvas(r.patch.w, r.patch.h);
+      if (this.isLost(canvas) || this.isLost(rock)) {
+        canvas.width = canvas.height = 0;
+        rock.width = rock.height = 0;
+        continue;
+      }
+      ctx2d(canvas).putImageData(new ImageData(r.patch.rgba, r.patch.w, r.patch.h), 0, 0);
+      ctx2d(rock).putImageData(new ImageData(r.patch.rock, r.patch.w, r.patch.h), 0, 0);
       r.canvas.width = r.canvas.height = 0;
       r.rock.width = r.rock.height = 0;
-      const canvas = makeCanvas(r.patch.w, r.patch.h);
-      ctx2d(canvas).putImageData(new ImageData(r.patch.rgba, r.patch.w, r.patch.h), 0, 0);
-      const rock = makeCanvas(r.patch.w, r.patch.h);
-      ctx2d(rock).putImageData(new ImageData(r.patch.rock, r.patch.w, r.patch.h), 0, 0);
       r.canvas = canvas;
       r.rock = rock;
     }
   }
 
-  private resetAuxCanvases(clearRelief: boolean) {
+  private resetScratchAndDetail() {
     if (this.scratch) {
       for (const c of Object.values(this.scratch)) { c.width = 0; c.height = 0; }
       this.scratch = null;
     }
-    for (const c of this.softPool.values()) { c.width = 0; c.height = 0; }
-    this.softPool.clear();
     if (this.rockDetail) { this.rockDetail.width = this.rockDetail.height = 0; this.rockDetail = null; }
-    if (clearRelief) {
-      for (const r of this.relief.values()) {
-        r.canvas.width = r.canvas.height = 0;
-        r.rock.width = r.rock.height = 0;
-      }
-      this.relief.clear();
-    }
-    this.soft = null;
   }
 
   /** Release every cached chunk and scratch canvas back to the browser immediately. */
@@ -1307,7 +1347,15 @@ export class TerrainCache {
     if (this.probe) { this.probe.width = this.probe.height = 0; this.probe = null; }
     for (const key of [...this.chunks.keys()]) this.dropChunk(key);
     this.patterns.clear();
-    this.resetAuxCanvases(true);
+    this.resetScratchAndDetail();
+    for (const c of this.softPool.values()) { c.width = 0; c.height = 0; }
+    this.softPool.clear();
+    for (const r of this.relief.values()) {
+      r.canvas.width = r.canvas.height = 0;
+      r.rock.width = r.rock.height = 0;
+    }
+    this.relief.clear();
+    this.soft = null;
   }
 
   // ---------------------------------------------------------------- chunk rendering
@@ -1332,6 +1380,7 @@ export class TerrainCache {
     const ch = this.chunks.get(key);
     if (!ch) return;
     this.chunks.delete(key);
+    ch.canvas.removeEventListener?.('contextrestored', this.onChunkRestored);
     ch.canvas.width = 0;
     ch.canvas.height = 0;
   }
@@ -1474,9 +1523,12 @@ export class TerrainCache {
     let ch = this.chunks.get(job.key);
     if (ch) {
       const old = ch.canvas;
+      old.removeEventListener?.('contextrestored', this.onChunkRestored);
       ch.canvas = job.canvas;
+      ch.canvas.addEventListener?.('contextrestored', this.onChunkRestored);
       this.recycle(old);
     } else {
+      job.canvas.addEventListener?.('contextrestored', this.onChunkRestored);
       ch = { canvas: job.canvas, level: job.lv, cx: job.cx, cy: job.cy, stale: false, used: this.frame, awaits: null, byArt: false };
       this.chunks.set(job.key, ch);
     }

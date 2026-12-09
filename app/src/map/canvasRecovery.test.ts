@@ -204,4 +204,52 @@ describe('TerrainCache backing-store recovery', () => {
     expect(cache.lastStats.missing).toBeGreaterThan(0);
     cache.dispose();
   });
+
+  it('evicts a visible chunk that silently cleared and restored between frames (isContextLost === false, alpha === 0)', () => {
+    const cache = new TerrainCache(minimalView(), MAP_STYLES.atlas, 1);
+    const chunks = (cache as unknown as {
+      chunks: Map<string, { canvas: FakeCanvas; level: number; cx: number; cy: number; stale: boolean; used: number; awaits: null; byArt: boolean }>;
+    }).chunks;
+
+    const targetLevel = TerrainCache.levelFor(1);
+    const restoredBlank = new FakeCanvas(512, 512);
+    restoredBlank.ctx.lost = false;
+    restoredBlank.ctx.alpha = 0;
+    chunks.set(`${targetLevel}:0:0`, { canvas: restoredBlank, level: targetLevel, cx: 0, cy: 0, stale: false, used: 1, awaits: null, byArt: false });
+
+    const screen = new FakeCanvas(512, 512);
+    cache.draw(screen.getContext() as unknown as CanvasRenderingContext2D, { x: 100, y: 100, zoom: 1 }, 512, 512, 0);
+
+    expect(restoredBlank.width).toBe(0);
+    expect(chunks.has(`${targetLevel}:0:0`)).toBe(false);
+    expect(cache.lastStats.missing).toBeGreaterThan(0);
+    cache.dispose();
+  });
+
+  it('preserves the previous soft fallback without throwing when soft-layer allocation returns null during forceReset', () => {
+    const cache = new TerrainCache(minimalView(), MAP_STYLES.atlas, 1);
+    const internal = cache as unknown as {
+      soft: { color: { canvas: FakeCanvas } } | null;
+      softPool: Map<string, FakeCanvas>;
+    };
+    const prevSoft = internal.soft;
+    const prevColor = internal.softPool.get('color');
+    expect(prevSoft).not.toBeNull();
+    expect(prevColor).toBeDefined();
+
+    // Simulate persistent allocation failure where new OffscreenCanvas.getContext('2d') returns null.
+    class NullCtxCanvas extends FakeCanvas {
+      override getContext() {
+        return null as unknown as FakeCtx;
+      }
+    }
+    (globalThis as unknown as { OffscreenCanvas: unknown }).OffscreenCanvas = NullCtxCanvas;
+
+    expect(() => cache.auditBackingStores(true)).not.toThrow();
+    expect(internal.soft).toBe(prevSoft);
+    expect(internal.softPool.get('color')).toBe(prevColor);
+    expect(prevColor!.width).toBeGreaterThan(0);
+
+    cache.dispose();
+  });
 });
