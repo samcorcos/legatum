@@ -73,12 +73,36 @@ export async function expectSidebarReachable(page: Page) {
   }
   expect(await scroll.evaluate(el => getComputedStyle(el).overflowY)).toBe('auto');
   expect(await scroll.evaluate(el => getComputedStyle(el).scrollbarWidth)).not.toBe('none');
-  await scroll.evaluate(el => { el.scrollTop = 0; });
   if (await scroll.evaluate(el => el.scrollHeight > el.clientHeight + 1)) {
-    const wheelTarget = scroll.locator('.sidebar-objective, .hud-card, .sidebar-goal, .leader-ribbon').last();
+    const wheelTarget = scroll.locator('.sidebar-objective, .hud-card, .sidebar-goal').first();
     await wheelTarget.hover();
+    // Reset after hover so Playwright's scroll-into-view during hover cannot satisfy the wheel check.
+    await scroll.evaluate(el => { el.scrollTop = 0; });
     await page.mouse.wheel(0, 2000);
     await expect.poll(() => scroll.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+    // Drag the native desktop scrollbar thumb to verify .sidebar-scroll receives pointer input.
+    await scroll.evaluate(el => { el.scrollTop = 0; });
+    const box = await scroll.boundingBox();
+    const barWidth = await scroll.evaluate(el => (el as HTMLElement).offsetWidth - el.clientWidth);
+    if (box && barWidth >= 4) {
+      const thumbX = box.x + box.width - barWidth / 2;
+      const thumbY = box.y + Math.min(24, box.height / 4);
+      await page.mouse.move(thumbX, thumbY);
+      await page.mouse.down();
+      await page.mouse.move(thumbX, Math.min(box.y + box.height - 8, thumbY + 75), { steps: 6 });
+      await page.mouse.up();
+      await expect.poll(() => scroll.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+    }
+  }
+  // Open map space below the left side of the wider Leader Ribbon (outside .sidebar-scroll) stays click-through.
+  const ribbonBox = await sidebar.locator('.leader-ribbon').boundingBox();
+  const scrollBox = await scroll.boundingBox();
+  if (ribbonBox && scrollBox && scrollBox.x - ribbonBox.x >= 20 && scrollBox.height >= 20) {
+    const mapHit = await page.evaluate(({ x, y }) => {
+      const hit = document.elementFromPoint(x, y);
+      return !!hit && !hit.closest('.right-sidebar');
+    }, { x: ribbonBox.x + 10, y: scrollBox.y + 10 });
+    expect(mapHit, 'open map below left side of Leader Ribbon stays click-through').toBe(true);
   }
   const turnMore = sidebar.locator('.sidebar-turn-more');
   const last = await turnMore.isVisible() ? turnMore : sidebar.locator('.rivals');

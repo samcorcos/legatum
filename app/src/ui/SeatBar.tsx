@@ -2,7 +2,7 @@ import { GoalActionRow } from './GoalActions';
 import { FactionGoalProgressLine } from './FactionGoalProgress';
 import { AUTOMATION_NO_CHOICE, automatedUnits } from '../automation';
 import { orderUnit, setUnitOrder } from '../orders';
-import { Component, useRef, useState, type ErrorInfo, type ReactNode } from 'react';
+import { Component, useState, type ErrorInfo, type ReactNode } from 'react';
 import { nextDecision as nextPendingDecision, pendingDecisions } from '../turnFlow';
 import { unitCardLeads } from './turnLead';
 import { EndTurnConfirmation } from './EndTurnConfirmation';
@@ -31,7 +31,6 @@ import { useCoarsePointer } from './useCoarsePointer';
 import { useAdvisor } from './advisorModel';
 import { LastTurnButton } from './TurnReport';
 import { useScrollHint } from './useScrollHint';
-import { useRowsBelow } from './useRowsBelow';
 import { counted } from '../plural';
 import { foreignCityChoice } from './ForeignCityActions';
 import { buyIsPrimary } from './CityBuy';
@@ -148,8 +147,6 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, race }: { phoneDe
   const stopResolving = useGame((s) => s.stopResolving);
   const [showOrders, setShowOrders] = useState(false);
   const { scroll: body, overflow: bodyScrolls } = useScrollHint();
-  const sidebarScroll = useRef<HTMLDivElement>(null);
-  const empiresBelow = useRowsBelow(sidebarScroll, '.rv-row');
   const phone = usePhoneLayout();
   const ctaStill = motionStill(useReducedMotion(), useCombatFx().enabled);
   const touch = useCoarsePointer();
@@ -176,7 +173,7 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, race }: { phoneDe
     const obsView = views[seat];
     return (
       <div className="panel seatbar" data-overlay-slot="turn-bar">
-        <div ref={sidebarScroll} className="sidebar-scroll hud-top-right">{race}</div>
+        <div className="hud-top-right">{race}</div>
         <div className="hud-bottom-right">
           <div className="turn-action-dock">
             <LastTurnButton />
@@ -384,10 +381,7 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, race }: { phoneDe
     || (selectedOwnUnit && cta.kind === 'todo' && unitCardLeads(decisions, selection));
   return (
     <div className="panel seatbar" data-overlay-slot="turn-dock">
-      <div ref={sidebarScroll} className="sidebar-scroll hud-top-right" tabIndex={0} aria-label="Race and turn details">
-        {race}
-        {empiresBelow > 0 && <button type="button" className="sidebar-more" data-testid="sidebar-more" onClick={() => sidebarScroll.current?.scrollBy({ top: sidebarScroll.current.clientHeight * 0.8, behavior: 'smooth' })}>+{empiresBelow} more {empiresBelow === 1 ? 'empire' : 'empires'}</button>}
-      </div>
+      <div className="hud-top-right">{race}</div>
       <div className="hud-bottom-right">
         {details}
         <div className="turn-action-dock" data-testid="turn-action-dock">

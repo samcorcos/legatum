@@ -39,11 +39,10 @@
   pointer-events: none;
 }
 
-:root .game .right-sidebar .seatbar > .sidebar-scroll {
+:root .game .right-sidebar .seatbar > .hud-top-right {
   flex: 0 1 auto;
   min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  overflow: visible;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -55,6 +54,8 @@
   position: static;
   width: auto;
   max-height: none;
+  min-height: 0;
+  flex: 0 1 auto;
   overflow: visible;
   display: flex;
   flex-direction: column;
@@ -64,6 +65,20 @@
   box-shadow: none;
   background: none;
   pointer-events: none;
+}
+
+:root .game .right-sidebar .vp > .sidebar-scroll {
+  flex: 0 1 auto;
+  min-height: 0;
+  width: fit-content;
+  max-width: calc(100vw - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  pointer-events: auto;
 }
 
 /* Floating surface cards under the ribbon (holds, coalition alerts, Age cards) */
@@ -312,6 +327,7 @@ h3.sidebar-section-link { margin: 0 0 4px; }
 /* Short viewport compaction */
 @media (max-height: 700px) {
   .game .right-sidebar { top: calc(var(--hud-height) + 10px); bottom: 10px; }
+  .right-sidebar .turn-details { max-height: 26vh; }
   .right-sidebar .vhc-hold-text b { font-size: 19px; }
   .right-sidebar .turn-action-dock .cta { min-height: 48px; }
 }
