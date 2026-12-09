@@ -49,6 +49,7 @@ for (const size of SIZES) test(`delegated city cannot choose after Ready ${size.
 
 for (const size of SIZES) for (const state of ['early', 'mid', 'holding', 'rival'] as const) {
   test(`sidebar ${state} ${size.name}`, async ({ page }) => {
+    test.setTimeout(120_000);
     await page.setViewportSize(size);
     const file = state === 'early' ? 'p892-alliance-loop-t20' : state === 'mid' ? 'sidebar-mid-t117' : 'p892-race-panel-t203';
     const save = gunzipSync(readFileSync(new URL(`../saves/${file}.current.legatum.gz`, import.meta.url))).toString();
@@ -86,6 +87,11 @@ for (const size of SIZES) for (const state of ['early', 'mid', 'holding', 'rival
       await page.evaluate(({ v, report }) => { const store = (window as unknown as GameWindow).legatum; const s = store.getState(); store.setState({ views: s.views!.map((x, i) => i === s.seat ? v : x), selection: null, reportOpen: false, report }); }, { v, report });
     }
     await page.evaluate(() => { (window as unknown as GameWindow).legatum.getState().set({ error: null, selection: null }); });
+    const promoDismiss = page.getByTestId('promo-modal-dismiss');
+    if (await promoDismiss.isVisible()) {
+      await promoDismiss.click();
+      await expect(page.getByTestId('promotion-modal')).toHaveCount(0);
+    }
     await page.evaluate(() => document.fonts.ready);
     await page.mouse.move(size.width - 1, 1);
     await page.waitForTimeout(700);

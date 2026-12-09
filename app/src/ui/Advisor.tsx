@@ -447,15 +447,22 @@ export function Advisor() {
         // No height clears every banner: try either map edge at the usual height.
         let nextLeft: number | null = null;
         // Judged for the CSS slot (the centre), not the card's current place, so it cannot flip back and forth.
-        const every = [target, selectedTile, selectedControl, heldTile, ...ownCities].filter((r): r is DOMRect => !!r && r.width > 0);
+        const every = [target, selectedTile, selectedControl, heldTile, tools, ...ownCities].filter((r): r is DOMRect => !!r && r.width > 0);
         const slot = innerWidth / 2 - box.width / 2;
         const atSlot = every.filter((r) => r.right > slot && r.left < slot + box.width);
         const slotOptions = [home, ...atSlot.map((r) => r.bottom + 12), ...atSlot.map((r) => r.top - 12 - box.height)].filter((top) => top >= 64 && top <= floor);
         if (atSlot.length && !slotOptions.find(clearOf(atSlot))) {
-          // The edges belong to the free map: never slide over the Victory race sidebar or an open unit or city panel.
-          const panels = [...document.querySelectorAll('.game .leader-ribbon, .game .lr-popover, .game .turn-action-dock, .unit-panel, .city-panel')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
-          nextLeft = cardEdgePosition([...every, ...panels], box.width, box.height, innerWidth, home);
-          if (nextLeft !== null) next = null;
+          // The edges belong to the free map: never slide over the Victory race sidebar, minimap, or an open unit or city panel.
+          const panels = [...document.querySelectorAll('.game .leader-ribbon, .game .lr-popover, .game .sidebar-goal, .game .turn-action-dock, .minimap, .unit-panel, .city-panel')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
+          const edgeTops = [home, ...panels.map((r) => Math.round(r.bottom + 12))].filter((top, i, a) => top >= 64 && top <= floor && a.indexOf(top) === i);
+          for (const edgeTop of edgeTops) {
+            const candidate = cardEdgePosition([...every, ...panels], box.width, box.height, innerWidth, edgeTop);
+            if (candidate !== null) {
+              nextLeft = candidate;
+              next = edgeTop === home ? null : edgeTop;
+              break;
+            }
+          }
         }
         if (next !== cardTop) setCardTop(next);
         if (nextLeft !== cardLeft) setCardLeft(nextLeft);

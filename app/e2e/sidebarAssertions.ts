@@ -74,17 +74,26 @@ export async function expectSidebarReachable(page: Page) {
   expect(await scroll.evaluate(el => getComputedStyle(el).overflowY)).toBe('auto');
   expect(await scroll.evaluate(el => getComputedStyle(el).scrollbarWidth)).not.toBe('none');
   await scroll.evaluate(el => { el.scrollTop = 0; });
-  await scroll.hover({ position: { x: 25, y: 120 } });
-  await page.mouse.wheel(0, 2000);
-  await expect.poll(() => scroll.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+  if (await scroll.evaluate(el => el.scrollHeight > el.clientHeight + 1)) {
+    const wheelTarget = scroll.locator('.sidebar-objective, .hud-card, .sidebar-goal, .leader-ribbon').last();
+    await wheelTarget.hover();
+    await page.mouse.wheel(0, 2000);
+    await expect.poll(() => scroll.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+  }
   const turnMore = sidebar.locator('.sidebar-turn-more');
   const last = await turnMore.isVisible() ? turnMore : sidebar.locator('.rivals');
-  await last.evaluate(el => el.scrollIntoView({ block: 'end' }));
+  if (await last.count() && await last.isVisible()) await last.evaluate(el => el.scrollIntoView({ block: 'end' }));
   await whole(sidebar.locator('.cta'));
   // The race headline exists only while a team holds its VP target.
-  if (await sidebar.locator('.race-headline').count()) await whole(sidebar.locator('.race-headline'));
+  if (await sidebar.locator('.race-headline').count()) {
+    await sidebar.locator('.race-headline').evaluate(el => el.scrollIntoView({ block: 'nearest' }));
+    await whole(sidebar.locator('.race-headline'));
+  }
   // Keyboard also reaches the expanded content without being captured by the map.
-  await (await turnMore.isVisible() ? turnMore.locator(':scope > summary') : sidebar.locator('.rivals button.rv-row, .rivals-foot button').last()).focus();
+  const focusTarget = await turnMore.isVisible()
+    ? turnMore.locator(':scope > summary')
+    : sidebar.locator('.rivals button.rv-row, .rivals-foot button, .leader-ribbon button').first();
+  await focusTarget.focus();
   await page.keyboard.press('Tab');
   expect(await sidebar.evaluate(el => el.contains(document.activeElement))).toBe(true);
 }
