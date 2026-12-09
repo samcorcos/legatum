@@ -423,6 +423,28 @@ impl Planner<'_> {
         } = *s;
         let d = &self.decisions;
         let faction_priority = match tech {
+            TechId::Masonry
+                if self.faction == legatum_core::Faction::Rome
+                    && self.hard_defense()
+                    && self.ctx.own_cities.len() == 1
+                    && self.view().turn <= 25
+                    && self.ctx.capital().is_some_and(|cap| {
+                        !cap.walls
+                            && (self.ctx.threat_units.iter().any(|e| {
+                                e.military
+                                    && !e.owner.is_barbarian()
+                                    && self.view().faction_of(e.owner) == legatum_core::Faction::Sparta
+                                    && e.pos.distance(cap.pos) <= 8
+                            }) || self.view().cities.iter().any(|ec| {
+                                !ec.owner.is_barbarian()
+                                    && self.view().faction_of(ec.owner)
+                                        == legatum_core::Faction::Sparta
+                                    && ec.pos.distance(cap.pos) <= 10
+                            }))
+                    }) =>
+            {
+                300
+            }
             TechId::BronzeWorking => {
                 d.bronze_bias
                     + if self.mongol_iron_push() {

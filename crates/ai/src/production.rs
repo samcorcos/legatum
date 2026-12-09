@@ -2928,8 +2928,9 @@ impl Planner<'_> {
             && !self.ctx.threat_units.iter().any(|e| {
                 e.military
                     && !e.owner.is_barbarian()
-                    && self.view().at_war(self.view().me, e.owner)
-                    && e.pos.distance(c.pos) <= 4
+                    && ((self.view().at_war(self.view().me, e.owner) && e.pos.distance(c.pos) <= 4)
+                        || (self.view().faction_of(e.owner) == Faction::Sparta
+                            && e.pos.distance(c.pos) <= 6))
             });
         let alarm = self.conqueror_alarm(c);
         if !rome_capital_melee_stream
