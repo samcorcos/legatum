@@ -68,11 +68,12 @@ for (const size of SIZES) {
       await expect(page.getByTestId('turn-number')).toHaveText('61');
       await openRivals(page);
       await expect(page.locator('[data-testid="closed-chip"][data-owner="0"]')).toHaveText('1/30');
-      await expect(row.getByRole('button', { name: /^Reopen the country/ })).toBeVisible();
       await expectRaceWhole(page);
       // The map draws the closed border from the public count.
       await page.evaluate(() => { const g = (window as unknown as GameWindow).legatum.getState(); g.select(null); });
       await shot(page, size, '4-closed');
+      await page.getByRole('button', { name: 'Close Rivals table' }).click();
+      await expect(row.getByRole('button', { name: /^Reopen the country/ })).toBeVisible();
     });
 
     test('a rival unit inside the closed empire does not break the held vow: the count and palisade', async ({ page }) => {
