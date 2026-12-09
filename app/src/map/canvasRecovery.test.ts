@@ -317,4 +317,40 @@ describe('TerrainCache backing-store recovery', () => {
     expect(softNullAllocations).toBe(afterCap);
     cache.dispose();
   });
+
+  it('cancels an in-flight chunk paint job when a deferred soft-layer retry succeeds', () => {
+    const cache = new TerrainCache(minimalView(), MAP_STYLES.atlas, 1);
+    const internal = cache as unknown as {
+      job: { key: string; lv: number; cx: number; cy: number; ring: boolean; canvas: FakeCanvas; out: { awaits: null }; artEpoch: number; terrainEpoch: number; steps: Generator<void, void, void> } | null;
+      spare: FakeCanvas | null;
+      softRebuildPending: boolean;
+      softRetryAt: number;
+      softRetries: number;
+    };
+
+    // Simulate a failed soft-layer rebuild queued for retry on the next draw.
+    internal.softRebuildPending = true;
+    internal.softRetryAt = 0;
+    internal.softRetries = 0;
+
+    // Seed an in-flight generator job paused mid-paint before the soft-layer swap.
+    let resumed = false;
+    function* pausedPaint(): Generator<void, void, void> {
+      yield;
+      resumed = true;
+    }
+    const steps = pausedPaint();
+    steps.next(); // paused at yield
+    const jobCanvas = new FakeCanvas(512, 512);
+    internal.job = { key: '4:0:0', lv: 4, cx: 0, cy: 0, ring: false, canvas: jobCanvas, out: { awaits: null }, artEpoch: 0, terrainEpoch: 0, steps };
+
+    const screen = new FakeCanvas(512, 512);
+    cache.draw(screen.getContext() as unknown as CanvasRenderingContext2D, { x: 100, y: 100, zoom: 1 }, 512, 512, 0);
+
+    // The paused job was canceled instead of resuming and landing with the stale soft layer.
+    expect(resumed).toBe(false);
+    expect(internal.job?.steps).not.toBe(steps);
+    expect(internal.softRebuildPending).toBe(false);
+    cache.dispose();
+  });
 });

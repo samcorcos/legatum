@@ -1067,6 +1067,7 @@ export class TerrainCache {
       if (this.frame >= this.softRetryAt) {
         this.softRetries++;
         if (this.tryRebuildSoft()) {
+          this.cancelJob();
           for (const ch of this.chunks.values()) ch.stale = true;
         }
       }
