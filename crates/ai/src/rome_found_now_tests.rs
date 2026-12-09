@@ -473,46 +473,9 @@ fn wounded_veteran_heals_before_founding_in_order_generation_and_turn_resolution
 }
 
 #[test]
-fn hard_rome_preserves_level_two_elite_at_four_cities_and_takes_colonia_site_for_level_three() {
-    let base = at_peace(rome(4).build());
-    let (a, b) = sites(&base);
-    // Level-2 elite at 4+ cities is preserved for war/Colonia while Level-1 still founds.
-    let mut v = at_peace(veteran(veteran(rome(4), 1, a, 100), 2, b, 100).build());
-    v.units
-        .iter_mut()
-        .find(|u| u.id == UnitId(2))
-        .unwrap()
-        .level = 2;
-    let mut p = hard(&v, 1);
-    p.plan_settlers();
-    assert!(
-        founds(&p, 1),
-        "level-1 veteran must still found at 4 cities: {:?}",
-        p.orders
-    );
-    assert!(
-        !founds(&p, 2),
-        "level-2 elite must be preserved at 4+ cities while Colonia is open: {:?}",
-        p.orders
-    );
-
-    // Once Rome already has a standing Colonia Victrix, Level-2 elites are no longer reserved.
-    let mut v_done = v.clone();
-    v_done.colonias.push(legatum_core::view::GoalCityView {
-        of: ME,
-        holder: ME,
-        city: legatum_core::CityId(1),
-        at: v_done.cities[0].pos,
-        name: v_done.cities[0].name.clone(),
-    });
-    let mut p_done = hard(&v_done, 1);
-    p_done.plan_settlers();
-    assert!(
-        founds(&p_done, 2),
-        "level-2 veteran must found normally once a Colonia stands: {:?}",
-        p_done.orders
-    );
-
+fn hard_rome_opportunistically_founds_colonia_at_ten_cities_only_when_found_now_enabled() {
+    let base = at_peace(rome(10).build());
+    let (a, _) = sites(&base);
     // Level-3 veteran on a qualifying Colonia border site founds even at 10 cities (+2 VP).
     let mut v10 = at_peace(veteran(rome(10), 1, a, 100).build());
     v10.units
@@ -531,5 +494,23 @@ fn hard_rome_preserves_level_two_elite_at_four_cities_and_takes_colonia_site_for
         founds(&p10, 1),
         "level-3 Colonia founder on a border site must found even at 10 cities: {:?}",
         p10.orders
+    );
+
+    // Custom profile with `rome_found_now = 0`: wounded Level-3 veteran at 10 cities must NOT
+    // be pulled into Colonia-only healing/retreat when the Colonia-aware planner is disabled.
+    let mut v_wounded = v10.clone();
+    v_wounded
+        .units
+        .iter_mut()
+        .find(|u| u.id == UnitId(1))
+        .unwrap()
+        .hp = 60;
+    let mut p_off = hard(&v_wounded, 1);
+    p_off.decisions.rome_found_now = 0;
+    p_off.plan_settlers();
+    assert!(
+        p_off.orders.is_empty(),
+        "disabled rome_found_now must not reserve a wounded Level-3 veteran at 10 cities: {:?}",
+        p_off.orders
     );
 }
