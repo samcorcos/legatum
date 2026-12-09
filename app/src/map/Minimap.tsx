@@ -87,8 +87,8 @@ function MinimapCanvas({ view, maxW, maxH, onPick, label }: CanvasProps) {
     const c = document.createElement('canvas');
     c.width = Math.round(layout.w * dpr);
     c.height = Math.round(layout.h * dpr);
-    const ctx = c.getContext('2d');
-    if (ctx) {
+    const ctx = c.getContext('2d') as (CanvasRenderingContext2D & { isContextLost?: () => boolean }) | null;
+    if (ctx && c.width > 0 && c.height > 0 && !(typeof ctx.isContextLost === 'function' && ctx.isContextLost())) {
       drawMinimapBase(ctx, view, layout, MAP_STYLES.atlas, dpr, playerColor);
       baseRetries.current = 0;
     }
@@ -149,11 +149,13 @@ function MinimapCanvas({ view, maxW, maxH, onPick, label }: CanvasProps) {
     paint();
     const off = onMapCamera(schedule);
     canvas?.addEventListener('contextrestored', onContextRestored);
+    base.addEventListener('contextrestored', onContextRestored);
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
       off();
       cancelAnimationFrame(frame);
       canvas?.removeEventListener('contextrestored', onContextRestored);
+      base.removeEventListener('contextrestored', onContextRestored);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, [view, base, layout, dpr, alarms, pingMarks]);

@@ -105,6 +105,73 @@ describe('Minimap canvas context-loss & allocation-failure recovery', () => {
     act(() => root.unmount());
   });
 
+  it('bounds retries and falls back to direct rendering when offscreen base context is non-null but persistently lost', () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
+    useGame.setState({ views: [minimalView()], seat: 0, pings: [] });
+
+    const offscreenBases = new Set<HTMLCanvasElement>();
+    let visibleCtx: ReturnType<typeof makeVisibleCtx> | null = null;
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement, kind: string) {
+      if (kind !== '2d') return null;
+      if (this.dataset?.testid === 'minimap-canvas') {
+        visibleCtx ??= makeVisibleCtx(this);
+        return visibleCtx as unknown as CanvasRenderingContext2D;
+      }
+      offscreenBases.add(this);
+      const lostCtx = makeVisibleCtx(this);
+      lostCtx.isContextLost = () => true;
+      return lostCtx as unknown as CanvasRenderingContext2D;
+    });
+
+    const host = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(host);
+    act(() => root.render(<Minimap />));
+
+    // Retries stay bounded (initial + MAX_BASE_RETRIES = 3 bases) even when getContext('2d') returns a non-null lost context.
+    expect(offscreenBases.size).toBe(3);
+    expect(visibleCtx).not.toBeNull();
+    expect(visibleCtx!.fillRect).toHaveBeenCalled();
+    expect(visibleCtx!.drawImage).not.toHaveBeenCalled();
+
+    act(() => root.unmount());
+  });
+
+  it('rebuilds the cached base canvas when only the detached offscreen base fires contextrestored', () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
+    useGame.setState({ views: [minimalView()], seat: 0, pings: [] });
+
+    const offscreenBases: HTMLCanvasElement[] = [];
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement, kind: string) {
+      if (kind !== '2d') return null;
+      if (this.dataset?.testid !== 'minimap-canvas' && !offscreenBases.includes(this)) {
+        offscreenBases.push(this);
+      }
+      return makeVisibleCtx(this) as unknown as CanvasRenderingContext2D;
+    });
+
+    const host = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(host);
+    act(() => root.render(<Minimap />));
+
+    expect(offscreenBases.length).toBeGreaterThanOrEqual(1);
+    const activeBase = offscreenBases[offscreenBases.length - 1];
+    const countBefore = offscreenBases.length;
+
+    // Only the detached offscreen base restores (the visible canvas never fires contextrestored).
+    act(() => { activeBase.dispatchEvent(new Event('contextrestored')); });
+
+    expect(offscreenBases.length).toBeGreaterThan(countBefore);
+    // The replaced base canvas was disposed and its listener cleaned up (dispatching again does nothing).
+    expect(activeBase.width).toBe(0);
+    const countAfter = offscreenBases.length;
+    act(() => { activeBase.dispatchEvent(new Event('contextrestored')); });
+    expect(offscreenBases.length).toBe(countAfter);
+
+    act(() => root.unmount());
+  });
+
   it('does not cancel the Canvas 2D contextlost event so the browser can restore the context automatically', () => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
