@@ -645,36 +645,31 @@ fn refine_gold_spending(
     let mut available_gold = view.economy.gold - spent;
     let net_gpt = view.economy.gold_per_turn.total;
     let is_swiss = faction == legatum_core::Faction::Switzerland;
+    let hoard = legatum_core::goals::SWISS_HOARD_GOLD;
+    let goal_spec = legatum_core::goals::spec(faction);
     let swiss_goal = is_swiss
-        && !legatum_core::goals::rule_switched_off(
-            view.rule_experiments,
-            legatum_core::goals::spec(faction).rule,
-        )
+        && !legatum_core::goals::rule_switched_off(view.rule_experiments, goal_spec.rule)
         && view.faction_goal.as_ref().is_some_and(|g| g.live);
-    let swiss_hoard_held = swiss_goal && view.faction_goal.as_ref().is_some_and(|g| g.done);
-    let swiss_saving_wins = swiss_goal
-        && !swiss_hoard_held
-        && net_gpt > 0
-        && view.economy.gold + net_gpt * 35 >= legatum_core::goals::SWISS_HOARD_GOLD
-        && view.standings.iter().any(|s| {
-            s.team == view.team && s.vp + legatum_core::goals::spec(faction).vp >= s.target
-        });
-    let swiss_strict = swiss_hoard_held || swiss_saving_wins;
+    let swiss_strict = swiss_goal
+        && (view.faction_goal.as_ref().is_some_and(|g| g.done)
+            || (net_gpt > 0
+                && view.economy.gold + net_gpt * 35 >= hoard
+                && view
+                    .standings
+                    .iter()
+                    .any(|s| s.team == view.team && s.vp + goal_spec.vp >= s.target)));
     let swiss_peace_save = swiss_goal
         && !swiss_strict
         && ctx.active_wars == 0
         && ctx.threatened_cities == 0
         && net_gpt > 0
         && view.economy.gold >= 2_500
-        && view.economy.gold + net_gpt * 25 >= legatum_core::goals::SWISS_HOARD_GOLD;
-    let swiss_dec = if is_swiss {
-        view.players
-            .iter()
-            .find(|p| p.id == me)
-            .map_or(0, |p| p.decadence_percent)
-    } else {
-        0
-    };
+        && view.economy.gold + net_gpt * 25 >= hoard;
+    let swiss_dec = view
+        .players
+        .iter()
+        .find(|p| p.id == me)
+        .map_or(0, |p| p.decadence_percent);
     let swiss_interest_at = |gold: i32| -> i32 {
         if !is_swiss
             || view
@@ -696,8 +691,7 @@ fn refine_gold_spending(
         let post_gpt = crate::funding::projected_net_gold(view, orders, extra_units)
             - base_interest
             + swiss_interest_at(after_spend);
-        after_spend >= legatum_core::goals::SWISS_HOARD_GOLD
-            && after_spend + post_gpt >= legatum_core::goals::SWISS_HOARD_GOLD
+        after_spend >= hoard && after_spend + post_gpt >= hoard
     };
     let upgrade_reserve = if net_gpt < 0 {
         140 + (-net_gpt) * 6
@@ -1165,21 +1159,27 @@ mod tests {
     #[test]
     fn swiss_gold_spending_protects_reserve_and_skips_obsolete_and_post_tech_buys() {
         use legatum_core::goals::FactionGoalView;
-        use legatum_core::view::UpkeepPreview;
-        use legatum_core::{BuildingKind, Faction};
+        use legatum_core::{BuildingKind, CityId, Faction};
 
-        let make_opt = |template: &legatum_core::view::ProductionOption,
-                        item: ProductionItem,
-                        cost: i32,
-                        upkeep: Option<UpkeepPreview>| {
-            let mut o = template.clone();
+        let make_opt = |tpl: &legatum_core::view::ProductionOption, item, cost, turns| {
+            let mut o = tpl.clone();
             o.item = item;
             o.buy_cost = Some(cost);
+            o.turns = turns;
             o.buy_block = None;
             o.resource_blocker = None;
             o.supply_need = None;
-            o.upkeep = upkeep;
+            o.upkeep = None;
             o
+        };
+        let goal = |value, done| {
+            Some(FactionGoalView {
+                value,
+                target: legatum_core::goals::SWISS_HOARD_GOLD,
+                label: String::new(),
+                live: true,
+                done,
+            })
         };
 
         let mut view = ViewBuilder::new(20, 14)
@@ -1191,107 +1191,70 @@ mod tests {
             .unit(8, ME, UnitKind::Spearman, Hex::new(5, 6))
             .build();
         view.turn = 220;
-        view.diplomacy.legacy = false; // peace
+        view.diplomacy.legacy = false;
         view.economy.gold_per_turn.total = 100;
-        let template = view.cities[0].detail.as_ref().unwrap().options[0].clone();
-        let factory = make_opt(
-            &template,
-            ProductionItem::Building {
-                building: BuildingKind::Factory,
-            },
-            200,
-            None,
-        );
-        view.cities[0].detail.as_mut().unwrap().options = vec![factory.clone()];
-
-        // 1. Live-goal off/on control: at peace with 3,000 Gold and +100 GPT, SwissGoal off
-        //    (faction_goal == None) buys the Factory, whereas a live pending Reserve holds it.
-        view.faction_goal = None;
-        let mut mem = WinPlanMemory::default();
-        let off = refine_turn(&mut mem, &view, Vec::new());
-        assert!(
-            off.contains(&Order::BuyItem {
-                city: legatum_core::CityId(1),
-                item: factory.item,
-            }),
-            "SwissGoal off should allow eligible economic buy: {off:?}"
-        );
-        view.faction_goal = Some(FactionGoalView {
-            value: 3_000,
-            target: legatum_core::goals::SWISS_HOARD_GOLD,
-            label: String::new(),
-            live: true,
-            done: false,
-        });
-        let on = refine_turn(&mut mem, &view, Vec::new());
-        assert!(
-            !on.iter().any(|o| matches!(o, Order::BuyItem { .. })),
-            "live Reserve peace-save should hold economic buy: {on:?}"
-        );
-
-        // 2. Post-spend interest drop: 5,201 Gold with -1 net GPT (-53 non-interest + 52 interest).
-        //    A 200-Gold upgrade drops interest 52 -> 50 and ends at 4,998 < 5,000 (blocked),
-        //    while 198 Gold ends at 5,000 (allowed).
-        view.economy.gold = 5_201;
-        view.economy.gold_per_turn.total = -1;
-        view.faction_goal.as_mut().unwrap().done = true;
-        let u = view.units.iter_mut().find(|u| u.id == UnitId(7)).unwrap();
-        u.upgrade_cost = Some(200);
-        u.upgrade_to = Some(UnitKind::Pikeman);
-        assert!(
-            !refine_turn(&mut mem, &view, Vec::new())
-                .contains(&Order::UpgradeUnit { unit: UnitId(7) }),
-            "200-Gold upgrade drops post-interest treasury to 4,998"
-        );
-        view.units
-            .iter_mut()
-            .find(|u| u.id == UnitId(7))
-            .unwrap()
-            .upgrade_cost = Some(198);
-        assert!(
-            refine_turn(&mut mem, &view, Vec::new())
-                .contains(&Order::UpgradeUnit { unit: UnitId(7) }),
-            "198-Gold upgrade holds exact 5,000 end-of-turn treasury"
-        );
-
-        // 2b. Nonempty incoming order list: 5,504 Gold, +4 GPT (55 interest), 2 existing paid
-        //     units, and an inherited 300-Gold Infantry BuyItem (+3 Swiss upkeep). After the
-        //     inherited buy (5,204 Gold, +1 projected GPT), a 203-Gold upgrade drops interest
-        //     55 -> 50 (-4 post-spend GPT) and ends at 4,997 < 5,000 (blocked), while 200 Gold
-        //     ends at exact 5,000 (allowed).
-        let inf_item = ProductionItem::Unit {
+        let tpl = view.cities[0].detail.as_ref().unwrap().options[0].clone();
+        let factory = ProductionItem::Building {
+            building: BuildingKind::Factory,
+        };
+        let inf = ProductionItem::Unit {
             unit: UnitKind::Infantry,
         };
+        view.cities[0].detail.as_mut().unwrap().options = vec![make_opt(&tpl, factory, 200, 5)];
+        let mut mem = WinPlanMemory::default();
+
+        let upg = |mem: &mut WinPlanMemory, v: &mut PlayerView, cost, incoming: &[Order]| {
+            let u = v.units.iter_mut().find(|u| u.id == UnitId(7)).unwrap();
+            u.upgrade_cost = Some(cost);
+            u.upgrade_to = Some(UnitKind::Pikeman);
+            refine_turn(mem, v, incoming.to_vec()).contains(&Order::UpgradeUnit { unit: UnitId(7) })
+        };
+        let buys = |mem: &mut WinPlanMemory, v: &PlayerView, item| {
+            refine_turn(mem, v, Vec::new()).contains(&Order::BuyItem {
+                city: CityId(1),
+                item,
+            })
+        };
+
+        // 1. Live-goal off/on control: SwissGoal off buys Factory; live pending Reserve holds it.
+        view.faction_goal = None;
+        assert!(buys(&mut mem, &view, factory));
+        view.faction_goal = goal(3_000, false);
+        assert!(!buys(&mut mem, &view, factory));
+
+        // 2. Post-spend interest drop: 5,201 Gold, -1 GPT -> 200 blocked (4,998), 198 allowed (5,000).
+        view.economy.gold = 5_201;
+        view.economy.gold_per_turn.total = -1;
+        view.faction_goal = goal(5_201, true);
+        assert!(!upg(&mut mem, &mut view, 200, &[]));
+        assert!(upg(&mut mem, &mut view, 198, &[]));
+
+        // 2b. Inherited military BuyItem: 5,504 Gold, +4 GPT, 300-Gold Infantry (+3 upkeep) ->
+        //     203-Gold upgrade blocked (4,997), 200-Gold upgrade allowed (5,000).
         view.economy.gold = 5_504;
         view.economy.gold_per_turn.total = 4;
-        view.cities[0].detail.as_mut().unwrap().options =
-            vec![make_opt(&template, inf_item, 300, None)];
-        let incoming = vec![Order::BuyItem {
-            city: legatum_core::CityId(1),
-            item: inf_item,
+        view.cities[0].detail.as_mut().unwrap().options = vec![make_opt(&tpl, inf, 300, 5)];
+        let buy_in = [Order::BuyItem {
+            city: CityId(1),
+            item: inf,
         }];
-        view.units
-            .iter_mut()
-            .find(|u| u.id == UnitId(7))
-            .unwrap()
-            .upgrade_cost = Some(203);
-        assert!(
-            !refine_turn(&mut mem, &view, incoming.clone())
-                .contains(&Order::UpgradeUnit { unit: UnitId(7) }),
-            "203-Gold upgrade after inherited Infantry buy drops end-of-turn treasury to 4,997"
-        );
-        view.units
-            .iter_mut()
-            .find(|u| u.id == UnitId(7))
-            .unwrap()
-            .upgrade_cost = Some(200);
-        assert!(
-            refine_turn(&mut mem, &view, incoming)
-                .contains(&Order::UpgradeUnit { unit: UnitId(7) }),
-            "200-Gold upgrade after inherited Infantry buy holds exact 5,000 end-of-turn treasury"
-        );
+        assert!(!upg(&mut mem, &mut view, 203, &buy_in));
+        assert!(upg(&mut mem, &mut view, 200, &buy_in));
 
-        // 3. Wartime military buy upkeep + obsolete-unit filter reaching the wartime branch.
+        // 2c. Switched-in 1-turn paid unit via SetProduction: 5,204 Gold, +1 GPT (52 interest),
+        //     banked Infantry at turns==1 (+3 upkeep -> -2 projected, -4 post-interest): 203 blocked
+        //     (4,997), 200 allowed (5,000).
+        view.economy.gold = 5_204;
+        view.economy.gold_per_turn.total = 1;
+        view.cities[0].detail.as_mut().unwrap().options = vec![make_opt(&tpl, inf, 300, 1)];
+        let switch_in = [Order::SetProduction {
+            city: CityId(1),
+            item: inf,
+        }];
+        assert!(!upg(&mut mem, &mut view, 203, &switch_in));
+        assert!(upg(&mut mem, &mut view, 200, &switch_in));
+
+        // 3. Wartime military buy upkeep + obsolete Era-1 Spearman filter (with non-Swiss control).
         let mut war = ViewBuilder::new(20, 14)
             .faction(Faction::Switzerland)
             .gold(5_201)
@@ -1302,8 +1265,8 @@ mod tests {
             .unit(11, ME, UnitKind::Infantry, Hex::new(1, 2))
             .build();
         war.turn = 220;
-        war.diplomacy.legacy = true; // at war with ENEMY
-        war.economy.gold_per_turn.total = 2; // -50 non-interest + 52 interest
+        war.diplomacy.legacy = true;
+        war.economy.gold_per_turn.total = 2;
         war.standings = vec![TeamStanding {
             team: war.team,
             members: vec![ME],
@@ -1315,99 +1278,42 @@ mod tests {
             }),
         }]
         .into();
-        if let Some(p) = war.players.iter_mut().find(|p| p.id == ME) {
-            p.era = 4;
-        }
-        war.faction_goal = Some(FactionGoalView {
-            value: 5_201,
-            target: legatum_core::goals::SWISS_HOARD_GOLD,
-            label: String::new(),
-            live: true,
-            done: true,
-        });
-        let inf_upkeep = Some(UpkeepPreview {
-            free: false,
-            free_slots_left: 0,
-            rate: 3,
-            gold_per_turn_after: -1,
-        });
-        let inf_item = ProductionItem::Unit {
-            unit: UnitKind::Infantry,
-        };
-        war.cities[0].detail.as_mut().unwrap().options =
-            vec![make_opt(&template, inf_item, 200, inf_upkeep.clone())];
+        war.players.iter_mut().find(|p| p.id == ME).unwrap().era = 4;
+        war.faction_goal = goal(5_201, true);
         let mut war_mem = WinPlanMemory::default();
-        assert!(
-            !refine_turn(&mut war_mem, &war, Vec::new())
-                .iter()
-                .any(|o| matches!(o, Order::BuyItem { .. })),
-            "200-Gold Infantry buy drops post-interest/upkeep treasury to 4,998"
-        );
-        war.cities[0].detail.as_mut().unwrap().options =
-            vec![make_opt(&template, inf_item, 197, inf_upkeep)];
-        assert!(
-            refine_turn(&mut war_mem, &war, Vec::new()).contains(&Order::BuyItem {
-                city: legatum_core::CityId(1),
-                item: inf_item,
-            }),
-            "197-Gold Infantry buy keeps 5,001 end-of-turn treasury"
-        );
+        war.cities[0].detail.as_mut().unwrap().options = vec![make_opt(&tpl, inf, 200, 5)];
+        assert!(!buys(&mut war_mem, &war, inf));
+        war.cities[0].detail.as_mut().unwrap().options = vec![make_opt(&tpl, inf, 197, 5)];
+        assert!(buys(&mut war_mem, &war, inf));
 
-        // Obsolete Era-1 Spearman in Era 4: skipped for Switzerland, bought for non-Swiss control.
-        let spear_item = ProductionItem::Unit {
+        let spear = ProductionItem::Unit {
             unit: UnitKind::Spearman,
         };
         war.economy.gold = 1_500;
         war.economy.gold_per_turn.total = 40;
-        war.faction_goal.as_mut().unwrap().done = false;
-        war.cities[0].detail.as_mut().unwrap().options =
-            vec![make_opt(&template, spear_item, 150, None)];
-        assert!(
-            !refine_turn(&mut war_mem, &war, Vec::new()).contains(&Order::BuyItem {
-                city: legatum_core::CityId(1),
-                item: spear_item,
-            }),
-            "Switzerland should skip obsolete Era-1 Spearman in Era 4"
-        );
+        war.faction_goal = goal(1_500, false);
+        war.cities[0].detail.as_mut().unwrap().options = vec![make_opt(&tpl, spear, 150, 2)];
+        assert!(!buys(&mut war_mem, &war, spear));
         war.players.iter_mut().find(|p| p.id == ME).unwrap().faction = Faction::Germany;
-        assert!(
-            refine_turn(&mut war_mem, &war, Vec::new()).contains(&Order::BuyItem {
-                city: legatum_core::CityId(1),
-                item: spear_item,
-            }),
-            "non-Swiss control proves the wartime military buy branch is reached"
-        );
+        assert!(buys(&mut war_mem, &war, spear));
 
-        // 4. Post-tech pure-Science ResearchLab: skipped for Switzerland, bought for non-Swiss.
-        let lab_item = ProductionItem::Building {
+        // 4. Post-tech pure-Science ResearchLab filter (with non-Swiss control).
+        let lab = ProductionItem::Building {
             building: BuildingKind::ResearchLab,
         };
         view.economy.gold = 1_500;
         view.economy.gold_per_turn.total = 40;
-        view.faction_goal.as_mut().unwrap().done = false;
+        view.faction_goal = goal(1_500, false);
         view.research.current = None;
         view.research.available.clear();
         view.units.clear();
-        view.cities[0].detail.as_mut().unwrap().options =
-            vec![make_opt(&template, lab_item, 200, None)];
-        assert!(
-            !refine_turn(&mut mem, &view, Vec::new()).contains(&Order::BuyItem {
-                city: legatum_core::CityId(1),
-                item: lab_item,
-            }),
-            "Switzerland should skip post-tech pure-Science ResearchLab"
-        );
+        view.cities[0].detail.as_mut().unwrap().options = vec![make_opt(&tpl, lab, 200, 5)];
+        assert!(!buys(&mut mem, &view, lab));
         view.players
             .iter_mut()
             .find(|p| p.id == ME)
             .unwrap()
             .faction = Faction::Germany;
-        assert!(
-            refine_turn(&mut mem, &view, Vec::new()).contains(&Order::BuyItem {
-                city: legatum_core::CityId(1),
-                item: lab_item,
-            }),
-            "non-Swiss control proves post-tech ResearchLab path is reached"
-        );
+        assert!(buys(&mut mem, &view, lab));
     }
 }

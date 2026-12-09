@@ -283,50 +283,10 @@ fn the_door_keeps_solvency_gold() {
 }
 
 #[test]
-fn a_unit_at_the_door_with_no_target_upgrades_with_gold() {
-    // The army is three turns out; no purchase is affordable, an upgrade is.
-    let mut v = view(70, &army(3, Hex::new(12, 6)));
-    v.units.extend(
-        ViewBuilder::new(24, 14)
-            .unit(1, ME, UnitKind::Spearman, CITY)
-            .build()
-            .units,
-    );
-    v.units
-        .iter_mut()
-        .find(|u| u.id == UnitId(1))
-        .unwrap()
-        .upgrade_cost = Some(60);
-    // Upgrades are off in the default part mask (`door_parts` 29); they act with bit 2.
-    let mut default_parts = planner(&v, 100);
-    default_parts.plan_door_defense();
-    assert!(
-        !default_parts
-            .orders
-            .iter()
-            .any(|o| matches!(o, Order::UpgradeUnit { .. })),
-        "{:?}",
-        default_parts.orders
-    );
-    let mut p = planner(&v, 100);
-    p.decisions.door_parts = 63;
-    assert!(!p.door_fronts().is_empty());
-    p.plan_door_defense();
-    assert!(
-        p.orders
-            .iter()
-            .any(|o| matches!(o, Order::UpgradeUnit { unit: UnitId(1) })),
-        "{:?}",
-        p.orders
-    );
-    assert_eq!(p.gold_left, 10);
-}
-
-#[test]
 fn each_door_part_can_be_switched_off() {
     let v = view(800, &army(3, Hex::new(9, 6)));
     let mut p = planner(&v, 100);
-    p.decisions.door_parts = 63 & !crate::door::DOOR_BUY & !crate::door::DOOR_PRODUCTION;
+    p.decisions.door_parts = 29 & !crate::door::DOOR_BUY & !crate::door::DOOR_PRODUCTION;
     p.plan_door_defense();
     assert!(p.orders.is_empty(), "{:?}", p.orders);
 }

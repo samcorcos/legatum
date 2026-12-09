@@ -1134,19 +1134,14 @@ impl Planner<'_> {
         }
     }
 
-    /// A damaged capture near our border may be taken back before resistance and city
-    /// healing make it defensible. The shared assault planner still checks the actual
-    /// garrison, city shield and local force before committing an order.
-    /// The assault planner on one visible enemy city (`door.rs` retakes).
     /// The coordinated assault on the city at `pos` with `army` only (`operation.rs`).
     pub(crate) fn operation_assault(&mut self, army: &[&UnitView], pos: Hex) {
         self.coordinate_city_assaults_on(army, Some(pos), true);
     }
 
-    pub(crate) fn assault_city_at(&mut self, army: &[&UnitView], pos: Hex) {
-        self.coordinate_city_assaults_at(army, Some(pos));
-    }
-
+    /// A damaged capture near our border may be taken back before resistance and city
+    /// healing make it defensible. The shared assault planner still checks the actual
+    /// garrison, city shield and local force before committing an order.
     fn retake_weakened_city(&mut self, army: &[&UnitView]) {
         let target = self
             .ctx

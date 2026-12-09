@@ -50,11 +50,9 @@ const DOOR_STRIKER_LOSS: u32 = 30;
 
 /// Parts of the door (gene `door_parts`, a bit mask), so each can be measured alone.
 pub(crate) const DOOR_BUY: i32 = 1;
-pub(crate) const DOOR_UPGRADE: i32 = 2;
 pub(crate) const DOOR_PRODUCTION: i32 = 4;
 pub(crate) const DOOR_STRIKE: i32 = 8;
 pub(crate) const DOOR_REINFORCE: i32 = 16;
-pub(crate) const DOOR_RETAKE: i32 = 32;
 
 /// One threatened city.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -258,19 +256,6 @@ impl Planner<'_> {
         self.modernization_power(kind, level, hp, false, pos)
     }
 
-    /// Whether `u` has a visible enemy it could strike this turn (then it fights, not refits).
-    fn door_engaged(&self, u: &UnitView) -> bool {
-        let reach = if u.ranged > 0 && u.range > 0 {
-            u.range
-        } else {
-            u.max_moves.max(1)
-        };
-        self.ctx
-            .enemy_units
-            .iter()
-            .any(|e| e.military && e.pos.distance(u.pos) <= reach)
-    }
-
     /// Gold and Production for the threatened cities, sized to each front's gap.
     /// Runs in `plan_cities` after the existing rescue purchases, before optional spending.
     pub(crate) fn plan_door_defense(&mut self) {
@@ -363,29 +348,6 @@ impl Planner<'_> {
                         );
                     }
                 }
-                for u in self.ctx.own_units.iter().copied() {
-                    if !self.door_part(DOOR_UPGRADE)
-                        || u.pos.distance(c.pos) > DOOR_GUARD_RADIUS
-                        || !composition::is_combat(u.kind)
-                        || self.has_acted(u.id)
-                        || u.upgrade_supply_blocker.is_some()
-                        || self.door_engaged(u)
-                    {
-                        continue;
-                    }
-                    let Some(cost) = u.upgrade_cost.filter(|c| *c > 0) else {
-                        continue;
-                    };
-                    let Some(to) = data::unit_stats(u.kind).upgrades_to else {
-                        continue;
-                    };
-                    if self.gold_left - cost < floor {
-                        continue;
-                    }
-                    let gain = self.door_power(to, u.level, u.hp, u.pos)
-                        - self.door_power(u.kind, u.level, u.hp, u.pos);
-                    consider(gain, cost, None, Order::UpgradeUnit { unit: u.id });
-                }
             }
             let Some((_, fi, gain, cost, order)) = best else {
                 break;
@@ -398,15 +360,7 @@ impl Planner<'_> {
             }
             self.gold_left -= cost;
             fronts[fi].defense += gain;
-            match order {
-                Order::UpgradeUnit { unit } => {
-                    if let Some(u) = self.ctx.own_units.iter().copied().find(|u| u.id == unit) {
-                        self.mil_dest.insert(u.pos);
-                    }
-                    self.unit_order(unit, order);
-                }
-                _ => self.orders.push(order),
-            }
+            self.orders.push(order);
         }
         if self.door_part(DOOR_PRODUCTION) {
             self.door_production(&fronts);
@@ -490,10 +444,6 @@ impl Planner<'_> {
     pub(crate) fn door_military(&mut self, army: &[&UnitView]) {
         if !self.door_active() {
             return;
-        }
-        // A lost city is retaken whether or not an army stands at our other cities.
-        if self.door_part(DOOR_RETAKE) {
-            self.door_retake(army);
         }
         let fronts = self.door_fronts();
         if fronts.is_empty() {
@@ -870,56 +820,6 @@ impl Planner<'_> {
             if let Some(u) = unit {
                 self.go_to(u, c.pos);
             }
-        }
-    }
-
-    /// A weakened enemy city beside ours whose visible garrison our nearby force outweighs.
-    fn door_retake(&mut self, army: &[&UnitView]) {
-        let target = self
-            .ctx
-            .enemy_cities
-            .iter()
-            .filter(|city| {
-                city.visible
-                    && city.hp * 2 <= city.max_hp
-                    && self.attack_view().at_war(self.view().me, city.owner)
-                    && self
-                        .ctx
-                        .own_cities
-                        .iter()
-                        .any(|home| home.pos.distance(city.pos) <= 6)
-            })
-            .filter(|city| {
-                let held: i64 = self
-                    .ctx
-                    .enemy_units
-                    .iter()
-                    .filter(|e| e.military && e.pos.distance(city.pos) <= 1)
-                    .map(|e| i64::from(unit_value(e)))
-                    .sum::<i64>()
-                    + i64::from(city_value(city));
-                let ours: i64 = self
-                    .free(army)
-                    .into_iter()
-                    .filter(|u| {
-                        composition::is_combat(u.kind)
-                            && u.hp >= 50
-                            && strike_turns(u, city.pos) <= 1
-                    })
-                    .map(|u| i64::from(unit_value(u)))
-                    .sum();
-                ours > held
-                    && army.iter().any(|u| {
-                        composition::charges(u.kind)
-                            && u.kind != UnitKind::Scout
-                            && u.hp >= 50
-                            && u.pos.distance(city.pos) <= 2 * u.max_moves.max(1)
-                    })
-            })
-            .min_by_key(|city| (city.hp, city.pos))
-            .map(|city| city.pos);
-        if let Some(pos) = target {
-            self.assault_city_at(army, pos);
         }
     }
 }
