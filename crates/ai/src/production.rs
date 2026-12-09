@@ -2082,8 +2082,24 @@ impl Planner<'_> {
     /// this turn. Both early threat preparation and emergency production use this price.
     pub(crate) fn keep_committed_settler(&self, c: &CityView) -> bool {
         let Some(d) = &c.detail else { return false };
+        let mongol_unwalled_war = self.mongol_horde()
+            && !c.walls
+            && self.rule_on(legatum_core::experiments::FactionRule::MongolsNoWalls)
+            && (self.ctx.threat_units.iter().any(|e| {
+                e.military
+                    && e.kind != UnitKind::Scout
+                    && !e.owner.is_barbarian()
+                    && self.view().at_war(self.view().me, e.owner)
+                    && e.pos.distance(c.pos) <= 6
+            }) || self
+                .ctx
+                .own_cities
+                .iter()
+                .position(|x| x.id == c.id)
+                .is_some_and(|i| self.ctx.threat[i] > self.local_defense(c)));
         self.hard_defense()
             && self.decisions.keep_settler > 0
+            && !mongol_unwalled_war
             && d.producing
                 == Some(ProductionItem::Unit {
                     unit: UnitKind::Settler,
@@ -4008,12 +4024,23 @@ impl Planner<'_> {
                             && cities + t.settler_pipeline < self.decisions.settler_open_cities);
                     // With the colony priced (gene `colony_compound`), one defender is the
                     // floor and a second troop has to outbid the Settler on value.
-                    let army_floor = if hard && self.decisions.colony_compound > 0 {
+                    let at_war_rival = self.view().players.iter().any(|p| {
+                        p.alive
+                            && !self.view().same_team(self.view().me, p.id)
+                            && self.view().at_war(self.view().me, p.id)
+                    });
+                    let mongol_unwalled = self.mongol_horde()
+                        && !c.walls
+                        && self.rule_on(legatum_core::experiments::FactionRule::MongolsNoWalls);
+                    let army_floor = if mongol_unwalled {
+                        (cities + t.settler_pipeline).clamp(1, 3)
+                    } else if hard && self.decisions.colony_compound > 0 {
                         1
                     } else {
                         2
                     };
-                    let army_ok = !early || t.army >= army_floor || self.first_settler_pending(c);
+                    let army_ok = (!early || t.army >= army_floor || self.first_settler_pending(c))
+                        && !(mongol_unwalled && at_war_rival && t.army < cities + 2);
                     let mut gates = SettlerGates {
                         threatened,
                         pop_ok,
@@ -5546,7 +5573,8 @@ impl Planner<'_> {
                 is_military_unit(item)
                     && (!needs_ranged
                         || matches!(item, ProductionItem::Unit { unit }
-                    if self.view().rule_experiments.unit_stats_for(self.faction, unit).ranged > 0))
+                    if self.view().rule_experiments.unit_stats_for(self.faction, unit).ranged > 0
+                        || (self.mongol_horde() && !self.obsolete(unit))))
             }) || (!falls
                 && (d.turns_to_complete == Some(1) || self.keeps_committed_unit(c, None)))
             {

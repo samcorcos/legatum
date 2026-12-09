@@ -2743,7 +2743,26 @@ impl Planner<'_> {
             self.go_to(u, city.pos);
             return true;
         }
-        if u.pos.distance(city.pos) <= HOME_RADIUS
+        let siege_attacker_dist = |h: Hex| -> i32 {
+            let v = self.view();
+            self.ctx
+                .threat_units
+                .iter()
+                .filter(|e| {
+                    e.military
+                        && e.kind != UnitKind::Scout
+                        && v.at_war(v.me, e.owner)
+                        && e.pos.distance(city.pos) <= HOME_RADIUS
+                })
+                .map(|e| h.distance(e.pos))
+                .min()
+                .unwrap_or(i32::MAX)
+        };
+        let far_side_freeze = self.mongol_horde()
+            && u.pos.distance(city.pos) >= HOME_RADIUS
+            && siege_attacker_dist(city.pos) <= HOME_RADIUS;
+        if !far_side_freeze
+            && u.pos.distance(city.pos) <= HOME_RADIUS
             && self.free_tile_for(u, u.pos)
             && self.can_defend_at(u, u.pos)
         {
@@ -2769,7 +2788,12 @@ impl Planner<'_> {
                         t,
                     )
                 });
-            (h.distance(city.pos), -bonus, h.distance(u.pos), *h)
+            let att = if self.mongol_horde() {
+                siege_attacker_dist(*h)
+            } else {
+                0
+            };
+            (h.distance(city.pos), att, -bonus, h.distance(u.pos), *h)
         });
         if spots.is_empty() && self.relief.contains(&city.pos) {
             // Every safe tile beside the city is taken or under fire. Holding out of reach
