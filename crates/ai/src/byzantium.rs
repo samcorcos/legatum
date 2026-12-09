@@ -267,7 +267,8 @@ impl Planner<'_> {
     /// defender) when an at-War enemy is within 7 hexes or Walls HP < 75% (middle of three tiers:
     /// <80% vetoes new wars in `win_plan`, <75% repairs here, <=60% seeks peace in `diplomacy`).
     pub(crate) fn buy_byz_capital_defense(&mut self) {
-        let (cap_id, local_defense_zero, war_air_in_range) = if self.faction == Faction::Byzantium
+        let (cap_id, local_defense_zero, need_unit, need_air_def) = if self.faction
+            == Faction::Byzantium
             && self.difficulty == legatum_core::AiDifficulty::Hard
         {
             let Some(capital) = self
@@ -301,21 +302,17 @@ impl Planner<'_> {
                             data::BIPLANE_STRIKE_RANGE
                         }
             });
+            // Tiered Walls HP: <80% vetoes new wars (win_plan), <75% repairs (here), <=60% seeks peace (diplomacy).
             let walls_damaged =
                 capital.walls_max_hp > 0 && capital.walls_hp * 4 < capital.walls_max_hp * 3;
-            let war_close = walls_damaged
-                || war_air_in_range
-                || v.units.iter().any(|u| {
-                    u.military
-                        && u.kind != UnitKind::Scout
-                        && !u.owner.is_barbarian()
-                        && v.at_war(v.me, u.owner)
-                        && u.pos.distance(capital.pos) <= 7
-                        && self.ctx.reachable(u.pos, capital.pos)
-                });
-            if !war_close {
-                return;
-            }
+            let land_threat = v.units.iter().any(|u| {
+                u.military
+                    && u.kind != UnitKind::Scout
+                    && !u.owner.is_barbarian()
+                    && v.at_war(v.me, u.owner)
+                    && u.pos.distance(capital.pos) <= 7
+                    && self.ctx.reachable(u.pos, capital.pos)
+            });
             let local_units = self
                 .ctx
                 .own_units
@@ -326,10 +323,16 @@ impl Planner<'_> {
                         && u.pos.distance(capital.pos) <= 2
                 })
                 .count();
-            if local_units >= 3 && !walls_damaged && !war_air_in_range {
+            let need_unit = (land_threat || walls_damaged) && local_units < 3;
+            if !need_unit && !walls_damaged && !war_air_in_range {
                 return;
             }
-            (capital.id, local_units == 0, war_air_in_range)
+            (
+                capital.id,
+                local_units == 0 && need_unit,
+                need_unit,
+                war_air_in_range,
+            )
         } else {
             return;
         };
@@ -357,43 +360,41 @@ impl Planner<'_> {
         let walls_urgent = !capital.walls
             || (capital.walls_max_hp > 0 && capital.walls_hp * 4 < capital.walls_max_hp * 3);
         let my_era = self.view().era_of(self.ctx.me);
-        let best_unit = d
-            .options
-            .iter()
-            .filter(|o| o.buy_blocker.is_none() && o.buy_cost.is_some_and(|c| c <= budget))
-            .filter_map(|o| {
-                let ProductionItem::Unit { unit } = o.item else {
-                    return None;
-                };
-                if !legatum_core::rules::is_military(unit)
-                    || unit == UnitKind::Scout
-                    || data::unit_era_tier(unit) + 1 < my_era
-                {
-                    return None;
-                }
-                let cost = o.buy_cost?;
-                let power = army::fresh_value(self.faction, unit);
-                Some((power, std::cmp::Reverse(cost), o.item, cost))
-            })
-            .max_by_key(|(power, rev_cost, _, _)| (*power, *rev_cost));
-        let best_walls = walls_urgent
+        let best_unit = need_unit
             .then(|| {
                 d.options
                     .iter()
                     .filter(|o| o.buy_blocker.is_none() && o.buy_cost.is_some_and(|c| c <= budget))
-                    .filter(|o| {
-                        matches!(
+                    .filter_map(|o| {
+                        let ProductionItem::Unit { unit } = o.item else {
+                            return None;
+                        };
+                        if !legatum_core::rules::is_military(unit)
+                            || unit == UnitKind::Scout
+                            || data::unit_era_tier(unit) + 1 < my_era
+                        {
+                            return None;
+                        }
+                        let cost = o.buy_cost?;
+                        Some((
+                            army::fresh_value(self.faction, unit),
+                            std::cmp::Reverse(cost),
                             o.item,
-                            ProductionItem::Building { building }
-                                if data::building_family(building) == BuildingKind::Walls
-                                    || building == BuildingKind::UpgradeWalls
-                        )
+                            cost,
+                        ))
                     })
-                    .filter_map(|o| Some((o.buy_cost?, o.item)))
-                    .min_by_key(|(cost, _)| *cost)
+                    .max_by_key(|(power, rev_cost, _, _)| (*power, *rev_cost))
             })
             .flatten();
-        let best_air_def = war_air_in_range
+        let best_walls = walls_urgent.then(|| {
+            d.options
+                .iter()
+                .filter(|o| o.buy_blocker.is_none() && o.buy_cost.is_some_and(|c| c <= budget))
+                .filter(|o| matches!(o.item, ProductionItem::Building { building } if data::building_family(building) == BuildingKind::Walls || building == BuildingKind::UpgradeWalls))
+                .filter_map(|o| Some((o.buy_cost?, o.item)))
+                .min_by_key(|(cost, _)| *cost)
+        }).flatten();
+        let best_air_def = need_air_def
             .then(|| {
                 d.options
                     .iter()

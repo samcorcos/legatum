@@ -1147,6 +1147,7 @@ impl ScriptedBrain {
             .into_iter()
             .chain(p.posture_event.take())
             .chain(p.stance_event.take());
+        let byz_city_buy_reserve = p.city_buy_savings;
         self.campaigns = p.campaigns.clone();
         self.search_log.extend(searched);
         self.threat_log = log;
@@ -1175,6 +1176,7 @@ impl ScriptedBrain {
         {
             Some(_) => {
                 let before = trace.before(&orders);
+                self.win_plan.byz_city_buy_reserve = byz_city_buy_reserve;
                 let orders = crate::search::win_plan::refine_turn(&mut self.win_plan, view, orders);
                 trace.stage(
                     "win-plan-macro",

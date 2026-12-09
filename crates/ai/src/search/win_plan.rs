@@ -51,6 +51,7 @@ pub struct WinPlanMemory {
     last_turn: u32,
     prev_posture: WinPosture,
     prev_committed_turn: u32,
+    pub(crate) byz_city_buy_reserve: i32,
 }
 
 impl WinPlanMemory {
@@ -262,7 +263,15 @@ pub fn refine_turn(
     refine_diplomacy(view, &base, &ctx, posture, &mut orders);
 
     // 3. Value-guided strategic gold spending (unit upgrades + surplus high-ROI buys).
-    refine_gold_spending(view, &base, &ctx, faction, posture, &mut orders);
+    refine_gold_spending(
+        view,
+        &base,
+        &ctx,
+        faction,
+        posture,
+        memory.byz_city_buy_reserve,
+        &mut orders,
+    );
 
     orders
 }
@@ -594,7 +603,9 @@ fn refine_diplomacy(
         let already_responded: BTreeSet<_> = orders
             .iter()
             .filter_map(|o| match o {
-                Order::RespondToProposal { proposal, .. } => Some(*proposal),
+                Order::RespondToProposal {
+                    proposal, accept, ..
+                } if !byz_cap_threatened || *accept => Some(*proposal),
                 _ => None,
             })
             .collect();
@@ -616,6 +627,9 @@ fn refine_diplomacy(
             if proposer_vp_threat {
                 continue;
             }
+            orders.retain(
+                |o| !matches!(o, Order::RespondToProposal { proposal, .. } if *proposal == prop.id),
+            );
             orders.push(Order::RespondToProposal {
                 proposal: prop.id,
                 accept: true,
@@ -667,6 +681,7 @@ fn refine_gold_spending(
     ctx: &StrategicContext,
     faction: legatum_core::Faction,
     posture: WinPosture,
+    byz_city_buy_reserve: i32,
     orders: &mut Vec<Order>,
 ) {
     if view.turn < 15 {
@@ -932,40 +947,14 @@ fn refine_gold_spending(
     }
 
     // Case 2: Large treasury surplus at peace -> invest in highest-ROI Science/Production building.
-    let settler_item = ProductionItem::Unit {
-        unit: UnitKind::Settler,
-    };
-    let byz_buy_on = faction == legatum_core::Faction::Byzantium
+    let econ_buy_reserve = if faction == legatum_core::Faction::Byzantium
         && ctx.active_wars == 0
         && ctx.threatened_cities == 0
-        && net_gpt > 0
-        && !view
-            .rule_experiments
-            .rule_off(legatum_core::experiments::FactionRule::ByzantiumBuyCity);
-    let econ_buy_reserve = 220.max(if byz_buy_on {
-        let s_gold = view
-            .rule_experiments
-            .base_production_cost(faction, settler_item)
-            * data::BUY_COST_PERCENT
-            / 100;
-        view.city_buys
-            .iter()
-            .filter(|b| b.buyer == me && b.short_of_gold > 0)
-            .filter_map(|b| {
-                let c = view.cities.iter().find(|c| c.id == b.city)?;
-                let w = s_gold
-                    + 120 * (c.population - 1).max(0)
-                    + b.buildings_gold
-                    + 100
-                    + if b.holds_goal { 600 } else { 0 };
-                let need = b.price - available_gold.max(0);
-                (w * 3 >= b.price && need > 0 && need <= net_gpt * 10).then_some(b.price)
-            })
-            .min()
-            .unwrap_or(0)
+    {
+        220.max(byz_city_buy_reserve)
     } else {
-        0
-    });
+        220
+    };
     let techs_done = view.research.current.is_none() && view.research.available.is_empty();
     if available_gold >= 380 && ctx.threatened_cities == 0 {
         let base_prob = i64::from(base.win_prob_bps());

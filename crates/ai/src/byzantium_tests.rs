@@ -902,3 +902,183 @@ fn hard_byzantium_skips_obsolete_capital_buys_and_prioritizes_walls_or_air_defen
         p.orders
     );
 }
+
+#[test]
+fn hard_byzantium_air_only_threat_does_not_buy_ground_unit_when_air_def_built() {
+    let mut v = ViewBuilder::new(28, 16)
+        .faction(Faction::Byzantium)
+        .known_techs(&[
+            legatum_core::TechId::Masonry,
+            legatum_core::TechId::Flight,
+            legatum_core::TechId::AirPower,
+        ])
+        .city(1, ME, off(4, 6), 8)
+        .city(2, ME, off(4, 11), 4)
+        .walled(1)
+        .unit(1, ME, UnitKind::Infantry, off(4, 6))
+        .unit(2, ME, UnitKind::Infantry, off(5, 6))
+        .unit(3, ME, UnitKind::Infantry, off(4, 7))
+        .city(10, ENEMY, off(10, 6), 6)
+        .gold(800)
+        .build();
+    let air_era = legatum_core::eras::era_of_tech(legatum_core::TechId::AirPower);
+    v.research.era = air_era;
+    for pl in &mut v.players {
+        pl.era = air_era;
+    }
+    // Constantinople has healthy Walls, 3 local defenders, no land enemy, and AirDefence already built.
+    v.cities[0].walls_max_hp = 100;
+    v.cities[0].walls_hp = 100;
+    let d = v.cities[0].detail.as_mut().unwrap();
+    d.buildings.push(legatum_core::BuildingKind::AirDefence);
+    d.options.retain(|o| {
+        o.item
+            != ProductionItem::Building {
+                building: legatum_core::BuildingKind::AirDefence,
+            }
+    });
+    let mut p = hard_byz_planner(&v);
+    p.buy_byz_capital_defense();
+    assert!(
+        p.orders.is_empty(),
+        "air-only threat with AirDefence already built and 3 defenders must not buy a ground unit: {:?}",
+        p.orders
+    );
+}
+
+#[test]
+fn hard_byzantium_win_plan_preserves_12_turn_city_buy_reserve() {
+    let mut v = buyer_view(1000, 600);
+    v.economy.gold_per_turn = breakdown(35);
+    v.city_buys[0].short_of_gold = 400;
+    // Make city 11 clearly profitable (pop 4 + buildings) and give capital a buyable Library.
+    v.city_buys[0].buildings_gold = 400;
+    if let Some(d) = v.cities[0].detail.as_mut() {
+        for opt in &mut d.options {
+            if matches!(
+                opt.item,
+                ProductionItem::Building {
+                    building: legatum_core::BuildingKind::Library
+                }
+            ) {
+                opt.buy_cost = Some(160);
+                opt.buy_blocker = None;
+            }
+        }
+    }
+    let mut p = hard_byz_planner(&v);
+    p.plan_city_purchase();
+    assert_eq!(
+        p.city_buy_savings, 1000,
+        "12-turn target (need 400 at +35/t) must be banked by planner"
+    );
+    let mut mem = crate::search::win_plan::WinPlanMemory::default();
+    mem.byz_city_buy_reserve = p.city_buy_savings;
+    let orders = crate::search::win_plan::refine_turn(&mut mem, &v, Vec::new());
+    assert!(
+        !orders.iter().any(|o| matches!(o, Order::BuyItem { .. })),
+        "win_plan must honor 12-turn planner BuyCity reserve instead of buying a building: {:?}",
+        orders
+    );
+}
+
+#[test]
+fn hard_byzantium_win_plan_overrides_prior_peace_decline_unless_vp_threat() {
+    let mut v = ViewBuilder::new(24, 16)
+        .faction(Faction::Byzantium)
+        .city(1, ME, off(4, 6), 8)
+        .city(2, ME, off(4, 11), 4)
+        .walled(1)
+        .city(10, ENEMY, off(14, 6), 6)
+        .build();
+    v.turn = 80;
+    v.players[ME.0 as usize].cities = 2;
+    // Chipped Constantinople Walls (<80%) -> byz_cap_threatened is true.
+    v.cities[0].is_capital = true;
+    v.cities[0].walls_max_hp = 100;
+    v.cities[0].walls_hp = 70;
+    let enemy_team = v.team_of(ENEMY);
+    let my_team = v.team;
+    *v.standings = vec![
+        legatum_core::view::TeamStanding {
+            team: my_team,
+            members: vec![ME],
+            vp: 3,
+            target: 10,
+            victory_hold: None,
+        },
+        legatum_core::view::TeamStanding {
+            team: enemy_team,
+            members: vec![ENEMY],
+            vp: 2,
+            target: 10,
+            victory_hold: None,
+        },
+    ];
+    let prop_id = legatum_core::diplomacy::ProposalId(42);
+    v.diplomacy
+        .proposals
+        .push(legatum_core::diplomacy::PeaceProposal {
+            explanation: None,
+            id: prop_id,
+            kind: legatum_core::diplomacy::TreatyKind::Peace,
+            from: enemy_team,
+            to: my_team,
+            proposer: ENEMY,
+            created_turn: 80,
+            respond_by: 85,
+            relation_version: 1,
+            gold: 0,
+            gold_per_turn: 0,
+            resources: Vec::new(),
+            consents: vec![enemy_team],
+            needs: vec![my_team],
+            required_teams: vec![enemy_team, my_team],
+        });
+    let prior_decline = vec![Order::RespondToProposal {
+        proposal: prop_id,
+        accept: false,
+        explanation: None,
+    }];
+    let mut mem = crate::search::win_plan::WinPlanMemory::default();
+    let refined = crate::search::win_plan::refine_turn(&mut mem, &v, prior_decline.clone());
+    assert!(
+        refined.iter().any(|o| matches!(
+            o,
+            Order::RespondToProposal {
+                proposal,
+                accept: true,
+                ..
+            } if *proposal == prop_id
+        )),
+        "threatened Constantinople must override a prior decline on free non-VP-threat Peace: {:?}",
+        refined
+    );
+
+    // Control: when proposer is a VP-hold threat, keep the prior decline.
+    let mut v_hold = v.clone();
+    let es = v_hold
+        .standings
+        .iter_mut()
+        .find(|s| s.team == enemy_team)
+        .unwrap();
+    es.vp = 10;
+    es.victory_hold = Some(legatum_core::view::VictoryHold {
+        turns_held: 1,
+        turns_needed: 5,
+    });
+    let mut mem2 = crate::search::win_plan::WinPlanMemory::default();
+    let refined_hold = crate::search::win_plan::refine_turn(&mut mem2, &v_hold, prior_decline);
+    assert!(
+        refined_hold.iter().any(|o| matches!(
+            o,
+            Order::RespondToProposal {
+                proposal,
+                accept: false,
+                ..
+            } if *proposal == prop_id
+        )),
+        "VP-hold rival Peace must remain declined even when Constantinople is threatened: {:?}",
+        refined_hold
+    );
+}
