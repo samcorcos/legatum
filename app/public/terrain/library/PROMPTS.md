@@ -99,3 +99,16 @@ Generated via Google Antigravity `image-generator` (Nano Banana 3) on 2026-12-08
 > Row 3, four low saltpetre details: (9) pair of wooden leaching vats with muted warm-buff crystalline saltpetre crust inside; (10) three banded oak stave leaching tubs with runoff spout; (11) cluster of banded wooden saltpetre casks on skids; (12) stack of split firewood beside a wooden wheelbarrow holding burlap sacks.
 >
 > BACKGROUND: uniform digital RGB(255,255,255) pure white everywhere around the 12 pieces, with wide clean empty white bands separating all 3 rows and 4 columns.
+
+## Oil Well pieces (`oil/rig-01` … `-04`, `oil/tank-01` … `-04`, `oil/detail-01` … `-04`)
+
+Generated via Google Antigravity `image-generator` (Nano Banana 3) on 2026-12-08 with three style references (`app/public/terrain/library/mine/works-03.png`, `app/public/terrain/library/mine/heap-01.png`, and `app/src/assets/cities/classical-town.png`), trimmed 8 px on outer edges, cut by `tools/art/mill_assets.py` (`LOOSE_PIECES` `oil`: widest tank/shack 184 px, white-keyed + `umber_shadow`), and pale neutral-grey floor shadow pockets (`lum > 175`, `sat < 18`) cleared between derrick legs (`rig-01..04`, `detail-01`). 2 earlier drafts rejected during prompt refinement; 12 of 12 pieces accepted from v3. All 12 cut sprites measure `corners alpha = [0, 0, 0, 0]`, `border_max = 0`, `rim_pale = 0`, with intact derrick struts on dark and pale Tundra ground.
+
+> Match the painterly miniature finish of the attached reference miniatures (`mine/works-03.png`, `mine/heap-01.png`, `classical-town.png`): weathered dark umber timber, muted rust-iron/slate steel, warm stone grey, terracotta/brown roofs, upper-left lighting, oblique three-quarter camera. No people, no animals, no ground patch, no sump pit, no base, no disc, no pale grey cast shadow.
+>
+> Landscape 3:2 specimen sheet of TWELVE separate loose pieces of a Machine-Age (1910s–1930s) oil well in a 4-column by 3-row grid with wide empty pure-white gutters, no labels, no grid lines, no text:
+> Row 1, four compact Machine-Age oil derricks (tapered 4-leg towers with bold X-braces, NO winding wheel): (1) dark-timber oil derrick with crown box; (2) riveted dark-steel oil derrick with small attached drilling shed; (3) plank-and-timber oil derrick with top platform; (4) iron-and-timber oil derrick with standpipe.
+> Row 2, four low oil storage tanks & pump shacks (below house height): (5) riveted dark-iron cylindrical tank; (6) pair of banded wooden-stave tanks; (7) small timber-and-corrugated pump shack; (8) compact stone-and-timber engine/boiler shed.
+> Row 3, four low oil-field details: (9) low 1920s walking-beam pumpjack; (10) cluster of weathered iron oil drums; (11) short valved iron pipeline on timber sleepers; (12) wooden cable spool beside three stacked drill pipes.
+>
+> BACKGROUND: uniform digital RGB(255,255,255) pure white everywhere around the 12 pieces, with wide clean empty white bands separating all 3 rows and 4 columns.

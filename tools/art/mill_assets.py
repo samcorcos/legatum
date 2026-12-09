@@ -32,6 +32,7 @@ LOOSE_PIECES = [
     ('quarry', 'quarry-sheet.png', 4, 3, 184, 'work', {'cut': [1, 2, 3, 4], 'block': [5, 6, 7, 8], 'work': [9, 10, 11, 12]}),
     ('pasture', 'pasture-sheet.png', 4, 3, 184, 'pen', {'pen': [1, 2, 3, 4], 'shelter': [5, 6, 7, 8], 'detail': [9, 10, 11, 12]}),
     ('saltpetre', 'saltpetre-sheet.png', 4, 3, 184, 'shed', {'bed': [1, 2, 3, 4], 'shed': [5, 6, 7, 8], 'detail': [9, 10, 11, 12]}),
+    ('oil', 'oil-sheet.png', 4, 3, 184, 'tank', {'rig': [1, 2, 3, 4], 'tank': [5, 6, 7, 8], 'detail': [9, 10, 11, 12]}),
 ]
 
 

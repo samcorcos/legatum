@@ -85,6 +85,9 @@ describe('TerrainCache painted improvement ground', () => {
     expect(saltpetre).toBe(10);
     expect(improvementGroundCode(tile({ terrain: 'Plains', improvement: { kind: 'SaltpetreWorks', upgraded: true } }))).toBe(10);
     expect(improvementGroundCode(tile({ terrain: 'Grassland', improvement: { kind: 'SaltpetreWorks', upgraded: false, pillaged: true } }))).toBe(0);
+    expect(improvementGroundCode(tile({ terrain: 'Desert', improvement: { kind: 'OilWell', upgraded: false } }))).toBe(11);
+    expect(improvementGroundCode(tile({ terrain: 'Tundra', improvement: { kind: 'OilWell', upgraded: true } }))).toBe(11);
+    expect(improvementGroundCode(tile({ terrain: 'Plains', improvement: { kind: 'OilWell', upgraded: false, pillaged: true } }))).toBe(0);
   });
 
   it('invalidates TerrainCache chunks when a tile builds, upgrades, or loses an improvement', () => {
@@ -150,5 +153,11 @@ describe('TerrainCache painted improvement ground', () => {
     expect(staleNear).toHaveBeenCalledTimes(9);
     TerrainCache.prototype.update.call(cache as unknown as TerrainCache, makeView({ kind: 'SaltpetreWorks', upgraded: false, pillaged: true }) as never);
     expect(staleNear).toHaveBeenCalledTimes(10);
+
+    // Building and pillaging an Oil Well dirty the chunk so loose pieces appear/fall back to disc cleanly.
+    TerrainCache.prototype.update.call(cache as unknown as TerrainCache, makeView({ kind: 'OilWell', upgraded: false }) as never);
+    expect(staleNear).toHaveBeenCalledTimes(11);
+    TerrainCache.prototype.update.call(cache as unknown as TerrainCache, makeView({ kind: 'OilWell', upgraded: false, pillaged: true }) as never);
+    expect(staleNear).toHaveBeenCalledTimes(12);
   });
 });
