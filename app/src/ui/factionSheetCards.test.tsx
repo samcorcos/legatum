@@ -15,6 +15,7 @@ const BUILDING_CARDS: Record<string, string[]> = {
   Athens: ['Lyceum'],
   Egypt: ['Royal Granary'],
   Rome: ['Castrum'],
+  Russia: ['Zemstvo'],
 };
 
 const GOAL_BUILDINGS = new Set(['ImperialDiwan', 'YamRelayStation', 'RoyalTomb']);

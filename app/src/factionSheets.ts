@@ -71,6 +71,7 @@ const SPECIAL_BUILDINGS: Partial<Record<Faction, BuildingKind[]>> = {
   Rome: ['Walls'],
   Sparta: ['Agoge'],
   Athens: ['Library'],
+  Russia: ['Mill'],
 };
 
 /** Rules a card must state because its numbers cannot: the Agoge's levels. */
