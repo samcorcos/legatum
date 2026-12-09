@@ -26,7 +26,7 @@
 //! and its strike refuses Peace with the target's team. Only its own abort conditions end it.
 //!
 //! Gene `operations` (default 0) turns the executor on directly for offline `operation_search`
-//! (`search::OracleNode::advance_committed`). In live Hard play, `runaway_coalition` (bits 2/8/16,
+//! (`search::OracleNode::advance_committed`). In live Hard play, `runaway_coalition` (bits 2/16,
 //! `runaway.rs`) creates and honours second-front strike operations.
 
 use crate::campaign::Campaign;
@@ -179,8 +179,8 @@ impl Planner<'_> {
     /// The running operation, when gene `operations` honours it.
     pub(crate) fn operation(&self) -> Option<&Operation> {
         self.campaigns.operation.as_ref().filter(|op| {
-            // Gene `runaway_coalition` bits 2 and 8 commit second-front strikes (`runaway.rs`).
-            (self.decisions.operations > 0 || self.decisions.runaway_coalition & 26 != 0)
+            // Gene `runaway_coalition` bits 2 and 16 commit second-front strikes (`runaway.rs`).
+            (self.decisions.operations > 0 || self.decisions.runaway_coalition & 18 != 0)
                 && op.running()
         })
     }

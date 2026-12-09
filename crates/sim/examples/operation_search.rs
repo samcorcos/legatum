@@ -523,7 +523,7 @@ fn widen(ops: &mut Vec<Operation>, base: &DecisionParams, faction: legatum_core:
             kit.veteran_drill = 6;
         }
         Faction::Switzerland => kit.swiss_playbook = 3,
-        Faction::India => kit.india_playbook = 6,
+        Faction::India => kit.india_playbook = 2,
         Faction::Mongols => kit.mongol_horde = 3,
         Faction::Celts => kit.celts_playbook = 2,
         Faction::Aztecs => kit.aztecs_playbook = 7,
