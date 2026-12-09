@@ -1577,7 +1577,7 @@ impl<'a> Planner<'a> {
                         })
                         .or(d.producing);
                     let walls_under_way = self.hard_defense()
-                        && self.decisions.keep_walls > 0
+                        && self.decisions.keep_walls >= 2
                         && matches!(
                             already,
                             Some(ProductionItem::Building { building })
@@ -1878,7 +1878,7 @@ impl<'a> Planner<'a> {
                 continue;
             }
             if d.producing != Some(walls)
-                && !self.keeps_committed_unit(c, None)
+                && !(self.decisions.keep_walls >= 2 && self.keeps_committed_unit(c, None))
                 && (!defending || self.walls_beat_arrival(c))
             {
                 // A scouted threat starts Walls with Production when they finish before

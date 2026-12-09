@@ -2889,7 +2889,10 @@ impl Planner<'_> {
                 if self.decisions.keep_unit_build >= 2
                     && data::building_family(building) == BuildingKind::Walls =>
             {
-                d.turns_to_complete == Some(1) || (composition::is_ranged_line(now) && half_built)
+                d.turns_to_complete == Some(1)
+                    || (self.decisions.keep_walls >= 2
+                        && composition::is_ranged_line(now)
+                        && half_built)
             }
             _ => true,
         }
@@ -3014,7 +3017,10 @@ impl Planner<'_> {
             let first = if shooter_here
                 || self.walls_beat_arrival(c)
                 || (self.redoubt_garrison()
-                    && (walls_available || !has_granary || c.population >= data::SETTLER_MIN_POP))
+                    && (walls_available
+                        || self.decisions.keep_walls < 2
+                        || !has_granary
+                        || c.population >= data::SETTLER_MIN_POP))
             {
                 None
             } else {
