@@ -119,8 +119,8 @@ jobs:
 
           if not (1 <= shards <= 16):
               sys.exit(f"shards must be 1..16, got {shards}")
-          if not (1 <= games <= 100):
-              sys.exit(f"games_per_shard must be 1..100, got {games}")
+          if not (1 <= games <= 160):
+              sys.exit(f"games_per_shard must be 1..160, got {games}")
           if not (2 <= players <= 8):
               sys.exit(f"players must be 2..8, got {players}")
           if diff not in ("easy", "normal", "hard"):
