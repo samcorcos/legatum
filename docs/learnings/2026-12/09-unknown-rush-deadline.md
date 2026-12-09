@@ -8,3 +8,21 @@ Traced on the human gate's `rome-2` storm (Hard India, only city Lahore, 64 runs
 - Debug tip: the planner's pass trace (`PassTrace`, enabled with `production_trace`) names the pass behind every production and unit order. A pass that orders after `pass("dedupe_first_steps")` without its own mark (e.g. `supported_defence_orders`) is credited to `dedupe_first_steps`.
 
 - The shipped gene is a partial fix (21/64 still lost). It stays on only if the paired human gate and an all-factions census show no regression, including to greedy-expansion openings.
+
+## Follow-up: refined triggers (rules 126, train split only, 64 salts per row)
+
+Each arm against `unknown_rush_eta=0` on one build (rome-1 hybrid conquest / rome-2 storm conquest / pooled race cities; baseline 0% / 100% / 5.6):
+
+| arm | rome-1 hybrid conquest | rome-2 storm conquest | race cities | gate |
+|---|---:|---:|---:|---|
+| eta 6 (this PR) | 89% | 25% | 4.2 | FAIL |
+| eta 9 | 89% | 61% | 4.3 | FAIL |
+| eta 6, only once a rival unit (Scout included) is visible within 12 hexes | 0% | 97% | 4.8 | FAIL (race) |
+| eta 6, melee first only while fewer than 1 own melee unit is on or next to the city | 0% | 100% | 5.5 | FAIL (rome-1 hybrid counter) |
+| same, fewer than 2 | 0% | 100% | 5.9 | PASS, no gain |
+| same, fewer than 3 | 89% | 97% | 4.4 | FAIL |
+
+- The two openings want opposite things. Hard India on rome-2 holds only with a stream of four or more melee bodies before Walls; the Celts on rome-1 fall to the recorded orders as soon as a third melee unit delays their Walls. A longer deadline does not separate them: the Celts' Walls also take more than 9 turns.
+- Visible evidence does not separate them either: on rome-2 no Roman unit is in sight when India picks its turn-13 build, so a "seen a rival's Scout" trigger leaves India at 97%.
+- Every arm that keeps a melee stream also costs the race seat (Hard in the human's Rome seat) about 1.4 cities by turn 100, because the gene fires in every Hard seat.
+- Untried next ideas: key the stream to what differs between the two victims' positions (rival capital distance from the recorded start, or India's lower Production making Walls finish after the rush in any case), or let the city buy its second and third defender with Gold under siege instead of building them in advance.
