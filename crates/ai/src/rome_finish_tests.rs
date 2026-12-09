@@ -341,3 +341,35 @@ fn hard_rome_releases_wounded_veteran_from_opening_hold() {
         "wounded level-0 recruit at 45 HP still holds beside the open city"
     );
 }
+
+#[test]
+fn hard_rome_chains_opening_after_eliminating_first_victim() {
+    use crate::fixture::off;
+    use legatum_core::diplomacy::{Relation, RelationState};
+    let mut v = ViewBuilder::new(20, 14)
+        .faction(Faction::Rome)
+        .city(1, ME, off(3, 6), 3)
+        .city(5, ENEMY, off(9, 6), 3)
+        .unit(1, ME, UnitKind::Spearman, off(5, 6))
+        .unit(2, ME, UnitKind::Spearman, off(6, 6))
+        .unit(3, ME, UnitKind::Spearman, off(7, 6))
+        .build();
+    v.turn = 45;
+    v.diplomacy.legacy = false;
+    v.diplomacy.relations.push(Relation {
+        a: TeamId(0),
+        b: TeamId(2),
+        state: RelationState::Peace,
+        effective_turn: 1,
+        guarantee_until: 0,
+        version: 1,
+        security: None,
+        war_id: None,
+        declarers: Vec::new(),
+    });
+    let mut p = hard(&v, 1);
+    p.decisions.rome_opening_march = 1;
+    p.decisions.rome_opening_finish = 1;
+    p.campaigns.rome_victim = Some(PlayerId(99));
+    assert_eq!(p.rome_opening_last_turn(), 50);
+}

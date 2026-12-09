@@ -471,3 +471,48 @@ fn wounded_veteran_heals_before_founding_in_order_generation_and_turn_resolution
         "turn resolution of FoundCity must create Rome's second city"
     );
 }
+
+#[test]
+fn hard_rome_preserves_level_two_elite_at_four_cities_and_takes_colonia_site_for_level_three() {
+    let base = at_peace(rome(4).build());
+    let (a, b) = sites(&base);
+    // Level-2 elite at 4+ cities is preserved for war/Colonia while Level-1 still founds.
+    let mut v = at_peace(veteran(veteran(rome(4), 1, a, 100), 2, b, 100).build());
+    v.units
+        .iter_mut()
+        .find(|u| u.id == UnitId(2))
+        .unwrap()
+        .level = 2;
+    let mut p = hard(&v, 1);
+    p.plan_settlers();
+    assert!(
+        founds(&p, 1),
+        "level-1 veteran must still found at 4 cities: {:?}",
+        p.orders
+    );
+    assert!(
+        !founds(&p, 2),
+        "level-2 elite must be preserved at 4+ cities: {:?}",
+        p.orders
+    );
+
+    // Level-3 veteran on a qualifying Colonia border site founds even at 10 cities (+2 VP).
+    let mut v10 = at_peace(veteran(rome(10), 1, a, 100).build());
+    v10.units
+        .iter_mut()
+        .find(|u| u.id == UnitId(1))
+        .unwrap()
+        .level = legatum_core::goals::COLONIA_LEVEL;
+    // Place an explored rival-owned tile 2 hexes from `a` so `a` is a known Colonia site.
+    let rival_hex = Hex::new(a.q, a.r + 2);
+    let idx = v10.index(rival_hex).unwrap();
+    v10.tiles[idx].explored = true;
+    v10.tiles[idx].owner = Some(ENEMY);
+    let mut p10 = hard(&v10, 1);
+    p10.plan_settlers();
+    assert!(
+        founds(&p10, 1),
+        "level-3 Colonia founder on a border site must found even at 10 cities: {:?}",
+        p10.orders
+    );
+}
