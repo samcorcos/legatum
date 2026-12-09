@@ -123,13 +123,20 @@ function minimalView(): PlayerView {
 
 describe('TerrainCache backing-store recovery', () => {
   const origOffscreen = globalThis.OffscreenCanvas;
+  const origDOMMatrix = globalThis.DOMMatrix;
 
   beforeEach(() => {
     (globalThis as unknown as { OffscreenCanvas: unknown }).OffscreenCanvas = FakeCanvas;
+    if (typeof globalThis.DOMMatrix === 'undefined') {
+      (globalThis as unknown as { DOMMatrix: unknown }).DOMMatrix = class FakeDOMMatrix {
+        scale() { return this; }
+      };
+    }
   });
 
   afterEach(() => {
     (globalThis as unknown as { OffscreenCanvas: unknown }).OffscreenCanvas = origOffscreen;
+    (globalThis as unknown as { DOMMatrix: unknown }).DOMMatrix = origDOMMatrix;
   });
 
   it('drops blank and context-lost chunks across all cached levels including STANDIN, keeping healthy ones', () => {
@@ -374,6 +381,11 @@ describe('TerrainCache backing-store recovery', () => {
     steps.next(); // paused at yield
     const jobCanvas = new FakeCanvas(512, 512);
     internal.job = { key: '4:0:0', lv: 4, cx: 0, cy: 0, ring: false, canvas: jobCanvas, out: { awaits: null }, artEpoch: 0, terrainEpoch: 0, steps };
+
+    // Isolate the replacement job from the real chunk painter so the test targets cancellation directly.
+    (cache as unknown as { paintChunk: () => Generator<void, void, void> }).paintChunk = function* replacementPaint() {
+      yield;
+    };
 
     const screen = new FakeCanvas(512, 512);
     cache.draw(screen.getContext() as unknown as CanvasRenderingContext2D, { x: 100, y: 100, zoom: 1 }, 512, 512, 0);
