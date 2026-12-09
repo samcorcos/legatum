@@ -17,6 +17,7 @@ import { loadMinePieces } from './minePieces';
 import { loadQuarryPieces } from './quarryPieces';
 import { loadPasturePieces } from './pasturePieces';
 import { loadSaltpetrePieces } from './saltpetrePieces';
+import { loadOilPieces } from './oilPieces';
 
 export const TERRAIN_VARIANTS = ['current', 's2'] as const;
 export type TerrainVariant = (typeof TERRAIN_VARIANTS)[number];
@@ -78,7 +79,7 @@ const HILL_FIRM = '#c4ab80';
 
 /** Load the sprites the active variant needs. A no-op for `current`; await it before the first map draw. */
 export async function loadTerrainSprites(): Promise<void> {
-  await Promise.all([loadGroundArt(), loadTerrainLibrary(), loadMillPieces(), loadMinePieces(), loadQuarryPieces(), loadPasturePieces(), loadSaltpetrePieces()]);
+  await Promise.all([loadGroundArt(), loadTerrainLibrary(), loadMillPieces(), loadMinePieces(), loadQuarryPieces(), loadPasturePieces(), loadSaltpetrePieces(), loadOilPieces()]);
   if (getTerrainVariant() === 'current') return;
   const jobs: Promise<void>[] = [];
   for (const kind of Object.keys(FILES) as Kind[]) {

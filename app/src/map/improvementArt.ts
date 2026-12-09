@@ -15,6 +15,7 @@ import { minePiecesReady } from './minePieces';
 import { quarryPiecesReady } from './quarryPieces';
 import { pasturePiecesReady } from './pasturePieces';
 import { saltpetrePiecesReady } from './saltpetrePieces';
+import { oilPiecesReady } from './oilPieces';
 import { isOrganic } from './terrainVariant';
 
 const ART_MIN = 22;
@@ -127,6 +128,8 @@ export function fieldsOnly(kind: ImprovementKind, pillaged: boolean, upgraded = 
   if (kind === 'Pasture') return pasturePiecesReady(upgraded) && isOrganic();
   // A Saltpetre Works is drawn into its land as loose pieces (nitre bed, boiling house and vats/casks, `saltpetrePieces.ts`).
   if (kind === 'SaltpetreWorks') return saltpetrePiecesReady() && isOrganic();
+  // An Oil Well is drawn into its land as loose pieces (derrick, storage tank/shack and details, `oilPieces.ts`).
+  if (kind === 'OilWell') return oilPiecesReady() && isOrganic();
   return false;
 }
 
