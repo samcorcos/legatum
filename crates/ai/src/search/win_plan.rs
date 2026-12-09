@@ -1126,4 +1126,77 @@ mod tests {
             "{orders:?}"
         );
     }
+
+    #[test]
+    fn swiss_gold_spending_protects_reserve_and_skips_obsolete_and_post_tech_buys() {
+        use legatum_core::BuildingKind;
+        use legatum_core::goals::FactionGoalView;
+        let mut view = ViewBuilder::new(20, 14)
+            .faction(legatum_core::Faction::Switzerland)
+            .gold(5_100)
+            .city(1, ME, Hex::new(4, 5), 8)
+            .city(2, ENEMY, Hex::new(14, 5), 6)
+            .unit(7, ME, UnitKind::Spearman, Hex::new(5, 5))
+            .build();
+        view.turn = 220;
+        view.economy.gold_per_turn.total = 40;
+        let u = view.units.iter_mut().find(|u| u.id == UnitId(7)).unwrap();
+        u.upgrade_cost = Some(200);
+        u.upgrade_to = Some(UnitKind::Pikeman);
+        let opts = &mut view.cities[0].detail.as_mut().unwrap().options;
+        let template = opts[0].clone();
+        let mut lab = template.clone();
+        lab.item = ProductionItem::Building {
+            building: BuildingKind::ResearchLab,
+        };
+        lab.buy_cost = Some(200);
+        let mut spear = template;
+        spear.item = ProductionItem::Unit {
+            unit: UnitKind::Spearman,
+        };
+        spear.buy_cost = Some(150);
+        opts.push(lab);
+        opts.push(spear);
+        // 1. Held Reserve (>= 5,000 Gold) blocks spending below the 5,000 floor.
+        view.faction_goal = Some(FactionGoalView {
+            value: 5_100,
+            target: legatum_core::goals::SWISS_HOARD_GOLD,
+            label: String::new(),
+            live: true,
+            done: true,
+        });
+        let mut mem = WinPlanMemory::default();
+        let orders = refine_turn(&mut mem, &view, Vec::new());
+        assert!(
+            !orders
+                .iter()
+                .any(|o| matches!(o, Order::UpgradeUnit { .. } | Order::BuyItem { .. })),
+            "held Reserve spent Gold: {orders:?}"
+        );
+
+        // 2. Below 5,000 with completed techs + Era 4: skips pure-Science lab and Era-1 Spearman.
+        view.faction_goal.as_mut().unwrap().done = false;
+        view.economy.gold = 1_500;
+        view.research.current = None;
+        view.research.available.clear();
+        if let Some(p) = view.players.iter_mut().find(|p| p.id == ME) {
+            p.era = 4;
+        }
+        view.units.clear();
+        let orders = refine_turn(&mut mem, &view, Vec::new());
+        assert!(
+            !orders.iter().any(|o| matches!(
+                o,
+                Order::BuyItem {
+                    item: ProductionItem::Building {
+                        building: BuildingKind::ResearchLab
+                    } | ProductionItem::Unit {
+                        unit: UnitKind::Spearman
+                    },
+                    ..
+                }
+            )),
+            "expected post-tech lab and obsolete unit buys skipped: {orders:?}"
+        );
+    }
 }

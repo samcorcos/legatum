@@ -2340,14 +2340,6 @@ impl Planner<'_> {
         if self.operation_refuses_peace(against) {
             return (false, "committed operation");
         }
-        // India playbook bit 4: keep the war against the strict public VP leader.
-        if self.faction == legatum_core::Faction::India
-            && self.decisions.india_playbook & 4 != 0
-            && self.strict_leader(60) == Some(against)
-            && self.view().teams_at_war(self.view().team, against)
-        {
-            return (false, "India leader war");
-        }
         // Gene `runaway_coalition` bit 1: no Peace with a runaway leader (`runaway.rs`).
         if self.runaway_refuses_peace(against) {
             return (false, "runaway leader");
@@ -3304,41 +3296,6 @@ mod tests {
                 .iter()
                 .any(|(name, _)| *name == "separate alliance peace")
         );
-    }
-
-    #[test]
-    fn indian_leader_peace_bit_only_blocks_a_war_with_the_strict_leader() {
-        let mut v = coalition_view(500, &[(0, 2)]);
-        let gate = |v: &PlayerView| {
-            let mut p = planner_for(v);
-            p.decisions.india_playbook = 4;
-            p.wants_peace_why(TeamId(2)).1
-        };
-        assert_eq!(gate(&v), "India leader war");
-        v.standings
-            .iter_mut()
-            .find(|s| s.team == TeamId(2))
-            .unwrap()
-            .vp = 5;
-        assert_ne!(gate(&v), "India leader war");
-        v.standings
-            .iter_mut()
-            .find(|s| s.team == TeamId(2))
-            .unwrap()
-            .vp = 8;
-        v.standings
-            .iter_mut()
-            .find(|s| s.team == TeamId(3))
-            .unwrap()
-            .vp = 8;
-        assert_ne!(gate(&v), "India leader war");
-        v.standings
-            .iter_mut()
-            .find(|s| s.team == TeamId(3))
-            .unwrap()
-            .vp = 1;
-        v.diplomacy.relations.clear();
-        assert_ne!(gate(&v), "India leader war");
     }
 
     /// An ally's help in our war counts for what it can reach: all of it within 8 hexes of the

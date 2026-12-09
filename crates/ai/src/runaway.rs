@@ -834,9 +834,7 @@ impl Planner<'_> {
     /// Bit 2: start a second-front operation on the runaway when its main army is committed
     /// away from its cities. Called before the operation review, so the roster fills this turn.
     pub(crate) fn start_second_front(&mut self) {
-        if !(self.runaway_gene(2) || self.runaway_gene(8) || self.runaway_gene(16))
-            || self.opening.is_some()
-        {
+        if !(self.runaway_gene(2) || self.runaway_gene(16)) || self.opening.is_some() {
             return;
         }
         let v = self.view();
@@ -869,7 +867,7 @@ impl Planner<'_> {
 
     /// How far from the target own units join the strike.
     pub(crate) fn front_radius(&self) -> i32 {
-        if self.runaway_gene(8) || self.runaway_gene(16) {
+        if self.runaway_gene(16) {
             ALL_IN_RADIUS
         } else {
             FRONT_RADIUS
@@ -886,11 +884,6 @@ impl Planner<'_> {
     }
 
     /// `second_front_target` with the gate that refused it (diagnostics).
-    ///
-    /// Bit 8 (strike a hollow runaway): a runaway that counts down to victory or reads as
-    /// hollow (a rich empire whose cities stand empty) needs no army to be away and no war
-    /// already under way: any reachable weakly held city of it is a target, and the strike
-    /// declares when assembled. Its army at our door and our own collapse still stop it.
     pub(crate) fn second_front_why(&self) -> Result<(TeamId, CityId), &'static str> {
         let runaway = self.runaway();
         let coalition = self.coalition_enemy();
@@ -901,7 +894,7 @@ impl Planner<'_> {
             .ok_or("no runaway")?;
         let mut last = "no weak city in reach";
         for leader in leaders {
-            match self.second_front_against(leader, runaway.as_ref(), coalition) {
+            match self.second_front_against(leader, coalition) {
                 Ok(target) => return Ok(target),
                 Err(reason) => last = reason,
             }
@@ -912,22 +905,13 @@ impl Planner<'_> {
     fn second_front_against(
         &self,
         leader: TeamId,
-        runaway: Option<&Runaway>,
         coalition: Option<TeamId>,
     ) -> Result<(TeamId, CityId), &'static str> {
         let v = self.view();
         let radius = self.front_radius();
-        // Strikes that need no army away: a hollow or counting-down runaway (bit 8), or any
-        // empire a coalition is at war with (bit 16: no token wars, all in at once).
+        // Bit 16: any empire a coalition is at war with gets an all-in strike (no army-away test).
         let all_in = coalition == Some(leader);
-        let hollow_strike = all_in
-            || (self.runaway_gene(8)
-                && runaway.is_some_and(|r| {
-                    r.hold
-                        || crate::threat::hollow_bonus_from(v, leader, self.hollow_floor(leader))
-                            > 0
-                }));
-        if !hollow_strike && !self.runaway_gene(2) {
+        if !all_in && !self.runaway_gene(2) {
             return Err("bit 2 off");
         }
         let at_war = v.teams_at_war(v.team, leader);
@@ -937,12 +921,7 @@ impl Planner<'_> {
                 .into_iter()
                 .any(|t| t != v.team && alive(v, t) && v.teams_at_war(t, leader))
             && crate::opportunity::legal_declaration(v, leader);
-        let hollow_front = hollow_strike
-            && !all_in
-            && !at_war
-            && !allied_front
-            && crate::opportunity::legal_declaration(v, leader);
-        if !(at_war || allied_front || hollow_front) {
+        if !(at_war || allied_front) {
             return Err("not at war with it, no allied front");
         }
         if !at_war && !self.reachable_war_force(leader) {
@@ -978,7 +957,7 @@ impl Planner<'_> {
                 .map(|u| unit_army_value(u))
                 .sum()
         };
-        if !hollow_strike && !cities.iter().any(|c| away_from(c.pos) * 2 >= total) {
+        if !all_in && !cities.iter().any(|c| away_from(c.pos) * 2 >= total) {
             return Err("army not away");
         }
         // Its army at our door is no second front: it is the first.
@@ -1001,7 +980,7 @@ impl Planner<'_> {
             .iter()
             .filter_map(|c| {
                 let away = away_from(c.pos);
-                if !hollow_strike && away * 2 < total {
+                if !all_in && away * 2 < total {
                     return None;
                 }
                 // What the runaway can have here: its public army less what we see away from
@@ -1598,50 +1577,5 @@ mod tests {
         assert_ne!(why, Err("army not away"));
         assert_ne!(why, Err("bit 2 off"));
         assert_ne!(why, Err("no runaway"));
-    }
-
-    #[test]
-    fn a_runaway_counting_down_is_struck_with_its_army_home_and_no_war() {
-        let mut v = runaway_view(false);
-        let leader = v.team_of(ENEMY);
-        // Its army stands at home, and nobody (the third empire included) is at war with it.
-        for u in v.units.iter_mut().filter(|u| u.owner == ENEMY) {
-            u.pos = off(13 + (u.id.0 as i32 % 2), 6 + (u.id.0 as i32 / 12));
-        }
-        let third = v.team_of(THIRD);
-        for r in &mut v.diplomacy.relations {
-            if r.between(third, leader) {
-                r.state = RelationState::Peace;
-            }
-        }
-        // Not counting down, not hollow: bit 8 leaves it alone.
-        assert!(planner(&v, 8).second_front_target().is_none());
-        let mut hold = v.clone();
-        for s in hold.standings.iter_mut().filter(|s| s.team == leader) {
-            s.victory_hold = Some(legatum_core::view::VictoryHold {
-                turns_held: 1,
-                turns_needed: 10,
-            });
-        }
-        // Weakly held against our three Spearmen? The runaway's four stand beside the city, so
-        // this is a gate on the defenders, not on the army-away test.
-        let why = planner(&hold, 10).second_front_why();
-        assert_ne!(why, Err("army not away"));
-        assert_ne!(why, Err("not at war with it, no allied front"));
-        // Bit 8 off: the ordinary refusal.
-        assert_eq!(
-            planner(&hold, 2).second_front_why(),
-            Err("not at war with it, no allied front")
-        );
-        // Emptied of defenders, the legacy draw strikes; the new gate still requires a
-        // reachable local army against the public army and treasury.
-        hold.units.retain(|u| u.owner != ENEMY);
-        assert!(planner(&hold, 8).second_front_target().is_none());
-        let mut legacy = planner(&hold, 8);
-        legacy.decisions.reachable_wars = 0;
-        assert_eq!(
-            legacy.second_front_target().map(|(_, c)| c),
-            Some(CityId(2))
-        );
     }
 }
