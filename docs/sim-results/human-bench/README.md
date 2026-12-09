@@ -95,7 +95,7 @@ Today's Hard survives the human's recorded orders in every run, but the scripted
 | `stop_leader` | `war-break-the-hold-t168`, `athens-take-german-city`, `war-sparta-next-door-t101` | train | 0/16 each |
 | `timing_push` | all four (`mongols-turn-on-the-banker` held_out) | mixed | 0/16 each |
 
-Pooled: 64 of 192 runs (33%). Every checkpoint gives the same result in all 16 runs; only the score moves (by about 10 to 200 points between p10 and p90). In practice each checkpoint is one yes-or-no answer, so the checkpoint test can flag only a change that flips a whole checkpoint, and McNemar on runs overstates how much it has seen.
+In this baseline, Hard won or held in 64 of 192 runs (33%). Each checkpoint gave the same outcome in all 16 runs, although scores varied by about 10 to 200 points between p10 and p90. The paired gate uses run-level flips, so a partial regression can fail it. Six losses with zero gains give an exact McNemar p-value of 0.03125. Repeats at the same checkpoint share one starting position. More distinct checkpoints would broaden coverage.
 
 **Proxy v7**: Hard stops the Proxy in 16 of 16 games (interval 81 to 100%); the Proxy wins none and survives to the end in 1. The Proxy test can only catch a change that makes Hard clearly worse at stopping it; it says nothing about gains. A Proxy that plays closer to the recorded human tactics (issue #1104) would make it informative.
 
