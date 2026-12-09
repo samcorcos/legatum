@@ -53,6 +53,19 @@ export const closeMeetingPlates = () => {
 };
 
 /**
+ * A save or staged view with a veteran ready to promote opens the promotion card (ui/PromotionModal.tsx), which covers
+ * the screen until a perk is chosen or Later is pressed. A test about anything else presses Later at once, as a player
+ * putting it off would; a test about the card itself keeps it with `test.use({ promotions: 'show' })`.
+ */
+export const closePromotionCards = () => {
+  const close = () => {
+    for (const later of document.querySelectorAll<HTMLButtonElement>('[data-testid="promotion-modal"] [data-testid="promo-modal-dismiss"]')) later.click();
+  };
+  const start = () => new MutationObserver(close).observe(document.documentElement, { childList: true, subtree: true });
+  if (document.documentElement) start(); else document.addEventListener('DOMContentLoaded', start);
+};
+
+/**
  * Fixture saves are built from two-human setups (the co-op target), but a save with more than one human player now
  * continues only as an online host: Continue takes it to "Host this save" (TitleScreen.tsx, needsOnlineHost). A spec
  * that injects such a save into the autosave slot means a local game, so the save is made single-player as it is
@@ -110,11 +123,13 @@ export async function soloContext(browser: Browser, options: BrowserContextOptio
   await context.addInitScript(skipPeopleIntro);
   await context.addInitScript(soloAutosaves);
   await context.addInitScript(closeMeetingPlates);
+  await context.addInitScript(closePromotionCards);
   return context;
 }
 
 type Fixtures = {
   meetings: 'close' | 'show';
+  promotions: 'close' | 'show';
   saves: 'solo' | 'as-written';
   watchErrors: (context: BrowserContext) => void;
   guestPage: Page;
@@ -187,11 +202,12 @@ ${log}`);
 
 export const test = testWithFailingRequests.extend<Fixtures>({
   meetings: ['close', { option: true }],
+  promotions: ['close', { option: true }],
   saves: ['solo', { option: true }],
 
   // Installed before navigation, including on a second (guest) context. No error
   // allowlist: resource errors, console.error and uncaught exceptions all fail.
-  watchErrors: [async ({ context, meetings, saves }, use) => {
+  watchErrors: [async ({ context, meetings, promotions, saves }, use) => {
     const errors: string[] = [];
     const watch = (ctx: BrowserContext) => {
       ctx.on('console', (message) => {
@@ -218,6 +234,7 @@ export const test = testWithFailingRequests.extend<Fixtures>({
     await context.addInitScript(skipPeopleIntro);
     if (saves === 'solo') await context.addInitScript(soloAutosaves);
     if (meetings === 'close') await context.addInitScript(closeMeetingPlates);
+    if (promotions === 'close') await context.addInitScript(closePromotionCards);
     await use(watch);
     expect(errors, 'No browser console errors or uncaught exceptions').toEqual([]);
   }, { auto: true }],

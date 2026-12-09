@@ -10,6 +10,7 @@ import type { Page } from '@playwright/test';
 import type { useGame } from '../src/store';
 import type { Order, PlayerView } from '../src/types';
 import { test, expect } from './fixtures';
+import { openRivals } from './rivalsDrawer';
 
 type GameWindow = Window & { legatum: typeof useGame };
 const save = () => gunzipSync(readFileSync(fileURLToPath(new URL('./saves/p892-alliance-loop-t20.current.legatum.gz', import.meta.url)))).toString('utf8');
@@ -53,6 +54,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await page.setViewportSize(size);
     await open(page);
     const { leader, enemy } = await stage(page);
+    await openRivals(page);
     const strip = page.getByTestId('coalition-strip');
     await expect(strip).toContainText('lead the race by 3 VP.');
     await expect(strip).toContainText('already at War with them.');
@@ -76,6 +78,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await expect(strip.getByTestId('join-coalition')).toHaveCount(0);
     await expect(strip.getByTestId('coalition-queued-war')).toBeVisible();
     await expect(strip.getByTestId('coalition-queued-alliance')).toBeVisible();
+    await openRivals(page);
     await expect(page.locator(`.rivals [data-rival-team="${enemy}"]`)).toContainText('Alliance offered');
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/${size.width}x${size.height}-03-queued.png` });
   });
@@ -177,6 +180,7 @@ test('the War declared row says when the War starts', async ({ page }) => {
   const { leader } = await stage(page);
   await page.getByTestId('coalition-strip').getByTestId('join-coalition').click();
   await page.getByRole('button', { name: /^Declare War and offer (an Alliance|Alliances)$/ }).click();
+  await openRivals(page);
   const chip = page.locator(`.rivals [data-rival-team="${leader}"] .rv-rel.declared`);
   const tip = page.locator('[role="tooltip"]');
   await chip.hover();
