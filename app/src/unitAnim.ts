@@ -168,14 +168,6 @@ export function selectAnimCell(
   return { col, row };
 }
 
-/** Total duration of one full pass of a cycle in ms. */
-export function cycleDurationMs(meta: UnitAnimMeta, cycle: UnitAnimCycle, facing: UnitAnimFacing): number {
-  const cm = meta.cycles[cycle];
-  if (!cm || meta.frames <= 0) return 0;
-  const fps = cm.fps[facing] ?? cm.fps.se ?? 8;
-  return (meta.frames / Math.max(1, fps)) * 1000;
-}
-
 /**
  * Convert `dtFromContactMs = t - contactT` into attack-cycle `elapsedMs` so `contactFrame` lands on `dt = 0`.
  * Returns `null` when `t` is outside the attack cycle's active window.
