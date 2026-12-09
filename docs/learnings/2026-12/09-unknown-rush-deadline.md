@@ -26,3 +26,16 @@ Each arm against `unknown_rush_eta=0` on one build (rome-1 hybrid conquest / rom
 - Visible evidence does not separate them either: on rome-2 no Roman unit is in sight when India picks its turn-13 build, so a "seen a rival's Scout" trigger leaves India at 97%.
 - Every arm that keeps a melee stream also costs the race seat (Hard in the human's Rome seat) about 1.4 cities by turn 100, because the gene fires in every Hard seat.
 - Untried next ideas: key the stream to what differs between the two victims' positions (rival capital distance from the recorded start, or India's lower Production making Walls finish after the rush in any case), or let the city buy its second and third defender with Gold under siege instead of building them in advance.
+
+## Follow-up 2: an absolute rush-by turn separates the two victims (rules 126)
+
+Gene `unknown_rush_by` (replaces `unknown_rush_eta`): with no rival army or city known, Walls must finish by turn N, so a city whose Walls finish late gets a melee body first while a faster-walling city keeps Walls first. Paired human gate against the old no-deadline behaviour, one build, 64 runs per row:
+
+| N | rome-2 storm conquest | rome-1 hybrid conquest | rome-2 race cities | gate |
+|---|---:|---:|---:|---|
+| 16 | 100% -> 27% | 0% -> 0% | 5.1 -> 4.6 | PASS (train and held-out rome-3) |
+| 19 | 100% -> 61% | 0% -> 0% | 5.1 -> 4.6 | PASS |
+| 22 | 100% -> 97% | 0% -> 0% | 5.1 -> 3.2 | FAIL (race) |
+
+- A relative deadline counts from the moment of choice, so it fires on the Celts' slow Walls as well; an absolute turn fires only when Walls would finish after an early rush can arrive, which is India's case on rome-2 (12-turn Walls started on turn 13).
+- Applied all game (deadline 0 after turn N), it starves research: `crates/ai/tests/era_research.rs` reached only era 2 by turn 140. Limiting it to turns before N did not fix that single seeded game either, so an all-factions census decides whether it is a real economy cost or noise.
