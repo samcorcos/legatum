@@ -50,7 +50,7 @@ on:
         default: "hard"
         type: string
       all_factions:
-        description: "Pass --all-factions (forces players=8; use matching rosters and a full census cycle per shard, e.g. 88 games for 11 factions or 96 for 12)"
+        description: "Pass --all-factions (forces players=8; use matching rosters and games per shard divisible by 8 times the faction count, e.g. 104 games for 13 factions)"
         required: false
         default: false
         type: boolean
