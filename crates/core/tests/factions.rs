@@ -1260,6 +1260,21 @@ fn fulfill_goal(s: &mut GameState) {
         Faction::Athens | Faction::Sparta | Faction::Aztecs | Faction::Russia => {
             s.player_mut(P).faction_goal_done = true
         }
+        Faction::Inca => {
+            for i in 0..5 {
+                let c = city(s, at(4 + (i % 3) * 10, 4 + (i / 3) * 10));
+                let city = s.cities.get_mut(&c).unwrap();
+                city.population = 1;
+                city.buildings = [
+                    BuildingKind::Granary,
+                    BuildingKind::Mill,
+                    BuildingKind::Supermarket,
+                    BuildingKind::Roadworks,
+                ]
+                .into_iter()
+                .collect();
+            }
+        }
         f => {
             let n = if f == Faction::Germany { 5 } else { 3 };
             for i in 0..n {
@@ -1425,6 +1440,12 @@ fn goal_thresholds_do_not_accept_nearly_complete_empires_or_allied_territory() {
                 // A rival holds the Station's city: Mongols itself no longer scores.
                 s.cities.values_mut().next().unwrap().owner = PlayerId(1);
             }
+            Faction::Inca => {
+                // Losing cities drops net Food surplus below +50.
+                for c in s.cities.values_mut() {
+                    c.owner = PlayerId(1);
+                }
+            }
         }
         assert!(!goals::reached(&s, P), "{f:?}");
     }
@@ -1560,6 +1581,8 @@ fn no_faction_ever_researches_a_tech_that_gives_it_nothing() {
             (Faction::Aztecs, TechId::Chivalry),
             (Faction::Egypt, TechId::BronzeWorking),
             (Faction::Egypt, TechId::AssemblyLine),
+            (Faction::Inca, TechId::Currency),
+            (Faction::Inca, TechId::Banking),
         ]
     );
     // The Nile takes all Production, so Egypt's cards drop the lines that only add Production
@@ -1647,7 +1670,8 @@ fn research_cards_show_only_what_helps_the_faction() {
             // Assembly Line's wonder needs a Factory, which Egypt can never build.
             let skipped = (f == Faction::Egypt
                 && matches!(tech, TechId::BronzeWorking | TechId::AssemblyLine))
-                || (f == Faction::Aztecs && tech == TechId::Chivalry);
+                || (f == Faction::Aztecs && tech == TechId::Chivalry)
+                || (f == Faction::Inca && matches!(tech, TechId::Currency | TechId::Banking));
             assert_eq!(has, !skipped, "{f:?} {tech:?}");
         }
     }

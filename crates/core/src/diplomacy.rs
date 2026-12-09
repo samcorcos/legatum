@@ -988,6 +988,21 @@ pub fn check_order(state: &GameState, player: PlayerId, order: &Order) -> Result
             {
                 return Err(DEALS_OFF.into());
             }
+            if (*gold != 0 || *gold_per_turn != 0)
+                && (crate::data::no_gold_rules(
+                    state.setup.rule_experiments.faction_rules_off,
+                    state.player(player).faction,
+                ) || state.players.iter().any(|q| {
+                    q.team == other
+                        && q.alive
+                        && crate::data::no_gold_rules(
+                            state.setup.rule_experiments.faction_rules_off,
+                            q.faction,
+                        )
+                }))
+            {
+                return Err(crate::data::INCA_NO_GOLD_REASON.into());
+            }
             if !(-MAX_DEAL_GOLD..=MAX_DEAL_GOLD).contains(gold) {
                 return Err(format!("An offer can carry at most {MAX_DEAL_GOLD} Gold"));
             }

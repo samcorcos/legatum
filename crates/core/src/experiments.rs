@@ -151,6 +151,17 @@ faction_rules! {
     RussiaCossack => ("russia_cossack", Russia, Strength),
     RussiaZemstvo => ("russia_zemstvo", Russia, Strength),
     RussiaGoal => ("russia_goal", Russia, Strength),
+    // Inca Mit'a moneyless economy (rules 126, #1218): 0 Gold, 0 Gold upgrades and
+    // upkeep, army upkeep paid in Food (-3 Food/turn per military unit beyond 2).
+    IncaMita => ("inca_mita", Inca, Strength),
+    // Inca Warak'aq (rules 126, #1218): replaces Composite Archer; ignores Hills/Forest movement
+    // penalties and gains +20% ranged strength when attacking from Hills.
+    IncaWarakaq => ("inca_warakaq", Inca, Strength),
+    // Inca Tambos (rules 126, #1218): replaces Roadworks; 70 Prod, 10/14 hex range, +1 Food,
+    // +10 HP/turn healing in city.
+    IncaTambos => ("inca_tambos", Inca, Strength),
+    // Inca Imperial Granaries goal (rules 126, #1218): hold +100 net Food surplus per turn (Live, 2 VP).
+    IncaGoal => ("inca_goal", Inca, Strength),
 }
 
 impl FactionRule {
@@ -403,6 +414,11 @@ impl RuleExperiments {
     /// Whether Egypt plays the Nile rule (the default).
     pub fn egypt_nile(self) -> bool {
         !self.rule_off(FactionRule::EgyptNile)
+    }
+
+    /// Whether Inca plays the Mit'a moneyless economy rule (the default).
+    pub fn inca_mita(self) -> bool {
+        !self.rule_off(FactionRule::IncaMita)
     }
 
     /// Whether Egypt plays the earlier Food-funded construction rule: only with the Nile off.

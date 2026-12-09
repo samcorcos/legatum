@@ -74,6 +74,7 @@ const SPECIAL_BUILDINGS: Partial<Record<Faction, BuildingKind[]>> = {
   Sparta: ['Agoge'],
   Athens: ['Library'],
   Russia: ['Mill'],
+  Inca: ['Roadworks'],
 };
 
 /** Rules a card must state because its numbers cannot: the Agoge's levels. */
@@ -120,6 +121,18 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
       { strength: 'Castrum replaces Walls. Upgrading a melee unit in its city restores 50 health.', strengthDetail: 'Castrum replaces Walls. Upgrading a melee unit in its city restores 50 health, up to full health, once per upgrade order.', strengthIcon: 'building-castrum', onCard: true },
     ],
     counteredBy: 'Wound a founder before the city appears, claim the site first, or attack the army left behind.',
+  },
+  Inca: {
+    identity: 'Moneyless labour economy',
+    beta: true,
+    lore: 'Tawantinsuyu ran without coinage: subjects paid mit\'a labour tax, stone roads linked the Andes, and state granaries fed the empire.',
+    ratings: { aggression: 3, economy: 5, complexity: 4 },
+    pairs: [
+      { strength: `Mit'a: free unit upgrades, and 0 Gold upkeep for armies, cities, and Alliances.`, strengthDetail: `Unit upgrades cost 0 Gold, and armies, cities, and Alliances pay no Gold upkeep.`, price: `No Gold at all; each military unit past two costs ${RULES.incaMitaArmyFoodUpkeep} Food/turn from your cities.`, strengthIcon: 'yield-production', priceIcon: 'yield-food' },
+      { strength: `Tambos replaces Roadworks (${RULES.tambosCost} Production, ${RULES.tambosRange}/${RULES.railwaysTambosRange} tile range, +1 Food, +${RULES.tambosHealBonus} health heal).`, strengthIcon: 'building-roadworks', onCard: true },
+      specialRow('Inca', 'unit-compositearcher'),
+    ],
+    counteredBy: `Raid undefended cities (Inca cannot emergency rush-buy with Gold) and force army builds or take Food cities to knock Inca below +${RULES.incaGranariesNetFood} net Food.`,
   },
   Aztecs: {
     identity: 'War feeds cities',

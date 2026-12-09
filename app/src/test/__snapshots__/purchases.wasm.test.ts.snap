@@ -8268,6 +8268,1207 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
 
 exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Germany 190`] = `null`;
 
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 1`] = `0`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 2`] = `
+{
+  "parts": [],
+  "total": 0,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 3`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      356,
+    ],
+  ],
+  "total": 356,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 4`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 5`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 6`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      368,
+    ],
+  ],
+  "total": 368,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 7`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 8`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 9`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      372,
+    ],
+  ],
+  "total": 372,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 10`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 11`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 12`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      376,
+    ],
+  ],
+  "total": 376,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 13`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 14`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 15`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      480,
+    ],
+  ],
+  "total": 480,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 16`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 17`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 18`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      490,
+    ],
+  ],
+  "total": 490,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 19`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 20`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 21`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      500,
+    ],
+  ],
+  "total": 500,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 22`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 23`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 24`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      510,
+    ],
+  ],
+  "total": 510,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 25`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 26`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 27`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      520,
+    ],
+  ],
+  "total": 520,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 28`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 29`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 30`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      530,
+    ],
+  ],
+  "total": 530,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 31`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 32`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 33`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      680,
+    ],
+  ],
+  "total": 680,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 34`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 35`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 36`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      700,
+    ],
+  ],
+  "total": 700,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 37`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 38`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 39`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      720,
+    ],
+  ],
+  "total": 720,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 40`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 41`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 42`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      740,
+    ],
+  ],
+  "total": 740,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 43`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 44`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 45`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      760,
+    ],
+  ],
+  "total": 760,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 46`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 47`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 48`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      960,
+    ],
+  ],
+  "total": 960,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 49`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 50`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 51`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      985,
+    ],
+  ],
+  "total": 985,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 52`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 53`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 54`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      1010,
+    ],
+  ],
+  "total": 1010,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 55`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 56`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 57`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      1035,
+    ],
+  ],
+  "total": 1035,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 58`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 59`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 60`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      1060,
+    ],
+  ],
+  "total": 1060,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 61`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 62`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 63`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      1350,
+    ],
+  ],
+  "total": 1350,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 64`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 65`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 66`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      1390,
+    ],
+  ],
+  "total": 1390,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 67`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 68`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 69`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      1430,
+    ],
+  ],
+  "total": 1430,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 70`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 71`] = `
+[
+  {
+    "label": "A",
+    "yields": {
+      "food": 0,
+      "gold": 0,
+      "production": 5,
+      "science": 0,
+    },
+  },
+  {
+    "label": "B",
+    "yields": {
+      "food": 0,
+      "gold": 0,
+      "production": 5,
+      "science": 0,
+    },
+  },
+]
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 72`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      1470,
+    ],
+  ],
+  "total": 1470,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 73`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 74`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 75`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      1510,
+    ],
+  ],
+  "total": 1510,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 76`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 77`] = `
+[
+  {
+    "label": "A",
+    "yields": {
+      "food": 0,
+      "gold": 0,
+      "production": 3,
+      "science": 0,
+    },
+  },
+]
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 78`] = `
+{
+  "food": 23,
+  "gold": 0,
+  "production": 16,
+  "science": 25,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 79`] = `
+{
+  "parts": [
+    [
+      "Population growth",
+      142,
+    ],
+  ],
+  "total": 142,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 80`] = `
+{
+  "food": 17,
+  "gold": 0,
+  "production": 3,
+  "science": 3,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 81`] = `
+{
+  "parts": [
+    [
+      "Population growth",
+      94,
+    ],
+  ],
+  "total": 94,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 82`] = `
+{
+  "parts": [],
+  "total": 0,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 83`] = `0`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 84`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 85`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 86`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 87`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 88`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 89`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 90`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 91`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 92`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 93`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 94`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 95`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 96`] = `0`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 97`] = `
+{
+  "parts": [],
+  "total": 0,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 98`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      356,
+    ],
+  ],
+  "total": 356,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 99`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 100`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 101`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      368,
+    ],
+  ],
+  "total": 368,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 102`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 103`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 104`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      372,
+    ],
+  ],
+  "total": 372,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 105`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 106`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 107`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      376,
+    ],
+  ],
+  "total": 376,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 108`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 109`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 110`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      480,
+    ],
+  ],
+  "total": 480,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 111`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 112`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 113`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      490,
+    ],
+  ],
+  "total": 490,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 114`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 115`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 116`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      500,
+    ],
+  ],
+  "total": 500,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 117`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 118`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 119`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      510,
+    ],
+  ],
+  "total": 510,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 120`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 121`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 122`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      520,
+    ],
+  ],
+  "total": 520,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 123`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 124`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 125`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      530,
+    ],
+  ],
+  "total": 530,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 126`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 127`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 128`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      680,
+    ],
+  ],
+  "total": 680,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 129`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 130`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 131`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      700,
+    ],
+  ],
+  "total": 700,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 132`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 133`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 134`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      720,
+    ],
+  ],
+  "total": 720,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 135`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 136`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 137`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      740,
+    ],
+  ],
+  "total": 740,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 138`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 139`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 140`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      760,
+    ],
+  ],
+  "total": 760,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 141`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 142`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 143`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      960,
+    ],
+  ],
+  "total": 960,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 144`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 145`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 146`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      985,
+    ],
+  ],
+  "total": 985,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 147`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 148`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 149`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      1010,
+    ],
+  ],
+  "total": 1010,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 150`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 151`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 152`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      1035,
+    ],
+  ],
+  "total": 1035,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 153`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 154`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 155`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      1060,
+    ],
+  ],
+  "total": 1060,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 156`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 157`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 158`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      1350,
+    ],
+  ],
+  "total": 1350,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 159`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 160`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 161`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      1390,
+    ],
+  ],
+  "total": 1390,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 162`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 163`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 164`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      1430,
+    ],
+  ],
+  "total": 1430,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 165`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 166`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 167`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      1470,
+    ],
+  ],
+  "total": 1470,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 168`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 169`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 170`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      1510,
+    ],
+  ],
+  "total": 1510,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 171`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 172`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 173`] = `
+{
+  "food": 23,
+  "gold": 0,
+  "production": 27,
+  "science": 26,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 174`] = `
+{
+  "parts": [
+    [
+      "Population growth",
+      142,
+    ],
+  ],
+  "total": 142,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 175`] = `
+{
+  "food": 17,
+  "gold": 0,
+  "production": 9,
+  "science": 3,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 176`] = `
+{
+  "parts": [
+    [
+      "Population growth",
+      94,
+    ],
+  ],
+  "total": 94,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 177`] = `
+{
+  "parts": [],
+  "total": 0,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 178`] = `0`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 179`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 180`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 181`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 182`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 183`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 184`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 185`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 186`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 187`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 188`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 189`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Inca 190`] = `null`;
+
 exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for India 1`] = `0`;
 
 exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for India 2`] = `
@@ -16360,6 +17561,508 @@ exports[`WASM purchase behavior > Great Work purchase quotes in the city option 
   "not_buyable",
 ]
 `;
+
+exports[`WASM purchase behavior > Inca unit strengths and health-weighted Army metric agree with native scoring 1`] = `
+[
+  {
+    "kind": "Scout",
+    "moves": 3,
+    "ranged": 0,
+    "strength": 5,
+    "upgrade": null,
+  },
+  {
+    "kind": "Settler",
+    "moves": 2,
+    "ranged": 0,
+    "strength": 0,
+    "upgrade": null,
+  },
+  {
+    "kind": "Spearman",
+    "moves": 2,
+    "ranged": 0,
+    "strength": 20,
+    "upgrade": null,
+  },
+  {
+    "kind": "Archer",
+    "moves": 2,
+    "ranged": 15,
+    "strength": 8,
+    "upgrade": null,
+  },
+  {
+    "kind": "Pikeman",
+    "moves": 2,
+    "ranged": 0,
+    "strength": 29,
+    "upgrade": null,
+  },
+  {
+    "kind": "Crossbowman",
+    "moves": 2,
+    "ranged": 28,
+    "strength": 20,
+    "upgrade": null,
+  },
+  {
+    "kind": "Musketman",
+    "moves": 2,
+    "ranged": 0,
+    "strength": 35,
+    "upgrade": null,
+  },
+  {
+    "kind": "Horseman",
+    "moves": 4,
+    "ranged": 0,
+    "strength": 26,
+    "upgrade": null,
+  },
+  {
+    "kind": "Knight",
+    "moves": 4,
+    "ranged": 0,
+    "strength": 38,
+    "upgrade": null,
+  },
+  {
+    "kind": "Cavalry",
+    "moves": 4,
+    "ranged": 0,
+    "strength": 53,
+    "upgrade": null,
+  },
+  {
+    "kind": "Tank",
+    "moves": 5,
+    "ranged": 0,
+    "strength": 64,
+    "upgrade": 0,
+  },
+  {
+    "kind": "AutonomousArmour",
+    "moves": 6,
+    "ranged": 0,
+    "strength": 92,
+    "upgrade": null,
+  },
+  {
+    "kind": "Rifleman",
+    "moves": 2,
+    "ranged": 0,
+    "strength": 41,
+    "upgrade": null,
+  },
+  {
+    "kind": "Infantry",
+    "moves": 2,
+    "ranged": 0,
+    "strength": 60,
+    "upgrade": 0,
+  },
+  {
+    "kind": "HunterKiller",
+    "moves": 2,
+    "ranged": 0,
+    "strength": 86,
+    "upgrade": null,
+  },
+  {
+    "kind": "FieldCannon",
+    "moves": 2,
+    "ranged": 44,
+    "strength": 34,
+    "upgrade": null,
+  },
+  {
+    "kind": "Artillery",
+    "moves": 2,
+    "ranged": 66,
+    "strength": 52,
+    "upgrade": 0,
+  },
+  {
+    "kind": "CombatDrone",
+    "moves": 3,
+    "ranged": 97,
+    "strength": 77,
+    "upgrade": null,
+  },
+  {
+    "kind": "Fighter",
+    "moves": 1,
+    "ranged": 70,
+    "strength": 70,
+    "upgrade": 0,
+  },
+  {
+    "kind": "Bomber",
+    "moves": 1,
+    "ranged": 77,
+    "strength": 43,
+    "upgrade": 0,
+  },
+  {
+    "kind": "StealthFighter",
+    "moves": 1,
+    "ranged": 89,
+    "strength": 89,
+    "upgrade": null,
+  },
+  {
+    "kind": "StealthBomber",
+    "moves": 1,
+    "ranged": 98,
+    "strength": 55,
+    "upgrade": null,
+  },
+  {
+    "kind": "Phalangite",
+    "moves": 2,
+    "ranged": 0,
+    "strength": 24,
+    "upgrade": 0,
+  },
+  {
+    "kind": "CompositeArcher",
+    "moves": 2,
+    "ranged": 21,
+    "strength": 14,
+    "upgrade": 0,
+  },
+  {
+    "kind": "Cataphract",
+    "moves": 4,
+    "ranged": 0,
+    "strength": 31,
+    "upgrade": 0,
+  },
+  {
+    "kind": "Arquebusier",
+    "moves": 2,
+    "ranged": 36,
+    "strength": 27,
+    "upgrade": null,
+  },
+  {
+    "kind": "Cuirassier",
+    "moves": 4,
+    "ranged": 0,
+    "strength": 45,
+    "upgrade": null,
+  },
+  {
+    "kind": "TrenchInfantry",
+    "moves": 2,
+    "ranged": 0,
+    "strength": 50,
+    "upgrade": 0,
+  },
+  {
+    "kind": "Howitzer",
+    "moves": 2,
+    "ranged": 54,
+    "strength": 42,
+    "upgrade": 0,
+  },
+  {
+    "kind": "EarlyTank",
+    "moves": 3,
+    "ranged": 0,
+    "strength": 58,
+    "upgrade": 0,
+  },
+  {
+    "kind": "Biplane",
+    "moves": 1,
+    "ranged": 41,
+    "strength": 41,
+    "upgrade": 0,
+  },
+  {
+    "kind": "MechanisedInfantry",
+    "moves": 3,
+    "ranged": 0,
+    "strength": 72,
+    "upgrade": null,
+  },
+  {
+    "kind": "MainBattleTank",
+    "moves": 5,
+    "ranged": 0,
+    "strength": 76,
+    "upgrade": null,
+  },
+  {
+    "kind": "RocketArtillery",
+    "moves": 2,
+    "ranged": 79,
+    "strength": 62,
+    "upgrade": null,
+  },
+  {
+    "kind": "JetFighter",
+    "moves": 1,
+    "ranged": 84,
+    "strength": 84,
+    "upgrade": null,
+  },
+  {
+    "kind": "JetBomber",
+    "moves": 1,
+    "ranged": 92,
+    "strength": 52,
+    "upgrade": null,
+  },
+]
+`;
+
+exports[`WASM purchase behavior > Inca unit strengths and health-weighted Army metric agree with native scoring 2`] = `
+[
+  {
+    "cost": 54,
+    "item": {
+      "kind": "Unit",
+      "unit": "Scout",
+    },
+  },
+  {
+    "cost": 153,
+    "item": {
+      "kind": "Unit",
+      "unit": "Settler",
+    },
+  },
+  {
+    "cost": 72,
+    "item": {
+      "kind": "Unit",
+      "unit": "Spearman",
+    },
+  },
+  {
+    "cost": 118,
+    "item": {
+      "kind": "Unit",
+      "unit": "Archer",
+    },
+  },
+  {
+    "cost": 136,
+    "item": {
+      "kind": "Unit",
+      "unit": "Pikeman",
+    },
+  },
+  {
+    "cost": 192,
+    "item": {
+      "kind": "Unit",
+      "unit": "Crossbowman",
+    },
+  },
+  {
+    "cost": 189,
+    "item": {
+      "kind": "Unit",
+      "unit": "Musketman",
+    },
+  },
+  {
+    "cost": 99,
+    "item": {
+      "kind": "Unit",
+      "unit": "Horseman",
+    },
+  },
+  {
+    "cost": 183,
+    "item": {
+      "kind": "Unit",
+      "unit": "Knight",
+    },
+  },
+  {
+    "cost": 340,
+    "item": {
+      "kind": "Unit",
+      "unit": "Cavalry",
+    },
+  },
+  {
+    "cost": 462,
+    "item": {
+      "kind": "Unit",
+      "unit": "Tank",
+    },
+  },
+  {
+    "cost": 630,
+    "item": {
+      "kind": "Unit",
+      "unit": "AutonomousArmour",
+    },
+  },
+  {
+    "cost": 261,
+    "item": {
+      "kind": "Unit",
+      "unit": "Rifleman",
+    },
+  },
+  {
+    "cost": 360,
+    "item": {
+      "kind": "Unit",
+      "unit": "Infantry",
+    },
+  },
+  {
+    "cost": 496,
+    "item": {
+      "kind": "Unit",
+      "unit": "HunterKiller",
+    },
+  },
+  {
+    "cost": 311,
+    "item": {
+      "kind": "Unit",
+      "unit": "FieldCannon",
+    },
+  },
+  {
+    "cost": 396,
+    "item": {
+      "kind": "Unit",
+      "unit": "Artillery",
+    },
+  },
+  {
+    "cost": 504,
+    "item": {
+      "kind": "Unit",
+      "unit": "CombatDrone",
+    },
+  },
+  {
+    "cost": 552,
+    "item": {
+      "kind": "Unit",
+      "unit": "StealthFighter",
+    },
+  },
+  {
+    "cost": 636,
+    "item": {
+      "kind": "Unit",
+      "unit": "StealthBomber",
+    },
+  },
+  {
+    "cost": 99,
+    "item": {
+      "kind": "Unit",
+      "unit": "Phalangite",
+    },
+  },
+  {
+    "cost": 151,
+    "item": {
+      "kind": "Unit",
+      "unit": "CompositeArcher",
+    },
+  },
+  {
+    "cost": 135,
+    "item": {
+      "kind": "Unit",
+      "unit": "Cataphract",
+    },
+  },
+  {
+    "cost": 244,
+    "item": {
+      "kind": "Unit",
+      "unit": "Arquebusier",
+    },
+  },
+  {
+    "cost": 250,
+    "item": {
+      "kind": "Unit",
+      "unit": "Cuirassier",
+    },
+  },
+  {
+    "cost": 306,
+    "item": {
+      "kind": "Unit",
+      "unit": "TrenchInfantry",
+    },
+  },
+  {
+    "cost": 351,
+    "item": {
+      "kind": "Unit",
+      "unit": "Howitzer",
+    },
+  },
+  {
+    "cost": 396,
+    "item": {
+      "kind": "Unit",
+      "unit": "EarlyTank",
+    },
+  },
+  {
+    "cost": 340,
+    "item": {
+      "kind": "Unit",
+      "unit": "Biplane",
+    },
+  },
+  {
+    "cost": 423,
+    "item": {
+      "kind": "Unit",
+      "unit": "MechanisedInfantry",
+    },
+  },
+  {
+    "cost": 540,
+    "item": {
+      "kind": "Unit",
+      "unit": "MainBattleTank",
+    },
+  },
+  {
+    "cost": 445,
+    "item": {
+      "kind": "Unit",
+      "unit": "RocketArtillery",
+    },
+  },
+  {
+    "cost": 470,
+    "item": {
+      "kind": "Unit",
+      "unit": "JetFighter",
+    },
+  },
+  {
+    "cost": 540,
+    "item": {
+      "kind": "Unit",
+      "unit": "JetBomber",
+    },
+  },
+]
+`;
+
+exports[`WASM purchase behavior > Inca unit strengths and health-weighted Army metric agree with native scoring 3`] = `2519`;
 
 exports[`WASM purchase behavior > India cannot buy the Walls-line building Walls and matches native 1`] = `
 [

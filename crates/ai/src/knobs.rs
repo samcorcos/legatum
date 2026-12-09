@@ -56,6 +56,7 @@ impl Knobs {
             Faction::Egypt => Knobs::new(70, 55, 45, 90, 35),
             Faction::Rome => Knobs::new(65, 70, 75, 80, 65),
             Faction::Russia => Knobs::new(75, 70, 65, 85, 55),
+            Faction::Inca => Knobs::new(75, 60, 75, 95, 45),
         }
     }
 

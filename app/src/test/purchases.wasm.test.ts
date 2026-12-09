@@ -449,7 +449,7 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     expect(fixtureClient.view(0).research.queue).toEqual([]);
   });
 
-  it.each(FACTIONS.filter((f) => f !== 'Egypt'))('Inheritance purchases and infantry upgrades retain %s', (faction) => {
+  it.each(FACTIONS.filter((f) => f !== 'Egypt' && f !== 'Inca'))('Inheritance purchases and infantry upgrades retain %s', (faction) => {
     const { s, a, b } = fixture();
     s.players[0].faction = faction;
     // Keep the unit line at Musketman while retaining the Research Lab unlocks.

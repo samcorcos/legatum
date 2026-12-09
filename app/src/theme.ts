@@ -21,6 +21,7 @@ export const FACTION_PALETTE: Record<Faction, { color: string; ink: string }> = 
   Egypt: { color: '#3aa774', ink: '#1e6549' }, // Nile green
   Rome: { color: '#b87f67', ink: '#84462d' }, // terracotta
   Russia: { color: '#5c70e6', ink: '#3043b2' }, // imperial cobalt
+  Inca: { color: '#c43b78', ink: '#8f1f52' }, // Andean cochineal plum
 };
 
 /**

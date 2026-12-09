@@ -1761,8 +1761,21 @@ impl PlayerView {
                 self.made_by(u),
                 u.kind,
             );
+        let is_warakaq = !u.owner.is_barbarian()
+            && crate::data::is_warakaq_rules(
+                self.rule_experiments.faction_rules_off,
+                self.made_by(u),
+                u.kind,
+            );
         Some(if is_chariot {
             crate::data::chariot_step_cost(base, u.max_moves) + river
+        } else if is_warakaq
+            && self
+                .tile(to)
+                .and_then(|t| t.terrain)
+                .is_some_and(|t| matches!(t, Terrain::Hills | Terrain::Forest))
+        {
+            1 + river
         } else {
             base + river
         })
@@ -2529,7 +2542,13 @@ pub fn player_view_cached(
                     progress,
                 });
             }
-            if vis && state.player(c.owner).faction == Faction::Switzerland {
+            if vis
+                && state.player(c.owner).faction == Faction::Switzerland
+                && !data::no_gold_rules(
+                    state.setup.rule_experiments.faction_rules_off,
+                    state.player(me).faction,
+                )
+            {
                 observed.capture_bounty = Some(crate::economy::swiss_capture_bounty(state, c));
             }
             observed
@@ -2932,7 +2951,12 @@ pub fn observer_view_for(state: &GameState, perspective: PlayerId) -> PlayerView
                     progress,
                 });
             }
-            if state.player(c.owner).faction == Faction::Switzerland {
+            if state.player(c.owner).faction == Faction::Switzerland
+                && !data::no_gold_rules(
+                    state.setup.rule_experiments.faction_rules_off,
+                    state.player(perspective).faction,
+                )
+            {
                 observed.capture_bounty = Some(crate::economy::swiss_capture_bounty(state, c));
             }
             observed
@@ -2979,10 +3003,18 @@ fn unit_view(
     let upgrade_supply_blocker = plan.as_ref().and_then(|plan| {
         crate::resources::upgrade_blocker_with_supply(state, u.owner, u, plan.0, 0, unit_supply)
     });
+    let in_upgrade_spot = if data::no_gold_rules(
+        state.setup.rule_experiments.faction_rules_off,
+        state.player(u.owner).faction,
+    ) {
+        state.cities_of(u.owner).any(|c| c.pos == u.pos)
+    } else {
+        state.map.get(u.pos).and_then(|t| t.owner) == Some(u.owner)
+    };
     let upgrade_cost = if own {
         plan.as_ref().and_then(|(_, _, price)| {
             (upgrade_supply_blocker.is_none()
-                && state.map.get(u.pos).and_then(|t| t.owner) == Some(u.owner)
+                && in_upgrade_spot
                 && state.player(u.owner).gold >= price.total)
                 .then_some(price.total)
         })

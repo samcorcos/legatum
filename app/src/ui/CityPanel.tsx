@@ -9,7 +9,7 @@ import type { BuildingKind, CityView, Faction, Order, PlayerView, ProductionItem
 import { comparisonSentence, pieceAgainst, pieceComparison } from '../pieceCompare';
 import { PieceVsLine } from './PieceVs';
 import { razeLossLines, razeLosses, razeWorkText } from '../razeLosses';
-import { BUILDING_NAME, BUILDING_STATS, TERRAIN_NAME, FIRST_GROWTH, GROWTH_BASE, GROWTH_PER_POP, WORK_RADIUS, projectPercent, costInFactionYield, costYield, isGrow, greatWorkRules, greatWorkRequirement, GREAT_WORKS, isGreatWork, isProductionBuilding, TECH_NAME, CAPTURE_RESISTANCE_TURNS, itemCardText, itemDescription, itemSummary, moreText, itemKey, itemName as baseItemName, IMPROVEMENT_INFO, sameItem, buildingFamily, RULES, HORSE_MOUNTED, wallsUpgradeName, wallsRepairing, theName } from '../data';
+import { BUILDING_NAME, BUILDING_STATS, TERRAIN_NAME, FIRST_GROWTH, GROWTH_BASE, GROWTH_PER_POP, WORK_RADIUS, projectPercent, costInFactionYield, costYield, isGrow, greatWorkRules, greatWorkRequirement, GREAT_WORKS, isGreatWork, isNoGoldPlayer, isProductionBuilding, TECH_NAME, CAPTURE_RESISTANCE_TURNS, itemCardText, itemDescription, itemSummary, moreText, itemKey, itemName as baseItemName, IMPROVEMENT_INFO, sameItem, buildingFamily, RULES, HORSE_MOUNTED, wallsUpgradeName, wallsRepairing, theName } from '../data';
 import { effectiveProduction, errorsWhere, isProductionOrder, refusalLine, orderCity, productionQueue, queueAfterBuild, setProductionQueue, toggleBuy } from '../orders';
 import { distance, hexEq, tileIndex } from '../hex';
 import { WONDER_INFO, WONDER_PERCENT, cityWonders, wonderArt, wonderBonusSentence, wonderYieldWord } from '../wonders';
@@ -144,8 +144,9 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   const owner = view.players.find((p) => p.id === city.owner);
   const fire = city.visible ? cityFireStatus(view, city) : null;
   const heal = city.visible ? cityHealStatus(city) : null;
+  const noGold = isNoGoldPlayer(view);
   // Your own city's bounty is what a captor would take: noise until it is worth defending over.
-  const bounty = !city.visible || city.capture_bounty === undefined || city.capture_bounty === null
+  const bounty = noGold || !city.visible || city.capture_bounty === undefined || city.capture_bounty === null
     || (city.owner === view.me && city.capture_bounty < OWN_BOUNTY_SHOWN) ? null : city.capture_bounty;
   const col = playerInk(city.owner);
   const d = city.detail;
@@ -340,7 +341,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
       <ul className="raze-loses">
         {lossLines.length ? lossLines.map((line, i) => <li key={line} className={i < razeWorks.length ? 'raze-vp' : undefined}>{line}</li>) : <li>the city</li>}
       </ul>
-      <p>Its tiles are released and you gain {razeGold} Gold.</p>
+      {noGold ? <p>Its tiles are released.</p> : <p>Its tiles are released and you gain {razeGold} Gold.</p>}
       <div className="raze-buttons">
         <button className="btn" onClick={() => setRazeConfirm(false)}>Cancel</button>
         <button className="btn danger confirm" autoFocus onClick={() => {
@@ -349,7 +350,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
         }}>Confirm Raze</button>
       </div>
     </div> : <div className="raze-row">
-      <p>Burns the city{razeWorks.length ? ` and destroys ${razeWorks.join(' and ')}` : ''}: its tiles are released; you gain {razeGold} Gold.</p>
+      <p>Burns the city{razeWorks.length ? ` and destroys ${razeWorks.join(' and ')}` : ''}: its tiles are released{noGold ? '.' : `; you gain ${razeGold} Gold.`}</p>
       {razeOrdered ? <button className="btn" onClick={() => editOrders((list) => list.filter((o) => !(o.type === 'Raze' && o.city === city.id)))}>Raze ordered · Undo</button>
         : <button className="btn danger" disabled={view.finished || !!d.raze_blocker} onClick={() => setRazeConfirm(true)}>Raze city</button>}
     </div>}
@@ -566,7 +567,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
     s.set({ place: { city: city.id, building: null, intent: 'tile', pick: null } });
     s.jumpTo(city.pos);
   };
-  const buyTile = (slot: 'row' | 'inline' | 'territory') => !observerActive && city.owner === view.me ? <CityBorders city={city} view={view} onChoose={startBuyTile} slot={slot} /> : null;
+  const buyTile = (slot: 'row' | 'inline' | 'territory') => !noGold && !observerActive && city.owner === view.me ? <CityBorders city={city} view={view} onChoose={startBuyTile} slot={slot} /> : null;
   // A lit tile clicked on the map becomes the order the placement was opened for (run by the effect above the early return).
   applyPlacePick.current = () => {
     if (!place?.pick || place.city !== city.id) return;
@@ -733,7 +734,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
           {/* A greyed-out + Queue names its state on the button itself: already queued, or the queue is full. */}
           {flash?.key === key && flash.city === city.id ? <>{flash.label.startsWith('Queued') && <><Icon name="ui-check" size={11} className="ui-mark" /> </>}{flash.label}</> : duplicate ? 'In the queue' : queue.length >= 50 ? 'Queue full' : '+ Queue'}
         </button>}
-        {!site || !isGreatWork(site.building) ? <>
+        {!noGold && (!site || !isGreatWork(site.building)) ? <>
         <Tip content={`${reason ? `${reason}${reason.endsWith('.') ? ' ' : '. '}` : price !== null && !selectedBuy ? `Costs ${price} of your ${purchase.gold} Gold, leaving ${purchase.gold - price}. ` : ''}${o.consumes_population && !(o.item.kind === 'Unit' && o.item.unit === 'Settler') ? 'Consumes 1 population (Mass Conscription). ' : ''}${purchase.breakdown}`}>
           <button className={`btn-buy ${selectedBuy ? 'active' : ''}`} aria-pressed={selectedBuy}
             aria-label={`Buy ${name}${price === null ? '' : ` for ${price} Gold`}`}
@@ -791,7 +792,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
       </Tip>
       <div className="production-secondary">
         {touch && <button className="queue-add" aria-label={`Queue ${name}`} aria-disabled="true" disabled={view.finished} onClick={() => refuse(u)}>+ Queue</button>}
-        {!(u.item.kind === 'Wonder' && isGreatWork(u.item.building)) && <Tip content={buyReason}>
+        {!noGold && !(u.item.kind === 'Wonder' && isGreatWork(u.item.building)) && <Tip content={buyReason}>
           <button className="btn-buy" aria-label={`Buy ${name}`} aria-description={wallsOnly ? buyReason : undefined} disabled>Buy</button>
         </Tip>}
       </div>
@@ -983,7 +984,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
     <div ref={panel} className="panel city-panel" style={{ ['--pc' as string]: col }}>
       {headWith(<>
       <div className="cp-yields" aria-label="City yields per turn" data-testid="city-yields">
-        {YIELD_KEYS.map((k) => owner?.faction === 'Egypt' && k === 'production' ? (
+        {YIELD_KEYS.filter((k) => !(owner?.faction === 'Inca' && k === 'gold')).map((k) => owner?.faction === 'Egypt' && k === 'production' ? (
           // The Nile: Egypt has no Production, so this cell says what its surplus Food builds instead.
           <Tip key={k} content={`Egypt has no Production. Surplus Food builds what ${city.name} is working on, or grows it if you choose Grow.`} className="cp-yield" placement="top">
             <span><YieldIcon k="food" size={15} /> <b data-testid="city-nile-builds">{egyptBuilding ? egyptProgress : 0}</b></span>
@@ -1157,9 +1158,9 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
       </div>
       {tombStopped && <p className="hint" data-testid="city-tomb-picker">You can still buy with Gold.</p>}
       <div className="cp-buyline">
-        <div className="purchase-status" id={`purchase-status-${city.id}`} role="status">
+        {!noGold && <div className="purchase-status" id={`purchase-status-${city.id}`} role="status">
           <Tip content={`Gold available for purchases this turn. Gold/turn: ${signed(view.economy.gold_per_turn.total)}.`}><span><Amount n={purchases.gold} unit="Gold" /> to spend</span></Tip>
-        </div>
+        </div>}
         {idleChoice && <div className="cp-automation-inline" role="group" aria-label="City building automation">
           {autoSelect}
         </div>}

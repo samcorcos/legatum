@@ -202,6 +202,18 @@ pub const SIEGE_BASE_GOLD: i32 = 0;
 pub const SIEGE_USES_IRON: bool = true;
 pub const ROADWORKS_RANGE: i32 = 8;
 pub const RAILWAYS_ROADWORKS_RANGE: i32 = 12;
+/// Inca Mit'a moneyless economy (#1218): 0 Gold, free upgrades, 0 Gold upkeep, -3 Food/turn per military unit past 2.
+pub const INCA_MITA_PRODUCTION_PERCENT: i32 = 0;
+pub const INCA_MITA_ARMY_FOOD_UPKEEP: i32 = 3;
+/// Inca Warak'aq (replaces Composite Archer): +20% ranged strength when shooting from Hills.
+pub const WARAKAQ_HILLS_BONUS_PERCENT: i32 = 20;
+/// Inca Tambos (replaces Roadworks): half cost, extended range, +1 Food instead of +1 Gold, +10 heal.
+pub const TAMBOS_COST: i32 = 70;
+pub const TAMBOS_RANGE: i32 = 10;
+pub const RAILWAYS_TAMBOS_RANGE: i32 = 14;
+pub const TAMBOS_HEAL_BONUS: i32 = 10;
+/// Plain-language blocker whenever Inca attempts a Gold action.
+pub const INCA_NO_GOLD_REASON: &str = "The Inca use no Gold.";
 /// Minimum cities Germany must hold (all with a Ruhr Foundry) for its live goal.
 pub const GERMANY_GOAL_CITIES: i32 = 4;
 
@@ -936,6 +948,8 @@ pub enum CardEffect {
     Siege,
     /// Adds only Production, which the Nile takes from Egypt.
     Production,
+    /// Concerns only Gold, which the Inca Mit'a economy removes.
+    Gold,
     Other,
 }
 
@@ -952,7 +966,7 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
         ],
         CodeOfLaws => &[
             ("Every city claims its best available ring-2 tile", Other),
-            ("1 more city is free of upkeep", Other),
+            ("1 more city is free of upkeep", Gold),
         ],
         Mathematics => &[
             ("Spearmen can upgrade to Phalangites", Other),
@@ -992,10 +1006,10 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
             ("Knights can upgrade to Cuirassiers", HorseUpgrade),
             ("Siege: full damage to Walls up to level III", Siege),
         ],
-        MilitaryEngineering => &[("Upgrade Gold costs -50%", Other)],
+        MilitaryEngineering => &[("Upgrade Gold costs -50%", Gold)],
         PrintingPress => &[
             ("+1 Science per Library family", CityScience),
-            ("+1 Gold per Market family", Other),
+            ("+1 Gold per Market family", Gold),
         ],
         Chivalry => &[("Cataphracts can upgrade to Knights", HorseUpgrade)],
         Rifling => &[("Musketmen can upgrade to Riflemen: Siege built in", Other)],
@@ -1022,7 +1036,7 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
         AssemblyLine => &[("Factories +2 Production", Production)],
         Combustion => &[
             ("Cavalry can upgrade to Early Tanks", HorseUpgrade),
-            ("Oil Wells +1 Gold", Other),
+            ("Oil Wells +1 Gold", Gold),
         ],
         Steel => &[(
             "Field Cannons can upgrade to Howitzers: fire over terrain at targets your team can see",
@@ -1088,7 +1102,7 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
         ],
         Sailing => &[("Units can embark onto Coast", Other)],
         Education => &[("Technologies others know cost 5% less", Other)],
-        Banking => &[("Production Gold purchases cost 10% less", Other)],
+        Banking => &[("Production Gold purchases cost 10% less", Gold)],
         Flight => &[("Cities see 1 tile farther", Other)],
         Electricity => &[("+1 Science per University family", CityScience)],
         Currency | Writing | Industrialization | Electronics => &[],
@@ -1120,10 +1134,12 @@ pub fn tech_card_effects_for_rules(
 ) -> Vec<&'static str> {
     let no_horses = faction == Faction::Aztecs && !off.contains(FactionRule::AztecsNoHorses);
     let no_production = faction == Faction::Egypt && !off.contains(FactionRule::EgyptNile);
+    let no_gold = no_gold_rules(off, faction);
     let effects: Vec<&'static str> = tech_card_effect_list(tech)
         .iter()
         .filter(|(_, effect)| !no_horses || *effect != CardEffect::HorseUpgrade)
         .filter(|(_, effect)| !no_production || *effect != CardEffect::Production)
+        .filter(|(_, effect)| !no_gold || *effect != CardEffect::Gold)
         .map(|(label, _)| *label)
         .collect();
     effects
@@ -1423,6 +1439,41 @@ pub fn special_unit(faction: Faction) -> UnitKind {
         Faction::Egypt => UnitKind::Archer,
         Faction::Rome => UnitKind::Phalangite,
         Faction::Russia => UnitKind::Cavalry,
+        Faction::Inca => UnitKind::CompositeArcher,
+    }
+}
+
+/// Whether this faction plays under the Inca Mit'a moneyless economy (no Gold).
+pub fn no_gold_rules(off: FactionRuleSet, faction: Faction) -> bool {
+    faction == Faction::Inca && !off.contains(FactionRule::IncaMita)
+}
+
+/// Whether this faction's unit of this kind is an Inca Warak'aq (replaces Composite Archer).
+pub fn is_warakaq_rules(off: FactionRuleSet, faction: Faction, kind: UnitKind) -> bool {
+    faction == Faction::Inca
+        && kind == UnitKind::CompositeArcher
+        && !off.contains(FactionRule::IncaWarakaq)
+}
+
+/// Whether this faction's Roadworks is an Inca Tambos.
+pub fn is_tambos_rules(off: FactionRuleSet, faction: Faction, kind: BuildingKind) -> bool {
+    faction == Faction::Inca
+        && kind == BuildingKind::Roadworks
+        && !off.contains(FactionRule::IncaTambos)
+}
+
+/// Roadworks link range in hexes for `faction` (Tambos: 10 / 14 with Railways; standard: 8 / 12).
+pub fn roadworks_range_rules(off: FactionRuleSet, faction: Faction, has_railways: bool) -> i32 {
+    if faction == Faction::Inca && !off.contains(FactionRule::IncaTambos) {
+        if has_railways {
+            RAILWAYS_TAMBOS_RANGE
+        } else {
+            TAMBOS_RANGE
+        }
+    } else if has_railways {
+        RAILWAYS_ROADWORKS_RANGE
+    } else {
+        ROADWORKS_RANGE
     }
 }
 
@@ -1569,7 +1620,11 @@ pub fn available_to_faction_rules(
         ProductionItem::Project {
             project: crate::IndustryProject::Food,
         } => faction != Faction::Egypt || off.contains(FactionRule::EgyptNile),
-        // Every empire can run a Gold or Science project (Sam, 2026-11-22); Germany's rate is better.
+        // Inca Mit'a uses no Gold, so the Gold project is unavailable.
+        ProductionItem::Project {
+            project: crate::IndustryProject::Gold,
+        } => !no_gold_rules(off, faction),
+        // Every empire can run a Science project; Germany's rate is better.
         ProductionItem::Project { .. } => true,
         // Retired (rules 81): no empire trains the Heir.
         ProductionItem::Unit {
@@ -1595,6 +1650,12 @@ pub fn available_to_faction_rules(
                 && !off.contains(FactionRule::EgyptNile)
                 && matches!(item, ProductionItem::Building { .. })
                 && is_workshop_line_building(building)
+            {
+                return false;
+            }
+            // Mit'a: Inca uses no Gold, so Market/Bank/Stock Exchange and Suez Canal (needs Banks) are unavailable.
+            if no_gold_rules(off, faction)
+                && (is_market_line_building(building) || building == BuildingKind::SuezCanal)
             {
                 return false;
             }
@@ -1870,6 +1931,10 @@ pub fn building_stats_for_rules(
             // Retired Japan building in an old save: its Food bonus does not follow India.
             s.yields = Yields::ZERO;
         }
+        (Faction::Inca, BuildingKind::Roadworks) if !off.contains(FactionRule::IncaTambos) => {
+            s.cost = TAMBOS_COST;
+            s.yields = Yields::new(1, 0, 0, 0);
+        }
         _ => {}
     }
     // The Station's price is its own goal cost.
@@ -1936,6 +2001,9 @@ pub fn military_upkeep_rules(off: FactionRuleSet, faction: Faction) -> i32 {
 /// Total upkeep before technology discounts, after the empire's free unit allowance, with the
 /// faction rules in `off` switched off (ablation).
 pub fn paid_military_upkeep_rules(off: FactionRuleSet, faction: Faction, paid: i32) -> i32 {
+    if no_gold_rules(off, faction) {
+        return 0;
+    }
     paid * military_upkeep_rules(off, faction)
 }
 
@@ -1953,6 +2021,7 @@ pub fn unit_name_for(faction: Faction, kind: UnitKind) -> &'static str {
         (Faction::Germany, UnitKind::Tank) => "Panzer",
         (Faction::Egypt, UnitKind::Archer) => "Chariot Archer",
         (Faction::Russia, UnitKind::Cavalry) => "Cossack",
+        (Faction::Inca, UnitKind::CompositeArcher) => "Warak'aq",
         _ => unit_name(kind),
     }
 }
@@ -1972,6 +2041,7 @@ pub fn faction_name(faction: Faction) -> &'static str {
         Faction::Egypt => "Egypt",
         Faction::Rome => "Rome",
         Faction::Russia => "Russia",
+        Faction::Inca => "Inca",
     }
 }
 
@@ -1990,6 +2060,7 @@ pub fn faction_adjective(faction: Faction) -> &'static str {
         Faction::Aztecs => "Aztec",
         Faction::Rome => "Roman",
         Faction::Russia => "Russian",
+        Faction::Inca => "Inca",
     }
 }
 
@@ -2039,6 +2110,15 @@ pub fn faction_unavailable_reason(item: ProductionItem, faction: Faction) -> Opt
             if faction == Faction::Egypt && is_workshop_line_building(building) =>
         {
             "Workshops, Forges and Factories do nothing for Egypt, which has no Production".into()
+        }
+        ProductionItem::Project {
+            project: crate::IndustryProject::Gold,
+        } if faction == Faction::Inca => INCA_NO_GOLD_REASON.into(),
+        ProductionItem::Building { building } | ProductionItem::Wonder { building, .. }
+            if faction == Faction::Inca
+                && (is_market_line_building(building) || building == BuildingKind::SuezCanal) =>
+        {
+            INCA_NO_GOLD_REASON.into()
         }
         ProductionItem::Building { building }
             if faction == Faction::Mongols && is_walls_line(building) =>
@@ -2102,6 +2182,7 @@ pub fn building_name_for(faction: Faction, kind: BuildingKind) -> &'static str {
         (Faction::Egypt, BuildingKind::Granary) => "Royal Granary",
         (Faction::Rome, BuildingKind::Walls) => "Castrum",
         (Faction::Russia, BuildingKind::Mill) => "Zemstvo",
+        (Faction::Inca, BuildingKind::Roadworks) => "Tambos",
         _ => building_name(kind),
     }
 }
@@ -2163,6 +2244,11 @@ pub fn building_satisfies(mut built: BuildingKind, required: BuildingKind) -> bo
 /// Whether a building is part of the Workshop Production line.
 pub fn is_workshop_line_building(building: BuildingKind) -> bool {
     building_satisfies(building, BuildingKind::Workshop)
+}
+
+/// Whether a building is part of the Market Gold line.
+pub fn is_market_line_building(building: BuildingKind) -> bool {
+    building_satisfies(building, BuildingKind::Market)
 }
 
 pub fn has_building<'a>(

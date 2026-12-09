@@ -33,6 +33,9 @@ fn setup(building: BuildingKind) -> (GameState, CityId, CityId) {
 fn every_world_wonder_charges_the_full_cost_and_transfer_the_held_award() {
     for building in data::GREAT_WORKS {
         for faction in Faction::ALL {
+            if !data::available_to_faction(faction, item(building)) {
+                continue;
+            }
             let (mut s, a, b) = setup(building);
             s.player_mut(P).faction = faction;
             let cost = economy::production_cost(&s, P, item(building));

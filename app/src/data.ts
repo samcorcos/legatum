@@ -91,7 +91,7 @@ export const BUILDING_KINDS: BuildingKind[] = [
 ];
 /** Every technology in research order: five or six per era, nine eras (core `eras::TECHS`, exported with the rules). */
 export const TECHS: TechId[] = RULES.techOrder as TechId[];
-export const FACTIONS: Faction[] = ["Switzerland", "India", "Byzantium", "Germany", "Celts", "Mongols", "Sparta", "Athens", "Aztecs", "Egypt", "Rome", "Russia"];
+export const FACTIONS: Faction[] = ["Switzerland", "India", "Byzantium", "Germany", "Celts", "Mongols", "Sparta", "Athens", "Aztecs", "Egypt", "Rome", "Russia", "Inca"];
 export const GREAT_WORK_ICON = 'milestone-great-library';
 export const GREAT_WORK_NAME = 'World wonder';
 export const GREAT_WORK_RULE = 'Complete a world wonder';
@@ -353,6 +353,15 @@ export function unitTileMoveCost(
   return tileMoveCost(t, road);
 }
 
+/** Whether `owner` (defaults to the viewer `view.me`) plays under Inca's moneyless Mit'a rule. */
+export function isNoGoldPlayer(
+  view: { me: number; players: { id: number; faction: Faction }[]; rule_experiments?: { faction_rules_off?: string[] } },
+  owner = view.me,
+): boolean {
+  const faction = view.players.find((p) => p.id === owner)?.faction;
+  return faction === 'Inca' && !view.rule_experiments?.faction_rules_off?.includes('inca_mita');
+}
+
 /** Core `data::chariot_step_cost`: an Egyptian Chariot Archer pays one more than its full moves for rough ground (Forest or Hills without a road), so entering it takes its whole turn. */
 export function chariotStepCost(cost: number | null, maxMoves: number): number | null {
   return cost !== null && cost > 1 ? Math.max(cost, maxMoves + 1) : cost;
@@ -470,6 +479,7 @@ const UNIQUE_PIECE: Record<Exclude<Faction, 'Aztecs' | 'Celts'>, UniquePiece> & 
   Egypt: { name: 'Royal Granary', replaces: 'Granary', cost: 50, effect: '+3 Food total', rules: [] },
   Rome: { name: 'Castrum', replaces: 'Walls', cost: 100, effect: '+10 city strength', requires: 'Masonry', rules: ['Upgrading a melee unit here restores 50 health.'] },
   Russia: { name: 'Zemstvo', replaces: 'Mill', cost: 200, effect: '+4 Food, +1 Production', requires: 'Feudalism', rules: [] },
+  Inca: { name: 'Tambos', replaces: 'Roadworks', cost: RULES.tambosCost, effect: '+1 Food', requires: 'Engineering', rules: [`Links cities within ${RULES.tambosRange} tiles (${RULES.railwaysTambosRange} after Railways). Friendly units resting here heal +${RULES.tambosHealBonus} health faster.`] },
 };
 /** Egypt's Grow project (the Nile): the city grows with its surplus Food instead of building. */
 export const isGrow = (item: ProductionItem | null | undefined): boolean => item?.kind === 'Project' && item.project === 'Grow';
@@ -543,6 +553,7 @@ const CARD_SUMMARY: Partial<Record<Faction, Partial<Record<string, string>>>> = 
   Athens: { 'b:Library': '+5 Science' },
   Egypt: { 'u:Archer': `${RULES.specialUnitNumbers.chariotArcherMoves} moves, +${RULES.specialUnitNumbers.chariotArcherVolleyPercent}% shooting melee units; Forest or Hills take its whole turn` },
   Russia: { 'u:Cavalry': `+${RULES.cossackHomelandPercent}% combat strength in or next to own territory` },
+  Inca: { 'u:CompositeArcher': `Hills & Forest cost 1 move; +${RULES.specialUnitNumbers.warakaqHillsBonusPercent}% ranged strength from Hills` },
 };
 
 /** Core `goals::spec`, exported with the rules: every number a goal counts toward comes from here. */
@@ -668,6 +679,11 @@ export const FACTION_GOAL: Record<Faction, FactionGoal> = {
     ask: () => `Enact Scorched Earth with at least ${RULES.russiaScorchedEarthMinImprovements} owned tile improvements`,
     detail: () => `Destroy every tile improvement your empire owns (requires at least ${RULES.russiaScorchedEarthMinImprovements} standing improvements) to score ${goalVp('Russia')} permanent VP`,
   },
+  Inca: {
+    name: 'The Imperial Granaries', live: goalLive('Inca'), icon: 'yield-food',
+    rule: () => `Hold at least +${RULES.incaGranariesNetFood} net Food surplus per turn across all your cities combined`,
+    detail: () => `Hold at least +${RULES.incaGranariesNetFood} net Food surplus per turn across all owned cities combined (after population and Mit'a army Food upkeep)`,
+  },
 };
 
 
@@ -705,6 +721,7 @@ export const FACTION_INFO: Record<Faction, FactionInfo> = {
   Athens: factionInfo("athens", "Athens", "Debate in the agora. Study at the Lyceum.", "Every ruin also gives you 20 Science.", uniquePieceText(UNIQUE_PIECE.Athens), goalLine('Athens'), `Markets yield only +1 Gold instead of +3, at the normal ${RULES.buildingStats.Market.cost} Production cost. A rival that captures one of your cities gets one free technology you know and it lacks (once per city for each rival).`),
   Rome: factionInfo('rome', 'Rome', 'Serve the legion. Earn the land.', 'A full-health melee veteran (level 1 or higher) can found a city; the unit is consumed.', 'Legionary replaces the Phalangite: a city it founds starts at population 2. ' + uniquePieceText(UNIQUE_PIECE.Rome), goalLine('Rome'), 'Rome cannot train or buy Settlers.'),
   Russia: factionInfo('russia', 'Russia', 'Endless land. Endless levies.', 'Mass Conscription: land military units (melee, ranged, mounted; not Scouts or Aircraft) cost 50% Production and 50% Gold.', `Cossack replaces Cavalry: +${RULES.cossackHomelandPercent}% combat strength in or next to own territory. ` + uniquePieceText(UNIQUE_PIECE.Russia), goalLine('Russia'), 'Every land military unit requires city population 2+ and consumes 1 population on training or purchase.'),
+  Inca: factionInfo('inca', 'Inca', 'Stone, roads, and full granaries — no coin.', `Mit'a moneyless economy: unit upgrades cost 0 Gold, and zero Gold upkeep for armies, cities, or Alliances.`, 'Warak\'aq replaces the Composite Archer: ignores Hills & Forest movement penalties and gets +20% ranged strength from Hills. ' + uniquePieceText(UNIQUE_PIECE.Inca), goalLine('Inca'), `The Inca use no Gold (no Gold income, Gold buildings, Gold purchases, or Gold deals). Each military unit beyond the first two costs ${RULES.incaMitaArmyFoodUpkeep} Food per turn from your cities.`),
 
 };
 
@@ -765,7 +782,7 @@ export const factionName = (faction: Faction): string => FACTION_INFO[faction].n
 export const FACTION_ADJECTIVE: Record<Faction, string> = {
   Switzerland: 'Swiss', Mongols: 'Mongol', Sparta: 'Spartan', Germany: 'German',
   Aztecs: 'Aztec', India: 'Indian', Byzantium: 'Byzantine', Celts: 'Celtic', Athens: 'Athenian',
-  Egypt: 'Egyptian', Rome: 'Roman', Russia: 'Russian',
+  Egypt: 'Egyptian', Rome: 'Roman', Russia: 'Russian', Inca: 'Inca',
 };
 
 /** Faction replacement names, generated from core (`data::building_name_for`, `unit_name_for`). */
@@ -799,12 +816,23 @@ function isWorkshopLine(building: BuildingKind): boolean {
   for (let b: BuildingKind | undefined = building; b; b = BUILDING_STATS[b].predecessor) if (b === 'Workshop') return true;
   return false;
 }
+function isMarketLine(building: BuildingKind): boolean {
+  for (let b: BuildingKind | undefined = building; b; b = BUILDING_STATS[b].predecessor) if (b === 'Market') return true;
+  return false;
+}
 
 export function availableToFaction(faction: Faction, item: ProductionItem): boolean {
   // Nile Egypt grows with Grow, so it has no Food project (core `available_to_faction_rules`).
-  if (item.kind === 'Project') return item.project === 'Grow' ? faction === 'Egypt' : item.project !== 'Food' || faction !== 'Egypt';
+  if (item.kind === 'Project') {
+    if (item.project === 'Grow') return faction === 'Egypt';
+    if (item.project === 'Food') return faction !== 'Egypt';
+    if (item.project === 'Gold') return faction !== 'Inca';
+    return true;
+  }
   // The Nile: Egypt has no Production, so the Workshop line would do nothing.
   if (faction === 'Egypt' && item.kind === 'Building' && isWorkshopLine(item.building)) return false;
+  // Mit'a: Inca uses no Gold, so Market/Bank/Stock Exchange and Suez Canal are unavailable.
+  if (faction === 'Inca' && (item.kind === 'Building' || item.kind === 'Wonder') && (isMarketLine(item.building) || item.building === 'SuezCanal')) return false;
   if (item.kind === 'Unit') return (faction !== 'Aztecs' || !HORSE_MOUNTED.includes(item.unit)) && (faction !== 'Rome' || item.unit !== 'Settler');
   if (item.kind === 'Improvement') return true;
   const b = item.building;
@@ -858,6 +886,7 @@ export const FACTION_PIECES: Record<Exclude<Faction, 'Aztecs' | 'Celts'>, { item
   Egypt: { item: { kind: 'Building', building: 'Granary' }, name: 'Royal Granary' },
   Rome: { item: { kind: 'Building', building: 'Walls' }, name: 'Castrum' },
   Russia: { item: { kind: 'Building', building: 'Mill' }, name: 'Zemstvo' },
+  Inca: { item: { kind: 'Building', building: 'Roadworks' }, name: 'Tambos' },
 };
 
 /** What a production card says about an item: a faction piece's own short line, else the description. */
@@ -961,6 +990,7 @@ const FACTION_UNIT_ICON: Partial<Record<Faction, Partial<Record<UnitKind, string
   Mongols: { Cataphract: 'unit-keshig' }, Sparta: { Spearman: 'unit-spartanhoplite' },
   Aztecs: { Spearman: 'unit-eaglewarrior' }, Egypt: { Archer: 'unit-chariot-archer' }, Celts: { Phalangite: 'unit-gaesatae' }, Athens: { CompositeArcher: 'unit-peltast' },
   India: { Knight: 'unit-warelephant' }, Switzerland: { Pikeman: 'unit-reislaufer' }, Germany: { Tank: 'unit-panzer' },
+  Inca: { CompositeArcher: 'unit-compositearcher' },
 };
 const FACTION_BUILDING_ICON: Partial<Record<Faction, Partial<Record<BuildingKind, string>>>> = {
   Switzerland: { Walls: 'building-alpineredoubt' }, Germany: { Forge: 'building-foundry' },
@@ -968,6 +998,7 @@ const FACTION_BUILDING_ICON: Partial<Record<Faction, Partial<Record<BuildingKind
   India: { Market: 'building-market-india' },
   Egypt: { Granary: 'building-royalgranary' },
   Rome: { Walls: 'building-castrum' },
+  Inca: { Roadworks: 'building-roadworks' },
 };
 
 /** A unit's icon name: its faction replacement's own icon when `faction` has one. */
@@ -1051,6 +1082,7 @@ export function specialUnitEdge(faction: Faction): string {
     case 'Byzantium': return `+${own.strength - plain.strength} strength, +${own.cost - plain.cost} Production`;
     case 'Rome': return 'A city it founds starts at population 2';
     case 'Russia': return `+${RULES.cossackHomelandPercent}% combat strength in or next to own territory`;
+    case 'Inca': return `Ignores Hills & Forest movement penalties; +${n.warakaqHillsBonusPercent}% ranged strength when attacking from Hills`;
   }
 }
 export function buildingStatsFor(faction: Faction, kind: BuildingKind) {

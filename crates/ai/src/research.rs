@@ -144,19 +144,28 @@ impl Planner<'_> {
             .sum();
         let production = local * (100 + self.knobs.military.max(0) / 2) / 100;
         let food = local
-            * (if self.research_signals().stalled_growth > 0 {
+            * (if self.research_signals().stalled_growth > 0
+                || (self.no_gold()
+                    && (self.goal_pending()
+                        || self.inca_net_food()
+                            < legatum_core::goals::INCA_GRANARIES_NET_FOOD + 10))
+            {
                 130
             } else {
                 70
             })
             / 100;
-        let gold = (science / 2)
-            * (if v.economy.gold_per_turn.total <= 0 {
-                150
-            } else {
-                85
-            })
-            / 100;
+        let gold = if self.no_gold() {
+            0
+        } else {
+            (science / 2)
+                * (if v.economy.gold_per_turn.total <= 0 {
+                    150
+                } else {
+                    85
+                })
+                / 100
+        };
         let choice = if production >= food && production >= gold {
             ScienceConversion::Production
         } else if food >= gold {
@@ -352,7 +361,7 @@ impl Planner<'_> {
             peace_plan: plan == Some(false) && !urgent,
             stalled_growth,
             slow_production,
-            broke: v.economy.gold_per_turn.total <= 0,
+            broke: !self.no_gold() && v.economy.gold_per_turn.total <= 0,
             slow_science: cities > 0 && v.economy.science_per_turn.total <= cities * 2,
         }
     }

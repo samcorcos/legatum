@@ -16,6 +16,7 @@ export const FACTIONS: readonly string[] = [
   "Egypt",
   "Rome",
   "Russia",
+  "Inca",
 ];
 
 export const DIFFICULTIES: readonly string[] = ["Easy", "Normal", "Hard"];

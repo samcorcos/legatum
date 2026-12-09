@@ -246,10 +246,11 @@ function effectHover(entry: TechCardUnlock, faction: Faction): EffectHover {
   const text = entry.label;
   const up = parseUpgradeEffect(text);
   const revealed = /^Reveals (\w+) on the map/.exec(text);
+  const upgradeWhere = faction === 'Inca' ? 'in an own city for free' : 'in your territory for Gold';
   const why = revealed ? `Once learned, ${revealed[1]} deposits show on your map.` : up
-    ? `Your ${pluralUnit(itemName({ kind: 'Unit', unit: up.from }, faction))} can be upgraded in your territory for Gold, keeping their experience.${/ and lose the bow$/.test(text) ? ' An upgraded Keshig loses its bow.' : ''}`
+    ? `Your ${pluralUnit(itemName({ kind: 'Unit', unit: up.from }, faction))} can be upgraded ${upgradeWhere}, keeping their experience.${/ and lose the bow$/.test(text) ? ' An upgraded Keshig loses its bow.' : ''}`
     : entry.upgrades.length
-      ? `Your ${entry.upgrades.map((u) => pluralUnit(itemName({ kind: 'Unit', unit: u.from }, faction))).join(' and ')} can be upgraded in your territory for Gold, keeping their experience.`
+      ? `Your ${entry.upgrades.map((u) => pluralUnit(itemName({ kind: 'Unit', unit: u.from }, faction))).join(' and ')} can be upgraded ${upgradeWhere}, keeping their experience.`
       : (EFFECT_WHY.find(([re]) => re.test(text))?.[1] ?? 'A permanent bonus that applies from the turn after the research.').replace(/\{(\w+)\}/, (_, family: string) => familyNames(faction, family));
   return {
     type: 'effect', text, icon: entry.icon, why,

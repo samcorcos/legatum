@@ -1,5 +1,5 @@
 import type { Faction, Hex, Order, PlayerView, UnitKind } from '../types';
-import { RULES, TERRAIN_YIELDS, FACTION_ADJECTIVE, BUILDING_NAME, WORK_RADIUS, defenseBonus, eraName, unitTileMoveCost, itemName, improvementName, isGreatWork, unitEraTier } from '../data';
+import { RULES, TERRAIN_YIELDS, FACTION_ADJECTIVE, BUILDING_NAME, WORK_RADIUS, defenseBonus, eraName, isNoGoldPlayer, unitTileMoveCost, itemName, improvementName, isGreatWork, unitEraTier } from '../data';
 import { improvementKindFor, isDormant } from '../improvements';
 import { distance, hexEq, tileIndex } from '../hex';
 import { isCalmRouteNote } from '../path';
@@ -205,7 +205,7 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
           <div className="muted">Clear it with a military unit for <Amount n={CAMP_CLEAR_GOLD} unit="Gold" /> once its guard is gone.</div>
         </div>
       )}
-      {city && <div className="tilecard-row">{city.name}{city.visible ? <> · pop {city.population} · strength {city.strength}{(city.walls_max_hp ?? 0) > 0 && (city.walls_hp ?? 0) > 0 && <> · Walls {city.walls_hp}/{city.walls_max_hp}</>}{city.capture_bounty !== undefined && city.capture_bounty !== null && <> · Capture bounty: ~<Amount n={city.capture_bounty} unit="Gold" /></>}</> : ' · out of sight'}</div>}
+      {city && <div className="tilecard-row">{city.name}{city.visible ? <> · pop {city.population} · strength {city.strength}{(city.walls_max_hp ?? 0) > 0 && (city.walls_hp ?? 0) > 0 && <> · Walls {city.walls_hp}/{city.walls_max_hp}</>}{!isNoGoldPlayer(view) && city.capture_bounty !== undefined && city.capture_bounty !== null && <> · Capture bounty: ~<Amount n={city.capture_bounty} unit="Gold" /></>}</> : ' · out of sight'}</div>}
       {city?.greece_captive_tech && <div className="tilecard-row">Capture it: +1 free technology</div>}
       {city && (() => {
         const mark = capitalMark(view, city);

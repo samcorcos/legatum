@@ -82,7 +82,7 @@ it('covers every current base and faction identity, including films not yet deli
     const saved = baselineUnitIntros([], [`0:${card.id}`]);
     expect(unitIntroMoments([event], base, after, saved)).toEqual([]);
   }
-  expect(identities.size).toBe(48);
+  expect(identities.size).toBe(49);
   expect(identities).toContain('panzer');
   expect(identities).toContain('drone-swarm');
   expect(baselineUnitIntros([], ['0:byzantine-heir', '0:invented', 'bad', '0:panzer'])).toEqual(['0:panzer']);

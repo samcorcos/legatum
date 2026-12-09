@@ -13,6 +13,7 @@ Decision: 2026-10-10. The eight playable factions represent real peoples and his
 | Celts | Celts | Celtic | From hillfort to forest, know the land. | Communities rooted in their terrain | Thorn Hunter → Celtic Ambusher (Ranger); Call the Wild action → Raise the Warbands | Raise the Warbands: each city hosts a hostile camp; rivals can clear the camps and remove the live points. |
 | Athens | Athens | Athenian | Debate in the agora. Study at the Lyceum. | Debate, learning and civic exchange | Listening House → Lyceum (Laboratory) | Share the Learning: teach every rival three technologies of its own choice. |
 | Russia | Russia | Russian | Endless land. Endless levies. | Populous heartland, mass conscription and scorched earth | Cavalry → Cossack; Mill → Zemstvo | Scorched Earth: destroy all owned tile improvements (requires at least 20) for 2 permanent VP. |
+| Inca | Inca | Inca | Stone, roads, and full granaries — no coin. | Tawantinsuyu: moneyless mit'a labour and Andean roads | Composite Archer → Warak'aq; Roadworks → Tambos | The Imperial Granaries: hold at least +100 net Food surplus per turn across all cities combined (live, 2 VP). |
 
 ## Lore
 

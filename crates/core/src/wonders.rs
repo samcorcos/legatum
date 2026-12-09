@@ -150,7 +150,13 @@ pub fn discover(state: &mut GameState, events: &mut Vec<Event>) {
             })
             .map(|p| p.id);
         let Some(owner) = owner else { continue };
-        let (gold, science) = kind.discovery();
+        let (mut gold, science) = kind.discovery();
+        if crate::data::no_gold_rules(
+            state.setup.rule_experiments.faction_rules_off,
+            state.player(owner).faction,
+        ) {
+            gold = 0;
+        }
         let player = state.player_mut(owner);
         player.gold = crate::validation::credit_gold(player.gold, gold);
         player.science_stored = crate::validation::add_stored(player.science_stored, science);

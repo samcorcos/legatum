@@ -1,5 +1,5 @@
 import type { PlayerView, TechUnlock } from '../types';
-import { factionItemName, INDIA_CAPITAL_RADIUS, INDIA_NETWORK_RADIUS, INDIA_NETWORK_PERCENT_PER_CITY, INDIA_YIELD_PERCENT_PER_HEX, greatWorkRules, itemDescription, isGreatWork, itemName } from '../data';
+import { factionItemName, INDIA_CAPITAL_RADIUS, INDIA_NETWORK_RADIUS, INDIA_NETWORK_PERCENT_PER_CITY, INDIA_YIELD_PERCENT_PER_HEX, greatWorkRules, itemDescription, isGreatWork, isNoGoldPlayer, itemName } from '../data';
 import { firstBuildForecast } from '../research';
 import { BreakdownTable, Tip, YieldSourceTable } from './index';
 import { YIELD_KEYS, YIELD_LABEL } from './bits';
@@ -16,6 +16,7 @@ export function UnlockDetail({ view, unlock, turns }: { view: PlayerView; unlock
   if (unlock.siege_bonus) benefits.push(`+${unlock.siege_bonus} ranged against city health`);
   if (unlock.item.kind === 'Building' && isGreatWork(unlock.item.building)) benefits.push('+1 VP to its builder while held');
   const faction = view.players.find((p) => p.id === view.me)?.faction;
+  const noGold = isNoGoldPlayer(view);
   if (unlock.item.kind === 'Building' && unlock.item.building === 'Agoge') benefits.push(itemDescription(unlock.item, faction));
   if (unlock.item.kind === 'Building' && unlock.item.building === 'Roadworks') benefits.push('roads to every city within 8 tiles');
   // Faction rules that change an ordinary item (Mongol commerce, Byzantine Science, Germany's Markets);
@@ -25,7 +26,7 @@ export function UnlockDetail({ view, unlock, turns }: { view: PlayerView; unlock
   return <div className="research-unlock">
     <p><strong>{unlock.name}</strong>{benefits.length > 0 && <> · <Amounts text={benefits.join(', ')} /></>}</p>
     {unlock.locked_note ? <p className="research-locked" data-testid="research-locked">{unlock.locked_note}</p> : <p>{unlock.cost_breakdown ? <Tip content={<BreakdownTable b={unlock.cost_breakdown} title="Production cost" />}><span><Amount n={unlock.cost} unit="Production" /></span></Tip> : <Amount n={unlock.cost} unit="Production" />} · {unlock.buy_cost === null ? 'Cannot be bought' : <><Amount n={unlock.buy_cost} unit="Gold" /> to buy from zero progress</>}
-      {unlock.upgrade_cost !== null && <> · {unlock.upgrade_from ?? 'Unit'} upgrade: <Amount n={unlock.upgrade_cost} unit="Gold" /> in your territory</>}</p>}
+      {unlock.upgrade_cost !== null && <> · {unlock.upgrade_from ?? 'Unit'} upgrade: {noGold ? 'free in an own city' : <><Amount n={unlock.upgrade_cost} unit="Gold" /> in your territory</>}</>}</p>}
     {!unlock.locked_note && <WhereToBuild item={unlock.item} preview />}
     {factionNote && <p className="research-faction-note"><Amounts text={factionNote} /></p>}
     {faction === 'India' && YIELD_KEYS.some((k) => unlock.yields[k]) && <p className="research-faction-note">India: each other Indian city within {INDIA_NETWORK_RADIUS} tiles adds {INDIA_NETWORK_PERCENT_PER_CITY}% Food and Production. Corruption cuts city yields by {INDIA_YIELD_PERCENT_PER_HEX}% per tile beyond {INDIA_CAPITAL_RADIUS} from the capital, up to 100%. The city forecasts below include both.</p>}

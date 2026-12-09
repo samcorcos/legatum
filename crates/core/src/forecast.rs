@@ -705,6 +705,18 @@ pub fn forecast_attack_mode(
         matches!(defender, Defender::City { .. }),
         target_wounded,
     );
+    let attacker_terrain = view
+        .tile(att.pos)
+        .and_then(|t| t.terrain)
+        .unwrap_or(Terrain::Grassland);
+    combat::add_warakaq_hills_bonus_rules(
+        &mut attacker_strength,
+        view.rule_experiments.faction_rules_off,
+        view.made_by(&att),
+        att.kind,
+        ranged,
+        attacker_terrain,
+    );
     if !ranged {
         combat::add_river_crossing_penalty_rules(
             &mut attacker_strength,

@@ -58,6 +58,8 @@ pub enum GoalRule {
     Tomb,
     /// Russia: destroy all owned tile improvements (requiring >= 20) for +2 permanent VP.
     ScorchedEarth,
+    /// Inca: hold at least +100 net Food surplus per turn across all owned cities (Live).
+    ImperialGranaries,
 }
 
 /// Switzerland: the treasury a hoard needs.
@@ -85,6 +87,8 @@ pub const COLONIA_BORDER_REACH: i32 = 2;
 /// Egypt, the Valley of the Kings: turn ends every city must work on the royal tomb before it
 /// stands. The count is kept when the work is paused.
 pub const TOMB_TURNS: u32 = 15;
+/// Inca, The Imperial Granaries: net Food surplus per turn across all owned cities combined.
+pub const INCA_GRANARIES_NET_FOOD: i32 = 100;
 
 /// Russia, Scorched Earth (`GoalRule::ScorchedEarth`): minimum standing owned tile improvements
 /// required to enact Scorched Earth.
@@ -118,6 +122,7 @@ pub fn default_rule(faction: Faction) -> GoalRule {
         Faction::Egypt => GoalRule::Tomb,
         Faction::Rome => GoalRule::Colonia,
         Faction::Russia => GoalRule::ScorchedEarth,
+        Faction::Inca => GoalRule::ImperialGranaries,
     }
 }
 
@@ -153,6 +158,7 @@ pub fn goal_switch(rule: GoalRule) -> Option<FactionRule> {
         GoalRule::Colonia => Some(FactionRule::RomeGoal),
         GoalRule::Tomb => Some(FactionRule::EgyptGoal),
         GoalRule::ScorchedEarth => Some(FactionRule::RussiaGoal),
+        GoalRule::ImperialGranaries => Some(FactionRule::IncaGoal),
     }
 }
 
@@ -223,6 +229,12 @@ pub fn spec_for(rule: GoalRule) -> GoalSpec {
             RUSSIA_SCORCHED_EARTH_MIN_IMPROVEMENTS,
             "owned tile improvements",
         ),
+        // The Imperial Granaries: live, +100 net Food surplus per turn across all owned cities.
+        GoalRule::ImperialGranaries => goal(
+            GoalKind::Live,
+            INCA_GRANARIES_NET_FOOD,
+            "net Food surplus per turn",
+        ),
     }
 }
 
@@ -274,7 +286,20 @@ pub fn reached(state: &GameState, p: PlayerId) -> bool {
         GoalRule::Hall => hall_holder(state, p) == Some(p),
         GoalRule::Colonia => colonia_holder(state, p) == Some(p),
         GoalRule::Tomb => tomb_holder(state, p) == Some(p),
+        GoalRule::ImperialGranaries => {
+            inca_net_food(state, p) >= rule_target(GoalRule::ImperialGranaries)
+        }
     }
+}
+
+/// Inca, The Imperial Granaries: total net Food surplus per turn across all owned cities
+/// (after population upkeep and Mit'a army Food upkeep).
+pub fn inca_net_food(state: &GameState, p: PlayerId) -> i32 {
+    state
+        .cities_of(p)
+        .filter(|c| c.resistance == 0)
+        .map(|c| crate::economy::city_totals(state, c).food - data::FOOD_PER_POP * c.population)
+        .sum()
 }
 
 /// Turn ends the country must stay closed before Sakoku holds.
@@ -758,6 +783,20 @@ pub fn view(state: &GameState, p: PlayerId) -> Option<FactionGoalView> {
                 player.gold.clamp(0, target),
                 target,
                 format!("{} of {} Gold", thousands(player.gold), thousands(target)),
+            )
+        }
+        GoalRule::ImperialGranaries => {
+            let target = rule_target(GoalRule::ImperialGranaries);
+            let net = inca_net_food(state, p);
+            (
+                net.clamp(0, target),
+                target,
+                format!(
+                    "{}{} of +{} net Food/turn",
+                    if net >= 0 { "+" } else { "" },
+                    net,
+                    target
+                ),
             )
         }
         GoalRule::Swarm => {

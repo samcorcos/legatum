@@ -1790,8 +1790,34 @@ impl<'a> Planner<'a> {
         )
     }
 
+    /// Whether this empire uses no Gold (`FactionRule::IncaMita`).
+    pub(crate) fn no_gold(&self) -> bool {
+        legatum_core::data::no_gold_rules(
+            self.view().rule_experiments.faction_rules_off,
+            self.faction,
+        )
+    }
+
+    /// Total net Food surplus per turn across all non-resisting owned cities (after population
+    /// upkeep and Mit'a army Food upkeep), matching `goals::inca_net_food`.
+    pub(crate) fn inca_net_food(&self) -> i32 {
+        self.ctx
+            .own_cities
+            .iter()
+            .filter_map(|c| {
+                c.detail
+                    .as_ref()
+                    .filter(|d| d.resistance == 0)
+                    .map(|d| d.yields.total.food - legatum_core::data::FOOD_PER_POP * c.population)
+            })
+            .sum()
+    }
+
     /// Gold the AI keeps in hand before buying or upgrading.
     pub fn gold_reserve(&self) -> i32 {
+        if self.no_gold() {
+            return 0;
+        }
         self.ordinary_gold_reserve()
             .max(self.faction_goal_savings)
             .max(self.siege_savings)
@@ -1830,6 +1856,9 @@ impl<'a> Planner<'a> {
     /// `ordinary_gold_reserve`, with `goal` false leaving out the Swiss hoard's saving (gene
     /// `modern_army`: refitting an obsolete army is defence, not routine spending).
     pub(crate) fn ordinary_gold_reserve_with(&self, goal: bool) -> i32 {
+        if self.no_gold() {
+            return 0;
+        }
         let defender = if self.hard_defense() && self.decisions.neighbour_fall > 0 {
             self.ctx.own_cities.iter().filter(|c| self.neighbour_fall_power(c) > 0)
                 .filter_map(|c| c.detail.as_ref())
@@ -1924,5 +1953,47 @@ impl<'a> Planner<'a> {
                 .saturating_add(1)
                 .min(i32::MAX as u32) as i32
         })
+    }
+}
+
+#[cfg(test)]
+mod inca_net_food_tests {
+    use super::*;
+    use legatum_core::{Faction, GameSetup, Hex, PlayerId, Terrain, UnitKind};
+
+    #[test]
+    fn ai_inca_net_food_skips_resisting_cities_matching_core() {
+        let setup = GameSetup::standard(7, [Faction::Inca, Faction::Rome]);
+        let mut s = legatum_core::game::new_game(&setup);
+        for t in &mut s.map.tiles {
+            t.terrain = Terrain::Grassland;
+            t.river = 0;
+            t.resource = None;
+            t.wonder = None;
+            t.ruin = false;
+            t.owner = None;
+            t.city = None;
+        }
+        s.cities.clear();
+        s.units.clear();
+        let s1 =
+            legatum_core::game::spawn_unit(&mut s, PlayerId(0), UnitKind::Settler, Hex::new(4, 4));
+        let c1 = legatum_core::rules::cities::found_city(&mut s, s1, &mut vec![]).unwrap();
+        s.cities.get_mut(&c1).unwrap().population = 2;
+        let s2 =
+            legatum_core::game::spawn_unit(&mut s, PlayerId(0), UnitKind::Settler, Hex::new(12, 6));
+        let c_res = legatum_core::rules::cities::found_city(&mut s, s2, &mut vec![]).unwrap();
+        {
+            let cr = s.cities.get_mut(&c_res).unwrap();
+            cr.population = 3;
+            cr.resistance = 3;
+        }
+        let view = legatum_core::view::player_view(&s, PlayerId(0));
+        let p = Planner::new(&view, Knobs::for_faction(Faction::Inca), Faction::Inca, 0);
+        assert_eq!(
+            p.inca_net_food(),
+            legatum_core::goals::inca_net_food(&s, PlayerId(0)),
+            "AI inca_net_food must ignore resisting pop-3 city just like core goals::inca_net_food"
+        );
     }
 }

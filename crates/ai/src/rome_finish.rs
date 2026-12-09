@@ -238,6 +238,7 @@ impl Planner<'_> {
                 .map(|p| p.faction)
             {
                 Some(Faction::Aztecs | Faction::Mongols) => -4,
+                Some(Faction::Inca) => -3, // Cannot emergency rush-buy defenders with Gold.
                 _ => 0,
             }
         } else {

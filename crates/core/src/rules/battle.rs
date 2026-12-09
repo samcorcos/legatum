@@ -214,6 +214,15 @@ fn plan_fight_inner(
         matches!(target, Target::City(_)),
         target_wounded,
     );
+    let attacker_terrain = state.map.get(a.pos).map_or(Terrain::Plains, |t| t.terrain);
+    combat::add_warakaq_hills_bonus_rules(
+        &mut attacker_strength,
+        state.setup.rule_experiments.faction_rules_off,
+        state.made_by(a),
+        a.kind,
+        kind == FightKind::Ranged,
+        attacker_terrain,
+    );
     let rules = state.setup.rule_experiments;
     combat::add_cossack_homeland_bonus_rules(
         &mut attacker_strength,
@@ -1703,10 +1712,18 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
         }
         return;
     }
-    let bounty = state
-        .cities
-        .get(&city)
-        .map_or(0, |c| crate::economy::swiss_capture_bounty(state, c));
+    let captor_no_gold = data::no_gold_rules(
+        state.setup.rule_experiments.faction_rules_off,
+        state.player(captor).faction,
+    );
+    let bounty = if captor_no_gold {
+        0
+    } else {
+        state
+            .cities
+            .get(&city)
+            .map_or(0, |c| crate::economy::swiss_capture_bounty(state, c))
+    };
     let sparta = state.player(captor).faction == Faction::Sparta
         && !state
             .setup
@@ -1840,6 +1857,7 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
         });
     }
     for (building, gold) in plundered {
+        let gold = if captor_no_gold { 0 } else { gold };
         state.player_mut(captor).gold =
             crate::validation::credit_gold(state.player(captor).gold, gold);
         events.push(Event::BuildingDismantled {

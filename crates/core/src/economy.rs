@@ -411,6 +411,9 @@ fn yields_for_item<const FULL: bool>(
     if owner.faction == Faction::Egypt && state.setup.rule_experiments.egypt_nile() {
         nile(state, city, item, &mut y);
     }
+    if owner.faction == Faction::Inca && state.setup.rule_experiments.inca_mita() {
+        mita_city(state, city, &mut y);
+    }
     // A Gold or Science project turns part of the city's Production into Gold or Science; after the
     // Nile, so an Egyptian city converts the build progress its surplus Food makes.
     if let Some(ProductionItem::Project { project }) = item
@@ -490,7 +493,73 @@ fn yields_for_item<const FULL: bool>(
             );
         }
     }
+    if owner.faction == Faction::Inca
+        && state.setup.rule_experiments.inca_mita()
+        && y.y.total.gold != 0
+    {
+        let gold = y.y.total.gold;
+        y.add("Mit'a: Inca use no Gold", Yields::new(0, 0, -gold, 0));
+    }
     y.y
+}
+
+/// Inca Mit'a moneyless economy (#1218): +25% Production in every city (rounded down on positive
+/// Production) and army Food upkeep deducted across cities instead of Gold upkeep.
+fn mita_city<const FULL: bool>(state: &GameState, city: &City, y: &mut YieldsBuilder<FULL>) {
+    let prod = y.y.total.production;
+    if prod > 0 {
+        let extra = (i64::from(prod) * i64::from(data::INCA_MITA_PRODUCTION_PERCENT) / 100) as i32;
+        if extra > 0 {
+            y.add("Mit'a (+25%)", Yields::new(0, extra, 0, 0));
+        }
+    }
+    let food_upkeep = inca_city_food_upkeep(state, city.id);
+    if food_upkeep > 0 {
+        y.add(
+            || format!("Mit'a army upkeep (-{food_upkeep} Food)"),
+            Yields::new(-food_upkeep, 0, 0, 0),
+        );
+    }
+}
+
+/// Total Food per turn paid by an Inca empire for military units beyond the free allowance.
+pub fn inca_army_food_upkeep_total(state: &GameState, p: PlayerId) -> i32 {
+    if state.player(p).faction != Faction::Inca || !state.setup.rule_experiments.inca_mita() {
+        return 0;
+    }
+    let military = upkeep_unit_count(state, p) as i32;
+    (military - FREE_MILITARY_UNITS).max(0) * data::INCA_MITA_ARMY_FOOD_UPKEEP
+}
+
+/// Deterministic share of Inca's army Food upkeep borne by `city_id`: distributed evenly across
+/// non-resisting owned cities, with remainder assigned to the largest cities first (tie-break by
+/// lowest `CityId`). Resisting cities produce no yields and bear 0 share so capturing a resisting
+/// city cannot lower active cities' upkeep or artificially raise Imperial Granaries net Food.
+pub fn inca_city_food_upkeep(state: &GameState, city_id: CityId) -> i32 {
+    let Some(city) = state.cities.get(&city_id) else {
+        return 0;
+    };
+    if city.resistance > 0 {
+        return 0;
+    }
+    let total = inca_army_food_upkeep_total(state, city.owner);
+    if total <= 0 {
+        return 0;
+    }
+    let mut owned: Vec<(std::cmp::Reverse<i32>, CityId)> = state
+        .cities_of(city.owner)
+        .filter(|c| c.resistance == 0)
+        .map(|c| (std::cmp::Reverse(c.population), c.id))
+        .collect();
+    owned.sort_unstable();
+    let n = owned.len() as i32;
+    if n == 0 {
+        return 0;
+    }
+    let Some(idx) = owned.iter().position(|&(_, id)| id == city_id) else {
+        return 0;
+    };
+    total / n + i32::from((idx as i32) < (total % n))
 }
 
 /// Whether an Egyptian city on the Nile rule turns its surplus Food into build progress: it does
@@ -926,6 +995,9 @@ fn yields_base<const FULL: bool>(
 /// team close to winning (`diplomacy::upkeep_waived_by`): the waiver is its own line.
 pub fn treaty_upkeep(state: &GameState, p: PlayerId) -> Breakdown {
     let mut b = Breakdown::default();
+    if state.player(p).faction == Faction::Inca && state.setup.rule_experiments.inca_mita() {
+        return b;
+    }
     let Some(d) = state.diplomacy.as_ref() else {
         return b;
     };
@@ -1016,6 +1088,9 @@ pub(crate) fn upkeep_breakdown_with_military(
     p: PlayerId,
     military: i32,
 ) -> Breakdown {
+    if state.player(p).faction == Faction::Inca && state.setup.rule_experiments.inca_mita() {
+        return Breakdown::default();
+    }
     let paid = (military - FREE_MILITARY_UNITS).max(0);
     let mut b = Breakdown::default();
     b.add(
@@ -1069,12 +1144,21 @@ pub fn city_upkeep_free(state: &GameState, p: PlayerId) -> i32 {
 }
 
 pub fn city_upkeep(state: &GameState, p: PlayerId) -> i32 {
+    if state.player(p).faction == Faction::Inca && state.setup.rule_experiments.inca_mita() {
+        return 0;
+    }
     let cities = state.cities_of(p).count() as i32;
     let liable = cities - exempt_india_cities(state, p).count() as i32;
     city_upkeep_total(state, p, cities, liable)
 }
 
 fn city_upkeep_charge_and_offset(state: &GameState, p: PlayerId) -> (i32, i32, Vec<String>) {
+    if data::no_gold_rules(
+        state.setup.rule_experiments.faction_rules_off,
+        state.player(p).faction,
+    ) {
+        return (0, 0, Vec::new());
+    }
     let cities = state.cities_of(p).count() as i32;
     let gross = city_upkeep_total(state, p, cities, cities);
     let net = city_upkeep(state, p);
@@ -1110,6 +1194,9 @@ fn city_upkeep_total(state: &GameState, p: PlayerId, cities: i32, liable: i32) -
 
 /// Extra Gold per turn if this empire gains one city, using the same rounding as its total bill.
 pub fn added_city_upkeep(state: &GameState, p: PlayerId) -> i32 {
+    if state.player(p).faction == Faction::Inca && state.setup.rule_experiments.inca_mita() {
+        return 0;
+    }
     let cities = state.cities_of(p).count() as i32;
     let liable = cities - exempt_india_cities(state, p).count() as i32;
     city_upkeep_total(state, p, cities + 1, liable + 1)
@@ -1234,7 +1321,10 @@ pub(crate) fn base_player_income(state: &GameState, p: crate::types::PlayerId) -
     }
     let upkeep = upkeep(state, p);
     let administration = city_upkeep(state, p);
-    if crate::eras::all_researched(&state.player(p).techs)
+    if !data::no_gold_rules(
+        state.setup.rule_experiments.faction_rules_off,
+        state.player(p).faction,
+    ) && crate::eras::all_researched(&state.player(p).techs)
         && state.player(p).science_conversion == ScienceConversion::Gold
     {
         gold.add(
@@ -1908,6 +1998,15 @@ pub(crate) fn buy_check_with_supply<R: Reason>(
     supply: Option<&crate::resources::ViewSupply>,
 ) -> Option<(BuyBlock, R)> {
     debug_assert_eq!(buy_cost, buy_cost_for(state, city, item));
+    if data::no_gold_rules(
+        state.setup.rule_experiments.faction_rules_off,
+        state.player(city.owner).faction,
+    ) {
+        return Some((
+            BuyBlock::NotBuyable,
+            R::word(|| data::INCA_NO_GOLD_REASON.into()),
+        ));
+    }
     if state.player(city.owner).faction == Faction::Egypt
         && state.setup.rule_experiments.egypt_construction()
         && matches!(item, ProductionItem::Building { .. })
@@ -2677,5 +2776,29 @@ mod tests {
         s.cities.get_mut(&CityId(2)).unwrap().owner = p1;
         assert_eq!(settler_scale_count(&s, p0), 0);
         assert_eq!(production_cost(&s, p0, settler), 70);
+    }
+
+    #[test]
+    fn inca_many_cities_never_incur_gold_city_upkeep_or_bankruptcy() {
+        let mut setup = GameSetup::all_ai(2);
+        setup.players[0].faction = Faction::Inca;
+        let mut s = blank_game(&setup, Map::new(24, 24, Terrain::Grassland));
+        let p0 = PlayerId(0);
+        let (c1, _) = owned_city(&mut s);
+        for i in 2..=10 {
+            let mut city = s.cities[&c1].clone();
+            city.id = CityId(i);
+            city.name = format!("Inca City {i}");
+            city.pos = Hex::from_offset((i as i32 * 2) % 20, (i as i32 * 3) % 20);
+            city.is_capital = false;
+            s.cities.insert(city.id, city);
+        }
+        let income = player_income(&s, p0);
+        assert_eq!(income.upkeep, 0);
+        assert_eq!(
+            income.gold.total, 0,
+            "Inca must never incur negative Gold city upkeep: {:?}",
+            income.gold.parts
+        );
     }
 }

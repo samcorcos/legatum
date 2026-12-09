@@ -140,14 +140,16 @@ export function TopBar() {
         {teamFogSpectator && (
           <span className="obs-seat-badge" data-testid="obs-team-fog-badge">Observing · Team vision</span>
         )}
-        <Tip content={<>{phone && warning}<BreakdownTable b={e.gold_per_turn} title="Gold per turn" />{goldNotes}</>} summary={goldSummary ? `Gold per turn: ${e.gold_per_turn.total} · ${goldSummary}` : undefined} className={`stat gold-stat${phone && warning ? ' gold-stat-warn' : ''}`}>
-          {/* Phones have no room for the warning cell: the Gold cell carries the alarm and its tip the details. */}
-          {phone && warning && <span className="gold-warn-mark" role="img" aria-label="Treasury warning"><Icon name="ui-alert" size={14} /></span>}
-          <YieldIcon k="gold" size={16} />
-          <b data-celebration-counter="gold">{gold}<CounterDelta counter="gold" /></b>
-          <HoardReadout view={view} gold={gold} />
-          <span className={e.gold_per_turn.total < 0 ? 'neg' : 'pos'}>({signed(e.gold_per_turn.total)})</span>
-        </Tip>
+        {view.players.find((p) => p.id === view.me)?.faction !== 'Inca' && (
+          <Tip content={<>{phone && warning}<BreakdownTable b={e.gold_per_turn} title="Gold per turn" />{goldNotes}</>} summary={goldSummary ? `Gold per turn: ${e.gold_per_turn.total} · ${goldSummary}` : undefined} className={`stat gold-stat${phone && warning ? ' gold-stat-warn' : ''}`}>
+            {/* Phones have no room for the warning cell: the Gold cell carries the alarm and its tip the details. */}
+            {phone && warning && <span className="gold-warn-mark" role="img" aria-label="Treasury warning"><Icon name="ui-alert" size={14} /></span>}
+            <YieldIcon k="gold" size={16} />
+            <b data-celebration-counter="gold">{gold}<CounterDelta counter="gold" /></b>
+            <HoardReadout view={view} gold={gold} />
+            <span className={e.gold_per_turn.total < 0 ? 'neg' : 'pos'}>({signed(e.gold_per_turn.total)})</span>
+          </Tip>
+        )}
         <TombReadout view={view} />
         {!phone && warning && e.bankruptcy && (
           <Tip className="gold-warning" content={warning}>

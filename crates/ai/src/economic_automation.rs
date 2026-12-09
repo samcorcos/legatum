@@ -20,6 +20,7 @@ pub fn choose(view: &PlayerView, city: CityId) -> Option<ProductionItem> {
     // Food protects existing citizens first. Growth earns value when it claims a worked tile
     // or opens another economic building; beyond the work radius, more population is no goal.
     let nile = faction == Faction::Egypt && view.rule_experiments.egypt_nile();
+    let mita = faction == Faction::Inca && view.rule_experiments.inca_mita();
     let growth = d.next_claim.as_ref().is_some_and(|c| c.worked)
         || d.population_unlocks.iter().any(|u| {
             u.population > city.population && matches!(u.item, ProductionItem::Building { .. })
@@ -30,6 +31,9 @@ pub fn choose(view: &PlayerView, city: CityId) -> Option<ProductionItem> {
         7
     } else if growth {
         3
+    } else if mita {
+        // Inca's Mit'a army Food upkeep and Imperial Granaries (+50 net Food) make surplus Food valuable.
+        4
     } else {
         0
     };
@@ -40,7 +44,7 @@ pub fn choose(view: &PlayerView, city: CityId) -> Option<ProductionItem> {
         food_weight
     };
     let science_weight = if TechId::ALL.iter().all(|t| view.research.known.contains(t)) {
-        if view.research.science_conversion == ScienceConversion::Gold {
+        if view.research.science_conversion == ScienceConversion::Gold && !mita {
             4
         } else {
             0
@@ -52,11 +56,15 @@ pub fn choose(view: &PlayerView, city: CityId) -> Option<ProductionItem> {
         if nile {
             y.food = y.food * view.rule_experiments.egypt_nile_food_percent() / 100;
             y.production = 0;
+        } else if mita {
+            y.production += y.production * data::INCA_MITA_PRODUCTION_PERCENT / 100;
+            y.gold = 0;
         }
         y
     };
+    let gold_weight = if mita { 0 } else { 8 };
     let points = |y: Yields| {
-        8 * y.gold
+        gold_weight * y.gold
             + science_weight * y.science
             + production_weight * y.production
             + food_weight * y.food

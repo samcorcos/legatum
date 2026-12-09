@@ -400,6 +400,9 @@ impl Planner<'_> {
     /// treasury among its living empires (whichever of them accepts must afford it), at most
     /// `TRIBUTE_MAX`; 0 when that is under `MIN_DEAL_GOLD`.
     pub(crate) fn tribute(&self, enemy: TeamId) -> i32 {
+        if self.no_gold() {
+            return 0;
+        }
         let v = self.view();
         let treasury = v
             .players

@@ -94,6 +94,22 @@ const PIECES: Partial<Record<Faction, Record<string, PieceSpec>>> = {
       rules: [{ text: `+${RULES.cossackHomelandPercent}% combat strength in or next to own territory.`, tone: 'good' }],
     },
   },
+  Inca: {
+    'b:Roadworks': {
+      against: building('Roadworks'),
+      rules: [
+        { text: `Links cities within ${RULES.tambosRange} tiles (${RULES.railwaysTambosRange} after Railways).`, tone: 'good' },
+        { text: `Friendly units resting here heal +${RULES.tambosHealBonus} health faster.`, tone: 'good' },
+      ],
+    },
+    'u:CompositeArcher': {
+      against: unit('CompositeArcher'),
+      rules: [
+        { text: 'Ignores Hills and Forest movement penalties.', tone: 'good' },
+        { text: `+${RULES.specialUnitNumbers.warakaqHillsBonusPercent}% ranged strength when attacking from Hills.`, tone: 'good' },
+      ],
+    },
+  },
 };
 
 /** The item keys that have a comparison for `faction`. */

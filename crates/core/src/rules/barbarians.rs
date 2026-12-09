@@ -1271,9 +1271,16 @@ pub fn clear_camps(state: &mut GameState, events: &mut Vec<Event>) {
         match clearer {
             Some((unit, by)) => {
                 // The Celts (and their team) get nothing for a camp their own rite raised.
-                let gold = match camp.rite {
-                    Some(raiser) if state.team_of(raiser) == state.team_of(by) => 0,
-                    _ => gold,
+                let gold = if crate::data::no_gold_rules(
+                    state.setup.rule_experiments.faction_rules_off,
+                    state.player(by).faction,
+                ) {
+                    0
+                } else {
+                    match camp.rite {
+                        Some(raiser) if state.team_of(raiser) == state.team_of(by) => 0,
+                        _ => gold,
+                    }
                 };
                 let p = state.player_mut(by);
                 p.gold = crate::validation::credit_gold(p.gold, gold);

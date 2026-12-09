@@ -158,13 +158,15 @@ pub(crate) fn tech_unlocks_for(
         .filter_map(|item| {
             let tech = data::item_requires_for_rules(state.setup.rule_experiments, item)?;
             let cost = economy::production_cost(state, player, item);
+            let no_gold =
+                data::no_gold_rules(state.setup.rule_experiments.faction_rules_off, p.faction);
             let mut unlock = TechUnlock {
                 tech,
                 item,
                 name: String::new(),
                 cost,
                 cost_breakdown: cost_breakdown(state, player, item),
-                buy_cost: (!economy::is_unbuyable(item))
+                buy_cost: (!no_gold && !economy::is_unbuyable(item))
                     .then_some(economy::buy_price_for(state, player, cost)),
                 yields: Yields::ZERO,
                 city_strength: 0,

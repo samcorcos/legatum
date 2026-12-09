@@ -372,6 +372,28 @@ pub fn fight_reislaufer_bonus_for_rules(
 /// The breakdown line of the Chariot Archer's volley against the melee line (states the percentage).
 pub const CHARIOT_VOLLEY_LABEL: &str = "Shooting melee units (+40%)";
 
+/// The breakdown line of the Inca Warak'aq's ranged attack from Hills.
+pub const WARAKAQ_HILLS_LABEL: &str = "Warak'aq: high ground (+20%)";
+
+/// Bonus ranged strength for an Inca Warak'aq shooting from Hills (`data::WARAKAQ_HILLS_BONUS_PERCENT`
+/// of its ranged strength, rounded down).
+pub fn add_warakaq_hills_bonus_rules(
+    b: &mut Breakdown,
+    off: FactionRuleSet,
+    made_by: Faction,
+    kind: UnitKind,
+    ranged: bool,
+    attacker_terrain: Terrain,
+) {
+    if ranged && attacker_terrain == Terrain::Hills && data::is_warakaq_rules(off, made_by, kind) {
+        let base = data::unit_stats_for_rules(off, made_by, kind).ranged;
+        let bonus = base * data::WARAKAQ_HILLS_BONUS_PERCENT / 100;
+        if bonus != 0 {
+            b.add(WARAKAQ_HILLS_LABEL, bonus);
+        }
+    }
+}
+
 /// The extra an Egyptian Chariot Archer's shot gets against a melee-line unit
 /// (`data::CHARIOT_ARCHER_VOLLEY_PERCENT` of its own ranged strength, rounded down; Sam,
 /// 2026-11-25): only for its own shot (`attacker_side && shot`), never defending, and only while

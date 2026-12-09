@@ -16,6 +16,7 @@ const BUILDING_CARDS: Record<string, string[]> = {
   Egypt: ['Royal Granary'],
   Rome: ['Castrum'],
   Russia: ['Zemstvo'],
+  Inca: ['Tambos'],
 };
 
 const GOAL_BUILDINGS = new Set(['ImperialDiwan', 'YamRelayStation', 'RoyalTomb']);
@@ -91,7 +92,7 @@ describe('faction sheet cards', () => {
     expect(host.querySelector('.fs-sheet-name')!.textContent).toBe(FACTION_INFO.Athens.name);
   });
 
-  it('flags beta factions with a Beta tag and omits it on non-beta factions', () => {
+  it('flags beta factions (Russia, Inca) with a Beta tag and omits it on non-beta factions', () => {
     for (const f of FACTIONS) {
       const badge = sheetOf(f).querySelector('[data-testid="fs-beta"]');
       if (FACTION_SHEETS[f].beta) {
@@ -101,5 +102,6 @@ describe('faction sheet cards', () => {
       }
     }
     expect(FACTION_SHEETS.Russia.beta).toBe(true);
+    expect(FACTION_SHEETS.Inca.beta).toBe(true);
   });
 });

@@ -1345,6 +1345,13 @@ impl GameState {
         let river = step - base;
         Some(if self.is_chariot_archer(u) {
             crate::data::chariot_step_cost(base, self.unit_moves_of(u)) + river
+        } else if self.is_warakaq(u)
+            && self
+                .map
+                .get(to)
+                .is_some_and(|t| matches!(t.terrain, Terrain::Hills | Terrain::Forest))
+        {
+            1 + river
         } else {
             step
         })
@@ -1365,6 +1372,16 @@ impl GameState {
     pub fn is_chariot_archer(&self, u: &Unit) -> bool {
         !u.owner.is_barbarian()
             && crate::data::is_chariot_archer_rules(
+                self.setup.rule_experiments.faction_rules_off,
+                self.made_by(u),
+                u.kind,
+            )
+    }
+
+    /// Whether `u` is an Inca Warak'aq (`data::is_warakaq_rules`).
+    pub fn is_warakaq(&self, u: &Unit) -> bool {
+        !u.owner.is_barbarian()
+            && crate::data::is_warakaq_rules(
                 self.setup.rule_experiments.faction_rules_off,
                 self.made_by(u),
                 u.kind,

@@ -180,7 +180,11 @@ pub fn try_new_game(setup: &GameSetup) -> Result<GameState, String> {
     let start_gold = data::START_GOLD;
     let rules = setup.rule_experiments;
     for player in &mut state.players {
-        player.gold = start_gold;
+        let no_gold = data::no_gold_rules(rules.faction_rules_off, player.faction);
+        player.gold = if no_gold { 0 } else { start_gold };
+        if no_gold {
+            player.science_conversion = ScienceConversion::Production;
+        }
         // A technology that gives this faction nothing is skipped: known from the start.
         player
             .techs

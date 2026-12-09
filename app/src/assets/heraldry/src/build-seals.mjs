@@ -547,6 +547,36 @@ function russia(S) {
   );
 }
 
+function inca(S) {
+  // Inti, the Inca golden sun: 16 alternating long straight rays and shorter leaf-flamed rays around a solar disc with eyes and brow.
+  const rays = [];
+  for (let i = 0; i < 16; i++) {
+    const a = i * 22.5;
+    if (i % 2 === 0) {
+      rays.push(poly([polar(C, C, 174, a), polar(C, C, 92, a - 6.5), polar(C, C, 92, a + 6.5)]));
+    } else {
+      rays.push(poly([polar(C, C, 148, a), polar(C, C, 92, a - 5.2), polar(C, C, 92, a + 5.2)]));
+    }
+  }
+  S.solid(rays.join(''), { halo: 2.5, clip: 'field' });
+  for (let i = 0; i < 16; i += 2) {
+    const a = i * 22.5;
+    S.cut(line(polar(C, C, 94, a), polar(C, C, 166, a)), 1.3);
+  }
+  S.solid(circle(C, C, 84), { halo: 4 });
+  S.cut(circle(C, C, 74) + circle(C, C, 64), 1.6);
+  S.shade(band(C, C, 64, 74, -40, 140), { a: 55, s: 3.2, w: 1 });
+  // serene engraved solar face
+  S.cut(
+    'M214 240Q230 228 246 240M266 240Q282 228 298 240' +
+    'M222 250Q232 244 242 250Q232 256 222 250Z' +
+    'M270 250Q280 244 290 250Q280 256 270 250Z' +
+    'M256 246V270M246 270H266' +
+    'M234 286Q256 298 278 286',
+    2.2,
+  );
+}
+
 const FACTIONS = {
   switzerland: ['Switzerland', switzerland],
   india: ['India', india],
@@ -560,6 +590,7 @@ const FACTIONS = {
   egypt: ['Egypt', egypt],
   rome: ['Rome', rome],
   russia: ['Russia', russia],
+  inca: ['Inca', inca],
 };
 
 const only = process.argv[2];
@@ -664,6 +695,18 @@ const GLYPHS = {
     fill('M5 17.4C5.2 11.4 8.2 8.2 12 7.8C15.8 8.2 18.8 11.4 19 17.4Q12 16.2 5 17.4Z'),
     fill('M3.2 18.2Q12 16.9 20.8 18.2C21.4 19.9 21 21.6 19.6 22.1Q12 21 4.4 22.1C3 21.6 2.6 19.9 3.2 18.2Z'),
   ],
+  inca: () => {
+    const rays = [];
+    for (let i = 0; i < 12; i++) {
+      const a = i * 30;
+      const r = i % 2 === 0 ? 11.2 : 9.4;
+      rays.push(poly([polar(12, 12, r, a), polar(12, 12, 5.4, a - 11), polar(12, 12, 5.4, a + 11)]));
+    }
+    return [
+      fill(rays.join('')),
+      fill(circle(12, 12, 5.4)),
+    ];
+  },
 };
 
 for (const [key, draw] of Object.entries(GLYPHS)) {
