@@ -75,6 +75,9 @@ const STANDIN_ZOOM = 0.62;
  */
 /** Frames before a chunk that failed to draw is tried again. */
 const RETRY_FRAMES = 20;
+/** Deferred soft-layer rebuild cadence and cap when allocation transiently fails during recovery. */
+const SOFT_RETRY_INTERVAL = 4;
+const MAX_SOFT_RETRIES = 4;
 const HOLD_SCALE_MAX = 2;
 const HOLD_SCALE_MIN = 0.55;
 const ZOOM_HOLD_MS = 250;
@@ -365,6 +368,9 @@ export class TerrainCache {
   private failedAt = new Map<string, number>();
   private failures = 0;
   private auditAll = false;
+  private softRebuildPending = false;
+  private softRetryAt = 0;
+  private softRetries = 0;
   private readonly onChunkRestored = () => { this.auditAll = true; };
   private zoomChangedAt = -Infinity;
   private curLevel = -1;
@@ -801,11 +807,15 @@ export class TerrainCache {
     try {
       this.buildSoft();
       for (const c of prevPool.values()) { c.width = 0; c.height = 0; }
+      this.softRebuildPending = false;
+      this.softRetries = 0;
       return true;
     } catch {
       for (const c of freshPool.values()) { c.width = 0; c.height = 0; }
       this.softPool = prevPool;
       this.soft = prevSoft;
+      this.softRebuildPending = true;
+      this.softRetryAt = this.frame + SOFT_RETRY_INTERVAL;
       return false;
     }
   }
@@ -1053,10 +1063,18 @@ export class TerrainCache {
       }
     }
     this.landRelief();
+    if (this.softRebuildPending && this.softRetries < MAX_SOFT_RETRIES) {
+      if (this.frame >= this.softRetryAt) {
+        this.softRetries++;
+        if (this.tryRebuildSoft()) {
+          for (const ch of this.chunks.values()) ch.stale = true;
+        }
+      }
+    }
     const dpr = this.dpr;
     const eff = cam.zoom * dpr;
     const t0 = performance.now();
-    let pending = false;
+    let pending = this.softRebuildPending && this.softRetries < MAX_SOFT_RETRIES;
     if (cam.zoom !== this.lastZoom) {
       if (!Number.isNaN(this.lastZoom)) this.zoomingIn = cam.zoom > this.lastZoom;
       this.lastZoom = cam.zoom;
@@ -1282,6 +1300,7 @@ export class TerrainCache {
       this.patterns.clear();
       this.resetScratchAndDetail();
       this.rebuildReliefCanvases();
+      this.softRetries = 0;
       this.tryRebuildSoft();
       return true;
     }

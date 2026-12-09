@@ -252,4 +252,69 @@ describe('TerrainCache backing-store recovery', () => {
 
     cache.dispose();
   });
+
+  it('defers and retries a failed soft-layer rebuild when the old soft pool had transparent pixels and allocation recovers', () => {
+    const cache = new TerrainCache(minimalView(), MAP_STYLES.atlas, 1);
+    const internal = cache as unknown as {
+      soft: { color: { canvas: FakeCanvas } } | null;
+      softPool: Map<string, FakeCanvas>;
+    };
+    const oldColor = internal.softPool.get('color')!;
+    // Simulate a restored soft context whose pixels were cleared to transparent.
+    oldColor.ctx.lost = false;
+    oldColor.ctx.alpha = 0;
+
+    // Reject replacement allocations during the forced reset.
+    class NullCtxCanvas extends FakeCanvas {
+      override getContext() {
+        return null as unknown as FakeCtx;
+      }
+    }
+    (globalThis as unknown as { OffscreenCanvas: unknown }).OffscreenCanvas = NullCtxCanvas;
+    expect(() => cache.auditBackingStores(true)).not.toThrow();
+    expect(internal.softPool.get('color')).toBe(oldColor);
+
+    // Restore allocation and draw the same view: deferred retry should replace the transparent soft layer.
+    (globalThis as unknown as { OffscreenCanvas: unknown }).OffscreenCanvas = FakeCanvas;
+    const screen = new FakeCanvas(512, 512);
+    for (let i = 0; i < 8; i++) {
+      cache.draw(screen.getContext() as unknown as CanvasRenderingContext2D, { x: 100, y: 100, zoom: 1 }, 512, 512, 0);
+    }
+
+    const newColor = internal.softPool.get('color')!;
+    expect(newColor).not.toBe(oldColor);
+    expect(oldColor.width).toBe(0);
+    expect(newColor.ctx.getImageData(0, 0, 1, 1).data[3]).toBe(255);
+    cache.dispose();
+  });
+
+  it('stops retrying deferred soft-layer rebuilds after the bounded retry cap under persistent allocation failure', () => {
+    const cache = new TerrainCache(minimalView(), MAP_STYLES.atlas, 1);
+    let softNullAllocations = 0;
+    class CountingNullCanvas extends FakeCanvas {
+      constructor(w: number, h: number) {
+        super(w, h);
+        // Soft-layer canvases are world-scaled (not 512x512 chunks).
+        if (w !== 512 || h !== 512) softNullAllocations++;
+      }
+      override getContext() {
+        return null as unknown as FakeCtx;
+      }
+    }
+    (globalThis as unknown as { OffscreenCanvas: unknown }).OffscreenCanvas = CountingNullCanvas;
+    cache.auditBackingStores(true);
+
+    const screen = new FakeCanvas(512, 512);
+    for (let i = 0; i < 20; i++) {
+      cache.draw(screen.getContext() as unknown as CanvasRenderingContext2D, { x: 100, y: 100, zoom: 1 }, 512, 512, 0);
+    }
+    const afterCap = softNullAllocations;
+    expect(afterCap).toBeGreaterThan(1);
+    for (let i = 0; i < 20; i++) {
+      cache.draw(screen.getContext() as unknown as CanvasRenderingContext2D, { x: 100, y: 100, zoom: 1 }, 512, 512, 0);
+    }
+    // No further soft-layer retry allocations once the bounded cap is reached.
+    expect(softNullAllocations).toBe(afterCap);
+    cache.dispose();
+  });
 });
