@@ -218,11 +218,42 @@ describe('TerrainCache backing-store recovery', () => {
     chunks.set(`${targetLevel}:0:0`, { canvas: restoredBlank, level: targetLevel, cx: 0, cy: 0, stale: false, used: 1, awaits: null, byArt: false });
 
     const screen = new FakeCanvas(512, 512);
-    cache.draw(screen.getContext() as unknown as CanvasRenderingContext2D, { x: 100, y: 100, zoom: 1 }, 512, 512, 0);
+    // The visible-chunk alpha probe is throttled to BLANK_CHECK_EVERY (24 on non-WebKit, 6 on WebKit).
+    for (let i = 0; i < 24 && chunks.has(`${targetLevel}:0:0`); i++) {
+      cache.draw(screen.getContext() as unknown as CanvasRenderingContext2D, { x: 100, y: 100, zoom: 1 }, 512, 512, 0);
+    }
 
     expect(restoredBlank.width).toBe(0);
     expect(chunks.has(`${targetLevel}:0:0`)).toBe(false);
     expect(cache.lastStats.missing).toBeGreaterThan(0);
+    cache.dispose();
+  });
+
+  it('throttles visible-chunk getImageData probes over 48 consecutive healthy draws', () => {
+    const cache = new TerrainCache(minimalView(), MAP_STYLES.atlas, 1);
+    const chunks = (cache as unknown as {
+      chunks: Map<string, { canvas: FakeCanvas; level: number; cx: number; cy: number; stale: boolean; used: number; awaits: null; byArt: boolean }>;
+    }).chunks;
+
+    const targetLevel = TerrainCache.levelFor(1);
+    let readbacks = 0;
+    const healthy = new FakeCanvas(512, 512);
+    const origGetImageData = healthy.ctx.getImageData;
+    healthy.ctx.getImageData = (x, y, w, h) => {
+      readbacks++;
+      return origGetImageData(x, y, w, h);
+    };
+    chunks.set(`${targetLevel}:0:0`, { canvas: healthy, level: targetLevel, cx: 0, cy: 0, stale: false, used: 1, awaits: null, byArt: false });
+
+    const screen = new FakeCanvas(512, 512);
+    for (let i = 0; i < 48; i++) {
+      cache.draw(screen.getContext() as unknown as CanvasRenderingContext2D, { x: 100, y: 100, zoom: 1 }, 512, 512, 0);
+    }
+
+    // At most 1 readback per BLANK_CHECK_EVERY draws (2 in 48 draws on non-WebKit, 8 on WebKit), never per frame.
+    expect(readbacks).toBeGreaterThan(0);
+    expect(readbacks).toBeLessThanOrEqual(8);
+    expect(chunks.has(`${targetLevel}:0:0`)).toBe(true);
     cache.dispose();
   });
 

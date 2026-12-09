@@ -368,6 +368,7 @@ export class TerrainCache {
   private failedAt = new Map<string, number>();
   private failures = 0;
   private auditAll = false;
+  private probeCursor = 0;
   private softRebuildPending = false;
   private softRetryAt = 0;
   private softRetries = 0;
@@ -1175,16 +1176,17 @@ export class TerrainCache {
         }
       }
     }
-    // Probe one present visible chunk per draw (round-robin) to catch detached canvases that silently cleared and
-    // restored between frames (`isContextLost() === false` with alpha 0); a hit sweeps the entire cache.
-    if (!this.auditAll && visible.length) {
+    // Probe one present visible chunk every BLANK_CHECK_EVERY draws (round-robin) to catch detached canvases
+    // that silently cleared and restored between frames (`isContextLost() === false` with alpha 0) without a
+    // per-frame GPU readback or triggering Chrome's software de-acceleration heuristic; a hit sweeps the cache.
+    if (!this.auditAll && visible.length && this.frame % BLANK_CHECK_EVERY === 0) {
       const presentVisible: [number, number][] = [];
       for (const cell of visible) {
         const ch = this.chunks.get(`${level}:${cell[0]}:${cell[1]}`);
         if (ch && !ch.stale) presentVisible.push(cell);
       }
       if (presentVisible.length) {
-        const [px, py] = presentVisible[this.frame % presentVisible.length];
+        const [px, py] = presentVisible[this.probeCursor++ % presentVisible.length];
         const probeKey = `${level}:${px}:${py}`;
         const probeCh = this.chunks.get(probeKey);
         if (probeCh && this.isBlank(probeCh)) {
