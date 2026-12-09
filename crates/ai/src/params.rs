@@ -123,11 +123,11 @@ macro_rules! decision_params {
                 Ok(())
             }
 
-            fn validate(&self, faction: Faction) -> Result<(), String> {
-                self.reject_retired_nonzero(&format!("faction_overrides.{faction:?}"))?;
+            fn validate_scope(&self, scope: &str) -> Result<(), String> {
+                self.reject_retired_nonzero(scope)?;
                 $(if let Some(value) = self.$field {
                     if !($min..=$max).contains(&value) {
-                        return Err(format!("faction_overrides.{faction:?}.{} must be within {}..={}",
+                        return Err(format!("{scope}.{} must be within {}..={}",
                             stringify!($field), $min, $max));
                     }
                 })*
@@ -148,17 +148,6 @@ macro_rules! decision_params {
                     $(stringify!($field) => { self.$field = Some(value); true })*
                     _ => false,
                 }
-            }
-
-            fn validate_global(&self) -> Result<(), String> {
-                self.reject_retired_nonzero("explicit_decisions")?;
-                $(if let Some(value) = self.$field {
-                    if !($min..=$max).contains(&value) {
-                        return Err(format!("explicit_decisions.{} must be within {}..={}",
-                            stringify!($field), $min, $max));
-                    }
-                })*
-                Ok(())
             }
 
             const RETIRED_FIELD_COUNT: usize = RETIRED_GENES.len();
@@ -896,9 +885,10 @@ pub const BUILTIN_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
 /// economy (100) and science (95) with disciplined post-opening aggression (25).
 pub const HARD_ROME_BASE_KNOBS: Knobs = Knobs::new(75, 65, 95, 100, 25);
 
-/// Hard Sparta's base personality before difficulty scaling (#1050): raises mid-game
-/// economy (95), science (80), and expansion (75) while Easy/Normal keep `Knobs::for_faction`.
-pub const HARD_SPARTA_BASE_KNOBS: Knobs = Knobs::new(75, 55, 80, 95, 55);
+/// Hard Sparta's base personality before difficulty scaling (#1050): lifts mid-game
+/// science (80 -> 95) and economy (95 -> 100) while curbing overextended post-opening
+/// aggression (55 -> 30). Easy/Normal keep `Knobs::for_faction`.
+pub const HARD_SPARTA_BASE_KNOBS: Knobs = Knobs::new(75, 55, 95, 100, 30);
 
 /// Hard Athens's base personality before difficulty scaling (#1115): pushes wide Lyceum
 /// expansion (`expansion = 100`) and mid-game economy (`economy = 90`) with a lean-but-firm
@@ -935,28 +925,6 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Rome, "veteran_value_percent", 50),
     (Faction::Rome, "war_siege", 120),
     (Faction::Rome, "recover_hp", 50),
-    // Hard Sparta (#1050): keep the committed conquest opening while clearing legacy
-    // pre-upkeep war-bloat/detour overrides and raising the recovery floor to 50.
-    // Easy and Normal keep `BUILTIN_FACTION_DECISIONS`.
-    (Faction::Sparta, "army_hard_extra", 0),
-    (Faction::Sparta, "army_item_bonus", 0),
-    (Faction::Sparta, "sparta_march_min_hp", 50),
-    (Faction::Sparta, "sparta_conquest_bundle", 0),
-    (Faction::Sparta, "sparta_force_campaign", 0),
-    (Faction::Sparta, "second_front_temperament", 0),
-    (Faction::Sparta, "march_ignores_dead_war", 0),
-    (Faction::Sparta, "march_ignores_second_war", 0),
-    (Faction::Sparta, "feudalism_bias", 0),
-    (Faction::Sparta, "chivalry_bias", 0),
-    (Faction::Sparta, "strike_eagerness", 0),
-    (Faction::Sparta, "roadworks_war_base", 0),
-    (Faction::Sparta, "roadworks_war_per_enemy", 0),
-    (Faction::Sparta, "early_campaign_value", 0),
-    (Faction::Sparta, "walled_prize", 0),
-    (Faction::Sparta, "chain_press", 0),
-    (Faction::Sparta, "open_followup", 0),
-    (Faction::Sparta, "lone_city_strike", 0),
-    (Faction::Sparta, "early_prize_opening", 0),
     // Hard Athens (#1115): accelerate wide Lyceum expansion (`settler_min_site_score`,
     // `settler_chain_priority`, `settler_open_cities`, `settler_priority`, `opening_chain_turn`),
     // lift legacy building/military/economy handicaps, and add frontier defense & war discipline
@@ -1004,9 +972,7 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::India, "war_siege", 180),
 ];
 
-/// Hard Byzantium replacement table (replaces the 51 legacy pre-upkeep / pre-Buy-a-City
-/// `BUILTIN_FACTION_DECISIONS` entries for Hard Byzantium only, leaving Easy and Normal on
-/// `BUILTIN_FACTION_DECISIONS` so Easy/Normal tape pins stay bit-identical).
+/// Hard Byzantium replacement table (replaces legacy `BUILTIN_FACTION_DECISIONS` for Hard only).
 const BUILTIN_HARD_BYZANTIUM_DECISIONS: &[(&str, i32)] = &[
     ("army_hard_extra", 1),
     ("army_rush_extra", 2),
@@ -1025,6 +991,34 @@ const BUILTIN_HARD_BYZANTIUM_DECISIONS: &[(&str, i32)] = &[
     ("veteran_infantry_bonus", 150),
     ("walls_near_enemy_bonus", 150),
     ("war_siege", 250),
+];
+
+/// Hard Sparta replacement table (#1050): keeps the committed Hoplite opening and combat
+/// discipline while compensating Sparta's +50% non-military build cost and curbing 2nd fronts.
+const BUILTIN_HARD_SPARTA_DECISIONS: &[(&str, i32)] = &[
+    ("approach_scout", 1),
+    ("army_hard_extra", 0),
+    ("army_military_bonus", 0),
+    ("campaign_march_patience", 12),
+    ("campaign_wall_cost", 120),
+    ("contain_march_outlook", 1),
+    ("contain_stack_weight", 35),
+    ("early_campaign_muster", 1),
+    ("engaged_assault_keep", 1),
+    ("infantry_bonus", 100),
+    ("planned_stage", 1),
+    ("production_building_percent", 145),
+    ("production_settler_percent", 135),
+    ("research_economy_percent", 115),
+    ("research_science_percent", 115),
+    ("second_front_temperament", -50),
+    ("sparta_conquest_bundle", 0),
+    ("sparta_march_min_hp", 50),
+    ("storm_forecast", 2),
+    ("target_wall_cost", 180),
+    ("walls_near_enemy_bonus", 150),
+    ("war_shrine_drive", 1),
+    ("war_siege", 150),
 ];
 
 impl DecisionParams {
@@ -1061,46 +1055,43 @@ impl DecisionParams {
     ) -> Self {
         let shared = Self::default();
         let orig = self;
-        if faction == Faction::Byzantium && difficulty == AiDifficulty::Hard {
-            for &(name, value) in BUILTIN_HARD_BYZANTIUM_DECISIONS {
-                if !explicit.is_present(name) && orig.get_named(name) == shared.get_named(name) {
-                    let known = self.set_named(name, value);
-                    debug_assert!(
-                        known,
-                        "unknown gene {name} in BUILTIN_HARD_BYZANTIUM_DECISIONS"
-                    );
-                }
+        let apply = |dst: &mut Self, name: &str, value: i32, table: &str| {
+            if !explicit.is_present(name) && orig.get_named(name) == shared.get_named(name) {
+                let known = dst.set_named(name, value);
+                debug_assert!(known, "unknown gene {name} in {table}");
+            }
+        };
+        if difficulty == AiDifficulty::Hard
+            && let Some((table, entries)) = match faction {
+                Faction::Byzantium => Some((
+                    "BUILTIN_HARD_BYZANTIUM_DECISIONS",
+                    BUILTIN_HARD_BYZANTIUM_DECISIONS,
+                )),
+                Faction::Sparta => Some((
+                    "BUILTIN_HARD_SPARTA_DECISIONS",
+                    BUILTIN_HARD_SPARTA_DECISIONS,
+                )),
+                _ => None,
+            }
+        {
+            for &(name, value) in entries {
+                apply(&mut self, name, value, table);
             }
             return self;
         }
         for &(f, name, value) in BUILTIN_FACTION_DECISIONS {
-            if f == faction
-                && !explicit.is_present(name)
-                && orig.get_named(name) == shared.get_named(name)
-            {
-                let known = self.set_named(name, value);
-                debug_assert!(known, "unknown gene {name} in BUILTIN_FACTION_DECISIONS");
+            if f == faction {
+                apply(&mut self, name, value, "BUILTIN_FACTION_DECISIONS");
             }
         }
         if difficulty == AiDifficulty::Hard {
             for &(f, name, value) in BUILTIN_HARD_FACTION_DECISIONS {
-                if f == faction
-                    && !explicit.is_present(name)
-                    && orig.get_named(name) == shared.get_named(name)
-                {
-                    let known = self.set_named(name, value);
-                    debug_assert!(
-                        known,
-                        "unknown gene {name} in BUILTIN_HARD_FACTION_DECISIONS"
-                    );
+                if f == faction {
+                    apply(&mut self, name, value, "BUILTIN_HARD_FACTION_DECISIONS");
                 }
             }
-            if faction == Faction::Mongols
-                && self.mongol_horde > 0
-                && !explicit.is_present("second_front_temperament")
-                && orig.second_front_temperament == shared.second_front_temperament
-            {
-                self.second_front_temperament = -50;
+            if faction == Faction::Mongols && self.mongol_horde > 0 {
+                apply(&mut self, "second_front_temperament", -50, "Hard Mongols");
             }
         }
         self
@@ -1400,9 +1391,10 @@ impl AiParams {
             }
         }
         self.decisions.validate()?;
-        self.explicit_decisions.validate_global()?;
+        self.explicit_decisions
+            .validate_scope("explicit_decisions")?;
         for (faction, overrides) in &self.faction_overrides {
-            overrides.validate(*faction)?;
+            overrides.validate_scope(&format!("faction_overrides.{faction:?}"))?;
         }
         Ok(())
     }
@@ -2131,7 +2123,7 @@ mod tests {
                 params
                     .decisions_for(Faction::Sparta, AiDifficulty::Hard)
                     .second_front_temperament,
-                0
+                -50
             );
         }
 
@@ -2173,7 +2165,7 @@ mod tests {
                 params
                     .decisions_for(Faction::Sparta, AiDifficulty::Hard)
                     .second_front_temperament,
-                0
+                -50
             );
         }
 
@@ -2237,7 +2229,7 @@ mod tests {
             legacy_untouched
                 .decisions_for(Faction::Sparta, AiDifficulty::Hard)
                 .second_front_temperament,
-            0
+            -50
         );
 
         // (b) Renamed pre-PR dump
@@ -2268,7 +2260,7 @@ mod tests {
             legacy_renamed
                 .decisions_for(Faction::Sparta, AiDifficulty::Hard)
                 .second_front_temperament,
-            0
+            -50
         );
 
         // (c) Pre-PR dump with one `faction_overrides` entry
@@ -2302,7 +2294,7 @@ mod tests {
             legacy_with_fo
                 .decisions_for(Faction::Sparta, AiDifficulty::Hard)
                 .second_front_temperament,
-            0
+            -50
         );
 
         // Faction-specific equal-default overrides must also win over Hard Rome defaults.
