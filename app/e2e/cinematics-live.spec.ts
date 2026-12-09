@@ -35,7 +35,7 @@ async function skipToCard(page: Page) {
   await expect(page.locator('.et-skip')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.locator('video')).toHaveCount(0);
-  await expect(page.getByTestId('unit-intro').getByRole('button', { name: 'Continue', exact: true })).toBeFocused();
+  await expect(page.getByTestId('unit-intro').getByRole('button', { name: /^Continue\b/ })).toBeFocused();
 }
 test('current wonder media decode independently of completion events', async ({ page }) => {
   test.setTimeout(120000);
@@ -77,7 +77,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1000, height: 600
         if (identity.id === 'cossack' && !Object.hasOwn(manifest.films, 'unit/cossack')) {
           const card = page.getByTestId('unit-intro');
           await expect(card.getByRole('heading', { name: 'Cossack' })).toBeVisible();
-          await expect(card.getByRole('button', { name: 'Continue', exact: true })).toBeFocused();
+          await expect(card.getByRole('button', { name: /^Continue\b/ })).toBeFocused();
           await expect(page.locator('video')).toHaveCount(0);
         } else {
           await playing(page, `unit/${identity.id}`);
@@ -86,7 +86,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1000, height: 600
         const box = await page.getByTestId('unit-intro').boundingBox();
         expect(box!.x).toBeGreaterThanOrEqual(-1); expect(box!.width).toBeLessThanOrEqual(viewport.width + 1);
         await page.waitForTimeout(650);
-        await page.getByTestId('unit-intro').getByRole('button', { name: 'Continue', exact: true }).click();
+        await page.getByTestId('unit-intro').getByRole('button', { name: /^Continue\b/ }).click();
       }
     });
     test('all acquisition mappings retain full cards with animations disabled', async ({ page }) => {
@@ -107,9 +107,9 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1000, height: 600
       await expect(page.locator('video')).toHaveJSProperty('muted', true);
       // Do not dispatch ended or seek: let the full remote clip end naturally.
       await expect(page.getByTestId('unit-intro-film')).toHaveCount(0, { timeout: 20000 });
-      await expect(page.getByTestId('unit-intro').getByRole('button', { name: 'Continue', exact: true })).toBeFocused();
+      await expect(page.getByTestId('unit-intro').getByRole('button', { name: /^Continue\b/ })).toBeFocused();
       await page.waitForTimeout(650);
-      await page.getByTestId('unit-intro').getByRole('button', { name: 'Continue', exact: true }).click();
+      await page.getByTestId('unit-intro').getByRole('button', { name: /^Continue\b/ }).click();
       await playing(page, 'unit/archer'); await skipToCard(page);
     });
     test('failed acquisition, repeat and load baseline do not create introductions', async ({ page }) => {
@@ -131,9 +131,9 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1000, height: 600
       await page.route('https://cinematics.playlegatum.com/**', route => route.abort('failed'));
       await inject(page, { kind: 'CombatDrone', queue: true });
       await expect(page.getByTestId('unit-intro-film')).toHaveCount(0);
-      await expect(page.getByTestId('unit-intro').getByRole('button', { name: 'Continue', exact: true })).toBeFocused();
+      await expect(page.getByTestId('unit-intro').getByRole('button', { name: /^Continue\b/ })).toBeFocused();
       await page.waitForTimeout(650);
-      await page.getByTestId('unit-intro').getByRole('button', { name: 'Continue', exact: true }).click();
+      await page.getByTestId('unit-intro').getByRole('button', { name: /^Continue\b/ }).click();
       await expect(page.getByTestId('unit-intro').locator('h2')).toHaveText('Archer');
       await expect(page.getByTestId('unit-intro-film')).toHaveCount(0);
     });
