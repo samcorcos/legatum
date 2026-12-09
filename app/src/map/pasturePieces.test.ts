@@ -1,9 +1,10 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { HEX_SIZE } from './grid';
 import { TOWN_HOUSE_WORLD } from './minePieces';
-import { DETAIL_SCALE, PASTURE_SETS, PASTURE_SHELTER_PX, PASTURE_WORLD_PER_PX, PEN_SCALE, SHELTER_SCALE } from './pasturePieces';
+vi.mock('./forest', () => ({ treesReady: () => true }));
+import { DETAIL_SCALE, loadPasturePieces, PASTURE_SETS, PASTURE_SHELTER_PX, PASTURE_WORLD_PER_PX, pastureLayout, PEN_SCALE, SHELTER_SCALE } from './pasturePieces';
 
 const dir = resolve(__dirname, '../../public/terrain/library/pasture');
 
@@ -20,4 +21,37 @@ it('keeps the fence pen as the anchor piece and shelters smaller than town house
   // Widest pen (192 px) and widest shelter (201 px) stay well inside a hex (72 world units across).
   expect(192 * PASTURE_WORLD_PER_PX * PEN_SCALE).toBeLessThan(HEX_SIZE * 0.5);
   expect(201 * PASTURE_WORLD_PER_PX * SHELTER_SCALE).toBeLessThan(HEX_SIZE * 0.3);
+});
+
+it('keeps every plain pasture piece in place on Ranch and ensures a shelter is always present', async () => {
+  const prevImage = globalThis.Image;
+  class FakeImage {
+    naturalWidth = 100;
+    naturalHeight = 100;
+    onload: (() => void) | null = null;
+    srcVal = '';
+    set src(v: string) {
+      this.srcVal = v;
+      queueMicrotask(() => this.onload?.());
+    }
+  }
+  globalThis.Image = FakeImage as unknown as typeof Image;
+  try {
+    await loadPasturePieces();
+    let sawAddedShelter = false;
+    for (let tile = 0; tile < 20; tile++) {
+      const plain = pastureLayout(tile, 3, false);
+      const ranch = pastureLayout(tile, 3, true);
+      expect(ranch.length - plain.length).toBeLessThanOrEqual(1);
+      if (ranch.length > plain.length) sawAddedShelter = true;
+      for (const p of plain) {
+        expect(ranch.some((r) => r.piece === p.piece && r.dx === p.dx && r.dy === p.dy)).toBe(true);
+      }
+      const shelters = ranch.filter((r) => (r.piece.img as unknown as FakeImage).srcVal.includes('shelter-'));
+      expect(shelters.length).toBe(1);
+    }
+    expect(sawAddedShelter).toBe(true);
+  } finally {
+    globalThis.Image = prevImage;
+  }
 });

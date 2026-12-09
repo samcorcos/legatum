@@ -51,9 +51,10 @@ const pick = (list: MillPiece[], tile: number, k: number, salt: number) => list[
 /**
  * A quarry hex's pieces, stable per tile: one stepped cut face a little above the centre (stepped `shift` sideways
  * away from a city banner), two stacks of dressed stone blocks below and beside it, and one modest working/detail
- * (at most one building at town scale) off to the opposite side. They sit loose on the land with no ground patch.
+ * (at most one building at town scale) off to the opposite side. Deep Quarry (`upgraded`) keeps every plain piece
+ * in the same place and adds a third block stack.
  */
-export function quarryLayout(tile: number, shift = 0): QuarrySpot[] {
+export function quarryLayout(tile: number, shift = 0, upgraded = false): QuarrySpot[] {
   if (!quarryPiecesReady()) return [];
   const flip = rnd(tile, 9, 450) < 0.5 ? -1 : 1;
   // Stepped rock-cut face sits slightly above centre so blocks and workings fan out below it in painter order.
@@ -68,5 +69,11 @@ export function quarryLayout(tile: number, shift = 0): QuarrySpot[] {
   const wa = Math.PI * (1.25 + rnd(tile, 2, 456) * 0.45);
   const wr = HEX_SIZE * (0.32 + rnd(tile, 3, 457) * 0.09);
   out.push({ piece: pick(sets.work, tile, 0, 458), dx: shift - flip * Math.cos(wa) * wr * 1.15, dy: Math.sin(wa) * wr * 0.65 + HEX_SIZE * 0.08 });
+  // Deep Quarry adds a third block stack between the two base stacks without moving any plain piece.
+  if (upgraded) {
+    const a = Math.PI * 0.48 + (rnd(tile, 4, 459) - 0.5) * 0.25;
+    const r = HEX_SIZE * (0.36 + rnd(tile, 4, 460) * 0.08);
+    out.push({ piece: pick(sets.block, tile, 2, 461), dx: shift + flip * Math.cos(a) * r * 1.15, dy: Math.sin(a) * r * 0.68 + HEX_SIZE * 0.06 });
+  }
   return out;
 }

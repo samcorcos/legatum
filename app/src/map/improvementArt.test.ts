@@ -166,41 +166,50 @@ it('draws no disc on a standing Lumber Mill in a forest once its sawmill and log
   expect(fieldsOnly('LumberMill', false, false, 'Forest')).toBe(false);
 });
 
-it('draws no disc on a standing Mine on Hills once its working and spoil-heap art has loaded', () => {
+it('draws no disc on a standing Mine or Deep Mine on Hills once its working and spoil-heap art has loaded', () => {
   mine.loaded = true;
   expect(fieldsOnly('Mine', false, false, 'Hills')).toBe(true);
-  // Pillaged, on other terrain, or without the art, the Mine keeps its disc.
+  expect(fieldsOnly('Mine', false, true, 'Hills')).toBe(true);
+  // Pillaged, on other terrain (plain or Deep Mine), or without the art, the Mine keeps its disc.
   expect(fieldsOnly('Mine', true, false, 'Hills')).toBe(false);
+  expect(fieldsOnly('Mine', true, true, 'Hills')).toBe(false);
   expect(fieldsOnly('Mine', false, false, 'Plains')).toBe(false);
-  // A Deep Mine keeps its own disc painting until it has pieces of its own.
-  expect(fieldsOnly('Mine', false, true, 'Hills')).toBe(false);
+  expect(fieldsOnly('Mine', false, true, 'Plains')).toBe(false);
   mine.loaded = false;
   expect(fieldsOnly('Mine', false, false, 'Hills')).toBe(false);
+  expect(fieldsOnly('Mine', false, true, 'Hills')).toBe(false);
 });
 
-it('draws no disc on a standing Quarry once its cut-face, block and working art has loaded', () => {
+it('draws no disc on a standing Quarry or Deep Quarry once its cut-face, block and working art has loaded', () => {
   quarry.loaded = true;
   expect(fieldsOnly('Quarry', false, false, 'Hills')).toBe(true);
   expect(fieldsOnly('Quarry', false, false, 'Plains')).toBe(true);
-  // Pillaged, Deep Quarry, non-organic, or unloaded art keep the disc.
+  expect(fieldsOnly('Quarry', false, true, 'Hills')).toBe(true);
+  expect(fieldsOnly('Quarry', false, true, 'Plains')).toBe(true);
+  // Pillaged, non-organic, or unloaded art keep the disc.
   expect(fieldsOnly('Quarry', true, false, 'Hills')).toBe(false);
-  expect(fieldsOnly('Quarry', false, true, 'Hills')).toBe(false);
+  expect(fieldsOnly('Quarry', true, true, 'Hills')).toBe(false);
   organic.on = false;
   expect(fieldsOnly('Quarry', false, false, 'Hills')).toBe(false);
+  expect(fieldsOnly('Quarry', false, true, 'Hills')).toBe(false);
   organic.on = true;
   quarry.loaded = false;
   expect(fieldsOnly('Quarry', false, false, 'Hills')).toBe(false);
+  expect(fieldsOnly('Quarry', false, true, 'Hills')).toBe(false);
 });
 
-it('draws no disc on a standing Pasture once its pen and detail art has loaded, while Ranch keeps its disc', () => {
+it('draws no disc on a standing Pasture or Ranch once its pen and detail art has loaded', () => {
   pasture.loaded = true;
   expect(fieldsOnly('Pasture', false, false, 'Grassland')).toBe(true);
-  // Pillaged, Ranch (upgraded), non-organic, or unloaded art keep the disc.
+  expect(fieldsOnly('Pasture', false, true, 'Grassland')).toBe(true);
+  // Pillaged, non-organic, or unloaded art keep the disc.
   expect(fieldsOnly('Pasture', true, false, 'Grassland')).toBe(false);
-  expect(fieldsOnly('Pasture', false, true, 'Grassland')).toBe(false);
+  expect(fieldsOnly('Pasture', true, true, 'Grassland')).toBe(false);
   organic.on = false;
   expect(fieldsOnly('Pasture', false, false, 'Grassland')).toBe(false);
+  expect(fieldsOnly('Pasture', false, true, 'Grassland')).toBe(false);
   organic.on = true;
   pasture.loaded = false;
   expect(fieldsOnly('Pasture', false, false, 'Grassland')).toBe(false);
+  expect(fieldsOnly('Pasture', false, true, 'Grassland')).toBe(false);
 });

@@ -68,11 +68,19 @@ describe('TerrainCache painted improvement ground', () => {
     expect(improvementGroundCode(tile({ terrain: 'Forest', improvement: { kind: 'LumberMill', upgraded: false, pillaged: true } }))).toBe(0);
   });
 
-  it('gives only a plain Mine on Hills a ground code: upgrading to a Deep Mine changes it back so the chunk re-bakes with the disc', () => {
+  it('gives Mine/Deep Mine on Hills and Quarry/Deep Quarry distinct ground codes so chunks re-bake on upgrade', () => {
     const mine = improvementGroundCode(tile({ terrain: 'Hills', improvement: { kind: 'Mine', upgraded: false } }));
+    const deepMine = improvementGroundCode(tile({ terrain: 'Hills', improvement: { kind: 'Mine', upgraded: true } }));
     expect(mine).not.toBe(0);
-    expect(improvementGroundCode(tile({ terrain: 'Hills', improvement: { kind: 'Mine', upgraded: true } }))).toBe(0);
+    expect(deepMine).not.toBe(0);
+    expect(deepMine).not.toBe(mine);
     expect(improvementGroundCode(tile({ terrain: 'Plains', improvement: { kind: 'Mine', upgraded: false } }))).toBe(0);
+    expect(improvementGroundCode(tile({ terrain: 'Plains', improvement: { kind: 'Mine', upgraded: true } }))).toBe(0);
+    const quarry = improvementGroundCode(tile({ terrain: 'Plains', improvement: { kind: 'Quarry', upgraded: false } }));
+    const deepQuarry = improvementGroundCode(tile({ terrain: 'Plains', improvement: { kind: 'Quarry', upgraded: true } }));
+    expect(quarry).not.toBe(0);
+    expect(deepQuarry).not.toBe(0);
+    expect(deepQuarry).not.toBe(quarry);
   });
 
   it('invalidates TerrainCache chunks when a tile builds, upgrades, or loses an improvement', () => {
@@ -117,12 +125,20 @@ describe('TerrainCache painted improvement ground', () => {
     TerrainCache.prototype.update.call(cache as unknown as TerrainCache, makeView({ kind: 'Farm', upgraded: true }) as never);
     expect(staleNear).toHaveBeenCalledTimes(2);
 
-    // Building a Pasture, upgrading it to Ranch, and reverting to Pasture each dirty the chunk so loose pieces clear/return.
+    // Building a Pasture, upgrading it to Ranch, and reverting to Pasture each dirty the chunk.
     TerrainCache.prototype.update.call(cache as unknown as TerrainCache, makeView({ kind: 'Pasture', upgraded: false }) as never);
     expect(staleNear).toHaveBeenCalledTimes(3);
     TerrainCache.prototype.update.call(cache as unknown as TerrainCache, makeView({ kind: 'Pasture', upgraded: true }) as never);
     expect(staleNear).toHaveBeenCalledTimes(4);
     TerrainCache.prototype.update.call(cache as unknown as TerrainCache, makeView({ kind: 'Pasture', upgraded: false }) as never);
     expect(staleNear).toHaveBeenCalledTimes(5);
+
+    // Upgrading Quarry <-> Deep Quarry dirties the chunk.
+    TerrainCache.prototype.update.call(cache as unknown as TerrainCache, makeView({ kind: 'Quarry', upgraded: false }) as never);
+    expect(staleNear).toHaveBeenCalledTimes(6);
+    TerrainCache.prototype.update.call(cache as unknown as TerrainCache, makeView({ kind: 'Quarry', upgraded: true }) as never);
+    expect(staleNear).toHaveBeenCalledTimes(7);
+    TerrainCache.prototype.update.call(cache as unknown as TerrainCache, makeView({ kind: 'Quarry', upgraded: false }) as never);
+    expect(staleNear).toHaveBeenCalledTimes(8);
   });
 });

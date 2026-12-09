@@ -50,17 +50,20 @@ const pick = (list: MillPiece[], tile: number, k: number, salt: number) => list[
 
 /**
  * A mine hex's pieces, stable per tile: the working a little above the centre (stepped `shift` sideways away
- * from a city banner), two or three spoil heaps tipped downhill below and beside it, and two details round it.
- * They sit loose on the hill, with no ground patch, so the hillside itself carries the mine.
+ * from a city banner), two or three spoil heaps tipped downhill below and beside it (Deep Mine always shows
+ * all three), and two details round it. They sit loose on the hill, with no ground patch, so the hillside
+ * itself carries the mine. Upgraded layouts strictly contain every spot of the plain layout in the same place.
  */
-export function mineLayout(tile: number, shift = 0): MineSpot[] {
+export function mineLayout(tile: number, shift = 0, upgraded = false): MineSpot[] {
   if (!minePiecesReady()) return [];
   const flip = rnd(tile, 9, 400) < 0.5 ? -1 : 1;
   const out: MineSpot[] = [{ piece: pick(sets.works, tile, 0, 401), dx: shift - flip * HEX_SIZE * 0.05, dy: -HEX_SIZE * 0.08 }];
-  const heaps = 2 + (rnd(tile, 1, 402) < 0.5 ? 1 : 0);
+  // Base two spoil heaps sit at fixed outer angles; the optional third (always shown on Deep Mine) fills the middle
+  // so upgrading keeps every plain piece in place and adds at most one heap.
+  const heapAngles = [0.25, 0.75, 0.5];
+  const heaps = upgraded || rnd(tile, 1, 402) < 0.5 ? 3 : 2;
   for (let k = 0; k < heaps; k++) {
-    // Spoil is tipped below the working, fanning out to one side.
-    const a = Math.PI * (0.25 + 0.5 * (k / Math.max(1, heaps - 1))) + (rnd(tile, k, 403) - 0.5) * 0.4;
+    const a = Math.PI * heapAngles[k] + (rnd(tile, k, 403) - 0.5) * 0.35;
     const r = HEX_SIZE * (0.3 + rnd(tile, k, 404) * 0.14);
     out.push({ piece: pick(sets.heap, tile, k, 405), dx: shift + flip * Math.cos(a) * r * 1.2, dy: Math.sin(a) * r * 0.7 });
   }

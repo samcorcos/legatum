@@ -117,15 +117,13 @@ export function fieldsOnly(kind: ImprovementKind, pillaged: boolean, upgraded = 
   // A Lumber Mill is drawn into the forest itself (sawmill and log stacks among the trees, `millPieces.ts`).
   // The forest pass that draws it runs only on the organic terrain (not with `?terrain=current` or `?organic=0`).
   if (kind === 'LumberMill') return terrain === 'Forest' && millPiecesReady() && isOrganic();
-  // A Mine on Hills is drawn into its hills (a small working and spoil heaps, `minePieces.ts`); a Deep Mine keeps its disc
-  // until it has pieces of its own.
-  if (kind === 'Mine') return !upgraded && terrain === 'Hills' && minePiecesReady() && isOrganic();
-  // A Quarry is drawn into its land as loose pieces (cut face, stone blocks and working, `quarryPieces.ts`); a Deep Quarry
-  // keeps its disc until it has pieces of its own.
-  if (kind === 'Quarry') return !upgraded && quarryPiecesReady() && isOrganic();
-  // A Pasture is drawn into its meadow as loose pieces (fenced pen, low details and optional small shelter,
-  // `pasturePieces.ts`); a Ranch keeps its disc until it has pieces of its own.
-  if (kind === 'Pasture') return !upgraded && pasturePiecesReady() && isOrganic();
+  // A Mine or Deep Mine on Hills is drawn into its hills (a small working and spoil heaps, `minePieces.ts`);
+  // off-Hills mines keep their disc.
+  if (kind === 'Mine') return terrain === 'Hills' && minePiecesReady() && isOrganic();
+  // A Quarry or Deep Quarry is drawn into its land as loose pieces (cut face, stone blocks and working, `quarryPieces.ts`).
+  if (kind === 'Quarry') return quarryPiecesReady() && isOrganic();
+  // A Pasture or Ranch is drawn into its meadow as loose pieces (fenced pen, low details and shelter, `pasturePieces.ts`).
+  if (kind === 'Pasture') return pasturePiecesReady() && isOrganic();
   return false;
 }
 

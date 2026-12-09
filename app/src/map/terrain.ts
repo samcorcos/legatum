@@ -271,6 +271,8 @@ const IMP_LUMBER = 4;
 const IMP_MINE = 5;
 const IMP_QUARRY = 6;
 const IMP_RANCH = 7;
+const IMP_DEEP_MINE = 8;
+const IMP_DEEP_QUARRY = 9;
 
 const IMP_GROUND_LAYERS: readonly [readonly number[], ImprovementGroundKind][] = [
   [[IMP_FARM], 'farm'],
@@ -282,8 +284,7 @@ const IMP_GROUND_LAYERS: readonly [readonly number[], ImprovementGroundKind][] =
  * How strongly each painted improvement ground shows. Farms have no painted disc on top
  * (`improvementArt.ts`), so their fields carry the whole read: a fuller, nearly opaque core
  * that still feathers into the open land and merges across neighbouring farm hexes.
- * Pastures keep this quieter meadow wash beneath their loose fence/detail pieces (`pasturePieces.ts`),
- * and Ranch keeps its disc over the same wash.
+ * Pastures and Ranches keep this quieter meadow wash beneath their loose fence/detail pieces (`pasturePieces.ts`).
  */
 export function improvementGroundLook(kind: ImprovementGroundKind): { reach: number; inner: number; mid: number; alpha: number; edge: boolean } {
   return kind === 'pasture'
@@ -313,10 +314,10 @@ export function improvementGroundCode(t: PlayerView['tiles'][number]): number {
     case 'Farm': return t.improvement.upgraded ? IMP_IRRIGATED : IMP_FARM;
     case 'Pasture': return t.improvement.upgraded ? IMP_RANCH : IMP_PASTURE;
     case 'LumberMill': return IMP_LUMBER;
-    // Only a plain Mine on Hills is drawn into its land (minePieces.ts); elsewhere, and a Deep Mine, keep the disc.
-    case 'Mine': return t.terrain === 'Hills' && !t.improvement.upgraded ? IMP_MINE : IMP_NONE;
-    // A plain Quarry is drawn into its land (quarryPieces.ts); a Deep Quarry keeps its disc until it has pieces of its own.
-    case 'Quarry': return !t.improvement.upgraded ? IMP_QUARRY : IMP_NONE;
+    // Mines and Deep Mines on Hills draw into their land (minePieces.ts); off-Hills mines keep the disc.
+    case 'Mine': return t.terrain === 'Hills' ? (t.improvement.upgraded ? IMP_DEEP_MINE : IMP_MINE) : IMP_NONE;
+    // Quarries and Deep Quarries draw into their land (quarryPieces.ts); distinct codes invalidate chunks on upgrade.
+    case 'Quarry': return t.improvement.upgraded ? IMP_DEEP_QUARRY : IMP_QUARRY;
     default: return IMP_NONE;
   }
 }
@@ -2296,15 +2297,18 @@ export class TerrainCache {
 
   /** A standing Mine on Hills drawn into its hills at this level (where the foreground hides its disc). */
   private mineHill(tile: number): boolean {
-    return this.impGround[tile] === IMP_MINE && this.tiles[tile].terrain === 'Hills' && bakesFields(this.chunkZoom);
+    const c = this.impGround[tile];
+    return (c === IMP_MINE || c === IMP_DEEP_MINE) && this.tiles[tile].terrain === 'Hills' && bakesFields(this.chunkZoom);
   }
 
   private quarryTile(tile: number): boolean {
-    return this.impGround[tile] === IMP_QUARRY && bakesFields(this.chunkZoom);
+    const c = this.impGround[tile];
+    return (c === IMP_QUARRY || c === IMP_DEEP_QUARRY) && bakesFields(this.chunkZoom);
   }
 
   private pastureTile(tile: number): boolean {
-    return this.impGround[tile] === IMP_PASTURE && bakesFields(this.chunkZoom);
+    const c = this.impGround[tile];
+    return (c === IMP_PASTURE || c === IMP_RANCH) && bakesFields(this.chunkZoom);
   }
 
   /**
@@ -2317,8 +2321,8 @@ export class TerrainCache {
   }
 
   /**
-   * Land improvements drawn as loose pieces (Mines on Hills, plain Quarries, plain Pastures). Like towns, those in
-   * sight are drawn above the territory tint; remembered ones sit under the fog wash with their land.
+   * Land improvements drawn as loose pieces (Mines/Deep Mines on Hills, Quarries/Deep Quarries, Pastures/Ranches).
+   * Like towns, those in sight are drawn above the territory tint; remembered ones sit under the fog wash with their land.
    */
   private drawLoosePieces(g: Ctx2D, tiles: number[], sight: boolean) {
     // Only the organic terrain draws loose improvement pieces; elsewhere the disc stays (improvementArt.ts::fieldsOnly).
@@ -2329,9 +2333,10 @@ export class TerrainCache {
     for (const i of tiles) {
       if (this.tiles[i].visible !== sight) continue;
       let layout: MineSpot[] | null = null;
-      if (mines && this.mineHill(i)) layout = mineLayout(i, this.millShift(i));
-      else if (quarries && this.quarryTile(i)) layout = quarryLayout(i, this.millShift(i));
-      else if (pastures && this.pastureTile(i)) layout = pastureLayout(i, this.millShift(i));
+      const code = this.impGround[i];
+      if (mines && this.mineHill(i)) layout = mineLayout(i, this.millShift(i), code === IMP_DEEP_MINE);
+      else if (quarries && this.quarryTile(i)) layout = quarryLayout(i, this.millShift(i), code === IMP_DEEP_QUARRY);
+      else if (pastures && this.pastureTile(i)) layout = pastureLayout(i, this.millShift(i), code === IMP_RANCH);
       if (!layout?.length) continue;
       const cx = centerX(i, this.w), cy = centerY(i, this.w);
       for (const spot of layout) spots.push({ x: cx + spot.dx, y: cy + spot.dy, spot });
