@@ -2114,9 +2114,9 @@ impl Planner<'_> {
             })
     }
 
-    /// Gene `peace_own_danger`: the escape valve. A city of ours at half HP or less with enemies
-    /// at war beside it that outweigh what holds it is about to fall, whoever's war it is. A
-    /// city we just took and wore down ourselves, held by an army that outweighs them, is not.
+    /// Gene `peace_own_danger`: the escape valve. A city at <=50% HP (or Constantinople Walls
+    /// <=60% on Hard — strictest tier vs <75% repair in `byzantium.rs` and <80% war veto in
+    /// `win_plan.rs`) with enemies beside it that outweigh local defense is about to fall.
     pub(crate) fn collapsing(&self) -> bool {
         let v = self.view();
         let hard_byz = self.faction == legatum_core::Faction::Byzantium

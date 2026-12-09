@@ -263,9 +263,9 @@ impl Planner<'_> {
         false
     }
 
-    /// Emergency Gold purchase for Constantinople (Walls/UpgradeWalls, AirDefence, or strongest
-    /// combat unit) for Hard Byzantium when an at-War enemy is within 7 hexes of Constantinople
-    /// (or its Walls are damaged) and fewer than 3 friendly combat units stand within 2 hexes.
+    /// Emergency Gold purchase for Constantinople (Walls/UpgradeWalls, AirDefence, or era-current
+    /// defender) when an at-War enemy is within 7 hexes or Walls HP < 75% (middle of three tiers:
+    /// <80% vetoes new wars in `win_plan`, <75% repairs here, <=60% seeks peace in `diplomacy`).
     pub(crate) fn buy_byz_capital_defense(&mut self) {
         let (cap_id, local_defense_zero, war_air_in_range) = if self.faction == Faction::Byzantium
             && self.difficulty == legatum_core::AiDifficulty::Hard

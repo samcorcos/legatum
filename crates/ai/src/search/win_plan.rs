@@ -554,9 +554,8 @@ fn refine_diplomacy(
         );
     }
 
-    // B. Accept favorable incoming peace proposals when holding VP, fighting a losing
-    // multi-front war, or when Constantinople is threatened under ByzantiumCollapse
-    // (never accept peace from a rival currently in a VP hold or about to win).
+    // B. Accept favorable peace on VP hold, losing 2+ wars, or threatened Constantinople; veto new
+    // wars if Walls <80% (earliest tier vs <75% repair in `byzantium` and <=60% peace in `diplomacy`).
     let byz_cap_threatened = view.faction_of(view.me) == legatum_core::Faction::Byzantium
         && !view
             .rule_experiments

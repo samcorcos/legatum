@@ -956,7 +956,8 @@ impl Planner<'_> {
         let byz = self.byz_collapse_retaliation_loss(c_base, team, committed);
         if q > 0 || byz > 0 {
             let ret = if q > 0 {
-                (q * (one_city_hit() - c_base) / 1000).min(-byz)
+                let one = q * (one_city_hit() - c_base) / 1000;
+                if byz > 0 { one.min(-byz) } else { one } // preserve exact non-Byzantium term
             } else {
                 -byz
             };
