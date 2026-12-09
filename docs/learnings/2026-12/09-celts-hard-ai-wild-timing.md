@@ -26,7 +26,7 @@ In the Rules 124 1,056-game all-faction census (`e8341f6f`, seeds `1810001..1811
   - Recorded human games (`3` games / `192` salts per mode): `+0.0` diff across all metrics (`hybrid`, `storm`, `race`).
   - Proxy v7 (`16` paired games): Hard stop rate `16/16 (100.0%) -> 16/16 (100.0%, +0.0 pp, +0/-0, p = 1.0000)`, Proxy survival `3/16 -> 3/16`, median win turn `T283.5 -> T283.5`, `0` panics.
   - Overall verdict: **`Gate: PASS`**.
-- **Determinism & Easy/Normal pins:** `cargo test --release -p legatum-sim --test determinism` (`12/12` passed, zero pin changes).
+- **Determinism & Easy/Normal pins:** `cargo test --release -p legatum-sim --test determinism` (`12/12` passed); only the Hard-only `scripted_hard_city_fire_tape` pin moved (`2367882484032625032 -> 6475193620992133540`), Easy/Normal `default_ai_tapes` byte-identical.
 
 ## Lesson
 
