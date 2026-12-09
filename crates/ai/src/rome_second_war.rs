@@ -776,4 +776,79 @@ mod tests {
             attackers
         );
     }
+
+    #[test]
+    fn synchronized_wave_holds_when_third_melee_is_one_turn_away_and_strikes_together() {
+        let mut v = view();
+        v.turn = 60;
+        v.cities.retain(|c| c.id != CityId(2));
+        let target = v.cities.iter_mut().find(|c| c.id == CityId(3)).unwrap();
+        target.walls = false;
+        target.visible = true;
+        target.hp = 100;
+        let tpos = target.pos;
+        let tidx = v.index(tpos).unwrap();
+        v.tiles[tidx].visible = true;
+        v.units.clear();
+        let make_unit = |id: u32, pos: legatum_core::Hex| {
+            let mut b = crate::fixture::ViewBuilder::new(2, 2)
+                .unit(id, legatum_core::PlayerId(0), UnitKind::Phalangite, pos)
+                .build();
+            b.units.pop().unwrap()
+        };
+        v.units
+            .push(make_unit(1, legatum_core::Hex::new(tpos.q - 1, tpos.r)));
+        v.units
+            .push(make_unit(2, legatum_core::Hex::new(tpos.q, tpos.r - 1)));
+        // 3rd Legionary is 3 hexes away (cannot reach this turn, 1 turn away from joining);
+        // 4th is 5 hexes away so the 4-melee floor is met without counting as 1 turn away.
+        v.units
+            .push(make_unit(3, legatum_core::Hex::new(tpos.q - 3, tpos.r)));
+        v.units
+            .push(make_unit(4, legatum_core::Hex::new(tpos.q - 5, tpos.r)));
+        v.diplomacy.relations.push(Relation {
+            a: TeamId(0),
+            b: TeamId(3),
+            state: RelationState::War,
+            effective_turn: 58,
+            guarantee_until: 0,
+            version: 1,
+            security: None,
+            war_id: None,
+            declarers: vec![],
+        });
+
+        let mut p_hold = planner(&v, 9);
+        p_hold.difficulty = AiDifficulty::Hard;
+        p_hold.decisions.rome_second_war = 1;
+        p_hold.campaigns.rome_second_enemy = Some(TeamId(3));
+        p_hold.choose_rome_second_war();
+        let army: Vec<_> = p_hold.ctx.own_units.clone();
+        p_hold.rome_second_assault(&army);
+        assert!(
+            p_hold.orders.is_empty(),
+            "2 adjacent Legionaries should hold 1 turn when a 3rd is 3 hexes away: {:?}",
+            p_hold.orders
+        );
+
+        // Once the 3rd Legionary moves within reach (adjacent), all 3 strike together.
+        v.units
+            .iter_mut()
+            .find(|u| u.id == legatum_core::UnitId(3))
+            .unwrap()
+            .pos = legatum_core::Hex::new(tpos.q + 1, tpos.r);
+        let mut p_strike = planner(&v, 9);
+        p_strike.difficulty = AiDifficulty::Hard;
+        p_strike.decisions.rome_second_war = 1;
+        p_strike.campaigns.rome_second_enemy = Some(TeamId(3));
+        p_strike.choose_rome_second_war();
+        let army: Vec<_> = p_strike.ctx.own_units.clone();
+        p_strike.rome_second_assault(&army);
+        assert_eq!(
+            p_strike.orders.len(),
+            3,
+            "all 3 adjacent Legionaries should strike together: {:?}",
+            p_strike.orders
+        );
+    }
 }
