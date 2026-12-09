@@ -41,9 +41,18 @@ Gene `unknown_rush_by` (replaces `unknown_rush_eta`): with no rival army or city
 - A relative deadline counts from the moment of choice, so it fires on the Celts' slow Walls as well; an absolute turn fires only when Walls would finish after an early rush can arrive, which is India's case on rome-2 (12-turn Walls started on turn 13).
 - The rows above N=16 (committed) apply the deadline all game (0 after turn N). Applied all game it starves research: `crates/ai/tests/era_research.rs` reached only era 2 by turn 140. Limiting it to turns before N did not fix that single seeded game either, so an all-factions census decides whether it is a real economy cost or noise.
 
-## Follow-up 3: the deadline must skip cities that cannot build Walls
+## Follow-up 3: the rome-2 gain was a Mongol bug; the gene costs every faction that uses it
 
-A paired 8-player census (16 x 80 seeded draws, candidate `6e5d62b4` vs its merge base, [run 48357967416](https://github.com/samcorcos/legatum/actions/runs/48357967416)) found Mongols falling from 10.5% to 0.6% win share (113 losses flipped, 2 gains; Aztecs +11 pp, the other factions within noise). Cause: `walls_beat_arrival` returns false when Walls are not on the city's build list, so the gene's "Walls miss the deadline" branch fired for every Mongol city before turn 16 and built melee units instead of Settlers. The anticipatory-defence branch now requires Walls to be buildable before it treats them as missed.
+A paired 8-player census (16 x 80 seeded draws, `6e5d62b4` vs its merge base, [run 48357967416](https://github.com/samcorcos/legatum/actions/runs/48357967416)) found Mongols falling from 10.5% to 0.6% win share (+2/-113 flips). `walls_beat_arrival` is false when Walls are not on the build list, so the "Walls miss the deadline" branch built melee units instead of Settlers in every Mongol city before turn 16. The same branch, through a Mongol seat in rome-2, produced most of the human-gate gain.
 
-- A gene keyed on "X fails" must check that X is possible at all; a faction without the building reads as failing forever.
-- With the fix `crates/ai/tests/era_research.rs` passes again. Before it, a 40-seed sweep of that test's setup showed the first empire reaching era 3 about 10 turns later (123 vs 113 on average, later in 34 of 40 seeds), so the era test was catching the same bug, not noise.
+| build (human gate, 64 runs, vs `master`) | rome-2 storm conquest | rome-2 race cities | gate |
+|---|---:|---:|---|
+| deadline fires for Mongols (`6e5d62b4` + master) | 100% -> 27% | 5.1 -> 3.7 | FAIL (race) |
+| skip where Walls are not on the build list (`a817d0ab`) | 100% -> 100% | 5.1 -> 3.6 | PASS, no gain |
+| skip only for never-Walls factions (`never_walls`) | 100% -> 92% | 5.1 -> 3.5 | PASS, gain not significant |
+
+Census on `a817d0ab` vs `master` ([run 48368127472](https://github.com/samcorcos/legatum/actions/runs/48368127472)): factions the deadline can fire for lose win share (India -5.1 pp, Athens -4.4, Switzerland -3.1, all p < 0.02), and the two it never fires for gain (Mongols +10.7, Aztecs +5.9). Early melee bodies before Walls cost expansion everywhere, and `crates/ai/tests/era_research.rs` showed the same cost (first empire reached era 3 about 10 turns later over 40 seeds).
+
+- A gene keyed on "X fails" must check that X is possible at all: a faction without the building reads as failing forever.
+- Check a human-gate gain against a census before trusting it: one replayed game can move because a third seat broke.
+- Conclusion: `unknown_rush_by` does not earn a default. India's rome-2 loss needs a cheaper answer than building bodies in advance in every Hard city (for example, buying the second and third defender with Gold once a rusher is seen).
