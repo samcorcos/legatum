@@ -323,8 +323,8 @@ impl Planner<'_> {
                         && u.pos.distance(capital.pos) <= 2
                 })
                 .count();
-            let need_unit = (land_threat || walls_damaged) && local_units < 3;
-            if !need_unit && !walls_damaged && !war_air_in_range {
+            let need_unit = walls_damaged || (land_threat && local_units < 3);
+            if !need_unit && !war_air_in_range {
                 return;
             }
             (

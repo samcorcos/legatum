@@ -909,24 +909,26 @@ fn hard_byzantium_air_only_threat_does_not_buy_ground_unit_when_air_def_built() 
         .faction(Faction::Byzantium)
         .known_techs(&[
             legatum_core::TechId::Masonry,
+            legatum_core::TechId::MassMobilisation,
             legatum_core::TechId::Flight,
             legatum_core::TechId::AirPower,
         ])
         .city(1, ME, off(4, 6), 8)
         .city(2, ME, off(4, 11), 4)
         .walled(1)
-        .unit(1, ME, UnitKind::Infantry, off(4, 6))
+        .unit(1, ME, UnitKind::Infantry, off(3, 6))
         .unit(2, ME, UnitKind::Infantry, off(5, 6))
         .unit(3, ME, UnitKind::Infantry, off(4, 7))
         .city(10, ENEMY, off(10, 6), 6)
-        .gold(800)
+        .gold(2000)
         .build();
     let air_era = legatum_core::eras::era_of_tech(legatum_core::TechId::AirPower);
     v.research.era = air_era;
     for pl in &mut v.players {
         pl.era = air_era;
     }
-    // Constantinople has healthy Walls, 3 local defenders, no land enemy, and AirDefence already built.
+    // Constantinople has healthy Walls, 3 adjacent defenders (capital center free to buy),
+    // no land enemy, a genuinely buyable era-current Infantry, and AirDefence already built.
     v.cities[0].walls_max_hp = 100;
     v.cities[0].walls_hp = 100;
     let d = v.cities[0].detail.as_mut().unwrap();
@@ -937,12 +939,57 @@ fn hard_byzantium_air_only_threat_does_not_buy_ground_unit_when_air_def_built() 
                 building: legatum_core::BuildingKind::AirDefence,
             }
     });
+    for opt in &mut d.options {
+        if opt.item
+            == (ProductionItem::Unit {
+                unit: UnitKind::Infantry,
+            })
+        {
+            opt.buy_blocker = None;
+            opt.buy_cost = Some(400);
+        }
+    }
+    assert!(
+        d.options.iter().any(|o| o.item
+            == ProductionItem::Unit {
+                unit: UnitKind::Infantry,
+            }
+            && o.buy_blocker.is_none()),
+        "test fixture must expose a buyable era-current Infantry"
+    );
     let mut p = hard_byz_planner(&v);
     p.buy_byz_capital_defense();
     assert!(
         p.orders.is_empty(),
-        "air-only threat with AirDefence already built and 3 defenders must not buy a ground unit: {:?}",
+        "air-only threat with AirDefence already built and healthy Walls must not buy a ground unit: {:?}",
         p.orders
+    );
+    // Damaged-Walls control: when Walls drop below 75% and neither Walls repair nor AirDefence
+    // is buyable, the defender fallback remains active even with 3 nearby units.
+    v.cities[0].walls_hp = 60;
+    let d_dmg = v.cities[0].detail.as_mut().unwrap();
+    d_dmg.options.retain(|o| {
+        !matches!(
+            o.item,
+            ProductionItem::Building { building }
+                if legatum_core::data::building_family(building) == legatum_core::BuildingKind::Walls
+                    || building == legatum_core::BuildingKind::UpgradeWalls
+        )
+    });
+    let mut p_dmg = hard_byz_planner(&v);
+    p_dmg.buy_byz_capital_defense();
+    assert!(
+        p_dmg.orders.iter().any(|o| matches!(
+            o,
+            Order::BuyItem {
+                item: ProductionItem::Unit {
+                    unit: UnitKind::Infantry,
+                },
+                ..
+            }
+        )),
+        "damaged Walls with no repair/AirDefence available must preserve the unit fallback: {:?}",
+        p_dmg.orders
     );
 }
 
