@@ -73,14 +73,32 @@ Pass `--accept-rules 49` (or 50 to 54) for states from those rules. Before commi
 
 ## Baseline
 
-Rules 121, shipped Hard in every AI seat, 64 runs per game and mode. The human's numbers are from the recordings.
+Rules 124 (master `7fc74e5`), shipped Hard in every AI seat, one arm with default counts: 64 runs per recorded game and mode, 16 per checkpoint, 16 Proxy v7 games. The whole run takes about 6 minutes on 4 cores. The human's numbers are from the recordings.
+
+**Recorded games**
 
 | game | split | recorded first capture | hybrid conquest | hybrid counter | storm conquest | storm counter | race cities at turn 100 (human) |
 |---|---|---|---:|---:|---:|---:|---:|
 | rome-1 | train | Celts, turn 25 | 0% | 73% | 2% | 8% | 6.2 (11) |
-| rome-2 | train | India, turn 26 | 0% | 0% | 100% | 11% | 5.1 (16) |
-| rome-3 | held_out | Celts, turn 23 | 0% | 0% | 0% | 8% | 2.7 (14) |
+| rome-2 | train | India, turn 26 | 0% | 0% | 100% | 6% | 5.2 (16) |
+| rome-3 | held_out | Celts, turn 23 | 0% | 2% | 0% | 11% | 3.5 (14) |
 
-Today's Hard survives the human's recorded orders in every run, but the scripted rusher still takes India's city in every run of rome-2, and Hard in the human's seat founds a third to a half of the human's cities.
+Today's Hard survives the human's recorded orders in every run, but the scripted rusher still takes India's city in every run of rome-2, and Hard in the human's seat founds a quarter to a half of the human's cities.
 
-Known-bad check: the same run with the early Walls defence switched off for the AI seats (`rush_walls` 0, `rush_prior_turn` 0) prints `Gate: FAIL`. The recorded orders then take a city in 34% of runs (100% on rome-3), and the scripted rusher in 98%.
+**Checkpoints** (Hard's win or hold rate)
+
+| category | checkpoint | split | won or held |
+|---|---|---|---:|
+| `defense` | `swiss-hold-biel`, `war-german-air-early`, `war-india-sparta-t142` | train | 16/16 each |
+| `defense` | `germany-defend-essen` | held_out | 0/16 |
+| `stop_leader` | `war-swiss-tepid-t220` | held_out | 16/16 |
+| `stop_leader` | `war-break-the-hold-t168`, `athens-take-german-city`, `war-sparta-next-door-t101` | train | 0/16 each |
+| `timing_push` | all four (`mongols-turn-on-the-banker` held_out) | mixed | 0/16 each |
+
+Pooled: 64 of 192 runs (33%). Every checkpoint gives the same result in all 16 runs; only the score moves (by about 10 to 200 points between p10 and p90). In practice each checkpoint is one yes-or-no answer, so the checkpoint test can flag only a change that flips a whole checkpoint, and McNemar on runs overstates how much it has seen.
+
+**Proxy v7**: Hard stops the Proxy in 16 of 16 games (interval 81 to 100%); the Proxy wins none and survives to the end in 1. The Proxy test can only catch a change that makes Hard clearly worse at stopping it; it says nothing about gains. A Proxy that plays closer to the recorded human tactics (issue #1104) would make it informative.
+
+Raw outputs of this run are not checked in (about 20 MB); rerun with `python3 tools/sim/human_bench.py run --mode all --sim-bin target/release/legatum-sim --out DIR`.
+
+Known-bad check (rules 121): the same run with the early Walls defence switched off for the AI seats (`rush_walls` 0, `rush_prior_turn` 0) prints `Gate: FAIL`. The recorded orders then take a city in 34% of runs (100% on rome-3), and the scripted rusher in 98%.
