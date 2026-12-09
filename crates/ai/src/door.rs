@@ -314,7 +314,12 @@ impl Planner<'_> {
                         let ProductionItem::Unit { unit } = o.item else {
                             continue;
                         };
-                        if !composition::is_combat(unit) || o.buy_block.is_some() {
+                        if !composition::is_combat(unit)
+                            || o.buy_block.is_some()
+                            || (self.faction == legatum_core::Faction::Byzantium
+                                && self.difficulty == legatum_core::AiDifficulty::Hard
+                                && data::unit_era_tier(unit) + 1 < self.view().era_of(self.ctx.me))
+                        {
                             continue;
                         }
                         let Some(cost) = o.buy_cost.filter(|c| *c > 0) else {

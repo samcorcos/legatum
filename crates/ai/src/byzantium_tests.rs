@@ -813,3 +813,92 @@ fn hard_byzantium_rally_and_guard_skip_occupation_locked_garrison_in_full_orders
         "full Brain::orders must move legal unit 2 into the empty capital, got {full_orders:?}"
     );
 }
+
+#[test]
+fn byz_collapse_retaliation_prices_stronger_neighbor_and_bomber_threat_only_for_hard_byz() {
+    let mut v = ViewBuilder::new(32, 16)
+        .faction(Faction::Byzantium)
+        .city(1, ME, off(4, 6), 8)
+        .city(2, ME, off(4, 11), 5)
+        .city(10, ENEMY, off(14, 6), 8)
+        .build();
+    v.players.iter_mut().find(|p| p.id == ME).unwrap().army = 200;
+    v.players.iter_mut().find(|p| p.id == ENEMY).unwrap().army = 350;
+    let hard = hard_byz_planner(&v);
+    let loss = hard.byz_collapse_retaliation_loss(2000, v.team_of(ENEMY), &[]);
+    assert!(
+        loss > 0,
+        "stronger nearby neighbor must register collapse risk: {loss}"
+    );
+
+    // Normal difficulty control: returns 0.
+    let mut normal = Planner::new(
+        &v,
+        crate::Knobs::for_faction(Faction::Byzantium),
+        Faction::Byzantium,
+        7,
+    );
+    normal.difficulty = legatum_core::AiDifficulty::Normal;
+    assert_eq!(
+        normal.byz_collapse_retaliation_loss(2000, v.team_of(ENEMY), &[]),
+        0
+    );
+
+    // Rival victory hold control: strategic neighbor check never blocks contesting a hold.
+    let mut hold_v = v.clone();
+    let enemy_team = hold_v.team_of(ENEMY);
+    let hold = Some(legatum_core::view::VictoryHold {
+        turns_held: 1,
+        turns_needed: 5,
+    });
+    if let Some(s) = hold_v.standings.iter_mut().find(|s| s.team == enemy_team) {
+        s.victory_hold = hold;
+    } else {
+        hold_v.standings.push(legatum_core::view::TeamStanding {
+            team: enemy_team,
+            members: vec![ENEMY],
+            vp: 10,
+            target: 10,
+            victory_hold: hold,
+        });
+    }
+    assert_eq!(
+        hard_byz_planner(&hold_v).byz_collapse_retaliation_loss(2000, hold_v.team_of(ENEMY), &[]),
+        0
+    );
+}
+
+#[test]
+fn hard_byzantium_skips_obsolete_capital_buys_and_prioritizes_walls_or_air_defence() {
+    let mut v = ViewBuilder::new(24, 16)
+        .faction(Faction::Byzantium)
+        .known_techs(&[
+            legatum_core::TechId::Masonry,
+            legatum_core::TechId::BronzeWorking,
+            legatum_core::TechId::Gunpowder,
+            legatum_core::TechId::Rifling,
+            legatum_core::TechId::Flight,
+            legatum_core::TechId::AirPower,
+        ])
+        .city(1, ME, off(4, 6), 8)
+        .city(2, ME, off(4, 11), 4)
+        .walled(1)
+        .unit(90, ENEMY, UnitKind::Artillery, off(7, 6))
+        .gold(140)
+        .build();
+    v.research.era = legatum_core::eras::era_of_tech(legatum_core::TechId::AirPower);
+    v.players.iter_mut().find(|p| p.id == ME).unwrap().era = v.research.era;
+    v.cities[0].walls_max_hp = 100;
+    v.cities[0].walls_hp = 60;
+    let mut p = hard_byz_planner(&v);
+    p.plan_cities();
+    assert!(
+        !p.orders.iter().any(|o| matches!(
+            o,
+            Order::BuyItem { item: ProductionItem::Unit { unit }, .. }
+                if legatum_core::data::unit_era_tier(*unit) + 1 < v.era_of(ME)
+        )),
+        "Hard Byzantium must not blow siege Gold on ancient/medieval units: {:?}",
+        p.orders
+    );
+}

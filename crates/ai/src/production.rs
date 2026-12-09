@@ -1249,6 +1249,10 @@ impl Planner<'_> {
         self.tag_buys("siege_or_hold");
         self.fund_campaign_clock();
         self.disband_insolvent_unit();
+        if self.faction == Faction::Byzantium && self.difficulty == AiDifficulty::Hard {
+            self.buy_byz_capital_defense();
+            self.tag_buys("byz_capital_defense");
+        }
         if self.opening.is_none() && self.primitive_gold_reserve().is_none()
             || self
                 .opening
@@ -1273,8 +1277,10 @@ impl Planner<'_> {
         self.plan_modernization();
         self.retire_obsolete();
         self.tag_buys("modernization");
-        self.buy_byz_capital_defense();
-        self.tag_buys("byz_capital_defense");
+        if !(self.faction == Faction::Byzantium && self.difficulty == AiDifficulty::Hard) {
+            self.buy_byz_capital_defense();
+            self.tag_buys("byz_capital_defense");
+        }
         self.pass("emergency_production");
         self.plan_emergency_production();
         self.tag_buys("emergency_production");
@@ -5716,6 +5722,10 @@ impl Planner<'_> {
             if !occupied && !relief {
                 let upkeep = self.marginal_military_upkeep();
                 let keep = (upkeep - self.view().economy.gold_per_turn.total).max(0);
+                let hard_byz_era = (self.faction == Faction::Byzantium
+                    && self.difficulty == AiDifficulty::Hard
+                    && c.hp * 3 > data::CITY_HP)
+                    .then(|| self.view().era_of(self.ctx.me));
                 let mut choices: Vec<_> = d
                     .options
                     .iter()
@@ -5727,6 +5737,7 @@ impl Planner<'_> {
                             || composition::is_ranged_line(unit)
                             || composition::is_mounted(unit))
                             || o.buy_block.is_some()
+                            || hard_byz_era.is_some_and(|era| data::unit_era_tier(unit) + 1 < era)
                         {
                             return None;
                         }
@@ -5812,6 +5823,9 @@ impl Planner<'_> {
                     .max(0)
                     * 10;
                 let keep = keep.max(self.live_goal_floor());
+                let hard_byz_era = (self.faction == Faction::Byzantium
+                    && self.difficulty == AiDifficulty::Hard)
+                    .then(|| self.view().era_of(self.ctx.me));
                 let shooter = d
                     .options
                     .iter()
@@ -5819,7 +5833,9 @@ impl Planner<'_> {
                         let ProductionItem::Unit { unit } = o.item else {
                             return None;
                         };
-                        if !composition::is_ranged_line(unit) {
+                        if !composition::is_ranged_line(unit)
+                            || hard_byz_era.is_some_and(|era| data::unit_era_tier(unit) + 1 < era)
+                        {
                             return None;
                         }
                         let cost = o.buy_cost?;

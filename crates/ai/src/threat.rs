@@ -10,7 +10,7 @@
 use crate::opponents::OpponentAssessment;
 use legatum_core::diplomacy::RelationState;
 use legatum_core::view::{PlayerView, UnitView};
-use legatum_core::{BuildingKind, CityId, Faction, Hex, PlayerId, TeamId, data};
+use legatum_core::{CityId, Hex, PlayerId, TeamId, data};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -192,117 +192,6 @@ fn economic_signs(view: &PlayerView, team: TeamId) -> i32 {
         })
         .max()
         .unwrap_or(0)
-}
-
-/// Minimum public science pressure to prioritize contesting safe border sites or repricing
-/// feasible campaigns against a fast-scaling research rival.
-pub(crate) const SCIENCE_PRESSURE_SITE_FLOOR: i32 = 20;
-/// Minimum public science pressure to nominate an early containment candidate before VP gates.
-pub(crate) const SCIENCE_PRESSURE_CONTAIN_FLOOR: i32 = 30;
-
-/// Public research-growth pressure for a rival team (Pillar 6: public `PlayerView` data only).
-/// Separates realized Science lead from a discounted Athenian Lyceum city-base proxy so military
-/// danger stays separate from economic scaling. Because public Science totals cannot distinguish
-/// built from unbuilt Libraries/Lyceums, `capacity` is an uncertain proxy rather than an exact
-/// count of unbuilt Lyceums.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct SciencePressure {
-    /// Realized public Science / era lead over our team and peers (0..=70).
-    pub realized: i32,
-    /// Uncertain city-base proxy for Athenian Lyceum scaling potential (0..=40); discounted by
-    /// Science above baseline, not by observed built Lyceums.
-    pub capacity: i32,
-}
-
-impl SciencePressure {
-    pub(crate) fn total(self) -> i32 {
-        (self.realized + self.capacity).clamp(0, 100)
-    }
-}
-
-/// Assess a rival team's realized Science lead and an uncertain Athenian Lyceum city-base proxy
-/// from public `PlayerView` fields only. Decays automatically when cities or economy are lost or
-/// when `AthensLyceum` is ablated off.
-pub(crate) fn science_pressure(view: &PlayerView, team: TeamId) -> SciencePressure {
-    if team == view.team {
-        return SciencePressure::default();
-    }
-    let members: Vec<_> = view
-        .players
-        .iter()
-        .filter(|p| p.alive && p.cities > 0 && p.team == team)
-        .collect();
-    if members.is_empty() {
-        return SciencePressure::default();
-    }
-    let rival_science: i32 = members.iter().map(|p| p.science.max(0)).sum();
-    let own_science: i32 = view
-        .players
-        .iter()
-        .filter(|p| p.alive && p.team == view.team)
-        .map(|p| p.science.max(0))
-        .sum();
-    let mut team_science: BTreeMap<TeamId, i32> = BTreeMap::new();
-    for p in view.players.iter().filter(|p| p.alive && p.team != team) {
-        *team_science.entry(p.team).or_insert(0) += p.science.max(0);
-    }
-    let mut peers: Vec<i32> = team_science.into_values().collect();
-    peers.sort_unstable();
-    let median_science = peers.get(peers.len() / 2).copied().unwrap_or(own_science);
-    let baseline = own_science.max(median_science).max(6);
-
-    let diff = (rival_science - baseline).max(0);
-    let ratio_lead = if diff >= 4 {
-        (diff * 100 / baseline).clamp(0, 150)
-    } else {
-        0
-    };
-    let rival_era = members.iter().map(|p| i32::from(p.era)).max().unwrap_or(1);
-    let own_era = view
-        .players
-        .iter()
-        .filter(|p| p.alive && p.team == view.team)
-        .map(|p| i32::from(p.era))
-        .max()
-        .unwrap_or(1);
-    let era_confirm = if rival_science >= baseline && rival_era > own_era {
-        ((rival_era - own_era) * 10).min(20)
-    } else {
-        0
-    };
-    let realized = (ratio_lead * 40 / 100 + era_confirm).clamp(0, 70);
-
-    let off = view.rule_experiments.faction_rules_off;
-    let library = data::building_stats_for_rules(off, Faction::Rome, BuildingKind::Library);
-    let lyceum = data::building_stats_for_rules(off, Faction::Athens, BuildingKind::Library);
-    let lyceum_edge = (lyceum.yields.science - library.yields.science).max(0);
-    let capacity = if lyceum_edge > 0 {
-        let mut projected_extra = 0;
-        let cost_scale = (lyceum.cost / 2).max(1);
-        for p in members
-            .iter()
-            .filter(|p| p.faction == Faction::Athens && p.cities >= 3)
-        {
-            let nominal_edge = lyceum_edge * (p.cities as i32);
-            // Heuristic discount using Science above our/peer baseline (public totals cannot
-            // distinguish built vs. unbuilt Lyceums, so peer-competitive cities can retain
-            // residual proxy capacity).
-            let already_counted = (p.science - baseline).max(0);
-            let incremental_edge = (nominal_edge - already_counted).max(0);
-            let eff_scale = 100 - p.decadence_percent.clamp(0, 90);
-            let feasibility = (p.economy.max(0) * 100 / cost_scale).clamp(0, 100);
-            projected_extra += incremental_edge * eff_scale / 100 * feasibility / 100;
-        }
-        if projected_extra >= 6 {
-            (projected_extra * 25 / baseline).clamp(0, 40)
-        } else {
-            0
-        }
-    } else {
-        0
-    };
-
-    SciencePressure { realized, capacity }
 }
 
 /// How empty `team`'s cities are, 0..100: its public army strength per city against the median of every other living empire's, 100 for no army at all, 0 at
@@ -981,7 +870,7 @@ impl ThreatTracker {
 /// Faction temperament toward opening a second front (TI4-style identity, not numbers
 /// alone): Sparta relish the war, Switzerland and Germany prefer walls and allies.
 #[cfg(test)]
-pub fn second_front_temperament(faction: Faction) -> Option<i32> {
+pub fn second_front_temperament(faction: legatum_core::Faction) -> Option<i32> {
     Some(crate::DecisionParams::builtin_for(faction).second_front_temperament)
 }
 
@@ -2014,7 +1903,9 @@ mod tests {
     use crate::fixture::{ENEMY, ME, ViewBuilder, off};
     use crate::opponents::OpponentAssessments;
     use legatum_core::diplomacy::Relation;
-    use legatum_core::{AiDifficulty, BuildingKind, Order, ProductionItem, TechId, UnitKind};
+    use legatum_core::{
+        AiDifficulty, BuildingKind, Faction, Order, ProductionItem, TechId, UnitKind,
+    };
 
     const THIRD: PlayerId = PlayerId(3);
 

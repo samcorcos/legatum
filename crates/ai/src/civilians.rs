@@ -1696,7 +1696,6 @@ impl Planner<'_> {
                 // site over a distant marginally richer one.
                 value -= turns * 30;
             }
-            value += self.science_land_contest_value(h, value);
             value += self.site_strategy_value(h, value, s);
             if self.hard_defense() && !first_city && !spearman {
                 // Retain the established two-seat policy used by the paired duel.
@@ -1833,42 +1832,6 @@ impl Planner<'_> {
             }
         }
         chosen
-    }
-
-    /// Bounded expansion-denial bonus for a safe, reachable site inside a scaling science
-    /// rival's Settler reach (e.g., wide Athens before its Lyceums finish). Keeps existing
-    /// site-quality, travel, and Settler-safety checks intact and caps the bonus at 35% of
-    /// `value` so detours never displace a clearly stronger core city.
-    pub(crate) fn science_land_contest_value(&self, site: Hex, value: i32) -> i32 {
-        if self.decisions.science_containment == 0
-            || !self.hard_defense()
-            || value <= 0
-            || self.ctx.own_cities.is_empty()
-        {
-            return 0;
-        }
-        let v = self.view();
-        let Some((d, owner, reach, pressure)) = v
-            .cities
-            .iter()
-            .filter(|c| !c.owner.is_barbarian() && !v.same_team(v.me, c.owner))
-            .filter_map(|c| {
-                let d = c.pos.distance(site);
-                let reach = 2 * v.rule_experiments.min_city_gap(v.faction_of(c.owner)) + 2;
-                if d > reach {
-                    return None;
-                }
-                let pressure = crate::threat::science_pressure(v, v.team_of(c.owner)).total();
-                (pressure >= crate::threat::SCIENCE_PRESSURE_SITE_FLOOR)
-                    .then_some((d, c.owner, reach, pressure))
-            })
-            .min_by_key(|&(d, owner, _, pressure)| (d, std::cmp::Reverse(pressure), owner.0))
-        else {
-            return 0;
-        };
-        let _ = owner;
-        let bonus_percent = (pressure * 35 / 100).clamp(0, 35);
-        value * bonus_percent / 100 * (reach + 1 - d) / reach
     }
 
     /// Diagnostics: the evidence behind a border-risk verdict on `site` (the unseen tiles that

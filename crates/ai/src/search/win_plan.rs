@@ -554,9 +554,44 @@ fn refine_diplomacy(
         );
     }
 
-    // B. Accept favorable incoming peace proposals when holding VP or fighting a losing
-    // multi-front war (never accept peace from a rival currently in a VP hold or about to win).
-    if ctx.my_hold || (ctx.active_wars >= 2 && base.values[6] < 0) {
+    // B. Accept favorable incoming peace proposals when holding VP, fighting a losing
+    // multi-front war, or when Constantinople is threatened under ByzantiumCollapse
+    // (never accept peace from a rival currently in a VP hold or about to win).
+    let byz_cap_threatened = view.faction_of(view.me) == legatum_core::Faction::Byzantium
+        && !view
+            .rule_experiments
+            .rule_off(legatum_core::experiments::FactionRule::ByzantiumCollapse)
+        && base.own_cities >= 2
+        && view.cities.iter().any(|c| {
+            c.owner == view.me
+                && c.is_capital
+                && ((c.walls_max_hp > 0 && c.walls_hp * 5 < c.walls_max_hp * 4)
+                    || view.units.iter().any(|u| {
+                        u.military
+                            && u.kind != UnitKind::Scout
+                            && !u.owner.is_barbarian()
+                            && view.at_war(view.me, u.owner)
+                            && u.pos.distance(c.pos) <= 6
+                    }))
+        });
+    if byz_cap_threatened {
+        for o in orders.iter() {
+            if let Order::DeclareWar { against, .. } = *o {
+                let s = view.standings.iter().find(|s| s.team == against);
+                let vp = s.map_or(0, |s| s.vp as i32);
+                let threat = s.is_some_and(|s| s.victory_hold.is_some())
+                    || vp + 4 >= ctx.vp_target
+                    || (vp == best_rival_vp && vp >= ctx.my_vp + 3);
+                if !threat && !has_same_turn_attack_against(view, orders, against) {
+                    vetoed_targets.insert(against);
+                }
+            }
+        }
+        orders.retain(
+            |o| !matches!(o, Order::DeclareWar { against, .. } if vetoed_targets.contains(against)),
+        );
+    }
+    if ctx.my_hold || (ctx.active_wars >= 2 && base.values[6] < 0) || byz_cap_threatened {
         let already_responded: BTreeSet<_> = orders
             .iter()
             .filter_map(|o| match o {
@@ -849,7 +884,8 @@ fn refine_gold_spending(
                 };
                 if !is_military(unit)
                     || unit == UnitKind::Scout
-                    || (is_swiss && data::unit_era_tier(unit) + 1 < view.era_of(me))
+                    || ((is_swiss || faction == legatum_core::Faction::Byzantium)
+                        && data::unit_era_tier(unit) + 1 < view.era_of(me))
                 {
                     continue;
                 }
@@ -877,8 +913,12 @@ fn refine_gold_spending(
                 {
                     continue;
                 }
-                let s = data::unit_stats_for(faction, unit);
-                let power = i64::from(s.strength.max(s.ranged));
+                let power = if faction == legatum_core::Faction::Byzantium {
+                    i64::from(legatum_core::army::fresh_value(faction, unit))
+                } else {
+                    let s = data::unit_stats_for(faction, unit);
+                    i64::from(s.strength.max(s.ranged))
+                };
                 let score = power * 1000 / i64::from(cost.max(1));
                 let cand = (score, cost, c.id, opt.item);
                 if best_mil.is_none_or(|b| cand.0 > b.0) {
@@ -893,7 +933,40 @@ fn refine_gold_spending(
     }
 
     // Case 2: Large treasury surplus at peace -> invest in highest-ROI Science/Production building.
-    let econ_buy_reserve = 220;
+    let settler_item = ProductionItem::Unit {
+        unit: UnitKind::Settler,
+    };
+    let byz_buy_on = faction == legatum_core::Faction::Byzantium
+        && ctx.active_wars == 0
+        && ctx.threatened_cities == 0
+        && net_gpt > 0
+        && !view
+            .rule_experiments
+            .rule_off(legatum_core::experiments::FactionRule::ByzantiumBuyCity);
+    let econ_buy_reserve = 220.max(if byz_buy_on {
+        let s_gold = view
+            .rule_experiments
+            .base_production_cost(faction, settler_item)
+            * data::BUY_COST_PERCENT
+            / 100;
+        view.city_buys
+            .iter()
+            .filter(|b| b.buyer == me && b.short_of_gold > 0)
+            .filter_map(|b| {
+                let c = view.cities.iter().find(|c| c.id == b.city)?;
+                let w = s_gold
+                    + 120 * (c.population - 1).max(0)
+                    + b.buildings_gold
+                    + 100
+                    + if b.holds_goal { 600 } else { 0 };
+                let need = b.price - available_gold.max(0);
+                (w * 3 >= b.price && need > 0 && need <= net_gpt * 10).then_some(b.price)
+            })
+            .min()
+            .unwrap_or(0)
+    } else {
+        0
+    });
     let techs_done = view.research.current.is_none() && view.research.available.is_empty();
     if available_gold >= 380 && ctx.threatened_cities == 0 {
         let base_prob = i64::from(base.win_prob_bps());
