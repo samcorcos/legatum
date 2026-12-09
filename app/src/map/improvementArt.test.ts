@@ -14,6 +14,8 @@ const saltpetre = vi.hoisted(() => ({ loaded: false }));
 vi.mock('./saltpetrePieces', () => ({ saltpetrePiecesReady: () => saltpetre.loaded }));
 const oil = vi.hoisted(() => ({ loaded: false }));
 vi.mock('./oilPieces', () => ({ oilPiecesReady: () => oil.loaded }));
+const quartz = vi.hoisted(() => ({ loaded: false }));
+vi.mock('./quartzPieces', () => ({ quartzPiecesReady: () => quartz.loaded }));
 const organic = vi.hoisted(() => ({ on: true }));
 vi.mock('./terrainVariant', () => ({ isOrganic: () => organic.on }));
 import { counterFootprint, fieldsOnly, hasPaintedImprovementArt, improvementBounds, improvementDetail, improvementLayout, improvementSize, improvementStem, MIN_IMPROVEMENT_SCALE, missingImprovementArt } from './improvementArt';
@@ -252,4 +254,19 @@ it('draws no disc on a standing Oil Well once its derrick, tank and detail art h
   organic.on = true;
   oil.loaded = false;
   expect(fieldsOnly('OilWell', false, false, 'Plains')).toBe(false);
+});
+
+it('draws no disc on a standing Quartz Mine once its stockpile, shed and detail art has loaded', () => {
+  quartz.loaded = true;
+  for (const t of ['Hills', 'Desert'] as const) {
+    expect(fieldsOnly('QuartzMine', false, false, t)).toBe(true);
+    expect(fieldsOnly('QuartzMine', false, true, t)).toBe(true);
+  }
+  // Pillaged, non-organic, or unloaded art keep the disc.
+  expect(fieldsOnly('QuartzMine', true, false, 'Hills')).toBe(false);
+  organic.on = false;
+  expect(fieldsOnly('QuartzMine', false, false, 'Desert')).toBe(false);
+  organic.on = true;
+  quartz.loaded = false;
+  expect(fieldsOnly('QuartzMine', false, false, 'Hills')).toBe(false);
 });

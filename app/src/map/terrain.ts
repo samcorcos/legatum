@@ -21,6 +21,7 @@ import { quarryLayout, quarryPiecesReady } from './quarryPieces';
 import { pastureLayout, pasturePiecesReady } from './pasturePieces';
 import { saltpetreLayout, saltpetrePiecesReady } from './saltpetrePieces';
 import { oilLayout, oilPiecesReady } from './oilPieces';
+import { quartzLayout, quartzPiecesReady } from './quartzPieces';
 import { BANNER_SHIFT, millLogs, millPiecesReady, millSawmill, millTreePick, millTreeRole, type MillPiece } from './millPieces';
 import { encodeTerrain, reliefPending, requestRelief, takeRelief } from './reliefJobs';
 import { ROCK_DETAIL_TEXELS, highlands, reliefSig, rockDetailTile, type ReliefPatch } from './relief';
@@ -277,6 +278,7 @@ const IMP_DEEP_MINE = 8;
 const IMP_DEEP_QUARRY = 9;
 const IMP_SALTPETRE = 10;
 const IMP_OIL = 11;
+const IMP_QUARTZ = 12;
 
 const IMP_GROUND_LAYERS: readonly [readonly number[], ImprovementGroundKind][] = [
   [[IMP_FARM], 'farm'],
@@ -326,6 +328,8 @@ export function improvementGroundCode(t: PlayerView['tiles'][number]): number {
     case 'SaltpetreWorks': return IMP_SALTPETRE;
     // Oil Well draws into its land (oilPieces.ts); one look, no Deep variant.
     case 'OilWell': return IMP_OIL;
+    // Quartz Mine draws into its land (quartzPieces.ts); one look, no Deep variant.
+    case 'QuartzMine': return IMP_QUARTZ;
     default: return IMP_NONE;
   }
 }
@@ -2315,6 +2319,7 @@ export class TerrainCache {
       case IMP_RANCH: return pasturePiecesReady(true) ? pastureLayout(tile, shift, true) : null;
       case IMP_SALTPETRE: return saltpetrePiecesReady() ? saltpetreLayout(tile, shift) : null;
       case IMP_OIL: return oilPiecesReady() ? oilLayout(tile, shift) : null;
+      case IMP_QUARTZ: return quartzPiecesReady() ? quartzLayout(tile, shift) : null;
       default: return null;
     }
   }

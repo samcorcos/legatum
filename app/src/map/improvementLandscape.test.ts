@@ -88,6 +88,9 @@ describe('TerrainCache painted improvement ground', () => {
     expect(improvementGroundCode(tile({ terrain: 'Desert', improvement: { kind: 'OilWell', upgraded: false } }))).toBe(11);
     expect(improvementGroundCode(tile({ terrain: 'Tundra', improvement: { kind: 'OilWell', upgraded: true } }))).toBe(11);
     expect(improvementGroundCode(tile({ terrain: 'Plains', improvement: { kind: 'OilWell', upgraded: false, pillaged: true } }))).toBe(0);
+    expect(improvementGroundCode(tile({ terrain: 'Hills', improvement: { kind: 'QuartzMine', upgraded: false } }))).toBe(12);
+    expect(improvementGroundCode(tile({ terrain: 'Desert', improvement: { kind: 'QuartzMine', upgraded: true } }))).toBe(12);
+    expect(improvementGroundCode(tile({ terrain: 'Hills', improvement: { kind: 'QuartzMine', upgraded: false, pillaged: true } }))).toBe(0);
   });
 
   it('invalidates TerrainCache chunks when a tile builds, upgrades, or loses an improvement', () => {

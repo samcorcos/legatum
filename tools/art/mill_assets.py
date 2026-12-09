@@ -33,6 +33,7 @@ LOOSE_PIECES = [
     ('pasture', 'pasture-sheet.png', 4, 3, 184, 'pen', {'pen': [1, 2, 3, 4], 'shelter': [5, 6, 7, 8], 'detail': [9, 10, 11, 12]}),
     ('saltpetre', 'saltpetre-sheet.png', 4, 3, 184, 'shed', {'bed': [1, 2, 3, 4], 'shed': [5, 6, 7, 8], 'detail': [9, 10, 11, 12]}),
     ('oil', 'oil-sheet.png', 4, 3, 184, 'tank', {'rig': [1, 2, 3, 4], 'tank': [5, 6, 7, 8], 'detail': [9, 10, 11, 12]}),
+    ('quartz', 'quartz-sheet.png', 4, 3, 184, 'shed', {'heap': [1, 2, 3, 4], 'shed': [5, 6, 7, 8], 'detail': [9, 10, 11, 12]}),
 ]
 
 
@@ -68,7 +69,7 @@ def umber_shadow(im: Image.Image) -> Image.Image:
     for y in range(im.height):
         for x in range(im.width):
             r, g, b, a = px[x, y]
-            if a and pale(r, g, b):
+            if 0 < a < 220 and pale(r, g, b):
                 px[x, y] = (62, 48, 34, a * 2 // 5)
     return im
 

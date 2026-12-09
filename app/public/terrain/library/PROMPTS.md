@@ -112,3 +112,12 @@ Generated via Google Antigravity `image-generator` (Nano Banana 3) on 2026-12-08
 > Row 3, four low oil-field details: (9) low 1920s walking-beam pumpjack; (10) cluster of weathered iron oil drums; (11) short valved iron pipeline on timber sleepers; (12) wooden cable spool beside three stacked drill pipes.
 >
 > BACKGROUND: uniform digital RGB(255,255,255) pure white everywhere around the 12 pieces, with wide clean empty white bands separating all 3 rows and 4 columns.
+
+## Quartz Mine pieces (`quartz/heap-01` … `-04`, `quartz/shed-01` … `-04`, `quartz/detail-01` … `-04`)
+
+Generated via Google Antigravity `image-generator` (Nano Banana 3) on 2026-12-09 on pure `#FFFFFF` white, trimmed 8 px on outer edges, and cut by `tools/art/mill_assets.py` (`LOOSE_PIECES` `quartz`: widest shed/silo 184 px, white-keyed + semi-transparent fringe `umber_shadow` so opaque sunlit concrete walls and warm-buff silica heaps are never stained). 12 of 12 pieces accepted from v3. All 12 cut sprites measure `corners alpha = [0, 0, 0, 0]`, `border_max = 0`, with intact conveyor trusses and zero eaten heap bases on dark (`#2a2f26`) and pale (`#dce0d5`) ground.
+
+> 4-column by 3-row specimen sheet of 12 isolated present-day industrial silica and quartz mining miniatures in warm painterly oil-and-gouache style on pure flat `#FFFFFF` white, with no ground patches, no drop shadows, no text, no grid lines, and no sci-fi glow:
+> Row 1, four warm-buff (`#CBB389`–`#B89B6E`) conical silica stockpile-and-conveyor anchors: (1) conical silica stockpile fed from the left by an inclined slate-grey steel conveyor on iron A-frames; (2) double silica mounds beside an inclined covered steel chute and feed hopper; (3) tall conical crushed-quartz heap with a dark-steel radial stacker conveyor boom; (4) compact silica stockpile with concrete feed hopper and angled steel conveyor.
+> Row 2, four muted concrete and weathered slate/steel industrial buildings (town-house scale): (5) corrugated slate/concrete crusher shed with side chute; (6) pair of cylindrical concrete/steel silica storage silos joined by a top catwalk; (7) low industrial screening house with roof hopper; (8) compact rectangular concrete bagging warehouse with loading bay.
+> Row 3, four low secondary industrial details: (9) low steel screening hopper with small warm-buff silica scree pile; (10) stack of warm-buff bulk silica sacks on timber pallets; (11) freestanding inclined steel conveyor section on iron legs; (12) low stepped warm-buff silica gravel bench with iron chute and scree.
