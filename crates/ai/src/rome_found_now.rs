@@ -244,8 +244,7 @@ impl Planner<'_> {
         let any_city_threatened = self.ctx.threat.iter().any(|&t| t > 0);
         let mut planned_cities = own_cities;
         for u in veterans {
-            let is_colonia =
-                !colonia_claimed && legatum_core::goals::known_colonia_founder(v, u);
+            let is_colonia = !colonia_claimed && legatum_core::goals::known_colonia_founder(v, u);
             // Once Rome has 4+ cities, keep Level-2+ elites fighting to win wars and
             // reach Level 3 for the +2 VP Colonia Victrix rather than spending them on
             // ordinary interior cities (Level-1 veterans still found ordinary cities).
