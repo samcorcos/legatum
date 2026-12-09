@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "Curated human-playtest mid-game checkpoints for validating Hard AI against real human winning lines alongside 6p Hard FFA benchmarks (#1104).",
+  "description": "Curated recorded-game checkpoints for validating Hard AI against real human winning lines alongside 6p Hard FFA benchmarks (#1104).",
   "categories": {
     "stop_leader": "Interrupt a runaway human/leader VP hold or punish an exposed leader.",
     "defense": "Hold cities under human-style timing pushes, sieges, or late-game air strikes.",
@@ -38,6 +38,22 @@
       "split": "held_out",
       "smoke": true,
       "source_playtest": "The Tepid Swiss (T220): take lightly defended Athens before the VP hold completes."
+    },
+    {
+      "id": "hold-athens",
+      "path": "scenarios/lab/hold-athens.json",
+      "category": "defense",
+      "split": "train",
+      "smoke": false,
+      "source_playtest": "Hold Athens (T10–T35): defend the capital against the scripted Spartan rush from a recorded game."
+    },
+    {
+      "id": "aztecs-hold-chalco-texcoco",
+      "path": "scenarios/lab/aztecs-hold-chalco-texcoco.json",
+      "category": "defense",
+      "split": "train",
+      "smoke": false,
+      "source_playtest": "The Two Empty Walls (T115–T127): keep Chalco and Texcoco against German Cavalry."
     },
     {
       "id": "germany-defend-essen",

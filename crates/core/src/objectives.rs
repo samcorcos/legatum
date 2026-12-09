@@ -549,12 +549,21 @@ pub fn pay_blocker(state: &GameState, p: PlayerId, era: u8, units: &[UnitId]) ->
             "{} is scored by the capture itself, not paid",
             card.name()
         )),
-        Price::Gold { amount } => (i64::from(player.gold) < i64::from(amount)).then(|| {
-            format!(
-                "The Tribute costs {amount} Gold; you have {}",
-                player.gold.max(0)
-            )
-        }),
+        Price::Gold { amount } => {
+            if data::no_gold_rules(
+                state.setup.rule_experiments.faction_rules_off,
+                player.faction,
+            ) {
+                Some(data::INCA_NO_GOLD_REASON.into())
+            } else {
+                (i64::from(player.gold) < i64::from(amount)).then(|| {
+                    format!(
+                        "The Tribute costs {amount} Gold; you have {}",
+                        player.gold.max(0)
+                    )
+                })
+            }
+        }
         Price::Science { .. } => player
             .treatise
             .map(|_| "You are already paying a Treatise".to_string()),

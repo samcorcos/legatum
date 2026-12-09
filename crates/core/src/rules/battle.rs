@@ -125,6 +125,14 @@ fn unit_defense_on(
         u.kind,
         has_phalanx_neighbour(state, u),
     );
+    combat::add_cossack_homeland_bonus_rules(
+        &mut strength,
+        off,
+        faction,
+        made_by,
+        u.kind,
+        combat::in_or_adjacent_own_territory(state, u.owner, u.pos),
+    );
     crate::resources::add_unsupplied(
         &mut strength,
         made_by,
@@ -206,7 +214,24 @@ fn plan_fight_inner(
         matches!(target, Target::City(_)),
         target_wounded,
     );
+    let attacker_terrain = state.map.get(a.pos).map_or(Terrain::Plains, |t| t.terrain);
+    combat::add_warakaq_hills_bonus_rules(
+        &mut attacker_strength,
+        state.setup.rule_experiments.faction_rules_off,
+        state.made_by(a),
+        a.kind,
+        kind == FightKind::Ranged,
+        attacker_terrain,
+    );
     let rules = state.setup.rule_experiments;
+    combat::add_cossack_homeland_bonus_rules(
+        &mut attacker_strength,
+        rules.faction_rules_off,
+        state.player(a.owner).faction,
+        state.made_by(a),
+        a.kind,
+        combat::in_or_adjacent_own_territory(state, a.owner, a.pos),
+    );
     let covered = siege_cover(state, a);
     if let Target::Unit(d) = target {
         let d_unit = &state.units[&d];
@@ -280,6 +305,14 @@ fn plan_fight_inner(
                     state.made_by(d),
                     d.kind,
                     has_phalanx_neighbour(state, d),
+                );
+                combat::add_cossack_homeland_bonus_rules(
+                    &mut strength,
+                    state.setup.rule_experiments.faction_rules_off,
+                    state.player(d.owner).faction,
+                    state.made_by(d),
+                    d.kind,
+                    combat::in_or_adjacent_own_territory(state, d.owner, d.pos),
                 );
                 crate::resources::add_unsupplied(
                     &mut strength,
@@ -1452,6 +1485,14 @@ pub fn resolve_ranged(
                 u.kind,
                 has_phalanx_neighbour(state, u),
             );
+            combat::add_cossack_homeland_bonus_rules(
+                &mut defense,
+                state.setup.rule_experiments.faction_rules_off,
+                state.player(u.owner).faction,
+                state.made_by(u),
+                u.kind,
+                combat::in_or_adjacent_own_territory(state, u.owner, u.pos),
+            );
             crate::resources::add_unsupplied(
                 &mut defense,
                 state.made_by(u),
@@ -1671,10 +1712,18 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
         }
         return;
     }
-    let bounty = state
-        .cities
-        .get(&city)
-        .map_or(0, |c| crate::economy::swiss_capture_bounty(state, c));
+    let captor_no_gold = data::no_gold_rules(
+        state.setup.rule_experiments.faction_rules_off,
+        state.player(captor).faction,
+    );
+    let bounty = if captor_no_gold {
+        0
+    } else {
+        state
+            .cities
+            .get(&city)
+            .map_or(0, |c| crate::economy::swiss_capture_bounty(state, c))
+    };
     let sparta = state.player(captor).faction == Faction::Sparta
         && !state
             .setup
@@ -1808,6 +1857,7 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
         });
     }
     for (building, gold) in plundered {
+        let gold = if captor_no_gold { 0 } else { gold };
         state.player_mut(captor).gold =
             crate::validation::credit_gold(state.player(captor).gold, gold);
         events.push(Event::BuildingDismantled {

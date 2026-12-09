@@ -1,6 +1,6 @@
 import { test as base, expect, type Page } from '@playwright/test';
 import { createServer } from 'vite';
-import { GREAT_WORKS } from '../src/data';
+import { FACTIONS, GREAT_WORKS } from '../src/data';
 import manifest from '../src/assets/cinematics/manifest.json' with { type: 'json' };
 
 // Explicit opt-in: no network/media mocking, no silent skip when an expected film cannot play.
@@ -35,7 +35,7 @@ async function skipToCard(page: Page) {
   await expect(page.locator('.et-skip')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.locator('video')).toHaveCount(0);
-  await expect(page.getByTestId('unit-intro').getByRole('button', { name: 'Continue', exact: true })).toBeFocused();
+  await expect(page.getByTestId('unit-intro').getByRole('button', { name: /^Continue\b/ })).toBeFocused();
 }
 test('current wonder media decode independently of completion events', async ({ page }) => {
   test.setTimeout(120000);
@@ -68,24 +68,31 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1000, height: 600
     test.afterEach(async ({ page }) => {
       await test.info().attach('cinematic-network.json', { body: JSON.stringify((page as Page & { cinematicNetwork?: unknown[] }).cinematicNetwork ?? [], null, 2), contentType: 'application/json' });
     });
-    test('all 47 acquisition identities decode their own film, then hand off to their card', async ({ page }) => {
+    test('all acquisition identities show their cards and decode published films', async ({ page }) => {
       test.setTimeout(300000);
       const identities = await page.evaluate(async () => { const p = '/e2e/cinematicFixture.ts'; return (await import(/* @vite-ignore */ p)).identities; });
-      expect(identities).toHaveLength(47);
+      expect(identities).toHaveLength(48);
       for (const [i, identity] of identities.entries()) {
         await inject(page, { ...identity, mode: ['build', 'buy', 'upgrade'][i % 3] });
-        await playing(page, `unit/${identity.id}`);
-        await skipToCard(page);
+        if (identity.id === 'cossack' && !Object.hasOwn(manifest.films, 'unit/cossack')) {
+          const card = page.getByTestId('unit-intro');
+          await expect(card.getByRole('heading', { name: 'Cossack' })).toBeVisible();
+          await expect(card.getByRole('button', { name: /^Continue\b/ })).toBeFocused();
+          await expect(page.locator('video')).toHaveCount(0);
+        } else {
+          await playing(page, `unit/${identity.id}`);
+          await skipToCard(page);
+        }
         const box = await page.getByTestId('unit-intro').boundingBox();
         expect(box!.x).toBeGreaterThanOrEqual(-1); expect(box!.width).toBeLessThanOrEqual(viewport.width + 1);
         await page.waitForTimeout(650);
-        await page.getByTestId('unit-intro').getByRole('button', { name: 'Continue', exact: true }).click();
+        await page.getByTestId('unit-intro').getByRole('button', { name: /^Continue\b/ }).click();
       }
     });
-    test('all 47 acquisition mappings retain full cards with animations disabled', async ({ page }) => {
+    test('all acquisition mappings retain full cards with animations disabled', async ({ page }) => {
       test.setTimeout(120000);
       const identities = await page.evaluate(async () => { const p = '/e2e/cinematicFixture.ts'; return (await import(/* @vite-ignore */ p)).identities; });
-      expect(identities).toHaveLength(47);
+      expect(identities).toHaveLength(48);
       for (const [i, identity] of identities.entries()) {
         await inject(page, { ...identity, mode: ['build', 'buy', 'upgrade'][i % 3], animations: false });
         await expect(page.getByTestId('unit-intro')).toBeVisible();
@@ -100,9 +107,9 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1000, height: 600
       await expect(page.locator('video')).toHaveJSProperty('muted', true);
       // Do not dispatch ended or seek: let the full remote clip end naturally.
       await expect(page.getByTestId('unit-intro-film')).toHaveCount(0, { timeout: 20000 });
-      await expect(page.getByTestId('unit-intro').getByRole('button', { name: 'Continue', exact: true })).toBeFocused();
+      await expect(page.getByTestId('unit-intro').getByRole('button', { name: /^Continue\b/ })).toBeFocused();
       await page.waitForTimeout(650);
-      await page.getByTestId('unit-intro').getByRole('button', { name: 'Continue', exact: true }).click();
+      await page.getByTestId('unit-intro').getByRole('button', { name: /^Continue\b/ }).click();
       await playing(page, 'unit/archer'); await skipToCard(page);
     });
     test('failed acquisition, repeat and load baseline do not create introductions', async ({ page }) => {
@@ -124,9 +131,9 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1000, height: 600
       await page.route('https://cinematics.playlegatum.com/**', route => route.abort('failed'));
       await inject(page, { kind: 'CombatDrone', queue: true });
       await expect(page.getByTestId('unit-intro-film')).toHaveCount(0);
-      await expect(page.getByTestId('unit-intro').getByRole('button', { name: 'Continue', exact: true })).toBeFocused();
+      await expect(page.getByTestId('unit-intro').getByRole('button', { name: /^Continue\b/ })).toBeFocused();
       await page.waitForTimeout(650);
-      await page.getByTestId('unit-intro').getByRole('button', { name: 'Continue', exact: true }).click();
+      await page.getByTestId('unit-intro').getByRole('button', { name: /^Continue\b/ }).click();
       await expect(page.getByTestId('unit-intro').locator('h2')).toHaveText('Archer');
       await expect(page.getByTestId('unit-intro-film')).toHaveCount(0);
     });
@@ -142,13 +149,19 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1000, height: 600
         await page.screenshot({ path: test.info().outputPath(`${id}-card.png`), animations: 'disabled' });
       }
     });
-    test('all first-contact and current wonder event mappings decode their own films', async ({ page }) => {
+    test('first contact shows every faction and decodes published meeting and wonder films', async ({ page }) => {
       test.setTimeout(180000);
-      const factions = ['Rome', 'Athens', 'Sparta', 'Egypt', 'India', 'Mongols', 'Germany', 'Switzerland', 'Aztecs', 'Byzantium', 'Celts'];
-      for (const faction of factions) {
+      for (const faction of FACTIONS) {
         await inject(page, { meeting: faction });
-        await playing(page, `first-contact/${faction.toLowerCase()}`);
-        await page.keyboard.press('Escape'); await expect(page.locator('video')).toHaveCount(0);
+        if (faction === 'Russia' && !Object.hasOwn(manifest.films, 'first-contact/russia')) {
+          const meeting = page.getByTestId('meeting-takeover');
+          await expect(meeting).toHaveAttribute('data-people', 'Russia');
+          await expect(meeting.getByRole('button', { name: /^Continue/ })).toBeFocused();
+        } else {
+          await playing(page, `first-contact/${faction.toLowerCase()}`);
+          await page.keyboard.press('Escape');
+        }
+        await expect(page.locator('video')).toHaveCount(0);
       }
       // These are the current rules' seven identifiers, not the proposed replacement roster.
       for (const wonder of GREAT_WORKS) {

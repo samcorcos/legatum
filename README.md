@@ -46,7 +46,7 @@ These are the design rules the project holds itself to. Where the game falls sho
 - **Nobody waits.** Turns are simultaneous. Every empire, human or AI, plans at the same time, and the engine resolves all the orders together in fixed stages.
 - **No hidden maths.** Yields, costs and combat strengths open into a breakdown. Attacks, advances and Peace offers show a forecast before you commit.
 - **The race is always visible.** Victory points (VP) are public from turn one. World Age cards, faction goals, world wonders and held rival capitals are on one screen, with who holds each. A team that holds its target for ten turns wins, so a leader is on a clock everyone can see.
-- **Eleven peoples, each with a goal.** Switzerland, India, Byzantium, Germany, the Celts, the Mongols, Sparta, Athens, the Aztecs, Egypt and Rome each have a signature strength, a drawback that pays for it and a faction goal worth 2 VP. <!-- peoples-count -->
+- **Thirteen peoples, each with a goal.** Switzerland, India, Byzantium, Germany, the Celts, the Mongols, Sparta, Athens, the Aztecs, Egypt, Rome, Russia and the Inca each have a signature strength, a drawback that pays for it and a faction goal worth 2 VP. <!-- peoples-count -->
 - **An AI that plays by your rules.** Easy, Normal and Hard get no extra yields, no cheaper costs, no stronger units and no extra sight. Each AI empire plans from the same fogged view a player in its seat would have. A harder level decides better. The exact scope is under [What the AI can see and do](#what-the-ai-can-see-and-do).
 - **Strategy with a counter.** Rushing, expanding wide, turtling, building an economy and playing diplomatically are each designed to have an answer, so the best plan depends on your people, the map and your neighbours. Expansion, by settling or by conquest, is the core loop. Staying small is deliberately weak.
 - **Close to the end.** A leader can pull ahead, but tech diffusion can cut a technology's cost by up to 55% when other empires know it, a public warning names whoever is closest to winning, and the Hard AI will go to war to contain them.
@@ -58,7 +58,7 @@ These clips are recorded from the running game.
 
 <p align="center">
   <img src="docs/media/loop-opening.webp" alt="A new game: the capital trains a Scout, the first units explore, and the map opens up over nine turns." width="880">
-  <br><sub><b>The first turns move.</b> Your capital is already standing on turn 1. Send your units exploring and the map opens up, with discoveries along the way.</sub>
+  <br><sub>Your capital is already standing on turn 1. Send your units exploring and the map opens up, with discoveries along the way.</sub>
 </p>
 
 <p align="center">
@@ -73,7 +73,7 @@ These clips are recorded from the running game.
 
 <p align="center">
   <img src="docs/media/loop-era.webp" alt="The Industrial Age begins: its new Age card, the older cards still unpaid with their prices, and where every empire stands in the race." width="880">
-  <br><sub><b>Eras you feel.</b> A new Age takes over the screen: its new card, the older cards still unpaid and their prices, and where every empire stands.</sub>
+  <br><sub>A new Age takes over the screen: its new card, the older cards still unpaid and their prices, and where every empire stands.</sub>
 </p>
 
 <table align="center">
@@ -83,7 +83,7 @@ These clips are recorded from the running game.
   </tr>
   <tr>
     <td valign="top"><sub><b>The race is always visible.</b> Who holds which wonder, who has scored which Age, and one ledger for every point in the game.</sub></td>
-    <td valign="top"><sub><b>Technologies worth wanting.</b> The research tree shows what every technology unlocks, and the side panel says what you gain.</sub></td>
+    <td valign="top"><sub>The research tree shows what every technology unlocks, and the side panel says what you gain.</sub></td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/media/loop-diplomacy.webp" alt="Diplomacy: an empire declined an Alliance, with every factor in its decision listed." width="100%"></td>
@@ -98,7 +98,7 @@ These clips are recorded from the running game.
 ## What is in the game
 
 - **A hex map.** Fog of war, terrain, resources, improvements you build from a city's production list, roads, eight natural wonders (real ones, such as Mount Fuji and Victoria Falls), barbarian camps and ruins.
-- **Nine eras, 50 technologies.** You finish an era's technologies to enter the next, in any order. From the Classical era on, new units and key buildings need a strategic resource (Iron, Niter, Coal, Oil or Silicon). <!-- eras-count -->
+- **Nine eras, 50 technologies.** You finish an era's technologies to enter the next. From the Classical era on, new units and key buildings need a strategic resource (Iron, Niter, Coal, Oil or Silicon). <!-- eras-count -->
 - **Three land unit classes and aircraft, no navy.** There are no ships: with Sailing, land units can cross coastal water, where they fight without terrain or fortification bonuses. Until the World War era the melee line beats mounted units and mounted units beat ranged units, each by a bonus the forecast shows. Aircraft arrive with Flight in the Machine Age.
 - **Diplomacy with Peace, Alliance, Open Borders and War.** Offers can carry Gold, and you can give Gold to any empire you have met. An Alliance fights as one side, a call to arms is one decision card, and a public warning shows when rivals line up against a leader.
 - **Asymmetric peoples.** Each has its own rules, units or buildings, and a drawback that pays for them.

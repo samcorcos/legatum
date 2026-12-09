@@ -1,19 +1,19 @@
-Spearman introduction. Google Gemini Omni 1.2 Flash via AI Studio, 720p16:9, 8s, 2026-11-28. Current miniature and unit prompt viewed, not uploaded. Independent art/listening review required.
+# Unit introduction: spearman (1080p Omni 1.2 Flash replacement, #1221)
+# Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 8s, 1080p Upscaled)
+# Date: 2026-12-08
+# Delivery: https://cinematics.playlegatum.com/unit/spearman/97b509d6bb404294f6c6ecf5168a988e1748da9a6d545b35562b2fde05da0033.mp4
+# SHA-256: 97b509d6bb404294f6c6ecf5168a988e1748da9a6d545b35562b2fde05da0033
+# Bytes: 3195034
+# Format: 1920x1080, 24 fps, 7.93 s, H.264 CRF 27 yuv420p + AAC 96k +faststart
 
-Prompt v1:
-Eight-second historical cinematic of Ancient Greek spearmen drilling on a dusty plain around 500 BCE. Three adult foot soldiers in bronze crested helmets, linen tunics, bronze cuirasses and greaves, restrained red cloaks, each carrying one round plain bronze shield and one long wooden spear. The nearest whole figure is prominent. They take two deliberate steps forward together, bring shields into a firm defensive line and lower their spears from upright to a steady forward angle. One continuous low lateral camera move reveals their formation; no fighting or impacts. Stable grips, rigid single spear shafts and natural feet touching earth. Refined painterly cinematic realism, warm daylight, antique bronze, ivory linen, ochre, muted crimson and umber. Keep all helmets, spearheads and feet in frame. No shield emblems, flags, national insignia, crosses, coats of arms, writing, captions, logos, fantasy or modern objects. Audio: measured footsteps, leather creak and light bronze contact only; no voices, speech, shouting, music or narration.
+## Prompt
+Full-frame 16:9 edge-to-edge live-action cinematography filling the entire frame from top edge to bottom edge with zero black bars. Single continuous unbroken one-take gentle tracking shot, zero cuts, zero transitions, zero wipes, zero fades. Warm late-afternoon sunlight on a dusty sun-baked Mediterranean plain around 1200 BCE. Seen from a front-three-quarter angle, three bareheaded Bronze Age levy spearmen in plain undyed woven linen tunics, leather belts, and worn leather sandals march three steady paces forward side-by-side. Each man carries a plain weathered round plank-wood shield with a bronze boss on his left arm and holds a single straight full-length wooden spear with a bronze leaf blade upright in his right hand. Reaching their mark, they plant their feet firmly, bring their round wooden shields forward together, and brace their straight spears steadily at a forty-five degree upward angle with clear spacing between each shaft. Authentic weathered wood, bronze, and linen; consistent spear length and natural grip. Soft sandaled footsteps on dry earth, dull thud of wooden shields, dry wind, and distant cicadas. Pure natural environmental audio only, zero voices, zero speech, zero music.
 
-Source: AI Studio session (link withheld)
-Review: full8s provisional visual pass. 2fps sheet and3s/6s/7s show separate rigid shafts, maintained grips, coherent shield rotation and planted final feet. Black rather than red crests and simple angular shield grooves are nonblocking variations; no definite readable lettering or identifiable modern insignia. Independent art/listening pending.
-
-Selected v1, full source duration 8.042667s. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
-Cut: ffmpeg -i spearman-v1.mp4 -t 8.042667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.542667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.342667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-spearman.mp4
-
-Audio screening: local Whisper returned no speech segments. This is a screening result, not final human listening approval.
-
-Replacement (2026-12-08, #1162 Batch 2B): Google Flow (Veo 3.1 - Quality), 1080p Upscaled 16:9, 7.85s single continuous unbroken one-take tracking shot.
-Review note: v1 rejected in 1 fps QA (letterbox bars and Corinthian helmet). v2 verified across all 8 frames: full-bleed 16:9, bareheaded Bronze Age levy spearmen in plain ivory/tan linen tunics with round wooden shields and single spears (zero Spartan helmets or crimson cloaks). Audio volumedetect mean -36.0 dB.
-Prompt (v2):
-Full-frame 16:9 edge-to-edge image filling the entire frame from top edge to bottom edge with zero black bars. Single continuous unbroken one-take historical cinematic tracking shot, zero cuts, zero transitions, zero wipes, zero fades. Three-quarter side angle slowly tracking beside three ancient Near Eastern Bronze Age levy spearmen drilling on a sunlit dusty plain. All three soldiers are bareheaded with short dark hair and beards, wearing simple unadorned undyed ivory and tan linen knee-length tunics, plain leather belts, and leather sandals. Each soldier carries one plain round weathered oak wooden shield and ONE single straight ash-wood spear with a small bronze point. From frame 1 they walk three measured steps forward in a calm disciplined line, halt cleanly together, and level their single spears steadily forward at chest height; no fighting or impacts. Refined painterly cinematic realism, warm morning daylight, ivory linen, weathered oak, ochre earth and antique bronze. Native ambient sound only: measured footsteps on dry earth, wooden spear shaft tap and light breeze; no speech, shouting, narration, or music.
-Cut: ffmpeg -i spearman-v2.mp4 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.4:d=0.45" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.15:d=0.7" -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p -c:a aac -b:a 96k -movflags +faststart unit-spearman.mp4
-Immutable R2 object verified by full HTTPS GET (SHA-256 + bytes) and Range 206.
+## Final Cut Command
+ffmpeg -y -i raw_1080p.mp4 \
+  -vf "setsar=1,format=yuv420p,fade=t=in:st=0:d=0.35,fade=t=out:st=7.23:d=0.7" \
+  -af "afade=t=in:st=0:d=0.35,afade=t=out:st=7.23:d=0.7" \
+  -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p \
+  -c:a aac -b:a 96k -ar 48000 -ac 2 \
+  -movflags +faststart \
+  spearman.mp4

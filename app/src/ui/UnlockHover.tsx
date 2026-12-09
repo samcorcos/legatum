@@ -197,7 +197,9 @@ function UnitBody({ h, faction }: { h: UnitHover; faction: Faction }) {
     {h.replaces && <div className="uc-upgrade" data-testid="uc-upgrade">
       <span className="uc-pair" aria-hidden="true"><UnitFigure kind={h.replaces.kind} faction={faction} size={40} /><span className="uc-arrow">→</span><UnitFigure kind={h.kind} faction={faction} size={40} /></span>
       <span className="uc-upgrade-text">{h.upgradeCost !== null
-        ? <>Upgrade from {h.replaces.name}: <Amount n={h.upgradeCost} unit="Gold" /> in your territory</>
+        ? faction === 'Inca' && h.upgradeCost === 0
+          ? <>Upgrade from {h.replaces.name}: free in an own city</>
+          : <>Upgrade from {h.replaces.name}: <Amount n={h.upgradeCost} unit="Gold" /> in your territory</>
         : <>Upgrades from {h.replaces.name}</>}</span>
     </div>}
     {h.locked ? <div className="uc-foot"><span className="uc-locked" data-testid="uc-locked">{h.locked}</span></div> : <div className="uc-foot">

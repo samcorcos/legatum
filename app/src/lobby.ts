@@ -1,6 +1,7 @@
 // The game lobby (staging room) as plain data: seats and game settings, and the
 // GameSetup they produce. The Lobby screen renders this; the preference boundary is below.
 import { FACTIONS } from './data';
+import { FACTION_SHEETS } from './factionSheets';
 import { MAX_PLAYERS, factionChoiceIndex, teamTarget } from './gameSetup';
 import { localGet, localSet } from './platform/storage';
 import { colorFactions } from './theme';
@@ -325,12 +326,13 @@ function resolveFactions(l: Lobby): Faction[] {
   const active = new Set(playerOrder(l));
   const resolved: (Faction | undefined)[] = l.slots.map((s, i) => !active.has(i) || s.faction === 'Random' ? undefined : s.faction);
   const used = new Set(resolved.filter((f): f is Faction => f !== undefined));
-  const pool = FACTIONS.filter((f) => !used.has(f));
+  const randomPool = FACTIONS.filter((f) => !FACTION_SHEETS[f].beta);
+  const pool = randomPool.filter((f) => !used.has(f));
   for (const slot of playerOrder(l)) {
     if (resolved[slot] !== undefined) continue;
-    const counts = FACTIONS.map((f) => resolved.filter((x) => x === f).length);
+    const counts = randomPool.map((f) => resolved.filter((x) => x === f).length);
     const least = Math.min(...counts);
-    const available = pool.length ? pool : FACTIONS.filter((_, i) => counts[i] === least);
+    const available = pool.length ? pool : randomPool.filter((_, i) => counts[i] === least);
     const f = available[factionChoiceIndex(l.seed, slot, available.length)];
     resolved[slot] = f;
     if (pool.length) pool.splice(pool.indexOf(f), 1);

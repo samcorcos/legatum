@@ -200,8 +200,11 @@ fn family_inheritance_preserves_faction_identity() {
 
 #[test]
 fn building_upgrade_quotes_match_paid_completion() {
-    // Egypt's buildings use Food and cannot be bought; its own tests cover that route.
-    for faction in Faction::ALL.into_iter().filter(|f| *f != Faction::Egypt) {
+    // Egypt's buildings use Food and Inca uses no Gold; their own tests cover those routes.
+    for faction in Faction::ALL
+        .into_iter()
+        .filter(|f| !matches!(f, Faction::Egypt | Faction::Inca))
+    {
         for tier in [BuildingKind::Forge, BuildingKind::Factory] {
             let mut s = fixture(&[0, 1]);
             s.player_mut(P).faction = faction;

@@ -5,7 +5,7 @@ import type { PlayerView, UnitView } from '../types';
 import { atWar, borderSteps, canEnter, neutralBlocker, relationWith } from '../diplomacy';
 import { hexAt, tileIndex } from '../hex';
 import { COAST_MOVES, unitTileMoveCost } from '../data';
-import { roadMoves } from '../path';
+import { isWarakaq, roadMoves } from '../path';
 import { neighborIndex } from './grid';
 
 /** Tile indices the unit can enter this turn (its own tile excluded). */
@@ -17,6 +17,7 @@ export function reachTiles(view: PlayerView, u: Pick<UnitView, 'pos' | 'max_move
   const out = new Set<number>();
   if (start < 0 || u.max_moves <= 0 || movesLeft === 0) return out;
   const canStep = borderSteps(view, u.kind, u.pos);
+  const warakaq = u.owner !== undefined && isWarakaq(view, { kind: u.kind, owner: u.owner });
   // Start-of-turn bonus: road (1, 2 with Railways) or Coast (+1) (core `reset_turn`).
   const startBonus = view.tiles[start].road ? roadMoves(view) : view.tiles[start].terrain === 'Coast' ? COAST_MOVES : 0;
   const best = new Map<number, number>([[start, movesLeft ?? u.max_moves + startBonus]]);
@@ -32,7 +33,8 @@ export function reachTiles(view: PlayerView, u: Pick<UnitView, 'pos' | 'max_move
       if (!t.explored || neutralBlocker(view, hexAt(nb, W))) continue;
       const baseCost = unitTileMoveCost(view, t.terrain, t.road, u.owner);
       if (baseCost === null) continue;
-      const cost = view.tiles[i].terrain === 'Coast' ? 1 : baseCost;
+      const terrainCost = warakaq && (t.terrain === 'Hills' || t.terrain === 'Forest') ? 1 : baseCost;
+      const cost = view.tiles[i].terrain === 'Coast' ? 1 : terrainCost;
       // The core's rule: one step is always allowed at full moves; otherwise moves >= cost.
       if (!(mv === u.max_moves || mv >= cost)) continue;
       const left = Math.max(0, mv - cost);

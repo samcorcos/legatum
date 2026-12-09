@@ -129,6 +129,12 @@
   },
   {
    "set": "units-miniature",
+   "a": "cossack",
+   "b": "eagle-warrior",
+   "why": "Mounted Russian Cossack rider on horseback (Industrial era) versus on-foot Aztec Eagle Warrior (Ancient era); completely different subject, era, and faction with a low appearance score (0.38) and only a borderline 45px tritan coarse gist overlap."
+  },
+  {
+   "set": "units-miniature",
    "a": "bomber",
    "b": "fighter",
    "why": "aircraft never stand on the map (hangar only); in the hangar list each sits beside its name"

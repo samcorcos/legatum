@@ -1,19 +1,19 @@
-Cavalry introduction. Google Gemini Omni 1.2 Flash via AI Studio, 720p16:9, 8s, 2026-11-28. Current miniature and unit prompt viewed, not uploaded. Independent art/listening review required.
+# Unit introduction: cavalry (1080p Omni 1.2 Flash replacement, #1221)
+# Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 8s, 1080p Upscaled)
+# Date: 2026-12-08
+# Delivery: https://cinematics.playlegatum.com/unit/cavalry/ab5096219a2c59b8935f99e124fd26e2fdb34d8d709c6e57fce02366e9ffc228.mp4
+# SHA-256: ab5096219a2c59b8935f99e124fd26e2fdb34d8d709c6e57fce02366e9ffc228
+# Bytes: 2500128
+# Format: 1920x1080, 24 fps, 7.93 s, H.264 CRF 27 yuv420p + AAC 96k +faststart
 
-Prompt v1:
-Eight-second historical cinematic of nineteenth-century light cavalry around 1860. One adult rider in dark navy wool jacket, pale blue trousers with muted red piping, blue kepi, brown leather boots and crossbelt rides a brown horse at a controlled trot through dry meadow. He holds a curved steel sabre upright and steady, then slows the horse to a walk beside two fellow cavalrymen. Whole horse, hooves, rider and blade visible in a smooth side-tracking shot. Credible gait and tack, stable seated balance and rein grip, no attack or combat. Refined painterly realism, navy blue, chestnut, umber, faded gold sunlight and ochre grass. No plate armor, modern equipment, flags, national stars, crosses, coats of arms, insignia, writing, logos or captions. Audio: rhythmic hoofbeats easing to a walk, leather tack and breeze only; no voices, speech, music or narration.
+## Prompt
+Full-frame 16:9 edge-to-edge live-action cinematography filling the entire frame from top edge to bottom edge with zero black bars. Single continuous unbroken one-take smooth lateral tracking shot, zero cuts, zero transitions, zero wipes, zero fades. Crisp golden-hour sunlight across a wide grassy central European hillside around 1860. One lone 19th-century light cavalryman mounted on a single strong dark bay horse trots smoothly from left to front-right across the open turf, then reins in smoothly to a calm, disciplined halt near the crest of the slope. He wears a plain unmarked dark-navy wool cavalry tunic with simple brass buttons, dark breeches, tall worn leather boots, leather cross-belt, and a plain dark shako cap, holding a single curved steel cavalry saber steady upright against his right shoulder and leather reins in his left hand. Anatomically accurate four-legged horse gait, natural rider posture, rolling hills and drifting mist in the distance. Crisp hoofbeats on turf, creaking leather saddle, jingle of steel bit, soft horse snort, and open hillside breeze. Pure natural environmental audio only, zero voices, zero speech, zero music.
 
-Source: AI Studio session (link withheld)
-Review: provisional visual accept full8s. Sheet/full5s show coherent moving gait easing to group halt; rigid curved sabre, connected rein hand/tack, matching navy/kepi/pale-blue/red kit. Other riders remain separate. No definite lettering/insignia or anatomy defect. Independent review/listening pending.
-
-Selected v1, full source duration 8.042667s. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
-Cut: ffmpeg -i cavalry-v1.mp4 -t 8.042667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.542667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.342667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-cavalry.mp4
-
-Audio screening: local Whisper returned no speech segments; final listening pending.
-
-Replacement (2026-12-08, #1162 Batch 2A): Google Flow (Veo 3.1 - Quality), 1080p Upscaled 16:9, 7.85s single continuous unbroken one-take tracking shot.
-Prompt:
-Single continuous unbroken one-take historical cinematic tracking shot, zero cuts, zero transitions, zero wipes, zero fades. Medium-wide side-tracking shot of three nineteenth-century European light cavalrymen riding chestnut and bay horses at a controlled trot across a sunlit dry autumn meadow, easing smoothly into a calm walk. They wear completely plain unadorned dark forest-green wool tunics, plain dark riding breeches, tall brown leather riding boots, simple brown leather crossbelts, and plain dark wool flat-crowned shako caps with completely blank cloth surfaces (zero national emblems, zero yellow scarves, zero stars, zero piping). The lead rider holds ONE curved steel sabre upright and steady in his right hand, left hand calmly on the leather reins; whole horse, hooves, rider, and blade stay in frame with coherent gait and tack; no combat. Refined painterly cinematic realism, warm afternoon sunlight, dark forest green, chestnut, umber leather and ochre grass. Native ambient sound only: rhythmic hoofbeats easing to a walk, leather saddle creak and light meadow breeze; no speech, voices, narration, or music.
-QA: Dense 1 fps 8-frame inspection across full 7.85s; full-bleed 16:9, generic dark-green European light cavalry (zero American uniform/insignia), coherent horse gait, tack, and sabre. Audio volumedetect mean -32.6 dB.
-Cut: ffmpeg -i cavalry.mp4 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.4:d=0.45" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.15:d=0.7" -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p -c:a aac -b:a 96k -movflags +faststart unit-cavalry.mp4
-Immutable R2 object verified by full HTTPS GET (SHA-256 + bytes) and Range 206.
+## Final Cut Command
+ffmpeg -y -i raw_1080p.mp4 \
+  -vf "setsar=1,format=yuv420p,fade=t=in:st=0:d=0.35,fade=t=out:st=7.23:d=0.7" \
+  -af "afade=t=in:st=0:d=0.35,afade=t=out:st=7.23:d=0.7" \
+  -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p \
+  -c:a aac -b:a 96k -ar 48000 -ac 2 \
+  -movflags +faststart \
+  cavalry.mp4

@@ -195,17 +195,15 @@ pub fn extend_roadworks(state: &mut crate::state::GameState) {
         .values()
         .filter(|c| crate::data::has_building(&c.buildings, crate::types::BuildingKind::Roadworks))
         .map(|c| {
+            let owner = state.player(c.owner);
+            let has_railways = owner.techs.contains(&crate::types::TechId::Railways);
             (
                 c.pos,
-                if state
-                    .player(c.owner)
-                    .techs
-                    .contains(&crate::types::TechId::Railways)
-                {
-                    crate::data::RAILWAYS_ROADWORKS_RANGE
-                } else {
-                    crate::data::ROADWORKS_RANGE
-                },
+                crate::data::roadworks_range_rules(
+                    state.setup.rule_experiments.faction_rules_off,
+                    owner.faction,
+                    has_railways,
+                ),
             )
         })
         .collect();

@@ -15,6 +15,28 @@ use crate::types::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
+/// Why `p` can't enact Scorched Earth now, or None.
+pub fn scorched_earth_blocker(state: &GameState, p: PlayerId) -> Option<String> {
+    let player = state.player(p);
+    if goals::switched_off(state, p) {
+        return Some(goals::SWITCHED_OFF.into());
+    }
+    if goals::rule(state, p) != GoalRule::ScorchedEarth {
+        return Some("Only Russia can enact Scorched Earth".into());
+    }
+    if player.scorched_earth_used || player.faction_goal_done {
+        return Some("Scorched Earth has already been enacted".into());
+    }
+    let (standing, _, _) = goals::scorched_earth_counts(state, p);
+    if standing < goals::RUSSIA_SCORCHED_EARTH_MIN_IMPROVEMENTS {
+        return Some(format!(
+            "Scorched Earth requires {} owned tile improvements (currently {standing})",
+            goals::RUSSIA_SCORCHED_EARTH_MIN_IMPROVEMENTS
+        ));
+    }
+    None
+}
+
 /// Why `p` can't unleash the New Fire now, or None.
 pub fn swarm_blocker(state: &GameState, p: PlayerId) -> Option<String> {
     let player = state.player(p);
@@ -250,6 +272,7 @@ pub fn validate_action(state: &GameState, player: PlayerId, action: &Action) -> 
         Action::Broadcast => broadcast_blocker(state, player).map_or(Ok(()), Err),
         Action::RetireVeteran { unit } => retire_blocker(state, player, *unit).map_or(Ok(()), Err),
         Action::CallTheWild => wild_blocker(state, player).map_or(Ok(()), Err),
+        Action::ScorchedEarth => scorched_earth_blocker(state, player).map_or(Ok(()), Err),
         Action::PayAgeCard { era, units } => {
             crate::objectives::pay_blocker(state, player, *era, units).map_or(Ok(()), Err)
         }
@@ -341,7 +364,7 @@ pub fn validate_actions_with(
             });
             continue;
         }
-        let seen_state = if matches!(action, Action::PayAgeCard { .. }) {
+        let seen_state = if matches!(action, Action::PayAgeCard { .. } | Action::ScorchedEarth) {
             pay_state
         } else {
             state
@@ -412,6 +435,7 @@ pub fn apply_actions(
             Action::Broadcast => broadcast(state, player, events),
             Action::RetireVeteran { unit } => retire_veteran(state, player, *unit, events),
             Action::CallTheWild => call_the_wild(state, player, events),
+            Action::ScorchedEarth => scorched_earth(state, player, events),
             Action::PayAgeCard { era, units } => {
                 // R2: one Age per empire per turn.
                 if events.iter().any(|e| matches!(e, Event::EraObjectiveScored { player: q, .. } | Event::TreatiseBegun { player: q, .. } if *q == player)) {
@@ -460,6 +484,36 @@ fn swarm(state: &mut GameState, player: PlayerId, events: &mut Vec<Event>) {
         });
     }
     events.push(Event::SwarmUnleashed { player, cities });
+    complete_goal(state, player, events);
+}
+
+fn scorched_earth(state: &mut GameState, player: PlayerId, events: &mut Vec<Event>) {
+    let techs = state.player(player).techs.clone();
+    let mut improvements_destroyed: u32 = 0;
+    let mut strategic_destroyed: u32 = 0;
+    for t in &mut state.map.tiles {
+        if t.owner == Some(player) && t.improved {
+            improvements_destroyed += 1;
+            if !t.pillaged
+                && t.resource.is_some_and(|r| {
+                    crate::resources::is_strategic(r)
+                        && crate::resources::known_to(r, &techs)
+                        && crate::improvements::has_resource_improvement(t, r)
+                })
+            {
+                strategic_destroyed += 1;
+            }
+            t.improved = false;
+            t.terrain_improvement = None;
+            t.pillaged = false;
+        }
+    }
+    state.player_mut(player).scorched_earth_used = true;
+    events.push(Event::ScorchedEarth {
+        player,
+        improvements_destroyed,
+        strategic_destroyed,
+    });
     complete_goal(state, player, events);
 }
 
@@ -723,6 +777,21 @@ pub struct ActionsView {
     pub free_techs: Option<FreeTechsView>,
     pub retire: Option<RetireView>,
     pub wild: Option<WildView>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scorched_earth: Option<ScorchedEarthView>,
+}
+
+/// Russia's Scorched Earth action: required standing count, current standing improvements, total
+/// owned improvements destroyed (including pillaged), active strategic deposit improvement supply
+/// bonuses lost, and any blocker.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScorchedEarthView {
+    pub required: i32,
+    #[serde(default)]
+    pub standing: i32,
+    pub improvements: i32,
+    pub strategic_deposits: i32,
+    pub blocker: Option<String>,
 }
 
 pub fn view(state: &GameState, me: PlayerId) -> ActionsView {
@@ -794,6 +863,19 @@ pub fn view(state: &GameState, me: PlayerId) -> ActionsView {
             spare: goals::spare_population(state, me),
             blocker: swarm_blocker(state, me),
             cities,
+        });
+    }
+    if goals::rule(state, me) == GoalRule::ScorchedEarth
+        && !player.scorched_earth_used
+        && !player.faction_goal_done
+    {
+        let (standing, improvements, strategic_deposits) = goals::scorched_earth_counts(state, me);
+        out.scorched_earth = Some(ScorchedEarthView {
+            required: goals::RUSSIA_SCORCHED_EARTH_MIN_IMPROVEMENTS,
+            standing,
+            improvements,
+            strategic_deposits,
+            blocker: scorched_earth_blocker(state, me),
         });
     }
     if player.faction == Faction::Athens && !player.faction_goal_done {

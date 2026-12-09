@@ -110,7 +110,7 @@ describe('faction-accurate tech cards', () => {
     expect(techHasBenefit('Mongols', 'Masonry')).toBe(true);
     // The Nile: Egypt has no Production, so Bronze Working's Workshop does nothing for it: Egypt skips it.
     // Chivalry lost the Castle to Walls levels (rules 58); the Aztecs cannot ride, so they skip it until it gets an Aztec benefit (asked Sam, 2026-11-25).
-    const noBenefit = new Set<string>(['Egypt BronzeWorking', 'Egypt AssemblyLine', 'Aztecs Chivalry']);
+    const noBenefit = new Set<string>(['Egypt BronzeWorking', 'Egypt AssemblyLine', 'Aztecs Chivalry', 'Inca Currency', 'Inca Banking']);
     // Egypt's cards drop the lines that only add Production.
     expect(techCardUnlocks(research, 'Masonry', 'Egypt')).toEqual([]);
     // ...and its building and wonder tiles drop their Production yield (the Marib Dam' +1 Production).

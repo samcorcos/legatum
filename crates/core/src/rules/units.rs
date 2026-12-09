@@ -162,6 +162,9 @@ pub fn upgrade_cost_for(faction: Faction, kind: UnitKind) -> Option<i32> {
 
 /// Gold for one upgrade step from `kind` to `to`.
 fn step_cost_for(faction: Faction, kind: UnitKind, to: UnitKind) -> i32 {
+    if faction == Faction::Inca {
+        return 0;
+    }
     // Never negative: a faction piece dearer than what it upgrades to (a Keshig is close to a
     // Cataphract's price) upgrades for nothing rather than for a refund.
     let diff =
@@ -188,8 +191,18 @@ fn step_price(
     to: UnitKind,
     assume_logistics: bool,
 ) -> Breakdown {
+    let faction = state.player(player).faction;
+    if data::no_gold_rules(state.setup.rule_experiments.faction_rules_off, faction) {
+        let mut b = Breakdown::default();
+        b.add("Mit'a: free upgrade", 0);
+        return b;
+    }
     let base = step_cost_for(Faction::India, kind, to);
-    let modified = step_cost_for(state.player(player).faction, kind, to);
+    let modified = if faction == Faction::Inca {
+        base
+    } else {
+        step_cost_for(faction, kind, to)
+    };
     let mut b = Breakdown::default();
     b.add("Base upgrade Gold", base);
     b.add("Faction", modified - base);
@@ -373,7 +386,14 @@ pub fn check_upgrade(
             data::tech_name(t)
         ));
     }
-    if state.map.get(u.pos).and_then(|t| t.owner) != Some(player) {
+    if data::no_gold_rules(
+        state.setup.rule_experiments.faction_rules_off,
+        state.player(player).faction,
+    ) {
+        if !state.cities_of(player).any(|c| c.pos == u.pos) {
+            return Err("Inca units must stand in an own city to upgrade.".into());
+        }
+    } else if state.map.get(u.pos).and_then(|t| t.owner) != Some(player) {
         return Err("units upgrade only in own territory".into());
     }
     let (to, _, price) =
@@ -661,8 +681,15 @@ pub fn resolve_pillage(
         if barbarian {
             super::barbarians::add_plunder(state, unit_id, pos, gold_amount);
         } else if gold_amount > 0 {
-            let before = state.player(player).gold;
-            state.player_mut(player).gold = crate::validation::credit_gold(before, gold_amount);
+            if data::no_gold_rules(
+                state.setup.rule_experiments.faction_rules_off,
+                state.player(player).faction,
+            ) {
+                gold_amount = 0;
+            } else {
+                let before = state.player(player).gold;
+                state.player_mut(player).gold = crate::validation::credit_gold(before, gold_amount);
+            }
         }
         state.map.get_mut(pos).expect("tile").pillaged = true;
         events.push(Event::TilePillaged {
@@ -1288,26 +1315,38 @@ pub fn explore_ruin(state: &mut GameState, unit: UnitId, events: &mut Vec<Event>
             RuinReward::FreeScout { unit: scout }
         }
         _ => {
-            let amount = RUIN_GOLD;
-            let before = state.player(owner).gold;
-            let balance = crate::validation::credit_gold(before, amount);
-            let affordable = state
-                .cities_of(owner)
-                .filter(|c| c.resistance == 0)
-                .filter_map(|c| {
-                    let cost = crate::economy::buy_cost(state, c)?;
-                    (cost > before && cost <= balance).then_some(RuinBuy {
-                        city: c.id,
-                        item: c.producing?,
-                        cost,
+            if data::no_gold_rules(
+                state.setup.rule_experiments.faction_rules_off,
+                state.player(owner).faction,
+            ) {
+                state.player_mut(owner).science_stored =
+                    crate::validation::add_stored(state.player(owner).science_stored, RUIN_SCIENCE);
+                RuinReward::Science {
+                    amount: RUIN_SCIENCE,
+                    research: None,
+                }
+            } else {
+                let amount = RUIN_GOLD;
+                let before = state.player(owner).gold;
+                let balance = crate::validation::credit_gold(before, amount);
+                let affordable = state
+                    .cities_of(owner)
+                    .filter(|c| c.resistance == 0)
+                    .filter_map(|c| {
+                        let cost = crate::economy::buy_cost(state, c)?;
+                        (cost > before && cost <= balance).then_some(RuinBuy {
+                            city: c.id,
+                            item: c.producing?,
+                            cost,
+                        })
                     })
-                })
-                .min_by_key(|b| (b.cost, b.city));
-            state.player_mut(owner).gold = balance;
-            RuinReward::Gold {
-                amount,
-                balance,
-                affordable,
+                    .min_by_key(|b| (b.cost, b.city));
+                state.player_mut(owner).gold = balance;
+                RuinReward::Gold {
+                    amount,
+                    balance,
+                    affordable,
+                }
             }
         }
     };
@@ -1455,6 +1494,17 @@ pub fn resting_heal(state: &GameState, u: &crate::state::Unit) -> Breakdown {
     let perk_heal = super::promotion::rest_heal_bonus(&u.promotions);
     if perk_heal > 0 {
         result.add("Stalwart", perk_heal);
+    }
+    if let Some(city) = state.city_at(u.pos)
+        && state.same_team(u.owner, city.owner)
+        && data::has_building(&city.buildings, BuildingKind::Roadworks)
+        && data::is_tambos_rules(
+            state.setup.rule_experiments.faction_rules_off,
+            state.player(city.owner).faction,
+            BuildingKind::Roadworks,
+        )
+    {
+        result.add("Tambos", data::TAMBOS_HEAL_BONUS);
     }
     result
 }

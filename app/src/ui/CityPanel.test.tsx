@@ -71,6 +71,26 @@ it('shows Raze loot, confirms the order, and explains protected cities', async (
   expect(container.querySelector<HTMLButtonElement>('[data-testid="city-raze"] button')!.disabled).toBe(true);
 });
 
+it('hides raze Gold and Swiss capture-bounty Gold hints for moneyless Inca Mit’a', async () => {
+  const { city, view } = await renderCity();
+  view.players = view.players.map((p) => (p.id === view.me ? { ...p, faction: 'Inca' } : { ...p, faction: 'Switzerland' }));
+  city.population = 3;
+  city.detail!.captured = true;
+  city.detail!.raze_blocker = undefined;
+  act(() => root.render(<CityPanel city={city} view={view} />));
+  expect(container.querySelector('[data-testid="city-raze"]')!.textContent).not.toContain('Gold');
+  act(() => container.querySelector<HTMLButtonElement>('[data-testid="city-raze"] button')!.click());
+  expect(container.querySelector('[data-testid="raze-confirm"]')!.textContent).not.toContain('Gold');
+
+  // Enemy Swiss city with a capture_bounty on the view must not advertise Gold to Inca.
+  const swissCity = { ...city, id: 91, owner: 1, visible: true, capture_bounty: 240, detail: null };
+  view.cities = [city, swissCity];
+  act(() => root.render(<CityPanel city={swissCity} view={view} />));
+  expect(container.textContent).not.toContain('Capture bounty');
+  act(() => root.render(<TileCard view={view} hex={swissCity.pos} />));
+  expect(container.textContent).not.toContain('Capture bounty');
+});
+
 it('shows public identity but no remembered city health or population under fog', async () => {
   const { city, view } = await renderCity();
   const fogged = { ...city, id: 90, owner: 2, name: 'Waypost Seven', visible: false,

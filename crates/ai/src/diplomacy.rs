@@ -174,8 +174,14 @@ pub fn treaty_cost(v: &PlayerView, kind: TreatyKind, partner: TeamId) -> TreatyC
 }
 
 /// The Gold per turn an Alliance with `partner` would cost `v.me` now: nothing while the waiver
-/// applies, otherwise the ordinary upkeep for its cities.
+/// applies or for a moneyless empire, otherwise the ordinary upkeep for its cities.
 pub fn treaty_upkeep(v: &PlayerView, kind: TreatyKind, partner: TeamId) -> i32 {
+    if v.players.iter().any(|p| {
+        p.id == v.me
+            && legatum_core::data::no_gold_rules(v.rule_experiments.faction_rules_off, p.faction)
+    }) {
+        return 0;
+    }
     if kind == TreatyKind::Alliance && v.alliance_upkeep_waived_by(v.team, partner).is_some() {
         return 0;
     }

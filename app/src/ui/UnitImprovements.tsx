@@ -1,7 +1,7 @@
 import { useId } from 'react';
 import type { ReactNode } from 'react';
 import type { Breakdown, Faction, PlayerView, Resource, UnitKind, UnitView } from '../types';
-import { builtInSiege, itemName, siegeExplained, SIEGE_USES_IRON, TECH_NAME, UNIT_STATS, unitClass, unitStatsFor } from '../data';
+import { builtInSiege, isNoGoldPlayer, itemName, siegeExplained, SIEGE_USES_IRON, TECH_NAME, UNIT_STATS, unitClass, unitStatsFor } from '../data';
 import { siegeTier } from '../combat';
 import { aWorks, fixClause, supplyPerMine, withArticle } from '../resources';
 import { strengthBonus } from '../promotion';
@@ -37,6 +37,8 @@ export function improvementReason(reason: string | null, resource: Resource | nu
 
 /** Why an upgrade is blocked outside the owner's territory: the rule, in the checklist's own noun. */
 export const UPGRADE_TERRITORY = 'Units upgrade only in your territory';
+/** Why an Inca Mit'a upgrade is blocked outside an own city (core `rules::units::check_upgrade`). */
+export const UPGRADE_INCA_CITY = 'Inca units must stand in an own city to upgrade.';
 
 export function upgradeGain(unit: UnitView, faction: Faction, to: UpgradeCheck['to']): string {
   const next = unitStatsFor(faction, to), level = unit.level ?? 0;
@@ -84,7 +86,7 @@ export function UnitImprovements({ unit, view, check, primary, pending, gold, si
         <p>{unitStatsFor(faction, check.to).moves} moves · {unitStatsFor(faction, check.to).strength} strength before promotions{unitStatsFor(faction, check.to).ranged > 0 && ` · ${unitStatsFor(faction, check.to).ranged} ranged · range ${unitStatsFor(faction, check.to).range}`}.</p>
         <p>{castrumHeal ? `Castrum restores ${castrumHeal} health, to ${unit.hp + castrumHeal}/100, once for this upgrade order.` : 'Keeps its health and promotions.'} Can act again next turn.</p>
         {unit.siege && builtInSiege(check.to) && <p>Its Siege is built in from then on, so the Iron the bought Siege used is freed.</p>}
-        <p>Treasury: <Amounts text={`${gold} Gold → ${gold - (check.cost ?? 0)} Gold`} />.</p>
+        {!isNoGoldPlayer(view, unit.owner) && <p>Treasury: <Amounts text={`${gold} Gold → ${gold - (check.cost ?? 0)} Gold`} />.</p>}
         {unit.upgrade_breakdown && <BreakdownTable b={upgradeStepBreakdown(unit.upgrade_breakdown, unit.kind as UnitKind, unit.upgrade_steps?.length ? unit.upgrade_steps : [check.to], faction)} title="Upgrade cost" unit="Gold" plain />}
       </>} />}
     {check && held && <div className="upgrade-line unit-better upgrade-held-back" data-better={held.to}>
@@ -162,9 +164,14 @@ export function upgradeCheck(unit: UnitView, view: PlayerView, gold: number, res
   if (!to) return null;
   const tech = UNIT_STATS[to].requires;
   const hasTech = !tech || view.research.known.includes(tech);
+  const noGold = isNoGoldPlayer(view, unit.owner);
+  const inOwnCity = view.cities.some((c) => c.owner === unit.owner && c.pos.q === unit.pos.q && c.pos.r === unit.pos.r);
   const inTerritory = view.tiles[tileIndex(unit.pos, view.width, view.height)]?.owner === view.me;
-  const cost = unit.upgrade_breakdown?.total ?? unit.upgrade_cost;
-  const affordable = cost !== null && gold >= cost;
+  const inSpot = noGold ? inOwnCity : inTerritory;
+  const cost = noGold
+    ? (unit.upgrade_cost ?? unit.upgrade_breakdown?.total ?? null)
+    : (unit.upgrade_breakdown?.total ?? unit.upgrade_cost);
+  const affordable = noGold ? true : (cost !== null && gold >= cost);
   // An upgrade into a unit of another era's resource also uses 1 of it while the unit exists: the core refuses them while none is spare, in its own words.
   const need = unit.upgrade_need ?? null;
   const reservedNeed = need ? reserved.get(need) ?? 0 : 0;
@@ -173,15 +180,16 @@ export function upgradeCheck(unit: UnitView, view: PlayerView, gold: number, res
   const spare = need ? (view.supply?.find((s) => s.resource === need)?.spare ?? 0) - reservedNeed : 0;
   const needs = [
     ...(tech ? [{ label: TECH_NAME[tech], met: hasTech }] : []),
-    { label: 'in your territory', met: inTerritory },
-    ...(cost !== null ? [{ label: `${cost} Gold`, met: affordable }] : []),
+    { label: noGold ? 'in an own city' : 'in your territory', met: inSpot },
+    ...(!noGold && cost !== null ? [{ label: `${cost} Gold`, met: affordable }] : []),
     ...(need ? [{ label: `${need} supply: needs 1 spare, you have ${spare > 0 ? spare : 'none'}`, met: hasSupply }] : []),
   ];
   const blocker = !hasTech ? `Needs ${TECH_NAME[tech!]}`
-    : !inTerritory ? UPGRADE_TERRITORY
-    : cost !== null && !affordable ? `Needs ${cost} Gold (${goldOnHand(gold, view)})`
-    : supplyBlocker;
-  return { to, cost, needs, blocker, need };
+    : !inSpot ? (noGold ? UPGRADE_INCA_CITY : UPGRADE_TERRITORY)
+    : !noGold && cost !== null && !affordable ? `Needs ${cost} Gold (${goldOnHand(gold, view)})`
+    : supplyBlocker
+    ?? (noGold && unit.upgrade_cost === null ? UPGRADE_INCA_CITY : null);
+  return { to, cost: noGold ? (unit.upgrade_cost ?? 0) : cost, needs, blocker, need };
 }
 
 /**

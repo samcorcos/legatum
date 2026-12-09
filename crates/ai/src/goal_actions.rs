@@ -158,6 +158,31 @@ fn swarm_now(view: &PlayerView, open_end: bool, closer: bool, hard: bool) -> boo
     rite_pays(view, net, late_percent, open_end)
 }
 
+/// Whether Russia enacts Scorched Earth now: destroying all owned tile improvements for +2
+/// permanent VP. Fires when the +2 VP reaches the victory target with time to hold, or late in
+/// the game when ahead and not immediately threatened.
+fn scorched_earth_now(view: &PlayerView, open_end: bool, hard: bool) -> bool {
+    let Some(se) = &view.actions.scorched_earth else {
+        return false;
+    };
+    if se.blocker.is_some() {
+        return false;
+    }
+    let Some((vp, _)) = standing(view) else {
+        return false;
+    };
+    let points = legatum_core::goals::spec_for(legatum_core::goals::GoalRule::ScorchedEarth).vp;
+    let net = vp + points;
+    if net <= vp {
+        return false;
+    }
+    if city_under_threat(view) && !is_late(view, 95, open_end) {
+        return false;
+    }
+    let late_percent = if hard { 82 } else { 78 };
+    rite_pays(view, net, late_percent, open_end)
+}
+
 /// Instant VP from any `Action::PayAgeCard` already queued on this turn (excludes
 /// multi-turn `Price::Science` Treatises that have not yet been banked).
 fn queued_instant_age_card_vp(view: &PlayerView, orders: &[Order]) -> u32 {
@@ -538,6 +563,11 @@ fn goal_actions_inner(
     if wild_now(view, open_end, decisions, hard) {
         out.push(Order::Action {
             action: Action::CallTheWild,
+        });
+    }
+    if scorched_earth_now(view, open_end, hard) {
+        out.push(Order::Action {
+            action: Action::ScorchedEarth,
         });
     }
     // Egypt's royal tomb: start, pause or resume the work (`goal_tomb.rs`).

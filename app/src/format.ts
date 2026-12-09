@@ -1523,6 +1523,14 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         details: [cities],
       });
     }
+    case 'ScorchedEarth': {
+      const strat = e.strategic_destroyed > 0 ? ` (${e.strategic_destroyed} strategic supply ${e.strategic_destroyed === 1 ? 'bonus' : 'bonuses'} lost until rebuilt)` : '';
+      return line('victory', `${who(ctx, e.player)} enacted Scorched Earth: ${e.improvements_destroyed} tile ${e.improvements_destroyed === 1 ? 'improvement' : 'improvements'} destroyed${strat}${mine(e.player) ? ' (+2 VP, kept for good)' : ': its countryside lies bare'}`, {
+        players: [e.player],
+        weight: 2,
+        tone: mine(e.player) ? 'good' : 'neutral',
+      });
+    }
     case 'TombStarted': {
       const left = Math.max(0, RULES.tombTurns - e.turns);
       return line('victory', e.player === ctx.me

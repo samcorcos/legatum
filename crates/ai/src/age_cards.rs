@@ -465,15 +465,17 @@ impl Planner<'_> {
                 } else {
                     i32::MAX
                 };
-                let fast_athens_treatise = self.faction == legatum_core::Faction::Athens
-                    && self.difficulty == legatum_core::AiDifficulty::Hard
+                let fast_treatise = self.difficulty == legatum_core::AiDifficulty::Hard
+                    && matches!(
+                        self.faction,
+                        legatum_core::Faction::Athens | legatum_core::Faction::Inca
+                    )
                     && !self.city_threatened()
                     && turns <= 2;
                 let free_research = self.research_complete() && income > 0;
                 (ready
                     && (free_research
-                        || (turns <= self.decisions.treatise_max_turns
-                            && (safe || fast_athens_treatise))))
+                        || (turns <= self.decisions.treatise_max_turns && (safe || fast_treatise))))
                     .then(|| {
                         pay.cost = *amount as i32;
                         pay
@@ -500,11 +502,20 @@ impl Planner<'_> {
             (Objective::Emigration, Price::People { .. }) => {
                 pay.cost = p.cities.iter().map(|(_, people)| *people).sum::<i32>() * PERSON_GOLD;
                 // Emigration halves population (long-term economy) without weakening combat power.
+                // Moneyless Inca cannot pay Tribute, regrows fast, and gains net Food surplus from
+                // lower population upkeep (helping Imperial Granaries), so it can take Emigration
+                // earlier when safe and not threatened.
                 let near_win = self.difficulty == legatum_core::AiDifficulty::Hard
                     && self.decisions.age_card_war_margin > 0
                     && !self.city_threatened()
                     && urgency.short.is_some_and(|s| s > 0 && s <= 4);
-                (ready && (urgent || (self.next_age_near() && (safe || near_win)))).then_some(pay)
+                let inca_emigration = self.no_gold()
+                    && self.difficulty == legatum_core::AiDifficulty::Hard
+                    && !self.city_threatened()
+                    && (safe || near_win);
+                (ready
+                    && (urgent || inca_emigration || (self.next_age_near() && (safe || near_win))))
+                    .then_some(pay)
             }
             _ => None,
         }

@@ -731,6 +731,7 @@ impl ViewBuilder {
                         resource_blocker: None,
                         upkeep: None,
                         improvement: None,
+                        consumes_population: false,
                     }
                 })
                 .collect(),
@@ -1128,6 +1129,13 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
                             .as_ref()
                             .is_some_and(|w| w.blocker.is_none()),
                         "the Wild called while unavailable"
+                    ),
+                    Action::ScorchedEarth => assert!(
+                        view.actions
+                            .scorched_earth
+                            .as_ref()
+                            .is_some_and(|se| se.blocker.is_none()),
+                        "Scorched Earth enacted while unavailable"
                     ),
                     Action::ChooseFreeTechs { techs } => {
                         assert!(

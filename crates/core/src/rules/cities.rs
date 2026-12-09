@@ -303,6 +303,11 @@ fn check_order(
         Order::SetScienceConversion { .. } if !crate::eras::all_researched(&p.techs) => {
             return Err("Finish the technology tree before choosing a Science yield".into());
         }
+        Order::SetScienceConversion {
+            to: ScienceConversion::Gold,
+        } if data::no_gold_rules(state.setup.rule_experiments.faction_rules_off, p.faction) => {
+            return Err(data::INCA_NO_GOLD_REASON.into());
+        }
         _ => {}
     }
     Ok(())
@@ -321,7 +326,14 @@ fn apply_order(
             super::air::lose_city_aircraft(state, city, events);
             let from = former_owner(state, &state.cities[&city]);
             let c = state.cities.remove(&city).expect("checked");
-            let gold = c.population.max(0).saturating_mul(10);
+            let gold = if crate::data::no_gold_rules(
+                state.setup.rule_experiments.faction_rules_off,
+                state.player(player).faction,
+            ) {
+                0
+            } else {
+                c.population.max(0).saturating_mul(10)
+            };
             state.player_mut(player).gold =
                 crate::validation::credit_gold(state.player(player).gold, gold);
             for i in 0..state.map.tiles.len() {
@@ -341,7 +353,7 @@ fn apply_order(
                 by: player,
                 at: c.pos,
                 original_capital: c.original_capital,
-                sack_gold: Some(gold),
+                sack_gold: (gold > 0).then_some(gold),
                 camp: None,
                 ordered: true,
                 prize: false,
@@ -883,7 +895,17 @@ pub fn projected_raze_lost_aircraft_from_view(
                 plane_city.retain(|_, &mut (c, _)| c != raze_city);
                 purchased_hangar.remove(&raze_city);
                 own_cities.remove(&raze_city);
-                if let Some(cv) = view_cities.get(&raze_city) {
+                let no_gold = view
+                    .players
+                    .iter()
+                    .find(|p| p.id == view.me)
+                    .is_some_and(|p| {
+                        crate::data::no_gold_rules(
+                            view.rule_experiments.faction_rules_off,
+                            p.faction,
+                        )
+                    });
+                if !no_gold && let Some(cv) = view_cities.get(&raze_city) {
                     gold = crate::validation::credit_gold(
                         gold,
                         cv.population.max(0).saturating_mul(10),
@@ -2061,7 +2083,7 @@ fn complete_item(
     let agoge = c.buildings.contains(&BuildingKind::Agoge);
     match item {
         ProductionItem::Unit { unit } => {
-            if unit == UnitKind::Settler && c.population < SETTLER_MIN_POP {
+            if economy::consumes_population(state, owner, item) && c.population < SETTLER_MIN_POP {
                 return false;
             }
             if data::is_aircraft(unit) {
@@ -2092,6 +2114,9 @@ fn complete_item(
             if unit == UnitKind::Settler {
                 state.cities.get_mut(&id).expect("city exists").population -= 1;
                 state.player_mut(owner).settlers_trained += 1;
+            } else if economy::russia_conscription_applies(state, owner, item) {
+                state.cities.get_mut(&id).expect("city exists").population -= 1;
+                shrink_territory(state, id, events);
             }
         }
         ProductionItem::Project { .. } => return false,
@@ -2179,6 +2204,14 @@ fn resolve_wonder_race(
 ) {
     let mut refunds = Vec::new();
     let turn = state.turn;
+    let no_gold_players: BTreeSet<PlayerId> = state
+        .players
+        .iter()
+        .filter(|p| {
+            crate::data::no_gold_rules(state.setup.rule_experiments.faction_rules_off, p.faction)
+        })
+        .map(|p| p.id)
+        .collect();
     for city in state.cities.values_mut().filter(|c| c.id != winning_city) {
         let matches = |item: ProductionItem| {
             matches!(item,
@@ -2209,8 +2242,12 @@ fn resolve_wonder_race(
                 true
             }
         });
-        let gold = production / 2;
         let owner = city.owner;
+        let gold = if no_gold_players.contains(&owner) {
+            0
+        } else {
+            production / 2
+        };
         let city_id = city.id;
         // The city that was building it stops and asks its owner, whatever the resolution order.
         if active {
@@ -2789,6 +2826,12 @@ pub fn buy_tile_check_among<R: crate::economy::Reason>(
     tile: Hex,
     candidates: impl FnOnce() -> Vec<Hex>,
 ) -> Option<R> {
+    if data::no_gold_rules(
+        state.setup.rule_experiments.faction_rules_off,
+        state.player(city.owner).faction,
+    ) {
+        return Some(R::word(|| data::INCA_NO_GOLD_REASON.into()));
+    }
     if let Some(block) = buy_tile_slot_check::<R>(state, city) {
         return Some(block);
     }
@@ -2839,11 +2882,10 @@ fn claim_tile(state: &mut GameState, id: CityId, tile: Hex) {
     t.city = Some(id);
 }
 
-/// Population is territory: bring this city's grown tiles in line with its population (one per
-/// population above 1). Extra tiles are released one at a time (`next_release`); missing ones
-/// are claimed (`next_claim`), as many as there are free candidates, so a city boxed in by
-/// rivals catches up once land frees. The founding ring never counts.
-pub(crate) fn settle_territory(state: &mut GameState, id: CityId, events: &mut Vec<Event>) {
+/// Release excess grown tiles beyond the city's population allowance (`population - 1`), without
+/// claiming any new tiles. Used when Mass Conscription lowers population during purchase/training
+/// resolution so under-claimed cities never claim tiles early before the normal territory phase.
+pub(crate) fn shrink_territory(state: &mut GameState, id: CityId, events: &mut Vec<Event>) {
     let Some(c) = state.cities.get(&id) else {
         return;
     };
@@ -2886,6 +2928,19 @@ pub(crate) fn settle_territory(state: &mut GameState, id: CityId, events: &mut V
             tile,
         });
     }
+}
+
+/// Population is territory: bring this city's grown tiles in line with its population (one per
+/// population above 1). Extra tiles are released one at a time (`next_release`); missing ones
+/// are claimed (`next_claim`), as many as there are free candidates, so a city boxed in by
+/// rivals catches up once land frees. The founding ring never counts.
+pub(crate) fn settle_territory(state: &mut GameState, id: CityId, events: &mut Vec<Event>) {
+    shrink_territory(state, id, events);
+    let Some(c) = state.cities.get(&id) else {
+        return;
+    };
+    let owner = c.owner;
+    let target = (c.population - 1).max(0) as usize;
     while state.cities[&id].grown_tiles.len() < target {
         let Some(tile) = next_claim(state, &state.cities[&id]) else {
             break;

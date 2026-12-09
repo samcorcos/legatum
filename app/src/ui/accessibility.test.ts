@@ -6,6 +6,7 @@ import { SHOW_DELAY, Tip, placeBubble } from './Tip';
 import { BreakdownTable } from './bits';
 import { FactionPicker } from './FactionPicker';
 import { FACTIONS, FACTION_INFO } from '../data';
+import { FACTION_SHEETS } from '../factionSheets';
 import { SeatBar } from './SeatBar';
 import { CityList } from './CityList';
 import { TurnReport } from './TurnReport';
@@ -32,7 +33,7 @@ it('gives Random a complete ornamental sheet with every possible faction', () =>
   render(createElement(FactionPicker, { label: 'Seat 1 faction', value: 'Random', onChange: vi.fn() }));
   click(container.querySelector<HTMLButtonElement>('.faction-current')!);
   expect(container.querySelector('.fs-sheet')?.textContent).toContain('Could be any of these');
-  expect(container.querySelectorAll('.fs-random-seal')).toHaveLength(FACTIONS.length);
+  expect(container.querySelectorAll('.fs-random-seal')).toHaveLength(FACTIONS.filter((f) => !FACTION_SHEETS[f].beta).length);
 });
 afterEach(() => {
   act(() => root.unmount());

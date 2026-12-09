@@ -292,6 +292,10 @@ pub enum Action {
     /// Celts, Call the warbands: raise a barbarian camp in the territory of every Celts city, once per
     /// turn. The goal is live: held while every city owned has a camp in its territory.
     CallTheWild,
+    /// Russia, Scorched Earth (`goals::GoalRule::ScorchedEarth`): destroy every tile improvement
+    /// owned by Russia (requiring at least `goals::RUSSIA_SCORCHED_EARTH_MIN_IMPROVEMENTS` standing
+    /// improvements) for +2 permanent VP. One-time action.
+    ScorchedEarth,
 }
 
 pub(crate) fn is_zero(n: &i32) -> bool {

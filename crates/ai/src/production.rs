@@ -1230,6 +1230,9 @@ impl Planner<'_> {
     }
 
     fn military_upkeep_at(&self, units: i32) -> i32 {
+        if self.no_gold() {
+            return 0;
+        }
         if self.faction != Faction::Switzerland {
             return units * legatum_core::data::military_upkeep(self.faction);
         }
@@ -2238,9 +2241,16 @@ impl Planner<'_> {
                 return Some(item);
             }
         }
-        let upkeep = legatum_core::data::military_upkeep(self.faction);
-        let funded =
-            self.view().economy.gold_per_turn.total >= upkeep || self.gold_left >= 60 * upkeep;
+        let upkeep = if self.no_gold() {
+            0
+        } else {
+            legatum_core::data::military_upkeep(self.faction)
+        };
+        let funded = if self.no_gold() {
+            self.inca_net_food() > 0 || t.army < 2
+        } else {
+            self.view().economy.gold_per_turn.total >= upkeep || self.gold_left >= 60 * upkeep
+        };
         if funded && t.army < self.desired_army() {
             if !self.mongol_horde() && t.rangers < 2 {
                 if let Some(item) = composition::RANGED_LADDER
@@ -3264,8 +3274,12 @@ impl Planner<'_> {
             && self.opening.is_some_and(|o| {
                 o.next_build.is_none() && tally.army < o.policy.numbers.war_army + 2
             })
-            && (self.view().economy.gold_per_turn.total >= data::military_upkeep(self.faction)
-                || self.gold_left >= 60 * data::military_upkeep(self.faction))
+            && (if self.no_gold() {
+                self.inca_net_food() > 0 || tally.army < 2
+            } else {
+                self.view().economy.gold_per_turn.total >= data::military_upkeep(self.faction)
+                    || self.gold_left >= 60 * data::military_upkeep(self.faction)
+            })
         {
             // Keep a funded reinforcement on the way instead of switching the only
             // city to long-term investments while its first army is still besieging.
@@ -3478,7 +3492,9 @@ impl Planner<'_> {
         use legatum_core::IndustryProject::{Gold, Science};
         let project = want.unwrap_or_else(|| {
             let research_done = self.view().research.known.len() >= legatum_core::TechId::ALL.len();
-            if self.view().economy.gold_per_turn.total <= 0 || research_done {
+            if self.no_gold() {
+                Science
+            } else if self.view().economy.gold_per_turn.total <= 0 || research_done {
                 Gold
             } else {
                 Science
@@ -3801,7 +3817,11 @@ impl Planner<'_> {
         let threatened = threat > 0;
         let undefended = threat > self.local_defense(c);
         let cities = ctx.own_cities.len() as i32;
-        let solvent = self.view().economy.gold_per_turn.total > 0 || t.army < 2;
+        let solvent = if self.no_gold() {
+            t.army < 2 || self.inca_net_food() > 0
+        } else {
+            self.view().economy.gold_per_turn.total > 0 || t.army < 2
+        };
         let has = |b: BuildingKind| {
             legatum_core::data::has_building(&d.buildings, b)
                 || self.orders.iter().any(|o| {
@@ -3839,14 +3859,35 @@ impl Planner<'_> {
                 if threatened {
                     0
                 } else {
-                    let food_support = peaceful_opening_chain
+                    let food_support = (peaceful_opening_chain
                         && c.population < 2
-                        && opt.improvement.as_ref().is_some_and(|i| i.gain.food > 0);
-                    let base = self.improvement_value(opt);
-                    if base > 0 && food_support {
-                        base + self.decisions.settler_chain_priority * 3
+                        && opt.improvement.as_ref().is_some_and(|i| i.gain.food > 0))
+                        || (self.faction == Faction::Russia
+                            && c.population < 3
+                            && opt.improvement.as_ref().is_some_and(|i| i.gain.food > 0));
+                    let russia_goal_push = if self.faction == Faction::Russia
+                        && self.goal_pending()
+                        && self
+                            .view()
+                            .actions
+                            .scorched_earth
+                            .as_ref()
+                            .is_some_and(|se| se.standing < se.required)
+                    {
+                        65
                     } else {
-                        base
+                        0
+                    };
+                    let base = self.improvement_value(opt);
+                    if base > 0 {
+                        base + russia_goal_push
+                            + if food_support {
+                                self.decisions.settler_chain_priority * 3
+                            } else {
+                                0
+                            }
+                    } else {
+                        0
                     }
                 }
             }
@@ -4188,6 +4229,18 @@ impl Planner<'_> {
                     }
                 }
                 unit if composition::is_combat(unit) => {
+                    // Russia Mass Conscription: avoid draining a pop-2 city down to pop 1 before
+                    // it has a Granary unless it is threatened or the empire is short on defenders.
+                    if self.faction == Faction::Russia
+                        && opt.consumes_population
+                        && c.population <= 2
+                        && !threatened
+                        && self.ctx.threat[ci] == 0
+                        && !data::has_building(&d.buildings, BuildingKind::Granary)
+                        && t.army >= cities
+                    {
+                        return 0;
+                    }
                     // A Pikeman takes the Iron a Forge-ready city is waiting for unless its
                     // strength is worth more than the Production the Forge would add.
                     if let Some(iron) = legatum_core::resources::unit_need(unit)
@@ -4547,7 +4600,22 @@ impl Planner<'_> {
                     }
                     + match building {
                         BuildingKind::Mill | BuildingKind::Supermarket => {
-                            if d.yields.total.food - 2 * c.population < 4 {
+                            let inca_granaries = self.no_gold()
+                                && (self.goal_pending()
+                                    || self.inca_net_food()
+                                        < legatum_core::goals::INCA_GRANARIES_NET_FOOD + 15);
+                            if self.faction == Faction::Russia
+                                && building == BuildingKind::Mill
+                                && self
+                                    .rule_on(legatum_core::experiments::FactionRule::RussiaZemstvo)
+                            {
+                                // Zemstvo gives +4 Food and +1 Production, fueling Mass Conscription.
+                                if d.yields.total.food - 2 * c.population < 5 {
+                                    240 + k.economy * 3 + k.expansion
+                                } else {
+                                    140 + k.economy * 2
+                                }
+                            } else if d.yields.total.food - 2 * c.population < 4 || inca_granaries {
                                 180 + k.economy * 3 + k.expansion
                             } else {
                                 50 + k.economy
@@ -4658,11 +4726,32 @@ impl Planner<'_> {
                                 // Royal Granary gives +3 base Food (+4.5 with Nile), acting as
                                 // both Granary and Workshop for Hard Egypt.
                                 160 + k.economy * 2 + k.expansion
+                            } else if self.faction == Faction::Russia
+                                && self.rule_on(
+                                    legatum_core::experiments::FactionRule::RussiaConscription,
+                                )
+                            {
+                                // Russia needs Food to stay >= pop 2 and sustain Mass Conscription.
+                                180 + k.economy * 2 + k.expansion
+                            } else if self.faction == Faction::Inca
+                                && self.view().rule_experiments.inca_mita()
+                            {
+                                // Inca feeds its army and pursues Imperial Granaries (+100 net Food).
+                                150 + k.economy * 2 + k.expansion
                             } else {
                                 100 + k.economy * 2 + k.expansion
                             }
                         }
-                        BuildingKind::Workshop => 100 + k.economy * 2 + k.military,
+                        BuildingKind::Workshop => {
+                            let mita_bonus = if self.faction == Faction::Inca
+                                && self.view().rule_experiments.inca_mita()
+                            {
+                                35
+                            } else {
+                                0
+                            };
+                            100 + k.economy * 2 + k.military + mita_bonus
+                        }
                         BuildingKind::Market => {
                             let toll = if self.faction == Faction::Switzerland
                                 && !self.rule_on(legatum_core::experiments::FactionRule::SwissTolls)
@@ -4897,7 +4986,14 @@ impl Planner<'_> {
     /// Roads give a campaign direct value when this city can link the chosen target.
     /// Warlike factions invest more in that mobility even before a target is committed.
     fn roadworks_value(&self, c: &CityView) -> i32 {
-        let near = |p: legatum_core::Hex| p != c.pos && p.distance(c.pos) <= data::ROADWORKS_RANGE;
+        let off = self.view().rule_experiments.faction_rules_off;
+        let has_railways = self
+            .view()
+            .research
+            .known
+            .contains(&legatum_core::TechId::Railways);
+        let range = data::roadworks_range_rules(off, self.faction, has_railways);
+        let near = |p: legatum_core::Hex| p != c.pos && p.distance(c.pos) <= range;
         let enemies = self.ctx.enemy_cities.iter().filter(|e| near(e.pos)).count() as i32;
         let others = self
             .view()
@@ -4915,9 +5011,15 @@ impl Planner<'_> {
                 .iter()
                 .any(|target| target.id == campaign.target && near(target.pos))
         });
+        let tambos_bonus = if data::is_tambos_rules(off, self.faction, BuildingKind::Roadworks) {
+            110
+        } else {
+            0
+        };
         30 + 10 * others.min(6)
             + self.knobs.military
             + warlike_value
+            + tambos_bonus
             + if campaign_target_in_range { 300 } else { 0 }
     }
 
@@ -4938,10 +5040,15 @@ impl Planner<'_> {
             && self.difficulty == AiDifficulty::Hard
             && self.view().rule_experiments.egypt_nile();
         let nile_pct = self.view().rule_experiments.egypt_nile_food_percent();
+        let mita = self.no_gold();
         let points = |y: legatum_core::Yields| {
             if nile {
                 // On the Nile, Production is converted to 0 while Food gets `egypt_nile_food_percent`.
                 4 * (y.food * nile_pct / 100) + 2 * y.gold + 3 * y.science
+            } else if mita {
+                // Inca uses no Gold, gains +25% Production, and needs Food for army upkeep and
+                // Imperial Granaries (+50 net Food).
+                5 * y.food + 3 * (y.production * 125 / 100) + 3 * y.science
             } else {
                 4 * y.food + 3 * y.production + 2 * y.gold + 3 * y.science
             }

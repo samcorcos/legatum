@@ -23,3 +23,9 @@ Single continuous unbroken one-take cinematic tracking shot, zero cuts, zero tra
 QA: Dense 1 fps 8-frame inspection across full 7.85s; zero rubber tires, zero rooftop aerials, zero flags/lettering, zero cuts/wipes.
 Cut: ffmpeg -i venetian-arsenal.mp4 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.4:d=0.45" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.15:d=0.7" -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p -c:a aac -b:a 96k -movflags +faststart wonders-VenetianArsenal.mp4
 Immutable R2 object verified by full HTTPS GET (SHA-256 + bytes) and Range 206.
+
+# Audio fix (2026-12-09, #1221): Removed distorted shout/yelp glitch at 5.5-7.85 s by crossfading the clean 0.0-5.2 s shipyard/lagoon ambience (`-c:v copy`, bit-identical 1080p video).
+# Delivery: https://cinematics.playlegatum.com/wonders/VenetianArsenal/cf2d27933a7ba9a4d0140e1720865ca1f40852db1566bd0cf3fbaaef81d83a73.mp4
+# SHA-256: cf2d27933a7ba9a4d0140e1720865ca1f40852db1566bd0cf3fbaaef81d83a73
+# Bytes: 5373321
+# Duration: 7.833 s

@@ -292,6 +292,10 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
     ['yours', ev({ type: 'SwarmUnleashed', player: 0, cities: [{ city: 1, lost: 20, population: 5, tiles: 20 }] }), 'good'],
     ['theirs', ev({ type: 'SwarmUnleashed', player: 2, cities: [{ city: 5, lost: 20, population: 5, tiles: 20 }] }), 'neutral'],
   ],
+  ScorchedEarth: [
+    ['yours', ev({ type: 'ScorchedEarth', player: 0, improvements_destroyed: 20, strategic_destroyed: 2 }), 'good'],
+    ['theirs', ev({ type: 'ScorchedEarth', player: 2, improvements_destroyed: 20, strategic_destroyed: 2 }), 'neutral'],
+  ],
   SignalBroadcast: [
     ['yours', ev({ type: 'SignalBroadcast', from: 0, receivers: [2], techs_each: 3 }), 'good'],
     ['you receive', ev({ type: 'SignalBroadcast', from: 2, receivers: [0], techs_each: 3 }), 'good'],

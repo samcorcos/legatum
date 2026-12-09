@@ -1014,6 +1014,10 @@ pub struct Player {
     /// (`goals::tomb_city`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tomb_city: Option<CityId>,
+    /// Russia's Scorched Earth (`Action::ScorchedEarth`, `goals::GoalRule::ScorchedEarth`):
+    /// whether the one-time action has been used.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub scorched_earth_used: bool,
     /// Free technologies a rival's Share the Signal broadcast left this empire to choose
     /// (`Action::ChooseFreeTechs`). The prompt persists across turns; nothing auto-picks.
     #[serde(default, skip_serializing_if = "is_zero_u8")]
@@ -1247,6 +1251,7 @@ static BARBARIAN_PLAYER: std::sync::LazyLock<Player> = std::sync::LazyLock::new(
     tomb_work: false,
     tomb_turns: 0,
     tomb_city: None,
+    scorched_earth_used: false,
     faction_goal_reached_before: false,
     free_techs_pending: 0,
     free_techs_from: None,
@@ -1340,6 +1345,13 @@ impl GameState {
         let river = step - base;
         Some(if self.is_chariot_archer(u) {
             crate::data::chariot_step_cost(base, self.unit_moves_of(u)) + river
+        } else if self.is_warakaq(u)
+            && self
+                .map
+                .get(to)
+                .is_some_and(|t| matches!(t.terrain, Terrain::Hills | Terrain::Forest))
+        {
+            1 + river
         } else {
             step
         })
@@ -1360,6 +1372,16 @@ impl GameState {
     pub fn is_chariot_archer(&self, u: &Unit) -> bool {
         !u.owner.is_barbarian()
             && crate::data::is_chariot_archer_rules(
+                self.setup.rule_experiments.faction_rules_off,
+                self.made_by(u),
+                u.kind,
+            )
+    }
+
+    /// Whether `u` is an Inca Warak'aq (`data::is_warakaq_rules`).
+    pub fn is_warakaq(&self, u: &Unit) -> bool {
+        !u.owner.is_barbarian()
+            && crate::data::is_warakaq_rules(
                 self.setup.rule_experiments.faction_rules_off,
                 self.made_by(u),
                 u.kind,

@@ -10,7 +10,7 @@
    - `race` (turns 1 to 100): Hard with the arm's params in the human seat, counting its cities against the human's.
 
    Metrics per run, from the AI's side: `conquest`, the human seat takes a city by the recorded first capture plus 10 turns (lower is better); `counter`, the human seat loses a city by turn 60 (higher is better); `cities`, the race seat's cities at the start of turn 100 (higher is better).
-2. **Checkpoints** (`tools/sim/fixtures/human-checkpoints.json`, `legatum-sim scenario`). 12 mid-game positions cut from human playtests. Hard plays the scenario's seat, which in most checkpoints is the side the human played: they test whether Hard can finish what the human did (`stop_leader`, `timing_push`) or hold late (`defense`, turn 132 or later). They do not test surviving an early conqueror; the recorded games do.
+2. **Checkpoints** (`tools/sim/fixtures/human-checkpoints.json`, `legatum-sim scenario`). Positions cut from recorded games. Hard plays the selected seat, which is the human's side in most checkpoints. The objectives cover stopping a leader, exploiting a timing window, and defending cities. The defense set includes Athens against a turn-16 Spartan rush and the Aztecs defending Chalco and Texcoco from turn 115.
 3. **Proxy** (`legatum-sim --proxy 0 --rotate-proxy --proxy-version 7`). A scripted human-style seat against Hard: Hard stop rate, Proxy win and survival rates.
 
 ## Pass rule
@@ -99,6 +99,6 @@ In this baseline, Hard won or held in 64 of 192 runs (33%). Each checkpoint gave
 
 **Proxy v7**: Hard stops the Proxy in 16 of 16 games (interval 81 to 100%); the Proxy wins none and survives to the end in 1. The Proxy test can only catch a change that makes Hard clearly worse at stopping it; it says nothing about gains. A Proxy that plays closer to the recorded human tactics (issue #1104) would make it informative.
 
-Raw outputs of this run are not checked in (about 20 MB); rerun with `python3 tools/sim/human_bench.py run --mode all --sim-bin target/release/legatum-sim --out DIR`.
+To reproduce this 12-checkpoint baseline, use the runner, manifest, and simulator from `7fc74e5` and run `python3 tools/sim/human_bench.py run --mode all --sim-bin target/release/legatum-sim --out DIR`.
 
 Known-bad check (rules 121): the same run with the early Walls defence switched off for the AI seats (`rush_walls` 0, `rush_prior_turn` 0) prints `Gate: FAIL`. The recorded orders then take a city in 34% of runs (100% on rome-3), and the scripted rusher in 98%.

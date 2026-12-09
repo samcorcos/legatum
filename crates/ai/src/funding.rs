@@ -94,6 +94,12 @@ fn completing_troops_for(view: &legatum_core::PlayerView, orders: &[Order]) -> i
 
 /// Extra Gold/turn upkeep from non-waived Alliances accepted in `orders`.
 pub(crate) fn alliance_upkeep_delta(view: &legatum_core::PlayerView, orders: &[Order]) -> i32 {
+    if legatum_core::data::no_gold_rules(
+        view.rule_experiments.faction_rules_off,
+        view_faction(view),
+    ) {
+        return 0;
+    }
     let cities = view.cities.iter().filter(|c| c.owner == view.me).count();
     let mut upkeep = 0;
     for order in orders {

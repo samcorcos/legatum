@@ -190,6 +190,32 @@ function wildClearedState(): MState {
   return s;
 }
 
+/** Russia with 20 standing tile improvements (including an improved Iron deposit), ready for Scorched Earth. */
+export function scorchedEarthState(): MState {
+  const s = base('710108', 'Russia', [{ faction: 'Celts', name: 'AI 2' }]);
+  const moscow = city(s, 0, 8, 7, 'Moscow', 12, true);
+  const novgorod = city(s, 0, 16, 10, 'Novgorod', 12);
+  city(s, 1, 26, 4, 'Greenwatch', 4, true);
+  s.players[0].techs = ['IronWorking'];
+  s.resource = new Array(s.width * s.height).fill(null);
+  s.improved = new Array(s.width * s.height).fill(0);
+  const centers = new Set([idxOf(s, moscow.pos), idxOf(s, novgorod.pos)]);
+  let count = 0;
+  for (let i = 0; i < s.owner.length && count < 20; i++) {
+    if (s.owner[i] !== 0 || centers.has(i)) continue;
+    if (count === 0) {
+      s.terrain[i] = 'Hills';
+      s.resource[i] = 'Iron';
+    }
+    s.improved[i] = 1;
+    count++;
+  }
+  spawnUnit(s, 0, 'Scout', fromOffset(12, 9), false);
+  s.turn = 100;
+  refreshVision(s);
+  return s;
+}
+
 export const retireCoreSave = (retired = 0) => coreFixture(retireState(retired));
 export const wildCoreSave = () => coreFixture(wildState());
 export const wildClearedCoreSave = () => coreFixture(wildClearedState());

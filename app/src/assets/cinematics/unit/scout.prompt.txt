@@ -1,12 +1,19 @@
-Scout unit introduction. Generated 2026-11-28 with Google Gemini Omni 1.2 Flash via AI Studio, 720p 16:9, 8 seconds. Miniature and units/prompts/scout.prompt.txt viewed as wardrobe reference, not uploaded. Provisional production; independent art/listening review required.
+# Unit introduction: scout (1080p Omni 1.2 Flash replacement, #1221)
+# Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 8s, 1080p Upscaled)
+# Date: 2026-12-08
+# Delivery: https://cinematics.playlegatum.com/unit/scout/fcad38af4428b9d912719cba881872de3794d0e8ab2194df0191ef8e785a6d2f.mp4
+# SHA-256: fcad38af4428b9d912719cba881872de3794d0e8ab2194df0191ef8e785a6d2f
+# Bytes: 3413273
+# Format: 1920x1080, 24 fps, 7.93 s, H.264 CRF 27 yuv420p + AAC 96k +faststart
 
-Prompt v1:
-Eight-second cinematic of an Ancient Greek scout on a rocky Mediterranean ridge around 400 BCE. One adult man in ochre linen tunic, muted olive cloak, sandals, small leather satchel and a broad petasos hat hanging down his back climbs two measured steps, plants a diagonal forked wooden walking staff and shades his eyes to survey a distant river valley. Camera tracks beside his whole figure then eases around to reveal the country he is studying. Natural foot contact, stable hands and staff; cloak moves in the breeze. Refined painterly cinematic realism with restrained ochre, umber, sage and mineral-blue pigments, soft morning daylight. Human exploration, not combat. No weapons, binoculars, maps with writing, modern objects, flags, national insignia, crosses, coats of arms, captions or logos. Audio: sandals on stone, cloth and open-air breeze only; no speech, voices, music or narration.
+## Prompt
+Full-frame 16:9 edge-to-edge live-action cinematography filling the entire frame from top edge to bottom edge with zero black bars. Single continuous unbroken one-take gentle tracking shot, zero cuts, zero transitions, zero wipes, zero fades. Crisp golden morning sunlight on a high rocky Mediterranean ridge around 1500 BCE. Seen from a side-three-quarter angle, a lone bareheaded ancient trail scout in a weathered undyed linen tunic, coarse brown woven wool travel cloak, simple leather satchel slung across his chest, and worn hide boots walks three steady strides up onto a flat limestone overlook, holding one single straight weathered wooden walking staff firmly in his right hand from start to finish. Reaching the rocky edge, he plants the wooden staff steadily on the stone, pauses, and raises his free left hand to his brow to scan the vast sunlit uncharted green river valley and distant mountain range stretching far below. Consistent straight staff, natural cloak movement in the breeze, realistic weathered skin and rock. Soft boots on gravel and stone, gentle wood tap of staff on rock, open mountain wind, and distant hawk cry. Pure natural environmental audio only, zero voices, zero speech, zero music.
 
-Source: AI Studio session (link withheld)
-Review: full8s provisional visual pass; 2fps sheet and2s/6s frames show coherent step, sandal/rock contact, staff grip/plant and scanning gesture. Wardrobe and separate petasos match miniature. Staff more upright at rest is a credible variation. No definite modern prop or text. Listening and independent Claude approval remain pending.
-
-Selected v1, full source duration 8.042667s. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
-Cut: ffmpeg -i scout-v1.mp4 -t 8.042667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.542667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.342667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-scout.mp4
-
-Audio screening: local Whisper returned no speech segments. This is a screening result, not final human listening approval.
+## Final Cut Command
+ffmpeg -y -i raw_1080p.mp4 \
+  -vf "setsar=1,format=yuv420p,fade=t=in:st=0:d=0.35,fade=t=out:st=7.23:d=0.7" \
+  -af "afade=t=in:st=0:d=0.35,afade=t=out:st=7.23:d=0.7" \
+  -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p \
+  -c:a aac -b:a 96k -ar 48000 -ac 2 \
+  -movflags +faststart \
+  scout.mp4

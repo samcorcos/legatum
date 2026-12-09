@@ -24,7 +24,7 @@ export type Terrain =
   | 'Tundra'
   | 'Mountains';
 
-export type Faction = 'Switzerland' | 'India' | 'Byzantium' | 'Germany' | 'Celts' | 'Mongols' | 'Sparta' | 'Athens' | 'Aztecs' | 'Egypt' | 'Rome';
+export type Faction = 'Switzerland' | 'India' | 'Byzantium' | 'Germany' | 'Celts' | 'Mongols' | 'Sparta' | 'Athens' | 'Aztecs' | 'Egypt' | 'Rome' | 'Russia' | 'Inca';
 export type UnitKind =
   | 'Scout' | 'Settler' | 'Spearman' | 'Archer' | 'Pikeman' | 'Crossbowman' | 'Musketman'
   | 'Horseman' | 'Knight' | 'Cavalry' | 'Tank' | 'AutonomousArmour'
@@ -461,6 +461,8 @@ export interface ProductionOption {
   improvement?: ImprovementPreview | null;
   /** The current tile income this wonder replaces on completion. */
   wonder?: WonderPreview | null;
+  /** True when completing or buying this item consumes 1 city population (Settlers, and Russian land military under Mass Conscription). */
+  consumes_population?: boolean;
 }
 
 /** Progress a city put into an item it switched away from; it waits for that item only. */
@@ -618,7 +620,7 @@ export interface CityView {
 export type VpSource = { kind: 'GreatWork'; of: PlayerId } | { kind: 'FactionGoal'; of: PlayerId } | { kind: 'EraObjective'; era: number } | { kind: 'CapitalTaken'; capital: CityId } | { kind: 'CapitalSacked'; capital: CityId };
 
 /** Core `goals::GoalRule`: which rule a goal follows (the Aztecs use the Swarm rule for the New Fire). */
-export type GoalRule = 'None' | 'Hoard' | 'Swarm' | 'Sakoku' | 'Diwan' | 'Walls' | 'Factories' | 'Wild' | 'Retire' | 'Hall' | 'Broadcast' | 'Colonia' | 'Tomb';
+export type GoalRule = 'None' | 'Hoard' | 'Swarm' | 'Sakoku' | 'Diwan' | 'Walls' | 'Factories' | 'Wild' | 'Retire' | 'Hall' | 'Broadcast' | 'Colonia' | 'Tomb' | 'ScorchedEarth';
 
 export interface PlayerPublic {
   id: PlayerId;
@@ -1049,6 +1051,15 @@ interface BarbarianCampView {
   visible: boolean;
 }
 
+/** Russia's Scorched Earth action (core `rules::actions::ScorchedEarthView`; own view only). */
+export interface ScorchedEarthView {
+  required: number;
+  standing?: number;
+  improvements: number;
+  strategic_deposits: number;
+  blocker?: string | null;
+}
+
 /** One city's share of the New Fire (core `events::SwarmLoss`). */
 interface SwarmLoss { city: CityId; lost: number; population: number; tiles: number }
 
@@ -1145,6 +1156,8 @@ interface WildView {
 /** The viewer's one-time actions (core `rules::actions::ActionsView`). */
 export interface ActionsView {
   swarm?: SwarmView | null;
+  /** Russia: Scorched Earth (absent once enacted or for other empires). */
+  scorched_earth?: ScorchedEarthView | null;
   sakoku?: SakokuView | null;
   /** Egypt: the Royal Tomb (absent for every other empire). */
   tomb?: TombView | null;
@@ -1395,6 +1408,8 @@ export type Order =
 export type GameAction =
   /** The New Fire (Swarm): offer `goals::AZTEC_NEW_FIRE_POPULATION`, biggest cities first. */
   | { action: 'Swarm' }
+  /** Russia, Scorched Earth: destroy all owned tile improvements (min 20) for +2 permanent VP. */
+  | { action: 'ScorchedEarth' }
   /** Japan, Sakoku: close the country (`close: true`) or reopen it. */
   | { action: 'Sakoku'; close: boolean }
   /** Egypt, the Royal Tomb: start (or resume) the work (`build: true`) or pause it. */
@@ -1550,6 +1565,7 @@ export type Event =
   | { type: 'FactionGoalLost'; player: PlayerId; faction: Faction; vp: number }
   | { type: 'FlowerWars'; city: CityId; owner: PlayerId; population: number }
   | { type: 'SwarmUnleashed'; player: PlayerId; cities: SwarmLoss[] }
+  | { type: 'ScorchedEarth'; player: PlayerId; improvements_destroyed: number; strategic_destroyed: number }
   /** A legacy Sakoku scenario closed the country. Public. */
   | { type: 'SakokuClosed'; player: PlayerId }
   /** India reopened the country after `turns` turn ends closed. Public. */

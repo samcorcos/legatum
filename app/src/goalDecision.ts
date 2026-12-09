@@ -8,15 +8,15 @@ export function coloniaFounder(view: PlayerView, orders: readonly Order[]): Unit
   return view.actions?.colonia?.founders.find((u) => !orders.some((o) => o.type === 'FoundCity' && o.unit === u)) ?? null;
 }
 
-export type GoalDecisionKind = 'Swarm' | 'Sakoku' | 'Broadcast' | 'CallTheWild' | 'Retire' | 'Colonia';
+export type GoalDecisionKind = 'Swarm' | 'Sakoku' | 'Broadcast' | 'CallTheWild' | 'Retire' | 'Colonia' | 'ScorchedEarth';
 
 /** The action's own name (the primary's title) and what it scores (its line): the VP is kept for good for a one-time act, and counts toward a goal that takes several. */
 export function goalDecisionText(kind: GoalDecisionKind, vp: number, siteKnown: boolean | null = null): { title: string; line: string; act?: string } {
   // Rome's veteran reached the founding level: the offer selects him (his card holds Found Colonia Victrix, the Settle lens its rings).
   if (kind === 'Colonia') return { title: 'Veteran ready: Colonia Victrix', act: 'Select the veteran',
     line: siteKnown === false ? `No site known yet: explore within ${COLONIA_REACH} tiles of a rival's land` : `Level ${COLONIA_LEVEL} melee veteran · +${vp} VP while you hold it` };
-  const title = kind === 'Swarm' ? 'Kindle the New Fire' : kind === 'Retire' ? 'Retire a veteran' : kind === 'Sakoku' ? 'Close the country' : kind === 'CallTheWild' ? 'Raise the Warbands' : 'Share the Learning';
-  return { title, line: kind === 'Swarm' || kind === 'Broadcast' ? `+${vp} VP, kept for good` : `Counts toward +${vp} VP` };
+  const title = kind === 'Swarm' ? 'Kindle the New Fire' : kind === 'ScorchedEarth' ? 'Enact Scorched Earth' : kind === 'Retire' ? 'Retire a veteran' : kind === 'Sakoku' ? 'Close the country' : kind === 'CallTheWild' ? 'Raise the Warbands' : 'Share the Learning';
+  return { title, line: kind === 'Swarm' || kind === 'Broadcast' || kind === 'ScorchedEarth' ? `+${vp} VP, kept for good` : `Counts toward +${vp} VP` };
 }
 
 /** Timing calls wait in the sidebar until they pay, the windows the Hard AI uses (`goal_actions.rs`). Raise the Warbands: a camp's tile yields nothing, rivals come to clear it, and a city founded later breaks the goal, so it is offered once its VP would bring the team within 1 VP of victory (`wild_window`, `WILD_PLAYBOOK_SLACK`). Share the Learning hands every rival free technologies, so it is offered only once its VP would reach the victory target (`rite_pays`). */
@@ -34,7 +34,8 @@ export function readyGoalAction(view: PlayerView, orders: readonly Order[], seen
   if (!me?.alive || view.faction_goal?.done) return null;
   const a = view.actions;
   const kind: GoalDecisionKind | null = a?.swarm && !a.swarm.blocker ? 'Swarm'
-    : a?.sakoku && !a.sakoku.closed && !a.sakoku.blocker ? 'Sakoku'
+    : a?.scorched_earth && !a.scorched_earth.blocker && closeToVictory(view, factionGoalVp(me.faction), BROADCAST_OFFER_SLACK) ? 'ScorchedEarth'
+      : a?.sakoku && !a.sakoku.closed && !a.sakoku.blocker ? 'Sakoku'
       : a?.broadcast && !a.broadcast.blocker && closeToVictory(view, factionGoalVp(me.faction), BROADCAST_OFFER_SLACK) ? 'Broadcast'
         : a?.wild && !a.wild.blocker && closeToVictory(view, factionGoalVp(me.faction), WILD_OFFER_SLACK) ? 'CallTheWild'
           : a?.retire?.veterans.some((v) => !v.blocker && !pendingRetire(orders, v.unit)) ? 'Retire'

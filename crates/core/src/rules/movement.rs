@@ -1050,6 +1050,7 @@ fn next_step(
         u.moves_left
     };
     let is_chariot = state.is_chariot_archer(u);
+    let is_warakaq = state.is_warakaq(u);
 
     // Pre-extract lower-id friend reservations on the 6 adjacent tiles (avoiding BTreeMap lookups
     // inside A*). `false` = hard wall, `true` = soft pass-through wait.
@@ -1108,6 +1109,9 @@ fn next_step(
         Some(if is_chariot {
             let river = step - base;
             data::chariot_step_cost(base, max_moves) + river
+        } else if is_warakaq && matches!(map.tiles[bi].terrain, Terrain::Hills | Terrain::Forest) {
+            let river = step - base;
+            1 + river
         } else {
             step
         })
