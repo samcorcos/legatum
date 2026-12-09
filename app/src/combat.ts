@@ -1,6 +1,6 @@
 // Combat card projections call the same Rust functions as resolution and forecasts.
 import type { Breakdown, Faction, TechId, Terrain, UnitKind } from './types';
-import { RULES, siegeBonusOf } from './data';
+import { RULES } from './data';
 import { engineWork } from './frameTelemetry';
 import { Game } from './wasm-pkg/legatum.js';
 
@@ -86,11 +86,6 @@ export function fightClassBonus(own: UnitKind, other: UnitKind, attackerSide: bo
 
 /** The breakdown line the Spartan phalanx adds (core `combat::PHALANX_LABEL`). */
 export const PHALANX_LABEL = RULES.phalanxLabel;
-
-/** Core `data::siege_city_bonus`: strength a Bomber adds against city HP. */
-export function siegeCityBonus(kind: UnitKind): number {
-  return siegeBonusOf(kind);
-}
 
 /** Core `combat::add_fight_class_bonus`: add `own`'s class bonus against `other` in a fight to a strength breakdown (nothing when it has none). */
 export function addFightClassBonus(b: Breakdown, own: UnitKind, other: UnitKind, attackerSide: boolean, shot: boolean, faction?: Faction) {
