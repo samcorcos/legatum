@@ -410,6 +410,11 @@ fn refine_research(
 
     let new_queue: Vec<TechId> = scored.into_iter().map(|(t, _, _)| t).collect();
     if new_queue == view.research.queue {
+        // The live queue already matches our preferred order; drop any conflicting
+        // scripted SetResearchQueue so research.rs does not flip it back next turn.
+        if let Some(idx) = hard_queue_idx {
+            orders.remove(idx);
+        }
         return;
     }
     if let Some(idx) = hard_queue_idx {
@@ -1396,5 +1401,56 @@ mod tests {
             .unwrap()
             .faction = Faction::Germany;
         assert!(buys(&mut mem, &view, lab));
+    }
+
+    #[test]
+    fn refine_research_strips_conflicting_queue_when_view_matches() {
+        use legatum_core::TechId;
+
+        let mut view = ViewBuilder::new(20, 14)
+            .city(1, ME, Hex::new(4, 5), 6)
+            .city(2, ENEMY, Hex::new(14, 5), 6)
+            .known_techs(&[])
+            .build();
+        view.turn = 20;
+        view.research
+            .available
+            .retain(|o| matches!(o.tech, TechId::Writing | TechId::Masonry));
+        assert_eq!(view.research.available.len(), 2);
+        for opt in &mut view.research.available {
+            opt.cost.total = if opt.tech == TechId::Writing { 40 } else { 200 };
+        }
+
+        let scripted = Order::SetResearchQueue {
+            techs: vec![TechId::Masonry, TechId::Writing],
+        };
+        let mut mem = WinPlanMemory::default();
+
+        // Turn T: view.research.queue is empty; win_plan overrides scripted order to [Writing, Masonry].
+        let t1 = refine_turn(&mut mem, &view, vec![scripted.clone()]);
+        let chosen = t1
+            .iter()
+            .find_map(|o| match o {
+                Order::SetResearchQueue { techs } => Some(techs.clone()),
+                _ => None,
+            })
+            .expect("win_plan should override scripted research queue on turn T");
+        assert_eq!(chosen, vec![TechId::Writing, TechId::Masonry]);
+
+        // Turn T+1: view.research.queue already matches win_plan's choice, while scripted
+        // research.rs emits its conflicting SetResearchQueue again. win_plan must strip the
+        // conflicting order so the live queue is preserved instead of ping-ponging.
+        view.turn = 21;
+        view.research.queue = chosen;
+        view.research.current = Some(TechId::Writing);
+        view.research.progress = 10;
+        view.research.turns_left = Some(5);
+
+        let t2 = refine_turn(&mut mem, &view, vec![scripted]);
+        assert!(
+            !t2.iter()
+                .any(|o| matches!(o, Order::SetResearchQueue { .. })),
+            "conflicting scripted SetResearchQueue must be removed when view.research.queue already matches: {t2:?}"
+        );
     }
 }
