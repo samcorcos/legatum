@@ -88,6 +88,12 @@ impl Demand {
 }
 
 fn demand(view: &PlayerView, resource: Resource) -> Option<Demand> {
+    demand_with(view, resource, true)
+}
+
+/// `demand`, with the aircraft that would be built for Oil priced only when `prospects` is true
+/// (the costliest part: every own city's best aircraft).
+fn demand_with(view: &PlayerView, resource: Resource, prospects: bool) -> Option<Demand> {
     let supply = view.supply.iter().find(|s| s.resource == resource)?;
     if !supply.revealed {
         return None;
@@ -166,7 +172,10 @@ fn demand(view: &PlayerView, resource: Resource) -> Option<Demand> {
                 .max(1)
         })
         .collect();
-    if resource == Resource::Oil && view.research.known.contains(&legatum_core::TechId::Flight) {
+    if prospects
+        && resource == Resource::Oil
+        && view.research.known.contains(&legatum_core::TechId::Flight)
+    {
         let own_cities: Vec<_> = view.cities.iter().filter(|c| c.owner == view.me).collect();
         let based = view.aircraft.iter().filter(|a| a.owner == view.me).count();
         let building = own_cities
@@ -210,7 +219,8 @@ fn demand(view: &PlayerView, resource: Resource) -> Option<Demand> {
 /// Value of the best non-air use displaced when an aircraft takes one of the spare Oil slots.
 /// A second spare slot only has a price when at least two other users are waiting.
 pub(crate) fn aircraft_oil_opportunity(view: &PlayerView, war_percent: i32) -> i32 {
-    let Some(d) = demand(view, Resource::Oil) else {
+    // Only the buildings and units are weighed here, never the aircraft.
+    let Some(d) = demand_with(view, Resource::Oil, false) else {
         return 0;
     };
     if d.spare <= 0 {
