@@ -1480,7 +1480,7 @@ impl<'a> Planner<'a> {
                 // and three Spearmen arrived on turn 19).
                 .unwrap_or(match self.decisions.unknown_rush_eta {
                     0 => 99,
-                    t => t as i32,
+                    t => t,
                 })
         });
         turns <= eta
