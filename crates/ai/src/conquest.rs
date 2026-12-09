@@ -189,8 +189,6 @@ impl Planner<'_> {
             };
             let value = 100
                 + softness
-                // Gene `celts_playbook` part 4: no Walls, no garrison, a weaker army.
-                + self.celtic_soft_target(c)
                 + (progress - 40).max(0) * 3
                 + c.capture_bounty.unwrap_or(0) / 4
                 + crate::opportunity::sack_gold_value(

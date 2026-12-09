@@ -1663,11 +1663,6 @@ impl Planner<'_> {
                 -self.decisions.campaign_wall_cost,
             ));
         }
-        // Gene `celts_playbook` part 4: a new war goes where the defence visibly isn't.
-        let soft = self.celtic_soft_target(city);
-        if soft > 0 && !v.at_war(v.me, city.owner) {
-            terms.push(("soft target (no Walls, garrison or army)".into(), soft));
-        }
         if self.difficulty == AiDifficulty::Hard && self.decisions.supply_race_cap > 0 {
             let race = terms
                 .iter()

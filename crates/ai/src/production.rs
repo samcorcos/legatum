@@ -1946,13 +1946,11 @@ impl Planner<'_> {
                     .max(legatum_core::data::FREE_MILITARY_UNITS)
                     + i32::from(pressure >= 80);
             }
-            // Gene `celts_playbook` part 1: a sheltered Celtic city needs no home guard.
             // Gene `walls_garrison_value`: the cities whose Walls beat a troop need none.
             let guarded = if self.decisions.walls_garrison_value > 0 {
-                self.troop_garrison_cities()
-                    .min(self.garrisoned_city_count())
+                self.troop_garrison_cities().min(cities)
             } else {
-                self.garrisoned_city_count()
+                cities
             };
             let mongol_unwalled_extra = if self.mongol_horde() {
                 if cities >= 5 {
@@ -4190,8 +4188,7 @@ impl Planner<'_> {
                     {
                         return 0;
                     }
-                    // Gene `celts_playbook` part 1: sheltered Celtic cities need no garrison.
-                    let guarded = self.garrisoned_city_count();
+                    let guarded = self.ctx.own_cities.len() as i32;
                     if self.campaigns.plan.posture == Some(crate::plan::Posture::Build)
                         && self.ctx.threat[ci] == 0
                         && t.army >= guarded

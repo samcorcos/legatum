@@ -742,6 +742,71 @@ mod tests {
     }
 
     #[test]
+    fn shipped_search_brain_applies_hard_celts_wild_recall_and_closer_timing() {
+        use crate::Brain;
+        use legatum_core::rules::actions::{WildSiteView, WildView};
+        let celts_view = |turn: u32, vp: u32, target: u32, with_camp: i32| {
+            let mut v = ViewBuilder::new(30, 20)
+                .faction(Faction::Celts)
+                .city(1, ME, off(3, 3), 4)
+                .city(2, ME, off(12, 3), 4)
+                .build();
+            v.turn = turn;
+            v.turn_limit = None;
+            v.standings = vec![TeamStanding {
+                team: TeamId(0),
+                members: vec![ME],
+                vp,
+                target,
+                victory_hold: None,
+            }]
+            .into();
+            let sites = [
+                WildSiteView {
+                    city: CityId(1),
+                    at: off(4, 3),
+                },
+                WildSiteView {
+                    city: CityId(2),
+                    at: off(13, 3),
+                },
+            ]
+            .into_iter()
+            .take((2 - with_camp).max(0) as usize)
+            .collect();
+            v.actions.wild = Some(WildView {
+                blocker: None,
+                sites,
+                with_camp,
+                cities: 2,
+                called_turn: (with_camp > 0).then_some(turn.saturating_sub(15)),
+            });
+            v
+        };
+        let calls_wild = |v: &PlayerView| {
+            let mut brain = crate::search::SearchBrain::new(
+                crate::ScriptedBrain::with_difficulty(
+                    Faction::Celts,
+                    42,
+                    ME,
+                    legatum_core::AiDifficulty::Hard,
+                ),
+                crate::search::SearchConfig::experimental_full(),
+            );
+            brain.orders(v).contains(&Order::Action {
+                action: Action::CallTheWild,
+            })
+        };
+        // Non-closing Wild holds at T210 (70%) and at 7/10 VP (slack=0), firing at T285 (95%).
+        assert!(!calls_wild(&celts_view(210, 5, 10, 1)));
+        assert!(!calls_wild(&celts_view(180, 7, 10, 1)));
+        assert!(calls_wild(&celts_view(285, 5, 10, 1)));
+        // Closing Wild (8/10 -> 10/10) fires immediately even with an existing sack/rite camp
+        // (`with_camp = 1`, `sites.len() = 1 < cities = 2`), which previously stalled in SearchBrain.
+        assert!(calls_wild(&celts_view(180, 8, 10, 1)));
+    }
+
+    #[test]
     fn the_swarm_is_not_ordered_when_unavailable() {
         let mut v = aztecs(120, 5, 20);
         v.actions.swarm.as_mut().unwrap().blocker = Some("short".into());

@@ -2866,20 +2866,6 @@ impl Planner<'_> {
                 }
                 continue;
             }
-            // Gene `celts_playbook` part 1: barbarians never attack the Celts, so a city no
-            // empire's army can come to soon keeps no standing garrison.
-            if self.sheltered_city(city) && !self.capital_pressed(city) {
-                if self.decision_trace.is_some() {
-                    let mut row = crate::DecisionOption::new(
-                        "garrison",
-                        format!("city={:?}", city.id),
-                        "gated_out",
-                    );
-                    row.gate = Some("sheltered city".into());
-                    self.note_option(row);
-                }
-                continue;
-            }
             if let Some(u) = self.free(army).into_iter().find(|u| u.pos == city.pos) {
                 let before = self.orders.len();
                 self.hold_or_upgrade(u);
