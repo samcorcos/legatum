@@ -3,6 +3,13 @@ import { createServer } from 'vite';
 import { FACTIONS, GREAT_WORKS } from '../src/data';
 import manifest from '../src/assets/cinematics/manifest.json' with { type: 'json' };
 
+const expectedAcquisitionIdentities = 49;
+const acquisitionCardsAwaitingFilm = new Map([
+  ['unit/cossack', 'Cossack'],
+  ['unit/warakaq', "Warak'aq"],
+]);
+const meetingsAwaitingFilm = new Set(['Russia', 'Inca']);
+
 // Explicit opt-in: no network/media mocking, no silent skip when an expected film cannot play.
 const test = base.extend<{}, { devURL: string }>({
   devURL: [async ({}, use) => {
@@ -71,16 +78,18 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1000, height: 600
     test('all acquisition identities show their cards and decode published films', async ({ page }) => {
       test.setTimeout(300000);
       const identities = await page.evaluate(async () => { const p = '/e2e/cinematicFixture.ts'; return (await import(/* @vite-ignore */ p)).identities; });
-      expect(identities).toHaveLength(48);
+      expect(identities).toHaveLength(expectedAcquisitionIdentities);
       for (const [i, identity] of identities.entries()) {
         await inject(page, { ...identity, mode: ['build', 'buy', 'upgrade'][i % 3] });
-        if (identity.id === 'cossack' && !Object.hasOwn(manifest.films, 'unit/cossack')) {
+        const filmId = `unit/${identity.id}`;
+        const cardName = acquisitionCardsAwaitingFilm.get(filmId);
+        if (cardName && !Object.hasOwn(manifest.films, filmId)) {
           const card = page.getByTestId('unit-intro');
-          await expect(card.getByRole('heading', { name: 'Cossack' })).toBeVisible();
+          await expect(card.getByRole('heading', { name: cardName, exact: true })).toBeVisible();
           await expect(card.getByRole('button', { name: /^Continue\b/ })).toBeFocused();
           await expect(page.locator('video')).toHaveCount(0);
         } else {
-          await playing(page, `unit/${identity.id}`);
+          await playing(page, filmId);
           await skipToCard(page);
         }
         const box = await page.getByTestId('unit-intro').boundingBox();
@@ -92,7 +101,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1000, height: 600
     test('all acquisition mappings retain full cards with animations disabled', async ({ page }) => {
       test.setTimeout(120000);
       const identities = await page.evaluate(async () => { const p = '/e2e/cinematicFixture.ts'; return (await import(/* @vite-ignore */ p)).identities; });
-      expect(identities).toHaveLength(48);
+      expect(identities).toHaveLength(expectedAcquisitionIdentities);
       for (const [i, identity] of identities.entries()) {
         await inject(page, { ...identity, mode: ['build', 'buy', 'upgrade'][i % 3], animations: false });
         await expect(page.getByTestId('unit-intro')).toBeVisible();
@@ -153,12 +162,13 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1000, height: 600
       test.setTimeout(180000);
       for (const faction of FACTIONS) {
         await inject(page, { meeting: faction });
-        if (faction === 'Russia' && !Object.hasOwn(manifest.films, 'first-contact/russia')) {
+        const filmId = `first-contact/${faction.toLowerCase()}`;
+        if (meetingsAwaitingFilm.has(faction) && !Object.hasOwn(manifest.films, filmId)) {
           const meeting = page.getByTestId('meeting-takeover');
-          await expect(meeting).toHaveAttribute('data-people', 'Russia');
+          await expect(meeting).toHaveAttribute('data-people', faction);
           await expect(meeting.getByRole('button', { name: /^Continue/ })).toBeFocused();
         } else {
-          await playing(page, `first-contact/${faction.toLowerCase()}`);
+          await playing(page, filmId);
           await page.keyboard.press('Escape');
         }
         await expect(page.locator('video')).toHaveCount(0);
