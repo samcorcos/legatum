@@ -98,6 +98,19 @@ impl Planner<'_> {
         if self.rush_walls_threat(pos) {
             return true;
         }
+        if self.hard_defense()
+            && self.decisions.rush_defense_trigger > 0
+            && self.view().units.iter().any(|u| {
+                u.military
+                    && u.kind != UnitKind::Scout
+                    && !u.owner.is_barbarian()
+                    && !self.view().same_team(self.view().me, u.owner)
+                    && !self.view().allied(self.view().me, u.owner)
+                    && u.pos.distance(pos) <= 5
+            })
+        {
+            return true;
+        }
         self.opponents.is_some_and(|model| {
             model.rivals.values().any(|r| {
                 (r.observed_aggression() || prior && r.aggressive_neighbor())
@@ -380,5 +393,75 @@ mod tests {
         brain.orders(&v);
         assert_eq!(brain.adaptation, Adaptation::Balanced);
         assert_eq!(brain.strategy_switches().len(), 2);
+    }
+
+    #[test]
+    fn rush_defense_trigger_prepares_walls_and_ranged_on_seen_rival() {
+        let mut base = crate::AiParams::builtin();
+        assert!(base.set_decision_override("rush_defense_trigger", 0));
+        let mut trig = crate::AiParams::builtin();
+        assert!(trig.set_decision_override("rush_defense_trigger", 1));
+
+        // Non-rush-capable rival (Athens) at peace sends a single Spearman within 5 hexes
+        // of our 1-city capital.
+        let mut v = ViewBuilder {
+            view: neighbor(Faction::Athens, &[]),
+        }
+        .unit(10, ENEMY, UnitKind::Spearman, off(9, 6))
+        .build();
+        v.diplomacy.legacy = false;
+        v.economy.gold = 100;
+
+        let mut base_brain =
+            ScriptedBrain::with_params(Faction::Athens, 17, ME, AiDifficulty::Hard, &base);
+        let base_orders = base_brain.orders(&v);
+        assert_valid(&v, &base_orders);
+        assert!(!base_orders.contains(&Order::SetResearch {
+            tech: TechId::Masonry
+        }));
+
+        let mut trig_brain =
+            ScriptedBrain::with_params(Faction::Athens, 17, ME, AiDifficulty::Hard, &trig);
+        let trig_orders = trig_brain.orders(&v);
+        assert_valid(&v, &trig_orders);
+        assert!(trig_orders.contains(&Order::SetResearch {
+            tech: TechId::Masonry
+        }));
+        assert!(
+            trig_orders.iter().any(|o| matches!(
+                o,
+                Order::SetProduction {
+                    item: ProductionItem::Unit {
+                        unit: UnitKind::Archer
+                    },
+                    ..
+                }
+            )),
+            "expected Archer production, got: {trig_orders:?}"
+        );
+    }
+
+    #[test]
+    fn rush_defense_trigger_recalls_free_troop_at_war() {
+        let mut trig = crate::AiParams::builtin();
+        assert!(trig.set_decision_override("rush_defense_trigger", 1));
+
+        let mut v = ViewBuilder::new(24, 16)
+            .faction(Faction::Athens)
+            .city(1, ME, off(5, 6), 3)
+            .city(2, ENEMY, off(16, 6), 3)
+            .unit(1, ME, UnitKind::Spearman, off(10, 6))
+            .unit(10, ENEMY, UnitKind::Spearman, off(8, 6))
+            .build();
+        v.economy.gold = 0;
+
+        let mut brain =
+            ScriptedBrain::with_params(Faction::Athens, 17, ME, AiDifficulty::Hard, &trig);
+        let orders = brain.orders(&v);
+        assert_valid(&v, &orders);
+        assert!(orders.contains(&Order::MoveUnit {
+            unit: legatum_core::UnitId(1),
+            to: off(5, 6),
+        }));
     }
 }

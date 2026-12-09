@@ -826,6 +826,46 @@ impl Planner<'_> {
                 self.hold_or_upgrade(u);
             }
         }
+        if self.decisions.rush_defense_trigger > 0 {
+            let v = self.view();
+            for c in self.ctx.own_cities.clone() {
+                let war_enemies_near = self.ctx.enemy_units.iter().any(|u| {
+                    u.military
+                        && !u.owner.is_barbarian()
+                        && u.kind != UnitKind::Scout
+                        && v.at_war(v.me, u.owner)
+                        && u.pos.distance(c.pos) <= 5
+                });
+                if !war_enemies_near {
+                    continue;
+                }
+                let defenders_near = army
+                    .iter()
+                    .filter(|u| u.kind != UnitKind::Scout && u.pos.distance(c.pos) <= 2)
+                    .count();
+                let need = 2usize.saturating_sub(defenders_near);
+                if need == 0 {
+                    continue;
+                }
+                let mut recall: Vec<&UnitView> = self
+                    .free(army)
+                    .into_iter()
+                    .filter(|u| {
+                        u.kind != UnitKind::Scout
+                            && (3..=8).contains(&u.pos.distance(c.pos))
+                            && !self
+                                .ctx
+                                .enemy_units
+                                .iter()
+                                .any(|e| e.military && e.pos.distance(u.pos) <= 1)
+                    })
+                    .collect();
+                recall.sort_by_key(|u| (u.pos.distance(c.pos), u.id));
+                for u in recall.into_iter().take(need) {
+                    self.go_to(u, c.pos);
+                }
+            }
+        }
     }
 
     /// Where a civilian's move order this turn leaves it, after its whole movement budget.

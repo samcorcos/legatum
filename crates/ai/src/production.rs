@@ -3009,7 +3009,16 @@ impl Planner<'_> {
             };
             // Gene `swiss_playbook`: the Redoubt first; Gold buys the shooter if an attack
             // actually comes (`buy_emergency_defender`, door defense).
-            let first = if shooter_here || self.walls_beat_arrival(c) || self.redoubt_garrison() {
+            let walls_available = c
+                .detail
+                .as_ref()
+                .is_some_and(|d| d.options.iter().any(|o| o.item == walls));
+            let first = if shooter_here
+                || self.walls_beat_arrival(c)
+                || (self.redoubt_garrison()
+                    && (walls_available
+                        || !(self.hard_defense() && self.decisions.rush_defense_trigger > 0)))
+            {
                 None
             } else {
                 composition::RANGED_LADDER
@@ -4323,18 +4332,24 @@ impl Planner<'_> {
                                 }
                                 && o.resource_blocker.is_none()
                         });
+                    let rush_ranged = self.hard_defense()
+                        && self.decisions.rush_defense_trigger > 0
+                        && self.assessed_border_threat(c.pos);
                     let ranged_target = if self.mongol_horde() {
                         (guarded / 2).clamp(2, 4)
+                    } else if rush_ranged && t.army < 3 {
+                        2
                     } else {
                         ((guarded + 1) / 2).min(2)
                     };
                     if !mongol_keshig_window
                         && self.difficulty == legatum_core::AiDifficulty::Hard
-                        && t.army > t.rangers
+                        && (t.army > t.rangers || (rush_ranged && t.army < 3))
                         && t.rangers < ranged_target
                         && (cities >= 2
                             || !self.first_settler_pending(c)
-                            || self.opening_exposed(c))
+                            || self.opening_exposed(c)
+                            || rush_ranged)
                         && solvent
                         && composition::is_ranged_line(unit)
                     {
