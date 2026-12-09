@@ -1287,11 +1287,11 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     return Math.min(MIN_ZOOM, fitWorldCamera(worldBounds(v), size.current).zoom);
   };
 
-  const zoomAt = (sx: number, sy: number, factor: number) => {
+  const zoomAt = (sx: number, sy: number, factor: number, smooth = false) => {
     cancelAnimationFrame(focusAnimation.current);
     const base = zoomAnim.current?.target ?? cam.current;
     const target = zoomCamera(base, size.current, { x: sx, y: sy }, { x: sx, y: sy }, factor, effectiveMinZoom());
-    if (motionStill(frame.current.reducedMotion, frame.current.combatFx.enabled)) {
+    if (!smooth || motionStill(frame.current.reducedMotion, frame.current.combatFx.enabled)) {
       cancelZoom();
       Object.assign(cam.current, target);
       dirty.current = true;
@@ -1510,7 +1510,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     const p = local(e);
     // Trackpad pinch arrives as ctrl+wheel with small deltas; mouse wheels as larger steps.
     const k = e.ctrlKey ? 0.012 : 0.0018;
-    zoomAt(p.x, p.y, Math.exp(-e.deltaY * k));
+    zoomAt(p.x, p.y, Math.exp(-e.deltaY * k), !e.ctrlKey);
   };
 
   useEffect(() => {
