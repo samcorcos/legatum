@@ -40,6 +40,8 @@ export interface FactionSheet {
   identity: string;
   /** An early design, tagged on the tile and sheet: not yet through a playtest, or with no faction goal yet (none now). */
   early?: true;
+  /** In beta: flagged on the faction picker tile and sheet, selectable manually for any player or AI seat, excluded from Random rotation until out of beta. */
+  beta?: true;
   /** 2-3 sentence lore paragraph in the existing voice. */
   lore: string;
   /** 1-5 pips each. */
@@ -221,6 +223,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     counteredBy: 'Capture an Athenian city for a free technology Athens knows.',
   },
   Russia: {
+    beta: true,
     identity: 'Endless land, endless levies',
     lore: 'Across vast steppe and forest, Russia raised massive conscript armies from its populous heartland and burned the countryside before invaders.',
     ratings: { aggression: 4, economy: 3, complexity: 3 },
