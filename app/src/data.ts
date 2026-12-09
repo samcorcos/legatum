@@ -181,7 +181,8 @@ export const builtInSiege = (kind: UnitKind): boolean => landMilitary(kind) && u
 export const HARRYING_HEADLINE = 'Harrying: a charge on a reachable enemy overtakes it if it flees.';
 
 const MELEE_NOTE = `+${CLASS_BONUS_PERCENT}% strength against mounted units.`;
-const MOUNTED_NOTE = `+${CLASS_BONUS_PERCENT}% strength charging ranged units, −${MOUNTED_CITY_PENALTY_PERCENT}% charging a city. Harrying: charges overtake fleeing enemies.`;
+/** A horse unit's card line: its era, then the class rule, in two sentences. */
+const mountedNote = (era: string) => `Riders of the ${era} era: +${CLASS_BONUS_PERCENT}% strength charging ranged units, −${MOUNTED_CITY_PENALTY_PERCENT}% charging a city. Harrying: charges overtake fleeing enemies.`;
 const UNIT_COPY: Record<UnitKind, { summary: string; blurb: string }> = {
   Scout: { summary: 'Explores quickly and finds ruins and rivals', blurb: 'Fast explorer. Finds ruins and rivals.' },
   Settler: { summary: 'Founds a city. Costs 1 population.', blurb: 'Founds a new city. A city needs 2 population to train one, and loses 1 population when it does.' },
@@ -203,11 +204,11 @@ const UNIT_COPY: Record<UnitKind, { summary: string; blurb: string }> = {
   Artillery: { summary: 'Indirect fire and built-in Siege', blurb: 'World War gun line. Fires over terrain at visible targets. Its built-in Siege does full damage to Walls up to level VI.' },
   RocketArtillery: { summary: `Indirect fire from ${RULES.rocketArtilleryRange} tiles away; built-in Siege`, blurb: `Modern rocket launchers. Fire over terrain from ${RULES.rocketArtilleryRange} tiles away. Their built-in Siege does full damage to Walls up to level VII.` },
   CombatDrone: { summary: 'Quick indirect fire and built-in Siege', blurb: 'Future strike drones. Quick, and fire over terrain at visible targets. Their built-in Siege does full damage to Walls up to level VIII.' },
-  Horseman: { summary: 'Fast riders; beats ranged units', blurb: `Riders of the Ancient age. ${MOUNTED_NOTE}` },
-  Cataphract: { summary: 'Armoured riders; beats ranged units', blurb: `Armoured riders of the Classical age. ${MOUNTED_NOTE}` },
-  Knight: { summary: 'Armoured riders; beats ranged units', blurb: `Armoured riders of the Medieval age. ${MOUNTED_NOTE}` },
-  Cuirassier: { summary: 'Breastplated riders; beats ranged units', blurb: `Breastplated riders of the Renaissance. ${MOUNTED_NOTE}` },
-  Cavalry: { summary: 'Fast riders; beats ranged units', blurb: `Riders of the Industrial age. ${MOUNTED_NOTE}` },
+  Horseman: { summary: 'Fast riders; beats ranged units', blurb: mountedNote('Ancient') },
+  Cataphract: { summary: 'Armoured riders; beats ranged units', blurb: mountedNote('Classical') },
+  Knight: { summary: 'Armoured riders; beats ranged units', blurb: mountedNote('Medieval') },
+  Cuirassier: { summary: 'Armoured riders; beats ranged units', blurb: mountedNote('Renaissance') },
+  Cavalry: { summary: 'Fast riders; beats ranged units', blurb: mountedNote('Industrial') },
   EarlyTank: { summary: `Slow first armour, ${EARLY_TANK_MOVES} moves; beats ranged units`, blurb: `The first armour, of the Machine Age. +${CLASS_BONUS_PERCENT}% strength charging ranged units, with no penalty charging a city.` },
   Tank: { summary: `Heavy armour with ${TANK_MOVES} moves`, blurb: `Armour of the World War era. ${TANK_MOVES} moves. No class bonuses from the World War era on.` },
   MainBattleTank: { summary: `Modern armour with ${TANK_MOVES} moves`, blurb: `Armour of the Modern era, stronger than the Tank. ${TANK_MOVES} moves. No class bonuses.` },
