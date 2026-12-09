@@ -31,7 +31,6 @@ fn hard(v: &PlayerView, gene: i32) -> Planner<'_> {
     p.difficulty = AiDifficulty::Hard;
     p.decisions.roman_founders = 1;
     p.decisions.roman_soldier_route = 1;
-    p.decisions.rome_colonia = 0;
     p.decisions.rome_found_now = gene;
     p
 }

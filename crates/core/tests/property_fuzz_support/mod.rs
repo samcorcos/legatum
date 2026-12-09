@@ -82,7 +82,11 @@ pub fn start_invariants(state: &GameState) -> Result<(), String> {
             let units: Vec<_> = state.units_of(p.id).collect();
             let mut kinds: Vec<_> = units.iter().map(|u| u.kind).collect();
             kinds.sort();
-            if kinds != [UnitKind::Scout, UnitKind::Spearman] {
+            let mut expected =
+                legatum_core::game::starting_units(state.setup.rule_experiments, p.faction)
+                    .to_vec();
+            expected.sort();
+            if kinds != expected {
                 return Err(format!("starting units: {:?} has {kinds:?}", p.id));
             }
             let start = state
@@ -366,6 +370,10 @@ fn unit_order(state: &GameState, unit: &Unit, rng: &mut Rng) -> Order {
             unit.kind,
             state.map.get(unit.pos).and_then(|t| t.owner),
         )
+        && !state
+            .map
+            .get(unit.pos)
+            .is_some_and(|t| t.terrain == legatum_core::Terrain::Coast)
     {
         let targets: Vec<_> = view
             .units

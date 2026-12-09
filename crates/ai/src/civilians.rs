@@ -447,8 +447,6 @@ impl Planner<'_> {
         for s in settlers {
             self.plan_settler(s);
         }
-        // Gene `rome_colonia`: a level-3 veteran founds the Colonia Victrix first.
-        self.plan_colonia();
         // Gene `rome_found_now`: no six-city cap and no wait for the opening march.
         let found_now = self.rome_found_now();
         if self.faction == Faction::Rome
@@ -559,9 +557,6 @@ impl Planner<'_> {
                         && legatum_core::data::unit_class(u.kind) == Some(UnitClass::Melee)
                         && !self.has_acted(u.id)
                         && self.roman_unit_can_leave(u)
-                        // Gene `rome_colonia`: the Colonia's founder, and the veteran closest
-                        // to becoming it, found no ordinary city.
-                        && !self.colonia_reserved(u)
                         && siege.as_ref().is_none_or(|(city, ids)| {
                             !ids.contains(&u.id) || {
                                 let rest: Vec<UnitId> =

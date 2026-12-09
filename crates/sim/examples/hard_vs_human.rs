@@ -2019,19 +2019,20 @@ mod tests {
         // Hard Mongols overhaul (#957) keeps 2/4/5 cities and 1 VP at T60/T100, no win.
         // Completing G18 one-attack-per-order (rules 121, #1170) turns the tape into a T264 elimination win.
         // Promotion heal on level-up (rules 122, #1171) keeps 2/4/5 cities and 1 VP at T60/T100, with no win on this tape.
+        // Mongols starting with a Horseman and a Scout (rules 124, #1204) shifts the tape to 2/5/5 cities, 0 VP at T60/T100, and a T174 elimination win.
         // Hard refusing Era I fodder under a supply shortage (no_obsolete_supply_fallback 1, #1136)
-        // keeps 2/4/5 cities, 1 VP at T60/T100 and no win.
+        // keeps those checkpoints and delays the elimination win to T213.
         assert_eq!(
             first_map_game(false),
             json!({
                 "cities_t30": 2,
-                "cities_t50": 4,
+                "cities_t50": 5,
                 "cities_t62": 5,
-                "vp_t100": 1,
-                "vp_t60": 1,
-                "win": false,
-                "win_turn": null,
-                "win_type": null,
+                "vp_t100": 0,
+                "vp_t60": 0,
+                "win": true,
+                "win_turn": 213,
+                "win_type": "elimination",
             })
         );
     }

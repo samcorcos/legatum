@@ -47,17 +47,13 @@ impl Planner<'_> {
         goals::spec_for(goals::GoalRule::Colonia).vp as i32
     }
 
-    /// We hold `c` and it carries a Colonia or a tomb: our own (genes `rome_colonia`,
-    /// `egypt_tomb`), or one we captured (gene `goal_city_capture`).
+    /// We hold `c` and it carries a Colonia or a tomb: our own (gene `egypt_tomb`),
+    /// or one we captured (gene `goal_city_capture`).
     pub(crate) fn holds_goal_city(&self, c: &CityView) -> bool {
         self.goal_city_at(c).is_some_and(|g| {
             g.holder == self.ctx.me
                 && if g.of == self.ctx.me {
-                    match self.faction {
-                        Faction::Rome => self.decisions.rome_colonia > 0,
-                        Faction::Egypt => self.decisions.egypt_tomb > 0,
-                        _ => false,
-                    }
+                    self.faction == Faction::Egypt && self.decisions.egypt_tomb > 0
                 } else {
                     self.decisions.goal_city_capture > 0
                 }

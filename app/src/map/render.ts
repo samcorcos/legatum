@@ -17,7 +17,7 @@ import { GOAL_CITY_ICON, goalCities, goalSealFor, isColoniaFounder, tombChip, to
 import type { PathStep } from '../path';
 import { iconEpoch, tintedIcon } from '../icons';
 import type { LookId } from '../brand/look';
-import { SELECT_HALO, SELECT_INK, selectionBreath, selectionBurst } from './selectionMark';
+import { SELECT_HALO, SELECT_INK, orderConfirmRing, selectionBreath, selectionBurst, selectionOrbit } from './selectionMark';
 import { MAP_STYLES, mapBorderColor, mapPlayerColor, type MapStyle } from './style';
 import { blockedCityDirs, cityBannerRise, cityDrawDrop, cityDrawScale, cityStem, cityTier, placeCity } from './cityArt';
 import { CITY_DROP, TerrainCache, TOWN_OVAL } from './terrain';
@@ -178,6 +178,8 @@ export interface RenderInput {
   pulseTime?: number;
   /** Milliseconds since the selection changed, while its burst plays (null with motion off or once it is over). */
   selectBurstMs?: number | null;
+  /** Quiet ground ripples when a move/attack order is newly queued. */
+  orderConfirms?: readonly { hex: Hex; attack: boolean; ms: number }[];
   hover: Hex | null;
   lens?: MapLens;
   lensTiles?: LensTile[];
@@ -1012,6 +1014,27 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     ctx.fill();
   }
 
+  // Quiet ground confirmation ripples when a move/attack order is newly queued.
+  for (const c of inp.orderConfirms ?? []) {
+    const ring = orderConfirmRing(c.ms);
+    if (!ring) continue;
+    const p = S2(c.hex);
+    const rad = hexPx * ring.scale;
+    const stroke = c.attack ? S.ink.attack : SELECT_INK;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, rad, 0, Math.PI * 2);
+    ctx.globalAlpha = ring.alpha * 0.52;
+    ctx.strokeStyle = SELECT_HALO;
+    ctx.lineWidth = Math.max(2.0, hexPx * 0.064);
+    ctx.stroke();
+    ctx.globalAlpha = ring.alpha;
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = Math.max(1.2, hexPx * 0.036);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   // Painted ruins sit on the land beneath counters and banners; remembered art is authored at 60%.
   const townTiles = vc.townTiles;
   for (const rt of vc.ruinTiles) {
@@ -1060,6 +1083,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
 
   // Selection mark under the token (unit or hangar aircraft), else city.
   const pulse = selectionBreath(inp.pulseTime ?? inp.time, !inp.pulseTime);
+  const orbit = selectionOrbit(inp.pulseTime ?? inp.time, !inp.pulseTime);
   const burst = inp.selectBurstMs != null ? selectionBurst(inp.selectBurstMs) : null;
   let ring: SelectionRing | null = null;
   const ringAt = (x: number, y: number): void => { ring = { x, y, r: selectionReach(hexPx, inp.selectBurstMs != null) }; };
@@ -1070,15 +1094,15 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     const wp = inp.unitPos.get(selUnit.id) ?? hxCenter(selUnit.pos);
     const p = worldToScreen(cam, w, h, wp.x, wp.y);
     if (!isFar(hexPx)) p.y -= liftOf(selUnit, p.x, p.y);
-    drawSelection(ctx, p.x, p.y, hexPx, pulse, burst);
+    drawSelection(ctx, p.x, p.y, hexPx, pulse, orbit, burst);
     ringAt(p.x, p.y);
   } else if (inp.selectedAir != null && !inp.fx?.plan.shots.some((s) => s.shooter === inp.selectedAir && aircraftPassProgress(s, inp.fx!.t) != null)) {
     const plane = view.aircraft?.find((a) => a.id === inp.selectedAir);
     const home = plane && view.cities.find((c) => c.id === plane.city);
-    if (home) { const p = S2(home.pos); drawSelection(ctx, p.x, p.y, hexPx, pulse, burst); ringAt(p.x, p.y); }
+    if (home) { const p = S2(home.pos); drawSelection(ctx, p.x, p.y, hexPx, pulse, orbit, burst); ringAt(p.x, p.y); }
   } else if (selCity) {
     const p = S2(selCity.pos);
-    drawSelection(ctx, p.x, p.y, hexPx, pulse, burst);
+    drawSelection(ctx, p.x, p.y, hexPx, pulse, orbit, burst);
     ringAt(p.x, p.y);
   }
 
@@ -1783,6 +1807,18 @@ export function idleClipBoxes(view: PlayerView, cam: Camera, w: number, h: numbe
   return idleBoxes(view, t, { toScreen: (p) => worldToScreen(cam, w, h, p.x, p.y), hexPx, far: isFar(hexPx), w, h, dpr: 1 });
 }
 
+/** Screen-space CSS pixel boxes covering active ground order-confirmation ripples for clipped repaints. */
+export function orderConfirmClipBoxes(confirms: readonly { hex: Hex }[], cam: Camera, w: number, h: number): Rect[] {
+  if (!confirms.length) return [];
+  const hexPx = HEX_SIZE * cam.zoom;
+  const half = hexPx * 1.15 + 6;
+  return confirms.map((c) => {
+    const wp = hexToPixel(c.hex, HEX_SIZE);
+    const p = worldToScreen(cam, w, h, wp.x, wp.y);
+    return { x: p.x - half, y: p.y - half, w: half * 2, h: half * 2 };
+  });
+}
+
 /**
  * Where the hover mark and the route preview draw, in CSS pixels: what a frame repaints when only the tile under
  * the pointer changed (MapCanvas clips to these boxes for the old and the new hover instead of redrawing the map).
@@ -1825,16 +1861,18 @@ export function ambientClipRects(ring: SelectionRing | null, ambient: readonly R
   return out;
 }
 
-/** How far the selection mark reaches from its centre (screen CSS pixels), halo included; while the burst plays, its widest ring. */
+/** How far the selection mark reaches from its centre (screen CSS pixels), halo and orbiting bead included; while the burst plays, its widest ring. */
 function selectionReach(hexPx: number, bursting: boolean): number {
   const edge = hexPx * 0.97 + selectionHalo(hexPx) / 2;
-  return Math.max(selectionRadius(hexPx) + 4, bursting ? edge * 2.4 + 2 : edge) + 1;
+  const orbPad = Math.max(2.3, Math.min(3.8, hexPx * 0.085)) + 3.5;
+  return Math.max(selectionRadius(hexPx) + 1.5 + orbPad, bursting ? edge * 2.4 + 2 : edge) + 1;
 }
 const selectionHalo = (hexPx: number) => Math.max(3, Math.min(6, hexPx * 0.2));
 
-/** The selection: a bright white tile edge on a dark halo, a breathing wash, a ring round the token, and the burst when it changes (see selectionMark.ts). */
-function drawSelection(ctx: CanvasRenderingContext2D, x: number, y: number, hexPx: number, pulse: number, burst: { scale: number; alpha: number } | null) {
+/** The selection: a bright white tile edge on a dark halo, a calm breathing wash, a ring with a slow orbiting compass bead, and the burst when it changes (see selectionMark.ts). */
+function drawSelection(ctx: CanvasRenderingContext2D, x: number, y: number, hexPx: number, pulse: number, orbit: number | null, burst: { scale: number; alpha: number } | null) {
   const r = selectionRadius(hexPx);
+  const ringR = r + 1.5;
   const halo = selectionHalo(hexPx), line = halo * 0.5;
   ctx.save();
   ctx.translate(x, y);
@@ -1842,27 +1880,64 @@ function drawSelection(ctx: CanvasRenderingContext2D, x: number, y: number, hexP
   ctx.beginPath();
   hexPath(ctx, 0, 0, hexPx * 0.97);
   ctx.fillStyle = SELECT_INK;
-  ctx.globalAlpha = 0.12 + 0.16 * pulse;
+  ctx.globalAlpha = 0.09 + 0.11 * pulse;
   ctx.fill();
   ctx.globalAlpha = 0.9;
   ctx.strokeStyle = SELECT_HALO;
   ctx.lineWidth = halo;
   ctx.stroke();
-  ctx.globalAlpha = 0.8 + 0.2 * pulse;
+  ctx.globalAlpha = 0.82 + 0.18 * pulse;
   ctx.strokeStyle = SELECT_INK;
   ctx.lineWidth = line;
   ctx.stroke();
   // A ring round the token itself, so the unit (not just its tile) is marked.
   ctx.beginPath();
-  ctx.arc(0, 0, r + 1.5, 0, Math.PI * 2);
+  ctx.arc(0, 0, ringR, 0, Math.PI * 2);
   ctx.globalAlpha = 0.85;
   ctx.strokeStyle = SELECT_HALO;
   ctx.lineWidth = line + 1.6;
   ctx.stroke();
-  ctx.globalAlpha = 1;
+  ctx.globalAlpha = 0.92;
   ctx.strokeStyle = SELECT_INK;
   ctx.lineWidth = line;
   ctx.stroke();
+  // A slow orbiting white compass bead with a fine tapered tail along the ring.
+  if (orbit !== null) {
+    const tail = 0.62;
+    const steps = 6;
+    ctx.lineCap = 'round';
+    // Pass 1: continuous dark halo behind the tail, then Pass 2: smooth tapered white ink on top (no seam lines).
+    ctx.beginPath();
+    ctx.arc(0, 0, ringR, orbit - tail, orbit);
+    ctx.globalAlpha = 0.55;
+    ctx.strokeStyle = SELECT_HALO;
+    ctx.lineWidth = line + 2.4;
+    ctx.stroke();
+    for (let s = 0; s < steps; s++) {
+      const a0 = orbit - tail * ((steps - s) / steps);
+      const a1 = orbit - tail * ((steps - s - 1) / steps);
+      const frac = (s + 1) / steps;
+      ctx.beginPath();
+      ctx.arc(0, 0, ringR, a0, a1);
+      ctx.globalAlpha = frac * 0.95;
+      ctx.strokeStyle = SELECT_INK;
+      ctx.lineWidth = line + 0.8 * frac;
+      ctx.stroke();
+    }
+    const ox = Math.cos(orbit) * ringR;
+    const oy = Math.sin(orbit) * ringR;
+    const orbR = Math.max(2.3, Math.min(3.8, hexPx * 0.085));
+    ctx.beginPath();
+    ctx.arc(ox, oy, orbR + 1.4, 0, Math.PI * 2);
+    ctx.globalAlpha = 0.92;
+    ctx.fillStyle = SELECT_HALO;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(ox, oy, orbR, 0, Math.PI * 2);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = SELECT_INK;
+    ctx.fill();
+  }
   if (burst) {
     ctx.beginPath();
     hexPath(ctx, 0, 0, hexPx * 0.97 * burst.scale);

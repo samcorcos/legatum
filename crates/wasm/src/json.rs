@@ -182,9 +182,9 @@ fn migrate_legacy_walls(value: &mut Value) {
 
 pub const UPGRADABLE_RULES_VERSION: u32 = 49;
 
-/// Read a rules-49 to rules-122 saved state as a current (rules-123) one, for analysis that starts from
+/// Read a rules-49 to rules-123 saved state as a current (rules-124) one, for analysis that starts from
 /// recorded positions which cannot be regenerated (hill-climb do-no-harm states). `json` is a save
-/// (`save_version` 49 to 122) or a bare state line with no `save_version` (`audit_states` output; a
+/// (`save_version` 49 to 123) or a bare state line with no `save_version` (`audit_states` output; a
 /// line carrying `capitals_taken` is read as rules 49, any other as rules 50 or later). See
 /// `upgrade_value_from_49` and `upgrade_value_from_50` for what changes.
 pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
@@ -201,7 +201,9 @@ pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
         | Some(97) | Some(98) | Some(99) | Some(100) | Some(101) | Some(102) | Some(103)
         | Some(104) | Some(105) | Some(106) | Some(107) | Some(108) | Some(109) | Some(110)
         | Some(111) | Some(112) | Some(113) | Some(114) | Some(115) | Some(116) | Some(117)
-        | Some(118) | Some(119) | Some(120) | Some(121) | Some(122) => upgrade_value_from_50(v),
+        | Some(118) | Some(119) | Some(120) | Some(121) | Some(122) | Some(123) => {
+            upgrade_value_from_50(v)
+        }
         Some(49) => upgrade_value_from_49(v),
         Some(n) if n == u64::from(legatum_core::RULES_VERSION) => parse_state(json),
         Some(n) => Err(format!(
@@ -431,7 +433,7 @@ mod tests {
     }
 
     #[test]
-    fn rules_123_saves_round_trip_and_a_version_122_save_is_refused() {
+    fn rules_124_saves_round_trip_and_a_version_123_save_is_refused() {
         // Rules 47: held shots at fallen cities; 48: Egypt's Nile and its Grow project. The save
         // shape only gains the project value, so a city growing on the Nile round-trips at 48,
         // and a 47 save is refused rather than migrated. Rules 49: Egypt starts knowing the Bronze
@@ -550,7 +552,8 @@ mod tests {
         // Rules 121: complete G18 one-attack-per-order (#1170); save shape unchanged.
         // Rules 122: +20 HP promotion heal applies automatically on level-up in `grant_xp` (#1171); save shape unchanged.
         // Rules 123: Stock Exchange requires 1 Oil and Fusion Power waives it (#1193); save shape unchanged.
-        assert_eq!(legatum_core::RULES_VERSION, 123);
+        // Rules 124: Mongols start with a Horseman and a Scout (#1204); save shape unchanged.
+        assert_eq!(legatum_core::RULES_VERSION, 124);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);
@@ -573,7 +576,7 @@ mod tests {
         );
         assert_eq!(state.cities[&city].producing, Some(grow), "{events:?}");
         let save = state_to_json(&state);
-        assert!(save.contains("\"save_version\":123"));
+        assert!(save.contains("\"save_version\":124"));
         assert!(!save.contains("capitals_taken"));
         assert!(
             state
@@ -584,12 +587,12 @@ mod tests {
         assert!(save.contains("\"Grow\""));
         assert_eq!(parse_state(&save).unwrap(), state);
         let mut old: Value = serde_json::from_str(&save).unwrap();
-        old["save_version"] = Value::from(122);
+        old["save_version"] = Value::from(123);
         assert!(
             parse_state(&old.to_string())
                 .unwrap_err()
                 .contains(&format!(
-                    "incompatible rules version: saved Some(122), current {}",
+                    "incompatible rules version: saved Some(123), current {}",
                     legatum_core::RULES_VERSION
                 ))
         );

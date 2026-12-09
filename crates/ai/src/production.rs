@@ -1670,12 +1670,6 @@ impl Planner<'_> {
         } else {
             wanted
         };
-        // Gene `vow_hold`: two defenders per city while our closed country's vow decides the race.
-        let wanted = if self.vow_race_closed() {
-            wanted.max(2 * self.ctx.own_cities.len() as i32)
-        } else {
-            wanted
-        };
         wanted + self.wary_guard()
     }
 

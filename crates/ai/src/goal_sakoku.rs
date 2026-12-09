@@ -7,7 +7,6 @@
 //! assumptions, not yet measured (no balance sims until the AI is competent).
 
 use crate::goal_actions::{hold_turns, is_late, last_turn, standing};
-use crate::scripted::Planner;
 use legatum_core::{Faction, PlayerView, data};
 
 /// Value of one VP, in the vow's currency.
@@ -198,45 +197,6 @@ pub(crate) fn sakoku_close_now(view: &PlayerView, open_end: bool) -> bool {
     gain > 0 && gain > sakoku_costs(view).total()
 }
 
-/// Turns of countdown left within which a closed country's vow is worth a Peace with anyone.
-const VOW_STAKE_TURNS: i32 = 15;
-
-/// Whether a closed country has a vow worth protecting from conquest: it holds, or scores within
-/// `VOW_STAKE_TURNS`, and the game has time left for its points. A closed country starts no war
-/// of its own, so a Peace costs it nothing and can end a costly war
-/// (8.9.6 Swiss: India refused Athens's Peace six turns before the vow scored).
-pub(crate) fn vow_at_stake(view: &PlayerView) -> bool {
-    let Some(s) = &view.actions.sakoku else {
-        return false;
-    };
-    s.closed
-        && (s.holding || countdown_left(view) <= VOW_STAKE_TURNS)
-        && !is_late(view, 97, crate::DecisionParams::default().goal_open_end > 0)
-}
-
-/// Whether the vow is what takes this team to (or within one point of) its VP target: closed,
-/// and the VP without the vow's points is short while with them it is there or one short (the
-/// closing point can come from elsewhere: a capture that completes a count). The countdown then
-/// decides the race, and every rival's denial war aims at it (8.9.6 Swiss: 7 VP, 9 with the
-/// vow, target 10).
-pub(crate) fn vow_closes_the_race(view: &PlayerView) -> bool {
-    let Some(s) = &view.actions.sakoku else {
-        return false;
-    };
-    if !s.closed {
-        return false;
-    }
-    let points = legatum_core::goals::spec(Faction::India).vp;
-    standing(view).is_some_and(|(vp, target)| {
-        let base = if s.holding {
-            vp.saturating_sub(points)
-        } else {
-            vp
-        };
-        base < target && base + points + 1 >= target
-    })
-}
-
 /// Whether India reopens the country now: the costs of staying closed beat what the vow still
 /// earns by a clear margin (a winning war it blocks, an army it can't ally against).
 pub(crate) fn sakoku_reopen_now(view: &PlayerView, open_end: bool) -> bool {
@@ -253,25 +213,6 @@ pub(crate) fn sakoku_reopen_now(view: &PlayerView, open_end: bool) -> bool {
         REOPEN_MARGIN
     };
     sakoku_costs(view).total() > keep + margin
-}
-
-impl Planner<'_> {
-    /// Gene `vow_hold`: our closed country's vow is about to score or holds, so every war should
-    /// end.
-    pub(crate) fn vow_at_stake(&self) -> bool {
-        self.decisions.vow_hold > 0
-            && self.faction == Faction::India
-            && self.difficulty == legatum_core::AiDifficulty::Hard
-            && vow_at_stake(self.view())
-    }
-
-    /// Gene `vow_hold`: our closed country's vow is the VP that reaches (or nearly reaches) the target.
-    pub(crate) fn vow_race_closed(&self) -> bool {
-        self.decisions.vow_hold > 0
-            && self.faction == Faction::India
-            && self.difficulty == legatum_core::AiDifficulty::Hard
-            && vow_closes_the_race(self.view())
-    }
 }
 
 #[cfg(test)]
@@ -339,42 +280,6 @@ mod tests {
         assert_eq!(vows(&india(170, 5, 10)), (true, false));
         // So close to the end that the countdown leaves nothing to hold: never.
         assert_eq!(vows(&india(280, 8, 10)), (false, false));
-    }
-
-    #[test]
-    fn a_closed_country_protects_a_vow_that_scores_soon_or_holds() {
-        let mut v = india(200, 5, 10);
-        v.actions.sakoku = Some(sakoku(true, 25));
-        assert!(vow_at_stake(&v), "5 turns from scoring");
-        v.actions.sakoku = Some(sakoku(true, 5));
-        assert!(!vow_at_stake(&v), "25 turns from scoring");
-        v.actions.sakoku = Some(sakoku(true, TARGET));
-        assert!(vow_at_stake(&v), "holding");
-        assert!(!vow_at_stake(&india(200, 5, 10)), "open");
-    }
-
-    #[test]
-    fn the_vow_closes_the_race_only_when_its_points_reach_the_target() {
-        let mut v = india(200, 9, 10);
-        v.actions.sakoku = Some(sakoku(true, 10));
-        assert!(vow_closes_the_race(&v), "9 of 10: the vow's 2 reach it");
-        // Held: the standing already counts the vow; without it the team is still short.
-        let mut held = india(240, 11, 10);
-        held.actions.sakoku = Some(sakoku(true, TARGET));
-        assert!(vow_closes_the_race(&held));
-        // 7 of 10: the vow's 2 leave it one short, still the point the rivals attack.
-        let mut one_short = india(200, 7, 10);
-        one_short.actions.sakoku = Some(sakoku(true, 10));
-        assert!(vow_closes_the_race(&one_short));
-        // Far short of the target even with the vow, or not closed: not the closing VP.
-        let mut far = india(200, 6, 10);
-        far.actions.sakoku = Some(sakoku(true, 10));
-        assert!(!vow_closes_the_race(&far));
-        assert!(!vow_closes_the_race(&india(200, 9, 10)));
-        // Already there without the vow: it is not what decides the race.
-        let mut won = india(200, 12, 10);
-        won.actions.sakoku = Some(sakoku(true, 10));
-        assert!(!vow_closes_the_race(&won));
     }
 
     #[test]

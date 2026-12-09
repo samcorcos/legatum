@@ -698,6 +698,26 @@ fn mongols_horse_discount_off_restores_full_horse_cost() {
 }
 
 #[test]
+fn mongols_start_horseman_off_restores_starting_spearman() {
+    let mut setup = crate::GameSetup::standard(1, [Faction::Mongols, Faction::Germany]);
+    let on = crate::game::new_game(&setup);
+    let mut on_kinds: Vec<_> = on.units_of(P0).map(|u| u.kind).collect();
+    on_kinds.sort();
+    let mut expected_on = vec![UnitKind::Scout, UnitKind::Horseman];
+    expected_on.sort();
+    assert_eq!(on_kinds, expected_on);
+
+    setup
+        .rule_experiments
+        .faction_rules_off
+        .insert(FactionRule::MongolsStartHorseman);
+    let ablated = crate::game::new_game(&setup);
+    let mut off_kinds: Vec<_> = ablated.units_of(P0).map(|u| u.kind).collect();
+    off_kinds.sort();
+    assert_eq!(off_kinds, vec![UnitKind::Scout, UnitKind::Spearman]);
+}
+
+#[test]
 fn sparta_veterans_off_starts_units_at_level_zero_without_the_xp_bonus() {
     let spawn = |rule: Option<FactionRule>| {
         let mut s = state_of(Faction::Sparta, rule);

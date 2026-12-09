@@ -44,8 +44,6 @@ const SIEGE_MIN_HP: i32 = 50;
 pub(crate) enum Kept {
     /// Locked in a captured city until Peace (`rules::occupation`).
     Lock,
-    /// Gene `rome_colonia`: reserved for the Colonia Victrix.
-    Colonia,
     /// The unit inside one of our cities with an at-war unit in view beside it.
     Garrison,
     /// A siege whose capture still needs it.
@@ -83,9 +81,6 @@ impl Planner<'_> {
     pub(crate) fn rome_founder_kept(&self, u: &UnitView) -> Option<Kept> {
         if u.occupation_lock.is_some() {
             return Some(Kept::Lock);
-        }
-        if self.colonia_reserved(u) {
-            return Some(Kept::Colonia);
         }
         if self.rome_garrison_alarm(u) {
             return Some(Kept::Garrison);
