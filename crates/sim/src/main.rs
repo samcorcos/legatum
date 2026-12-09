@@ -72,10 +72,9 @@ struct Cli {
     /// Rotate the explicitly listed factions one seat per game.
     #[arg(long, requires = "factions", conflicts_with = "mirror")]
     rotate_factions: bool,
-    /// The eleven-faction census: seat the eleven cyclic rosters of eight (Egypt and Rome
-    /// included), one roster per eight games, turned one seat per game. Needs --players 8 and
-    /// --games a multiple of 88, so every faction plays every seat equally often. Off by
-    /// default, so seeded rosters and pinned tapes are unchanged.
+    /// Run a full faction census with eight players and games divisible by eight times
+    /// the playable faction count. Rotate each roster so every faction plays every seat
+    /// equally often.
     #[arg(long, conflicts_with_all = ["factions", "mirror", "proxy", "strategy_matchups", "replay", "replay_export", "tape_in"])]
     all_factions: bool,
     /// Play each requested seed twice, reversing policies on the same map/factions.

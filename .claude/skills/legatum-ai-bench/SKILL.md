@@ -29,9 +29,9 @@ gh workflow run ai-bench.yml \
   -f difficulty=hard
 ```
 
-### 2. All-11-factions 8-player sweep (`--all-factions --players 8`)
+### 2. All-factions 8-player sweep (`--all-factions --players 8`)
 
-`legatum-sim --all-factions` requires each invocation's `--games` to be divisible by 88, so run full 88-game censuses per shard (`games_per_shard=88`, `shards=1` for 88 games, `shards=2` for 176 games, etc.; verify per-faction counts in the summary table):
+Use matching faction rosters on both refs. Each shard must cover a whole number of census cycles, with eight games per playable faction. For 13 factions, the minimum is 104 games per shard. Use more shards for more cycles and verify per-faction counts in the summary table:
 
 ```sh
 gh workflow run ai-bench.yml \
@@ -40,7 +40,7 @@ gh workflow run ai-bench.yml \
   -f baseline_search="k=0,jt,vf,wp" \
   -f candidate_search="k=2,h=10,d=1,r=3,z,jt,jtb=280,vf,wp" \
   -f seed_start=80001 \
-  -f games_per_shard=88 \
+  -f games_per_shard=104 \
   -f shards=2 \
   -f players=8 \
   -f difficulty=hard \
@@ -84,5 +84,5 @@ The summary (`tools/sim/summarize_matrix.py`) validates complete shard/seed cove
 
 - **Scope:** Pair the hosted matrix with the public human gate (`tools/sim/human_bench.py`, `docs/sim-results/human-bench/README.md`): recorded human games replayed against the candidate from turn 1, plus the checkpoint suite. A Hard default change needs its `Gate: PASS`. Do not require private out-of-Git tapes.
 - **Security:** `workflow_dispatch` only, `permissions: contents: read`, zero secrets, SHA-pinned actions.
-- **Shard cap:** `shards` is bounded to `1..16` and `games_per_shard` to `1..100` (each shard has a 30-minute timeout on 4 vCPUs; `--all-factions` requires `games_per_shard % 88 == 0`).
+- **Shard cap:** `shards` is bounded to `1..16` and `games_per_shard` to `1..160`. Each shard has a 30-minute timeout on 4 vCPUs. All-factions shards must use a multiple of eight times the faction count.
 - **Determinism:** Every shard uses disjoint seeds `seed_start + shard * games_per_shard`, so baseline and candidate play the exact same seeds and rosters.
