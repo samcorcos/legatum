@@ -921,8 +921,11 @@ impl OpeningBrain {
 
 impl Brain for OpeningBrain {
     fn goal_action_context(&self) -> (crate::DecisionParams, bool) {
-        if self.base.faction == legatum_core::Faction::Aztecs
-            && self.base.difficulty == legatum_core::AiDifficulty::Hard
+        if self.base.difficulty == legatum_core::AiDifficulty::Hard
+            && matches!(
+                self.base.faction,
+                legatum_core::Faction::Aztecs | legatum_core::Faction::Celts
+            )
         {
             (self.base.planner_decisions(), true)
         } else {

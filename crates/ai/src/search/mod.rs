@@ -1016,10 +1016,14 @@ impl SearchBrain {
 
 impl Brain for SearchBrain {
     fn goal_action_context(&self) -> (crate::DecisionParams, bool) {
-        if self.hard().faction == legatum_core::Faction::Aztecs
-            && self.hard().difficulty == AiDifficulty::Hard
+        let h = self.hard();
+        if h.difficulty == AiDifficulty::Hard
+            && matches!(
+                h.faction,
+                legatum_core::Faction::Aztecs | legatum_core::Faction::Celts
+            )
         {
-            (self.hard().planner_decisions(), true)
+            (h.planner_decisions(), true)
         } else {
             (crate::DecisionParams::default(), false)
         }
