@@ -31,8 +31,8 @@ for (const look of ['atlas'] as const) {
     await page.locator('details.city-list summary').click();
     await expectSidebarReachable(page);
     await page.locator('.sidebar-scroll').evaluate(el => { el.scrollTop = 0; });
-    // The Victory Race links stay clickable.
-    await page.getByRole('region', { name: 'Victory race', exact: true }).getByRole('button', { name: 'Score ledger', exact: true }).click();
+    // The Leader Ribbon's ledger stays clickable.
+    await page.getByTestId('leader-ribbon-ledger').click();
     await expect(page.getByTestId('objective-sheet')).toBeVisible();
   });
 }
