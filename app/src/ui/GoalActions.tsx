@@ -202,7 +202,8 @@ export function GoalActionDialog() {
   const entry = view && kind === 'RetireVeteran' && unitId !== null ? retireEntry(view, unitId) : undefined;
   const available = !!view && !view.finished && (kind === 'Swarm' ? !!view.actions?.swarm : kind === 'Sakoku' ? !!view.actions?.sakoku && !view.actions.sakoku.closed : kind === 'SakokuReopen' ? !!view.actions?.sakoku?.closed : kind === 'Broadcast' ? !!view.actions?.broadcast
     : kind === 'CallTheWild' ? !!view.actions?.wild : kind === 'RetireVeteran' ? !!entry
-      : kind === 'Tomb' ? !!view.actions?.tomb && !view.actions.tomb.working : kind === 'TombPause' ? !!view.actions?.tomb?.working : false);
+      : kind === 'Tomb' ? !!view.actions?.tomb && !view.actions.tomb.working : kind === 'TombPause' ? !!view.actions?.tomb?.working
+        : kind === 'ScorchedEarth' ? !!view.actions?.scorched_earth : false);
   const up = !!kind && available;
   useLayoutEffect(() => {
     const el = dialog.current;
@@ -282,7 +283,7 @@ export function GoalActionDialog() {
             : kind === 'Swarm'
           ? <>Offer {swarm!.population} population, one at a time from your biggest city, and every city keeps at least 1. Your borders shrink with your cities.</>
           : kind === 'ScorchedEarth' && se
-          ? <>Destroy every tile improvement your empire owns: <b data-testid="scorched-earth-count">{se.improvements} tile {se.improvements === 1 ? 'improvement' : 'improvements'}</b>{se.strategic_deposits > 0 ? <> (including <b data-testid="scorched-earth-strategic">{se.strategic_deposits} strategic resource {se.strategic_deposits === 1 ? 'deposit' : 'deposits'}</b>)</> : ''} will be destroyed.</>
+          ? <>Destroy every tile improvement your empire owns: <b data-testid="scorched-earth-count">{se.improvements} tile {se.improvements === 1 ? 'improvement' : 'improvements'}</b> will be destroyed{se.strategic_deposits > 0 ? <>, removing the improvement supply bonus from <b data-testid="scorched-earth-strategic">{se.strategic_deposits} strategic resource {se.strategic_deposits === 1 ? 'deposit' : 'deposits'}</b> until rebuilt</> : ''}.</>
           : kind === 'Broadcast'
             ? <>Broadcast once: every empire outside your team gains {broadcast!.techs_each} free technologies of its own choice, at once.</>
             : kind === 'CallTheWild'

@@ -684,3 +684,54 @@ fn scorched_earth_validation_checks_post_city_projected_state_after_conscript_pu
         "expected Scorched Earth validation error after conscript purchase releases 20th tile, got {errs:?}"
     );
 }
+
+#[test]
+fn research_unlock_preview_reflects_mass_conscription_cost_and_pop_gate() {
+    let mut s = test_game(&[(Faction::Russia, 0), (Faction::Germany, 1)]);
+    // City 1: pop 1 (cannot train land military conscripts).
+    let pop1 = found(&mut s, P0, Hex::from_offset(3, 3), 1);
+    // City 2: pop 2 (can train land military conscripts).
+    let pop2 = found(&mut s, P0, Hex::from_offset(9, 4), 2);
+    let _c_de = found(&mut s, P1, Hex::from_offset(14, 10), 2);
+
+    let unlocks = legatum_core::research::tech_unlocks(&s, P0);
+    let comp = unlocks
+        .iter()
+        .find(|u| {
+            u.tech == TechId::Engineering
+                && u.item
+                    == ProductionItem::Unit {
+                        unit: UnitKind::CompositeArcher,
+                    }
+        })
+        .expect("Engineering should unlock Composite Archer");
+
+    // Mass Conscription halves Composite Archer's listed cost (90 -> 45) and appears in breakdown.
+    let expected_cost = economy::production_cost(
+        &s,
+        P0,
+        ProductionItem::Unit {
+            unit: UnitKind::CompositeArcher,
+        },
+    );
+    assert_eq!(comp.cost, expected_cost);
+    assert_eq!(comp.cost_breakdown.total, expected_cost);
+    assert!(
+        comp.cost_breakdown
+            .parts
+            .iter()
+            .any(|(label, amount)| label.contains("Mass Conscription") && *amount < 0),
+        "expected Mass Conscription discount line in breakdown, got {:?}",
+        comp.cost_breakdown
+    );
+    assert_eq!(comp.min_population, 2);
+
+    // Pop-1 Russian city is blocked and has no build_turns ETA; pop-2 Russian city is eligible.
+    let c1 = comp.cities.iter().find(|c| c.city == pop1).unwrap();
+    assert_eq!(c1.blocker.as_deref(), Some("Needs population 2"));
+    assert_eq!(c1.build_turns, None);
+
+    let c2 = comp.cities.iter().find(|c| c.city == pop2).unwrap();
+    assert_eq!(c2.blocker, None);
+    assert!(c2.build_turns.is_some());
+}

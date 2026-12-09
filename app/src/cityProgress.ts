@@ -1,7 +1,7 @@
 // What a city is working toward, read from the core's forecasts (CityDetail). The city panel, the
 // map banners and the turn report all read these, so the numbers agree everywhere. Nothing here
 // forecasts on its own.
-import { sameItem, TERRAIN_NAME, terrainYieldsFor, WORK_RADIUS } from './data';
+import { itemName, sameItem, TERRAIN_NAME, terrainYieldsFor, WORK_RADIUS } from './data';
 import { bearing } from './empires';
 import { distance, tileIndex } from './hex';
 import { nileYields } from './resources';
@@ -134,11 +134,17 @@ export function territoryCounts(d: CityDetail): { worked: number; owned: number 
   return { worked: d.yields.worked.length, owned: Math.max(0, d.territory.length - 1) };
 }
 
-export function productionStallText(stall: ProductionStall | null | undefined): string | null {
+export function productionStallText(
+  stall: ProductionStall | null | undefined,
+  item?: ProductionItem | null,
+  faction?: Faction,
+): string | null {
   if (!stall) return null;
   switch (stall.kind) {
-    case 'Population':
-      return `Build stalled: Settler needs population ${stall.required} (${stall.available} after growth next turn). Its progress stays banked; grow the city or choose another build.`;
+    case 'Population': {
+      const subject = item ? itemName(item, faction) : 'This build';
+      return `Build stalled: ${subject} needs population ${stall.required} (${stall.available} after growth next turn). Its progress stays banked; grow the city or choose another build.`;
+    }
     case 'SpawnBlocked':
       return 'Build stalled: no room for the new unit in or next to the city. Move a unit out of the way.';
   }
@@ -163,11 +169,11 @@ export interface ProductionProgress {
  * banks Production), waiting (something is queued but hasn't started), or idle (nothing queued at
  * all - the map banner's attention-grabbing "choose" state).
  */
-export function productionProgress(city: CityView): ProductionProgress | null {
+export function productionProgress(city: CityView, faction?: Faction): ProductionProgress | null {
   const d = city.detail;
   if (!d) return null;
   if (d.producing) {
-    const stallText = productionStallText(d.production_stall);
+    const stallText = productionStallText(d.production_stall, d.producing, faction);
     return { item: d.producing, stored: d.production_stored, needed: d.production_cost ?? 0, state: stallText ? 'stalled' : 'building', turns: stallText ? null : d.turns_to_complete, stallText };
   }
   const queued = d.production_queue?.[0] ?? null;

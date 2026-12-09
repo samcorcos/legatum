@@ -103,6 +103,12 @@ pub fn cost_breakdown(state: &GameState, player: PlayerId, item: ProductionItem)
             result.total * economy::MONGOLS_HORSE_COST_PERCENT / 100 - result.total,
         );
     }
+    if economy::russia_conscription_applies(state, player, item) {
+        result.add(
+            "Russia: Mass Conscription -50%",
+            result.total * data::RUSSIA_CONSCRIPTION_COST_PERCENT / 100 - result.total,
+        );
+    }
     result
 }
 
@@ -205,6 +211,9 @@ pub(crate) fn tech_unlocks_for(
                         .upgrade_from
                         .and_then(|base| upgrade_price(state, player, base, false))
                         .map(|c| c.total);
+                    if economy::consumes_population(state, player, item) {
+                        unlock.min_population = 2;
+                    }
                 }
             }
             unlock.cities = bases
@@ -224,9 +233,20 @@ pub(crate) fn tech_unlocks_for(
                             economy::building_check::<economy::Blocked>(state, city, building, true)
                                 .map(|_| String::new())
                         }
-                        ProductionItem::Unit { .. }
-                        | ProductionItem::Project { .. }
-                        | ProductionItem::Improvement { .. } => None,
+                        ProductionItem::Unit { .. } => {
+                            if economy::consumes_population(state, city.owner, item)
+                                && city.population < 2
+                            {
+                                Some(if full {
+                                    "Needs population 2".into()
+                                } else {
+                                    String::new()
+                                })
+                            } else {
+                                None
+                            }
+                        }
+                        ProductionItem::Project { .. } | ProductionItem::Improvement { .. } => None,
                     };
                     if city.resistance > 0 {
                         blocker = Some(if full {

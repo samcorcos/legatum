@@ -339,7 +339,7 @@ export function cityProductionWarning(city: CityView, orders: Order[] = [], fact
   }
   // A delegated city with a real choice picks at Ready, so its empty slot is not waste.
   const focus = view ? cityAutomationFocus(city.id, view, orders) : detail.build_automation;
-  const stall = productionStallText(detail.production_stall);
+  const stall = productionStallText(detail.production_stall, producing, faction);
   if (stall) return stall;
   // A met rival's wonder build and pace are public (`projects::great_work_views`): warn before the race is lost.
   if (view && producing?.kind === 'Wonder' && isGreatWork(producing.building)) {

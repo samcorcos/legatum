@@ -117,7 +117,11 @@ describe('city production warnings', () => {
 
   it('explains population and blocked spawn stalls', () => {
     expect(productionStallText({ kind: 'Population', required: 2, available: 1 })).toBe(
+      'Build stalled: This build needs population 2 (1 after growth next turn). Its progress stays banked; grow the city or choose another build.');
+    expect(productionStallText({ kind: 'Population', required: 2, available: 1 }, { kind: 'Unit', unit: 'Settler' })).toBe(
       'Build stalled: Settler needs population 2 (1 after growth next turn). Its progress stays banked; grow the city or choose another build.');
+    expect(productionStallText({ kind: 'Population', required: 2, available: 1 }, { kind: 'Unit', unit: 'Spearman' }, 'Russia')).toBe(
+      'Build stalled: Spearman needs population 2 (1 after growth next turn). Its progress stays banked; grow the city or choose another build.');
     expect(productionStallText({ kind: 'SpawnBlocked' })).toBe(
       'Build stalled: no room for the new unit in or next to the city. Move a unit out of the way.');
     expect(productionStallText(null)).toBeNull();
