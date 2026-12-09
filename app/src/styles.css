@@ -1164,6 +1164,7 @@ dialog.settings-modal {
   display: block;
   height: 100%;
   background: var(--y-science);
+  transition: width 0.3s ease;
 }
 .research-chip b {
   font: var(--display-weight) 18px/1 var(--display);

@@ -241,7 +241,7 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
 .tree-node.selected, .tree-node.researching { padding: 8px 11px; }
 .tn-head b { font-size: 20px; }
 
-.tree-links path { opacity: .48; stroke-linejoin: round; }
+.tree-links path { opacity: .48; stroke-linejoin: round; transition: opacity 150ms ease, stroke 150ms ease, stroke-width 150ms ease; }
 .tree-links path.selected-path { opacity: 1; stroke: #9b732c; stroke-width: 2.5; }
 .tree-requirements { margin-top: 14px; font: 12px/1.5 var(--sans); }
 .tree-requirements h4 { margin-bottom: 4px; }
@@ -298,7 +298,7 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
 @media (max-width: 700px) { .tree-details-toggle { display: none; } }
 /* Three states at a glance: available cards are raised and bright (click me), researched cards are sunk,
    flat and checked in green (done), later cards are flat, dashed and quiet (not yet). */
-.tree-node.available { background: #fffcf4; border: 1px solid #6e5f45; box-shadow: 0 2px 0 var(--rule-2); }
+.tree-node.available { background: #fffcf4; border: 1px solid #6e5f45; box-shadow: 0 2px 0 var(--rule-2); transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease; }
 .tree-node.available:hover { box-shadow: 0 3px 0 var(--ink); border-color: var(--ink); }
 .tree-node.known { background: #e3dccb; border-color: #cfc5ae; box-shadow: inset 4px 0 0 #4f7d43; cursor: default; }
 .tree-node.known:hover { border-color: #cfc5ae; }
