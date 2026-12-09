@@ -16,21 +16,31 @@ A 6-faction comparative macro audit on `master` (Part 4) revealed that even in g
 ## Changes
 
 - **`crates/ai/src/production.rs` (`plan_raze`):** Hard Rome keeps conquered cities unless `defense_risk(city, None).falls` is true (forecast to fall this exact turn), preventing mass razing while avoiding free immediate recaptures.
-- **`crates/ai/src/rome_finish.rs` (`rome_finish_stubborn`, `rome_opening_last_turn`, `note_rome_victim`):** Adds India to `rome_finish_stubborn` for Hard Rome only (avoiding early suicide into India's walled core) and enables opening chaining through Turn 50 after eliminating the first victim.
-- **`crates/ai/src/rome_found_now.rs` & `crates/ai/src/civilians.rs`:** Preserves Level-2+ elites for combat/Colonia once Rome reaches 4+ cities (Level-1 veterans continue founding ordinary cities) and adds opportunistic Colonia Victrix (+2 VP) healing and border-site preference when a Level-3 veteran exists while Colonia is open (even at `>= 10` cities).
+- **`crates/ai/src/rome_finish.rs` (`rome_finish_stubborn`, `rome_can_chain_opening`, `rome_opening_last_turn`, `note_rome_victim`, `rome_finish_target`):** Adds India to `rome_finish_stubborn` for Hard Rome only (avoiding early suicide into India's walled core) and wires opening chaining consistently across all three opening-lifecycle sites through Turn 50 after eliminating the first victim (filtering to living rivals' unwalled capitals).
+- **`crates/ai/src/rome_found_now.rs` & `crates/ai/src/civilians.rs`:** Preserves Level-2+ elites for combat/Colonia once Rome reaches `4+` cities **while Colonia Victrix is still open** (Level-1 veterans continue founding ordinary cities, and once a Colonia stands Level-2+ elites are no longer reserved) and adds opportunistic Colonia Victrix (+2 VP) healing and border-site preference when a Level-3 veteran exists while Colonia is open (even at `>= 10` cities). Updated `.claude/skills/legatum-rules/references/factions.md` accordingly.
 
 ## Validation
 
-### Paired 6-Player Seat-Rotated Hard FFA (`ai-bench.yml`, 960 games, `--rotate-factions`, 0 panics)
+### Exact-Head Paired 6-Player Seat-Rotated Hard FFA (`ai-bench.yml`, 480 games, `--rotate-factions`, 0 panics)
 
-| Cohort | Seeds | Run ID | `master` | Candidate (`a0137de5`) | Delta | Flips | VP Share Δ |
+Single current `master` baseline (`e8341f6f`) vs exact candidate (`9d28cd08`, identical logic to final docs head):
+
+| Cohort | Seeds | Run ID | `master` (`e8341f6f`) | Candidate (`9d28cd08`) | Delta | Flips (McNemar) | VP Share Δ |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Roster A | `410001..410240` (240g) | `48240460052` | 12/240 (5.0%) | 15/240 (6.2%) | +1.2 pp | +10/-7 | +0.16 pp |
-| Roster B | `430001..430240` (240g) | `48240464875` | 21/240 (8.8%) | 22/240 (9.2%) | +0.4 pp | +9/-8 | +0.56 pp |
-| Roster A | `510001..510240` (240g) | `48238333245` | 15/240 (6.2%) | 14/240 (5.8%) | -0.4 pp | +5/-6 | -0.54 pp |
-| Roster B | `530001..530240` (240g) | `48238336938` | 32/240 (13.3%) | 41/240 (17.1%) | +3.8 pp | +18/-9 | +1.18 pp |
-| **Pooled Roster A (480g)** | | | **27/480 (5.62%)** | **29/480 (6.04%)** | **+0.42 pp** | **+15/-13** | **-0.19 pp** |
-| **Pooled Roster B (480g)** | | | **53/480 (11.04%)** | **63/480 (13.12%)** | **+2.08 pp** | **+27/-17** | **+0.87 pp** |
-| **Pooled All 960g** | | | **80/960 (8.33%)** | **92/960 (9.58%)** | **+1.25 pp** | **+42/-30** | **+0.34 pp** |
+| Roster A | `510001..510240` (240g) | `48246686534` | 17/240 (7.1%) | 19/240 (7.9%) | +0.8 pp | +6/-4 (`p=0.754`) | -0.33 pp |
+| Roster B | `530001..530240` (240g) | `48246690835` | 32/240 (13.3%) | 42/240 (17.5%) | +4.2 pp | +19/-9 (`p=0.087`) | +1.29 pp |
+| **Pooled 480g** | | | **49/480 (10.21%)** | **61/480 (12.71%)** | **+2.50 pp** | **+25/-13 (`p=0.073`)** | **+0.48 pp** |
+
+### Exact-Head Paired Public Human Gate (`tools/sim/human_bench.py run --mode all`, `e8341f6f` vs `9d28cd08`, 0 panics)
+
+- **`Gate: PASS`**: Proxy-vs-Hard `277.9 -> 277.9t`, `14 -> 14` hold wins; Checkpoints `64/192 (33.3%) -> 64/192 (33.3%, +0.0 pp, +0/-0)`; Recorded human games (`rome-1/2/3`, 192 paired runs) `+0.0` diff across every metric.
+
+### Historical Pre-Fix Screening (`a0137de5`, prior to chaining selector fix and intervening shared production commits)
+
+- `410001..410240` (`48240460052`, baseline `1f3c4f03`): `12/240 (5.0%) -> 15/240 (6.2%, +1.2 pp, +10/-7, VP +0.16 pp)`
+- `430001..430240` (`48240464875`, baseline `1f3c4f03`): `21/240 (8.8%) -> 22/240 (9.2%, +0.4 pp, +9/-8, VP +0.56 pp)`
+- `510001..510240` (`48238333245`, baseline `f5009022`): `15/240 (6.2%) -> 14/240 (5.8%, -0.4 pp, +5/-6, VP -0.54 pp)`
+- `530001..530240` (`48238336938`, baseline `f5009022`): `32/240 (13.3%) -> 41/240 (17.1%, +3.8 pp, +18/-9, VP +1.18 pp)`
+- Historical pooled 960g: `80/960 (8.33%) -> 92/960 (9.58%, +1.25 pp, +42/-30, VP +0.34 pp)`.
 
 `#1049` remains open for Part 6+ to close the Roster A gap toward the `>=15%` sustained target.
