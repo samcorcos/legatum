@@ -974,7 +974,7 @@ pub fn unit_defense_total_rules(
         + crate::rules::promotion::strength_bonus(base, level)
         + gaesatae_defense(off, made_by, kind)
         + data::terrain_defense_rules(off, faction, terrain)
-        + fortify
+        + if terrain.is_land() { fortify } else { 0 }
         + wound_penalty(off, faction, kind, hp);
     debug_assert_eq!(
         total,
@@ -1267,6 +1267,66 @@ pub fn city_defense_vs(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fast_defense_total_counts_fortified_on_land_only() {
+        for terrain in Terrain::ALL {
+            for fortify in [0, 1, 3] {
+                let fast = unit_defense_total(
+                    Faction::Aztecs,
+                    UnitKind::Spearman,
+                    100,
+                    terrain,
+                    fortify,
+                    0,
+                );
+                let labelled = unit_defense_strength_for(
+                    Faction::Aztecs,
+                    UnitKind::Spearman,
+                    100,
+                    terrain,
+                    fortify,
+                    0,
+                )
+                .total;
+                assert_eq!(fast, labelled, "{terrain:?} fortify {fortify}");
+            }
+        }
+        let water = unit_defense_total(
+            Faction::Aztecs,
+            UnitKind::Spearman,
+            100,
+            Terrain::Coast,
+            3,
+            0,
+        );
+        let water_unfortified = unit_defense_total(
+            Faction::Aztecs,
+            UnitKind::Spearman,
+            100,
+            Terrain::Coast,
+            0,
+            0,
+        );
+        assert_eq!(water, water_unfortified);
+        let land = unit_defense_total(
+            Faction::Aztecs,
+            UnitKind::Spearman,
+            100,
+            Terrain::Plains,
+            3,
+            0,
+        );
+        let land_unfortified = unit_defense_total(
+            Faction::Aztecs,
+            UnitKind::Spearman,
+            100,
+            Terrain::Plains,
+            0,
+            0,
+        );
+        assert_eq!(land, land_unfortified + 3);
+    }
 
     #[test]
     fn outrider_applies_to_horses_but_not_vehicles_or_non_melee_attacks() {
