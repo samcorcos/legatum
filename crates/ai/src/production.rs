@@ -2015,7 +2015,10 @@ impl Planner<'_> {
             }
             // Hard Rome cannot train Settlers, so burning conquered cities destroys
             // irreplaceable empire capacity (audit showed Hard Rome razing >50% of captures).
-            if (self.faction == Faction::Rome && self.hard_defense())
+            // Only allow razing if the city is forecast to fall this exact turn.
+            if (self.faction == Faction::Rome
+                && self.hard_defense()
+                && !self.defense_risk(city, None).falls)
                 || self.rome_finish_keeps(detail.former_owner)
             {
                 continue;

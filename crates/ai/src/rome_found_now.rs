@@ -155,10 +155,17 @@ impl Planner<'_> {
     /// Send every free veteran to found: on its tile when that is its site, else one march
     /// closer to the site it is committed to.
     pub(crate) fn plan_rome_found_now(&mut self) {
-        if !self.rome_found_now() || !self.rome_wants_more_cities() {
-            if self.rome_found_now() {
-                self.campaigns.rome_found_sites.clear();
-            }
+        if !self.rome_found_now() {
+            return;
+        }
+        let wants_ordinary = self.rome_wants_more_cities();
+        let has_colonia_founder = self
+            .ctx
+            .own_units
+            .iter()
+            .any(|u| legatum_core::goals::known_colonia_founder(self.view(), u));
+        if !wants_ordinary && !has_colonia_founder {
+            self.campaigns.rome_found_sites.clear();
             return;
         }
         let v = self.view();
@@ -212,11 +219,37 @@ impl Planner<'_> {
                     && self.rome_fresh_city_loss(h) < MAX_FRESH_CITY_LOSS
             })
             .collect();
+        let mut colonia_claimed = false;
+        let colonia_open = legatum_core::goals::known_colonia_open(v);
+        let colonia_sites: Vec<bool> = if colonia_open && has_colonia_founder {
+            (0..v.tiles.len())
+                .map(|i| {
+                    let h = self.ctx.hex_at(i);
+                    let near_war_unit = self.ctx.threat_units.iter().any(|e| {
+                        e.military
+                            && !e.owner.is_barbarian()
+                            && v.at_war(v.me, e.owner)
+                            && e.pos.distance(h) <= 2
+                    });
+                    legatum_core::settlement::known_legal_site(v, h)
+                        && legatum_core::goals::known_colonia_site(v, h)
+                        && !self.enemy_war_tile(h)
+                        && !near_war_unit
+                        && self.rome_fresh_city_loss(h) < MAX_FRESH_CITY_LOSS
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
         let any_city_threatened = self.ctx.threat.iter().any(|&t| t > 0);
         let mut planned_cities = own_cities;
         for u in veterans {
-            if planned_cities >= 10 || (v.turn > 160 && planned_cities >= 8) {
-                break;
+            let is_colonia =
+                !colonia_claimed && legatum_core::goals::known_colonia_founder(v, u);
+            let ordinary_ok =
+                wants_ordinary && planned_cities < 10 && !(v.turn > 160 && planned_cities >= 8);
+            if !ordinary_ok && !is_colonia {
+                continue;
             }
             // Never dissolve our standing army into undefended cities (keep at least 1 soldier
             // when founding city 2 at peace, 2-3 soldiers at 2+ cities, and up to 4 when a city
@@ -237,28 +270,69 @@ impl Planner<'_> {
             let field = self.ctx.distance_field(u.pos, true);
             let moves = u.max_moves.max(1);
             let free = |h: Hex| !self.settle_targets.iter().any(|t| t.distance(h) <= gap);
+            let colonia_usable = |h: Hex| {
+                !colonia_sites.is_empty()
+                    && v.index(h)
+                        .is_some_and(|i| colonia_sites[i] && field[i] != UNREACHABLE && free(h))
+            };
             let usable = |h: Hex| {
                 v.index(h)
                     .is_some_and(|i| open[i] && field[i] != UNREACHABLE && free(h))
             };
-            // Its own tile ends the walk at once; else the remembered site while it stands.
-            let held = Some(u.pos).filter(|h| usable(*h)).or_else(|| {
-                self.campaigns
-                    .rome_found_sites
-                    .get(&u.id)
-                    .copied()
-                    .filter(|h| usable(*h))
-            });
-            let site = held.or_else(|| {
-                (0..v.tiles.len())
-                    .filter(|&i| open[i] && field[i] != UNREACHABLE)
-                    .map(|i| (i, (field[i] + moves - 1) / moves))
-                    .filter(|&(i, turns)| turns <= MAX_TRAVEL_TURNS && free(self.ctx.hex_at(i)))
-                    .min_by_key(|&(i, turns)| {
-                        let score = self.ctx.site_score[i].unwrap_or(0);
-                        (std::cmp::Reverse(score - turns * 20), turns, i)
+            // Opportunistic Colonia Victrix (+2 VP): if a level-3 veteran can reach a safe
+            // border site within MAX_TRAVEL_TURNS, prefer it over an ordinary interior site.
+            let colonia_pick = if is_colonia && !colonia_sites.is_empty() {
+                Some(u.pos)
+                    .filter(|h| colonia_usable(*h))
+                    .or_else(|| {
+                        self.campaigns
+                            .rome_found_sites
+                            .get(&u.id)
+                            .copied()
+                            .filter(|h| colonia_usable(*h))
                     })
-                    .map(|(i, _)| self.ctx.hex_at(i))
+                    .or_else(|| {
+                        (0..v.tiles.len())
+                            .filter(|&i| colonia_sites[i] && field[i] != UNREACHABLE)
+                            .map(|i| (i, (field[i] + moves - 1) / moves))
+                            .filter(|&(i, turns)| {
+                                turns <= MAX_TRAVEL_TURNS && free(self.ctx.hex_at(i))
+                            })
+                            .min_by_key(|&(i, turns)| {
+                                let score = self.ctx.site_score[i].unwrap_or(0);
+                                (turns, std::cmp::Reverse(score), i)
+                            })
+                            .map(|(i, _)| self.ctx.hex_at(i))
+                    })
+            } else {
+                None
+            };
+            if colonia_pick.is_some() {
+                colonia_claimed = true;
+            }
+            // Its own tile ends the walk at once; else the remembered site while it stands.
+            let site = colonia_pick.or_else(|| {
+                if !ordinary_ok {
+                    return None;
+                }
+                let held = Some(u.pos).filter(|h| usable(*h)).or_else(|| {
+                    self.campaigns
+                        .rome_found_sites
+                        .get(&u.id)
+                        .copied()
+                        .filter(|h| usable(*h))
+                });
+                held.or_else(|| {
+                    (0..v.tiles.len())
+                        .filter(|&i| open[i] && field[i] != UNREACHABLE)
+                        .map(|i| (i, (field[i] + moves - 1) / moves))
+                        .filter(|&(i, turns)| turns <= MAX_TRAVEL_TURNS && free(self.ctx.hex_at(i)))
+                        .min_by_key(|&(i, turns)| {
+                            let score = self.ctx.site_score[i].unwrap_or(0);
+                            (std::cmp::Reverse(score - turns * 20), turns, i)
+                        })
+                        .map(|(i, _)| self.ctx.hex_at(i))
+                })
             });
             let Some(site) = site else {
                 self.campaigns.rome_found_sites.remove(&u.id);

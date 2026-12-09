@@ -449,22 +449,32 @@ impl Planner<'_> {
         }
         // Gene `rome_found_now`: no six-city cap and no wait for the opening march.
         let found_now = self.rome_found_now();
+        let has_colonia_founder = self.faction == Faction::Rome
+            && self
+                .ctx
+                .own_units
+                .iter()
+                .any(|u| legatum_core::goals::known_colonia_founder(self.view(), u));
         if self.faction == Faction::Rome
             && (found_now || !self.rome_opening_active())
             && self.hard_defense()
             && self.decisions.roman_founders > 0
-            && self.rome_wants_more_cities()
+            && (self.rome_wants_more_cities() || has_colonia_founder)
         {
             // Gene `roman_finish_siege`: a siege whose capture still forecasts keeps its
             // committed units; a captured city is worth more than a founded one.
             let siege = self.roman_live_siege();
             // Gene `rome_found_now`: a wounded veteran fights on only where
             // `rome_wounded_fights_on` says so. Once established (>= 4 cities), only pull
-            // level-1 recruits back to heal for founding so elite level-2+ fighters stay in war.
+            // level-1 recruits (or a level-3 Colonia Victrix founder while the goal is open)
+            // back to heal for founding so elite level-2+ fighters stay in war.
             let own_cities = self.ctx.own_cities.len();
+            let v = self.view();
             let wounded = |u: &UnitView| {
                 u.level >= 1
-                    && (own_cities < 4 || u.level == 1)
+                    && (own_cities < 4
+                        || u.level == 1
+                        || legatum_core::goals::known_colonia_founder(v, u))
                     && u.hp < legatum_core::data::UNIT_HP
             };
             let kept: Vec<UnitId> = if found_now {

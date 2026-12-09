@@ -207,12 +207,14 @@ impl Planner<'_> {
     }
 
     /// Peoples whose home defence beat the opening in four games of five (192 Hard games:
-    /// Egypt and Sparta fell by turn 40 in 9 of 48 wars, the others in 113 of 129).
+    /// Egypt and Sparta fell by turn 40 in 9 of 48 wars, the others in 113 of 129). For Hard
+    /// Rome, India's walled tight core is similarly a low-conversion opening trap.
     fn rome_finish_stubborn(&self, owner: PlayerId) -> bool {
-        self.view()
-            .players
-            .iter()
-            .any(|p| p.id == owner && matches!(p.faction, Faction::Sparta | Faction::Egypt))
+        self.view().players.iter().any(|p| {
+            p.id == owner
+                && (matches!(p.faction, Faction::Sparta | Faction::Egypt)
+                    || (self.faction == Faction::Rome && p.faction == Faction::India))
+        })
     }
 
     /// Lower is softer: march distance plus what the owner's size, its people and Walls under
@@ -231,7 +233,6 @@ impl Planner<'_> {
                 .find(|p| p.id == city.owner)
                 .map(|p| p.faction)
             {
-                Some(Faction::India) => 5,
                 Some(Faction::Aztecs | Faction::Mongols) => -4,
                 _ => 0,
             }
