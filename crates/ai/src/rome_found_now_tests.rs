@@ -492,8 +492,25 @@ fn hard_rome_preserves_level_two_elite_at_four_cities_and_takes_colonia_site_for
     );
     assert!(
         !founds(&p, 2),
-        "level-2 elite must be preserved at 4+ cities: {:?}",
+        "level-2 elite must be preserved at 4+ cities while Colonia is open: {:?}",
         p.orders
+    );
+
+    // Once Rome already has a standing Colonia Victrix, Level-2 elites are no longer reserved.
+    let mut v_done = v.clone();
+    v_done.colonias.push(legatum_core::view::GoalCityView {
+        of: ME,
+        holder: ME,
+        city: legatum_core::CityId(1),
+        at: v_done.cities[0].pos,
+        name: v_done.cities[0].name.clone(),
+    });
+    let mut p_done = hard(&v_done, 1);
+    p_done.plan_settlers();
+    assert!(
+        founds(&p_done, 2),
+        "level-2 veteran must found normally once a Colonia stands: {:?}",
+        p_done.orders
     );
 
     // Level-3 veteran on a qualifying Colonia border site founds even at 10 cities (+2 VP).

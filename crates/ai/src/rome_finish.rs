@@ -76,12 +76,17 @@ impl Planner<'_> {
         .then_some(victim)
     }
 
+    /// Whether this seat may chain the opening to another unwalled capital after eliminating
+    /// its first victim.
+    fn rome_can_chain_opening(&self) -> bool {
+        self.faction == Faction::Rome
+            || (self.faction == Faction::Sparta && self.decisions.sparta_chain_opening > 0)
+    }
+
     /// The last turn the opening runs.
     pub(crate) fn rome_opening_last_turn(&self) -> u32 {
-        let can_chain = self.faction == Faction::Rome
-            || (self.faction == Faction::Sparta && self.decisions.sparta_chain_opening > 0);
         if self.rome_victim().is_some()
-            || (can_chain
+            || (self.rome_can_chain_opening()
                 && self.campaigns.rome_victim.is_some_and(|victim| {
                     !self
                         .view()
@@ -184,9 +189,7 @@ impl Planner<'_> {
             return;
         }
         let v = self.view();
-        let can_chain = self.faction == Faction::Rome
-            || (self.faction == Faction::Sparta && self.decisions.sparta_chain_opening > 0);
-        if self.campaigns.rome_victim.is_some() && !can_chain {
+        if self.campaigns.rome_victim.is_some() && !self.rome_can_chain_opening() {
             return;
         }
         if self
@@ -270,8 +273,7 @@ impl Planner<'_> {
             // (`rome_finish_search`); Sparta may chain to another open capital after
             // eliminating the victim.
             let Some(victim) = self.rome_victim() else {
-                if self.faction == Faction::Sparta
-                    && self.decisions.sparta_chain_opening > 0
+                if self.rome_can_chain_opening()
                     && self
                         .campaigns
                         .rome_victim
@@ -279,7 +281,11 @@ impl Planner<'_> {
                 {
                     return candidates
                         .iter()
-                        .filter(|(c, _)| c.is_capital && !c.walls)
+                        .filter(|(c, _)| {
+                            c.is_capital
+                                && !c.walls
+                                && v.players.iter().any(|p| p.id == c.owner && p.alive)
+                        })
                         .min_by_key(|(c, d)| (*d, c.id))
                         .map(|(c, _)| *c);
                 }
