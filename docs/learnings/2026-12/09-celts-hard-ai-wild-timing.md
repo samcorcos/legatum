@@ -16,11 +16,11 @@ In the Rules 124 1,056-game all-faction census (`e8341f6f`, seeds `1810001..1811
 
 ## Verification
 
-- **Screening (`ai-bench.yml`, run `48238114073`, seeds `1410001..1410528`, 528 games, 384 Celts seats, 0 panics):** Celts `45/384 (11.7%) -> 65/384 (16.9%, +5.2 pp, flips +25/-5, McNemar p = 0.0002, VP Share Δ +0.17 pp)`.
-- **Untouched 1,056-game held-out (`ai-bench.yml`, run `48243985341`, candidate `72025c45` vs pinned `master e8341f6f`, seeds `1810001..1811056`, 768 seats/faction, 0 panics):**
+- **Untouched 1,056-game held-out (basis for measured gain; `ai-bench.yml`, run `48243985341`, candidate `72025c45` vs pinned `master e8341f6f`, seeds `1810001..1811056`, 768 seats/faction, 0 panics):**
   - Celts: **`81/768 (10.55% [8.6, 12.9]) -> 115/768 (14.97% [12.6, 17.7])`**, **`+4.43 pp`**, flips **`+48/-14`**, exact two-sided McNemar **`p = 1.74e-05`**, `WR|Alive` `14.4% -> 20.7% (+6.3 pp)`, Avg VP `4.73 -> 4.91`, VP Share Δ **`+0.46 pp`**.
   - Surgical isolation: **`0/288` diffs** in non-Celts lobbies (excluding wall-clock timing).
   - Best / Worst WR ratio across all 11 factions narrowed from `18.75% / 5.60% = 3.35x` to `17.71% / 5.73% = 3.09x`.
+- **Historical pre-rebase screening (`ai-bench.yml`, run `48238114073`, `21633625` vs `c4affab7`, seeds `1410001..1410528`, 528 games, 384 Celts seats, 0 panics):** Celts `45/384 (11.7%) -> 65/384 (16.9%, +5.2 pp, flips +25/-5, McNemar p = 0.0002, VP Share Δ +0.17 pp)`.
 - **Public 3-part human-play gate (`tools/sim/human_bench.py`, `72025c45` vs `e8341f6f`):**
   - Checkpoints (`12` scenarios / `192` paired runs): `64/192 (33.3%) -> 64/192 (33.3%), +0.0 pp (+0/-0, Δ Score +0.0)`.
   - Recorded human games (`3` games / `192` salts per mode): `+0.0` diff across all metrics (`hybrid`, `storm`, `race`).
