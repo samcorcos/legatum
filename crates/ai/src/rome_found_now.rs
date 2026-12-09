@@ -175,7 +175,11 @@ impl Planner<'_> {
                     && !self.has_acted(u.id)
                     && u.upgrade_supply_blocker.is_none()
                     && u.upgrade_cost.is_some()
-                    && self.ctx.own_cities.iter().any(|c| c.pos == u.pos && c.walls)
+                    && self
+                        .ctx
+                        .own_cities
+                        .iter()
+                        .any(|c| c.pos == u.pos && c.walls)
             })
             .collect();
         wounded_in_castrum.sort_by_key(|u| (u.hp, u.id));

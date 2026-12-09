@@ -450,7 +450,11 @@ impl Planner<'_> {
                         .rule_off(legatum_core::experiments::FactionRule::RomeCastrum)
                     && u.hp < data::UNIT_HP
                     && data::unit_class(u.kind) == Some(legatum_core::UnitClass::Melee)
-                    && self.ctx.own_cities.iter().any(|c| c.pos == u.pos && c.walls);
+                    && self
+                        .ctx
+                        .own_cities
+                        .iter()
+                        .any(|c| c.pos == u.pos && c.walls);
                 let score =
                     i64::from(gain) * 1000 * i64::from(self.decisions.modernization_upgrade)
                         / (i64::from(cost.max(1)) * 100);

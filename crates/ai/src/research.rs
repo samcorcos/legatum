@@ -433,7 +433,8 @@ impl Planner<'_> {
                             && (self.ctx.threat_units.iter().any(|e| {
                                 e.military
                                     && !e.owner.is_barbarian()
-                                    && self.view().faction_of(e.owner) == legatum_core::Faction::Sparta
+                                    && self.view().faction_of(e.owner)
+                                        == legatum_core::Faction::Sparta
                                     && e.pos.distance(cap.pos) <= 8
                             }) || self.view().cities.iter().any(|ec| {
                                 !ec.owner.is_barbarian()
