@@ -3016,9 +3016,15 @@ impl Planner<'_> {
             // longer stand in for a garrison, and the body that holds the city comes first: a
             // melee-line defender (#1262, rome-2 storm: Hard India lost its only city in 64 of
             // 64 runs with Walls first, 61 with an Archer first, 2 with a Spearman first).
+            // A city that cannot build Walls (Mongols) has no deadline to miss.
+            let walls_buildable = c
+                .detail
+                .as_ref()
+                .is_some_and(|d| d.options.iter().any(|o| o.item == walls));
             let missed = self.hard_defense()
                 && self.decisions.unknown_rush_by > 0
                 && self.decisions.walls_before_shooter > 0
+                && walls_buildable
                 && !self.walls_beat_arrival(c);
             let first = if missed {
                 composition::MELEE_LADDER

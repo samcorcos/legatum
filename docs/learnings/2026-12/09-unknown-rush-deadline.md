@@ -40,3 +40,10 @@ Gene `unknown_rush_by` (replaces `unknown_rush_eta`): with no rival army or city
 
 - A relative deadline counts from the moment of choice, so it fires on the Celts' slow Walls as well; an absolute turn fires only when Walls would finish after an early rush can arrive, which is India's case on rome-2 (12-turn Walls started on turn 13).
 - The rows above N=16 (committed) apply the deadline all game (0 after turn N). Applied all game it starves research: `crates/ai/tests/era_research.rs` reached only era 2 by turn 140. Limiting it to turns before N did not fix that single seeded game either, so an all-factions census decides whether it is a real economy cost or noise.
+
+## Follow-up 3: the deadline must skip cities that cannot build Walls
+
+A paired 8-player census (16 x 80 seeded draws, candidate `6e5d62b4` vs its merge base, [run 48357967416](https://github.com/samcorcos/legatum/actions/runs/48357967416)) found Mongols falling from 10.5% to 0.6% win share (113 losses flipped, 2 gains; Aztecs +11 pp, the other factions within noise). Cause: `walls_beat_arrival` returns false when Walls are not on the city's build list, so the gene's "Walls miss the deadline" branch fired for every Mongol city before turn 16 and built melee units instead of Settlers. The anticipatory-defence branch now requires Walls to be buildable before it treats them as missed.
+
+- A gene keyed on "X fails" must check that X is possible at all; a faction without the building reads as failing forever.
+- With the fix `crates/ai/tests/era_research.rs` passes again. Before it, a 40-seed sweep of that test's setup showed the first empire reaching era 3 about 10 turns later (123 vs 113 on average, later in 34 of 40 seeds), so the era test was catching the same bug, not noise.
