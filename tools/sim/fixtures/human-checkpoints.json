@@ -48,6 +48,14 @@
       "source_playtest": "Hold Athens (T10–T35): defend the capital against the scripted Spartan rush from a recorded game."
     },
     {
+      "id": "aztecs-hold-chalco-texcoco",
+      "path": "scenarios/lab/aztecs-hold-chalco-texcoco.json",
+      "category": "defense",
+      "split": "train",
+      "smoke": false,
+      "source_playtest": "The Two Empty Walls (T115–T127): keep Chalco and Texcoco against German Cavalry."
+    },
+    {
       "id": "germany-defend-essen",
       "path": "scenarios/lab/germany-defend-essen.json",
       "category": "defense",

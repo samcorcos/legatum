@@ -10,7 +10,7 @@
    - `race` (turns 1 to 100): Hard with the arm's params in the human seat, counting its cities against the human's.
 
    Metrics per run, from the AI's side: `conquest`, the human seat takes a city by the recorded first capture plus 10 turns (lower is better); `counter`, the human seat loses a city by turn 60 (higher is better); `cities`, the race seat's cities at the start of turn 100 (higher is better).
-2. **Checkpoints** (`tools/sim/fixtures/human-checkpoints.json`, `legatum-sim scenario`). Positions cut from recorded games. Hard plays the selected seat, which is the human's side in most checkpoints. The objectives cover stopping a leader, exploiting a timing window, and defending cities. The defense set includes Athens against a turn-16 Spartan rush.
+2. **Checkpoints** (`tools/sim/fixtures/human-checkpoints.json`, `legatum-sim scenario`). Positions cut from recorded games. Hard plays the selected seat, which is the human's side in most checkpoints. The objectives cover stopping a leader, exploiting a timing window, and defending cities. The defense set includes Athens against a turn-16 Spartan rush and the Aztecs defending Chalco and Texcoco from turn 115.
 3. **Proxy** (`legatum-sim --proxy 0 --rotate-proxy --proxy-version 7`). A scripted human-style seat against Hard: Hard stop rate, Proxy win and survival rates.
 
 ## Pass rule
