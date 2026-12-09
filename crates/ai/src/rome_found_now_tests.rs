@@ -513,4 +513,33 @@ fn hard_rome_opportunistically_founds_colonia_at_ten_cities_only_when_found_now_
         "disabled rome_found_now must not reserve a wounded Level-3 veteran at 10 cities: {:?}",
         p_off.orders
     );
+
+    // Custom profile with `rome_found_now = 0` at 6 cities: fallback founding stops at 6 cities,
+    // so a wounded Level-2 veteran must NOT be pulled into a healing skip.
+    let mut v6 = at_peace(veteran(rome(6), 1, a, 60).build());
+    v6.units
+        .iter_mut()
+        .find(|u| u.id == UnitId(1))
+        .unwrap()
+        .level = 2;
+    let mut p6_off = hard(&v6, 1);
+    p6_off.decisions.rome_found_now = 0;
+    p6_off.plan_settlers();
+    assert!(
+        p6_off.orders.is_empty(),
+        "disabled rome_found_now must not reserve a wounded Level-2 veteran at 6 cities: {:?}",
+        p6_off.orders
+    );
+
+    // Even with `rome_found_now = 1`, a wounded Level-3 veteran at 10 cities on a map with zero
+    // legal Colonia sites must NOT be pulled out of combat to heal.
+    let mut v10_no_site = v_wounded.clone();
+    v10_no_site.tiles[idx].owner = None;
+    let mut p10_no_site = hard(&v10_no_site, 1);
+    p10_no_site.plan_settlers();
+    assert!(
+        p10_no_site.orders.is_empty(),
+        "wounded Level-3 veteran at 10 cities with no legal Colonia site must stay free: {:?}",
+        p10_no_site.orders
+    );
 }

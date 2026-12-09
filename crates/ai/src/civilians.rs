@@ -449,30 +449,42 @@ impl Planner<'_> {
         }
         // Gene `rome_found_now`: no six-city cap and no wait for the opening march.
         let found_now = self.rome_found_now();
-        let has_colonia_founder = found_now
+        let wants_ordinary = if found_now {
+            self.rome_wants_more_cities()
+        } else {
+            self.ctx.own_cities.len() < 6
+        };
+        let colonia_actionable = found_now
+            && legatum_core::goals::known_colonia_open(self.view())
             && self
                 .ctx
                 .own_units
                 .iter()
-                .any(|u| legatum_core::goals::known_colonia_founder(self.view(), u));
+                .any(|u| legatum_core::goals::known_colonia_founder(self.view(), u))
+            && (0..self.view().tiles.len()).any(|i| {
+                let h = self.ctx.hex_at(i);
+                legatum_core::settlement::known_legal_site(self.view(), h)
+                    && legatum_core::goals::known_colonia_site(self.view(), h)
+                    && !self.enemy_war_tile(h)
+            });
         if self.faction == Faction::Rome
             && (found_now || !self.rome_opening_active())
             && self.hard_defense()
             && self.decisions.roman_founders > 0
-            && (self.rome_wants_more_cities() || has_colonia_founder)
+            && (wants_ordinary || colonia_actionable)
         {
             // Gene `roman_finish_siege`: a siege whose capture still forecasts keeps its
             // committed units; a captured city is worth more than a founded one.
             let siege = self.roman_live_siege();
             // Gene `rome_found_now`: a wounded veteran fights on only where
-            // `rome_wounded_fights_on` says so. At 10+ cities (when ordinary founding stops),
-            // only a qualified Level-3+ Colonia founder under `found_now` still steps back to heal.
-            let wants_ordinary = self.rome_wants_more_cities();
+            // `rome_wounded_fights_on` says so. When ordinary founding stops (6 cities for
+            // disabled `rome_found_now`, or 10+ cities under `found_now`), only a qualified
+            // Level-3+ Colonia founder with a legal Colonia site on the map still heals.
             let v = self.view();
             let wounded = |u: &UnitView| {
                 u.level >= 1
                     && (wants_ordinary
-                        || (found_now && legatum_core::goals::known_colonia_founder(v, u)))
+                        || (colonia_actionable && legatum_core::goals::known_colonia_founder(v, u)))
                     && u.hp < legatum_core::data::UNIT_HP
             };
             let kept: Vec<UnitId> = if found_now {
