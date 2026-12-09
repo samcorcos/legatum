@@ -99,6 +99,6 @@ In this baseline, Hard won or held in 64 of 192 runs (33%). Each checkpoint gave
 
 **Proxy v7**: Hard stops the Proxy in 16 of 16 games (interval 81 to 100%); the Proxy wins none and survives to the end in 1. The Proxy test can only catch a change that makes Hard clearly worse at stopping it; it says nothing about gains. A Proxy that plays closer to the recorded human tactics (issue #1104) would make it informative.
 
-Raw outputs of this run are not checked in (about 20 MB); rerun with `python3 tools/sim/human_bench.py run --mode all --sim-bin target/release/legatum-sim --out DIR`.
+To reproduce this 12-checkpoint baseline, use the runner, manifest, and simulator from `7fc74e5` and run `python3 tools/sim/human_bench.py run --mode all --sim-bin target/release/legatum-sim --out DIR`.
 
 Known-bad check (rules 121): the same run with the early Walls defence switched off for the AI seats (`rush_walls` 0, `rush_prior_turn` 0) prints `Gate: FAIL`. The recorded orders then take a city in 34% of runs (100% on rome-3), and the scripted rusher in 98%.

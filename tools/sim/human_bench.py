@@ -5,7 +5,7 @@ Complements 6p Hard FFA benchmarks by evaluating Hard AI against:
   1. Proxy-vs-Hard lobbies (`legatum-sim --proxy ... --difficulty hard`), reporting
      Proxy win rate, Hard stop rate, Proxy survival rate, median win turns, and
      paired baseline-vs-candidate deltas with exact two-sided McNemar p-values.
-  2. Curated human-playtest mid-game checkpoint scenarios
+  2. Curated checkpoint scenarios cut from recorded games
      (`tools/sim/fixtures/human-checkpoints.json`) via `legatum-sim scenario`,
      reporting per-checkpoint and per-category Hard hold/win rates and paired deltas.
      Hard plays the scenario's seat, which in most checkpoints is the side the human played.
