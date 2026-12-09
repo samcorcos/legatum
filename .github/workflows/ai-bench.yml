@@ -50,7 +50,7 @@ on:
         default: "hard"
         type: string
       all_factions:
-        description: "Pass --all-factions (forces players=8; requires games_per_shard divisible by 88, e.g. 1..4 shards x 88 games)"
+        description: "Pass --all-factions (forces players=8; use matching rosters and a full census cycle per shard, e.g. 88 games for 11 factions or 96 for 12)"
         required: false
         default: false
         type: boolean
@@ -127,8 +127,6 @@ jobs:
               sys.exit(f"difficulty must be easy|normal|hard, got {diff}")
           if all_fac:
               players = 8
-              if games % 88 != 0:
-                  sys.exit(f"all_factions requires games_per_shard divisible by 88 (e.g. 88), got {games}")
           factions = ""
           if raw_factions:
               if all_fac:
