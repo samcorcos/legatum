@@ -14,6 +14,7 @@ import { millPiecesReady } from './millPieces';
 import { minePiecesReady } from './minePieces';
 import { quarryPiecesReady } from './quarryPieces';
 import { pasturePiecesReady } from './pasturePieces';
+import { saltpetrePiecesReady } from './saltpetrePieces';
 import { isOrganic } from './terrainVariant';
 
 const ART_MIN = 22;
@@ -124,6 +125,8 @@ export function fieldsOnly(kind: ImprovementKind, pillaged: boolean, upgraded = 
   if (kind === 'Quarry') return quarryPiecesReady() && isOrganic();
   // A Pasture or Ranch is drawn into its meadow as loose pieces (fenced pen, low details and shelter, `pasturePieces.ts`).
   if (kind === 'Pasture') return pasturePiecesReady(upgraded) && isOrganic();
+  // A Saltpetre Works is drawn into its land as loose pieces (nitre bed, boiling house and vats/casks, `saltpetrePieces.ts`).
+  if (kind === 'SaltpetreWorks') return saltpetrePiecesReady() && isOrganic();
   return false;
 }
 

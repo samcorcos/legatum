@@ -19,6 +19,7 @@ import { buildForest, drawTree, rockTexture, treesReady, type Forest } from './f
 import { mineLayout, minePiecesReady, type MineSpot } from './minePieces';
 import { quarryLayout, quarryPiecesReady } from './quarryPieces';
 import { pastureLayout, pasturePiecesReady } from './pasturePieces';
+import { saltpetreLayout, saltpetrePiecesReady } from './saltpetrePieces';
 import { BANNER_SHIFT, millLogs, millPiecesReady, millSawmill, millTreePick, millTreeRole, type MillPiece } from './millPieces';
 import { encodeTerrain, reliefPending, requestRelief, takeRelief } from './reliefJobs';
 import { ROCK_DETAIL_TEXELS, highlands, reliefSig, rockDetailTile, type ReliefPatch } from './relief';
@@ -273,6 +274,7 @@ const IMP_QUARRY = 6;
 const IMP_RANCH = 7;
 const IMP_DEEP_MINE = 8;
 const IMP_DEEP_QUARRY = 9;
+const IMP_SALTPETRE = 10;
 
 const IMP_GROUND_LAYERS: readonly [readonly number[], ImprovementGroundKind][] = [
   [[IMP_FARM], 'farm'],
@@ -318,6 +320,8 @@ export function improvementGroundCode(t: PlayerView['tiles'][number]): number {
     case 'Mine': return t.terrain === 'Hills' ? (t.improvement.upgraded ? IMP_DEEP_MINE : IMP_MINE) : IMP_NONE;
     // Quarries and Deep Quarries draw into their land (quarryPieces.ts); distinct codes invalidate chunks on upgrade.
     case 'Quarry': return t.improvement.upgraded ? IMP_DEEP_QUARRY : IMP_QUARRY;
+    // Saltpetre Works draws into its land (saltpetrePieces.ts); one look, no Deep variant.
+    case 'SaltpetreWorks': return IMP_SALTPETRE;
     default: return IMP_NONE;
   }
 }
@@ -2296,19 +2300,18 @@ export class TerrainCache {
   }
 
   /** A standing Mine on Hills drawn into its hills at this level (where the foreground hides its disc). */
-  private mineHill(tile: number): boolean {
-    const c = this.impGround[tile];
-    return (c === IMP_MINE || c === IMP_DEEP_MINE) && this.tiles[tile].terrain === 'Hills' && bakesFields(this.chunkZoom);
-  }
-
-  private quarryTile(tile: number): boolean {
-    const c = this.impGround[tile];
-    return (c === IMP_QUARRY || c === IMP_DEEP_QUARRY) && bakesFields(this.chunkZoom);
-  }
-
-  private pastureTile(tile: number): boolean {
-    const c = this.impGround[tile];
-    return (c === IMP_PASTURE || c === IMP_RANCH) && bakesFields(this.chunkZoom);
+  private loosePieceLayout(tile: number, shift: number): MineSpot[] | null {
+    if (!bakesFields(this.chunkZoom)) return null;
+    switch (this.impGround[tile]) {
+      case IMP_MINE: return this.tiles[tile].terrain === 'Hills' && minePiecesReady() ? mineLayout(tile, shift, false) : null;
+      case IMP_DEEP_MINE: return this.tiles[tile].terrain === 'Hills' && minePiecesReady() ? mineLayout(tile, shift, true) : null;
+      case IMP_QUARRY: return quarryPiecesReady() ? quarryLayout(tile, shift, false) : null;
+      case IMP_DEEP_QUARRY: return quarryPiecesReady() ? quarryLayout(tile, shift, true) : null;
+      case IMP_PASTURE: return pasturePiecesReady(false) ? pastureLayout(tile, shift, false) : null;
+      case IMP_RANCH: return pasturePiecesReady(true) ? pastureLayout(tile, shift, true) : null;
+      case IMP_SALTPETRE: return saltpetrePiecesReady() ? saltpetreLayout(tile, shift) : null;
+      default: return null;
+    }
   }
 
   /**
@@ -2321,22 +2324,17 @@ export class TerrainCache {
   }
 
   /**
-   * Land improvements drawn as loose pieces (Mines/Deep Mines on Hills, Quarries/Deep Quarries, Pastures/Ranches).
-   * Like towns, those in sight are drawn above the territory tint; remembered ones sit under the fog wash with their land.
+   * Land improvements drawn as loose pieces (Mines/Deep Mines on Hills, Quarries/Deep Quarries, Pastures/Ranches,
+   * Saltpetre Works). Like towns, those in sight are drawn above the territory tint; remembered ones sit under the
+   * fog wash with their land.
    */
   private drawLoosePieces(g: Ctx2D, tiles: number[], sight: boolean) {
     // Only the organic terrain draws loose improvement pieces; elsewhere the disc stays (improvementArt.ts::fieldsOnly).
-    if (!this.plans) return;
-    const mines = minePiecesReady(), quarries = quarryPiecesReady(), pastures = pasturePiecesReady(false);
-    if (!mines && !quarries && !pastures) return;
+    if (!this.plans || !bakesFields(this.chunkZoom)) return;
     const spots: { x: number; y: number; spot: MineSpot }[] = [];
     for (const i of tiles) {
       if (this.tiles[i].visible !== sight) continue;
-      let layout: MineSpot[] | null = null;
-      const code = this.impGround[i];
-      if (mines && this.mineHill(i)) layout = mineLayout(i, this.millShift(i), code === IMP_DEEP_MINE);
-      else if (quarries && this.quarryTile(i)) layout = quarryLayout(i, this.millShift(i), code === IMP_DEEP_QUARRY);
-      else if (pastures && this.pastureTile(i) && pasturePiecesReady(code === IMP_RANCH)) layout = pastureLayout(i, this.millShift(i), code === IMP_RANCH);
+      const layout = this.loosePieceLayout(i, this.millShift(i));
       if (!layout?.length) continue;
       const cx = centerX(i, this.w), cy = centerY(i, this.w);
       for (const spot of layout) spots.push({ x: cx + spot.dx, y: cy + spot.dy, spot });

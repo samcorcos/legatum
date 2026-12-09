@@ -86,3 +86,16 @@ Generated via Google Antigravity `image-generator` (Nano Banana 3) on 2026-12-08
 > Row 3, four low all-era pasture details (loose hay only, no modern bales): (9) conical stacked loose hayrick tied with rope; (10) carved wooden water trough with wooden bucket; (11) pair of loose haycocks with wooden rake; (12) slatted wooden feed crib filled with loose ochre hay.
 >
 > BACKGROUND: uniform digital RGB(255,255,255) pure white everywhere around the 12 pieces, with wide clean empty white bands separating all 3 rows and 4 columns.
+
+## Saltpetre Works pieces (`saltpetre/bed-01` … `-04`, `saltpetre/shed-01` … `-04`, `saltpetre/detail-01` … `-04`)
+
+Generated via Google Antigravity `image-generator` (Nano Banana 3) on 2026-12-08 with three style references (`app/public/terrain/library/mine/works-03.png`, `app/public/terrain/library/mine/heap-01.png`, and `app/src/assets/cities/classical-town.png`), trimmed 8 px on outer edges, and cut by `tools/art/mill_assets.py` (`LOOSE_PIECES` `saltpetre`: rows split at the sheet's empty bands, one scale for the whole sheet with the widest boiling house at 184 px, white-keyed + `umber_shadow`). 2 earlier drafts rejected during prompt refinement; 12 of 12 pieces accepted from v3. All 12 cut sprites measure `corners alpha = [0, 0, 0, 0]`, `border_max = 0`, `rim_pale = 0`.
+
+> Match the lineless painterly oil/gouache finish of the attached reference miniatures (`mine/works-03.png`, `mine/heap-01.png`, `classical-town.png`): weathered dark umber timber, warm ochre/grey-brown stone, terracotta/brown tile and warm golden-ochre/umber thatch (never lime-washed white walls), upper-left lighting, oblique three-quarter camera. No people, no animals, no ground patch, no grass, no dirt apron, no base, no disc, no pale grey cast shadow.
+>
+> Landscape 3:2 specimen sheet of TWELVE separate loose pieces of a Renaissance saltpetre (nitre) works in a 4-column by 3-row grid with wide empty pure-white gutters, no labels, no grid lines, no text:
+> Row 1, four nitre beds (anchor pieces — long, low dark-umber earth ridges under open pitched thatched/timber roofs on dark timber posts): (1) long earth nitre ridge under open pitched thatched roof; (2) timber-boarded nitre bed under open wooden-shingle roof; (3) twin-bay earth nitre heap under sloped timber canopy; (4) plank-retained nitre bed under open thatched awning.
+> Row 2, four modest Renaissance boiling/refining houses at village-house scale (each with a short brick/stone flue chimney, no lime-washed white): (5) stone-and-timber boiling house with terracotta roof and brick flue; (6) timber-framed refining shed with stone hearth base and brick flue; (7) dark-stone boiling hut with wooden-shingle roof and stone chimney; (8) compact timber-and-brick evaporation house with shuttered vent and brick flue.
+> Row 3, four low saltpetre details: (9) pair of wooden leaching vats with muted warm-buff crystalline saltpetre crust inside; (10) three banded oak stave leaching tubs with runoff spout; (11) cluster of banded wooden saltpetre casks on skids; (12) stack of split firewood beside a wooden wheelbarrow holding burlap sacks.
+>
+> BACKGROUND: uniform digital RGB(255,255,255) pure white everywhere around the 12 pieces, with wide clean empty white bands separating all 3 rows and 4 columns.

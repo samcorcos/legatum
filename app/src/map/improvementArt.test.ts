@@ -10,6 +10,8 @@ const quarry = vi.hoisted(() => ({ loaded: false }));
 vi.mock('./quarryPieces', () => ({ quarryPiecesReady: () => quarry.loaded }));
 const pasture = vi.hoisted(() => ({ loaded: false, shelter: true }));
 vi.mock('./pasturePieces', () => ({ pasturePiecesReady: (upgraded = false) => pasture.loaded && (!upgraded || pasture.shelter) }));
+const saltpetre = vi.hoisted(() => ({ loaded: false }));
+vi.mock('./saltpetrePieces', () => ({ saltpetrePiecesReady: () => saltpetre.loaded }));
 const organic = vi.hoisted(() => ({ on: true }));
 vi.mock('./terrainVariant', () => ({ isOrganic: () => organic.on }));
 import { counterFootprint, fieldsOnly, hasPaintedImprovementArt, improvementBounds, improvementDetail, improvementLayout, improvementSize, improvementStem, MIN_IMPROVEMENT_SCALE, missingImprovementArt } from './improvementArt';
@@ -218,4 +220,19 @@ it('draws no disc on a standing Pasture or Ranch once its pen and detail art has
   pasture.loaded = false;
   expect(fieldsOnly('Pasture', false, false, 'Grassland')).toBe(false);
   expect(fieldsOnly('Pasture', false, true, 'Grassland')).toBe(false);
+});
+
+it('draws no disc on a standing Saltpetre Works once its nitre bed, boiling shed and detail art has loaded', () => {
+  saltpetre.loaded = true;
+  for (const t of ['Plains', 'Desert', 'Grassland'] as const) {
+    expect(fieldsOnly('SaltpetreWorks', false, false, t)).toBe(true);
+    expect(fieldsOnly('SaltpetreWorks', false, true, t)).toBe(true);
+  }
+  // Pillaged, non-organic, or unloaded art keep the disc.
+  expect(fieldsOnly('SaltpetreWorks', true, false, 'Plains')).toBe(false);
+  organic.on = false;
+  expect(fieldsOnly('SaltpetreWorks', false, false, 'Plains')).toBe(false);
+  organic.on = true;
+  saltpetre.loaded = false;
+  expect(fieldsOnly('SaltpetreWorks', false, false, 'Plains')).toBe(false);
 });
