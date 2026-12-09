@@ -5,6 +5,9 @@
 # SHA-256: b6e714a2530f88791528584fbf2312c690b811922ceb3b450b7a71ae0460bd1f
 # Bytes: 4013343
 # Format: 1920x1080, 24 fps, 7.93 s, H.264 CRF 27 yuv420p + AAC 96k +faststart
+# Output note: Generated vehicle is a stylized unmarked matte dark slate-grey WWII German Panzer
+# with 6 small road wheels visible between the rear idler and front drive sprocket (prompt requested
+# 8 road wheels; prompt below is retained verbatim).
 
 ## Prompt
 Full-frame 16:9 edge-to-edge live-action cinematography filling the entire frame from top edge to bottom edge with zero black bars. Single continuous unbroken one-take low tracking shot, zero cuts, zero transitions, zero wipes, zero fades. Cool overcast autumn daylight on a muddy rutted European country road bordered by grass and birch trees around 1942. Seen from a front-three-quarter angle, a single matte dark slate-grey WWII medium tank with a boxy flat-sided riveted steel hull, vertical glacis plate with an armored driver visor, low angular turret with a clean closed cylindrical commander cupola, a long straight 75mm cannon barrel with a double-baffle muzzle brake, and eight small road wheels per side on heavy mud-caked steel tracks rolls steadily forward from left to front-right. Completely plain matte dark slate-grey painted steel armor with weathered mud streaks and zero painted markings or symbols anywhere. The tank slows and halts smoothly with a realistic heavy suspension dip as faint exhaust smoke drifts from the rear deck and the turret rotates slightly toward the right. Deep throaty petrol tank engine rumble, clanking steel treads, crunching wet mud, and quiet hydraulic turret hum. Pure natural environmental audio only, zero voices, zero speech, zero music.
