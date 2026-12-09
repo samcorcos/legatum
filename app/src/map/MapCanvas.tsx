@@ -1204,9 +1204,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       if (pending) terrainWaiting = true;
       lastFonts = fontEpoch();
     };
-    const onContextLost = (e: Event) => {
-      e.preventDefault();
-    };
+    // Do not call preventDefault() on Canvas 2D `contextlost`: canceling it disables automatic restoration.
     const onContextRestored = () => {
       recoverTerrainCaches(true);
       dirty.current = true;
@@ -1217,13 +1215,11 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         && (ctx as CanvasRenderingContext2D & { isContextLost?: () => boolean }).isContextLost!();
       if (recoverTerrainCaches(lost) || lost) dirty.current = true;
     };
-    canvas.addEventListener('contextlost', onContextLost);
     canvas.addEventListener('contextrestored', onContextRestored);
     document.addEventListener('visibilitychange', onVisibilityChange);
     raf = requestAnimationFrame(loop);
     return () => {
       cancelAnimationFrame(raf);
-      canvas.removeEventListener('contextlost', onContextLost);
       canvas.removeEventListener('contextrestored', onContextRestored);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };

@@ -200,16 +200,19 @@ export interface MinimapInk {
 
 /** Dots and the viewport frame over the cached base. Cheap: a blit plus a few dozen arcs. */
 export function drawMinimapOverlay(
-  ctx: CanvasRenderingContext2D, base: CanvasImageSource, view: PlayerView, l: MinimapLayout, dpr: number,
+  ctx: CanvasRenderingContext2D, base: CanvasImageSource | null, view: PlayerView, l: MinimapLayout, dpr: number,
   color: (p: PlayerId) => string, ink: MinimapInk, viewport: MapViewport | null,
   /** Own cities under attack (red) or with an army closing (amber): ringed, so the alarm shows with the camera elsewhere. */
   alarms?: ReadonlyMap<number, 'attack' | 'approach'>,
   /** A teammate's live pings: a keylined ring with four ticks in the pinger's colour, so one made off screen is findable. */
   pings?: readonly { hex: Hex; color: string }[],
+  /** When the offscreen base canvas could not be allocated, draw terrain directly onto `ctx` with this style. */
+  fallbackStyle?: MapStyle,
 ) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-  ctx.drawImage(base, 0, 0);
+  if (base) ctx.drawImage(base, 0, 0);
+  else if (fallbackStyle) drawMinimapBase(ctx, view, l, fallbackStyle, dpr, color);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const at = (h: Hex) => { const p = hexToPixel(h, HEX_SIZE); return worldToMini(l, p.x, p.y); };
   const dot = (x: number, y: number, radius: number, fill: string, stroke: string, width: number) => {

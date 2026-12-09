@@ -58,10 +58,13 @@ function isMinimapBaseBlank(c: HTMLCanvasElement): boolean {
   }
 }
 
+const MAX_BASE_RETRIES = 2;
+
 function MinimapCanvas({ view, maxW, maxH, onPick, label }: CanvasProps) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [dpr, setDpr] = useState(() => Math.min(2, globalThis.devicePixelRatio || 1));
   const [baseEpoch, setBaseEpoch] = useState(0);
+  const baseRetries = useRef(0);
   const [tip, setTip] = useState<{ name: string; x: number; y: number } | null>(null);
   const drag = useRef<number | null>(null);
   const dragStart = useRef<{ x: number; y: number } | null>(null);
@@ -75,13 +78,20 @@ function MinimapCanvas({ view, maxW, maxH, onPick, label }: CanvasProps) {
     return () => media.removeEventListener?.('change', update);
   }, [dpr]);
 
+  useEffect(() => {
+    baseRetries.current = 0;
+  }, [view.tiles, view.me, layout, dpr]);
+
   // Terrain, fog and territory change only with the view (a new turn): cache them.
   const base = useMemo(() => {
     const c = document.createElement('canvas');
     c.width = Math.round(layout.w * dpr);
     c.height = Math.round(layout.h * dpr);
     const ctx = c.getContext('2d');
-    if (ctx) drawMinimapBase(ctx, view, layout, MAP_STYLES.atlas, dpr, playerColor);
+    if (ctx) {
+      drawMinimapBase(ctx, view, layout, MAP_STYLES.atlas, dpr, playerColor);
+      baseRetries.current = 0;
+    }
     return c;
   }, [view.tiles, view.me, layout, dpr, baseEpoch]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -103,29 +113,46 @@ function MinimapCanvas({ view, maxW, maxH, onPick, label }: CanvasProps) {
       const c = ref.current, ctx = c?.getContext('2d');
       if (!c || !ctx) return;
       const f = latest.current;
-      if (f.layout.w > 0 && f.layout.h > 0 && isMinimapBaseLost(f.base)) {
+      const baseLost = f.layout.w > 0 && f.layout.h > 0 && isMinimapBaseLost(f.base);
+      if (baseLost && baseRetries.current < MAX_BASE_RETRIES) {
+        baseRetries.current += 1;
         setBaseEpoch((n) => n + 1);
         return;
       }
-      drawMinimapOverlay(ctx, f.base, f.view, f.layout, f.dpr, playerColor, INK, mapViewport(), f.alarms, f.pingMarks);
+      drawMinimapOverlay(
+        ctx,
+        baseLost ? null : f.base,
+        f.view,
+        f.layout,
+        f.dpr,
+        playerColor,
+        INK,
+        mapViewport(),
+        f.alarms,
+        f.pingMarks,
+        baseLost ? MAP_STYLES.atlas : undefined,
+      );
     };
     const schedule = () => { if (!frame) frame = requestAnimationFrame(paint); };
-    const onContextLost = (e: Event) => { e.preventDefault(); };
-    const onContextRestored = () => { setBaseEpoch((n) => n + 1); };
+    // Do not call preventDefault() on Canvas 2D `contextlost`: canceling it disables automatic restoration.
+    const onContextRestored = () => {
+      baseRetries.current = 0;
+      setBaseEpoch((n) => n + 1);
+    };
     const onVisibilityChange = () => {
       if (document.hidden) return;
-      if (isMinimapBaseBlank(latest.current.base)) setBaseEpoch((n) => n + 1);
-      else schedule();
+      if (isMinimapBaseBlank(latest.current.base)) {
+        baseRetries.current = 0;
+        setBaseEpoch((n) => n + 1);
+      } else schedule();
     };
     paint();
     const off = onMapCamera(schedule);
-    canvas?.addEventListener('contextlost', onContextLost);
     canvas?.addEventListener('contextrestored', onContextRestored);
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
       off();
       cancelAnimationFrame(frame);
-      canvas?.removeEventListener('contextlost', onContextLost);
       canvas?.removeEventListener('contextrestored', onContextRestored);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
