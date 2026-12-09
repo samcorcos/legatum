@@ -3016,8 +3016,7 @@ impl Planner<'_> {
             let first = if shooter_here
                 || self.walls_beat_arrival(c)
                 || (self.redoubt_garrison()
-                    && (walls_available
-                        || !(self.hard_defense() && self.decisions.rush_defense_trigger > 0)))
+                    && (walls_available || !self.rush_defense_active(c.pos)))
             {
                 None
             } else {
@@ -4332,9 +4331,7 @@ impl Planner<'_> {
                                 }
                                 && o.resource_blocker.is_none()
                         });
-                    let rush_ranged = self.hard_defense()
-                        && self.decisions.rush_defense_trigger > 0
-                        && self.assessed_border_threat(c.pos);
+                    let rush_ranged = self.rush_defense_active(c.pos);
                     let ranged_target = if self.mongol_horde() {
                         (guarded / 2).clamp(2, 4)
                     } else if rush_ranged && t.army < 3 {

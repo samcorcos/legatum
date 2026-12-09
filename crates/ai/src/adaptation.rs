@@ -93,22 +93,39 @@ impl Planner<'_> {
     /// declared). Hard also reads the faction (user, 2026-10-06, Civ 6's "Babylon next door
     /// means walls and archers now"): a rush-capable neighbour by its public rules (more
     /// moves, cheaper strength, or infantry that ignore wounds) counts before it attacks.
+    /// Hard (`rush_defense_trigger > 0`, #844): true when an actual rush force is visible
+    /// near `pos` — either an at-war rival military unit (non-Scout, non-barbarian) within
+    /// 5 hexes, or at least two unallied rival military units within 5 hexes. Does not fire
+    /// on a lone peaceful passerby or a Turn-1 faction prior.
+    pub(crate) fn rush_defense_active(&self, pos: Hex) -> bool {
+        if !self.hard_defense() || self.decisions.rush_defense_trigger <= 0 {
+            return false;
+        }
+        let v = self.view();
+        let mut unallied_near = 0usize;
+        for u in &v.units {
+            if u.military
+                && u.kind != UnitKind::Scout
+                && !u.owner.is_barbarian()
+                && !v.same_team(v.me, u.owner)
+                && !v.allied(v.me, u.owner)
+                && u.pos.distance(pos) <= 5
+            {
+                if v.at_war(v.me, u.owner) {
+                    return true;
+                }
+                unallied_near += 1;
+                if unallied_near >= 2 {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
     pub(crate) fn assessed_border_threat(&self, pos: Hex) -> bool {
         let prior = self.hard_defense() && self.decisions.faction_threat_prior > 0;
-        if self.rush_walls_threat(pos) {
-            return true;
-        }
-        if self.hard_defense()
-            && self.decisions.rush_defense_trigger > 0
-            && self.view().units.iter().any(|u| {
-                u.military
-                    && u.kind != UnitKind::Scout
-                    && !u.owner.is_barbarian()
-                    && !self.view().same_team(self.view().me, u.owner)
-                    && !self.view().allied(self.view().me, u.owner)
-                    && u.pos.distance(pos) <= 5
-            })
-        {
+        if self.rush_walls_threat(pos) || self.rush_defense_active(pos) {
             return true;
         }
         self.opponents.is_some_and(|model| {
@@ -402,12 +419,30 @@ mod tests {
         let mut trig = crate::AiParams::builtin();
         assert!(trig.set_decision_override("rush_defense_trigger", 1));
 
-        // Non-rush-capable rival (Athens) at peace sends a single Spearman within 5 hexes
-        // of our 1-city capital.
+        // Non-rush-capable rival (Athens) at peace: a single passerby must NOT trigger
+        // anti-rush panic, whereas >= 2 rival military units within 5 hexes DO trigger
+        // Masonry research and a ranged defender even at 1 city before Walls unlock.
+        let mut lone = ViewBuilder {
+            view: neighbor(Faction::Athens, &[]),
+        }
+        .unit(10, ENEMY, UnitKind::Spearman, off(9, 6))
+        .build();
+        lone.diplomacy.legacy = false;
+        lone.economy.gold = 100;
+
+        let mut lone_brain =
+            ScriptedBrain::with_params(Faction::Athens, 17, ME, AiDifficulty::Hard, &trig);
+        let lone_orders = lone_brain.orders(&lone);
+        assert_valid(&lone, &lone_orders);
+        assert!(!lone_orders.contains(&Order::SetResearch {
+            tech: TechId::Masonry
+        }));
+
         let mut v = ViewBuilder {
             view: neighbor(Faction::Athens, &[]),
         }
         .unit(10, ENEMY, UnitKind::Spearman, off(9, 6))
+        .unit(11, ENEMY, UnitKind::Spearman, off(9, 7))
         .build();
         v.diplomacy.legacy = false;
         v.economy.gold = 100;
@@ -416,9 +451,15 @@ mod tests {
             ScriptedBrain::with_params(Faction::Athens, 17, ME, AiDifficulty::Hard, &base);
         let base_orders = base_brain.orders(&v);
         assert_valid(&v, &base_orders);
-        assert!(!base_orders.contains(&Order::SetResearch {
-            tech: TechId::Masonry
-        }));
+        assert!(!base_orders.iter().any(|o| matches!(
+            o,
+            Order::SetProduction {
+                item: ProductionItem::Unit {
+                    unit: UnitKind::Archer
+                },
+                ..
+            }
+        )));
 
         let mut trig_brain =
             ScriptedBrain::with_params(Faction::Athens, 17, ME, AiDifficulty::Hard, &trig);
