@@ -35,7 +35,8 @@ Gene `unknown_rush_by` (replaces `unknown_rush_eta`): with no rival army or city
 |---|---:|---:|---:|---|
 | 16 | 100% -> 27% | 0% -> 0% | 5.1 -> 4.6 | PASS (train and held-out rome-3) |
 | 19 | 100% -> 61% | 0% -> 0% | 5.1 -> 4.6 | PASS |
+| 16, only before turn 16 (committed) | 100% -> 27% | 0% -> 0% | 5.1 -> 3.7 | PASS (all three games) |
 | 22 | 100% -> 97% | 0% -> 0% | 5.1 -> 3.2 | FAIL (race) |
 
 - A relative deadline counts from the moment of choice, so it fires on the Celts' slow Walls as well; an absolute turn fires only when Walls would finish after an early rush can arrive, which is India's case on rome-2 (12-turn Walls started on turn 13).
-- Applied all game (deadline 0 after turn N), it starves research: `crates/ai/tests/era_research.rs` reached only era 2 by turn 140. Limiting it to turns before N did not fix that single seeded game either, so an all-factions census decides whether it is a real economy cost or noise.
+- The rows above N=16 (committed) apply the deadline all game (0 after turn N). Applied all game it starves research: `crates/ai/tests/era_research.rs` reached only era 2 by turn 140. Limiting it to turns before N did not fix that single seeded game either, so an all-factions census decides whether it is a real economy cost or noise.
