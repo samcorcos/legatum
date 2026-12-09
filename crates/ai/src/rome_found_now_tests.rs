@@ -543,3 +543,74 @@ fn hard_rome_opportunistically_founds_colonia_at_ten_cities_only_when_found_now_
         p10_no_site.orders
     );
 }
+
+#[test]
+fn hard_rome_upgrades_wounded_veteran_inside_castrum_for_instant_heal() {
+    let mut v = at_peace(veteran(rome(2).gold(200), 1, HOME, 60).build());
+    v.cities[0].walls = true;
+    let u = v.units.iter_mut().find(|u| u.id == UnitId(1)).unwrap();
+    u.upgrade_to = Some(UnitKind::Phalangite);
+    u.upgrade_cost = Some(40);
+    let mut p = hard(&v, 1);
+    p.plan_rome_found_now();
+    assert!(
+        p.orders.contains(&Order::UpgradeUnit { unit: UnitId(1) }),
+        "wounded Roman veteran in a Castrum must upgrade for +50 HP heal: {:?}",
+        p.orders
+    );
+
+    // Without Walls (no Castrum), the wounded veteran must not be upgraded by this pass.
+    let mut v_open = v.clone();
+    v_open.cities[0].walls = false;
+    let mut p_open = hard(&v_open, 1);
+    p_open.plan_rome_found_now();
+    assert!(
+        !p_open
+            .orders
+            .contains(&Order::UpgradeUnit { unit: UnitId(1) }),
+        "unwalled city must not trigger Castrum upgrade heal: {:?}",
+        p_open.orders
+    );
+
+    // When `RomeCastrum` rule is ablated off, the Castrum upgrade heal pass must stay silent.
+    let mut v_off = v.clone();
+    v_off
+        .rule_experiments
+        .faction_rules_off
+        .insert(legatum_core::experiments::FactionRule::RomeCastrum);
+    let mut p_off = hard(&v_off, 1);
+    p_off.plan_rome_found_now();
+    assert!(
+        !p_off
+            .orders
+            .contains(&Order::UpgradeUnit { unit: UnitId(1) }),
+        "ablated RomeCastrum must not trigger Castrum upgrade heal: {:?}",
+        p_off.orders
+    );
+}
+
+#[test]
+fn hard_rome_sparta_capital_rush_prioritizes_masonry() {
+    let mut v = at_peace(
+        rome(1)
+            .city(50, ENEMY, Hex::new(HOME.q + 8, HOME.r), 2)
+            .build(),
+    );
+    v.turn = 10;
+    v.cities[0].is_capital = true;
+    v.cities[0].walls = false;
+    v.players[ENEMY.0 as usize].faction = Faction::Sparta;
+    v.research.known.clear();
+    let p_sparta = hard(&v, 1);
+    let masonry_sparta = p_sparta.tech_value(legatum_core::TechId::Masonry);
+
+    let mut v_other = v.clone();
+    v_other.players[ENEMY.0 as usize].faction = Faction::Egypt;
+    let p_other = hard(&v_other, 1);
+    let masonry_other = p_other.tech_value(legatum_core::TechId::Masonry);
+
+    assert!(
+        masonry_sparta >= masonry_other + 300,
+        "Hard Rome with Sparta spotted near unwalled 1-city capital must boost Masonry by +300 (sparta={masonry_sparta}, other={masonry_other})"
+    );
+}
