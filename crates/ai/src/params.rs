@@ -929,6 +929,7 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     // Easy/Normal keep `BUILTIN_FACTION_DECISIONS`.
     (Faction::Aztecs, "army_hard_extra", 1),
     (Faction::Aztecs, "second_front_temperament", -50),
+    (Faction::Celts, "celts_wild_late", 95),
     (Faction::Rome, "walls_near_enemy_bonus", 150),
     (Faction::Rome, "second_front_temperament", -50),
     (Faction::Rome, "unit_preservation", 135),

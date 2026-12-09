@@ -197,6 +197,7 @@ impl Planner<'_> {
                 self.view(),
                 self.decisions.goal_open_end > 0,
                 &self.decisions,
+                self.difficulty == legatum_core::AiDifficulty::Hard,
             )
     }
 

@@ -295,6 +295,7 @@ pub(crate) fn wild_window(
     view: &PlayerView,
     open_end: bool,
     decisions: &crate::DecisionParams,
+    hard: bool,
 ) -> bool {
     if view.actions.wild.is_none() {
         return false;
@@ -311,7 +312,8 @@ pub(crate) fn wild_window(
     let time_to_hold = view.turn + hold_turns(view) <= last_turn(view, open_end);
     if crate::celts_playbook::playbook(view, decisions.celts_playbook, crate::celts_playbook::WILD)
     {
-        return (base + gain + WILD_PLAYBOOK_SLACK >= target && time_to_hold)
+        let slack = if hard { 0 } else { WILD_PLAYBOOK_SLACK };
+        return (base + gain + slack >= target && time_to_hold)
             || is_late(view, decisions.celts_wild_late as u32, open_end);
     }
     (base + gain >= target && time_to_hold) || is_late(view, WILD_LATE_PERCENT, open_end)
@@ -320,7 +322,12 @@ pub(crate) fn wild_window(
 /// Whether the Celts call the Wild now: the window is open, a city lacks a camp, and expansion is
 /// done (no Settler under way and no room left, or the game is far enough along): a city founded
 /// afterwards breaks the goal until another call.
-fn wild_now(view: &PlayerView, open_end: bool, decisions: &crate::DecisionParams) -> bool {
+fn wild_now(
+    view: &PlayerView,
+    open_end: bool,
+    decisions: &crate::DecisionParams,
+    hard: bool,
+) -> bool {
     let Some(w) = &view.actions.wild else {
         return false;
     };
@@ -334,12 +341,12 @@ fn wild_now(view: &PlayerView, open_end: bool, decisions: &crate::DecisionParams
     {
         return w.with_camp < w.cities
             && w.with_camp + w.sites.len() as i32 >= w.cities
-            && wild_window(view, open_end, decisions);
+            && wild_window(view, open_end, decisions, hard);
     }
     // A call that can't give every city a camp would only add raiders: wait until each has room.
     if w.with_camp >= w.cities
         || (w.sites.len() as i32) < w.cities
-        || !wild_window(view, open_end, decisions)
+        || !wild_window(view, open_end, decisions, hard)
     {
         return false;
     }
@@ -528,7 +535,7 @@ fn goal_actions_inner(
             action: Action::RetireVeteran { unit },
         });
     }
-    if wild_now(view, open_end, decisions) {
+    if wild_now(view, open_end, decisions, hard) {
         out.push(Order::Action {
             action: Action::CallTheWild,
         });
