@@ -2749,17 +2749,7 @@ impl Planner<'_> {
             && self.difficulty == legatum_core::AiDifficulty::Hard
     }
 
-    #[cfg(test)]
     fn flower_wars_build_value(&self, city: &CityView, item: ProductionItem) -> i32 {
-        self.flower_wars_build_value_with(city, item, true)
-    }
-
-    fn flower_wars_build_value_with(
-        &self,
-        city: &CityView,
-        item: ProductionItem,
-        allow_earns: bool,
-    ) -> i32 {
         if !self.rule_on(legatum_core::experiments::FactionRule::AztecsFlowerWars) {
             return 0;
         }
@@ -2775,8 +2765,7 @@ impl Planner<'_> {
                 && self.view().faction_of(c.owner) == Faction::Aztecs
                 && c.pos.distance(city.pos) <= 12
         });
-        let earns = allow_earns
-            && self.faction == Faction::Aztecs
+        let earns = self.faction == Faction::Aztecs
             && nearby
             && matches!(item, ProductionItem::Unit { unit } if composition::is_melee_line(unit));
         let denies = aztec_nearby
@@ -3379,15 +3368,14 @@ impl Planner<'_> {
                 continue;
             }
             let base_value = self.item_value(ci, c, opt, tally);
-            // Hard Aztecs: Flower Wars biases military unit selection toward melee, but must
-            // not bypass the army quota (`base_value <= 0`) to spam melee units over buildings,
-            // improvements, and aircraft once the army quota is already satisfied. Gate only
-            // the offensive melee `earns` term so defensive `denies` (Ranged/Walls) stays
-            // intact in Aztec mirror matchups.
-            let allow_earns = !(self.faction == Faction::Aztecs
-                && self.difficulty == AiDifficulty::Hard
-                && base_value <= 0);
-            let flower_wars = self.flower_wars_build_value_with(c, opt.item, allow_earns);
+            // Flower Wars biases unit and Walls selection, but must never bypass an item's
+            // own production gates (`base_value <= 0` — army quota, insolvency, obsolete
+            // units, or undamaged unthreatened UpgradeWalls).
+            let flower_wars = if base_value > 0 {
+                self.flower_wars_build_value(c, opt.item)
+            } else {
+                0
+            };
             let value = (base_value + flower_wars - self.wonder_tile_penalty(opt))
                 * self.strategy.map_or(100, |s| s.production_weight(opt.item))
                 / 100;
@@ -3833,12 +3821,12 @@ impl Planner<'_> {
                     let food_support = peaceful_opening_chain
                         && c.population < 2
                         && opt.improvement.as_ref().is_some_and(|i| i.gain.food > 0);
-                    self.improvement_value(opt)
-                        + if food_support {
-                            self.decisions.settler_chain_priority * 3
-                        } else {
-                            0
-                        }
+                    let base = self.improvement_value(opt);
+                    if base > 0 && food_support {
+                        base + self.decisions.settler_chain_priority * 3
+                    } else {
+                        base
+                    }
                 }
             }
             ProductionItem::Unit { unit } => match unit {
@@ -4697,14 +4685,7 @@ impl Planner<'_> {
                         BuildingKind::Roadworks => self.roadworks_value(c),
                         BuildingKind::WallsOfConstantinople => {
                             let v = self.constantinople_walls_value(c, opt.turns);
-                            if self.faction == Faction::Byzantium
-                                && self.difficulty == legatum_core::AiDifficulty::Hard
-                                && v == 0
-                            {
-                                0
-                            } else {
-                                v + k.military * 2
-                            }
+                            if v > 0 { v + k.military * 2 } else { 0 }
                         }
                         BuildingKind::Walls if self.capital_pressed(c) => {
                             CAPITAL_PRESSED_VALUE + k.military * 2
@@ -8121,8 +8102,8 @@ mod aztecs_tests {
                 }
             ) > 0
         );
-        // Aztec mirror: when quota is satisfied (`allow_earns = false`), suppress offensive
-        // melee `earns` while preserving defensive `denies` for Ranged units and Walls.
+        // Aztec mirror: both offensive melee `earns` and defensive `denies` (Ranged/Walls)
+        // score positively when `base_value > 0` (the caller gates the bonus on `base_value > 0`).
         let mut mirror = rival.clone();
         mirror
             .players
@@ -8132,36 +8113,155 @@ mod aztecs_tests {
             .faction = Faction::Aztecs;
         let mut p_mirror = planner(&mirror, 42);
         p_mirror.difficulty = AiDifficulty::Hard;
-        assert_eq!(
-            p_mirror.flower_wars_build_value_with(
+        assert!(
+            p_mirror.flower_wars_build_value(
                 &mirror.cities[0],
                 ProductionItem::Unit {
                     unit: UnitKind::Spearman
                 },
-                false,
-            ),
-            0,
-            "Hard Aztecs at quota must not add offensive melee Flower Wars bonus"
+            ) > 0,
+            "Aztec mirror must score melee Flower Wars bonus when base_value > 0"
         );
         assert!(
-            p_mirror.flower_wars_build_value_with(
+            p_mirror.flower_wars_build_value(
                 &mirror.cities[0],
                 ProductionItem::Unit {
                     unit: UnitKind::Archer
                 },
-                false,
             ) > 0,
             "Aztec mirror must preserve defensive Ranged Flower Wars denial bonus"
         );
         assert!(
-            p_mirror.flower_wars_build_value_with(
+            p_mirror.flower_wars_build_value(
                 &mirror.cities[0],
                 ProductionItem::Building {
                     building: BuildingKind::Walls
                 },
-                false,
             ) > 0,
             "Aztec mirror must preserve defensive Walls Flower Wars denial bonus"
+        );
+    }
+
+    #[test]
+    fn additive_bonuses_do_not_bypass_gated_off_items() {
+        use crate::Knobs;
+        use legatum_core::view::ImprovementPreview;
+        use legatum_core::{ImprovementKind, Yields};
+
+        let tally = Tally {
+            army: 1,
+            rangers: 0,
+            scouts: 0,
+            settler_pipeline: 0,
+            relay_started: false,
+            sites: 2,
+        };
+
+        // 1. Flower Wars `denies` must not resurrect an undamaged, unthreatened UpgradeWalls
+        //    whose `item_value` is 0.
+        let mut rival = ViewBuilder::new(20, 20)
+            .city(1, ME, off(5, 5), 4)
+            .city(2, ENEMY, off(10, 5), 4)
+            .walled(1)
+            .build();
+        rival.turn = 80;
+        let mut upgrade_opt = rival.cities[0].detail.as_ref().unwrap().options[0].clone();
+        upgrade_opt.item = ProductionItem::Building {
+            building: BuildingKind::UpgradeWalls,
+        };
+        upgrade_opt.cost = 80;
+        upgrade_opt.turns = 5;
+        rival.cities[0].detail.as_mut().unwrap().options = vec![upgrade_opt];
+        rival
+            .players
+            .iter_mut()
+            .find(|x| x.id == ENEMY)
+            .unwrap()
+            .faction = Faction::Aztecs;
+        let p = planner(&rival, 42);
+        assert_eq!(
+            p.item_value(
+                0,
+                &rival.cities[0],
+                &rival.cities[0].detail.as_ref().unwrap().options[0],
+                &tally,
+            ),
+            0,
+            "unthreatened undamaged UpgradeWalls must have 0 base value"
+        );
+        assert_eq!(
+            p.choose_item(0, &rival.cities[0], &tally),
+            None,
+            "Flower Wars denies bonus must not resurrect a gated-off UpgradeWalls"
+        );
+
+        // 2. Improvement `food_support` bonus must not resurrect a stalled (turns == -1) improvement.
+        let mut stalled = ViewBuilder::new(20, 20).city(1, ME, off(5, 5), 1).build();
+        stalled.turn = 15;
+        stalled.cities[0]
+            .detail
+            .as_mut()
+            .unwrap()
+            .buildings
+            .push(BuildingKind::Granary);
+        let mut opt = stalled.cities[0].detail.as_ref().unwrap().options[0].clone();
+        opt.item = ProductionItem::Improvement {
+            improvement: ImprovementKind::Farm,
+            tile: off(6, 5),
+        };
+        opt.cost = 40;
+        opt.turns = -1;
+        opt.improvement = Some(ImprovementPreview {
+            tile: off(6, 5),
+            resource: None,
+            gain: Yields::new(2, 0, 0, 0),
+            upgrade: None,
+            repair: false,
+        });
+        stalled.cities[0].detail.as_mut().unwrap().options = vec![opt];
+        let mut p_imp = planner(&stalled, 7);
+        p_imp.difficulty = AiDifficulty::Hard;
+        assert_eq!(
+            p_imp.item_value(
+                0,
+                &stalled.cities[0],
+                &stalled.cities[0].detail.as_ref().unwrap().options[0],
+                &tally,
+            ),
+            0,
+            "food_support bonus must not resurrect a stalled improvement"
+        );
+
+        // 3. WallsOfConstantinople must not add +k.military*2 on Normal when too late to score.
+        let mut late = ViewBuilder::new(20, 20)
+            .faction(Faction::Byzantium)
+            .city(1, ME, off(5, 5), 4)
+            .build();
+        late.turn = 245;
+        late.turn_limit = Some(250);
+        let mut walls_opt = late.cities[0].detail.as_ref().unwrap().options[0].clone();
+        walls_opt.item = ProductionItem::Building {
+            building: BuildingKind::WallsOfConstantinople,
+        };
+        walls_opt.cost = 200;
+        walls_opt.turns = 15;
+        late.cities[0].detail.as_mut().unwrap().options = vec![walls_opt];
+        let mut p_byz = Planner::new(
+            &late,
+            Knobs::for_faction(Faction::Byzantium),
+            Faction::Byzantium,
+            7,
+        );
+        p_byz.difficulty = AiDifficulty::Normal;
+        assert_eq!(
+            p_byz.item_value(
+                0,
+                &late.cities[0],
+                &late.cities[0].detail.as_ref().unwrap().options[0],
+                &tally,
+            ),
+            0,
+            "too-late WallsOfConstantinople must score 0 on Normal as well as Hard"
         );
     }
 }
