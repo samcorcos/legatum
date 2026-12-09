@@ -47,8 +47,9 @@ export async function loadPasturePieces(): Promise<void> {
   }));
 }
 
-/** True when the pasture can be drawn: its sprites and the tree library (the sprite pass that draws it) have loaded. */
-export const pasturePiecesReady = () => sets.pen.length > 0 && sets.detail.length > 0 && treesReady();
+/** True when the pasture can be drawn: pens, details and the tree library (plus a shelter for Ranch) have loaded. */
+export const pasturePiecesReady = (upgraded = false) =>
+  sets.pen.length > 0 && sets.detail.length > 0 && (!upgraded || sets.shelter.length > 0) && treesReady();
 
 /** A placed piece: its sprite and its foot in world offsets from the hex centre. */
 export type PastureSpot = { piece: MillPiece; dx: number; dy: number };
@@ -63,7 +64,7 @@ const pick = (list: MillPiece[], tile: number, k: number, salt: number) => list[
  * at most one building per hex).
  */
 export function pastureLayout(tile: number, shift = 0, upgraded = false): PastureSpot[] {
-  if (!pasturePiecesReady()) return [];
+  if (!pasturePiecesReady(upgraded)) return [];
   const flip = rnd(tile, 9, 500) < 0.5 ? -1 : 1;
   // Anchor piece: the fenced paddock pen near centre, slightly below the Cattle medallion.
   const out: PastureSpot[] = [{ piece: pick(sets.pen, tile, 0, 501), dx: shift - flip * HEX_SIZE * 0.06, dy: HEX_SIZE * 0.06 }];

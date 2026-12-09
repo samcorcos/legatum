@@ -4,7 +4,7 @@ import { expect, it, vi } from 'vitest';
 import { HEX_SIZE } from './grid';
 import { TOWN_HOUSE_WORLD } from './minePieces';
 vi.mock('./forest', () => ({ treesReady: () => true }));
-import { DETAIL_SCALE, loadPasturePieces, PASTURE_SETS, PASTURE_SHELTER_PX, PASTURE_WORLD_PER_PX, pastureLayout, PEN_SCALE, SHELTER_SCALE } from './pasturePieces';
+import { DETAIL_SCALE, loadPasturePieces, PASTURE_SETS, PASTURE_SHELTER_PX, PASTURE_WORLD_PER_PX, pastureLayout, pasturePiecesReady, PEN_SCALE, SHELTER_SCALE } from './pasturePieces';
 
 const dir = resolve(__dirname, '../../public/terrain/library/pasture');
 
@@ -51,6 +51,29 @@ it('keeps every plain pasture piece in place on Ranch and ensures a shelter is a
       expect(shelters.length).toBe(1);
     }
     expect(sawAddedShelter).toBe(true);
+  } finally {
+    globalThis.Image = prevImage;
+  }
+});
+
+it('falls back to the Ranch disc when shelter sprites fail to load, while keeping plain Pasture ready', async () => {
+  const prevImage = globalThis.Image;
+  class PartialImage {
+    naturalWidth = 100;
+    naturalHeight = 100;
+    onload: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    set src(v: string) {
+      queueMicrotask(() => (v.includes('shelter-') ? this.onerror?.() : this.onload?.()));
+    }
+  }
+  globalThis.Image = PartialImage as unknown as typeof Image;
+  try {
+    await loadPasturePieces();
+    expect(pasturePiecesReady(false)).toBe(true);
+    expect(pasturePiecesReady(true)).toBe(false);
+    expect(pastureLayout(0, 0, false).length).toBe(3);
+    expect(pastureLayout(0, 0, true)).toEqual([]);
   } finally {
     globalThis.Image = prevImage;
   }

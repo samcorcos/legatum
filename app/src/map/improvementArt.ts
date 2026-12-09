@@ -123,7 +123,7 @@ export function fieldsOnly(kind: ImprovementKind, pillaged: boolean, upgraded = 
   // A Quarry or Deep Quarry is drawn into its land as loose pieces (cut face, stone blocks and working, `quarryPieces.ts`).
   if (kind === 'Quarry') return quarryPiecesReady() && isOrganic();
   // A Pasture or Ranch is drawn into its meadow as loose pieces (fenced pen, low details and shelter, `pasturePieces.ts`).
-  if (kind === 'Pasture') return pasturePiecesReady() && isOrganic();
+  if (kind === 'Pasture') return pasturePiecesReady(upgraded) && isOrganic();
   return false;
 }
 

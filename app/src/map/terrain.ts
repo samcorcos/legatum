@@ -2327,7 +2327,7 @@ export class TerrainCache {
   private drawLoosePieces(g: Ctx2D, tiles: number[], sight: boolean) {
     // Only the organic terrain draws loose improvement pieces; elsewhere the disc stays (improvementArt.ts::fieldsOnly).
     if (!this.plans) return;
-    const mines = minePiecesReady(), quarries = quarryPiecesReady(), pastures = pasturePiecesReady();
+    const mines = minePiecesReady(), quarries = quarryPiecesReady(), pastures = pasturePiecesReady(false);
     if (!mines && !quarries && !pastures) return;
     const spots: { x: number; y: number; spot: MineSpot }[] = [];
     for (const i of tiles) {
@@ -2336,7 +2336,7 @@ export class TerrainCache {
       const code = this.impGround[i];
       if (mines && this.mineHill(i)) layout = mineLayout(i, this.millShift(i), code === IMP_DEEP_MINE);
       else if (quarries && this.quarryTile(i)) layout = quarryLayout(i, this.millShift(i), code === IMP_DEEP_QUARRY);
-      else if (pastures && this.pastureTile(i)) layout = pastureLayout(i, this.millShift(i), code === IMP_RANCH);
+      else if (pastures && this.pastureTile(i) && pasturePiecesReady(code === IMP_RANCH)) layout = pastureLayout(i, this.millShift(i), code === IMP_RANCH);
       if (!layout?.length) continue;
       const cx = centerX(i, this.w), cy = centerY(i, this.w);
       for (const spot of layout) spots.push({ x: cx + spot.dx, y: cy + spot.dy, spot });

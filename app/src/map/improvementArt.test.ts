@@ -8,8 +8,8 @@ const mine = vi.hoisted(() => ({ loaded: false }));
 vi.mock('./minePieces', () => ({ minePiecesReady: () => mine.loaded }));
 const quarry = vi.hoisted(() => ({ loaded: false }));
 vi.mock('./quarryPieces', () => ({ quarryPiecesReady: () => quarry.loaded }));
-const pasture = vi.hoisted(() => ({ loaded: false }));
-vi.mock('./pasturePieces', () => ({ pasturePiecesReady: () => pasture.loaded }));
+const pasture = vi.hoisted(() => ({ loaded: false, shelter: true }));
+vi.mock('./pasturePieces', () => ({ pasturePiecesReady: (upgraded = false) => pasture.loaded && (!upgraded || pasture.shelter) }));
 const organic = vi.hoisted(() => ({ on: true }));
 vi.mock('./terrainVariant', () => ({ isOrganic: () => organic.on }));
 import { counterFootprint, fieldsOnly, hasPaintedImprovementArt, improvementBounds, improvementDetail, improvementLayout, improvementSize, improvementStem, MIN_IMPROVEMENT_SCALE, missingImprovementArt } from './improvementArt';
@@ -200,8 +200,14 @@ it('draws no disc on a standing Quarry or Deep Quarry once its cut-face, block a
 
 it('draws no disc on a standing Pasture or Ranch once its pen and detail art has loaded', () => {
   pasture.loaded = true;
+  pasture.shelter = true;
   expect(fieldsOnly('Pasture', false, false, 'Grassland')).toBe(true);
   expect(fieldsOnly('Pasture', false, true, 'Grassland')).toBe(true);
+  // If shelter sprites fail to load, plain Pasture still draws pieces while Ranch falls back to its disc.
+  pasture.shelter = false;
+  expect(fieldsOnly('Pasture', false, false, 'Grassland')).toBe(true);
+  expect(fieldsOnly('Pasture', false, true, 'Grassland')).toBe(false);
+  pasture.shelter = true;
   // Pillaged, non-organic, or unloaded art keep the disc.
   expect(fieldsOnly('Pasture', true, false, 'Grassland')).toBe(false);
   expect(fieldsOnly('Pasture', true, true, 'Grassland')).toBe(false);
