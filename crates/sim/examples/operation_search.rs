@@ -525,7 +525,7 @@ fn widen(ops: &mut Vec<Operation>, base: &DecisionParams, faction: legatum_core:
         Faction::Switzerland => kit.swiss_playbook = 3,
         Faction::India => kit.india_playbook = 6,
         Faction::Mongols => kit.mongol_horde = 3,
-        Faction::Celts => kit.celts_playbook = 7,
+        Faction::Celts => kit.celts_playbook = 2,
         Faction::Aztecs => kit.aztecs_playbook = 7,
         _ => {}
     }
@@ -696,7 +696,7 @@ fn widen_leader(
     light.walls_garrison = 1;
     light.army_banker = 1;
     if faction == legatum_core::Faction::Celts {
-        light.celts_playbook = 7;
+        light.celts_playbook = 2;
     }
     let parts: Vec<DecisionParams> = [Some(snipe), war.as_ref().and_then(|w| w.genes), Some(light)]
         .into_iter()

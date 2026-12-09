@@ -4340,8 +4340,7 @@ impl Planner<'_> {
                     // not a garrison minimum. Fund the missing defenders before optional
                     // infrastructure, including troops already in city queues.
                     // Gene `swiss_playbook`: walled cities need no troop; the two free
-                    // units stay the floor. Gene `celts_playbook` part 1: sheltered Celtic
-                    // cities need none either (`guarded`).
+                    // units stay the floor (`guarded`).
                     let minimum = if self.decisions.walls_garrison_value > 0 {
                         self.troop_garrison_cities()
                             .min(guarded)
