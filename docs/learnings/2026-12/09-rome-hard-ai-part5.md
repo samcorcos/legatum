@@ -17,23 +17,29 @@ A 6-faction comparative macro audit on `master` (Part 4) revealed that even in g
 
 - **`crates/ai/src/production.rs` (`plan_raze`):** Hard Rome keeps conquered cities unless `defense_risk(city, None).falls` is true (forecast to fall this exact turn), preventing mass razing while avoiding free immediate recaptures.
 - **`crates/ai/src/rome_finish.rs` (`rome_finish_stubborn`, `rome_can_chain_opening`, `rome_opening_last_turn`, `note_rome_victim`, `rome_finish_target`):** Adds India to `rome_finish_stubborn` for Hard Rome only (avoiding early suicide into India's walled core) and wires opening chaining consistently across all three opening-lifecycle sites through Turn 50 after eliminating the first victim (filtering to living rivals' unwalled capitals).
-- **`crates/ai/src/rome_found_now.rs` & `crates/ai/src/civilians.rs`:** Preserves Level-2+ elites for combat/Colonia once Rome reaches `4+` cities **while Colonia Victrix is still open** (Level-1 veterans continue founding ordinary cities, and once a Colonia stands Level-2+ elites are no longer reserved) and adds opportunistic Colonia Victrix (+2 VP) healing and border-site preference when a Level-3 veteran exists while Colonia is open (even at `>= 10` cities). Updated `.claude/skills/legatum-rules/references/factions.md` accordingly.
+- **`crates/ai/src/rome_found_now.rs` & `crates/ai/src/civilians.rs`:** Adds opportunistic Colonia Victrix (+2 VP) healing and border-site preference under `rome_found_now` when an already-qualified Level-3+ veteran exists while Colonia is open (even at `>= 10` cities), leaving ordinary veterans and custom `rome_found_now = 0` profiles unchanged. Updated `.claude/skills/legatum-rules/references/factions.md` accordingly.
 
 ## Validation
 
-### Exact-Head Paired 6-Player Seat-Rotated Hard FFA (`ai-bench.yml`, 480 games, `--rotate-factions`, 0 panics)
+### Fresh Unused-Seed Paired 6-Player Seat-Rotated Hard FFA (`ai-bench.yml`, 480 games, `--rotate-factions`, 0 panics)
 
-Single current `master` baseline (`e8341f6f`) vs exact candidate (`9d28cd08`, identical logic to final docs head):
+Single current `master` baseline (`1efa387d`) vs exact candidate (`05ca4deb`, identical Rust logic to final docs head):
 
-| Cohort | Seeds | Run ID | `master` (`e8341f6f`) | Candidate (`9d28cd08`) | Delta | Flips (McNemar) | VP Share Δ |
+| Cohort | Seeds | Run ID | `master` (`1efa387d`) | Candidate (`05ca4deb`) | Delta | Flips (McNemar) | VP Share Δ |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Roster A | `510001..510240` (240g) | `48246686534` | 17/240 (7.1%) | 19/240 (7.9%) | +0.8 pp | +6/-4 (`p=0.754`) | -0.33 pp |
-| Roster B | `530001..530240` (240g) | `48246690835` | 32/240 (13.3%) | 42/240 (17.5%) | +4.2 pp | +19/-9 (`p=0.087`) | +1.29 pp |
-| **Pooled 480g** | | | **49/480 (10.21%)** | **61/480 (12.71%)** | **+2.50 pp** | **+25/-13 (`p=0.073`)** | **+0.48 pp** |
+| Roster A | `610001..610240` (240g) | `48251990646` | 18/240 (7.5%) | 22/240 (9.2%) | +1.7 pp | +9/-5 (`p=0.424`) | +0.84 pp |
+| Roster B | `630001..630240` (240g) | `48251994587` | 19/240 (7.9%) | 26/240 (10.8%) | +2.9 pp | +15/-8 (`p=0.210`) | +0.51 pp |
+| **Pooled Fresh 480g** | | | **37/480 (7.71%)** | **48/480 (10.00%)** | **+2.29 pp** | **+24/-13** | **+0.68 pp** |
 
-### Exact-Head Paired Public Human Gate (`tools/sim/human_bench.py run --mode all`, `e8341f6f` vs `9d28cd08`, 0 panics)
+### Exact-Head Paired Public Human Gate (`tools/sim/human_bench.py run --mode all`, `e8341f6f` vs `05ca4deb`, 0 panics)
 
 - **`Gate: PASS`**: Proxy-vs-Hard `277.9 -> 277.9t`, `14 -> 14` hold wins; Checkpoints `64/192 (33.3%) -> 64/192 (33.3%, +0.0 pp, +0/-0)`; Recorded human games (`rome-1/2/3`, 192 paired runs) `+0.0` diff across every metric.
+
+### Same-Bank Recheck (`510001/530001`, `e8341f6f` vs `9d28cd08`, prior to removing Level-2 withholding)
+
+- Roster A `510001..510240` (`48246686534`): `17/240 (7.1%) -> 19/240 (7.9%, +0.8 pp, +6/-4, p=0.754, VP -0.33 pp)`
+- Roster B `530001..530240` (`48246690835`): `32/240 (13.3%) -> 42/240 (17.5%, +4.2 pp, +19/-9, p=0.087, VP +1.29 pp)`
+- Pooled 480g: `49/480 (10.21%) -> 61/480 (12.71%, +2.50 pp, +25/-13, p=0.073, VP +0.48 pp)`
 
 ### Historical Pre-Fix Screening (`a0137de5`, prior to chaining selector fix and intervening shared production commits)
 
