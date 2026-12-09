@@ -4,9 +4,9 @@
 // life at IDLE_FPS, not every frame, only while water or rivers in view can glint, and the Map animations toggle and reduced
 // motion turn it off (MapCanvas).
 import type { PlayerView } from '../types';
-import { pixelToHex, tileIndex } from '../hex';
+import { hexToPixel, pixelToHex, tileIndex } from '../hex';
 import { rnd, type Pt } from './combatFx';
-import { HEX_SIZE, centerX, centerY } from './grid';
+import { HEX_SIZE, centerX, centerY, isFar } from './grid';
 import { buildRiverNetwork, type RiverCurve } from './riverArt';
 
 /** How often the map redraws for idle life alone. */
@@ -82,10 +82,40 @@ function quadAt(c: RiverCurve, u: number): Pt {
   };
 }
 
+/** Full period of the gentle vertical water swell on embarked units, in ms. */
+export const EMBARKED_SWELL_MS = 3600;
+
+/**
+ * Subtle vertical bob (CSS px) for an embarked unit floating on Coast water.
+ * Zero when motion is off or zoomed out to the far tier.
+ */
+export function embarkedSwellOffset(unitId: number, t: number, hexPx: number, still: boolean): number {
+  if (still || hexPx <= 0 || isFar(hexPx)) return 0;
+  const phase = (unitId * 577) % EMBARKED_SWELL_MS;
+  const angle = (((t + phase) % EMBARKED_SWELL_MS + EMBARKED_SWELL_MS) % EMBARKED_SWELL_MS) / EMBARKED_SWELL_MS * Math.PI * 2;
+  return Math.sin(angle) * Math.min(1.1, hexPx * 0.022);
+}
+
+const embarkedCache = new WeakMap<PlayerView, Pt[]>();
+function embarkedPositionsOf(view: PlayerView): Pt[] {
+  let list = embarkedCache.get(view);
+  if (list) return list;
+  list = [];
+  for (const u of view.units ?? []) {
+    const ti = tileIndex(u.pos, view.width, view.height);
+    if (ti < 0) continue;
+    const tile = view.tiles[ti];
+    if (!tile?.visible || tile.terrain !== 'Coast') continue;
+    list.push(hexToPixel(u.pos, HEX_SIZE));
+  }
+  embarkedCache.set(view, list);
+  return list;
+}
+
 export interface Box { x: number; y: number; w: number; h: number }
 
 /**
- * Where idle life paints at `t` (CSS px): each glinting water tile and river segment. An idle tick
+ * Where idle life paints at `t` (CSS px): each glinting water tile, river segment, and embarked unit. An idle tick
  * repaints only these boxes and the last tick's (MapCanvas), instead of the whole map.
  */
 export function idleBoxes(view: PlayerView, t: number, v: IdleView): Box[] {
@@ -102,6 +132,11 @@ export function idleBoxes(view: PlayerView, t: number, v: IdleView): Box[] {
     const c = v.toScreen({ x: seg.mx, y: seg.my });
     if (c.x < -R || c.x > v.w + R || c.y < -R || c.y > v.h + R || riverGlintAt(seg.id, t) === null) continue;
     out.push({ x: c.x - R * 0.75, y: c.y - R * 0.75, w: R * 1.5, h: R * 1.5 });
+  }
+  for (const ep of embarkedPositionsOf(view)) {
+    const c = v.toScreen(ep);
+    if (c.x < -R || c.x > v.w + R || c.y < -R || c.y > v.h + R) continue;
+    out.push({ x: c.x - R * 1.05, y: c.y - R * 1.2, w: R * 2.1, h: R * 2.4 });
   }
   return out;
 }
@@ -151,6 +186,11 @@ export function drawWaterGlints(ctx: CanvasRenderingContext2D, view: PlayerView,
     ctx.moveTo(a.x, a.y);
     ctx.quadraticCurveTo(m.x, m.y, b.x, b.y);
     ctx.stroke();
+  }
+  for (const ep of embarkedPositionsOf(view)) {
+    const c = v.toScreen(ep);
+    if (c.x < -R || c.x > v.w + R || c.y < -R || c.y > v.h + R) continue;
+    candidates++;
   }
   ctx.restore();
   return candidates;

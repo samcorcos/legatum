@@ -152,6 +152,12 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const dirty = useRef(true);
   const hoverDirty = useRef(false);
   const focusAnimation = useRef(0);
+  const zoomAnim = useRef<{ raf: number; from: Camera; target: Camera; started: number } | null>(null);
+  const cancelZoom = () => {
+    if (!zoomAnim.current) return;
+    cancelAnimationFrame(zoomAnim.current.raf);
+    zoomAnim.current = null;
+  };
   const [hover, setHover] = useState<Hover | null>(null);
   const [dragTarget, setDragTarget] = useState<Hex | null>(null);
   const [tileHoverReady, setTileHoverReady] = useState(false);
@@ -797,14 +803,37 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     // A look change swaps the map palette: redraw.
     const unregister = registerMapCamera({
       viewport: () => ({ ...cam.current, w: size.current.w, h: size.current.h }),
-      center: (x, y) => {
+      center: (x, y, smooth) => {
+        cancelZoom();
         cancelAnimationFrame(focusAnimation.current);
-        cam.current.x = x;
-        cam.current.y = y;
-        dirty.current = true;
+        if (!smooth || motionStill(frame.current.reducedMotion, frame.current.combatFx.enabled)) {
+          cam.current.x = x;
+          cam.current.y = y;
+          dirty.current = true;
+          return;
+        }
+        const from = { x: cam.current.x, y: cam.current.y };
+        if (Math.hypot(x - from.x, y - from.y) < 1) {
+          cam.current.x = x;
+          cam.current.y = y;
+          dirty.current = true;
+          return;
+        }
+        const t0 = performance.now();
+        const dur = 200;
+        const step = (now: number) => {
+          const k = Math.min(1, (now - t0) / dur);
+          const e = 1 - Math.pow(1 - k, 3);
+          cam.current.x = from.x + (x - from.x) * e;
+          cam.current.y = from.y + (y - from.y) * e;
+          dirty.current = true;
+          if (k < 1) focusAnimation.current = requestAnimationFrame(step);
+        };
+        focusAnimation.current = requestAnimationFrame(step);
       },
     });
     return () => {
+      cancelZoom();
       setMapProjector(null);
       unregister();
       offCityArt();
@@ -1259,8 +1288,33 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   };
 
   const zoomAt = (sx: number, sy: number, factor: number) => {
-    Object.assign(cam.current, zoomCamera(cam.current, size.current, { x: sx, y: sy }, { x: sx, y: sy }, factor, effectiveMinZoom()));
-    dirty.current = true;
+    cancelAnimationFrame(focusAnimation.current);
+    const base = zoomAnim.current?.target ?? cam.current;
+    const target = zoomCamera(base, size.current, { x: sx, y: sy }, { x: sx, y: sy }, factor, effectiveMinZoom());
+    if (motionStill(frame.current.reducedMotion, frame.current.combatFx.enabled)) {
+      cancelZoom();
+      Object.assign(cam.current, target);
+      dirty.current = true;
+      return;
+    }
+    const from: Camera = { ...cam.current };
+    cancelZoom();
+    const started = performance.now();
+    const dur = 120;
+    const state = { raf: 0, from, target, started };
+    zoomAnim.current = state;
+    const step = (now: number) => {
+      if (zoomAnim.current !== state) return;
+      const k = Math.min(1, (now - state.started) / dur);
+      const e = 1 - Math.pow(1 - k, 3);
+      cam.current.x = state.from.x + (state.target.x - state.from.x) * e;
+      cam.current.y = state.from.y + (state.target.y - state.from.y) * e;
+      cam.current.zoom = state.from.zoom + (state.target.zoom - state.from.zoom) * e;
+      dirty.current = true;
+      if (k < 1) state.raf = requestAnimationFrame(step);
+      else zoomAnim.current = null;
+    };
+    state.raf = requestAnimationFrame(step);
   };
 
   const clickHex = (h: Hex, allowRanged = true) => {
@@ -1362,6 +1416,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   };
 
   const stepGesture = (event: GestureEvent) => {
+    if (event.type === 'down') cancelZoom();
     const result = gestureStep(gesture.current, event, cam.current, size.current, effectiveMinZoom());
     gesture.current = result.state;
     // Only a camera that moved needs a redraw: a plain mouse move over the map changes nothing drawn by itself.

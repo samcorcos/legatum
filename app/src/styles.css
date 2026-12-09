@@ -191,6 +191,13 @@ p {
 .btn:disabled {
   opacity: 0.45;
 }
+@media (prefers-reduced-motion: no-preference) {
+  .btn:active:not(:disabled),
+  .act:active:not(:disabled),
+  .cta:active:not(:disabled):not(.waiting):not(.cta-still) {
+    transform: translateY(1px);
+  }
+}
 .btn.primary,
 .act.primary,
 .cta {

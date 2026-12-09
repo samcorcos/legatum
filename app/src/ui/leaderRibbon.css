@@ -51,6 +51,11 @@
   background: var(--panel-2);
   border-color: var(--rule-2);
 }
+@media (prefers-reduced-motion: no-preference) {
+  .lr-medallion:active {
+    transform: translateY(1px);
+  }
+}
 .lr-medallion:hover .lr-vp small,
 .lr-medallion:focus-visible .lr-vp small {
   color: var(--ink);

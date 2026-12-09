@@ -36,8 +36,8 @@ interface CanvasProps {
   view: PlayerView;
   maxW: number;
   maxH: number;
-  /** Called with a world point: every step of a drag, then once more with `done` on release. */
-  onPick(x: number, y: number, done: boolean): void;
+  /** Called with a world point: every step of a drag, then once more with `done` on release (`smooth` on click, false during drag). */
+  onPick(x: number, y: number, done: boolean, smooth: boolean): void;
   label: string;
 }
 
@@ -46,6 +46,8 @@ function MinimapCanvas({ view, maxW, maxH, onPick, label }: CanvasProps) {
   const [dpr, setDpr] = useState(() => Math.min(2, globalThis.devicePixelRatio || 1));
   const [tip, setTip] = useState<{ name: string; x: number; y: number } | null>(null);
   const drag = useRef<number | null>(null);
+  const dragStart = useRef<{ x: number; y: number } | null>(null);
+  const dragMoved = useRef(false);
   const layout = useMemo(() => minimapLayout(view, maxW, maxH), [view.width, view.height, maxW, maxH]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -91,10 +93,10 @@ function MinimapCanvas({ view, maxW, maxH, onPick, label }: CanvasProps) {
     const r = ref.current!.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   };
-  const pick = (e: React.PointerEvent, done: boolean) => {
+  const pick = (e: React.PointerEvent, done: boolean, smooth: boolean) => {
     const p = local(e);
     const w = miniToWorld(layout, Math.max(0, Math.min(layout.w, p.x)), Math.max(0, Math.min(layout.h, p.y)));
-    onPick(w.x, w.y, done);
+    onPick(w.x, w.y, done, smooth);
   };
 
   return (
@@ -112,13 +114,22 @@ function MinimapCanvas({ view, maxW, maxH, onPick, label }: CanvasProps) {
           if (e.button !== 0) return;
           e.preventDefault();
           drag.current = e.pointerId;
+          dragStart.current = local(e);
+          dragMoved.current = false;
           e.currentTarget.setPointerCapture?.(e.pointerId);
           e.currentTarget.dataset.dragging = 'true';
           setTip(null);
-          pick(e, false);
+          pick(e, false, true);
         }}
         onPointerMove={(e) => {
-          if (drag.current === e.pointerId) { pick(e, false); return; }
+          if (drag.current === e.pointerId) {
+            const p = local(e);
+            if (dragStart.current && Math.hypot(p.x - dragStart.current.x, p.y - dragStart.current.y) > 3) {
+              dragMoved.current = true;
+            }
+            if (dragMoved.current) pick(e, false, false);
+            return;
+          }
           if (e.pointerType !== 'mouse') return;
           const p = local(e);
           const city = cityNear(view, layout, p.x, p.y);
@@ -129,7 +140,7 @@ function MinimapCanvas({ view, maxW, maxH, onPick, label }: CanvasProps) {
           drag.current = null;
           delete e.currentTarget.dataset.dragging;
           if (e.currentTarget.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
-          pick(e, true);
+          pick(e, true, !dragMoved.current);
         }}
         onPointerCancel={(e) => { drag.current = null; delete e.currentTarget.dataset.dragging; }}
         onPointerLeave={() => setTip(null)}
@@ -228,8 +239,8 @@ export function Minimap({ lenses }: { lenses?: React.ReactNode } = {}) {
             <button type="button" className="btn quiet minimap-close" onClick={close}>Close</button>
           </div>
           <p className="minimap-overview-note">Tap a spot to go there.</p>
-          <MinimapCanvas view={view} maxW={overviewBudget.w} maxH={overviewBudget.h} label="Map of the known world. Tap to move the map there." onPick={(x, y, done) => {
-            centerOnWorld(x, y);
+          <MinimapCanvas view={view} maxW={overviewBudget.w} maxH={overviewBudget.h} label="Map of the known world. Tap to move the map there." onPick={(x, y, done, smooth) => {
+            centerOnWorld(x, y, smooth);
             if (done) close();
           }} />
           <Legend />
@@ -250,8 +261,8 @@ export function Minimap({ lenses }: { lenses?: React.ReactNode } = {}) {
         </button>
       </div>
       {!collapsed && <div className="minimap-body">
-        <MinimapCanvas view={view} maxW={budget.w} maxH={budget.h} label={label} onPick={(x, y, done) => {
-          centerOnWorld(x, y);
+        <MinimapCanvas view={view} maxW={budget.w} maxH={budget.h} label={label} onPick={(x, y, done, smooth) => {
+          centerOnWorld(x, y, smooth);
           if (done) returnFocusToMap();
         }} />
       </div>}

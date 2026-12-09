@@ -52,7 +52,7 @@ import { deathPos, hpAt, type CombatPlan, type FxGhost, type FxUnitMotion } from
 import { aircraftPassProgress, drawCombatFx, drawSiegeAmbient, siegeAmbientBox } from './combatFxDraw';
 import { smoulderVisible } from './smoulder';
 import type { March, MomentHold, MomentPlan } from './momentFx';
-import { drawWaterGlints, idleBoxes, type IdleView } from './idleLife';
+import { drawWaterGlints, embarkedSwellOffset, idleBoxes, type IdleView } from './idleLife';
 import { fogRevealAlpha } from './fogReveal';
 import { drawLandmarks, drawLandmarkSeals, LANDMARK_REF_ZOOM, landmarkBoxes, landmarksOf, referenceMarkContext, townCover } from './landmarks';
 import { drawConstructionSites } from './constructionFx';
@@ -1298,7 +1298,11 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     const hasMini = isBarbarian(u.owner) ? barbarianMiniature(u.kind as UnitKind) : !!miniatureImage(u.kind as UnitKind, faction);
     drawnUnits.push({ id: u.id, pos: u.pos, rect: unitOverlapRect(x, y, tw, hasMini, u.military, u.hp < 100) });
     const unitTile = view.tiles[tileIndex(u.pos, view.width, view.height)];
-    drawUnit(ctx, look, u, x, y, tw, dpr, u.owner === view.me, inp.pendingMarks.get(u.id), faction, strengthCue, siegePropFor(view, u), hexBox, u.owner === view.me && isColoniaFounder(view, u.id), unitTile?.terrain === 'Coast', animFrame);
+    const embarked = unitTile?.terrain === 'Coast';
+    if (embarked && inp.idle && !inp.unitPos.has(u.id)) {
+      y += embarkedSwellOffset(u.id, idleT, hexPx, false);
+    }
+    drawUnit(ctx, look, u, x, y, tw, dpr, u.owner === view.me, inp.pendingMarks.get(u.id), faction, strengthCue, siegePropFor(view, u), hexBox, u.owner === view.me && isColoniaFounder(view, u.id), embarked, animFrame);
     if (tileStack && sorted.length > 2 && tileStack.badgeUnitId === u.id) drawBadge(ctx, look, x - tw, y - tw, tw * 0.45, String(sorted.length), true);
   }
   // A natural wonder's bonus pill that a resting counter would hide goes above the units (still under the banners).

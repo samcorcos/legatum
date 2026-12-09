@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { drawWaterGlints, idleBoxes, type IdleView } from './idleLife';
+import { EMBARKED_SWELL_MS, drawWaterGlints, embarkedSwellOffset, idleBoxes, type IdleView } from './idleLife';
 import type { PlayerView } from '../types';
 
 function riverOnlyView(): PlayerView {
@@ -46,5 +46,15 @@ describe('idleLife river glints', () => {
     expect(candidates).toBeGreaterThan(0);
     expect(drawWaterGlints(ctx, view, 0, idleView(true))).toBe(0);
     expect(idleBoxes(view, 0, idleView(true))).toEqual([]);
+  });
+
+  it('computes gentle bounded swell for embarked units and holds at 0 when still or far', () => {
+    expect(embarkedSwellOffset(1, 500, 40, true)).toBe(0);
+    expect(embarkedSwellOffset(1, 500, 10, false)).toBe(0);
+    const a = embarkedSwellOffset(0, EMBARKED_SWELL_MS / 4, 40, false);
+    const b = embarkedSwellOffset(0, (EMBARKED_SWELL_MS * 3) / 4, 40, false);
+    expect(a).toBeGreaterThan(0);
+    expect(a).toBeLessThanOrEqual(1.1);
+    expect(b).toBeCloseTo(-a);
   });
 });
