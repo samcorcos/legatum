@@ -4047,8 +4047,13 @@ impl Planner<'_> {
                         value
                     };
                     // Before 4 cities, expansion helps Germany reach its Foundry goal minimum.
-                    // The negative cost adds a bounded value to ordinary settlement.
-                    let value = (value - self.factory_goal_expansion_cost()).max(0);
+                    // The negative cost adds a bounded value to a Settler that already passed
+                    // its gates; it never revives one the gates refused (no sites, full pipeline).
+                    let value = if value > 0 {
+                        value - self.factory_goal_expansion_cost()
+                    } else {
+                        value
+                    };
                     // Value-based expansion opportunity cost for Hard India: when the Imperial
                     // Diwan (+2 VP) is nearly unlocked or a mature core already has 6+ cities,
                     // price the added Revenue Office / Diwan-delay burden smoothly rather than
@@ -8235,6 +8240,45 @@ mod swiss_playbook_tests {
             relay_started: false,
             sites: 0,
         }
+    }
+
+    /// Germany's Foundry-goal bonus raises a Settler that passed its gates; it must not
+    /// revive one the gates refused. With no free site left, a Germany below four cities
+    /// with Iron Working values a Settler at 0 instead of the goal bonus (idle Settlers).
+    #[test]
+    fn germanys_foundry_goal_bonus_never_bypasses_the_settler_gates() {
+        let view = ViewBuilder::new(30, 20)
+            .faction(Faction::Germany)
+            .known_techs(&[TechId::IronWorking])
+            .city(1, ME, off(6, 6), 6)
+            .city(2, ME, off(14, 6), 6)
+            .city(3, ME, off(6, 14), 6)
+            .build();
+        let mut p = Planner::new(
+            &view,
+            Knobs::for_faction(Faction::Germany),
+            Faction::Germany,
+            7,
+        );
+        p.difficulty = legatum_core::AiDifficulty::Hard;
+        assert!(
+            p.factory_goal_expansion_cost() < 0,
+            "the goal bonus applies here"
+        );
+        let settler = ProductionItem::Unit {
+            unit: UnitKind::Settler,
+        };
+        let c = &view.cities[0];
+        let opt = c
+            .detail
+            .as_ref()
+            .unwrap()
+            .options
+            .iter()
+            .find(|o| o.item == settler)
+            .expect("a Settler is buildable");
+        // No free site: the gates refuse the Settler, and the goal bonus must not lift it.
+        assert_eq!(p.item_base_value(0, c, opt, &tally()), 0);
     }
 
     /// Gene `swiss_playbook` 1: a founded Swiss city's Redoubt is its garrison. The quiet colony
