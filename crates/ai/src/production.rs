@@ -9982,4 +9982,46 @@ mod coastal_fish_tests {
             "air::planned_gold_spent ({spent}) must include BuyTile quote ({expected_quote})"
         );
     }
+
+    #[test]
+    fn hard_mongols_unwalled_war_drops_committed_settler_and_peace_control() {
+        use crate::fixture::{ENEMY, ME, ViewBuilder, off};
+        let settler = ProductionItem::Unit {
+            unit: legatum_core::UnitKind::Settler,
+        };
+        let mut v = ViewBuilder::new(28, 18)
+            .faction(Faction::Mongols)
+            .city(1, ME, off(6, 8), 4)
+            .city(10, ENEMY, off(20, 8), 4)
+            .unit(1, ME, legatum_core::UnitKind::Horseman, off(6, 8))
+            .producing(1, settler, 171)
+            .build();
+        let d = v.cities[0].detail.as_mut().unwrap();
+        d.turns_to_complete = Some(3);
+        let opt = d.options.iter_mut().find(|o| o.item == settler).unwrap();
+        (opt.cost, opt.production_stored, opt.production_banked) = (240, 171, 0);
+        let keeps = |v: &legatum_core::PlayerView| {
+            let mut p = crate::scripted::Planner::new(
+                v,
+                crate::Knobs::for_faction(Faction::Mongols),
+                Faction::Mongols,
+                1,
+            );
+            p.difficulty = AiDifficulty::Hard;
+            p.decisions =
+                crate::AiParams::default().decisions_for(Faction::Mongols, AiDifficulty::Hard);
+            p.keep_committed_settler(&v.cities[0])
+        };
+        v.diplomacy.legacy = true;
+        assert!(
+            !keeps(&v),
+            "unwalled Hard Mongols at war with < cities+2 army drops Settler"
+        );
+        v.diplomacy.legacy = false;
+        v.diplomacy.relations.clear();
+        assert!(
+            keeps(&v),
+            "peaceful Hard Mongols control preserves half-built Settler"
+        );
+    }
 }

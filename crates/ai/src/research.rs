@@ -1099,4 +1099,45 @@ mod tests {
             "coastal city bordering open Coast ({bay_val}) must rank between landlocked ({inland_val}) and bridge ({coastal_val})"
         );
     }
+
+    #[test]
+    fn hard_mongols_skips_masonry_under_threat_and_pushes_horsemanship_after_iron_working() {
+        let mk = |faction: Faction, known: &[TechId], diff: legatum_core::AiDifficulty| {
+            let mut v = ViewBuilder::new(24, 16)
+                .faction(faction)
+                .known_techs(known)
+                .city(1, ME, off(4, 6), 3)
+                .unit(9, ENEMY, UnitKind::Spearman, off(7, 6))
+                .build();
+            v.diplomacy.legacy = true;
+            let mut p = Planner::new(&v, Knobs::for_faction(faction), faction, 1);
+            p.difficulty = diff;
+            p.decisions = crate::AiParams::default().decisions_for(faction, diff);
+            (p.research_order()[0], p.mongol_iron_push())
+        };
+        assert_eq!(
+            mk(Faction::Mongols, &[], legatum_core::AiDifficulty::Hard),
+            (TechId::BronzeWorking, true)
+        );
+        assert_eq!(
+            mk(Faction::Athens, &[], legatum_core::AiDifficulty::Hard).0,
+            TechId::Masonry
+        );
+        assert_eq!(
+            mk(
+                Faction::Mongols,
+                &[TechId::BronzeWorking, TechId::IronWorking],
+                legatum_core::AiDifficulty::Hard
+            ),
+            (TechId::Horsemanship, true)
+        );
+        assert!(
+            !mk(
+                Faction::Mongols,
+                &[TechId::BronzeWorking, TechId::IronWorking],
+                legatum_core::AiDifficulty::Normal
+            )
+            .1
+        );
+    }
 }

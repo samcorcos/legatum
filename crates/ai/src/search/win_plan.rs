@@ -325,7 +325,6 @@ fn refine_research(
             base,
             base_prob,
             ctx,
-            faction,
             posture,
             opt.tech,
             opt.effects.upgrades.len(),
@@ -346,9 +345,7 @@ fn refine_research(
                 && next.missing_prerequisites.len() == 1
                 && next.missing_prerequisites[0] == opt.tech
             {
-                let down = tech_intrinsic_value(
-                    view, base, base_prob, ctx, faction, posture, next.tech, 0,
-                );
+                let down = tech_intrinsic_value(view, base, base_prob, ctx, posture, next.tech, 0);
                 prereq_bonus = prereq_bonus.max(down / 4);
             }
         }
@@ -443,7 +440,6 @@ fn tech_intrinsic_value(
     base: &PositionFeatures,
     base_prob: i64,
     ctx: &StrategicContext,
-    faction: legatum_core::Faction,
     posture: WinPosture,
     tech: TechId,
     upgrade_discount_units: usize,
@@ -451,7 +447,7 @@ fn tech_intrinsic_value(
     let mut val = 40i64; // Base era-step floor.
     let city_mult = i64::from(base.own_cities.clamp(1, 6));
     let mil_urgent = ctx.active_wars > 0 || ctx.threatened_cities > 0 || base.values[6] < -100;
-    let mongol_no_walls = faction == legatum_core::Faction::Mongols
+    let mongol_no_walls = view.faction_of(view.me) == legatum_core::Faction::Mongols
         && !view
             .rule_experiments
             .rule_off(legatum_core::experiments::FactionRule::MongolsNoWalls);
@@ -1480,5 +1476,113 @@ mod tests {
                 .any(|o| matches!(o, Order::SetResearchQueue { .. })),
             "conflicting scripted SetResearchQueue must be removed when view.research.queue already matches: {t2:?}"
         );
+    }
+
+    #[test]
+    fn hard_mongols_win_plan_research_and_multi_front_peace_controls() {
+        use legatum_core::diplomacy::{PeaceProposal, ProposalId, Relation, RelationState};
+        use legatum_core::{Faction, PlayerId};
+
+        let mut rv = ViewBuilder::new(24, 16)
+            .faction(Faction::Mongols)
+            .known_techs(&[TechId::BronzeWorking, TechId::IronWorking])
+            .city(1, ME, Hex::new(4, 6), 4)
+            .build();
+        rv.turn = 20;
+        let kept = refine_turn(
+            &mut WinPlanMemory::default(),
+            &rv,
+            vec![Order::SetResearchQueue {
+                techs: vec![TechId::Horsemanship, TechId::Writing],
+            }],
+        );
+        assert!(matches!(
+            kept.first(),
+            Some(Order::SetResearchQueue { techs }) if techs.first() == Some(&TechId::Horsemanship)
+        ));
+
+        let e2 = PlayerId(3);
+        let mut dv = ViewBuilder::new(24, 16)
+            .faction(Faction::Mongols)
+            .city(1, ME, Hex::new(4, 6), 5)
+            .city(10, ENEMY, Hex::new(14, 6), 5)
+            .city(11, e2, Hex::new(14, 12), 5)
+            .unit(90, ENEMY, UnitKind::Cataphract, Hex::new(6, 6))
+            .build();
+        let mut p2 = dv.players.iter().find(|p| p.id == ENEMY).unwrap().clone();
+        (p2.id, p2.team) = (e2, TeamId(3));
+        if let Some(slot) = dv.players.iter_mut().find(|p| p.id == e2) {
+            *slot = p2;
+        } else {
+            dv.players.push(p2);
+        }
+        dv.turn = 85;
+        let (me_t, t1, t2) = (dv.team, dv.team_of(ENEMY), dv.team_of(e2));
+        dv.diplomacy.legacy = false;
+        dv.diplomacy.relations = [t1, t2]
+            .into_iter()
+            .map(|o| Relation {
+                a: me_t.min(o),
+                b: me_t.max(o),
+                state: RelationState::War,
+                effective_turn: 70,
+                guarantee_until: 0,
+                version: 1,
+                security: None,
+                war_id: Some(1),
+                declarers: vec![o],
+            })
+            .collect();
+        *dv.standings = [(me_t, ME), (t1, ENEMY), (t2, e2)]
+            .into_iter()
+            .map(|(team, p)| TeamStanding {
+                team,
+                members: vec![p],
+                vp: 2,
+                target: 10,
+                victory_hold: None,
+            })
+            .collect();
+        let pid = ProposalId(77);
+        dv.diplomacy.proposals.push(PeaceProposal {
+            explanation: None,
+            id: pid,
+            kind: TreatyKind::Peace,
+            from: t2,
+            to: me_t,
+            proposer: e2,
+            created_turn: 85,
+            respond_by: 90,
+            relation_version: 1,
+            gold: 0,
+            gold_per_turn: 0,
+            resources: Vec::new(),
+            consents: vec![t2],
+            needs: vec![me_t],
+            required_teams: vec![t2, me_t],
+        });
+        let decline = vec![Order::RespondToProposal {
+            proposal: pid,
+            accept: false,
+            explanation: None,
+        }];
+        let accepted = |v: &PlayerView| {
+            refine_turn(&mut WinPlanMemory::default(), v, decline.clone()).iter().any(|o| {
+                matches!(o, Order::RespondToProposal { proposal, accept: true, .. } if *proposal == pid)
+            })
+        };
+        assert!(
+            accepted(&dv),
+            "2-front war overrides prior decline on free non-VP-threat peace"
+        );
+        let mut hold_v = dv.clone();
+        hold_v.standings[2].victory_hold = Some(VictoryHold {
+            turns_held: 1,
+            turns_needed: 5,
+        });
+        assert!(!accepted(&hold_v), "VP-hold proposer stays declined");
+        let mut one_v = dv.clone();
+        one_v.diplomacy.relations.retain(|r| r.between(me_t, t2));
+        assert!(!accepted(&one_v), "1v1 war control keeps prior decline");
     }
 }
