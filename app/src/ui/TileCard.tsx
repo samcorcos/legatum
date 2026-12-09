@@ -219,7 +219,7 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
       {city && (() => { const site = tombSiteAt(view, city.id); return site ? <div className="tilecard-row tilecard-goal-city planned" data-testid="tile-goal-tomb-site"><Icon name={GOAL_CITY_ICON.tomb} size={14} /> {tombSiteLine(view, site)}</div> : null; })()}
       {/* Production is private (pillar 6): only your own city's banner meter gets this tooltip line. */}
       {city && city.visible && city.owner === view.me && (() => {
-        const p = productionProgress(city);
+        const p = productionProgress(city, faction);
         if (!p) return null;
         const name = p.item ? itemName(p.item, faction) : null;
         // A choice made this turn shows at once, as it does on the banner beside this card.

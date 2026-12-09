@@ -1574,7 +1574,7 @@ pub fn consumes_population(
     } || russia_conscription_applies(state, owner, item)
 }
 
-fn military_science_discount(
+pub(crate) fn military_science_discount(
     state: &GameState,
     owner: crate::types::PlayerId,
     item: ProductionItem,

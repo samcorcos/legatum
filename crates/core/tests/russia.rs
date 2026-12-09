@@ -734,4 +734,46 @@ fn research_unlock_preview_reflects_mass_conscription_cost_and_pop_gate() {
     let c2 = comp.cities.iter().find(|c| c.city == pop2).unwrap();
     assert_eq!(c2.blocker, None);
     assert!(c2.build_turns.is_some());
+
+    // With Military Science researched and Rifling pending, stacked -50% + -10% discounts
+    // in `cost_breakdown` must sum to the exact headline cost (290 -> 145 -> 130).
+    s.player_mut(P0).techs.insert(TechId::MilitaryScience);
+    let unlocks_ms = legatum_core::research::tech_unlocks(&s, P0);
+    let rifle = unlocks_ms
+        .iter()
+        .find(|u| {
+            u.tech == TechId::Rifling
+                && u.item
+                    == ProductionItem::Unit {
+                        unit: UnitKind::Rifleman,
+                    }
+        })
+        .expect("Rifling should unlock Rifleman");
+    let expected_rifle = economy::production_cost(
+        &s,
+        P0,
+        ProductionItem::Unit {
+            unit: UnitKind::Rifleman,
+        },
+    );
+    assert_eq!(rifle.cost, expected_rifle);
+    assert_eq!(rifle.cost_breakdown.total, expected_rifle);
+    assert!(
+        rifle
+            .cost_breakdown
+            .parts
+            .iter()
+            .any(|(label, amount)| label.contains("Mass Conscription") && *amount < 0),
+        "expected Mass Conscription line in Rifleman breakdown, got {:?}",
+        rifle.cost_breakdown
+    );
+    assert!(
+        rifle
+            .cost_breakdown
+            .parts
+            .iter()
+            .any(|(label, amount)| label.contains("Military Science") && *amount < 0),
+        "expected Military Science line in Rifleman breakdown, got {:?}",
+        rifle.cost_breakdown
+    );
 }
