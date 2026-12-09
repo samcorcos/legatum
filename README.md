@@ -58,7 +58,7 @@ These clips are recorded from the running game.
 
 <p align="center">
   <img src="docs/media/loop-opening.webp" alt="A new game: the capital trains a Scout, the first units explore, and the map opens up over nine turns." width="880">
-  <br><sub><b>The first turns move.</b> Your capital is already standing on turn 1. Send your units exploring and the map opens up, with discoveries along the way.</sub>
+  <br><sub>Your capital is already standing on turn 1. Send your units exploring and the map opens up, with discoveries along the way.</sub>
 </p>
 
 <p align="center">
@@ -73,7 +73,7 @@ These clips are recorded from the running game.
 
 <p align="center">
   <img src="docs/media/loop-era.webp" alt="The Industrial Age begins: its new Age card, the older cards still unpaid with their prices, and where every empire stands in the race." width="880">
-  <br><sub><b>Eras you feel.</b> A new Age takes over the screen: its new card, the older cards still unpaid and their prices, and where every empire stands.</sub>
+  <br><sub>A new Age takes over the screen: its new card, the older cards still unpaid and their prices, and where every empire stands.</sub>
 </p>
 
 <table align="center">
@@ -83,7 +83,7 @@ These clips are recorded from the running game.
   </tr>
   <tr>
     <td valign="top"><sub><b>The race is always visible.</b> Who holds which wonder, who has scored which Age, and one ledger for every point in the game.</sub></td>
-    <td valign="top"><sub><b>Technologies worth wanting.</b> The research tree shows what every technology unlocks, and the side panel says what you gain.</sub></td>
+    <td valign="top"><sub>The research tree shows what every technology unlocks, and the side panel says what you gain.</sub></td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/media/loop-diplomacy.webp" alt="Diplomacy: an empire declined an Alliance, with every factor in its decision listed." width="100%"></td>
