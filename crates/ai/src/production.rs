@@ -2096,7 +2096,18 @@ impl Planner<'_> {
                 .own_cities
                 .iter()
                 .position(|x| x.id == c.id)
-                .is_some_and(|i| self.ctx.threat[i] > self.local_defense(c)));
+                .is_some_and(|i| self.ctx.threat[i] > self.local_defense(c))
+                || (self.view().players.iter().any(|p| {
+                    p.alive
+                        && !self.view().same_team(self.view().me, p.id)
+                        && self.view().at_war(self.view().me, p.id)
+                }) && (self
+                    .ctx
+                    .own_units
+                    .iter()
+                    .filter(|u| u.military && u.kind != UnitKind::Scout)
+                    .count() as i32)
+                    < self.ctx.own_cities.len() as i32 + 2));
         self.hard_defense()
             && self.decisions.keep_settler > 0
             && !mongol_unwalled_war
@@ -4533,10 +4544,7 @@ impl Planner<'_> {
                         2
                     };
                     let early_defender = if self.mongol_horde() {
-                        matches!(
-                            unit,
-                            UnitKind::Horseman | UnitKind::Spearman | UnitKind::Archer
-                        )
+                        matches!(unit, UnitKind::Horseman | UnitKind::Archer)
                     } else {
                         unit == UnitKind::Spearman
                     };
@@ -4875,6 +4883,7 @@ impl Planner<'_> {
                         | BuildingKind::KennedySpaceCenter => {
                             if !t.relay_started
                                 && !threatened
+                                && !(self.mongol_horde() && !c.walls && cities < 2 && t.army < 3)
                                 && self.missing_great_work() > 0
                                 && self
                                     .work_plan

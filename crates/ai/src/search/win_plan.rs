@@ -257,10 +257,10 @@ pub fn refine_turn(
     let ctx = StrategicContext::from_view(view, &base);
 
     // 1. Value-guided tech queue aligned with committed win-plan.
-    refine_research(view, &base, &ctx, posture, &mut orders);
+    refine_research(view, &base, &ctx, faction, posture, &mut orders);
 
     // 2. Strategic diplomacy restraint & peace-seeking when overextended or holding VP.
-    refine_diplomacy(view, &base, &ctx, posture, &mut orders);
+    refine_diplomacy(view, &base, &ctx, faction, posture, &mut orders);
 
     // 3. Value-guided strategic gold spending (unit upgrades + surplus high-ROI buys).
     refine_gold_spending(
@@ -282,6 +282,7 @@ fn refine_research(
     view: &PlayerView,
     base: &PositionFeatures,
     ctx: &StrategicContext,
+    faction: legatum_core::Faction,
     posture: WinPosture,
     orders: &mut Vec<Order>,
 ) {
@@ -324,6 +325,7 @@ fn refine_research(
             base,
             base_prob,
             ctx,
+            faction,
             posture,
             opt.tech,
             opt.effects.upgrades.len(),
@@ -344,7 +346,9 @@ fn refine_research(
                 && next.missing_prerequisites.len() == 1
                 && next.missing_prerequisites[0] == opt.tech
             {
-                let down = tech_intrinsic_value(view, base, base_prob, ctx, posture, next.tech, 0);
+                let down = tech_intrinsic_value(
+                    view, base, base_prob, ctx, faction, posture, next.tech, 0,
+                );
                 prereq_bonus = prereq_bonus.max(down / 4);
             }
         }
@@ -391,6 +395,16 @@ fn refine_research(
         return;
     }
 
+    // Preserve Hard Mongols' Keshig tech rush (BronzeWorking -> IronWorking -> Horsemanship).
+    if faction == legatum_core::Faction::Mongols
+        && matches!(
+            hard_top,
+            Some(TechId::BronzeWorking | TechId::IronWorking | TechId::Horsemanship)
+        )
+    {
+        return;
+    }
+
     // If threatened and Hard already picked a military tech, respect Hard's defense pick.
     if ctx.threatened_cities > 0
         && let Some(ht) = hard_top
@@ -429,6 +443,7 @@ fn tech_intrinsic_value(
     base: &PositionFeatures,
     base_prob: i64,
     ctx: &StrategicContext,
+    faction: legatum_core::Faction,
     posture: WinPosture,
     tech: TechId,
     upgrade_discount_units: usize,
@@ -436,6 +451,10 @@ fn tech_intrinsic_value(
     let mut val = 40i64; // Base era-step floor.
     let city_mult = i64::from(base.own_cities.clamp(1, 6));
     let mil_urgent = ctx.active_wars > 0 || ctx.threatened_cities > 0 || base.values[6] < -100;
+    let mongol_no_walls = faction == legatum_core::Faction::Mongols
+        && !view
+            .rule_experiments
+            .rule_off(legatum_core::experiments::FactionRule::MongolsNoWalls);
 
     for u in view.research.unlocks.iter().filter(|u| u.tech == tech) {
         match u.item {
@@ -447,6 +466,9 @@ fn tech_intrinsic_value(
                         | BuildingKind::StarFort
                         | BuildingKind::AirDefence
                 ) {
+                    if mongol_no_walls && building != BuildingKind::AirDefence {
+                        continue;
+                    }
                     let mut b = 220i64;
                     if posture == WinPosture::VpHoldDefense || ctx.threatened_cities > 0 {
                         b += 420;
@@ -517,6 +539,7 @@ fn refine_diplomacy(
     view: &PlayerView,
     base: &PositionFeatures,
     ctx: &StrategicContext,
+    faction: legatum_core::Faction,
     posture: WinPosture,
     orders: &mut Vec<Order>,
 ) {
@@ -568,9 +591,10 @@ fn refine_diplomacy(
         );
     }
 
-    // B. Accept favorable peace on VP hold, losing 2+ wars, or threatened Constantinople; veto new
-    // wars if Walls <80% (earliest tier vs <75% repair in `byzantium` and <=60% peace in `diplomacy`).
-    let byz_cap_threatened = view.faction_of(view.me) == legatum_core::Faction::Byzantium
+    // B. Accept favorable peace on VP hold, losing 2+ wars, threatened Constantinople, or Mongol
+    // multi-front war; veto new wars if Constantinople Walls <80% (earliest tier vs <75% repair
+    // in `byzantium` and <=60% peace in `diplomacy`).
+    let byz_cap_threatened = faction == legatum_core::Faction::Byzantium
         && !view
             .rule_experiments
             .rule_off(legatum_core::experiments::FactionRule::ByzantiumCollapse)
@@ -604,13 +628,17 @@ fn refine_diplomacy(
             |o| !matches!(o, Order::DeclareWar { against, .. } if vetoed_targets.contains(against)),
         );
     }
-    if ctx.my_hold || (ctx.active_wars >= 2 && base.values[6] < 0) || byz_cap_threatened {
+    let mongol_dogpile = faction == legatum_core::Faction::Mongols
+        && ctx.active_wars >= 2
+        && (base.values[6] < 0 || ctx.threatened_cities > 0);
+    let override_decline = byz_cap_threatened || mongol_dogpile;
+    if ctx.my_hold || (ctx.active_wars >= 2 && base.values[6] < 0) || override_decline {
         let already_responded: BTreeSet<_> = orders
             .iter()
             .filter_map(|o| match o {
                 Order::RespondToProposal {
                     proposal, accept, ..
-                } if !byz_cap_threatened || *accept => Some(*proposal),
+                } if !override_decline || *accept => Some(*proposal),
                 _ => None,
             })
             .collect();

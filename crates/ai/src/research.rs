@@ -195,9 +195,14 @@ impl Planner<'_> {
             .iter()
             .filter(|o| o.turns.is_none_or(|turns| turns <= self.turns_remaining()))
             .map(|o| {
-                let military = is_military_tech(o.tech)
-                    || matches!(o.tech, TechId::IronWorking | TechId::Horsemanship)
-                        && self.mongol_iron_push();
+                let mongol_no_walls = self.mongol_horde()
+                    && self.rule_on(legatum_core::experiments::FactionRule::MongolsNoWalls);
+                let military = (is_military_tech(o.tech)
+                    && !(mongol_no_walls && o.tech == TechId::Masonry))
+                    || matches!(
+                        o.tech,
+                        TechId::BronzeWorking | TechId::IronWorking | TechId::Horsemanship
+                    ) && self.mongol_iron_push();
                 let mut value = self.tech_value_with(o.tech, &signals);
                 if signals.war_plan && military {
                     value += self.decisions.war_lean;
@@ -267,7 +272,9 @@ impl Planner<'_> {
     }
 
     fn mongol_iron_push(&self) -> bool {
-        self.mongol_horde() && !self.view().research.known.contains(&TechId::IronWorking)
+        let known = &self.view().research.known;
+        self.mongol_horde()
+            && (!known.contains(&TechId::IronWorking) || !known.contains(&TechId::Horsemanship))
     }
 
     fn tech_value_with(&self, tech: TechId, s: &Signals) -> i32 {
@@ -627,7 +634,7 @@ impl Planner<'_> {
                     20 + k.military / 2
                         + k.economy / 6
                         + if arms_race { 90 } else { 0 }
-                        + if self.mongol_iron_push() { 250 } else { 0 }
+                        + if self.mongol_iron_push() { 350 } else { 0 }
                 }
                 // Crossbowman, Siege to Walls II and Lumber Mills.
                 TechId::Machinery => {
