@@ -246,8 +246,13 @@ impl Planner<'_> {
         for u in veterans {
             let is_colonia =
                 !colonia_claimed && legatum_core::goals::known_colonia_founder(v, u);
-            let ordinary_ok =
-                wants_ordinary && planned_cities < 10 && !(v.turn > 160 && planned_cities >= 8);
+            // Once Rome has 4+ cities, keep Level-2+ elites fighting to win wars and
+            // reach Level 3 for the +2 VP Colonia Victrix rather than spending them on
+            // ordinary interior cities (Level-1 veterans still found ordinary cities).
+            let ordinary_ok = wants_ordinary
+                && (own_cities < 4 || u.level == 1)
+                && planned_cities < 10
+                && !(v.turn > 160 && planned_cities >= 8);
             if !ordinary_ok && !is_colonia {
                 continue;
             }

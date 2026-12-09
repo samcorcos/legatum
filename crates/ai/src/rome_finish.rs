@@ -78,9 +78,10 @@ impl Planner<'_> {
 
     /// The last turn the opening runs.
     pub(crate) fn rome_opening_last_turn(&self) -> u32 {
+        let can_chain = self.faction == Faction::Rome
+            || (self.faction == Faction::Sparta && self.decisions.sparta_chain_opening > 0);
         if self.rome_victim().is_some()
-            || (self.faction == Faction::Sparta
-                && self.decisions.sparta_chain_opening > 0
+            || (can_chain
                 && self.campaigns.rome_victim.is_some_and(|victim| {
                     !self
                         .view()
@@ -183,9 +184,9 @@ impl Planner<'_> {
             return;
         }
         let v = self.view();
-        if self.campaigns.rome_victim.is_some()
-            && (self.faction != Faction::Sparta || self.decisions.sparta_chain_opening == 0)
-        {
+        let can_chain = self.faction == Faction::Rome
+            || (self.faction == Faction::Sparta && self.decisions.sparta_chain_opening > 0);
+        if self.campaigns.rome_victim.is_some() && !can_chain {
             return;
         }
         if self
