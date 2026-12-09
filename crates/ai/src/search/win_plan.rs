@@ -688,7 +688,27 @@ fn refine_gold_spending(
     };
     let base_interest = swiss_interest_at(view.economy.gold);
     let swiss_keeps_reserve = |orders: &[Order], after_spend: i32, extra_units: i32| -> bool {
-        let post_gpt = crate::funding::projected_net_gold(view, orders, extra_units)
+        let switched = view
+            .cities
+            .iter()
+            .filter(|c| c.owner == me)
+            .filter_map(|c| {
+                let d = c.detail.as_ref().filter(|d| d.resistance <= 0)?;
+                let item = orders.iter().rev().find_map(|o| match *o {
+                    Order::SetProduction { city, item } if city == c.id => Some(item),
+                    _ => None,
+                })?;
+                let ProductionItem::Unit { unit } = item else {
+                    return None;
+                };
+                (data::pays_upkeep(unit)
+                    && d.options
+                        .iter()
+                        .any(|o| o.item == item && o.turns == 1 && o.resource_blocker.is_none()))
+                .then_some(())
+            })
+            .count() as i32;
+        let post_gpt = crate::funding::projected_net_gold(view, orders, extra_units + switched)
             - base_interest
             + swiss_interest_at(after_spend);
         after_spend >= hoard && after_spend + post_gpt >= hoard

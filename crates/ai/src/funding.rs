@@ -72,30 +72,22 @@ pub(crate) fn engine_military_upkeep_for(
     }
 }
 
-/// Troops completing this turn under `orders` (left in production at 1 turn or switched in with
-/// banked progress at 1 turn).
+/// Troops completing this turn that `orders` leave in production.
 fn completing_troops_for(view: &legatum_core::PlayerView, orders: &[Order]) -> i32 {
     view.cities
         .iter()
         .filter(|c| c.owner == view.me)
-        .filter_map(|c| {
-            let d = c.detail.as_ref().filter(|d| d.resistance <= 0)?;
-            let switched = orders.iter().rev().find_map(|o| match o {
-                Order::SetProduction { city, item } if *city == c.id => Some(*item),
-                _ => None,
-            });
-            let item = match switched {
-                Some(item) => {
-                    d.options
-                        .iter()
-                        .find(|o| o.item == item && o.turns == 1 && o.resource_blocker.is_none())?
-                        .item
-                }
-                None if d.turns_to_complete == Some(1) => d.producing?,
-                None => return None,
-            };
-            matches!(item, ProductionItem::Unit { unit } if legatum_core::data::pays_upkeep(unit))
-                .then_some(())
+        .filter(|c| {
+            !orders
+                .iter()
+                .any(|o| matches!(o, Order::SetProduction { city, .. } if *city == c.id))
+        })
+        .filter_map(|c| c.detail.as_ref())
+        .filter(|d| {
+            d.resistance <= 0
+                && d.turns_to_complete == Some(1)
+                && matches!(d.producing, Some(ProductionItem::Unit { unit })
+                    if legatum_core::data::pays_upkeep(unit))
         })
         .count() as i32
 }
