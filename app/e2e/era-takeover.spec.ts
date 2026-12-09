@@ -7,7 +7,7 @@ import { test, expect } from './fixtures';
 import { endPlanning, skipEraFilm } from './turnActions';
 import { coreFixture } from '../src/test/coreFixture';
 import { researchFixture } from '../src/test/researchFixture';
-import { TECHS } from '../src/data';
+import { eraTechs, TECH_ERA, TECHS } from '../src/data';
 import type { useGame } from '../src/store';
 import { withScoreCheck } from '../src/test/vpV2Fixture';
 import type { Hex } from '../src/types';
@@ -36,10 +36,10 @@ async function shot(page: Page, size: { width: number; height: number }, name: s
   await page.screenshot({ path: `${out}${size.width}x${size.height}/${name}.png`, animations: 'disabled', ...(clip ? { clip } : {}) });
 }
 
-/** Ada knows four Ancient techs and finishes the fifth this turn: she enters the Classical era at the end of it. */
+/** Ada finishes her last Ancient tech this turn and enters the Classical era. */
 function eraUpState() {
   const f = researchFixture('India');
-  f.players[0].techs = ['Irrigation', 'BronzeWorking', 'Masonry', 'Currency'];
+  f.players[0].techs = eraTechs(0).filter((tech) => tech !== 'Writing');
   f.players[0].research = 'Writing';
   f.players[0].research_queue = ['Writing'];
   f.players[0].science = 5000;
@@ -260,8 +260,8 @@ for (const size of SIZES) test.describe(`era takeover ${size.width}x${size.heigh
 
 // ---- the board changes with the era ----
 
-/** First `n` eras of techs (five per era): the empire is in era n + 1. */
-const throughEra = (n: number) => TECHS.slice(0, n * 5);
+/** Finish the first `n` eras to put the empire in era n + 1. */
+const throughEra = (n: number) => TECHS.filter((tech) => TECH_ERA[tech] < n);
 
 function boardState(eras: [number, number, number], pops: [number, number, number, number], walls = false, ironVisible = false) {
   const f = researchFixture('India');
