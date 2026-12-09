@@ -594,7 +594,6 @@ decision_params! {
     german_industry_food: 1, 0, 1, "Hard Germany prices the Food lost to each Production building, especially in a small city; 0 restores the former Ruhr Foundry-only Food valuation";
     keep_unit_build: 2, 0, 2, "Hard (survive the rush; `production.rs::keeps_unit_build`, `keeps_committed_unit`): a combat unit under way is reconsidered only for another combat unit, once it holds Production only for a newer era's unit, and not even for a newer combat unit if it finishes within 2 turns or is non-obsolete and at least half built (shared with threat/emergency passes when finishing before any forecast siege deadline); 2: Walls may still replace it unless the unit finishes next turn (0: any switch). Default 2 since 2026-11-26: rusher test capital lost by T100 70.0% to 66.0%, full games win 14.8% to 15.0% (400 seeds, one seat vs five); level 1 cut rusher losses to 57% but lowered full-game survival 5.5 points (docs/learnings/2026-11/26-survive-the-rush-genes.md)";
     capital_keep: 0, 0, 1, "Hard (survive the rush; `capitals.rs::guard_capital`): while a military unit of an empire at war with us stands within 6 hexes of our capital, the capital is never left empty: the last unit inside stays, and an empty capital calls the nearest free unit within 3 hexes that is not another city's only garrison (0: off)";
-    science_containment: 0, 0, 1, "Hard (opt-in candidate, default 0 awaiting paired Hard evaluation, #599): read public research-growth pressure (`threat::science_pressure`: realized public Science/era lead plus discounted unrealized Athenian Lyceum city-base capacity) to add a bounded <=35% expansion-denial bonus for safe border sites inside a scaling science rival's Settler reach (`civilians.rs::science_land_contest_value`), reprice feasible Campaign/Contain targets against it (`plan.rs`), and allow early pre-VP Contain nomination subject to home-safety, single-front, funded siege-route, and >=80% coalition-force guardrails (`plan.rs::science_containment_target`) (0: off, preserves shipped behavior)";
     @retired [
         // Class B batch 2 (#1109).
         named_fund, siege_survival_clock, learned_macro, learned_value, hollow_march,
@@ -622,6 +621,8 @@ decision_params! {
         // Class B batch 5.
         sparta_center_search, sparta_scout_declare, sparta_finish_60, sparta_second_war_from,
         sparta_war_army, rome_recruit_captures, byz_capital_existential,
+        // Retired after flat Rules 77 paired evaluation (#599/#1087/#1160).
+        science_containment,
         // Class B batch 6 (#1176).
         rome_colonia, vow_hold,
     ]
@@ -2422,7 +2423,7 @@ mod tests {
         legacy_json["decisions"]
             .as_object_mut()
             .unwrap()
-            .remove("science_containment");
+            .remove("capital_keep");
         let legacy: AiParams = serde_json::from_value(legacy_json).unwrap();
         for (faction, expected_base) in [
             (Faction::Sparta, Knobs::for_faction(Faction::Sparta)),

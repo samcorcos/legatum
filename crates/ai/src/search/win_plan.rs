@@ -51,6 +51,7 @@ pub struct WinPlanMemory {
     last_turn: u32,
     prev_posture: WinPosture,
     prev_committed_turn: u32,
+    pub(crate) byz_city_buy_reserve: i32,
 }
 
 impl WinPlanMemory {
@@ -262,7 +263,15 @@ pub fn refine_turn(
     refine_diplomacy(view, &base, &ctx, posture, &mut orders);
 
     // 3. Value-guided strategic gold spending (unit upgrades + surplus high-ROI buys).
-    refine_gold_spending(view, &base, &ctx, faction, posture, &mut orders);
+    refine_gold_spending(
+        view,
+        &base,
+        &ctx,
+        faction,
+        posture,
+        memory.byz_city_buy_reserve,
+        &mut orders,
+    );
 
     orders
 }
@@ -401,6 +410,11 @@ fn refine_research(
 
     let new_queue: Vec<TechId> = scored.into_iter().map(|(t, _, _)| t).collect();
     if new_queue == view.research.queue {
+        // The live queue already matches our preferred order; drop any conflicting
+        // scripted SetResearchQueue so research.rs does not flip it back next turn.
+        if let Some(idx) = hard_queue_idx {
+            orders.remove(idx);
+        }
         return;
     }
     if let Some(idx) = hard_queue_idx {
@@ -554,13 +568,49 @@ fn refine_diplomacy(
         );
     }
 
-    // B. Accept favorable incoming peace proposals when holding VP or fighting a losing
-    // multi-front war (never accept peace from a rival currently in a VP hold or about to win).
-    if ctx.my_hold || (ctx.active_wars >= 2 && base.values[6] < 0) {
+    // B. Accept favorable peace on VP hold, losing 2+ wars, or threatened Constantinople; veto new
+    // wars if Walls <80% (earliest tier vs <75% repair in `byzantium` and <=60% peace in `diplomacy`).
+    let byz_cap_threatened = view.faction_of(view.me) == legatum_core::Faction::Byzantium
+        && !view
+            .rule_experiments
+            .rule_off(legatum_core::experiments::FactionRule::ByzantiumCollapse)
+        && base.own_cities >= 2
+        && view.cities.iter().any(|c| {
+            c.owner == view.me
+                && c.is_capital
+                && ((c.walls_max_hp > 0 && c.walls_hp * 5 < c.walls_max_hp * 4)
+                    || view.units.iter().any(|u| {
+                        u.military
+                            && u.kind != UnitKind::Scout
+                            && !u.owner.is_barbarian()
+                            && view.at_war(view.me, u.owner)
+                            && u.pos.distance(c.pos) <= 6
+                    }))
+        });
+    if byz_cap_threatened {
+        for o in orders.iter() {
+            if let Order::DeclareWar { against, .. } = *o {
+                let s = view.standings.iter().find(|s| s.team == against);
+                let vp = s.map_or(0, |s| s.vp as i32);
+                let threat = s.is_some_and(|s| s.victory_hold.is_some())
+                    || vp + 4 >= ctx.vp_target
+                    || (vp == best_rival_vp && vp >= ctx.my_vp + 3);
+                if !threat && !has_same_turn_attack_against(view, orders, against) {
+                    vetoed_targets.insert(against);
+                }
+            }
+        }
+        orders.retain(
+            |o| !matches!(o, Order::DeclareWar { against, .. } if vetoed_targets.contains(against)),
+        );
+    }
+    if ctx.my_hold || (ctx.active_wars >= 2 && base.values[6] < 0) || byz_cap_threatened {
         let already_responded: BTreeSet<_> = orders
             .iter()
             .filter_map(|o| match o {
-                Order::RespondToProposal { proposal, .. } => Some(*proposal),
+                Order::RespondToProposal {
+                    proposal, accept, ..
+                } if !byz_cap_threatened || *accept => Some(*proposal),
                 _ => None,
             })
             .collect();
@@ -582,6 +632,9 @@ fn refine_diplomacy(
             if proposer_vp_threat {
                 continue;
             }
+            orders.retain(
+                |o| !matches!(o, Order::RespondToProposal { proposal, .. } if *proposal == prop.id),
+            );
             orders.push(Order::RespondToProposal {
                 proposal: prop.id,
                 accept: true,
@@ -633,6 +686,7 @@ fn refine_gold_spending(
     ctx: &StrategicContext,
     faction: legatum_core::Faction,
     posture: WinPosture,
+    byz_city_buy_reserve: i32,
     orders: &mut Vec<Order>,
 ) {
     if view.turn < 15 {
@@ -849,7 +903,8 @@ fn refine_gold_spending(
                 };
                 if !is_military(unit)
                     || unit == UnitKind::Scout
-                    || (is_swiss && data::unit_era_tier(unit) + 1 < view.era_of(me))
+                    || ((is_swiss || faction == legatum_core::Faction::Byzantium)
+                        && data::unit_era_tier(unit) + 1 < view.era_of(me))
                 {
                     continue;
                 }
@@ -877,8 +932,12 @@ fn refine_gold_spending(
                 {
                     continue;
                 }
-                let s = data::unit_stats_for(faction, unit);
-                let power = i64::from(s.strength.max(s.ranged));
+                let power = if faction == legatum_core::Faction::Byzantium {
+                    i64::from(legatum_core::army::fresh_value(faction, unit))
+                } else {
+                    let s = data::unit_stats_for(faction, unit);
+                    i64::from(s.strength.max(s.ranged))
+                };
                 let score = power * 1000 / i64::from(cost.max(1));
                 let cand = (score, cost, c.id, opt.item);
                 if best_mil.is_none_or(|b| cand.0 > b.0) {
@@ -893,7 +952,14 @@ fn refine_gold_spending(
     }
 
     // Case 2: Large treasury surplus at peace -> invest in highest-ROI Science/Production building.
-    let econ_buy_reserve = 220;
+    let econ_buy_reserve = if faction == legatum_core::Faction::Byzantium
+        && ctx.active_wars == 0
+        && ctx.threatened_cities == 0
+    {
+        220.max(byz_city_buy_reserve)
+    } else {
+        220
+    };
     let techs_done = view.research.current.is_none() && view.research.available.is_empty();
     if available_gold >= 380 && ctx.threatened_cities == 0 {
         let base_prob = i64::from(base.win_prob_bps());
@@ -1335,5 +1401,56 @@ mod tests {
             .unwrap()
             .faction = Faction::Germany;
         assert!(buys(&mut mem, &view, lab));
+    }
+
+    #[test]
+    fn refine_research_strips_conflicting_queue_when_view_matches() {
+        use legatum_core::TechId;
+
+        let mut view = ViewBuilder::new(20, 14)
+            .city(1, ME, Hex::new(4, 5), 6)
+            .city(2, ENEMY, Hex::new(14, 5), 6)
+            .known_techs(&[])
+            .build();
+        view.turn = 20;
+        view.research
+            .available
+            .retain(|o| matches!(o.tech, TechId::Writing | TechId::Masonry));
+        assert_eq!(view.research.available.len(), 2);
+        for opt in &mut view.research.available {
+            opt.cost.total = if opt.tech == TechId::Writing { 40 } else { 200 };
+        }
+
+        let scripted = Order::SetResearchQueue {
+            techs: vec![TechId::Masonry, TechId::Writing],
+        };
+        let mut mem = WinPlanMemory::default();
+
+        // Turn T: view.research.queue is empty; win_plan overrides scripted order to [Writing, Masonry].
+        let t1 = refine_turn(&mut mem, &view, vec![scripted.clone()]);
+        let chosen = t1
+            .iter()
+            .find_map(|o| match o {
+                Order::SetResearchQueue { techs } => Some(techs.clone()),
+                _ => None,
+            })
+            .expect("win_plan should override scripted research queue on turn T");
+        assert_eq!(chosen, vec![TechId::Writing, TechId::Masonry]);
+
+        // Turn T+1: view.research.queue already matches win_plan's choice, while scripted
+        // research.rs emits its conflicting SetResearchQueue again. win_plan must strip the
+        // conflicting order so the live queue is preserved instead of ping-ponging.
+        view.turn = 21;
+        view.research.queue = chosen;
+        view.research.current = Some(TechId::Writing);
+        view.research.progress = 10;
+        view.research.turns_left = Some(5);
+
+        let t2 = refine_turn(&mut mem, &view, vec![scripted]);
+        assert!(
+            !t2.iter()
+                .any(|o| matches!(o, Order::SetResearchQueue { .. })),
+            "conflicting scripted SetResearchQueue must be removed when view.research.queue already matches: {t2:?}"
+        );
     }
 }
