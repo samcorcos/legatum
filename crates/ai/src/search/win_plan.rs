@@ -692,8 +692,10 @@ fn refine_gold_spending(
             .gold
     };
     let base_interest = swiss_interest_at(view.economy.gold);
-    let swiss_keeps_reserve = |after_spend: i32, extra_upkeep: i32| -> bool {
-        let post_gpt = net_gpt - base_interest + swiss_interest_at(after_spend) - extra_upkeep;
+    let swiss_keeps_reserve = |orders: &[Order], after_spend: i32, extra_units: i32| -> bool {
+        let post_gpt = crate::funding::projected_net_gold(view, orders, extra_units)
+            - base_interest
+            + swiss_interest_at(after_spend);
         after_spend >= legatum_core::goals::SWISS_HOARD_GOLD
             && after_spend + post_gpt >= legatum_core::goals::SWISS_HOARD_GOLD
     };
@@ -762,7 +764,7 @@ fn refine_gold_spending(
 
         for (_, cost, uid, need) in candidates {
             if available_gold - cost < upgrade_reserve
-                || (swiss_strict && !swiss_keeps_reserve(available_gold - cost, 0))
+                || (swiss_strict && !swiss_keeps_reserve(orders, available_gold - cost, 0))
             {
                 continue;
             }
@@ -840,14 +842,12 @@ fn refine_gold_spending(
                 let Some(cost) = opt.buy_cost else {
                     continue;
                 };
-                let extra_upkeep = opt
-                    .upkeep
-                    .as_ref()
-                    .map_or(0, |u| if u.free { 0 } else { u.rate });
+                let extra_units = i32::from(data::pays_upkeep(unit));
                 if opt.buy_block.is_some()
                     || opt.resource_blocker.is_some()
                     || available_gold - cost < mil_buy_reserve
-                    || (swiss_strict && !swiss_keeps_reserve(available_gold - cost, extra_upkeep))
+                    || (swiss_strict
+                        && !swiss_keeps_reserve(orders, available_gold - cost, extra_units))
                 {
                     continue;
                 }
@@ -917,7 +917,7 @@ fn refine_gold_spending(
                     || opt.resource_blocker.is_some()
                     || available_gold - cost < econ_buy_reserve
                     || ((swiss_strict || swiss_peace_save)
-                        && !swiss_keeps_reserve(available_gold - cost, 0))
+                        && !swiss_keeps_reserve(orders, available_gold - cost, 0))
                 {
                     continue;
                 }
@@ -1188,6 +1188,7 @@ mod tests {
             .city(1, ME, Hex::new(4, 5), 8)
             .city(2, ENEMY, Hex::new(14, 5), 6)
             .unit(7, ME, UnitKind::Spearman, Hex::new(5, 5))
+            .unit(8, ME, UnitKind::Spearman, Hex::new(5, 6))
             .build();
         view.turn = 220;
         view.diplomacy.legacy = false; // peace
@@ -1253,6 +1254,43 @@ mod tests {
             "198-Gold upgrade holds exact 5,000 end-of-turn treasury"
         );
 
+        // 2b. Nonempty incoming order list: 5,504 Gold, +4 GPT (55 interest), 2 existing paid
+        //     units, and an inherited 300-Gold Infantry BuyItem (+3 Swiss upkeep). After the
+        //     inherited buy (5,204 Gold, +1 projected GPT), a 203-Gold upgrade drops interest
+        //     55 -> 50 (-4 post-spend GPT) and ends at 4,997 < 5,000 (blocked), while 200 Gold
+        //     ends at exact 5,000 (allowed).
+        let inf_item = ProductionItem::Unit {
+            unit: UnitKind::Infantry,
+        };
+        view.economy.gold = 5_504;
+        view.economy.gold_per_turn.total = 4;
+        view.cities[0].detail.as_mut().unwrap().options =
+            vec![make_opt(&template, inf_item, 300, None)];
+        let incoming = vec![Order::BuyItem {
+            city: legatum_core::CityId(1),
+            item: inf_item,
+        }];
+        view.units
+            .iter_mut()
+            .find(|u| u.id == UnitId(7))
+            .unwrap()
+            .upgrade_cost = Some(203);
+        assert!(
+            !refine_turn(&mut mem, &view, incoming.clone())
+                .contains(&Order::UpgradeUnit { unit: UnitId(7) }),
+            "203-Gold upgrade after inherited Infantry buy drops end-of-turn treasury to 4,997"
+        );
+        view.units
+            .iter_mut()
+            .find(|u| u.id == UnitId(7))
+            .unwrap()
+            .upgrade_cost = Some(200);
+        assert!(
+            refine_turn(&mut mem, &view, incoming)
+                .contains(&Order::UpgradeUnit { unit: UnitId(7) }),
+            "200-Gold upgrade after inherited Infantry buy holds exact 5,000 end-of-turn treasury"
+        );
+
         // 3. Wartime military buy upkeep + obsolete-unit filter reaching the wartime branch.
         let mut war = ViewBuilder::new(20, 14)
             .faction(Faction::Switzerland)
@@ -1260,6 +1298,8 @@ mod tests {
             .city(1, ME, Hex::new(4, 5), 8)
             .city(2, ENEMY, Hex::new(10, 5), 6)
             .unit(9, ENEMY, UnitKind::Infantry, Hex::new(8, 5))
+            .unit(10, ME, UnitKind::Infantry, Hex::new(1, 1))
+            .unit(11, ME, UnitKind::Infantry, Hex::new(1, 2))
             .build();
         war.turn = 220;
         war.diplomacy.legacy = true; // at war with ENEMY
