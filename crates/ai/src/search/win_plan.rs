@@ -644,11 +644,31 @@ fn refine_gold_spending(
     let spent = crate::air::planned_gold_spent(view, orders);
     let mut available_gold = view.economy.gold - spent;
     let net_gpt = view.economy.gold_per_turn.total;
+    let swiss_hoard_held = faction == legatum_core::Faction::Switzerland
+        && view.faction_goal.as_ref().is_some_and(|g| g.done);
+    let swiss_saving_wins = faction == legatum_core::Faction::Switzerland
+        && !swiss_hoard_held
+        && view.standings.iter().any(|s| {
+            s.team == view.team && s.vp + legatum_core::goals::spec(faction).vp >= s.target
+        });
+    let swiss_floor = legatum_core::goals::SWISS_HOARD_GOLD + (-net_gpt).max(0);
+    let swiss_strict = swiss_hoard_held || swiss_saving_wins;
+    let swiss_peace_save = faction == legatum_core::Faction::Switzerland
+        && !swiss_strict
+        && ctx.active_wars == 0
+        && ctx.threatened_cities == 0
+        && net_gpt > 0
+        && view.economy.gold + net_gpt * 80 >= legatum_core::goals::SWISS_HOARD_GOLD;
     let upgrade_reserve = if net_gpt < 0 {
         140 + (-net_gpt) * 6
     } else {
         80
-    };
+    }
+    .max(if swiss_strict || swiss_peace_save {
+        swiss_floor
+    } else {
+        0
+    });
 
     // Track remaining spare strategic supply after orders already in `orders`.
     let mut spare_supply: BTreeMap<Resource, i32> =
@@ -744,7 +764,7 @@ fn refine_gold_spending(
         .collect();
 
     // Case 1: Pressing war / VP hold defense military unit buy when army is not already dominant.
-    let mil_buy_reserve = 160;
+    let mil_buy_reserve = 160.max(if swiss_strict { swiss_floor } else { 0 });
     if matches!(
         posture,
         WinPosture::PressDomination | WinPosture::VpHoldDefense
@@ -776,7 +796,11 @@ fn refine_gold_spending(
                 let ProductionItem::Unit { unit } = opt.item else {
                     continue;
                 };
-                if !is_military(unit) || unit == UnitKind::Scout {
+                if !is_military(unit)
+                    || unit == UnitKind::Scout
+                    || (faction == legatum_core::Faction::Switzerland
+                        && data::unit_era_tier(unit) + 1 < view.era_of(me))
+                {
                     continue;
                 }
                 let Some(cost) = opt.buy_cost else {
@@ -816,8 +840,13 @@ fn refine_gold_spending(
     }
 
     // Case 2: Large treasury surplus at peace -> invest in highest-ROI Science/Production building.
-    let econ_buy_reserve = 220;
-    if available_gold >= 380 && ctx.threatened_cities == 0 {
+    let econ_buy_reserve = 220.max(if swiss_strict || swiss_peace_save {
+        swiss_floor
+    } else {
+        0
+    });
+    let techs_done = view.research.current.is_none() && view.research.available.is_empty();
+    if available_gold >= 380.max(econ_buy_reserve) && ctx.threatened_cities == 0 {
         let base_prob = i64::from(base.win_prob_bps());
         let mut best_bldg: Option<(i64, i32, legatum_core::CityId, ProductionItem)> = None;
         for c in view.cities.iter().filter(|c| c.owner == me) {
@@ -857,6 +886,12 @@ fn refine_gold_spending(
                 }
                 let stats = data::building_stats_for(faction, building);
                 if stats.yields.science <= 0 && stats.yields.production <= 0 {
+                    continue;
+                }
+                if faction == legatum_core::Faction::Switzerland
+                    && techs_done
+                    && stats.yields.production <= 0
+                {
                     continue;
                 }
                 let proj = base.with_delta(
