@@ -71,7 +71,7 @@ Medians are computed separately. This is a local regression benchmark, not a hos
 | Surface | Trigger | Grows with | Watched by |
 | --- | --- | --- | --- |
 | JS heap and WASM memory over a whole game | playing | turns, views kept | `growth_profile` (native); one Mac sample 2026-11-22 (flat, 54 to 60 MB) |
-| Image and canvas memory (terrain chunks at each zoom level, decoded sprites) | zooming, eras seen | device pixel ratio, levels visited | Terrain chunk cache capped at `MAX_CHUNKS` (110) and `MAX_CACHED_LEVELS` (3 distinct non-stand-in zoom levels, `app/src/map/chunkCache.ts`), with explicit `dispose()` on cache eviction and `WorldBackdrop` unmount; decoded sprites still **unwatched** |
+| Image and canvas memory (terrain chunks at each zoom level, decoded sprites) | zooming, eras seen | device pixel ratio, levels visited | Terrain chunk cache eviction targets `max(base, pinned + 16)` (`cacheLimit` with `CACHE_SLACK = 16`, where `base` is 64 on WebKit browsers matched by `flushDeferredChunkDraws` and `MAX_CHUNKS` = 110 elsewhere) and `MAX_CACHED_LEVELS` (3 distinct non-stand-in zoom levels, `app/src/map/chunkCache.ts`), with explicit `dispose()` freeing cached chunks and auxiliary canvases on cache eviction and `WorldBackdrop` unmount; decoded sprites still **unwatched** |
 | Browser storage: autosave, archive, preferences (22 files touch it) | every turn, settings | save size, games kept | Safe storage wrapper (`app/src/platform/storage.ts`) guards `QuotaExceededError` and `SecurityError` across storage call sites (`storage.test.ts`); quota telemetry still **unwatched** in uploads |
 
 ## 5. Network
