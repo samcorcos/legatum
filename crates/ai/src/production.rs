@@ -3002,7 +3002,24 @@ impl Planner<'_> {
             };
             // Gene `swiss_playbook`: the Redoubt first; Gold buys the shooter if an attack
             // actually comes (`buy_emergency_defender`, door defense).
-            let first = if shooter_here || self.walls_beat_arrival(c) || self.redoubt_garrison() {
+            // Gene `unknown_rush_eta`: Walls that miss the deadline (`walls_beat_arrival`) no
+            // longer stand in for a garrison, and the body that holds the city comes first: a
+            // melee-line defender (#1262, rome-2 storm: Hard India lost its only city in 64 of
+            // 64 runs with Walls first, 61 with an Archer first, 2 with a Spearman first).
+            let missed = self.hard_defense()
+                && self.decisions.unknown_rush_eta > 0
+                && self.decisions.walls_before_shooter > 0
+                && !self.walls_beat_arrival(c);
+            let first = if missed {
+                composition::MELEE_LADDER
+                    .into_iter()
+                    .map(|unit| ProductionItem::Unit { unit })
+                    .find(|i| {
+                        c.detail
+                            .as_ref()
+                            .is_some_and(|d| d.options.iter().any(|o| o.item == *i && o.turns > 0))
+                    })
+            } else if shooter_here || self.walls_beat_arrival(c) || self.redoubt_garrison() {
                 None
             } else {
                 composition::RANGED_LADDER
