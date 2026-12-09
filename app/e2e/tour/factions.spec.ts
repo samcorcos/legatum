@@ -3,6 +3,7 @@ import { revealSidebar } from '../sidebarAssertions';
 // `npx playwright test e2e/tour/factions`. Shots land in test-results/screen-tour/<size>/factions/.
 import { test, expect, soloContext } from '../fixtures';
 import { endPlanning } from '../turnActions';
+import { openRivals } from '../rivalsDrawer';
 import { coreFixture } from '../../src/test/coreFixture';
 import { wallsFixture } from '../../src/test/wallsFixture';
 import { forgeWallsFixture } from '../../src/test/forgeWallsFixture';
@@ -122,11 +123,13 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       expect(me.sakoku_turns).toBe(1);
       expect(me.faction_goal_done).toBe(false);
       // Closed: the race row carries the public count, and the action row offers the reopening.
-      await expect(page.locator('[data-testid="closed-chip"]').first()).toHaveText('1/30');
-      await expect(page.locator('[data-goal-action="Sakoku"] button.goal-action-btn')).toHaveText(/Reopen the country/);
+      await openRivals(page);
+      await expect(page.locator(`[data-testid="closed-chip"][data-owner="${view.me}"]`)).toHaveText('1/30');
       await page.mouse.move(5, size.height / 2);
       await expectRaceWhole(page);
       await shot(page, size, '88-sakoku-closed');
+      await page.getByRole('button', { name: 'Close Rivals table' }).click();
+      await expect(row.getByRole('button', { name: /^Reopen the country/ })).toBeVisible();
     }
 
     const other = await soloContext(browser, { baseURL, viewport: { width: size.width, height: size.height } });
