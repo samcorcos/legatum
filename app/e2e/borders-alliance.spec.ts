@@ -5,6 +5,7 @@ import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
+import { openRivals } from './rivalsDrawer';
 import { coreFixture } from '../src/test/coreFixture';
 import { diplomacyState } from '../src/test/diplomacyFixture';
 
@@ -65,6 +66,7 @@ for (const size of SIZES) {
       // They left our Alliance inside its protected window on turn 8.
       s.diplomacy!.betrayals = [{ by: 1, against: 0, turn: 8, until: 28 }];
       await load(page, coreFixture(s), 12);
+      await openRivals(page);
       await page.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
       const inbox = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
       await inbox.locator('.empire-pick').first().click();
@@ -75,6 +77,7 @@ for (const size of SIZES) {
     test("an empire you haven't met is hidden: one line counts it, no offers", async ({ page }) => {
       const s = diplomacyState(12, { strangers: true });
       await load(page, coreFixture(s), 12);
+      await openRivals(page);
       await page.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
       const inbox = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
       await expect(inbox.locator('.empire-pick')).toHaveCount(0);
@@ -91,6 +94,7 @@ for (const size of SIZES) {
       await expect(page.locator('.tip-bubble:not([hidden])')).toContainText('Treaty upkeep: Alliance with');
       await shot(page, size.name, '05-economy-gold');
       await page.keyboard.press('Escape');
+      await openRivals(page);
       await page.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
       await expect(page.getByRole('dialog', { name: 'Diplomacy', exact: true })).toContainText('Protected until turn 20');
       await shot(page, size.name, '06-diplomacy-allied');
