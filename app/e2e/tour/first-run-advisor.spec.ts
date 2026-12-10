@@ -121,9 +121,12 @@ for (const size of SIZES) test.describe(`first run with advisor ${size.name}`, (
     for (let i = 0; i < 2; i++) {
       await expect(card).toHaveAttribute('data-advisor-id', 'research');
       const instruction = await card.locator('.advisor-step strong').textContent();
-      const next = /^Shift\+click (.+) \(or click \+\) to queue it next\.$/.exec(instruction ?? '')?.[1];
+      const next = /^Click \+ on (.+) to queue it next\.$/.exec(instruction ?? '')?.[1];
       expect(next, 'the advisor names the next queued technology').toBeTruthy();
-      await tech.locator('.tree-node', { has: page.locator('.tn-head b', { hasText: new RegExp(`^${next}$`) }) }).click({ modifiers: ['Shift'] });
+      // The ring sits on the card's + (shown while ringed), so the click the advisor asks for queues it.
+      const add = tech.locator('.tree-node-wrap', { has: page.locator('.tn-head b', { hasText: new RegExp(`^${next}$`) }) }).getByTestId('tree-add-queue');
+      await expect(add).toBeVisible();
+      await add.click();
     }
     await expect(tech.getByTestId('tree-order-badge')).toHaveCount(3);
     // With the plan queued, the advisor rings Close.
