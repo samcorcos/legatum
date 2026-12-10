@@ -51,10 +51,15 @@ export function warmImages(urls: string[], idle: Idle = (globalThis as { request
 
 /**
  * One lane for the sets below: each waits for the one asked for before it, so the first (the tech tree's) has the
- * connection to itself and is not sharing it three ways when the player opens the tree.
+ * connection to itself and is not sharing it three ways when the player opens the tree. The wait is capped at
+ * `LANE_WAIT_MS` from when a set is asked for, so one stalled request cannot hold every later set.
  */
+export const LANE_WAIT_MS = 4000;
 let lane: Promise<void> = Promise.resolve();
-const queueWarm = (urls: string[], atOnce = AT_ONCE, idle?: Idle): void => { lane = lane.then(() => warmImages(urls, idle, atOnce)); };
+export const queueWarm = (urls: string[], atOnce = AT_ONCE, idle?: Idle): void => {
+  const cap = new Promise<void>((go) => setTimeout(go, LANE_WAIT_MS));
+  lane = Promise.race([lane, cap]).then(() => warmImages(urls, idle, atOnce));
+};
 
 /** Once per page load, when a game is on screen. Ask for it after the tree and the plates: it is several hundred files. */
 export function warmSmallArt(): void {
