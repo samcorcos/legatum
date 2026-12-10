@@ -754,11 +754,11 @@ impl City {
         // A newer form of the same unit keeps the line's progress; anything else banks it.
         if !upgrade
             && let Some(
-            old @ (ProductionItem::Unit { .. }
-            | ProductionItem::Building { .. }
-            | ProductionItem::Wonder { .. }
-            | ProductionItem::Improvement { .. }),
-        ) = previous
+                old @ (ProductionItem::Unit { .. }
+                | ProductionItem::Building { .. }
+                | ProductionItem::Wonder { .. }
+                | ProductionItem::Improvement { .. }),
+            ) = previous
         {
             self.bank(old, carried);
             carried = 0;
