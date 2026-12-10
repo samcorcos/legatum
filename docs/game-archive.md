@@ -6,7 +6,7 @@ overrides the default, and `--archive-dir <directory>` overrides the environment
 The archive is private local data, outside the repository. Games played in the browser stay in that
 browser (below) until they are exported. Histories from the Mac app, before it was dropped on
 2026-11-22, are in the same `~/LegatumData/archive` on that Mac.
-The one upload is the hosted web build's: with `LEGATUM_GAMES_URL` set it sends each game's recording, every
+The one upload is the hosted web build's: with `LEGATUM_GAMES_URL` set it sends ordinary game recordings, every
 seat renamed to its default (`Recording::anonymized`, replayed so the hashes still match), to the R2 bucket behind
 `infra/games` (see `infra/games/README.md` and the README's Privacy section).
 

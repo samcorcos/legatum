@@ -113,6 +113,16 @@ export function meetAll(s: MState): void {
   if (s.diplomacy) s.diplomacy.contacts = teams.flatMap((a, i) => teams.slice(i + 1).map((b): [number, number] => [a, b]));
 }
 
+/** Load one arranged state through the editable fixture and the raw WASM save paths. */
+export function loadFixturePair(s: MState, makeCore: () => WasmClient) {
+  refreshVision(s);
+  const fixtureClient = new FixtureClient();
+  fixtureClient.load(JSON.stringify(s));
+  const core = makeCore();
+  core.load(coreFixture(s));
+  return { fixtureClient, core };
+}
+
 /** Resolve an arranged scene in Rust; callers may copy only the derived field they need. */
 export function resolveFixture(s: MState, orders: Record<number, Order[]> = {}): MState {
   const client = new FixtureClient();
