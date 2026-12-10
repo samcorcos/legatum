@@ -996,6 +996,33 @@ pub fn apply_unit_orders(
             }
         }
     }
+    // Campaign membership is a free action (`campaigns`): it resolves before the unit orders and
+    // never uses the unit's one order this turn.
+    for (&player, os) in orders {
+        let team = state.team_of(player);
+        let at_war_now: BTreeSet<TeamId> = declared
+            .iter()
+            .filter_map(|(a, b)| (*a == team).then_some(*b))
+            .collect();
+        let mut joined = BTreeSet::new();
+        for order in os.iter() {
+            let Order::SetCampaign { unit, city } = order else {
+                continue;
+            };
+            let fail = |reason: String| Event::OrderFailed { player, reason };
+            if !joined.insert(*unit) {
+                events.push(fail(format!(
+                    "Unit {} already had a campaign order this turn; extra order ignored",
+                    unit.0
+                )));
+                continue;
+            }
+            match crate::campaigns::check(state, player, *unit, *city, &at_war_now) {
+                Ok(()) => crate::campaigns::apply(state, player, *unit, *city),
+                Err(reason) => events.push(fail(reason)),
+            }
+        }
+    }
     for (&player, os) in orders {
         let mut acted = BTreeSet::new();
         let mut view = None;

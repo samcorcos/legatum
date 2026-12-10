@@ -268,6 +268,7 @@ impl ViewBuilder {
                 units: Default::default(),
                 cities: Default::default(),
                 failed_city_sites: Default::default(),
+                campaigns: Vec::new(),
                 city_gap_blocked: Default::default(),
                 observed_threats: Vec::new(),
                 barbarian_camps: Vec::new(),
@@ -499,6 +500,8 @@ impl ViewBuilder {
             goto: None,
             path: Vec::new(),
             automation: None,
+            campaign: None,
+            prepared: false,
             standing_order: None,
             needs_orders: false,
             attack_target: None,
@@ -952,6 +955,9 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
                     "promotion {perk:?} not available for {unit:?}"
                 );
                 assert!(acted.insert(*unit), "two unit orders for {unit:?}");
+            }
+            Order::SetCampaign { unit, .. } => {
+                own_unit(*unit);
             }
             Order::RenameUnit { unit, .. } => {
                 let u = own_unit(*unit);

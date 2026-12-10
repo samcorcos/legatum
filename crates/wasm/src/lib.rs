@@ -3123,6 +3123,51 @@ pub fn explore_step(view_json: &str, unit: u32) -> Result<String, JsError> {
     js(explore_step_json(view_json, unit))
 }
 
+/// A player campaign's orders for this turn and its phase (#1431): Hard's tactical planner
+/// pinned on `city`, for exactly the `members` (a JSON array of unit ids), planned only from the
+/// seat's own fogged view. Stateless: a fresh Hard brain each call. `orders` omitted (`plan`
+/// false) gives the phase alone, for the campaign card.
+#[wasm_bindgen]
+pub fn campaign_orders(
+    view_json: &str,
+    city: u32,
+    members_json: &str,
+    plan: bool,
+) -> Result<String, JsError> {
+    js(guard(|| {
+        campaign_orders_json(view_json, city, members_json, plan)
+    }))
+}
+
+pub fn campaign_orders_json(
+    view_json: &str,
+    city: u32,
+    members_json: &str,
+    plan: bool,
+) -> Result<String, String> {
+    let view: PlayerView =
+        serde_json::from_str(view_json).map_err(|e| format!("invalid view: {e}"))?;
+    let members: Vec<legatum_core::UnitId> =
+        serde_json::from_str(members_json).map_err(|e| format!("invalid members: {e}"))?;
+    let city = legatum_core::CityId(city);
+    if !plan {
+        return to_json(&legatum_ai::campaign_status(&view, city, &members));
+    }
+    let faction = view
+        .players
+        .iter()
+        .find(|p| p.id == view.me)
+        .map(|p| p.faction)
+        .ok_or("the view has no player for its seat")?;
+    let brain = legatum_ai::ScriptedBrain::with_difficulty(
+        faction,
+        0,
+        view.me,
+        legatum_core::AiDifficulty::Hard,
+    );
+    to_json(&brain.campaign_plan(&view, city, &members))
+}
+
 /// The in-game advisor: what a Hard AI would order for this seat this turn, planned only from the
 /// seat's own fogged view (no hidden information, pillar 6). The client explains each order in
 /// plain words and never submits them itself.
