@@ -110,9 +110,13 @@ for (const size of SIZES) test.describe(`unit north ${size.name}`, () => {
         emptyStrip = { box: strip, px: await pixels(page, strip) };
         continue;
       }
-      // The banner reads the same whatever stands around it. The slack is for the token showing through the
-      // gap between the plate and the meters and past the plate's pointed ends (about 2-3% on the hex above).
-      expect.soft(differing(reference, drawn), `${c}: banner pixels differ from the empty case`).toBeLessThan(0.05);
+      // An overlapping token intentionally fades the banner. A token elsewhere keeps the original opacity.
+      const overlapped = c === 'ne' || c === 'nw' || c === 'two-up';
+      if (overlapped) {
+        expect.soft(differing(reference, drawn), `${c}: the overlapping token fades the banner`).toBeGreaterThan(0.2);
+      } else {
+        expect.soft(differing(reference, drawn), `${c}: the unobstructed banner stays the same`).toBeLessThan(0.05);
+      }
       // A token on the hex above is raised so its head shows above the banner, not hidden behind it.
       if (unit && (c === 'ne' || c === 'nw')) {
         expect.soft(differing(empty.get(c)!, await pixels(page, await above(page, banner, unit.pos))), `${c}: the token's head shows above the banner`).toBeGreaterThan(0.25);
