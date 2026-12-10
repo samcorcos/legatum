@@ -142,11 +142,21 @@ impl Planner<'_> {
             } else {
                 0
             };
+        let granaries_close_or_hold = self.inca_granaries_active()
+            && v.standings
+                .iter()
+                .find(|s| s.team == v.team)
+                .is_some_and(|s| {
+                    let short = s.target.saturating_sub(s.vp);
+                    let goal_vp = legatum_core::goals::spec(self.faction).vp;
+                    let holding = s.victory_hold.is_some();
+                    (self.goal_pending() && short <= goal_vp)
+                        || (holding
+                            && !self.goal_pending()
+                            && base_inca_food < legatum_core::goals::INCA_GRANARIES_NET_FOOD + 14)
+                });
         let food = local
-            * (if self.inca_granaries_active()
-                && (self.goal_pending()
-                    || base_inca_food < legatum_core::goals::INCA_GRANARIES_NET_FOOD + 20)
-            {
+            * (if granaries_close_or_hold {
                 200
             } else if self.research_signals().stalled_growth > 0
                 || (self.no_gold()

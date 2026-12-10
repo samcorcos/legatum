@@ -3559,15 +3559,11 @@ impl Planner<'_> {
         d: &legatum_core::view::CityDetail,
         want: Option<legatum_core::IndustryProject>,
     ) -> Option<ProductionItem> {
-        use legatum_core::IndustryProject::{Food, Gold, Science};
+        use legatum_core::IndustryProject::{Gold, Science};
         let project = want.unwrap_or_else(|| {
             let research_done = self.view().research.known.len() >= legatum_core::TechId::ALL.len();
             if self.no_gold() {
-                if self.difficulty == AiDifficulty::Hard && research_done {
-                    Food
-                } else {
-                    Science
-                }
+                Science
             } else if self.view().economy.gold_per_turn.total <= 0 || research_done {
                 Gold
             } else {
