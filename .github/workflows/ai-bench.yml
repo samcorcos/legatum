@@ -50,7 +50,7 @@ on:
         default: "hard"
         type: string
       all_factions:
-        description: "Pass --all-factions (forces players=8; use a full roster cycle per shard for the selected refs)"
+        description: "Pass --all-factions (forces players=8; games per shard must be a whole number of roster cycles for the selected refs, e.g. 104 games for 13 factions)"
         required: false
         default: false
         type: boolean
@@ -137,8 +137,8 @@ jobs:
 
           if not (1 <= shards <= 16):
               sys.exit(f"shards must be 1..16, got {shards}")
-          if not (1 <= games <= 100):
-              sys.exit(f"games_per_shard must be 1..100, got {games}")
+          if not (1 <= games <= 160):
+              sys.exit(f"games_per_shard must be 1..160, got {games}")
           if not (2 <= players <= 8):
               sys.exit(f"players must be 2..8, got {players}")
           if diff not in ("easy", "normal", "hard"):

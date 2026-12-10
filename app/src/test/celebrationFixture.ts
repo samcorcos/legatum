@@ -8,13 +8,19 @@ import { soundHooksForMoments } from '../celebrate/feedback';
 import type { Event } from '../types';
 import { buildCombatPlan } from '../map/combatFx';
 
-export async function celebrationFixture(tier: Tier, count = 1): Promise<void> {
+async function startCelebrationFixture({ deals = false } = {}) {
   const client = new FixtureClient();
   const setup = await client.standardSetup('42', 'India', 'Byzantium', 'Your Dominion', 'Byzantium');
   setup.players[1].is_human = false;
+  if (deals) setup.deals = true;
   await client.newGame(setup);
   client.endTurn({});
-  const before = client.view(0), after = structuredClone(before);
+  const before = client.view(0);
+  return { client, before, after: structuredClone(before) };
+}
+
+export async function celebrationFixture(tier: Tier, count = 1): Promise<void> {
+  const { client, before, after } = await startCelebrationFixture();
   const city = after.cities.find((c) => c.owner === 0)!;
   const event: Event = tier === 'minor' ? { type: 'CityGrew', city: city.id, owner: 0, population: 3 }
     : tier === 'legendary' ? { type: 'ProductionCompleted', city: city.id, owner: 0, item: { kind: 'Building', building: 'HighlandParkFordPlant' } }
@@ -37,12 +43,7 @@ export async function celebrationFixture(tier: Tier, count = 1): Promise<void> {
 
 /** A cleared barbarian camp: the same popup treatment as a ruin. */
 export async function campCelebrationFixture(): Promise<void> {
-  const client = new FixtureClient();
-  const setup = await client.standardSetup('42', 'India', 'Byzantium', 'Your Dominion', 'Byzantium');
-  setup.players[1].is_human = false;
-  await client.newGame(setup);
-  client.endTurn({});
-  const before = client.view(0), after = structuredClone(before);
+  const { client, before, after } = await startCelebrationFixture();
   const city = after.cities.find((c) => c.owner === 0)!;
   const cleared: Event = { type: 'BarbarianCampCleared', camp: 1, at: city.pos, by: 0, unit: 2, gold: 50 };
   const events: Event[] = [cleared];
@@ -65,12 +66,7 @@ export async function campCelebrationFixture(): Promise<void> {
  * ordinary cards behind it.
  */
 export async function unlockCelebrationFixture(buildable = true, researching = true, others = 0): Promise<void> {
-  const client = new FixtureClient();
-  const setup = await client.standardSetup('42', 'India', 'Byzantium', 'Your Dominion', 'Byzantium');
-  setup.players[1].is_human = false;
-  await client.newGame(setup);
-  client.endTurn({});
-  const before = client.view(0), after = structuredClone(before);
+  const { client, before, after } = await startCelebrationFixture();
   const city = after.cities.find((c) => c.owner === 0)!;
   const workshop = { kind: 'Building' as const, building: 'Workshop' as const };
   city.detail!.options = city.detail!.options.filter((o) => !(o.item.kind === 'Building' && o.item.building === 'Workshop'));
@@ -96,12 +92,7 @@ type RewardKind = (typeof REWARD_KINDS)[number];
 
 /** One card per reward kind, for the emblem tour: each kind's own event on a founded India capital (or a Byzantium one when the kind needs it). */
 export async function rewardFixture(kind: RewardKind): Promise<void> {
-  const client = new FixtureClient();
-  const setup = await client.standardSetup('42', 'India', 'Byzantium', 'Your Dominion', 'Byzantium');
-  setup.players[1].is_human = false;
-  await client.newGame(setup);
-  client.endTurn({});
-  const before = client.view(0), after = structuredClone(before);
+  const { client, before, after } = await startCelebrationFixture();
   const city = after.cities.find((c) => c.owner === 0)!;
   const at = city.pos;
   if (kind === 'growth') {
@@ -140,13 +131,7 @@ export async function rewardFixture(kind: RewardKind): Promise<void> {
  * `gold` (positive: they paid us; negative: we paid them; 0: no Gold).
  */
 export async function treatyCelebrationFixture(kind: 'Peace' | 'Alliance' | 'OpenBorders' = 'OpenBorders', gold = 40): Promise<Event[]> {
-  const client = new FixtureClient();
-  const setup = await client.standardSetup('42', 'India', 'Byzantium', 'Your Dominion', 'Byzantium');
-  setup.players[1].is_human = false;
-  setup.deals = true;
-  await client.newGame(setup);
-  client.endTurn({});
-  const before = client.view(0), after = structuredClone(before);
+  const { client, before, after } = await startCelebrationFixture({ deals: true });
   const turn = after.turn;
   const them = after.players.find((p) => p.team === 1)!.id;
   const proposal = { id: 3, from: 0, to: 1, proposer: 0, kind, created_turn: turn - 2, respond_by: turn - 1, relation_version: 0, ...(gold ? { gold: -gold } : {}) };
@@ -175,12 +160,7 @@ export async function treatyCelebrationFixture(kind: 'Peace' | 'Alliance' | 'Ope
  * first-raid film (unless this game has seen it) and the looted city's card.
  */
 export async function raidCelebrationFixture(): Promise<void> {
-  const client = new FixtureClient();
-  const setup = await client.standardSetup('42', 'India', 'Byzantium', 'Your Dominion', 'Byzantium');
-  setup.players[1].is_human = false;
-  await client.newGame(setup);
-  client.endTurn({});
-  const before = client.view(0), after = structuredClone(before);
+  const { client, before, after } = await startCelebrationFixture();
   const city = after.cities.find((c) => c.owner === 0 && c.is_capital)!;
   const from = { q: city.pos.q + 1, r: city.pos.r };
   const events: Event[] = [

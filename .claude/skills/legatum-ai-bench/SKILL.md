@@ -45,7 +45,7 @@ gh workflow run ai-bench.yml \
   -f random_all_factions=true
 ```
 
-Both refs must support `--random-all-factions`. Leave `all_factions`, `factions`, `rotate_factions`, and `include_faction` unset. This example runs one descriptive batch of 1,600 games. Pool additional disjoint batches, then manually verify provenance and the 1,536 observed seats per faction needed for target selection. The census helper marks pooled results descriptive until that provenance is checked. Keep the balanced eight-player `--all-factions` mode for reproducing earlier benchmarks on compatible refs.
+Both refs must support `--random-all-factions`. Leave `all_factions`, `factions`, `rotate_factions`, and `include_faction` unset. This example runs one descriptive batch of 1,600 games. Pool additional disjoint batches, then manually verify provenance and the 1,536 observed seats per faction needed for target selection. The census helper marks pooled results descriptive until that provenance is checked. Keep the balanced eight-player `--all-factions` mode (`players=8`, `all_factions=true`, `games_per_shard=104` with 13 factions) for reproducing earlier benchmarks on compatible refs.
 
 ### 3. Single-faction 6-player benchmark (`--include-faction`, standard method)
 
@@ -100,5 +100,5 @@ The summary (`tools/sim/summarize_matrix.py`) validates complete shard/seed cove
 
 - **Scope:** Pair the hosted matrix with the public human gate (`tools/sim/human_bench.py`, `docs/sim-results/human-bench/README.md`): recorded human games replayed against the candidate from turn 1, plus the checkpoint suite. A Hard default change needs its `Gate: PASS`. Do not require private out-of-Git tapes.
 - **Security:** `workflow_dispatch` only, `permissions: contents: read`, zero secrets, SHA-pinned actions.
-- **Shard cap:** `shards` is bounded to `1..16` and `games_per_shard` to `1..100` (each shard has a 30-minute timeout on 4 vCPUs; balanced `--all-factions` runs need a full roster cycle per shard, currently 104 games, so use the local CLI for that current mode or a compatible historical ref with a shorter cycle).
+- **Shard cap:** `shards` is bounded to `1..16` and `games_per_shard` to `1..160` (each shard has a 30-minute timeout on 4 vCPUs). Balanced eight-player `--all-factions` runs need a whole number of roster cycles per shard (8 x the faction count, 104 games with 13 factions).
 - **Determinism:** Every shard uses disjoint seeds `seed_start + shard * games_per_shard`, so baseline and candidate play the exact same seeds and rosters.
