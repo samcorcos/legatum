@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
-import { hexAt, neighbors, distance, tileIndex } from '../hex';
+import { hexAt, hexEq, neighbors, distance, tileIndex } from '../hex';
 import type { Event, Order, PlayerView, SupplyView } from '../types';
 import { advisorSuggestion } from './advisorModel';
 import { EARLY_WAR_TURNS, strategyTip, TIP_COOLDOWN, TIP_GAP } from './advisorTips';
@@ -105,6 +105,15 @@ describe('situational tips', () => {
       current: 0, acknowledge: true, tip: true,
     });
     expect(strategyTip(v, busy, false, { kind: 'city', id: city.id }, [], null, {}, events, plan)?.current).toBe(1);
+    // A city holds one military unit: with two outside an empty city, one goes in and the rest stand beside it.
+    const second = { ...own, id: own.id + 8000, kind: 'Spearman' as const, pos: ring.find((h) => !v.units.some((u) => hexEq(u.pos, h)))! };
+    v.units.push(second);
+    expect(strategyTip(v, busy, false, null, [], null, {}, events, plan)?.detail).toBe(`You have 2 military units within 3 tiles: move one into ${city.name} and the rest beside it.`);
+    // A garrisoned city: units outside it go beside it, and the garrison is not counted.
+    const garrison = { ...own, id: own.id + 8001, kind: 'Spearman' as const, pos: city.pos };
+    v.units.push(garrison);
+    expect(strategyTip(v, busy, false, null, [], null, {}, events, plan)?.detail).toBe(`You have 2 military units within 3 tiles: move them beside ${city.name}.`);
+    v.units = v.units.filter((u) => u.id !== second.id && u.id !== garrison.id);
     // Once per declaration: the next turn, without the event, it does not come back.
     expect(strategyTip(v, { [id.slice(4)]: v.turn - 1, '#war': 1 }, false, null, [], null, {}, [], plan)?.id).not.toBe(id);
     // Not for a war your own team declared.
@@ -123,7 +132,7 @@ describe('situational tips', () => {
     city.detail!.options.filter((o) => o.item.kind === 'Unit').forEach((o) => { o.resource_blocker = 'Needs Iron'; });
     const walls = city.detail!.options.find((o) => o.item.kind === 'Building' && o.item.building === 'Walls');
     const quiet = strategyTip(v, {}, false, null, [], null, {}, events, [])!;
-    expect(quiet.why).toBe(`No enemy army is within 6 tiles of ${city.name}. It is your closest city to them.`);
+    expect(quiet.why).toBe(`You see no enemy army within 6 tiles of ${city.name}. It is your closest city to them.`);
     expect(quiet.steps[1]).toEqual(walls
       ? { instruction: `Build ${itemName(walls.item, v.players.find((p) => p.id === v.me)?.faction)}.`, target: { kind: 'control', name: 'build', value: itemKey(walls.item) } }
       : { instruction: 'Build a defender or Walls.', target: null });
