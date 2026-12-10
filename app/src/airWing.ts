@@ -6,7 +6,7 @@ import { guardRange, hasUnlimitedAirRange, isFighter, readyNotice, strikeRange }
 import { distance, hexAt, tileIndex, within } from './hex';
 import { atWar, barbariansSpareMe, warQueuedNow } from './diplomacy';
 import { isBarbarian, ownerName } from './barbarians';
-import { pendingAirOrder } from './orders';
+import { pendingAirOrder, queuedAircraftDisbands } from './orders';
 import type { AirPick, AircraftView, CityView, Hex, Order, PlayerView, UnitKind, UnitView } from './types';
 import { airRings, type AirOverlay } from './map/airOverlay';
 
@@ -46,7 +46,7 @@ const isHeld = (held: Hold | undefined, view: PlayerView, plane: number) => held
 const isAsleep = (held: Hold | undefined, plane: number) => !!held?.asleep?.includes(plane);
 
 export type AirState =
-  /** An air strike, recon, upgrade or rebase is queued. */
+  /** An air strike, recon, upgrade, rebase or disband is queued. */
   | { kind: 'ordered'; order: Order }
   /** Enemies in range and nothing decided yet: the player may strike. */
   | { kind: 'ready'; targets: number }
@@ -79,6 +79,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 export function airHeadline(plane: AircraftView, city: CityView, state: AirState, view?: PlayerView): string {
   const name = city.name;
   const unlimited = hasUnlimitedAirRange(plane.kind);
+  if (state.kind === 'ordered' && state.order.type === 'DisbandUnit') return 'Disbands at turn end';
   if (isFighter(plane.kind)) {
     if (state.kind === 'ordered') return state.order.type === 'AirStrike' ? 'Striking this turn, so it will not intercept' : state.order.type === 'AirRecon' ? 'Scouting this turn; it still guards' : state.order.type === 'UpgradeAircraft' ? 'Upgrading this turn' : 'Rebasing this turn, so it will not intercept';
     if (state.kind === 'ready') return `Ready: ${plural(state.targets, 'target')} within ${strikeRange(plane.kind)} tiles`;
@@ -179,11 +180,12 @@ export function reconBlocker(view: PlayerView, city: CityView, plane: AircraftVi
 /** Every own city in rebase range, including unavailable hangars and the reason they are full. */
 export function rebaseOptions(view: PlayerView, city: CityView, orders: Order[] = [], errors: { index: number }[] = []) {
   const validOrders = orders.filter((_, index) => !errors.some((error) => error.index === index));
+  const disbanded = new Set(queuedAircraftDisbands(view, orders, errors).map((plane) => plane.id));
   return view.cities
     .filter((candidate) => candidate.owner === view.me && candidate.id !== city.id)
     .map((candidate) => {
       const queued = validOrders.filter((order) => order.type === 'Rebase' && order.to === candidate.id).length;
-      const count = (view.aircraft ?? []).filter((aircraft) => aircraft.city === candidate.id).length + queued;
+      const count = (view.aircraft ?? []).filter((aircraft) => aircraft.city === candidate.id && !disbanded.has(aircraft.id)).length + queued;
       const cap = view.research.known.includes('StealthTechnology') ? 3 : RULES.airBaseCap;
       return { city: candidate, count, queued, cap, available: count < cap };
     });

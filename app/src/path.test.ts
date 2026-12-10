@@ -255,10 +255,10 @@ describe('Inca’s Warak’aq: Hills and Forest cost 1 move (core GameState::uni
     return { width: w, height: 1, me: 0, team: 0, units: [], cities: [], players: [{ id: 0, team: 0, faction }], research: { known: [] }, tiles } as unknown as PlayerView;
   }
 
-  it('crosses two consecutive rough tiles in a single turn while a standard Composite Archer takes two turns', () => {
+  it('crosses two consecutive rough tiles in a single turn while a standard Archer takes two turns', () => {
     const from = fromOffset(0, 0);
     const twoRough = [fromOffset(1, 0), fromOffset(2, 0)];
-    const mover = { kind: 'CompositeArcher' as const, owner: 0, max_moves: 2 };
+    const mover = { kind: 'Archer' as const, owner: 0, max_moves: 2 };
     const incaView = roughCorridor('Inca');
     const romeView = roughCorridor('Rome');
 
@@ -267,14 +267,14 @@ describe('Inca’s Warak’aq: Hills and Forest cost 1 move (core GameState::uni
 
     // Warak'aq pays 1 move each for Hills -> Forest: both steps resolve on turn 1.
     expect(planTurns(incaView, twoRough, from, 2, undefined, mover).map((s) => s.turn)).toEqual([1, 1]);
-    // Standard Composite Archer pays 2 moves each for Hills -> Forest: turn 1, then turn 2.
+    // Standard Archer pays 2 moves each for Hills -> Forest: turn 1, then turn 2.
     expect(planTurns(romeView, twoRough, from, 2, undefined, mover).map((s) => s.turn)).toEqual([1, 2]);
   });
 
   it('uses ordinary movement costs when inca_warakaq is ablated in rule_experiments.faction_rules_off', () => {
     const from = fromOffset(0, 0);
     const twoRough = [fromOffset(1, 0), fromOffset(2, 0)];
-    const mover = { kind: 'CompositeArcher' as const, owner: 0, max_moves: 2 };
+    const mover = { kind: 'Archer' as const, owner: 0, max_moves: 2 };
     const ablatedView = { ...roughCorridor('Inca'), rule_experiments: { faction_rules_off: ['inca_warakaq'] } } as PlayerView;
 
     expect(isWarakaq(ablatedView, mover)).toBe(false);

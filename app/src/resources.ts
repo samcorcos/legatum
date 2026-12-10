@@ -76,11 +76,6 @@ const YIELD_WORD: [keyof Yields, string][] = [
   ['science', 'Science'],
 ];
 
-/** "+1 Production" */
-function bonusText(r: Resource, b: Yields = RESOURCE_INFO[r].bonus): string {
-  return YIELD_WORD.filter(([k]) => b[k]).map(([k, w]) => `+${b[k]} ${w}`).join(', ');
-}
-
 /** "Uses 1 Iron" */
 export const needText = (r: Resource): string => `Uses 1 ${RESOURCE_INFO[r].name}`;
 
@@ -209,7 +204,8 @@ export const supplyRuleText = (r: Resource, faction?: string): string => `Each $
 export function resourceBenefitLines(r: Resource, known: readonly TechId[], faction?: string): string[] {
   const info = RESOURCE_INFO[r];
   const gain = nileYields(faction, improvementGain(r, known));
-  const lines = YIELD_WORD.some(([k]) => gain[k]) ? [`${bonusText(r, gain)} with ${aWorks(r)}`] : info.class === 'Strategic' ? [] : ['Nothing to build here: you have no Production'];
+  const bonus = YIELD_WORD.filter(([k]) => gain[k]).map(([k, word]) => `+${gain[k]} ${word}`).join(', ');
+  const lines = bonus ? [`${bonus} with ${aWorks(r)}`] : info.class === 'Strategic' ? [] : ['Nothing to build here: you have no Production'];
   if (info.class === 'Strategic') lines.push(`Supplies ${supplyPerDeposit(faction)} ${info.name} inside your borders, ${supplyPerDeposit(faction) + supplyPerMine(faction)} with ${aWorks(r)}`);
   return lines;
 }

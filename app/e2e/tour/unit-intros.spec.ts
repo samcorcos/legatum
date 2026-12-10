@@ -31,8 +31,9 @@ for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900
           await page.keyboard.press('Escape');
           await expect(card).toBeVisible();
         }
-        await expect(card.getByRole('button', { name: 'Continue', exact: true })).toBeFocused();
-        await card.getByRole('button', { name: 'Continue', exact: true }).scrollIntoViewIfNeeded();
+        const continueButton = card.getByRole('button', { name: /^Continue(?: Return)?$/ });
+        await expect(continueButton).toBeFocused();
+        await continueButton.scrollIntoViewIfNeeded();
         for (const element of await card.locator('h2, p, dl, button').all()) {
           const box = (await element.boundingBox())!;
           expect(box.x).toBeGreaterThanOrEqual(0);
@@ -47,7 +48,7 @@ for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900
           const rect = el.getBoundingClientRect();
           return el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
         })).toBe(true);
-        const button = (await card.getByRole('button', { name: 'Continue', exact: true }).boundingBox())!;
+        const button = (await continueButton.boundingBox())!;
         expect(button.y).toBeGreaterThanOrEqual(0); expect(button.y + button.height).toBeLessThanOrEqual(viewport.height);
         const help = card.getByRole('button', { name: 'How to Play', exact: true });
         await help.hover();

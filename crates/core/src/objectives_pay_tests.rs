@@ -541,6 +541,74 @@ fn a_triumph_retires_exactly_the_named_units() {
 }
 
 #[test]
+fn a_triumph_counts_and_retires_veteran_bombers() {
+    let mut s = card_game(Objective::Triumph, 2, 7);
+    let ground = veteran(&mut s, P0, at(4, 3), 3);
+    let home = capital(&s, P0);
+    let rival = capital(&s, P1);
+    let second_base = found(&mut s, P0, at(7, 3));
+    let bomber = |s: &mut GameState, city, level| {
+        crate::rules::air::base_new(s, city, UnitKind::Bomber);
+        let plane = s.aircraft.last_mut().unwrap();
+        plane.xp = crate::rules::promotion::threshold(level).unwrap();
+        plane.id
+    };
+    let first = bomber(&mut s, home, 4);
+    let second = bomber(&mut s, home, 3);
+    let green = bomber(&mut s, second_base, 2);
+    let foreign = bomber(&mut s, rival, 4);
+    crate::resources::update_supply(&mut s, &mut Vec::new());
+    assert_eq!(crate::resources::in_use(&s, P0, Resource::Oil), 3);
+
+    let view = crate::player_view(&s, P0);
+    let progress = view.objective_progress.iter().find(|p| p.era == 2).unwrap();
+    assert_eq!(progress.veterans, [first, ground, second]);
+    assert_eq!(
+        (progress.current, progress.target, progress.ready),
+        (3, 2, Some(true))
+    );
+    assert_eq!(
+        refusal(&s, pay_with(2, &[first, first])),
+        "A unit can retire only once"
+    );
+    for wrong in [green, foreign] {
+        assert!(refusal(&s, pay_with(2, &[first, wrong])).contains("Only your own units"));
+    }
+
+    for retirees in [[first, second], [ground, second]] {
+        let payment = pay_with(2, &retirees);
+        assert!(errors(&s, std::slice::from_ref(&payment)).is_empty());
+        let (after, events) = turn(&s, vec![payment]);
+        assert!(failures(&events, P0).is_empty());
+        assert_eq!(
+            scores(&events, P0),
+            [(2, 1, "Retired 2 units with 3 promotions".to_string())]
+        );
+        assert_eq!(
+            after.units.contains_key(&ground),
+            !retirees.contains(&ground)
+        );
+        let remaining: Vec<_> = after.aircraft.iter().map(|a| a.id).collect();
+        assert_eq!(remaining.contains(&first), !retirees.contains(&first));
+        assert!(!remaining.contains(&second));
+        assert!(remaining.contains(&green) && remaining.contains(&foreign));
+        assert_eq!(
+            crate::resources::in_use(&after, P0, Resource::Oil),
+            if retirees.contains(&first) { 1 } else { 2 }
+        );
+        assert!(after.player(P0).supply.iter().all(|r| !matches!(
+            r.user, crate::resources::SupplyUser::Unit { unit } if retirees.contains(&unit)
+        )));
+        assert!(
+            !events
+                .iter()
+                .any(|e| matches!(e, Event::UnitDestroyed { unit, .. } if retirees.contains(unit)))
+        );
+        crate::validation::check_state(&after).expect("a consistent state");
+    }
+}
+
+#[test]
 fn a_triumph_refuses_a_wrong_count_a_repeat_and_units_that_may_not_retire() {
     let mut s = card_game(Objective::Triumph, 2, 4);
     let a = veteran(&mut s, P0, at(4, 3), 3);

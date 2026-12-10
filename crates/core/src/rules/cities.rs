@@ -649,7 +649,7 @@ pub fn projected_raze_lost_aircraft(
     let pre_city = super::project_unit_orders_before_cities(state, player, &prospective);
     let sim_base = pre_city.after_units.as_ref().unwrap_or(state);
     let (_, sim, _) = validate_city_orders_with_evacuations(sim_base, player, &prospective);
-    let mut lost: Vec<UnitId> = state
+    let mut lost: Vec<UnitId> = sim_base
         .aircraft
         .iter()
         .filter(|a| a.city == city && !sim.aircraft.iter().any(|s| s.id == a.id))
@@ -834,14 +834,6 @@ pub fn projected_raze_lost_aircraft_from_view(
         .filter(|a| own_cities.contains(&a.city))
         .map(|a| (a.id, (a.city, a.kind)))
         .collect();
-    let initial_at_city: Vec<UnitId> = plane_city
-        .iter()
-        .filter_map(|(&id, &(c, _))| (c == city).then_some(id))
-        .collect();
-    if initial_at_city.is_empty() {
-        return Vec::new();
-    }
-
     let known_techs: BTreeSet<TechId> = view.research.known.iter().copied().collect();
     let cap = data::air_base_cap(&known_techs);
     let first_rebase = super::air::first_rebase_orders(&prospective);
@@ -852,6 +844,22 @@ pub fn projected_raze_lost_aircraft_from_view(
         .iter()
         .map(|s| (s.resource, s.supplied.total - s.used.total))
         .collect();
+    for (_, plane, order) in super::air::first_air_orders(&prospective) {
+        if matches!(order, Order::DisbandUnit { .. })
+            && let Some((_, kind)) = plane_city.remove(&plane)
+            && let Some(res) = crate::resources::unit_need(kind)
+        {
+            *spare_supply.entry(res).or_insert(0) += 1;
+        }
+    }
+    let initial_at_city: Vec<UnitId> = plane_city
+        .iter()
+        .filter_map(|(&id, &(c, _))| (c == city).then_some(id))
+        .collect();
+    if initial_at_city.is_empty() {
+        return Vec::new();
+    }
+
     apply_view_unit_orders_before_cities(view, &prospective, &mut gold, &mut spare_supply);
     let mut bought: BTreeSet<CityId> = BTreeSet::new();
     let mut settlers_bought: i32 = 0;
@@ -929,6 +937,8 @@ pub fn projected_raze_lost_aircraft_from_view(
                 let Some(base_cost) = opt.buy_cost else {
                     continue;
                 };
+                let is_air =
+                    matches!(item, ProductionItem::Unit { unit } if data::is_aircraft(unit));
                 let statically_blocked = matches!(
                     opt.buy_block,
                     Some(
@@ -938,11 +948,13 @@ pub fn projected_raze_lost_aircraft_from_view(
                             | economy::BuyBlock::NotBuyable
                             | economy::BuyBlock::WallsNeedProduction
                             | economy::BuyBlock::EgyptBuildingsNeedFood
-                            | economy::BuyBlock::NoSpawnTile
                             | economy::BuyBlock::UnderThreat
                     )
                 );
-                if statically_blocked {
+                // A full hangar is rechecked below against this turn's disbands and purchases.
+                if statically_blocked
+                    || (opt.buy_block == Some(economy::BuyBlock::NoSpawnTile) && !is_air)
+                {
                     continue;
                 }
                 let cost = if item
@@ -967,8 +979,6 @@ pub fn projected_raze_lost_aircraft_from_view(
                 {
                     continue;
                 }
-                let is_air =
-                    matches!(item, ProductionItem::Unit { unit } if data::is_aircraft(unit));
                 if is_air {
                     let used = plane_city.values().filter(|&&(c, _)| c == buy_city).count()
                         + purchased_hangar.get(&buy_city).copied().unwrap_or(0);

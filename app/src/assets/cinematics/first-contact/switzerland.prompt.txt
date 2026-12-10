@@ -1,5 +1,19 @@
-Switzerland first contact, 2026-11-28. Gemini Omni 1.2 Flash, AI Studio, 720p 16:9, 10 seconds. Full shot passed provisional visual review; automated speech screen returned no segments. Independent art/listening review pending. Period/wardrobe follows people-switzerland.prompt.txt; exact portrait identities not claimed.
+# First contact: Switzerland (#1221)
+# Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 8s, 720p Original -> Lanczos 1920x1080)
+# Date: 2026-12-09
+# Delivery: https://cinematics.playlegatum.com/first-contact/switzerland/e513ede8c3171f83adead42b6cb733574989ea318453eb22528a694409ccee15.mp4
+# SHA-256: e513ede8c3171f83adead42b6cb733574989ea318453eb22528a694409ccee15
+# Bytes: 1499998
+# Format: 1920x1080, 24 fps, 8.043 s, H.264 CRF 27 yuv420p + AAC 96k +faststart
 
-Ten-second first-contact cinematic: meeting two unnamed adult Swiss Confederates in a civic counting house around 1550. Eye-level medium shot, both seated upright at a solid timber table, equally prominent distinct natural faces. The man in a plain wool doublet and linen collar closes an unmarked account ledger; the woman in a restrained rust-red wool dress and white linen coif finishes placing a small coin beside a brass balance scale, then looks up at the arriving viewer and gestures toward the empty place across the table. He gives a small courteous nod. The scale has a broad horizontal beam and two large clearly visible hanging pans, stable construction, not held aloft. Quiet trust, practical civic confidence, welcoming attention. A slow restrained camera approach, natural hands, consistent faces and props. Pale stone walls, timber fittings and a broad window with distant Alpine peaks, cool blue-gray daylight and soft warm reflection. Refined painterly cinematic realism, cream, slate blue, subdued red and brass. Exactly two adults, no named rulers, national cross, coat of arms, flags, visible writing, numerals, captions, modern money or objects, fantasy or caricature. Sound: gentle coin touch, book closing and cloth only; no speech, singing, narration or music.
+## Prompt
+Full-frame 16:9 edge-to-edge live-action cinematography filling the entire frame from top edge to bottom edge with zero black bars. Single continuous unbroken one-take gentle dolly-in, zero cuts, zero transitions, zero wipes, zero fades. Crisp golden afternoon sunlight on a stone lakeside council terrace in an Alpine town around 1550 CE, overlooking a calm turquoise mountain lake, timber-gabled rooftops, and snow-dusted Alpine peaks in the clear distance. A dignified Alpine guildsman and councilwoman in dark charcoal-and-burgundy woven wool doublets, crisp white linen collars, and plain warm wool cloaks stand beside a sturdy oak table holding a closed leather-bound ledger and a rolled parchment treaty. Both step one calm pace forward away from the table with bare empty hands, pausing respectfully facing the camera as the councilwoman offers a composed open-palm welcoming gesture and gentle nod. Authentic carved stone, timber, wool fabric, and steady natural hands. Cool Alpine lake breeze, faint water lapping below, soft leather boots on flagstone, and distant mountain birds. Pure natural environmental audio only, zero voices, zero speech, zero music.
 
-Cut: ffmpeg -i switzerland-v1.mp4 -t 10.026667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=9.526667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=9.326667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart first-contact-switzerland.mp4
+## Final Cut Command
+# Source: Google Flow Omni 1.2 Flash 720p Original, Lanczos-scaled to 1920x1080.
+ffmpeg -y -i raw_720p.mp4 \
+  -vf "scale=1920:1080:flags=lanczos,setsar=1,fps=24,format=yuv420p,fade=t=in:st=0:d=0.35,fade=t=out:st=7.23:d=0.7" \
+  -af "afade=t=in:st=0:d=0.35,afade=t=out:st=7.23:d=0.7" \
+  -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p \
+  -c:a aac -b:a 96k -ar 48000 -ac 2 \
+  -movflags +faststart switzerland.mp4

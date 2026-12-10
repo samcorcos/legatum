@@ -87,10 +87,10 @@ export async function meetEveryone(page: Page) {
   await expect(page.locator('.rivals .rv-row.unmet')).toHaveCount(0);
 }
 
-/** Open the Score ledger from the Victory race (if it is not open already). */
+/** Open the Score ledger from the leader ribbon (if it is not open already). */
 export async function openLedger(page: Page) {
   const sheet = page.getByTestId('objective-sheet');
-  if (!await sheet.count()) await page.getByRole('region', { name: 'Victory race', exact: true }).getByRole('button', { name: 'Score ledger', exact: true }).click();
+  if (!await sheet.count()) await page.getByTestId('leader-ribbon-ledger').click();
   await expect(sheet).toBeVisible();
   return sheet;
 }

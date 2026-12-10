@@ -707,6 +707,11 @@ impl City {
         if self.producing == Some(item) {
             return self.production_stored;
         }
+        if self.carries_to(item) {
+            // A legacy purchase's share is forfeited on a switch; only earned Production carries.
+            let purchased = self.bought.as_ref().map_or(0, |bought| bought.progress);
+            return self.production_stored - purchased + self.banked(item);
+        }
         if matches!(item, ProductionItem::Project { .. }) {
             return 0;
         }
@@ -716,6 +721,15 @@ impl City {
             } else {
                 self.production_stored
             }
+    }
+
+    /// Whether switching the active build to `item` carries its progress over: `item` is a newer
+    /// form of the unit being built (`data::is_newer_form`), so a unit line's progress is never
+    /// stranded on a form the player no longer wants.
+    pub fn carries_to(&self, item: ProductionItem) -> bool {
+        matches!((self.producing, item),
+            (Some(ProductionItem::Unit { unit: old }), ProductionItem::Unit { unit: new })
+                if crate::data::is_newer_form(old, new))
     }
 
     /// Change the active build. The old unit or building keeps its progress in the bank;
@@ -736,14 +750,17 @@ impl City {
             return next;
         }
         self.forfeit_purchase();
+        let upgrade = next.is_some_and(|item| self.carries_to(item));
         let previous = std::mem::replace(&mut self.producing, next);
         let mut carried = self.production_stored;
-        if let Some(
-            old @ (ProductionItem::Unit { .. }
-            | ProductionItem::Building { .. }
-            | ProductionItem::Wonder { .. }
-            | ProductionItem::Improvement { .. }),
-        ) = previous
+        // A newer form of the same unit keeps the line's progress; anything else banks it.
+        if !upgrade
+            && let Some(
+                old @ (ProductionItem::Unit { .. }
+                | ProductionItem::Building { .. }
+                | ProductionItem::Wonder { .. }
+                | ProductionItem::Improvement { .. }),
+            ) = previous
         {
             self.bank(old, carried);
             carried = 0;

@@ -1,7 +1,7 @@
 // A unit on any tile around a city never covers the city's banner (tour 2026-11-22, §4: a token on
 // the hex above hid the name and the meters). Zoomed in, banners draw above units, as in Civ 6.
-// Each case stands one unit around a garrisoned city, at the two zooms where the banner and the
-// hex above overlap most, and checks the banner's pixels match the case with no unit beside it.
+// At the two zooms where the banner overlaps most, a token behind it makes the banner translucent.
+// A token clear of the banner leaves it unchanged. Both the overhang and the unit head pass clicks through.
 import { test, expect } from '../fixtures';
 import type { Page } from '@playwright/test';
 import { coreFixture } from '../../src/test/coreFixture';
@@ -49,6 +49,25 @@ const pixels = (page: Page, box: Box) => page.evaluate((b) => {
 const bannerOf = (page: Page, city: number) => page.evaluate((city) =>
   (window as unknown as { legatumMap: { banners: Banner[] } }).legatumMap.banners.find((x) => x.city === city)!, city);
 
+/** Observe the actual name-plate draw, including when its alpha is below 1. */
+const drawnPlateAlpha = (page: Page, plate: Box) => page.evaluate(async ({ x, y, w, h }) => {
+  const canvas = document.querySelector<HTMLCanvasElement>('[data-game-map]')!;
+  const ctx = canvas.getContext('2d')!;
+  const drawImage = ctx.drawImage;
+  const seen: number[] = [];
+  ctx.drawImage = function (image: CanvasImageSource, ...coords: number[]) {
+    if (coords.length === 4 && coords[0] === x && coords[1] === y && coords[2] === w && coords[3] === h) seen.push(this.globalAlpha);
+    Reflect.apply(drawImage, this, [image, ...coords]);
+  };
+  try {
+    (window as unknown as { legatumMap: { redraw(): void } }).legatumMap.redraw();
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    return Array.from(new Set(seen));
+  } finally {
+    ctx.drawImage = drawImage;
+  }
+}, plate);
+
 /** The strip just above the banner over a hex's centre, where a token behind the banner shows its head. */
 async function above(page: Page, banner: Banner, hex: Hex): Promise<Box> {
   const map = (await page.locator('[data-game-map]').boundingBox())!;
@@ -91,6 +110,7 @@ for (const size of SIZES) test.describe(`unit north ${size.name}`, () => {
   for (const zoom of ZOOMS) test(`banner over units at zoom ${zoom}`, async ({ page }) => {
     test.setTimeout(240_000);
     let reference: number[] | null = null;
+    let referenceBanner: Banner | null = null;
     const empty = new Map<string, number[]>();
     let emptyStrip: { box: Box; px: number[] } | null = null;
     for (const c of CASES) {
@@ -105,14 +125,23 @@ for (const size of SIZES) test.describe(`unit north ${size.name}`, () => {
       const drawn = await pixels(page, banner.cover);
       if (!reference) {
         reference = drawn;
+        referenceBanner = banner;
+        expect(await drawnPlateAlpha(page, banner.rect)).toEqual([1]);
         for (const k of ['ne', 'nw'] as const) empty.set(k, await pixels(page, await above(page, banner, spot(city.pos, k)!)));
         const strip = await headStrip(page, banner, spot(city.pos, 'ne')!);
         emptyStrip = { box: strip, px: await pixels(page, strip) };
         continue;
       }
-      // The banner reads the same whatever stands around it. The slack is for the token showing through the
-      // gap between the plate and the meters and past the plate's pointed ends (about 2-3% on the hex above).
-      expect.soft(differing(reference, drawn), `${c}: banner pixels differ from the empty case`).toBeLessThan(0.05);
+      expect.soft(banner, `${c}: the full banner stays in place`).toEqual(referenceBanner);
+      const overlapped = c === 'ne' || c === 'nw' || c === 'two-up';
+      const alpha = await drawnPlateAlpha(page, banner.rect);
+      if (overlapped) {
+        // The renderer fades the plate over a nearby token. An actual draw at this opacity rules out hiding it.
+        expect.soft(alpha, `${c}: the overlapping banner is painted at reduced opacity`).toEqual([expect.closeTo(0.42, 2)]);
+      } else {
+        expect.soft(alpha, `${c}: a clear banner remains opaque`).toEqual([1]);
+        expect.soft(differing(reference, drawn), `${c}: banner pixels differ from the empty case`).toBeLessThan(0.05);
+      }
       // A token on the hex above is raised so its head shows above the banner, not hidden behind it.
       if (unit && (c === 'ne' || c === 'nw')) {
         expect.soft(differing(empty.get(c)!, await pixels(page, await above(page, banner, unit.pos))), `${c}: the token's head shows above the banner`).toBeGreaterThan(0.25);
@@ -127,6 +156,7 @@ for (const size of SIZES) test.describe(`unit north ${size.name}`, () => {
       await page.mouse.click(map.x + over.x, map.y + over.y);
       const picked = () => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().selection);
       await expect.poll(picked, { message: 'a click on an overhanging banner selects the unit behind it, not the city' }).toEqual({ kind: 'unit', id: unit.id });
+      expect(await drawnPlateAlpha(page, banner.rect), 'selecting the unit fades the banner further').toEqual([expect.closeTo(0.18, 2)]);
       // The part of the token that shows above the banner (often only its owner roundel) still selects the unit.
       await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
       await parkMouse(page);

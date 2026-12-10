@@ -43,7 +43,6 @@ export interface Lobby {
   observer?: boolean;
 }
 
-
 export const MIN_SEATS = 2;
 /**
  * A level a seat can be recorded with. Players are offered Easy, Normal and Hard.
@@ -225,12 +224,6 @@ export function removeSlot(l: Lobby, i: number): Lobby {
 export function setDifficulty(l: Lobby, level: AiLevel): Lobby {
   const fields = levelFields(level);
   return { ...l, ...fields, slots: l.slots.map((s) => (s.kind === 'ai' ? { ...s, ...fields } : s)) };
-}
-
-/** Toggle AI-vs-AI observer mode (solo lobby only): switches seat 0 between You and AI. */
-export function setObserver(l: Lobby, observer: boolean): Lobby {
-  if (l.mode !== 'solo' || !!l.observer === observer) return l;
-  return setSlot(l, 0, { kind: observer ? 'ai' : 'you' });
 }
 
 export function activeCount(l: Lobby): number {

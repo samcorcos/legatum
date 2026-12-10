@@ -5,7 +5,7 @@
  * cooldown per key, a gap between any two tips, and a tip shows only while its situation still holds.
  */
 import { distance, hexAt, hexEq } from '../hex';
-import { attacksInMelee, buildingStatsFor, builtInSiege, itemKey, itemName, sameItem, TECH_NAME, UNIT_STATS, unitClass, wallLevelLabel } from '../data';
+import { attacksInMelee, buildingStatsFor, builtInSiege, isNoGoldPlayer, itemKey, itemName, sameItem, TECH_NAME, UNIT_STATS, unitClass, wallLevelLabel } from '../data';
 import { siegeTier } from '../combat';
 import { fixClause, withArticle } from '../resources';
 import { upgradeCheck } from './UnitImprovements';
@@ -332,7 +332,7 @@ function resourceTip(v: PlayerView, touch: boolean, selection: { kind: string; i
     // Only a purchase the city can make now: Gold in hand, no blocker, no tile already ordered there.
     const tileBought = orders.some((o) => o.type === 'BuyTile' && free.some((f) => hexEq(f.pos, o.tile)));
     if (tileBought) continue;
-    const canBuy = (city: CityView) => !city.detail?.buy_tile_blocker && !orders.some((o) => (o.type === 'BuyTile' || o.type === 'BuyItem') && o.city === city.id);
+    const canBuy = (city: CityView) => !isNoGoldPlayer(v) && !city.detail?.buy_tile_blocker && !orders.some((o) => (o.type === 'BuyTile' || o.type === 'BuyItem') && o.city === city.id);
     const offers = cities.filter(canBuy).flatMap((city) => (city.detail?.buyable_tiles ?? []).filter((b) => b.price <= v.economy.gold).filter((b) => free.some((f) => hexEq(f.pos, b.tile))).map((b) => ({ city, ...b })))
       .sort((a, b) => a.price - b.price);
     if (offers[0]) {
@@ -360,8 +360,8 @@ function resourceTip(v: PlayerView, touch: boolean, selection: { kind: string; i
 
 function goldTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], plan: readonly Order[] | null): Tip | null {
   const gold = v.economy.gold;
-  // Swiss Gold earns interest in the treasury, so saving it is a real plan there.
-  if (v.turn < 10 || gold < 250 || v.players.find((p) => p.id === v.me)?.faction === 'Switzerland') return null;
+  // Swiss Gold earns interest in the treasury, so saving it is a real plan there; Inca has no Gold.
+  if (v.turn < 10 || gold < 250 || isNoGoldPlayer(v) || v.players.find((p) => p.id === v.me)?.faction === 'Switzerland') return null;
   if (orders.some((o) => o.type === 'BuyItem' || o.type === 'BuyTile')) return null;
   const faction = v.players.find((p) => p.id === v.me)?.faction;
   // What the Hard plan would buy for this seat, when the city can buy it now.
@@ -403,8 +403,9 @@ function upgradeTip(v: PlayerView, touch: boolean, selection: { kind: string; id
     if (!check || check.blocker || check.cost == null) continue;
     const name = itemName({ kind: 'Unit', unit: unit.kind }, faction), to = itemName({ kind: 'Unit', unit: check.to }, faction);
     const more = planned.length - 1;
+    const priceText = isNoGoldPlayer(v) ? 'for free' : `for ${check.cost} Gold`;
     return { key: 'upgrade', kind: 'upgrade', title: `Upgrade your ${name}`,
-      why: `Your ${name} can upgrade to ${to} for ${check.cost} Gold.${more > 0 ? ` ${more} more ${more === 1 ? 'unit' : 'units'} can upgrade too.` : ''}`,
+      why: `Your ${name} can upgrade to ${to} ${priceText}.${more > 0 ? ` ${more} more ${more === 1 ? 'unit' : 'units'} can upgrade too.` : ''}`,
       current: selection?.kind === 'unit' && selection.id === unit.id ? 1 : 0,
       steps: [{ instruction: `${click(touch)} your ${name}.`, target: tile(unit.pos) },
         { instruction: `${click(touch)} Upgrade to ${to}.`, key: touch ? undefined : 'U', target: { kind: 'control', name: 'upgrade' } }] };

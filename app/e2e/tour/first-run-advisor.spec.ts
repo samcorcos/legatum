@@ -1,4 +1,5 @@
 // A new player's advisor at both desktop sizes. Each shot keeps the live recommendation and its ring together.
+import type { Locator } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import { SIZES, loadFixture, shot, type GameWindow } from './helpers';
 import { setMapSeed } from '../mapSeed';
@@ -99,39 +100,44 @@ for (const size of SIZES) test.describe(`first run with advisor ${size.name}`, (
     }
     await expect(tech).toBeVisible();
     await expect(card).toHaveAttribute('data-advisor-id', 'research');
-    await expect(card).toContainText('Step 2 of 4');
+    await expect(card).toContainText('Step 2 of 2');
     await expect(ring).toBeVisible();
     await capture('05-research-card-ring');
     // The ring is on the advised card itself: one click places the order.
     const name = /^Click (.+)\.$/.exec((await card.locator('.advisor-step strong').textContent()) ?? '')?.[1];
     expect(name, 'the advisor names the technology').toBeTruthy();
-    const node = tech.locator('.tree-node', { has: page.locator('.tn-head b', { hasText: new RegExp(`^${name}$`) }) });
-    await expect.poll(async () => {
-      const nodeBox = await node.boundingBox(), techRing = await ring.boundingBox();
-      return !!nodeBox && !!techRing && techRing.x <= nodeBox.x && techRing.x + techRing.width >= nodeBox.x + nodeBox.width;
-    }, { message: 'the advisor ring surrounds the advised card' }).toBe(true);
+    const technology = (label: string) => tech.locator('.tree-node').filter({ has: page.getByText(label, { exact: true }) });
+    const expectRingAround = async (target: Locator) => {
+      await expect.poll(async () => {
+        const box = await target.boundingBox(), outline = await ring.boundingBox();
+        return !!box && !!outline && outline.x <= box.x && outline.y <= box.y
+          && outline.x + outline.width >= box.x + box.width && outline.y + outline.height >= box.y + box.height;
+      }, { message: 'the advisor ring surrounds the recommended control' }).toBe(true);
+    };
+    const node = technology(name!);
+    await expectRingAround(node);
     await node.click();
     await expect(node).toHaveAttribute('data-state', 'researching');
     // The queue lesson comes first and rings another technology in the open panel.
     await expect(card).toHaveAttribute('data-advisor-id', 'researchQueue');
     await expect(card.locator('.advisor-copy p')).toHaveText('Queued technologies keep research moving. Clicking a later technology sets your path there; Shift+click or + adds to your queue.');
-    await expect(ring).toBeVisible();
-    await card.getByRole('button', { name: 'Got it' }).click();
-    // Complete the remaining two technologies in the advisor's three-choice plan.
-    for (let i = 0; i < 2; i++) {
-      await expect(card).toHaveAttribute('data-advisor-id', 'research');
-      const instruction = await card.locator('.advisor-step strong').textContent();
-      const next = /^Shift\+click (.+) \(or click \+\) to queue it next\.$/.exec(instruction ?? '')?.[1];
-      expect(next, 'the advisor names the next queued technology').toBeTruthy();
-      await tech.locator('.tree-node', { has: page.locator('.tn-head b', { hasText: new RegExp(`^${next}$`) }) }).click({ modifiers: ['Shift'] });
-    }
-    await expect(tech.getByTestId('tree-order-badge')).toHaveCount(3);
-    // With the plan queued, the advisor rings Close.
+    const instruction = await card.locator('.advisor-step strong').textContent();
+    const next = /^Click \+ on (.+) to queue it next\.$/.exec(instruction ?? '')?.[1];
+    expect(next, 'the queue lesson names the next technology').toBeTruthy();
+    const nextNode = technology(next!);
+    // The ring sits on the card's + (shown while ringed), so the plain click the advisor asks for queues it.
+    const add = tech.locator('.tree-node-wrap').filter({ has: page.getByText(next!, { exact: true }) }).getByTestId('tree-add-queue');
+    await expectRingAround(add);
+    // Shown and clickable before any hover: Playwright's visibility check alone accepts an opacity-zero control.
+    await expect.poll(() => add.evaluate((el) => { const s = getComputedStyle(el); return `${s.opacity} ${s.pointerEvents}`; })).toBe('1 auto');
+    await add.click();
+    await expect(tech.getByTestId('tree-order-badge')).toHaveCount(2);
+    await expect(node.getByTestId('tree-order-badge')).toHaveText('1');
+    await expect(nextNode.getByTestId('tree-order-badge')).toHaveText('2');
+    // After adding a technology, the advisor rings Close.
     await expect(card).toHaveAttribute('data-advisor-id', 'closeResearch');
     await expect(ring).toBeVisible();
-    const close = (await tech.getByRole('button', { name: 'Close research' }).boundingBox())!;
-    const closeRing = (await ring.boundingBox())!;
-    expect(closeRing.x <= close.x && closeRing.x + closeRing.width >= close.x + close.width, 'the ring surrounds Close').toBe(true);
+    await expectRingAround(tech.getByRole('button', { name: 'Close research' }));
     await capture('05b-close-research-ring');
     await page.keyboard.press('Escape');
     await expect(tech).toBeHidden();
@@ -150,11 +156,24 @@ for (const size of SIZES) test.describe(`first run with advisor ${size.name}`, (
     await expect(ring).toBeVisible();
     await capture('06-unit-ring');
     await page.evaluate((id) => { const s = (window as unknown as GameWindow).legatum.getState(); s.select({ kind: 'unit', id }, true); }, unitId);
+    // The opening Scout's move comes before the river lesson, even when the Scout starts on a river tile.
+    await expect(card.getByRole('heading', { name: 'Move with your Scout' })).toBeVisible();
+    await expect(card).toHaveAttribute('data-advisor-id', `unit:${unitId}`);
     await expect(card).toContainText('Step 2 of 2');
     await expect(ring).toBeVisible();
     await capture('07-move-destination-ring');
     const destination = (await ring.boundingBox())!;
     await page.mouse.click(destination.x + destination.width / 2, destination.y + destination.height / 2, { button: 'right' });
+    await expect.poll(() => page.evaluate((id) => {
+      const s = (window as unknown as GameWindow).legatum.getState();
+      return s.orders[s.seat].some((order, i) => (order.type === 'MoveUnit' || order.type === 'MoveUnitPath')
+        && order.unit === id && !s.errors[s.seat]?.some((error) => error.index === i));
+    }, unitId), { message: 'the opening Scout has an accepted move order' }).toBe(true);
+    // Auto-advance may change selection; revisit the ordered Scout while its river is still in view.
+    await page.evaluate((id) => { const s = (window as unknown as GameWindow).legatum.getState(); s.select({ kind: 'unit', id }, true); }, unitId);
+    await expect(card).toHaveAttribute('data-advisor-id', 'rivers');
+    await capture('07b-rivers-after-scout-move');
+    await card.getByRole('button', { name: 'Got it' }).click();
 
     // Other units can be ordered without more tour shots; then the advisor points at End turn.
     await page.evaluate(() => {
@@ -200,15 +219,18 @@ test.describe('locked garrison lesson 1000x600', () => {
     await expect(card).toBeVisible();
     await expect(card).toContainText('Your garrison cannot take orders or shoot until Peace with Switzerland or their elimination.');
     await expect(card).toContainText('Make Peace with Switzerland in Diplomacy to free your garrison.');
-    const diplomacy = page.locator('.game .panel.vp .rivals-foot button');
+    // With Rivals closed, the Advisor points at the control that reveals Diplomacy.
+    const rivals = page.getByTestId('leader-ribbon-toggle');
     const ring = page.getByTestId('advisor-ring');
-    await expect(diplomacy).toBeVisible();
+    await expect(rivals).toBeVisible();
+    await expect(rivals).toHaveAttribute('aria-expanded', 'false');
     await expect(ring).toBeVisible();
-    const target = (await diplomacy.boundingBox())!, outline = (await ring.boundingBox())!;
-    expect(outline.x).toBeLessThan(target.x);
-    expect(outline.y).toBeLessThan(target.y);
-    expect(outline.x + outline.width).toBeGreaterThan(target.x + target.width);
-    expect(outline.y + outline.height).toBeGreaterThan(target.y + target.height);
+    await expect.poll(async () => {
+      const target = await rivals.boundingBox(), outline = await ring.boundingBox();
+      return !!target && !!outline && outline.x < target.x && outline.y < target.y
+        && outline.x + outline.width > target.x + target.width
+        && outline.y + outline.height > target.y + target.height;
+    }, { message: 'the Advisor ring surrounds the closed Rivals toggle' }).toBe(true);
     const cardBox = (await card.boundingBox())!, turn = (await page.locator('.seatbar .cta').boundingBox())!;
     expect(cardBox.x + cardBox.width <= turn.x || cardBox.x >= turn.x + turn.width
       || cardBox.y + cardBox.height <= turn.y || cardBox.y >= turn.y + turn.height).toBe(true);

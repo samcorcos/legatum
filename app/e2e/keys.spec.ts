@@ -1,4 +1,5 @@
 import { revealSidebar } from './sidebarAssertions';
+import { openRivals } from './rivalsDrawer';
 import { endPlanning } from './turnActions';
 import { chooseCapitalProduction } from './opening';
 import type { Page } from '@playwright/test';
@@ -111,7 +112,9 @@ test('Return first closes what covers the map, then selects the next decision (G
   }
 
   // The diplomacy inbox and the objective sheet close on Return as well.
-  await page.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
+  await openRivals(page);
+  const rivals = page.getByTestId('leader-ribbon-popover');
+  await rivals.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
   await expect(page.getByRole('dialog', { name: 'Diplomacy', exact: true })).toBeVisible();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('dialog', { name: 'Diplomacy', exact: true })).toHaveCount(0);
@@ -119,8 +122,9 @@ test('Return first closes what covers the map, then selects the next decision (G
   await expect(page.getByTestId('objective-sheet')).toBeVisible();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('objective-sheet')).toHaveCount(0);
-  // The Victory race's Score ledger link opens the same sheet, and Escape closes it.
-  await page.locator('.vp .vhc-head button.link').click();
+  // The Rivals drawer's Score ledger link opens the same sheet, and Escape closes it.
+  await openRivals(page);
+  await rivals.getByRole('button', { name: 'Score ledger', exact: true }).click();
   await expect(page.getByTestId('objective-sheet')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('objective-sheet')).toHaveCount(0);

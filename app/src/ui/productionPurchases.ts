@@ -1,8 +1,9 @@
 import type { GameClient } from '../client';
-import { itemKey, moveCost, sameItem, SIEGE_USES_IRON, UNIT_STATS } from '../data';
+import { itemKey, moveCost, RULES, sameItem, SIEGE_USES_IRON, UNIT_STATS } from '../data';
+import { isAircraft } from '../airText';
 import { canEnter } from '../diplomacy';
 import { hexEq, neighbors, tileIndex } from '../hex';
-import { isPurchase, orderUnit, pendingTile } from '../orders';
+import { isPurchase, orderUnit, pendingTile, queuedAircraftDisbands } from '../orders';
 import { tilePriceTags } from '../map/buyTilePrices';
 import type { CityView, Order, OrderError, PlayerView, ProductionItem, ProductionOption, Resource } from '../types';
 import { unitNeed } from '../resources';
@@ -64,6 +65,12 @@ export const goldOnHand = (gold: number, view: PlayerView) => gold === view.econ
  * Prices come only from the core view's quotes, never from copied game rules. */
 export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderError[]) {
   const rejected = new Set(errors.map((error) => error.index));
+  const disbandedAircraft = queuedAircraftDisbands(view, orders, errors);
+  const released = new Map<Resource, number>();
+  for (const aircraft of disbandedAircraft) {
+    const need = unitNeed(aircraft.kind);
+    if (need) released.set(need, (released.get(need) ?? 0) + 1);
+  }
   const quote = (order: SpendOrder, index: number): { gold: number; supply: Resource | null } => {
     if (order.type === 'UpgradeUnit') {
       const unit = view.units.find((u) => u.id === order.unit);
@@ -105,7 +112,7 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
     if (own?.supply) held.set(own.supply, (held.get(own.supply) ?? 0) - 1);
     return { gold: gold + (own?.gold ?? 0), supply: held };
   };
-  return { gold, supply, entries, before, available };
+  return { gold, supply, entries, before, available, disbandedAircraft, released };
 }
 
 /**
@@ -126,15 +133,33 @@ export function purchasePreviews(client: GameClient | null, city: CityView, view
   const disbanded = client?.kind === 'remote' ? validDisbands(view, orders, pendingErrors) : new Set<number>();
   const price = (option: ProductionOption, before: number) => quotedBuyCost(option, orders, pendingErrors, before);
   const spend = pendingSpend(view, orders, pendingErrors);
+  const disbandingHere = spend.disbandedAircraft.filter((aircraft) => aircraft.city === city.id).length;
+  const basedHere = (view.aircraft ?? []).filter((aircraft) => aircraft.city === city.id).length;
+  const hangarCap = view.research.known.includes('StealthTechnology') ? 3 : RULES.airBaseCap;
+  const slotFreed = disbandingHere > 0 && basedHere - disbandingHere < hangarCap;
   const options = new Map((city.detail?.options ?? []).map((o) => {
     const selected = buying?.type === 'BuyItem' && sameItem(buying.item, o.item);
     const candidate: Order[] = selected ? orders : [...orders.filter((ord) => !isPurchase(ord, city.id)), { type: 'BuyItem', city: city.id, item: o.item }];
     const index = selected ? orders.indexOf(buying!) : candidate.length - 1;
     const before = selected ? index : orders.length;
     const cost = price(o, before);
-    const viewBlocker = o.buy_blocker?.startsWith('Not enough Gold:')
+    let viewBlocker = o.buy_blocker?.startsWith('Not enough Gold:')
       || (o.buy_blocker === SPAWN_BLOCKER && disbandFreesSpawn(city, view, o.item, disbanded)) ? null : o.buy_blocker;
-    const gold = spend.available(selected ? buying! : { type: 'BuyItem', city: city.id, item: o.item }, before).gold;
+    const buy = selected ? buying! : { type: 'BuyItem' as const, city: city.id, item: o.item };
+    if (!local) {
+      const air = o.item.kind === 'Unit' && isAircraft(o.item.unit);
+      const hangarFreed = air && o.buy_block === 'no_spawn_tile' && slotFreed;
+      const need = o.supply_need;
+      const released = need ? spend.released.get(need) ?? 0 : 0;
+      if (hangarFreed || (o.buy_block === 'resource' && released > 0)) {
+        const resource = view.supply?.find((entry) => entry.resource === need);
+        const ownReservation = city.detail?.producing && sameItem(city.detail.producing, o.item) ? 1 : 0;
+        const spare = (resource?.spare ?? 0) + released + ownReservation - (need ? spend.before(buy, before).supply.get(need) ?? 0 : 0);
+        viewBlocker = !need || (resource?.revealed && spare > 0) ? null
+          : o.resource_blocker ?? (o.buy_block === 'resource' ? o.buy_blocker : `No ${need} to spare.`);
+      }
+    }
+    const gold = spend.available(buy, before).gold;
     const reason = purchase && !selected ? ONE_PURCHASE
       : cost !== null && cost > gold ? `Not enough Gold: costs ${cost} Gold; you have ${gold}`
       : local ? local.validate(view.me, candidate).find((e) => e.index === index)?.message ?? null

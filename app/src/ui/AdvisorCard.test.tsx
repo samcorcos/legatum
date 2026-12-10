@@ -88,26 +88,19 @@ it('rings the card itself for a research step, even when it is already queued', 
   for (const name of ['tech', 'queueTech'] as const) expect(targetElement({ kind: 'control', name, value: second.tech })?.classList.contains('tree-node')).toBe(true);
 });
 
-it.each([false, true])('targets the + button on touch and the card on desktop when teaching queue append (touch: %s)', (touch) => {
+it.each([false, true])('targets the + button, not the card, when teaching queue append (touch: %s)', (touch) => {
   vi.stubGlobal('matchMedia', () => ({ matches: touch, addEventListener: () => {}, removeEventListener: () => {} }));
   const [first, second] = view.research.available;
   const onReplace = vi.fn(), onQueue = vi.fn();
   render(<dialog className="tech-modal" open><TechTree view={view} faction="Athens" queue={[first.tech]} schedule={[]} goal={null} locked={false}
     onResearchNow={() => {}} onReplace={onReplace} onQueue={onQueue} onRemove={() => {}} onGoal={() => {}} /></dialog>);
+  // A plain click on the card would replace the path, so the ring sits on + for mouse and touch alike.
   const target = targetElement({ kind: 'control', name: 'queueTech', value: second.tech });
-  expect(target).not.toBeNull();
-  if (touch) {
-    expect(target?.classList.contains('tn-add-queue')).toBe(true);
-    expect(target?.dataset.techAdd).toBe(second.tech);
-    fireEvent.click(target!);
-    expect(onQueue).toHaveBeenCalledWith(second.tech);
-    expect(onReplace).not.toHaveBeenCalled();
-  } else {
-    expect(target?.classList.contains('tree-node')).toBe(true);
-    fireEvent.click(target!, { shiftKey: true });
-    expect(onQueue).toHaveBeenCalledWith(second.tech);
-    expect(onReplace).not.toHaveBeenCalled();
-  }
+  expect(target?.classList.contains('tn-add-queue')).toBe(true);
+  expect(target?.dataset.techAdd).toBe(second.tech);
+  fireEvent.click(target!);
+  expect(onQueue).toHaveBeenCalledWith(second.tech);
+  expect(onReplace).not.toHaveBeenCalled();
 });
 
 it('finds real unit action buttons on mounted panels', () => {
@@ -460,3 +453,29 @@ it('hides discovery lessons during unrelated wonder placement', () => {
   expect(screen.queryByTestId('advisor')).toBeNull();
 });
 
+
+it("on a phone, a lesson about a control the short unit sheet lacks opens the full card once", async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('699px'), addEventListener: () => {}, removeEventListener: () => {} }));
+  // Like the real sheet: opening the full card drops the short (peek) state.
+  const grip = vi.fn((e: { currentTarget: HTMLElement }) => e.currentTarget.parentElement?.removeAttribute('data-peek'));
+  // A fresh key each time so every case starts from a short sheet.
+  const sheet = (peek: boolean, key: string) => <div className="game" key={key}><section className="phone-sheet" data-peek={peek || undefined}>
+    <button className="phone-sheet-grip" onClick={grip}>grip</button></section></div>;
+  const mounted = render(<>{sheet(true, 'a')}<AdvisorRing target={{ kind: 'control', name: 'ranged' }} still /></>);
+  await act(async () => { vi.advanceTimersByTime(700); });
+  expect(grip).toHaveBeenCalledTimes(1);
+  // A control the short sheet has, or one outside the unit's card, leaves the sheet as it is.
+  grip.mockClear();
+  mounted.rerender(<>{sheet(true, 'b')}<AdvisorRing target={{ kind: 'control', name: 'diplomacy' }} still /></>);
+  await act(async () => { vi.advanceTimersByTime(700); });
+  expect(grip).not.toHaveBeenCalled();
+  expect(document.querySelector('.phone-sheet[data-peek]')).not.toBeNull();
+  // Off a phone, never.
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
+  mounted.rerender(<>{sheet(true, 'c')}<AdvisorRing target={{ kind: 'control', name: 'heal' }} still /></>);
+  await act(async () => { vi.advanceTimersByTime(700); });
+  expect(grip).not.toHaveBeenCalled();
+  expect(document.querySelector('.phone-sheet[data-peek]')).not.toBeNull();
+  vi.useRealTimers();
+});

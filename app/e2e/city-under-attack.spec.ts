@@ -112,7 +112,8 @@ for (const size of SIZES) test.describe(`city under attack ${size.name}`, () => 
     }, { hex: pos });
     await page.waitForTimeout(700);
     expect(await page.evaluate(() => (window as unknown as GameWindow).legatumMap.siege)).toEqual([setup.own]);
-    expect(await redAround(page, pos), 'the banner wears the siege red').toBeGreaterThan(150);
+    // Sample the breathing ring through its bright phase.
+    await expect.poll(() => redAround(page, pos), 'the banner wears the siege red').toBeGreaterThan(150);
     // With the camera elsewhere the minimap still rings the city.
     const mini = await page.getByTestId('minimap-canvas').evaluate((c: HTMLCanvasElement) => {
       const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;

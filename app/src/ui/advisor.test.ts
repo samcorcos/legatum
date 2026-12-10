@@ -578,8 +578,8 @@ describe('research queue advice', () => {
     expect(first?.steps).toEqual([
       { instruction: 'Click Research at the top.', key: 'T', target: { kind: 'control', name: 'research', value: undefined } },
       { instruction: `Click ${names[0]}.`, target: { kind: 'control', name: 'tech', value: techs[0] } },
-      { instruction: `Shift+click ${names[1]} (or click +) to queue it next.`, target: { kind: 'control', name: 'queueTech', value: techs[1] } },
-      { instruction: `Shift+click ${names[2]} (or click +) to queue it next.`, target: { kind: 'control', name: 'queueTech', value: techs[2] } },
+      { instruction: `Click + on ${names[1]} to queue it next.`, target: { kind: 'control', name: 'queueTech', value: techs[1] } },
+      { instruction: `Click + on ${names[2]} to queue it next.`, target: { kind: 'control', name: 'queueTech', value: techs[2] } },
     ]);
     expect(advisorSuggestion({ ...open(), touch: true }, seen, [])?.steps[2].instruction)
       .toBe(`Tap + on ${names[1]} to queue it next.`);
@@ -615,7 +615,7 @@ describe('research queue advice', () => {
     expect(lesson).toEqual({ id: 'researchQueue', title: 'Queue your research', acknowledge: true, current: 1,
       why: 'Queued technologies keep research moving. Clicking a later technology sets your path there; Shift+click or + adds to your queue.',
       steps: [{ instruction: 'Click Research at the top.', target: { kind: 'control', name: 'research', value: undefined } },
-        { instruction: `Shift+click ${nextName} (or click +) to queue it next.`, target: { kind: 'control', name: 'queueTech', value: nextTech } }] });
+        { instruction: `Click + on ${nextName} to queue it next.`, target: { kind: 'control', name: 'queueTech', value: nextTech } }] });
     expect(advisorSuggestion({ ...ctx(chosen), techOpen: true, touch: true }, ['welcome'], [])?.steps[1])
       .toEqual({ instruction: `Tap + on ${nextName} to queue it next.`, target: { kind: 'control', name: 'queueTech', value: nextTech } });
     expect(advisorSuggestion({ ...ctx(chosen), techOpen: true }, ['welcome', 'researchQueue'], [])?.id).not.toBe('researchQueue');

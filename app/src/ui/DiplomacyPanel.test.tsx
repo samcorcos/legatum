@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import { meetAll } from '../test/fixtureEngine';
 import { useGame } from '../store';
-import { DiplomacyPanel } from './DiplomacyPanel';
+import { DiplomacyPanel, offerForecast } from './DiplomacyPanel';
 import { PeaceTalks } from '../celebrate/PeaceTalks';
 import { DeclareWarPrompt } from './DeclareWarPrompt';
 import { SeatBar } from './SeatBar';
@@ -256,6 +256,18 @@ it('an Alliance deal shows its upkeep before you send it', () => {
   expect([...table.querySelectorAll('.dt-consequences .cost')].map((li) => li.textContent)).toEqual(['Cost: Upkeep 1 Gold/turn']);
 });
 
+it('omits Gold alliance upkeep and Gold breach cost copy for moneyless Inca', () => {
+  const view = priced();
+  view.players = view.players.map((p) => (p.id === view.me ? { ...p, faction: 'Inca' } : p));
+  useGame.setState({ views: [view] });
+  act(() => root.render(<DiplomacyPanel />));
+  const card = container.querySelector<HTMLElement>('.offer-card')!;
+  expect(card.textContent).not.toContain('Gold/turn');
+  expect(card.textContent).not.toMatch(/costs \d+ Gold/);
+  expect(card.textContent).toContain('leaving is unavailable until then');
+  expect(card.textContent).toContain('is always a betrayal');
+});
+
 it('opened for one empire, scrolls to its row and actions unless an offer awaits a reply', () => {
   const scroll = vi.fn();
   const original = window.Element.prototype.scrollIntoView;
@@ -425,4 +437,85 @@ it('renders standalone Trade offers without Peace or truce fallbacks in pending 
   expect(rules.textContent).toContain('without changing diplomatic relations or creating a truce');
   expect(rules.textContent).not.toContain('Borders close');
 });
+
+it('omits Gold upkeep/breach copy for Inca sent/incoming/active Alliances, clarifies protected exit before/after expiry, and adapts active upkeep when allied with Inca', () => {
+  // 1. Inca viewer: incoming Alliance proposal + sent Alliance offer + active Alliance before/after protected window.
+  const incaView = structuredClone(useGame.getState().views![0]);
+  incaView.players = incaView.players.map((p) => (p.id === incaView.me ? { ...p, faction: 'Inca' } : p));
+  const incomingAlliance = {
+    id: 88, kind: 'Alliance' as const, from: 1, to: 0, proposer: 1,
+    gold: 0, gold_per_turn: 0, resources: [], created_turn: incaView.turn, respond_by: incaView.turn + 2,
+    relation_version: 0, required_teams: [0], consents: [1],
+  };
+  const sentAlliance = {
+    id: 89, kind: 'Alliance' as const, from: 0, to: 1, proposer: 0,
+    gold: 0, gold_per_turn: 0, resources: [], created_turn: incaView.turn, respond_by: incaView.turn + 2,
+    relation_version: 0, required_teams: [1], consents: [0],
+  };
+  incaView.diplomacy.proposals = [incomingAlliance, sentAlliance];
+  incaView.diplomacy.actions = [
+    { order: { type: 'RespondToProposal', proposal: 88, accept: true }, cost: 0, effective_turn: incaView.turn + 1, blocked_reason: null },
+    { order: { type: 'RespondToProposal', proposal: 88, accept: false }, cost: 0, effective_turn: incaView.turn + 1, blocked_reason: null },
+    { order: { type: 'WithdrawProposal', proposal: 89 }, cost: 0, effective_turn: incaView.turn + 1, blocked_reason: null },
+  ];
+  const forecast = offerForecast(incomingAlliance, incaView, incaView.diplomacy.actions[0]);
+  expect(forecast.some((l) => l.text.includes('leaving is unavailable until then'))).toBe(true);
+  expect(forecast.some((l) => l.text.includes('Gold'))).toBe(false);
+
+  useGame.setState({ views: [incaView], diplomacyTeam: 1 });
+  act(() => root.render(<DiplomacyPanel />));
+  const sent = container.querySelector('.sent-offer')!;
+  expect(sent.textContent).not.toContain('pay upkeep');
+  expect(sent.textContent).not.toContain('Gold/turn');
+  const rules = container.querySelector('.offer-card details.rules-details')!;
+  expect(rules.textContent).toContain('leaving is unavailable until then');
+  expect(rules.textContent).toContain('betrayal');
+  expect(rules.textContent).not.toContain('Each empire pays');
+
+  // Active Alliance during protected window vs after protected window expires.
+  const activeBefore = structuredClone(incaView);
+  activeBefore.diplomacy.proposals = [];
+  activeBefore.diplomacy.actions = [];
+  activeBefore.diplomacy.relations = [
+    { a: 0, b: 1, state: 'Alliance', effective_turn: activeBefore.turn, guarantee_until: 0, declarers: [], version: 0, war_id: null,
+      security: { id: 1, started_turn: activeBefore.turn, protected_until: activeBefore.turn + 10 } },
+  ];
+  useGame.setState({ views: [activeBefore], diplomacyTeam: 1 });
+  act(() => root.render(<DiplomacyPanel />));
+  expect(container.textContent).toContain('leaving is unavailable until then');
+  expect(container.textContent).toContain('War on an ally is always a betrayal');
+  expect(container.textContent).not.toContain('Each of you pays');
+
+  const activeAfter = structuredClone(activeBefore);
+  activeAfter.turn = activeBefore.turn + 10;
+  useGame.setState({ views: [activeAfter], diplomacyTeam: 1 });
+  act(() => root.render(<DiplomacyPanel />));
+  expect(container.textContent).toContain('the protected window has passed, so leaving is free');
+
+  // 2. Gold-using viewer with an all-Inca ally/proposer sees "You pay", not "Each of you pays" or "Each empire pays".
+  const goldView = structuredClone(useGame.getState().views![0]);
+  goldView.players = goldView.players.map((p) => (p.team === 1 ? { ...p, faction: 'Inca' } : { ...p, faction: 'Rome' }));
+  goldView.diplomacy.proposals = [incomingAlliance];
+  goldView.diplomacy.actions = [
+    { order: { type: 'RespondToProposal', proposal: 88, accept: true }, cost: 0, effective_turn: goldView.turn + 1, blocked_reason: null },
+    { order: { type: 'RespondToProposal', proposal: 88, accept: false }, cost: 0, effective_turn: goldView.turn + 1, blocked_reason: null },
+  ];
+  useGame.setState({ views: [goldView], diplomacyTeam: 1 });
+  act(() => root.render(<DiplomacyPanel />));
+  const goldRules = container.querySelector('.offer-card details.rules-details')!;
+  expect(goldRules.textContent).toContain('You pay 1 Gold a turn for each of your own cities.');
+  expect(goldRules.textContent).not.toContain('Each empire pays');
+
+  goldView.diplomacy.proposals = [];
+  goldView.diplomacy.actions = [];
+  goldView.diplomacy.relations = [
+    { a: 0, b: 1, state: 'Alliance', effective_turn: goldView.turn, guarantee_until: 0, declarers: [], version: 0, war_id: null,
+      security: { id: 2, started_turn: goldView.turn, protected_until: goldView.turn + 10 } },
+  ];
+  useGame.setState({ views: [goldView], diplomacyTeam: 1 });
+  act(() => root.render(<DiplomacyPanel />));
+  expect(container.textContent).toContain('You pay 1 Gold a turn for each of your own cities.');
+  expect(container.textContent).not.toContain('Each of you pays');
+});
+
 

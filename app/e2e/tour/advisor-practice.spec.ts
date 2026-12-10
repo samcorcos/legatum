@@ -70,8 +70,9 @@ for (const size of SIZES) test.describe(`advisor practice ${size.name}`, () => {
     const advising = async () => (await card.count()) > 0 && /^research(Queue)?$/.test(await card.getAttribute('data-advisor-id') ?? '');
     for (let i = 0; i < 4 && await advising(); i++) {
       const step = (await card.locator('.advisor-step strong').textContent()) ?? '';
-      const advised = /^Click (.+?)(?: to queue it next)?\.$/.exec(step)?.[1];
-      await tech.locator('.tree-node', { has: page.locator('.tn-head b', { hasText: new RegExp(`^${advised}$`) }) }).click();
+      const [, plus, advised] = /^Click (\+ on )?(.+?)(?: to queue it next)?\.$/.exec(step) ?? [];
+      const wrap = tech.locator('.tree-node-wrap', { has: page.locator('.tn-head b', { hasText: new RegExp(`^${advised}$`) }) });
+      await (plus ? wrap.getByTestId('tree-add-queue') : wrap.locator('.tree-node')).click();
       await expect.poll(async () => (await card.count()) ? `${await card.getAttribute('data-advisor-id')} ${await card.locator('.advisor-step strong').textContent()}` : 'none').not.toMatch(new RegExp(`^research(Queue)? ${step.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
     }
     // Close Research is known, so the card does not point at Close.

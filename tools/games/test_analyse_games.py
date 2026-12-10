@@ -1,11 +1,72 @@
 """python3 -B -m unittest tools.games.test_analyse_games -v"""
+import contextlib
 import datetime as dt
+import gzip
+import io
+import json
 import unittest
 from unittest import mock
 
 from tools.games import analyse_games as ag
 
 NOW = dt.datetime(2026, 11, 22, 18, 0, tzinfo=dt.timezone.utc)
+
+
+class PhoneFunnel(unittest.TestCase):
+    def test_fixed_cohort_counts_only_aggregate_checked_fields(self):
+        base = "https://games.example"
+        token = "synthetic-test-token"
+        midnight = NOW.replace(hour=0)
+        listing, responses = [], {}
+
+        def add(delta, flag, turns, *, fork=False, malformed=False):
+            started = midnight + delta
+            game_id = f"web-{int(started.timestamp() * 1000)}-{len(listing):016x}-{'a' * 16}"
+            key = f"games/{started:%Y-%m}/{game_id}.json.gz"
+            # A start's checkpoint can be replaced after the cohort day. The object read can be newer
+            # than the listing, so don't use the listing's turn count alongside the object's flag.
+            listing.append({"key": key, "uploaded": "2026-11-24T12:30:00Z", "turns": "0"})
+            meta = {"game_id": game_id, "turn_count": turns}
+            if fork:
+                meta["parent_game_id"] = "earlier-game"
+            body = {"metadata": meta, "coach_answers": ["do not print me"]}
+            if flag is not None:
+                body["perf"] = {"load": {"startedAtPhoneWidth": flag}}
+            responses[ag.game_url(base, key)] = b"\x1f\x8b" if malformed else gzip.compress(json.dumps(body).encode())
+
+        add(dt.timedelta(), True, 0)
+        add(dt.timedelta(milliseconds=1), True, 1)
+        add(dt.timedelta(hours=1), False, 3)
+        add(dt.timedelta(hours=2), None, 0)
+        add(dt.timedelta(hours=3), "true", 3)
+        add(dt.timedelta(hours=4), 1, 3)
+        add(dt.timedelta(hours=5), True, 3, fork=True)
+        add(dt.timedelta(hours=6), True, True)
+        add(dt.timedelta(hours=7), True, 3, malformed=True)
+        add(dt.timedelta(milliseconds=-1), True, 1)
+        add(dt.timedelta(days=1), True, 1)
+        listing.extend([listing[1], {"key": "games/2026-11/untrusted\ntext"}])
+        read = mock.Mock(side_effect=lambda url, credential: responses[url])
+        out = io.StringIO()
+        with mock.patch.object(ag.sys, "argv", ["analyse_games.py", "phone-funnel", "--start-date", "2026-11-22"]), \
+                mock.patch.dict(ag.os.environ, {"LEGATUM_GAMES_URL": base}), \
+                mock.patch.object(ag, "read_token", return_value=token), \
+                mock.patch.object(ag, "list_games", return_value=listing), \
+                mock.patch.object(ag, "get_patiently", read), \
+                mock.patch.object(ag, "now_iso", return_value="2026-11-24T13:00:00Z"), \
+                mock.patch.object(ag.time, "sleep"), contextlib.redirect_stdout(out):
+            self.assertEqual(ag.main(), 0)
+        self.assertEqual(read.call_count, 9)
+        self.assertEqual(json.loads(out.getvalue()), {
+            "start_date_utc": "2026-11-22", "observed_at_utc": "2026-11-24T13:00:00Z",
+            "uploaded_games": 9, "phone_starts": 2, "phone_turn_one_completed": 1, "non_phone_starts": 1,
+            "missing_start_flag": 4, "unreadable_games": 2,
+        })
+
+    def test_start_date_must_be_an_unambiguous_calendar_date(self):
+        for date in ("20261122", "2026-11-31", "2026-11-22T00:00:00Z"):
+            with self.subTest(date=date), self.assertRaises(ag.argparse.ArgumentTypeError):
+                ag.utc_date(date)
 
 
 def entry(**kw):

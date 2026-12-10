@@ -102,8 +102,8 @@ const PIECES: Partial<Record<Faction, Record<string, PieceSpec>>> = {
         { text: `Friendly units resting here heal +${RULES.tambosHealBonus} health faster.`, tone: 'good' },
       ],
     },
-    'u:CompositeArcher': {
-      against: unit('CompositeArcher'),
+    'u:Archer': {
+      against: unit('Archer'),
       rules: [
         { text: 'Ignores Hills and Forest movement penalties.', tone: 'good' },
         { text: `+${RULES.specialUnitNumbers.warakaqHillsBonusPercent}% ranged strength when attacking from Hills.`, tone: 'good' },

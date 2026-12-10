@@ -30,7 +30,7 @@ Moved verbatim from SKILL.md on 2026-11-22 (original order kept). The current ru
   - Atlas is the only UI look.
   - The guiding test: does the mechanic add enough to justify existing?
 
-- Production is banked per item, Civ 6 style (2026-10-03, user): switching keeps the old item's progress banked; the new item starts from its own bank; overflow still carries (branch claude/production-banking).
+- Production is banked per item, Civ 6 style (2026-10-03, user): switching keeps the old item's progress banked; the new item starts from its own bank; overflow still carries (branch claude/production-banking). Exception (rules 130, #1342): switching a unit to its newer form carries the progress, so it is never stranded on a form the player no longer wants.
 
 - Opening rule (2026-10-03, user chose B): items with unmet requirements are greyed out (no pre-building a Settler at pop 1); early growth is sped up so pop 2 arrives around T5â6 and the first Settler still lands around T18 at Standard.
 

@@ -43,14 +43,14 @@ function cityDecisionLabel(view: PlayerView, city: CityView, orders: Order[]): s
 
 /**
  * Next turn's treasury goes negative and core will disband a unit (rules unchanged). The forecast
- * ignores this turn's orders, so a pending disband, or a production change away from the unit a
- * city is completing, counts as dealing with it.
+ * ignores this turn's orders, so a pending map-unit disband, or a production change away from the
+ * unit a city is completing, counts as dealing with it. Aircraft do not cost upkeep.
  */
 function treasuryDecision(view: PlayerView, orders: Order[]): PendingDecision | null {
   const forecast = view.economy.bankruptcy;
   const disband = forecast?.disband;
   if (!forecast || forecast.gold.total >= 0 || !disband) return null;
-  if (orders.some((o) => o.type === 'DisbandUnit')) return null;
+  if (orders.some((o) => o.type === 'DisbandUnit' && view.units.some((u) => u.id === o.unit && u.owner === view.me))) return null;
   const city = disband.city !== null ? view.cities.find((c) => c.id === disband.city) : undefined;
   if (city?.detail) {
     const next = productionQueue(orders, city.id, city.detail.producing, city.detail.production_queue)[0] ?? null;

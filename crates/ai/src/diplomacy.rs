@@ -378,7 +378,9 @@ impl Planner<'_> {
             .with_relative(&self.decisions)
             .refined();
         let lost = self.city_lost(&base, against);
-        self.retaliation_permille(against, &[]) * (base.chance() - lost.chance()).max(0) / 1000
+        let c0 = base.chance();
+        let one_city = self.retaliation_permille(against, &[]) * (c0 - lost.chance()).max(0) / 1000;
+        one_city.max(self.byz_collapse_retaliation_loss(c0, against, &[]))
             + if self.endangered() { 200 } else { 0 }
     }
 
@@ -2112,13 +2114,20 @@ impl Planner<'_> {
             })
     }
 
-    /// Gene `peace_own_danger`: the escape valve. A city of ours at half HP or less with enemies
-    /// at war beside it that outweigh what holds it is about to fall, whoever's war it is. A
-    /// city we just took and wore down ourselves, held by an army that outweighs them, is not.
+    /// Gene `peace_own_danger`: the escape valve. A city at <=50% HP (or Constantinople Walls
+    /// <=60% on Hard — strictest tier vs <75% repair in `byzantium.rs` and <80% war veto in
+    /// `win_plan.rs`) with enemies beside it that outweigh local defense is about to fall.
     pub(crate) fn collapsing(&self) -> bool {
         let v = self.view();
+        let hard_byz = self.faction == legatum_core::Faction::Byzantium
+            && self.difficulty == legatum_core::AiDifficulty::Hard;
         self.ctx.own_cities.iter().any(|c| {
-            c.hp * 2 <= c.max_hp
+            let byz_walls_failing = hard_byz
+                && self.byz_capital_riders(c) > 0
+                && c.walls_max_hp > 0
+                && c.walls_hp * 5 <= c.walls_max_hp * 3;
+            let radius = if byz_walls_failing { 3 } else { 2 };
+            (c.hp * 2 <= c.max_hp || byz_walls_failing)
                 && self
                     .ctx
                     .enemy_units
@@ -2127,7 +2136,7 @@ impl Planner<'_> {
                         e.military
                             && !e.owner.is_barbarian()
                             && v.at_war(v.me, e.owner)
-                            && e.pos.distance(c.pos) <= 2
+                            && e.pos.distance(c.pos) <= radius
                     })
                     .map(|e| crate::analysis::threat_power(v, e))
                     .sum::<i32>()

@@ -148,8 +148,9 @@ describe('city art', () => {
     expect(baseCityStem('renaissance-metropolis-v3')).toBe('renaissance-metropolis');
     expect(baseCityStem('medieval-city')).toBe('medieval-city');
 
-    // Batch 1 (ancient..renaissance) + Batch 2 (industrial, modern, future) × town..metropolis each have 3 variants (base, -v2, -v3).
-    const variantEras = [0, 1, 2, 3, 4, 6, 8];
+    // Batch 1 (ancient..renaissance) + industrial × town..metropolis each have 3 variants (base, -v2, -v3).
+    // Late eras (modern, contemporary, future) use repainted bold single-layout silhouettes (#1335).
+    const variantEras = [0, 1, 2, 3, 4];
     const variantTiers = ['town', 'city', 'metropolis'] as const;
     for (const eraIdx of variantEras) {
       const era = CITY_ERAS[eraIdx];

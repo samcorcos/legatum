@@ -43,5 +43,6 @@
       "sheet": "hunter-killer-attack-sheet.webp",
       "attackKind": "melee"
     }
-  }
+  },
+  "figureWidthFrac": 0.8438
 }

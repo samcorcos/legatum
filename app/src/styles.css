@@ -2439,16 +2439,6 @@ dialog.settings-modal {
     }
 /* Short screens: eight empires fit above the This Turn panel without scrolling. */
 @media (max-height: 960px) {
-  .vp .ph {
-    padding-bottom: 8px;
-  }
-  .vp .ph-sub {
-    display: none;
-  }
-  .vp > .hint {
-    padding-bottom: 4px;
-    font-size: 13px;
-  }
   .vp-foot {
     padding: 4px 16px 10px;
   }
@@ -3143,8 +3133,10 @@ dialog.settings-modal {
   .forecast:is(:has([data-testid='forecast-occupation-lock']), :has(.forecast-assault):has(.fside-walls-bar)) .forecast-sides { padding: 6px 16px; }
   .forecast:is(:has([data-testid='forecast-occupation-lock']), :has(.forecast-assault):has(.fside-walls-bar)) .forecast-vp { padding: 2px 16px; }
   .forecast:is(:has([data-testid='forecast-occupation-lock']), :has(.forecast-assault):has(.fside-walls-bar)) .forecast-counter { padding-top: 0; padding-bottom: 4px; }
-  .forecast:is(:has([data-testid='forecast-occupation-lock']), :has(.forecast-assault):has(.fside-walls-bar)):has(.forecast-assault) .forecast-bd { padding: 6px 16px; }
+  .forecast:is(:has([data-testid='forecast-occupation-lock']), :has(.forecast-assault):has(.fside-walls-bar)):has(.forecast-assault) .forecast-bd { padding: 4px 16px; }
   .forecast:is(:has([data-testid='forecast-occupation-lock']), :has(.forecast-assault):has(.fside-walls-bar)):has(.forecast-assault) .forecast-bd .bd-total { min-height: 18px; line-height: 18px; }
+  /* The total's number otherwise keeps the generic breakdown's 32px line height. */
+  .forecast:is(:has([data-testid='forecast-occupation-lock']), :has(.forecast-assault):has(.fside-walls-bar)):has(.forecast-assault) .forecast-bd .bd-total > span:last-child { line-height: inherit; }
   /* With a pooled counterattack line too it was still 1-2 px over at 1000x600, cutting off its last line: the feet give up 2 px each. */
   .forecast:is(:has([data-testid='forecast-occupation-lock']), :has(.forecast-assault):has(.fside-walls-bar)):has(.forecast-assault) .forecast-foot { padding-bottom: 2px; }
   /* A capture card at a city without Walls also drops the "cannot fire back" foot: no city-fire line shows, and the CI runner's
@@ -4154,7 +4146,8 @@ dialog.gameover::backdrop {
 .production-choice .production-more[open] .more-open { display: inline; }
 .production-choice .production-more[open] .more-closed { display: none; }
 .production-choice .production-more-text { padding: 0 8px 8px; color: var(--ink-2); font: 500 12px/1.4 var(--sans); white-space: normal; overflow-wrap: anywhere; }
-.production-choice.project-choice > .tip-trigger { grid-column: 1 / -1; }
+.production-choice.project-choice > .tip-trigger,
+.production-choice.no-secondary > .tip-trigger { grid-column: 1 / -1; }
 .production-choice .prod-cost { grid-column: 2; grid-row: 2; text-align: left; font-size: 10px; white-space: normal; }
 .production-choice .prod-turns { grid-column: 3; grid-row: 2; font-size: 10px; }
 /* G53: every build card shows its ongoing cost. A cost is loud (red); free or none stays quiet. */
@@ -4198,6 +4191,8 @@ dialog.gameover::backdrop {
 .production-secondary .tip-trigger { display: block; }
 .production-refusal { grid-column: 1 / -1; padding: 3px 6px 5px; border-top: 1px solid var(--rule-2); color: var(--ink-2); font: 500 11px/1.25 var(--sans); }
 @media (min-width: 701px) and (max-height: 800px) {
+  .city-panel .production-choose-block:has(> .cp-queue-hint) { row-gap: 1px; }
+  .city-panel .cp-buyline { margin-block: 1px; }
   .city-panel .prod-list { gap: 3px; }
   .city-panel .production-choice .prod { min-height: 50px; padding-block: 3px; row-gap: 1px; }
   .city-panel .production-secondary button { min-height: 24px; }
@@ -4357,6 +4352,10 @@ dialog.gameover::backdrop {
 .city-hangar { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin: 6px 18px; padding: 5px 0; border-bottom: 1px solid var(--rule); font-size: 12px; }
 .city-hangar .btn { font-size: 11px; padding: 4px 6px; }
 .air-targets { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
+@media (max-height: 700px) {
+  /* Leave room below the last row when the browser rounds scrollIntoView's offset. */
+  .air-rebase-targets { scroll-margin-block-end: 2px; }
+}
 .air-target { width: 100%; text-align: left; padding: 5px 8px; border: 1px solid var(--rule-2); background: var(--panel); cursor: pointer; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: baseline; }
 .air-target > b { overflow-wrap: anywhere; }
 .air-where { font-size: 12px; text-align: right; }

@@ -462,6 +462,14 @@ const GARRISON_FLOOR_VALUE: i32 = 2200;
 /// every other city's build, because its fall ends the capitals victory race for us.
 const CAPITAL_PRESSED_VALUE: i32 = 4000;
 
+/// Walls, their higher tiers, an upgrade or repair, and the Walls of Constantinople: work that
+/// core holds while the city is under attack (`rules::cities::walls_work_blocked`).
+fn is_walls_work(item: ProductionItem) -> bool {
+    matches!(item, ProductionItem::Building { building }
+        if data::building_family(building) == BuildingKind::Walls
+            || matches!(building, BuildingKind::UpgradeWalls | BuildingKind::WallsOfConstantinople))
+}
+
 fn item_is_settler(item: Option<ProductionItem>) -> bool {
     item == Some(ProductionItem::Unit {
         unit: UnitKind::Settler,
@@ -1249,6 +1257,10 @@ impl Planner<'_> {
         self.tag_buys("siege_or_hold");
         self.fund_campaign_clock();
         self.disband_insolvent_unit();
+        if self.faction == Faction::Byzantium && self.difficulty == AiDifficulty::Hard {
+            self.buy_byz_capital_defense();
+            self.tag_buys("byz_capital_defense");
+        }
         if self.opening.is_none() && self.primitive_gold_reserve().is_none()
             || self
                 .opening
@@ -1273,8 +1285,10 @@ impl Planner<'_> {
         self.plan_modernization();
         self.retire_obsolete();
         self.tag_buys("modernization");
-        self.buy_byz_capital_defense();
-        self.tag_buys("byz_capital_defense");
+        if !(self.faction == Faction::Byzantium && self.difficulty == AiDifficulty::Hard) {
+            self.buy_byz_capital_defense();
+            self.tag_buys("byz_capital_defense");
+        }
         self.pass("emergency_production");
         self.plan_emergency_production();
         self.tag_buys("emergency_production");
@@ -2076,8 +2090,35 @@ impl Planner<'_> {
     /// this turn. Both early threat preparation and emergency production use this price.
     pub(crate) fn keep_committed_settler(&self, c: &CityView) -> bool {
         let Some(d) = &c.detail else { return false };
+        let mongol_unwalled_war = self.mongol_horde()
+            && !c.walls
+            && self.rule_on(legatum_core::experiments::FactionRule::MongolsNoWalls)
+            && (self.ctx.threat_units.iter().any(|e| {
+                e.military
+                    && e.kind != UnitKind::Scout
+                    && !e.owner.is_barbarian()
+                    && self.view().at_war(self.view().me, e.owner)
+                    && e.pos.distance(c.pos) <= 6
+            }) || self
+                .ctx
+                .own_cities
+                .iter()
+                .position(|x| x.id == c.id)
+                .is_some_and(|i| self.ctx.threat[i] > self.local_defense(c))
+                || (self.view().players.iter().any(|p| {
+                    p.alive
+                        && !self.view().same_team(self.view().me, p.id)
+                        && self.view().at_war(self.view().me, p.id)
+                }) && (self
+                    .ctx
+                    .own_units
+                    .iter()
+                    .filter(|u| u.military && u.kind != UnitKind::Scout)
+                    .count() as i32)
+                    < self.ctx.own_cities.len() as i32 + 2));
         self.hard_defense()
             && self.decisions.keep_settler > 0
+            && !mongol_unwalled_war
             && d.producing
                 == Some(ProductionItem::Unit {
                     unit: UnitKind::Settler,
@@ -2543,7 +2584,11 @@ impl Planner<'_> {
             None
         };
         let chosen = door
-            .or_else(|| self.rome_opening_build(c))
+            .or_else(|| {
+                (!self.rome_sparta_capital_rush(c))
+                    .then(|| self.rome_opening_build(c))
+                    .flatten()
+            })
             .or_else(|| self.choose_item_inner(ci, c, tally));
         let diwan = ProductionItem::Building {
             building: BuildingKind::ImperialDiwan,
@@ -2728,7 +2773,8 @@ impl Planner<'_> {
             return None;
         }
         let d = c.detail.as_ref()?;
-        if item_is_settler(d.producing) {
+        // Walls work waits while the city is under attack (`rules::cities::walls_work_blocked`).
+        if d.walls_blocked || item_is_settler(d.producing) {
             return None;
         }
         let walls = ProductionItem::Building {
@@ -2913,11 +2959,38 @@ impl Planner<'_> {
         Some(item)
     }
 
+    /// Hard Rome's unwalled 1-city capital has a visible non-ally Spartan military unit within
+    /// 6 hexes: yield the opening melee stream so anticipatory defense can build a Castrum
+    /// (`Walls`) or shooter before Sparta's early Hoplite rush lands.
+    fn rome_sparta_capital_rush(&self, c: &CityView) -> bool {
+        let v = self.view();
+        self.faction == Faction::Rome
+            && self.hard_defense()
+            && c.is_capital
+            && !c.walls
+            && self.ctx.own_cities.len() == 1
+            && v.turn <= 30
+            && self
+                .ctx
+                .threat_units
+                .iter()
+                .chain(self.ctx.peace_armies.iter())
+                .any(|e| {
+                    e.military
+                        && !e.owner.is_barbarian()
+                        && !v.same_team(v.me, e.owner)
+                        && !v.allied(v.me, e.owner)
+                        && v.faction_of(e.owner) == Faction::Sparta
+                        && e.pos.distance(c.pos) <= 6
+                })
+    }
+
     fn choose_item_inner(&self, ci: usize, c: &CityView, tally: &Tally) -> Option<ProductionItem> {
         // Anticipatory defense precedes a greedy opening's fixed Settler quota.
         // Hard Rome's capital keeps pumping its initial melee stream through T35 (while
         // <=2 cities and <6 army) unless an at-war rival military unit is actually within 4
-        // hexes, rather than diverting 12+ turns into a peacetime Archer + Walls.
+        // hexes (or a non-ally Spartan military unit is within 6 hexes of an unwalled capital),
+        // rather than diverting 12+ turns into a peacetime Archer + Walls.
         let rome_capital_melee_stream = self.faction == Faction::Rome
             && self.hard_defense()
             && self.decisions.roman_founders > 0
@@ -2925,6 +2998,7 @@ impl Planner<'_> {
             && self.ctx.own_cities.len() == 1
             && self.view().turn <= 30
             && tally.army < 5
+            && !self.rome_sparta_capital_rush(c)
             && !self.ctx.threat_units.iter().any(|e| {
                 e.military
                     && !e.owner.is_barbarian()
@@ -2994,7 +3068,11 @@ impl Planner<'_> {
             // city shields it), then Walls, which end the rush era. Gene `walls_under_way`:
             // Walls already under way are finished, and a shooter two hexes out counts.
             let walls_kept = self.hard_defense() && self.decisions.walls_under_way > 0;
+            // Walls work waits while the city is under attack (`rules::cities::walls_work_blocked`):
+            // build something that can finish instead.
+            let walls_blocked = c.detail.as_ref().is_some_and(|d| d.walls_blocked);
             if walls_kept
+                && !walls_blocked
                 && let Some(item @ ProductionItem::Building { building }) =
                     c.detail.as_ref().and_then(|d| d.producing)
                 && data::building_family(building) == BuildingKind::Walls
@@ -3012,7 +3090,10 @@ impl Planner<'_> {
             };
             // Gene `swiss_playbook`: the Redoubt first; Gold buys the shooter if an attack
             // actually comes (`buy_emergency_defender`, door defense).
-            let first = if shooter_here || self.walls_beat_arrival(c) || self.redoubt_garrison() {
+            let first = if shooter_here
+                || (!walls_blocked && self.walls_beat_arrival(c))
+                || self.redoubt_garrison()
+            {
                 None
             } else {
                 composition::RANGED_LADDER
@@ -3027,7 +3108,7 @@ impl Planner<'_> {
             if let Some(item) = first.or_else(|| {
                 c.detail
                     .as_ref()
-                    .is_some_and(|d| d.options.iter().any(|o| o.item == walls))
+                    .is_some_and(|d| !d.walls_blocked && d.options.iter().any(|o| o.item == walls))
                     .then_some(walls)
             }) {
                 return self.early_choice(item, "anticipatory defense: shooter or Walls");
@@ -3362,6 +3443,12 @@ impl Planner<'_> {
             }
             if matches!(opt.item, ProductionItem::Project { .. }) {
                 self.record_option_gate(opt.item, "routine production skips Projects");
+                continue;
+            }
+            // Walls work cannot complete while the city is under attack
+            // (`rules::cities::walls_work_blocked`); its Production would only wait.
+            if d.walls_blocked && is_walls_work(opt.item) {
+                self.record_option_gate(opt.item, "Walls work waits while under attack");
                 continue;
             }
             if !self.opening_allows_optional_military(opt.item) {
@@ -4002,12 +4089,23 @@ impl Planner<'_> {
                             && cities + t.settler_pipeline < self.decisions.settler_open_cities);
                     // With the colony priced (gene `colony_compound`), one defender is the
                     // floor and a second troop has to outbid the Settler on value.
-                    let army_floor = if hard && self.decisions.colony_compound > 0 {
+                    let at_war_rival = self.view().players.iter().any(|p| {
+                        p.alive
+                            && !self.view().same_team(self.view().me, p.id)
+                            && self.view().at_war(self.view().me, p.id)
+                    });
+                    let mongol_unwalled = self.mongol_horde()
+                        && !c.walls
+                        && self.rule_on(legatum_core::experiments::FactionRule::MongolsNoWalls);
+                    let army_floor = if mongol_unwalled {
+                        (cities + t.settler_pipeline).clamp(1, 3)
+                    } else if hard && self.decisions.colony_compound > 0 {
                         1
                     } else {
                         2
                     };
-                    let army_ok = !early || t.army >= army_floor || self.first_settler_pending(c);
+                    let army_ok = (!early || t.army >= army_floor || self.first_settler_pending(c))
+                        && !(mongol_unwalled && at_war_rival && t.army < cities + 2);
                     let mut gates = SettlerGates {
                         threatened,
                         pop_ok,
@@ -4492,6 +4590,14 @@ impl Planner<'_> {
                     {
                         return 1900 + kind_bonus;
                     }
+                    if self.faction == Faction::Rome
+                        && self.hard_defense()
+                        && cities <= 2
+                        && self.view().turn <= 120
+                        && composition::is_mounted(unit)
+                    {
+                        return 0;
+                    }
                     let early_floor = if self.mongol_horde()
                         && (self.opening_exposed(c) || self.assessed_border_threat(c.pos))
                     {
@@ -4500,10 +4606,7 @@ impl Planner<'_> {
                         2
                     };
                     let early_defender = if self.mongol_horde() {
-                        matches!(
-                            unit,
-                            UnitKind::Horseman | UnitKind::Spearman | UnitKind::Archer
-                        )
+                        matches!(unit, UnitKind::Horseman | UnitKind::Archer)
                     } else {
                         unit == UnitKind::Spearman
                     };
@@ -4541,6 +4644,26 @@ impl Planner<'_> {
                 if has(building) {
                     return 0;
                 }
+                if matches!(opt.item, ProductionItem::Wonder { .. })
+                    && self.faction == Faction::Rome
+                    && self.hard_defense()
+                    && cities <= 2
+                    && self.view().turn < 100
+                {
+                    return 0;
+                }
+                let rome_castrum_guard = if self.faction == Faction::Rome
+                    && self.hard_defense()
+                    && cities >= 2
+                    && !c.is_capital
+                    && !c.walls
+                    && self.view().turn <= 110
+                    && building == BuildingKind::Walls
+                {
+                    260
+                } else {
+                    0
+                };
                 let hard_core_infra = if (self.mongol_horde()
                     || (self.faction == Faction::Aztecs && self.difficulty == AiDifficulty::Hard)
                     || (self.faction == Faction::Rome && self.hard_defense() && cities >= 2))
@@ -4575,6 +4698,7 @@ impl Planner<'_> {
                 self.infrastructure_bonus(ci, c, building)
                     + hard_core_infra
                     + rome_market_pivot
+                    + rome_castrum_guard
                     + self.goal_building_bonus(c, building, opt.turns)
                     + if !threatened {
                         self.work_bonus(c.id, building)
@@ -4842,6 +4966,7 @@ impl Planner<'_> {
                         | BuildingKind::KennedySpaceCenter => {
                             if !t.relay_started
                                 && !threatened
+                                && !(self.mongol_horde() && !c.walls && cities < 2 && t.army < 3)
                                 && self.missing_great_work() > 0
                                 && self
                                     .work_plan
@@ -5716,6 +5841,10 @@ impl Planner<'_> {
             if !occupied && !relief {
                 let upkeep = self.marginal_military_upkeep();
                 let keep = (upkeep - self.view().economy.gold_per_turn.total).max(0);
+                let hard_byz_era = (self.faction == Faction::Byzantium
+                    && self.difficulty == AiDifficulty::Hard
+                    && c.hp * 3 > data::CITY_HP)
+                    .then(|| self.view().era_of(self.ctx.me));
                 let mut choices: Vec<_> = d
                     .options
                     .iter()
@@ -5727,6 +5856,7 @@ impl Planner<'_> {
                             || composition::is_ranged_line(unit)
                             || composition::is_mounted(unit))
                             || o.buy_block.is_some()
+                            || hard_byz_era.is_some_and(|era| data::unit_era_tier(unit) + 1 < era)
                         {
                             return None;
                         }
@@ -5812,6 +5942,9 @@ impl Planner<'_> {
                     .max(0)
                     * 10;
                 let keep = keep.max(self.live_goal_floor());
+                let hard_byz_era = (self.faction == Faction::Byzantium
+                    && self.difficulty == AiDifficulty::Hard)
+                    .then(|| self.view().era_of(self.ctx.me));
                 let shooter = d
                     .options
                     .iter()
@@ -5819,7 +5952,9 @@ impl Planner<'_> {
                         let ProductionItem::Unit { unit } = o.item else {
                             return None;
                         };
-                        if !composition::is_ranged_line(unit) {
+                        if !composition::is_ranged_line(unit)
+                            || hard_byz_era.is_some_and(|era| data::unit_era_tier(unit) + 1 < era)
+                        {
                             return None;
                         }
                         let cost = o.buy_cost?;
@@ -7210,6 +7345,47 @@ mod bombardment_purchase_tests {
             p.orders
         );
     }
+
+    #[test]
+    fn mongol_low_gold_bombardment_switches_fresh_melee_to_faster_shooter_but_keeps_committed() {
+        let mut view = ViewBuilder::new(24, 16)
+            .city(1, ME, Hex::new(8, 8), 2)
+            .gold(0)
+            .unit_hp(1, ME, UnitKind::Spearman, Hex::new(8, 8), 20)
+            .unit(50, ENEMY, UnitKind::Archer, Hex::new(10, 8))
+            .build();
+        let spear = ProductionItem::Unit {
+            unit: UnitKind::Spearman,
+        };
+        let archer = ProductionItem::Unit {
+            unit: UnitKind::Archer,
+        };
+        let d = view.cities[0].detail.as_mut().unwrap();
+        (d.producing, d.turns_to_complete) = (Some(spear), Some(20));
+        let run = |v: &PlayerView, staged: bool| {
+            let mut p = Planner::new(v, Knobs::for_faction(Faction::Mongols), Faction::Mongols, 7);
+            p.difficulty = AiDifficulty::Hard;
+            p.plan_emergency_production();
+            if staged {
+                p.plan_threat_defense();
+            }
+            p.orders
+        };
+        let picks = |o: &[Order], it| {
+            o.iter()
+                .any(|x| matches!(x, Order::SetProduction { item, .. } if *item == it))
+        };
+        assert!(picks(&run(&view, false), archer));
+        assert!(picks(&run(&view, true), archer));
+        let d = view.cities[0].detail.as_mut().unwrap();
+        d.production_stored = d.options.iter().find(|o| o.item == spear).unwrap().cost / 2;
+        d.turns_to_complete = Some(3);
+        assert!(
+            !run(&view, false)
+                .iter()
+                .any(|o| matches!(o, Order::SetProduction { .. }))
+        );
+    }
 }
 
 #[cfg(test)]
@@ -8104,6 +8280,22 @@ mod aztecs_tests {
         assert!(!walls_ordered(&frontier, Some(&stock)));
         // Twenty hexes off it is not a frontier.
         assert!(!walls_ordered(&view(off(25, 5)), Some(&params)));
+        // Under attack, Walls work is paused: the frontier city builds something else.
+        let mut blocked = view(off(12, 5));
+        let d = blocked.cities[0].detail.as_mut().unwrap();
+        d.walls_blocked = true;
+        assert!(d.options.iter().any(|o| o.item == walls));
+        assert!(d.options.iter().any(|o| o.item != walls));
+        assert!(!walls_ordered(&blocked, Some(&params)));
+        let mut brain =
+            ScriptedBrain::with_params(Faction::Aztecs, 42, ME, AiDifficulty::Hard, &params);
+        assert!(brain.orders(&blocked).iter().any(|o| matches!(
+            o,
+            Order::SetProduction {
+                city: CityId(1),
+                ..
+            }
+        )));
     }
 
     #[test]
@@ -9927,6 +10119,48 @@ mod coastal_fish_tests {
         assert!(
             spent >= expected_quote,
             "air::planned_gold_spent ({spent}) must include BuyTile quote ({expected_quote})"
+        );
+    }
+
+    #[test]
+    fn hard_mongols_unwalled_war_drops_committed_settler_and_peace_control() {
+        use crate::fixture::{ENEMY, ME, ViewBuilder, off};
+        let settler = ProductionItem::Unit {
+            unit: legatum_core::UnitKind::Settler,
+        };
+        let mut v = ViewBuilder::new(28, 18)
+            .faction(Faction::Mongols)
+            .city(1, ME, off(6, 8), 4)
+            .city(10, ENEMY, off(20, 8), 4)
+            .unit(1, ME, legatum_core::UnitKind::Horseman, off(6, 8))
+            .producing(1, settler, 171)
+            .build();
+        let d = v.cities[0].detail.as_mut().unwrap();
+        d.turns_to_complete = Some(3);
+        let opt = d.options.iter_mut().find(|o| o.item == settler).unwrap();
+        (opt.cost, opt.production_stored, opt.production_banked) = (240, 171, 0);
+        let keeps = |v: &legatum_core::PlayerView| {
+            let mut p = crate::scripted::Planner::new(
+                v,
+                crate::Knobs::for_faction(Faction::Mongols),
+                Faction::Mongols,
+                1,
+            );
+            p.difficulty = AiDifficulty::Hard;
+            p.decisions =
+                crate::AiParams::default().decisions_for(Faction::Mongols, AiDifficulty::Hard);
+            p.keep_committed_settler(&v.cities[0])
+        };
+        v.diplomacy.legacy = true;
+        assert!(
+            !keeps(&v),
+            "unwalled Hard Mongols at war with < cities+2 army drops Settler"
+        );
+        v.diplomacy.legacy = false;
+        v.diplomacy.relations.clear();
+        assert!(
+            keeps(&v),
+            "peaceful Hard Mongols control preserves half-built Settler"
         );
     }
 }

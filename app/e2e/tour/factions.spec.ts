@@ -3,6 +3,7 @@ import { revealSidebar } from '../sidebarAssertions';
 // `npx playwright test e2e/tour/factions`. Shots land in test-results/screen-tour/<size>/factions/.
 import { test, expect, soloContext } from '../fixtures';
 import { endPlanning } from '../turnActions';
+import { openRivals } from '../rivalsDrawer';
 import { coreFixture } from '../../src/test/coreFixture';
 import { wallsFixture } from '../../src/test/wallsFixture';
 import { forgeWallsFixture } from '../../src/test/forgeWallsFixture';
@@ -122,11 +123,13 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       expect(me.sakoku_turns).toBe(1);
       expect(me.faction_goal_done).toBe(false);
       // Closed: the race row carries the public count, and the action row offers the reopening.
-      await expect(page.locator('[data-testid="closed-chip"]').first()).toHaveText('1/30');
-      await expect(page.locator('[data-goal-action="Sakoku"] button.goal-action-btn')).toHaveText(/Reopen the country/);
+      await openRivals(page);
+      await expect(page.locator(`[data-testid="closed-chip"][data-owner="${view.me}"]`)).toHaveText('1/30');
       await page.mouse.move(5, size.height / 2);
       await expectRaceWhole(page);
       await shot(page, size, '88-sakoku-closed');
+      await page.getByRole('button', { name: 'Close Rivals table' }).click();
+      await expect(row.getByRole('button', { name: /^Reopen the country/ })).toBeVisible();
     }
 
     const other = await soloContext(browser, { baseURL, viewport: { width: size.width, height: size.height } });
@@ -222,7 +225,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await expect(page.locator('[data-goal-action="Retire"]')).toContainText('2 of 3 veterans retired');
     await expect(page.locator('.unit-panel')).toHaveCount(0);
 
-    // The third retirement completes the goal: the legendary card, then the finished goal.
+    // The third retirement completes the goal and awards two permanent victory points.
     const done = await soloContext(browser, { baseURL, viewport: { width: size.width, height: size.height } });
     try {
       const p = await done.newPage();
@@ -241,9 +244,13 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       await d2.getByRole('button', { name: 'Retire this veteran' }).click();
       await endPlanning(p);
       await expect(p.getByTestId('turn-number')).toHaveText('131');
-      await showMoment(p, 'The veterans are honoured');
+      const award = p.getByRole('dialog', { name: /^VP scored: \+2\./ });
+      await expect(award.getByRole('heading', { name: 'Honour the Veterans', exact: true })).toBeVisible();
+      await expect(award.getByTestId('vp-how')).toHaveText('You retired three veterans with honour.');
       await p.mouse.move(5, size.height / 2);
       await shot(p, size, '93f-retire-goal-complete-moment');
+      await award.getByRole('button', { name: /^Continue/ }).click();
+      await expect(award).toBeHidden();
       await dismissCelebrations(p);
       const flag = await p.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]; return v.players.find((x) => x.id === v.me)!.faction_goal_done; });
       expect(flag).toBe(true);
@@ -278,9 +285,13 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       await shot(p, size, '93j-wild-ordered-camps-marked');
       await endPlanning(p);
       await expect(p.getByTestId('turn-number')).toHaveText('101');
-      await showMoment(p, 'The warbands gather');
+      const award = p.getByRole('dialog', { name: /^VP scored: \+2\./ });
+      await expect(award.getByRole('heading', { name: 'The warbands gather', exact: true })).toBeVisible();
+      await expect(award.getByTestId('vp-how')).toHaveText('You raised a warband camp by every city.');
       await p.mouse.move(5, size.height / 2);
       await shot(p, size, '93k-wild-called-moment');
+      await award.getByRole('button', { name: /^Continue/ }).click();
+      await expect(award).toBeHidden();
       await dismissCelebrations(p);
       await expect(wrow).toContainText('3 of 3 cities have a wild camp');
       await p.mouse.move(5, size.height / 2);

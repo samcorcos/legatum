@@ -29,7 +29,7 @@ The Settle lens, settler preview, Found City blocker and AI site scoring use the
 
 **City building automation (2026-11-27).** **Automate** (`I`) toggles economic delegation for a city; Cities applies the same toggle to selected cities in bulk. There is no focus dropdown or Shift+I focus cycle. Existing saved non-null focuses are read as active economic automation by the client and WASM planner; their enum values remain readable for older saves (`app/src/automation.ts::cityAutomationFocus`, `wasm/src/lib.rs::city_automation_orders_json`).
 
-At Ready the client supplies its own fogged view. The economic chooser considers buildings and tile improvements, favoring Gold, then Science and Production, with growth where it helps the city develop. It never trains units, places World Wonders or spends Gold. Wonder placement remains a manual strategic choice. The Hard AI's empire planner is separate. A Gold project is the income fallback when further investments are not worthwhile. Manual build queues take precedence; a new choice queues behind a build finishing this turn. Automation never replaces an unfinished manual build.
+At Ready the client supplies its own fogged view. The economic chooser considers buildings and tile improvements, favoring Gold, then Science and Production, with growth where it helps the city develop. It never trains units, places World Wonders or spends Gold. Wonder placement remains a manual strategic choice. The Hard AI's empire planner is separate. A Gold project is the income fallback when further investments are not worthwhile; an empire without one (Inca's Mit'a) falls back to the remaining project worth most under the chooser's weights (Food for Mit'a cities, which value surplus Food), so a delegated city never stalls (`economic_automation::choose`). Manual build queues take precedence; a new choice queues behind a build finishing this turn. Automation never replaces an unfinished manual build.
 
 `Order::SetCityAutomation` stores the setting and optional chosen item. A pick outside the map is refused. This setting is separate from automatic tile-claim priorities.
 
@@ -70,7 +70,11 @@ claude/production-banking). `City.production_stored` is the active unit's or bui
 progress. Switching away banks it in `City.production_banked` (one entry per item); the newly
 chosen item starts from its own bank (0 if none), and switching back resumes it. A banked
 Settler's progress goes to the next Settler that city builds. You can't move progress from one
-item to another (`state.rs::City::switch_production`, `production_for`; used by
+item to another, with one exception (rules 130): switching the active unit to a newer form of it
+along its upgrade line (`data::is_newer_form`, any number of steps over `upgrade_choices`, so
+Tank -> Main Battle Tank, Biplane -> Bomber or Jet Fighter) carries the progress over instead of
+banking it with the old form (`City::carries_to`). Another line, or an older form, banks as
+usual (`state.rs::City::switch_production`, `production_for`; used by
 `rules/cities.rs::apply_order`, `advance_queue`, `defer_blocked_head`, `produce`).
 - **Unassigned Production** (overflow from a completion, idle banking up to the idle cap,
   Production held while a queue waits) sits in `production_stored` while no unit or building
@@ -78,7 +82,8 @@ item to another (`state.rs::City::switch_production`, `production_for`; used by
   **overflow still carries into the next build** (at most one completion per city per turn).
   Germany projects never hold or bank progress.
 - **Buying** never adds progress (purchases are separate full-price copies, since dd1fc7ea; the
-  old `City.bought` record is always empty, so there is no gold-bought progress to forfeit).
+  current purchase path does not create a `City.bought` record). Older saves can contain one.
+  An upgrade switch forfeits that purchased share, and its forecast excludes the same amount.
   Buying a building that already has progress keeps it like overflow: if it was the active
   build, its progress joins the next queued item; if it was banked, the bank joins the current
   build (`rules/cities.rs::apply_order`, BuyItem).
@@ -86,7 +91,7 @@ item to another (`state.rs::City::switch_production`, `production_for`; used by
   standing (or a higher tier of its family), or a world wonder once the empire has completed its
   one (`rules/cities.rs::bank_is_stale`, `prune_stale_banks`). Units never become obsolete
   here (`production_blocker` checks only tech and the Settler's population), so a unit's bank
-  never goes stale and nothing needs to carry to an upgrade.
+  never goes stale and remains with that unit.
 - **A lost world wonder race** stops the city for a choice (§World wonder race); its queue waits
   one production phase, then resumes.
 - **The active build becoming impossible** (a Settler's city fell to pop 1, a world wonder lost

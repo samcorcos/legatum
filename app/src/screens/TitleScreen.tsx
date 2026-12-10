@@ -15,7 +15,7 @@ import { TitleArt } from './TitleArt';
 import { buildLabel } from '../buildLabel';
 import { buildTime } from '../buildTime';
 import { browserNote } from '../platform/browser';
-import { PRIVACY_URL, uploadsGames } from '../platform/gameUpload';
+import { isAstraPlaytestPage, PRIVACY_URL, uploadsGames } from '../platform/gameUpload';
 import { isOlderVersionMessage, loadErrorMessage, olderAutosaveMessage, parseSaveFile, saveHasCurrentRules, saveRulesVersion } from '../saveErrors';
 import { buildForSave, isBehind, navigate, newestUrl, pageLaunch, takeHandedOffSave } from '../platform/versions';
 import { useSiteBuilds } from '../ui/useSiteBuilds';
@@ -234,7 +234,7 @@ function MainMenu({ onMultiplayer, onHostSave }: { onMultiplayer: () => void; on
         <button className="btn big quiet" onClick={openGuide}>How to Play</button>
         <Settings />
       </div>
-      {uploadsGames() && (
+      {uploadsGames() && !isAstraPlaytestPage() && (
         <p className="title-hosted-note title-upload-note">
           Games you play here are uploaded, without player names, to help improve the AI.{' '}
           <a href={PRIVACY_URL} target="_blank" rel="noreferrer">Privacy</a>

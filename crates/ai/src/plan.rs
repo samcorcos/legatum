@@ -854,6 +854,117 @@ impl Planner<'_> {
         (total / 2).min(1000)
     }
 
+    /// Hard Byzantium: expected win-chance loss (non-negative bps) when `team` visibly threatens
+    /// Constantinople with other cities riding on it (`ByzantiumCollapse`). Returns 0 otherwise.
+    pub(crate) fn byz_collapse_retaliation_loss(
+        &self,
+        c_base: i32,
+        team: TeamId,
+        committed: &[UnitId],
+    ) -> i32 {
+        if self.faction != Faction::Byzantium || self.difficulty != AiDifficulty::Hard {
+            return 0;
+        }
+        let Some(cap) = self
+            .ctx
+            .own_cities
+            .iter()
+            .copied()
+            .find(|city| self.byz_capital_riders(city) > 0)
+        else {
+            return 0;
+        };
+        let v = self.view();
+        let their: i32 = v
+            .units
+            .iter()
+            .filter(|e| {
+                e.military
+                    && e.kind != UnitKind::Scout
+                    && v.team_of(e.owner) == team
+                    && e.pos.distance(cap.pos) <= 6
+                    && self.ctx.reachable(e.pos, cap.pos)
+            })
+            .map(|e| crate::analysis::threat_power(v, e))
+            .sum();
+        let cap_q = if their > 0 {
+            let ours = crate::analysis::city_power(v, cap) / 2
+                + self
+                    .ctx
+                    .own_units
+                    .iter()
+                    .filter(|u| {
+                        u.military && !committed.contains(&u.id) && u.pos.distance(cap.pos) <= 2
+                    })
+                    .map(|u| crate::analysis::defense_power(v, u))
+                    .sum::<i32>();
+            ((their - ours).max(0) * 1000 / their / 2).min(1000)
+        } else {
+            0
+        };
+        let strategic_q = if crate::hold::rival_hold_of(v, team).is_none() {
+            let their_army: i32 = v
+                .players
+                .iter()
+                .filter(|p| p.alive && p.team == team)
+                .map(|p| p.army.max(0))
+                .sum();
+            let our_army = v.army_of(v.me).max(0);
+            let near_city = v.cities.iter().any(|ec| {
+                !ec.owner.is_barbarian()
+                    && v.team_of(ec.owner) == team
+                    && ec.pos.distance(cap.pos) <= 14
+            });
+            let flight_era = legatum_core::eras::era_of_tech(legatum_core::TechId::Flight);
+            let has_air_def = cap.detail.as_ref().is_some_and(|d| {
+                legatum_core::data::has_building(
+                    &d.buildings,
+                    legatum_core::BuildingKind::AirDefence,
+                )
+            });
+            let bomber_threat = !has_air_def
+                && v.cities.iter().any(|ec| {
+                    !ec.owner.is_barbarian()
+                        && v.team_of(ec.owner) == team
+                        && v.era_of(ec.owner) >= flight_era
+                        && ec.pos.distance(cap.pos) <= legatum_core::data::JET_BOMBER_RANGE
+                });
+            let mut q = if near_city && their_army * 10 > our_army * 9 {
+                ((their_army - our_army * 8 / 10).max(0) * 1000 / their_army.max(1)).clamp(0, 600)
+            } else {
+                0
+            };
+            if bomber_threat && their_army * 10 >= our_army * 8 {
+                q = (q + 250).min(700);
+            }
+            q
+        } else {
+            0
+        };
+        cap_q.max(strategic_q) * c_base.max(0) / 1000
+    }
+
+    fn push_retaliation_term(
+        &self,
+        terms: &mut Vec<(String, i32)>,
+        q: i32,
+        c_base: i32,
+        team: TeamId,
+        committed: &[UnitId],
+        one_city_hit: impl FnOnce() -> i32,
+    ) {
+        let byz = self.byz_collapse_retaliation_loss(c_base, team, committed);
+        if q > 0 || byz > 0 {
+            let ret = if q > 0 {
+                let one = q * (one_city_hit() - c_base) / 1000;
+                if byz > 0 { one.min(-byz) } else { one } // preserve exact non-Byzantium term
+            } else {
+                -byz
+            };
+            terms.push(("retaliation".into(), ret));
+        }
+    }
+
     /// Whether a plan's projection moves population and territory. Gene `extent_guard`: only
     /// when the win estimate reads them (`WinFacts::extent_known`); while both are 0 for
     /// every team, moving them for one side alone hands it a 100% share.
@@ -1121,7 +1232,8 @@ impl Planner<'_> {
             + c0 * 5 / 100
             + self.decisions.peace_credibility;
         let q = self.retaliation_permille(team, &[]);
-        let stay = q * (c0 - self.city_lost(&base, team).chance()) / 1000;
+        let stay = (q * (c0 - self.city_lost(&base, team).chance()) / 1000)
+            .max(self.byz_collapse_retaliation_loss(c0, team, &[]));
         again > stay
     }
 
@@ -1608,27 +1720,13 @@ impl Planner<'_> {
                     / 100,
             ));
         }
-        if q > 0 {
-            terms.push(("retaliation".into(), q * (hit.chance() - c_common) / 1000));
-        }
+        self.push_retaliation_term(&mut terms, q, c_common, owner, &f.force, || hit.chance());
         if supply_points > 0 && in_time && !self.sacks_city(city) {
             terms.push(("supply".into(), p * supply_points / 100));
         }
         let captive_tech = self.greece_captive_tech_value(city);
         if captive_tech > 0 && in_time {
             terms.push(("Athenian technology".into(), p * captive_tech / 100));
-        }
-        if self.difficulty == AiDifficulty::Hard
-            && self.decisions.science_containment > 0
-            && in_time
-        {
-            let science_pressure = crate::threat::science_pressure(v, owner).total();
-            if science_pressure >= crate::threat::SCIENCE_PRESSURE_SITE_FLOOR {
-                terms.push((
-                    "science containment".into(),
-                    p * (science_pressure * 6 / 10) / 100,
-                ));
-            }
         }
         if in_time {
             let objective_denial = self.rival_objective_denial(city);
@@ -2321,22 +2419,12 @@ impl Planner<'_> {
         {
             teams.push(*against);
         }
-        // Early science-growth containment: a rival with strong public Science or Athenian
-        // city-base capacity can be considered before the VP-only gate, strictly subject to
-        // home-safety, funded siege-route, and non-outmatched force guardrails below.
-        let science_only_target = self
-            .science_containment_target()
-            .filter(|t| !teams.contains(t));
-        if let Some(t) = science_only_target {
-            teams.push(t);
-        }
         let h = self.plan_horizon();
         teams
             .into_iter()
             .filter(|t| alive(v, *t) && *t != v.team)
             .filter_map(|t| {
                 let at_war = v.teams_at_war(v.team, t);
-                let science_only = science_only_target == Some(t);
                 let progress = v
                     .standings
                     .iter()
@@ -2355,26 +2443,6 @@ impl Planner<'_> {
                     });
                 if !at_war && !legal_declaration(v, t) && !breach {
                     return None;
-                }
-                if !at_war && science_only {
-                    // Never open a speculative early science-containment war while defending at
-                    // home or already fighting another living rival.
-                    if self.ctx.threat.iter().any(|threat| *threat > 0)
-                        || v.standings.iter().any(|s| {
-                            s.team != v.team
-                                && s.team != t
-                                && alive(v, s.team)
-                                && v.teams_at_war(v.team, s.team)
-                        })
-                    {
-                        return None;
-                    }
-                    if !self
-                        .campaign_against(t)
-                        .is_ok_and(|outlook| outlook.odds >= self.decisions.contain_min_odds)
-                    {
-                        return None;
-                    }
                 }
                 // A new containment declaration needs a funded route to a city that the
                 // normal siege forecast can take. Otherwise the plan would declare first,
@@ -2463,9 +2531,6 @@ impl Planner<'_> {
                 // The war slows their race only where armies can meet: full effect within 5
                 // hexes of their nearest known city, none beyond 15.
                 let ratio = (coalition * 100 / theirs).min(100);
-                if !at_war && science_only && (own_force <= 0 || coalition * 100 < theirs * 80) {
-                    return None;
-                }
                 let old_army_near = if holder || self.decisions.contain_campaign > 0 {
                     army_near
                 } else {
@@ -2515,19 +2580,6 @@ impl Planner<'_> {
                     ("war footing".into(), c_footing - c0),
                     ("attrition".into(), worn.chance() - deny.chance()),
                 ];
-                if self.difficulty == AiDifficulty::Hard
-                    && self.decisions.science_containment > 0
-                    && ratio > 0
-                    && reach > 0
-                {
-                    let science_pressure = crate::threat::science_pressure(v, t).total();
-                    if science_pressure >= crate::threat::SCIENCE_PRESSURE_CONTAIN_FLOOR {
-                        terms.push((
-                            "science containment".into(),
-                            (science_pressure * ratio * reach / 1000).min(120),
-                        ));
-                    }
-                }
                 if let prize @ 1.. = self.busy_front_prize(t) {
                     terms.push(("exposed leader city".into(), prize));
                 }
@@ -2563,13 +2615,9 @@ impl Planner<'_> {
                     terms.push(("contest the hold".into(), pressure));
                 }
                 let q = self.retaliation_permille(t, &[]);
-                if q > 0 {
-                    let hit = self.city_lost(&deny, t);
-                    terms.push((
-                        "retaliation".into(),
-                        q * (hit.chance() - deny.chance()) / 1000,
-                    ));
-                }
+                self.push_retaliation_term(&mut terms, q, deny.chance(), t, &[], || {
+                    self.city_lost(&deny, t).chance()
+                });
                 self.era_terms(t, false, &mut terms);
                 self.peace_credibility_term(t, &mut terms);
                 self.war_pressure_term(t, &mut terms);
@@ -2635,23 +2683,6 @@ impl Planner<'_> {
             return Some(lead.team);
         }
         self.hollow_leader()
-    }
-
-    /// A rival team with enough public science-growth pressure (realized Science lead and/or
-    /// discounted Athenian city-base capacity) to consider proportionate early containment
-    /// before VP gates open (Hard only, gated behind `science_containment`).
-    pub(crate) fn science_containment_target(&self) -> Option<TeamId> {
-        if self.difficulty != AiDifficulty::Hard || self.decisions.science_containment == 0 {
-            return None;
-        }
-        let v = self.view();
-        v.standings
-            .iter()
-            .filter(|s| s.team != v.team && alive(v, s.team))
-            .map(|s| (crate::threat::science_pressure(v, s.team).total(), s.team))
-            .filter(|(pressure, _)| *pressure >= crate::threat::SCIENCE_PRESSURE_CONTAIN_FLOOR)
-            .max_by_key(|(pressure, team)| (*pressure, std::cmp::Reverse(*team)))
-            .map(|(_, team)| team)
     }
 
     /// A rival close enough to the public VP lead to finish a held goal before
@@ -2985,13 +3016,9 @@ impl Planner<'_> {
                     "a city and its denial".into(),
                     90 * (ours.chance() - theirs.chance()) / 100,
                 )];
-                if q > 0 {
-                    let hit = self.city_lost(&common, team);
-                    terms.push((
-                        "retaliation".into(),
-                        q * (hit.chance() - common.chance()) / 1000,
-                    ));
-                }
+                self.push_retaliation_term(&mut terms, q, common.chance(), team, &[u.id], || {
+                    self.city_lost(&common, team).chance()
+                });
                 self.new_war_terms(team, c0, &mut terms);
                 Candidate {
                     kind: PlanKind::Snipe {
@@ -3854,7 +3881,6 @@ impl Planner<'_> {
                 };
                 let nominated = self.diplomatic_target() == Some(team)
                     || self.contain_leader() == Some(team)
-                    || self.science_containment_target() == Some(team)
                     || crate::hold::holds(v).iter().any(|h| h.team == team)
                     || (fought == Some(team) && at_war);
                 let progress = 100 * standing.vp / standing.target.max(1);

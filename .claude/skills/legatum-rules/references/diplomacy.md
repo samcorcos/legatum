@@ -265,9 +265,17 @@ says whether it is on.
     cities. A harmless partner that pays for them is accepted anyway. Ended (`BreakTreaty`) when the partner becomes a
     threat with a margin: the strict leader at half its target or our diplomatic target, an army 25% stronger nearby,
     or three military units within 3 hexes of our cities.
-  - Coalition Gold (Hard only): every fifth turn, a solvent AI (positive income, not bankrupt) gives 10% of its Gold
+  - Coalition Gold (Hard only): every fifth turn, a solvent AI (positive income, not bankrupt, and not a moneyless Inca empire) gives 10% of its Gold
     above its reserve, 10 to 50, to the weakest met partner at War with the leader it fights itself
-    (`shared_leader_war`), or an ally at War with its diplomatic target (`Order::GiveGold`).
+    (`shared_leader_war`), or an ally at War with its diplomatic target (`Order::GiveGold`), filtering to a specific living
+    recipient player who uses Gold (core's `gifts.rs` checks the specific giver and recipient player, unlike team treaties
+    which check the proposing player and every living member of the recipient team).
+  - **Moneyless Inca deal legality (`no_gold_rules`, #1406 / PR #1408, 2026-12-10):** for outgoing team treaties,
+    `offer_terms` returns `(0, 0)` and `plan_trade_offers` skips Gold/GPT strategic-resource buy and sell offers whenever
+    the AI proposer itself (`no_gold`) or any living member of the target team (`team_has_no_gold`) uses no Gold, matching
+    core's `diplomacy.rs` `INCA_NO_GOLD_REASON` rule; 0-Gold wartime ally resource aid remains legal. For coalition gifts
+    (`plan_coalition_gift`), `Order::GiveGold` targets a specific player, so a moneyless proposer skips gifting and Gold-using
+    proposers filter out living moneyless players when picking a recipient.
   - **Strategic resource leases & standalone Trade AI** (`crates/ai/src/deals.rs`, #1037 / PR #1040, gated behind
     `DiplomacyView::deals`, so `deals: false` simulations and pins are unchanged): values 30-turn resource leases from
     `supply_value::own_gain` / `own_loss` with a strict `bid < ask` spread (marginal bid `12` Gold/PPT capped at
@@ -301,7 +309,16 @@ says whether it is on.
     runs the shared live response preparation (`diplomacy.rs::prepare_and_answer_incoming`, `response_base_score`) on a
     read-only brain copy (including `ScriptedBrain`'s opponent assessment / campaign memory selection and `OpeningBrain`'s
     rushing Alliance strip), and checks Easy's seeded response lapse (`difficulty::order_lapses`), returning `NoAnswer`
-    distinctly from `Refused`. It is a current-turn forecast, since wars, treasuries or other offers can change before the
+    distinctly from `Refused`. For moneyless Inca pairs (`no_gold_rules`, #1406 / PR #1408),
+    `crates/wasm/src/lib.rs::suggest_deal_with_resources` checks the exact proposer player (`from_id`) and every living
+    member of the recipient team (`to_team`), while the internal team-only `suggest_deal_gold_with_resources` checks any
+    living member of the AI's own recipient team (`v.team`) and whether all living members of `from_team` use no Gold. The
+    quote API receives no proposed lump Gold amount (it takes `kind`, `gold_per_turn`, and optional `resources` and solves
+    for lump Gold): for a moneyless pair, requests with non-zero `gold_per_turn` or a resource-free `Trade` are refused,
+    whereas legal moneyless requests (such as Peace, Alliance, Open Borders, or a resource-carrying `Trade` with
+    `gold_per_turn == 0`) return an accepted quote with zero lump Gold when acceptable at zero Gold (and refuse if the AI
+    would require non-zero lump Gold). A non-Inca proposer with an Inca teammate retains legal Gold quotes when the
+    recipient team has no living Inca. It is a current-turn forecast, since wars, treasuries or other offers can change before the
     AI answers next turn. Taught in the `deals` advisor card ("Click X in the right sidebar, then Make a deal.") and the
     `quickTrade` card ("Compare prices in Quick deals") when `canSuggestDeal` (`quickTrade.ts::canQuoteDeal(client)`) is
     true and an eligible AI rival has a legal treaty offer.

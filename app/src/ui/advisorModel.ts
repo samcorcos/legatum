@@ -274,7 +274,7 @@ function researchSuggestion(ctx: AdvisorContext, order?: Extract<Order, { type: 
   const steps: AdvisorStep[] = [
     { instruction: `${ctx.touch ? 'Tap' : 'Click'} Research at the top.`, key: ctx.touch ? undefined : 'T', target: control('research') },
     { instruction: names[0] ? `${ctx.touch ? 'Tap' : 'Click'} ${names[0]}.` : 'Choose a technology.', target: techs[0] ? control('tech', techs[0]) : null },
-    ...techs.slice(1).map((tech): AdvisorStep => ({ instruction: ctx.touch ? `Tap + on ${TECH_NAME[tech]} to queue it next.` : `Shift+click ${TECH_NAME[tech]} (or click +) to queue it next.`, target: control('queueTech', tech) })),
+    ...techs.slice(1).map((tech): AdvisorStep => ({ instruction: `${ctx.touch ? 'Tap' : 'Click'} + on ${TECH_NAME[tech]} to queue it next.`, target: control('queueTech', tech) })),
   ];
   const firstTech = techs[0];
   return { id: 'research', title, why: order && firstTech ? researchWhy({ type: 'SetResearch', tech: firstTech }, ctx.view) : RESEARCH_FALLBACK,
@@ -409,7 +409,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
       why: queue.length ? 'Queued technologies keep research moving. Clicking a later technology sets your path there; Shift+click or + adds to your queue.' : 'Choose a technology to resume research.',
       steps: [{ instruction: `${ctx.touch ? 'Tap' : 'Click'} Research at the top.`, target: control('research') },
         { instruction: queue.length
-          ? (ctx.touch ? `Tap + on ${TECH_NAME[nextTech]} to queue it next.` : `Shift+click ${TECH_NAME[nextTech]} (or click +) to queue it next.`)
+          ? `${ctx.touch ? 'Tap' : 'Click'} + on ${TECH_NAME[nextTech]} to queue it next.`
           : `${ctx.touch ? 'Tap' : 'Click'} ${TECH_NAME[nextTech]} to research it next.`, target: control('queueTech', nextTech) }] };
   }
   const pendingQueue = pendingResearchQueue(orders);
@@ -541,6 +541,8 @@ function savePreferences({ enabled, seen, practice, tips, locks }: AdvisorPrefer
   try { globalThis.localStorage?.setItem(ADVISOR_KEY, JSON.stringify({ enabled, seen, practice, tips, locks })); } catch { /* Session state still works. */ }
 }
 interface AdvisorState extends AdvisorPreferences {
+  /** The suggestion the card shows now (null when none), so other parts of the layout can make room for it. */
+  showing: string | null;
   skippedTurn: number;
   skipped: string[];
   markSeen(id: string, turn?: number): void;
@@ -557,7 +559,7 @@ interface AdvisorState extends AdvisorPreferences {
   setEnabled(enabled: boolean): void;
 }
 export const useAdvisor = create<AdvisorState>((set) => ({
-  ...readAdvisorPreferences(), discoveryTurn: -1, skippedTurn: -1, skipped: [], practisedTurn: -1, practised: [],
+  ...readAdvisorPreferences(), showing: null, discoveryTurn: -1, skippedTurn: -1, skipped: [], practisedTurn: -1, practised: [],
   practise: (kinds, turn) => set((s) => {
     const done = s.practisedTurn === turn ? s.practised : [];
     const fresh = [...new Set(kinds)].filter((k) => !done.includes(k));

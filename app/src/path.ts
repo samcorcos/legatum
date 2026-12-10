@@ -112,9 +112,9 @@ export function isChariotArcher(view: PlayerView, u: Mover): boolean {
   return u.kind === 'Archer' && view.players.find((p) => p.id === u.owner)?.faction === 'Egypt';
 }
 
-/** Core `GameState::is_warakaq`: a Composite Archer the Inca field (ignores Hills/Forest movement penalty). */
+/** Core `GameState::is_warakaq`: an Archer the Inca field (ignores Hills/Forest movement penalty). */
 export function isWarakaq(view: PlayerView, u: Pick<Mover, 'kind' | 'owner'>): boolean {
-  return u.kind === 'CompositeArcher'
+  return u.kind === 'Archer'
     && view.players.find((p) => p.id === u.owner)?.faction === 'Inca'
     && !view.rule_experiments?.faction_rules_off?.includes('inca_warakaq');
 }

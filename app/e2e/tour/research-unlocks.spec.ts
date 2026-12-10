@@ -6,7 +6,7 @@ import { test, expect, soloContext } from '../fixtures';
 import { endPlanning, skipEraFilm } from '../turnActions';
 import { coreFixture } from '../../src/test/coreFixture';
 import { researchFixture } from '../../src/test/researchFixture';
-import { eraTechs } from '../../src/data';
+import { eraTechs, TECHS } from '../../src/data';
 import { momentsForTurn } from '../../src/celebrate/moments';
 import { contextFromViews, formatEvents } from '../../src/format';
 import { withWorldAges } from '../../src/test/vpV2Fixture';
@@ -140,7 +140,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await loadFixture(page, coreFixture(ancient), 2);
     await page.locator('.topbar .research-chip').click();
     const research = page.locator('dialog.tech-modal');
-    await expect(research.locator('.tree-node')).toHaveCount(49);
+    await expect(research.locator('.tree-node')).toHaveCount(TECHS.length);
     await expect(research.getByTestId('tree-order-badge')).toHaveText(['1', '2']);
     await research.locator('.tree-node[data-tech="Writing"]').click();
     await research.locator('.tree-inspector summary').filter({ hasText: /^Research cost$/ }).click();
@@ -151,12 +151,12 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await shot(page, size, '90-research-forecast');
     await research.getByRole('button', { name: 'Close research', exact: true }).click();
 
-    // Entering the Classical era: the unlock card first, then the era card with the five techs and the choice to make.
+    // Entering the Classical era: the unlock card first, then the era card with the Classical technologies and the choice to make.
     const context = await soloContext(browser, { baseURL, viewport: { width: size.width, height: size.height } });
     try {
       const p = await context.newPage();
       const finishing = researchFixture('India');
-      finishing.players[0].techs = ['Irrigation', 'BronzeWorking', 'Masonry', 'Currency'];
+      finishing.players[0].techs = eraTechs(0).filter((tech) => tech !== 'Writing');
       finishing.players[0].research = 'Writing';
       finishing.players[0].research_queue = ['Writing'];
       finishing.players[0].science = 5000;
@@ -168,7 +168,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       const era = p.getByTestId('era-takeover');
       await skipEraFilm(p);
       await expect(era).toContainText('The Classical Era');
-      await expect(era).toContainText('5 to go');
+      await expect(era).toContainText(`${eraTechs(1).length} to go`);
       await p.waitForTimeout(3200);
       await shot(p, size, '91-era-up-card');
       // A rival's era-up is a banner over the map. The first empire into an era is told by the World Age banner
@@ -248,7 +248,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     }
     await expectPrimaryInView(page);
     await shot(page, size, '80h2-unlock-card-gunpowder');
-    // Coal is revealed at Industrialization; the Highland Park Ford Plant is on Replaceable Parts.
+    // Industrialization reveals Coal. Assembly Line unlocks the Highland Park Ford Plant.
     await unlockReport(page, 'Industrialization');
     await expect(card).toContainText('Reveals Coal');
     await expect(card).not.toContainText('Highland Park Ford Plant');
@@ -268,8 +268,13 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await expect(card).toContainText('Reveals Silicon');
     await shot(page, size, '80k2-unlock-card-autonomous-systems');
     await unlockReport(page, 'ReplaceableParts');
+    await expect(card).toContainText('Trench Infantry');
+    await expect(card).toContainText('Units heal 5 more outside your territory');
+    await unlockReport(page, 'AssemblyLine');
     await expect(card).toContainText('Highland Park Ford Plant');
     await unlockReport(page, 'Machinery');
+    await expect(card).toContainText('Crossbowman');
+    await unlockReport(page, 'Guilds');
     await expect(card).toContainText('Grand Canal');
     await expect(card).toContainText('+1 Production for each Workshop, Forge and Factory');
     await unlockReport(page, 'PrintingPress');
@@ -295,7 +300,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await shot(page, size, '80i-unlock-card-stealth');
     await unlockReport(page, 'FusionPower');
     await expect(card).toContainText('+5 Production in every city');
-    await expect(card).toContainText('Factories and Research Labs need no Coal or Oil');
+    await expect(card).toContainText('Factories, Stock Exchanges and Research Labs no longer need Coal or Oil');
     await unlockReport(page, 'RecursiveAi');
     await expect(card).toContainText('Reveal the whole map to your team; units still need sight');
     await expect(card).toContainText('+20% Production in every city');
@@ -349,19 +354,21 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
   });
 
 
-  test('Egypt starts with Bronze Working known: four Ancient choices, its unlock and era-up cards', async ({ page, browser, baseURL }) => {
+  test('Egypt starts with Bronze Working known: five Ancient choices, its unlock and era-up cards', async ({ page, browser, baseURL }) => {
     test.setTimeout(150_000);
     const research = page.locator('dialog.tech-modal');
-    // Egypt starts with Bronze Working known, leaving four actionable Ancient choices, and Iron Working (Classical),
-    // which needs only Bronze Working, is open as well.
+    // Egypt starts with Bronze Working known, leaving five available Ancient technologies. It can also research
+    // Iron Working and Horsemanship, which each need only Bronze Working.
     const egypt = researchFixture('Egypt');
     egypt.players[0].techs = ['BronzeWorking'];
     await loadFixture(page, coreFixture(egypt), 2);
     await shot(page, size, '93-egypt-topbar');
     await page.locator('.topbar .research-chip').click();
     await expect(research).toBeVisible();
-    await expect(research.locator('.tree-node.available')).toHaveCount(5);
+    await expect(research.locator('.tree-node.available')).toHaveCount(eraTechs(0).length - 1 + 2);
+    await expect(research.locator('.tree-node.available[data-tech="Sailing"]')).toHaveCount(1);
     await expect(research.locator('.tree-node.available[data-tech="IronWorking"]')).toHaveCount(1);
+    await expect(research.locator('.tree-node.available[data-tech="Horsemanship"]')).toHaveCount(1);
     await expect(research.locator('.tree-node[data-tech="BronzeWorking"]')).toHaveCount(0);
     await expect(research).not.toContainText('No benefit');
     await page.mouse.move(5, size.height / 2);
@@ -378,12 +385,12 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
         await loadFixture(p, coreFixture(india), 2);
         await shot(p, size, '94-india-topbar');
         await p.locator('.topbar .research-chip').click();
-        await expect(p.locator('dialog.tech-modal[open] .tree-node.available')).toHaveCount(5);
+        await expect(p.locator('dialog.tech-modal[open] .tree-node.available')).toHaveCount(eraTechs(0).length);
         await p.mouse.move(5, size.height / 2);
         await shot(p, size, '94-research-india-turn1');
       } finally { await context.close(); }
     }
-    // Egypt's Machinery card: the Workshop/Forge/Factory Production line is gone, Grand Canal stays.
+    // Egypt's Guilds card: the Workshop/Forge/Factory Production line is gone, Grand Canal stays.
     {
       const context = await soloContext(browser, { baseURL, viewport: { width: size.width, height: size.height } });
       try {
@@ -392,9 +399,9 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
         mid.players[0].techs = [0, 1].flatMap(eraTechs);
         await loadFixture(p, coreFixture(mid), 2);
         await p.locator('.topbar .research-chip').click();
-        const machinery = p.locator('dialog.tech-modal[open] .tree-node[data-tech="Machinery"]');
-        await machinery.scrollIntoViewIfNeeded();
-        await machinery.click();
+        const guilds = p.locator('dialog.tech-modal[open] .tree-node[data-tech="Guilds"]');
+        await guilds.scrollIntoViewIfNeeded();
+        await guilds.click();
         const benefits = p.locator('.tree-inspector .benefit-ledger');
         await expect(benefits).not.toContainText('Workshop, Forge and Factory');
         await expect(benefits).toContainText('Grand Canal');
@@ -402,13 +409,13 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
         await shot(p, size, '95-research-egypt-medieval');
       } finally { await context.close(); }
     }
-    // Egypt finishes the Ancient era with four technologies: the unlock card, then the era-up.
+    // Writing is Egypt’s last Ancient technology: the unlock card comes before the era-up.
     {
       const context = await soloContext(browser, { baseURL, viewport: { width: size.width, height: size.height } });
       try {
         const p = await context.newPage();
         const finishing = researchFixture('Egypt');
-        finishing.players[0].techs = ['BronzeWorking', 'Irrigation', 'Masonry', 'Currency'];
+        finishing.players[0].techs = eraTechs(0).filter((tech) => tech !== 'Writing');
         finishing.players[0].research = 'Writing';
         finishing.players[0].research_queue = ['Writing'];
         finishing.players[0].science = 5000;

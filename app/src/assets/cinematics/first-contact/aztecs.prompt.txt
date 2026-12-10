@@ -1,5 +1,19 @@
-Aztecs first contact, 2026-11-28. Gemini Omni 1.2 Flash, AI Studio, 720p 16:9, 10 seconds. Full shot passed provisional visual review; automated speech screen returned no segments. Independent art/listening review pending. Period/wardrobe follows people-aztecs.prompt.txt; exact portrait identities not claimed.
+# First contact: Aztecs (#1221)
+# Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 8s, 720p Original -> Lanczos 1920x1080)
+# Date: 2026-12-09
+# Delivery: https://cinematics.playlegatum.com/first-contact/aztecs/696385731f2415f72ed84064f927049a9fdeee04d3eaa3ba68e13620507a9065.mp4
+# SHA-256: 696385731f2415f72ed84064f927049a9fdeee04d3eaa3ba68e13620507a9065
+# Bytes: 2206991
+# Format: 1920x1080, 24 fps, 8.043 s, H.264 CRF 27 yuv420p + AAC 96k +faststart
 
-Ten-second first-contact cinematic: meeting two unnamed adult Mexica people in Tenochtitlan around 1500. Eye-level medium shot, distinct natural Nahua faces equally prominent. A man, an Eagle warrior at rest, wears quilted cotton ichcahuipilli armor and a carefully made eagle helmet with his face fully unobstructed, no weapon in hand. Beside him a composed woman wears an ivory embroidered huipil, woven skirt and modest jade earrings. They walk two quiet steps from a shaded canal-side courtyard toward the arriving viewer, stop and acknowledge the guest with small welcoming nods; she gives one open-handed invitation toward the garden. Confident and hospitable, no threat or ritual spectacle. Slow camera approach, natural hands and stable faces, feather and cloth movement in warm lake breeze. Softly focused chinampa gardens, a narrow canoe moored at the canal, and distant stepped temple forms provide context. Refined painterly cinematic realism, muted turquoise water, warm stone, woven cream, terracotta and deep feather blue-green. Exactly two adults, no named ruler, skulls, blood, sacrifice, ceremonial knives, national cross, coat of arms, flags, writing, captions, modern objects, fantasy or caricature. Sound: water lapping, footsteps, breeze and cloth only; no speech, singing, narration or music.
+## Prompt
+Full-frame 16:9 edge-to-edge live-action cinematography filling the entire frame from top edge to bottom edge with zero black bars. Single continuous unbroken one-take gentle dolly-in, zero cuts, zero transitions, zero wipes, zero fades. Warm golden late-afternoon sunlight on a broad carved volcanic-stone causeway in Tenochtitlan around 1480 CE, with shimmering Lake Texcoco, floating chinampa gardens, and distant white-stucco stepped temple pyramids under high volcanic peaks. A dignified Mexica Aztec noble envoy and a noblewoman stand side-by-side wearing fine woven white-and-terracotta cotton tilmatli cloaks with geometric woven borders, green jade bead necklaces, and simple woven headbands topped with soft upright emerald-green quetzal plumes. Both take two calm measured steps forward, pause respectfully facing the camera, and the envoy raises one bare open hand to his chest in a composed diplomatic greeting while holding nothing in either hand. Consistent faces, steady feather plumes, authentic woven cotton and carved stone. Gentle lake water lapping against stone steps, soft sandaled footsteps, light highland breeze, and distant waterbirds. Pure natural environmental audio only, zero voices, zero speech, zero music.
 
-Cut: ffmpeg -i aztecs-v1.mp4 -t 10.026667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=9.526667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=9.326667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart first-contact-aztecs.mp4
+## Final Cut Command
+# Source: Google Flow Omni 1.2 Flash 720p Original, Lanczos-scaled to 1920x1080.
+ffmpeg -y -i raw_720p.mp4 \
+  -vf "scale=1920:1080:flags=lanczos,setsar=1,fps=24,format=yuv420p,fade=t=in:st=0:d=0.35,fade=t=out:st=7.23:d=0.7" \
+  -af "afade=t=in:st=0:d=0.35,afade=t=out:st=7.23:d=0.7" \
+  -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p \
+  -c:a aac -b:a 96k -ar 48000 -ac 2 \
+  -movflags +faststart aztecs.mp4

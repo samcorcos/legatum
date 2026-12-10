@@ -1,5 +1,5 @@
-// The Mongol Keshig (user, 2026-10-17): its art beside the Horseman and the Cataphract it replaces, its build card, the Mongol faction sheet, the Iron
-// Working card (the Keshig upgrades to the Cataphract and loses the bow) and the shoot-or-charge forecast, at the user's
+// The Mongol Keshig (user, 2026-10-17): its art beside the Horseman and the Cataphract it replaces, its build card, the Mongol faction sheet, the
+// Horsemanship card (Horsemen upgrade to Keshigs) and the shoot-or-charge forecast, at the user's
 // laptop size and at 1440x900. KESHIG_SHOTS=<dir> picks where the shots go. WASM engine.
 import { test as base, expect, type Page } from '@playwright/test';
 import { createServer } from 'vite';
@@ -85,7 +85,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
       await page.evaluate(async () => {
         const file = '/src/test/pieceFixture.ts';
         const { pieceFixture } = await import(/* @vite-ignore */ file);
-        await pieceFixture('Mongols');
+        await pieceFixture('Mongols', ['Horsemanship']);
       });
       const build = page.locator('.city-panel .production-choice[data-item="u:Cataphract"]');
       await build.scrollIntoViewIfNeeded();
@@ -97,7 +97,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
       await shot(page, size, '03-build-card');
     });
 
-    test('research: Iron Working unlocks the Keshig and upgrades Horsemen into it', async ({ page }) => {
+    test('research: Horsemanship unlocks the Keshig and upgrades Horsemen into it', async ({ page }) => {
       test.setTimeout(90_000);
       await boot(page, size);
       await page.evaluate(async () => {
@@ -108,20 +108,20 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
       });
       const dialog = page.locator('dialog.tech-modal');
       await expect(dialog).toBeVisible();
-      await dialog.locator('.tree-node[data-tech="IronWorking"]').click();
-    const iron = dialog.locator('.tree-inspector');
-      await iron.scrollIntoViewIfNeeded();
-      await expect(iron).toContainText('Keshig');
-      await expect(iron.locator('.era-unlock.unit')).toContainText('From Horseman');
-      await expect(iron).not.toContainText('Horsemen can upgrade to Keshigs');
-      await expect(iron).not.toContainText('Cataphract');
-      await iron.locator('.era-unlock.unit', { hasText: 'From Horseman' }).hover();
+      await dialog.locator('.tree-node[data-tech="Horsemanship"]').click();
+      const horsemanship = dialog.locator('.tree-inspector');
+      await horsemanship.scrollIntoViewIfNeeded();
+      await expect(horsemanship).toContainText('Keshig');
+      await expect(horsemanship.locator('.era-unlock.unit')).toContainText('From Horseman');
+      await expect(horsemanship).not.toContainText('Horsemen can upgrade to Keshigs');
+      await expect(horsemanship).not.toContainText('Cataphract');
+      await horsemanship.locator('.era-unlock.unit', { hasText: 'From Horseman' }).hover();
       const hover = page.getByTestId('unlock-card');
       await expect(hover).toBeVisible();
       await expect(hover).toContainText('Keshig');
       await expect(hover.getByTestId('uc-upgrade')).toContainText('Horseman');
       await page.waitForTimeout(300);
-      await shot(page, size, '04-iron-working');
+      await shot(page, size, '04-horsemanship');
     });
 
     test('forecast: the charge card with the shot as one line, and why there is no shot when the target is too far', async ({ page }) => {

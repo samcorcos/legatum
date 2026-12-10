@@ -5,6 +5,16 @@ import { diplomacyCoreSave, diplomacyState } from '../src/test/diplomacyFixture'
 import { coreFixture } from '../src/test/coreFixture';
 import { callToArmsCoreSave, leaderAllianceOfferCoreSave } from '../src/test/allianceFixture';
 import { setMapSeed } from './mapSeed';
+import { openRivals } from './rivalsDrawer';
+
+async function openDiplomacy(page: Page) {
+  await openRivals(page);
+  await page.getByTestId('leader-ribbon-popover').getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
+}
+
+function incomingOfferBadge(page: Page) {
+  return page.getByTestId('leader-ribbon-toggle').locator('.lr-diplo-badge');
+}
 
 /** Continue a saved game at `turn` (advisor off). */
 async function loadSave(page: Page, game: string, turn: number) {
@@ -36,9 +46,9 @@ test('Diplomacy: an incoming Peace offer opens peace talks and resolves next tur
   state.diplomacy!.proposals = [{ id: 1, from: 1, to: 0, proposer: 1, kind: 'Peace',
     created_turn: 3, respond_by: 5, relation_version: 1, consents: [1] }];
   await loadSave(page, coreFixture(state), 3);
-  const inbox = page.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ });
-  await expect(page.locator('.rv-row .rv-rel.war')).toBeVisible();
-  await expect(inbox).toHaveText('Diplomacy (1)');
+  const rival = page.getByTestId('leader-ribbon-team-1');
+  await expect(rival).toHaveAccessibleName(/, War(?:,| · new)/);
+  await expect(incomingOfferBadge(page)).toHaveText('1');
   await expect(page.getByRole('button', { name: /^Respond to offer/ })).toBeVisible();
   const talks = page.getByTestId('peace-talks');
   await expect(talks).toBeVisible();
@@ -50,11 +60,11 @@ test('Diplomacy: an incoming Peace offer opens peace talks and resolves next tur
   await expect(page.getByRole('dialog', { name: 'Diplomacy', exact: true })).toHaveCount(0);
   await expect(page.locator('.decision-notice')).toContainText('Accepted Peace with Switzerland');
   await expect(page.getByRole('button', { name: /^Respond to offer/ })).toHaveCount(0);
-  await expect(inbox).toHaveText('Diplomacy');
+  await expect(incomingOfferBadge(page)).toHaveCount(0);
   await endPlanning(page);
   await expect(page.getByTestId('turn-number')).toHaveText('4');
-  await expect(inbox).toHaveText('Diplomacy');
-  await expect(page.locator('.rv-row .rv-rel.peace')).toBeVisible();
+  await expect(incomingOfferBadge(page)).toHaveCount(0);
+  await expect(rival).toHaveAccessibleName(/, Peace(?:,| ≤)/);
 });
 
 /** Make a deal with the open empire: pick `kind` in the deal table and propose it as it stands. */
@@ -70,7 +80,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
   test(`Diplomacy: an empire you haven't met is hidden, as in the rivals table: one line counts it (${width}×${height})`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await loadSave(page, diplomacyCoreSave(1, { strangers: true }), 1);
-    await page.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
+    await openDiplomacy(page);
     const panel = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
     // No row, name or offers for it: the panel gives away nobody you haven't met.
     await expect(panel.locator('.empire-pick')).toHaveCount(0);
@@ -85,20 +95,19 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
 
 test('Diplomacy: an outgoing offer never counts in the inbox badge', async ({ page }) => {
   await loadSave(page, diplomacyCoreSave(), 1);
-  const inbox = page.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ });
-  await inbox.click();
+  await openDiplomacy(page);
   await proposeDeal(page, 'Alliance');
   await page.getByRole('button', { name: 'Close diplomacy', exact: true }).click();
-  await expect(inbox).toHaveText('Diplomacy');
+  await expect(incomingOfferBadge(page)).toHaveCount(0);
   await endPlanning(page);
   await expect(page.getByTestId('turn-number')).toHaveText('2');
   const closeReport = page.getByRole('button', { name: 'Close report', exact: true });
   if (await closeReport.isVisible()) await closeReport.click();
   // Our Alliance offer is pending with the AI; nothing awaits our response.
-  await inbox.click();
+  await openDiplomacy(page);
   await expect(page.getByRole('dialog', { name: 'Diplomacy', exact: true })).toContainText('Alliance offered to');
   await page.getByRole('button', { name: 'Close diplomacy', exact: true }).click();
-  await expect(inbox).toHaveText('Diplomacy');
+  await expect(incomingOfferBadge(page)).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Respond to offer/ })).toHaveCount(0);
 });
 
@@ -107,11 +116,12 @@ test('Diplomacy: the inbox and the advisor share the story area, one at a time (
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Single Player/ }).click();
   await setMapSeed(page, '424242');
+  await page.getByRole('radiogroup', { name: 'Map size', exact: true }).getByRole('radio', { name: /^Small/ }).click();
   await page.getByRole('button', { name: /^Start game/ }).click();
   await expect(page.getByTestId('turn-number')).toHaveText('1');
   const hint = page.getByTestId('advisor');
   await expect(hint).toBeVisible();
-  await page.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
+  await openDiplomacy(page);
   const inbox = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
   await expect(inbox).toBeVisible();
   await expect(hint).toHaveCount(0);
@@ -120,9 +130,10 @@ test('Diplomacy: the inbox and the advisor share the story area, one at a time (
 });
 
 test('Diplomacy: a human offers an alliance and sees the AI decision and its reasons', async ({ page }) => {
+  // Both AI turns resolve in the browser and can overlap other nightly workers.
+  test.setTimeout(75_000);
   await loadSave(page, diplomacyCoreSave(16), 16);
-  const inbox = page.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ });
-  await inbox.click();
+  await openDiplomacy(page);
   // Upkeep is itemised once in the deal table, before it is sent.
   await page.getByTestId('make-deal').click();
   const table = page.getByTestId('deal-table');
@@ -138,7 +149,7 @@ test('Diplomacy: a human offers an alliance and sees the AI decision and its rea
     const close = page.getByRole('button', { name: 'Close report', exact: true });
     if (await close.isVisible()) await close.click();
   }
-  await inbox.click();
+  await openDiplomacy(page);
   const panel = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
   await expect(panel).toContainText(/(accepted|declined) Alliance/);
 });

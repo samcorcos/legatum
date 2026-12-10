@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Faction, UnitKind } from './types';
-import { cycleDurationMs, selectAnimCell, syncedAttackElapsedMs, unitAnimMeta, unitSpriteIdleEnabled, unitSpriteMode, type UnitAnimMeta } from './unitAnim';
+import { selectAnimCell, syncedAttackElapsedMs, unitAnimMeta, unitSpriteIdleEnabled, unitSpriteMode, type UnitAnimMeta } from './unitAnim';
 
 const SAMPLE_META: UnitAnimMeta = {
   slug: 'spearman',
@@ -33,7 +33,6 @@ describe('unitAnim', () => {
   it('clamps non-looping attack frames at the final recovery frame', () => {
     expect(selectAnimCell(SAMPLE_META, 'attack', 'se', 0)).toEqual({ col: 0, row: 0 });
     expect(selectAnimCell(SAMPLE_META, 'attack', 'se', 9999)).toEqual({ col: 7, row: 0 });
-    expect(cycleDurationMs(SAMPLE_META, 'attack', 'se')).toBe(800);
   });
 
   it('synchronizes attack contactFrame to dt = 0', () => {
@@ -146,6 +145,8 @@ describe('unitAnim', () => {
       ['Pikeman', 'Byzantium', 'tagmatic-soldier', 'melee', 3],
       ['Knight', 'India', 'war-elephant', 'melee', 3],
       ['Tank', 'Germany', 'panzer', 'melee', 1],
+      ['Cavalry', 'Russia', 'cossack', 'melee', 4],
+      ['Archer', 'Inca', 'warakaq', 'ranged', 3],
     ];
     for (const [kind, faction, slug, attackKind, contactFrame] of cases) {
       expect(unitAnimMeta(kind, faction, 'painterly')).toMatchObject({

@@ -1,0 +1,5 @@
+# 2026-12-09: the nightly browser suite drifted from 6 to 192 failures in four nights
+
+- Per-PR CI runs only the smoke specs, so UI changes that break full specs pass review and land; the nightly run (`e2e-nightly.yml`) is the only signal, and nothing watched it after #920 closed. The count went 6 (12-05), 68 (12-06), 185 (12-07), 193 (12-08), 192 (12-09). Issue #1288 tracks the rest.
+- Two shared causes: (1) the Victory race's Rivals table moved into a drawer under the leader ribbon, closed by default, and any pointerdown outside the panel closes it again; specs open it with `openRivals` (`app/e2e/rivalsDrawer.ts`) right before reading `.rivals` rows, and again after clicking anything else. The Score ledger button is `leader-ribbon-ledger`. (2) A loaded save or staged view with a veteran ready to promote opens the promotion card, which covers the screen; the e2e fixture now presses Later on it (`closePromotionCards`, opt out with `test.use({ promotions: 'show' })`).
+- Reproduce locally with the `cloud-ui-build` recipe: running only the 58 failing spec files (436 tests) takes about 33 minutes on 4 workers.

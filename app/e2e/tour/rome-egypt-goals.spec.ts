@@ -164,10 +164,9 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await expect(page.locator('.moment-card').first()).toContainText('Royal Tomb');
     await shot(page, size, 'e07-rival-tomb-started-card');
     await dismissCelebrations(page);
-    // A short window folds the rows: open them all so Egypt's row and its count show.
-    const more = page.locator('.panel.vp').getByRole('button', { name: /more empires?$/ });
-    if (await more.isVisible()) await more.click();
-    const chip = page.getByTestId('tomb-chip').first();
+    await page.getByTestId('leader-ribbon-toggle').click();
+    const rivals = page.getByRole('region', { name: 'Rivals ledger' });
+    const chip = rivals.getByTestId('tomb-chip').and(rivals.locator('[data-owner="' + f.goalSeat + '"]'));
     await chip.scrollIntoViewIfNeeded();
     await expect(chip).toHaveText('6/15');
     await away(page, size.height);
@@ -199,7 +198,9 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await frameHall(page, f.coloniaPos, 1.25);
     await shot(page, size, 'r15-own-colonia-banner');
     await stageHallReport(page, [{ type: 'FactionGoalCompleted', player: 0, faction: 'Rome', vp: 2 }]);
-    await expect(page.locator('.moment-card').first()).toContainText('Colonia Victrix');
+    const award = page.getByTestId('vp-takeover');
+    await expect(award).toHaveAttribute('data-amount', '2');
+    await expect(award.getByTestId('vp-how')).toContainText('founded the Colonia Victrix');
     await shot(page, size, 'r16-own-colonia-founded-card');
     await withMode(browser, baseURL, size, 'coloniaThird', async (p, g) => {
       await frameHall(p, g.coloniaPos, 1.25);
@@ -258,7 +259,9 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       await frameHall(p, g.capitalPos, 1.25);
       await shot(p, size, 'e19-own-tomb-banner');
       await stageHallReport(p, [{ type: 'FactionGoalCompleted', player: 0, faction: 'Egypt', vp: 2 }]);
-      await expect(p.locator('.moment-card').first()).toContainText('Royal Tomb');
+      const award = p.getByTestId('vp-takeover');
+      await expect(award).toHaveAttribute('data-amount', '2');
+      await expect(award.getByTestId('vp-how')).toContainText('finished the Royal Tomb');
       await shot(p, size, 'e20-own-tomb-stands-card');
     });
   });

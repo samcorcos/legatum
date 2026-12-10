@@ -34,6 +34,8 @@ pub struct ScriptedBrain {
     pub(crate) strategy_switches: Vec<crate::opponents::StrategySwitch>,
     pub(crate) threat_log: Vec<crate::threat::ThreatEvent>,
     pub(crate) campaigns: crate::campaign::CampaignMemory,
+    /// Current-turn Roman veterans committed to a founding action by `plan_rome_found_now`.
+    pub(crate) rome_founders_now: BTreeSet<UnitId>,
     /// Replanning the same observation starts from the same campaign state. An
     /// actual turn advance commits the preceding decision to persistent memory.
     planning_campaigns: Option<(u32, crate::campaign::CampaignMemory)>,
@@ -341,6 +343,7 @@ impl ScriptedBrain {
             strategy_switches: Vec::new(),
             threat_log: Vec::new(),
             campaigns: Default::default(),
+            rome_founders_now: BTreeSet::new(),
             planning_campaigns: None,
             plan_layer: true,
             search: None,
@@ -381,6 +384,7 @@ impl ScriptedBrain {
             strategy_switches: Vec::new(),
             threat_log: Vec::new(),
             campaigns: self.campaigns.clone(),
+            rome_founders_now: BTreeSet::new(),
             planning_campaigns: None,
             plan_layer: self.plan_layer,
             // A rollout copy never searches, but keeps pricing its plans the same way.
@@ -393,7 +397,6 @@ impl ScriptedBrain {
                     postures: false,
                     triggers: false,
                     stances: false,
-                    tactics: false,
                     joint_tactics: false,
                     value_fn: false,
                     win_plan: false,
@@ -835,6 +838,7 @@ impl ScriptedBrain {
             strategy_switches: self.strategy_switches.clone(),
             threat_log: self.threat_log.clone(),
             campaigns: self.campaigns.clone(),
+            rome_founders_now: self.rome_founders_now.clone(),
             planning_campaigns: self.planning_campaigns.clone(),
             plan_layer: self.plan_layer,
             search: self.search,
@@ -1147,7 +1151,11 @@ impl ScriptedBrain {
             .into_iter()
             .chain(p.posture_event.take())
             .chain(p.stance_event.take());
-        self.campaigns = p.campaigns.clone();
+        let byz_city_buy_reserve = p.city_buy_savings;
+        let campaigns = p.campaigns.clone();
+        let rome_founders_now = p.rome_founders_now.clone();
+        self.campaigns = campaigns;
+        self.rome_founders_now = rome_founders_now;
         self.search_log.extend(searched);
         self.threat_log = log;
         // Hard+Search Layer 3 macro refinement (strictly opt-in via SearchConfig::value_fn).
@@ -1175,6 +1183,7 @@ impl ScriptedBrain {
         {
             Some(_) => {
                 let before = trace.before(&orders);
+                self.win_plan.byz_city_buy_reserve = byz_city_buy_reserve;
                 let orders = crate::search::win_plan::refine_turn(&mut self.win_plan, view, orders);
                 trace.stage(
                     "win-plan-macro",
@@ -1189,15 +1198,12 @@ impl ScriptedBrain {
         // Hard+Search tactics: the engaged units' orders this turn are searched.
         match self
             .search
-            .filter(|c| (c.tactics || c.joint_tactics) && self.difficulty == AiDifficulty::Hard)
+            .filter(|c| c.joint_tactics && self.difficulty == AiDifficulty::Hard)
         {
             Some(config) => {
                 let before = trace.before(&orders);
-                let (orders, event) = if config.joint_tactics {
-                    crate::search::joint_tactics::choose(self, &config, view, orders)
-                } else {
-                    crate::search::tactics::choose(self, &config, view, orders)
-                };
+                let (orders, event) =
+                    crate::search::joint_tactics::choose(self, &config, view, orders);
                 self.search_log.extend(event);
                 trace.stage(
                     "search-tactics",

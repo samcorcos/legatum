@@ -6,7 +6,7 @@ import { EmpireCrest } from '../ui/vpParts';
 import { pendingAlarms, useGame } from '../store';
 import { playerColor, playerInk } from '../theme';
 import type { Hex, PlayerView, TeamId } from '../types';
-import { Kbd, ToneIcon } from '../ui/bits';
+import { Kbd } from '../ui/bits';
 import { Amounts } from '../ui/Amounts';
 import { PortraitFrame } from '../ui/premium';
 import { Ribbon } from '../ui/premium';
@@ -20,7 +20,7 @@ import { useCombatFx } from '../feel';
 import { contextFromViews, formatEvent, victoryNearLine } from '../format';
 import { peaceScope } from '../peaceScope';
 import { alarmFocus, alarmHeadline, holdAlarm, holdSubline, nearAlarm, peaceOfferFacts, threatFrom, type Alarm } from './alarms';
-import { HoldDetail, NearDetail } from './HoldDetail';
+import { AlarmToneMark, HoldDetail, NearDetail } from './HoldDetail';
 import { openDeclareWar, openJoinCoalition, useCoalitionAllies } from '../ui/RivalWin';
 import { joinButtonLabel, rivalWin } from '../rivalWin';
 import './alarm.css';
@@ -225,7 +225,7 @@ export function AlarmScreen() {
         {rest.length > 0 && <section className="alarm-also" aria-label="Also this turn">
           <h2>Coming next · {rest.length} moment{rest.length === 1 ? '' : 's'}</h2>
           <ul>{rest.map((a) => <li key={`${a.kind}:${a.team}:${a.events[0]}`} className={`alarm-fact ${a.line.tone}`}>
-            <Mark tone={a.line.tone} />{a.line.text}
+            <AlarmToneMark tone={a.line.tone} />{a.line.text}
             {a.kind === 'victoryHold' || a.kind === 'victoryNear' ? <button className="link alarm-show" onClick={seeRace}>See the race</button>
               : (a.city?.pos ?? a.line.at) && <button className="link alarm-show" onClick={() => close(a.city?.pos ?? a.line.at)}>Show on map</button>}
           </li>)}</ul>
@@ -233,12 +233,6 @@ export function AlarmScreen() {
       </div>
     </div>
   </div>;
-}
-
-function Mark({ tone }: { tone: 'good' | 'bad' | 'neutral' }) {
-  return <span className="alarm-mark" aria-label={tone === 'bad' ? 'Bad for you' : tone === 'good' ? 'Good for you' : undefined} role={tone === 'neutral' ? undefined : 'img'}>
-    <ToneIcon tone={tone} size={11} />
-  </span>;
 }
 
 /** What it means now, and where they are. `shared`: a coalition member after the first, whose War facts the first block already states. */
@@ -280,7 +274,7 @@ function AlarmDetail({ alarm: a, view, named, shared = false, onShow }: { alarm:
     <div className={`alarm-cols${showForces && facts.length ? '' : ' single'}`}>
       {facts.length > 0 && <div>
         <h3>What it means now</h3>
-        <ul className="alarm-facts">{facts.map((f, i) => <li key={i} className={`alarm-fact ${f.tone}${f.strong ? ' strong' : ''}`}><Mark tone={f.tone} /><span className="alarm-fact-text"><Amounts text={f.text} /></span></li>)}</ul>
+        <ul className="alarm-facts">{facts.map((f, i) => <li key={i} className={`alarm-fact ${f.tone}${f.strong ? ' strong' : ''}`}><AlarmToneMark tone={f.tone} /><span className="alarm-fact-text"><Amounts text={f.text} /></span></li>)}</ul>
       </div>}
       {showForces && <div>
         <h3>Where they are</h3>

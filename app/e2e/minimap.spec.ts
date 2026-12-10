@@ -1,9 +1,10 @@
-import { expectRaceWhole } from './tour/helpers';
+import { expectRaceWhole, meetEveryone } from './tour/helpers';
 import type { Browser, Page } from '@playwright/test';
 import type { useGame } from '../src/store';
 import { test, expect, skipPeopleIntro } from './fixtures';
 import { auditOverlaySlots } from './layoutAudit';
 import { setMapSeed } from './mapSeed';
+import { openRivals } from './rivalsDrawer';
 
 // Playtest 3, G5: a Civ-style minimap. Desktop and tablets get a corner panel under or beside the
 // turn dock.
@@ -39,8 +40,13 @@ async function start(browser: Browser, baseURL: string | undefined, watchErrors:
 const overlaps = async (page: Page) => (await auditOverlaySlots(page))
   .filter((i) => !/^(map-viewport|counter-flight|map-compass)\b/.test(i.where) && !/^(map-viewport|counter-flight|map-compass):/.test(i.detail));
 
-async function expectOwnRaceRow(page: Page, _options: { allRows: boolean }) {
-  await expect(page.locator('.rv-row')).toHaveCount(8);
+async function expectOwnRaceRow(page: Page, { allRows }: { allRows: boolean }) {
+  await openRivals(page);
+  if (allRows) {
+    await meetEveryone(page);
+    await expect(page.locator('.rv-row')).toHaveCount(8);
+  }
+  await expect(page.locator('.rv-row.mine')).toBeVisible();
   await expect(page.getByTestId('minimap-canvas')).toBeVisible();
   await expectRaceWhole(page);
 }
@@ -53,6 +59,12 @@ test('desktop minimap: visible in the corner, click and drag move the map, short
     const panel = page.getByRole('region', { name: 'Minimap' });
     const canvas = panel.getByTestId('minimap-canvas');
     await expect(canvas).toBeVisible();
+    // A new game selects the capital. The minimap starts beside its panel.
+    await expect(page.locator('.city-panel')).toBeVisible();
+    const selection = (await page.locator('.left-dock').boundingBox())!;
+    expect((await panel.boundingBox())!.x).toBeGreaterThanOrEqual(selection.x + selection.width);
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
+    await expect(page.locator('.city-panel')).toHaveCount(0);
     // Bottom-left corner with docked lens controls along the top edge, clear of every other overlay.
     const box = (await panel.boundingBox())!;
     expect(box.x).toBeLessThanOrEqual(24);

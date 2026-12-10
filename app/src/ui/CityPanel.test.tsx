@@ -72,6 +72,7 @@ it('shows Raze loot, confirms the order, and explains protected cities', async (
 });
 
 it('hides raze Gold and Swiss capture-bounty Gold hints for moneyless Inca Mit’a', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
   const { city, view } = await renderCity();
   view.players = view.players.map((p) => (p.id === view.me ? { ...p, faction: 'Inca' } : { ...p, faction: 'Switzerland' }));
   city.population = 3;
@@ -81,6 +82,14 @@ it('hides raze Gold and Swiss capture-bounty Gold hints for moneyless Inca Mit�
   expect(container.querySelector('[data-testid="city-raze"]')!.textContent).not.toContain('Gold');
   act(() => container.querySelector<HTMLButtonElement>('[data-testid="city-raze"] button')!.click());
   expect(container.querySelector('[data-testid="raze-confirm"]')!.textContent).not.toContain('Gold');
+
+  // Moneyless Inca production cards omit the empty Buy column (.production-secondary) and Gold upkeep lines.
+  expect(container.querySelectorAll('.production-choice')).not.toHaveLength(0);
+  expect(container.querySelectorAll('.production-secondary')).toHaveLength(0);
+  expect(container.querySelectorAll('.production-choice.no-secondary').length).toBeGreaterThan(0);
+  expect(container.querySelectorAll('.prod-upkeep')).toHaveLength(0);
+  expect(container.textContent).not.toContain('Upkeep:');
+  expect(container.textContent).not.toContain('No upkeep');
 
   // Enemy Swiss city with a capture_bounty on the view must not advertise Gold to Inca.
   const swissCity = { ...city, id: 91, owner: 1, visible: true, capture_bounty: 240, detail: null };
@@ -661,7 +670,44 @@ it('shows banked progress on cards and in the city, and what stays banked when s
   // The resumed item leaves the Banked line while it is the pending build.
   expect(container.querySelector('[data-testid="city-banked"]')).toBeNull();
   // The rule is one hover away on the picker title.
-  expect(document.body.textContent).toContain('its progress stays banked.');
+  expect(document.body.textContent).toContain('Build replaces the current item. Shift+click Build to queue it, or tap + Queue.');
+});
+
+it('shows a newer queued unit using its own bank, then carries progress only when it becomes the head', async () => {
+  const { city, view } = await renderCity('India');
+  const d = city.detail!;
+  const spear = d.options.find((o) => o.item.kind === 'Unit' && o.item.unit === 'Spearman')!;
+  const pike = { ...spear, item: { kind: 'Unit', unit: 'Pikeman' } as const, cost: 100,
+    production_banked: 5, production_stored: 45, turns: 6,
+    yields: { ...spear.yields, total: { ...spear.yields.total, production: 10 } } };
+  d.options.push(pike);
+  Object.assign(d, { producing: spear.item, production_stored: 40, production_cost: spear.cost,
+    production_queue: [pike.item], production_banked: [{ item: pike.item, progress: 5 }] });
+  act(() => root.render(<CityPanel city={{ ...city }} view={view} />));
+  expect(container.querySelector('.queue-turns')!.textContent).toBe('10 turns');
+  expect(container.querySelector('.queue-note')!.textContent).toBe('5/100 banked');
+  expect(document.body.textContent).toContain('Pikeman starts with 40 Production from this build');
+
+  act(() => useGame.setState({ orders: [[{ type: 'SetProductionQueue', city: city.id, queue: [pike.item] }]] }));
+  expect(container.querySelector('[data-testid="production-switch"]')!.textContent)
+    .toBe('40 Production from the Spearman carries to the Pikeman; Pikeman resumes at 45/100.');
+  expect(container.querySelector('[data-testid="city-production"]')!.textContent).toContain('45/100 stored');
+  expect(container.querySelector('[data-testid="production-stop"]')!.getAttribute('aria-label')).toBe('Cancel pending build of Pikeman');
+  expect(container.querySelector('[data-item="u:Spearman"] .prod-cost')!.textContent).not.toContain('banked');
+  expect(container.querySelector('[data-testid="city-banked"]')).toBeNull();
+});
+
+it('does not fund a waiting newer unit with active progress when its own production rate is zero', async () => {
+  const { city, view } = await renderCity('India');
+  const d = city.detail!;
+  const spear = d.options.find((o) => o.item.kind === 'Unit' && o.item.unit === 'Spearman')!;
+  const pike = { ...spear, item: { kind: 'Unit', unit: 'Pikeman' } as const, cost: 100,
+    production_banked: 0, production_stored: 100, turns: 1,
+    yields: { ...spear.yields, total: { ...spear.yields.total, production: 0 } } };
+  d.options.push(pike);
+  Object.assign(d, { producing: spear.item, production_stored: 100, production_queue: [pike.item] });
+  act(() => root.render(<CityPanel city={{ ...city }} view={view} />));
+  expect(container.querySelector('.queue-turns')!.textContent).toBe('—');
 });
 
 it('counts repeats on the Queue button and the queue list, inserting no line and stacking no badges', async () => {

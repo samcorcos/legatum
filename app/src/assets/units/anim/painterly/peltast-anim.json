@@ -43,5 +43,6 @@
       "sheet": "peltast-attack-sheet.webp",
       "attackKind": "ranged"
     }
-  }
+  },
+  "figureWidthFrac": 0.5938
 }

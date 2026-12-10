@@ -43,5 +43,6 @@
       "sheet": "crossbowman-attack-sheet.webp",
       "attackKind": "ranged"
     }
-  }
+  },
+  "figureWidthFrac": 0.4063
 }

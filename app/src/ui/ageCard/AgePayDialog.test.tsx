@@ -55,22 +55,27 @@ describe('the Pay plate', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it('a Triumph asks for exactly the units it retires, the most promoted chosen first', () => {
-    const mine = base.units.filter((u) => u.owner === base.me).slice(0, 2);
-    expect(mine.length).toBe(2);
-    const view = withV2(base, { era: 4, scored: [], progress: { '4:0': [2, 1] }, cards: { '4:0': { veterans: mine.map((u) => u.id) } } });
+  it('a Triumph offers eligible ground units and aircraft, with the most promoted chosen first', () => {
+    const ground = base.units.find((u) => u.owner === base.me)!;
+    const city = base.cities.find((c) => c.owner === base.me)!;
+    ground.level = 4;
+    const bomber = { id: 900, owner: base.me, kind: 'Bomber', city: city.id, hp: 100, level: 3 } as const;
+    const view = withV2(base, { era: 4, scored: [], progress: { '4:0': [2, 1] }, cards: { '4:0': { veterans: [ground.id, bomber.id] } } });
+    view.aircraft = [bomber, { ...bomber, id: 901, kind: 'Fighter', level: 2 }];
     view.eras = view.eras.map((e) => (e.era === 4 ? { ...e, objectives: [{ ...e.objectives[1], slot: 0 }] } : e));
     const card = ageCards(view).find((c) => c.era === 4)!;
     const onConfirm = vi.fn();
     act(() => root.render(<PayPlate view={view} card={card} onConfirm={onConfirm} onClose={() => {}} />));
     const picks = () => [...host.querySelectorAll<HTMLInputElement>('[data-testid=age-pay-veterans] input')];
     expect(text('[data-testid=age-pay-veterans] legend')).toBe('Choose 1 unit to retire (1 of 1 chosen)');
+    expect(text('[data-testid=age-pay-veterans] label:nth-of-type(2) span')).toBe(`Bomber in ${city.name}`);
+    expect(text('[data-testid=age-pay-veterans] label:nth-of-type(2) small')).toBe('3 promotions');
     expect(picks().map((i) => i.checked)).toEqual([true, false]);
     act(() => picks()[1].click());
     expect(picks().map((i) => i.checked)).toEqual([false, true]);
     expect(text('[data-testid=age-pay-risk]')).toBe('The unit leaves your army for good. Rivals will see this. Wait for the next Age and it costs 2 veterans.');
     act(() => host.querySelector<HTMLButtonElement>('[data-testid=age-pay-confirm]')!.click());
-    expect(onConfirm).toHaveBeenCalledWith([mine[1].id]);
+    expect(onConfirm).toHaveBeenCalledWith([bomber.id]);
   });
 
   it('names what each other price takes from you', () => {

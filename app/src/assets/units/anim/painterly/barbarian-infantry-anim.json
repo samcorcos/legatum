@@ -43,5 +43,6 @@
       "sheet": "barbarian-infantry-attack-sheet.webp",
       "attackKind": "melee"
     }
-  }
+  },
+  "figureWidthFrac": 0.8282
 }

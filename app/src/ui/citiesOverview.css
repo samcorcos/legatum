@@ -50,8 +50,7 @@ dialog.co-sheet::backdrop { background: var(--scrim); }
 .co-pop .co-sub { white-space: normal; max-width: 112px; }
 .co-pop b, .co-def b { display: block; font: 600 15px/1.1 var(--num-font); font-variant-numeric: lining-nums tabular-nums; color: var(--ink); }
 .co-sub { display: block; font: 500 12px/1.25 var(--sans); color: var(--ink-2); }
-.co-sub.bad { color: var(--bad); font-weight: 600; }
-.co-hurt { color: var(--bad); font-weight: 600; }
+.co-sub.bad, .co-hurt { color: var(--bad); font-weight: 600; }
 .co-buildcell { min-width: 0; }
 .co-building { display: block; min-width: 0; }
 .co-build-top { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-width: 0; }

@@ -4,8 +4,25 @@ import type { UnitView } from '../types';
 import { hexToPixel } from '../hex';
 import { HEX_SIZE, tokenHalf } from './grid';
 import { draw, type RenderInput } from './render';
-import { animatedFigureRect } from './sprites';
+import { animatedFigureRect, miniatureGeometry } from './sprites';
 import { unitAnimMeta } from '../unitAnim';
+
+it('fits wide painterly figures without shifting their footing or shrinking the upright Spearman', () => {
+  const w = 18;
+  const { S, baseDy } = miniatureGeometry(w);
+  const x = 120, y = 140;
+  const tank = unitAnimMeta('MainBattleTank', 'India', 'painterly')!;
+  const infantry = unitAnimMeta('Infantry', undefined, 'painterly', true)!;
+  for (const meta of [tank, infantry]) {
+    const rect = animatedFigureRect(meta, x, y, w);
+    expect(rect.w * meta.figureWidthFrac!).toBeCloseTo(S);
+    expect(rect.x + rect.w * meta.pivot[0] / meta.cell[0]).toBeCloseTo(x);
+    expect(rect.y + rect.h * meta.pivot[1] / meta.cell[1]).toBeCloseTo(y + baseDy);
+  }
+  const spear = unitAnimMeta('Spearman', 'India', 'painterly')!;
+  const rect = animatedFigureRect(spear, x, y, w);
+  expect(rect.h * spear.figureHeightFrac!).toBeCloseTo(S * 0.88);
+});
 
 function mockCtx(): CanvasRenderingContext2D {
   const grad = { addColorStop: () => {} };

@@ -37,7 +37,7 @@ const SAYS: Record<(typeof FACTIONS)[number], string[]> = {
   Athens: ['(Library: 80)', '(Library: +3)', 'Peltast replaces Composite Archer', '(Composite Archer: 2)'],
   Egypt: ['Royal Granary replaces Granary', 'Chariot Archer replaces Archer'],
   Russia: ['Zemstvo replaces Mill', 'Cossack replaces Cavalry'],
-  Inca: ['Tambos replaces Roadworks', "Warak'aq replaces Composite Archer"],
+  Inca: ['Tambos replaces Roadworks', "Warak'aq replaces Archer"],
 };
 
 for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) {

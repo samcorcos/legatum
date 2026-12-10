@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useGame } from '../store';
-import { eraName, itemName, unitClass, unitEraTier } from '../data';
+import { eraName, isNoGoldPlayer, itemName, unitClass, unitEraTier } from '../data';
 import { pendingAirOrder, pendingUnitOrder, setAirOrder, setUnitOrder } from '../orders';
 import { unitNeed } from '../resources';
 import type { Order, OrderError, PlayerView, Resource } from '../types';
@@ -15,6 +15,7 @@ type SortKey = 'name' | 'class' | 'era' | 'hp' | 'status';
 /** View-owned prices and the same reservations as the individual unit cards. */
 export function armyRows(view: PlayerView, orders: Order[], errors: OrderError[]): Row[] {
   const spend = pendingSpend(view, orders, errors);
+  const noGold = isNoGoldPlayer(view);
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   const name = (kind: Parameters<typeof unitClass>[0]) => itemName({ kind: 'Unit', unit: kind }, faction);
   const ground = view.units.filter((u) => u.owner === view.me).map((u): Row => {
@@ -38,8 +39,8 @@ export function armyRows(view: PlayerView, orders: Order[], errors: OrderError[]
       offers: (u.upgrade_options ?? []).map((option) => {
         const need = unitNeed(option.to);
         const spare = need && need !== unitNeed(u.kind) ? (view.supply?.find((s) => s.resource === need)?.spare ?? 0) - (balance.supply.get(need) ?? 0) : 1;
-        return { order: { type: 'UpgradeAircraft', plane: u.id, to: option.via }, name: name(option.to), cost: option.cost, need,
-          blocker: pending ? 'Cancel the queued order in the aircraft card first.' : balance.gold < option.cost ? `Needs ${option.cost} Gold (${balance.gold} available).` : spare <= 0 ? `Needs 1 spare ${need}.` : null };
+        return { order: { type: 'UpgradeAircraft', plane: u.id, to: option.via }, name: name(option.to), cost: noGold ? 0 : option.cost, need,
+          blocker: pending ? 'Cancel the queued order in the aircraft card first.' : !noGold && balance.gold < option.cost ? `Needs ${option.cost} Gold (${balance.gold} available).` : spare <= 0 ? `Needs 1 spare ${need}.` : null };
       }) };
   });
   return [...ground, ...air];
@@ -47,6 +48,7 @@ export function armyRows(view: PlayerView, orders: Order[], errors: OrderError[]
 
 export function ArmyOverview({ view, orders, errors, readOnly }: { view: PlayerView; orders: Order[]; errors: OrderError[]; readOnly: boolean }) {
   const [sort, setSort] = useState<{ key: SortKey; dir: number }>({ key: 'era', dir: 1 });
+  const noGold = isNoGoldPlayer(view);
   const rows = armyRows(view, orders, errors).sort((a, b) => {
     const x = a[sort.key], y = b[sort.key];
     return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y))) * sort.dir || a.id - b.id;
@@ -80,7 +82,7 @@ export function ArmyOverview({ view, orders, errors, readOnly }: { view: PlayerV
           <td>{row.class}</td><td>{eraName(row.era)}</td><td>{row.hp}/100</td><td>{row.status}</td>
           <td className="army-upgrades">{row.offers.length ? row.offers.map((offer) => <div key={offer.name}>
             <button className="btn" disabled={readOnly || !!offer.blocker} onClick={() => upgrade(offer)}>Upgrade to {offer.name}</button>
-            <span className="co-sub">{offer.cost !== null ? `${offer.cost} Gold` : 'Price unavailable'}{offer.need ? ` · 1 ${offer.need} supply` : ''}</span>
+            <span className="co-sub">{noGold ? 'Free' : offer.cost !== null ? `${offer.cost} Gold` : 'Price unavailable'}{offer.need ? ` · 1 ${offer.need} supply` : ''}</span>
             {offer.blocker && <span className="co-sub">{offer.blocker}</span>}
           </div>) : <span className="co-sub">No upgrade</span>}{row.heldBack && <span className="co-sub">{row.heldBack}</span>}</td>
         </tr>)}</tbody>

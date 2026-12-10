@@ -142,14 +142,12 @@ dialog.vh-sheet.sl-sheet[open] { display: flex; flex-direction: column; }
   .sl-section th { height: 20px; padding-top: 1px !important; padding-bottom: 0 !important; border-bottom: 1px solid var(--rule-2); }
   .sl-sec-rule { display: none !important; }
   .sl-row td { height: 27px; }
-  .sl-row.k-title td { height: 23px; }
-  .sl-row.k-title .sl-rule { display: none; }
   /* The section heads carry the short rules; rows still open for the full explanation. */
   .sl-row.k-work .sl-rule, .sl-row.k-goal .sl-rule, .sl-row.k-heldGoal .sl-rule, .sl-row.k-capital .sl-rule { display: none; }
   .sl-row.k-work .sl-token, .sl-row.k-goal .sl-token, .sl-row.k-heldGoal .sl-token, .sl-row.k-capital .sl-token { width: 18px; height: 18px; }
   .sl-row.k-goal .sl-mini-meter, .sl-row.k-heldGoal .sl-mini-meter { height: 8px; }
   .sl-row.k-goal .sl-mini-meter b, .sl-row.k-heldGoal .sl-mini-meter b { line-height: 8px; }
-  .sl-row.k-title .sl-row-btn, .sl-row.k-era .sl-row-btn { padding-top: 1px; padding-bottom: 1px; }
+  .sl-row.k-era .sl-row-btn { padding-top: 1px; padding-bottom: 1px; }
   .sl-row.k-era td { height: 19px; }
   .sl-row.k-era .sl-cell { padding-top: 0; padding-bottom: 0; }
   .sl-row.k-era .sl-token { width: 16px; height: 16px; }

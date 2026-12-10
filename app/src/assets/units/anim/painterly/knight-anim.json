@@ -43,5 +43,6 @@
       "sheet": "knight-attack-sheet.webp",
       "attackKind": "melee"
     }
-  }
+  },
+  "figureWidthFrac": 0.5938
 }

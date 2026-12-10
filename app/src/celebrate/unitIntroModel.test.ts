@@ -101,7 +101,7 @@ it('baselines hangar aircraft, detects aircraft upgrades and uses air ranges and
 
 describe('unit intro copy agrees with its stat row', () => {
   it('describes the Warak’aq as a slinger and the Composite Archer as a bow unit', () => {
-    const warakaq = unitIntroCopy({ id: 'warakaq', kind: 'CompositeArcher', faction: 'Inca' });
+    const warakaq = unitIntroCopy({ id: 'warakaq', kind: 'Archer', faction: 'Inca' });
     const archer = unitIntroCopy({ id: 'composite-archer', kind: 'CompositeArcher', faction: 'India' });
     expect(warakaq.description).toContain('Inca slinger');
     expect(archer.description).toContain('Classical composite bow');

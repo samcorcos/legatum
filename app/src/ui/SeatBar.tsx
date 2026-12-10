@@ -346,7 +346,7 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, race }: { phoneDe
   // until the selection or the inbox is closed.
   const stepBack = returnOwned || diplomacyOpen || (!!selection && (selection.kind === 'unit' ? view.units : selection.kind === 'air' ? view.aircraft ?? [] : view.cities)
     .some((x) => x.id === selection.id && x.owner === view.me));
-  if (phone && eliminated) return <div className="phone-turn-dock" data-overlay-slot="turn-dock" data-testid="phone-spectator-dock">
+  if (phone && eliminated) return <>{race}<div className="phone-turn-dock" data-overlay-slot="turn-dock" data-testid="phone-spectator-dock">
     <button className="btn" onClick={onOpenDetails} aria-controls="phone-sheet-content" aria-label="Room progress">{remote && !view.finished && net?.turnSecondsLeft != null ? <span role="timer">Turn · {disconnected ? '—' : `${Math.floor(net.turnSecondsLeft / 60)}:${String(net.turnSecondsLeft % 60).padStart(2, '0')}`}</span> : 'Standings'}</button>
     {observerCanAdvance ? (
       <button className="btn primary" onClick={readyAndPass} disabled={!!busy || view.finished || disconnected || ready[seat] || resolvingToEnd}>
@@ -355,8 +355,8 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, race }: { phoneDe
     ) : (
       <button className="btn" disabled>{cta.label}</button>
     )}
-  </div>;
-  if (phone) return <div className="phone-turn-dock" data-overlay-slot="turn-dock" data-pending-decisions={decisions.length}>
+  </div></>;
+  if (phone) return <>{race}<div className="phone-turn-dock" data-overlay-slot="turn-dock" data-pending-decisions={decisions.length}>
     <button className="btn" onClick={onOpenDetails} aria-controls="phone-sheet-content" aria-label="This Turn">{remote && !view.finished && net?.turnSecondsLeft != null ? <span role="timer">Turn · {disconnected ? "—" : `${Math.floor(net.turnSecondsLeft / 60)}:${String(net.turnSecondsLeft % 60).padStart(2, "0")}`}</span> : "This Turn"}</button>
     {/* While a decision is pending, Next names it, is the primary call to action, and goes where its
         label says (the CTA's decision, as on desktop), not to whatever follows the selection. */}
@@ -369,7 +369,7 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, race }: { phoneDe
       {ready[seat] ? 'Keep planning' : !remote && humans.length === 1 ? 'End turn' : 'Ready'}
     </button>
     <EndTurnConfirmation onConfirm={confirmEndTurn} />
-  </div>;
+  </div></>;
 
   // Pillar 9: a rival city's card offering an attack makes that attack the one primary, so the turn's
   // call to action steps back while the card is open (a broken order still outranks it).
@@ -380,9 +380,9 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, race }: { phoneDe
     // A selected unit's card holds the primary while the turn's call to action is routine (turnLead.ts).
     || (selectedOwnUnit && cta.kind === 'todo' && unitCardLeads(decisions, selection));
   return (
-    <div className="panel seatbar" data-overlay-slot="turn-dock">
+    <div className="panel seatbar">
       <div className="hud-top-right">{race}</div>
-      <div className="hud-bottom-right">
+      <div className="hud-bottom-right" data-overlay-slot="turn-dock">
         {details}
         <div className="turn-action-dock" data-testid="turn-action-dock">
           <EndTurnConfirmation onConfirm={confirmEndTurn} />
