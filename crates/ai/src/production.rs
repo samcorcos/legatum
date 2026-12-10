@@ -2288,7 +2288,17 @@ impl Planner<'_> {
             legatum_core::data::military_upkeep(self.faction)
         };
         let funded = if self.no_gold() {
-            self.inca_net_food() > 0 || t.army < 2
+            if self.difficulty == AiDifficulty::Hard {
+                t.army < 2
+                    || self.inca_net_food()
+                        > if self.at_war() {
+                            -(self.ctx.own_cities.len().max(1) as i32 * 3)
+                        } else {
+                            -3
+                        }
+            } else {
+                self.inca_net_food() > 0 || t.army < 2
+            }
         } else {
             self.view().economy.gold_per_turn.total >= upkeep || self.gold_left >= 60 * upkeep
         };
@@ -3339,7 +3349,12 @@ impl Planner<'_> {
                 o.next_build.is_none() && tally.army < o.policy.numbers.war_army + 2
             })
             && (if self.no_gold() {
-                self.inca_net_food() > 0 || tally.army < 2
+                if self.difficulty == AiDifficulty::Hard {
+                    tally.army < 2
+                        || self.inca_net_food() > -(self.ctx.own_cities.len().max(1) as i32 * 3)
+                } else {
+                    self.inca_net_food() > 0 || tally.army < 2
+                }
             } else {
                 self.view().economy.gold_per_turn.total >= data::military_upkeep(self.faction)
                     || self.gold_left >= 60 * data::military_upkeep(self.faction)
@@ -3888,7 +3903,22 @@ impl Planner<'_> {
         let undefended = threat > self.local_defense(c);
         let cities = ctx.own_cities.len() as i32;
         let solvent = if self.no_gold() {
-            t.army < 2 || self.inca_net_food() > 0
+            if self.difficulty == AiDifficulty::Hard {
+                t.army < 2
+                    || self.inca_net_food()
+                        > if self.at_war()
+                            || self.conquest_city().is_some()
+                            || self.contain_war().is_some()
+                        {
+                            -(cities.max(1) * 3)
+                        } else if t.army <= cities + 1 {
+                            -3
+                        } else {
+                            0
+                        }
+            } else {
+                t.army < 2 || self.inca_net_food() > 0
+            }
         } else {
             self.view().economy.gold_per_turn.total > 0 || t.army < 2
         };
