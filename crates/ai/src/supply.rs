@@ -300,8 +300,28 @@ fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, BTreeMap<Resource,
                     exported_before += -delta;
                 }
             }
+            let newly_blocked_deposit_supply: i32 = if !held.contains(&res) {
+                s.deposits
+                    .iter()
+                    .filter(|d| {
+                        !d.blocked
+                            && d.supply > 0
+                            && !view.cities.iter().any(|c| c.pos == d.hex)
+                            && view
+                                .units
+                                .iter()
+                                .any(|u| u.pos == d.hex && u.military && is_war_player(u.owner))
+                    })
+                    .map(|d| d.supply)
+                    .sum()
+            } else {
+                0
+            };
             let freed_export = if exported_before > 0 && !held.contains(&res) {
-                let deposit_supply = (s.supplied.total - imported_before + exported_before).max(0);
+                let deposit_supply_before =
+                    (s.supplied.total - imported_before + exported_before).max(0);
+                let deposit_supply_after =
+                    (deposit_supply_before - newly_blocked_deposit_supply).max(0);
                 let surviving_nominal_exports: i32 = view
                     .diplomacy
                     .resource_deals
@@ -320,12 +340,12 @@ fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, BTreeMap<Resource,
                     })
                     .map(|d| d.amount)
                     .sum();
-                let exported_after = deposit_supply.min(surviving_nominal_exports);
+                let exported_after = deposit_supply_after.min(surviving_nominal_exports);
                 (exported_before - exported_after).max(0)
             } else {
                 0
             };
-            let net_change = freed_export - lost_import;
+            let net_change = freed_export - lost_import - newly_blocked_deposit_supply;
             if net_change != 0 {
                 *spare.entry(res).or_default() += net_change;
             }
@@ -1197,6 +1217,77 @@ mod tests {
                 .iter()
                 .any(|e| matches!(e, Event::OrderFailed { player, .. } if *player == p0)),
             "core must reallocate freed Iron to surviving P2 contract and reject upgrade"
+        );
+
+        // Case 9: Open Borders military unit occupying our non-city Iron deposit while we export
+        // that deposit's Iron to that partner — surprise war makes the occupier hostile (blocking
+        // the deposit) and cancels the export, so spare stays 0 and the upgrade must be dropped.
+        let (mut occ_state, occ_uid) = make_state(0, 0, 0);
+        let p0_cap = occ_state
+            .cities
+            .values()
+            .find(|c| c.owner == p0)
+            .unwrap()
+            .pos;
+        let non_city_iron_hex = occ_state
+            .map
+            .hexes()
+            .find(|&h| {
+                h != p0_cap
+                    && occ_state.map.get(h).is_some_and(|t| {
+                        t.owner == Some(p0) && t.terrain.is_land() && t.resource.is_none()
+                    })
+            })
+            .expect("P0 has a non-city land tile");
+        occ_state.map.get_mut(non_city_iron_hex).unwrap().resource = Some(Resource::Iron);
+        // Move P1's starting military unit onto that non-city Iron deposit under Open Borders.
+        let p1_unit_id = occ_state
+            .units
+            .values()
+            .find(|u| u.owner == p1 && u.kind == UnitKind::Spearman)
+            .unwrap()
+            .id;
+        occ_state.units.get_mut(&p1_unit_id).unwrap().pos = non_city_iron_hex;
+        {
+            let d = occ_state.diplomacy.as_mut().unwrap();
+            d.open_borders.insert((TeamId(0), TeamId(1)));
+            d.resource_deals.push(ActiveResourceDeal {
+                from: p0,
+                to: p1,
+                resource: Resource::Iron,
+                amount: 2,
+                turns_left: 30,
+            });
+        }
+        let occ_view = player_view(&occ_state, p0);
+        let occ_iron = occ_view
+            .supply
+            .iter()
+            .find(|s| s.resource == Resource::Iron)
+            .unwrap();
+        assert_eq!(occ_iron.spare, 0, "2 domestic - 2 exported to P1 = 0");
+        let occ_war = Order::DeclareWar {
+            against: TeamId(1),
+            breach: false,
+        };
+        let occ_upgrade = Order::UpgradeUnit { unit: occ_uid };
+        assert_eq!(
+            spare_after(&occ_view, std::slice::from_ref(&occ_war))[&Resource::Iron],
+            0
+        );
+        assert_eq!(
+            within_budget(&occ_view, vec![occ_war.clone(), occ_upgrade.clone()]),
+            vec![occ_war.clone()]
+        );
+        let (_, occ_events) = resolve_turn(
+            &occ_state,
+            &BTreeMap::from([(p0, vec![occ_war, occ_upgrade])]),
+        );
+        assert!(
+            occ_events
+                .iter()
+                .any(|e| matches!(e, Event::OrderFailed { player, .. } if *player == p0)),
+            "core must block occupied non-city Iron deposit on surprise war and reject upgrade"
         );
     }
 }
