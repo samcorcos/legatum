@@ -1,6 +1,6 @@
 ---
 name: legatum-ai-bench
-description: Run large paired legatum-sim AI benchmarks (N = 300+ held-out proofs, 6-player full-roster censuses) in ~6–8 minutes on GitHub Actions parallel 4-vCPU ubuntu-latest runners via .github/workflows/ai-bench.yml instead of waiting hours on a 2-core agent VM. Use whenever you need paired win-rate, McNemar p-value, VP-share, or all-factions confirmation for AI or balance work.
+description: Run large paired legatum-sim AI benchmarks (held-out tests and six-player full-roster censuses) on GitHub Actions parallel 4-vCPU ubuntu-latest runners via .github/workflows/ai-bench.yml instead of waiting hours on a 2-core agent VM. Use whenever you need paired win-rate, McNemar p-value, VP-share, or all-factions confirmation for AI or balance work.
 ---
 
 # Running Parallel AI Benchmarks on GitHub Actions (`ai-bench.yml`)
@@ -45,7 +45,7 @@ gh workflow run ai-bench.yml \
   -f random_all_factions=true
 ```
 
-Both refs must support `--random-all-factions`. Leave `all_factions`, `factions`, `rotate_factions`, and `include_faction` unset. For target selection, verify pooled run provenance and the observed seat floor. The census helper marks pooled results descriptive until that provenance is checked. Keep the balanced eight-player `--all-factions` mode for reproducing earlier benchmarks on compatible refs.
+Both refs must support `--random-all-factions`. Leave `all_factions`, `factions`, `rotate_factions`, and `include_faction` unset. This example runs one descriptive batch of 1,600 games. Pool additional disjoint batches, then manually verify provenance and the 1,536 observed seats per faction needed for target selection. The census helper marks pooled results descriptive until that provenance is checked. Keep the balanced eight-player `--all-factions` mode for reproducing earlier benchmarks on compatible refs.
 
 ### 3. Single-faction 6-player benchmark (`--include-faction`, standard method)
 

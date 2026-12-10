@@ -216,21 +216,28 @@ jobs:
           cargo build --release -p legatum-sim
           cp target/release/legatum-sim /tmp/ai-bench-bins/legatum-sim-cand
 
-      - name: Verify --include-faction support in both binaries
-        if: steps.plan.outputs.include_faction != ''
+      - name: Verify requested roster flag in both binaries
+        if: steps.plan.outputs.include_faction != '' || steps.plan.outputs.random_all_factions == 'true'
         env:
           BASE_REF: ${{ inputs.baseline_ref }}
           CAND_REF: ${{ inputs.candidate_ref }}
+          RANDOM_ALL_FACTIONS: ${{ steps.plan.outputs.random_all_factions }}
         run: |
           set -euo pipefail
-          if ! /tmp/ai-bench-bins/legatum-sim-base --help | grep -q -- --include-faction; then
-            echo "::error::baseline_ref '${BASE_REF}' does not support --include-faction; both baseline_ref and candidate_ref must include this flag."
-            exit 1
+          flag=--include-faction
+          if [ "$RANDOM_ALL_FACTIONS" = "true" ]; then
+            flag=--random-all-factions
           fi
-          if ! /tmp/ai-bench-bins/legatum-sim-cand --help | grep -q -- --include-faction; then
-            echo "::error::candidate_ref '${CAND_REF}' does not support --include-faction; both baseline_ref and candidate_ref must include this flag."
-            exit 1
-          fi
+          check_flag() {
+            local binary="$1" ref="$2" help
+            help=$("$binary" --help)
+            if [[ "$help" != *"$flag"* ]]; then
+              echo "::error::${ref} does not support ${flag}; both refs must support this flag."
+              return 1
+            fi
+          }
+          check_flag /tmp/ai-bench-bins/legatum-sim-base "$BASE_REF"
+          check_flag /tmp/ai-bench-bins/legatum-sim-cand "$CAND_REF"
 
       - name: Upload sim binaries
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
