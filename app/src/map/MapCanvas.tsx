@@ -180,7 +180,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const anim = useGame((s) => s.anim);
   // A battle is heard as it is drawn: the sounds are scheduled against the same plan and clock.
   useEffect(() => {
-    if (!anim?.plan || still) return;
+    // A held playback is waiting for its sprite sheets: the sounds start with its first frame.
+    if (!anim?.plan || still || anim.hold) return;
     playBattleSounds(
       battleSoundCues(anim.plan),
       observerAnimElapsedMs(anim, performance.now()),
@@ -964,7 +965,10 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       // A founded city's or a finished building's celebration waits for its moment on the map too.
       const at = f.celebration.active?.at;
       const capT = at && f.anim ? (plan ? captureTime(plan, at) : null) ?? (mplan ? momentTime(mplan, at) : null) : null;
-      const celebStarted = capT != null && f.anim ? Math.max(f.celebration.started, f.anim.start + capT) : f.celebration.started;
+      // On the playback clock (speed-scaled, and waiting while the playback is held for its sprite sheets).
+      const celebStarted = capT != null && f.anim
+        ? Math.max(f.celebration.started, t + (capT - animT) / Math.max(0.25, f.anim.rate ?? 1))
+        : f.celebration.started;
       // A teammate's ping pulses the first time this viewer sees it (and always draws once, still); no ping, no work.
       let pingLive = false;
       const pingMarks: PingMark[] = f.pings.length ? [] : NO_PINGS;
@@ -1527,7 +1531,9 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     const p = local(e);
     // Trackpad pinch arrives as ctrl+wheel with small deltas; mouse wheels as larger steps.
     const k = e.ctrlKey ? 0.012 : 0.0018;
-    zoomAt(p.x, p.y, Math.exp(-e.deltaY * k), !e.ctrlKey);
+    // Pixel-mode wheel events (trackpad two-finger scroll and pinch) arrive at 60–120 Hz and must
+    // update synchronously; restarting a 120 ms ease on every tick starves and stutters them (#1322).
+    zoomAt(p.x, p.y, Math.exp(-e.deltaY * k), !e.ctrlKey && e.deltaMode !== 0);
   };
 
   useEffect(() => {

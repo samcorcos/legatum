@@ -132,11 +132,13 @@ const drawnBySlug = new Map<string, Record<UnitAnimCycle, number>>();
 let contactFrameDrawn = false;
 const contactFrameSlugs = new Set<string>();
 
+const sheetReady = (img: HTMLImageElement | null | undefined): img is HTMLImageElement => !!img && img.complete && img.naturalWidth > 0;
+
 function loadSheet(mode: Exclude<UnitSpriteMode, 'off'>, filename: string): HTMLImageElement | null {
   const key = `${mode}|${filename}`;
   if (sheetImages.has(key)) {
     const img = sheetImages.get(key)!;
-    return img && img.complete && img.naturalWidth > 0 ? img : null;
+    return sheetReady(img) ? img : null;
   }
   const url = sheetUrlByKey.get(key);
   if (!url || typeof Image === 'undefined') {
@@ -148,6 +150,49 @@ function loadSheet(mode: Exclude<UnitSpriteMode, 'off'>, filename: string): HTML
   img.src = url;
   sheetImages.set(key, img);
   return null;
+}
+
+/** A unit that plays its attack cycle in a turn's combat playback. */
+export interface UnitAnimAttacker {
+  kind: UnitKind;
+  faction: Faction | undefined;
+  barbarian: boolean;
+  attackKind: 'melee' | 'ranged';
+}
+
+/**
+ * The attack sheets these attackers will draw that are not decoded yet (#1312). Empty when sprites are off, when every
+ * sheet is already cached, or when the browser cannot decode ahead (`HTMLImageElement.decode`), so playback then starts
+ * at once as before.
+ */
+export function pendingAttackSheets(attackers: UnitAnimAttacker[], mode: UnitSpriteMode = unitSpriteMode()): string[] {
+  if (mode === 'off' || typeof Image === 'undefined' || typeof Image.prototype.decode !== 'function') return [];
+  const out = new Set<string>();
+  for (const a of attackers) {
+    const cm = unitAnimMeta(a.kind, a.faction, mode, a.barbarian)?.cycles.attack;
+    // A ranged-only sheet (Keshig's bow) never plays in a melee charge, so a charge must not fetch it.
+    if (!cm || (cm.attackKind && cm.attackKind !== a.attackKind)) continue;
+    const key = `${mode}|${cm.sheet}`;
+    if (!sheetUrlByKey.has(key) || sheetReady(sheetImages.get(key))) continue;
+    out.add(cm.sheet);
+  }
+  return [...out];
+}
+
+/**
+ * Fetch and decode sheets before playback first needs them. Resolves when every sheet is decoded or has failed (a
+ * failed sheet draws the static miniature), or after `timeoutMs`, so a slow fetch never holds the turn.
+ */
+export function prepareUnitAnimSheets(sheets: string[], mode: UnitSpriteMode, timeoutMs: number): Promise<void> {
+  if (mode === 'off' || !sheets.length) return Promise.resolve();
+  const decoded = sheets.map((sheet) => {
+    loadSheet(mode, sheet);
+    const img = sheetImages.get(`${mode}|${sheet}`);
+    return img ? img.decode().catch(() => undefined) : undefined;
+  });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<void>((resolve) => { timer = setTimeout(resolve, timeoutMs); });
+  return Promise.race([Promise.all(decoded).then(() => undefined), timeout]).finally(() => clearTimeout(timer));
 }
 
 /** Compute the `(col, row)` indices for a cycle at `elapsedMs`, or null if the cycle is absent. */
@@ -241,7 +286,7 @@ export function unitAnimStats(): {
   let decodedBytes = 0;
   const loadedSheets: string[] = [];
   for (const [key, img] of sheetImages.entries()) {
-    if (img && img.complete && img.naturalWidth > 0) {
+    if (sheetReady(img)) {
       sheetsLoaded++;
       decodedBytes += img.naturalWidth * img.naturalHeight * 4;
       loadedSheets.push(key);

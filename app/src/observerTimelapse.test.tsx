@@ -152,6 +152,46 @@ describe('Observer timelapse state & hotkeys', () => {
     }
   });
 
+  it('waits for a playback held on its sprite sheets and budgets the next step from the released clock', () => {
+    vi.useFakeTimers();
+    const stepSpy = vi.fn();
+    const origStep = useGame.getState().observerStepForward;
+    try {
+      const plan = { total: 2300 } as never;
+      const t0 = performance.now();
+      useGame.setState({
+        screen: 'game',
+        views: [mockView(5)],
+        seat: 0,
+        observer: { ...createObserverState(5, '{}', 'h'), speed: 4, playing: false },
+        anim: { start: t0, duration: 0, rate: observerAnimRate(4), paths: new Map(), plan, moments: null, hold: true },
+        observerStepForward: stepSpy,
+      });
+      useGame.getState().observerPlay();
+      // A cold sheet decode outlasts the original timer: the turn does not advance while held.
+      vi.advanceTimersByTime(1500);
+      expect(stepSpy).not.toHaveBeenCalled();
+      // Speed changes while held keep the hold.
+      useGame.getState().observerSetSpeed(2);
+      expect(useGame.getState().anim?.hold).toBe(true);
+      vi.advanceTimersByTime(3000);
+      expect(stepSpy).not.toHaveBeenCalled();
+      // Released: the whole battle still plays at 2x before the next step.
+      useGame.getState().releaseHeldAnim(plan, performance.now());
+      expect(useGame.getState().anim?.hold).toBeUndefined();
+      vi.advanceTimersByTime(950);
+      expect(stepSpy).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(40);
+      expect(stepSpy).toHaveBeenCalledTimes(1);
+      // A stale release (another plan) changes nothing.
+      useGame.getState().releaseHeldAnim({ total: 1 } as never, performance.now());
+    } finally {
+      useGame.getState().observerPause();
+      useGame.setState({ observerStepForward: origStep, anim: null });
+      vi.useRealTimers();
+    }
+  });
+
   it('preserves animation progress without jumping or rewinding when switching speed mid-combat', () => {
     let now = 10_000;
     vi.spyOn(performance, 'now').mockImplementation(() => now);

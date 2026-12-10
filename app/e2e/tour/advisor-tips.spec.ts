@@ -131,11 +131,16 @@ for (const size of SIZES) test.describe(`advisor tips ${size.name}`, () => {
     const card = page.locator('[data-testid="advisor"][data-advisor-id="howToWin"]');
     await expect(card).toBeVisible();
     await expect(card).toContainText('Get 10 victory points (VP) and keep them for 10 turns.');
-    await expect(card).toContainText('Age cards, rival capitals, world wonders and your faction goal');
-    await expect(page.getByTestId('advisor-ring')).toBeVisible();
-    // The ring is on the Victory race's rivals table.
-    const ring = (await page.getByTestId('advisor-ring').boundingBox())!, table = (await page.locator('.panel.vp .rivals').boundingBox())!;
-    expect(ring.x <= table.x && ring.y <= table.y && ring.x + ring.width >= table.x + table.width && ring.y + ring.height >= table.y + table.height).toBe(true);
+    await expect(card).toContainText('paying Age cards, taking rival capitals, building world wonders and meeting your faction goal');
+    const ring = page.getByTestId('advisor-ring');
+    const ribbon = page.getByRole('group', { name: 'Leader ribbon', exact: true });
+    await expect(ring).toBeVisible();
+    await expect(ribbon).toBeVisible();
+    const outline = (await ring.boundingBox())!, target = (await ribbon.boundingBox())!;
+    expect(outline.x).toBeLessThanOrEqual(target.x);
+    expect(outline.y).toBeLessThanOrEqual(target.y);
+    expect(outline.x + outline.width).toBeGreaterThanOrEqual(target.x + target.width);
+    expect(outline.y + outline.height).toBeGreaterThanOrEqual(target.y + target.height);
     await park(page, size.height);
     await shot(page, size, '09-how-to-win');
     await card.getByRole('button', { name: 'Got it' }).click();

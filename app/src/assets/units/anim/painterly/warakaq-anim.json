@@ -1,0 +1,47 @@
+{
+  "slug": "warakaq",
+  "mode": "painterly",
+  "stoneBase": false,
+  "cell": [
+    128,
+    128
+  ],
+  "pivot": [
+    64,
+    114
+  ],
+  "figureHeightFrac": 0.7519,
+  "facings": [
+    "se",
+    "sw"
+  ],
+  "frames": 8,
+  "cycles": {
+    "idle": {
+      "fps": {
+        "se": 6.9,
+        "sw": 6.9
+      },
+      "loop": true,
+      "sheet": "warakaq-idle-sheet.webp"
+    },
+    "move": {
+      "fps": {
+        "se": 8.0,
+        "sw": 8.0
+      },
+      "loop": true,
+      "sheet": "warakaq-move-sheet.webp"
+    },
+    "attack": {
+      "fps": {
+        "se": 8.0,
+        "sw": 8.0
+      },
+      "loop": false,
+      "contactFrame": 3,
+      "sheet": "warakaq-attack-sheet.webp",
+      "attackKind": "ranged"
+    }
+  }
+}

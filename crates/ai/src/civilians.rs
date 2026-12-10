@@ -504,6 +504,12 @@ impl Planner<'_> {
                     siege.as_ref().is_some_and(|(_, ids)| ids.contains(&u.id))
                 }
             };
+            // Before safe wounded veterans spend the turn resting (`SkipUnit`), let any
+            // veteran standing in an own Castrum (`Walls`) take an affordable upgrade for the
+            // instant +50 HP Castrum heal.
+            if found_now {
+                self.rome_castrum_upgrade_heals();
+            }
             // A veteran cannot retire while wounded. Let a safe one recover before
             // ordinary military assignments spend another turn of its health.
             let healing: Vec<_> = self
