@@ -413,6 +413,39 @@ impl Planner<'_> {
             .collect()
     }
 
+    /// Teams our own `DeclareWar` orders (queued, or in `decisions`) put at War with us before
+    /// core resolves this turn's gifts. Core's legal preview (`diplomacy.actions`) says when
+    /// each declaration takes effect: a surprise war starts this turn, before `GiveGold`, and
+    /// drags in the allies listed in `new_wars`; a breach or guaranteed-Peace declaration
+    /// starts at the turn boundary, after gifts, so it blocks nothing this turn. A declaration
+    /// the preview does not list is counted against its target only, to stay safe.
+    pub(crate) fn war_before_gifts(&self, decisions: &[Order]) -> Vec<TeamId> {
+        let v = self.view();
+        let mut teams = BTreeSet::new();
+        for o in self.orders.iter().chain(decisions) {
+            let Order::DeclareWar { against, .. } = *o else {
+                continue;
+            };
+            match v.diplomacy.actions.iter().find(|a| a.order == *o) {
+                None => {
+                    teams.insert(against);
+                }
+                Some(a) if a.blocked_reason.is_none() && a.effective_turn == v.turn => {
+                    teams.insert(against);
+                    for w in &a.new_wars {
+                        if w.enemy == v.team {
+                            teams.insert(w.team);
+                        } else if w.team == v.team {
+                            teams.insert(w.enemy);
+                        }
+                    }
+                }
+                Some(_) => {}
+            }
+        }
+        teams.into_iter().collect()
+    }
+
     /// Public city counts plus a recent declared war identify a locally expanding
     /// aggressor before VP alone reaches the global coalition threshold. This is
     /// an inference of conquest risk, not knowledge of fogged captures or armies.
@@ -1127,15 +1160,7 @@ impl Planner<'_> {
             decisions.push(order);
         }
         // Deals (rules 61): Hard's coalition Gold to a partner fighting the leader.
-        let declaring: Vec<TeamId> = self
-            .orders
-            .iter()
-            .chain(&decisions)
-            .filter_map(|o| match *o {
-                Order::DeclareWar { against, .. } => Some(against),
-                _ => None,
-            })
-            .collect();
+        let declaring = self.war_before_gifts(&decisions);
         if deals && let Some(gift) = self.plan_coalition_gift(&declaring) {
             decisions.push(gift);
         }

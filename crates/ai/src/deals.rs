@@ -1215,8 +1215,8 @@ impl Planner<'_> {
     /// Hard's coalition Gold: every `GIFT_EVERY_TURNS` turns, a solvent AI gives a little of the
     /// Gold above its reserve to the weakest partner at War with the leader it fights itself
     /// (`shared_leader_war`), or an ally at War with our diplomatic target. `declaring` lists the
-    /// teams we declare War on this turn: core resolves those declarations before gifts, so a
-    /// gift to one of them, or to one of their allies that the declaration draws in, would fail.
+    /// teams our own declarations put at War with us before core resolves gifts
+    /// (`war_before_gifts`): a gift to one of them would fail.
     pub(crate) fn plan_coalition_gift(&mut self, declaring: &[TeamId]) -> Option<Order> {
         let v = self.view();
         if !self.deals_on()
@@ -1244,13 +1244,7 @@ impl Planner<'_> {
                 t != v.team
                     && Some(t) != target
                     && !v.teams_at_war(v.team, t)
-                    && !declaring.iter().any(|&d| {
-                        d == t
-                            || v.diplomacy
-                                .relations
-                                .iter()
-                                .any(|r| r.between(d, t) && r.state == RelationState::Alliance)
-                    })
+                    && !declaring.contains(&t)
                     && v.players.iter().any(|p| {
                         p.team == t && p.alive && !legatum_core::data::no_gold_rules(off, p.faction)
                     })
@@ -3748,8 +3742,11 @@ mod tests {
 
     #[test]
     fn coalition_gift_skips_a_team_we_declare_war_on_this_turn() {
-        // #1454: core resolves DeclareWar before GiveGold, so a gift to the team we declare
-        // on (or to its ally, drawn into the war) fails and locks the Gold for the turn.
+        // #1454: core resolves a surprise DeclareWar before GiveGold, so a gift to the team we
+        // declare on (or to its ally, drawn into the war) fails and locks the Gold for the
+        // turn. A declaration that only takes effect at the turn boundary (an Alliance breach)
+        // or that core blocks leaves the gift legal.
+        use legatum_core::diplomacy::{DiplomaticAction, NewWar};
         let s = three_player_state(false);
         let mut v = player_view(&s, PlayerId(0));
         v.turn = GIFT_EVERY_TURNS;
@@ -3764,48 +3761,82 @@ mod tests {
         for st in &mut v.standings {
             st.vp = if st.team == TeamId(2) { st.target } else { 0 };
         }
-        let gift = |v: &PlayerView, declaring: &[TeamId]| {
+        let declare = |against: u8, breach: bool| Order::DeclareWar {
+            against: TeamId(against),
+            breach,
+        };
+        let preview = |order: Order, effective_turn: u32, new_wars: Vec<NewWar>, blocked: bool| {
+            DiplomaticAction {
+                order,
+                effective_turn,
+                cost: 0,
+                upkeep: 0,
+                betrayal: false,
+                new_wars,
+                calls: Vec::new(),
+                also_agree: Vec::new(),
+                blocked_reason: blocked.then(|| "blocked".into()),
+            }
+        };
+        // Previews: a surprise war on team 1; a surprise war on team 3 that draws its ally
+        // team 1 in; a breach of an Alliance with team 3 that starts at the boundary; and a
+        // breach declaration on team 1 that core blocks.
+        let now = v.turn;
+        v.diplomacy.actions = vec![
+            preview(declare(1, false), now, Vec::new(), false),
+            preview(
+                declare(3, false),
+                now,
+                vec![NewWar {
+                    team: TeamId(1),
+                    enemy: TeamId(0),
+                }],
+                false,
+            ),
+            preview(declare(3, true), now + 1, Vec::new(), false),
+            preview(declare(1, true), now, Vec::new(), true),
+        ];
+        let gift = |v: &PlayerView, decisions: &[Order]| {
             let mut p = planner(v);
             p.difficulty = legatum_core::AiDifficulty::Hard;
-            p.plan_coalition_gift(declaring)
+            let declaring = p.war_before_gifts(decisions);
+            p.plan_coalition_gift(&declaring)
         };
-        assert!(
+        let gift_to_partner = |o: Option<Order>| {
             matches!(
-                gift(&v, &[]),
+                o,
                 Some(Order::GiveGold {
                     to: PlayerId(1),
                     ..
                 })
-            ),
+            )
+        };
+        assert!(
+            gift_to_partner(gift(&v, &[])),
             "control: the partner at War with the leader gets the gift"
         );
         assert_eq!(
-            gift(&v, &[TeamId(1)]),
+            gift(&v, &[declare(1, false)]),
             None,
-            "no gift to a team we declare War on this turn"
+            "no gift to a team we surprise-declare War on this turn"
         );
-        // A third team allied with team 1: declaring on it draws team 1 into the war.
-        let mut v3 = v.clone();
-        let mut third = v3.players[1].clone();
-        third.id = PlayerId(3);
-        third.team = TeamId(3);
-        v3.players.push(third);
-        let mut ally = v3
-            .diplomacy
-            .relations
-            .iter()
-            .find(|r| r.between(TeamId(0), TeamId(1)))
-            .unwrap()
-            .clone();
-        ally.state = RelationState::Alliance;
-        ally.a = TeamId(1);
-        ally.b = TeamId(3);
-        v3.diplomacy.relations.push(ally);
         assert_eq!(
-            gift(&v3, &[TeamId(3)]),
+            gift(&v, &[declare(3, false)]),
             None,
-            "no gift to the ally of a team we declare War on"
+            "no gift to an ally drawn into this turn's surprise war"
         );
+        assert!(
+            gift_to_partner(gift(&v, &[declare(3, true)])),
+            "a breach war starts at the boundary, after gifts: the gift stays legal"
+        );
+        assert!(
+            gift_to_partner(gift(&v, &[declare(1, true)])),
+            "a declaration core blocks starts no war: the gift stays legal"
+        );
+        // A queued declaration counts like one decided this pass.
+        let mut p = planner(&v);
+        p.orders.push(declare(1, false));
+        assert_eq!(p.war_before_gifts(&[]), vec![TeamId(1)]);
     }
 
     #[test]
