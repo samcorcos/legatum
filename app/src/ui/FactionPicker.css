@@ -440,8 +440,8 @@
   color: var(--muted);
 }
 
-/* Keep longer card notes within the same row height on short desktop sheets. */
-@media (min-width: 641px) and (max-height: 839px) {
+/* Leave room for card notes on desktop sheets without the taller layout's space. */
+@media (min-width: 641px) and (max-height: 839px), (min-width: 641px) and (max-width: 1239px) {
   .fs-sheet .pc {
     --pc-art: 56px;
     padding-block: 2px;
@@ -455,17 +455,15 @@
   }
 }
 
-/* Taller desktop windows get a bigger portrait, generous band rhythm and stable min-heights so
-   every band stays anchored at the same Y position as you step through the factions. Gated on
-   width too so tall phones (e.g. 390x844) never receive desktop art sizing. */
-@media (min-height: 840px) and (min-width: 760px) {
+/* Only tall, wide windows have room for larger portraits and a row tall enough for wrapped card notes. */
+@media (min-height: 840px) and (min-width: 1240px) {
   .faction-stage {
     height: 100dvh;
   }
   .fs-sheet {
     --fs-col-gap: 24px;
-    gap: 20px;
-    padding: 20px 32px 24px;
+    gap: 16px;
+    padding: 20px 32px 16px;
   }
   .fs-hero {
     --pw: 136px;
@@ -518,14 +516,14 @@
     font-size: 19px;
   }
   .fs-lower {
-    gap: 20px;
+    gap: 16px;
   }
   .fs-pieces-band {
     gap: 8px;
   }
   .fs-sheet .pc {
     --pc-art: 112px;
-    min-height: 169px;
+    min-height: 188px;
     padding: 14px 16px;
     column-gap: 16px;
   }
