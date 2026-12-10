@@ -4,6 +4,8 @@ The advisor teaches useful optional controls as well as mandatory decisions. A f
 
 `app/src/ui/advisorModel.ts::advisorSuggestion` handles mandatory decisions and plan advice. `advisorTips.ts::strategyTip` handles visible strategic situations with cooldowns. `advisorDiscovery.ts::discoverySuggestion` handles one-time optional lessons. The advisor remains opt-in after being disabled, never issues an order, and hides while modal decisions or celebrations have control.
 
+On a phone (under 700 px wide) the card stays under the race strip and never scrolls; a tile it names that any phone layer covers is moved into the clear part of the map once (`AdvisorRing`, `jumpTo(hex, true)`); and a lesson about a unit control the short unit sheet lacks (Ranged attack, Pillage, Heal, Upgrade, Siege, Air recon, Auto-fire, Promote, Rename) opens the full card so the control can be ringed (`Advisor.tsx::UNIT_CARD_CONTROLS`).
+
 ## Natural triggers
 
 | Feature | Trigger and target | Coverage |

@@ -7,7 +7,7 @@
     --phone-supplies: 0px;
     --phone-dock-h: calc(60px + env(safe-area-inset-bottom, 0px));
     --phone-top: calc(var(--hud-height) + var(--phone-supplies));
-    --phone-strip-h: 36px;
+    --phone-strip-h: 44px;
     --story-top: calc(var(--phone-top) + var(--phone-strip-h) + 12px);
     --lens-bottom: calc(var(--phone-dock-h) + 8px);
   }
@@ -63,7 +63,7 @@
     border: 0; box-shadow: none; background: transparent; animation: none; overflow: visible;
   }
   /* A city's head in one tight block: kicker and name on a line, its numbers and yields in short rows. */
-  .phone-sheet-body .city-panel .cp-head { position: static; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; padding: 0 0 6px; text-align: left; }
+  .phone-sheet-body .city-panel .cp-head { position: sticky; top: 0; z-index: 3; background: var(--panel); display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; padding: 0 0 6px; text-align: left; }
   .phone-sheet-body .cp-kicker { order: 2; height: auto; font-size: 10px; }
   .phone-sheet-body .cp-kicker .capital-star { display: none; }
   .phone-sheet-body .cp-name { order: 1; font-size: 24px; line-height: 1.1; }
@@ -91,12 +91,14 @@
   /* The map's corner tools stand just above an open sheet (PhoneSheet publishes its height); a tall sheet covers them. */
   .game:has(.phone-sheet) { --lens-bottom: calc(var(--phone-dock-h) + var(--phone-sheet-h, 0px) + 8px); }
   .game:has(.phone-sheet) .minimap-button { bottom: var(--lens-bottom); }
+  @media (max-height: 699px) { .game:has(.phone-sheet) .map-lenses, .game:has(.phone-sheet) .minimap-button { display: none; } }
   .game:has(.phone-sheet[data-tall]) .map-lenses,
   .game:has(.phone-sheet[data-tall]) .minimap-button { display: none; }
 
   /* The advisor's card sits under the race strip. With a sheet open the card shrinks to its title and step, so the
      control it names in the sheet stays in view. */
-  :root:root .game .advisor-card { top: var(--story-top); left: 8px; right: 8px; width: auto; max-width: none; transform: none; }
+  /* It never scrolls: every button on it stays in view (lenses.css caps it by the lens height on wider screens). */
+  :root:root .game .advisor-card { top: var(--story-top); left: 8px; right: 8px; width: auto; max-width: none; transform: none; max-height: none; overflow: visible; }
   .game:has(.phone-sheet) .advisor-card:not(.welcome) { padding: 8px 14px 6px; }
   .game:has(.phone-sheet) .advisor-card:not(.welcome) .advisor-copy p,
   .game:has(.phone-sheet) .advisor-card:not(.welcome) .advisor-count { display: none; }
@@ -104,6 +106,8 @@
   .game:has(.phone-sheet) .advisor-card:not(.welcome) .advisor-step { margin-top: 2px; }
   .game:has(.phone-sheet) .advisor-card:not(.welcome) .advisor-actions { margin-top: 4px; padding-top: 4px; }
 
-  /* Key names mean nothing on a phone. */
-  .game .kbd, .people-intro .kbd { display: none; }
+  /* Key names mean nothing on a phone, in the game and its full-screen takeovers alike. */
+  body kbd, body .kbd { display: none; }
+  /* A technology the advisor rings is scrolled clear of the era heading pinned over the tree. */
+  .tree-scroll * { scroll-margin-top: 72px; }
 }

@@ -33,6 +33,8 @@ for (const name of PHONES) test.describe(`phone turn 1 on ${name}`, () => {
       const sheet = await sheets.count() ? await sheets.first().boundingBox() : null;
       const bar = await dock.isVisible() ? await dock.boundingBox() : null;
       if (sheet && bar) expect(sheet.y + sheet.height, 'the sheet ends above the turn bar').toBeLessThanOrEqual(bar.y + 1);
+      // The card never scrolls: every button on it is in view (a tap would scroll a hidden one into view and hide the bug).
+      expect(await card.evaluate((el) => el.scrollHeight <= el.clientHeight + 1), 'the advisor card does not scroll').toBe(true);
       const box = await ring.count() ? await ring.boundingBox() : null;
       const text = await card.innerText();
       const key = `${text}|${box ? `${Math.round(box.x + box.width / 2)},${Math.round(box.y + box.height / 2)}` : ''}`;
@@ -47,6 +49,9 @@ for (const name of PHONES) test.describe(`phone turn 1 on ${name}`, () => {
         // tile), is closed with its own button, as a player would.
         const button = card.getByRole('button').first();
         expect(await button.count(), `a step with no ring has a button: ${text}`).toBeGreaterThan(0);
+        const b = (await button.boundingBox())!;
+        expect(await button.evaluate((el, [x, y]) => el.contains(document.elementFromPoint(x, y)), [b.x + b.width / 2, b.y + b.height / 2]),
+          `the card's button is uncovered: ${text}`).toBe(true);
         await button.tap();
       }
       await page.waitForTimeout(700);
