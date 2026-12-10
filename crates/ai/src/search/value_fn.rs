@@ -495,15 +495,8 @@ pub fn refine_macro_orders(view: &PlayerView, mut orders: Vec<Order>) -> Vec<Ord
             continue;
         }
 
-        let no_gold = data::no_gold_rules(view.rule_experiments.faction_rules_off, faction);
-        let hard_score = score_yield_building(
-            &base,
-            base_prob,
-            faction,
-            no_gold,
-            hard_opt.item,
-            hard_opt.turns,
-        );
+        let hard_score =
+            score_yield_building(&base, base_prob, faction, hard_opt.item, hard_opt.turns);
 
         let mut best_item = hard_item;
         let mut best_score = hard_score;
@@ -515,7 +508,7 @@ pub fn refine_macro_orders(view: &PlayerView, mut orders: Vec<Order>) -> Vec<Ord
             if opt.resource_blocker.is_some() || !is_core_yield_building(faction, opt.item) {
                 continue;
             }
-            let s = score_yield_building(&base, base_prob, faction, no_gold, opt.item, opt.turns);
+            let s = score_yield_building(&base, base_prob, faction, opt.item, opt.turns);
             if s > best_score {
                 best_score = s;
                 best_item = opt.item;
@@ -564,7 +557,6 @@ fn score_yield_building(
     base: &PositionFeatures,
     base_prob: i64,
     faction: legatum_core::Faction,
-    no_gold: bool,
     item: ProductionItem,
     turns: i32,
 ) -> i64 {
@@ -580,7 +572,7 @@ fn score_yield_building(
         0,
         stats.yields.science,
         stats.yields.production,
-        if no_gold { 0 } else { stats.yields.gold },
+        stats.yields.gold,
         0,
         0,
         0,

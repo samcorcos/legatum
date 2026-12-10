@@ -34,6 +34,7 @@ mod goal_actions;
 mod goal_cities;
 mod goal_forge_heir;
 mod goal_hall;
+mod goal_sakoku;
 mod goal_sparta_wild;
 mod goal_tomb;
 mod gold_hold;

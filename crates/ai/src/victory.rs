@@ -748,21 +748,63 @@ impl Planner<'_> {
         committed.len() <= limit.max
     }
 
-    /// Hard moneyless Inca can flip safe cities onto `IndustryProject::Food` to light up or
-    /// hold the live +2 VP Imperial Granaries (+100 net Food) immediately without losing banked
-    /// progress. Only commits when the available safe Food projects actually close the gap (or
-    /// protect an active victory hold).
-    fn plan_inca_granaries_projects(&mut self) {
+    pub(crate) fn inca_granaries_active(&self) -> bool {
         let v = self.view();
-        if !self.no_gold()
-            || self.difficulty != legatum_core::AiDifficulty::Hard
-            || legatum_core::goals::rule_switched_off(
+        self.no_gold()
+            && self.difficulty == legatum_core::AiDifficulty::Hard
+            && v.players
+                .iter()
+                .find(|p| p.id == v.me)
+                .is_some_and(|p| p.rule() == legatum_core::goals::GoalRule::ImperialGranaries)
+            && !legatum_core::goals::rule_switched_off(
                 v.rule_experiments,
                 legatum_core::goals::GoalRule::ImperialGranaries,
             )
-        {
+    }
+
+    pub(crate) fn science_conversion_food_local(&self) -> i32 {
+        let v = self.view();
+        v.economy
+            .science_per_turn
+            .parts
+            .iter()
+            .filter(|(name, _)| v.cities.iter().any(|c| c.owner == v.me && c.name == *name))
+            .map(|(_, amount)| amount / 2)
+            .sum()
+    }
+
+    fn projected_inca_net_food(&self) -> i32 {
+        let v = self.view();
+        let current = v.research.science_conversion;
+        let target = self
+            .orders
+            .iter()
+            .rev()
+            .find_map(|o| match *o {
+                Order::SetScienceConversion { to } => Some(to),
+                _ => None,
+            })
+            .unwrap_or(current);
+        let delta = match (
+            current == legatum_core::ScienceConversion::Food,
+            target == legatum_core::ScienceConversion::Food,
+        ) {
+            (false, true) => self.science_conversion_food_local(),
+            (true, false) => -self.science_conversion_food_local(),
+            _ => 0,
+        };
+        self.inca_net_food() + delta
+    }
+
+    /// Hard moneyless Inca can flip safe cities onto `IndustryProject::Food` to light up or
+    /// hold the live +2 VP Imperial Granaries (+100 net Food) immediately without losing banked
+    /// progress. Only commits when the available safe Food projects actually close the gap (or
+    /// protect an active victory hold), accounting for any queued `SetScienceConversion` order.
+    fn plan_inca_granaries_projects(&mut self) {
+        if !self.inca_granaries_active() {
             return;
         }
+        let v = self.view();
         let Some(standing) = v.standings.iter().find(|s| s.team == v.team) else {
             return;
         };
@@ -770,7 +812,7 @@ impl Planner<'_> {
         let holding = standing.victory_hold.is_some();
         let goal_vp = legatum_core::goals::spec(self.faction).vp;
         let goal_pending = self.goal_pending();
-        let cur_net = self.inca_net_food();
+        let cur_net = self.projected_inca_net_food();
         let target_food =
             legatum_core::goals::INCA_GRANARIES_NET_FOOD + if holding { 14 } else { 8 };
         let close_win = goal_pending && short <= goal_vp;
@@ -858,9 +900,7 @@ impl Planner<'_> {
         match self.faction {
             Faction::Germany => self.factory_completes_goal(city, building),
             Faction::India => building == BuildingKind::ImperialDiwan,
-            Faction::Inca
-                if self.no_gold() && self.difficulty == legatum_core::AiDifficulty::Hard =>
-            {
+            Faction::Inca if self.inca_granaries_active() => {
                 let food = self
                     .view()
                     .rule_experiments
@@ -874,5 +914,142 @@ impl Planner<'_> {
             // goals; a building alone cannot finish those movement/exploration conditions.
             _ => false,
         }
+    }
+}
+
+#[cfg(test)]
+mod inca_granaries_tests {
+    use super::*;
+    use crate::fixture::{ME, ViewBuilder, off};
+    use legatum_core::{IndustryProject, ScienceConversion};
+
+    fn inca_view(
+        conversion: ScienceConversion,
+        net_food: i32,
+        local_sci: i32,
+        holding: bool,
+        goal_done: bool,
+    ) -> legatum_core::view::PlayerView {
+        let mut v = ViewBuilder::new(20, 14)
+            .faction(Faction::Inca)
+            .city(1, ME, off(5, 5), 5)
+            .build();
+        v.research.science_conversion = conversion;
+        v.economy.science_per_turn.total = local_sci;
+        v.economy.science_per_turn.parts = vec![(v.cities[0].name.clone(), local_sci)];
+        if let Some(p) = v.players.iter_mut().find(|p| p.id == ME) {
+            p.faction_goal_done = goal_done;
+        }
+        v.standings = vec![legatum_core::view::TeamStanding {
+            team: v.team,
+            members: vec![ME],
+            vp: if holding { 10 } else { 8 },
+            target: 10,
+            victory_hold: holding.then_some(legatum_core::view::VictoryHold {
+                turns_held: 5,
+                turns_needed: 10,
+            }),
+        }]
+        .into();
+        let food_total = net_food + 2 * v.cities[0].population;
+        let d = v.cities[0].detail.as_mut().unwrap();
+        d.yields.total.food = food_total;
+        let food_proj = ProductionItem::Project {
+            project: IndustryProject::Food,
+        };
+        if let Some(opt) = d.options.iter_mut().find(|o| o.item == food_proj) {
+            opt.yields.total.food = food_total + 20;
+        } else {
+            let mut opt = d.options[0].clone();
+            opt.item = food_proj;
+            opt.yields.total.food = food_total + 20;
+            d.options.push(opt);
+        }
+        v
+    }
+
+    #[test]
+    fn queued_science_conversion_updates_projected_granaries_food_both_ways() {
+        let v_up = inca_view(ScienceConversion::Production, 96, 40, false, false);
+        let mut p_ctrl = Planner::new(
+            &v_up,
+            crate::Knobs::for_faction(Faction::Inca),
+            Faction::Inca,
+            1,
+        );
+        p_ctrl.difficulty = legatum_core::AiDifficulty::Hard;
+        p_ctrl.plan_inca_granaries_projects();
+        assert!(
+            p_ctrl.orders.iter().any(|o| matches!(
+                o,
+                Order::SetProduction {
+                    item: ProductionItem::Project {
+                        project: IndustryProject::Food
+                    },
+                    ..
+                }
+            )),
+            "without queued conversion, safe city flips to Food to close the +12 gap"
+        );
+
+        let mut p_up = Planner::new(
+            &v_up,
+            crate::Knobs::for_faction(Faction::Inca),
+            Faction::Inca,
+            1,
+        );
+        p_up.difficulty = legatum_core::AiDifficulty::Hard;
+        p_up.orders.push(Order::SetScienceConversion {
+            to: ScienceConversion::Food,
+        });
+        p_up.plan_inca_granaries_projects();
+        assert!(
+            !p_up
+                .orders
+                .iter()
+                .any(|o| matches!(o, Order::SetProduction { .. })),
+            "queued Production->Food closes the gap (+20), so active builds stay untouched"
+        );
+
+        let v_down = inca_view(ScienceConversion::Food, 118, 40, true, true);
+        let mut p_down = Planner::new(
+            &v_down,
+            crate::Knobs::for_faction(Faction::Inca),
+            Faction::Inca,
+            1,
+        );
+        p_down.difficulty = legatum_core::AiDifficulty::Hard;
+        p_down.orders.push(Order::SetScienceConversion {
+            to: ScienceConversion::Production,
+        });
+        p_down.plan_inca_granaries_projects();
+        assert!(
+            p_down.orders.iter().any(|o| matches!(
+                o,
+                Order::SetProduction {
+                    item: ProductionItem::Project {
+                        project: IndustryProject::Food
+                    },
+                    ..
+                }
+            )),
+            "queued Food->Production drops net food (-20) below hold target, so safe city flips to Food"
+        );
+    }
+
+    #[test]
+    fn custom_non_granaries_goal_skips_inca_granaries_projects() {
+        let mut v = inca_view(ScienceConversion::Production, 96, 0, false, false);
+        v.players.iter_mut().find(|p| p.id == ME).unwrap().goal_rule =
+            Some(legatum_core::goals::GoalRule::Sakoku);
+        let mut p = Planner::new(
+            &v,
+            crate::Knobs::for_faction(Faction::Inca),
+            Faction::Inca,
+            1,
+        );
+        p.difficulty = legatum_core::AiDifficulty::Hard;
+        p.plan_inca_granaries_projects();
+        assert!(p.orders.is_empty());
     }
 }

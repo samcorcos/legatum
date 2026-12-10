@@ -480,10 +480,6 @@ fn tech_intrinsic_value(
                 } else if data::is_great_work(building) {
                     val += 260;
                 } else {
-                    let no_gold = data::no_gold_rules(
-                        view.rule_experiments.faction_rules_off,
-                        view.faction_of(view.me),
-                    );
                     let d_pop = u.yields.food / 2;
                     let proj = base.with_delta(
                         0,
@@ -491,7 +487,7 @@ fn tech_intrinsic_value(
                         0,
                         u.yields.science,
                         u.yields.production,
-                        if no_gold { 0 } else { u.yields.gold },
+                        u.yields.gold,
                         0,
                         0,
                         0,
@@ -633,12 +629,10 @@ fn refine_diplomacy(
             |o| !matches!(o, Order::DeclareWar { against, .. } if vetoed_targets.contains(against)),
         );
     }
-    let no_gold = data::no_gold_rules(view.rule_experiments.faction_rules_off, faction);
-    let dogpile_peace = (matches!(
+    let dogpile_peace = matches!(
         faction,
         legatum_core::Faction::Mongols | legatum_core::Faction::Rome
-    ) || no_gold)
-        && ctx.active_wars >= 2
+    ) && ctx.active_wars >= 2
         && (base.values[6] < 0 || ctx.threatened_cities > 0);
     let override_decline = byz_cap_threatened || dogpile_peace;
     if ctx.my_hold || (ctx.active_wars >= 2 && base.values[6] < 0) || override_decline {
@@ -814,9 +808,8 @@ fn refine_gold_spending(
     let mut spare_supply: BTreeMap<Resource, i32> =
         view.supply.iter().map(|s| (s.resource, s.spare)).collect();
 
-    let no_gold = data::no_gold_rules(view.rule_experiments.faction_rules_off, faction);
     // Part A: High-ROI strategic unit upgrades for idle / sleeping / skipped military units.
-    if available_gold > upgrade_reserve || no_gold {
+    if available_gold > upgrade_reserve {
         let mut active_units: BTreeSet<UnitId> = BTreeSet::new();
         for o in orders.iter() {
             match *o {
@@ -845,7 +838,7 @@ fn refine_gold_spending(
             let (Some(cost), Some(new_kind)) = (u.upgrade_cost, u.upgrade_to) else {
                 continue;
             };
-            if (!no_gold && cost <= 0) || u.upgrade_supply_blocker.is_some() {
+            if cost <= 0 || u.upgrade_supply_blocker.is_some() {
                 continue;
             }
             let old_s = data::unit_stats_for(faction, u.kind);
@@ -854,7 +847,7 @@ fn refine_gold_spending(
             if gain < 3 {
                 continue;
             }
-            let mut score = i64::from(gain) * 1000 / i64::from(cost.max(1));
+            let mut score = i64::from(gain) * 1000 / i64::from(cost);
             if matches!(
                 posture,
                 WinPosture::PressDomination | WinPosture::VpHoldDefense
@@ -869,9 +862,8 @@ fn refine_gold_spending(
         candidates.sort_by_key(|&(score, cost, uid, _)| (std::cmp::Reverse(score), cost, uid));
 
         for (_, cost, uid, need) in candidates {
-            if !no_gold
-                && (available_gold - cost < upgrade_reserve
-                    || (swiss_strict && !swiss_keeps_reserve(orders, available_gold - cost, 0)))
+            if available_gold - cost < upgrade_reserve
+                || (swiss_strict && !swiss_keeps_reserve(orders, available_gold - cost, 0))
             {
                 continue;
             }

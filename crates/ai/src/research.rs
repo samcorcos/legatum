@@ -134,14 +134,7 @@ impl Planner<'_> {
     fn plan_science_conversion(&mut self) {
         let v = self.view();
         let science = v.economy.science_per_turn.total;
-        let local: i32 = v
-            .economy
-            .science_per_turn
-            .parts
-            .iter()
-            .filter(|(name, _)| v.cities.iter().any(|c| c.owner == v.me && c.name == *name))
-            .map(|(_, amount)| amount / 2)
-            .sum();
+        let local = self.science_conversion_food_local();
         let production = local * (100 + self.knobs.military.max(0) / 2) / 100;
         let base_inca_food = self.inca_net_food()
             - if v.research.science_conversion == ScienceConversion::Food {
@@ -150,8 +143,7 @@ impl Planner<'_> {
                 0
             };
         let food = local
-            * (if self.no_gold()
-                && self.difficulty == legatum_core::AiDifficulty::Hard
+            * (if self.inca_granaries_active()
                 && (self.goal_pending()
                     || base_inca_food < legatum_core::goals::INCA_GRANARIES_NET_FOOD + 20)
             {
