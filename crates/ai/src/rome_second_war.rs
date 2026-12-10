@@ -248,6 +248,7 @@ impl Planner<'_> {
                 data::unit_class(u.kind) == Some(UnitClass::Melee)
                     && u.level >= 1
                     && u.occupation_lock.is_none()
+                    && (u.hp < data::UNIT_HP || self.campaigns.rome_found_sites.contains_key(&u.id))
             })
         {
             self.campaigns.rome_second_target = None;
@@ -920,6 +921,30 @@ mod tests {
             p_wait.campaigns.rome_second_target, None,
             "Hard Rome at <=3 cities should let an unlocked veteran heal/found before a new war"
         );
+
+        // A full-health level-1 veteran with no active founding site (e.g. a garrison or no
+        // viable site) must NOT block opening a new second war.
+        v.units[0].hp = data::UNIT_HP;
+        let mut p_full_no_site = planner(&v, 9);
+        p_full_no_site.difficulty = AiDifficulty::Hard;
+        p_full_no_site.decisions.rome_second_war = 1;
+        p_full_no_site.choose_rome_second_war();
+        assert_eq!(
+            p_full_no_site.campaigns.rome_second_target,
+            Some(CityId(2)),
+            "full-health veteran with no founding site must not stall new second wars"
+        );
+
+        // Once committed to a founding site, a full-health veteran does defer a new war.
+        let mut p_full_committed = planner(&v, 9);
+        p_full_committed.difficulty = AiDifficulty::Hard;
+        p_full_committed.decisions.rome_second_war = 1;
+        p_full_committed
+            .campaigns
+            .rome_found_sites
+            .insert(v.units[0].id, off(4, 8));
+        p_full_committed.choose_rome_second_war();
+        assert_eq!(p_full_committed.campaigns.rome_second_target, None);
 
         v.units[0].level = 0;
         let mut p_go = planner(&v, 9);
