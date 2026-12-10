@@ -291,6 +291,48 @@ impl ScriptedBrain {
         self.finish(view, p)
     }
 
+    /// Player campaigns, step 1 spike (issue #1431): Hard's tactical planner pinned on
+    /// `target`, for `members` only. Only members get orders; nothing is bought, upgraded or
+    /// spent; no difficulty lapse. A leash keeps the force on the objective: a member never
+    /// moves farther from the target than both 4 tiles and where it stands now (it holds
+    /// instead of falling back across the map). Offline (combat lab) until the spike's bar is
+    /// met. (A first version ran Hard's committed strike operation, `operation.rs`; it took
+    /// fewer cities with twice the losses in the lab, so it was dropped.)
+    pub fn campaign_orders(
+        &self,
+        view: &PlayerView,
+        target: legatum_core::CityId,
+        members: &[UnitId],
+    ) -> Vec<Order> {
+        let Some(city) = view.cities.iter().find(|c| c.id == target) else {
+            return Vec::new();
+        };
+        let pos = city.pos;
+        let mut p = Planner::new(view, self.knobs, self.faction, self.seed);
+        p.difficulty = self.difficulty;
+        p.decisions = self.planner_decisions();
+        let _ = p.conquest_city.set(Some(target));
+        p.plan_military();
+        p.dedupe_first_steps();
+        p.supported_defence_orders();
+        let here = |id: UnitId| view.units.iter().find(|u| u.id == id).map(|u| u.pos);
+        std::mem::take(&mut p.orders)
+            .into_iter()
+            .filter(|o| {
+                legatum_core::rules::units::order_unit(o).is_some_and(|u| members.contains(&u))
+            })
+            .filter(|o| match o {
+                Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. } => {
+                    here(*unit).is_some_and(|at| to.distance(pos) <= at.distance(pos).max(4))
+                }
+                Order::UpgradeUnit { .. }
+                | Order::UpgradeSiege { .. }
+                | Order::DisbandUnit { .. } => false,
+                _ => true,
+            })
+            .collect()
+    }
+
     /// Faction knobs scaled for `difficulty` (see `difficulty.rs`).
     pub fn with_difficulty(
         faction: Faction,
@@ -416,18 +458,6 @@ impl ScriptedBrain {
     pub fn set_operation(&mut self, operation: crate::operation::Operation) {
         self.campaigns.operation = Some(operation);
         self.planning_campaigns = None;
-    }
-
-    /// Offline labels: keep this seat's observations and active plan, but review it now.
-    /// No live seat calls this; the copied memory is changed only inside a diagnostic search.
-    #[doc(hidden)]
-    pub fn offline_review_copy(&self, turn: u32) -> Self {
-        let mut copy = self.rollout_copy();
-        if let Some(plan) = copy.campaigns.plan.active.as_mut() {
-            plan.review_turn = turn;
-        }
-        copy.campaigns.plan.searched.clear();
-        copy
     }
 
     /// The map-generation sample `index` for unexplored terrain (fixed for the whole game).
@@ -973,32 +1003,6 @@ impl ScriptedBrain {
             max_payer_gold,
             max_receiver_gold,
         )
-    }
-
-    /// Diagnostics: per own city this turn, the conqueror alarm, the neighbour-fall warning,
-    /// the local defence
-    /// it is weighed against, the exposure to the top threat and whether a rival's border
-    /// threat is assessed there. Works on a copy: memory is untouched.
-    #[doc(hidden)]
-    pub fn alarm_diagnosis(&self, view: &PlayerView) -> Vec<(legatum_core::CityId, [i32; 5])> {
-        let affordable = crate::supply::affordable(view);
-        let p = self.planner_through_plan(&affordable, false);
-        p.ctx
-            .own_cities
-            .iter()
-            .map(|c| {
-                (
-                    c.id,
-                    [
-                        p.conqueror_alarm(c),
-                        p.neighbour_fall_power(c),
-                        p.local_defense(c),
-                        i32::from(p.threat_exposure(c)),
-                        i32::from(p.assessed_border_threat(c.pos)),
-                    ],
-                )
-            })
-            .collect()
     }
 }
 
