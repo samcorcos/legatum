@@ -164,6 +164,11 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
       await bestSite.click();
       const inspector = page.getByLabel('Settlement suitability').last();
       await expect(inspector.locator('[data-settle-band]')).toContainText('spot for a city');
+      await expect.poll(() => inspector.evaluate((el) => {
+        const card = el.closest('.map-touch-card')!.getBoundingClientRect();
+        const legend = document.querySelector('.minimap .lens-legend')!.getBoundingClientRect();
+        return card.right <= legend.left || card.left >= legend.right || card.bottom <= legend.top || card.top >= legend.bottom;
+      }), { message: 'the ranked site inspector clears the Settle legend' }).toBe(true);
       const details = inspector.locator('.settlement-breakdown');
       await expect(details.locator('summary')).toHaveText('Details');
       expect(await details.evaluate((el) => (el as HTMLDetailsElement).open)).toBe(false);

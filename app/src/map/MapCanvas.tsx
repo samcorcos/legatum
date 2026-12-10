@@ -260,7 +260,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     // story above and the command dock below. Only when neither side fits (a cramped iPad
     // layout), fall back to the centred slot between the story and the dock.
     const above = [...document.querySelectorAll('.topbar, .advisor-card')];
-    const below = [...document.querySelectorAll('.unit-panel, .up-hints, .seatbar, .minimap, .map-lenses')];
+    const below = [...document.querySelectorAll('.unit-panel, .up-hints, .seatbar, .minimap, .minimap .lens-legend, .map-lenses')];
     const sides = [...document.querySelectorAll('.game .panel, .game .report, .vp')];
     const shown = (el: Element) => el.getBoundingClientRect().height > 0 && getComputedStyle(el).visibility !== 'hidden' && !el.contains(inspector);
     const measure = () => {
