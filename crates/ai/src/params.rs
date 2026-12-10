@@ -913,12 +913,6 @@ pub const HARD_ATHENS_BASE_KNOBS: Knobs = Knobs::new(100, 48, 100, 90, 52);
 /// Easy and Normal keep `Knobs::for_faction`.
 pub const HARD_INDIA_BASE_KNOBS: Knobs = Knobs::new(75, 58, 95, 100, 35);
 
-/// Hard Inca's base personality before difficulty scaling (#1287): pushes wide expansion (90)
-/// and economy (100) while preserving stock science (75) and military (60) so moneyless Inca
-/// snowballs city count and Production (with `ScienceConversion::Production` active) without
-/// stalling early growth on premature Libraries or excess Walls. Easy/Normal keep stock knobs.
-pub const HARD_INCA_BASE_KNOBS: Knobs = Knobs::new(90, 60, 75, 100, 45);
-
 /// Built-in base personality for a faction and difficulty before difficulty scaling.
 pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
     match (faction, difficulty) {
@@ -926,7 +920,6 @@ pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
         (Faction::Sparta, AiDifficulty::Hard) => HARD_SPARTA_BASE_KNOBS,
         (Faction::Athens, AiDifficulty::Hard) => HARD_ATHENS_BASE_KNOBS,
         (Faction::India, AiDifficulty::Hard) => HARD_INDIA_BASE_KNOBS,
-        (Faction::Inca, AiDifficulty::Hard) => HARD_INCA_BASE_KNOBS,
         _ => Knobs::for_faction_difficulty(faction, difficulty),
     }
 }
@@ -1018,16 +1011,6 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::India, "storm_forecast", 2),
     (Faction::India, "walls_near_enemy_bonus", 150),
     (Faction::India, "war_siege", 180),
-    // Hard Inca (#1287): moneyless Inca cannot BuyItem, so lean into fast early city expansion
-    // (`settler_chain_priority=900`, `settler_open_cities=6`, `settler_min_site_score=40`) with
-    // 2-front restraint and storm/healing discipline while keeping stock military & walls parity.
-    // Easy and Normal keep `BUILTIN_FACTION_DECISIONS`.
-    (Faction::Inca, "recover_hp", 50),
-    (Faction::Inca, "second_front_temperament", -50),
-    (Faction::Inca, "settler_chain_priority", 900),
-    (Faction::Inca, "settler_min_site_score", 40),
-    (Faction::Inca, "settler_open_cities", 6),
-    (Faction::Inca, "storm_forecast", 2),
 ];
 
 /// Hard Byzantium replacement table (replaces the 51 legacy pre-upkeep / pre-Buy-a-City
@@ -2741,37 +2724,5 @@ mod tests {
         assert_eq!(over.india_diwan_commit, 0);
         assert_eq!(over.currency_bias, 0);
         assert_eq!(over.walls_near_enemy_bonus, 150);
-    }
-
-    #[test]
-    fn hard_inca_defaults_preserve_easy_normal_and_respect_explicit_overrides() {
-        use crate::scripted::ScriptedBrain;
-        use legatum_core::PlayerId;
-
-        for difficulty in [AiDifficulty::Easy, AiDifficulty::Normal] {
-            let brain = ScriptedBrain::with_difficulty(Faction::Inca, 1, PlayerId(0), difficulty);
-            assert_eq!(brain.base, Knobs::for_faction(Faction::Inca));
-            let d = brain.planner_decisions();
-            assert_eq!(d.production_building_percent, 100);
-            assert_eq!(d.walls_near_enemy_bonus, 0);
-        }
-
-        let hard =
-            ScriptedBrain::with_difficulty(Faction::Inca, 1, PlayerId(0), AiDifficulty::Hard);
-        assert_eq!(hard.base, HARD_INCA_BASE_KNOBS);
-        let hd = hard.planner_decisions();
-        assert_eq!(hd.settler_chain_priority, 900);
-        assert_eq!(hd.settler_open_cities, 6);
-        assert_eq!(hd.recover_hp, 50);
-        assert_eq!(hd.storm_forecast, 2);
-        assert_eq!(hd.second_front_temperament, -50);
-
-        let params: AiParams = serde_json::from_str(
-            r#"{"schema":1,"name":"inca-override","faction_overrides":{"Inca":{"settler_open_cities":3}}}"#,
-        )
-        .unwrap();
-        let over = params.decisions_for(Faction::Inca, AiDifficulty::Hard);
-        assert_eq!(over.settler_open_cities, 3);
-        assert_eq!(over.settler_chain_priority, 900);
     }
 }

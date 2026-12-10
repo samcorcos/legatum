@@ -442,36 +442,20 @@ pub(crate) fn capture_value(view: &PlayerView, city: &CityView) -> (i32, i32) {
 
 /// Supply a new city at `pos` would claim from the known strategic deposits in its work
 /// radius, owned ones included, as Production per turn put to work for us.
-#[cfg(test)]
 pub(crate) fn site_gain(view: &PlayerView, pos: Hex) -> i32 {
-    site_gain_for(view, pos, false)
-}
-
-/// Like `site_gain`, optionally weighting ring-1 (immediately owned on founding) strategic
-/// deposits higher than unowned outer-ring deposits for moneyless Hard Inca, which cannot `BuyTile`.
-pub(crate) fn site_gain_for(view: &PlayerView, pos: Hex, prefer_ring_one: bool) -> i32 {
     let mut supply: BTreeMap<Resource, i32> = BTreeMap::new();
-    let faction = view
-        .players
-        .iter()
-        .find(|p| p.id == view.me)
-        .expect("own player")
-        .faction;
     for h in pos.within_iter(data::CITY_WORK_RADIUS) {
         let Some(t) = view.tile(h) else { continue };
         if let Some(r) = t.resource.filter(|r| resources::is_strategic(*r)) {
-            let base =
-                resources::deposit_supply(faction, view.rule_experiments.faction_rules_off, false);
-            let amt = if prefer_ring_one {
-                if pos.distance(h) <= 1 || t.owner == Some(view.me) {
-                    base * 2
-                } else {
-                    (base / 2).max(1)
-                }
-            } else {
-                base
-            };
-            *supply.entry(r).or_default() += amt;
+            *supply.entry(r).or_default() += resources::deposit_supply(
+                view.players
+                    .iter()
+                    .find(|p| p.id == view.me)
+                    .expect("own player")
+                    .faction,
+                view.rule_experiments.faction_rules_off,
+                false,
+            );
         }
     }
     supply.into_iter().map(|(r, n)| own_gain(view, r, n)).sum()

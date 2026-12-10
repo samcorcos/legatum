@@ -941,11 +941,8 @@ impl Planner<'_> {
             return None;
         }
         // As in `choose_site`: the Iron and Coal the site claims, and its first ring.
-        let prefer_ring_one = self.no_gold() && self.difficulty == legatum_core::AiDifficulty::Hard;
         let score = self.india_site_value(h, site.score)
-            + 3 * crate::supply_value::site_gain_for(v, h, prefer_ring_one)
-                * self.decisions.supply_value_percent
-                / 100;
+            + 3 * crate::supply_value::site_gain(v, h) * self.decisions.supply_value_percent / 100;
         let score = self.peace_army_site_score(h, score);
         let value = score * self.settlement_productivity(h) / 100;
         let loss = self.fresh_city_loss(h);
@@ -1550,10 +1547,8 @@ impl Planner<'_> {
             };
             // Iron and Coal this site would claim are worth the Forges and Factories their
             // supply would put to work, at the site score's 3 points per Production.
-            let prefer_ring_one =
-                self.no_gold() && self.difficulty == legatum_core::AiDifficulty::Hard;
             site.score += 3
-                * crate::supply_value::site_gain_for(self.view(), site.pos, prefer_ring_one)
+                * crate::supply_value::site_gain(self.view(), site.pos)
                 * self.decisions.supply_value_percent
                 / 100;
             let h = site.pos;
