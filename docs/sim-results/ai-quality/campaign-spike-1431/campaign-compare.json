@@ -1,0 +1,161 @@
+{
+  "cells": 288,
+  "groups": {
+    "all": {
+      "ai": {
+        "capture_rate": 0.6493055555555556,
+        "fights": 2304,
+        "forecast_within_2": 0.5486111111111112,
+        "forecasts": 1152,
+        "half_lost_no_capture": 88,
+        "loss_cost": 235.3219444444459,
+        "mean_capture_turns": 5.470588235294118,
+        "trickle_deaths": 944,
+        "units_lost": 1.1319444444444444,
+        "wander_orders": 9664
+      },
+      "campaign": {
+        "capture_rate": 0.6770833333333334,
+        "fights": 2304,
+        "forecast_within_2": 0.5902777777777778,
+        "forecasts": 1152,
+        "half_lost_no_capture": 128,
+        "loss_cost": 223.45645833333418,
+        "mean_capture_turns": 5.317948717948718,
+        "trickle_deaths": 728,
+        "units_lost": 1.1979166666666667,
+        "wander_orders": 0
+      },
+      "storm": {
+        "capture_rate": 0.7118055555555556,
+        "fights": 2304,
+        "forecast_within_2": 0.0,
+        "forecasts": 0,
+        "half_lost_no_capture": 304,
+        "loss_cost": 311.5436111111103,
+        "mean_capture_turns": 5.429268292682927,
+        "trickle_deaths": 504,
+        "units_lost": 1.8472222222222223,
+        "wander_orders": 0
+      }
+    },
+    "ratio<2": {
+      "ai": {
+        "capture_rate": 0.3958333333333333,
+        "fights": 1152,
+        "forecast_within_2": 0.20833333333333334,
+        "forecasts": 576,
+        "half_lost_no_capture": 88,
+        "loss_cost": 355.32375000000206,
+        "mean_capture_turns": 7.157894736842105,
+        "trickle_deaths": 920,
+        "units_lost": 1.7847222222222223,
+        "wander_orders": 8192
+      },
+      "campaign": {
+        "capture_rate": 0.4375,
+        "fights": 1152,
+        "forecast_within_2": 0.3194444444444444,
+        "forecasts": 576,
+        "half_lost_no_capture": 128,
+        "loss_cost": 346.40513888888927,
+        "mean_capture_turns": 6.682539682539683,
+        "trickle_deaths": 728,
+        "units_lost": 1.9861111111111112,
+        "wander_orders": 0
+      },
+      "storm": {
+        "capture_rate": 0.5486111111111112,
+        "fights": 1152,
+        "forecast_within_2": 0.0,
+        "forecasts": 0,
+        "half_lost_no_capture": 296,
+        "loss_cost": 503.5275000000013,
+        "mean_capture_turns": 6.405063291139241,
+        "trickle_deaths": 472,
+        "units_lost": 3.0972222222222223,
+        "wander_orders": 0
+      }
+    },
+    "ratio>=2": {
+      "ai": {
+        "capture_rate": 0.9027777777777778,
+        "fights": 1152,
+        "forecast_within_2": 0.8888888888888888,
+        "forecasts": 576,
+        "half_lost_no_capture": 0,
+        "loss_cost": 115.32013888888885,
+        "mean_capture_turns": 4.730769230769231,
+        "trickle_deaths": 24,
+        "units_lost": 0.4791666666666667,
+        "wander_orders": 1472
+      },
+      "campaign": {
+        "capture_rate": 0.9166666666666666,
+        "fights": 1152,
+        "forecast_within_2": 0.8611111111111112,
+        "forecasts": 576,
+        "half_lost_no_capture": 0,
+        "loss_cost": 100.50777777777756,
+        "mean_capture_turns": 4.666666666666667,
+        "trickle_deaths": 0,
+        "units_lost": 0.4097222222222222,
+        "wander_orders": 0
+      },
+      "storm": {
+        "capture_rate": 0.875,
+        "fights": 1152,
+        "forecast_within_2": 0.0,
+        "forecasts": 0,
+        "half_lost_no_capture": 8,
+        "loss_cost": 119.55972222222265,
+        "mean_capture_turns": 4.817460317460317,
+        "trickle_deaths": 32,
+        "units_lost": 0.5972222222222222,
+        "wander_orders": 0
+      }
+    },
+    "ratio>=2,screen": {
+      "ai": {
+        "capture_rate": 0.9444444444444444,
+        "fights": 144,
+        "forecast_within_2": 0.7777777777777778,
+        "forecasts": 72,
+        "half_lost_no_capture": 0,
+        "loss_cost": 158.58388888888877,
+        "mean_capture_turns": 5.9411764705882355,
+        "trickle_deaths": 8,
+        "units_lost": 0.3333333333333333,
+        "wander_orders": 1104
+      },
+      "campaign": {
+        "capture_rate": 1.0,
+        "fights": 144,
+        "forecast_within_2": 0.5555555555555556,
+        "forecasts": 72,
+        "half_lost_no_capture": 0,
+        "loss_cost": 127.13499999999993,
+        "mean_capture_turns": 5.944444444444445,
+        "trickle_deaths": 0,
+        "units_lost": 0.2777777777777778,
+        "wander_orders": 0
+      },
+      "storm": {
+        "capture_rate": 1.0,
+        "fights": 144,
+        "forecast_within_2": 0.0,
+        "forecasts": 0,
+        "half_lost_no_capture": 0,
+        "loss_cost": 170.38111111111112,
+        "mean_capture_turns": 5.666666666666667,
+        "trickle_deaths": 16,
+        "units_lost": 0.5,
+        "wander_orders": 0
+      }
+    }
+  },
+  "repeats": 8,
+  "seconds": 35,
+  "seed0": 1000,
+  "static_defender": false
+}
