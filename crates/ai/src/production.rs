@@ -4437,16 +4437,10 @@ impl Planner<'_> {
                             UnitKind::Infantry => 640,
                             UnitKind::MechanisedInfantry => 700,
                             UnitKind::HunterKiller => 770,
-                            // The advanced shooters (and Hard Inca's Warak'aq): a share of the army.
+                            // The advanced shooters: a share of the army.
                             ranged
                                 if composition::is_ranged_line(ranged)
-                                    && (ranged != UnitKind::Archer
-                                        || (self.difficulty == AiDifficulty::Hard
-                                            && data::is_warakaq_rules(
-                                                self.view().rule_experiments.faction_rules_off,
-                                                self.faction,
-                                                ranged,
-                                            )))
+                                    && ranged != UnitKind::Archer
                                     && t.rangers * ranged_divisor < t.army + 1 =>
                             {
                                 350 + k.military

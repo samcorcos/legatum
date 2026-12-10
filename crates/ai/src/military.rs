@@ -2970,38 +2970,6 @@ impl Planner<'_> {
                 continue;
             }
             if let Some(u) = self.free(army).into_iter().find(|u| u.pos == city.pos) {
-                let inca_rotate = self.no_gold()
-                    && self.difficulty == legatum_core::AiDifficulty::Hard
-                    && u.upgrade_cost.is_none()
-                    && (u.upgrade_to.is_none() || u.upgrade_supply_blocker.is_some())
-                    && self.threat_exposure(city) == 0
-                    && !self.defense_risk(city, None).falls
-                    && self.free(army).into_iter().any(|other| {
-                        other.id != u.id
-                            && other.upgrade_to.is_some()
-                            && other.upgrade_supply_blocker.is_none()
-                            && other.pos.distance(city.pos) <= 2
-                    });
-                if inca_rotate
-                    && let Some(adj) = city
-                        .pos
-                        .neighbors()
-                        .into_iter()
-                        .filter(|h| {
-                            self.free_tile_for(u, *h)
-                                && !self.ctx.own_cities.iter().any(|c| c.pos == *h)
-                                && self
-                                    .view()
-                                    .tile(*h)
-                                    .is_some_and(|t| t.owner == Some(self.ctx.me))
-                                && self.unit_exposure_key(u, *h).0
-                                    <= self.unit_exposure_key(u, u.pos).0
-                        })
-                        .min_by_key(|h| (self.unit_exposure_key(u, *h).0, *h))
-                {
-                    self.go_to(u, adj);
-                    continue;
-                }
                 let before = self.orders.len();
                 self.hold_or_upgrade(u);
                 if self.decision_trace.is_some() {
@@ -3032,10 +3000,6 @@ impl Planner<'_> {
                 }
                 continue;
             }
-            let inca_free_upg = self.no_gold()
-                && self.difficulty == legatum_core::AiDifficulty::Hard
-                && !self.exposed_city(city)
-                && self.threat_exposure(city) == 0;
             let nearest = self
                 .free(army)
                 .into_iter()
@@ -3050,8 +3014,6 @@ impl Planner<'_> {
                     (
                         (self.exposed_city(city) || self.threat_exposure(city) > 0)
                             && (u.ranged == 0) == Self::prefers_ranged_garrison(city),
-                        inca_free_upg
-                            && !(u.upgrade_to.is_some() && u.upgrade_supply_blocker.is_none()),
                         u.pos.distance(city.pos),
                         u.id,
                     )
