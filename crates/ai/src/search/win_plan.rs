@@ -1709,4 +1709,89 @@ mod tests {
         one_v.diplomacy.relations.retain(|r| r.between(me_t, t2));
         assert!(!accepted(&one_v), "1v1 war control keeps prior decline");
     }
+
+    #[test]
+    fn inca_zero_gold_upgrade_and_mita_tech_value() {
+        use legatum_core::Faction;
+        let mut v = ViewBuilder::new(20, 20)
+            .faction(Faction::Inca)
+            .gold(0)
+            .city(1, ME, Hex::new(4, 4), 5)
+            .unit(10, ME, UnitKind::Spearman, Hex::new(4, 4))
+            .build();
+        v.turn = 60;
+        let u = v.units.iter_mut().find(|u| u.id == UnitId(10)).unwrap();
+        u.upgrade_cost = Some(0);
+        u.upgrade_to = Some(UnitKind::Pikeman);
+        let out = refine_turn(&mut WinPlanMemory::default(), &v, Vec::new());
+        assert!(
+            out.iter()
+                .any(|o| matches!(o, Order::UpgradeUnit { unit } if *unit == UnitId(10))),
+            "Inca 0-Gold upgrade must fire in win_plan even at 0 Gold, got: {out:?}"
+        );
+        // Verify tech_intrinsic_value values Food/Prod unlocks over pure-Gold unlocks for Inca.
+        let mk_unlock = |tech, building, yields| legatum_core::research::TechUnlock {
+            tech,
+            item: ProductionItem::Building { building },
+            name: String::new(),
+            cost: 50,
+            cost_breakdown: Default::default(),
+            buy_cost: None,
+            yields,
+            city_strength: 0,
+            unit_strength: 0,
+            unit_ranged: 0,
+            unit_range: 0,
+            unit_moves: 0,
+            siege_bonus: 0,
+            upgrade_cost: None,
+            upgrade_from: None,
+            predecessor: None,
+            min_population: 0,
+            locked_note: None,
+            cities: Vec::new(),
+        };
+        v.research.unlocks.push(mk_unlock(
+            TechId::Currency,
+            BuildingKind::Market,
+            legatum_core::Yields {
+                gold: 6,
+                ..Default::default()
+            },
+        ));
+        v.research.unlocks.push(mk_unlock(
+            TechId::Masonry,
+            BuildingKind::Granary,
+            legatum_core::Yields {
+                food: 3,
+                production: 2,
+                ..Default::default()
+            },
+        ));
+        let base = PositionFeatures::extract(&v);
+        let base_prob = i64::from(base.win_prob_bps());
+        let ctx = StrategicContext::from_view(&v, &base);
+        let gold_val = tech_intrinsic_value(
+            &v,
+            &base,
+            base_prob,
+            &ctx,
+            WinPosture::ExpandSnowball,
+            TechId::Currency,
+            0,
+        );
+        let food_val = tech_intrinsic_value(
+            &v,
+            &base,
+            base_prob,
+            &ctx,
+            WinPosture::ExpandSnowball,
+            TechId::Masonry,
+            0,
+        );
+        assert!(
+            food_val > gold_val,
+            "Inca should value Food/Prod tech ({food_val}) above pure-Gold tech ({gold_val})"
+        );
+    }
 }
