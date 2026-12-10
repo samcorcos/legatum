@@ -5,6 +5,7 @@ import { Game } from './wasm-pkg/legatum.js';
 import { BUILDING_NAME, GREAT_WORK_VP, factionGoalVp, isGreatWork, itemName, theName } from './data';
 import { engineWork } from './frameTelemetry';
 import { tileIndex } from './hex';
+import { counted } from './plural';
 import { GOAL_CITY_FACTION, GOAL_CITY_TITLE, goalCitiesAt } from './goalCities';
 import { liveEngineFor } from './settlement';
 import type { BuildingKind, CityView, Faction, Order, PlayerView } from './types';
@@ -22,8 +23,6 @@ export interface RazeLosses {
 
 /** The faction whose goal a capturable goal building scores. */
 const GOAL_BUILDING_FACTION: Partial<Record<BuildingKind, Faction>> = { YamRelayStation: 'Mongols', ImperialDiwan: 'India' };
-
-const named = theName;
 
 /** Engine-projected aircraft IDs lost if `cityId` is razed alongside `orders` (one engine: never duplicate hangar rules in TS). */
 export function projectedRazeLostAircraft(view: PlayerView, cityId: number, orders: readonly Order[] = []): number[] {
@@ -53,16 +52,15 @@ export function razeLosses(view: PlayerView, city: CityView, orders: readonly Or
 }
 
 /** "the Marib Dam (−2 VP)": a wonder or goal building and the points it carries. */
-export const razeWorkText = (w: { name: string; vp: number }): string => `${named(w.name)}${w.vp ? ` (−${w.vp} VP)` : ''}`;
+export const razeWorkText = (w: { name: string; vp: number }): string => `${theName(w.name)}${w.vp ? ` (−${w.vp} VP)` : ''}`;
 
 /** One line per kind of loss, wonders first. Empty kinds are left out. */
 export function razeLossLines(l: RazeLosses): string[] {
-  const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
   return [
     ...l.works.map(razeWorkText),
     ...l.goals.map(razeWorkText),
-    ...(l.buildings.length ? [`${plural(l.buildings.length, 'building')}: ${l.buildings.join(', ')}`] : []),
-    ...(l.improved ? [`${plural(l.improved, 'improvement')} on its tiles`] : []),
-    ...(l.aircraft ? [`${plural(l.aircraft, 'aircraft', 'aircraft')} based there`] : []),
+    ...(l.buildings.length ? [`${counted(l.buildings.length, 'building')}: ${l.buildings.join(', ')}`] : []),
+    ...(l.improved ? [`${counted(l.improved, 'improvement')} on its tiles`] : []),
+    ...(l.aircraft ? [`${counted(l.aircraft, 'aircraft', 'aircraft')} based there`] : []),
   ];
 }

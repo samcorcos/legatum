@@ -422,10 +422,39 @@ impl Planner<'_> {
         self.offer_terms(to, kind).0
     }
 
+    /// Whether any living member of `team` uses no Gold (Inca Mit'a).
+    pub(crate) fn team_has_no_gold(&self, team: TeamId) -> bool {
+        let v = self.view();
+        let off = v.rule_experiments.faction_rules_off;
+        v.players
+            .iter()
+            .any(|p| p.team == team && p.alive && legatum_core::data::no_gold_rules(off, p.faction))
+    }
+
+    /// Whether every living member of `team` uses no Gold (Inca Mit'a).
+    fn team_all_no_gold(&self, team: TeamId) -> bool {
+        let v = self.view();
+        let off = v.rule_experiments.faction_rules_off;
+        let mut any_alive = false;
+        for p in v.players.iter().filter(|p| p.team == team && p.alive) {
+            any_alive = true;
+            if !legatum_core::data::no_gold_rules(off, p.faction) {
+                return false;
+            }
+        }
+        any_alive
+    }
+
+    /// Whether either this empire (as proposer) or any living member of `other` (as recipient team)
+    /// uses no Gold (Inca Mit'a), matching `crates/core/src/diplomacy.rs`'s `INCA_NO_GOLD_REASON`.
+    pub(crate) fn no_gold_between(&self, other: TeamId) -> bool {
+        self.no_gold() || self.team_has_no_gold(other)
+    }
+
     /// The `(gold, gold_per_turn)` terms to put in our own offer of `kind` to `to`: positive pays,
     /// negative asks.
     pub(crate) fn offer_terms(&self, to: TeamId, kind: TreatyKind) -> (i32, i32) {
-        if !self.deals_on() || kind != TreatyKind::Peace {
+        if !self.deals_on() || kind != TreatyKind::Peace || self.no_gold_between(to) {
             return (0, 0);
         }
         if self.winning_war(to) {
@@ -888,60 +917,63 @@ impl Planner<'_> {
         }
 
         // 2. Buy needed strategic supply when short.
-        for s in &v.supply {
-            if !s.revealed || supply_value::unmet(v, s.resource) <= 0 {
-                continue;
-            }
-            let bid = self.resource_buy_gold(s.resource, 1);
-            if bid < MIN_DEAL_GOLD {
-                continue;
-            }
-            let (pay_gold, pay_gpt) = if bid <= self.trade_lump_cap() && bid <= self.deal_gold() {
-                (bid, 0)
-            } else {
-                let gpt = (bid / 30).clamp(1, MAX_DEAL_GPT);
-                if gpt <= self.trade_gpt_cap() {
-                    (0, gpt)
+        if !self.no_gold() {
+            for s in &v.supply {
+                if !s.revealed || supply_value::unmet(v, s.resource) <= 0 {
+                    continue;
+                }
+                let bid = self.resource_buy_gold(s.resource, 1);
+                if bid < MIN_DEAL_GOLD {
+                    continue;
+                }
+                let (pay_gold, pay_gpt) = if bid <= self.trade_lump_cap() && bid <= self.deal_gold()
+                {
+                    (bid, 0)
                 } else {
-                    continue;
-                }
-            };
-            for &other in &teams {
-                if self.borders_threat(other, Threat::Open) {
-                    continue;
-                }
-                let has_spare = v.players.iter().any(|p| {
-                    p.team == other
-                        && p.alive
-                        && v.diplomacy
-                            .spare_supply
-                            .get(&p.id)
-                            .and_then(|m| m.get(&s.resource))
-                            .is_some_and(|&sp| sp >= 1)
-                });
-                if has_spare {
-                    out.push((
-                        std::cmp::Reverse(20),
-                        other,
-                        TreatyKind::Trade,
-                        Order::ProposeTreaty {
-                            to: other,
-                            kind: TreatyKind::Trade,
-                            gold: pay_gold,
-                            gold_per_turn: pay_gpt,
-                            resources: vec![ResourceTerm {
-                                resource: s.resource,
-                                amount: -1,
-                            }],
-                        },
-                    ));
-                    break;
+                    let gpt = (bid / 30).clamp(1, MAX_DEAL_GPT);
+                    if gpt <= self.trade_gpt_cap() {
+                        (0, gpt)
+                    } else {
+                        continue;
+                    }
+                };
+                for &other in &teams {
+                    if self.no_gold_between(other) || self.borders_threat(other, Threat::Open) {
+                        continue;
+                    }
+                    let has_spare = v.players.iter().any(|p| {
+                        p.team == other
+                            && p.alive
+                            && v.diplomacy
+                                .spare_supply
+                                .get(&p.id)
+                                .and_then(|m| m.get(&s.resource))
+                                .is_some_and(|&sp| sp >= 1)
+                    });
+                    if has_spare {
+                        out.push((
+                            std::cmp::Reverse(20),
+                            other,
+                            TreatyKind::Trade,
+                            Order::ProposeTreaty {
+                                to: other,
+                                kind: TreatyKind::Trade,
+                                gold: pay_gold,
+                                gold_per_turn: pay_gpt,
+                                resources: vec![ResourceTerm {
+                                    resource: s.resource,
+                                    amount: -1,
+                                }],
+                            },
+                        ));
+                        break;
+                    }
                 }
             }
         }
 
         // 3. Periodically sell spare strategic supply to non-threats that lack it.
-        if v.turn.is_multiple_of(TRADE_SELL_EVERY_TURNS) {
+        if !self.no_gold() && v.turn.is_multiple_of(TRADE_SELL_EVERY_TURNS) {
             for s in &v.supply {
                 if !s.revealed
                     || self.available_resource(s.resource) <= 0
@@ -950,7 +982,10 @@ impl Planner<'_> {
                     continue;
                 }
                 for &other in &teams {
-                    if self.resource_sell_refused(other) || self.is_warring_ally(other) {
+                    if self.no_gold_between(other)
+                        || self.resource_sell_refused(other)
+                        || self.is_warring_ally(other)
+                    {
                         continue;
                     }
                     let other_lacks = v.players.iter().any(|p| {
@@ -1183,6 +1218,7 @@ impl Planner<'_> {
     pub(crate) fn plan_coalition_gift(&mut self) -> Option<Order> {
         let v = self.view();
         if !self.deals_on()
+            || self.no_gold()
             || self.difficulty != legatum_core::AiDifficulty::Hard
             || !v.turn.is_multiple_of(GIFT_EVERY_TURNS)
             || v.economy.bankruptcy.is_some()
@@ -1190,6 +1226,7 @@ impl Planner<'_> {
         {
             return None;
         }
+        let off = v.rule_experiments.faction_rules_off;
         let spare = self.gold_left - self.gold_reserve();
         let amount = (spare * GIFT_PERCENT / 100).min(GIFT_MAX);
         if amount < MIN_GIFT {
@@ -1205,7 +1242,9 @@ impl Planner<'_> {
                 t != v.team
                     && Some(t) != target
                     && !v.teams_at_war(v.team, t)
-                    && v.players.iter().any(|p| p.team == t && p.alive)
+                    && v.players.iter().any(|p| {
+                        p.team == t && p.alive && !legatum_core::data::no_gold_rules(off, p.faction)
+                    })
                     && (self.shared_leader_war(t).is_some()
                         || (target.is_some_and(|l| v.teams_at_war(t, l))
                             && v.diplomacy.relations.iter().any(|r| {
@@ -1216,7 +1255,9 @@ impl Planner<'_> {
         let to: PlayerId = v
             .players
             .iter()
-            .filter(|p| p.team == partner && p.alive)
+            .filter(|p| {
+                p.team == partner && p.alive && !legatum_core::data::no_gold_rules(off, p.faction)
+            })
             .map(|p| p.id)
             .min()?;
         self.gold_left -= amount;
@@ -1441,7 +1482,19 @@ impl Planner<'_> {
             }
         };
 
-        if !deals {
+        // Incoming quote direction: `from_team` is the proposer's team and `v.team` is the
+        // recipient team. Core forbids Gold/GPT when the specific proposer uses no Gold OR when
+        // any living member of the recipient team (`v.team`) uses no Gold. On a mixed proposer
+        // team (e.g. Rome + Inca), the WASM bridge enforces the exact proposer ID (`from_id`);
+        // here we only force 0-Gold from `from_team` when every living member of `from_team`
+        // uses no Gold, while always checking any living member of our own recipient team `v.team`.
+        let no_gold_pair = self.team_has_no_gold(v.team) || self.team_all_no_gold(from_team);
+        if !deals || no_gold_pair {
+            if no_gold_pair
+                && (gold_per_turn != 0 || (kind == TreatyKind::Trade && resources.is_empty()))
+            {
+                return DealSuggestion::Refused { reason: None };
+            }
             return match eval(0) {
                 Ok(s) if s >= 0 => DealSuggestion::Accepted {
                     gold: 0,
@@ -3563,5 +3616,177 @@ mod tests {
             Some(-100),
             "Rules 107 unpriced resource bundles must remain refused"
         );
+    }
+
+    #[test]
+    fn no_gold_inca_suppresses_gold_peace_terms_trade_proposals_gifts_and_suggestions() {
+        // 1. Peace offer_terms against a moneyless Inca rival must stay (0, 0) instead of asking
+        //    for or offering Gold that core rejects with INCA_NO_GOLD_REASON.
+        let mut v_war = war_view(400);
+        for p in &mut v_war.players {
+            if p.team == TeamId(1) {
+                p.faction = Faction::Inca;
+                p.army = 20;
+            } else {
+                p.army = 200;
+            }
+        }
+        let p_win = planner(&v_war);
+        assert_eq!(
+            p_win.offer_terms(TeamId(1), TreatyKind::Peace),
+            (0, 0),
+            "winning war against Inca must not demand Gold tribute"
+        );
+        for p in &mut v_war.players {
+            if p.team == TeamId(1) {
+                p.army = 200;
+            } else {
+                p.army = 20;
+            }
+        }
+        let p_lose = planner(&v_war);
+        assert_eq!(
+            p_lose.offer_terms(TeamId(1), TreatyKind::Peace),
+            (0, 0),
+            "losing war against Inca must not offer Gold/GPT truce"
+        );
+
+        // 2. Trade proposals must not offer Gold/GPT to buy Iron from Inca (control: Rome gets one).
+        let mut s_trade = peaceful_deals_game(3);
+        let p0_city = s_trade
+            .cities
+            .values()
+            .find(|c| c.owner == PlayerId(0))
+            .unwrap()
+            .id;
+        s_trade
+            .cities
+            .get_mut(&p0_city)
+            .unwrap()
+            .buildings
+            .insert(legatum_core::BuildingKind::Forge);
+        let idx = s_trade.map.index(Hex::from_offset(10, 9)).unwrap();
+        s_trade.map.tiles[idx].terrain = Terrain::Hills;
+        s_trade.map.tiles[idx].resource = Some(Resource::Iron);
+        s_trade.map.tiles[idx].owner = Some(PlayerId(1));
+        legatum_core::resources::update_supply(&mut s_trade, &mut Vec::new());
+        visibility::update_explored(&mut s_trade);
+
+        let mut v_trade = player_view(&s_trade, PlayerId(0));
+        v_trade.economy.gold = 500;
+        v_trade.economy.gold_per_turn.total = 30;
+        assert!(
+            planner(&v_trade)
+                .plan_trade_offers(&BTreeSet::new())
+                .iter()
+                .any(|(_, to, _, _)| *to == TeamId(1)),
+            "control: AI should offer Gold Trade to non-Inca with spare Iron"
+        );
+        if let Some(p1) = v_trade.players.iter_mut().find(|p| p.team == TeamId(1)) {
+            p1.faction = Faction::Inca;
+        }
+        assert!(
+            planner(&v_trade)
+                .plan_trade_offers(&BTreeSet::new())
+                .iter()
+                .all(|(_, to, _, _)| *to != TeamId(1)),
+            "AI must not emit Gold Trade offers to Inca"
+        );
+
+        // 3. suggest_deal_gold must never quote non-zero Gold when the requester is Inca.
+        let s = three_player_state(false);
+        let mut p_suggest = planner(&v_trade);
+        match p_suggest.suggest_deal_gold(TeamId(1), TreatyKind::Alliance, 0, 500, 500) {
+            DealSuggestion::Accepted { gold, .. } => {
+                assert_eq!(
+                    gold, 0,
+                    "deal suggestion with Inca must never quote non-zero Gold"
+                );
+            }
+            DealSuggestion::Refused { .. } => {}
+            other => panic!("unexpected suggestion for Inca Alliance: {other:?}"),
+        }
+        assert_eq!(
+            p_suggest.suggest_deal_gold(TeamId(1), TreatyKind::Trade, 0, 500, 500),
+            DealSuggestion::Refused { reason: None },
+            "Gold-only Trade suggestion with Inca must be refused"
+        );
+
+        // 4. Coalition Gold gift must skip Inca partners.
+        let mut v_gift = player_view(&s, PlayerId(0));
+        v_gift.turn = GIFT_EVERY_TURNS;
+        v_gift.economy.gold = 600;
+        v_gift.economy.gold_per_turn.total = 40;
+        if let Some(p1) = v_gift.players.iter_mut().find(|p| p.team == TeamId(1)) {
+            p1.faction = Faction::Inca;
+        }
+        for r in &mut v_gift.diplomacy.relations {
+            if r.between(TeamId(0), TeamId(1)) {
+                r.state = RelationState::Alliance;
+            }
+            if r.between(TeamId(0), TeamId(2)) || r.between(TeamId(1), TeamId(2)) {
+                r.state = RelationState::War;
+            }
+        }
+        let mut p_gift = planner(&v_gift);
+        p_gift.difficulty = legatum_core::AiDifficulty::Hard;
+        assert_eq!(
+            p_gift.plan_coalition_gift(),
+            None,
+            "Hard AI must not emit GiveGold to a moneyless Inca ally"
+        );
+    }
+
+    #[test]
+    fn mixed_team_inca_quote_direction_matches_core_legality() {
+        // Use a losing-war view where a normal Gold-using AI offers -165 Gold for Peace.
+        let mut v = war_view(40);
+        // Add a living Inca teammate (P2) onto Team 0 alongside the quoting Rome AI (P0).
+        let mut teammate = v.players[0].clone();
+        teammate.id = PlayerId(2);
+        teammate.team = TeamId(0);
+        teammate.faction = Faction::Inca;
+        teammate.alive = true;
+        teammate.army = 0;
+        v.players.push(teammate);
+        if let Some(p0) = v.players.iter_mut().find(|p| p.id == PlayerId(0)) {
+            p0.faction = Faction::Rome;
+        }
+        if let Some(p1) = v.players.iter_mut().find(|p| p.id == PlayerId(1)) {
+            p1.faction = Faction::Athens;
+        }
+
+        // Direction A: Rome AI recipient (P0) has a living Inca teammate (P2) on Team 0.
+        // Core rejects Gold whenever ANY living member of the recipient team is Inca, so the
+        // quote must clamp to 0 instead of offering -165 Gold.
+        let mut p_recv_mixed = planner(&v);
+        assert_eq!(
+            p_recv_mixed.suggest_deal_gold(TeamId(1), TreatyKind::Peace, 0, 500, 500),
+            DealSuggestion::Accepted {
+                gold: 0,
+                affordable: true,
+            },
+            "recipient team with a living Inca teammate must never quote non-zero Gold"
+        );
+
+        // Direction B: Move the living Inca player onto Team 1 (mixed proposer team: Athens + Inca)
+        // while recipient Team 0 is pure Rome. Because core checks the specific proposer (not
+        // their teammates), Athens on Team 1 can still legally receive a non-zero Gold quote
+        // (and the WASM bridge enforces 0-Gold when the Inca teammate is the actual proposer).
+        if let Some(p2) = v.players.iter_mut().find(|p| p.id == PlayerId(2)) {
+            p2.team = TeamId(1);
+        }
+        let mut p_prop_mixed = planner(&v);
+        match p_prop_mixed.suggest_deal_gold(TeamId(1), TreatyKind::Peace, 0, 500, 500) {
+            DealSuggestion::Accepted { gold, .. } => {
+                assert!(
+                    gold < 0,
+                    "mixed proposer team (Athens + Inca) must retain legal non-zero Gold quote when recipient team has no Inca, got {gold}"
+                );
+            }
+            other => {
+                panic!("expected legal non-zero Gold quote for mixed proposer team, got {other:?}")
+            }
+        }
     }
 }

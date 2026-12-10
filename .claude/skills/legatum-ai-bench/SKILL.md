@@ -47,9 +47,25 @@ gh workflow run ai-bench.yml \
   -f all_factions=true
 ```
 
-### 3. Plain shipped Hard vs Hard (default; custom faction roster optional)
+### 3. Single-faction 6-player benchmark (`--include-faction`, standard method)
 
-`baseline_search` and `candidate_search` default to `""` (shipped Hard, no search). You can also pin a custom `--factions` roster with optional `--rotate-factions`:
+To measure or tune a single faction in standard 6-player FFA, pin it with `-f include_faction=<faction>` rather than constructing ad-hoc fixed `--factions` roster splits. Every game seats the pinned faction in `seed % players` (shard-invariant and balanced over any multiple-of-6 seed range) and draws the remaining 5 opponents uniformly without replacement from all other factions in `Faction::ALL` (including Egypt, Rome, and Inca). Both `baseline_ref` and `candidate_ref` must support `--include-faction`.
+
+```sh
+gh workflow run ai-bench.yml \
+  -f candidate_ref=<your-branch-or-sha> \
+  -f baseline_ref=master \
+  -f seed_start=60001 \
+  -f games_per_shard=60 \
+  -f shards=8 \
+  -f players=6 \
+  -f difficulty=hard \
+  -f include_faction=rome
+```
+
+### 4. Plain shipped Hard vs Hard (custom fixed `--factions` roster)
+
+`baseline_search` and `candidate_search` default to `""` (shipped Hard, no search). Reserve explicit `--factions` + `--rotate-factions` for targeted matchup reproductions (e.g. a specific 2p/6p counter-matchup), not general single-faction win-rate reporting:
 
 ```sh
 gh workflow run ai-bench.yml \

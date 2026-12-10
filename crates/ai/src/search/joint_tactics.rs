@@ -1500,6 +1500,18 @@ pub(crate) fn choose(
                 fixed_units.insert(*unit);
             }
         }
+        let own_cities = view.cities.iter().filter(|c| c.owner == view.me).count();
+        if own_cities <= 3 {
+            for &uid in &brain.rome_founders_now {
+                if let Some(&site) = brain.campaigns.rome_found_sites.get(&uid)
+                    && scripted.iter().any(
+                        |o| matches!(o, Order::MoveUnit { unit, to } if *unit == uid && *to == site),
+                    )
+                {
+                    fixed_units.insert(uid);
+                }
+            }
+        }
     }
 
     let mut summary_options: Vec<SearchOption> = Vec::new();
@@ -2164,6 +2176,118 @@ mod tests {
             !out.iter()
                 .any(|o| matches!(o, Order::RangedAttack { unit, .. } if *unit == UnitId(1))),
             "fixed UpgradeUnit unit must not also receive a RangedAttack: {out:?}"
+        );
+    }
+
+    #[test]
+    fn roman_committed_founder_march_preserved_only_through_three_cities() {
+        let mut v = crate::fixture::ViewBuilder::new(22, 14)
+            .faction(legatum_core::Faction::Rome)
+            .city(1, crate::fixture::ME, crate::fixture::off(3, 6), 3)
+            .city(2, crate::fixture::ENEMY, crate::fixture::off(10, 6), 3)
+            .unit(
+                1,
+                crate::fixture::ME,
+                UnitKind::Spearman,
+                crate::fixture::off(7, 6),
+            )
+            .unit(
+                2,
+                crate::fixture::ME,
+                UnitKind::Archer,
+                crate::fixture::off(6, 7),
+            )
+            .unit(
+                3,
+                crate::fixture::ENEMY,
+                UnitKind::Spearman,
+                crate::fixture::off(8, 6),
+            )
+            .build();
+        v.units[0].level = 1;
+        v.units[2].hp = 35;
+
+        let site = crate::fixture::off(5, 6);
+        let march_order = Order::MoveUnit {
+            unit: UnitId(1),
+            to: site,
+        };
+        let scripted = vec![march_order.clone(), Order::SkipUnit { unit: UnitId(2) }];
+        let mut brain = ScriptedBrain::with_difficulty(
+            legatum_core::Faction::Rome,
+            7,
+            crate::fixture::ME,
+            AiDifficulty::Hard,
+        );
+        brain.campaigns.rome_found_sites.insert(UnitId(1), site);
+        brain.rome_founders_now.insert(UnitId(1));
+        let cfg = SearchConfig::experimental_full();
+
+        // At <= 3 cities, the committed founder's MoveUnit march to its remembered site must
+        // survive joint_tactics.
+        let (out_early, _) = choose(&brain, &cfg, &v, scripted.clone());
+        assert!(
+            out_early.contains(&march_order),
+            "Roman founder march at <= 3 cities must survive joint_tactics: {out_early:?}"
+        );
+
+        // At <= 3 cities, a MoveUnit to a *different* tile is NOT a founding march and remains
+        // reassignable even when `rome_founders_now` is set.
+        let other_move = Order::MoveUnit {
+            unit: UnitId(1),
+            to: crate::fixture::off(6, 6),
+        };
+        let scripted_other = vec![other_move.clone(), Order::SkipUnit { unit: UnitId(2) }];
+        let (out_other, _) = choose(&brain, &cfg, &v, scripted_other);
+        assert!(
+            !out_other.contains(&other_move),
+            "MoveUnit to a non-founding tile must remain reassignable even at <= 3 cities: {out_other:?}"
+        );
+
+        // At <= 3 cities, matching stale coordinates in `rome_found_sites` WITHOUT a current-turn
+        // `rome_founders_now` assignment (e.g. a wounded veteran skipped by founding whose old
+        // target hex is now an attack/move destination) must remain reassignable.
+        brain.rome_founders_now.clear();
+        let (out_stale, _) = choose(&brain, &cfg, &v, scripted.clone());
+        assert!(
+            !out_stale.contains(&march_order),
+            "Matching stale coordinates without current-turn rome_founders_now must remain reassignable: {out_stale:?}"
+        );
+        brain.rome_founders_now.insert(UnitId(1));
+
+        // At 4 cities, the founder is not fixed and joint_tactics may divert it into the kill.
+        let mut v4 = crate::fixture::ViewBuilder::new(22, 14)
+            .faction(legatum_core::Faction::Rome)
+            .city(1, crate::fixture::ME, crate::fixture::off(2, 2), 3)
+            .city(3, crate::fixture::ME, crate::fixture::off(2, 6), 3)
+            .city(4, crate::fixture::ME, crate::fixture::off(2, 10), 3)
+            .city(5, crate::fixture::ME, crate::fixture::off(16, 2), 3)
+            .city(2, crate::fixture::ENEMY, crate::fixture::off(10, 6), 3)
+            .unit(
+                1,
+                crate::fixture::ME,
+                UnitKind::Spearman,
+                crate::fixture::off(7, 6),
+            )
+            .unit(
+                2,
+                crate::fixture::ME,
+                UnitKind::Archer,
+                crate::fixture::off(6, 7),
+            )
+            .unit(
+                3,
+                crate::fixture::ENEMY,
+                UnitKind::Spearman,
+                crate::fixture::off(8, 6),
+            )
+            .build();
+        v4.units[0].level = 1;
+        v4.units[2].hp = 35;
+        let (out_late, _) = choose(&brain, &cfg, &v4, scripted);
+        assert!(
+            !out_late.contains(&march_order),
+            "At 4+ cities, joint_tactics should remain free to divert the veteran into a favorable kill: {out_late:?}"
         );
     }
 }
