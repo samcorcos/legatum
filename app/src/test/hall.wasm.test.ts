@@ -7,9 +7,7 @@ import { damage } from '../combat';
 import { distance, fromOffset, neighbors, within } from '../hex';
 import type { CityView, Faction, Order, PlayerView, ProductionItem, UnitKind } from '../types';
 import { WasmClient } from '../wasmClient';
-import { coreFixture } from './coreFixture';
-import { FixtureClient } from './fixtureEngine';
-import { idxOf, productionCost, refreshVision } from './fixtureEngine';
+import { idxOf, productionCost, loadFixturePair, type FixtureClient } from './fixtureEngine';
 import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import type { MCity, MState } from './fixtureState';
 
@@ -58,12 +56,7 @@ function hallCity(s: MState, of: number, owner: number, col: number, row: number
   return c;
 }
 
-function pair(s: MState) {
-  refreshVision(s);
-  const fixtureClient = new FixtureClient(); fixtureClient.load(JSON.stringify(s));
-  const core = makeCore(); core.load(coreFixture(s));
-  return { fixtureClient, core };
-}
+const pair = (s: MState) => loadFixturePair(s, makeCore);
 
 const goalEvents = (events: { type: string }[]) => events.filter((e) => e.type.startsWith('FactionGoal'));
 const cityOf = (view: { cities: CityView[] }, id: number) => view.cities.find((c) => c.id === id)!;
