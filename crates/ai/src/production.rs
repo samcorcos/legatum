@@ -4520,12 +4520,9 @@ impl Planner<'_> {
                 } else {
                     0
                 };
-                let hard_core_infra = if (self.mongol_horde()
+                let hard_core_infra = if ((self.mongol_horde()
                     || (self.faction == Faction::Aztecs && self.difficulty == AiDifficulty::Hard)
-                    || (self.faction == Faction::Sparta && self.difficulty == AiDifficulty::Hard)
                     || (self.faction == Faction::Rome && self.hard_defense() && cities >= 2))
-                    && !threatened
-                    && t.army >= cities
                     && matches!(
                         building,
                         BuildingKind::Workshop
@@ -4536,7 +4533,26 @@ impl Planner<'_> {
                             | BuildingKind::Factory
                             | BuildingKind::Market
                             | BuildingKind::Bank
-                    ) {
+                    )
+                    || (self.faction == Faction::Sparta
+                        && self.difficulty == AiDifficulty::Hard
+                        && matches!(
+                            building,
+                            BuildingKind::Granary
+                                | BuildingKind::Mill
+                                | BuildingKind::Supermarket
+                                | BuildingKind::Workshop
+                                | BuildingKind::Library
+                                | BuildingKind::University
+                                | BuildingKind::ResearchLab
+                                | BuildingKind::Forge
+                                | BuildingKind::Factory
+                                | BuildingKind::Market
+                                | BuildingKind::Bank
+                        )))
+                    && !threatened
+                    && t.army >= cities
+                {
                     250
                 } else {
                     0
