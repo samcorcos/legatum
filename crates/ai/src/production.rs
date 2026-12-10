@@ -3700,7 +3700,7 @@ impl Planner<'_> {
         } else {
             1
         };
-        scarcity * (100 + self.knobs.expansion * 2)
+        scarcity * (100 + self.knobs.expansion.min(15) * 2)
     }
 
     fn legacy_foundry_food_cost(&self, building: BuildingKind) -> i32 {

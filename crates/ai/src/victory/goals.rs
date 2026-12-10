@@ -200,13 +200,18 @@ impl Planner<'_> {
             {
                 continue;
             }
+            let buy_floor = if india_diwan || last_foundry {
+                upkeep
+            } else {
+                reserve
+            };
             if !bought
                 && opt.turns > 1
                 && opt.buy_block.is_none()
                 && (!military || self.ctx.threat[ci] == 0 && self.military_purchase_available())
                 && let Some(cost) = opt
                     .buy_cost
-                    .filter(|c| *c > 0 && self.gold_left - c >= reserve)
+                    .filter(|c| *c > 0 && self.gold_left - c >= buy_floor)
             {
                 self.gold_left -= cost;
                 self.orders.push(Order::BuyItem { city: id, item });
@@ -242,7 +247,7 @@ impl Planner<'_> {
             .iter()
             .find(|s| s.resource == legatum_core::resources::Resource::Iron)
             .map_or(0, |s| s.spare);
-        let missing: Vec<(legatum_core::CityId, bool, bool, i32)> = self
+        let mut missing: Vec<(u8, legatum_core::CityId, bool, bool, i32)> = self
             .ctx
             .own_cities
             .iter()
@@ -253,15 +258,23 @@ impl Planner<'_> {
                 }
                 let has_workshop = data::has_building(&d.buildings, BuildingKind::Workshop);
                 let has_granary = data::has_building(&d.buildings, BuildingKind::Granary);
-                Some((city.id, has_workshop, has_granary, city.population))
+                let tier = if has_workshop && city.population >= 4 {
+                    0
+                } else if has_workshop {
+                    1
+                } else {
+                    2
+                };
+                Some((tier, city.id, has_workshop, has_granary, city.population))
             })
             .collect();
-        if missing.is_empty() || missing.len() > 4 {
+        if missing.is_empty() {
             return;
         }
+        missing.sort_unstable_by_key(|&(tier, id, ..)| (tier, id));
         let forge = building(BuildingKind::Forge);
         let granary = building(BuildingKind::Granary);
-        for (id, has_workshop, has_granary, pop) in missing {
+        for (_, id, has_workshop, has_granary, pop) in missing {
             if has_workshop && pop < 4 && !has_granary {
                 steps.push((id, granary));
             } else if spare_iron > 0 || !has_workshop {
