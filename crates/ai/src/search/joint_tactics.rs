@@ -1640,6 +1640,9 @@ pub(crate) fn choose(
                     break;
                 }
                 if opts.len() <= 1 {
+                    if fixed_units.is_empty() {
+                        break;
+                    }
                     continue;
                 }
                 let current_screen = eval_candidate(
