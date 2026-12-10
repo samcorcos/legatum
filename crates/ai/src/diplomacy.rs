@@ -1127,7 +1127,16 @@ impl Planner<'_> {
             decisions.push(order);
         }
         // Deals (rules 61): Hard's coalition Gold to a partner fighting the leader.
-        if deals && let Some(gift) = self.plan_coalition_gift() {
+        let declaring: Vec<TeamId> = self
+            .orders
+            .iter()
+            .chain(&decisions)
+            .filter_map(|o| match *o {
+                Order::DeclareWar { against, .. } => Some(against),
+                _ => None,
+            })
+            .collect();
+        if deals && let Some(gift) = self.plan_coalition_gift(&declaring) {
             decisions.push(gift);
         }
         if let Some(pledge) = self.coalition_pledge() {

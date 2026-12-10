@@ -1214,8 +1214,10 @@ impl Planner<'_> {
 
     /// Hard's coalition Gold: every `GIFT_EVERY_TURNS` turns, a solvent AI gives a little of the
     /// Gold above its reserve to the weakest partner at War with the leader it fights itself
-    /// (`shared_leader_war`), or an ally at War with our diplomatic target.
-    pub(crate) fn plan_coalition_gift(&mut self) -> Option<Order> {
+    /// (`shared_leader_war`), or an ally at War with our diplomatic target. `declaring` lists the
+    /// teams we declare War on this turn: core resolves those declarations before gifts, so a
+    /// gift to one of them, or to one of their allies that the declaration draws in, would fail.
+    pub(crate) fn plan_coalition_gift(&mut self, declaring: &[TeamId]) -> Option<Order> {
         let v = self.view();
         if !self.deals_on()
             || self.no_gold()
@@ -1242,6 +1244,13 @@ impl Planner<'_> {
                 t != v.team
                     && Some(t) != target
                     && !v.teams_at_war(v.team, t)
+                    && !declaring.iter().any(|&d| {
+                        d == t
+                            || v.diplomacy
+                                .relations
+                                .iter()
+                                .any(|r| r.between(d, t) && r.state == RelationState::Alliance)
+                    })
                     && v.players.iter().any(|p| {
                         p.team == t && p.alive && !legatum_core::data::no_gold_rules(off, p.faction)
                     })
@@ -3731,9 +3740,71 @@ mod tests {
         let mut p_gift = planner(&v_gift);
         p_gift.difficulty = legatum_core::AiDifficulty::Hard;
         assert_eq!(
-            p_gift.plan_coalition_gift(),
+            p_gift.plan_coalition_gift(&[]),
             None,
             "Hard AI must not emit GiveGold to a moneyless Inca ally"
+        );
+    }
+
+    #[test]
+    fn coalition_gift_skips_a_team_we_declare_war_on_this_turn() {
+        // #1454: core resolves DeclareWar before GiveGold, so a gift to the team we declare
+        // on (or to its ally, drawn into the war) fails and locks the Gold for the turn.
+        let s = three_player_state(false);
+        let mut v = player_view(&s, PlayerId(0));
+        v.turn = GIFT_EVERY_TURNS;
+        v.economy.gold = 600;
+        v.economy.gold_per_turn.total = 40;
+        // Team 1 is at Peace with us; both of us fight team 2, the VP leader.
+        for r in &mut v.diplomacy.relations {
+            if r.between(TeamId(0), TeamId(2)) || r.between(TeamId(1), TeamId(2)) {
+                r.state = RelationState::War;
+            }
+        }
+        for st in &mut v.standings {
+            st.vp = if st.team == TeamId(2) { st.target } else { 0 };
+        }
+        let gift = |v: &PlayerView, declaring: &[TeamId]| {
+            let mut p = planner(v);
+            p.difficulty = legatum_core::AiDifficulty::Hard;
+            p.plan_coalition_gift(declaring)
+        };
+        assert!(
+            matches!(
+                gift(&v, &[]),
+                Some(Order::GiveGold {
+                    to: PlayerId(1),
+                    ..
+                })
+            ),
+            "control: the partner at War with the leader gets the gift"
+        );
+        assert_eq!(
+            gift(&v, &[TeamId(1)]),
+            None,
+            "no gift to a team we declare War on this turn"
+        );
+        // A third team allied with team 1: declaring on it draws team 1 into the war.
+        let mut v3 = v.clone();
+        let mut third = v3.players[1].clone();
+        third.id = PlayerId(3);
+        third.team = TeamId(3);
+        v3.players.push(third);
+        let mut ally = v3
+            .diplomacy
+            .relations
+            .iter()
+            .find(|r| r.between(TeamId(0), TeamId(1)))
+            .unwrap()
+            .clone();
+        ally.state = RelationState::Alliance;
+        ally.a = TeamId(1);
+        ally.b = TeamId(3);
+        v3.diplomacy.relations.push(ally);
+        assert_eq!(
+            gift(&v3, &[TeamId(3)]),
+            None,
+            "no gift to the ally of a team we declare War on"
         );
     }
 
