@@ -181,6 +181,29 @@ pub(crate) fn spare_after(view: &PlayerView, orders: &[Order]) -> BTreeMap<Resou
 /// Which orders fit the spare supply, and what is left after them (see [`within_budget`]).
 fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, BTreeMap<Resource, i32>) {
     let mut spare = spare(view);
+    // Declaring War resolves before upgrades, purchases, and production, cancelling any active
+    // strategic resource leases from the target team immediately. Deduct those inbound leases so
+    // the AI never emits orders relying on supply its own DeclareWar is about to cancel.
+    let war_targets: Vec<legatum_core::TeamId> = orders
+        .iter()
+        .filter_map(|o| match o {
+            Order::DeclareWar { against, .. } => Some(*against),
+            _ => None,
+        })
+        .collect();
+    if !war_targets.is_empty() {
+        for deal in &view.diplomacy.resource_deals {
+            if deal.turns_left > 0
+                && deal.to == view.me
+                && view
+                    .players
+                    .iter()
+                    .any(|p| p.id == deal.from && war_targets.contains(&p.team))
+            {
+                *spare.entry(deal.resource).or_default() -= deal.amount;
+            }
+        }
+    }
     let mut keep = vec![true; orders.len()];
     let take = |spare: &mut BTreeMap<Resource, i32>, need: Option<Resource>| {
         let Some(r) = need else { return true };
@@ -583,6 +606,93 @@ mod tests {
         assert_eq!(
             within_budget(&view, vec![set_se.clone(), train_tank.clone()]),
             vec![set_se, train_tank]
+        );
+    }
+
+    #[test]
+    fn declare_war_deducts_cancelled_inbound_resource_leases_from_budget() {
+        use legatum_core::diplomacy::ActiveResourceDeal;
+        use legatum_core::{Breakdown, TeamId, UnitId, UnitKind};
+
+        let mut view = ViewBuilder::new(20, 20)
+            .unit(4, ME, UnitKind::Spearman, off(3, 3))
+            .build();
+        view.units[0].upgrade_need = Some(Resource::Iron);
+        view.supply.push(resources::SupplyView {
+            resource: Resource::Iron,
+            revealed_by: Some(legatum_core::TechId::BronzeWorking),
+            revealed: true,
+            supplied: Breakdown {
+                total: 1,
+                parts: vec![],
+            },
+            deposits: vec![],
+            used: Breakdown {
+                total: 0,
+                parts: vec![],
+            },
+            idle: vec![],
+            held: vec![],
+            spare: 1,
+        });
+        let foe = view
+            .players
+            .iter()
+            .find(|p| p.id != ME)
+            .expect("fixture includes a rival")
+            .clone();
+        view.diplomacy.resource_deals.push(ActiveResourceDeal {
+            from: foe.id,
+            to: ME,
+            resource: Resource::Iron,
+            amount: 1,
+            turns_left: 30,
+        });
+
+        let upgrade = Order::UpgradeUnit { unit: UnitId(4) };
+        let war_on_supplier = Order::DeclareWar {
+            against: foe.team,
+            breach: false,
+        };
+        let war_on_other = Order::DeclareWar {
+            against: TeamId(99),
+            breach: false,
+        };
+
+        // Without declaring war on the supplier, the leased Iron funds the upgrade.
+        assert_eq!(
+            within_budget(&view, vec![upgrade.clone()]),
+            vec![upgrade.clone()]
+        );
+        assert_eq!(
+            within_budget(&view, vec![war_on_other.clone(), upgrade.clone()]),
+            vec![war_on_other, upgrade.clone()]
+        );
+
+        // Declaring war on the supplier cancels the Iron lease before upgrades resolve, so
+        // within_budget drops the doomed UpgradeUnit and spare_after reports 0 Iron.
+        assert_eq!(
+            within_budget(&view, vec![war_on_supplier.clone(), upgrade.clone()]),
+            vec![war_on_supplier.clone()]
+        );
+        assert_eq!(
+            spare_after(&view, std::slice::from_ref(&war_on_supplier))[&Resource::Iron],
+            0
+        );
+
+        // Duplicate DeclareWar for the same team must not double-deduct when we have 2 spare Iron
+        // (1 own + 1 leased).
+        view.supply[0].spare = 2;
+        assert_eq!(
+            within_budget(
+                &view,
+                vec![
+                    war_on_supplier.clone(),
+                    war_on_supplier.clone(),
+                    upgrade.clone(),
+                ]
+            ),
+            vec![war_on_supplier.clone(), war_on_supplier, upgrade]
         );
     }
 }
