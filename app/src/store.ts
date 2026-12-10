@@ -26,6 +26,7 @@ import type {
   PlayerView,
   TechId,
   TurnResult,
+  UnitKind,
 } from './types';
 import { addAutomatedOrders, addCityAutomatedOrders, automatedUnits, hasAutomatedCities } from './automation';
 import { AIR_ORDERS, nextUnitNeedingOrders } from './orders';
@@ -36,7 +37,9 @@ import { coloniaFounder, seenGoalsAfterTurn } from './goalDecision';
 import { spotsIn, strikeRange, type Hold } from './airWing';
 import { releasedGarrison, type ReleasedUnit } from './releasedGarrison';
 import { contextFromViews, formatEvents, movementPaths, objectiveCloseLines, releasedGarrisonLines, settlerSiteLines, type HoldCard, type ReportLine, type EventCategory } from './format';
-import { buildCombatPlan, captureTime, type CombatPlan } from './map/combatFx';
+import { buildCombatPlan, captureTime, planAttackers, type CombatPlan } from './map/combatFx';
+import { pendingAttackSheets, prepareUnitAnimSheets, unitSpriteMode } from './unitAnim';
+import { isBarbarian } from './barbarians';
 import { warmAirArt } from './unitArt';
 import { buildMomentPlan, movesEnd, type MomentPlan } from './map/momentFx';
 import { occupationSelectionNotice } from './ui/forecastWarnings';
@@ -78,6 +81,7 @@ import { PING_MIN_GAP_MS, pingAvailable, withPing, type TeamPing } from './teamP
 import {
   createObserverState,
   INACTIVE_OBSERVER,
+  isMapMotionDisabled,
   isTimelapseSpeed,
   observerAnimElapsedMs,
   observerAnimRate,
@@ -145,6 +149,22 @@ interface MoveAnim {
   plan?: CombatPlan | null;
   /** The turn's payoff moments (founding, building, borders, captures), after the moves (`map/momentFx.ts`). */
   moments?: MomentPlan | null;
+  /** Held at its first frame while the attackers' sprite sheets decode; released with `start` on the first frame that can draw them. */
+  hold?: boolean;
+}
+
+/** The longest the playback waits for its attackers' sprite sheets before it plays with the static miniatures. */
+const SHEET_PREP_TIMEOUT_MS = 1500;
+
+/** Attack sheets the plan's attackers will draw that are not decoded yet, so the first volley never plays without them (#1312). */
+function combatSheetsToPrepare(plan: CombatPlan, before: PlayerView | null, after: PlayerView): string[] {
+  const mode = unitSpriteMode();
+  if (mode === 'off' || isMapMotionDisabled()) return [];
+  const factionOf = new Map(after.players.map((p) => [p.id, p.faction]));
+  return pendingAttackSheets(planAttackers(plan).flatMap(({ unit, attackKind }) => {
+    const u = after.units.find((x) => x.id === unit) ?? before?.units.find((x) => x.id === unit);
+    return u ? [{ kind: u.kind as UnitKind, faction: factionOf.get(u.owner), barbarian: isBarbarian(u.owner), attackKind }] : [];
+  }), mode);
 }
 
 export const AUTOSAVE_KEY = 'legatum.autosave.v1';
@@ -1188,6 +1208,7 @@ export const useGame = create<State>((set, get) => {
     const plan = buildCombatPlan(seatEvents, prev[seat] ?? null, seatView);
     if (plan) warmAirArt(plan.shots.flatMap((s) => s.kind === 'bombs' ? [s.craft ?? 'Bomber'] : s.kind === 'drone' ? ['drone' as const] : []));
     const glide = paths.size ? Math.min(1400, 260 + steps * 230) : 0;
+    const prepSheets = plan && !isTimelapseSpeed(obs) ? combatSheetsToPrepare(plan, prev[seat] ?? null, seatView) : [];
     const moments = readOnly ? null : buildMomentPlan(seatEvents, prev[seat] ?? null, seatView, movesEnd(plan, glide), plan ? (h) => captureTime(plan, h) : undefined);
     const team = seatView.players.filter((p) => p.team === seatView.team).map((p) => p.id);
     const eliminationTurns = { ...get().eliminationTurns };
@@ -1238,13 +1259,21 @@ export const useGame = create<State>((set, get) => {
         ? get().reportOpen
         : (lines[seat] ?? []).some((l) => l.weight > 0 && l.category !== 'movement' && l.players.some((p) => team.includes(p))),
       anim: !isTimelapseSpeed(obs) && (paths.size || plan || moments)
-        ? { start: performance.now(), duration: glide, rate: obs.active ? observerAnimRate(obs.speed) : 1, paths, plan, moments }
+        ? { start: performance.now(), duration: glide, rate: obs.active ? observerAnimRate(obs.speed) : 1, paths, plan, moments, ...(prepSheets.length ? { hold: true } : {}) }
         : null,
       busy: null,
       // Order feedback describes the turn that just resolved; a new turn starts without it.
       error: null,
       lastHash: result.hash,
     });
+    if (prepSheets.length) {
+      // The clock starts on the first frame after the sheets decode (or fail, or time out): the shots, the sprites'
+      // release frames and the battle sounds all run from that frame. A newer turn or a skip replaces the held anim.
+      void prepareUnitAnimSheets(prepSheets, unitSpriteMode(), SHEET_PREP_TIMEOUT_MS).then(() => requestAnimationFrame((t) => {
+        const held = get().anim;
+        if (held?.hold && held.plan === plan) set({ anim: { ...held, start: t, hold: undefined } });
+      }));
+    }
     const client = get().client;
     if (!isTimelapseSpeed(obs)) {
       playTurnFeedback(feedbackForTurn(seatEvents, seatView, prev[seat]), () => {

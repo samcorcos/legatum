@@ -180,7 +180,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const anim = useGame((s) => s.anim);
   // A battle is heard as it is drawn: the sounds are scheduled against the same plan and clock.
   useEffect(() => {
-    if (!anim?.plan || still) return;
+    // A held playback is waiting for its sprite sheets: the sounds start with its first frame.
+    if (!anim?.plan || still || anim.hold) return;
     playBattleSounds(
       battleSoundCues(anim.plan),
       observerAnimElapsedMs(anim, performance.now()),
