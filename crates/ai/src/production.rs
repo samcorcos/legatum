@@ -4522,6 +4522,7 @@ impl Planner<'_> {
                 };
                 let hard_core_infra = if (self.mongol_horde()
                     || (self.faction == Faction::Aztecs && self.difficulty == AiDifficulty::Hard)
+                    || (self.faction == Faction::Sparta && self.difficulty == AiDifficulty::Hard)
                     || (self.faction == Faction::Rome && self.hard_defense() && cities >= 2))
                     && !threatened
                     && t.army >= cities
