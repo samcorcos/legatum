@@ -152,9 +152,9 @@ fn swarm_now(view: &PlayerView, open_end: bool, closer: bool, hard: bool) -> boo
     if net <= vp || (threatened && !is_late(view, 95, open_end)) {
         return false;
     }
-    // Hard Aztecs delay non-closing New Fire until 80% (T240 of the 300-turn planning horizon)
-    // so they do not spend 30 population at T225 while still banking the 2 VP before T250+ endgames.
-    let late_percent = if hard { 80 } else { 75 };
+    // Hard Aztecs save New Fire's 30-population sacrifice as a true closer (firing immediately at
+    // any turn when +2 VP starts a Victory Hold) and delay non-closing sacrifices until 95% (T285).
+    let late_percent = if hard { 95 } else { 75 };
     rite_pays(view, net, late_percent, open_end)
 }
 
