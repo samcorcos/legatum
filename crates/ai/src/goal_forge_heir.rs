@@ -109,13 +109,6 @@ impl Planner<'_> {
         }
         let d = c.detail.as_ref().expect("own city detail");
         let percent = match building {
-            BuildingKind::Granary
-                if self.difficulty == legatum_core::AiDifficulty::Hard
-                    && c.population < 4
-                    && !data::has_building(&d.buildings, BuildingKind::Granary) =>
-            {
-                40
-            }
             BuildingKind::Workshop if !data::has_building(&d.buildings, BuildingKind::Workshop) => {
                 35
             }

@@ -83,11 +83,6 @@ impl Planner<'_> {
                 Vec::new(),
             );
         }
-        if self.faction == legatum_core::Faction::Germany
-            && self.difficulty == legatum_core::AiDifficulty::Hard
-        {
-            return (vec![building(BuildingKind::Forge)], Vec::new());
-        }
         (Vec::new(), Vec::new())
     }
 
@@ -124,7 +119,6 @@ impl Planner<'_> {
         let mut steps = Vec::new();
         self.hall_steps(&mut steps);
         self.diwan_steps(&mut steps);
-        self.foundry_steps(&mut steps);
         // Earlier construction stays committed. One goal purchase per turn leaves the
         // ordinary planner its economy; separate cities may build the plan in parallel.
         let mut bought = false;
@@ -182,29 +176,19 @@ impl Planner<'_> {
             let reserve = self.goal_reserve(upkeep);
             let india_diwan = self.faction == legatum_core::Faction::India
                 && item == building(BuildingKind::ImperialDiwan);
-            let last_foundry = self.faction == legatum_core::Faction::Germany
-                && self.difficulty == legatum_core::AiDifficulty::Hard
-                && item == building(BuildingKind::Forge)
-                && self.factory_completes_goal(city, BuildingKind::Forge)
-                && self.view().standings.iter().any(|s| {
-                    s.team == self.view().team
-                        && s.target.saturating_sub(s.vp)
-                            <= legatum_core::goals::spec(self.faction).vp
-                });
-            if (self.gold_left < reserve && !india_diwan && !last_foundry)
+            if (self.gold_left < reserve && !india_diwan)
                 || opt.turns < 1
                 || opt.turns > self.turns_remaining()
             {
                 continue;
             }
-            let buy_floor = if last_foundry { upkeep } else { reserve };
             if !bought
                 && opt.turns > 1
                 && opt.buy_block.is_none()
                 && (!military || self.ctx.threat[ci] == 0 && self.military_purchase_available())
                 && let Some(cost) = opt
                     .buy_cost
-                    .filter(|c| *c > 0 && self.gold_left - c >= buy_floor)
+                    .filter(|c| *c > 0 && self.gold_left - c >= reserve)
             {
                 self.gold_left -= cost;
                 self.orders.push(Order::BuyItem { city: id, item });
@@ -213,69 +197,11 @@ impl Planner<'_> {
                 || self.campaigns.plan.posture == Some(crate::plan::Posture::Goal)
                     && d.producing != Some(item)
                 || d.producing != Some(item) && self.hall_takes_over(id, item)
-                || (india_diwan || last_foundry)
+                || india_diwan
                     && d.producing != Some(item)
                     && d.turns_to_complete.is_none_or(|turns| turns > 3)
             {
                 self.orders.push(Order::SetProduction { city: id, item });
-            }
-        }
-    }
-
-    /// Hard Germany (#1351): route Forge-less cities through `plan_faction_goal` (closest to
-    /// Forge first) so surplus Gold buys or builds Workshop, pop<4 Granary, and Ruhr Foundry.
-    fn foundry_steps(&self, steps: &mut Vec<(legatum_core::CityId, ProductionItem)>) {
-        if self.faction != legatum_core::Faction::Germany
-            || self.difficulty != legatum_core::AiDifficulty::Hard
-            || !self.forge_open()
-            || !self.goal_pending()
-            || (self.ctx.own_cities.len() as i32) < data::GERMANY_GOAL_CITIES
-        {
-            return;
-        }
-        let mut iron_left = self
-            .view()
-            .supply
-            .iter()
-            .find(|s| s.resource == legatum_core::resources::Resource::Iron)
-            .map_or(0, |s| s.spare);
-        let forge = building(BuildingKind::Forge);
-        let mut missing: Vec<_> = self
-            .ctx
-            .own_cities
-            .iter()
-            .filter_map(|city| {
-                let d = city.detail.as_ref()?;
-                if data::has_building(&d.buildings, BuildingKind::Forge) {
-                    return None;
-                }
-                let ws = data::has_building(&d.buildings, BuildingKind::Workshop);
-                let gr = data::has_building(&d.buildings, BuildingKind::Granary);
-                let building_forge = d.producing == Some(forge);
-                let tier = if building_forge {
-                    0u8
-                } else if ws && city.population >= 4 {
-                    1
-                } else if ws {
-                    2
-                } else {
-                    3
-                };
-                Some((tier, city.id, ws, gr, city.population, building_forge))
-            })
-            .collect();
-        if missing.len() > 4 {
-            return;
-        }
-        missing.sort_unstable_by_key(|&(tier, id, ..)| (tier, id));
-        for (_, id, ws, gr, pop, building_forge) in missing {
-            if ws && pop < 4 && !gr {
-                steps.push((id, building(BuildingKind::Granary)));
-            } else if !ws || building_forge {
-                steps.push((id, forge));
-            } else if pop >= 4 && iron_left > 0 {
-                iron_left -= 1;
-                steps.push((id, forge));
             }
         }
     }

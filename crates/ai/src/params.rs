@@ -914,6 +914,12 @@ pub const HARD_ATHENS_BASE_KNOBS: Knobs = Knobs::new(100, 48, 100, 90, 52);
 /// Easy and Normal keep `Knobs::for_faction`.
 pub const HARD_INDIA_BASE_KNOBS: Knobs = Knobs::new(75, 58, 95, 100, 35);
 
+/// Hard Germany's base personality before difficulty scaling (#1351): replaces the legacy
+/// pre-upkeep `(15, 59, 48, 100, 0)` profile with high science (95), economy (100), wide
+/// Ruhr-Foundry expansion (85), and balanced military/aggression (58/32).
+/// Easy and Normal keep `Knobs::for_faction`.
+pub const HARD_GERMANY_BASE_KNOBS: Knobs = Knobs::new(85, 58, 95, 100, 32);
+
 /// Built-in base personality for a faction and difficulty before difficulty scaling.
 pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
     match (faction, difficulty) {
@@ -921,6 +927,7 @@ pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
         (Faction::Sparta, AiDifficulty::Hard) => HARD_SPARTA_BASE_KNOBS,
         (Faction::Athens, AiDifficulty::Hard) => HARD_ATHENS_BASE_KNOBS,
         (Faction::India, AiDifficulty::Hard) => HARD_INDIA_BASE_KNOBS,
+        (Faction::Germany, AiDifficulty::Hard) => HARD_GERMANY_BASE_KNOBS,
         _ => Knobs::for_faction_difficulty(faction, difficulty),
     }
 }
@@ -1037,6 +1044,28 @@ const BUILTIN_HARD_BYZANTIUM_DECISIONS: &[(&str, i32)] = &[
     ("war_siege", 250),
 ];
 
+/// Hard Germany replacement table (#1351): replaces the 47 legacy pre-upkeep
+/// `BUILTIN_FACTION_DECISIONS` entries for Hard Germany only (leaving Easy and Normal on
+/// `BUILTIN_FACTION_DECISIONS` so Easy/Normal tape pins stay bit-identical).
+const BUILTIN_HARD_GERMANY_DECISIONS: &[(&str, i32)] = &[
+    ("industry_tech_bonus", 100),
+    ("production_building_percent", 120),
+    ("production_military_percent", 110),
+    ("production_settler_percent", 125),
+    ("recover_hp", 50),
+    ("research_economy_percent", 115),
+    ("research_science_percent", 120),
+    ("second_front_temperament", -50),
+    ("settler_chain_priority", 1200),
+    ("settler_min_site_score", 40),
+    ("settler_open_cities", 6),
+    ("storm_forecast", 2),
+    ("surplus_purchase_percent", 250),
+    ("troop_runway", 25),
+    ("walls_near_enemy_bonus", 150),
+    ("war_siege", 180),
+];
+
 impl DecisionParams {
     /// The shared defaults with this faction's built-in entries applied.
     pub fn builtin_for(faction: Faction) -> Self {
@@ -1071,14 +1100,16 @@ impl DecisionParams {
     ) -> Self {
         let shared = Self::default();
         let orig = self;
-        if faction == Faction::Byzantium && difficulty == AiDifficulty::Hard {
-            for &(name, value) in BUILTIN_HARD_BYZANTIUM_DECISIONS {
+        let replacement = match (faction, difficulty) {
+            (Faction::Byzantium, AiDifficulty::Hard) => Some(BUILTIN_HARD_BYZANTIUM_DECISIONS),
+            (Faction::Germany, AiDifficulty::Hard) => Some(BUILTIN_HARD_GERMANY_DECISIONS),
+            _ => None,
+        };
+        if let Some(table) = replacement {
+            for &(name, value) in table {
                 if !explicit.is_present(name) && orig.get_named(name) == shared.get_named(name) {
                     let known = self.set_named(name, value);
-                    debug_assert!(
-                        known,
-                        "unknown gene {name} in BUILTIN_HARD_BYZANTIUM_DECISIONS"
-                    );
+                    debug_assert!(known, "unknown gene {name} in Hard replacement table");
                 }
             }
             return self;
@@ -2725,5 +2756,41 @@ mod tests {
         assert_eq!(over.india_diwan_commit, 0);
         assert_eq!(over.currency_bias, 0);
         assert_eq!(over.walls_near_enemy_bonus, 150);
+    }
+
+    #[test]
+    fn hard_germany_defaults_preserve_easy_normal_and_respect_explicit_overrides() {
+        use crate::scripted::ScriptedBrain as Brain;
+        use legatum_core::PlayerId;
+        for diff in [AiDifficulty::Easy, AiDifficulty::Normal] {
+            let b = Brain::with_difficulty(Faction::Germany, 1, PlayerId(0), diff);
+            let d = b.planner_decisions();
+            assert_eq!(b.base, Knobs::for_faction(Faction::Germany));
+            assert_eq!(
+                (d.walled_quota, d.settler_chain_priority, d.bronze_bias),
+                (0, 0, 100)
+            );
+        }
+        let h = Brain::with_difficulty(Faction::Germany, 1, PlayerId(0), AiDifficulty::Hard);
+        let d = h.planner_decisions();
+        assert_eq!(h.base, HARD_GERMANY_BASE_KNOBS);
+        assert_eq!(
+            (d.walled_quota, d.bronze_bias),
+            (DecisionParams::default().walled_quota, 0)
+        );
+        assert_eq!(
+            (
+                d.settler_chain_priority,
+                d.walls_near_enemy_bonus,
+                d.war_siege
+            ),
+            (1200, 150, 180)
+        );
+        let p: AiParams = serde_json::from_str(
+            r#"{"schema":1,"name":"g","faction_overrides":{"Germany":{"war_siege":0}}}"#,
+        )
+        .unwrap();
+        let o = p.decisions_for(Faction::Germany, AiDifficulty::Hard);
+        assert_eq!((o.war_siege, o.walls_near_enemy_bonus), (0, 150));
     }
 }
