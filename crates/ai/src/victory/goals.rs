@@ -184,16 +184,13 @@ impl Planner<'_> {
                 && item == building(BuildingKind::ImperialDiwan);
             let last_foundry = self.faction == legatum_core::Faction::Germany
                 && self.difficulty == legatum_core::AiDifficulty::Hard
-                && matches!(
-                    item,
-                    ProductionItem::Building {
-                        building: BuildingKind::Forge
-                            | BuildingKind::Workshop
-                            | BuildingKind::Granary
-                    }
-                )
-                && (self.factory_completes_goal(city, BuildingKind::Forge)
-                    || self.factories_missing() <= 2);
+                && item == building(BuildingKind::Forge)
+                && self.factory_completes_goal(city, BuildingKind::Forge)
+                && self.view().standings.iter().any(|s| {
+                    s.team == self.view().team
+                        && s.target.saturating_sub(s.vp)
+                            <= legatum_core::goals::spec(self.faction).vp
+                });
             if (self.gold_left < reserve && !india_diwan && !last_foundry)
                 || opt.turns < 1
                 || opt.turns > self.turns_remaining()
@@ -267,6 +264,9 @@ impl Planner<'_> {
                 Some((tier, city.id, ws, gr, city.population, building_forge))
             })
             .collect();
+        if missing.len() > 4 {
+            return;
+        }
         missing.sort_unstable_by_key(|&(tier, id, ..)| (tier, id));
         for (_, id, ws, gr, pop, building_forge) in missing {
             if ws && pop < 4 && !gr {
