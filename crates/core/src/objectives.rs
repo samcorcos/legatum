@@ -445,18 +445,26 @@ pub fn text_now(state: &GameState, era: u8) -> Option<String> {
     Some(card.text(era, revealed_era(state), scale))
 }
 
-/// Promotion level of a unit for the Triumph (the owner's ladder, so a Spartan's start level
-/// counts as it does everywhere else).
-fn triumph_level(state: &GameState, u: &crate::state::Unit) -> u8 {
-    crate::rules::promotion::level_for(state.player(u.owner).faction, u.xp)
-}
-
-/// The empire's units that may retire for a Triumph, most promoted first.
+/// The empire's ground units and aircraft that may retire for a Triumph, most promoted first.
 pub fn triumph_candidates(state: &GameState, p: PlayerId) -> Vec<UnitId> {
+    let faction = state.player(p).faction;
+    let off = state.setup.rule_experiments.faction_rules_off;
+    let aircraft = state
+        .aircraft
+        .iter()
+        .filter(|a| crate::rules::air::owner_of(state, a) == Some(p))
+        .map(|a| (a.id, a.xp));
     let mut units: Vec<(u8, UnitId)> = state
         .units_of(p)
         .filter(|u| data::unit_stats(u.kind).military && u.kind != UnitKind::Scout)
-        .map(|u| (triumph_level(state, u), u.id))
+        .map(|u| (u.id, u.xp))
+        .chain(aircraft)
+        .map(|(id, xp)| {
+            (
+                crate::rules::promotion::level_for_rules(off, faction, xp),
+                id,
+            )
+        })
         .filter(|(level, _)| *level >= TRIUMPH_LEVEL)
         .collect();
     units.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
@@ -683,6 +691,7 @@ pub fn pay(state: &mut GameState, p: PlayerId, era: u8, units: &[UnitId], events
             for id in units {
                 state.units.remove(id);
             }
+            state.aircraft.retain(|a| !units.contains(&a.id));
             score(
                 state,
                 p,

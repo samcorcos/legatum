@@ -588,8 +588,8 @@ fn search_options_parse() {
     );
     assert!(SearchConfig::parse("omniscient").unwrap().omniscient);
     assert!(SearchConfig::parse("zz=1").is_err());
-    let c = SearchConfig::parse("w,g,f,s,sh=6,x,xh=5,xc").unwrap();
-    assert_eq!(c.label(), "k3h20d4-w-g-f-s6-x5c");
+    let c = SearchConfig::parse("w,g,f,s,sh=6").unwrap();
+    assert_eq!(c.label(), "k3h20d4-w-g-f-s6");
     assert_eq!(SearchConfig::default().label(), "k3h20d4");
     let c = SearchConfig::parse("h=end,o,oh=80,v=3,t").unwrap();
     assert_eq!(c.label(), "k3hendd4-o80-v3-t");

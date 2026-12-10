@@ -25,6 +25,8 @@ export interface UnitAnimMeta {
   pivot: [number, number];
   /** Standing figure height as a fraction of cell height, so map scale matches the static miniature. */
   figureHeightFrac?: number;
+  /** Pivot-centred width of the widest idle or move silhouette, as a fraction of cell width. */
+  figureWidthFrac?: number;
   facings: UnitAnimFacing[];
   frames: number;
   cycles: Partial<Record<UnitAnimCycle, UnitAnimCycleMeta>>;

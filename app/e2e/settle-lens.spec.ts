@@ -64,9 +64,12 @@ async function shot(page: Page, size: string, name: string) {
 }
 const hoverHex = async (page: Page, hex: { q: number; r: number }) => {
   const at = await page.evaluate((hex) => {
-    const p = (window as unknown as MapWindow).legatumMap.toScreen(hex), b = document.querySelector('[data-game-map]')!.getBoundingClientRect();
-    return { x: b.left + p.x, y: b.top + p.y };
+    const map = document.querySelector('[data-game-map]')!;
+    const p = (window as unknown as MapWindow).legatumMap.toScreen(hex), b = map.getBoundingClientRect();
+    const x = b.left + p.x, y = b.top + p.y;
+    return { x, y, hitsMap: document.elementFromPoint(x, y) === map };
   }, hex);
+  expect(at.hitsMap, `the map receives the pointer at tile ${hex.q},${hex.r}`).toBe(true);
   await page.mouse.move(at.x - 4, at.y - 4); await page.mouse.move(at.x, at.y);
   await page.waitForTimeout(900);
 };
@@ -155,9 +158,17 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
       await page.screenshot({ path: `${out}/${size}/02b-hover-exceptional.png` });
       // The click-through keeps the same plain lead and puts every weight and point behind a Details toggle.
       await showMapOptions(page);
-      await page.locator('[data-settle-rank="1"]').click();
+      const bestSite = page.getByRole('button', { name: 'Inspect best spot', exact: true });
+      await bestSite.focus();
+      await expect(bestSite).toBeFocused();
+      await bestSite.click();
       const inspector = page.getByLabel('Settlement suitability').last();
       await expect(inspector.locator('[data-settle-band]')).toContainText('spot for a city');
+      await expect.poll(() => inspector.evaluate((el) => {
+        const card = el.closest('.map-touch-card')!.getBoundingClientRect();
+        const legend = document.querySelector('.minimap .lens-legend')!.getBoundingClientRect();
+        return card.right <= legend.left || card.left >= legend.right || card.bottom <= legend.top || card.top >= legend.bottom;
+      }), { message: 'the ranked site inspector clears the Settle legend' }).toBe(true);
       const details = inspector.locator('.settlement-breakdown');
       await expect(details.locator('summary')).toHaveText('Details');
       expect(await details.evaluate((el) => (el as HTMLDetailsElement).open)).toBe(false);

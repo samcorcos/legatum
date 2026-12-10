@@ -43,5 +43,6 @@
       "sheet": "barbarian-field-cannon-attack-sheet.webp",
       "attackKind": "ranged"
     }
-  }
+  },
+  "figureWidthFrac": 0.7032
 }

@@ -43,5 +43,6 @@
       "sheet": "gaesatae-attack-sheet.webp",
       "attackKind": "melee"
     }
-  }
+  },
+  "figureWidthFrac": 0.4844
 }

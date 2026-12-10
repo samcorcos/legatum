@@ -1954,6 +1954,8 @@ mod tests {
         // Ancient Sailing (rules 111, #1031) keeps 2/4/4 cities and 1 VP at T100 (0 VP at T60), no win.
         // Rivers (rules 112, #1013) give 2/3/3 cities, 0 VP at T60 and 1 VP at T100, no win.
         // Hard Mongols overhaul (#957) gives 2/3/3 cities and 1 VP at T60/T100, no win.
+        // Hard Mongols Keshig Horsemanship push & survival fixes (#957, #1263) keep 2/3/3 cities
+        // and 1 VP at T100 (0 VP at T60), no win.
         assert_eq!(
             first_map_game(true),
             json!({
@@ -1961,7 +1963,7 @@ mod tests {
                 "cities_t50": 3,
                 "cities_t62": 3,
                 "vp_t100": 1,
-                "vp_t60": 1,
+                "vp_t60": 0,
                 "win": false,
                 "win_turn": null,
                 "win_type": null,
@@ -2022,17 +2024,19 @@ mod tests {
         // Mongols starting with a Horseman and a Scout (rules 124, #1204) shifts the tape to 2/5/5 cities, 0 VP at T60/T100, and a T174 elimination win.
         // Hard refusing Era I fodder under a supply shortage (no_obsolete_supply_fallback 1, #1136)
         // keeps those checkpoints and delays the elimination win to T213.
+        // Hard Mongols Keshig Horsemanship push & survival fixes (#957, #1263) stop the T213
+        // elimination win on this fixed tape (2/4/5 cities, 0 VP at T60, 2 VP at T100, no win).
         assert_eq!(
             first_map_game(false),
             json!({
                 "cities_t30": 2,
-                "cities_t50": 5,
+                "cities_t50": 4,
                 "cities_t62": 5,
-                "vp_t100": 0,
+                "vp_t100": 2,
                 "vp_t60": 0,
-                "win": true,
-                "win_turn": 213,
-                "win_type": "elimination",
+                "win": false,
+                "win_turn": null,
+                "win_type": null,
             })
         );
     }

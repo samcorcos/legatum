@@ -1435,7 +1435,9 @@ impl<'a> Planner<'a> {
                                 && o.resource_blocker.is_none()
                                 && matches!(o.item, ProductionItem::Unit { unit }
                                     if crate::composition::is_melee_line(unit)
-                                        || crate::composition::is_ranged_line(unit))
+                                        || crate::composition::is_ranged_line(unit)
+                                        || (self.mongol_horde()
+                                            && crate::composition::is_mounted(unit)))
                         })
                         .max_by_key(|o| {
                             let ProductionItem::Unit { unit } = o.item else {
@@ -1468,15 +1470,27 @@ impl<'a> Planner<'a> {
                     let keep = self.keeps_committed_unit(c, None)
                         || matches!(already, Some(ProductionItem::Unit { unit: old })
                         if crate::composition::is_combat(old)
-                            && ((data::unit_stats(old)
-                                .requires
-                                .map(legatum_core::eras::era_of_tech)
-                                >= data::unit_stats(unit)
+                            && ((self.mongol_horde()
+                                && (self.view().rule_experiments.unit_stats_for(self.faction, old).ranged > 0
+                                    || (d.producing == Some(ProductionItem::Unit { unit: old })
+                                        && d.production_stored > 0
+                                        && self.view().rule_experiments.unit_stats_for(self.faction, unit).ranged == 0))
+                                && data::unit_era_tier(old) + 1 >= data::unit_era_tier(unit)
+                                && d.options.iter().any(|o| {
+                                    o.item == ProductionItem::Unit { unit: old }
+                                        && o.turns > 0
+                                        && o.turns <= front.arrival + 2
+                                        && o.turns <= option.turns
+                                }))
+                                || (data::unit_stats(old)
                                     .requires
                                     .map(legatum_core::eras::era_of_tech)
-                                && self.modernization_power(old, 0, data::UNIT_HP, false, c.pos)
-                                    * 4
-                                    >= power * 3)
+                                    >= data::unit_stats(unit)
+                                        .requires
+                                        .map(legatum_core::eras::era_of_tech)
+                                    && self.modernization_power(old, 0, data::UNIT_HP, false, c.pos)
+                                        * 4
+                                        >= power * 3)
                                 || d.options.iter().any(|o| {
                                     o.item == ProductionItem::Unit { unit: old }
                                         && o.turns > 0

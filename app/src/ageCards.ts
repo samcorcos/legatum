@@ -130,11 +130,20 @@ export function payAgeCard(orders: Order[], era: number, units: readonly UnitId[
 /** Drop this turn's payment order. */
 export const cancelAgePayment = (orders: Order[]): Order[] => orders.filter((o) => !(o.type === 'Action' && o.action.action === 'PayAgeCard'));
 
-const unitPlace = (view: PlayerView, id: UnitId): string | null => {
-  const u = view.units.find((x) => x.id === id);
-  if (!u) return null;
-  return view.cities.find((c) => c.pos.q === u.pos.q && c.pos.r === u.pos.r)?.name ?? null;
-};
+function veteranOf(view: PlayerView, id: UnitId, faction: PlayerPublic['faction'] | undefined): AgeCardVeteran {
+  const ground = view.units.find((unit) => unit.id === id);
+  const aircraft = ground ? undefined : view.aircraft?.find((plane) => plane.id === id);
+  const unit = ground ?? aircraft;
+  const city = aircraft
+    ? view.cities.find((c) => c.id === aircraft.city)
+    : ground && view.cities.find((c) => c.pos.q === ground.pos.q && c.pos.r === ground.pos.r);
+  return {
+    id,
+    name: unit ? itemName({ kind: 'Unit', unit: unit.kind }, faction) : 'Unit',
+    level: unit?.level ?? 0,
+    place: city?.name ?? null,
+  };
+}
 
 function factsOf(view: PlayerView, card: Omit<AgeCard, 'facts'>): string[] {
   const price = card.price;
@@ -179,10 +188,7 @@ export function ageCards(view: PlayerView, orders: readonly Order[] = [], errors
     const paying = me?.treatise?.era === ev.era;
     const status: AgeCardStatus = scored ? 'scored' : paying ? 'paying' : queued?.action.era === ev.era ? 'queued' : p?.ready ? (paid ? 'ready' : 'met') : 'open';
     const price = o.price ?? null;
-    const veterans = (p?.veterans ?? []).map((id): AgeCardVeteran => {
-      const u = view.units.find((x) => x.id === id);
-      return { id, name: u ? itemName({ kind: 'Unit', unit: u.kind }, me?.faction) : 'Unit', level: u?.level ?? 0, place: unitPlace(view, id) };
-    });
+    const veterans = (p?.veterans ?? []).map((id) => veteranOf(view, id, me?.faction));
     const cities = (p?.cities ?? []).map(([id, lost]): AgeCardCity => {
       const c = view.cities.find((x) => x.id === id);
       return { id, name: c?.name ?? 'City', population: c?.population ?? 0, lost };

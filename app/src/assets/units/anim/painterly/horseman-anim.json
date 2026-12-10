@@ -43,5 +43,6 @@
       "sheet": "horseman-attack-sheet.webp",
       "attackKind": "melee"
     }
-  }
+  },
+  "figureWidthFrac": 0.5782
 }

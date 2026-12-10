@@ -43,5 +43,6 @@
       "sheet": "barbarian-pikeman-attack-sheet.webp",
       "attackKind": "melee"
     }
-  }
+  },
+  "figureWidthFrac": 0.6407
 }
