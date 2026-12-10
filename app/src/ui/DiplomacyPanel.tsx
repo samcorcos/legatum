@@ -331,15 +331,9 @@ function relationText(relation: Relation, view: PlayerView): string[] {
   }
   const noGold = isNoGoldPlayer(view);
   const other = relation.a === view.team ? relation.b : relation.a;
-  const otherLiving = empireMembers(view, other).filter((p) => p.alive);
-  const otherAllNoGold = otherLiving.length > 0 && otherLiving.every((p) => isNoGoldPlayer(view, p.id));
   const { breachCost } = allianceTerms(view.cities.filter((c) => c.owner === view.me).length);
   const s = relation.security;
-  const upkeepSentence = noGold
-    ? ''
-    : otherAllNoGold
-      ? ' You pay 1 Gold a turn for each of your own cities.'
-      : ' Each of you pays 1 Gold a turn for each of your own cities.';
+  const upkeepSentence = noGold ? '' : ' You pay 1 Gold a turn for each of your own cities.';
   const lines = [`Shared sight and open borders; no combat. Allies defend each other at once, and each chooses whether to join the other’s wars.${upkeepSentence}`];
   if (s) {
     // Leaving costs Gold while the exit (next turn) would land before protected_until.
@@ -622,7 +616,7 @@ function OfferCard({ p, view, forecastView, orders, current, ending }: {
         </>
         : kind === 'Alliance'
         ? <>
-          <p>The Alliance starts in turn {start}.{isNoGoldPlayer(view) ? '' : ' Each empire pays for its own cities.'} Declining is free.</p>
+          <p>The Alliance starts in turn {start}.{isNoGoldPlayer(view) ? '' : ' You pay 1 Gold a turn for each of your own cities.'} Declining is free.</p>
           <p>{isNoGoldPlayer(view)
             ? <>Protected for {terms.protectedTurns} turns after signing (leaving is unavailable until then); declaring war on an ally is always a betrayal. A betrayed team won’t ally with its betrayer for {terms.betrayalTurns} turns.</>
             : <>Leaving within {terms.protectedTurns} turns of signing costs <Amount n={terms.breachCost} unit="Gold" /> and is a betrayal; so is declaring war on an ally at any time. A betrayed team won’t ally with its betrayer for {terms.betrayalTurns} turns.</>}</p>

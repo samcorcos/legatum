@@ -275,6 +275,9 @@ describe('feature discovery', () => {
     mixed.view.diplomacy.actions = [
       { order: { type: 'ProposeTreaty', to: 1, kind: 'OpenBorders' }, effective_turn: mixed.view.turn + 1, cost: 0, blocked_reason: null },
     ];
+    const mixedDip = discoverySuggestion({ ...mixed.ctx, selection: null, canSuggestDeal: true }, [...seen, 'cityAutomation'], [], {})!;
+    expect(mixedDip.id).toBe('diplomacy');
+    expect(mixedDip.why).not.toContain('Gold');
     const mixedDeals = discoverySuggestion({ ...mixed.ctx, selection: null, canSuggestDeal: true }, [...seen, 'cityAutomation', 'diplomacy'], [], {})!;
     expect(mixedDeals.id).toBe('deals');
     expect(mixedDeals.why).not.toContain('Gold');

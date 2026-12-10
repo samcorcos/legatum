@@ -492,9 +492,20 @@ it('omits Gold upkeep/breach copy for Inca sent/incoming/active Alliances, clari
   act(() => root.render(<DiplomacyPanel />));
   expect(container.textContent).toContain('the protected window has passed, so leaving is free');
 
-  // 2. Gold-using viewer allied with an all-Inca team sees "You pay", not "Each of you pays".
+  // 2. Gold-using viewer with an all-Inca ally/proposer sees "You pay", not "Each of you pays" or "Each empire pays".
   const goldView = structuredClone(useGame.getState().views![0]);
   goldView.players = goldView.players.map((p) => (p.team === 1 ? { ...p, faction: 'Inca' } : { ...p, faction: 'Rome' }));
+  goldView.diplomacy.proposals = [incomingAlliance];
+  goldView.diplomacy.actions = [
+    { order: { type: 'RespondToProposal', proposal: 88, accept: true }, cost: 0, effective_turn: goldView.turn + 1, blocked_reason: null },
+    { order: { type: 'RespondToProposal', proposal: 88, accept: false }, cost: 0, effective_turn: goldView.turn + 1, blocked_reason: null },
+  ];
+  useGame.setState({ views: [goldView], diplomacyTeam: 1 });
+  act(() => root.render(<DiplomacyPanel />));
+  const goldRules = container.querySelector('.offer-card details.rules-details')!;
+  expect(goldRules.textContent).toContain('You pay 1 Gold a turn for each of your own cities.');
+  expect(goldRules.textContent).not.toContain('Each empire pays');
+
   goldView.diplomacy.proposals = [];
   goldView.diplomacy.actions = [];
   goldView.diplomacy.relations = [
