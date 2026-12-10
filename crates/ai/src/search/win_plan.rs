@@ -456,6 +456,10 @@ fn tech_intrinsic_value(
         && !view
             .rule_experiments
             .rule_off(legatum_core::experiments::FactionRule::MongolsNoWalls);
+    let inca_no_gold = legatum_core::data::no_gold_rules(
+        view.rule_experiments.faction_rules_off,
+        view.faction_of(view.me),
+    );
 
     for u in view.research.unlocks.iter().filter(|u| u.tech == tech) {
         match u.item {
@@ -480,14 +484,19 @@ fn tech_intrinsic_value(
                 } else if data::is_great_work(building) {
                     val += 260;
                 } else {
-                    let d_pop = u.yields.food / 2;
+                    let d_pop = if inca_no_gold {
+                        u.yields.food
+                    } else {
+                        u.yields.food / 2
+                    };
+                    let d_gold = if inca_no_gold { 0 } else { u.yields.gold };
                     let proj = base.with_delta(
                         0,
                         d_pop,
                         0,
                         u.yields.science,
                         u.yields.production,
-                        u.yields.gold,
+                        d_gold,
                         0,
                         0,
                         0,
@@ -519,7 +528,8 @@ fn tech_intrinsic_value(
     }
 
     if upgrade_discount_units > 0 {
-        val += (upgrade_discount_units as i64).min(12) * 110;
+        let per_unit = if inca_no_gold { 180 } else { 110 };
+        val += (upgrade_discount_units as i64).min(12) * per_unit;
     }
 
     let reveals_strat = Resource::STRATEGIC
@@ -633,6 +643,7 @@ fn refine_diplomacy(
         faction,
         legatum_core::Faction::Mongols
             | legatum_core::Faction::Rome
+            | legatum_core::Faction::Inca
             | legatum_core::Faction::Sparta
     ) && ctx.active_wars >= 2
         && (base.values[6] < 0 || ctx.threatened_cities > 0);
@@ -810,8 +821,11 @@ fn refine_gold_spending(
     let mut spare_supply: BTreeMap<Resource, i32> =
         view.supply.iter().map(|s| (s.resource, s.spare)).collect();
 
+    let no_gold =
+        legatum_core::data::no_gold_rules(view.rule_experiments.faction_rules_off, faction);
+
     // Part A: High-ROI strategic unit upgrades for idle / sleeping / skipped military units.
-    if available_gold > upgrade_reserve {
+    if no_gold || available_gold > upgrade_reserve {
         let mut active_units: BTreeSet<UnitId> = BTreeSet::new();
         for o in orders.iter() {
             match *o {
@@ -840,7 +854,7 @@ fn refine_gold_spending(
             let (Some(cost), Some(new_kind)) = (u.upgrade_cost, u.upgrade_to) else {
                 continue;
             };
-            if cost <= 0 || u.upgrade_supply_blocker.is_some() {
+            if (!no_gold && cost <= 0) || u.upgrade_supply_blocker.is_some() {
                 continue;
             }
             let old_s = data::unit_stats_for(faction, u.kind);
@@ -849,7 +863,7 @@ fn refine_gold_spending(
             if gain < 3 {
                 continue;
             }
-            let mut score = i64::from(gain) * 1000 / i64::from(cost);
+            let mut score = i64::from(gain) * 1000 / i64::from(cost.max(1));
             if matches!(
                 posture,
                 WinPosture::PressDomination | WinPosture::VpHoldDefense
@@ -864,8 +878,9 @@ fn refine_gold_spending(
         candidates.sort_by_key(|&(score, cost, uid, _)| (std::cmp::Reverse(score), cost, uid));
 
         for (_, cost, uid, need) in candidates {
-            if available_gold - cost < upgrade_reserve
-                || (swiss_strict && !swiss_keeps_reserve(orders, available_gold - cost, 0))
+            if !(no_gold && cost == 0)
+                && (available_gold - cost < upgrade_reserve
+                    || (swiss_strict && !swiss_keeps_reserve(orders, available_gold - cost, 0)))
             {
                 continue;
             }
@@ -1699,5 +1714,90 @@ mod tests {
         let mut one_v = dv.clone();
         one_v.diplomacy.relations.retain(|r| r.between(me_t, t2));
         assert!(!accepted(&one_v), "1v1 war control keeps prior decline");
+    }
+
+    #[test]
+    fn inca_zero_gold_upgrade_and_mita_tech_value() {
+        use legatum_core::Faction;
+        let mut v = ViewBuilder::new(20, 20)
+            .faction(Faction::Inca)
+            .gold(0)
+            .city(1, ME, Hex::new(4, 4), 5)
+            .unit(10, ME, UnitKind::Spearman, Hex::new(4, 4))
+            .build();
+        v.turn = 60;
+        let u = v.units.iter_mut().find(|u| u.id == UnitId(10)).unwrap();
+        u.upgrade_cost = Some(0);
+        u.upgrade_to = Some(UnitKind::Pikeman);
+        let out = refine_turn(&mut WinPlanMemory::default(), &v, Vec::new());
+        assert!(
+            out.iter()
+                .any(|o| matches!(o, Order::UpgradeUnit { unit } if *unit == UnitId(10))),
+            "Inca 0-Gold upgrade must fire in win_plan even at 0 Gold, got: {out:?}"
+        );
+        // Verify tech_intrinsic_value values Food/Prod unlocks over pure-Gold unlocks for Inca.
+        let mk_unlock = |tech, building, yields| legatum_core::research::TechUnlock {
+            tech,
+            item: ProductionItem::Building { building },
+            name: String::new(),
+            cost: 50,
+            cost_breakdown: Default::default(),
+            buy_cost: None,
+            yields,
+            city_strength: 0,
+            unit_strength: 0,
+            unit_ranged: 0,
+            unit_range: 0,
+            unit_moves: 0,
+            siege_bonus: 0,
+            upgrade_cost: None,
+            upgrade_from: None,
+            predecessor: None,
+            min_population: 0,
+            locked_note: None,
+            cities: Vec::new(),
+        };
+        v.research.unlocks.push(mk_unlock(
+            TechId::Currency,
+            BuildingKind::Market,
+            legatum_core::Yields {
+                gold: 6,
+                ..Default::default()
+            },
+        ));
+        v.research.unlocks.push(mk_unlock(
+            TechId::Masonry,
+            BuildingKind::Granary,
+            legatum_core::Yields {
+                food: 3,
+                production: 2,
+                ..Default::default()
+            },
+        ));
+        let base = PositionFeatures::extract(&v);
+        let base_prob = i64::from(base.win_prob_bps());
+        let ctx = StrategicContext::from_view(&v, &base);
+        let gold_val = tech_intrinsic_value(
+            &v,
+            &base,
+            base_prob,
+            &ctx,
+            WinPosture::ExpandSnowball,
+            TechId::Currency,
+            0,
+        );
+        let food_val = tech_intrinsic_value(
+            &v,
+            &base,
+            base_prob,
+            &ctx,
+            WinPosture::ExpandSnowball,
+            TechId::Masonry,
+            0,
+        );
+        assert!(
+            food_val > gold_val,
+            "Inca should value Food/Prod tech ({food_val}) above pure-Gold tech ({gold_val})"
+        );
     }
 }

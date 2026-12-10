@@ -4520,38 +4520,34 @@ impl Planner<'_> {
                 } else {
                     0
                 };
-                let hard_core_infra = if ((self.mongol_horde()
-                    || (self.faction == Faction::Aztecs && self.difficulty == AiDifficulty::Hard)
-                    || (self.faction == Faction::Rome && self.hard_defense() && cities >= 2))
-                    && matches!(
-                        building,
-                        BuildingKind::Workshop
-                            | BuildingKind::Library
-                            | BuildingKind::University
-                            | BuildingKind::ResearchLab
-                            | BuildingKind::Forge
-                            | BuildingKind::Factory
-                            | BuildingKind::Market
-                            | BuildingKind::Bank
-                    )
-                    || (self.faction == Faction::Sparta
-                        && self.difficulty == AiDifficulty::Hard
-                        && matches!(
-                            building,
-                            BuildingKind::Granary
-                                | BuildingKind::Mill
-                                | BuildingKind::Supermarket
-                                | BuildingKind::Workshop
-                                | BuildingKind::Library
-                                | BuildingKind::University
-                                | BuildingKind::ResearchLab
-                                | BuildingKind::Forge
-                                | BuildingKind::Factory
-                                | BuildingKind::Market
-                                | BuildingKind::Bank
-                        )))
-                    && !threatened
+                let core_econ = matches!(
+                    building,
+                    BuildingKind::Workshop
+                        | BuildingKind::Forge
+                        | BuildingKind::Factory
+                        | BuildingKind::Library
+                        | BuildingKind::University
+                        | BuildingKind::ResearchLab
+                );
+                let core_food = matches!(
+                    building,
+                    BuildingKind::Granary | BuildingKind::Mill | BuildingKind::Supermarket
+                );
+                let core_gold = matches!(building, BuildingKind::Market | BuildingKind::Bank);
+                let hard_core_infra = if !threatened
                     && t.army >= cities
+                    && (((self.mongol_horde()
+                        || (self.faction == Faction::Aztecs
+                            && self.difficulty == AiDifficulty::Hard)
+                        || (self.faction == Faction::Rome && self.hard_defense() && cities >= 2))
+                        && (core_econ || core_gold))
+                        || (self.difficulty == AiDifficulty::Hard
+                            && ((self.faction == Faction::Inca
+                                && (core_econ
+                                    || core_food
+                                    || building == BuildingKind::Roadworks))
+                                || (self.faction == Faction::Sparta
+                                    && (core_econ || core_food || core_gold)))))
                 {
                     250
                 } else {
