@@ -205,8 +205,9 @@ export function readyCard(cards: readonly AgeCard[]): AgeCard | null {
   return [...cards].filter((c) => c.status === 'ready').sort((a, b) => b.vp - a.vp || a.era - b.era)[0] ?? null;
 }
 
-/** "1 point ready", "2 points ready": what the top bar says beside your VP while a card can be paid. */
-export const pointsReady = (card: AgeCard): string => `${counted(card.vp, 'point')} ready`;
+/** Show the choice of cards, or the payout when only one card is ready. */
+export const pointsReady = (card: AgeCard, readyCount: number): string =>
+  readyCount > 1 ? `${readyCount} cards ready` : `${counted(card.vp, 'point')} ready`;
 
 /** The button that pays: "Pay 450 Gold". */
 export const payLabel = (card: AgeCard): string => (card.price ? `Pay ${priceWords(card.price)}` : 'Pay');

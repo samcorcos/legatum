@@ -56,7 +56,7 @@ describe('the Age cards of a seat', () => {
     expect(riskLine(tribute)).toBe('You will have 18 Gold left. Rivals will see this.');
     expect(paymentWords(tribute)).toBe('Classical Age: pay the Tribute (450 Gold) for 1 VP');
     expect(readyCard(cards)).toBe(tribute);
-    expect(pointsReady(tribute)).toBe('1 point ready');
+    expect(pointsReady(tribute, 1)).toBe('1 point ready');
   });
 
   it('a card you cannot pay carries the reason in the core’s words', async () => {
@@ -89,7 +89,8 @@ describe('the Age cards of a seat', () => {
     const bigLevy = one(6, 0, { units_hit: 1 });
     expect(bigLevy.vp).toBe(2);
     expect(bigLevy.facts).toEqual(['1 unit of yours uses a strategic resource. It fights 25% weaker for 30 turns.']);
-    expect(pointsReady(bigLevy)).toBe('2 points ready');
+    expect(pointsReady(bigLevy, 1)).toBe('2 points ready');
+    expect(pointsReady(bigLevy, 3)).toBe('3 cards ready');
     expect(riskLine(bigLevy)).toBe('Your units that use a strategic resource fight at 25% less for 30 turns. Rivals will see this.');
 
     const emigration = one(2, 1, { cities: [[city.id, 3]] });
