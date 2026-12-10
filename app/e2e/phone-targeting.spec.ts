@@ -41,6 +41,8 @@ test('aiming a ranged attack collapses the full unit card so the target can be t
   // Short again, with the attack armed and the unit still selected.
   await expect(sheet).toHaveAttribute('data-peek', 'true');
   await expect(page.getByTestId('phone-targeting')).toContainText('Tap a target within range.');
+  // Only the instruction and Cancel: no other order competes with the map tap.
+  await expect(sheet.locator('.phone-primary-actions .btn')).toHaveCount(0);
   expect(await page.evaluate(() => {
     const s = (window as unknown as GameWindow).legatum.getState();
     return { mode: s.mode, selection: s.selection };

@@ -41,12 +41,16 @@
   .game .right-sidebar > .ping-row { position: absolute; right: 8px; bottom: calc(var(--lens-bottom) + 60px); max-width: calc(100% - 16px); justify-content: flex-end; padding: 0; background: none; border: 0; }
   .game .ping-row .btn { min-height: 44px; }
   .phone-targeting { flex-basis: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; }
-  .phone-targeting .link { min-height: 44px; }
+  .phone-targeting .link { min-height: 44px; padding: 0 4px; border-bottom: 0; text-decoration: underline; text-underline-offset: 3px; }
+  .game .right-sidebar > .ping-row { width: max-content; }
+  .game .right-sidebar > .ping-row .ping-hint { text-align: right; }
+  /* The open Lens is a panel of its own over the map. */
+  .game .map-lenses[data-open='true'] { background: var(--tip-bg); border: var(--slip-border); padding: 6px 10px; box-shadow: 0 2px 10px #0002; }
 
-  /* The selection sheet. */
+  /* The selection sheet. Above it stay the advisor card in its short form (about 110 px) and the Lens (52 px). */
   :root:root .game .left-dock { position: absolute; left: 0; right: 0; top: auto; bottom: var(--phone-dock-h); width: auto; z-index: 7; }
   .phone-sheet {
-    display: flex; flex-direction: column; max-height: min(48dvh, calc(100dvh - var(--story-top) - var(--phone-dock-h) - 150px));
+    display: flex; flex-direction: column; max-height: min(48dvh, calc(100dvh - var(--story-top) - var(--phone-dock-h) - 176px));
     min-height: 120px; box-sizing: border-box;
     background: var(--panel); color: var(--ink); border-top: 3px solid var(--gilt); border-radius: 12px 12px 0 0;
     box-shadow: 0 -6px 24px rgba(24, 18, 8, 0.25); overflow: hidden;
@@ -101,6 +105,13 @@
     .game:has(.phone-sheet) :is(.minimap-button, .ping-row) { display: none; }
   }
   .game:has(.phone-sheet[data-tall]) :is(.map-lenses, .minimap-button, .ping-row) { display: none; }
+  /* With a sheet open on a short screen the open Lens reaches up to the advisor's card: the card steps aside until the
+     Lens closes (its ring still marks the option to turn on). */
+  @media (max-height: 699px) {
+    .game:has(.phone-sheet):has(.map-lenses[data-open='true']) .advisor-card { display: none; }
+    /* Its own Close shuts it, so the open Lens drops its toggle row and stays clear of the race strip. */
+    .game:has(.phone-sheet) .map-lenses[data-open='true'] .lens-toggle { display: none; }
+  }
 
   /* The advisor's card sits under the race strip. With a sheet open the card shrinks to its title and step, so the
      control it names in the sheet stays in view. */

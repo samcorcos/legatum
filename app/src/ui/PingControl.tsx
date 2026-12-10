@@ -2,6 +2,7 @@ import { CrestMedallion } from '../brand/ornaments';
 import { useGame } from '../store';
 import { playerColor } from '../theme';
 import { pingsFor } from '../teamPing';
+import { useCoarsePointer } from './useCoarsePointer';
 import './pingControl.css';
 
 /**
@@ -12,6 +13,7 @@ import './pingControl.css';
 export function PingControl() {
   const available = useGame((s) => s.canPing());
   const mode = useGame((s) => s.pingMode);
+  const touch = useCoarsePointer();
   const view = useGame((s) => s.views?.[s.seat] ?? null);
   const pings = useGame((s) => s.pings);
   if (!available || !view) return null;
@@ -24,7 +26,7 @@ export function PingControl() {
         onClick={() => set(!mode)}>
         {mode ? 'Cancel ping' : 'Ping'} <kbd className="kbd">{mode ? 'Esc' : 'P'}</kbd>
       </button>
-      {mode && <span className="ping-hint" data-testid="ping-hint" role="status">Click a tile to ping it</span>}
+      {mode && <span className="ping-hint" data-testid="ping-hint" role="status">{touch ? 'Tap' : 'Click'} a tile to ping it</span>}
       {theirs.map((p) => {
         const from = view.players.find((x) => x.id === p.from);
         const name = from?.name ?? 'Your teammate';
