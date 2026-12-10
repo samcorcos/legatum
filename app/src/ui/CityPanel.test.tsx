@@ -670,7 +670,7 @@ it('shows banked progress on cards and in the city, and what stays banked when s
   // The resumed item leaves the Banked line while it is the pending build.
   expect(container.querySelector('[data-testid="city-banked"]')).toBeNull();
   // The rule is one hover away on the picker title.
-  expect(document.body.textContent).toContain('Progress carries to a newer form of the same unit; otherwise it stays banked.');
+  expect(document.body.textContent).toContain('Build replaces the current item. Shift+click Build to queue it, or tap + Queue.');
 });
 
 it('shows a newer queued unit using its own bank, then carries progress only when it becomes the head', async () => {
@@ -686,12 +686,13 @@ it('shows a newer queued unit using its own bank, then carries progress only whe
   act(() => root.render(<CityPanel city={{ ...city }} view={view} />));
   expect(container.querySelector('.queue-turns')!.textContent).toBe('10 turns');
   expect(container.querySelector('.queue-note')!.textContent).toBe('5/100 banked');
-  expect(document.body.textContent).toContain('40 Production carries to Pikeman');
+  expect(document.body.textContent).toContain('Pikeman starts with 40 Production from this build');
 
   act(() => useGame.setState({ orders: [[{ type: 'SetProductionQueue', city: city.id, queue: [pike.item] }]] }));
   expect(container.querySelector('[data-testid="production-switch"]')!.textContent)
     .toBe('40 Production from the Spearman carries to the Pikeman; Pikeman resumes at 45/100.');
   expect(container.querySelector('[data-testid="city-production"]')!.textContent).toContain('45/100 stored');
+  expect(container.querySelector('[data-testid="production-stop"]')!.getAttribute('aria-label')).toBe('Cancel pending build of Pikeman');
   expect(container.querySelector('[data-item="u:Spearman"] .prod-cost')!.textContent).not.toContain('banked');
   expect(container.querySelector('[data-testid="city-banked"]')).toBeNull();
 });
