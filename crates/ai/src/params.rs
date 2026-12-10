@@ -918,7 +918,7 @@ pub const HARD_INDIA_BASE_KNOBS: Knobs = Knobs::new(75, 58, 95, 100, 35);
 /// pre-upkeep `(15, 59, 48, 100, 0)` profile with high science (95), economy (100), solid
 /// Ruhr-Foundry expansion (70), and decisive military/aggression (62/35).
 /// Easy and Normal keep `Knobs::for_faction`.
-pub const HARD_GERMANY_BASE_KNOBS: Knobs = Knobs::new(70, 62, 95, 100, 35);
+pub const HARD_GERMANY_BASE_KNOBS: Knobs = Knobs::new(50, 65, 95, 100, 35);
 
 /// Built-in base personality for a faction and difficulty before difficulty scaling.
 pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
@@ -1050,19 +1050,19 @@ const BUILTIN_HARD_BYZANTIUM_DECISIONS: &[(&str, i32)] = &[
 const BUILTIN_HARD_GERMANY_DECISIONS: &[(&str, i32)] = &[
     ("industry_tech_bonus", 100),
     ("production_building_percent", 115),
-    ("production_military_percent", 110),
+    ("production_military_percent", 115),
     ("production_settler_percent", 115),
     ("recover_hp", 50),
-    ("research_economy_percent", 115),
+    ("research_economy_percent", 110),
     ("research_science_percent", 115),
     ("second_front_temperament", -50),
-    ("settler_chain_priority", 1200),
+    ("settler_chain_priority", 600),
     ("settler_min_site_score", 50),
-    ("settler_open_cities", 5),
+    ("settler_open_cities", 4),
     ("storm_forecast", 2),
     ("troop_runway", 25),
     ("walls_near_enemy_bonus", 150),
-    ("war_siege", 180),
+    ("war_siege", 200),
 ];
 
 impl DecisionParams {
@@ -2777,10 +2777,10 @@ mod tests {
         assert_eq!(hard.base, HARD_GERMANY_BASE_KNOBS);
         let hd = hard.planner_decisions();
         assert_eq!(hd.walled_quota, DecisionParams::default().walled_quota);
-        assert_eq!(hd.settler_chain_priority, 1200);
+        assert_eq!(hd.settler_chain_priority, 600);
         assert_eq!(hd.bronze_bias, 0);
         assert_eq!(hd.walls_near_enemy_bonus, 150);
-        assert_eq!(hd.war_siege, 180);
+        assert_eq!(hd.war_siege, 200);
 
         let params: AiParams = serde_json::from_str(
             r#"{"schema":1,"name":"germany-override","faction_overrides":{"Germany":{"war_siege":0}}}"#,

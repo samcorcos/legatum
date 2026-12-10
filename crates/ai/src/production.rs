@@ -1854,6 +1854,38 @@ impl Planner<'_> {
             {
                 continue;
             }
+            // Hard Germany (#1351): if a newly captured non-capital, 0-VP, Forge-less city is
+            // the sole blocker to restoring +2 live VP Ruhr Foundries (with >= 4 Forged cities
+            // remaining), raze it when doing so immediately reaches victory, when spare Iron is
+            // exhausted, or when the town is below pop 4.
+            if self.faction == Faction::Germany
+                && self.difficulty == legatum_core::AiDifficulty::Hard
+                && self.forge_open()
+                && self.goal_pending()
+                && !city.original_capital
+                && crate::raze::held_vp_at_city(city) == 0
+                && !data::has_building(&detail.buildings, BuildingKind::Forge)
+                && self.ctx.own_cities.len() as i32 > data::GERMANY_GOAL_CITIES
+                && self.factories_missing() == 1
+            {
+                let v = self.view();
+                let wins_now = v
+                    .standings
+                    .iter()
+                    .find(|s| s.team == v.team)
+                    .is_some_and(|s| {
+                        s.target.saturating_sub(s.vp) <= legatum_core::goals::spec(self.faction).vp
+                    });
+                let spare_iron = v
+                    .supply
+                    .iter()
+                    .find(|s| s.resource == legatum_core::resources::Resource::Iron)
+                    .map_or(0, |s| s.spare);
+                if wins_now || spare_iron <= 0 || city.population < 4 {
+                    raze.push(city.id);
+                    continue;
+                }
+            }
             if self.decisions.raze_value > 0 {
                 if self.raze_by_value(i, city) {
                     raze.push(city.id);
@@ -3998,6 +4030,37 @@ impl Planner<'_> {
                     // its gates; it never revives one the gates refused (no sites, full pipeline).
                     let value = if value > 0 {
                         value - self.factory_goal_expansion_cost()
+                    } else {
+                        value
+                    };
+                    // Once Hard Germany has >= 4 cities and Iron Working, price the Ruhr
+                    // Foundries (+2 live VP) burden smoothly (mirroring Hard India's diwan_delay):
+                    // founding a pop-1 city immediately drops a held +2 VP goal or delays the
+                    // final 1-2 Foundries, and cannot take a Foundry at all without spare Iron.
+                    let value = if value > 0
+                        && self.faction == Faction::Germany
+                        && self.difficulty == legatum_core::AiDifficulty::Hard
+                        && self.forge_open()
+                        && cities >= data::GERMANY_GOAL_CITIES
+                    {
+                        let missing = self.factories_missing();
+                        let spare_iron = self
+                            .view()
+                            .supply
+                            .iter()
+                            .find(|s| s.resource == legatum_core::resources::Resource::Iron)
+                            .map_or(0, |s| s.spare);
+                        let goal_delay = if !self.goal_pending() || missing == 0 {
+                            2400
+                        } else if missing == 1 {
+                            1600
+                        } else if missing == 2 {
+                            1000
+                        } else {
+                            0
+                        };
+                        let iron_delay = if spare_iron <= missing as i32 { 800 } else { 0 };
+                        (value - goal_delay - iron_delay).max(0)
                     } else {
                         value
                     };
