@@ -698,6 +698,50 @@ fn pillage_pays_the_camp_and_a_hurt_raider_falls_back_home() {
 }
 
 #[test]
+fn scout_pillage_is_not_ordered_for_a_wounded_orphan() {
+    let mut s = peaceful();
+    let c = city(&mut s, 0, hex(5, 5), 2);
+    let farm = hex(2, 5);
+    improved(&mut s, c, farm, ImprovementKind::Farm);
+    let orphan = spawn(&mut s, UnitKind::Scout, farm);
+    s.units.get_mut(&orphan).unwrap().hp = RETREAT_HP - 1;
+
+    let (next, events) = run(&s, &no_orders());
+    assert!(!next.map.get(farm).unwrap().pillaged);
+    assert!(!events.iter().any(|event| matches!(
+        event,
+        Event::OrderFailed { player, .. } if player.is_barbarian()
+    )));
+
+    s.units.get_mut(&orphan).unwrap().kind = UnitKind::Spearman;
+    let (next, _) = run(&s, &no_orders());
+    assert!(next.map.get(farm).unwrap().pillaged);
+    assert!(next.units[&orphan].hp > RETREAT_HP - 1);
+}
+
+#[test]
+fn scout_pillage_is_not_planned_on_a_healthy_raid() {
+    let mut s = peaceful();
+    let c = city(&mut s, 0, hex(5, 5), 2);
+    let city = s.cities.get_mut(&c).unwrap();
+    city.buildings.insert(BuildingKind::Walls);
+    city.walls_level = 1;
+    let mine = hex(1, 5);
+    improved(&mut s, c, mine, ImprovementKind::Mine);
+    let raider = spawn(&mut s, UnitKind::Scout, hex(9, 5));
+    let plan = |s: &GameState| raid_plan(s, &s.units[&raider], &s.cities[&c], &mut BTreeSet::new());
+
+    assert_ne!(plan(&s), Act::Goto(mine));
+    s.units.get_mut(&raider).unwrap().pos = mine;
+    assert_ne!(plan(&s), Act::Pillage);
+
+    s.units.get_mut(&raider).unwrap().kind = UnitKind::Spearman;
+    assert_eq!(plan(&s), Act::Pillage);
+    s.units.get_mut(&raider).unwrap().pos = hex(9, 5);
+    assert_eq!(plan(&s), Act::Goto(mine));
+}
+
+#[test]
 fn plunder_buys_raiders_up_to_the_army_cap() {
     let mut s = peaceful();
     let camp_id = add_camp(&mut s, hex(8, 5));
