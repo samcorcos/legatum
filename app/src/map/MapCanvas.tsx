@@ -965,7 +965,10 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       // A founded city's or a finished building's celebration waits for its moment on the map too.
       const at = f.celebration.active?.at;
       const capT = at && f.anim ? (plan ? captureTime(plan, at) : null) ?? (mplan ? momentTime(mplan, at) : null) : null;
-      const celebStarted = capT != null && f.anim ? Math.max(f.celebration.started, f.anim.start + capT) : f.celebration.started;
+      // On the playback clock (speed-scaled, and waiting while the playback is held for its sprite sheets).
+      const celebStarted = capT != null && f.anim
+        ? Math.max(f.celebration.started, t + (capT - animT) / Math.max(0.25, f.anim.rate ?? 1))
+        : f.celebration.started;
       // A teammate's ping pulses the first time this viewer sees it (and always draws once, still); no ping, no work.
       let pingLive = false;
       const pingMarks: PingMark[] = f.pings.length ? [] : NO_PINGS;

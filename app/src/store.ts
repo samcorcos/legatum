@@ -472,6 +472,8 @@ export interface State {
   observer: ObserverState;
   observerPlay(): void;
   observerPause(): void;
+  /** Starts a playback held for its sprite sheets (`anim.hold`) at frame time `t`, if `plan` is still the one held. */
+  releaseHeldAnim(plan: CombatPlan, t: number): void;
   observerTogglePlay(): void;
   observerSetSpeed(speed: ObserverSpeed): void;
   observerStepForward(): void;
@@ -835,6 +837,8 @@ export const useGame = create<State>((set, get) => {
       playbackTimer = null;
       const cur = get();
       if (!cur.observer.active || !cur.observer.playing || cur.screen !== 'game') return;
+      // A playback held for its sprite sheets has not started yet: its release reschedules the step from the real clock.
+      if (cur.anim?.hold) return;
       cur.observerStepForward();
       if (!observerStepping && get().observer.playing && !get().views?.[0]?.finished) scheduleObserverStep();
     }, observerStepDelayMs(observer.speed, anim));
@@ -1266,13 +1270,11 @@ export const useGame = create<State>((set, get) => {
       error: null,
       lastHash: result.hash,
     });
-    if (prepSheets.length) {
+    if (plan && prepSheets.length) {
       // The clock starts on the first frame after the sheets decode (or fail, or time out): the shots, the sprites'
       // release frames and the battle sounds all run from that frame. A newer turn or a skip replaces the held anim.
-      void prepareUnitAnimSheets(prepSheets, unitSpriteMode(), SHEET_PREP_TIMEOUT_MS).then(() => requestAnimationFrame((t) => {
-        const held = get().anim;
-        if (held?.hold && held.plan === plan) set({ anim: { ...held, start: t, hold: undefined } });
-      }));
+      void prepareUnitAnimSheets(prepSheets, unitSpriteMode(), SHEET_PREP_TIMEOUT_MS)
+        .then(() => requestAnimationFrame((t) => get().releaseHeldAnim(plan, t)));
     }
     const client = get().client;
     if (!isTimelapseSpeed(obs)) {
@@ -2658,6 +2660,14 @@ export const useGame = create<State>((set, get) => {
       set({ observer: { ...observer, playing: true } });
       if (observer.cursor >= observer.history.length - 1) startPlanningAhead(true);
       scheduleObserverStep();
+    },
+
+    releaseHeldAnim: (plan, t) => {
+      const held = get().anim;
+      if (!held?.hold || held.plan !== plan) return;
+      set({ anim: { ...held, start: t, hold: undefined } });
+      // Observer autoplay budgets the next step from the released clock, not from when the turn resolved.
+      if (get().observer.playing && !observerStepping) scheduleObserverStep();
     },
 
     observerPause: () => {
