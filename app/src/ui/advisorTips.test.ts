@@ -91,7 +91,7 @@ describe('situational tips', () => {
     const people = ownerName(v, r.id);
     // The numbers are the city alarm's own forecast, as if the whole army stood beside the city.
     const ring = neighbors(city.pos);
-    const { forecast, perTurn } = captureForecast(v, city.id, enemies.map((u, i) => ({ ...u, pos: ring[i] })));
+    const { forecast } = captureForecast(v, city.id, enemies.map((u, i) => ({ ...u, pos: ring[i] })));
     const id = `tip:war:declared:${r.team}`;
     // Another tip last turn and an earlier war tip do not hold it back: it shows the turn the declaration arrives.
     const busy = { gold: v.turn - 1, [`war:${city.id}`]: v.turn - 2, '#war': 3 };
@@ -99,7 +99,7 @@ describe('situational tips', () => {
     expect(tip).toEqual({
       id, title: `${people} declared War`,
       why: `2 Spearmen stand near ${city.name}. If they all attack, ${city.name} ${forecast.text.charAt(0).toLowerCase()}${forecast.text.slice(1)}.`,
-      detail: `${city.name} loses about ${perTurn} health a turn to them. You have 1 military unit within 3 tiles: move it into or beside ${city.name}.`,
+      detail: `You have 1 military unit within 3 tiles: move it into ${city.name}.`,
       steps: [{ instruction: `Click ${city.name}.`, target: { kind: 'tile', hex: city.pos } },
         { instruction: `Build ${itemName(build, v.players.find((p) => p.id === v.me)?.faction)}.`, target: { kind: 'control', name: 'build', value: itemKey(build) } }],
       current: 0, acknowledge: true, tip: true,
@@ -123,7 +123,7 @@ describe('situational tips', () => {
     city.detail!.options.filter((o) => o.item.kind === 'Unit').forEach((o) => { o.resource_blocker = 'Needs Iron'; });
     const walls = city.detail!.options.find((o) => o.item.kind === 'Building' && o.item.building === 'Walls');
     const quiet = strategyTip(v, {}, false, null, [], null, {}, events, [])!;
-    expect(quiet.why).toBe(`None of their army is in sight. ${city.name} is your closest city to them.`);
+    expect(quiet.why).toBe(`No enemy army is within 6 tiles of ${city.name}. It is your closest city to them.`);
     expect(quiet.steps[1]).toEqual(walls
       ? { instruction: `Build ${itemName(walls.item, v.players.find((p) => p.id === v.me)?.faction)}.`, target: { kind: 'control', name: 'build', value: itemKey(walls.item) } }
       : { instruction: 'Build a defender or Walls.', target: null });

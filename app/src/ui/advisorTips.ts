@@ -99,7 +99,7 @@ function warTip(v: PlayerView, touch: boolean, selection: { kind: string; id: nu
 /** Turns into a game when a War declared on your team still gets its own forecast card. */
 export const EARLY_WAR_TURNS = 50;
 /** Tiles from a city that count its enemies and its own units in the early-war forecast. */
-const EARLY_WAR_ENEMY_RANGE = 6, EARLY_WAR_OWN_RANGE = 3;
+export const EARLY_WAR_ENEMY_RANGE = 6, EARLY_WAR_OWN_RANGE = 3;
 
 /**
  * An empire declared War on your team early in the game: the card names the city closest to its army, forecasts what
@@ -125,9 +125,9 @@ function earlyWarTip(v: PlayerView, touch: boolean, selection: { kind: string; i
   const people = empireOfPlayer(v, owner);
   const near = army.filter((u) => distance(u.pos, city.pos) <= EARLY_WAR_ENEMY_RANGE);
   const ring = neighbors(city.pos);
-  const { forecast, perTurn, wallsPerTurn } = captureForecast(v, city.id, near.map((u, i) => ({ ...u, pos: ring[i % ring.length] ?? city.pos })));
+  const { forecast } = captureForecast(v, city.id, near.map((u, i) => ({ ...u, pos: ring[i % ring.length] ?? city.pos })));
   const own = v.units.filter((u) => u.military && u.kind !== 'Scout' && teamOf(u.owner) === v.team && distance(u.pos, city.pos) <= EARLY_WAR_OWN_RANGE).length;
-  const pull = own ? `You have ${own} military ${own === 1 ? 'unit' : 'units'} within ${EARLY_WAR_OWN_RANGE} tiles: move ${own === 1 ? 'it' : 'them'} into or beside ${city.name}.`
+  const pull = own ? `You have ${own} military ${own === 1 ? 'unit' : 'units'} within ${EARLY_WAR_OWN_RANGE} tiles: move ${own === 1 ? 'it' : 'them'} into ${city.name}.`
     : `Move military units toward ${city.name}.`;
   const startable = (item: ProductionItem) => city.detail?.options.some((o) => itemKey(o.item) === itemKey(item) && !o.resource_blocker);
   const defends = (item: ProductionItem) => (item.kind === 'Unit' && UNIT_STATS[item.unit].military && item.unit !== 'Scout') || (item.kind === 'Building' && item.building === 'Walls');
@@ -137,10 +137,10 @@ function earlyWarTip(v: PlayerView, touch: boolean, selection: { kind: string; i
   const build = planned ?? options.find((i) => i.kind === 'Unit') ?? options[0];
   const faction = v.players.find((p) => p.id === v.me)?.faction;
   return { key: `war:declared:${enemy}`, kind: 'war', title: `${people} declared War`,
-    why: near.length ? `${forceText(near.map((u) => ({ kind: u.kind, faction: v.players.find((p) => p.id === u.owner)?.faction })))} ${near.length === 1 ? 'stands' : 'stand'} near ${city.name}. If they all attack, ${city.name} ${forecast.text.charAt(0).toLowerCase()}${forecast.text.slice(1)}.`
-      : `None of their army is in sight. ${city.name} is your closest city to them.`,
-    // The alarm's per-turn number, one sentence: the full breakdown is on the city alarm once they arrive.
-    detail: near.length ? `${(city.walls_hp ?? 0) > 0 ? `Its Walls lose about ${wallsPerTurn}` : `${city.name} loses about ${perTurn} health`} a turn to them. ${pull}` : pull,
+    why: near.length ? `${forceText(near.map((u) => ({ kind: u.kind, faction: v.players.find((p) => p.id === u.owner)?.faction })))} ${near.length === 1 ? 'stands' : 'stand'} near ${city.name}. If they all attack, ${city.name} ${forecast.text.startsWith('At ') ? 'is a' : forecast.text.charAt(0).toLowerCase()}${forecast.text.slice(1)}.`
+      : `No enemy army is within ${EARLY_WAR_ENEMY_RANGE} tiles of ${city.name}. It is your closest city to them.`,
+    // The forecast already carries the per-turn loss; the full breakdown is on the city alarm once they arrive.
+    detail: pull,
     current: selection?.kind === 'city' && selection.id === city.id ? 1 : 0,
     steps: [{ instruction: `${click(touch)} ${city.name}.`, target: tile(city.pos) },
       { instruction: build ? `Build ${itemName(build, faction)}.` : 'Build a defender or Walls.',
