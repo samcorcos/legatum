@@ -22,6 +22,18 @@ function save(people: Faction, war = false) {
   return { game: coreFixture(f), turn: f.turn };
 }
 
+async function meetingPlate(page: import('@playwright/test').Page) {
+  const plate = page.getByTestId('meeting-takeover');
+  const skip = page.getByTestId('moment-film').getByRole('button', { name: /^Skip/ });
+  // This tour covers the plate; cinematics-live.spec.ts covers playing the film.
+  await expect(plate.or(skip).first()).toBeVisible();
+  // The film may end on its own between this wait and the click.
+  await skip.evaluateAll((buttons) => (buttons[0] as HTMLButtonElement | undefined)?.click());
+  await expect(plate).toBeVisible();
+  await expect(page.locator('.moment-lane [data-settling="true"]')).toHaveCount(0);
+  return plate;
+}
+
 async function meet(page: import('@playwright/test').Page) {
   const view = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views![s.seat]; }) as PlayerView;
   const before = { ...view, diplomacy: { ...view.diplomacy, met: [] } };
@@ -30,7 +42,7 @@ async function meet(page: import('@playwright/test').Page) {
   expect(moments).toHaveLength(1);
   const report = { turn: view.turn, hash: '', events: [[]], moments: [moments], alarms: [[]], lines: [[]] };
   await page.evaluate((report) => (window as unknown as GameWindow).legatum.getState().set({ report, alarmSeen: [] }), report);
-  return page.getByTestId('meeting-takeover');
+  return meetingPlate(page);
 }
 
 test.describe.configure({ mode: 'parallel' });
@@ -74,8 +86,7 @@ for (const size of SIZES) test.describe(`first contact ${size.name}`, () => {
     moment.meeting!.members = [{ id: 1, faction: 'Egypt' }, { id: 2, faction: 'Switzerland' }];
     const report = { turn: view.turn, hash: '', events: [[]], moments: [[moment]], alarms: [[]], lines: [[]] };
     await page.evaluate((report) => (window as unknown as GameWindow).legatum.getState().set({ report, alarmSeen: [] }), report);
-    const plate = page.getByTestId('meeting-takeover');
-    await expect(plate).toBeVisible();
+    const plate = await meetingPlate(page);
     await expect(plate.locator('.mt-portrait')).toHaveCount(2);
     for (const col of ['meeting-strengths', 'meeting-prices']) {
       await expect(plate.getByTestId(col).locator('.mt-people-name')).toHaveText([/Egypt/i, /Switzerland/i]);
