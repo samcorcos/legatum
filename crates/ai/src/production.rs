@@ -3067,7 +3067,11 @@ impl Planner<'_> {
             // city shields it), then Walls, which end the rush era. Gene `walls_under_way`:
             // Walls already under way are finished, and a shooter two hexes out counts.
             let walls_kept = self.hard_defense() && self.decisions.walls_under_way > 0;
+            // Walls work waits while the city is under attack (`rules::cities::walls_work_blocked`):
+            // build something that can finish instead.
+            let walls_blocked = c.detail.as_ref().is_some_and(|d| d.walls_blocked);
             if walls_kept
+                && !walls_blocked
                 && let Some(item @ ProductionItem::Building { building }) =
                     c.detail.as_ref().and_then(|d| d.producing)
                 && data::building_family(building) == BuildingKind::Walls
@@ -3085,7 +3089,10 @@ impl Planner<'_> {
             };
             // Gene `swiss_playbook`: the Redoubt first; Gold buys the shooter if an attack
             // actually comes (`buy_emergency_defender`, door defense).
-            let first = if shooter_here || self.walls_beat_arrival(c) || self.redoubt_garrison() {
+            let first = if shooter_here
+                || (!walls_blocked && self.walls_beat_arrival(c))
+                || self.redoubt_garrison()
+            {
                 None
             } else {
                 composition::RANGED_LADDER
@@ -3100,7 +3107,7 @@ impl Planner<'_> {
             if let Some(item) = first.or_else(|| {
                 c.detail
                     .as_ref()
-                    .is_some_and(|d| d.options.iter().any(|o| o.item == walls))
+                    .is_some_and(|d| !d.walls_blocked && d.options.iter().any(|o| o.item == walls))
                     .then_some(walls)
             }) {
                 return self.early_choice(item, "anticipatory defense: shooter or Walls");
