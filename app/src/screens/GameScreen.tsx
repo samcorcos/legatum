@@ -133,11 +133,13 @@ const RightSidebar = memo(function RightSidebar() {
   const openDetails = useCallback(() => { useGame.getState().select(null); setDetails(true); }, []);
   const selection = useGame((s) => s.selection);
   useEffect(() => { if (selection) setDetails(false); }, [selection]);
+  // The Ping lesson needs Ping, which stands just above the sheet: the sheet stays short while it is up.
+  const pingLesson = useAdvisor((s) => s.showing === 'teamPing');
   return (
     <aside className="right-sidebar" aria-label="Empire sidebar">
       <SeatBar race={<VpTrack showGoal={!phone} />} onOpenDetails={phone ? openDetails : undefined} />
       {phone && <Minimap />}
-      {phone && details && <PhoneSheet label="This turn" onClose={() => setDetails(false)}><SeatBar phoneDetails /></PhoneSheet>}
+      {phone && details && <PhoneSheet label="This turn" onClose={() => setDetails(false)} collapse={pingLesson}><SeatBar phoneDetails /></PhoneSheet>}
       <PingControl />
     </aside>
   );

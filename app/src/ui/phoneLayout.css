@@ -45,6 +45,9 @@
   .phone-targeting .link { min-height: 44px; padding: 0 4px; border-bottom: 0; text-decoration: underline; text-underline-offset: 3px; }
   .game .right-sidebar > .ping-row { width: max-content; }
   .game .right-sidebar > .ping-row .ping-hint { text-align: right; }
+  /* Only its buttons take taps: the row's empty width and the hint must not swallow the map tap that places the ping. */
+  .game .right-sidebar > .ping-row { pointer-events: none; }
+  .game .right-sidebar > .ping-row > .btn { pointer-events: auto; }
   /* The open Lens is a panel of its own over the map. */
   .game .map-lenses[data-open='true'] { background: var(--tip-bg); border: var(--slip-border); padding: 6px 10px; box-shadow: 0 2px 10px #0002; }
 
@@ -103,7 +106,10 @@
   /* On a short screen an open sheet leaves no room for them, except the Lens while the advisor is teaching it. */
   @media (max-height: 699px) {
     .game:has(.phone-sheet):not(:has(.advisor-card[data-advisor-id='mapYields'])) .map-lenses,
-    .game:has(.phone-sheet) :is(.minimap-button, .ping-row) { display: none; }
+    .game:has(.phone-sheet) .minimap-button,
+    .game:has(.phone-sheet):not(:has(.advisor-card[data-advisor-id='teamPing'])) .ping-row { display: none; }
+    /* While the advisor teaches Ping, it stays, in the world map button's place just above the sheet. */
+    .game:has(.phone-sheet) .right-sidebar > .ping-row { bottom: var(--lens-bottom); }
   }
   .game:has(.phone-sheet[data-tall]) :is(.map-lenses, .minimap-button, .ping-row) { display: none; }
   /* A held sheet (aiming, or a lesson that needs the map tools) stays short: its handle is put away. */
