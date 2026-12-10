@@ -50,9 +50,10 @@ export function warmImages(urls: string[], idle: Idle = (globalThis as { request
 }
 
 /**
- * One lane for the sets below: each waits for the one asked for before it, so the first (the tech tree's) has the
- * connection to itself and is not sharing it three ways when the player opens the tree. The wait is capped at
- * `LANE_WAIT_MS` from when a set is asked for, so one stalled request cannot hold every later set.
+ * One lane for the sets below: each starts when the one asked for before it settles, so the first (the tech tree's)
+ * is not sharing the connection three ways when the player opens the tree. The wait is capped at `LANE_WAIT_MS` from
+ * when a set is asked for, so one stalled request cannot hold every later set; past that deadline later sets can
+ * start together and overlap. The lane orders when fetches start, not when the browser downloads or draws them.
  */
 export const LANE_WAIT_MS = 4000;
 let lane: Promise<void> = Promise.resolve();
@@ -81,7 +82,7 @@ export function warmTechTreeArt(view: PlayerView): void {
   if (!faction || !view.research || treeWarmed.has(faction)) return;
   treeWarmed.add(faction);
   // Six at once, a browser's limit per host: nothing else is warming yet, and the tree is the screen opened soonest.
-  // A fetch costs the main thread nothing and the pictures decode off it (`decoding = 'async'`).
+  // No idle wait between files; `decoding = 'async'` only hints that the browser may decode off the main thread.
   queueWarm(techTreeArtUrls(view.research, faction, (globalThis.devicePixelRatio ?? 1) >= 1.5), 6, (cb) => setTimeout(cb, 0));
 }
 
