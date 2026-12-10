@@ -98,7 +98,7 @@ export const YIELD_COLORS = {
   science: 'var(--y-science)',
 } as const;
 
-function hexToRgb(c: string): [number, number, number] {
+export function hexToRgb(c: string): [number, number, number] {
   const n = parseInt(c.slice(1), 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
