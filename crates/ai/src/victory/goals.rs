@@ -229,9 +229,8 @@ impl Planner<'_> {
         }
     }
 
-    /// Hard Germany (#1351): when 1-3 cities lack a Ruhr Foundry (`Forge`), route them through
-    /// `plan_faction_goal` so surplus Gold buys or builds the prerequisite Workshop (even while
-    /// Iron mines finish) and Ruhr Foundry to light up or restore the +2 VP Ruhr Foundries goal.
+    /// Hard Germany (#1351): route Forge-less cities through `plan_faction_goal` (closest to
+    /// Forge first) so surplus Gold buys or builds Workshop, pop<4 Granary, and Ruhr Foundry.
     fn foundry_steps(&self, steps: &mut Vec<(legatum_core::CityId, ProductionItem)>) {
         if self.faction != legatum_core::Faction::Germany
             || self.difficulty != legatum_core::AiDifficulty::Hard
@@ -247,7 +246,7 @@ impl Planner<'_> {
             .iter()
             .find(|s| s.resource == legatum_core::resources::Resource::Iron)
             .map_or(0, |s| s.spare);
-        let mut missing: Vec<(u8, legatum_core::CityId, bool, bool, i32)> = self
+        let mut missing: Vec<_> = self
             .ctx
             .own_cities
             .iter()
@@ -256,29 +255,24 @@ impl Planner<'_> {
                 if data::has_building(&d.buildings, BuildingKind::Forge) {
                     return None;
                 }
-                let has_workshop = data::has_building(&d.buildings, BuildingKind::Workshop);
-                let has_granary = data::has_building(&d.buildings, BuildingKind::Granary);
-                let tier = if has_workshop && city.population >= 4 {
-                    0
-                } else if has_workshop {
+                let ws = data::has_building(&d.buildings, BuildingKind::Workshop);
+                let gr = data::has_building(&d.buildings, BuildingKind::Granary);
+                let tier = if ws && city.population >= 4 {
+                    0u8
+                } else if ws {
                     1
                 } else {
                     2
                 };
-                Some((tier, city.id, has_workshop, has_granary, city.population))
+                Some((tier, city.id, ws, gr, city.population))
             })
             .collect();
-        if missing.is_empty() {
-            return;
-        }
         missing.sort_unstable_by_key(|&(tier, id, ..)| (tier, id));
-        let forge = building(BuildingKind::Forge);
-        let granary = building(BuildingKind::Granary);
-        for (_, id, has_workshop, has_granary, pop) in missing {
-            if has_workshop && pop < 4 && !has_granary {
-                steps.push((id, granary));
-            } else if spare_iron > 0 || !has_workshop {
-                steps.push((id, forge));
+        for (_, id, ws, gr, pop) in missing {
+            if ws && pop < 4 && !gr {
+                steps.push((id, building(BuildingKind::Granary)));
+            } else if spare_iron > 0 || !ws {
+                steps.push((id, building(BuildingKind::Forge)));
             }
         }
     }

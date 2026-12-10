@@ -2760,35 +2760,37 @@ mod tests {
 
     #[test]
     fn hard_germany_defaults_preserve_easy_normal_and_respect_explicit_overrides() {
-        use crate::scripted::ScriptedBrain;
+        use crate::scripted::ScriptedBrain as Brain;
         use legatum_core::PlayerId;
-
-        for difficulty in [AiDifficulty::Easy, AiDifficulty::Normal] {
-            let brain =
-                ScriptedBrain::with_difficulty(Faction::Germany, 1, PlayerId(0), difficulty);
-            assert_eq!(brain.base, Knobs::for_faction(Faction::Germany));
-            let d = brain.planner_decisions();
-            assert_eq!(d.walled_quota, 0);
-            assert_eq!(d.settler_chain_priority, 0);
-            assert_eq!(d.bronze_bias, 100);
+        for diff in [AiDifficulty::Easy, AiDifficulty::Normal] {
+            let b = Brain::with_difficulty(Faction::Germany, 1, PlayerId(0), diff);
+            let d = b.planner_decisions();
+            assert_eq!(b.base, Knobs::for_faction(Faction::Germany));
+            assert_eq!(
+                (d.walled_quota, d.settler_chain_priority, d.bronze_bias),
+                (0, 0, 100)
+            );
         }
-
-        let hard =
-            ScriptedBrain::with_difficulty(Faction::Germany, 1, PlayerId(0), AiDifficulty::Hard);
-        assert_eq!(hard.base, HARD_GERMANY_BASE_KNOBS);
-        let hd = hard.planner_decisions();
-        assert_eq!(hd.walled_quota, DecisionParams::default().walled_quota);
-        assert_eq!(hd.settler_chain_priority, 1200);
-        assert_eq!(hd.bronze_bias, 0);
-        assert_eq!(hd.walls_near_enemy_bonus, 150);
-        assert_eq!(hd.war_siege, 180);
-
-        let params: AiParams = serde_json::from_str(
-            r#"{"schema":1,"name":"germany-override","faction_overrides":{"Germany":{"war_siege":0}}}"#,
+        let h = Brain::with_difficulty(Faction::Germany, 1, PlayerId(0), AiDifficulty::Hard);
+        let d = h.planner_decisions();
+        assert_eq!(h.base, HARD_GERMANY_BASE_KNOBS);
+        assert_eq!(
+            (d.walled_quota, d.bronze_bias),
+            (DecisionParams::default().walled_quota, 0)
+        );
+        assert_eq!(
+            (
+                d.settler_chain_priority,
+                d.walls_near_enemy_bonus,
+                d.war_siege
+            ),
+            (1200, 150, 180)
+        );
+        let p: AiParams = serde_json::from_str(
+            r#"{"schema":1,"name":"g","faction_overrides":{"Germany":{"war_siege":0}}}"#,
         )
         .unwrap();
-        let over = params.decisions_for(Faction::Germany, AiDifficulty::Hard);
-        assert_eq!(over.war_siege, 0);
-        assert_eq!(over.walls_near_enemy_bonus, 150);
+        let o = p.decisions_for(Faction::Germany, AiDifficulty::Hard);
+        assert_eq!((o.war_siege, o.walls_near_enemy_bonus), (0, 150));
     }
 }

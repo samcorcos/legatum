@@ -1854,10 +1854,8 @@ impl Planner<'_> {
             {
                 continue;
             }
-            // Hard Germany (#1351): if a newly captured non-capital, 0-VP, Forge-less city is
-            // the sole blocker to restoring +2 live VP Ruhr Foundries (with >= 4 Forged cities
-            // remaining), raze it when doing so immediately reaches victory, when spare Iron is
-            // exhausted, or when the town is below pop 4.
+            // Hard Germany (#1351): raze a captured non-capital 0-VP Forge-less city if it is
+            // the sole blocker to immediately winning/holding via +2 live VP Ruhr Foundries.
             if self.faction == Faction::Germany
                 && self.difficulty == legatum_core::AiDifficulty::Hard
                 && self.forge_open()
@@ -1867,19 +1865,14 @@ impl Planner<'_> {
                 && !data::has_building(&detail.buildings, BuildingKind::Forge)
                 && self.ctx.own_cities.len() as i32 > data::GERMANY_GOAL_CITIES
                 && self.factories_missing() == 1
+                && self.view().standings.iter().any(|s| {
+                    s.team == self.view().team
+                        && s.target.saturating_sub(s.vp)
+                            <= legatum_core::goals::spec(self.faction).vp
+                })
             {
-                let v = self.view();
-                let wins_now = v
-                    .standings
-                    .iter()
-                    .find(|s| s.team == v.team)
-                    .is_some_and(|s| {
-                        s.target.saturating_sub(s.vp) <= legatum_core::goals::spec(self.faction).vp
-                    });
-                if wins_now {
-                    raze.push(city.id);
-                    continue;
-                }
+                raze.push(city.id);
+                continue;
             }
             if self.decisions.raze_value > 0 {
                 if self.raze_by_value(i, city) {
