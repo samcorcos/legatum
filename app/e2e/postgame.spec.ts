@@ -58,7 +58,8 @@ for (const size of SIZES) {
 
     for (const f of ['swiss-win', 'rival-win'] as PostGameFixture[]) {
       test(`end of game: ${f}`, async ({ page }) => {
-        test.setTimeout(90_000);
+        // Capturing each report tab can take longer on a shared Chromium runner.
+        test.setTimeout(180_000);
         await page.clock.install();
         await load(page, f);
         const reveal = page.getByTestId('game-reveal');
@@ -68,7 +69,8 @@ for (const size of SIZES) {
         await page.evaluate(() => document.getAnimations().forEach((a) => { a.pause(); a.currentTime = 2_200; }));
         await page.screenshot({ path: path.join(out, `${f}-reveal-mid-${size.width}x${size.height}.png`) });
         await page.evaluate(() => document.getAnimations().forEach((a) => a.play()));
-        await page.clock.runFor(6_200);
+        // Fire the reveal timer without replaying the map's intervening animation frames.
+        await page.clock.fastForward(6_200);
         await expect(reveal).toHaveAttribute('data-settled', 'true');
         await snap(page, `${f}-reveal`, size);
         await fits(page, size);
