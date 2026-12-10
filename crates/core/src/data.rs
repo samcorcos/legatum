@@ -205,7 +205,7 @@ pub const RAILWAYS_ROADWORKS_RANGE: i32 = 12;
 /// Inca Mit'a moneyless economy (#1218): 0 Gold, free upgrades, 0 Gold upkeep, -3 Food/turn per military unit past 2.
 pub const INCA_MITA_PRODUCTION_PERCENT: i32 = 0;
 pub const INCA_MITA_ARMY_FOOD_UPKEEP: i32 = 3;
-/// Inca Warak'aq (replaces Composite Archer): +20% ranged strength when shooting from Hills.
+/// Inca Warak'aq (replaces Archer): +20% ranged strength when shooting from Hills.
 pub const WARAKAQ_HILLS_BONUS_PERCENT: i32 = 20;
 /// Inca Tambos (replaces Roadworks): half cost, extended range, +1 Food instead of +1 Gold, +10 heal.
 pub const TAMBOS_COST: i32 = 70;
@@ -1439,7 +1439,7 @@ pub fn special_unit(faction: Faction) -> UnitKind {
         Faction::Egypt => UnitKind::Archer,
         Faction::Rome => UnitKind::Phalangite,
         Faction::Russia => UnitKind::Cavalry,
-        Faction::Inca => UnitKind::CompositeArcher,
+        Faction::Inca => UnitKind::Archer,
     }
 }
 
@@ -1448,11 +1448,9 @@ pub fn no_gold_rules(off: FactionRuleSet, faction: Faction) -> bool {
     faction == Faction::Inca && !off.contains(FactionRule::IncaMita)
 }
 
-/// Whether this faction's unit of this kind is an Inca Warak'aq (replaces Composite Archer).
+/// Whether this faction's unit of this kind is an Inca Warak'aq (replaces Archer).
 pub fn is_warakaq_rules(off: FactionRuleSet, faction: Faction, kind: UnitKind) -> bool {
-    faction == Faction::Inca
-        && kind == UnitKind::CompositeArcher
-        && !off.contains(FactionRule::IncaWarakaq)
+    faction == Faction::Inca && kind == UnitKind::Archer && !off.contains(FactionRule::IncaWarakaq)
 }
 
 /// Whether this faction's Roadworks is an Inca Tambos.
@@ -2021,7 +2019,7 @@ pub fn unit_name_for(faction: Faction, kind: UnitKind) -> &'static str {
         (Faction::Germany, UnitKind::Tank) => "Panzer",
         (Faction::Egypt, UnitKind::Archer) => "Chariot Archer",
         (Faction::Russia, UnitKind::Cavalry) => "Cossack",
-        (Faction::Inca, UnitKind::CompositeArcher) => "Warak'aq",
+        (Faction::Inca, UnitKind::Archer) => "Warak'aq",
         _ => unit_name(kind),
     }
 }

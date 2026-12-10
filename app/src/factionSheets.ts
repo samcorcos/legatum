@@ -130,7 +130,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     pairs: [
       { strength: `Mit'a: free unit upgrades, and 0 Gold upkeep for armies, cities, and Alliances.`, strengthDetail: `Unit upgrades cost 0 Gold, and armies, cities, and Alliances pay no Gold upkeep.`, price: `No Gold at all; each military unit past two costs ${RULES.incaMitaArmyFoodUpkeep} Food/turn from your cities.`, strengthIcon: 'yield-production', priceIcon: 'yield-food' },
       { strength: `Tambos replaces Roadworks (${RULES.tambosCost} Production, ${RULES.tambosRange}/${RULES.railwaysTambosRange} tile range, +1 Food, +${RULES.tambosHealBonus} health heal).`, strengthIcon: 'building-roadworks', onCard: true },
-      specialRow('Inca', 'unit-compositearcher'),
+      specialRow('Inca', 'unit-archer'),
     ],
     counteredBy: `Raid undefended cities (Inca cannot emergency rush-buy with Gold) and force army builds or take Food cities to knock Inca below +${RULES.incaGranariesNetFood} net Food.`,
   },

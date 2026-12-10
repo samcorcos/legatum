@@ -293,10 +293,14 @@ fn mita_production_bonus_free_upgrades_and_army_food_upkeep() {
 #[test]
 fn warakaq_ignores_hills_forest_move_penalty_and_gains_high_ground_bonus() {
     let mut s = flat_game(Faction::Inca, Faction::Rome);
-    assert_eq!(data::special_unit(Faction::Inca), UnitKind::CompositeArcher);
+    assert_eq!(data::special_unit(Faction::Inca), UnitKind::Archer);
+    assert_eq!(
+        data::unit_name_for(Faction::Inca, UnitKind::Archer),
+        "Warak'aq"
+    );
     assert_eq!(
         data::unit_name_for(Faction::Inca, UnitKind::CompositeArcher),
-        "Warak'aq"
+        "Composite Archer"
     );
 
     let hills = Hex::new(6, 6);
@@ -306,9 +310,9 @@ fn warakaq_ignores_hills_forest_move_penalty_and_gains_high_ground_bonus() {
     s.map.get_mut(forest).unwrap().terrain = Terrain::Forest;
     s.map.get_mut(enemy_hex).unwrap().terrain = Terrain::Grassland;
 
-    let w = legatum_core::game::spawn_unit(&mut s, P0, UnitKind::CompositeArcher, hills);
-    let r = legatum_core::game::spawn_unit(&mut s, P1, UnitKind::CompositeArcher, hills);
-    // Warak'aq pays 1 move into Forest/Hills; Rome's CompositeArcher pays 2.
+    let w = legatum_core::game::spawn_unit(&mut s, P0, UnitKind::Archer, hills);
+    let r = legatum_core::game::spawn_unit(&mut s, P1, UnitKind::Archer, hills);
+    // Warak'aq pays 1 move into Forest/Hills; Rome's Archer pays 2.
     assert_eq!(s.unit_step_cost(&s.units[&w], forest), Some(1));
     assert_eq!(s.unit_step_cost(&s.units[&r], forest), Some(2));
     s.units.get_mut(&w).unwrap().pos = Hex::new(5, 6);
@@ -327,8 +331,7 @@ fn warakaq_ignores_hills_forest_move_penalty_and_gains_high_ground_bonus() {
     let view = player_view(&s, P0);
     let fc =
         forecast_attack_mode(&view, w, enemy_hex, AttackMode::Ranged).expect("ranged forecast");
-    let expected_bonus =
-        data::unit_stats_for(Faction::Inca, UnitKind::CompositeArcher).ranged * 20 / 100;
+    let expected_bonus = data::unit_stats_for(Faction::Inca, UnitKind::Archer).ranged * 20 / 100;
     assert!(
         fc.attacker_strength
             .parts
@@ -473,7 +476,7 @@ fn inca_ablation_switches_disable_each_rule() {
     assert!(!data::is_warakaq_rules(
         off,
         Faction::Inca,
-        UnitKind::CompositeArcher
+        UnitKind::Archer
     ));
     assert_eq!(
         data::building_stats_for_rules(off, Faction::Inca, BuildingKind::Roadworks).cost,

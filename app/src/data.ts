@@ -531,7 +531,7 @@ export const swissInterestRule = (): string => `Every ${RULES.swissInterestThres
 /** Unique-piece prose where a faction has more than one piece. */
 const PIECE_TEXT: Partial<Record<Faction, Partial<Record<string, string>>>> = {
   Byzantium: { 'u:Pikeman': BYZANTIUM_LEGIONARY },
-  Inca: { 'u:CompositeArcher': `Inca slinger. Strikes from ${UNIT_STATS.CompositeArcher.range} tiles away, and the target can't hit back.` },
+  Inca: { 'u:Archer': `Inca slinger. Strikes from ${UNIT_STATS.Archer.range} tiles away, and the target can't hit back.` },
 };
 /** The build card's own line for a faction piece: the effect first, short enough to read whole in
  * the production list (the tooltip keeps the full text). */
@@ -554,7 +554,7 @@ const CARD_SUMMARY: Partial<Record<Faction, Partial<Record<string, string>>>> = 
   Athens: { 'b:Library': '+5 Science' },
   Egypt: { 'u:Archer': `${RULES.specialUnitNumbers.chariotArcherMoves} moves, +${RULES.specialUnitNumbers.chariotArcherVolleyPercent}% shooting melee units; Forest or Hills take its whole turn` },
   Russia: { 'u:Cavalry': `+${RULES.cossackHomelandPercent}% combat strength in or next to own territory` },
-  Inca: { 'u:CompositeArcher': `Hills & Forest cost 1 move; +${RULES.specialUnitNumbers.warakaqHillsBonusPercent}% ranged strength from Hills` },
+  Inca: { 'u:Archer': `Hills & Forest cost 1 move; +${RULES.specialUnitNumbers.warakaqHillsBonusPercent}% ranged strength from Hills` },
 };
 
 /** Core `goals::spec`, exported with the rules: every number a goal counts toward comes from here. */
@@ -722,7 +722,7 @@ export const FACTION_INFO: Record<Faction, FactionInfo> = {
   Athens: factionInfo("athens", "Athens", "Debate in the agora. Study at the Lyceum.", "Every ruin also gives you 20 Science.", uniquePieceText(UNIQUE_PIECE.Athens), goalLine('Athens'), `Markets yield only +1 Gold instead of +3, at the normal ${RULES.buildingStats.Market.cost} Production cost. A rival that captures one of your cities gets one free technology you know and it lacks (once per city for each rival).`),
   Rome: factionInfo('rome', 'Rome', 'Serve the legion. Earn the land.', 'A full-health melee veteran (level 1 or higher) can found a city; the unit is consumed.', 'Legionary replaces the Phalangite: a city it founds starts at population 2. ' + uniquePieceText(UNIQUE_PIECE.Rome), goalLine('Rome'), 'Rome cannot train or buy Settlers.'),
   Russia: factionInfo('russia', 'Russia', 'Endless land. Endless levies.', 'Mass Conscription: land military units (melee, ranged, mounted; not Scouts or Aircraft) cost 50% Production and 50% Gold.', `Cossack replaces Cavalry: +${RULES.cossackHomelandPercent}% combat strength in or next to own territory. ` + uniquePieceText(UNIQUE_PIECE.Russia), goalLine('Russia'), 'Every land military unit requires city population 2+ and consumes 1 population on training or purchase.'),
-  Inca: factionInfo('inca', 'Inca', 'Stone, roads, and full granaries — no coin.', `Mit'a moneyless economy: unit upgrades cost 0 Gold, and zero Gold upkeep for armies, cities, or Alliances.`, 'Warak\'aq replaces the Composite Archer: ignores Hills & Forest movement penalties and gets +20% ranged strength from Hills. ' + uniquePieceText(UNIQUE_PIECE.Inca), goalLine('Inca'), `The Inca use no Gold (no Gold income, Gold buildings, Gold purchases, or Gold deals). Each military unit beyond the first two costs ${RULES.incaMitaArmyFoodUpkeep} Food per turn from your cities.`),
+  Inca: factionInfo('inca', 'Inca', 'Stone, roads, and full granaries — no coin.', `Mit'a moneyless economy: unit upgrades cost 0 Gold, and zero Gold upkeep for armies, cities, or Alliances.`, 'Warak\'aq replaces the Archer: ignores Hills & Forest movement penalties and gets +20% ranged strength from Hills. ' + uniquePieceText(UNIQUE_PIECE.Inca), goalLine('Inca'), `The Inca use no Gold (no Gold income, Gold buildings, Gold purchases, or Gold deals). Each military unit beyond the first two costs ${RULES.incaMitaArmyFoodUpkeep} Food per turn from your cities.`),
 
 };
 
@@ -991,7 +991,7 @@ const FACTION_UNIT_ICON: Partial<Record<Faction, Partial<Record<UnitKind, string
   Mongols: { Cataphract: 'unit-keshig' }, Sparta: { Spearman: 'unit-spartanhoplite' },
   Aztecs: { Spearman: 'unit-eaglewarrior' }, Egypt: { Archer: 'unit-chariot-archer' }, Celts: { Phalangite: 'unit-gaesatae' }, Athens: { CompositeArcher: 'unit-peltast' },
   India: { Knight: 'unit-warelephant' }, Switzerland: { Pikeman: 'unit-reislaufer' }, Germany: { Tank: 'unit-panzer' },
-  Inca: { CompositeArcher: 'unit-compositearcher' },
+  Inca: { Archer: 'unit-archer' },
 };
 const FACTION_BUILDING_ICON: Partial<Record<Faction, Partial<Record<BuildingKind, string>>>> = {
   Switzerland: { Walls: 'building-alpineredoubt' }, Germany: { Forge: 'building-foundry' },

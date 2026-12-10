@@ -154,7 +154,7 @@ faction_rules! {
     // Inca Mit'a moneyless economy (rules 126, #1218): 0 Gold, 0 Gold upgrades and
     // upkeep, army upkeep paid in Food (-3 Food/turn per military unit beyond 2).
     IncaMita => ("inca_mita", Inca, Strength),
-    // Inca Warak'aq (rules 126, #1218): replaces Composite Archer; ignores Hills/Forest movement
+    // Inca Warak'aq (rules 127, #1300): replaces Archer; ignores Hills/Forest movement
     // penalties and gains +20% ranged strength when attacking from Hills.
     IncaWarakaq => ("inca_warakaq", Inca, Strength),
     // Inca Tambos (rules 126, #1218): replaces Roadworks; 70 Prod, 10/14 hex range, +1 Food,

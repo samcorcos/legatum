@@ -6339,7 +6339,7 @@
       "Tank": "Panzer"
     },
     "Inca": {
-      "CompositeArcher": "Warak'aq",
+      "Archer": "Warak'aq",
       "Roadworks": "Tambos"
     },
     "India": {
@@ -12165,7 +12165,7 @@
   "romeBarbarianBonusPercent": 50,
   "russiaConscriptionCostPercent": 50,
   "russiaScorchedEarthMinImprovements": 20,
-  "saveVersion": 126,
+  "saveVersion": 127,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,
@@ -12211,7 +12211,7 @@
     "Celts": "Phalangite",
     "Egypt": "Archer",
     "Germany": "Tank",
-    "Inca": "CompositeArcher",
+    "Inca": "Archer",
     "India": "Knight",
     "Mongols": "Cataphract",
     "Rome": "Phalangite",

@@ -182,7 +182,7 @@ fn migrate_legacy_walls(value: &mut Value) {
 
 pub const UPGRADABLE_RULES_VERSION: u32 = 49;
 
-/// Read a rules-49 to rules-125 saved state as a current (rules-126) one, for analysis that starts from
+/// Read a rules-49 to rules-126 saved state as a current (rules-127) one, for analysis that starts from
 /// recorded positions which cannot be regenerated (hill-climb do-no-harm states). `json` is a save
 /// (`save_version` 49 to 125) or a bare state line with no `save_version` (`audit_states` output; a
 /// line carrying `capitals_taken` is read as rules 49, any other as rules 50 or later). See
@@ -554,7 +554,8 @@ mod tests {
         // Rules 124: Mongols start with a Horseman and a Scout (#1204); save shape unchanged.
         // Rules 125: Russia joins (#1217): Mass Conscription, Cossack, Zemstvo, Scorched Earth (`Player::scorched_earth_used` defaults false).
         // Rules 126: Inca joins (#1218); save shape unchanged.
-        assert_eq!(legatum_core::RULES_VERSION, 126);
+        // Rules 127: Inca Warak'aq replaces Archer instead of Composite Archer (#1300); save shape unchanged.
+        assert_eq!(legatum_core::RULES_VERSION, 127);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);
@@ -577,7 +578,7 @@ mod tests {
         );
         assert_eq!(state.cities[&city].producing, Some(grow), "{events:?}");
         let save = state_to_json(&state);
-        assert!(save.contains("\"save_version\":126"));
+        assert!(save.contains("\"save_version\":127"));
         assert!(!save.contains("capitals_taken"));
         assert!(
             state
@@ -588,12 +589,12 @@ mod tests {
         assert!(save.contains("\"Grow\""));
         assert_eq!(parse_state(&save).unwrap(), state);
         let mut old: Value = serde_json::from_str(&save).unwrap();
-        old["save_version"] = Value::from(125);
+        old["save_version"] = Value::from(126);
         assert!(
             parse_state(&old.to_string())
                 .unwrap_err()
                 .contains(&format!(
-                    "incompatible rules version: saved Some(125), current {}",
+                    "incompatible rules version: saved Some(126), current {}",
                     legatum_core::RULES_VERSION
                 ))
         );
