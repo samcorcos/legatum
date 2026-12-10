@@ -332,6 +332,8 @@ it('a forecast disband is a pending decision until production or upkeep changes'
   expect(pendingDecisions(v, [{ type: 'SetProduction', city: c.id, item: { kind: 'Building', building: 'Granary' } }]).some((d) => d.kind === 'treasury')).toBe(false);
   const unit = v.units.find((u) => u.owner === v.me)!;
   expect(pendingDecisions(v, [{ type: 'DisbandUnit', unit: unit.id }]).some((d) => d.kind === 'treasury')).toBe(false);
+  v.aircraft = [{ id: 900, owner: v.me, kind: 'Bomber', city: c.id, hp: 100 }];
+  expect(pendingDecisions(v, [{ type: 'DisbandUnit', unit: 900 }]).some((d) => d.kind === 'treasury')).toBe(true);
   // An existing unit at risk targets that unit.
   v.economy.bankruptcy.disband = { unit: unit.id, kind: unit.kind, pos: unit.pos, city: null };
   expect(pendingDecisions(v, []).find((d) => d.kind === 'treasury')).toMatchObject({ target: { kind: 'unit', id: unit.id } });

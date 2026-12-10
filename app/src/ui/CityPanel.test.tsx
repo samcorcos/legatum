@@ -72,6 +72,7 @@ it('shows Raze loot, confirms the order, and explains protected cities', async (
 });
 
 it('hides raze Gold and Swiss capture-bounty Gold hints for moneyless Inca Mitâ€™a', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
   const { city, view } = await renderCity();
   view.players = view.players.map((p) => (p.id === view.me ? { ...p, faction: 'Inca' } : { ...p, faction: 'Switzerland' }));
   city.population = 3;
@@ -81,6 +82,14 @@ it('hides raze Gold and Swiss capture-bounty Gold hints for moneyless Inca Mitâ€
   expect(container.querySelector('[data-testid="city-raze"]')!.textContent).not.toContain('Gold');
   act(() => container.querySelector<HTMLButtonElement>('[data-testid="city-raze"] button')!.click());
   expect(container.querySelector('[data-testid="raze-confirm"]')!.textContent).not.toContain('Gold');
+
+  // Moneyless Inca production cards omit the empty Buy column (.production-secondary) and Gold upkeep lines.
+  expect(container.querySelectorAll('.production-choice')).not.toHaveLength(0);
+  expect(container.querySelectorAll('.production-secondary')).toHaveLength(0);
+  expect(container.querySelectorAll('.production-choice.no-secondary').length).toBeGreaterThan(0);
+  expect(container.querySelectorAll('.prod-upkeep')).toHaveLength(0);
+  expect(container.textContent).not.toContain('Upkeep:');
+  expect(container.textContent).not.toContain('No upkeep');
 
   // Enemy Swiss city with a capture_bounty on the view must not advertise Gold to Inca.
   const swissCity = { ...city, id: 91, owner: 1, visible: true, capture_bounty: 240, detail: null };

@@ -10,6 +10,7 @@ import type { Order, PlayerId, PlayerView } from '../types';
 import { Amount } from './Amounts';
 import { PortraitRoundel } from './premium';
 import { GoldStepper } from './GoldStepper';
+import { isNoGoldPlayer } from '../data';
 import { GIFT_ARRIVES, freeGold, promisedGold } from '../deals';
 import { goldAfterPurchases } from './productionPurchases';
 import { QueuedDiplomacyLine, useJustQueued } from './QueuedDiplomacyLine';
@@ -32,8 +33,9 @@ export function giftForecast(view: PlayerView, to: PlayerId, amount: number, ord
 
 export function TeamGifts({ view }: { view: PlayerView }) {
   const orders = useGame((s) => s.orders[s.seat] ?? []);
-  const mates = view.players.filter((p) => p.team === view.team && p.id !== view.me && p.alive);
-  if (!mates.length || view.finished) return null;
+  if (isNoGoldPlayer(view) || view.finished) return null;
+  const mates = view.players.filter((p) => p.team === view.team && p.id !== view.me && p.alive && !isNoGoldPlayer(view, p.id));
+  if (!mates.length) return null;
   return <section className="team-gifts" aria-label="Your team" data-testid="team-gifts">
     <h4 className="diplomacy-section">Your team</h4>
     <ul className="empire-list">

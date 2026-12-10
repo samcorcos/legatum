@@ -147,6 +147,21 @@ pub fn order_unit(order: &Order) -> Option<UnitId> {
     }
 }
 
+pub(super) fn remove_disbanded(state: &mut GameState, id: UnitId) {
+    if state.units.remove(&id).is_none() {
+        state.aircraft.retain(|a| a.id != id);
+    }
+}
+
+fn disband(state: &mut GameState, player: PlayerId, id: UnitId, events: &mut Vec<Event>) {
+    remove_disbanded(state, id);
+    events.push(Event::UnitDisbanded {
+        unit: id,
+        owner: player,
+        reason: "Disbanded by order".into(),
+    });
+}
+
 /// Gold to upgrade a unit of this kind, if it has an upgrade.
 pub fn upgrade_cost(kind: UnitKind) -> Option<i32> {
     upgrade_cost_for(Faction::India, kind)
@@ -459,6 +474,18 @@ pub(crate) fn validate_unit_order(
     view: &mut Option<PlayerView>,
 ) -> Result<(), String> {
     let id = order_unit(order).expect("unit order");
+    if matches!(order, Order::DisbandUnit { .. })
+        && let Ok((aircraft, _)) = super::air::own_plane(state, player, id)
+    {
+        return if acted.insert(id) {
+            Ok(())
+        } else {
+            Err(format!(
+                "Your {} already has an order this turn (one per aircraft)",
+                data::unit_name_for(state.player(player).faction, aircraft.kind)
+            ))
+        };
+    }
     let u = state
         .units
         .get(&id)
@@ -974,9 +1001,22 @@ pub fn apply_unit_orders(
         let mut view = None;
         for order in os.iter() {
             let Some(id) = order_unit(order) else {
+                if let Some(plane) = super::air::mission_plane(order)
+                    && super::air::own_plane(state, player, plane).is_ok()
+                {
+                    acted.insert(plane);
+                }
                 continue;
             };
             let fail = |reason: String| Event::OrderFailed { player, reason };
+            let unit = state.units.get(&id).filter(|u| u.owner == player);
+            if unit.is_none()
+                && !(matches!(order, Order::DisbandUnit { .. })
+                    && super::air::own_plane(state, player, id).is_ok())
+            {
+                events.push(fail(NO_SUCH_UNIT.into()));
+                continue;
+            }
             if !acted.insert(id) {
                 events.push(fail(format!(
                     "Unit {} already had an order this turn; extra order ignored",
@@ -984,8 +1024,8 @@ pub fn apply_unit_orders(
                 )));
                 continue;
             }
-            let Some(u) = state.units.get(&id).filter(|u| u.owner == player) else {
-                events.push(fail(NO_SUCH_UNIT.into()));
+            let Some(u) = unit else {
+                disband(state, player, id, events);
                 continue;
             };
             if let Some(reason) = occupation_refusal(state, u, order) {
@@ -1146,14 +1186,7 @@ pub fn apply_unit_orders(
                         events.push(fail(format!("Unit {} cannot found a city", id.0)));
                     }
                 }
-                Order::DisbandUnit { .. } => {
-                    state.units.remove(&id);
-                    events.push(Event::UnitDisbanded {
-                        unit: id,
-                        owner: player,
-                        reason: "Disbanded by order".into(),
-                    });
-                }
+                Order::DisbandUnit { .. } => disband(state, player, id, events),
                 Order::RangedAttack { target, .. } => {
                     let u = state.units.get_mut(&id).expect("unit");
                     u.goto = None;

@@ -3,7 +3,7 @@ import { pledgesWithWar } from './rivalWin';
 import { atWar, peacefulAt, peacefulRangedAt, queueDiplomacy, unqueuedTeams, warDeclaration, warQueuedNow } from './diplomacy';
 import { isReadOnlyObserver, useGame } from './store';
 import type { Hex, Order, PlayerView, TeamId, UnitView, VeteranPerk } from './types';
-import { clearUnitOrder, pendingUnitOrder, setAirOrder, setPromoteOrder, setRenameOrder, setUnitOrder, unitsNeedingOrders } from './orders';
+import { clearAirOrder, clearUnitOrder, pendingUnitOrder, setAirOrder, setPromoteOrder, setRenameOrder, setUnitOrder, unitsNeedingOrders } from './orders';
 import { distance, hexEq, tileIndex } from './hex';
 import { shotBlockReason } from './los';
 import { feel } from './feel';
@@ -31,6 +31,14 @@ export function selectedOwnUnit(): UnitView | null {
   const id = s.selection.id;
   const u = v.units.find((x) => x.id === id);
   return u && u.owner === v.me ? u : null;
+}
+
+function selectedOwnAircraft() {
+  const s = st();
+  const v = seatView();
+  if (!v || v.finished || isReadOnlyObserver(s) || s.selection?.kind !== 'air') return undefined;
+  const id = s.selection.id;
+  return v.aircraft?.find((plane) => plane.id === id && plane.owner === v.me);
 }
 
 /** Enemy (other team) unit or city at a hex, if any is known. */
@@ -379,6 +387,12 @@ export function foundCitySelected() {
 }
 
 export function disbandSelected() {
+  const aircraft = selectedOwnAircraft();
+  if (aircraft) {
+    st().editOrders((orders) => setAirOrder(orders, { type: 'DisbandUnit', unit: aircraft.id }), 'commit');
+    st().set({ air: { plane: null, what: null, hover: null } });
+    return;
+  }
   const u = selectedOwnUnit();
   if (!u || lockedRefusal(u)) return;
   issue({ type: 'DisbandUnit', unit: u.id });
@@ -454,6 +468,11 @@ export function pillageSelected() {
 }
 
 export function cancelSelected() {
+  const aircraft = selectedOwnAircraft();
+  if (aircraft) {
+    st().editOrders((orders) => clearAirOrder(orders, aircraft.id));
+    return;
+  }
   const u = selectedOwnUnit();
   if (u) st().editOrders((o) => clearUnitOrder(o, u.id));
 }

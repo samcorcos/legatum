@@ -147,7 +147,7 @@ for (const size of SIZES) {
       const bomber = plane(page, 900);
       await expect(bomber).toContainText('no targets within 8 tiles');
       await expect(bomber).toContainText('No enemy unit or city is visible within 8 tiles of Waypost Seven');
-      await expect(bomber.getByRole('button')).toHaveText(['Recon…A', 'Wait for targetF', 'Skip this turnSpace', 'Rebase…R']);
+      await expect(bomber.getByRole('button', { name: /^(Recon|Wait for target|Stay on guard|Skip this turn|Rebase)/ })).toHaveText(['Recon…A', 'Wait for targetF', 'Skip this turnSpace', 'Rebase…R']);
       await expect(bomber.getByRole('button', { name: /Rebase/ })).toBeDisabled();
       await shot(page, size.name, 'queue-idle-bomber');
       await bomber.locator('button[aria-keyshortcuts="Space"]').click();
@@ -157,7 +157,7 @@ for (const size of SIZES) {
       const fighter = plane(page, 901);
       await expect(fighter).toHaveAttribute('data-air-state', 'guard');
       await expect(fighter).toContainText('Needs orders · on guard over 4 tiles around Waypost Seven');
-      await expect(fighter.getByRole('button')).toHaveText(['Recon…A', 'Stay on guardF', 'Skip this turnSpace', 'Rebase…R']);
+      await expect(fighter.getByRole('button', { name: /^(Recon|Wait for target|Stay on guard|Skip this turn|Rebase)/ })).toHaveText(['Recon…A', 'Stay on guardF', 'Skip this turnSpace', 'Rebase…R']);
       await expect(fighter.getByRole('button', { name: /Rebase/ })).toBeDisabled();
       // The map rings what they cover: the Bomber's 8, the Fighter's strike 5 and guard 4, widest first, each labelled.
       await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatumMap.air?.rings)).toEqual([[8, 'Bomber strikes 8 tiles'], [5, 'Fighter strikes 5 tiles'], [4, 'Fighter guards 4 tiles']]);
@@ -170,6 +170,30 @@ for (const size of SIZES) {
       await shot(page, size.name, 'city-air-wing-guard');
       // Both answered: ending the turn no longer asks about the air wing.
       expect(await store(page, (s) => s.airHeld[s.views![s.seat].me].planes)).toEqual([900]);
+    });
+
+    test('disband queues from the Air Wing and Shift+X, and frees the slot after resolution', async ({ page }) => {
+      const setup = await start(page, { enemies: false });
+      await openPlane(page, 900);
+      const bomber = plane(page, 900);
+      const disband = bomber.getByRole('button', { name: /^Disband/ });
+      await expect(disband).toBeVisible();
+      await shot(page, size.name, 'disband-available');
+      await disband.click();
+      const orders = () => store(page, (s) => s.orders[s.seat].filter((o) => o.type === 'DisbandUnit'));
+      await expect.poll(orders).toEqual([{ type: 'DisbandUnit', unit: 900 }]);
+      await expect(bomber).toContainText('Disbands at turn end');
+      await shot(page, size.name, 'disband-queued');
+      await bomber.getByRole('button', { name: /^Cancel order/ }).click();
+      await expect.poll(orders).toEqual([]);
+      await page.locator('[data-game-map]').focus();
+      await page.keyboard.press('Shift+X');
+      await expect.poll(orders).toEqual([{ type: 'DisbandUnit', unit: 900 }]);
+      await endPlanning(page);
+      await expect(page.getByTestId('turn-number')).toHaveText('3', { timeout: 25_000 });
+      await openCity(page, setup.own);
+      await expect(page.locator('.city-hangar')).toContainText('Hangar 1 / 2');
+      expect(await store(page, (s) => s.views![s.seat].aircraft?.filter((p) => p.id === 900))).toEqual([]);
     });
 
     test('aircraft shortcuts open available pickers and explain a full hangar', async ({ page }) => {

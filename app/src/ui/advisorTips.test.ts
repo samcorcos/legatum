@@ -584,4 +584,23 @@ describe('coalition tip', () => {
     // The plan only allies: the ordinary Alliance tip, on the friend's row.
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan.slice(1))?.id).toBe(`tip:ally:${friend}`);
   });
+
+  it('describes Inca upgrades as free instead of 0 Gold and never suggests spending Gold', async () => {
+    const v = await game(40);
+    v.players = v.players.map((p) => (p.id === v.me ? { ...p, faction: 'Inca', army: 20 } : { ...p, army: 20 }));
+    const city = mine(v);
+    const unit = v.units.find((u) => u.owner === v.me && u.military && u.kind !== 'Scout')!;
+    unit.pos = city.pos;
+    unit.kind = 'Spearman';
+    Object.assign(unit, { upgrade_to: 'Phalangite', upgrade_cost: 0, upgrade_breakdown: null, upgrade_need: null, upgrade_supply_blocker: null });
+    v.research.known = [...v.research.known, 'Mathematics'];
+    v.economy = { ...v.economy, gold: 400 };
+    const plan: Order[] = [{ type: 'UpgradeUnit', unit: unit.id }];
+    const tip = strategyTip(v, {}, false, null, [], null, {}, [], plan)!;
+    expect(tip.id).toBe('tip:upgrade');
+    expect(tip.why).toContain('for free');
+    expect(tip.why).not.toContain('0 Gold');
+    // Without an upgrade plan, goldTip must not fire for moneyless Inca.
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], [])?.id).not.toBe('tip:gold');
+  });
 });

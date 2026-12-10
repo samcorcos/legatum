@@ -74,6 +74,32 @@ function foreignSpawnFixture(relation: 'Peace' | 'War') {
 }
 
 describe('purchase previews', () => {
+  it('opens an online hangar purchase only when the disband also leaves enough signed supply', () => {
+    const { client } = fixture();
+    const view = client.view(0);
+    const bomber: ProductionItem = { kind: 'Unit', unit: 'Bomber' };
+    const city = view.cities.find((c) => c.id === 1)!;
+    const option = city.detail!.options.find((o) => sameItem(o.item, bomber))!;
+    option.buy_cost = 100;
+    option.buy_block = 'no_spawn_tile';
+    option.buy_blocker = 'The hangar is full: a city bases 3 aircraft';
+    option.supply_need = 'Oil';
+    option.resource_blocker = 'No Oil to spare.';
+    view.aircraft = [900, 901, 902].map((id) => ({ id, owner: 0, kind: 'Bomber', city: 1, hp: 100 }));
+    const oil = view.supply!.find((entry) => entry.resource === 'Oil')!;
+    oil.revealed = true;
+    oil.spare = 0;
+    const disband: Order = { type: 'DisbandUnit', unit: 900 };
+    const reason = (orders: Order[], errors: OrderError[] = []) => previews(remote(), view, orders, errors).get(itemKey(bomber))?.reason;
+
+    expect(reason([])).toBe(option.buy_blocker);
+    expect(reason([disband])).toBeNull();
+    expect(reason([disband], [{ index: 0, message: 'Refused' }])).toBe(option.buy_blocker);
+    expect(reason([{ type: 'Rebase', plane: 900, to: 2 }, disband])).toBe(option.buy_blocker);
+    oil.spare = -1;
+    expect(reason([disband])).toBe(option.resource_blocker);
+  });
+
   it('reserves a queued Siege upgrade before a later purchase even when Siege appears last', () => {
     const { client, unit } = fixture();
     const view = client.view(0);

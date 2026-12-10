@@ -53,7 +53,8 @@ Anyone can upload a game, so everything in an upload is treated as hostile:
   uploaded game, newest first, holding only whole numbers that passed a range check (`telemetry_numbers`; rows
   with any bad field are dropped, and no string from a record is copied), beside the game's key and its engine
   commit, which are printed only when they match a fixed digits-and-hex pattern. The Worker checks a record's metadata and coach answers
-  only, so the tape and telemetry of an upload can hold any text. The coach reads `facts.md`.
+  only, so the tape and telemetry of an upload can hold any text. The `phone-funnel` command emits aggregate
+  counts without printing records or game IDs. The coach reads `facts.md`.
 - `install-mac.sh --token` hands the token to `wrangler` and `security` on stdin, never as an argument, so it
   never shows in the process list.
 - Every command has a timeout, so a crafted tape or a stuck model cannot hold the job's lock.
@@ -88,3 +89,19 @@ Settings: `LEGATUM_GAMES_URL` (the Worker), `LEGATUM_REPO` (where to fetch engin
 
 Reports are a first pass. The full post-game review is the `legatum-game-coach` agent; the hill-climb work
 replays the player's orders against changed AIs.
+
+## First-turn completion on phones
+
+Run the reader with its existing private read credential from an authorized machine.
+
+```sh
+python3 tools/games/analyse_games.py phone-funnel --start-date 2026-12-11
+```
+
+Pick one completed UTC day. The command selects uploaded games by the start time in the game ID and prints one
+aggregate with the observation time. A phone start means the viewport matched the app’s `max-width: 699px` rule when the local game began. Divide `phone_turn_one_completed` by `phone_starts` to get the completion rate among classified
+phone uploads. A completed first turn means the latest uploaded record has at least one completed turn.
+
+Compare cohorts after the same time has elapsed since each day ended. Uploads can arrive late, and resuming or
+rewinding can change a game's latest record. Report missing flags and unreadable games alongside the rate.
+Historical saves without the flag and games that never upload cannot establish the phone-start denominator.

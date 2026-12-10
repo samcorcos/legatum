@@ -247,6 +247,56 @@ describe('feature discovery', () => {
     } finally { useAdvisor.setState(old, true); }
   });
 
+  it('omits Gold trading copy in Diplomacy and Deals discovery lessons for moneyless Inca', async () => {
+    const { ctx, view } = await fixture();
+    view.players = view.players.map((p) => (p.id === view.me ? { ...p, faction: 'Inca' } : p));
+    view.diplomacy.deals = true;
+    view.diplomacy.met = [1];
+    view.diplomacy.actions = [
+      { order: { type: 'ProposeTreaty', to: 1, kind: 'OpenBorders' }, effective_turn: view.turn + 1, cost: 0, blocked_reason: null },
+    ];
+    const baseCtx = { ...ctx, selection: null, canSuggestDeal: true };
+    const dip = discoverySuggestion(baseCtx, [...seen, 'cityAutomation'], [], {})!;
+    expect(dip.id).toBe('diplomacy');
+    expect(dip.why).not.toContain('Gold');
+    const deals = discoverySuggestion(baseCtx, [...seen, 'cityAutomation', 'diplomacy'], [], {})!;
+    expect(deals.id).toBe('deals');
+    expect(deals.why).not.toContain('Gold');
+
+    // A Gold-using viewer facing a mixed rival team containing a living Inca player also cannot trade Gold.
+    const mixed = await fixture();
+    const rivalBase = mixed.view.players.find((p) => p.team === 1)!;
+    mixed.view.players = [
+      ...mixed.view.players.map((p) => (p.id === mixed.view.me ? { ...p, faction: 'Rome' as const } : { ...p, faction: 'Egypt' as const, team: 1 })),
+      { ...rivalBase, id: 99, name: 'Inca Ally', faction: 'Inca' as const, team: 1, alive: true, is_human: false },
+    ];
+    mixed.view.diplomacy.deals = true;
+    mixed.view.diplomacy.met = [1];
+    mixed.view.diplomacy.actions = [
+      { order: { type: 'ProposeTreaty', to: 1, kind: 'OpenBorders' }, effective_turn: mixed.view.turn + 1, cost: 0, blocked_reason: null },
+    ];
+    const mixedDip = discoverySuggestion({ ...mixed.ctx, selection: null, canSuggestDeal: true }, [...seen, 'cityAutomation'], [], {})!;
+    expect(mixedDip.id).toBe('diplomacy');
+    expect(mixedDip.why).not.toContain('Gold');
+    const mixedDeals = discoverySuggestion({ ...mixed.ctx, selection: null, canSuggestDeal: true }, [...seen, 'cityAutomation', 'diplomacy'], [], {})!;
+    expect(mixedDeals.id).toBe('deals');
+    expect(mixedDeals.why).not.toContain('Gold');
+
+    // Modernize discovery says "for free" rather than "for 0 Gold" for moneyless Inca.
+    const mod = await fixture();
+    mod.view.players = mod.view.players.map((p) => (p.id === mod.view.me ? { ...p, faction: 'Inca' as const } : p));
+    mod.scout.kind = 'Spearman';
+    mod.scout.pos = mod.city.pos;
+    mod.scout.upgrade_to = 'Pikeman';
+    mod.scout.upgrade_cost = 0;
+    mod.scout.upgrade_breakdown = null;
+    mod.view.research.known.push('Feudalism');
+    const modTip = discoverySuggestion({ ...mod.ctx, selection: { kind: 'unit', id: mod.scout.id } }, [...seen, 'cityAutomation', 'diplomacy', 'deals', 'autoExplore'], [], {})!;
+    expect(modTip.id).toBe('modernize');
+    expect(modTip.why).toContain('for free');
+    expect(modTip.why).not.toContain('0 Gold');
+  });
+
   it('teaches pillaging when an eligible unit stands on an enemy improvement, respects learning/priority, and explains Pillage and Repair', async () => {
     const { advisorWhy } = await import('./advisorModel');
     const { ctx, view, city, scout } = await fixture();

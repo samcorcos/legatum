@@ -125,7 +125,8 @@ pub mod rules;
 /// 126: Inca joins (#1218): Mit'a moneyless economy (no Gold, free upgrades in own cities, 0 Gold upkeep, -3 Food/turn army upkeep per military unit past 2), Warak'aq (Composite Archer ignoring Hills/Forest move cost, +20% ranged from Hills), Tambos (Roadworks at 70 Prod, 10/14 hex range, +1 Food, +10 HP/turn healing), and Imperial Granaries (Live 2 VP goal: +100 net Food surplus/turn). Save shape is unchanged.
 /// 127: Inca Warak'aq replaces Archer (Ancient) instead of Composite Archer (Classical) (#1300): keeps its Hills/Forest 1-move cost and +20% ranged strength from Hills (`data::special_unit`, `data::is_warakaq_rules`, `data::unit_name_for`), upgrading into ordinary Composite Archer at Engineering. Save shape is unchanged.
 /// 128: Triumph World Age cards also accept veteran aircraft (#1334). Retiring an aircraft removes it from its hangar and releases its strategic supply. Save shape is unchanged.
-pub const RULES_VERSION: u32 = 128;
+/// 129: Aircraft can be disbanded, releasing their hangar slot and strategic supply (#1338). Save shape is unchanged.
+pub const RULES_VERSION: u32 = 129;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;

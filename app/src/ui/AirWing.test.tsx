@@ -7,6 +7,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { WasmClient } from '../wasmClient';
 import { useGame } from '../store';
 import { AirWing } from './AirWing';
+import { handleGameKey } from '../screens/gameKeyHandler';
+import { describeOrder } from '../orders';
 import { coreFixture } from '../test/coreFixture';
 import { siegeFixture } from '../test/siegeFixture';
 
@@ -70,6 +72,38 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
     view.aircraft![0].unsupplied = null;
   });
 
+  it('disbands a selected aircraft in place of its strike, and cancels from the card or keyboard', () => {
+    const { view } = render();
+    act(() => useGame.getState().select({ kind: 'air', id: 900 }));
+    act(() => button(/^Strike/, card(900)).click());
+    act(() => container.querySelector<HTMLButtonElement>('.air-target')!.click());
+    expect(useGame.getState().orders[0][0]).toMatchObject({ type: 'AirStrike', plane: 900 });
+
+    const disband = button(/^Disband$/, card(900));
+    expect(disband.classList.contains('danger')).toBe(true);
+    expect(disband.getAttribute('aria-keyshortcuts')).toBe('Shift+X');
+    act(() => disband.click());
+    const order = { type: 'DisbandUnit', unit: 900 } as const;
+    expect(useGame.getState().orders[0]).toEqual([order]);
+    expect(useGame.getState().errors[0]).toEqual([]);
+    expect(describeOrder(order, view)).toBe('Bomber: disband');
+    expect(button(/^Disband$/, card(900)).getAttribute('aria-pressed')).toBe('true');
+    expect(card(900).querySelector('.up-status')?.textContent).toBe('Disbands at turn end');
+    expect(button(/^Strike/, card(900))).toBeUndefined();
+
+    act(() => button(/^Cancel order$/, card(900)).click());
+    expect(useGame.getState().orders[0]).toEqual([]);
+    document.body.addEventListener('keydown', handleGameKey);
+    try {
+      act(() => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'X', shiftKey: true })); });
+      expect(useGame.getState().orders[0]).toEqual([order]);
+      act(() => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace' })); });
+      expect(useGame.getState().orders[0]).toEqual([]);
+    } finally {
+      document.body.removeEventListener('keydown', handleGameKey);
+    }
+  });
+
   it('strikes: the Bomber lists what is in range with its forecast, and picking one queues one order', () => {
     const { view } = render();
     act(() => button(/^Strike/, card(900)).click());
@@ -126,7 +160,7 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
     expect(fighter.getAttribute('data-air-state')).toBe('ready');
     expect(fighter.textContent).toMatch(/Ready: \d+ targets? within 5 tiles/);
     expect(fighter.textContent).toContain('stay on guard to intercept');
-    expect([...fighter.querySelectorAll('button')].map((b) => b.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Strike…S', 'Recon…A', 'Stay on guardF', 'Rebase…R']);
+    expect([...fighter.querySelectorAll('button')].map((b) => b.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Strike…S', 'Recon…A', 'Stay on guardF', 'Rebase…R', 'Disband']);
     // Staying on guard answers it for this turn.
     act(() => button(/Stay on guard/, fighter).click());
     expect(card(901).getAttribute('data-air-state')).toBe('guard');
@@ -149,12 +183,12 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
     expect(fighter.textContent).toContain('No enemy unit or city is visible within 5 tiles');
     expect(fighter.textContent).not.toContain('or rebase it');
     // The fixture has one city, so Rebase explains why it is unavailable.
-    expect([...fighter.querySelectorAll('button')].map((b) => b.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Recon…A', 'Stay on guardF', 'Skip this turnSpace', 'Rebase…R']);
+    expect([...fighter.querySelectorAll('button')].map((b) => b.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Recon…A', 'Stay on guardF', 'Skip this turnSpace', 'Rebase…R', 'Disband']);
     expect(button(/^Rebase/, fighter).disabled).toBe(true);
     expect(fighter.textContent).toContain('Rebase unavailable: no other city');
     act(() => button(/^Stay on guard/, fighter).click());
     expect(card(901).textContent).toContain('Waiting on guard');
-    expect([...card(901).querySelectorAll('button')].map((b) => b.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Recon…A', 'WakeF', 'Rebase…R']);
+    expect([...card(901).querySelectorAll('button')].map((b) => b.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Recon…A', 'WakeF', 'Rebase…R', 'Disband']);
     expect(useGame.getState().airHeld[0].asleep).toEqual([901]);
   });
 
@@ -166,7 +200,7 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
     expect(bomber.textContent).toContain('Wait for a target, or skip this turn.');
     expect(bomber.textContent).not.toMatch(/rebase it/i);
     expect(bomber.textContent).toContain('No enemy unit or city is visible within 8 tiles of Waypost Seven');
-    expect([...bomber.querySelectorAll('button')].map((b) => b.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Recon…A', 'Wait for targetF', 'Skip this turnSpace', 'Rebase…R']);
+    expect([...bomber.querySelectorAll('button')].map((b) => b.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Recon…A', 'Wait for targetF', 'Skip this turnSpace', 'Rebase…R', 'Disband']);
     // A card with nothing to strike still shows the next action: Wait is the one primary (8.9.6 UI review).
     expect(button(/^Wait for target/, bomber).classList.contains('primary')).toBe(true);
   });
@@ -177,7 +211,7 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
     expect(bomber.textContent).toMatch(/Ready: \d+ targets? within 8 tiles/);
     expect(button(/^Strike/, bomber).classList.contains('primary')).toBe(true);
     // Hold and Skip end in the same order when a target is in reach, so the Bomber's card shows only Skip.
-    expect([...bomber.querySelectorAll('button')].map((b) => b.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Strike…S', 'Recon…A', 'Skip this turnSpace', 'Rebase…R']);
+    expect([...bomber.querySelectorAll('button')].map((b) => b.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Strike…S', 'Recon…A', 'Skip this turnSpace', 'Rebase…R', 'Disband']);
     act(() => button(/^Skip this turn/, bomber).click());
     expect(card(900).getAttribute('data-air-state')).toBe('idle');
     expect(card(900).textContent).toContain('Holding this turn');

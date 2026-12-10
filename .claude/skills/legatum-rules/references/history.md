@@ -5,6 +5,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 129 (2026-12-10).** Disband works on owned aircraft (#1338; `air.md`). It frees a hangar slot and Oil or Silicon supply. Save shape is unchanged; version-128 saves are refused as usual.
+
 **Rules 128 (2026-12-10).** Triumph counts promoted aircraft alongside military units on the ground (#1334; `victory-and-scoring.md`). The Pay order uses the same unit IDs and can retire both kinds. Save shape is unchanged; version-127 saves are refused as usual.
 
 **Rules 127 (2026-12-09).** Inca Warak'aq replaces Archer instead of Composite Archer (#1300; `factions.md`): `data::special_unit(Faction::Inca)`, `data::is_warakaq_rules`, and `data::unit_name_for` now bind the Warak'aq to `UnitKind::Archer` (Ancient, available from Turn 1) with the same Hills/Forest 1-move cost and +20% ranged strength from Hills, upgrading into ordinary Composite Archer at Engineering. Save shape is unchanged; version-126 saves are refused as usual.

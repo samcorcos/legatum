@@ -182,9 +182,9 @@ fn migrate_legacy_walls(value: &mut Value) {
 
 pub const UPGRADABLE_RULES_VERSION: u32 = 49;
 
-/// Read a rules-49 to rules-127 saved state as a current (rules-128) one, for analysis that starts from
+/// Read a rules-49 to rules-128 saved state as a current (rules-129) one, for analysis that starts from
 /// recorded positions which cannot be regenerated (hill-climb do-no-harm states). `json` is a save
-/// (`save_version` 49 to 127) or a bare state line with no `save_version` (`audit_states` output; a
+/// (`save_version` 49 to 128) or a bare state line with no `save_version` (`audit_states` output; a
 /// line carrying `capitals_taken` is read as rules 49, any other as rules 50 or later). See
 /// `upgrade_value_from_49` and `upgrade_value_from_50` for what changes.
 pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
@@ -202,7 +202,7 @@ pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
         | Some(104) | Some(105) | Some(106) | Some(107) | Some(108) | Some(109) | Some(110)
         | Some(111) | Some(112) | Some(113) | Some(114) | Some(115) | Some(116) | Some(117)
         | Some(118) | Some(119) | Some(120) | Some(121) | Some(122) | Some(123) | Some(124)
-        | Some(125) | Some(126) | Some(127) => upgrade_value_from_50(v),
+        | Some(125) | Some(126) | Some(127) | Some(128) => upgrade_value_from_50(v),
         Some(49) => upgrade_value_from_49(v),
         Some(n) if n == u64::from(legatum_core::RULES_VERSION) => parse_state(json),
         Some(n) => Err(format!(
@@ -556,7 +556,8 @@ mod tests {
         // Rules 126: Inca joins (#1218); save shape unchanged.
         // Rules 127: Inca Warak'aq replaces Archer instead of Composite Archer (#1300); save shape unchanged.
         // Rules 128: Triumph cards accept veteran aircraft (#1334); save shape unchanged.
-        assert_eq!(legatum_core::RULES_VERSION, 128);
+        // Rules 129: owned aircraft can disband (#1338); save shape unchanged.
+        assert_eq!(legatum_core::RULES_VERSION, 129);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);
@@ -579,7 +580,7 @@ mod tests {
         );
         assert_eq!(state.cities[&city].producing, Some(grow), "{events:?}");
         let save = state_to_json(&state);
-        assert!(save.contains("\"save_version\":128"));
+        assert!(save.contains("\"save_version\":129"));
         assert!(!save.contains("capitals_taken"));
         assert!(
             state
@@ -590,12 +591,12 @@ mod tests {
         assert!(save.contains("\"Grow\""));
         assert_eq!(parse_state(&save).unwrap(), state);
         let mut old: Value = serde_json::from_str(&save).unwrap();
-        old["save_version"] = Value::from(127);
+        old["save_version"] = Value::from(128);
         assert!(
             parse_state(&old.to_string())
                 .unwrap_err()
                 .contains(&format!(
-                    "incompatible rules version: saved Some(127), current {}",
+                    "incompatible rules version: saved Some(128), current {}",
                     legatum_core::RULES_VERSION
                 ))
         );
