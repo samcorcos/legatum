@@ -4,6 +4,7 @@ import { PeopleIntro } from '../celebrate/PeopleIntro';
 import { lazy, memo, Suspense, useCallback, useEffect, useState, type ComponentType } from 'react';
 import { warmDiplomacyArt, warmSmallArt, warmTechTreeArt } from '../artWarm';
 import { isReadOnlyObserver, isSeatEliminated, seatSpectator, useGame } from '../store';
+import { itemName } from '../data';
 import { MapCanvas } from '../map/MapCanvas';
 
 // Heavy non-initial dialogs stay out of the initial GameScreen chunk until first opened; once
@@ -145,6 +146,7 @@ const SelectionDock = memo(function SelectionDock() {
   const views = useGame((s) => s.views);
   const seat = useGame((s) => s.seat);
   const selection = useGame((s) => s.selection);
+  const mode = useGame((s) => s.mode);
   const phone = usePhoneLayout();
   const view = views?.[seat];
   if (!view) return null;
@@ -152,6 +154,8 @@ const SelectionDock = memo(function SelectionDock() {
   const city = selection?.kind === 'city' ? view.cities.find((c) => c.id === selection.id) : null;
   const plane = selection?.kind === 'air' ? view.aircraft?.find((a) => a.id === selection.id) : null;
   const airCity = plane ? view.cities.find((c) => c.id === plane.city) : null;
+  // The name the unit card uses: a faction's own unit carries its own name.
+  const unitName = unit ? itemName({ kind: 'Unit', unit: unit.kind }, view.players.find((p) => p.id === unit.owner)?.faction) : null;
   const panel = <>
     {unit && <UnitPanel unit={unit} view={view} />}
     {plane && airCity && <AirWing city={airCity} view={view} planeId={plane.id} />}
@@ -162,9 +166,10 @@ const SelectionDock = memo(function SelectionDock() {
     <div className="command-docks">
       <div className="left-dock" data-overlay-slot="selection-dock">
         {(unit || (plane && airCity) || city) && <PhoneSheet key={`${selection?.kind}-${selection?.id}`}
-          label={city ? city.name : unit ? unit.kind : 'Air wing'} onClose={() => useGame.getState().select(null)}
+          label={city ? city.name : unitName ?? 'Air wing'} onClose={() => useGame.getState().select(null)}
+          collapse={!!unit && mode !== 'normal'}
           peek={unit && <>
-            <div className="phone-peek-title"><b>{unit.kind}</b><span>Health {unit.hp} · Moves {unit.moves_left}/{unit.max_moves}</span></div>
+            <div className="phone-peek-title"><b>{unitName}</b><span>Health {unit.hp} · Moves {unit.moves_left}/{unit.max_moves}</span></div>
             <UnitPanel unit={unit} view={view} peek />
           </>}>{panel}</PhoneSheet>}
       </div>

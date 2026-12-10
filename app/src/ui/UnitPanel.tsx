@@ -188,7 +188,11 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
 
   // The phone sheet reserves this row outside its scrolling details. Keep the same
   // command entry points (validation, advance and feedback) as the full panel.
-  if (peek) return <div className={`phone-primary-actions${mine && unit.kind === 'Scout' ? ' phone-scout-actions' : ''}`} aria-label={`${unit.kind} primary actions`}>
+  if (peek) return <div className={`phone-primary-actions${mine && unit.kind === 'Scout' ? ' phone-scout-actions' : ''}`} aria-label={`${fromLabel} primary actions`}>
+    {/* Targeting collapses the sheet to this row so the map is in view; it says what to tap and how to stop. */}
+    {mine && mode !== 'normal' && <p className="hint warn phone-targeting" data-testid="phone-targeting">
+      {mode === 'ranged' ? 'Tap a target within range.' : 'Tap a tile on the map.'}
+      <button className="link" onClick={mode === 'ranged' ? toggleRangedMode : toggleMoveSelected}>Cancel targeting</button></p>}
     {mine ? <>
       {/* A Scout's primary action is exploring, as in the full panel; Sleep stays one tap away. */}
       {unit.kind === 'Scout' && <button className="btn primary" data-primary-action disabled={view.finished} aria-pressed={exploring}

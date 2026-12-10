@@ -37,7 +37,11 @@
 
   .game .minimap-button { position: absolute; right: 8px; bottom: calc(var(--phone-dock-h) + 8px); width: 52px; height: 52px; }
   .game .map-lenses { left: 8px; bottom: var(--lens-bottom); max-width: calc(100% - 84px); }
-  .game .ping-control { display: none; }
+  /* Ping (a game with a human teammate) stands above the world map button, at the map's right edge. */
+  .game .right-sidebar > .ping-row { position: absolute; right: 8px; bottom: calc(var(--lens-bottom) + 60px); max-width: calc(100% - 16px); justify-content: flex-end; padding: 0; background: none; border: 0; }
+  .game .ping-row .btn { min-height: 44px; }
+  .phone-targeting { flex-basis: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; }
+  .phone-targeting .link { min-height: 44px; }
 
   /* The selection sheet. */
   :root:root .game .left-dock { position: absolute; left: 0; right: 0; top: auto; bottom: var(--phone-dock-h); width: auto; z-index: 7; }
@@ -91,9 +95,12 @@
   /* The map's corner tools stand just above an open sheet (PhoneSheet publishes its height); a tall sheet covers them. */
   .game:has(.phone-sheet) { --lens-bottom: calc(var(--phone-dock-h) + var(--phone-sheet-h, 0px) + 8px); }
   .game:has(.phone-sheet) .minimap-button { bottom: var(--lens-bottom); }
-  @media (max-height: 699px) { .game:has(.phone-sheet) .map-lenses, .game:has(.phone-sheet) .minimap-button { display: none; } }
-  .game:has(.phone-sheet[data-tall]) .map-lenses,
-  .game:has(.phone-sheet[data-tall]) .minimap-button { display: none; }
+  /* On a short screen an open sheet leaves no room for them, except the Lens while the advisor is teaching it. */
+  @media (max-height: 699px) {
+    .game:has(.phone-sheet):not(:has(.advisor-card[data-advisor-id='mapYields'])) .map-lenses,
+    .game:has(.phone-sheet) :is(.minimap-button, .ping-row) { display: none; }
+  }
+  .game:has(.phone-sheet[data-tall]) :is(.map-lenses, .minimap-button, .ping-row) { display: none; }
 
   /* The advisor's card sits under the race strip. With a sheet open the card shrinks to its title and step, so the
      control it names in the sheet stays in view. */

@@ -1,14 +1,16 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { feel } from '../feel';
 
 /**
  * The phone's bottom sheet: what is selected (or the turn's details) sits over the lower part of the map, above the
  * turn bar, so the map stays in view. The handle grows it to most of the screen and back; a downward swipe on the
  * handle closes it. With a peek, the short sheet shows only that (a unit's name and its main buttons), so the map
- * around the unit stays in view; the handle opens the full card.
+ * around the unit stays in view; the handle opens the full card. While `collapse` holds (the player is picking a tile on
+ * the map), the sheet drops back to its short form, keeping the selection and the order being aimed.
  */
-export function PhoneSheet({ label, onClose, peek, children }: { label: string; onClose: () => void; peek?: ReactNode; children: ReactNode }) {
+export function PhoneSheet({ label, onClose, peek, collapse = false, children }: { label: string; onClose: () => void; peek?: ReactNode; collapse?: boolean; children: ReactNode }) {
   const [tall, setTall] = useState(false);
+  useEffect(() => { if (collapse) setTall(false); }, [collapse]);
   const start = useRef<number | null>(null);
   const toggle = () => { setTall((t) => !t); feel.sheet(); };
   // The map's corner tools (lens, world map) stand just above the sheet: publish its height.
