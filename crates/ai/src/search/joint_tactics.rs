@@ -1486,12 +1486,14 @@ pub(crate) fn choose(
         .filter(|u| u.owner == view.me && pinned_positions.contains(&u.pos))
         .map(|u| u.id)
         .collect();
-    for o in &scripted {
-        if let Order::FoundCity { unit, .. }
-        | Order::UpgradeUnit { unit, .. }
-        | Order::UpgradeSiege { unit, .. } = o
-        {
-            pinned_units.insert(*unit);
+    if view.faction_of(view.me) == legatum_core::Faction::Rome {
+        for o in &scripted {
+            if let Order::FoundCity { unit, .. }
+            | Order::UpgradeUnit { unit, .. }
+            | Order::UpgradeSiege { unit, .. } = o
+            {
+                pinned_units.insert(*unit);
+            }
         }
     }
 
