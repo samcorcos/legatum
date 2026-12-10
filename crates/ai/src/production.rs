@@ -4521,7 +4521,6 @@ impl Planner<'_> {
                     0
                 };
                 let hard_core_infra = if ((self.mongol_horde()
-                    || (self.faction == Faction::Aztecs && self.difficulty == AiDifficulty::Hard)
                     || (self.faction == Faction::Rome && self.hard_defense() && cities >= 2))
                     && matches!(
                         building,
@@ -4534,6 +4533,22 @@ impl Planner<'_> {
                             | BuildingKind::Market
                             | BuildingKind::Bank
                     )
+                    || (self.faction == Faction::Aztecs
+                        && self.difficulty == AiDifficulty::Hard
+                        && matches!(
+                            building,
+                            BuildingKind::Granary
+                                | BuildingKind::Mill
+                                | BuildingKind::Supermarket
+                                | BuildingKind::Workshop
+                                | BuildingKind::Forge
+                                | BuildingKind::Factory
+                                | BuildingKind::Library
+                                | BuildingKind::University
+                                | BuildingKind::ResearchLab
+                                | BuildingKind::Market
+                                | BuildingKind::Bank
+                        ))
                     || (self.faction == Faction::Inca
                         && self.difficulty == AiDifficulty::Hard
                         && matches!(

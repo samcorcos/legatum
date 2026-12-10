@@ -641,7 +641,10 @@ fn refine_diplomacy(
     }
     let dogpile_peace = matches!(
         faction,
-        legatum_core::Faction::Mongols | legatum_core::Faction::Rome | legatum_core::Faction::Inca
+        legatum_core::Faction::Mongols
+            | legatum_core::Faction::Rome
+            | legatum_core::Faction::Inca
+            | legatum_core::Faction::Aztecs
     ) && ctx.active_wars >= 2
         && (base.values[6] < 0 || ctx.threatened_cities > 0);
     let override_decline = byz_cap_threatened || dogpile_peace;
@@ -952,7 +955,9 @@ fn refine_gold_spending(
                     || ((is_swiss
                         || matches!(
                             faction,
-                            legatum_core::Faction::Byzantium | legatum_core::Faction::Rome
+                            legatum_core::Faction::Byzantium
+                                | legatum_core::Faction::Rome
+                                | legatum_core::Faction::Aztecs
                         ))
                         && data::unit_era_tier(unit) + 1 < view.era_of(me))
                     || (faction == legatum_core::Faction::Rome
@@ -988,7 +993,9 @@ fn refine_gold_spending(
                 }
                 let mut power = if matches!(
                     faction,
-                    legatum_core::Faction::Byzantium | legatum_core::Faction::Rome
+                    legatum_core::Faction::Byzantium
+                        | legatum_core::Faction::Rome
+                        | legatum_core::Faction::Aztecs
                 ) {
                     i64::from(legatum_core::army::fresh_value(faction, unit))
                 } else {

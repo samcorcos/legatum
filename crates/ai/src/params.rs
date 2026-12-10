@@ -932,10 +932,18 @@ pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
 
 /// Hard-only built-in per-faction decision defaults applied on top of `BUILTIN_FACTION_DECISIONS`.
 const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
-    // Hard Aztecs (#1088): lean peacetime guard and disciplined 2nd-front temperament.
+    // Hard Aztecs (#1088 / #1460): unit preservation (+5.4 pp in #1130), shared peacetime guard,
+    // disciplined 2nd-front temperament, and mid-game econ/science conversion.
     // Easy/Normal keep `BUILTIN_FACTION_DECISIONS`.
-    (Faction::Aztecs, "army_hard_extra", 1),
+    (Faction::Aztecs, "army_hard_extra", 2),
     (Faction::Aztecs, "second_front_temperament", -50),
+    (Faction::Aztecs, "unit_preservation", 135),
+    (Faction::Aztecs, "veteran_value_percent", 35),
+    (Faction::Aztecs, "recover_hp", 50),
+    (Faction::Aztecs, "storm_forecast", 2),
+    (Faction::Aztecs, "production_building_percent", 115),
+    (Faction::Aztecs, "research_science_percent", 115),
+    (Faction::Aztecs, "research_economy_percent", 110),
     (Faction::Celts, "celts_wild_late", 95),
     (Faction::Rome, "walls_near_enemy_bonus", 150),
     (Faction::Rome, "second_front_temperament", -50),
