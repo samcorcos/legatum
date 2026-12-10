@@ -355,35 +355,45 @@ export function drawTokenHealth(ctx: CanvasRenderingContext2D, _look: LookId, hp
   ctx.strokeRect(bx, by, bw, bh);
 }
 
-/**
- * A named veteran's regimental name on a narrow vellum ribbon under its base: swallowtail ends, an ink rule, a gilt hairline
- * inside it, the name in spaced display capitals. Close zoom only (the far tier keeps the rank badge alone); a long name is cut
- * with an ellipsis at about five token widths. Returns the ribbon's height so callers can stack under it.
- */
 /** The ribbon's top: under the health bar's slot (`drawTokenHealth`), so it never jumps when the unit is hurt. */
 export const veteranNameTop = (y: number, w: number, drop = 0) => y + w * 1.04 + 3 + drop + 4.5 + 2;
 const ribbonHeight = (w: number) => Math.round(Math.max(14, Math.min(18, w * 0.95)));
+/** The widest a name may run: about two hexes (ribbons draw over neighbouring tokens), never less than five token widths. */
+const ribbonTextMax = (w: number, hexPx: number) => Math.max(w * 5, hexPx * 3.4);
 /** The most room a name ribbon can take (before the base's plaque drop), for keeping it clear of city banners. */
-export function veteranNameBox(x: number, y: number, w: number): Rect {
-  const h = ribbonHeight(w), width = w * 5 + h * 1.4;
+export function veteranNameBox(x: number, y: number, w: number, hexPx: number): Rect {
+  const h = ribbonHeight(w), width = ribbonTextMax(w, hexPx) + h * 1.4;
   return { x: x - width / 2, y: veteranNameTop(y, w, w * 0.8), w: width, h };
 }
 
-export function drawVeteranName(ctx: CanvasRenderingContext2D, look: LookId, name: string, x: number, top: number, w: number): number {
+/**
+ * A named veteran's regimental name on a narrow vellum ribbon under its base: swallowtail ends, an ink rule, a gilt hairline
+ * inside it, the name in spaced display capitals. Close zoom only (the far tier keeps the rank badge alone). A long name first
+ * sets a little tighter (unspaced, up to 2 px smaller, never under 8 px), and only then is cut, at a word, with an ellipsis.
+ */
+export function drawVeteranName(ctx: CanvasRenderingContext2D, look: LookId, name: string, x: number, top: number, w: number, hexPx: number): number {
   const S = ATLAS.tone;
   const h = ribbonHeight(w);
-  const size = Math.round(h * 0.58);
-  const notch = h * 0.32;
-  const maxText = w * 5;
+  const maxText = ribbonTextMax(w, hexPx);
+  const full = name.toUpperCase();
   ctx.save();
-  ctx.font = `600 ${size}px ${FONTS[look].display}`;
-  ctx.letterSpacing = `${(size * 0.07).toFixed(1)}px`;
-  let text = name.toUpperCase();
+  let size = Math.round(h * 0.58);
+  const fit = (spaced: boolean) => {
+    ctx.font = `600 ${size}px ${FONTS[look].display}`;
+    ctx.letterSpacing = spaced ? `${(size * 0.07).toFixed(1)}px` : '0px';
+    return ctx.measureText(full).width <= maxText;
+  };
+  const floor = Math.max(8, size - 2);
+  if (!fit(true)) while (!fit(false) && size > floor) size -= 1;
+  let text = full;
   if (ctx.measureText(text).width > maxText) {
-    while (text.length > 1 && ctx.measureText(`${text}\u2026`).width > maxText) text = text.slice(0, -1).trimEnd();
-    text = `${text}\u2026`;
+    const words = full.split(' ');
+    while (words.length > 1 && ctx.measureText(`${words.join(' ')}\u2026`).width > maxText) words.pop();
+    text = `${words.join(' ')}\u2026`;
+    while (text.length > 2 && ctx.measureText(text).width > maxText) text = `${text.slice(0, -2).trimEnd()}\u2026`;
   }
   const rw = ctx.measureText(text).width + h * 1.4;
+  const notch = h * 0.32;
   const l = x - rw / 2, r = x + rw / 2, b = top + h;
   const ribbon = () => {
     ctx.beginPath();
@@ -402,7 +412,7 @@ export function drawVeteranName(ctx: CanvasRenderingContext2D, look: LookId, nam
   ctx.fillStyle = S.ink;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, x + size * 0.05, top + h / 2 + 0.5);
+  ctx.fillText(text, x, top + h / 2 + 0.5);
   ctx.restore();
   return h;
 }

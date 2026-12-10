@@ -320,3 +320,19 @@ it('asks for no name before the third perk', async () => {
   act(() => root.render(<PromotionModal />));
   expect(container.querySelector('[data-testid="promo-modal-name"]')).toBeNull();
 });
+
+it('Esc in the name field puts the popup off, and the typed name is still there when it comes back', async () => {
+  const { client, view, unit } = await makeFixture();
+  unit.level = 3; unit.xp = 120; unit.promotions = ['Bulwark', 'HoldTheLine']; unit.promotion_choices = ['Stalwart', 'Vanguard'];
+  useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0, introSeats: [] });
+  act(() => root.render(<PromotionModal />));
+  const input = () => container.querySelector<HTMLInputElement>('[data-testid="promo-modal-name-input"]')!;
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input(), 'Old Guard');
+    input().dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  act(() => { input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+  expect(container.querySelector('[data-testid="promotion-modal"]')).toBeNull();
+  act(() => useGame.getState().nextDecision(true));
+  expect(input().value).toBe('Old Guard');
+});

@@ -105,9 +105,7 @@
 }
 
 .promo-name-label {
-  font: 700 11px/1.2 var(--sans);
-  letter-spacing: .12em;
-  text-transform: uppercase;
+  font: 600 13px/1.2 var(--sans);
   color: var(--ink-2);
 }
 
