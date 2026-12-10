@@ -29,8 +29,8 @@ use legatum_core::rules::{is_military, resolve_tactical_turn};
 use legatum_core::state::Map;
 use legatum_core::view::UnitView;
 use legatum_core::{
-    AiDifficulty, CityId, GameState, Hex, Order, PlayerId, PlayerView, Terrain, UnitId, UnitKind,
-    ViewDetail,
+    AiDifficulty, CityId, GameState, Hex, Order, PlayerId, PlayerView, TechId, Terrain, UnitId,
+    UnitKind, ViewDetail,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -552,6 +552,7 @@ fn fast_tactical_orders_state(
         .map(|c| c.pos)
         .collect();
     let occupied: BTreeSet<Hex> = state.units.values().map(|u| u.pos).collect();
+    let knows_steel = state.player(me).techs.contains(&TechId::Steel);
 
     let mut out = Vec::new();
     let mut est_city_dmg = 0i32;
@@ -571,9 +572,25 @@ fn fast_tactical_orders_state(
         {
             continue;
         }
+        let walled_garrison = own_cities.contains(&u.pos)
+            && state
+                .cities
+                .values()
+                .any(|c| c.owner == me && c.pos == u.pos && c.wall_tier() > 0);
+        let can_fire = |target| {
+            u.pos.distance(target) <= stats.range
+                && legatum_core::los::ranged_clear_with_tech(
+                    u.kind,
+                    knows_steel,
+                    walled_garrison,
+                    u.pos,
+                    target,
+                    |h| state.map.get(h).map(|t| t.terrain),
+                )
+        };
         let low_foe = foes
             .iter()
-            .filter(|&&(_, pos, _, _)| pos.distance(u.pos) <= stats.range)
+            .filter(|&&(_, pos, _, _)| can_fire(pos))
             .min_by_key(|&&(id, _, hp, _)| (hp, id));
         if let Some(&(_, fpos, fhp, _)) = low_foe
             && fhp <= 40
@@ -585,7 +602,7 @@ fn fast_tactical_orders_state(
             continue;
         }
         if let Some((cpos, _)) = enemy_city
-            && cpos.distance(u.pos) <= stats.range
+            && can_fire(cpos)
         {
             est_city_dmg += (stats.ranged * 2 / 3).max(15);
             out.push(Order::RangedAttack {
@@ -1845,6 +1862,41 @@ pub(crate) fn choose(
 mod tests {
     use super::*;
     use crate::fixture::{ENEMY, ME, ViewBuilder};
+
+    #[test]
+    fn rollout_ranged_orders_skip_a_weaker_target_behind_terrain() {
+        use legatum_core::game::spawn_unit;
+        use legatum_core::{Faction, GameSetup};
+
+        let mut setup = GameSetup::all_ai(123);
+        setup.players.truncate(2);
+        setup.players[0].faction = Faction::India;
+        let mut state = blank_game(&setup, Map::new(24, 16, Terrain::Plains));
+        let blocker = Hex::new(6, 6);
+        let hidden_target = Hex::new(7, 6);
+        let clear_target = Hex::new(5, 7);
+        state.map.get_mut(blocker).unwrap().terrain = Terrain::Forest;
+        let archer = spawn_unit(&mut state, ME, UnitKind::Archer, Hex::new(5, 6));
+        let weakened = spawn_unit(&mut state, PlayerId(1), UnitKind::Spearman, hidden_target);
+        spawn_unit(&mut state, PlayerId(1), UnitKind::Spearman, clear_target);
+        state.units.get_mut(&weakened).unwrap().hp = 20;
+
+        assert_eq!(
+            fast_tactical_orders_state(&state, ME, None),
+            vec![Order::RangedAttack {
+                unit: archer,
+                target: clear_target,
+            }]
+        );
+        state.map.get_mut(blocker).unwrap().terrain = Terrain::Plains;
+        assert_eq!(
+            fast_tactical_orders_state(&state, ME, None),
+            vec![Order::RangedAttack {
+                unit: archer,
+                target: hidden_target,
+            }]
+        );
+    }
 
     #[test]
     fn detects_attack_defend_and_field_theaters_from_player_view_only() {
