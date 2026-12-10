@@ -34,7 +34,7 @@ import { syncedAttackElapsedMs, unitAnimFrame, unitAnimMeta, type UnitAnimFrame,
 import { siegePropFor, siegePropImage, siegePropRect, type SiegeProp } from '../siegeProps';
 import { attackableEnemies, drawEraPlaque, drawStrengthChip, matchupStrength, plaqueHeight, unitEra } from './unitEra';
 import { rankLevel } from '../rankInsignia';
-import { animatedFigureRect, FONTS, type BannerSpec, type GoalSeal, bannerMetersSize, bannerRect, drawBadge, drawBanner, drawBannerMeters, type BannerMeter, barbarianMiniature, drawBarbarianToken, drawLabel, drawPip, drawPromotion, drawRankInsignia, drawSprite, drawTag, drawToken, drawTokenHealth, drawVeteranName, veteranNameBox, veteranNameTop, fontEpoch, miniatureGeometry, nameSprite, sealSprite, TOKEN_INK, capitalSealRadius, CAPITAL_GILT } from './sprites';
+import { animatedFigureRect, FONTS, type BannerSpec, type GoalSeal, bannerMetersSize, bannerRect, drawBadge, drawBanner, drawBannerMeters, type BannerMeter, barbarianMiniature, drawBarbarianToken, drawLabel, drawPip, drawPromotion, drawRankInsignia, drawSprite, drawTag, drawToken, drawTokenHealth, drawVeteranName, veteranNameBox, veteranNameLayout, veteranNameTop, fontEpoch, miniatureGeometry, nameSprite, sealSprite, TOKEN_INK, capitalSealRadius, CAPITAL_GILT } from './sprites';
 import { mapFeatureImage, RUIN_MASS } from './mapFeatures';
 import { BARBARIAN, isBarbarian } from '../barbarians';
 import type { Rect } from './compass';
@@ -127,7 +127,11 @@ export function unitOverlapRect(
   return { x: left, y: top, w: right - left, h: bottom - top };
 }
 
-interface VeteranRibbon { name: string; x: number; top: number; w: number; hexPx: number }
+interface VeteranRibbon { id: number; pos: Hex; name: string; x: number; top: number; w: number; hexPx: number }
+/** True when a veteran's name ribbon would lie over another unit's drawn footprint (`unitOverlapRect`). */
+export function ribbonCoversUnit(rect: Rect, own: number, units: readonly DrawnUnitBox[]): boolean {
+  return units.some((u) => u.id !== own && rectsMeet(rect, u.rect));
+}
 const grow = (r: Rect, m: number): Rect => ({ x: r.x - m, y: r.y - m, w: r.w + 2 * m, h: r.h + 2 * m });
 const rectsMeet = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
@@ -1344,7 +1348,14 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     ctx.restore();
   }
 
-  for (const r of ribbons) drawVeteranName(ctx, look, r.name, r.x, r.top, r.w, r.hexPx);
+  // A ribbon that would cover another unit (its roundel or figure) waits for open ground, like one under a city banner;
+  // the selected or hovered veteran always shows its name, drawn last.
+  const focusRibbon = (r: VeteranRibbon) => r.id === inp.selectedUnit || (inp.hover != null && r.pos.q === inp.hover.q && r.pos.r === inp.hover.r);
+  for (const r of [...ribbons].sort((a, b) => Number(focusRibbon(a)) - Number(focusRibbon(b)))) {
+    const layout = veteranNameLayout(ctx, look, r.name, r.x, r.top, r.w, r.hexPx);
+    if (!focusRibbon(r) && ribbonCoversUnit(layout.rect, r.id, drawnUnits)) continue;
+    drawVeteranName(ctx, layout);
+  }
 
   // Team pings sit above the tokens and under every city banner. Armed, the hovered tile shows a ghost ring.
   if (inp.pings?.length) drawPings(ctx, inp.pings, S2, hexPx, S.tone.vellum, !!inp.reducedMotion);
@@ -2098,7 +2109,7 @@ function drawUnit(ctx: CanvasRenderingContext2D, look: LookId, u: UnitView, x: n
   if (u.hp < 100) drawTokenHealth(ctx, look, u.hp, x, y, w, drop);
   if (u.military && u.level) drawPromotion(ctx, look, u.level, x, y, w, faction);
   // A named veteran carries its name on a ribbon under the health bar's place, so the ribbon never moves when it is hurt.
-  if (names && u.name && u.military) names.out.push({ name: u.name, x, top: veteranNameTop(y, w, drop), w, hexPx: names.hexPx });
+  if (names && u.name && u.military) names.out.push({ id: u.id, pos: u.pos, name: u.name, x, top: veteranNameTop(y, w, drop), w, hexPx: names.hexPx });
   // Rome: a veteran that founds the Colonia Victrix wears its laurel on a gilt-ringed seal over the token's head (16 px or more),
   // clear of the owner roundel (upper left) and the order badge (upper right).
   if (colonia) drawColoniaSeal(ctx, x, y - w * 1.12, w, dpr);

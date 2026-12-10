@@ -7,7 +7,7 @@ import { ring } from '../../src/hex';
 import { defaultVeteranName } from '../../src/promotion';
 import { SIZES, loadFixture, shot, type GameWindow } from './helpers';
 
-const LONGEST = 'Guard of the Long Walls at Piraeus'.slice(0, 32);
+const LONGEST = 'Guard of the Long Walls, Piraeus';
 
 for (const size of SIZES) test.describe(`veteran names ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
@@ -41,7 +41,7 @@ for (const size of SIZES) test.describe(`veteran names ${size.name}`, () => {
 
   test('named veterans on the map', async ({ page }) => {
     const s = city();
-    // Two named veterans one hex apart, north and south, in open ground: a default name and a full 32-character one.
+    // Two named veterans in neighbouring hexes, the second below-right of the first, in open ground: a default name and a full 32-character one.
     const at = ring(s.cities[0].pos, 2)[8];
     const named = spawnUnit(s, 0, 'Spearman', at, false);
     named.xp = 150; named.promotions = ['Shock', 'Breacher', 'Vanguard'];
@@ -54,6 +54,12 @@ for (const size of SIZES) test.describe(`veteran names ${size.name}`, () => {
     await page.waitForTimeout(500);
     await page.mouse.move(20, 25);
     await shot(page, size, '02-named-on-map');
+    // The upper ribbon would cover its neighbour, so it waits; selecting that veteran shows its name.
+    await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'unit', id }, true), named.id);
+    await page.waitForTimeout(400);
+    await page.mouse.move(20, 25);
+    await shot(page, size, '02b-named-selected');
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
     await page.evaluate(() => { const w = window as unknown as GameWindow & { legatumMap: { camera: { zoom: number }; redraw(): void } }; w.legatumMap.camera.zoom *= 1.8; w.legatumMap.redraw(); });
     await page.waitForTimeout(500);
     await shot(page, size, '03-named-close');
