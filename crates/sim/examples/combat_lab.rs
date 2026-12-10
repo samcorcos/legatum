@@ -328,7 +328,7 @@ enum Policy {
     Surround,
     FocusFire,
     /// Player campaign spike (#1431): `ScriptedBrain::campaign_orders` with the starting
-    /// attackers as members (Hard's strike operation, scoped; never spends).
+    /// attackers as members (Hard's tactical planner, members only, leashed; never spends).
     Campaign,
 }
 

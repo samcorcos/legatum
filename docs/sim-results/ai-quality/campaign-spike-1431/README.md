@@ -2,7 +2,7 @@
 
 Question: can Hard's existing combat code, scoped to a group of the player's units and pinned on one city, take that city reliably enough to hand it to the player as a "campaign"? Bar fixed before the run (issue #1431): on battles where the attacker has at least 2x local strength, capture rate at least 90%, units lost no worse than the forced `storm`, no battle losing more than half the force without a capture, zero orders leaving the campaign area, and the starting forecast's capture turn within 2 turns of the outcome in at least 80% of battles.
 
-Run: `cargo run --release -p legatum-sim --example combat_lab -- --campaign-compare DIR --repeats 8` (about 40 s on 4 cores), master `244e23c` plus this branch. Files: `campaign-compare.json` (summary), `cells.csv` (per cell and policy), `operation-variant.json` (the rejected first version).
+Run: `cargo run --release -p legatum-sim --example combat_lab -- --campaign-compare DIR --repeats 8` (about 40 s on 4 cores), master `244e23c` plus this branch. Files: `campaign-compare.json` (summary), `cells.csv` (per cell and policy), `operation-variant.json` (the rejected first version), `static-defender.json` (the same grid with `--static-defender`, seed0 77000).
 
 ## Arena
 
