@@ -1158,7 +1158,11 @@ impl Planner<'_> {
             .players
             .iter()
             .any(|p| p.id != v.me && p.alive && !p.id.is_barbarian() && v.at_war(v.me, p.id));
-        if at_war_rival {
+        let declaring_war = self
+            .orders
+            .iter()
+            .any(|o| matches!(o, Order::DeclareWar { .. }));
+        if at_war_rival || declaring_war {
             return;
         }
         let melee_count = self
@@ -5330,6 +5334,33 @@ mod mongol_defend_tests {
             run(&walled_v),
             0,
             "must not fire when opening target has Walls"
+        );
+
+        // Staged same-turn DeclareWar: must NOT divert recruits away from the opening march.
+        let mut p_decl = Planner::new(
+            &view,
+            crate::Knobs::for_faction(Faction::Rome),
+            Faction::Rome,
+            7,
+        );
+        p_decl.difficulty = legatum_core::AiDifficulty::Hard;
+        p_decl.decisions =
+            crate::params::AiParams::builtin().decisions_for(Faction::Rome, p_decl.difficulty);
+        p_decl.campaigns.rome_opening_target = Some(CityId(2));
+        p_decl.orders.push(Order::DeclareWar {
+            against: foe_t,
+            breach: false,
+        });
+        let army_decl: Vec<&UnitView> = p_decl.ctx.own_units.clone();
+        p_decl.drill_rome_opening_close_barbarians(&army_decl);
+        assert_eq!(
+            p_decl
+                .orders
+                .iter()
+                .filter(|o| matches!(o, Order::MoveUnit { .. } | Order::MoveUnitPath { .. }))
+                .count(),
+            0,
+            "must not divert recruits on a turn with a staged DeclareWar"
         );
     }
 }
