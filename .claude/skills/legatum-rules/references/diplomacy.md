@@ -272,7 +272,8 @@ says whether it is on.
     which check the proposing player and every living member of the recipient team). It skips any team its own
     declarations put at War with it before gifts resolve: a surprise war (from Peace) starts this turn, before
     `GiveGold`, and draws the target's allies in; a breach or other boundary declaration does not block that turn's
-    gift (#1454).
+    gift, nor does a declaration that core drops because an earlier diplomatic order to the same team took that
+    team's one slot (`chosen_orders`) (#1454).
   - **Moneyless Inca deal legality (`no_gold_rules`, #1406 / PR #1408, 2026-12-10):** for outgoing team treaties,
     `offer_terms` returns `(0, 0)` and `plan_trade_offers` skips Gold/GPT strategic-resource buy and sell offers whenever
     the AI proposer itself (`no_gold`) or any living member of the target team (`team_has_no_gold`) uses no Gold, matching

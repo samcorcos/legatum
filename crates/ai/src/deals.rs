@@ -3840,6 +3840,72 @@ mod tests {
     }
 
     #[test]
+    fn shadowed_declaration_keeps_the_gift_legal_in_core() {
+        // Core takes only the first diplomatic order to each team (`chosen_orders`): a
+        // DeclareWar that follows a response to the same team starts no war, so a gift to that
+        // team still lands. Measured against core's own resolution.
+        let mut s = three_player_state(false);
+        let pid = push_incoming(&mut s, 900, TeamId(1), TreatyKind::OpenBorders, 0);
+        let v = player_view(&s, PlayerId(0));
+        let declare = Order::DeclareWar {
+            against: TeamId(1),
+            breach: false,
+        };
+        assert!(
+            v.diplomacy.actions.iter().any(|a| a.order == declare
+                && a.blocked_reason.is_none()
+                && a.effective_turn == v.turn),
+            "precondition: core previews a surprise war on team 1"
+        );
+        let respond = Order::RespondToProposal {
+            proposal: pid,
+            accept: false,
+            explanation: None,
+        };
+        let p = planner(&v);
+        assert_eq!(
+            p.war_before_gifts(&[respond.clone(), declare.clone()]),
+            Vec::<TeamId>::new(),
+            "the response takes team 1's slot, so the declaration starts nothing"
+        );
+        assert_eq!(
+            p.war_before_gifts(&[declare.clone(), respond.clone()]),
+            vec![TeamId(1)],
+            "the declaration first takes the slot and starts the war"
+        );
+        // Core agrees: with the response first, team 1 stays at Peace and the gift lands.
+        let gift = Order::GiveGold {
+            to: PlayerId(1),
+            amount: 20,
+        };
+        let before = s.players[1].gold;
+        let mut orders = std::collections::BTreeMap::new();
+        orders.insert(
+            PlayerId(0),
+            vec![respond.clone(), declare.clone(), gift.clone()],
+        );
+        let (shadowed, _) = rules::resolve_turn(&s, &orders);
+        let rel = |st: &GameState| {
+            st.diplomacy
+                .as_ref()
+                .unwrap()
+                .relation(TeamId(0), TeamId(1))
+                .unwrap()
+                .state
+        };
+        assert_ne!(rel(&shadowed), RelationState::War);
+        assert!(shadowed.players[1].gold >= before + 20, "the gift lands");
+        // With the declaration first, the war starts before gifts and the gift fails.
+        orders.insert(PlayerId(0), vec![declare, respond, gift]);
+        let (declared, _) = rules::resolve_turn(&s, &orders);
+        assert_eq!(rel(&declared), RelationState::War);
+        assert!(
+            declared.players[1].gold < before + 20,
+            "no gift to an enemy"
+        );
+    }
+
+    #[test]
     fn mixed_team_inca_quote_direction_matches_core_legality() {
         // Use a losing-war view where a normal Gold-using AI offers -165 Gold for Peace.
         let mut v = war_view(40);
