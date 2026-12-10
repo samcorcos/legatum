@@ -102,6 +102,12 @@ fn we_garrison_and_defend_a_goal_city_we_hold_first() {
     let mut captured = world();
     captured.royal_tombs = vec![goal_city(ENEMY, ME, 1, off(4, 4))];
     assert!(hard(&captured).holds_goal_city(city(&captured, 1)));
+    // Hard Rome also guards its own Colonia Victrix; Normal keeps legacy behavior.
+    let mut rome = world();
+    rome.players[0].faction = Faction::Rome;
+    rome.colonias = vec![goal_city(ME, ME, 1, off(4, 4))];
+    assert!(hard(&rome).holds_goal_city(city(&rome, 1)));
+    assert!(!planner(&rome, 7).holds_goal_city(city(&rome, 1)));
 }
 
 #[test]

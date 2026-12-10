@@ -4568,6 +4568,14 @@ impl Planner<'_> {
                     {
                         return 1900 + kind_bonus;
                     }
+                    if self.faction == Faction::Rome
+                        && self.hard_defense()
+                        && cities <= 2
+                        && self.view().turn <= 120
+                        && composition::is_mounted(unit)
+                    {
+                        return 0;
+                    }
                     let early_floor = if self.mongol_horde()
                         && (self.opening_exposed(c) || self.assessed_border_threat(c.pos))
                     {
@@ -4614,6 +4622,26 @@ impl Planner<'_> {
                 if has(building) {
                     return 0;
                 }
+                if matches!(opt.item, ProductionItem::Wonder { .. })
+                    && self.faction == Faction::Rome
+                    && self.hard_defense()
+                    && cities <= 2
+                    && self.view().turn < 100
+                {
+                    return 0;
+                }
+                let rome_castrum_guard = if self.faction == Faction::Rome
+                    && self.hard_defense()
+                    && cities >= 2
+                    && !c.is_capital
+                    && !c.walls
+                    && self.view().turn <= 110
+                    && building == BuildingKind::Walls
+                {
+                    260
+                } else {
+                    0
+                };
                 let hard_core_infra = if (self.mongol_horde()
                     || (self.faction == Faction::Aztecs && self.difficulty == AiDifficulty::Hard)
                     || (self.faction == Faction::Rome && self.hard_defense() && cities >= 2))
@@ -4648,6 +4676,7 @@ impl Planner<'_> {
                 self.infrastructure_bonus(ci, c, building)
                     + hard_core_infra
                     + rome_market_pivot
+                    + rome_castrum_guard
                     + self.goal_building_bonus(c, building, opt.turns)
                     + if !threatened {
                         self.work_bonus(c.id, building)
