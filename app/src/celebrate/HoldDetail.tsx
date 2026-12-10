@@ -28,7 +28,7 @@ export function holdFacts(a: Alarm): { tone: Tone; text: string; strong?: boolea
   return facts;
 }
 
-function Mark({ tone }: { tone: Tone }) {
+export function AlarmToneMark({ tone }: { tone: Tone }) {
   return <span className="alarm-mark" aria-label={tone === 'bad' ? 'Bad for you' : tone === 'good' ? 'Good for you' : undefined} role={tone === 'neutral' ? undefined : 'img'}>
     <ToneIcon tone={tone} size={11} />
   </span>;
@@ -64,7 +64,7 @@ export function HoldDetail({ alarm: a, view, named }: { alarm: Alarm; view: Play
       <div>
         <h3>What it means now</h3>
         <ul className="alarm-facts">{holdFacts(a).map((f, i) => <li key={i} className={`alarm-fact ${f.tone}${f.strong ? ' strong' : ''}`}>
-          <Mark tone={f.tone} /><span><Amounts text={f.text} /></span></li>)}</ul>
+          <AlarmToneMark tone={f.tone} /><span><Amounts text={f.text} /></span></li>)}</ul>
       </div>
       <div className="hold-side">
         <Ribbon tone={h.stance === 'rival' ? 'red' : h.stance === 'self' ? 'gilt' : 'ink'} className="hold-ribbon">
@@ -114,7 +114,7 @@ export function NearDetail({ alarm: a, view }: { alarm: Alarm; view: PlayerView 
       <div>
         <h3>What it means now</h3>
         <ul className="alarm-facts">{nearFacts(a, view).map((f, i) => <li key={i} className={`alarm-fact ${f.tone}${f.strong ? ' strong' : ''}`}>
-          <Mark tone={f.tone} /><span><Amounts text={f.text} /></span></li>)}</ul>
+          <AlarmToneMark tone={f.tone} /><span><Amounts text={f.text} /></span></li>)}</ul>
       </div>
     </div>
   </section>;
