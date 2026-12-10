@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
+import { openRivals } from './rivalsDrawer';
 import { fromOffset, within } from '../src/hex';
 import { RESOURCE_INFO } from '../src/resources';
 import { coreFixture } from '../src/test/coreFixture';
@@ -102,7 +103,8 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await page.setViewportSize({ width, height });
     await loadSave(page, strategicTradeSave(), 10);
 
-    await page.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
+    await openRivals(page);
+    await page.getByTestId('leader-ribbon-popover').getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
     const panel = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
     await expect(panel).toBeVisible();
 
