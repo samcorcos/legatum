@@ -147,6 +147,7 @@ dialog.vh-sheet.sl-sheet[open] { display: flex; flex-direction: column; }
   .sl-row.k-work .sl-token, .sl-row.k-goal .sl-token, .sl-row.k-heldGoal .sl-token, .sl-row.k-capital .sl-token { width: 18px; height: 18px; }
   .sl-row.k-goal .sl-mini-meter, .sl-row.k-heldGoal .sl-mini-meter { height: 8px; }
   .sl-row.k-goal .sl-mini-meter b, .sl-row.k-heldGoal .sl-mini-meter b { line-height: 8px; }
+  .sl-row.k-era .sl-row-btn { padding-top: 1px; padding-bottom: 1px; }
   .sl-row.k-era td { height: 19px; }
   .sl-row.k-era .sl-cell { padding-top: 0; padding-bottom: 0; }
   .sl-row.k-era .sl-token { width: 16px; height: 16px; }
