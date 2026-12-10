@@ -125,7 +125,7 @@ function earlyWarTip(v: PlayerView, touch: boolean, selection: { kind: string; i
   const people = empireOfPlayer(v, owner);
   const near = army.filter((u) => distance(u.pos, city.pos) <= EARLY_WAR_ENEMY_RANGE);
   const ring = neighbors(city.pos);
-  const { forecast } = captureForecast(v, city.id, near.map((u, i) => ({ ...u, pos: ring[i % ring.length] ?? city.pos })));
+  const { forecast, perTurn, wallsPerTurn } = captureForecast(v, city.id, near.map((u, i) => ({ ...u, pos: ring[i % ring.length] ?? city.pos })));
   const own = v.units.filter((u) => u.military && u.kind !== 'Scout' && teamOf(u.owner) === v.team && distance(u.pos, city.pos) <= EARLY_WAR_OWN_RANGE).length;
   const pull = own ? `You have ${own} military ${own === 1 ? 'unit' : 'units'} within ${EARLY_WAR_OWN_RANGE} tiles: move ${own === 1 ? 'it' : 'them'} into or beside ${city.name}.`
     : `Move military units toward ${city.name}.`;
@@ -136,10 +136,11 @@ function earlyWarTip(v: PlayerView, touch: boolean, selection: { kind: string; i
   const options = (city.detail?.options ?? []).filter((o) => !o.resource_blocker && defends(o.item)).map((o) => o.item);
   const build = planned ?? options.find((i) => i.kind === 'Unit') ?? options[0];
   const faction = v.players.find((p) => p.id === v.me)?.faction;
-  return { key: `war:declared:${enemy}`, kind: 'war', title: `${people} declared war`,
+  return { key: `war:declared:${enemy}`, kind: 'war', title: `${people} declared War`,
     why: near.length ? `${forceText(near.map((u) => ({ kind: u.kind, faction: v.players.find((p) => p.id === u.owner)?.faction })))} ${near.length === 1 ? 'stands' : 'stand'} near ${city.name}. If they all attack, ${city.name} ${forecast.text.charAt(0).toLowerCase()}${forecast.text.slice(1)}.`
       : `None of their army is in sight. ${city.name} is your closest city to them.`,
-    detail: near.length ? `${forecast.detail} ${pull}` : pull,
+    // The alarm's per-turn number, one sentence: the full breakdown is on the city alarm once they arrive.
+    detail: near.length ? `${(city.walls_hp ?? 0) > 0 ? `Its Walls lose about ${wallsPerTurn}` : `${city.name} loses about ${perTurn} health`} a turn to them. ${pull}` : pull,
     current: selection?.kind === 'city' && selection.id === city.id ? 1 : 0,
     steps: [{ instruction: `${click(touch)} ${city.name}.`, target: tile(city.pos) },
       { instruction: build ? `Build ${itemName(build, faction)}.` : 'Build a defender or Walls.',
