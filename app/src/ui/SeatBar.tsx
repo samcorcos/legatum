@@ -380,9 +380,9 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, race }: { phoneDe
     // A selected unit's card holds the primary while the turn's call to action is routine (turnLead.ts).
     || (selectedOwnUnit && cta.kind === 'todo' && unitCardLeads(decisions, selection));
   return (
-    <div className="panel seatbar" data-overlay-slot="turn-dock">
+    <div className="panel seatbar">
       <div className="hud-top-right">{race}</div>
-      <div className="hud-bottom-right">
+      <div className="hud-bottom-right" data-overlay-slot="turn-dock">
         {details}
         <div className="turn-action-dock" data-testid="turn-action-dock">
           <EndTurnConfirmation onConfirm={confirmEndTurn} />
