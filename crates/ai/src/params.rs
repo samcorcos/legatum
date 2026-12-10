@@ -916,7 +916,7 @@ pub const HARD_INDIA_BASE_KNOBS: Knobs = Knobs::new(75, 58, 95, 100, 35);
 /// Hard Inca's base personality before difficulty scaling (#1287): raises mid-game science (95)
 /// and economy (100) to leverage moneyless skipped techs, free unit upgrades, and faster 50-tech
 /// `ScienceConversion::Food` for Imperial Granaries (+2 VP). Easy and Normal keep `Knobs::for_faction`.
-pub const HARD_INCA_BASE_KNOBS: Knobs = Knobs::new(78, 60, 95, 100, 42);
+pub const HARD_INCA_BASE_KNOBS: Knobs = Knobs::new(75, 65, 95, 100, 30);
 
 /// Built-in base personality for a faction and difficulty before difficulty scaling.
 pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
@@ -1017,13 +1017,10 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::India, "storm_forecast", 2),
     (Faction::India, "walls_near_enemy_bonus", 150),
     (Faction::India, "war_siege", 180),
-    // Hard Inca (#1287): moneyless Mit'a cannot buy buildings or units, so prioritize buildings,
-    // Science (to unlock 50-tech ScienceConversion::Food), disciplined sieges, and frontier Walls.
+    // Hard Inca (#1287): moneyless Mit'a cannot emergency-buy units or Walls, so prioritize
+    // frontier Walls, veteran preservation (free 0-Gold upgrades), Science (to unlock 50-tech
+    // ScienceConversion::Food), and 2-front restraint without diluting military production.
     // Easy and Normal keep `BUILTIN_FACTION_DECISIONS`.
-    (Faction::Inca, "conquest_min_cities", 3),
-    (Faction::Inca, "peace_credibility", 400),
-    (Faction::Inca, "production_building_percent", 120),
-    (Faction::Inca, "production_settler_percent", 120),
     (Faction::Inca, "recover_hp", 50),
     (Faction::Inca, "research_science_percent", 115),
     (Faction::Inca, "second_front_temperament", -50),
@@ -1031,8 +1028,8 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Inca, "settler_min_site_score", 45),
     (Faction::Inca, "settler_open_cities", 5),
     (Faction::Inca, "storm_forecast", 2),
-    (Faction::Inca, "walls_near_enemy_bonus", 150),
-    (Faction::Inca, "war_siege", 220),
+    (Faction::Inca, "unit_preservation", 130),
+    (Faction::Inca, "walls_near_enemy_bonus", 200),
 ];
 
 /// Hard Byzantium replacement table (replaces the 51 legacy pre-upkeep / pre-Buy-a-City
@@ -2765,18 +2762,17 @@ mod tests {
             ScriptedBrain::with_difficulty(Faction::Inca, 1, PlayerId(0), AiDifficulty::Hard);
         assert_eq!(hard.base, HARD_INCA_BASE_KNOBS);
         let hd = hard.planner_decisions();
-        assert_eq!(hd.production_building_percent, 120);
-        assert_eq!(hd.production_settler_percent, 120);
         assert_eq!(hd.research_science_percent, 115);
-        assert_eq!(hd.walls_near_enemy_bonus, 150);
-        assert_eq!(hd.war_siege, 220);
+        assert_eq!(hd.unit_preservation, 130);
+        assert_eq!(hd.walls_near_enemy_bonus, 200);
+        assert_eq!(hd.second_front_temperament, -50);
 
         let params: AiParams = serde_json::from_str(
-            r#"{"schema":1,"name":"inca-override","faction_overrides":{"Inca":{"war_siege":0}}}"#,
+            r#"{"schema":1,"name":"inca-override","faction_overrides":{"Inca":{"walls_near_enemy_bonus":0}}}"#,
         )
         .unwrap();
         let over = params.decisions_for(Faction::Inca, AiDifficulty::Hard);
-        assert_eq!(over.war_siege, 0);
-        assert_eq!(over.walls_near_enemy_bonus, 150);
+        assert_eq!(over.walls_near_enemy_bonus, 0);
+        assert_eq!(over.unit_preservation, 130);
     }
 }
