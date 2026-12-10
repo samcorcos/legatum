@@ -1,10 +1,19 @@
 # Barbarian raid (#1221)
-# Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 8s, 720p Original)
+# Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 8s, 720p Original -> Lanczos 1920x1080)
 # Date: 2026-12-09
-# Delivery: https://cinematics.playlegatum.com/barbarian-raid/5e0090784a63875efb5c923844820dd1c133f4062841e1d126d3b35ec373f1a0.mp4
-# SHA-256: 5e0090784a63875efb5c923844820dd1c133f4062841e1d126d3b35ec373f1a0
-# Bytes: 1532382
-# Format: 1280x720, 24 fps, 8.043 s, H.264 CRF 26 yuv420p + AAC 96k +faststart
+# Delivery: https://cinematics.playlegatum.com/barbarian-raid/96270c5d957aacd9b2f7197756b799e5077875aaad1b7bc29cc0d809224ca674.mp4
+# SHA-256: 96270c5d957aacd9b2f7197756b799e5077875aaad1b7bc29cc0d809224ca674
+# Bytes: 2504986
+# Format: 1920x1080, 24 fps, 8.043 s, H.264 CRF 27 yuv420p + AAC 96k +faststart
 
 ## Prompt
 Full-frame 16:9 edge-to-edge live-action cinematography filling the entire frame from top edge to bottom edge with zero black bars. Single continuous unbroken one-take low tracking shot, zero cuts, zero transitions, zero wipes, zero fades. Deep twilight dusk in a deserted ancient frontier village of timber-and-thatch huts around 300 BCE. Seen from a front-three-quarter angle, three rugged raiders in rough dark wool cloaks, leather vests, and hide boots stride purposefully along the empty dirt village lane past closed wooden doors and overturned wicker baskets. The lead raider holds a single burning wooden pitch torch steadily upright in his right hand, casting warm flickering orange firelight across the timber walls and dusty ground, while the two raiders immediately behind him carry a single closed iron-bound wooden strongbox steadily between them by its side handles as they advance toward the dark forest edge. Consistent flame, solid unchanging strongbox, natural walking strides, zero gore or destruction. Crackling torch fire, heavy boots crunching on dirt and gravel, creaking leather, and cool evening wind. Pure natural environmental audio only, zero voices, zero grunts, zero speech, zero music.
+
+## Final Cut Command
+# Source: Google Flow Omni 1.2 Flash 720p Original, Lanczos-scaled to 1920x1080.
+ffmpeg -y -i raw_720p.mp4 \
+  -vf "scale=1920:1080:flags=lanczos,setsar=1,fps=24,format=yuv420p,fade=t=in:st=0:d=0.35,fade=t=out:st=7.23:d=0.7" \
+  -af "afade=t=in:st=0:d=0.35,afade=t=out:st=7.23:d=0.7" \
+  -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p \
+  -c:a aac -b:a 96k -ar 48000 -ac 2 \
+  -movflags +faststart barbarian-raid.mp4

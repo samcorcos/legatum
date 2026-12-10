@@ -1,11 +1,28 @@
 # Classical era (Shot 1 replaced, crossfaded with existing clean Shot 2, #1221)
-# Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 8s, 720p Original)
+# Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 8s, 720p Original -> Lanczos 1920x1080)
 # Date: 2026-12-09
-# Delivery: https://cinematics.playlegatum.com/classical/e5aa61d07d9aeee1fc421997fdc182eef7fd69c7e20a6c94ff3ace5d04112ee3.mp4
-# SHA-256: e5aa61d07d9aeee1fc421997fdc182eef7fd69c7e20a6c94ff3ace5d04112ee3
-# Bytes: 2957829
-# Format: 1280x720, 24 fps, 14.843 s, H.264 CRF 26 yuv420p + AAC 96k +faststart
-# Cut note: New Shot 1 crossfaded (0.6 s fade) into the existing clean Shot 2 from the prior cut.
+# Delivery: https://cinematics.playlegatum.com/classical/779043696ddb042ea8d558e0bcfd9a8418c82e9555bee6473abb94ac9a408d6f.mp4
+# SHA-256: 779043696ddb042ea8d558e0bcfd9a8418c82e9555bee6473abb94ac9a408d6f
+# Bytes: 4748582
+# Format: 1920x1080, 24 fps, 14.843 s, H.264 CRF 27 yuv420p + AAC 96k +faststart
 
 ## Prompt
 Full-frame 16:9 edge-to-edge live-action cinematography filling the entire frame from top edge to bottom edge with zero black bars. Single continuous unbroken one-take smooth low aerial glide, zero cuts, zero transitions, zero wipes, zero fades. Bright golden-hour Mediterranean sunlight around 400 BCE. A single ancient Greek wooden merchant ship with a curved oak hull, carved bow, and one full billowing square undyed linen sail glides smoothly across sparkling deep-blue harbor water toward a rocky limestone headland crowned with a distant pale marble Doric temple and olive groves. Two small figures in plain linen tunics stand steady at the wooden steering rudder on the stern deck while amphorae rest stacked amidships. Realistic bow wake, crisp wind-filled sail, sunlit rippling sea, zero oars. Gentle ocean waves slapping against the wooden hull, taut linen sail in sea breeze, creaking timber rigging, and distant seabirds. Pure natural environmental audio only, zero voices, zero speech, zero music.
+
+## Prior Shot 2 Source & Final Cut Command
+# Shot 2 preserved from prior immutable R2 cut:
+#   https://cinematics.playlegatum.com/classical/44dd0de174e0d1ed864eb24b0f05aa72fa56cc314a498ab12c831af4e0bf2c17.mp4
+#   Interval: 8.00..15.417 s (clean temple model & colonnade shot, 7.417 s)
+# Shot 1 source: Google Flow Omni 1.2 Flash 720p Original (7.93 s), Lanczos-scaled to 1920x1080.
+ffmpeg -y \
+  -i classical_s1_720p.mp4 \
+  -ss 8.00 -i classical_prior_44dd0de1.mp4 \
+  -filter_complex "\
+    [0:v]scale=1920:1080:flags=lanczos,setsar=1,fps=24,format=yuv420p[v0]; \
+    [1:v]scale=1920:1080:flags=lanczos,setsar=1,fps=24,format=yuv420p[v1]; \
+    [v0][v1]xfade=transition=fade:duration=0.6:offset=7.33,fade=t=in:st=0:d=0.35,fade=t=out:st=14.0:d=0.7[v]; \
+    [0:a][1:a]acrossfade=d=0.6:c1=tri:c2=tri,afade=t=in:st=0:d=0.35,afade=t=out:st=14.0:d=0.7[a]" \
+  -map "[v]" -map "[a]" \
+  -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p \
+  -c:a aac -b:a 96k -ar 48000 -ac 2 \
+  -movflags +faststart classical.mp4

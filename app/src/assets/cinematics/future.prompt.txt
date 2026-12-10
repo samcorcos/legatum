@@ -1,10 +1,19 @@
 # Future era (#1221)
-# Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 8s, 720p Original)
+# Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 8s, 720p Original -> Lanczos 1920x1080)
 # Date: 2026-12-09
-# Delivery: https://cinematics.playlegatum.com/future/f41230151b22717e0de8a1877c56d53cdd38b9b3f6ddd0eae070fc88673500e2.mp4
-# SHA-256: f41230151b22717e0de8a1877c56d53cdd38b9b3f6ddd0eae070fc88673500e2
-# Bytes: 1431916
-# Format: 1280x720, 24 fps, 8.043 s, H.264 CRF 26 yuv420p + AAC 96k +faststart
+# Delivery: https://cinematics.playlegatum.com/future/351f087659f5548d94ecd6a87e3ff7fa72780974250ee065b504922709e651fb.mp4
+# SHA-256: 351f087659f5548d94ecd6a87e3ff7fa72780974250ee065b504922709e651fb
+# Bytes: 2249649
+# Format: 1920x1080, 24 fps, 8.043 s, H.264 CRF 27 yuv420p + AAC 96k +faststart
 
 ## Prompt
 Full-frame 16:9 edge-to-edge live-action cinematography filling the entire frame from top edge to bottom edge with zero black bars. Single continuous unbroken one-take smooth elevated aerial glide, zero cuts, zero transitions, zero wipes, zero fades. Clear luminous golden morning sunlight over a grounded near-future coastal city around 2085. The camera glides smoothly above calm sparkling turquoise water toward sweeping white ceramic-and-glass terraced arcology towers draped in lush green vertical gardens, curved skybridges, clean sun-catching photovoltaic roofs, and a vast tranquil circular offshore solar-and-fusion harbor ring gleaming gently on the horizon. Grounded architectural realism, crisp reflections on water and glass, zero flags, zero text or logos, zero flying cars. Soft high-altitude coastal breeze, distant gentle ocean swell, and faint clean turbine air hum. Pure natural environmental audio only, zero voices, zero speech, zero music.
+
+## Final Cut Command
+# Source: Google Flow Omni 1.2 Flash 720p Original, Lanczos-scaled to 1920x1080.
+ffmpeg -y -i raw_720p.mp4 \
+  -vf "scale=1920:1080:flags=lanczos,setsar=1,fps=24,format=yuv420p,fade=t=in:st=0:d=0.35,fade=t=out:st=7.23:d=0.7" \
+  -af "afade=t=in:st=0:d=0.35,afade=t=out:st=7.23:d=0.7" \
+  -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p \
+  -c:a aac -b:a 96k -ar 48000 -ac 2 \
+  -movflags +faststart future.mp4

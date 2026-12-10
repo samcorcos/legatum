@@ -1,11 +1,19 @@
 # Unit introduction: archer (#1220, #1221)
-# Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 8s, 720p Original)
+# Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 8s, 720p Original -> Lanczos 1920x1080)
 # Date: 2026-12-09
-# Delivery: https://cinematics.playlegatum.com/unit/archer/3ef7e97807a7284be60213f5eb0239b6ae1ee247ae2d0bb900d8fe8abb7f8bdf.mp4
-# SHA-256: 3ef7e97807a7284be60213f5eb0239b6ae1ee247ae2d0bb900d8fe8abb7f8bdf
-# Bytes: 2093091
-# Format: 1920x1080, 24 fps, 8.043 s, H.264 CRF 26 yuv420p + AAC 96k +faststart
-# Note: Downloaded at 720p Original from Omni 1.2 Flash and Lanczos-scaled to 1920x1080.
+# Delivery: https://cinematics.playlegatum.com/unit/archer/c6cf15a57c8bff2feaa40db107c6377e4f27533ecaa23b5a08fa5146b10c5257.mp4
+# SHA-256: c6cf15a57c8bff2feaa40db107c6377e4f27533ecaa23b5a08fa5146b10c5257
+# Bytes: 1828097
+# Format: 1920x1080, 24 fps, 8.043 s, H.264 CRF 27 yuv420p + AAC 96k +faststart
 
 ## Prompt
 Full-frame 16:9 edge-to-edge live-action cinematography filling the entire frame from top edge to bottom edge with zero black bars. Single continuous unbroken one-take gentle dolly-in, zero cuts, zero transitions, zero wipes, zero fades. Golden late-afternoon sunlight on a wide dry Mediterranean grass ridge around 1200 BCE. Seen from a front-three-quarter angle, one lone bareheaded Bronze Age skirmisher archer in a plain undyed coarse wool tunic, leather belt, worn leather bracer, and hip quiver full of fletched arrows stands firmly on the sunlit ridge facing open empty sky toward the right. From the very first frame he already holds a full-size curved wooden bow steady in his extended left hand and a single normal-length feathered wooden arrow in his right hand. He smoothly sets the arrow onto the bowstring, draws the taut bowstring steadily back to his cheek, and holds rock-steady aim upward at a thirty-five degree angle into the empty golden sky without releasing. Consistent full-size bow, straight normal-length arrow, realistic taut bowstring, swaying dry grass. Soft leather creak, taut wooden bow creak, open ridge wind, and distant birds. Pure natural environmental audio only, zero voices, zero speech, zero music.
+
+## Final Cut Command
+# Source: Google Flow Omni 1.2 Flash 720p Original, Lanczos-scaled to 1920x1080.
+ffmpeg -y -i raw_720p.mp4 \
+  -vf "scale=1920:1080:flags=lanczos,setsar=1,fps=24,format=yuv420p,fade=t=in:st=0:d=0.35,fade=t=out:st=7.23:d=0.7" \
+  -af "afade=t=in:st=0:d=0.35,afade=t=out:st=7.23:d=0.7" \
+  -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p \
+  -c:a aac -b:a 96k -ar 48000 -ac 2 \
+  -movflags +faststart archer.mp4

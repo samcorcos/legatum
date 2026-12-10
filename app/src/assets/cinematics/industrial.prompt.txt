@@ -1,10 +1,19 @@
 # Industrial era (#1221)
-# Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 8s, 720p Original)
+# Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 8s, 720p Original -> Lanczos 1920x1080)
 # Date: 2026-12-09
-# Delivery: https://cinematics.playlegatum.com/industrial/765221265c69ddc5492d5c33da10b8e71cb4a928458713d628f68265650e7512.mp4
-# SHA-256: 765221265c69ddc5492d5c33da10b8e71cb4a928458713d628f68265650e7512
-# Bytes: 1077826
-# Format: 1280x720, 24 fps, 8.043 s, H.264 CRF 26 yuv420p + AAC 96k +faststart
+# Delivery: https://cinematics.playlegatum.com/industrial/a419cdee8fa6e6cd25027594d3e4990f9d558fdb9670873dc3f58d2c3d26840a.mp4
+# SHA-256: a419cdee8fa6e6cd25027594d3e4990f9d558fdb9670873dc3f58d2c3d26840a
+# Bytes: 1677334
+# Format: 1920x1080, 24 fps, 8.043 s, H.264 CRF 27 yuv420p + AAC 96k +faststart
 
 ## Prompt
 Full-frame 16:9 edge-to-edge live-action cinematography filling the entire frame from top edge to bottom edge with zero black bars. Single continuous unbroken one-take sweeping wide aerial tracking shot, zero cuts, zero transitions, zero wipes, zero fades. Crisp golden morning sunlight over a misty northern European river valley around 1875. Seen from a wide elevated three-quarter perspective, a classic unmarked matte-black iron steam locomotive with brass fittings pulls five dark timber carriages steadily from left to right across a grand arched stone-and-iron railway viaduct spanning a gleaming river. Thick plumes of sunlit white steam billow back continuously from the tall smokestack into the cool morning sky, while distant red-brick textile mills and stone town rooftops sit nestled along the valley banks. Smooth constant train speed, consistent car count, zero text or lettering anywhere on the train. Rhythmic distant steam chugging, heavy iron wheels clacking steadily over stone arches, hiss of steam, and open valley wind. Pure natural environmental audio only, zero voices, zero speech, zero music.
+
+## Final Cut Command
+# Source: Google Flow Omni 1.2 Flash 720p Original, Lanczos-scaled to 1920x1080.
+ffmpeg -y -i raw_720p.mp4 \
+  -vf "scale=1920:1080:flags=lanczos,setsar=1,fps=24,format=yuv420p,fade=t=in:st=0:d=0.35,fade=t=out:st=7.23:d=0.7" \
+  -af "afade=t=in:st=0:d=0.35,afade=t=out:st=7.23:d=0.7" \
+  -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p \
+  -c:a aac -b:a 96k -ar 48000 -ac 2 \
+  -movflags +faststart industrial.mp4
