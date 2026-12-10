@@ -229,8 +229,8 @@ pub fn choose(view: &PlayerView, city: CityId) -> Option<ProductionItem> {
         .max()
         .map(|(_, item)| item)
         .or_else(|| gold.map(|o| o.item))
-        // Without a Gold project (Inca's Mit'a), run the project worth most to this city:
-        // Science while techs remain, otherwise Food. A delegated city never stalls.
+        // Without a Gold project (Inca's Mit'a), run the project worth most to this city under
+        // the weights above (for Mit'a that is Food). A delegated city never stalls.
         .or_else(|| {
             d.options
                 .iter()
@@ -372,7 +372,7 @@ mod tests {
         );
     }
     #[test]
-    fn moneyless_inca_falls_back_to_science_then_food_instead_of_stalling() {
+    fn moneyless_inca_falls_back_to_its_best_project_instead_of_stalling() {
         let mut v = ViewBuilder::new(20, 20)
             .faction(Faction::Inca)
             .known_techs(&[TechId::Writing, TechId::BronzeWorking])
@@ -386,24 +386,29 @@ mod tests {
         // under Mit'a).
         d.options
             .retain(|o| matches!(o.item, ProductionItem::Project { project } if project != IndustryProject::Gold));
+        assert_eq!(d.options.len(), 2);
         for o in &mut d.options {
             let ProductionItem::Project { project } = o.item else {
                 unreachable!()
             };
-            // Core reports every continuous project at turns -1.
+            // Core reports every continuous project at turns -1 and previews it at its default
+            // conversion rate on top of the city's yields, Production unchanged.
             o.turns = -1;
-            o.yields.total = match project {
-                IndustryProject::Science => Yields::new(14, 6, 0, 9),
-                _ => Yields::new(20, 6, 0, 3),
-            };
+            let mut y = base;
+            match project {
+                IndustryProject::Science => {
+                    y.science += base.production * i32::from(data::PROJECT_SCIENCE_PERCENT) / 100
+                }
+                _ => y.food += base.production * i32::from(data::PROJECT_FOOD_PERCENT) / 100,
+            }
+            o.yields.total = y;
         }
-        let science = ProductionItem::Project {
-            project: IndustryProject::Science,
-        };
+        // At 12 Production: Science +1, Food +3. Mit'a values surplus Food (army upkeep,
+        // Imperial Granaries), so Food is worth more with or without technologies left.
         let food = ProductionItem::Project {
             project: IndustryProject::Food,
         };
-        assert_eq!(choose(&v, CityId(1)), Some(science));
+        assert_eq!(choose(&v, CityId(1)), Some(food));
         v.research.known = TechId::ALL.to_vec();
         assert_eq!(choose(&v, CityId(1)), Some(food));
     }
