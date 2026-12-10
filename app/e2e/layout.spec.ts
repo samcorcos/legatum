@@ -131,9 +131,9 @@ test.describe(`${look} look`, () => {
           await page.mouse.click(o.x + o.width / 2, o.y + o.height / 2);
           // No stray tooltips, and the sheet names the chosen faction.
           expect(await page.locator('[role="tooltip"]:visible').count()).toBe(0);
-          const name = await options.nth(i).locator('.fs-tile-name').innerText();
+          const name = (await options.nth(i).locator('.fs-tile-name').textContent())!;
           const sheet = stage.getByTestId('faction-sheet');
-          await expect(sheet.locator('.fs-sheet-name')).toContainText(name);
+          await expect(sheet.locator('.fs-sheet-name')).toHaveText(name);
           // The sheet's own content never scrolls at this size: it was laid out to fit instead.
           const overflow = await sheet.evaluate((el) => el.scrollHeight - el.clientHeight);
           expect(overflow, `faction sheet for ${name} scrolls at ${size.width}×${size.height}`).toBeLessThanOrEqual(1);
