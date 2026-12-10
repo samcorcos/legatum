@@ -1,22 +1,24 @@
-import { test as base, expect } from '@playwright/test';
-import { createServer } from 'vite';
+import type { Page } from '@playwright/test';
+import type { useGame } from '../src/store';
 import { coreFixture } from '../src/test/coreFixture';
 import { hallFixture } from '../src/test/hallFixture';
 import { overlayBox } from './overlayHelpers';
-import { skipPeopleIntro } from './fixtures';
+import { testWithFailingRequests as test, expect, skipPeopleIntro } from './fixtures';
 
-const test = base.extend<{}, { devURL: string }>({
-  devURL: [async ({}, use) => {
-    const server = await createServer({ server: { host: '127.0.0.1', port: 0, strictPort: false } });
-    await server.listen();
-    try {
-      const address = server.httpServer!.address();
-      if (!address || typeof address === 'string') throw new Error('Vite did not bind');
-      await use(`http://127.0.0.1:${address.port}`);
-    } finally { await server.close(); }
-  }, { scope: 'worker' }],
-  baseURL: async ({ devURL }, use) => { await use(devURL); },
-});
+type GameWindow = Window & { legatum: typeof useGame; beforeSettle?: Uint8ClampedArray };
+
+const yieldLegend = 'One icon per point; 5 or more shows a number.';
+
+async function startWithAdvisor(page: Page) {
+  await page.addInitScript(skipPeopleIntro);
+  await page.goto(`/?client=${process.env.LEGATUM_LENS_CLIENT ?? 'wasm'}`);
+  await page.getByRole('button', { name: /^Single Player/ }).click();
+  await page.getByRole('button', { name: /^Start game/ }).click();
+  await expect(page.getByTestId('turn-number')).toHaveText('1');
+  await expect(page.getByTestId('advisor')).toContainText('Your advisor will guide you');
+  await page.getByTestId('advisor').getByRole('button', { name: /^Continue/ }).click();
+  await expect(page.getByTestId('advisor')).toBeVisible();
+}
 
 const sizes = [
   { name: 'desktop', width: 1440, height: 900, touch: false },
@@ -29,19 +31,10 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-    await page.addInitScript(skipPeopleIntro);
-    await page.goto(`/?client=${process.env.LEGATUM_LENS_CLIENT ?? 'wasm'}`);
-    await page.getByRole('button', { name: /^Single Player/ }).click();
-    await page.getByRole('button', { name: /^Start game/ }).click();
-    await expect(page.getByTestId('turn-number')).toHaveText('1');
-    await expect(page.getByTestId('advisor')).toContainText('Your advisor will guide you');
-    await page.getByTestId('advisor').getByRole('button', { name: /^Continue/ }).click();
-    await expect(page.getByTestId('advisor')).toBeVisible();
+    await startWithAdvisor(page);
     // Select the starting Scout to exercise reachable unit actions alongside the capital hint.
-    await page.evaluate(async () => {
-      const storeSource = '/src/store.ts';
-      const { useGame } = await import(storeSource) as typeof import('../src/store');
-      const s = useGame.getState(), v = s.views![s.seat];
+    await page.evaluate(() => {
+      const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat];
       const u = v.units.find((u) => u.owner === v.me && u.kind === 'Scout')!;
       s.select({ kind: 'unit', id: u.id }); s.jumpTo(u.pos);
     });
@@ -139,7 +132,18 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
     const box = overlayBox(page, 'Yields');
     if (size.touch) await box.tap(); else await box.click();
     await expect(box).toBeChecked();
-    await expect(page.locator('.lens-yield-line')).toContainText('One icon per point');
+    await expect(box).toHaveAttribute('title', /One icon per point; 5 or more shows a number\./);
+    if (size.touch) {
+      await page.locator('.map-lenses .overlay-tip').getByRole('button', { name: 'Show explanation' }).tap();
+      const explanation = page.getByRole('dialog').filter({ hasText: yieldLegend });
+      await expect(explanation).toBeVisible();
+      await explanation.getByRole('button', { name: 'Close breakdown' }).tap();
+    } else {
+      await page.mouse.move(1, 1);
+      await box.hover();
+      await expect(page.getByRole('tooltip')).toContainText(yieldLegend);
+      await page.mouse.move(1, 1);
+    }
     for (const lens of ['Settle', 'Default']) {
       await openLenses();
       await assertDockClear();
@@ -176,6 +180,26 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
   });
 });
 
+test.describe('phone lens chooser', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  test('shows the inline Yields key and remembers the overlay when switching lenses', async ({ page }) => {
+    await startWithAdvisor(page);
+    const group = page.getByRole('radiogroup', { name: 'Map lens', exact: true });
+    const toggle = page.getByRole('button', { name: /^Lens: / });
+    await toggle.tap();
+    const box = overlayBox(page, 'Yields');
+    await box.tap();
+    await expect(box).toBeChecked();
+    await expect(page.locator('.lens-yield-line')).toHaveText(yieldLegend);
+    await group.getByRole('radio', { name: 'Settle', exact: true }).tap();
+    await expect(toggle).toHaveText('Lens: Settle · Yields');
+    await expect(group).toBeHidden();
+    await toggle.tap();
+    await expect(box).toBeChecked();
+    await expect(page.locator('.lens-yield-line')).toHaveText(yieldLegend);
+  });
+});
+
 // Playtest 8.4: "when i press the settle button it doesn't appear to do anything". With no Settler on the
 // map the lens drew nothing; it now washes the explored land and ranks three sites from the capital.
 for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) test.describe(`settle lens without a Settler ${size.width}x${size.height}`, () => {
@@ -194,10 +218,8 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await page.getByRole('button', { name: /^Continue/ }).click();
     await expect(page.getByTestId('turn-number')).toHaveText('12');
     await expect(page.locator('.loading-screen')).toHaveCount(0);
-    const hasSettler = await page.evaluate(async () => {
-      const storeSource = '/src/store.ts';
-      const { useGame } = await import(storeSource) as typeof import('../src/store');
-      const s = useGame.getState(), v = s.views![s.seat];
+    const hasSettler = await page.evaluate(() => {
+      const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat];
       s.select(null);
       return v.units.some((u) => u.owner === v.me && u.kind === 'Settler');
     });
@@ -205,23 +227,24 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     // Dismiss any celebration and the hint so the map is bare.
     for (let i = 0; i < 4 && await page.locator('.moment-card').first().isVisible(); i++) await page.keyboard.press('Escape');
     const group = page.getByRole('radiogroup', { name: 'Map lens', exact: true });
-    const grab = () => {
-      const c = document.querySelector<HTMLCanvasElement>('canvas[data-game-map]')!;
-      return c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
-    };
     await page.mouse.move(500, 20);
-    await page.evaluate((grabSrc) => { (window as unknown as { __before: Uint8ClampedArray }).__before = new Function(`return (${grabSrc})()`)(); }, grab.toString());
+    await page.evaluate(() => {
+      const c = document.querySelector<HTMLCanvasElement>('canvas[data-game-map]')!;
+      (window as unknown as GameWindow).beforeSettle = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+    });
     await group.getByRole('radio', { name: 'Settle', exact: true }).click();
     await expect(page.locator('[data-settle-rank]')).toHaveText(['Best spot', '#2', '#3']);
     await page.mouse.move(500, 20);
     await page.waitForTimeout(500);
     // Candidates render: the wash changes a large share of the map's pixels, and visibly so.
-    const changed = await page.evaluate((grabSrc) => {
-      const before = (window as unknown as { __before: Uint8ClampedArray }).__before, after = new Function(`return (${grabSrc})()`)() as Uint8ClampedArray;
+    const changed = await page.evaluate(() => {
+      const c = document.querySelector<HTMLCanvasElement>('canvas[data-game-map]')!;
+      const before = (window as unknown as GameWindow).beforeSettle!;
+      const after = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
       let n = 0;
       for (let i = 0; i < before.length; i += 4) if (Math.abs(before[i] - after[i]) + Math.abs(before[i + 1] - after[i + 1]) + Math.abs(before[i + 2] - after[i + 2]) > 30) n++;
       return n / (before.length / 4);
-    }, grab.toString());
+    });
     expect(changed).toBeGreaterThan(0.1);
     // Hovering still explains why, and the legend says where travel is counted from.
     await page.locator('[data-settle-rank="1"]').click();
