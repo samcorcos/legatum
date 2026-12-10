@@ -22,7 +22,7 @@ export function PingControl() {
   return (
     <div className="ping-row" data-testid="ping-control" data-incoming={theirs.length ? 'true' : undefined}>
       <button type="button" className={`btn ping-btn${mode ? ' on' : ''}`} aria-pressed={mode} data-testid="ping-button"
-        title="Mark a tile for your teammate: click Ping, then the map. Shortcut P; Esc cancels."
+        title={touch ? 'Mark a tile for your teammate: tap Ping, then the map.' : 'Mark a tile for your teammate: click Ping, then the map. Shortcut P; Esc cancels.'}
         onClick={() => set(!mode)}>
         {mode ? 'Cancel ping' : 'Ping'} <kbd className="kbd">{mode ? 'Esc' : 'P'}</kbd>
       </button>

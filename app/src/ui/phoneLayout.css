@@ -10,6 +10,7 @@
     --phone-strip-h: 44px;
     --story-top: calc(var(--phone-top) + var(--phone-strip-h) + 12px);
     --lens-bottom: calc(var(--phone-dock-h) + 8px);
+    --phone-sheet-max: min(48dvh, calc(100dvh - var(--story-top) - var(--phone-dock-h) - 176px));
   }
   .game:has(.topbar .supplies) { --phone-supplies: 44px; }
 
@@ -50,7 +51,7 @@
   /* The selection sheet. Above it stay the advisor card in its short form (about 110 px) and the Lens (52 px). */
   :root:root .game .left-dock { position: absolute; left: 0; right: 0; top: auto; bottom: var(--phone-dock-h); width: auto; z-index: 7; }
   .phone-sheet {
-    display: flex; flex-direction: column; max-height: min(48dvh, calc(100dvh - var(--story-top) - var(--phone-dock-h) - 176px));
+    display: flex; flex-direction: column; max-height: var(--phone-sheet-max);
     min-height: 120px; box-sizing: border-box;
     background: var(--panel); color: var(--ink); border-top: 3px solid var(--gilt); border-radius: 12px 12px 0 0;
     box-shadow: 0 -6px 24px rgba(24, 18, 8, 0.25); overflow: hidden;
@@ -104,11 +105,14 @@
     .game:has(.phone-sheet):not(:has(.advisor-card[data-advisor-id='mapYields'])) .map-lenses,
     .game:has(.phone-sheet) :is(.minimap-button, .ping-row) { display: none; }
   }
-  .game:has(.phone-sheet[data-tall]) :is(.map-lenses, .minimap-button, .ping-row) { display: none; }
-  /* With a sheet open on a short screen the open Lens reaches up to the advisor's card: the card steps aside until the
-     Lens closes (its ring still marks the option to turn on). */
+  .game:has(.phone-sheet[data-tall]) :is(.minimap-button, .ping-row),
+  .game:has(.phone-sheet[data-tall]):not(:has(.advisor-card[data-advisor-id='mapYields'])) .map-lenses { display: none; }
+  /* While the Yields lesson asks for the Lens, a tall sheet stands at its usual height so the Lens has room. */
+  .game:has(.advisor-card[data-advisor-id='mapYields']) .phone-sheet[data-tall] { height: auto; max-height: var(--phone-sheet-max); }
+  /* With a sheet open on a short screen the open Lens reaches up to the Yields lesson's card: that card steps aside
+     while the Lens is open (its ring still marks the option). Turning Yields on ends the lesson, so the next card shows. */
   @media (max-height: 699px) {
-    .game:has(.phone-sheet):has(.map-lenses[data-open='true']) .advisor-card { display: none; }
+    .game:has(.phone-sheet):has(.map-lenses[data-open='true']) .advisor-card[data-advisor-id='mapYields'] { display: none; }
     /* Its own Close shuts it, so the open Lens drops its toggle row and stays clear of the race strip. */
     .game:has(.phone-sheet) .map-lenses[data-open='true'] .lens-toggle { display: none; }
   }

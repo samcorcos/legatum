@@ -74,6 +74,33 @@ for (const [w, h] of [[1000, 600], [1440, 900]]) {
   });
 }
 
+test('on a phone layout, Ping stands over the map uncovered and a ping reaches the teammate', async ({ page: host, guestPage: guest, relay: _relay }) => {
+  test.setTimeout(150_000);
+  await host.setViewportSize({ width: 320, height: 568 });
+  await guest.setViewportSize({ width: 1000, height: 600 });
+  await startOnline(host, guest);
+  const button = host.getByTestId('ping-button');
+  // On a short phone an open sheet leaves no room for the map's corner tools; with nothing selected Ping shows.
+  if (await host.locator('.phone-sheet').count()) {
+    await expect(button).toBeHidden();
+    await host.locator('.phone-sheet-close').click();
+  }
+  await expect(button).toBeInViewport({ ratio: 1 });
+  // Above the world map button, and nothing drawn over it.
+  const ping = (await host.getByTestId('ping-control').boundingBox())!, world = (await host.locator('.minimap-button').boundingBox())!;
+  expect(ping.y + ping.height).toBeLessThanOrEqual(world.y);
+  expect(await button.evaluate((el) => { const b = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)); })).toBe(true);
+  await button.click();
+  await expect(button).toHaveAttribute('aria-pressed', 'true');
+  // A tile in the clear band between the advisor's card and the map tools.
+  const card = (await host.getByTestId('advisor').boundingBox())!;
+  const at = { x: 80, y: card.y + card.height + 30 };
+  expect(await host.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('[data-game-map]'), at)).toBe(true);
+  await host.mouse.click(at.x, at.y);
+  await expect.poll(() => pingCount(host)).toBe(1);
+  await expect(guest.getByTestId('ping-go')).toHaveText(/Ada pinged · Go to ping$/, { timeout: 20_000 });
+});
+
 test('a solo game has no Ping control', async ({ page }) => {
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Single Player/ }).click();

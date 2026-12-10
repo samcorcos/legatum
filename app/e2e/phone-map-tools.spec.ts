@@ -1,5 +1,8 @@
 // On a short phone an open sheet leaves no room for the map's corner tools, so they hide, except the Lens while the
 // advisor's Yields lesson asks for it. Ping (games with a human teammate) stands above the world map button.
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import { devices } from '@playwright/test';
 import type { useGame } from '../src/store';
@@ -20,6 +23,27 @@ async function start(page: Page) {
   await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ techOpen: false }));
 }
 
+// advisorDiscovery.ts's DISCOVERY_IDS (importing it here pulls the app's assets into the test runner).
+const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy', 'deals', 'quickTrade', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'breachWalls', 'harrying', 'coalition', 'waypoints'];
+// A turn-20 game (e2e/saves) with the advisor on and every other one-time lesson learned, so its own city asks for Yields.
+const late = () => gunzipSync(readFileSync(fileURLToPath(new URL('./saves/p892-alliance-loop-t20.current.legatum.gz', import.meta.url)))).toString('utf8');
+async function openLate(page: Page) {
+  await page.addInitScript(({ save, seen }) => {
+    if (!location.protocol.startsWith('http')) return;
+    localStorage.setItem('legatum.autosave.v1', save);
+    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: true, seen }));
+  }, { save: late(), seen: ['welcome', 'report', 'howToWin', ...DISCOVERY_IDS.filter((id) => id !== 'mapYields')] });
+  await page.goto('/?client=wasm');
+  await page.getByRole('button', { name: /^Continue/ }).tap();
+  await expect(page.getByTestId('turn-number')).toHaveText('20', { timeout: 90_000 });
+  await expect(page.locator('.loading-screen')).toHaveCount(0);
+  await page.evaluate(() => {
+    const store = (window as unknown as GameWindow).legatum, s = store.getState(), v = s.views![s.seat];
+    store.setState({ views: s.views!.map((x, i) => (i === s.seat ? { ...x, diplomacy: { ...x.diplomacy, proposals: [] } } : x)) });
+    s.select({ kind: 'city', id: v.cities.find((c) => c.owner === v.me)!.id });
+  });
+}
+
 const hit = (page: Page, selector: string) => page.evaluate((selector) => {
   const el = document.querySelector(selector)!, b = el.getBoundingClientRect();
   return el.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2));
@@ -29,42 +53,46 @@ for (const name of ['iPhone SE', 'iPhone 13'] as const) test.describe(name, () =
 const { defaultBrowserType: _, ...phone } = devices[name];
 test.use(phone);
 
-test('with a city sheet open, the Lens shows only while the Yields lesson asks for it, and its Yields option is tappable', async ({ page }) => {
-  await start(page);
-  await page.evaluate(() => {
-    const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat];
-    s.select({ kind: 'city', id: v.cities.find((c) => c.owner === v.me)!.id });
-  });
+test('the real Yields lesson on an open city sheet: tap Lens, turn on Yields, and the next card shows', async ({ page }) => {
+  test.setTimeout(120_000);
+  await openLate(page);
+  const card = page.getByTestId('advisor');
+  await expect(card).toHaveAttribute('data-advisor-id', 'mapYields', { timeout: 15_000 });
   await expect(page.locator('.phone-sheet')).toBeVisible();
-  await expect(page.locator('.map-lenses')).toBeHidden();
-  // The advisor's card as the Yields lesson renders it (Advisor.tsx: the card's id, title, why, step and links).
-  await page.evaluate(() => {
-    const card = document.createElement('aside');
-    card.className = 'advisor-card'; card.dataset.advisorId = 'mapYields';
-    card.innerHTML = '<div class="advisor-copy"><h3><span>See what each tile yields</span></h3><p>The Yields overlay shows Food, Production, Gold and Science directly on explored tiles.</p></div>'
-      + '<div class="advisor-step"><strong>Tap Lens, then turn on Yields.</strong></div><div class="advisor-actions"><button class="advisor-link">Not now</button><button class="advisor-link">Turn off</button></div>';
-    document.querySelector('.game')!.appendChild(card);
-  });
+  const overlap = (a: string, b: string) => page.evaluate(([a, b]) => {
+    const r = document.querySelector(a)?.getBoundingClientRect(), q = document.querySelector(b)?.getBoundingClientRect();
+    return !!r && !!q && r.width > 0 && q.width > 0 && r.left < q.right && q.left < r.right && r.top < q.bottom && q.top < r.bottom;
+  }, [a, b] as const);
   await expect(page.locator('.map-lenses')).toBeVisible();
-  const overlap = async () => page.evaluate(() => {
-    const a = document.querySelector('.advisor-card')!.getBoundingClientRect(), b = document.querySelector('.map-lenses')!.getBoundingClientRect();
-    return a.width > 0 && a.height > 0 && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-  });
-  expect(await overlap()).toBe(false);
+  expect(await overlap('.advisor-card', '.map-lenses')).toBe(false);
   expect(await hit(page, '.map-lenses .lens-toggle')).toBe(true);
   await page.locator('.map-lenses .lens-toggle').tap();
   await expect(page.locator('.map-lenses')).toHaveAttribute('data-open', 'true');
-  // Open, the Lens never draws over the card or the race strip, and the option the lesson names is uncovered.
-  expect(await overlap()).toBe(false);
-  expect((await page.locator('.map-lenses').boundingBox())!.y).toBeGreaterThanOrEqual(
-    (await page.locator('.phone-vp-strip').boundingBox())!.y + (await page.locator('.phone-vp-strip').boundingBox())!.height);
+  // Open, the Lens never draws over the card or the race strip; the option the lesson names is uncovered.
+  expect(await overlap('.advisor-card', '.map-lenses')).toBe(false);
+  expect(await overlap('.phone-vp-strip', '.map-lenses')).toBe(false);
   expect(await hit(page, '.map-lenses [data-overlay="yields"]')).toBe(true);
+  await page.locator('.map-lenses [data-overlay="yields"]').tap();
+  // Yields on ends the lesson; whatever the advisor says next is on screen, not hidden behind the Lens.
+  await expect(card).not.toHaveAttribute('data-advisor-id', 'mapYields');
+  if (await card.count()) await expect(card).toBeVisible();
+});
+
+test('a tall city sheet makes room for the Lens while the Yields lesson asks for it', async ({ page }) => {
+  test.setTimeout(120_000);
+  await openLate(page);
+  await expect(page.getByTestId('advisor')).toHaveAttribute('data-advisor-id', 'mapYields', { timeout: 15_000 });
+  await page.locator('.phone-sheet-grip').tap();
+  await expect(page.locator('.phone-sheet')).toHaveAttribute('data-tall', 'true');
+  await expect(page.locator('.map-lenses')).toBeVisible();
+  expect(await hit(page, '.map-lenses .lens-toggle')).toBe(true);
 });
 
 test('Ping stands above the world map button, on screen and uncovered', async ({ page }) => {
   await start(page);
   await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
-  // PingControl renders only with a human teammate; its row, as rendered, in the sidebar it lives in.
+  // PingControl renders only with a human teammate (the online game in e2e/team-ping.spec.ts checks it there);
+  // here its row, as rendered, in the sidebar it lives in, on two phone sizes.
   await page.evaluate(() => {
     const row = document.createElement('div');
     row.className = 'ping-row'; row.innerHTML = '<button type="button" class="btn ping-btn">Ping</button>';
