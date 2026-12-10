@@ -191,6 +191,7 @@ pub fn end_of_turn(state: &mut GameState, events: &mut Vec<Event>) {
                         reason,
                         turns: state.turn.saturating_sub(record.started) + 1,
                         lost,
+                        army: members.clone(),
                     });
                 }
                 continue;

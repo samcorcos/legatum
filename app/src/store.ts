@@ -29,6 +29,7 @@ import type {
   UnitKind,
 } from './types';
 import { addAutomatedOrders, addCityAutomatedOrders, automatedUnits, hasAutomatedCities } from './automation';
+import { addCampaignOrders, hasCampaigns } from './campaigns';
 import { airOrderPlane, nextUnitNeedingOrders } from './orders';
 import { peacefulRangedAt } from './diplomacy';
 import { nextDecision, pendingDecisions } from './turnFlow';
@@ -2534,10 +2535,10 @@ export const useGame = create<State>((set, get) => {
       const client = get().client;
       let submitted = orders;
       const seatOrders = orders[s] ?? [];
-      if (!ready[s] && !observer && (automatedUnits(seatView, seatOrders).length || hasAutomatedCities(seatView, seatOrders))) {
+      if (!ready[s] && !observer && (automatedUnits(seatView, seatOrders).length || hasAutomatedCities(seatView, seatOrders) || hasCampaigns(seatView, seatOrders))) {
         set({ busy: 'Planning automation…' });
         try {
-          const plan = await addCityAutomatedOrders(seatView, await addAutomatedOrders(seatView, seatOrders));
+          const plan = await addCityAutomatedOrders(seatView, await addCampaignOrders(seatView, await addAutomatedOrders(seatView, seatOrders)));
           // A load, disconnect, or order edit while WASM initializes invalidates this plan.
           if (get().client !== client || get().views !== views || get().orders !== orders || get().screen !== 'game') return;
           submitted = orders.map((list, i) => i === s ? plan.orders : list);

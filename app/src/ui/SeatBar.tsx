@@ -1,6 +1,8 @@
 import { GoalActionRow } from './GoalActions';
 import { FactionGoalProgressLine } from './FactionGoalProgress';
 import { AUTOMATION_NO_CHOICE, automatedUnits } from '../automation';
+import { hasCampaigns } from '../campaigns';
+import { CampaignRows } from './Campaigns';
 import { orderUnit, setUnitOrder } from '../orders';
 import { Component, useState, type ErrorInfo, type ReactNode } from 'react';
 import { nextDecision as nextPendingDecision, pendingDecisions } from '../turnFlow';
@@ -285,7 +287,7 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, race }: { phoneDe
   // "0 orders": it hides (sidebar.css also waits for no siege or air card) until it has something to show.
   const quiet = eliminated
     ? !remote && !report && !phoneDetails
-    : !!race && !phoneDetails && !report && !remote && humans.length <= 1 && !bankruptcy && !wounded.length && seatOrders.length + automated.length === 0;
+    : !!race && !phoneDetails && !report && !remote && humans.length <= 1 && !bankruptcy && !wounded.length && seatOrders.length + automated.length === 0 && !hasCampaigns(view, seatOrders);
   const details = eliminated ? (
     <div id="turn-details" className={`turn-details${quiet ? ' quiet' : ''}`}>
       <PanelHead title={remote ? 'Room Progress' : 'Observing'} sub={report ? <LastTurnButton /> : undefined} />
@@ -301,6 +303,7 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, race }: { phoneDe
       <div ref={body} className={`turn-body${bodyScrolls ? ' scrolls' : ''}`}>
       {/* A city under attack is the turn's first concern: its card leads the body, outside the collapsed details. */}
       <SiegeAlerts />
+      <CampaignRows view={view} />
       {!race && <><GoalActionRow /><FactionGoalProgressLine view={view} /></>}
       <details className="sidebar-turn-more" open={!race || hostCanOpenSeat || undefined}><summary hidden={!race}>Turn details · {counted(seatOrders.length + automated.length, 'order')}</summary>
       <AirWatch view={view} />

@@ -173,7 +173,6 @@ pub use proxy_v5::{HumanPlaybookBrain, PROXY_V5_VERSION};
 pub use random::RandomBrain;
 pub use scripted::{
     CampaignPhase, CampaignPlan, OrderStage, OrderTrace, RejectedOrder, ScriptedBrain,
-    campaign_status,
 };
 pub use strategy::Strategy;
 

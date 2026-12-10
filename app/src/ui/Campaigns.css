@@ -1,0 +1,108 @@
+/* Campaigns: the offer, the army card on a member's unit card, the This Turn row and the dispatch.
+   Paper, ink and the one accent (brand/tokens.css); square forms, tracked uppercase labels. */
+.campaign-kicker {
+  font: 600 var(--label-size)/1 var(--sans);
+  letter-spacing: var(--label-track);
+  text-transform: uppercase;
+  color: var(--kicker-color);
+}
+.campaign-title {
+  margin: 4px 0 0;
+  font: var(--head-font);
+  color: var(--head-color);
+}
+.campaign-title.big { font-size: 30px; line-height: 1.05; }
+.campaign-line { margin: 0; font-size: 13px; line-height: 1.45; color: var(--ink-2); }
+.campaign-note { margin: 0; font-size: 12px; line-height: 1.4; color: var(--muted); }
+.campaign-lbl {
+  font: 600 var(--label-size)/1.2 var(--sans);
+  letter-spacing: var(--label-track);
+  text-transform: uppercase;
+  color: var(--label-color);
+}
+.campaign-group {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+}
+.campaign-pair { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
+.campaign-pair > span:last-child { color: var(--ink-2); text-align: right; }
+.campaign-row {
+  display: grid;
+  grid-template-columns: minmax(0, 110px) 1fr 32px;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  font-size: 13px;
+  text-align: left;
+}
+.campaign-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.campaign-row > b { text-align: right; font-weight: 500; color: var(--ink-2); }
+.campaign-row.me > span { font-weight: 700; }
+@media (hover: hover) { button.campaign-row:hover > span { color: var(--accent); } }
+.campaign-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+.campaign-actions .btn { min-height: 40px; }
+.campaign-dispatch .campaign-actions { grid-template-columns: 1fr; }
+
+/* March, Gather, Assault, Taken: done in ink, the current stage in the accent, the rest a bare track. */
+.campaign-track {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.campaign-track li {
+  padding-top: 8px;
+  border-top: 4px solid var(--panel-3);
+  font-size: 11px;
+  color: var(--ink-2);
+}
+.campaign-track li.done { border-top-color: var(--ink); }
+.campaign-track li.now { border-top-color: var(--accent); color: var(--accent); font-weight: 700; }
+
+.campaign-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 12px 12px;
+  padding: 12px 12px 10px;
+  border: 1px solid var(--frame);
+  outline: 1px solid var(--rule-2);
+  outline-offset: -4px;
+  background: var(--panel);
+}
+
+.campaign-launch,
+.campaign-dispatch {
+  position: absolute;
+  z-index: 30;
+  top: 76px;
+  left: calc(var(--story-left, 16px) + (100% - var(--story-left, 16px) - var(--story-right, 16px)) / 2);
+  transform: translateX(-50%);
+  width: min(380px, calc(100% - var(--story-left, 16px) - var(--story-right, 16px) - 16px));
+  max-height: calc(100% - 160px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 18px 16px;
+  background: var(--panel);
+}
+
+.campaign-rows { display: flex; flex-direction: column; gap: 6px; margin: 0 0 8px; }
+.campaign-this-turn {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 12px;
+  border: 1px solid var(--frame);
+  background: var(--panel);
+  font-size: 13px;
+  text-align: left;
+}
+.campaign-this-turn .campaign-lbl { color: var(--accent); }
+@media (hover: hover) { .campaign-this-turn:hover { background: var(--panel-2); } }

@@ -80,3 +80,23 @@ The caveats:
 - The crude unit-count ratio.
 
 Before player controls ship, phase 2 should add these to the grid: a hills row, a river row, a 4-unit screen, and a forecast that says "cannot" below 2x.
+
+## Phase 2: player campaigns (rules 131)
+
+The start forecast was dropped: campaigns are a late-game convenience for an army already strong enough, so the game does not predict the outcome. The phase 2 rows (hills, river, 4-unit screen) were not added; the lab is still the flat 144-battle grid at 2x or more with no bystander, plus the below-2x cells.
+
+Campaign members now join through `campaigns::apply` and keep the core's campaign record, so the lab measures the **Prepared assault** bonus (+25% base strength on attacks for the first 2 turns of fighting, once the army has gathered within 3 tiles). `combat_lab --campaign-compare --no-prepared` turns the bonus off.
+
+| Variant (ratio 2 or more, no bystander) | Capture | Units lost per battle |
+| --- | --- | --- |
+| Spike planner, no bonus | 91.7% | 0.41 |
+| Members wait to gather (no bonus) | 86.8% | 0.68 |
+| Members wait to gather + bonus | 92.4% | 0.56 |
+| Wait on the outer ring | 89.6% | 0.66 |
+| Wait only near stragglers + bonus | 92.4% | 0.52 |
+| Wait only near stragglers, no bonus | 88.2% | 0.67 |
+| **No waiting + bonus (shipped)** | **93.1%** | **0.37** |
+
+Below 2x the shipped variant takes 48.6% of cities (spike 44.1%) and loses 2.10 units per battle (spike 2.12). With a 2-unit screen it took every city and lost 0.17 units per battle.
+
+What it showed: making the planner hold members back until the army gathers cost captures and units in every form tried. Letting Hard's planner mass as it does and rewarding an army that arrives together adds 1.4 points of capture at 2x and 4.5 points below it, a nudge that does not decide battles.

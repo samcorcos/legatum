@@ -100,8 +100,9 @@ fn a_campaign_ends_when_its_city_is_taken_and_reports_turns_and_losses() {
         [Event::CampaignEnded {
             reason: CampaignEnd::Taken,
             lost: 1,
+            army,
             ..
-        }]
+        }] if army == &vec![a]
     ));
     assert_eq!(s.units[&a].campaign, None);
     assert!(s.player(PlayerId(0)).campaigns.is_empty());

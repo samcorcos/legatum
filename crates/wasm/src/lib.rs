@@ -3125,17 +3125,11 @@ pub fn explore_step(view_json: &str, unit: u32) -> Result<String, JsError> {
 
 /// A player campaign's orders for this turn and its phase (#1431): Hard's tactical planner
 /// pinned on `city`, for exactly the `members` (a JSON array of unit ids), planned only from the
-/// seat's own fogged view. Stateless: a fresh Hard brain each call. `orders` omitted (`plan`
-/// false) gives the phase alone, for the campaign card.
+/// seat's own fogged view. Stateless: a fresh Hard brain each call.
 #[wasm_bindgen]
-pub fn campaign_orders(
-    view_json: &str,
-    city: u32,
-    members_json: &str,
-    plan: bool,
-) -> Result<String, JsError> {
+pub fn campaign_orders(view_json: &str, city: u32, members_json: &str) -> Result<String, JsError> {
     js(guard(|| {
-        campaign_orders_json(view_json, city, members_json, plan)
+        campaign_orders_json(view_json, city, members_json)
     }))
 }
 
@@ -3143,16 +3137,12 @@ pub fn campaign_orders_json(
     view_json: &str,
     city: u32,
     members_json: &str,
-    plan: bool,
 ) -> Result<String, String> {
     let view: PlayerView =
         serde_json::from_str(view_json).map_err(|e| format!("invalid view: {e}"))?;
     let members: Vec<legatum_core::UnitId> =
         serde_json::from_str(members_json).map_err(|e| format!("invalid members: {e}"))?;
     let city = legatum_core::CityId(city);
-    if !plan {
-        return to_json(&legatum_ai::campaign_status(&view, city, &members));
-    }
     let faction = view
         .players
         .iter()

@@ -319,6 +319,9 @@ pub enum Event {
         turns: u32,
         /// Members that died.
         lost: u32,
+        /// The members still alive, now back under the player's orders.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        army: Vec<UnitId>,
     },
     /// A campaign's army has not hurt its city for `campaigns::STALL_TURNS` turns.
     CampaignStalled {
