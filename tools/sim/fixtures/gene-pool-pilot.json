@@ -41,8 +41,8 @@
       "name": "walls_near_enemy_bonus",
       "min": 0,
       "max": 300,
-      "baseline": 0,
-      "challenger": 150,
+      "baseline": 150,
+      "challenger": 250,
       "rationale": "Shared frontier Walls valuation bonus when an enemy city or unit is nearby; tests whether explicit frontier Walls priority improves survival without stalling expansion."
     },
     {

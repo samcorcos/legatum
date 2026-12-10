@@ -1866,9 +1866,10 @@ impl Planner<'_> {
                 && self.ctx.own_cities.len() as i32 > data::GERMANY_GOAL_CITIES
                 && self.factories_missing() == 1
                 && self.view().standings.iter().any(|s| {
+                    let short = s.target.saturating_sub(s.vp);
                     s.team == self.view().team
-                        && s.target.saturating_sub(s.vp)
-                            <= legatum_core::goals::spec(self.faction).vp
+                        && short > 0
+                        && short <= legatum_core::goals::spec(self.faction).vp
                 })
             {
                 raze.push(city.id);
@@ -10022,6 +10023,68 @@ mod coastal_fish_tests {
         assert!(
             score(&v) > 0,
             "GermanyGoal switched off must not suppress Settler"
+        );
+    }
+
+    #[test]
+    fn hard_germany_surgical_raze_requires_positive_vp_shortfall() {
+        use crate::Knobs;
+        use crate::fixture::{ME, ViewBuilder, off};
+        use crate::scripted::Planner;
+        let mut v = ViewBuilder::new(24, 18)
+            .faction(Faction::Germany)
+            .known_techs(&[legatum_core::TechId::IronWorking])
+            .city(1, ME, off(3, 4), 4)
+            .city(2, ME, off(6, 4), 4)
+            .city(3, ME, off(9, 4), 4)
+            .city(4, ME, off(12, 4), 4)
+            .city(5, ME, off(15, 4), 4)
+            .city(6, ME, off(18, 4), 2)
+            .build();
+        for c in &mut v.cities[0..5] {
+            c.detail
+                .as_mut()
+                .unwrap()
+                .buildings
+                .push(BuildingKind::Forge);
+        }
+        let d6 = v.cities[5].detail.as_mut().unwrap();
+        d6.captured = true;
+        d6.former_owner = Some(legatum_core::PlayerId(1));
+        v.players[0].faction_goal_done = false;
+        v.standings.push(legatum_core::view::TeamStanding {
+            team: v.team,
+            members: vec![ME],
+            vp: 8,
+            target: 10,
+            victory_hold: None,
+        });
+        let razed = |view: &legatum_core::PlayerView| {
+            let mut p = Planner::new(
+                view,
+                Knobs::for_faction(Faction::Germany),
+                Faction::Germany,
+                7,
+            );
+            p.difficulty = AiDifficulty::Hard;
+            p.plan_raze();
+            p.orders
+                .iter()
+                .filter_map(|o| match o {
+                    Order::Raze { city } => Some(*city),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            razed(&v),
+            vec![legatum_core::CityId(6)],
+            "2 VP short razes sole Forge-less non-capital blocker"
+        );
+        v.standings[0].vp = 10;
+        assert!(
+            razed(&v).is_empty(),
+            "already at target VP (short == 0) must not raze"
         );
     }
 }
