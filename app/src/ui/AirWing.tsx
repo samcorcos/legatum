@@ -1,13 +1,13 @@
 import { useLayoutEffect } from 'react';
 import { isReadOnlyObserver, useGame } from '../store';
-import { AIR_ORDERS, clearAirOrder, describeOrder, errorsWhere, setAirOrder } from '../orders';
+import { airOrderPlane, clearAirOrder, describeOrder, errorsWhere, setAirOrder } from '../orders';
 import { RULES, UNIT_NAME, itemName, siegeBonusOf, unitStatsFor } from '../data';
 import { distance, hexEq } from '../hex';
 import { bearing } from '../empires';
 import { ownerName } from '../barbarians';
 import { healthColor, playerInk } from '../theme';
 import { airHeadline, airState, hasUnlimitedAirRange, isFighter, noTargetReason, rebaseOptions, reconBlocker, spotsIn, strikeRange, guardRange, type Spot } from '../airWing';
-import { promptWar } from '../commands';
+import { disbandSelected, promptWar } from '../commands';
 import type { AirPick, BattleForecast, CityView, Hex, Order, PlayerView, UnitKind } from '../types';
 
 /** What an aircraft upgrade gives, in a few words, for the Improve row. */
@@ -100,7 +100,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
   // (hostile or at Peace), otherwise Hold, so a card with nothing to strike still shows what to do next.
   const asking = (p: typeof planes[number]) => { const s = airState(view, city, p, acceptedOrders, held); return s.kind === 'ready' || ((s.kind === 'guard' || s.kind === 'idle') && !s.held); };
   const firstAsking = planes.find(asking)?.id;
-  const why = errorsWhere(orders, errors, (o) => AIR_ORDERS.has(o.type) && 'plane' in o && o.plane === plane.id);
+  const why = errorsWhere(orders, errors, (o) => airOrderPlane(o) === plane.id);
   const state = airState(view, city, plane, acceptedOrders, held);
   const fighter = isFighter(plane.kind);
   const unlimited = hasUnlimitedAirRange(plane.kind);
@@ -144,7 +144,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
   const showHold = asleep || (unanswered && (!ready || fighter)) || (answered && fighter);
   const showSkip = (unanswered && !(ready && fighter)) || (answered && !fighter);
   // The status line, from the refused order itself when one will not resolve; an aircraft that still needs an answer says so.
-  const refused = orders.find((o, i) => AIR_ORDERS.has(o.type) && 'plane' in o && o.plane === plane.id && errors.some((e) => e.index === i));
+  const refused = orders.find((o, i) => airOrderPlane(o) === plane.id && errors.some((e) => e.index === i));
   const refusedText = refused?.type === 'Rebase' ? `Rebasing to ${view.cities.find((c) => c.id === refused.to)?.name ?? 'another city'}`
     : refused ? describeOrder(refused, view).replace(/^[^:]*: /, '').replace(/^./, (c) => c.toUpperCase()) : '';
   const headline = airHeadline(plane, city, state, view);
@@ -155,12 +155,14 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
     : state.kind === 'idle' && unanswered ? `Needs orders · ${state.peaceful.length ? headline : unlimited ? 'no visible targets' : `no targets within ${range} tiles`}`
     : headline;
   const stats = unitStatsFor(faction ?? 'India', plane.kind);
-  const beforeUpgrade = pendingSpend(view, orders, errors).available({ type: 'UpgradeAircraft', plane: plane.id });
+  const spend = pendingSpend(view, orders, errors);
+  const beforeUpgrade = spend.available({ type: 'UpgradeAircraft', plane: plane.id });
   // One row per line it can upgrade along (a Biplane: Fighter or Bomber, the player's choice). The new form's resource is a
   // supply it keeps using, not part of the price: the price is Gold, and a refusal says which need is short.
   const upgrades = state.kind === 'ordered' ? [] : (plane.upgrade_options ?? []).map((option) => {
     const need = unitNeed(option.to);
-    const spare = need && need !== supply ? (view.supply?.find((s) => s.resource === need)?.spare ?? 0) - (beforeUpgrade.supply.get(need) ?? 0) : 1;
+    const spare = need && need !== supply
+      ? (view.supply?.find((s) => s.resource === need)?.spare ?? 0) + (spend.released.get(need) ?? 0) - (beforeUpgrade.supply.get(need) ?? 0) : 1;
     const blocker = beforeUpgrade.gold < option.cost ? `Not enough Gold: the upgrade costs ${option.cost} and ${goldOnHand(beforeUpgrade.gold, view)}.`
       : spare <= 0 ? `Needs 1 spare ${need} supply, and you have none.` : null;
     return { ...option, need, blocker, name: UNIT_NAME[option.to] };
@@ -234,9 +236,12 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
             reason={canRebase ? undefined : rebases.length ? 'Rebase unavailable: every other city hangar is full.' : 'Rebase unavailable: no other city of yours.'}
             onClick={() => (shown === 'rebase' ? setAir(null, null) : setAir(plane.id, 'rebase'))}
             tip="Move it to another city of yours with a free hangar slot." />}
-          {state.kind === 'ordered' && <div className="unit-dismiss">
-            <Action label="Cancel order" onClick={() => cancel(plane.id)} quiet tip="Clear this aircraft's order." />
-          </div>}
+          <div className="unit-dismiss">
+            <Action label="Disband" onClick={disbandSelected} danger quiet disabled={view.finished} keyShortcuts="Shift+X"
+              active={state.kind === 'ordered' && state.order.type === 'DisbandUnit'}
+              tip={`Remove this aircraft permanently at turn end. Frees a hangar slot${supply ? ` and any ${supply} supply it uses` : ''}.`} />
+            {(state.kind === 'ordered' || refused) && <Action label="Cancel order" onClick={() => cancel(plane.id)} quiet tip="Clear this aircraft's order." />}
+          </div>
         </div>
       </div>}
       {shown === 'strike' && client && <ul ref={revealPicker} className="air-targets" aria-label={unlimited ? `${name} targets on the map` : `${name} targets within ${range} tiles`}>

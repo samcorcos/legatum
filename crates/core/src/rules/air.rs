@@ -112,22 +112,33 @@ pub fn lose_city_aircraft(state: &mut GameState, city: CityId, events: &mut Vec<
     }
 }
 
+pub(super) fn mission_plane(order: &Order) -> Option<UnitId> {
+    match *order {
+        Order::AirStrike { plane, .. }
+        | Order::Rebase { plane, .. }
+        | Order::AirRecon { plane, .. }
+        | Order::UpgradeAircraft { plane, .. } => Some(plane),
+        _ => None,
+    }
+}
+
+/// A disband and an air mission compete for the same aircraft's turn.
+pub(super) fn first_air_orders(orders: &[Order]) -> impl Iterator<Item = (usize, UnitId, &Order)> {
+    let mut seen = BTreeSet::new();
+    orders.iter().enumerate().filter_map(move |(index, order)| {
+        let plane = match *order {
+            Order::DisbandUnit { unit } => unit,
+            _ => mission_plane(order)?,
+        };
+        seen.insert(plane).then_some((index, plane, order))
+    })
+}
+
 /// First air order per aircraft in `orders`, keeping only those whose first order is `Rebase`,
 /// keyed by `UnitId` (so iteration is in deterministic aircraft-id order).
 pub(crate) fn first_rebase_orders(orders: &[Order]) -> BTreeMap<UnitId, (CityId, usize)> {
-    let mut seen = BTreeSet::new();
     let mut rebases = BTreeMap::new();
-    for (index, order) in orders.iter().enumerate() {
-        let plane = match order {
-            Order::AirStrike { plane, .. }
-            | Order::Rebase { plane, .. }
-            | Order::AirRecon { plane, .. }
-            | Order::UpgradeAircraft { plane, .. } => *plane,
-            _ => continue,
-        };
-        if !seen.insert(plane) {
-            continue;
-        }
+    for (index, plane, order) in first_air_orders(orders) {
         if let Order::Rebase { to, .. } = *order {
             rebases.insert(plane, (to, index));
         }
@@ -231,12 +242,13 @@ pub(crate) fn validate_orders_with_evacuations(
         (!econ.cities.contains_key(&a.city)).then(|| format!("{} is being razed this turn", c.name))
     };
     for (index, order) in orders.iter().enumerate() {
-        let plane = match order {
-            Order::AirStrike { plane, .. }
-            | Order::Rebase { plane, .. }
-            | Order::AirRecon { plane, .. }
-            | Order::UpgradeAircraft { plane, .. } => *plane,
-            _ => continue,
+        if let Order::DisbandUnit { unit } = order {
+            // Disbands are validated in the unit phase, before purchases.
+            acted.insert(*unit);
+            continue;
+        }
+        let Some(plane) = mission_plane(order) else {
+            continue;
         };
         let owned = own_plane(state, player, plane).is_ok();
         if owned && acted.contains(&plane) {
@@ -367,7 +379,7 @@ fn validate_upgrade(
     Ok((to, cost))
 }
 
-fn own_plane(
+pub(super) fn own_plane(
     state: &GameState,
     player: PlayerId,
     plane: UnitId,
@@ -526,6 +538,9 @@ pub(crate) fn resolve_ranged_phase_with_evacuations(
     for (player, list) in orders {
         for order in list.iter() {
             match order {
+                Order::DisbandUnit { unit } => {
+                    seen.insert((*player, *unit));
+                }
                 Order::AirStrike { plane, target } if seen.insert((*player, *plane)) => {
                     strikes.push((*plane, *player, *target));
                 }
@@ -774,6 +789,135 @@ mod tests {
 
     fn plane_hp(s: &GameState, id: UnitId) -> Option<i32> {
         find(s, id).map(|a| a.hp)
+    }
+
+    #[test]
+    fn aircraft_disband_checks_ownership_and_conflicts_in_order() {
+        let (mut s, home, enemy) = arena();
+        let destination = city(&mut s, 0, hex(6, 2), 2);
+        base_new(&mut s, home, UnitKind::Fighter);
+        base_new(&mut s, enemy, UnitKind::Bomber);
+        let plane = s.aircraft[0].id;
+        let rival = s.aircraft[1].id;
+        let disband = Order::DisbandUnit { unit: plane };
+        let validate = |os: &[Order]| crate::rules::validate_orders(&s, P0, os);
+        assert!(validate(std::slice::from_ref(&disband)).is_empty());
+        let foreign = Order::DisbandUnit { unit: rival };
+        assert_eq!(
+            validate(std::slice::from_ref(&foreign)),
+            validate(&[Order::DisbandUnit {
+                unit: UnitId(u32::MAX)
+            }])
+        );
+        let (next, events) =
+            crate::rules::resolve_turn(&s, &orders(0, vec![disband.clone(), foreign]));
+        assert!(find(&next, plane).is_none());
+        assert!(find(&next, rival).is_some());
+        assert_eq!(
+            events
+                .iter()
+                .filter(|e| matches!(e, Event::UnitDisbanded { unit, owner, reason }
+            if *unit == plane && *owner == P0 && reason == "Disbanded by order"))
+                .count(),
+            1
+        );
+        let rebase = Order::Rebase {
+            plane,
+            to: destination,
+        };
+        for other in [
+            rebase.clone(),
+            Order::AirRecon {
+                plane,
+                target: hex(4, 4),
+            },
+            Order::AirStrike {
+                plane,
+                target: hex(7, 4),
+            },
+            Order::UpgradeAircraft { plane, to: None },
+            disband.clone(),
+        ] {
+            let errors = validate(&[disband.clone(), other.clone()]);
+            assert_eq!(errors.len(), 1, "{errors:?}");
+            assert_eq!(errors[0].index, 1);
+            assert!(
+                validate(&[other, disband.clone()])
+                    .iter()
+                    .any(|e| e.index == 1)
+            );
+        }
+        let (kept, _) = crate::rules::resolve_turn(&s, &orders(0, vec![rebase, disband]));
+        assert_eq!(find(&kept, plane).unwrap().city, destination);
+    }
+
+    #[test]
+    fn aircraft_disband_frees_capacity_and_supply_before_purchases_and_raze() {
+        let (mut s, home, _) = arena();
+        let source = city(&mut s, 0, hex(6, 2), 2);
+        s.cities.get_mut(&source).unwrap().founder = P1;
+        s.player_mut(P0)
+            .techs
+            .extend([TechId::AirPower, TechId::Combustion]);
+        s.player_mut(P0).gold = 5000;
+        let tile = s.map.get_mut(hex(3, 5)).unwrap();
+        tile.owner = Some(P0);
+        tile.city = Some(home);
+        tile.resource = Some(crate::resources::Resource::Oil);
+        tile.improved = true;
+        base_new(&mut s, home, UnitKind::Fighter);
+        base_new(&mut s, home, UnitKind::Fighter);
+        base_new(&mut s, source, UnitKind::Bomber);
+        let scrapped = s.aircraft[0].id;
+        let bomber = s.aircraft[2].id;
+        let disband = Order::DisbandUnit { unit: scrapped };
+        let buy = Order::BuyItem {
+            city: home,
+            item: crate::ProductionItem::Unit {
+                unit: UnitKind::Fighter,
+            },
+        };
+        let view = crate::view::player_view(&s, P0);
+        let oil = view
+            .supply
+            .iter()
+            .find(|r| r.resource == crate::resources::Resource::Oil)
+            .unwrap();
+        assert_eq!(oil.supplied.total, oil.used.total);
+        assert!(hangar_blocker(&s, home).is_some());
+        assert!(!crate::rules::validate_orders(&s, P0, std::slice::from_ref(&buy)).is_empty());
+        assert!(crate::rules::validate_orders(&s, P0, &[buy.clone(), disband.clone()]).is_empty());
+        let rebase = Order::Rebase {
+            plane: bomber,
+            to: home,
+        };
+        let raze = Order::Raze { city: source };
+        for (os, expected) in [
+            (vec![rebase.clone(), disband.clone(), raze.clone()], vec![]),
+            (vec![buy, disband, rebase, raze.clone()], vec![bomber]),
+            (vec![Order::DisbandUnit { unit: bomber }, raze], vec![]),
+        ] {
+            assert_eq!(
+                super::super::cities::projected_raze_lost_aircraft(&s, P0, source, &os),
+                expected
+            );
+            assert_eq!(
+                super::super::cities::projected_raze_lost_aircraft_from_view(&view, source, &os),
+                expected
+            );
+            let (next, events) = crate::rules::resolve_turn(&s, &orders(0, os));
+            let losses: Vec<_> = events
+                .iter()
+                .filter_map(|e| match e {
+                    Event::UnitDestroyed { unit, at, .. } if *at == s.cities[&source].pos => {
+                        Some(*unit)
+                    }
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(losses, expected);
+            assert_eq!(hangar(&next, home).count(), 2);
+        }
     }
 
     #[test]

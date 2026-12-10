@@ -150,6 +150,11 @@ pub(crate) fn project_unit_orders_before_cities(
     }
     for (index, order) in orders.iter().enumerate() {
         if units::order_unit(order).is_none() {
+            if let Some(plane) = air::mission_plane(order)
+                && air::own_plane(unit_state, player, plane).is_ok()
+            {
+                acted.insert(plane);
+            }
             continue;
         }
         let result = units::validate_unit_order(
@@ -263,7 +268,7 @@ pub(crate) fn project_unit_orders_before_cities(
             }
         }
         for unit in disbanded {
-            after.units.remove(&unit);
+            units::remove_disbanded(&mut after, unit);
         }
         Some(after)
     };

@@ -29,7 +29,7 @@ import type {
   UnitKind,
 } from './types';
 import { addAutomatedOrders, addCityAutomatedOrders, automatedUnits, hasAutomatedCities } from './automation';
-import { AIR_ORDERS, nextUnitNeedingOrders } from './orders';
+import { airOrderPlane, nextUnitNeedingOrders } from './orders';
 import { peacefulRangedAt } from './diplomacy';
 import { nextDecision, pendingDecisions } from './turnFlow';
 import { pendingRetire } from './goalActions';
@@ -2396,10 +2396,15 @@ export const useGame = create<State>((set, get) => {
       e[seat] = seatErrors;
       const r = [...ready];
       r[seat] = false; // editing orders un-readies the seat (the server does the same)
-      // A strike or rebase is a new aircraft order: it wakes a plane waiting on guard.
+      // A new aircraft action wakes a plane waiting on guard.
       const held = get().airHeld;
       const owner = view.me;
-      const changedPlanes = changed.flatMap((i) => { const order = next[i]; return order && !seatErrors.some((error) => error.index === i) && AIR_ORDERS.has(order.type) && 'plane' in order ? [order.plane] : []; });
+      const changedPlanes = changed.flatMap((i) => {
+        const order = next[i];
+        const plane = order ? airOrderPlane(order) : null;
+        return plane !== null && !seatErrors.some((error) => error.index === i)
+          && view.aircraft?.some((aircraft) => aircraft.id === plane) ? [plane] : [];
+      });
       const oldHold = held[owner];
       const airHeld = changedPlanes.length && oldHold ? { ...held, [owner]: { ...oldHold,
         planes: oldHold.planes.filter((id) => !changedPlanes.includes(id)),

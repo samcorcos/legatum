@@ -13,7 +13,7 @@ diplomacy (`DeclareWar{against,breach}`, `BreakTreaty` = leave an Alliance,
 `ProposeTreaty`, `RespondToProposal`, `WithdrawProposal`); units (`SetAutomation`, `SetAutoFire`, `MoveUnit{to}`,
 `MoveUnitPath{to,path,stop_on_block}`, `SleepUnit{until_healed}`, `SkipUnit`,
 `FoundCity`, `Pillage`, `DisbandUnit`, `RangedAttack`, `UpgradeUnit`, `UpgradeSiege`); aircraft (`AirStrike`, `AirRecon`, `Rebase`,
-`UpgradeAircraft`: Eras and technologies, "The air layer"); city (`SetProduction`, `SetProductionQueue`, `BuyItem`, `BuyTile{tile}`
+`UpgradeAircraft`, `DisbandUnit`; see `air.md`); city (`SetProduction`, `SetProductionQueue`, `BuyItem`, `BuyTile{tile}`
 (Byzantium only), `Raze`, `SetCityAutomation`); research (`SetResearch`, `SetResearchQueue`, `SetResearchGoal`,
 `SetScienceConversion` after the last technology);
 Byzantium's city purchase (`BuyCity{city}`, rules 85, `buy_city`: factions.md "Buy a city and the fall of Constantinople"; validated after the turn's city orders, Gold reserved in step 1 after city orders and actions at the start-of-turn quoted price, and settled once at the end of the turn after diplomacy with full refund if blocked);
