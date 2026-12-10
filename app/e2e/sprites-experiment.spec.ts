@@ -10,7 +10,7 @@ import { test, expect } from './fixtures';
 import { endPlanning } from './turnActions';
 import { coreFixture } from '../src/test/coreFixture';
 import { siegeFixture } from '../src/test/siegeFixture';
-import { refreshVision, spawnUnit } from '../src/test/fixtureEngine';
+import { meetAll, refreshVision, spawnUnit } from '../src/test/fixtureEngine';
 
 interface UnitAnimStats {
   sheetsLoaded: number;
@@ -488,6 +488,8 @@ test('renders and animates all 11 Batch 2 Renaissance/Industrial/Machine/Modern 
   infantry.goto = { q: center.q - 3, r: center.r + 2 };
   tank.goto = { q: center.q + 2, r: center.r - 1 };
 
+  // The empires are already at war. Keep first-contact films out of the combat playback.
+  meetAll(s);
   refreshVision(s);
   const fixture = coreFixture(s);
 
@@ -595,12 +597,15 @@ test('renders and animates Batch 3 & 4 Contemporary/Future core and Faction Uniq
   spawnUnit(s, 1, 'Spearman', targetEast, false);
   spawnUnit(s, 1, 'Spearman', targetSouth, false);
 
-  mech.goto = { q: center.q - 2, r: center.r + 2 };
+  // March across several open tiles so the move cycle can draw after its first sheet load.
+  const mechDestination = { q: center.q - 2, r: center.r + 4 };
+  mech.goto = mechDestination;
   mbt.goto = { q: center.q, r: center.r + 2 };
   hk.goto = { q: center.q - 1, r: center.r + 3 };
   autoArmour.goto = { q: center.q + 3, r: center.r };
   panzer.goto = { q: center.q + 2, r: center.r - 1 };
 
+  meetAll(s);
   refreshVision(s);
   const fixture = coreFixture(s);
 
@@ -673,6 +678,10 @@ test('renders and animates Batch 3 & 4 Contemporary/Future core and Faction Uniq
       expect(motion.stats.drawnBySlug?.['drone-swarm']?.attack ?? 0).toBeGreaterThan(0);
       expect(motion.stats.drawnBySlug?.['panzer']?.attack ?? 0).toBeGreaterThan(0);
       expect(motion.stats.drawnBySlug?.['mechanised-infantry']?.move ?? 0).toBeGreaterThan(0);
+      expect(await page.evaluate((unit) => {
+        const game = (window as unknown as GameWindow).legatum.getState();
+        return game.views?.[game.seat]?.units.find((u) => u.id === unit)?.pos;
+      }, mech.id)).toEqual(mechDestination);
     } finally {
       await context.close();
     }
