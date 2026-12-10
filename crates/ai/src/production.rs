@@ -2549,7 +2549,11 @@ impl Planner<'_> {
             None
         };
         let chosen = door
-            .or_else(|| self.rome_opening_build(c))
+            .or_else(|| {
+                (!self.rome_sparta_capital_rush(c))
+                    .then(|| self.rome_opening_build(c))
+                    .flatten()
+            })
             .or_else(|| self.choose_item_inner(ci, c, tally));
         let diwan = ProductionItem::Building {
             building: BuildingKind::ImperialDiwan,
@@ -2919,11 +2923,38 @@ impl Planner<'_> {
         Some(item)
     }
 
+    /// Hard Rome's unwalled 1-city capital has a visible non-ally Spartan military unit within
+    /// 6 hexes: yield the opening melee stream so anticipatory defense can build a Castrum
+    /// (`Walls`) or shooter before Sparta's early Hoplite rush lands.
+    fn rome_sparta_capital_rush(&self, c: &CityView) -> bool {
+        let v = self.view();
+        self.faction == Faction::Rome
+            && self.hard_defense()
+            && c.is_capital
+            && !c.walls
+            && self.ctx.own_cities.len() == 1
+            && v.turn <= 30
+            && self
+                .ctx
+                .threat_units
+                .iter()
+                .chain(self.ctx.peace_armies.iter())
+                .any(|e| {
+                    e.military
+                        && !e.owner.is_barbarian()
+                        && !v.same_team(v.me, e.owner)
+                        && !v.allied(v.me, e.owner)
+                        && v.faction_of(e.owner) == Faction::Sparta
+                        && e.pos.distance(c.pos) <= 6
+                })
+    }
+
     fn choose_item_inner(&self, ci: usize, c: &CityView, tally: &Tally) -> Option<ProductionItem> {
         // Anticipatory defense precedes a greedy opening's fixed Settler quota.
         // Hard Rome's capital keeps pumping its initial melee stream through T35 (while
         // <=2 cities and <6 army) unless an at-war rival military unit is actually within 4
-        // hexes, rather than diverting 12+ turns into a peacetime Archer + Walls.
+        // hexes (or a non-ally Spartan military unit is within 6 hexes of an unwalled capital),
+        // rather than diverting 12+ turns into a peacetime Archer + Walls.
         let rome_capital_melee_stream = self.faction == Faction::Rome
             && self.hard_defense()
             && self.decisions.roman_founders > 0
@@ -2931,6 +2962,7 @@ impl Planner<'_> {
             && self.ctx.own_cities.len() == 1
             && self.view().turn <= 30
             && tally.army < 5
+            && !self.rome_sparta_capital_rush(c)
             && !self.ctx.threat_units.iter().any(|e| {
                 e.military
                     && !e.owner.is_barbarian()

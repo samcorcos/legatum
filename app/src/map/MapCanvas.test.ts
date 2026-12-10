@@ -892,4 +892,14 @@ it('city title banners are full pass-through: overhanging banners never capture 
   expect(useGame.getState().selection).toEqual({ kind: 'city', id: city.id });
 });
 
+it('pixel-mode trackpad two-finger wheel zoom updates camera synchronously without rAF starvation (#1322)', () => {
+  const before = camera().zoom;
+  const deltaY = -40;
+  act(() => map.dispatchEvent(new WheelEvent('wheel', { clientX: 500, clientY: 300, deltaY, deltaMode: 0, ctrlKey: false, bubbles: true, cancelable: true })));
+  const afterFirst = camera().zoom;
+  expect(afterFirst).toBeCloseTo(before * Math.exp(-deltaY * 0.0018), 5);
+  act(() => map.dispatchEvent(new WheelEvent('wheel', { clientX: 500, clientY: 300, deltaY, deltaMode: 0, ctrlKey: false, bubbles: true, cancelable: true })));
+  expect(camera().zoom).toBeCloseTo(afterFirst * Math.exp(-deltaY * 0.0018), 5);
+});
+
 

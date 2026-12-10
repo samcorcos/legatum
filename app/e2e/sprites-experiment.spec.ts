@@ -771,3 +771,50 @@ test('renders and animates all 15 Batch 5 Barbarian raiders in painterly mode at
     }
   }
 });
+
+test('renders and animates Russia Cossack and Inca Warak’aq in painterly mode at 1000x600 and 1440x900', async ({ browser, serverURL }) => {
+  test.setTimeout(120_000);
+  await mkdir(OUT_DIR, { recursive: true });
+  const { fixture: s } = siegeFixture();
+  s.players[0].faction = 'Russia'; // Cavalry -> cossack
+  s.players[1].faction = 'Inca'; // Archer -> warakaq
+  const center = s.cities[0]?.pos ?? { q: 6, r: 6 };
+
+  const cossack = spawnUnit(s, 0, 'Cavalry', { q: center.q + 1, r: center.r }, false);
+  spawnUnit(s, 1, 'Archer', { q: center.q + 2, r: center.r }, false);
+  cossack.goto = { q: center.q + 2, r: center.r };
+
+  refreshVision(s);
+  const fixture = coreFixture(s);
+  const expectedSlugs = ['cossack', 'warakaq'];
+  const viewports = [
+    { label: '1000x600', width: 1000, height: 600 },
+    { label: '1440x900', width: 1440, height: 900 },
+  ];
+
+  for (const vp of viewports) {
+    const { context, page } = await openIsolatedScene(
+      browser, serverURL, fixture, '&sprites=painterly&spritesIdle=1', { width: vp.width, height: vp.height }, 'no-preference', 1,
+    );
+    try {
+      await page.evaluate((focusHex) => {
+        (window as unknown as GameWindow).legatumMap?.centerOn?.(focusHex);
+      }, center);
+      await page.waitForFunction((slugs) => {
+        const st = (window as unknown as GameWindow).__legatumUnitAnimStats?.();
+        return !!st && slugs.every((sl) => st.loadedSheets.includes(`painterly|${sl}-idle-sheet.webp`));
+      }, expectedSlugs, { timeout: 10_000 });
+      const perf = await measureFrameTimes(page, 25);
+      for (const slug of expectedSlugs) {
+        expect(perf.stats.loadedSheets).toContain(`painterly|${slug}-idle-sheet.webp`);
+        expect(perf.stats.drawnBySlug?.[slug]?.idle ?? 0).toBeGreaterThan(0);
+      }
+      await page.screenshot({ path: path.join(OUT_DIR, `${vp.label}-cossack-warakaq-idle.png`) });
+      await endPlanning(page);
+      await page.waitForTimeout(450);
+      await page.screenshot({ path: path.join(OUT_DIR, `${vp.label}-cossack-warakaq-motion.png`) });
+    } finally {
+      await context.close();
+    }
+  }
+});

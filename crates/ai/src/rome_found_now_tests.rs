@@ -543,3 +543,209 @@ fn hard_rome_opportunistically_founds_colonia_at_ten_cities_only_when_found_now_
         p10_no_site.orders
     );
 }
+
+#[test]
+fn hard_rome_upgrades_wounded_veteran_inside_castrum_for_instant_heal() {
+    let mut v = at_peace(veteran(rome(2).gold(200), 1, HOME, 60).build());
+    v.cities[0].walls = true;
+    let u = v.units.iter_mut().find(|u| u.id == UnitId(1)).unwrap();
+    u.upgrade_to = Some(UnitKind::Phalangite);
+    u.upgrade_cost = Some(40);
+    // Test through the real caller (`plan_settlers`) so Castrum upgrade-heal runs BEFORE
+    // safe-wounded `SkipUnit` claims the veteran.
+    let mut p = hard(&v, 1);
+    p.plan_settlers();
+    assert!(
+        p.orders.contains(&Order::UpgradeUnit { unit: UnitId(1) }),
+        "wounded Roman veteran in a Castrum must upgrade via plan_settlers instead of SkipUnit: {:?}",
+        p.orders
+    );
+    assert!(
+        !p.orders.contains(&Order::SkipUnit { unit: UnitId(1) }),
+        "upgraded Castrum veteran must not also receive SkipUnit: {:?}",
+        p.orders
+    );
+
+    // Expenditure guard: insufficient gold must fall back to SkipUnit without upgrading.
+    let mut v_poor = v.clone();
+    v_poor.economy.gold = 10;
+    let mut p_poor = hard(&v_poor, 1);
+    p_poor.plan_settlers();
+    assert!(
+        !p_poor
+            .orders
+            .contains(&Order::UpgradeUnit { unit: UnitId(1) }),
+        "insufficient gold must not trigger Castrum upgrade heal: {:?}",
+        p_poor.orders
+    );
+
+    // Without Walls (no Castrum), the wounded veteran must rest rather than upgrade here.
+    let mut v_open = v.clone();
+    v_open.cities[0].walls = false;
+    let mut p_open = hard(&v_open, 1);
+    p_open.plan_settlers();
+    assert!(
+        !p_open
+            .orders
+            .contains(&Order::UpgradeUnit { unit: UnitId(1) }),
+        "unwalled city must not trigger Castrum upgrade heal: {:?}",
+        p_open.orders
+    );
+
+    // When `RomeCastrum` rule is ablated off, the Castrum upgrade heal pass must stay silent.
+    let mut v_off = v.clone();
+    v_off
+        .rule_experiments
+        .faction_rules_off
+        .insert(legatum_core::experiments::FactionRule::RomeCastrum);
+    let mut p_off = hard(&v_off, 1);
+    p_off.plan_settlers();
+    assert!(
+        !p_off
+            .orders
+            .contains(&Order::UpgradeUnit { unit: UnitId(1) }),
+        "ablated RomeCastrum must not trigger Castrum upgrade heal: {:?}",
+        p_off.orders
+    );
+}
+
+#[test]
+fn hard_rome_sparta_capital_rush_prioritizes_masonry_and_releases_melee_stream() {
+    // 1. Neutral Spartan military unit within 8 hexes with NO known Spartan city:
+    //    must boost Masonry by +300 in research.rs.
+    let mut v_unit = at_peace(
+        rome(1)
+            .unit(50, ENEMY, UnitKind::Spearman, Hex::new(HOME.q + 5, HOME.r))
+            .build(),
+    );
+    v_unit.turn = 10;
+    v_unit.cities[0].is_capital = true;
+    v_unit.cities[0].walls = false;
+    v_unit.players[ENEMY.0 as usize].faction = Faction::Sparta;
+    v_unit.research.known.clear();
+    let masonry_sparta_unit = hard(&v_unit, 1).tech_value(legatum_core::TechId::Masonry);
+
+    let mut v_egypt_unit = v_unit.clone();
+    v_egypt_unit.players[ENEMY.0 as usize].faction = Faction::Egypt;
+    let masonry_egypt_unit = hard(&v_egypt_unit, 1).tech_value(legatum_core::TechId::Masonry);
+    assert!(
+        masonry_sparta_unit >= masonry_egypt_unit + 300,
+        "neutral Spartan unit near unwalled 1-city capital must boost Masonry by +300 (sparta={masonry_sparta_unit}, egypt={masonry_egypt_unit})"
+    );
+
+    // 2. Friendly/teammate Spartan city (`MATE`) and allied Spartan city must leave Masonry unchanged.
+    let mut v_mate = at_peace(
+        rome(1)
+            .city(50, crate::fixture::MATE, Hex::new(HOME.q + 8, HOME.r), 2)
+            .build(),
+    );
+    v_mate.turn = 10;
+    v_mate.cities[0].is_capital = true;
+    v_mate.cities[0].walls = false;
+    v_mate.players[crate::fixture::MATE.0 as usize].faction = Faction::Sparta;
+    v_mate.research.known.clear();
+    let masonry_mate = hard(&v_mate, 1).tech_value(legatum_core::TechId::Masonry);
+    assert_eq!(
+        masonry_mate, masonry_egypt_unit,
+        "teammate Spartan city must not trigger the Masonry rush boost"
+    );
+
+    let mut v_ally = at_peace(
+        rome(1)
+            .city(50, ENEMY, Hex::new(HOME.q + 8, HOME.r), 2)
+            .build(),
+    );
+    v_ally.turn = 10;
+    v_ally.cities[0].is_capital = true;
+    v_ally.cities[0].walls = false;
+    v_ally.players[ENEMY.0 as usize].faction = Faction::Sparta;
+    v_ally.research.known.clear();
+    let me_team = v_ally.team_of(ME);
+    let enemy_team = v_ally.team_of(ENEMY);
+    if let Some(rel) = v_ally
+        .diplomacy
+        .relations
+        .iter_mut()
+        .find(|r| r.between(me_team, enemy_team))
+    {
+        rel.state = legatum_core::diplomacy::RelationState::Alliance;
+    } else {
+        v_ally
+            .diplomacy
+            .relations
+            .push(legatum_core::diplomacy::Relation {
+                a: me_team,
+                b: enemy_team,
+                state: legatum_core::diplomacy::RelationState::Alliance,
+                effective_turn: 1,
+                guarantee_until: 0,
+                version: 0,
+                security: None,
+                war_id: None,
+                declarers: Vec::new(),
+            });
+    }
+    assert!(v_ally.allied(ME, ENEMY));
+    let masonry_ally = hard(&v_ally, 1).tech_value(legatum_core::TechId::Masonry);
+    assert_eq!(
+        masonry_ally, masonry_egypt_unit,
+        "allied Spartan city must not trigger the Masonry rush boost"
+    );
+
+    // 3. Production choice: neutral Spartan force within 6 hexes releases
+    //    `rome_capital_melee_stream` so the unwalled capital builds Walls when Masonry is known
+    //    (whereas a non-Spartan neutral force at the same distance keeps pumping Spearmen).
+    let mut v_prod = at_peace(
+        ViewBuilder::new(48, 24)
+            .faction(Faction::Rome)
+            .known_techs(&[legatum_core::TechId::Masonry])
+            .city(1, ME, HOME, 3)
+            .unit(100, ME, UnitKind::Spearman, HOME)
+            .unit(10, ME, UnitKind::Archer, HOME)
+            .city(60, ENEMY, Hex::new(HOME.q + 9, HOME.r), 2)
+            .unit(50, ENEMY, UnitKind::Spearman, Hex::new(HOME.q + 4, HOME.r))
+            .unit(51, ENEMY, UnitKind::Spearman, Hex::new(HOME.q + 5, HOME.r))
+            .unit(
+                52,
+                ENEMY,
+                UnitKind::Spearman,
+                Hex::new(HOME.q + 5, HOME.r + 1),
+            )
+            .build(),
+    );
+    v_prod.turn = 12;
+    v_prod.cities[0].is_capital = true;
+    v_prod.cities[0].walls = false;
+    v_prod.cities[1].visible = true;
+    v_prod.players[ME.0 as usize].army = 100;
+    v_prod.players[ENEMY.0 as usize].army = 400;
+    v_prod.players[ENEMY.0 as usize].faction = Faction::Sparta;
+    use crate::Brain as _;
+    let mut brain_sparta =
+        crate::ScriptedBrain::with_difficulty(Faction::Rome, 7, ME, AiDifficulty::Hard);
+    let orders_sparta = brain_sparta.plan(&v_prod);
+    assert!(
+        orders_sparta.contains(&Order::SetProduction {
+            city: legatum_core::CityId(1),
+            item: legatum_core::ProductionItem::Building {
+                building: legatum_core::BuildingKind::Walls,
+            },
+        }),
+        "neutral Spartan force within 6 hexes must release rome_capital_melee_stream to build Walls: {orders_sparta:?}"
+    );
+
+    let mut v_prod_egypt = v_prod.clone();
+    v_prod_egypt.players[ENEMY.0 as usize].faction = Faction::Egypt;
+    let mut brain_egypt =
+        crate::ScriptedBrain::with_difficulty(Faction::Rome, 7, ME, AiDifficulty::Hard);
+    let orders_egypt = brain_egypt.plan(&v_prod_egypt);
+    assert!(
+        !orders_egypt.contains(&Order::SetProduction {
+            city: legatum_core::CityId(1),
+            item: legatum_core::ProductionItem::Building {
+                building: legatum_core::BuildingKind::Walls,
+            },
+        }),
+        "non-Spartan neutral force at peace must keep rome_capital_melee_stream: {orders_egypt:?}"
+    );
+}
