@@ -275,7 +275,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       const peaceOnly = dealKindsFor(dealRival).every((k) => k === 'Peace');
       const members = v.players.filter((p) => p.team === dealRival && p.alive);
       const canQuote = !!ctx.canSuggestDeal && members.length > 0 && members.every((p) => !p.is_human);
-      const noGold = isNoGoldPlayer(v);
+      const noGold = isNoGoldPlayer(v) || members.some((p) => isNoGoldPlayer(v, p.id));
       const instruction = ctx.touch
         ? `Tap ${rivalName} in the leader ribbon, then Make a deal.`
         : `Click ${rivalName} in the leader ribbon, then Make a deal.`;
@@ -332,9 +332,12 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   if (selected && available('modernize')) {
     const balance = pendingSpend(v, ctx.orders, ctx.errors ?? []).available({ type: 'UpgradeUnit', unit: unit.id }, ctx.orders.length);
     const upgrade = upgradeCheck(unit, v, balance.gold, balance.supply);
-    if (upgrade && !upgrade.blocker && upgrade.cost != null) return lesson('modernize', 'Upgrade your experienced units',
-      `Upgrade this unit to ${itemName({ kind: 'Unit', unit: upgrade.to }, faction)} for ${upgrade.cost} Gold. It keeps its promotions.`,
-      [{ instruction: `${click} Upgrade to ${itemName({ kind: 'Unit', unit: upgrade.to }, faction)}.`, key: ctx.touch ? undefined : 'U', target: control('upgrade') }], 0);
+    if (upgrade && !upgrade.blocker && upgrade.cost != null) {
+      const priceText = isNoGoldPlayer(v) ? 'for free' : `for ${upgrade.cost} Gold`;
+      return lesson('modernize', 'Upgrade your experienced units',
+        `Upgrade this unit to ${itemName({ kind: 'Unit', unit: upgrade.to }, faction)} ${priceText}. It keeps its promotions.`,
+        [{ instruction: `${click} Upgrade to ${itemName({ kind: 'Unit', unit: upgrade.to }, faction)}.`, key: ctx.touch ? undefined : 'U', target: control('upgrade') }], 0);
+    }
   }
   if (selected && available('siege') && unit.siege_offer && !unit.siege_offer.blocker) {
     const balance = pendingSpend(v, ctx.orders, ctx.errors ?? []).available({ type: 'UpgradeSiege', unit: unit.id }, ctx.orders.length);
