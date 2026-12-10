@@ -4023,10 +4023,19 @@ impl Planner<'_> {
                     };
                     // Protect an active Hard Germany Victory Hold from a newly trained Settler
                     // dropping Ruhr Foundries (+2 live VP), without throttling mid-game expansion.
+                    let ruhr_held = self.view().players.iter().any(|p| {
+                        p.id == self.ctx.me
+                            && p.faction_goal_done
+                            && p.rule() == legatum_core::goals::GoalRule::Factories
+                            && !legatum_core::goals::rule_switched_off(
+                                self.view().rule_experiments,
+                                p.rule(),
+                            )
+                    });
                     let value = if value > 0
                         && self.faction == Faction::Germany
                         && self.difficulty == legatum_core::AiDifficulty::Hard
-                        && !self.goal_pending()
+                        && ruhr_held
                         && self.view().standings.iter().any(|s| {
                             s.team == self.view().team
                                 && (s.victory_hold.is_some() || s.target.saturating_sub(s.vp) <= 2)
@@ -9947,6 +9956,72 @@ mod coastal_fish_tests {
         assert!(
             keeps(&v),
             "peaceful Hard Mongols control preserves half-built Settler"
+        );
+    }
+
+    #[test]
+    fn hard_germany_settler_guard_requires_enabled_and_held_ruhr_foundries() {
+        use crate::Knobs;
+        use crate::fixture::{ME, ViewBuilder, off};
+        use crate::scripted::Planner;
+        use legatum_core::UnitKind;
+        let mut v = ViewBuilder::new(24, 18)
+            .faction(Faction::Germany)
+            .city(1, ME, off(6, 6), 4)
+            .build();
+        v.turn = 120;
+        v.players[0].faction_goal_done = true;
+        v.standings.push(legatum_core::view::TeamStanding {
+            team: v.team,
+            members: vec![ME],
+            vp: 10,
+            target: 10,
+            victory_hold: Some(legatum_core::view::VictoryHold {
+                turns_held: 3,
+                turns_needed: 10,
+            }),
+        });
+        let settler = ProductionItem::Unit {
+            unit: UnitKind::Settler,
+        };
+        let opt = v.cities[0]
+            .detail
+            .as_ref()
+            .unwrap()
+            .options
+            .iter()
+            .find(|o| o.item == settler)
+            .unwrap()
+            .clone();
+        let tally = super::Tally {
+            army: 0,
+            rangers: 0,
+            scouts: 0,
+            settler_pipeline: 0,
+            relay_started: false,
+            sites: 1,
+        };
+        let score = |view: &legatum_core::PlayerView| {
+            let mut p = Planner::new(
+                view,
+                Knobs::for_faction(Faction::Germany),
+                Faction::Germany,
+                7,
+            );
+            p.difficulty = AiDifficulty::Hard;
+            p.item_base_value(0, &view.cities[0], &opt, &tally)
+        };
+        assert_eq!(
+            score(&v),
+            0,
+            "held Ruhr Foundries during hold suppresses Settler"
+        );
+        v.rule_experiments
+            .faction_rules_off
+            .insert(legatum_core::experiments::FactionRule::GermanyGoal);
+        assert!(
+            score(&v) > 0,
+            "GermanyGoal switched off must not suppress Settler"
         );
     }
 }

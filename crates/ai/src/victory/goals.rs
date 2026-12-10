@@ -200,11 +200,7 @@ impl Planner<'_> {
             {
                 continue;
             }
-            let buy_floor = if india_diwan || last_foundry {
-                upkeep
-            } else {
-                reserve
-            };
+            let buy_floor = if last_foundry { upkeep } else { reserve };
             if !bought
                 && opt.turns > 1
                 && opt.buy_block.is_none()
@@ -240,12 +236,13 @@ impl Planner<'_> {
         {
             return;
         }
-        let spare_iron = self
+        let mut iron_left = self
             .view()
             .supply
             .iter()
             .find(|s| s.resource == legatum_core::resources::Resource::Iron)
             .map_or(0, |s| s.spare);
+        let forge = building(BuildingKind::Forge);
         let mut missing: Vec<_> = self
             .ctx
             .own_cities
@@ -257,22 +254,28 @@ impl Planner<'_> {
                 }
                 let ws = data::has_building(&d.buildings, BuildingKind::Workshop);
                 let gr = data::has_building(&d.buildings, BuildingKind::Granary);
-                let tier = if ws && city.population >= 4 {
+                let building_forge = d.producing == Some(forge);
+                let tier = if building_forge {
                     0u8
-                } else if ws {
+                } else if ws && city.population >= 4 {
                     1
-                } else {
+                } else if ws {
                     2
+                } else {
+                    3
                 };
-                Some((tier, city.id, ws, gr, city.population))
+                Some((tier, city.id, ws, gr, city.population, building_forge))
             })
             .collect();
         missing.sort_unstable_by_key(|&(tier, id, ..)| (tier, id));
-        for (_, id, ws, gr, pop) in missing {
+        for (_, id, ws, gr, pop, building_forge) in missing {
             if ws && pop < 4 && !gr {
                 steps.push((id, building(BuildingKind::Granary)));
-            } else if spare_iron > 0 || !ws {
-                steps.push((id, building(BuildingKind::Forge)));
+            } else if !ws || building_forge {
+                steps.push((id, forge));
+            } else if pop >= 4 && iron_left > 0 {
+                iron_left -= 1;
+                steps.push((id, forge));
             }
         }
     }

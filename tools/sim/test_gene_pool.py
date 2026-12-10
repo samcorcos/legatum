@@ -24,9 +24,9 @@ class GenePoolTest(unittest.TestCase):
         self.assertEqual(
             pairs,
             {
-                ("Byzantium", "walls_garrison_value"),
+                ("Byzantium", "walls_near_enemy_bonus"),
                 ("Byzantium", "war_commit_ratio"),
-                ("Rome", "walls_garrison_value"),
+                ("Rome", "walls_near_enemy_bonus"),
                 ("Rome", "war_commit_ratio"),
             },
         )
@@ -61,25 +61,25 @@ class GenePoolTest(unittest.TestCase):
         s1 = gp.evaluate_stage1(
             manifest,
             [
-                {"arm_id": "byzantium__walls_garrison_value_100", "faction": "Byzantium", "gene": "walls_garrison_value", "pairs": 240, "gained": 20, "lost": 12, "vp_share_delta_pp": 0.5},
+                {"arm_id": "byzantium__walls_near_enemy_bonus_150", "faction": "Byzantium", "gene": "walls_near_enemy_bonus", "pairs": 240, "gained": 20, "lost": 12, "vp_share_delta_pp": 0.5},
                 {"arm_id": "rome__war_commit_ratio_140", "faction": "Rome", "gene": "war_commit_ratio", "pairs": 240, "gained": 10, "lost": 9, "vp_share_delta_pp": 0.1},
-                {"arm_id": "rome__walls_garrison_value_100", "faction": "Rome", "gene": "walls_garrison_value", "pairs": 100, "gained": 20, "lost": 5, "vp_share_delta_pp": 1.0},
+                {"arm_id": "rome__walls_near_enemy_bonus_150", "faction": "Rome", "gene": "walls_near_enemy_bonus", "pairs": 100, "gained": 20, "lost": 5, "vp_share_delta_pp": 1.0},
             ],
         )
         self.assertEqual([r["verdict"] for r in s1], ["ADVANCE", "DROP", "INCOMPLETE"])
 
         family_ids = [
-            "byzantium__walls_garrison_value_100",
+            "byzantium__walls_near_enemy_bonus_150",
             "rome__war_commit_ratio_140",
-            "rome__walls_garrison_value_100",
+            "rome__walls_near_enemy_bonus_150",
         ]
         s2 = gp.evaluate_stage2(
             manifest,
             [
                 # Strong confirmed winner: +55/-20 over 600 (+5.83 pp, Holm CI lower > +1.5 pp) -> PROMOTE
                 {
-                    "arm_id": "byzantium__walls_garrison_value_100",
-                    "faction": "Byzantium", "gene": "walls_garrison_value",
+                    "arm_id": "byzantium__walls_near_enemy_bonus_150",
+                    "faction": "Byzantium", "gene": "walls_near_enemy_bonus",
                     "pairs": 600, "gained": 55, "lost": 20, "vp_share_delta_pp": 1.2,
                     "guards_passed": True, "held_out_checkpoint_improved": True,
                     "seed_range": [70001, 70600],
@@ -94,8 +94,8 @@ class GenePoolTest(unittest.TestCase):
                 },
                 # Regression guard failed -> REJECT_REGRESSION
                 {
-                    "arm_id": "rome__walls_garrison_value_100",
-                    "faction": "Rome", "gene": "walls_garrison_value",
+                    "arm_id": "rome__walls_near_enemy_bonus_150",
+                    "faction": "Rome", "gene": "walls_near_enemy_bonus",
                     "pairs": 600, "gained": 55, "lost": 20, "vp_share_delta_pp": 0.8,
                     "guards_passed": False, "held_out_checkpoint_improved": True,
                     "seed_range": [73001, 73600],
@@ -106,20 +106,20 @@ class GenePoolTest(unittest.TestCase):
         )
         self.assertTrue(s2["expand_pool"])
         verdicts = {r["arm_id"]: r["verdict"] for r in s2["finalists"]}
-        self.assertEqual(verdicts["byzantium__walls_garrison_value_100"], "PROMOTE")
+        self.assertEqual(verdicts["byzantium__walls_near_enemy_bonus_150"], "PROMOTE")
         self.assertEqual(verdicts["rome__war_commit_ratio_140"], "INCONCLUSIVE")
-        self.assertEqual(verdicts["rome__walls_garrison_value_100"], "REJECT_REGRESSION")
+        self.assertEqual(verdicts["rome__walls_near_enemy_bonus_150"], "REJECT_REGRESSION")
 
     def test_stage2_rejects_undeclared_arms_string_bools_missing_evidence_cap_and_overlap(self) -> None:
         manifest = gp.load_manifest()
         valid_row = {
-            "arm_id": "byzantium__walls_garrison_value_100",
-            "faction": "Byzantium", "gene": "walls_garrison_value",
+            "arm_id": "byzantium__walls_near_enemy_bonus_150",
+            "faction": "Byzantium", "gene": "walls_near_enemy_bonus",
             "pairs": 600, "gained": 55, "lost": 20, "vp_share_delta_pp": 1.0,
             "guards_passed": True, "held_out_checkpoint_improved": True,
             "seed_range": [70001, 70600],
         }
-        s1_ids = ["byzantium__walls_garrison_value_100"]
+        s1_ids = ["byzantium__walls_near_enemy_bonus_150"]
         s1_seeds = [60001, 60240]
 
         # Undeclared arm rejected
@@ -154,7 +154,7 @@ class GenePoolTest(unittest.TestCase):
                 manifest,
                 [valid_row],
                 stage1_finalist_ids=[
-                    "byzantium__walls_garrison_value_100",
+                    "byzantium__walls_near_enemy_bonus_150",
                     "rome__war_commit_ratio_140",
                 ],
                 stage1_seed_range=s1_seeds,
@@ -200,8 +200,8 @@ class GenePoolTest(unittest.TestCase):
     def test_stage2_permutation_invariance_on_identical_finalists(self) -> None:
         manifest = gp.load_manifest()
         row_a = {
-            "arm_id": "byzantium__walls_garrison_value_100",
-            "faction": "Byzantium", "gene": "walls_garrison_value",
+            "arm_id": "byzantium__walls_near_enemy_bonus_150",
+            "faction": "Byzantium", "gene": "walls_near_enemy_bonus",
             "pairs": 600, "gained": 19, "lost": 1, "vp_share_delta_pp": 0.5,
             "guards_passed": True, "held_out_checkpoint_improved": False,
             "seed_range": [70001, 70600],

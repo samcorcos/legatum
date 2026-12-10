@@ -190,3 +190,57 @@ fn hard_germany_routes_missing_ruhr_foundries_through_faction_goal() {
             if *city == v.cities[3].id && *item == forge
     )));
 }
+
+#[test]
+fn hard_germany_foundry_steps_budgets_spare_iron_and_keeps_reserved_forge() {
+    use crate::fixture::off;
+    use legatum_core::TechId;
+    use legatum_core::resources::{Resource, SupplyView};
+    let forge = ProductionItem::Building {
+        building: BuildingKind::Forge,
+    };
+    let mut v = ViewBuilder::new(26, 20)
+        .faction(Faction::Germany)
+        .known_techs(&[TechId::IronWorking, TechId::Masonry, TechId::Writing])
+        .city(1, ME, off(4, 4), 4)
+        .city(2, ME, off(10, 4), 4)
+        .city(3, ME, off(16, 4), 4)
+        .city(4, ME, off(4, 10), 4)
+        .build();
+    (v.turn, v.players[0].faction_goal_done) = (100, false);
+    v.cities[0]
+        .detail
+        .as_mut()
+        .unwrap()
+        .buildings
+        .push(BuildingKind::Forge);
+    for c in &mut v.cities[1..] {
+        let d = c.detail.as_mut().unwrap();
+        d.buildings.push(BuildingKind::Workshop);
+    }
+    v.cities[1].detail.as_mut().unwrap().producing = Some(forge);
+    v.supply.push(SupplyView {
+        resource: Resource::Iron,
+        revealed_by: None,
+        revealed: true,
+        supplied: Default::default(),
+        deposits: vec![],
+        used: Default::default(),
+        idle: vec![],
+        held: vec![],
+        spare: 1,
+    });
+    let mut p = Planner::new(
+        &v,
+        Knobs::for_faction(Faction::Germany),
+        Faction::Germany,
+        7,
+    );
+    p.difficulty = legatum_core::AiDifficulty::Hard;
+    let mut steps = Vec::new();
+    p.foundry_steps(&mut steps);
+    assert_eq!(
+        steps,
+        vec![(v.cities[1].id, forge), (v.cities[2].id, forge)]
+    );
+}
