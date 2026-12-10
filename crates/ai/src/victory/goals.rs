@@ -83,6 +83,11 @@ impl Planner<'_> {
                 Vec::new(),
             );
         }
+        if self.faction == legatum_core::Faction::Germany
+            && self.difficulty == legatum_core::AiDifficulty::Hard
+        {
+            return (vec![building(BuildingKind::Forge)], Vec::new());
+        }
         (Vec::new(), Vec::new())
     }
 
@@ -180,7 +185,8 @@ impl Planner<'_> {
             let last_foundry = self.faction == legatum_core::Faction::Germany
                 && self.difficulty == legatum_core::AiDifficulty::Hard
                 && item == building(BuildingKind::Forge)
-                && self.factory_completes_goal(city, BuildingKind::Forge);
+                && (self.factory_completes_goal(city, BuildingKind::Forge)
+                    || self.factories_missing() <= 2);
             if (self.gold_left < reserve && !india_diwan && !last_foundry)
                 || opt.turns < 1
                 || opt.turns > self.turns_remaining()
@@ -211,10 +217,9 @@ impl Planner<'_> {
         }
     }
 
-    /// Hard Germany (#1351): when 1-3 cities lack a Ruhr Foundry (`Forge`) and spare Iron is
-    /// available, route them through `plan_faction_goal` so surplus Gold immediately buys the
-    /// prerequisite Workshop / Ruhr Foundry and lights up (or restores after conquest) the +2 VP
-    /// live Ruhr Foundries goal.
+    /// Hard Germany (#1351): when 1-3 cities lack a Ruhr Foundry (`Forge`), route them through
+    /// `plan_faction_goal` so surplus Gold buys or builds the prerequisite Workshop (even while
+    /// Iron mines finish) and Ruhr Foundry to light up or restore the +2 VP Ruhr Foundries goal.
     fn foundry_steps(&self, steps: &mut Vec<(legatum_core::CityId, ProductionItem)>) {
         if self.faction != legatum_core::Faction::Germany
             || self.difficulty != legatum_core::AiDifficulty::Hard
@@ -230,26 +235,27 @@ impl Planner<'_> {
             .iter()
             .find(|s| s.resource == legatum_core::resources::Resource::Iron)
             .map_or(0, |s| s.spare);
-        if spare_iron <= 0 {
-            return;
-        }
-        let missing: Vec<legatum_core::CityId> = self
+        let missing: Vec<(legatum_core::CityId, bool)> = self
             .ctx
             .own_cities
             .iter()
-            .filter(|city| {
-                city.detail
-                    .as_ref()
-                    .is_some_and(|d| !data::has_building(&d.buildings, BuildingKind::Forge))
+            .filter_map(|city| {
+                let d = city.detail.as_ref()?;
+                if data::has_building(&d.buildings, BuildingKind::Forge) {
+                    return None;
+                }
+                let has_workshop = data::has_building(&d.buildings, BuildingKind::Workshop);
+                Some((city.id, has_workshop))
             })
-            .map(|city| city.id)
             .collect();
         if missing.is_empty() || missing.len() > 3 {
             return;
         }
         let forge = building(BuildingKind::Forge);
-        for id in missing {
-            steps.push((id, forge));
+        for (id, has_workshop) in missing {
+            if spare_iron > 0 || !has_workshop {
+                steps.push((id, forge));
+            }
         }
     }
 
