@@ -229,6 +229,23 @@ pub fn choose(view: &PlayerView, city: CityId) -> Option<ProductionItem> {
         .max()
         .map(|(_, item)| item)
         .or_else(|| gold.map(|o| o.item))
+        // Without a Gold project (Inca's Mit'a), run the project worth most to this city:
+        // Science while techs remain, otherwise Food. A delegated city never stalls.
+        .or_else(|| {
+            d.options
+                .iter()
+                .filter(|o| matches!(o.item, ProductionItem::Project { .. }) && o.turns >= 0)
+                .max_by_key(|o| {
+                    let y = o.yields.total;
+                    points(Yields::new(
+                        y.food - base.food,
+                        y.production - base.production,
+                        y.gold - base.gold,
+                        y.science - base.science,
+                    ))
+                })
+                .map(|o| o.item)
+        })
 }
 
 #[cfg(test)]
@@ -352,6 +369,41 @@ mod tests {
                 building: BuildingKind::Market
             })
         );
+    }
+    #[test]
+    fn moneyless_inca_falls_back_to_science_then_food_instead_of_stalling() {
+        let mut v = ViewBuilder::new(20, 20)
+            .faction(Faction::Inca)
+            .known_techs(&[TechId::Writing, TechId::BronzeWorking])
+            .city(1, ME, off(8, 8), 4)
+            .build();
+        v.research.unlocks.clear();
+        let base = Yields::new(14, 12, 0, 3);
+        let d = v.cities[0].detail.as_mut().unwrap();
+        d.yields.total = base;
+        // Every building is built: only the Science and Food projects remain (no Gold project
+        // under Mit'a).
+        d.options
+            .retain(|o| matches!(o.item, ProductionItem::Project { project } if project != IndustryProject::Gold));
+        for o in &mut d.options {
+            let ProductionItem::Project { project } = o.item else {
+                unreachable!()
+            };
+            o.turns = 0;
+            o.yields.total = match project {
+                IndustryProject::Science => Yields::new(14, 6, 0, 9),
+                _ => Yields::new(20, 6, 0, 3),
+            };
+        }
+        let science = ProductionItem::Project {
+            project: IndustryProject::Science,
+        };
+        let food = ProductionItem::Project {
+            project: IndustryProject::Food,
+        };
+        assert_eq!(choose(&v, CityId(1)), Some(science));
+        v.research.known = TechId::ALL.to_vec();
+        assert_eq!(choose(&v, CityId(1)), Some(food));
     }
     #[test]
     fn end_of_game_uses_gold_project_instead_of_an_unpayable_investment() {
