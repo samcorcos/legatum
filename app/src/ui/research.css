@@ -291,7 +291,6 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
 .tree-canvas .tree-node[data-density='packed'] .tn-chip :is(img, .tn-chip-icon) { display: none; }
 /* Hover preview: the order a click would give each card on its path, drawn as an outline of the real badge. */
 .tn-badge.preview { background: var(--panel); color: #3c697b; border: 2px dashed #3c697b; box-shadow: none; }
-.tree-node.previewed { border: 2px solid #3c697b; }
 [data-testid="tree-status"] { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Details put away: the tree takes the whole width. */
 .tree-workspace.details-hidden { grid-template-columns: minmax(0, 1fr); }
