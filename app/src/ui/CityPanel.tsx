@@ -57,7 +57,7 @@ const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1
 const upperFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** How Build and + Queue work, and what happens to progress when you switch (one rule, one wording). */
-const BUILD_RULE = 'Build replaces the current item. Progress carries to a newer form of the same unit; otherwise it stays banked. Shift+click Build adds to the queue (on touch, tap + Queue).';
+const BUILD_RULE = 'Build replaces the current item. Shift+click Build to queue it, or tap + Queue.';
 /** Why a + Queue button is greyed out once the queue holds its 50 items. */
 const QUEUE_FULL = 'The queue is full (50 items)';
 
@@ -1095,8 +1095,9 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
               : `its progress stays banked${nextName ? `, and ${nextName} starts` : ''}`;
             const blockedNote = first > 0 && rest0 ? ` (${itemName(rest0, owner?.faction)} cannot start: ${blockedWhy(rest0)})` : '';
             const waitingNote = !next && rest0 ? `. Nothing queued can start yet: ${itemName(rest0, owner?.faction)} ${blockedWhy(rest0)}` : '';
-            const tip = `Stop building ${name}: ${progressRule}${blockedNote}${waitingNote}`;
-            return <Tip content={tip} placement="top" className="cp-now-stop-tip"><button className="queue-remove cp-now-stop" data-testid="production-stop" aria-label={`Stop building ${name}`}
+            const stopName = buildChanged ? `Cancel pending build of ${name}` : `Stop building ${name}`;
+            const tip = buildChanged ? stopName : `${stopName}: ${progressRule}${blockedNote}${waitingNote}`;
+            return <Tip content={tip} placement="top" className="cp-now-stop-tip"><button className="queue-remove cp-now-stop" data-testid="production-stop" aria-label={stopName}
               disabled={view.finished} onClick={() => changeQueue(after)}><Icon name="ui-cross" size={12} /></button></Tip>;
           })()}</span>}
           turns={<span className={`cp-now-turns${tombStopped ? ' wrap' : ''}`}>
@@ -1122,7 +1123,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
         {isGrow(producing) && queue[1] && !tombStopped && <div className="production-switch" data-testid="egypt-grow-queue" role="status">{`Grow once, then start the next item (${itemName(queue[1], owner?.faction)}).`}</div>}
         {parkedText && <div className="production-choose" data-testid="production-choose"><b>Choose a new build.</b> <Amounts text={parkedText} /></div>}
         {productionWarning && <Tip as="div" className="production-warning" content={FORECAST_ASSUMPTIONS}><Amounts text={productionWarning} /></Tip>}
-        {shownBanks.length > 0 && <Tip as="div" className="cp-banked" content="Progress stays with the item you switched away from, in this city. It resumes when you build that item again. Switching an active unit to a newer form carries its progress to that form instead. Buying an item is a separate full-price purchase and leaves its banked progress alone.">
+        {shownBanks.length > 0 && <Tip as="div" className="cp-banked" content="Your city saves this progress for later. Switch an active unit to a newer form to carry its progress over.">
           <span data-testid="city-banked"><span className="lbl">Banked</span> {shownBanks.map((b) => `${itemName(b.item, faction)} ${b.progress}/${costOf(b.item) ?? '?'}`).join(' · ')}</span>
         </Tip>}
       </div>

@@ -82,7 +82,8 @@ usual (`state.rs::City::switch_production`, `production_for`; used by
   **overflow still carries into the next build** (at most one completion per city per turn).
   Germany projects never hold or bank progress.
 - **Buying** never adds progress (purchases are separate full-price copies, since dd1fc7ea; the
-  old `City.bought` record is always empty, so there is no gold-bought progress to forfeit).
+  current purchase path does not create a `City.bought` record). Older saves can contain one.
+  An upgrade switch forfeits that purchased share, and its forecast excludes the same amount.
   Buying a building that already has progress keeps it like overflow: if it was the active
   build, its progress joins the next queued item; if it was banked, the bank joins the current
   build (`rules/cities.rs::apply_order`, BuyItem).
@@ -90,7 +91,7 @@ usual (`state.rs::City::switch_production`, `production_for`; used by
   standing (or a higher tier of its family), or a world wonder once the empire has completed its
   one (`rules/cities.rs::bank_is_stale`, `prune_stale_banks`). Units never become obsolete
   here (`production_blocker` checks only tech and the Settler's population), so a unit's bank
-  never goes stale and nothing needs to carry to an upgrade.
+  never goes stale and remains with that unit.
 - **A lost world wonder race** stops the city for a choice (§World wonder race); its queue waits
   one production phase, then resumes.
 - **The active build becoming impossible** (a Settler's city fell to pop 1, a world wonder lost
