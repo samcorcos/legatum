@@ -1,9 +1,10 @@
-import { expectRaceWhole } from './tour/helpers';
+import { expectRaceWhole, meetEveryone } from './tour/helpers';
 import { coreFixture } from '../src/test/coreFixture';
 import { explorationFixture } from '../src/test/explorationFixture';
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { setMapSeed } from './mapSeed';
+import { openRivals } from './rivalsDrawer';
 
 // In-game clarity regressions from the first playtest (plans/playtest-feedback.md A6, A7, A10–A12,
 // A14, A15, F4, F10): notes never drawn over each other, tooltips that never block or cover what
@@ -18,6 +19,11 @@ async function startSolo(page: Page, { empires = 4 } = {}) {
   await page.getByRole('button', { name: /^Single Player/ }).click();
   if (empires === 4) {
     await page.getByRole('radiogroup', { name: 'Map size', exact: true }).getByRole('radio', { name: /^Small/ }).click();
+  }
+  if (empires === 8) {
+    const addEmpire = page.getByRole('button', { name: /^\+ Add an AI empire/ });
+    await addEmpire.click();
+    await addEmpire.click();
   }
   await setMapSeed(page, '424242');
   await page.getByRole('button', { name: /^Start game/ }).click();
@@ -212,7 +218,12 @@ test.describe('the race panel with eight empires at 1280×800', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
   test('shows every rival row whole (A10)', async ({ page }) => {
     await startSolo(page, { empires: 8 });
+    await openRivals(page);
+    // Show each empire in its own row instead of the single row for unmet empires.
+    await meetEveryone(page);
+    const rivals = page.getByTestId('leader-ribbon-popover');
+    await expect(rivals.locator('.rv-row')).toHaveCount(8);
     await expectRaceWhole(page);
-    await expect(page.locator('.rivals .rv-row.mine')).toBeVisible();
+    await expect(rivals.locator('.rv-row.mine')).toBeVisible();
   });
 });

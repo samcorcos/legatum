@@ -273,10 +273,14 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await expect(dialog).toBeVisible();
     await dialog.locator('.btn.primary').click();
     await expect(dialog).toHaveCount(0);
-    // The race says what the city card says, and the notice keeps clear of the race title.
-    await expect(page.locator('.rv-row .rv-rel.declared')).toBeVisible();
-    await expect(page.locator('.rv-row .rv-rel.declared')).toHaveAttribute('data-relation', 'War declared');
-    const notice = (await page.locator('.decision-notice').boundingBox())!, title = (await page.locator('.vp .ph').boundingBox())!;
+    // The Rivals drawer says what the city card says, and the notice keeps clear of its title.
+    await openRivals(page);
+    const rivals = page.getByTestId('leader-ribbon-popover');
+    const declaration = rivals.locator('.rv-row .rv-rel.declared');
+    await expect(declaration).toBeVisible();
+    await expect(declaration).toHaveAttribute('data-relation', 'War declared');
+    const notice = (await page.locator('.decision-notice').boundingBox())!;
+    const title = (await rivals.getByRole('heading', { name: 'Victory race', exact: true }).boundingBox())!;
     expect(notice.x + notice.width <= title.x || notice.y >= title.y + title.height).toBe(true);
     await shot(page, size, '40-war-declared-notice');
   });
