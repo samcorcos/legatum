@@ -70,6 +70,9 @@ Metadata fields:
 | `first_turn`, `complete_history` | Where recording starts, and whether orders cover the game from setup |
 | `parent_game_id` | Original identity when an explicitly loaded save forks another play |
 
+New recordings use `elimination` for last-team wins and for last-capital wins even when rival
+teams survive. Outcomes in stored archives stay as recorded.
+
 Names stay as entered, including the names online guests join with, independently of hashed engine state (they are in the state hash, which is why an anonymized recording replays its orders to recompute every hash). The only exception is the recording the hosted web build uploads and queues: seat names are "Player N" / "AI N".
 No seat credentials, authorization headers, tokens, pending socket messages or connection
 addresses enter the recording. Archives intentionally contain full game information for the

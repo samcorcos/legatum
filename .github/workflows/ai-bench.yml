@@ -64,6 +64,11 @@ on:
         required: false
         default: false
         type: boolean
+      include_faction:
+        description: "Optional faction to pin in a rotating seat (`seed % players`) with seeded random opponents from Faction::ALL (both baseline_ref and candidate_ref must support --include-faction; conflicts with all_factions, factions, rotate_factions)"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -83,6 +88,7 @@ jobs:
       all_factions: ${{ steps.plan.outputs.all_factions }}
       factions: ${{ steps.plan.outputs.factions }}
       rotate_factions: ${{ steps.plan.outputs.rotate_factions }}
+      include_faction: ${{ steps.plan.outputs.include_faction }}
       baseline_sha: ${{ steps.build_base.outputs.sha }}
       candidate_sha: ${{ steps.build_cand.outputs.sha }}
     steps:
@@ -103,6 +109,7 @@ jobs:
           IN_ALL_FAC: ${{ inputs.all_factions }}
           IN_FACTIONS: ${{ inputs.factions }}
           IN_ROTATE_FAC: ${{ inputs.rotate_factions }}
+          IN_INCLUDE_FAC: ${{ inputs.include_faction }}
         run: |
           python3 - <<'PY'
           import json, os, re, sys
@@ -116,6 +123,7 @@ jobs:
           all_fac = os.environ["IN_ALL_FAC"].strip().lower() == "true"
           raw_factions = os.environ["IN_FACTIONS"].strip()
           rotate_fac = os.environ["IN_ROTATE_FAC"].strip().lower() == "true"
+          include_fac = os.environ["IN_INCLUDE_FAC"].strip()
 
           if not (1 <= shards <= 16):
               sys.exit(f"shards must be 1..16, got {shards}")
@@ -139,6 +147,11 @@ jobs:
               factions = ",".join(parts)
           elif rotate_fac:
               sys.exit("rotate_factions=true requires non-empty factions")
+          if include_fac:
+              if all_fac or factions or rotate_fac:
+                  sys.exit("include_faction cannot be combined with all_factions, factions, or rotate_factions")
+              if not re.fullmatch(r"[A-Za-z0-9_-]+", include_fac):
+                  sys.exit(f"invalid include_faction: {include_fac!r}")
           total = shards * games
           if seed_start < 0 or seed_start > U64_MAX:
               sys.exit(f"seed_start must be 0..{U64_MAX}, got {seed_start}")
@@ -164,6 +177,7 @@ jobs:
               out.write(f"all_factions={'true' if all_fac else 'false'}\n")
               out.write(f"factions={factions}\n")
               out.write(f"rotate_factions={'true' if rotate_fac else 'false'}\n")
+              out.write(f"include_faction={include_fac}\n")
           PY
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -190,6 +204,22 @@ jobs:
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           cargo build --release -p legatum-sim
           cp target/release/legatum-sim /tmp/ai-bench-bins/legatum-sim-cand
+
+      - name: Verify --include-faction support in both binaries
+        if: steps.plan.outputs.include_faction != ''
+        env:
+          BASE_REF: ${{ inputs.baseline_ref }}
+          CAND_REF: ${{ inputs.candidate_ref }}
+        run: |
+          set -euo pipefail
+          if ! /tmp/ai-bench-bins/legatum-sim-base --help | grep -q -- --include-faction; then
+            echo "::error::baseline_ref '${BASE_REF}' does not support --include-faction; both baseline_ref and candidate_ref must include this flag."
+            exit 1
+          fi
+          if ! /tmp/ai-bench-bins/legatum-sim-cand --help | grep -q -- --include-faction; then
+            echo "::error::candidate_ref '${CAND_REF}' does not support --include-faction; both baseline_ref and candidate_ref must include this flag."
+            exit 1
+          fi
 
       - name: Upload sim binaries
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -225,6 +255,7 @@ jobs:
           ALL_FACTIONS: ${{ needs.build.outputs.all_factions }}
           FACTIONS: ${{ needs.build.outputs.factions }}
           ROTATE_FACTIONS: ${{ needs.build.outputs.rotate_factions }}
+          INCLUDE_FACTION: ${{ needs.build.outputs.include_faction }}
           BASE_SEARCH: ${{ inputs.baseline_search }}
           CAND_SEARCH: ${{ inputs.candidate_search }}
         run: |
@@ -242,6 +273,9 @@ jobs:
           fi
           if [ "$ROTATE_FACTIONS" = "true" ]; then
             COMMON_ARGS+=(--rotate-factions)
+          fi
+          if [ -n "$INCLUDE_FACTION" ]; then
+            COMMON_ARGS+=(--include-faction "$INCLUDE_FACTION")
           fi
 
           BASE_ARGS=("${COMMON_ARGS[@]}" --out-dir /tmp/shard-out/base)
