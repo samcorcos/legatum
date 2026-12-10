@@ -1,7 +1,7 @@
 // Canvas 2D renderer for the post-game map replay: cached parchment/atlas terrain base
 // plus crisp per-turn empire fills, keylined borders, city markers, and capital stars.
 import { DIRECTIONS, edgeCorners, hexAt, hexCorner, hexToPixel, neighbor, tileIndex } from './hex';
-import { minimapLayout, worldToMini, type MinimapLayout } from './map/minimapView';
+import { minimapLayout, mixHexColors, traceCanvasHex, worldToMini, type MinimapLayout } from './map/minimapView';
 import { HEX_SIZE } from './map/render';
 import { CAPITAL_GILT } from './map/sprites';
 import { MAP_STYLES } from './map/style';
@@ -13,22 +13,6 @@ export { minimapLayout, type MinimapLayout };
 
 const INK_DARK = '#2b2419';
 const INK_PAPER = '#fffaf0';
-
-function mix(a: string, b: string, k: number): string {
-  const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
-  const ch = (p: number, s: number) => (p >> s) & 255;
-  const c = (s: number) => Math.round(ch(pa, s) * (1 - k) + ch(pb, s) * k);
-  return `#${((c(16) << 16) | (c(8) << 8) | c(0)).toString(16).padStart(6, '0')}`;
-}
-
-function hexPath(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number) {
-  ctx.beginPath();
-  for (let i = 0; i < 6; i++) {
-    const [x, y] = hexCorner(cx, cy, r, i);
-    if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
-  }
-  ctx.closePath();
-}
 
 function drawStar(ctx: CanvasRenderingContext2D, cx: number, cy: number, outer: number, inner: number) {
   ctx.beginPath();
@@ -54,7 +38,7 @@ export function drawReplayTerrain(
 ) {
   const style = MAP_STYLES.atlas;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.fillStyle = mix(style.unexplored, '#6b5a3a', 0.12);
+  ctx.fillStyle = mixHexColors(style.unexplored, '#6b5a3a', 0.12);
   ctx.fillRect(0, 0, layout.w, layout.h);
 
   const r = HEX_SIZE * layout.scale;
@@ -64,8 +48,8 @@ export function drawReplayTerrain(
     if (!c) {
       // Deepen atlas pastels slightly so territory fills and borders stay legible at overview scale.
       c = t === 'Ocean' || t === 'Coast'
-        ? mix(style.pal[t], '#2f4b5e', 0.14)
-        : mix(style.pal[t], '#4a3920', 0.12);
+        ? mixHexColors(style.pal[t], '#2f4b5e', 0.14)
+        : mixHexColors(style.pal[t], '#4a3920', 0.12);
       palette.set(t, c);
     }
     return c;
@@ -78,7 +62,7 @@ export function drawReplayTerrain(
     const w = hexToPixel(hex, HEX_SIZE);
     const p = worldToMini(layout, w.x, w.y);
     ctx.fillStyle = colorOf(t);
-    hexPath(ctx, p.x, p.y, r + 0.35);
+    traceCanvasHex(ctx, p.x, p.y, r + 0.35);
     ctx.fill();
   }
 
@@ -156,14 +140,14 @@ export function drawReplayTurn(
     const dimmed = focus !== null && focus !== owner;
     ctx.globalAlpha = dimmed ? dimFillAlpha : fillAlpha;
     ctx.fillStyle = playerColor(owner);
-    hexPath(ctx, p.x, p.y, r + 0.35);
+    traceCanvasHex(ctx, p.x, p.y, r + 0.35);
     ctx.fill();
 
     // Warm gilt pulse on tiles that changed hands on this exact turn.
     if (!reduceMotion && !dimmed && changedTiles.has(i)) {
       ctx.globalAlpha = emphasize ? 0.32 : 0.28;
       ctx.fillStyle = CAPITAL_GILT;
-      hexPath(ctx, p.x, p.y, r + 0.25);
+      traceCanvasHex(ctx, p.x, p.y, r + 0.25);
       ctx.fill();
     }
   }
