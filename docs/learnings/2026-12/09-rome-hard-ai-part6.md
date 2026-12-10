@@ -1,35 +1,34 @@
 # Hard Rome AI Part 6: Castrum +50 HP Upgrade Heal & Surgical Sparta Capital-Rush Alarm (Refs #1049)
 
 **Date:** 2026-12-09
-**Branch:** `gemini/rome-ai-15pct-p6` (base `origin/master` `c4406d2d5`, Rules 126)
+**Branch:** `gemini/rome-ai-15pct-p6` (PR #1282, Rules 126)
 **Scope:** Hard Rome only — zero `crates/core` edits, Easy/Normal and non-Rome lobbies untouched, strictly `PlayerView`-only.
 
 ## What Changed
 
-1. **Castrum `+50 HP` melee upgrade heal (`crates/ai/src/rome_found_now.rs`, `crates/ai/src/modernization.rs`):**
+1. **Castrum `+50 HP` melee upgrade heal (`crates/ai/src/rome_found_now.rs`, `crates/ai/src/civilians.rs`, `crates/ai/src/modernization.rs`):**
    - Core rule (`rules/units.rs::apply_unit_orders`): upgrading a Roman melee unit standing in an own city with a Castrum (`BuildingKind::Walls`) restores `+50 HP` (capped at 100), once per upgrade order (respects `FactionRule::RomeCastrum`).
-   - `rome_found_now.rs::rome_castrum_upgrade_heals()`: before full-HP veteran founding, upgrades wounded (`50..99 HP`) Roman melee veterans standing in an own Castrum when affordable and within strategic supply, restoring them to 100 HP immediately (and turning Spearmen into Pop-2 Legionary founders) instead of resting 3–5 turns.
-   - `modernization.rs::plan_modernization()`: boosts modernization upgrade priority (`3x` at `hp <= 75`, `2x` at `hp < 100`, allowing `hp <= 75` to bypass the `alternative` hurdle while keeping `refit_reserve`, `affordable_beyond_runway`, and `supply::within_budget`) for wounded Hard Rome melee units standing inside an own Castrum.
+   - `civilians.rs::plan_settlers()` calls `rome_castrum_upgrade_heals()` before safe-wounded `SkipUnit` claims the veteran, upgrading wounded (`50..99 HP`) Roman melee veterans standing in an own Castrum when affordable and within strategic supply, restoring them to 100 HP immediately (and turning Spearmen into Pop-2 Legionary founders) instead of resting 3–5 turns.
+   - `modernization.rs::plan_modernization()`: boosts upgrade priority (`3x` at `hp <= 75`, `2x` at `hp < 100`, allowing `hp <= 75` to bypass the `alternative` hurdle while keeping `refit_reserve`, `affordable_beyond_runway`, and `supply::within_budget`) for wounded Hard Rome melee units standing inside an own Castrum.
 2. **Surgical Sparta capital-rush alarm (`crates/ai/src/production.rs`, `crates/ai/src/research.rs`):**
-   - 240-game Roster A/B audits showed 19/120 early (`<=T50`) Rome eliminations on Roster A vs 0/120 on Roster B (18 of 19 killed by Sparta rushing Rome's unwalled 1-city capital at T11–T19 while `rome_capital_melee_stream` suppressed `conqueror_alarm` until Sparta was already at war within 4 hexes).
-   - `production.rs::choose_item_inner()`: releases `rome_capital_melee_stream` when a visible Spartan military unit is within 6 hexes of Rome's unwalled 1-city capital.
-   - `research.rs::choose_research()`: prioritizes `Masonry` (`+300`) when Rome is at 1 unwalled city (`turn <= 25`) and Sparta is spotted nearby (military unit within 8 hexes or city within 10 hexes).
+   - 240-game Roster A/B audits showed 19/120 early (`<=T50`) Rome eliminations on Roster A vs 0/120 on Roster B (18 of 19 killed by Sparta rushing Rome's unwalled 1-city capital at T11–T19 while `rome_opening_build` and `rome_capital_melee_stream` suppressed `conqueror_alarm` until Sparta was already at war within 4 hexes).
+   - `production.rs::rome_sparta_capital_rush()` checks both `ctx.threat_units` and `ctx.peace_armies` (excluding teammates and treaty allies) for visible Spartan military units within 6 hexes of Rome's unwalled 1-city capital (`turn <= 30`), yielding both `rome_opening_build` and `rome_capital_melee_stream` so anticipatory defense can build Walls (Castrum) or a shooter.
+   - `research.rs::choose_research()`: prioritizes `Masonry` (`+300`) when Rome is at 1 unwalled city (`turn <= 25`) and a non-ally Spartan military unit (within 8 hexes, `threat_units` or `peace_armies`) or non-ally Spartan city (within 10 hexes) is spotted nearby.
 
-## 960-Game Paired Seat-Rotated Verification (Rules 126, GitHub Actions `ai-bench.yml`)
+## 960-Game Paired Seat-Rotated Verification (`ai-bench.yml`, Rules 126)
 
-All four cohorts run on `origin/master` (`c4406d2d5`) vs candidate (`fb6e214b6`, stock-equivalent runtime) with `--rotate-factions`, 16 shards × 15 games = 240 games per cohort, `0` panics:
+### Exact-Head Integrated Verification (`master` `86a01df2` vs `01f66946`, `--rotate-factions`, 16×15 = 240g/cohort, `0` panics)
 
-| Cohort (`--rotate-factions`, 240g each) | Run | Baseline (`master`) | Candidate | Delta | Flips (McNemar) | VP Share Δ |
+| Cohort (`--rotate-factions`, 240g each) | Run | Baseline (`master`) | Candidate (`01f66946`) | Delta | Flips (McNemar) | VP Share Δ |
 |---|---|---:|---:|---:|---:|---:|
-| Roster A `610001..610240` | [`48372365723`](https://github.com/samcorcos/legatum/actions/runs/48372365723) | 24/240 (10.0%) | **27/240 (11.2%)** | **+1.2 pp** | +5/-2 (`p=0.453`) | +0.38 pp |
-| Roster A `510001..510240` (held-out) | [`48375239117`](https://github.com/samcorcos/legatum/actions/runs/48375239117) | 11/240 (4.6%) | **15/240 (6.2%)** | **+1.7 pp** | +4/-0 (`p=0.125`) | +0.32 pp |
-| Roster B `630001..630240` | [`48372370847`](https://github.com/samcorcos/legatum/actions/runs/48372370847) | 26/240 (10.8%) | **26/240 (10.8%)** | +0.0 pp | +4/-4 (`p=1.000`) | -0.11 pp |
-| Roster B `530001..530240` (held-out) | [`48383871953`](https://github.com/samcorcos/legatum/actions/runs/48383871953) | 36/240 (15.0%) | **42/240 (17.5%)** | **+2.5 pp** | +7/-1 (`p=0.070`) | +0.52 pp |
-| **960-Game Pooled Total** | — | **97/960 (10.10%)** | **110/960 (11.46%)** | **+1.35 pp** | **+20/-7 (`p=0.019`)** | **+0.28 pp** |
+| Roster A `610001..610240` | [`48449888149`](https://github.com/samcorcos/legatum/actions/runs/48449888149) | 20/240 (8.3%) | **21/240 (8.8%)** | **+0.4 pp** | +3/-2 (`p=1.000`) | -0.08 pp |
+| Roster A `510001..510240` (held-out) | [`48451167417`](https://github.com/samcorcos/legatum/actions/runs/48451167417) | 16/240 (6.7%) | **16/240 (6.7%)** | +0.0 pp | +3/-3 (`p=1.000`) | +0.28 pp |
+| Roster B `630001..630240` | [`48449891364`](https://github.com/samcorcos/legatum/actions/runs/48449891364) | 25/240 (10.4%) | **25/240 (10.4%)** | +0.0 pp | +6/-6 (`p=1.000`) | -0.14 pp |
+| Roster B `530001..530240` (held-out) | [`48451170648`](https://github.com/samcorcos/legatum/actions/runs/48451170648) | 29/240 (12.1%) | **32/240 (13.3%)** | **+1.2 pp** | +5/-2 (`p=0.453`) | +0.20 pp |
+| **960-Game Pooled Total** | — | **90/960 (9.38%)** | **94/960 (9.79%)** | **+0.42 pp** | **+17/-13 (`p=0.585`)** | **+0.07 pp** |
 
-- **Roster A (480g):** `35/480 (7.29%) → 42/480 (8.75%)` (`+1.46 pp`, `+9/-2`, `p=0.065`).
-- **Roster B (480g):** `62/480 (12.92%) → 68/480 (14.17%)` (`+1.25 pp`, `+11/-5`, `p=0.210`).
-- `#1049` remains open for Part 7 work toward sustaining `>=15%` across both rosters.
+- Pre-review base (`c4406d2d5` vs `fb6e214b6`, 960g): `97/960 (10.10%) → 110/960 (11.46%, +1.35 pp, +20/-7, p=0.019, VP +0.28 pp)` (runs `48372365723`, `48375239117`, `48372370847`, `48383871953`).
+- `#1049` remains open for Part 7+ toward sustaining `>=15%`.
 
 ## Abandoned Experiments in Part 6 (Do Not Repeat)
 
