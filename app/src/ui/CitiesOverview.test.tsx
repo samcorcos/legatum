@@ -152,3 +152,20 @@ it('keeps aircraft upgrade choices separate and retains existing strategic suppl
   act(() => row.querySelectorAll<HTMLButtonElement>('.army-upgrades button')[1].click());
   expect(useGame.getState().orders[0]).toContainEqual({ type: 'UpgradeAircraft', plane: 900, to: 'Bomber' });
 });
+
+it('hides the Gold column in Cities and shows Free upgrades in Army for moneyless Inca', async () => {
+  const view = await citiesView();
+  view.players = view.players.map((p) => (p.id === view.me ? { ...p, faction: 'Inca' } : p));
+  view.research.known.push('Mathematics');
+  const city = view.cities.find((c) => c.owner === view.me)!;
+  const template = view.units.find((u) => u.owner === view.me)!;
+  view.units = [{ ...template, id: 7, owner: view.me, kind: 'Spearman', pos: city.pos, upgrade_to: 'Phalangite', upgrade_cost: 0, upgrade_breakdown: null }];
+  await openOverview(view);
+  expect(host.querySelector('[data-sort="gold"]')).toBeNull();
+  const headerCount = host.querySelectorAll('.co-table thead th').length;
+  const firstRowCells = host.querySelectorAll('[data-testid="city-row"]:first-child > *').length;
+  expect(firstRowCells).toBe(headerCount);
+  act(() => [...host.querySelectorAll<HTMLButtonElement>('.co-tabs button')].find((b) => b.textContent === 'Army')!.click());
+  expect(host.querySelector('.army-upgrades')!.textContent).toContain('Free');
+  expect(host.querySelector('.army-upgrades')!.textContent).not.toContain('0 Gold');
+});

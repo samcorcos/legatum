@@ -9,6 +9,7 @@ import { YieldIcon, Icon, signed } from './bits';
 import { ItemArt } from './ItemArt';
 import { closeTips, Tip } from './Tip';
 import type { CityBuildFocus, Faction } from '../types';
+import { isNoGoldPlayer } from '../data';
 import { setCityAutomation } from '../automation';
 import { cityRows, DEFAULT_CITY_SORT, nextSort, sortRows, type CityRow, type CitySort, type CitySortKey } from '../citiesOverview';
 import { TOMB_CITY_NOTE, tombOnAfterOrders, tombShort } from '../goalCities';
@@ -78,7 +79,9 @@ export function CitiesOverview() {
   const dialog = useRef<HTMLDialogElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const shown = open && !!view;
-  const rows = useMemo(() => (view ? sortRows(cityRows(view, orders ?? []), sort) : []), [view, orders, sort]);
+  const noGold = !!view && isNoGoldPlayer(view);
+  const effectiveSort = noGold && sort.key === 'gold' ? DEFAULT_CITY_SORT : sort;
+  const rows = useMemo(() => (view ? sortRows(cityRows(view, orders ?? []), effectiveSort) : []), [view, orders, effectiveSort]);
   useEffect(() => setSelected([]), [view?.me]);
   const chosen = selected.filter((id) => rows.some((row) => row.id === id));
   useEffect(() => {
@@ -92,11 +95,12 @@ export function CitiesOverview() {
   if (!shown || !view) return null;
   const readOnly = view.finished || !humans.includes(view.me) || !view.players.find((p) => p.id === view.me)?.is_human;
   const faction = view.players.find((p) => p.id === view.me)?.faction;
+  const visibleColumns = noGold ? COLUMNS.filter((c) => c.key !== 'gold') : COLUMNS;
   const close = () => set({ citiesOpen: false });
   const tomb = tombOnAfterOrders(view, orders ?? []);
   const tombNow = view.actions?.tomb;
   const idle = tomb ? 0 : rows.filter((r) => r.idle).length;
-  const sortBy = (key: CitySortKey) => { const next = nextSort(sort, key); setSort(next); saveSort(next); };
+  const sortBy = (key: CitySortKey) => { const next = nextSort(effectiveSort, key); setSort(next); saveSort(next); };
   const go = (row: CityRow) => {
     set({ citiesOpen: false });
     useGame.getState().select({ kind: 'city', id: row.id }, true);
@@ -146,14 +150,14 @@ export function CitiesOverview() {
             <thead>
               <tr>
                 <th className="co-select"><input type="checkbox" disabled={readOnly} aria-label="Select all cities" checked={chosen.length === rows.length && rows.length > 0} onChange={(e) => setSelected(e.target.checked ? rows.map((r) => r.id) : [])} /></th>
-                {COLUMNS.map((c) => {
-                  const active = sort.key === c.key;
+                {visibleColumns.map((c) => {
+                  const active = effectiveSort.key === c.key;
                   return (
-                    <th key={c.key} scope="col" className={`co-${c.key}${active ? ' sorted' : ''}`} aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                    <th key={c.key} scope="col" className={`co-${c.key}${active ? ' sorted' : ''}`} aria-sort={active ? (effectiveSort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
                       <button type="button" className="co-sort" title={c.hint} data-sort={c.key} onClick={() => sortBy(c.key)}>
                         {c.yield && <YieldIcon k={c.yield} size={14} />}
                         <span>{c.label}</span>
-                        <Icon name={active ? (sort.dir === 'asc' ? 'ui-chevron-up' : 'ui-chevron-down') : 'ui-chevron-down'} size={10} className={`co-arrow${active ? ' on' : ''}`} />
+                        <Icon name={active ? (effectiveSort.dir === 'asc' ? 'ui-chevron-up' : 'ui-chevron-down') : 'ui-chevron-down'} size={10} className={`co-arrow${active ? ' on' : ''}`} />
                       </button>
                     </th>
                   );
@@ -175,7 +179,7 @@ export function CitiesOverview() {
                   <td className="co-pop"><b>{row.population}</b><span className={`co-sub${row.growthBad ? ' bad' : ''}`}>{row.growthText}</span></td>
                   <td className="co-num"><span className={row.foodNet < 0 ? 'bad' : undefined}>{signed(row.foodNet)}</span><span className="co-sub" title={`${row.food} Food from tiles, ${row.food - row.foodNet} eaten by its population`}>{row.food} grown</span></td>
                   <td className="co-num">{row.production}</td>
-                  <td className="co-num">{row.gold}</td>
+                  {!noGold && <td className="co-num">{row.gold}</td>}
                   <td className="co-num">{row.science}</td>
                   <td className="co-def"><Tip content={row.strengthRule}><span><b>{row.strength}</b><span className="co-sub">{row.fort ?? 'No Walls'}{row.hp < row.maxHp && <span className="co-hurt"> · health {row.hp}/{row.maxHp}</span>}</span></span></Tip></td>
                   <td className="co-buildcell"><BuildCell row={row} faction={faction} tomb={tomb} /></td>
