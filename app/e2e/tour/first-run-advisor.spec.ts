@@ -200,15 +200,18 @@ test.describe('locked garrison lesson 1000x600', () => {
     await expect(card).toBeVisible();
     await expect(card).toContainText('Your garrison cannot take orders or shoot until Peace with Switzerland or their elimination.');
     await expect(card).toContainText('Make Peace with Switzerland in Diplomacy to free your garrison.');
-    const diplomacy = page.locator('.game .panel.vp .rivals-foot button');
+    // With Rivals closed, the Advisor points at the control that reveals Diplomacy.
+    const rivals = page.getByTestId('leader-ribbon-toggle');
     const ring = page.getByTestId('advisor-ring');
-    await expect(diplomacy).toBeVisible();
+    await expect(rivals).toBeVisible();
+    await expect(rivals).toHaveAttribute('aria-expanded', 'false');
     await expect(ring).toBeVisible();
-    const target = (await diplomacy.boundingBox())!, outline = (await ring.boundingBox())!;
-    expect(outline.x).toBeLessThan(target.x);
-    expect(outline.y).toBeLessThan(target.y);
-    expect(outline.x + outline.width).toBeGreaterThan(target.x + target.width);
-    expect(outline.y + outline.height).toBeGreaterThan(target.y + target.height);
+    await expect.poll(async () => {
+      const target = await rivals.boundingBox(), outline = await ring.boundingBox();
+      return !!target && !!outline && outline.x < target.x && outline.y < target.y
+        && outline.x + outline.width > target.x + target.width
+        && outline.y + outline.height > target.y + target.height;
+    }, { message: 'the Advisor ring surrounds the closed Rivals toggle' }).toBe(true);
     const cardBox = (await card.boundingBox())!, turn = (await page.locator('.seatbar .cta').boundingBox())!;
     expect(cardBox.x + cardBox.width <= turn.x || cardBox.x >= turn.x + turn.width
       || cardBox.y + cardBox.height <= turn.y || cardBox.y >= turn.y + turn.height).toBe(true);
