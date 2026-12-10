@@ -71,7 +71,8 @@ import { abandonGameHistory, recordGameHistory } from './platform/archive';
 import { historyToRecord, isHistoryCheckpoint } from './platform/gameUpload';
 import { currentActivePlaySeconds, currentPlaySessionId, resetActivePlayTurn } from './activePlayTime';
 import { takeTurnFrameTime } from './frameTelemetry';
-import { addTurnIoMs, getPerfSummary, perfNow, recordEndTurn, recordStartToTurn1Ms, resetGamePerf } from './perfTelemetry';
+import { PHONE_LAYOUT_QUERY } from './ui/usePhoneLayout';
+import { addTurnIoMs, getPerfSummary, getStartedAtPhoneWidth, perfNow, recordEndTurn, recordStartToTurn1Ms, resetGamePerf } from './perfTelemetry';
 import { mapViewport } from './map/camera';
 import { cancelTurnFeedback, feel, feedbackForTurn, playTurnFeedback } from './feel';
 import { NO_WHY, answerLine, remember as rememberWhy, MAX_SAVED_ANSWERS, withAnswer, writeAnswer, type WhyEngine, type WhyMemory, type WhyQuestion } from './why';
@@ -184,6 +185,8 @@ const measureTurn = <T>(name: string, run: () => T): T => {
 };
 
 export interface SaveFile {
+  /** The viewport at this local game's original start, when known. */
+  startedAtPhoneWidth?: boolean;
   /** First-unit cards already announced; UI history only, portable across local save imports. */
   unitIntros?: string[];
   format: 'legatum-save';
@@ -582,6 +585,7 @@ export function canResolveToEnd(view: PlayerView, net: NetState | null = null, s
 
 export function saveFile(client: GameClient, views: PlayerView[]): SaveFile {
   return {
+    startedAtPhoneWidth: client.kind === 'wasm' && client === useGame.getState().client ? getStartedAtPhoneWidth() : undefined,
     unitIntros: useGame.getState().unitIntros,
     format: 'legatum-save',
     version: 1,
@@ -886,7 +890,7 @@ export const useGame = create<State>((set, get) => {
     });
   };
 
-  const afterLoad = (client: GameClient, pendingOrdersText: string | null = null) => {
+  const afterLoad = (client: GameClient, startedAtPhoneWidth: boolean | undefined, pendingOrdersText: string | null = null) => {
     turnSeq++;
     observerStepping = false;
     const previous = get().client;
@@ -903,7 +907,7 @@ export const useGame = create<State>((set, get) => {
     if (!previous || (previous !== client && !replacingSameGame)) {
       cancelPendingEndTurnPerf();
       perfGameGeneration++;
-      resetGamePerf();
+      resetGamePerf(startedAtPhoneWidth);
     }
     stopResolving();
     clearObserverTimer();
@@ -997,7 +1001,8 @@ export const useGame = create<State>((set, get) => {
       // empty orders or the 400ms persistence timer overwrites saved orders with null before read finishes.
       const keptOrders = restoreOrders && resume ? await readPendingOrders(resume, client.view(0).turn) : null;
       campaign = resume ?? newCampaignId();
-      measureTurn('afterLoad', () => afterLoad(client, keptOrders));
+      const startedAtPhoneWidth = !forkHistory && !save.online && typeof save.startedAtPhoneWidth === 'boolean' ? save.startedAtPhoneWidth : undefined;
+      measureTurn('afterLoad', () => afterLoad(client, startedAtPhoneWidth, keptOrders));
       set({ unitIntros: baselineUnitIntros(get().views ?? [], save.unitIntros) });
       if (save.why?.enabled) set({ why: { enabled: true, asked: save.why.asked ?? [], last: save.why.last ?? null, skipped: save.why.skipped ?? [], answers: Array.isArray(save.why.answers) ? save.why.answers.slice(-MAX_SAVED_ANSWERS) : [] } });
       const views = get().views;
@@ -2269,16 +2274,18 @@ export const useGame = create<State>((set, get) => {
       stopPlanningAhead();
       stopResolving();
       stopObserverPlayback();
-      if (setup.players.filter((player) => player.is_human).length > 1) {
+      const humanCount = setup.players.filter((player) => player.is_human).length;
+      if (humanCount > 1) {
         set({ error: 'Play with other people through Multiplayer, then Host Game.' });
         return;
       }
+      const startedAtPhoneWidth = humanCount === 1 && typeof window !== 'undefined' ? window.matchMedia?.(PHONE_LAYOUT_QUERY).matches : undefined;
       set({ busy: 'Surveying the map…', error: null });
       const tStart = perfNow();
       try {
         const client = await createClient();
         await client.newGame(setup);
-        afterLoad(client);
+        afterLoad(client, startedAtPhoneWidth);
         const tReady = perfNow();
         if (tStart !== null && tReady !== null) recordStartToTurn1Ms(tReady - tStart);
         const isObserver = get().observer.active;
