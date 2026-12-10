@@ -440,8 +440,23 @@
   color: var(--muted);
 }
 
+/* Keep longer card notes within the same row height on short desktop sheets. */
+@media (min-width: 641px) and (max-height: 839px) {
+  .fs-sheet .pc {
+    --pc-art: 56px;
+    padding-block: 2px;
+    column-gap: 8px;
+  }
+  .fs-sheet .pc-body {
+    gap: 1px;
+  }
+  .fs-sheet .pc-vs {
+    margin-top: 0;
+  }
+}
+
 /* Taller desktop windows get a bigger portrait, generous band rhythm and stable min-heights so
-   every band stays anchored at the same Y position as you step through all 11 factions. Gated on
+   every band stays anchored at the same Y position as you step through the factions. Gated on
    width too so tall phones (e.g. 390x844) never receive desktop art sizing. */
 @media (min-height: 840px) and (min-width: 760px) {
   .faction-stage {
@@ -481,7 +496,7 @@
     min-height: 164px;
   }
   .fs-col {
-    gap: 6px;
+    gap: 4px;
   }
   .fs-col-lbl {
     margin-bottom: 4px;
@@ -510,7 +525,7 @@
   }
   .fs-sheet .pc {
     --pc-art: 112px;
-    min-height: 166px;
+    min-height: 169px;
     padding: 14px 16px;
     column-gap: 16px;
   }
