@@ -6,7 +6,7 @@ import { test, expect, soloContext } from '../fixtures';
 import { endPlanning, skipEraFilm } from '../turnActions';
 import { coreFixture } from '../../src/test/coreFixture';
 import { researchFixture } from '../../src/test/researchFixture';
-import { eraTechs } from '../../src/data';
+import { eraTechs, TECHS } from '../../src/data';
 import { momentsForTurn } from '../../src/celebrate/moments';
 import { contextFromViews, formatEvents } from '../../src/format';
 import { withWorldAges } from '../../src/test/vpV2Fixture';
@@ -140,7 +140,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await loadFixture(page, coreFixture(ancient), 2);
     await page.locator('.topbar .research-chip').click();
     const research = page.locator('dialog.tech-modal');
-    await expect(research.locator('.tree-node')).toHaveCount(49);
+    await expect(research.locator('.tree-node')).toHaveCount(TECHS.length);
     await expect(research.getByTestId('tree-order-badge')).toHaveText(['1', '2']);
     await research.locator('.tree-node[data-tech="Writing"]').click();
     await research.locator('.tree-inspector summary').filter({ hasText: /^Research cost$/ }).click();
