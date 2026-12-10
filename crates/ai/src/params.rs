@@ -913,6 +913,11 @@ pub const HARD_ATHENS_BASE_KNOBS: Knobs = Knobs::new(100, 48, 100, 90, 52);
 /// Easy and Normal keep `Knobs::for_faction`.
 pub const HARD_INDIA_BASE_KNOBS: Knobs = Knobs::new(75, 58, 95, 100, 35);
 
+/// Hard Inca's base personality before difficulty scaling (#1287): raises military (72) and
+/// aggression (58) to press Inca's Turn-1 Warak'aq, Tambos (+10 HP/turn healing), and 0-Gold
+/// unit upgrades into city captures and wider empires. Easy and Normal keep `Knobs::for_faction`.
+pub const HARD_INCA_BASE_KNOBS: Knobs = Knobs::new(75, 72, 75, 95, 58);
+
 /// Built-in base personality for a faction and difficulty before difficulty scaling.
 pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
     match (faction, difficulty) {
@@ -920,6 +925,7 @@ pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
         (Faction::Sparta, AiDifficulty::Hard) => HARD_SPARTA_BASE_KNOBS,
         (Faction::Athens, AiDifficulty::Hard) => HARD_ATHENS_BASE_KNOBS,
         (Faction::India, AiDifficulty::Hard) => HARD_INDIA_BASE_KNOBS,
+        (Faction::Inca, AiDifficulty::Hard) => HARD_INCA_BASE_KNOBS,
         _ => Knobs::for_faction_difficulty(faction, difficulty),
     }
 }
@@ -1011,6 +1017,11 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::India, "storm_forecast", 2),
     (Faction::India, "walls_near_enemy_bonus", 150),
     (Faction::India, "war_siege", 180),
+    // Hard Inca (#1287): disciplined single-front campaigns with focused sieges and storm timing
+    // to convert Warak'aq + 0-Gold upgrades + Tambos healing into captures.
+    (Faction::Inca, "second_front_temperament", -50),
+    (Faction::Inca, "storm_forecast", 2),
+    (Faction::Inca, "war_siege", 180),
 ];
 
 /// Hard Byzantium replacement table (replaces the 51 legacy pre-upkeep / pre-Buy-a-City
