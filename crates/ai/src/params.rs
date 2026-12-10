@@ -1047,7 +1047,6 @@ const BUILTIN_HARD_BYZANTIUM_DECISIONS: &[(&str, i32)] = &[
 /// `BUILTIN_FACTION_DECISIONS` entries for Hard Germany only (leaving Easy and Normal on
 /// `BUILTIN_FACTION_DECISIONS` so Easy/Normal tape pins stay bit-identical).
 const BUILTIN_HARD_GERMANY_DECISIONS: &[(&str, i32)] = &[
-    ("bronze_bias", 100),
     ("industry_tech_bonus", 100),
     ("production_building_percent", 115),
     ("production_military_percent", 110),

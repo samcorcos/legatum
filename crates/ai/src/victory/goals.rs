@@ -119,6 +119,7 @@ impl Planner<'_> {
         let mut steps = Vec::new();
         self.hall_steps(&mut steps);
         self.diwan_steps(&mut steps);
+        self.foundry_steps(&mut steps);
         // Earlier construction stays committed. One goal purchase per turn leaves the
         // ordinary planner its economy; separate cities may build the plan in parallel.
         let mut bought = false;
@@ -176,7 +177,11 @@ impl Planner<'_> {
             let reserve = self.goal_reserve(upkeep);
             let india_diwan = self.faction == legatum_core::Faction::India
                 && item == building(BuildingKind::ImperialDiwan);
-            if (self.gold_left < reserve && !india_diwan)
+            let last_foundry = self.faction == legatum_core::Faction::Germany
+                && self.difficulty == legatum_core::AiDifficulty::Hard
+                && item == building(BuildingKind::Forge)
+                && self.factory_completes_goal(city, BuildingKind::Forge);
+            if (self.gold_left < reserve && !india_diwan && !last_foundry)
                 || opt.turns < 1
                 || opt.turns > self.turns_remaining()
             {
@@ -197,12 +202,54 @@ impl Planner<'_> {
                 || self.campaigns.plan.posture == Some(crate::plan::Posture::Goal)
                     && d.producing != Some(item)
                 || d.producing != Some(item) && self.hall_takes_over(id, item)
-                || india_diwan
+                || (india_diwan || last_foundry)
                     && d.producing != Some(item)
                     && d.turns_to_complete.is_none_or(|turns| turns > 3)
             {
                 self.orders.push(Order::SetProduction { city: id, item });
             }
+        }
+    }
+
+    /// Hard Germany (#1351): when 1-3 cities lack a Ruhr Foundry (`Forge`) and spare Iron is
+    /// available, route them through `plan_faction_goal` so surplus Gold immediately buys the
+    /// prerequisite Workshop / Ruhr Foundry and lights up (or restores after conquest) the +2 VP
+    /// live Ruhr Foundries goal.
+    fn foundry_steps(&self, steps: &mut Vec<(legatum_core::CityId, ProductionItem)>) {
+        if self.faction != legatum_core::Faction::Germany
+            || self.difficulty != legatum_core::AiDifficulty::Hard
+            || !self.forge_open()
+            || !self.goal_pending()
+            || (self.ctx.own_cities.len() as i32) < data::GERMANY_GOAL_CITIES
+        {
+            return;
+        }
+        let spare_iron = self
+            .view()
+            .supply
+            .iter()
+            .find(|s| s.resource == legatum_core::resources::Resource::Iron)
+            .map_or(0, |s| s.spare);
+        if spare_iron <= 0 {
+            return;
+        }
+        let missing: Vec<legatum_core::CityId> = self
+            .ctx
+            .own_cities
+            .iter()
+            .filter(|city| {
+                city.detail
+                    .as_ref()
+                    .is_some_and(|d| !data::has_building(&d.buildings, BuildingKind::Forge))
+            })
+            .map(|city| city.id)
+            .collect();
+        if missing.is_empty() || missing.len() > 3 {
+            return;
+        }
+        let forge = building(BuildingKind::Forge);
+        for id in missing {
+            steps.push((id, forge));
         }
     }
 
