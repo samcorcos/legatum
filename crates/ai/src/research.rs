@@ -143,11 +143,17 @@ impl Planner<'_> {
             .map(|(_, amount)| amount / 2)
             .sum();
         let production = local * (100 + self.knobs.military.max(0) / 2) / 100;
+        let base_inca_food = self.inca_net_food()
+            - if v.research.science_conversion == ScienceConversion::Food {
+                local
+            } else {
+                0
+            };
         let food = local
             * (if self.no_gold()
                 && self.difficulty == legatum_core::AiDifficulty::Hard
                 && (self.goal_pending()
-                    || self.inca_net_food() < legatum_core::goals::INCA_GRANARIES_NET_FOOD + 20)
+                    || base_inca_food < legatum_core::goals::INCA_GRANARIES_NET_FOOD + 20)
             {
                 200
             } else if self.research_signals().stalled_growth > 0
