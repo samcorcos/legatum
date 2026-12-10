@@ -23,11 +23,10 @@ Charts keep categorical strategy/player colors; their surfaces, labels and
 semantic colors use the shared palette. Film animation and atmospheric lighting
 remain part of the presentation; the report uses flat, square chrome.
 
-`tools/design/brand.mjs` reads the app tokens and wordmark and embeds the bundled
-Fontsource faces. Reports remain self-contained and readable offline. The film
-renderer receives the same palette and wordmark in its payload; these assets
-also participate in its render-cache hash. The build dashboard uses Court,
-including Court's own typography.
+The evolution film tools and build dashboard were retired in #546. The report
+embedded the bundled Fontsource faces for offline reading. The film renderer
+received the shared palette and canonical wordmark, both included in its
+render-cache hash. The build dashboard used Court with its own typography.
 
 ## Type and actions
 
