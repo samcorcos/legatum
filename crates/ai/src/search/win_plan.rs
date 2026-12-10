@@ -489,15 +489,18 @@ fn tech_intrinsic_value(
                     } else {
                         u.yields.food / 2
                     };
-                    let d_prod = if inca_no_gold {
-                        u.yields.production
-                            + u.yields.production * data::INCA_MITA_PRODUCTION_PERCENT / 100
-                    } else {
-                        u.yields.production
-                    };
                     let d_gold = if inca_no_gold { 0 } else { u.yields.gold };
-                    let proj =
-                        base.with_delta(0, d_pop, 0, u.yields.science, d_prod, d_gold, 0, 0, 0);
+                    let proj = base.with_delta(
+                        0,
+                        d_pop,
+                        0,
+                        u.yields.science,
+                        u.yields.production,
+                        d_gold,
+                        0,
+                        0,
+                        0,
+                    );
                     let delta_bps = (i64::from(proj.win_prob_bps()) - base_prob).max(0);
                     let mut b = delta_bps * 18 * city_mult;
                     if u.yields.science > 0 && posture == WinPosture::ScienceSprint {
