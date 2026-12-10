@@ -234,7 +234,8 @@ pub fn choose(view: &PlayerView, city: CityId) -> Option<ProductionItem> {
         .or_else(|| {
             d.options
                 .iter()
-                .filter(|o| matches!(o.item, ProductionItem::Project { .. }) && o.turns >= 0)
+                // Core lists only legal options and reports every continuous project at turns -1.
+                .filter(|o| matches!(o.item, ProductionItem::Project { .. }))
                 .max_by_key(|o| {
                     let y = o.yields.total;
                     points(Yields::new(
@@ -389,7 +390,8 @@ mod tests {
             let ProductionItem::Project { project } = o.item else {
                 unreachable!()
             };
-            o.turns = 0;
+            // Core reports every continuous project at turns -1.
+            o.turns = -1;
             o.yields.total = match project {
                 IndustryProject::Science => Yields::new(14, 6, 0, 9),
                 _ => Yields::new(20, 6, 0, 3),
