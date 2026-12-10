@@ -120,6 +120,8 @@ Use a short template: broken rule, flavour-linked constraint, path to 10 VP, vis
 - Fantasy and alien factions (vault goblins, the insectoid Waxen Synod, elves): rejected 2026-10-10 by the designer and a target player. Use real historical peoples.
 
 - A central contested landmark worth VP ("World Seat", Mecatol Rex clone): rejected 2026-10-10. It's too on the nose and favours central starts.
+- Automatic parameter search over existing AI genes (CMA-ES, hill-climb, surrogate or GPU-assisted evolution): rejected 2026-12-10 ([#1223](https://github.com/samcorcos/legatum/issues/1223)). Four runs (2026-09-28, 09-30, 10-09, 10-18/24) plateaued or did not transfer to human-style play. Reopen only after a headroom check shows some gene setting moves the target on held-out seeds.
+- Distilling the Hard search stack into a learned browser-speed model: rejected 2026-12-10 ([#1222](https://github.com/samcorcos/legatum/issues/1222)). Default Hard in the browser already runs the search (#1018), no turn-time problem is measured, and a learned critic without a readable breakdown may not drive in-app Hard (#1148). Reopen only with a measured browser turn-time problem that cheaper budget cuts cannot fix.
 
 
 More rejected ideas with dates (Strategic supply needing its improvement, S15 supply priority, the S16 truce-shield change, a bigger Trench Infantry Fortify, the Recursive AI leak, Civ-style deposit guarantees, LLM or Laya imitation) are in the reference files below.
