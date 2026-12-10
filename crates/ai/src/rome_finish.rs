@@ -108,29 +108,31 @@ impl Planner<'_> {
             && !(self.rome_walled_peace(against) || self.rome_walled_no_siege_peace(against))
     }
 
-    /// Hard Rome only: even before taking a city, if every known city of the opening victim
-    /// has finished Walls (with none about to fall) and Rome has no Siege unit, end the
-    /// unwinnable opening war instead of stalling until turn 50.
+    /// Hard Rome only: if every known city of an at-war non-hold enemy team has finished Walls
+    /// (with none about to fall) and Rome has no Siege unit (through Turn 110), end the
+    /// unwinnable walled stalemate to free occupation-locked captures and resume expansion.
     pub(crate) fn rome_walled_no_siege_peace(&self, against: TeamId) -> bool {
         let v = self.view();
         if self.faction != Faction::Rome
             || !self.rome_finish()
             || self.decisions.rome_walled_peace == 0
             || !v.teams_at_war(v.team, against)
-            || self.ctx.own_units.iter().any(|u| u.siege)
+            || v.turn > 110
+            || self
+                .ctx
+                .own_units
+                .iter()
+                .any(|u| data::has_siege(u.kind, u.siege))
+            || v.standings
+                .iter()
+                .any(|s| s.team == against && s.victory_hold.is_some())
         {
-            return false;
-        }
-        let Some(victim) = self.rome_victim() else {
-            return false;
-        };
-        if v.team_of(victim) != against {
             return false;
         }
         let known: Vec<_> = v
             .cities
             .iter()
-            .filter(|city| city.owner == victim)
+            .filter(|city| !city.owner.is_barbarian() && v.team_of(city.owner) == against)
             .collect();
         !known.is_empty() && known.iter().all(|city| city.walls && city.hp > 60)
     }
@@ -146,6 +148,33 @@ impl Planner<'_> {
             || !v.teams_at_war(v.team, against)
         {
             return false;
+        }
+        if self.faction == Faction::Rome {
+            if v.turn > 110
+                || self
+                    .ctx
+                    .own_units
+                    .iter()
+                    .any(|u| data::has_siege(u.kind, u.siege))
+                || v.standings
+                    .iter()
+                    .any(|s| s.team == against && s.victory_hold.is_some())
+            {
+                return false;
+            }
+            let has_lock = self.ctx.own_cities.iter().any(|city| {
+                city.occupation_lock
+                    .is_some_and(|owner| v.team_of(owner) == against)
+            });
+            if !has_lock {
+                return false;
+            }
+            let known: Vec<_> = v
+                .cities
+                .iter()
+                .filter(|city| !city.owner.is_barbarian() && v.team_of(city.owner) == against)
+                .collect();
+            return !known.is_empty() && known.iter().all(|city| city.walls);
         }
         let Some(victim) = self.rome_victim() else {
             return false;

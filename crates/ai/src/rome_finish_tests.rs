@@ -399,3 +399,70 @@ fn hard_rome_chains_opening_after_eliminating_first_victim() {
         "Hard Rome must select a reachable unwalled second capital after eliminating its first victim"
     );
 }
+
+#[test]
+fn hard_rome_walled_peace_extends_to_post_opening_non_hold_wars_without_siege() {
+    use crate::fixture::off;
+    let mut v = ViewBuilder::new(20, 14)
+        .faction(Faction::Rome)
+        .city(1, ME, off(3, 6), 3)
+        .city(2, ME, off(7, 6), 2)
+        .city(5, ENEMY, off(12, 6), 3)
+        .walled(5)
+        .unit(1, ME, UnitKind::Spearman, off(7, 6))
+        .build();
+    v.turn = 75;
+    v.cities
+        .iter_mut()
+        .find(|c| c.id == CityId(2))
+        .unwrap()
+        .occupation_lock = Some(ENEMY);
+    let enemy_team = v.team_of(ENEMY);
+
+    // 1. Positive control: post-T50 war with no `rome_victim` and no Siege triggers both gates.
+    let p = hard(&v, 1);
+    assert!(p.rome_walled_peace(enemy_team));
+    assert!(p.rome_walled_no_siege_peace(enemy_team));
+
+    // 2. Negative control: having a Siege unit disables both gates.
+    let mut v_siege = v.clone();
+    v_siege.units[0].siege = true;
+    let p_siege = hard(&v_siege, 1);
+    assert!(!p_siege.rome_walled_peace(enemy_team));
+    assert!(!p_siege.rome_walled_no_siege_peace(enemy_team));
+
+    // 3. Negative control: enemy on an active VP hold disables both gates.
+    let mut v_hold = v.clone();
+    v_hold.standings.push(legatum_core::view::TeamStanding {
+        team: enemy_team,
+        members: vec![ENEMY],
+        vp: 10,
+        target: 10,
+        victory_hold: Some(legatum_core::view::VictoryHold {
+            turns_held: 3,
+            turns_needed: 10,
+        }),
+    });
+    let p_hold = hard(&v_hold, 1);
+    assert!(!p_hold.rome_walled_peace(enemy_team));
+    assert!(!p_hold.rome_walled_no_siege_peace(enemy_team));
+
+    // 4. Negative control: past turn 110 disables both gates.
+    let mut v_late = v.clone();
+    v_late.turn = 111;
+    let p_late = hard(&v_late, 1);
+    assert!(!p_late.rome_walled_peace(enemy_team));
+    assert!(!p_late.rome_walled_no_siege_peace(enemy_team));
+
+    // 5. Negative control: non-Rome (Hard Sparta) at T75 is unaffected.
+    let mut v_sparta = v.clone();
+    v_sparta
+        .players
+        .iter_mut()
+        .find(|p| p.id == ME)
+        .unwrap()
+        .faction = Faction::Sparta;
+    let p_sparta = hard(&v_sparta, 1);
+    assert!(!p_sparta.rome_walled_peace(enemy_team));
+    assert!(!p_sparta.rome_walled_no_siege_peace(enemy_team));
+}
