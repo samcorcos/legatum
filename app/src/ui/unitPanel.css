@@ -109,10 +109,12 @@
   .game .refined-unit-panel .unit-dismiss { padding-top: 3px; }
   .game .refined-unit-panel .unit-dismiss .act { padding: 3px 6px; min-height: 22px; }
 }
-/* Match the city panel on a short desktop: keep the minimap beside the dossier when both fit. */
-@media (min-width: 961px) and (max-height: 700px) {
+/* Match the city panel: leave the dossier its full height when the minimap fits beside it. */
+@media (min-width: 961px) and (pointer: fine), (min-width: 961px) and (max-height: 700px) {
   .game .left-dock:has(> .refined-unit-panel) { bottom: var(--lens-bottom, 16px); }
   .game:has(.left-dock > .refined-unit-panel) .minimap { left: calc(16px + var(--dock-width, 352px) + 12px); }
+}
+@media (min-width: 961px) and (max-height: 700px) {
   .game .refined-unit-panel .actions { gap: 2px; }
   .game .refined-unit-panel .unit-movement-actions:has(> :nth-child(2)) { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 }
