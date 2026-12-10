@@ -1,5 +1,5 @@
 // Situational advisor tips (ui/advisorTips.ts, PR 162): Spend your Gold, Buy the Iron tile (both steps, then placement),
-// Found a city near the Iron, Build up your army and the one-time Barbarian guns card. A tip with a ring is dismissed by Not now; one without, by Got it.
+// Found a city near the Iron, Build up your army, the early-war forecast and the one-time Barbarian guns card. A tip with a ring is dismissed by Not now; one without, by Got it.
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import { SIZES, shot, type GameWindow } from './helpers';
@@ -118,6 +118,75 @@ for (const size of SIZES) test.describe(`advisor tips ${size.name}`, () => {
     await expect(card.getByRole('button', { name: 'Got it' })).toBeVisible();
     await park(page, size.height);
     await shot(page, size, '08-army-tip');
+  });
+
+  test('early war: an empire declares War on you, with the forecast and one defence', async ({ page }) => {
+    test.setTimeout(120_000);
+    await start(page);
+    const name = await page.evaluate(() => {
+      const g = (window as unknown as GameWindow).legatum, s = g.getState();
+      const v: PlayerView = structuredClone(s.views![s.seat]);
+      v.turn = 20;
+      const city = v.cities.find((c) => c.owner === v.me)!;
+      const rival = v.players.find((p) => p.id !== v.me && p.team !== v.team)!;
+      const relation = { ...v.diplomacy.relations[0], a: v.team, b: rival.team, state: 'War' as const, declarers: [rival.team], effective_turn: 19 };
+      v.diplomacy.relations = [relation, ...v.diplomacy.relations.slice(1).filter((r) => ![r.a, r.b].includes(rival.team) || ![r.a, r.b].includes(v.team))];
+      const w = v.width;
+      const at = (i: number) => { const r = Math.floor(i / w), q = i % w; return { q: q - Math.floor(r / 2), r }; };
+      const dist = (a: { q: number; r: number }, b: { q: number; r: number }) => (Math.abs(a.q - b.q) + Math.abs(a.r - b.r) + Math.abs(a.q + a.r - b.q - b.r)) / 2;
+      const mineUnit = v.units.find((u) => u.owner === v.me && u.military)!;
+      // Two Spearmen and an Archer four or five tiles out, westmost first, so they stay clear of the sidebar.
+      const spots = v.tiles.map((_, i) => at(i)).filter((p, i) => v.tiles[i].explored && dist(p, city.pos) >= 4 && dist(p, city.pos) <= 5)
+        .sort((a, b) => (a.q + a.r / 2) - (b.q + b.r / 2));
+      (['Spearman', 'Spearman', 'Archer'] as const).forEach((kind, i) => v.units.push({ ...mineUnit, id: 90_000 + i, owner: rival.id, kind, pos: spots[i] ?? spots[0], goto: null, path: undefined }));
+      // A garrison and a Settler in the city: clicks on it select them before the city opens.
+      v.units = v.units.filter((u) => !(u.owner === v.me && u.pos.q === city.pos.q && u.pos.r === city.pos.r));
+      v.units.push({ ...mineUnit, id: 90_010, kind: 'Spearman', pos: city.pos, goto: null, path: undefined },
+        { ...mineUnit, id: 90_011, kind: 'Settler', military: false, pos: city.pos, goto: null, path: undefined });
+      g.setState({ views: s.views!.map((x, i) => (i === s.seat ? v : x)),
+        report: { turn: 19, hash: 'tour', lines: s.views!.map(() => []), events: s.views!.map((_, i) => (i === s.seat ? [{ type: 'WarDeclared' as const, relation }] : [])) } });
+      s.select(null);
+      return city.name;
+    });
+    const card = page.locator('[data-testid="advisor"][data-advisor-id^="tip:war:declared:"]');
+    await expect(card).toBeVisible();
+    await expect(card).toContainText(`If they all attack, ${name}`);
+    await expect(page.getByTestId('advisor-ring')).toBeVisible();
+    await park(page, size.height);
+    await shot(page, size, '11-early-war');
+    // Step 2, by real clicks on the ring: the first selects the garrison, whose unit card's Open city link the step
+    // then rings; clicking it opens the city.
+    const clickRing = async () => {
+      const box = (await page.getByTestId('advisor-ring').boundingBox())!;
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    };
+    const cityTile = (await page.getByTestId('advisor-ring').boundingBox())!;
+    await clickRing();
+    await expect(card).toContainText('Click Open city.');
+    // The ring sits on the unit card's Open city link (the next click on the ring opens the city).
+    await expect.poll(async () => {
+      const [ring, link] = await Promise.all([page.getByTestId('advisor-ring').boundingBox(), page.locator('[data-testid="unit-open-city"] button').boundingBox()]);
+      return !!ring && !!link && ring.x <= link.x + 1 && ring.y <= link.y + 1 && ring.x + ring.width >= link.x + link.width - 1 && ring.y + ring.height >= link.y + link.height - 1;
+    }).toBe(true);
+    // The card keeps clear of the selected tile (the city and the unit just clicked; the ring sat on it in step 1).
+    await park(page, size.height);
+    await expect.poll(async () => {
+      const b = (await card.boundingBox())!;
+      return cityTile.x + cityTile.width <= b.x || cityTile.x >= b.x + b.width || cityTile.y + cityTile.height <= b.y || cityTile.y >= b.y + b.height;
+    }).toBe(true);
+    await shot(page, size, '11b-early-war-cycle');
+    await clickRing();
+    await expect(card).toContainText('Step 2 of 2');
+    await expect(card).toContainText(/Build /);
+    await park(page, size.height);
+    await shot(page, size, '12-early-war-build');
+    // The ringed Build is accepted as the city's production order.
+    await clickRing();
+    await expect.poll(() => page.evaluate((cityName) => {
+      const s = (window as unknown as GameWindow).legatum.getState();
+      const city = s.views![s.seat].cities.find((c) => c.name === cityName)!;
+      return (s.orders[s.seat] ?? []).some((o) => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city.id);
+    }, name)).toBe(true);
   });
 
   test('how to win: the target, the hold, the last turn and the four ways to score', async ({ page }) => {

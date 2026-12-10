@@ -88,6 +88,7 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'ping': return first('[data-testid="ping-button"]');
     case 'autoFire': return action(/^Auto-fire from city/i);
     case 'automate': return first('.city-panel [data-advisor="automate"]');
+    case 'openCity': return first('[data-testid="unit-open-city"] button');
     case 'egyptGrow': return first('.city-panel [data-testid="egypt-grow-instead"]', '.city-panel .production-choice[data-item="p:Grow"] button.prod');
     case 'queueBuild': {
       const card = productionCard(target.value);
@@ -488,8 +489,8 @@ export function Advisor() {
         const atSlot = every.filter((r) => r.right > slot && r.left < slot + box.width);
         const slotOptions = [home, ...atSlot.map((r) => r.bottom + 12), ...atSlot.map((r) => r.top - 12 - box.height)].filter((top) => top >= 64 && top <= floor);
         if (atSlot.length && !slotOptions.find(clearOf(atSlot))) {
-          // The edges belong to the free map: never slide over the Victory race sidebar, minimap, or an open unit or city panel.
-          const panels = [...document.querySelectorAll('.game .leader-ribbon, .game .lr-popover, .game .sidebar-goal, .game .turn-action-dock, .minimap, .unit-panel, .city-panel')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
+          // The edges belong to the free map: never slide over the Victory race sidebar, This Turn, minimap, or an open unit or city panel.
+          const panels = [...document.querySelectorAll('.game .leader-ribbon, .game .lr-popover, .game .sidebar-goal, .game .turn-action-dock, .game .turn-details, .minimap, .unit-panel, .city-panel')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
           const edgeTops = [home, ...panels.map((r) => Math.round(r.bottom + 12))].filter((top, i, a) => top >= 64 && top <= floor && a.indexOf(top) === i);
           for (const edgeTop of edgeTops) {
             const candidate = cardEdgePosition([...every, ...panels], box.width, box.height, innerWidth, edgeTop);
@@ -543,7 +544,9 @@ export function Advisor() {
         <h3>{seal}<span>{suggestion.title}</span></h3>
         <p>{suggestion.why}</p>
         {/* The how-it-works line is for reading before acting: step 1 only, so later steps leave the map clear. */}
-        {suggestion.detail && suggestion.current === 0 && <p className="advisor-detail">{suggestion.detail}</p>}
+        {/* Once a unit on the city is in hand (step 1 rings its Open city link) the player has read it: the shorter card
+            then fits beside the map's panels instead of over the selection. */}
+        {suggestion.detail && suggestion.current === 0 && !(step?.target?.kind === 'control' && step.target.name === 'openCity') && <p className="advisor-detail">{suggestion.detail}</p>}
       </div>
       {step && <div className="advisor-step">{suggestion.steps.length > 1 && <span className="advisor-count">Step {suggestion.current + 1} of {suggestion.steps.length}</span>}
         <strong>{stepInstruction(step, effectiveAnchorKind)}</strong>{step.key && <Kbd>{step.key}</Kbd>}{modal && <span className="advisor-dialog-why">{suggestion.why}</span>}

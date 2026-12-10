@@ -9,6 +9,7 @@ import { distance, hexEq, tileIndex } from '../hex';
 import { UNIT_ACTIONS, canUnitFortify, effectiveResearchQueue, pendingResearchQueue } from '../orders';
 import { revealedByTech } from '../resources';
 import { pendingDecisions } from '../turnFlow';
+import { tileCycle } from '../map/tileCycle';
 import { HOLD_TURNS } from '../victoryHold';
 import { techCardUnlocks } from './techCardUnlocks';
 import { YIELD_LABEL, type YieldKey } from './yieldKeys';
@@ -21,7 +22,7 @@ import type { TurnReport } from '../store';
 
 /** Keep the old key: disabling first-game hints also disables the advisor. */
 export const ADVISOR_KEY = 'legatum.first-game-hints.v2';
-export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyCity' | 'buyItem' | 'automate' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'cities' | 'egyptGrow' | 'ageCardPay' | 'ageCard'; value?: string } | null;
+export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyCity' | 'buyItem' | 'automate' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'cities' | 'egyptGrow' | 'ageCardPay' | 'ageCard' | 'openCity'; value?: string } | null;
 export interface AdvisorStep { instruction: string; key?: string; target: AdvisorTarget }
 export interface Suggestion { id: string; title: string; why: string; /** A second, quieter line: how a rule works, for the first showings. */ detail?: string; steps: AdvisorStep[]; current: number; acknowledge?: boolean; tip?: boolean }
 export interface AdvisorContext {
@@ -465,7 +466,15 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   // Situational advice comes before the routine decisions, but never interrupts a unit or panel already in hand.
   if (seen.includes('welcome') && !ctx.techOpen && !ctx.placingBuild) {
     const tip = strategyTip(v, tips, ctx.touch, ctx.selection, validOrders(ctx), ctx.placingTile ?? null, locks, ctx.events ?? [], plan);
-    if (tip && !skipped.includes(tip.id) && (!ctx.selection || tip.current > 0)) return tip;
+    // Clicks on a city the tip rings select its own units and aircraft first: keep the tip up until the city opens.
+    // (With one of its units in hand, the step rings that unit card's Open city link instead of the tile.)
+    const first = tip?.steps[0]?.target;
+    const ringed = first?.kind === 'tile' ? first.hex
+      : first?.kind === 'control' && first.name === 'openCity' ? v.cities.find((c) => String(c.id) === first.value)?.pos : undefined;
+    const garrisonOfTarget = !!tip && tip.current === 0 && !!ctx.selection && !!ringed
+      && v.cities.some((c) => c.owner === v.me && hexEq(c.pos, ringed))
+      && tileCycle(v, ringed).some((c) => c.kind !== 'city' && c.kind === ctx.selection!.kind && c.id === ctx.selection!.id);
+    if (tip && !skipped.includes(tip.id) && (!ctx.selection || tip.current > 0 || garrisonOfTarget)) return tip;
   }
   if (seen.includes('welcome')) {
     const discovery = discoverySuggestion({ ...ctx, orders, errors: [] }, seen, skipped, practice);
