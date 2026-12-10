@@ -130,6 +130,8 @@ test('Diplomacy: the inbox and the advisor share the story area, one at a time (
 });
 
 test('Diplomacy: a human offers an alliance and sees the AI decision and its reasons', async ({ page }) => {
+  // Both AI turns resolve in the browser and can overlap other nightly workers.
+  test.setTimeout(75_000);
   await loadSave(page, diplomacyCoreSave(16), 16);
   await openDiplomacy(page);
   // Upkeep is itemised once in the deal table, before it is sent.
