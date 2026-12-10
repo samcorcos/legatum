@@ -119,7 +119,22 @@ describe('situational tips', () => {
     const inHand = (id: number) => advisorSuggestion({ view: v, orders: [], selection: { kind: 'unit', id }, humans: 1, touch: false, plan, events }, ['welcome', 'report', 'howToWin'], [], {}, busy)?.id;
     expect(inHand(garrison.id)).toBe(id);
     expect(inHand(second.id)).not.toBe(id);
-    v.units = v.units.filter((u) => u.id !== second.id && u.id !== garrison.id);
+    // With a Settler and an aircraft there too, clicks cycle garrison, Settler, aircraft, then the city: the step
+    // counts the clicks left and the card stays up through the whole cycle.
+    const settler = { ...own, id: own.id + 8002, kind: 'Settler' as const, military: false, pos: city.pos };
+    v.units.push(settler);
+    const plane = { id: 9901, owner: v.me, kind: 'Fighter', city: city.id } as unknown as NonNullable<typeof v.aircraft>[number];
+    const hangar = v.aircraft;
+    v.aircraft = [...(v.aircraft ?? []), plane];
+    const step = (sel: { kind: string; id: number }) => strategyTip(v, busy, false, sel, [], null, {}, events, plan)?.steps[0].instruction;
+    expect(step({ kind: 'unit', id: garrison.id })).toBe(`Click ${city.name} 3 more times to open it.`);
+    expect(step({ kind: 'unit', id: settler.id })).toBe(`Click ${city.name} 2 more times to open it.`);
+    expect(step({ kind: 'air', id: plane.id })).toBe(`Click ${city.name} again to open it.`);
+    const held = (sel: { kind: 'unit' | 'air'; id: number }) => advisorSuggestion({ view: v, orders: [], selection: sel, humans: 1, touch: false, plan, events }, ['welcome', 'report', 'howToWin'], [], {}, busy)?.id;
+    expect(held({ kind: 'unit', id: settler.id })).toBe(id);
+    expect(held({ kind: 'air', id: plane.id })).toBe(id);
+    v.aircraft = hangar;
+    v.units = v.units.filter((u) => u.id !== second.id && u.id !== garrison.id && u.id !== settler.id);
     // The visible army picks the threatened city: a border city beside one of their towns does not win over it.
     const tiles = v.tiles.map((_, i) => hexAt(i, v.width));
     const borderAt = tiles.find((pos) => enemies.every((e) => distance(pos, e.pos) >= 9) && distance(pos, city.pos) >= 9 && neighbors(pos).every((n) => tiles.some((t) => hexEq(t, n))))!;

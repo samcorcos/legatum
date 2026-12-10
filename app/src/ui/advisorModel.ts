@@ -9,6 +9,7 @@ import { distance, hexEq, tileIndex } from '../hex';
 import { UNIT_ACTIONS, canUnitFortify, effectiveResearchQueue, pendingResearchQueue } from '../orders';
 import { revealedByTech } from '../resources';
 import { pendingDecisions } from '../turnFlow';
+import { tileCycle } from '../map/tileCycle';
 import { HOLD_TURNS } from '../victoryHold';
 import { techCardUnlocks } from './techCardUnlocks';
 import { YIELD_LABEL, type YieldKey } from './yieldKeys';
@@ -465,11 +466,11 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   // Situational advice comes before the routine decisions, but never interrupts a unit or panel already in hand.
   if (seen.includes('welcome') && !ctx.techOpen && !ctx.placingBuild) {
     const tip = strategyTip(v, tips, ctx.touch, ctx.selection, validOrders(ctx), ctx.placingTile ?? null, locks, ctx.events ?? [], plan);
-    // A click on a garrisoned city the tip rings selects the garrison first: keep the tip up for the second click.
+    // Clicks on a city the tip rings select its own units and aircraft first: keep the tip up until the city opens.
     const first = tip?.steps[0]?.target;
-    const garrisonOfTarget = !!tip && tip.current === 0 && ctx.selection?.kind === 'unit' && first?.kind === 'tile'
+    const garrisonOfTarget = !!tip && tip.current === 0 && !!ctx.selection && first?.kind === 'tile'
       && v.cities.some((c) => c.owner === v.me && hexEq(c.pos, first.hex))
-      && v.units.some((u) => u.id === ctx.selection!.id && u.owner === v.me && hexEq(u.pos, first.hex));
+      && tileCycle(v, first.hex).some((c) => c.kind !== 'city' && c.kind === ctx.selection!.kind && c.id === ctx.selection!.id);
     if (tip && !skipped.includes(tip.id) && (!ctx.selection || tip.current > 0 || garrisonOfTarget)) return tip;
   }
   if (seen.includes('welcome')) {

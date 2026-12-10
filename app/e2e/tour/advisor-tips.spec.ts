@@ -139,6 +139,10 @@ for (const size of SIZES) test.describe(`advisor tips ${size.name}`, () => {
       const spots = v.tiles.map((_, i) => at(i)).filter((p, i) => v.tiles[i].explored && dist(p, city.pos) >= 4 && dist(p, city.pos) <= 5)
         .sort((a, b) => (a.q + a.r / 2) - (b.q + b.r / 2));
       (['Spearman', 'Spearman', 'Archer'] as const).forEach((kind, i) => v.units.push({ ...mineUnit, id: 90_000 + i, owner: rival.id, kind, pos: spots[i] ?? spots[0], goto: null, path: undefined }));
+      // A garrison and a Settler in the city: clicks on it select them before the city opens.
+      v.units = v.units.filter((u) => !(u.owner === v.me && u.pos.q === city.pos.q && u.pos.r === city.pos.r));
+      v.units.push({ ...mineUnit, id: 90_010, pos: city.pos, goto: null, path: undefined },
+        { ...mineUnit, id: 90_011, kind: 'Settler', military: false, pos: city.pos, goto: null, path: undefined });
       g.setState({ views: s.views!.map((x, i) => (i === s.seat ? v : x)),
         report: { turn: 19, hash: 'tour', lines: s.views!.map(() => []), events: s.views!.map((_, i) => (i === s.seat ? [{ type: 'WarDeclared' as const, relation }] : [])) } });
       s.select(null);
@@ -150,13 +154,16 @@ for (const size of SIZES) test.describe(`advisor tips ${size.name}`, () => {
     await expect(page.getByTestId('advisor-ring')).toBeVisible();
     await park(page, size.height);
     await shot(page, size, '11-early-war');
-    // Step 2, by real clicks on the ring: a garrisoned city takes a second click (the first selects the garrison).
+    // Step 2, by real clicks on the ring: the first selects the garrison, the second the Settler, the third opens the city.
     const clickRing = async () => {
       const box = (await page.getByTestId('advisor-ring').boundingBox())!;
       await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     };
     await clickRing();
-    if (await card.getByText(`${name} again to open it`).isVisible()) await clickRing();
+    await expect(card).toContainText(`Click ${name} 2 more times to open it.`);
+    await clickRing();
+    await expect(card).toContainText(`Click ${name} again to open it.`);
+    await clickRing();
     await expect(card).toContainText('Step 2 of 2');
     await expect(card).toContainText(/Build /);
     await park(page, size.height);

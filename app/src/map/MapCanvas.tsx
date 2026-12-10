@@ -12,6 +12,7 @@ import { chariotTerrainNote, joinRoute, planTurns, previewPath, previewRoute, ro
 import { draw, HEX_SIZE, perf, recoverTerrainCaches, screenToWorld, stepTerrain, terrainLanded, terrainStats, worldBounds, ambientClipRects, fogRevealClipBoxes, hoverClipBoxes, idleClipBoxes, orderConfirmClipBoxes, type Camera, type SelectionRing, type TerritoryOverlay } from './render';
 import { fontEpoch } from './sprites';
 import { onIconLoad } from '../icons';
+import { tileCycle } from './tileCycle';
 import { onMapFeatureLoad } from './mapFeatures';
 import { onCityArtLoad } from './cityArt';
 import { onReliefLoad } from './reliefJobs';
@@ -1359,19 +1360,10 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     // Placing a wonder or buying a tile, an aircraft's target, a selected city's improvable tile.
     if (pickerClick(h)) return;
     const here = v.units.filter((u) => hexEq(u.pos, h));
-    const city = v.cities.find((c) => hexEq(c.pos, h));
     const lockedOwn = here.find((u) => u.owner === v.me && u.occupation_lock != null);
     // Cycle: selectable own units on the tile, then the city (a foreign city's card before its garrison), then other units.
-    // Occupation-locked own units are never entered into unit-order selection.
-    const unitCands = (own: boolean) => here.filter((u) => (u.owner === v.me) === own && (!own || u.occupation_lock == null))
-      .sort((a, b) => Number(b.military) - Number(a.military)).map((u) => ({ kind: 'unit' as const, id: u.id }));
-    const ownSelectable = unitCands(true);
-    const cands: ({ kind: 'unit' | 'air' | 'city'; id: number })[] = [
-      ...ownSelectable,
-      ...(city && city.owner === v.me ? (v.aircraft ?? []).filter((a) => a.city === city.id).map((a) => ({ kind: 'air' as const, id: a.id })) : []),
-      ...(city ? [{ kind: 'city' as const, id: city.id }] : []),
-      ...unitCands(false),
-    ];
+    const cands = tileCycle(v, h);
+    const ownSelectable = cands.filter((c) => c.kind === 'unit' && here.some((u) => u.id === c.id && u.owner === v.me));
     if (!cands.length) {
       if (lockedOwn) {
         s.select({ kind: 'unit', id: lockedOwn.id });

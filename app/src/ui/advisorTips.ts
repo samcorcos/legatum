@@ -10,6 +10,7 @@ import { siegeTier } from '../combat';
 import { fixClause, withArticle } from '../resources';
 import { upgradeCheck } from './UnitImprovements';
 import { effectiveProduction } from '../orders';
+import { clicksToCity, tileCycle } from '../map/tileCycle';
 import { empireOfPlayer, empireTitle, headNameIfMet, isTeamAlive, unmetTeam } from '../empires';
 import { isBarbarian, ownerName } from '../barbarians';
 import { atWar, isThreat, relationWith, unqueuedTeams } from '../diplomacy';
@@ -41,6 +42,18 @@ const ownCities = (v: PlayerView) => v.cities.filter((c) => c.owner === v.me);
 const rivalTeam = (v: PlayerView, owner: number) => v.players.find((p) => p.id === owner)?.team !== v.team;
 const nearest = <T extends { pos: Hex }>(items: T[], at: Hex) => [...items].sort((a, b) => distance(a.pos, at) - distance(b.pos, at))[0];
 const click = (touch: boolean) => (touch ? 'Tap' : 'Click');
+
+/**
+ * The step that opens a city by clicking its tile. Clicks on a tile select its own units and aircraft before the city
+ * (`tileCycle`), so once one of those is in hand the step counts the clicks still needed.
+ */
+function openCityStep(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, city: CityView): AdvisorStep {
+  const n = selection ? clicksToCity(v, city.pos, selection) : 0;
+  const onTile = n > 0 && tileCycle(v, city.pos).some((c) => c.kind === selection!.kind && c.id === selection!.id);
+  const instruction = !onTile ? `${click(touch)} ${city.name}.`
+    : n === 1 ? `${click(touch)} ${city.name} again to open it.` : `${click(touch)} ${city.name} ${n} more times to open it.`;
+  return { instruction, target: tile(city.pos) };
+}
 const tile = (hex: Hex) => ({ kind: 'tile' as const, hex });
 
 function armyTip(v: PlayerView): Tip | null {
@@ -91,9 +104,7 @@ function warTip(v: PlayerView, touch: boolean, selection: { kind: string; id: nu
     why: count === 0 ? `${people} declared war on your team. Defend ${city.name}.`
       : `${people} ${isBarbarian(owner) ? 'have' : 'has'} ${count} military ${count === 1 ? 'unit' : 'units'} near ${city.name}.`,
     current: selection?.kind === 'city' && selection.id === city.id ? 1 : 0,
-    // A click on a garrisoned city selects its garrison first: the step then asks for the second click that opens the city.
-    steps: [{ instruction: selection?.kind === 'unit' && v.units.some((u) => u.id === selection.id && hexEq(u.pos, city.pos))
-      ? `${click(touch)} ${city.name} again to open it.` : `${click(touch)} ${city.name}.`, target: tile(city.pos) },
+    steps: [openCityStep(v, touch, selection, city),
       { instruction: build ? `Build ${itemName(build, v.players.find((p) => p.id === v.me)?.faction)}.` : 'Build a military unit.',
         target: build || fallback ? { kind: 'control', name: 'build', value: itemKey(build ?? fallback!) } : null }] };
 }
@@ -149,9 +160,7 @@ function earlyWarTip(v: PlayerView, touch: boolean, selection: { kind: string; i
     // The forecast already carries the per-turn loss; the full breakdown is on the city alarm once they arrive.
     detail: pull,
     current: selection?.kind === 'city' && selection.id === city.id ? 1 : 0,
-    // A click on a garrisoned city selects its garrison first: the step then asks for the second click that opens the city.
-    steps: [{ instruction: selection?.kind === 'unit' && v.units.some((u) => u.id === selection.id && hexEq(u.pos, city.pos))
-      ? `${click(touch)} ${city.name} again to open it.` : `${click(touch)} ${city.name}.`, target: tile(city.pos) },
+    steps: [openCityStep(v, touch, selection, city),
       { instruction: build ? `Build ${itemName(build, faction)}.` : 'Build a defender or Walls.',
         target: build ? { kind: 'control', name: 'build', value: itemKey(build) } : null }] };
 }
