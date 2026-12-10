@@ -262,10 +262,6 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
 .tn-chip :is(img, .tn-chip-icon) { width: 24px; height: 24px; flex: none; object-fit: contain; border-radius: 50%; background: var(--panel); }
 .tn-chip-icon { display: grid; place-items: center; }
 .tree-node.known .tn-chip :is(img, .tn-chip-icon) { opacity: .6; }
-.tree-node[data-density='dense'] .tn-benefits { font-size: 11px; line-height: 1.15; gap: 1px 8px; }
-.tree-node[data-density='dense'] .tn-chip :is(img, .tn-chip-icon) { width: 18px; height: 18px; }
-.tree-node[data-density='tight'] .tn-benefits { font-size: 10.5px; line-height: 1.1; gap: 0 7px; }
-.tree-node[data-density='tight'] .tn-chip :is(img, .tn-chip-icon) { width: 15px; height: 15px; }
 .tn-badge { top: -9px; right: -9px; width: 26px; height: 26px; font-size: 13px; z-index: 1; }
 .tree-canvas[data-size='roomy'] .tn-head b { font-size: 21px; }
 .tree-canvas[data-size='roomy'] .tn-benefits { font-size: 13px; gap: 4px 10px; }
