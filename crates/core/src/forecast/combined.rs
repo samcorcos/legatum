@@ -2313,7 +2313,7 @@ mod tests {
         let resolved_hp = oracle.units.get(&def).map_or(0, |u| u.hp);
         assert_eq!(
             forecast.hp_after, resolved_hp,
-            "combined ranged forecast must match next turn's resolved HP"
+            "combined ranged forecast must match next turn's resolved health"
         );
     }
 
@@ -2369,7 +2369,7 @@ mod tests {
         let resolved_hp = oracle.units.get(&def).map_or(0, |u| u.hp);
         assert_eq!(
             forecast.hp_after, resolved_hp,
-            "combined melee forecast must match next turn's resolved HP"
+            "combined melee forecast must match next turn's resolved health"
         );
     }
 }
