@@ -1,7 +1,7 @@
 import { empireTitle } from './empires';
 import { isBarbarian } from './barbarians';
 import type { DiplomaticAction, Order, PlayerView, TeamId, TreatyKind, Hex, Event, UnitKind } from './types';
-import { hexAt, neighbors, tileIndex } from './hex';
+import { hexAt, hexEq, neighbors, tileIndex } from './hex';
 import { canEmbarkCoast, moveCost } from './data';
 import { bordersOpen } from './deals';
 
@@ -78,9 +78,8 @@ export function isThreat(view: PlayerView, owner: number): boolean {
 export function peacefulAt(v: PlayerView, h: Hex): { kind: 'unit' | 'city'; owner: number; team: TeamId; id: number } | null {
   const teamOf = (owner: number) => v.players.find((p) => p.id === owner)?.team;
   const peaceful = (owner: number) => { const t = teamOf(owner); return t !== undefined && t !== v.team && !atWar(v, owner); };
-  const here = (p: Hex) => p.q === h.q && p.r === h.r;
-  const units = v.units.filter((u) => here(u.pos) && peaceful(u.owner)).sort((a, b) => Number(b.military) - Number(a.military));
-  const c = v.cities.find((c) => here(c.pos) && peaceful(c.owner));
+  const units = v.units.filter((u) => hexEq(u.pos, h) && peaceful(u.owner)).sort((a, b) => Number(b.military) - Number(a.military));
+  const c = v.cities.find((c) => hexEq(c.pos, h) && peaceful(c.owner));
   const u = units[0];
   if (u) return { kind: 'unit', owner: u.owner, team: teamOf(u.owner)!, id: u.id };
   if (c) return { kind: 'city', owner: c.owner, team: teamOf(c.owner)!, id: c.id };
@@ -95,7 +94,7 @@ export function peacefulRangedAt(v: PlayerView, h: Hex): { kind: 'unit' | 'city'
   const target = peacefulAt(v, h);
   if (!target) return null;
   if (target.kind === 'city' || v.units.find((u) => u.id === target.id)?.military) return target;
-  const c = v.cities.find((c) => c.pos.q === h.q && c.pos.r === h.r && c.owner === target.owner);
+  const c = v.cities.find((c) => hexEq(c.pos, h) && c.owner === target.owner);
   return c ? { kind: 'city', owner: c.owner, team: target.team, id: c.id } : null;
 }
 
@@ -111,7 +110,7 @@ export function canEnter(view: PlayerView, _kind: UnitKind, owner: number | null
       || (view.courier_halls ?? []).some((h) => h.holder === owner)));
 }
 export function neutralBlocker(view: PlayerView, at: Hex): boolean {
-  return (view.units ?? []).some((u) => u.pos.q === at.q && u.pos.r === at.r
+  return (view.units ?? []).some((u) => hexEq(u.pos, at)
     && view.players.find((p) => p.id === u.owner)?.team !== view.team
     && relationWith(view, view.players.find((p) => p.id === u.owner)?.team ?? -1)?.state !== 'Alliance'
     && !atWar(view, u.owner));
