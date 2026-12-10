@@ -141,7 +141,7 @@ for (const size of SIZES) test.describe(`advisor tips ${size.name}`, () => {
       (['Spearman', 'Spearman', 'Archer'] as const).forEach((kind, i) => v.units.push({ ...mineUnit, id: 90_000 + i, owner: rival.id, kind, pos: spots[i] ?? spots[0], goto: null, path: undefined }));
       // A garrison and a Settler in the city: clicks on it select them before the city opens.
       v.units = v.units.filter((u) => !(u.owner === v.me && u.pos.q === city.pos.q && u.pos.r === city.pos.r));
-      v.units.push({ ...mineUnit, id: 90_010, pos: city.pos, goto: null, path: undefined },
+      v.units.push({ ...mineUnit, id: 90_010, kind: 'Spearman', pos: city.pos, goto: null, path: undefined },
         { ...mineUnit, id: 90_011, kind: 'Settler', military: false, pos: city.pos, goto: null, path: undefined });
       g.setState({ views: s.views!.map((x, i) => (i === s.seat ? v : x)),
         report: { turn: 19, hash: 'tour', lines: s.views!.map(() => []), events: s.views!.map((_, i) => (i === s.seat ? [{ type: 'WarDeclared' as const, relation }] : [])) } });
@@ -161,6 +161,7 @@ for (const size of SIZES) test.describe(`advisor tips ${size.name}`, () => {
     };
     await clickRing();
     await expect(card).toContainText(`Click ${name} 2 more times to open it.`);
+    await shot(page, size, '11b-early-war-cycle');
     await clickRing();
     await expect(card).toContainText(`Click ${name} again to open it.`);
     await clickRing();
