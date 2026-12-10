@@ -11,7 +11,7 @@ import { SIZES, loadFixture, shot, type GameWindow } from './helpers';
 test.describe.configure({ mode: 'parallel' });
 
 async function openLedger(page: Page) {
-  await page.locator('.vp .vhc-head button.link').click();
+  await page.getByTestId('leader-ribbon-ledger').click();
   const sheet = page.getByTestId('objective-sheet');
   await expect(sheet.locator('.sl-table')).toBeVisible();
   await expect(sheet.locator('.vh-card')).toHaveCount(0);
