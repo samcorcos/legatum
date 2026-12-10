@@ -1491,7 +1491,11 @@ pub(crate) fn choose(
         .map(|u| u.id)
         .collect();
     let mut fixed_units: BTreeSet<UnitId> = BTreeSet::new();
-    if view.faction_of(view.me) == legatum_core::Faction::Rome {
+    let me_faction = view.faction_of(view.me);
+    if matches!(
+        me_faction,
+        legatum_core::Faction::Rome | legatum_core::Faction::Inca
+    ) {
         for o in &scripted {
             if let Order::FoundCity { unit, .. }
             | Order::UpgradeUnit { unit, .. }
@@ -1500,6 +1504,8 @@ pub(crate) fn choose(
                 fixed_units.insert(*unit);
             }
         }
+    }
+    if me_faction == legatum_core::Faction::Rome {
         let own_cities = view.cities.iter().filter(|c| c.owner == view.me).count();
         if own_cities <= 3 {
             for &uid in &brain.rome_founders_now {
