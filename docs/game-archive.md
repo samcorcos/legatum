@@ -6,9 +6,22 @@ overrides the default, and `--archive-dir <directory>` overrides the environment
 The archive is private local data, outside the repository. Games played in the browser stay in that
 browser (below) until they are exported. Histories from the Mac app, before it was dropped on
 2026-11-22, are in the same `~/LegatumData/archive` on that Mac.
-The one upload is the hosted web build's: with `LEGATUM_GAMES_URL` set it sends each game's recording, every
+The one upload is the hosted web build's: with `LEGATUM_GAMES_URL` set it sends ordinary game recordings, every
 seat renamed to its default (`Recording::anonymized`, replayed so the hashes still match), to the R2 bucket behind
 `infra/games` (see `infra/games/README.md` and the README's Privacy section).
+
+## Automated browser playtests
+
+Start a fresh local game from `https://playlegatum.com/?playtest=astra` after the production
+deployment has been verified. The exact value `astra` marks a local game when it is created.
+That decision follows the game through saving, Continue, reload, and Load an earlier turn.
+An ordinary saved game keeps uploading when opened from the Astra URL. Other query values
+leave normal upload behavior in place. Hosted online games use the regular upload path.
+
+Astra playtest histories stay off the upload network, including when an ordinary browser session
+retries queued records. Save or export the game for reproduction and attach the relevant evidence
+to the issue. Use an upload-disabled local build for playtests until the production deployment is
+verified. Agents should use local games for this workflow.
 
 ```sh
 export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:$PATH"

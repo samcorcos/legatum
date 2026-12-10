@@ -1,18 +1,22 @@
-import { makeStandardSetup, createState, meetAll } from './fixtureEngine';
+import { makeStandardSetup, createState, meetAll, refreshVision } from './fixtureEngine';
 import { coreFixture } from './coreFixture';
-import { refreshVision } from './fixtureEngine';
 
-/** Review fixture: public alliances formed against the human, the visible leader. */
-export function allianceCoreSave() {
+function createAllianceState(turn: number) {
   const setup = makeStandardSetup('9943', 'Switzerland', 'India', 'Switzerland', 'India');
   setup.players = setup.players.slice(0, 4).map((p, id) => ({ ...p, faction: (['Switzerland', 'India', 'Byzantium', 'Celts'] as const)[id], team: id, is_human: id === 0 }));
   const s = createState(setup);
-  s.turn = 50;
+  s.turn = turn;
   meetAll(s);
   s.players[0].name = 'Switzerland';
   s.players[1].name = 'India';
   s.players[2].name = 'Byzantium';
   s.players[3].name = 'Celts';
+  return s;
+}
+
+/** Review fixture: public alliances formed against the human, the visible leader. */
+export function allianceCoreSave() {
+  const s = createAllianceState(50);
   s.players[0].factionGoalDone = true;
   s.players[0].eras = Object.fromEntries([1, 2, 3].map((era) => [era, { entered: 1, scored: { turn: 1, slot: 0 } }]));
   for (const [a, b, id] of [
@@ -83,15 +87,7 @@ export function leaderAllianceOfferCoreSave() {
 
 /** Turn 16: team 1 is our ally and went to war with team 2 (the Byzantium), so team 0 (human) is called to arms. */
 export function callToArmsCoreSave() {
-  const setup = makeStandardSetup('9943', 'Switzerland', 'India', 'Switzerland', 'India');
-  setup.players = setup.players.slice(0, 4).map((p, id) => ({ ...p, faction: (['Switzerland', 'India', 'Byzantium', 'Celts'] as const)[id], team: id, is_human: id === 0 }));
-  const s = createState(setup);
-  s.turn = 16;
-  meetAll(s);
-  s.players[0].name = 'Switzerland';
-  s.players[1].name = 'India';
-  s.players[2].name = 'Byzantium';
-  s.players[3].name = 'Celts';
+  const s = createAllianceState(16);
   s.players[0].gold = 300;
   const d = s.diplomacy;
   Object.assign(d.relations.find((r) => r.a === 0 && r.b === 1)!, {

@@ -1,6 +1,6 @@
 ---
 name: legatum-ai-bench
-description: Run large paired legatum-sim AI benchmarks (N = 300+ held-out proofs, --all-factions --players 8 sweeps) in ~6–8 minutes on GitHub Actions parallel 4-vCPU ubuntu-latest runners via .github/workflows/ai-bench.yml instead of waiting hours on a 2-core agent VM. Use whenever you need paired win-rate, McNemar p-value, VP-share, or all-factions confirmation for AI or balance work.
+description: Run large paired legatum-sim AI benchmarks (held-out tests and six-player full-roster censuses) on GitHub Actions parallel 4-vCPU ubuntu-latest runners via .github/workflows/ai-bench.yml instead of waiting hours on a 2-core agent VM. Use whenever you need paired win-rate, McNemar p-value, VP-share, or all-factions confirmation for AI or balance work.
 ---
 
 # Running Parallel AI Benchmarks on GitHub Actions (`ai-bench.yml`)
@@ -29,23 +29,23 @@ gh workflow run ai-bench.yml \
   -f difficulty=hard
 ```
 
-### 2. All-11-factions 8-player sweep (`--all-factions --players 8`)
+### 2. Full-roster six-player census
 
-`legatum-sim --all-factions` requires each invocation's `--games` to be divisible by 88, so run full 88-game censuses per shard (`games_per_shard=88`, `shards=1` for 88 games, `shards=2` for 176 games, etc.; verify per-faction counts in the summary table):
+Use seeded random six-player lobbies from all 13 factions for the ratchet census. Each game draws a lineup without replacement. Shards replay the same lineup for a seed in both arms, and each faction’s total seat count is measured from the results. Use disjoint seed ranges for independent censuses.
 
 ```sh
 gh workflow run ai-bench.yml \
   -f candidate_ref=<your-branch-or-sha> \
-  -f baseline_ref=master \
-  -f baseline_search="k=0,jt,vf,wp" \
-  -f candidate_search="k=2,h=10,d=1,r=3,z,jt,jtb=280,vf,wp" \
+  -f baseline_ref=<baseline-sha> \
   -f seed_start=80001 \
-  -f games_per_shard=88 \
-  -f shards=2 \
-  -f players=8 \
+  -f games_per_shard=100 \
+  -f shards=16 \
+  -f players=6 \
   -f difficulty=hard \
-  -f all_factions=true
+  -f random_all_factions=true
 ```
+
+Both refs must support `--random-all-factions`. Leave `all_factions`, `factions`, `rotate_factions`, and `include_faction` unset. This example runs one descriptive batch of 1,600 games. Pool additional disjoint batches, then manually verify provenance and the 1,536 observed seats per faction needed for target selection. The census helper marks pooled results descriptive until that provenance is checked. Keep the balanced eight-player `--all-factions` mode (`players=8`, `all_factions=true`, `games_per_shard=104` with 13 factions) for reproducing earlier benchmarks on compatible refs.
 
 ### 3. Single-faction 6-player benchmark (`--include-faction`, standard method)
 
@@ -100,5 +100,5 @@ The summary (`tools/sim/summarize_matrix.py`) validates complete shard/seed cove
 
 - **Scope:** Pair the hosted matrix with the public human gate (`tools/sim/human_bench.py`, `docs/sim-results/human-bench/README.md`): recorded human games replayed against the candidate from turn 1, plus the checkpoint suite. A Hard default change needs its `Gate: PASS`. Do not require private out-of-Git tapes.
 - **Security:** `workflow_dispatch` only, `permissions: contents: read`, zero secrets, SHA-pinned actions.
-- **Shard cap:** `shards` is bounded to `1..16` and `games_per_shard` to `1..100` (each shard has a 30-minute timeout on 4 vCPUs; `--all-factions` requires `games_per_shard % 88 == 0`).
+- **Shard cap:** `shards` is bounded to `1..16` and `games_per_shard` to `1..160` (each shard has a 30-minute timeout on 4 vCPUs). Balanced eight-player `--all-factions` runs need a whole number of roster cycles per shard (8 x the faction count, 104 games with 13 factions).
 - **Determinism:** Every shard uses disjoint seeds `seed_start + shard * games_per_shard`, so baseline and candidate play the exact same seeds and rosters.

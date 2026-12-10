@@ -600,6 +600,20 @@ def parse_window(spec: str) -> Tuple[int, int]:
     return int(parts[0]), int(parts[1])
 
 
+def find_cycle_loop(
+    frames_rgba: Sequence[np.ndarray], src_fps: float, n_out: int, cycle: str,
+    archetype: str, window: Optional[Tuple[int, int]],
+) -> Tuple[LoopMatch, List[LoopMatch]]:
+    idle = cycle == "idle"
+    if window is None:
+        window = IDLE_WINDOW if idle else ARCHETYPE_MOVE_WINDOWS[archetype]
+    pmin, pmax = window
+    return find_best_loop(
+        frames_rgba, src_fps, n_out=n_out, pmin_24=pmin, pmax_24=pmax,
+        min_base=0.05 if idle else 0.35,
+    )
+
+
 def cmd_reframe(args: argparse.Namespace) -> int:
     res = reframe_still(
         args.input,
@@ -637,21 +651,8 @@ def cmd_report(args: argparse.Namespace) -> int:
             "indices": span.indices,
         }
     else:
-        if args.window:
-            pmin, pmax = parse_window(args.window)
-        elif args.cycle == "idle":
-            pmin, pmax = IDLE_WINDOW
-        else:
-            pmin, pmax = ARCHETYPE_MOVE_WINDOWS[args.archetype]
-        min_base = 0.05 if args.cycle == "idle" else 0.35
-        best, top = find_best_loop(
-            frames_rgba,
-            info.fps,
-            n_out=args.frames,
-            pmin_24=pmin,
-            pmax_24=pmax,
-            min_base=min_base,
-        )
+        window = parse_window(args.window) if args.window else None
+        best, top = find_cycle_loop(frames_rgba, info.fps, args.frames, args.cycle, args.archetype, window)
         report["best"] = best.__dict__
         report["top_candidates"] = [c.__dict__ for c in top]
     print(json.dumps(report, indent=2))
@@ -694,20 +695,8 @@ def cmd_build(args: argparse.Namespace) -> int:
                 "max_residual_magenta": max(count_residual_magenta(f) for f in picked),
             }
         else:
-            if cname in windows:
-                pmin, pmax = windows[cname]
-            elif cname == "idle":
-                pmin, pmax = IDLE_WINDOW
-            else:
-                pmin, pmax = ARCHETYPE_MOVE_WINDOWS[args.archetype]
-            min_base = 0.05 if cname == "idle" else 0.35
-            best, _ = find_best_loop(
-                frames_rgba,
-                info.fps,
-                n_out=args.frames,
-                pmin_24=pmin,
-                pmax_24=pmax,
-                min_base=min_base,
+            best, _ = find_cycle_loop(
+                frames_rgba, info.fps, args.frames, cname, args.archetype, windows.get(cname),
             )
             picked = [frames_rgba[i] for i in best.indices]
             cycle_meta[cname] = {
