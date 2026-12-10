@@ -17,7 +17,7 @@ Files:
 - `campaign-compare.json`: the summary, live defender.
 - `static-defender.json`: the same grid with `--static-defender`.
 - `cells.csv`: one row per cell and policy.
-- `operation-variant.json`: the rejected first version. It uses the first aggregator, so its `forecast_within_2` counts only battles that had a forecast.
+- `operation-variant.json`: the rejected first version, run on the earlier 288-battle grid (no bystander dimension, 4 repeats). It uses the first aggregator, so its `forecast_within_2` counts only battles that had a forecast. Its capture and loss figures (84%, 1.08 units lost at ratio 2 or more) are comparable; its forecast figure is not.
 
 ## Arena
 
@@ -52,10 +52,13 @@ At ratio 2 or more (288 battles), live defender:
 | **campaign** | **91.7%** | **0.43** | **100%** | **86.8%** | **0** | **0** | **0** |
 | storm | 93.1% | 0.57 | n/a | n/a | 1 | 0 | n/a |
 
-**Every bar is met at 2x with a live defender.** The caveats:
+Bar by bar, at 2x with a live defender: capture 91.7% (needs 90%: pass); units lost 0.43 against storm's 0.57 (pass); battles losing half the force without a capture 0 (pass); orders leaving the area 0 (pass); forecast within 2 turns in 86.8% of all 288 battles (needs 80%: pass). Cohorts at 2x: the 144 battles starting 6 out, forecast right in 88.9% and capture 90.3%; the 144 with a bystander, 86.8% and 91.7%, no order to a non-member.
+
+With a static defender (`static-defender.json`), capture is 91.0% and the forecast is right in 90.3%, but 2 battles lose more than half the force without a capture, so that bar **fails** there.
+
+The caveats:
 
 - **Forecast with a screen.** With two blockers in front of the city (36 battles), the campaign took all 36, but its forecast was within 2 turns in only 26 (72%). It does not foresee the time spent clearing the screen.
-- **Static defender.** With no city economy (`static-defender.json`), the campaign took 91% of 288 battles and its forecast was right in 90%. But 2 battles lost more than half the force without a capture, which misses the "zero" bar.
 - **Below 2x the forecast is over-optimistic.** Across 288 battles the campaign takes 44% of cities, yet its forecast promises a capture in every battle and is right in only 21%. A player-facing start card must not rely on it below 2x until it can also say "this force cannot take it".
 - **The first published figure was wrong.** It said the forecast was right in 86% of battles. It was computed only over battles that had a forecast: the old probe gives none when the force starts more than its approach window away, which here meant every battle starting 6 out. Over all battles it was 43%. The aggregator now reports coverage (`forecast_coverage`), accuracy over all battles (`forecast_within_2_of_all`), and accuracy among forecasts only (`forecast_within_2_of_forecasts`).
 
