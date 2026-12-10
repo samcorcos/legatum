@@ -1102,42 +1102,30 @@ mod tests {
 
     #[test]
     fn hard_mongols_skips_masonry_under_threat_and_pushes_horsemanship_after_iron_working() {
-        let mk = |faction: Faction, known: &[TechId], diff: legatum_core::AiDifficulty| {
+        use legatum_core::AiDifficulty::{Hard, Normal};
+        let mk = |f: Faction, known: &[TechId], diff| {
             let mut v = ViewBuilder::new(24, 16)
-                .faction(faction)
+                .faction(f)
                 .known_techs(known)
                 .city(1, ME, off(4, 6), 3)
                 .unit(9, ENEMY, UnitKind::Spearman, off(7, 6))
                 .build();
             v.diplomacy.legacy = true;
-            let mut p = Planner::new(&v, Knobs::for_faction(faction), faction, 1);
+            let mut p = Planner::new(&v, Knobs::for_faction(f), f, 1);
             p.difficulty = diff;
-            p.decisions = crate::AiParams::default().decisions_for(faction, diff);
+            p.decisions = crate::AiParams::default().decisions_for(f, diff);
             (p.research_order()[0], p.mongol_iron_push())
         };
+        let bw_iw = [TechId::BronzeWorking, TechId::IronWorking];
         assert_eq!(
-            mk(Faction::Mongols, &[], legatum_core::AiDifficulty::Hard),
+            mk(Faction::Mongols, &[], Hard),
             (TechId::BronzeWorking, true)
         );
+        assert_eq!(mk(Faction::Athens, &[], Hard).0, TechId::Masonry);
         assert_eq!(
-            mk(Faction::Athens, &[], legatum_core::AiDifficulty::Hard).0,
-            TechId::Masonry
-        );
-        assert_eq!(
-            mk(
-                Faction::Mongols,
-                &[TechId::BronzeWorking, TechId::IronWorking],
-                legatum_core::AiDifficulty::Hard
-            ),
+            mk(Faction::Mongols, &bw_iw, Hard),
             (TechId::Horsemanship, true)
         );
-        assert!(
-            !mk(
-                Faction::Mongols,
-                &[TechId::BronzeWorking, TechId::IronWorking],
-                legatum_core::AiDifficulty::Normal
-            )
-            .1
-        );
+        assert!(!mk(Faction::Mongols, &bw_iw, Normal).1);
     }
 }

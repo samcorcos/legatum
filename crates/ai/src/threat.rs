@@ -1471,7 +1471,17 @@ impl<'a> Planner<'a> {
                         || matches!(already, Some(ProductionItem::Unit { unit: old })
                         if crate::composition::is_combat(old)
                             && ((self.mongol_horde()
-                                && data::unit_era_tier(old) + 1 >= data::unit_era_tier(unit))
+                                && (self.view().rule_experiments.unit_stats_for(self.faction, old).ranged > 0
+                                    || (d.producing == Some(ProductionItem::Unit { unit: old })
+                                        && d.production_stored > 0
+                                        && self.view().rule_experiments.unit_stats_for(self.faction, unit).ranged == 0))
+                                && data::unit_era_tier(old) + 1 >= data::unit_era_tier(unit)
+                                && d.options.iter().any(|o| {
+                                    o.item == ProductionItem::Unit { unit: old }
+                                        && o.turns > 0
+                                        && o.turns <= front.arrival + 2
+                                        && o.turns <= option.turns
+                                }))
                                 || (data::unit_stats(old)
                                     .requires
                                     .map(legatum_core::eras::era_of_tech)

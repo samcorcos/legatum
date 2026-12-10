@@ -5582,8 +5582,7 @@ impl Planner<'_> {
                 is_military_unit(item)
                     && (!needs_ranged
                         || matches!(item, ProductionItem::Unit { unit }
-                    if self.view().rule_experiments.unit_stats_for(self.faction, unit).ranged > 0
-                        || (self.mongol_horde() && !self.obsolete(unit))))
+                    if self.view().rule_experiments.unit_stats_for(self.faction, unit).ranged > 0))
             }) || (!falls
                 && (d.turns_to_complete == Some(1) || self.keeps_committed_unit(c, None)))
             {
@@ -7261,6 +7260,47 @@ mod bombardment_purchase_tests {
             )),
             "{:?}",
             p.orders
+        );
+    }
+
+    #[test]
+    fn mongol_low_gold_bombardment_switches_fresh_melee_to_faster_shooter_but_keeps_committed() {
+        let mut view = ViewBuilder::new(24, 16)
+            .city(1, ME, Hex::new(8, 8), 2)
+            .gold(0)
+            .unit_hp(1, ME, UnitKind::Spearman, Hex::new(8, 8), 20)
+            .unit(50, ENEMY, UnitKind::Archer, Hex::new(10, 8))
+            .build();
+        let spear = ProductionItem::Unit {
+            unit: UnitKind::Spearman,
+        };
+        let archer = ProductionItem::Unit {
+            unit: UnitKind::Archer,
+        };
+        let d = view.cities[0].detail.as_mut().unwrap();
+        (d.producing, d.turns_to_complete) = (Some(spear), Some(20));
+        let run = |v: &PlayerView, staged: bool| {
+            let mut p = Planner::new(v, Knobs::for_faction(Faction::Mongols), Faction::Mongols, 7);
+            p.difficulty = AiDifficulty::Hard;
+            p.plan_emergency_production();
+            if staged {
+                p.plan_threat_defense();
+            }
+            p.orders
+        };
+        let picks = |o: &[Order], it| {
+            o.iter()
+                .any(|x| matches!(x, Order::SetProduction { item, .. } if *item == it))
+        };
+        assert!(picks(&run(&view, false), archer));
+        assert!(picks(&run(&view, true), archer));
+        let d = view.cities[0].detail.as_mut().unwrap();
+        d.production_stored = d.options.iter().find(|o| o.item == spear).unwrap().cost / 2;
+        d.turns_to_complete = Some(3);
+        assert!(
+            !run(&view, false)
+                .iter()
+                .any(|o| matches!(o, Order::SetProduction { .. }))
         );
     }
 }

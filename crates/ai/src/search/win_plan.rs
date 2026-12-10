@@ -1496,10 +1496,9 @@ mod tests {
                 techs: vec![TechId::Horsemanship, TechId::Writing],
             }],
         );
-        assert!(matches!(
-            kept.first(),
-            Some(Order::SetResearchQueue { techs }) if techs.first() == Some(&TechId::Horsemanship)
-        ));
+        assert!(
+            matches!(kept.first(), Some(Order::SetResearchQueue { techs }) if techs.first() == Some(&TechId::Horsemanship))
+        );
 
         let e2 = PlayerId(3);
         let mut dv = ViewBuilder::new(24, 16)
@@ -1510,17 +1509,10 @@ mod tests {
             .unit(90, ENEMY, UnitKind::Cataphract, Hex::new(6, 6))
             .build();
         let mut p2 = dv.players.iter().find(|p| p.id == ENEMY).unwrap().clone();
-        (p2.id, p2.team) = (e2, TeamId(3));
-        if let Some(slot) = dv.players.iter_mut().find(|p| p.id == e2) {
-            *slot = p2;
-        } else {
-            dv.players.push(p2);
-        }
-        dv.turn = 85;
+        (p2.id, p2.team, dv.turn, dv.diplomacy.legacy) = (e2, TeamId(3), 85, false);
+        dv.players.push(p2);
         let (me_t, t1, t2) = (dv.team, dv.team_of(ENEMY), dv.team_of(e2));
-        dv.diplomacy.legacy = false;
         dv.diplomacy.relations = [t1, t2]
-            .into_iter()
             .map(|o| Relation {
                 a: me_t.min(o),
                 b: me_t.max(o),
@@ -1532,9 +1524,8 @@ mod tests {
                 war_id: Some(1),
                 declarers: vec![o],
             })
-            .collect();
+            .into();
         *dv.standings = [(me_t, ME), (t1, ENEMY), (t2, e2)]
-            .into_iter()
             .map(|(team, p)| TeamStanding {
                 team,
                 members: vec![p],
@@ -1542,7 +1533,7 @@ mod tests {
                 target: 10,
                 victory_hold: None,
             })
-            .collect();
+            .into();
         let pid = ProposalId(77);
         dv.diplomacy.proposals.push(PeaceProposal {
             explanation: None,
@@ -1567,14 +1558,11 @@ mod tests {
             explanation: None,
         }];
         let accepted = |v: &PlayerView| {
-            refine_turn(&mut WinPlanMemory::default(), v, decline.clone()).iter().any(|o| {
-                matches!(o, Order::RespondToProposal { proposal, accept: true, .. } if *proposal == pid)
-            })
+            refine_turn(&mut WinPlanMemory::default(), v, decline.clone())
+                .iter()
+                .any(|o| matches!(o, Order::RespondToProposal { proposal, accept: true, .. } if *proposal == pid))
         };
-        assert!(
-            accepted(&dv),
-            "2-front war overrides prior decline on free non-VP-threat peace"
-        );
+        assert!(accepted(&dv), "2-front war overrides prior decline");
         let mut hold_v = dv.clone();
         hold_v.standings[2].victory_hold = Some(VictoryHold {
             turns_held: 1,
