@@ -844,7 +844,8 @@ struct Fight {
     /// 3 tiles of the city (dying before the force had massed).
     trickle_deaths: usize,
     /// Attacker move orders to a tile farther from the city than both 3 and the unit's own
-    /// starting distance (leaving the campaign area).
+    /// starting distance: a destination-radius check only (the approach corridor is not
+    /// checked).
     wander_orders: usize,
     /// Attackers at the start (the home guard and a bystander excluded).
     force: usize,

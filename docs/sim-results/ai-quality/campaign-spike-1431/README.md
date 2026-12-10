@@ -7,7 +7,7 @@ The bar was fixed before the run (issue #1431). It applies to battles where the 
 - capture rate of at least 90%;
 - units lost no worse than the forced `storm`;
 - no battle that loses more than half the force without a capture;
-- zero orders leaving the campaign area;
+- zero orders leaving the campaign area (measured here as the **destination radius only**: a move order to a tile farther from the city than both 3 tiles and the unit's starting distance. The approach corridor in #1431's wording is not checked);
 - a starting forecast whose capture turn is within 2 turns of the outcome in at least 80% of **all** battles. A battle with no forecast counts as a miss.
 
 Run: `cargo run --release -p legatum-sim --example combat_lab -- --campaign-compare DIR --repeats 1` (a few seconds on 4 cores), on master `5966ee65` plus this branch.
@@ -46,13 +46,13 @@ Policies:
 
 At ratio 2 or more (288 battles), live defender:
 
-| | capture | units lost | forecast given | forecast within 2 turns (of all battles) | lost half, no capture | orders leaving the area | orders to non-members |
+| | capture | units lost | forecast given | forecast within 2 turns (of all battles) | lost half, no capture | moves beyond the radius | orders to non-members |
 |---|---|---|---|---|---|---|---|
 | ai | 94.1% | 0.50 | 50% | 47% | 0 | 344 | n/a |
 | **campaign** | **91.7%** | **0.43** | **100%** | **86.8%** | **0** | **0** | **0** |
 | storm | 93.1% | 0.57 | n/a | n/a | 1 | 0 | n/a |
 
-Bar by bar, at 2x with a live defender: capture 91.7% (needs 90%: pass); units lost 0.43 against storm's 0.57 (pass); battles losing half the force without a capture 0 (pass); orders leaving the area 0 (pass); forecast within 2 turns in 86.8% of all 288 battles (needs 80%: pass). Cohorts at 2x: the 144 battles starting 6 out, forecast right in 88.9% and capture 90.3%; the 144 with a bystander, 86.8% and 91.7%, no order to a non-member.
+Bar by bar, at 2x with a live defender: capture 91.7% (needs 90%: pass); units lost 0.43 against storm's 0.57 (pass); battles losing half the force without a capture 0 (pass); moves beyond the destination radius 0 (pass; the approach corridor is unverified); forecast within 2 turns in 86.8% of all 288 battles (needs 80%: pass). Cohorts at 2x: the 144 battles starting 6 out, forecast right in 88.9% and capture 90.3%; the 144 with a bystander, 86.8% and 91.7%, no order to a non-member.
 
 With a static defender (`static-defender.json`), capture is 91.0% and the forecast is right in 90.3%, but 2 battles lose more than half the force without a capture, so that bar **fails** there.
 
