@@ -885,6 +885,36 @@ UNIT_PROMPTS: Dict[str, Dict[str, str]] = {
             "sharp barrel recoil and slight hull rock, then settles cleanly back to the exact starting pose."
         ),
     },
+    "cossack": {
+        "idle": (
+            "Russian Cossack cavalryman on a bay horse at the ready in place: subtle calm breathing loop, "
+            "horse shifts weight gently, ears flick and tail swishes, rider sits steady in the saddle holding the long wooden lance upright."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: Russian Cossack cavalryman and bay horse cantering steadily in place "
+            "with a smooth rhythmic gait for the entire clip, rider balanced in the saddle with lance held steady."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; horse and rider stay the exact same size in the frame throughout. "
+            "Rider leans forward in the saddle and drives one decisive forward lance thrust toward the right, "
+            "horse surges briefly in place, then both return cleanly to the exact starting ready pose."
+        ),
+    },
+    "warakaq": {
+        "idle": (
+            "Inca Warak'aq slinger standing at the ready in place: subtle calm breathing loop, "
+            "braided sling with stone swaying gently in his raised right hand, round wooden shield steady in left hand, tunic barely stirring."
+        ),
+        "move": (
+            "Game sprite animation on a treadmill: Inca Warak'aq slinger jogging nimbly in place "
+            "for the entire clip, agile alternating sandaled stride, wooden shield and braided sling moving naturally."
+        ),
+        "attack": (
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the warrior stays the exact same size in the frame throughout. "
+            "Whirls the braided sling overhead and snaps one crisp stone cast toward the right without the camera following the projectile, "
+            "then recovers cleanly to the exact starting ready pose."
+        ),
+    },
 }
 
 
