@@ -1,18 +1,25 @@
 import type { Page } from '@playwright/test';
 import type { useGame } from '../src/store';
+import type { Hex } from '../src/types';
 import { coreFixture } from '../src/test/coreFixture';
 import { hallFixture } from '../src/test/hallFixture';
+import { setMapSeed } from './mapSeed';
 import { overlayBox } from './overlayHelpers';
 import { testWithFailingRequests as test, expect, skipPeopleIntro } from './fixtures';
 
-type GameWindow = Window & { legatum: typeof useGame; beforeSettle?: Uint8ClampedArray };
+type GameWindow = Window & {
+  legatum: typeof useGame;
+  legatumMap: { camera: { x: number; y: number; zoom: number }; toScreen(hex: Hex): { x: number; y: number }; redraw(): void };
+  beforeSettle?: Uint8ClampedArray;
+};
 
 const yieldLegend = 'One icon per point; 5 or more shows a number.';
 
-async function startWithAdvisor(page: Page) {
+async function startWithAdvisor(page: Page, seed?: string) {
   await page.addInitScript(skipPeopleIntro);
   await page.goto(`/?client=${process.env.LEGATUM_LENS_CLIENT ?? 'wasm'}`);
   await page.getByRole('button', { name: /^Single Player/ }).click();
+  if (seed) await setMapSeed(page, seed);
   await page.getByRole('button', { name: /^Start game/ }).click();
   await expect(page.getByTestId('turn-number')).toHaveText('1');
   await expect(page.getByTestId('advisor')).toContainText('Your advisor will guide you');
@@ -22,7 +29,8 @@ async function startWithAdvisor(page: Page) {
 
 const sizes = [
   { name: 'desktop', width: 1440, height: 900, touch: false },
-  { name: 'iPad', width: 1024, height: 768, touch: true },
+  // This opening put the Scout's Advisor behind the docked Settle legend after zooming.
+  { name: 'iPad', width: 1024, height: 768, touch: true, seed: '3111970916623229' },
 ];
 for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`${look} ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height }, hasTouch: size.touch, isMobile: size.touch });
@@ -31,7 +39,7 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-    await startWithAdvisor(page);
+    await startWithAdvisor(page, size.seed);
     // Select the starting Scout to exercise reachable unit actions alongside the capital hint.
     await page.evaluate(() => {
       const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat];
@@ -169,12 +177,38 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
     if (phone) { await page.keyboard.press('Escape'); await expect(toggle).toBeFocused(); }
     await expect(page.getByTestId('turn-number')).toHaveText('1');
     for (const zoom of [0.28, 2.4, 0.9]) {
-      await page.evaluate((z) => { const m = (window as unknown as { legatumMap: { camera: { zoom: number }; redraw(): void } }).legatumMap; m.camera.zoom = z; m.redraw(); }, zoom);
+      await page.evaluate((z) => { const m = (window as unknown as GameWindow).legatumMap; m.camera.zoom = z; m.redraw(); }, zoom);
       await page.waitForTimeout(80);
     }
     await openLenses();
     await group.getByRole('radio', { name: 'Settle', exact: true }).click();
     await openLenses();
+    if (size.name === 'iPad') {
+      // Restore the Scout's position in the failing view after zoom clamping.
+      await page.evaluate(async () => {
+        const { legatum, legatumMap: map } = window as unknown as GameWindow;
+        const s = legatum.getState();
+        const scout = s.views![s.seat].units.find((unit) => unit.id === s.selection?.id)!;
+        const canvas = document.querySelector('[data-game-map]')!;
+        const at = map.toScreen(scout.pos);
+        map.camera.x += (at.x - canvas.clientWidth / 2) / map.camera.zoom;
+        map.camera.y += (at.y - canvas.clientHeight / 3) / map.camera.zoom;
+        map.redraw();
+        await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+      });
+      const advisor = page.getByTestId('advisor');
+      const legend = page.locator('.minimap .lens-legend');
+      await expect(advisor).toHaveAttribute('data-advisor-id', /^unit:/);
+      await expect(legend).toBeVisible();
+      // The docked legend is positioned above the lens bar and has its own bounds.
+      await expect.poll(() => legend.evaluate((el) => {
+        const a = document.querySelector('.advisor-card')!.getBoundingClientRect(), b = el.getBoundingClientRect();
+        return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+      }), { message: 'The docked Settle legend must leave the Advisor card clear' }).toBe(false);
+      await advisor.getByRole('button', { name: 'Not now', exact: true }).tap({ trial: true });
+      await legend.getByRole('button', { name: 'Inspect best spot', exact: true }).tap({ trial: true });
+      await page.screenshot({ path: testInfo.outputPath(`${look}-${size.width}-settle-after-zoom.png`) });
+    }
     await assertDockClear();
     expect(errors).toEqual([]);
   });
