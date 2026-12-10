@@ -78,6 +78,21 @@ describe('the Age cards in the sidebar', () => {
     expect(host.querySelector('[data-testid=age-card-pay]')).toBeNull();
   });
 
+  it.each([true, false])('an open Inca Tribute reflects whether the moneyless rule is active (%s)', (moneyless) => {
+    const view = twoAges();
+    view.players = view.players.map((p) => (p.id === view.me ? { ...p, faction: 'Inca' } : p));
+    view.rule_experiments = { ...view.rule_experiments, faction_rules_off: moneyless ? [] : ['inca_mita'] };
+    view.eras = view.eras.filter((e) => e.era === 2);
+    view.objective_progress = [{ era: 2, slot: 0, current: 0, target: 450, entered: true, era_scored: false, ready: false,
+      blocker: moneyless ? 'The Inca use no Gold.' : 'The Tribute costs 450 Gold; you have 0' }];
+    act(() => root.render(<AgeCardStack view={view} onPay={() => {}} />));
+    expect(text('.agc-rule')).toBe('Pay 450 Gold.');
+    expect(text('[data-testid=age-card-blocker]')).toBe(moneyless ? 'The Inca use no Gold.' : null);
+    expect(text('.agc-count small')).toBe(moneyless ? null : '0 of 450 Gold');
+    expect(text('[data-testid=age-card-next]')).toBe(moneyless ? null : 'Next Age: 600 Gold');
+    expect(host.querySelector('[data-testid=age-card-pay]')).toBeNull();
+  });
+
   it('a card blocked for a reason its count does not show says the reason', () => {
     const view = twoAges();
     view.eras = view.eras.filter((e) => e.era === 3).map((e) => ({ ...e, objectives: [{ ...e.objectives[0], name: 'Levy', text: 'Levy: give up all your Iron for 30 turns', target: 2, price: { price: 'Supply' as const, resources: ['Iron' as const], turns: 30 }, next_price: null, objective: { kind: 'Levy' as const } }] }));

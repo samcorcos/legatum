@@ -27,7 +27,7 @@ export function progressWords(card: AgeCard): string | null {
   if (!price) return null;
   const shown = Math.min(card.current, card.target);
   switch (price.price) {
-    case 'Gold': return `${shown} of ${card.target} Gold`;
+    case 'Gold': return card.blocker ? null : `${shown} of ${card.target} Gold`;
     case 'Science': return `${shown} of ${card.target} Science`;
     case 'Captures': return `${shown} of ${card.target} ${card.target === 1 ? 'capture' : 'captures'}`;
     default: return null;

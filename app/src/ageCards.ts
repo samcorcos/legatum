@@ -1,6 +1,6 @@
 // World Age cards as the player reads them: one public card per Age, and each card is a price. Everything here echoes
 // the core (`objectives::Objective`, `objectives::Price`, the viewer's `objective_progress`); the app adds no rule.
-import { RULES, ageName, eraName, itemName } from './data';
+import { RULES, ageName, eraName, isNoGoldPlayer, itemName } from './data';
 import { counted } from './plural';
 import type { AgeCardKind, AgePrice, GameAction, Order, OrderError, PlayerId, PlayerPublic, PlayerView, Resource, UnitId } from './types';
 
@@ -179,6 +179,7 @@ function factsOf(view: PlayerView, card: Omit<AgeCard, 'facts'>): string[] {
 export function ageCards(view: PlayerView, orders: readonly Order[] = [], errors: readonly OrderError[] = []): AgeCard[] {
   const me = view.players.find((p) => p.id === view.me);
   const queued = pendingAgePayment(orders, errors);
+  const noGold = isNoGoldPlayer(view);
   return [...(view.eras ?? [])].sort((a, b) => a.era - b.era).flatMap((ev): AgeCard[] => {
     const o = ev.objectives[0];
     if (!o) return [];
@@ -188,6 +189,7 @@ export function ageCards(view: PlayerView, orders: readonly Order[] = [], errors
     const paying = me?.treatise?.era === ev.era;
     const status: AgeCardStatus = scored ? 'scored' : paying ? 'paying' : queued?.action.era === ev.era ? 'queued' : p?.ready ? (paid ? 'ready' : 'met') : 'open';
     const price = o.price ?? null;
+    const noGoldTribute = status === 'open' && paid && price?.price === 'Gold' && noGold;
     const veterans = (p?.veterans ?? []).map((id) => veteranOf(view, id, me?.faction));
     const cities = (p?.cities ?? []).map(([id, lost]): AgeCardCity => {
       const c = view.cities.find((x) => x.id === id);
@@ -195,10 +197,11 @@ export function ageCards(view: PlayerView, orders: readonly Order[] = [], errors
     });
     const base: Omit<AgeCard, 'facts'> = {
       era: ev.era, slot: o.slot, age: ageName(ev.name), name: o.name || cardName(o.text), kind: o.objective.kind, vp: o.vp ?? cardVp(ev.era), paid, status,
-      rule: cardAsk(o.text), price, nextPrice: o.next_price ?? null,
+      rule: cardAsk(o.text), price, nextPrice: noGoldTribute ? null : o.next_price ?? null,
       current: paying ? me!.treatise!.paid : p?.current ?? 0, target: paying ? me!.treatise!.price : p?.target ?? o.target,
-      // The Gold meter and the veteran count already say what is missing, in the player's own numbers.
-      blocker: status === 'open' && paid && price?.price !== 'Gold' && !(price?.price === 'Veterans' && veterans.length < price.units) ? p?.blocker ?? null : null,
+      // The Gold meter covers a shortfall, but a moneyless player cannot work toward the price.
+      blocker: noGoldTribute ? p?.blocker?.replace(/\.$/, '') ?? 'The Inca use no Gold'
+        : status === 'open' && paid && price?.price !== 'Gold' && !(price?.price === 'Veterans' && veterans.length < price.units) ? p?.blocker ?? null : null,
       veterans, need: price?.price === 'Veterans' ? price.units : 0, cities, unitsHit: p?.units_hit ?? 0,
       scoredTurn: scored?.turn ?? null, scoredBy: ev.scored_by.map((s) => s.player),
     };
