@@ -2773,7 +2773,8 @@ impl Planner<'_> {
             return None;
         }
         let d = c.detail.as_ref()?;
-        if item_is_settler(d.producing) {
+        // Walls work waits while the city is under attack (`rules::cities::walls_work_blocked`).
+        if d.walls_blocked || item_is_settler(d.producing) {
             return None;
         }
         let walls = ProductionItem::Building {
@@ -8250,6 +8251,22 @@ mod aztecs_tests {
         assert!(!walls_ordered(&frontier, Some(&stock)));
         // Twenty hexes off it is not a frontier.
         assert!(!walls_ordered(&view(off(25, 5)), Some(&params)));
+        // Under attack, Walls work is paused: the frontier city builds something else.
+        let mut blocked = view(off(12, 5));
+        let d = blocked.cities[0].detail.as_mut().unwrap();
+        d.walls_blocked = true;
+        assert!(d.options.iter().any(|o| o.item == walls));
+        assert!(d.options.iter().any(|o| o.item != walls));
+        assert!(!walls_ordered(&blocked, Some(&params)));
+        let mut brain =
+            ScriptedBrain::with_params(Faction::Aztecs, 42, ME, AiDifficulty::Hard, &params);
+        assert!(brain.orders(&blocked).iter().any(|o| matches!(
+            o,
+            Order::SetProduction {
+                city: CityId(1),
+                ..
+            }
+        )));
     }
 
     #[test]
