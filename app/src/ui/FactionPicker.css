@@ -443,7 +443,7 @@
 /* Taller desktop windows get a bigger portrait, generous band rhythm and stable min-heights so
    every band stays anchored at the same Y position as you step through all 11 factions. Gated on
    width too so tall phones (e.g. 390x844) never receive desktop art sizing. */
-@media (min-height: 760px) and (min-width: 760px) {
+@media (min-height: 840px) and (min-width: 760px) {
   .faction-stage {
     height: 100dvh;
   }
