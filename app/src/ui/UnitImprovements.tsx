@@ -29,7 +29,7 @@ export function improvementReason(reason: string | null, resource: Resource | nu
   const subject = reason.startsWith('Siege: ') ? 'Siege' : 'Upgrade';
   // A Mine adds supply only on a deposit: with no supply, the deposit is the only step.
   const fix = s.supplied.total
-    ? `claim another ${resource} deposit, or build ${aWorks(resource)} on one (+${supplyPerMine(faction)})`
+    ? `bring another ${resource} deposit inside your borders, or build ${aWorks(resource)} on one (+${supplyPerMine(faction)} ${resource})`
     : `bring ${withArticle(resource)} deposit inside your borders`;
   const state = !s.supplied.total ? `You have no ${resource}`
     : (s.idle?.length ?? 0) ? `You are already ${Math.max(s.used.total - s.supplied.total, s.idle?.length ?? 0)} ${resource} short`
