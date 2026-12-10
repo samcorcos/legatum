@@ -55,7 +55,7 @@ impl ScriptedBrain {
     }
 
     /// Player campaigns (#1431): the capture forecast for exactly `members` (no other unit of
-    /// ours counts, near or far), each from its own assault tile however far it starts.
+    /// ours counts, near or far), each from its own assault tile within a 30-turn march (`CAMPAIGN_APPROACH`).
     /// `Some((capture turn, expected losses in Production))`, or `None` when the forecast
     /// does not take the city (or the target is not an enemy city at War).
     pub fn campaign_forecast(

@@ -40,25 +40,27 @@ Policies:
 
 - `ai`: Hard's tactical planner pinned on the city (`ScriptedBrain::tactical_orders`, including its Siege purchases). Its forecast is the lab's existing probe (`probe_city_assault`).
 - `storm`: every melee unit walks into the city each turn, and every shooter fires at it.
-- `campaign`: `ScriptedBrain::campaign_orders`. This is the same planner, with orders for members only and no spending. A **leash** stops a member moving farther from the city than both 4 tiles and where it stands now. Its forecast is `ScriptedBrain::campaign_forecast`: the siege forecast run for exactly the members, each from its own assault tile however far it starts.
+- `campaign`: `ScriptedBrain::campaign_orders`. This is the same planner, with orders for members only and no spending. A **leash** stops a member moving farther from the city than both 4 tiles and where it stands now. Its forecast is `ScriptedBrain::campaign_forecast`: the siege forecast run for exactly the members, each from its own assault tile within a 30-turn march (Hard's own probe uses a much shorter approach window).
 
 ## Result
 
-At ratio 2 or more (288 battles), live defender:
+**Like-for-like comparison: the 144 battles at ratio 2 or more with no bystander**, live defender. The bystander cohort is not used to compare policies: `storm` walks every melee unit into the city, so it can order the bystander too, while its loss tally counts only the force. `ai` can also use it.
 
 | | capture | units lost | forecast given | forecast within 2 turns (of all battles) | lost half, no capture | moves beyond the radius | orders to non-members |
 |---|---|---|---|---|---|---|---|
-| ai | 94.1% | 0.50 | 50% | 47% | 0 | 344 | n/a |
-| **campaign** | **91.7%** | **0.43** | **100%** | **86.8%** | **0** | **0** | **0** |
-| storm | 93.1% | 0.57 | n/a | n/a | 1 | 0 | n/a |
+| ai | 90.3% | 0.48 | 50% | 44% | 0 | 184 | n/a |
+| **campaign** | **91.7%** | **0.41** | **100%** | **86.8%** | **0** | **0** | **0** |
+| storm | 87.5% | 0.60 | n/a | n/a | 1 | 0 | n/a |
 
-Bar by bar, at 2x with a live defender: capture 91.7% (needs 90%: pass); units lost 0.43 against storm's 0.57 (pass); battles losing half the force without a capture 0 (pass); moves beyond the destination radius 0 (pass; the approach corridor is unverified); forecast within 2 turns in 86.8% of all 288 battles (needs 80%: pass). Cohorts at 2x: the 144 battles starting 6 out, forecast right in 88.9% and capture 90.3%; the 144 with a bystander, 86.8% and 91.7%, no order to a non-member.
+Bar by bar, at 2x with a live defender and no bystander: capture 91.7% (needs 90%: pass); units lost 0.41 against storm's 0.60 (pass); battles losing half the force without a capture 0 (pass); moves beyond the destination radius 0 (pass; the approach corridor is unverified); forecast within 2 turns in 86.8% of all 144 battles (needs 80%: pass). The 72 of these that start 6 out are included: every battle has a forecast.
+
+**The bystander pairs.** Each of those 144 battles has a twin with an own non-member unit standing just behind the force. Across the 144 pairs, the campaign's capture, starting forecast and forecast hit are identical, and it never orders the bystander. Units lost differ in 7 pairs and capture time in 5: the bystander changes the battle around it even though the campaign does not order it. Over all 288 battles at 2x the campaign's figures are 91.7% capture, 0.43 units lost and 86.8% forecast hits.
 
 With a static defender (`static-defender.json`), capture is 91.0% and the forecast is right in 90.3%, but 2 battles lose more than half the force without a capture, so that bar **fails** there.
 
 The caveats:
 
-- **Forecast with a screen.** With two blockers in front of the city (36 battles), the campaign took all 36, but its forecast was within 2 turns in only 26 (72%). It does not foresee the time spent clearing the screen.
+- **Forecast with a screen.** With two blockers in front of the city (36 battles at 2x, with and without the bystander), the campaign took all 36, but its forecast was within 2 turns in only 26 (72%). All 10 misses are optimistic: the forecast said turn 3 to 5 and the capture came on turn 7 or 8. It does not foresee the time spent clearing the screen.
 - **Below 2x the forecast is over-optimistic.** Across 288 battles the campaign takes 44% of cities, yet its forecast promises a capture in every battle and is right in only 21%. A player-facing start card must not rely on it below 2x until it can also say "this force cannot take it".
 - **The first published figure was wrong.** It said the forecast was right in 86% of battles. It was computed only over battles that had a forecast: the old probe gives none when the force starts more than its approach window away, which here meant every battle starting 6 out. Over all battles it was 43%. The aggregator now reports coverage (`forecast_coverage`), accuracy over all battles (`forecast_within_2_of_all`), and accuracy among forecasts only (`forecast_within_2_of_forecasts`).
 
@@ -66,7 +68,7 @@ The caveats:
 
 1. **Hard's own planner scatters when a first charge fails.** In `ancient-generic-mixed8-w0-g1m-hp200-flat-d4-scout0` with a screen, `ai` sent four Spearmen at one blocker. It then fell back and spread its army across the map for six turns: one Archer walked home, and it never took the city. Replay it with `--trace ... ai --campaign-mode --screen 2`. The leash alone fixes this: the same battle, leashed, takes the city.
 2. **The committed strike operation (`operation.rs`) is the wrong base.** The first `campaign_orders` ran Hard's strike operation with the members as its roster. At ratio 2 or more it took 84% of cities, lost 1.08 units per battle, and had many trickle deaths (`operation-variant.json`). The plain planner plus the leash beats it on every measure.
-3. **A non-member nearby changes nothing.** The campaign's result is identical with and without the bystander, and it never ordered the bystander. Its forecast counts only members; a unit test pins that.
+3. **A non-member nearby is never ordered and does not change the forecast or the capture.** Across the 144 bystander pairs, capture, starting forecast and forecast hit are identical; units lost differ in 7 pairs and capture time in 5. Its forecast counts only members; a unit test pins that.
 4. **Walled cities with no Siege are where campaigns lose units.** Melee hits the Walls while the shooters are still walking up. The leash does not fix that. The stall rule (stop when the forecast cannot take the city) and the start forecast must.
 
 ## Limits
