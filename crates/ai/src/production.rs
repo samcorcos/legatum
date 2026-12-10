@@ -1876,12 +1876,7 @@ impl Planner<'_> {
                     .is_some_and(|s| {
                         s.target.saturating_sub(s.vp) <= legatum_core::goals::spec(self.faction).vp
                     });
-                let spare_iron = v
-                    .supply
-                    .iter()
-                    .find(|s| s.resource == legatum_core::resources::Resource::Iron)
-                    .map_or(0, |s| s.spare);
-                if wins_now || spare_iron <= 0 {
+                if wins_now {
                     raze.push(city.id);
                     continue;
                 }
@@ -4033,35 +4028,17 @@ impl Planner<'_> {
                     } else {
                         value
                     };
-                    // Once Hard Germany has >= 4 cities and Iron Working, price the Ruhr
-                    // Foundries (+2 live VP) burden smoothly (mirroring Hard India's diwan_delay):
-                    // founding a pop-1 city immediately drops a held +2 VP goal or delays the
-                    // final 1-2 Foundries, and cannot take a Foundry at all without spare Iron.
+                    // Protect an active Hard Germany Victory Hold from a newly trained Settler
+                    // dropping Ruhr Foundries (+2 live VP), without throttling mid-game expansion.
                     let value = if value > 0
                         && self.faction == Faction::Germany
                         && self.difficulty == legatum_core::AiDifficulty::Hard
-                        && self.forge_open()
-                        && cities >= data::GERMANY_GOAL_CITIES
-                    {
-                        let missing = self.factories_missing();
-                        let spare_iron = self
-                            .view()
-                            .supply
-                            .iter()
-                            .find(|s| s.resource == legatum_core::resources::Resource::Iron)
-                            .map_or(0, |s| s.spare);
-                        if !self.goal_pending() || missing == 0 || spare_iron <= missing as i32 {
-                            0
-                        } else {
-                            let goal_delay = if missing == 1 {
-                                1600
-                            } else if missing == 2 {
-                                800
-                            } else {
-                                0
-                            };
-                            (value - goal_delay).max(0)
-                        }
+                        && !self.goal_pending()
+                        && self.view().standings.iter().any(|s| {
+                            s.team == self.view().team
+                                && (s.victory_hold.is_some() || s.target.saturating_sub(s.vp) <= 2)
+                        }) {
+                        0
                     } else {
                         value
                     };
