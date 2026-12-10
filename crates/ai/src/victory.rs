@@ -462,6 +462,7 @@ impl Planner<'_> {
     /// Make one investment at a time, in the city that can deliver it soonest. Threatened
     /// cities use the defense forecast.
     pub(crate) fn plan_victory(&mut self) {
+        self.plan_inca_granaries_projects();
         let v = self.view();
         if !self.pursuing_victory() {
             return;
@@ -747,10 +748,114 @@ impl Planner<'_> {
         committed.len() <= limit.max
     }
 
+    /// Hard moneyless Inca can flip safe cities onto `IndustryProject::Food` to light up or
+    /// hold the live +2 VP Imperial Granaries (+100 net Food) immediately without losing banked
+    /// progress. Only commits when the available safe Food projects actually close the gap (or
+    /// protect an active victory hold).
+    fn plan_inca_granaries_projects(&mut self) {
+        let v = self.view();
+        if !self.no_gold()
+            || self.difficulty != legatum_core::AiDifficulty::Hard
+            || legatum_core::goals::rule_switched_off(
+                v.rule_experiments,
+                legatum_core::goals::GoalRule::ImperialGranaries,
+            )
+        {
+            return;
+        }
+        let Some(standing) = v.standings.iter().find(|s| s.team == v.team) else {
+            return;
+        };
+        let short = standing.target.saturating_sub(standing.vp);
+        let holding = standing.victory_hold.is_some();
+        let goal_vp = legatum_core::goals::spec(self.faction).vp;
+        let goal_pending = self.goal_pending();
+        let cur_net = self.inca_net_food();
+        let target_food =
+            legatum_core::goals::INCA_GRANARIES_NET_FOOD + if holding { 6 } else { 2 };
+        let close_win = goal_pending && short <= goal_vp;
+        let protect_hold = holding && !goal_pending;
+        let race_push = goal_pending && short <= 4 && cur_net + 30 >= target_food;
+        if !(close_win || protect_hold || race_push) {
+            return;
+        }
+        let food_proj = ProductionItem::Project {
+            project: legatum_core::IndustryProject::Food,
+        };
+        let mut keep_running = Vec::new();
+        let mut switchable = Vec::new();
+        for (ci, c) in self.ctx.own_cities.iter().enumerate() {
+            let Some(d) = c.detail.as_ref() else {
+                continue;
+            };
+            if d.resistance > 0
+                || self.ctx.threat[ci] > 0
+                || self.defense_risk(c, None).falls
+                || self
+                    .orders
+                    .iter()
+                    .any(|o| matches!(o, Order::SetProduction { city, .. } if *city == c.id))
+            {
+                continue;
+            }
+            let Some(opt) = d.options.iter().find(|o| o.item == food_proj) else {
+                continue;
+            };
+            if d.producing == Some(food_proj) {
+                keep_running.push(c.id);
+            } else {
+                let delta = opt.yields.total.food - d.yields.total.food;
+                if delta > 0 {
+                    switchable.push((delta, c.id));
+                }
+            }
+        }
+        if cur_net < target_food + 15 {
+            for city in keep_running {
+                self.orders.push(Order::SetProduction {
+                    city,
+                    item: food_proj,
+                });
+            }
+        }
+        if cur_net >= target_food {
+            return;
+        }
+        let gap = target_food - cur_net;
+        switchable.sort_by_key(|&(delta, id)| (std::cmp::Reverse(delta), id));
+        let max_gain: i32 = switchable.iter().map(|&(delta, _)| delta).sum();
+        if max_gain < gap && !protect_hold {
+            return;
+        }
+        let mut gained = 0;
+        for (delta, city) in switchable {
+            self.orders.push(Order::SetProduction {
+                city,
+                item: food_proj,
+            });
+            gained += delta;
+            if gained >= gap {
+                break;
+            }
+        }
+    }
+
     fn building_completes_goal(&self, city: &CityView, building: BuildingKind) -> bool {
         match self.faction {
             Faction::Germany => self.factory_completes_goal(city, building),
             Faction::India => building == BuildingKind::ImperialDiwan,
+            Faction::Inca
+                if self.no_gold() && self.difficulty == legatum_core::AiDifficulty::Hard =>
+            {
+                let food = self
+                    .view()
+                    .rule_experiments
+                    .building_stats_for(self.faction, building)
+                    .yields
+                    .food;
+                food > 0
+                    && self.inca_net_food() + food >= legatum_core::goals::INCA_GRANARIES_NET_FOOD
+            }
             // The existing reserve, research, scout and formation planners pursue the other
             // goals; a building alone cannot finish those movement/exploration conditions.
             _ => false,

@@ -144,7 +144,13 @@ impl Planner<'_> {
             .sum();
         let production = local * (100 + self.knobs.military.max(0) / 2) / 100;
         let food = local
-            * (if self.research_signals().stalled_growth > 0
+            * (if self.no_gold()
+                && self.difficulty == legatum_core::AiDifficulty::Hard
+                && (self.goal_pending()
+                    || self.inca_net_food() < legatum_core::goals::INCA_GRANARIES_NET_FOOD + 20)
+            {
+                200
+            } else if self.research_signals().stalled_growth > 0
                 || (self.no_gold()
                     && (self.goal_pending()
                         || self.inca_net_food()

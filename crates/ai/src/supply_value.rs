@@ -442,6 +442,7 @@ pub(crate) fn capture_value(view: &PlayerView, city: &CityView) -> (i32, i32) {
 
 /// Supply a new city at `pos` would claim from the known strategic deposits in its work
 /// radius, owned ones included, as Production per turn put to work for us.
+#[cfg(test)]
 pub(crate) fn site_gain(view: &PlayerView, pos: Hex) -> i32 {
     site_gain_for(view, pos, false)
 }
