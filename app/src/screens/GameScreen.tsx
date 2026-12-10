@@ -185,11 +185,11 @@ export function GameScreen() {
   const away = useGame((s) => awayLine(awayPlayers(s), 'until'));
   const credentialRejected = useGame((s) => s.client?.kind === 'remote' && s.net?.credentialRejected);
 
-  useEffect(() => { warmSmallArt(); }, []);
   useEffect(() => {
     const warm = (s: ReturnType<typeof useGame.getState>) => {
       const v = s.views?.[s.seat];
-      if (v) { warmTechTreeArt(v); warmDiplomacyArt(v); }
+      // In the order a player is likely to need them: each set waits for the one before it.
+      if (v) { warmTechTreeArt(v); warmDiplomacyArt(v); warmSmallArt(); }
     };
     warm(useGame.getState());
     return useGame.subscribe(warm);
