@@ -913,6 +913,12 @@ pub const HARD_ATHENS_BASE_KNOBS: Knobs = Knobs::new(100, 48, 100, 90, 52);
 /// Easy and Normal keep `Knobs::for_faction`.
 pub const HARD_INDIA_BASE_KNOBS: Knobs = Knobs::new(75, 58, 95, 100, 35);
 
+/// Hard Germany's base personality before difficulty scaling (#1351): replaces the legacy
+/// pre-upkeep `(15, 59, 48, 100, 0)` profile with high science (95), economy (100), solid
+/// Ruhr-Foundry expansion (70), and decisive military/aggression (62/35).
+/// Easy and Normal keep `Knobs::for_faction`.
+pub const HARD_GERMANY_BASE_KNOBS: Knobs = Knobs::new(70, 62, 95, 100, 35);
+
 /// Built-in base personality for a faction and difficulty before difficulty scaling.
 pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
     match (faction, difficulty) {
@@ -920,6 +926,7 @@ pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
         (Faction::Sparta, AiDifficulty::Hard) => HARD_SPARTA_BASE_KNOBS,
         (Faction::Athens, AiDifficulty::Hard) => HARD_ATHENS_BASE_KNOBS,
         (Faction::India, AiDifficulty::Hard) => HARD_INDIA_BASE_KNOBS,
+        (Faction::Germany, AiDifficulty::Hard) => HARD_GERMANY_BASE_KNOBS,
         _ => Knobs::for_faction_difficulty(faction, difficulty),
     }
 }
@@ -1036,6 +1043,28 @@ const BUILTIN_HARD_BYZANTIUM_DECISIONS: &[(&str, i32)] = &[
     ("war_siege", 250),
 ];
 
+/// Hard Germany replacement table (#1351): replaces the 47 legacy pre-upkeep
+/// `BUILTIN_FACTION_DECISIONS` entries for Hard Germany only (leaving Easy and Normal on
+/// `BUILTIN_FACTION_DECISIONS` so Easy/Normal tape pins stay bit-identical).
+const BUILTIN_HARD_GERMANY_DECISIONS: &[(&str, i32)] = &[
+    ("bronze_bias", 100),
+    ("industry_tech_bonus", 100),
+    ("production_building_percent", 115),
+    ("production_military_percent", 110),
+    ("production_settler_percent", 115),
+    ("recover_hp", 50),
+    ("research_economy_percent", 115),
+    ("research_science_percent", 115),
+    ("second_front_temperament", -50),
+    ("settler_chain_priority", 1200),
+    ("settler_min_site_score", 50),
+    ("settler_open_cities", 5),
+    ("storm_forecast", 2),
+    ("troop_runway", 25),
+    ("walls_near_enemy_bonus", 150),
+    ("war_siege", 180),
+];
+
 impl DecisionParams {
     /// The shared defaults with this faction's built-in entries applied.
     pub fn builtin_for(faction: Faction) -> Self {
@@ -1070,14 +1099,16 @@ impl DecisionParams {
     ) -> Self {
         let shared = Self::default();
         let orig = self;
-        if faction == Faction::Byzantium && difficulty == AiDifficulty::Hard {
-            for &(name, value) in BUILTIN_HARD_BYZANTIUM_DECISIONS {
+        let replacement = match (faction, difficulty) {
+            (Faction::Byzantium, AiDifficulty::Hard) => Some(BUILTIN_HARD_BYZANTIUM_DECISIONS),
+            (Faction::Germany, AiDifficulty::Hard) => Some(BUILTIN_HARD_GERMANY_DECISIONS),
+            _ => None,
+        };
+        if let Some(table) = replacement {
+            for &(name, value) in table {
                 if !explicit.is_present(name) && orig.get_named(name) == shared.get_named(name) {
                     let known = self.set_named(name, value);
-                    debug_assert!(
-                        known,
-                        "unknown gene {name} in BUILTIN_HARD_BYZANTIUM_DECISIONS"
-                    );
+                    debug_assert!(known, "unknown gene {name} in Hard replacement table");
                 }
             }
             return self;
