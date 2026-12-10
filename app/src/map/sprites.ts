@@ -355,6 +355,49 @@ export function drawTokenHealth(ctx: CanvasRenderingContext2D, _look: LookId, hp
   ctx.strokeRect(bx, by, bw, bh);
 }
 
+/**
+ * A named veteran's regimental name on a narrow vellum ribbon under its base: swallowtail ends, an ink rule, a gilt hairline
+ * inside it, the name in spaced display capitals. Close zoom only (the far tier keeps the rank badge alone); a long name is cut
+ * with an ellipsis at about three token widths. Returns the ribbon's height so callers can stack under it.
+ */
+export function drawVeteranName(ctx: CanvasRenderingContext2D, look: LookId, name: string, x: number, top: number, w: number): number {
+  const S = ATLAS.tone;
+  const h = Math.round(Math.max(12, Math.min(16, w * 0.78)));
+  const size = Math.round(h * 0.6);
+  const notch = h * 0.32;
+  const maxText = w * 3.1;
+  ctx.save();
+  ctx.font = `600 ${size}px ${FONTS[look].display}`;
+  ctx.letterSpacing = `${(size * 0.1).toFixed(1)}px`;
+  let text = name.toUpperCase();
+  if (ctx.measureText(text).width > maxText) {
+    while (text.length > 1 && ctx.measureText(`${text}\u2026`).width > maxText) text = text.slice(0, -1).trimEnd();
+    text = `${text}\u2026`;
+  }
+  const rw = ctx.measureText(text).width + h * 1.4;
+  const l = x - rw / 2, r = x + rw / 2, b = top + h;
+  const ribbon = () => {
+    ctx.beginPath();
+    ctx.moveTo(l, top); ctx.lineTo(r, top); ctx.lineTo(r - notch, top + h / 2); ctx.lineTo(r, b);
+    ctx.lineTo(l, b); ctx.lineTo(l + notch, top + h / 2); ctx.closePath();
+  };
+  ctx.translate(0.6, 0.9); ribbon(); ctx.fillStyle = S.shadow; ctx.fill(); ctx.translate(-0.6, -0.9);
+  ribbon(); ctx.fillStyle = S.vellum; ctx.fill();
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 1; ctx.strokeStyle = S.ink; ctx.stroke();
+  // The gilt hairline just inside the top and bottom edges: the one touch of gold, the capital seal's gilt.
+  ctx.beginPath();
+  ctx.moveTo(l + notch * 0.9, top + 2); ctx.lineTo(r - notch * 0.9, top + 2);
+  ctx.moveTo(l + notch * 0.9, b - 2); ctx.lineTo(r - notch * 0.9, b - 2);
+  ctx.lineWidth = 0.8; ctx.strokeStyle = CAPITAL_GILT; ctx.stroke();
+  ctx.fillStyle = S.ink;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, x + size * 0.05, top + h / 2 + 0.5);
+  ctx.restore();
+  return h;
+}
+
 /** The enlisted badge straddles the token's lower-left edge, below its owner roundel. */
 export function drawPromotion(ctx: CanvasRenderingContext2D, _look: LookId, level: number, x: number, y: number, w: number, faction?: Faction) {
   const rank = rankLevel(level, faction);

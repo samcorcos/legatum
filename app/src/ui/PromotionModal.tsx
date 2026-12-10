@@ -4,10 +4,10 @@
 // or focuses the promoted unit so the player can act with it immediately. Esc defers for this turn
 // (still accessible from the TurnBar decision or UnitPanel fallback).
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { itemName } from '../data';
-import { promoteUnit } from '../commands';
+import { itemName, unitClass } from '../data';
+import { promoteUnit, renameUnit } from '../commands';
 import { pendingPromoteOrder } from '../orders';
-import { perkName, perkSummary } from '../promotion';
+import { MAX_UNIT_NAME_CHARS, MAX_VETERAN_TIERS, defaultVeteranName, perkName, perkSummary } from '../promotion';
 import { pendingAlarms, useGame } from '../store';
 import type { VeteranPerk } from '../types';
 import { Star } from '../brand/ornaments';
@@ -82,6 +82,7 @@ export function PromotionModal() {
   const firstChoiceRef = useRef<HTMLButtonElement>(null);
   const prevFocusRef = useRef<HTMLElement | null>(null);
   const [active, setActive] = useState(false);
+  const [nameDraft, setNameDraft] = useState('');
 
   const unpicked = useMemo(() => {
     if (!view) return [];
@@ -105,6 +106,11 @@ export function PromotionModal() {
     && (forcedOpen || dismissed !== view.turn);
 
   const unit = unpicked[0] ?? null;
+  const unitFaction = unit && view ? view.players.find((p) => p.id === unit.owner)?.faction : undefined;
+  // The last veteran perk also earns the unit its regimental name: the picker offers the default to keep or replace.
+  const naming = !!unit && (unit.promotions?.length ?? 0) + 1 === MAX_VETERAN_TIERS;
+  const defaultName = unit && naming ? unit.name ?? defaultVeteranName(unitFaction, unitClass(unit.kind), unit.id) : '';
+  useEffect(() => { setNameDraft(defaultName); }, [unit?.id, defaultName]);
 
   // Observe DOM overlays / native dialogs so focus and keyboard ownership wait while a covering
   // overlay (e.g. UnitIntro, Cinematic, AlarmScreen) is mounted, even earlier in DOM order.
@@ -137,6 +143,8 @@ export function PromotionModal() {
     if (!unit) return;
     const last = unpicked.length <= 1;
     if (!promoteUnit(unit.id, perk)) return;
+    const name = nameDraft.trim().replace(/\s+/g, ' ');
+    if (naming && name && name !== defaultName && Array.from(name).length <= MAX_UNIT_NAME_CHARS) renameUnit(unit.id, name);
     if (last) {
       set({ promotionModalOpen: false });
       useGame.getState().select({ kind: 'unit', id: unit.id }, true);
@@ -213,7 +221,7 @@ export function PromotionModal() {
 
   if (!up || !view || !unit || !unit.promotion_choices) return null;
 
-  const faction = view.players.find((p) => p.id === unit.owner)?.faction;
+  const faction = unitFaction;
   const unitName = itemName({ kind: 'Unit', unit: unit.kind }, faction);
   const tier = (unit.promotions?.length ?? 0) + 1;
   const choices = unit.promotion_choices;
@@ -244,6 +252,27 @@ export function PromotionModal() {
             </div>
           </div>
         </div>
+
+        {naming && (
+          <label className="promo-name" data-testid="promo-modal-name">
+            <span className="promo-name-label">Name this veteran</span>
+            <input
+              type="text"
+              className="promo-name-input"
+              data-testid="promo-modal-name-input"
+              value={nameDraft}
+              maxLength={MAX_UNIT_NAME_CHARS * 2}
+              spellCheck={false}
+              autoComplete="off"
+              onChange={(e) => {
+                const next = e.target.value;
+                if (Array.from(next.trim().replace(/\s+/g, ' ')).length <= MAX_UNIT_NAME_CHARS) setNameDraft(next);
+              }}
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); firstChoiceRef.current?.focus({ preventScroll: true }); } }}
+            />
+            <span className="promo-name-hint">Keep this name or type your own. Then pick a perk.</span>
+          </label>
+        )}
 
         <div className="promo-choices">
           {choices.map((perk, idx) => (
