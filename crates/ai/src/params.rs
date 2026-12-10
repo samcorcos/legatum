@@ -913,10 +913,11 @@ pub const HARD_ATHENS_BASE_KNOBS: Knobs = Knobs::new(100, 48, 100, 90, 52);
 /// Easy and Normal keep `Knobs::for_faction`.
 pub const HARD_INDIA_BASE_KNOBS: Knobs = Knobs::new(75, 58, 95, 100, 35);
 
-/// Hard Inca's base personality before difficulty scaling (#1287): raises military (65) and
-/// aggression (48) slightly over stock `(75, 60, 75, 95, 45)` to defend and press Warak'aq +
-/// 0-Gold upgrades without triggering reckless wars. Easy and Normal keep `Knobs::for_faction`.
-pub const HARD_INCA_BASE_KNOBS: Knobs = Knobs::new(75, 65, 75, 95, 48);
+/// Hard Inca's base personality before difficulty scaling (#1287): raises expansion (85),
+/// science (90), and economy (100) while trimming military (55) and aggression (40) so Inca
+/// builds more Mit'a +25% Production cities and buildings without starving growth or Imperial
+/// Granaries on 3-Food army upkeep. Easy and Normal keep `Knobs::for_faction`.
+pub const HARD_INCA_BASE_KNOBS: Knobs = Knobs::new(85, 55, 90, 100, 40);
 
 /// Built-in base personality for a faction and difficulty before difficulty scaling.
 pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
@@ -1017,10 +1018,18 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::India, "storm_forecast", 2),
     (Faction::India, "walls_near_enemy_bonus", 150),
     (Faction::India, "war_siege", 180),
-    // Hard Inca (#1287): disciplined single-front campaigns with focused sieges (`war_siege=200`)
-    // and storm timing to convert Warak'aq + 0-Gold upgrades + Tambos healing into captures.
+    // Hard Inca (#1287): frontier Walls (cannot Gold-rush defenders), healthy veteran recovery,
+    // stronger Mit'a building/tech/settler throughput, and disciplined single-front sieges.
+    (Faction::Inca, "production_building_percent", 115),
+    (Faction::Inca, "recover_hp", 50),
+    (Faction::Inca, "research_economy_percent", 110),
+    (Faction::Inca, "research_science_percent", 110),
     (Faction::Inca, "second_front_temperament", -50),
+    (Faction::Inca, "settler_chain_priority", 1100),
+    (Faction::Inca, "settler_min_site_score", 40),
+    (Faction::Inca, "settler_open_cities", 5),
     (Faction::Inca, "storm_forecast", 2),
+    (Faction::Inca, "walls_near_enemy_bonus", 150),
     (Faction::Inca, "war_siege", 180),
 ];
 

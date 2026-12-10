@@ -4723,13 +4723,7 @@ impl Planner<'_> {
                                     140 + k.economy * 2
                                 }
                             } else if d.yields.total.food - 2 * c.population < 4 || inca_granaries {
-                                if inca_granaries
-                                    && self.difficulty == legatum_core::AiDifficulty::Hard
-                                {
-                                    280 + k.economy * 4 + k.expansion
-                                } else {
-                                    180 + k.economy * 3 + k.expansion
-                                }
+                                180 + k.economy * 3 + k.expansion
                             } else {
                                 50 + k.economy
                             }
@@ -4850,11 +4844,7 @@ impl Planner<'_> {
                                 && self.view().rule_experiments.inca_mita()
                             {
                                 // Inca feeds its army and pursues Imperial Granaries (+100 net Food).
-                                if self.difficulty == legatum_core::AiDifficulty::Hard {
-                                    220 + k.economy * 3 + k.expansion
-                                } else {
-                                    150 + k.economy * 2 + k.expansion
-                                }
+                                150 + k.economy * 2 + k.expansion
                             } else {
                                 100 + k.economy * 2 + k.expansion
                             }
@@ -4863,11 +4853,7 @@ impl Planner<'_> {
                             let mita_bonus = if self.faction == Faction::Inca
                                 && self.view().rule_experiments.inca_mita()
                             {
-                                if self.difficulty == legatum_core::AiDifficulty::Hard {
-                                    120
-                                } else {
-                                    35
-                                }
+                                35
                             } else {
                                 0
                             };
@@ -5134,11 +5120,7 @@ impl Planner<'_> {
                 .any(|target| target.id == campaign.target && near(target.pos))
         });
         let tambos_bonus = if data::is_tambos_rules(off, self.faction, BuildingKind::Roadworks) {
-            if self.difficulty == legatum_core::AiDifficulty::Hard {
-                180
-            } else {
-                110
-            }
+            110
         } else {
             0
         };
