@@ -437,28 +437,7 @@ pub(crate) fn pick_free_techs(
     picks
 }
 
-/// Whether closing the country would ride with a declaration of war or an Alliance signature
-/// among `orders` (core `diplomacy::vow_conflict`): the vow then waits a turn, since the treaty
-/// and war decisions were scored on their own value and a signed Alliance blocks the vow anyway.
-fn vow_rides_with_diplomacy(view: &PlayerView, orders: &[Order]) -> bool {
-    orders.iter().any(|o| match o {
-        Order::DeclareWar { .. } => true,
-        Order::ProposeTreaty { kind, .. } => *kind == legatum_core::diplomacy::TreatyKind::Alliance,
-        Order::RespondToProposal {
-            proposal,
-            accept: true,
-            ..
-        } => {
-            view.diplomacy.proposals.iter().any(|p| {
-                p.id == *proposal && p.kind == legatum_core::diplomacy::TreatyKind::Alliance
-            })
-        }
-        _ => false,
-    })
-}
-
-/// The planned `orders` with this turn's goal actions added (a Sakoku close drops out when it
-/// would ride with a declaration or an Alliance signature).
+/// The planned `orders` with this turn's goal actions added.
 #[cfg(test)]
 pub fn with_goal_actions(
     view: &PlayerView,
@@ -483,17 +462,13 @@ pub fn with_goal_actions_for_difficulty(
     } else {
         0
     };
-    let actions = goal_actions_inner(view, open_end, decisions, hard, pending_athens_vp);
-    let conflict = vow_rides_with_diplomacy(view, orders);
-    orders.extend(actions.into_iter().filter(|o| {
-        !(conflict
-            && matches!(
-                o,
-                Order::Action {
-                    action: Action::Sakoku { close: true }
-                }
-            ))
-    }));
+    orders.extend(goal_actions_inner(
+        view,
+        open_end,
+        decisions,
+        hard,
+        pending_athens_vp,
+    ));
 }
 
 /// The goal actions this brain orders this turn, from the view alone (non-Hard defaults).
@@ -539,15 +514,6 @@ fn goal_actions_inner(
     if swarm_now(view, open_end, closer, hard) {
         out.push(Order::Action {
             action: Action::Swarm,
-        });
-    }
-    if crate::goal_sakoku::sakoku_close_now(view, open_end) {
-        out.push(Order::Action {
-            action: Action::Sakoku { close: true },
-        });
-    } else if crate::goal_sakoku::sakoku_reopen_now(view, open_end) {
-        out.push(Order::Action {
-            action: Action::Sakoku { close: false },
         });
     }
     if broadcast_now(view, open_end, pending_athens_vp, hard) {

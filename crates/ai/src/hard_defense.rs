@@ -698,15 +698,10 @@ impl Planner<'_> {
         // A peaceful border is not a license to walk an unguarded settler through
         // another army. This is avoidance, never permission to attack a neutral unit.
         for u in &rivals {
-            // The old policy ignored peaceful Scouts; the new prior includes them only
-            // when a declaration is plausible enough to warrant an escort.
             if !v.at_war(v.me, u.owner)
                 // Gene `snipe_read`: a known sniper's Scout takes a Settler like any troop.
                 && !self.recent_surprise_war(u.owner)
-                && (self.early_settler_escort_active()
-                    && self.peace_settler_capture_chance(u.owner)
-                        < self.decisions.settler_risk_escort
-                    || !self.early_settler_escort_active() && u.kind == UnitKind::Scout)
+                && u.kind == UnitKind::Scout
             {
                 continue;
             }

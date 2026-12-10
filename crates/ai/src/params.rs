@@ -416,7 +416,6 @@ decision_params! {
     settler_chain_priority: 500, 0, 10000, "Hard: extra capital production score for each quiet-opening Settler after Granary";
     settler_raid: 1, 0, 1, "Hard: consider declaring war to capture an exposed rival Settler within its configured reach";
     settler_raid_range: 2, 0, 2, "Hard: exposed rival Settler raid reach (0: adjacent; 1: this turn; 2: this turn or next)";
-    early_settler_escort: 0, 0, 4, "Hard (#1124): while we hold at most this many cities and turn <= 50, raise the flat peace-snipe Settler capture prior from 10% to 50% (above settler_risk_escort=40) so early Settlers request an escort or wait near peaceful rival Scouts/troops, relaxing automatically in the late game (0: off)";
     settler_risk_escort: 40, 1, 200, "Trip exposure at which an exposed Settler seeks an escort or waits";
     settler_risk_avoid: 100, 1, 300, "Trip exposure at which a site becomes a last resort";
     lone_city_radius: 4, 2, 8, "A lone surviving city builds no Settler while an army of a rival at war stands this close (playtest 8.4: eight kept a one-city empire at one city for 94 turns)";
@@ -625,6 +624,8 @@ decision_params! {
         science_containment,
         // Class B batch 6 (#1176).
         rome_colonia, vow_hold,
+        // Retired always-off Class B gene (#1124/#1160/#1287).
+        early_settler_escort,
     ]
 }
 
@@ -2745,6 +2746,38 @@ mod tests {
         let over = params.decisions_for(Faction::India, AiDifficulty::Hard);
         assert_eq!(over.india_diwan_commit, 0);
         assert_eq!(over.currency_bias, 0);
+        assert_eq!(over.walls_near_enemy_bonus, 150);
+    }
+
+    #[test]
+    fn hard_inca_defaults_preserve_easy_normal_and_respect_explicit_overrides() {
+        use crate::scripted::ScriptedBrain;
+        use legatum_core::PlayerId;
+
+        for difficulty in [AiDifficulty::Easy, AiDifficulty::Normal] {
+            let brain = ScriptedBrain::with_difficulty(Faction::Inca, 1, PlayerId(0), difficulty);
+            assert_eq!(brain.base, Knobs::for_faction(Faction::Inca));
+            let d = brain.planner_decisions();
+            assert_eq!(d.production_building_percent, 100);
+            assert_eq!(d.walls_near_enemy_bonus, 0);
+        }
+
+        let hard =
+            ScriptedBrain::with_difficulty(Faction::Inca, 1, PlayerId(0), AiDifficulty::Hard);
+        assert_eq!(hard.base, HARD_INCA_BASE_KNOBS);
+        let hd = hard.planner_decisions();
+        assert_eq!(hd.production_building_percent, 120);
+        assert_eq!(hd.production_settler_percent, 120);
+        assert_eq!(hd.research_science_percent, 115);
+        assert_eq!(hd.walls_near_enemy_bonus, 150);
+        assert_eq!(hd.war_siege, 220);
+
+        let params: AiParams = serde_json::from_str(
+            r#"{"schema":1,"name":"inca-override","faction_overrides":{"Inca":{"war_siege":0}}}"#,
+        )
+        .unwrap();
+        let over = params.decisions_for(Faction::Inca, AiDifficulty::Hard);
+        assert_eq!(over.war_siege, 0);
         assert_eq!(over.walls_near_enemy_bonus, 150);
     }
 }
