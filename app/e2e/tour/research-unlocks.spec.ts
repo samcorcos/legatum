@@ -248,7 +248,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     }
     await expectPrimaryInView(page);
     await shot(page, size, '80h2-unlock-card-gunpowder');
-    // Coal is revealed at Industrialization; the Highland Park Ford Plant is on Replaceable Parts.
+    // Industrialization reveals Coal. Assembly Line unlocks the Highland Park Ford Plant.
     await unlockReport(page, 'Industrialization');
     await expect(card).toContainText('Reveals Coal');
     await expect(card).not.toContainText('Highland Park Ford Plant');
