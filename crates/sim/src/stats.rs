@@ -333,7 +333,7 @@ impl Dist {
     }
 }
 
-/// How often a faction's permanent goal was reached, and when (`faction_goal_turns`).
+/// How often a faction goal's VP was first awarded, and when (`faction_goal_turns`).
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct GoalProgress {
     /// Seats of this faction in non-panicked games whose record carries telemetry,
@@ -1056,8 +1056,8 @@ pub fn render_markdown(meta: &RunMeta, s: &Summary, records: &[GameRecord]) -> S
              one roster per eight games, turned one seat per game, so every faction plays \
              every seat equally often"
         } else {
-            "All games use a deterministic shuffle of the original nine factions, taking \
-             eight distinct factions (the later factions join with `--all-factions` or `--factions`)"
+            "Seat factions follow the recorded command below; with no faction option, \
+             the seeded default draws distinct factions from the original nine"
         },
         serde_json::to_string(&meta.command)
             .expect("argv serializes")
@@ -1135,8 +1135,8 @@ pub fn render_markdown(meta: &RunMeta, s: &Summary, records: &[GameRecord]) -> S
         }
     }
 
-    o += "\n## Faction goal progress\n\nPer seat: how often the faction's permanent goal was reached before the game ended, \
-          and the turn its VP was first awarded (over the seats that reached it). Seats are all initial \
+    o += "\n## Faction goal progress\n\nPer seat: how often the faction goal's VP was first awarded before the game ended \
+          (a goal that can later be lost still counts once), and the turn of that first award (over the seats that reached it). Seats are all initial \
           empires of non-panicked games with telemetry, including eliminated empires and cap stops.\n\n\
           | Faction | Seats | Reached | Goal rate | Min | P10 | Median turn | P90 | Max |\n\
           | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n";

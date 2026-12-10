@@ -111,7 +111,7 @@ All initial seats in non-panicked games, including eliminated empires and cap st
 
 ## Faction goal progress
 
-Per seat: how often the faction's permanent goal was reached before the game ended, and the turn its VP was first awarded (over the seats that reached it). Seats are all initial empires of non-panicked games with telemetry, including eliminated empires and cap stops.
+Per seat: how often the faction goal's VP was first awarded before the game ended (a goal that can later be lost still counts once), and the turn of that first award (over the seats that reached it). Seats are all initial empires of non-panicked games with telemetry, including eliminated empires and cap stops.
 
 | Faction | Seats | Reached | Goal rate | Min | P10 | Median turn | P90 | Max |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
