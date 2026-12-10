@@ -184,7 +184,14 @@ impl Planner<'_> {
                 && item == building(BuildingKind::ImperialDiwan);
             let last_foundry = self.faction == legatum_core::Faction::Germany
                 && self.difficulty == legatum_core::AiDifficulty::Hard
-                && item == building(BuildingKind::Forge)
+                && matches!(
+                    item,
+                    ProductionItem::Building {
+                        building: BuildingKind::Forge
+                            | BuildingKind::Workshop
+                            | BuildingKind::Granary
+                    }
+                )
                 && (self.factory_completes_goal(city, BuildingKind::Forge)
                     || self.factories_missing() <= 2);
             if (self.gold_left < reserve && !india_diwan && !last_foundry)
@@ -235,7 +242,7 @@ impl Planner<'_> {
             .iter()
             .find(|s| s.resource == legatum_core::resources::Resource::Iron)
             .map_or(0, |s| s.spare);
-        let missing: Vec<(legatum_core::CityId, bool)> = self
+        let missing: Vec<(legatum_core::CityId, bool, bool, i32)> = self
             .ctx
             .own_cities
             .iter()
@@ -245,15 +252,19 @@ impl Planner<'_> {
                     return None;
                 }
                 let has_workshop = data::has_building(&d.buildings, BuildingKind::Workshop);
-                Some((city.id, has_workshop))
+                let has_granary = data::has_building(&d.buildings, BuildingKind::Granary);
+                Some((city.id, has_workshop, has_granary, city.population))
             })
             .collect();
-        if missing.is_empty() || missing.len() > 3 {
+        if missing.is_empty() || missing.len() > 4 {
             return;
         }
         let forge = building(BuildingKind::Forge);
-        for (id, has_workshop) in missing {
-            if spare_iron > 0 || !has_workshop {
+        let granary = building(BuildingKind::Granary);
+        for (id, has_workshop, has_granary, pop) in missing {
+            if has_workshop && pop < 4 && !has_granary {
+                steps.push((id, granary));
+            } else if spare_iron > 0 || !has_workshop {
                 steps.push((id, forge));
             }
         }

@@ -1881,7 +1881,7 @@ impl Planner<'_> {
                     .iter()
                     .find(|s| s.resource == legatum_core::resources::Resource::Iron)
                     .map_or(0, |s| s.spare);
-                if wins_now || (spare_iron <= 0 && city.population < 4) {
+                if wins_now || spare_iron <= 0 {
                     raze.push(city.id);
                     continue;
                 }
@@ -4050,17 +4050,18 @@ impl Planner<'_> {
                             .iter()
                             .find(|s| s.resource == legatum_core::resources::Resource::Iron)
                             .map_or(0, |s| s.spare);
-                        let goal_delay = if !self.goal_pending() || missing == 0 {
-                            1800
-                        } else if missing == 1 {
-                            1200
-                        } else if missing == 2 {
-                            600
-                        } else {
+                        if !self.goal_pending() || missing == 0 || spare_iron <= missing as i32 {
                             0
-                        };
-                        let iron_delay = if spare_iron <= missing as i32 { 600 } else { 0 };
-                        (value - goal_delay - iron_delay).max(0)
+                        } else {
+                            let goal_delay = if missing == 1 {
+                                1600
+                            } else if missing == 2 {
+                                800
+                            } else {
+                                0
+                            };
+                            (value - goal_delay).max(0)
+                        }
                     } else {
                         value
                     };
