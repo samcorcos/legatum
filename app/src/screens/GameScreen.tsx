@@ -1,7 +1,7 @@
 import { awayLine, awayPlayers } from '../awayPlayers';
 import { CelebrationProvider, MomentLane } from '../celebrate/MomentLane';
 import { PeopleIntro } from '../celebrate/PeopleIntro';
-import { lazy, memo, Suspense, useEffect, useState, type ComponentType } from 'react';
+import { lazy, memo, Suspense, useCallback, useEffect, useState, type ComponentType } from 'react';
 import { warmDiplomacyArt, warmSmallArt, warmTechTreeArt } from '../artWarm';
 import { isReadOnlyObserver, isSeatEliminated, seatSpectator, useGame } from '../store';
 import { MapCanvas } from '../map/MapCanvas';
@@ -90,6 +90,8 @@ import { Advisor } from '../ui/Advisor';
 import { ObserverBar } from '../ui/ObserverBar';
 import { ReclaimSeatButton } from '../ui/ReclaimSeatButton';
 import '../ui/sidebar.css';
+import '../ui/phoneLayout.css';
+import { PhoneSheet } from '../ui/PhoneSheet';
 
 export function GameErrorToast() {
   const error = useGame((s) => s.error);
@@ -124,10 +126,16 @@ const MemoGameErrorToast = memo(GameErrorToast);
 
 const RightSidebar = memo(function RightSidebar() {
   const phone = usePhoneLayout();
+  // On a phone, This Turn opens the turn's details (orders, warnings, cities) in a bottom sheet.
+  const [details, setDetails] = useState(false);
+  const openDetails = useCallback(() => { useGame.getState().select(null); setDetails(true); }, []);
+  const selection = useGame((s) => s.selection);
+  useEffect(() => { if (selection) setDetails(false); }, [selection]);
   return (
     <aside className="right-sidebar" aria-label="Empire sidebar">
-      <SeatBar race={<VpTrack showGoal={!phone} />} />
+      <SeatBar race={<VpTrack showGoal={!phone} />} onOpenDetails={phone ? openDetails : undefined} />
       {phone && <Minimap />}
+      {phone && details && <PhoneSheet label="This turn" onClose={() => setDetails(false)}><SeatBar phoneDetails /></PhoneSheet>}
       <PingControl />
     </aside>
   );
@@ -137,19 +145,36 @@ const SelectionDock = memo(function SelectionDock() {
   const views = useGame((s) => s.views);
   const seat = useGame((s) => s.seat);
   const selection = useGame((s) => s.selection);
+  const phone = usePhoneLayout();
   const view = views?.[seat];
   if (!view) return null;
   const unit = selection?.kind === 'unit' ? view.units.find((u) => u.id === selection.id) : null;
   const city = selection?.kind === 'city' ? view.cities.find((c) => c.id === selection.id) : null;
   const plane = selection?.kind === 'air' ? view.aircraft?.find((a) => a.id === selection.id) : null;
   const airCity = plane ? view.cities.find((c) => c.id === plane.city) : null;
+  const panel = <>
+    {unit && <UnitPanel unit={unit} view={view} />}
+    {plane && airCity && <AirWing city={airCity} view={view} planeId={plane.id} />}
+    {city && <CityPanel city={city} view={view} />}
+  </>;
+  // A phone shows the selection in a bottom sheet over the map's lower part, so the map stays in view above it.
+  if (phone) return (
+    <div className="command-docks">
+      <div className="left-dock" data-overlay-slot="selection-dock">
+        {(unit || (plane && airCity) || city) && <PhoneSheet key={`${selection?.kind}-${selection?.id}`}
+          label={city ? city.name : unit ? unit.kind : 'Air wing'} onClose={() => useGame.getState().select(null)}
+          peek={unit && <>
+            <div className="phone-peek-title"><b>{unit.kind}</b><span>Health {unit.hp} · Moves {unit.moves_left}/{unit.max_moves}</span></div>
+            <UnitPanel unit={unit} view={view} peek />
+          </>}>{panel}</PhoneSheet>}
+      </div>
+    </div>
+  );
   return (
     <div className="command-docks">
       <div className="left-dock" data-overlay-slot="selection-dock">
         {selection && <button className="btn quiet selection-close touch-only" onClick={() => useGame.getState().select(null)}>Close selection</button>}
-        {unit && <UnitPanel unit={unit} view={view} />}
-        {plane && airCity && <AirWing city={airCity} view={view} planeId={plane.id} />}
-        {city && <CityPanel city={city} view={view} />}
+        {panel}
       </div>
     </div>
   );

@@ -15,7 +15,7 @@ import { discoveriesUsed } from './advisorDiscovery';
 import { pendingResearchQueue } from '../orders';
 import { advisorSuggestion, eraEntryFromReport, practiceKind, useAdvisor, type AdvisorTarget, type PracticeKind } from './advisorModel';
 import { useCoarsePointer } from './useCoarsePointer';
-import { usePhoneLayout } from './usePhoneLayout';
+import { PHONE_LAYOUT_QUERY, usePhoneLayout } from './usePhoneLayout';
 import './Advisor.css';
 
 function productionCard(value?: string): HTMLElement | null {
@@ -220,7 +220,7 @@ export function AdvisorRing({ target, still, placed, onTargetKind }: { target: A
   useEffect(() => {
     if (!target) { setRect(null); onKindRef.current?.('default'); return; }
     // Null, not '': a new target whose first measure finds nothing (a tile under a panel) must still clear the old ring.
-    let frame = 0, last: string | null = null, lastKind: TargetAnchorKind | null = null, marked: HTMLElement | null = null;
+    let frame = 0, last: string | null = null, lastKind: TargetAnchorKind | null = null, marked: HTMLElement | null = null, jumped = false;
     const measure = () => {
       // A control that only shows on hover (a technology's +) stays shown while the advisor points at it.
       const el = target.kind === 'control' && target.name === 'queueTech' ? targetElement(target) : null;
@@ -228,22 +228,30 @@ export function AdvisorRing({ target, still, placed, onTargetKind }: { target: A
       const next = targetRect(target);
       const key = next ? `${next.x},${next.y},${next.width},${next.height}` : '';
       if (key !== last) { last = key; setRect(next); }
+      // A phone's card, race strip, sheet and turn bar cover much of the map: a tile the step names that is hidden
+      // under them (or off screen) is brought into the clear part of the map once.
+      if (!next && target.kind === 'tile' && !jumped && globalThis.matchMedia?.(PHONE_LAYOUT_QUERY)?.matches) {
+        jumped = true;
+        useGame.getState().jumpTo(target.hex, true);
+      }
       const kind = target.kind === 'control' ? targetAnchorKind(targetElement(target)) : 'default';
       if (kind !== lastKind) { lastKind = kind; onKindRef.current?.(kind); }
       // The map camera can glide and pan; follow it on every frame.
       frame = requestAnimationFrame(measure);
     };
     measure();
-    // A build card or technology further down its list is brought into view once, inside its own panel.
-    const scroll = window.setTimeout(() => {
+    // A build card or technology further down its list is brought into view inside its own panel; checked again
+    // once a phone's sheet has slid up and has its height.
+    const bringIntoView = () => {
       if (target.kind !== 'control') return;
       const el = targetElement(target), r = el?.getBoundingClientRect();
-      // A tree node can sit cut off at the edge of the tree's own scroll area while still inside the window.
-      const box = el?.closest('.tree-scroll')?.getBoundingClientRect();
+      // A tree node, or a build card in a phone's sheet, can sit cut off at the edge of its own scroll area while still inside the window.
+      const box = el?.closest('.tree-scroll, .phone-sheet-body')?.getBoundingClientRect();
       const clipped = !!box && !!r && (r.top < box.top || r.bottom > box.bottom || r.left < box.left || r.right > box.right);
       if (el && r && (r.top < 0 || r.bottom > innerHeight || clipped || !targetRect(target))) el.scrollIntoView({ block: clipped ? 'nearest' : 'center', inline: 'nearest' });
-    }, 150);
-    return () => { cancelAnimationFrame(frame); window.clearTimeout(scroll); marked?.removeAttribute('data-advisor-target'); };
+    };
+    const scrolls = [150, 600].map((delay) => window.setTimeout(bringIntoView, delay));
+    return () => { cancelAnimationFrame(frame); scrolls.forEach((t) => window.clearTimeout(t)); marked?.removeAttribute('data-advisor-target'); };
   }, [target?.kind, target?.kind === 'tile' ? `${target.hex.q},${target.hex.r}` : target?.kind === 'control' ? `${target.name}:${target.value}` : '']);
   if (!rect) return null;
   return <div className={`advisor-ring${rect.tile ? ' map-target' : ''}${placed ? ' advisor-ring--place' : ''}${still ? ' still' : ''}`} data-testid="advisor-ring" aria-hidden="true"
@@ -407,6 +415,11 @@ export function Advisor() {
           previous = 'none';
           setPlaceRect(null);
         }
+      } else if (el && globalThis.matchMedia?.(PHONE_LAYOUT_QUERY)?.matches) {
+        // A phone keeps the card in its slot under the race strip (phoneLayout.css): the map moves what it names into
+        // view below it, and a card that dodged lower would cover the sheet with the control it asks for.
+        if (cardTop !== null) setCardTop(null);
+        if (cardLeft !== null) setCardLeft(null);
       } else if (el) {
         const box = el.getBoundingClientRect();
         const step = suggestion.steps[suggestion.current];

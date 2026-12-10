@@ -2,7 +2,8 @@
 
 Goal: play Legatum on a phone or tablet in its browser, solo against AIs or in an online game, with the same engine
 and rules as everywhere else. There is no native app: the desktop and iOS apps were dropped on 2026-11-22 and the
-web build is the only way to play.
+web build is the only way to play. A later native shell for the app stores is proposed in issue 1343 and waits on the
+results of this plan's first increments.
 
 Not a target yet: the README says the game is made for a laptop or desktop with a keyboard and mouse. This plan is
 what it takes to change that.
@@ -28,6 +29,11 @@ what it takes to change that.
 ## Increments (skateboard first)
 
 Target devices (user, 2026-09-27): iPhone first, iPad comes along almost for free, Android is nice to have.
+
+Status (2026-12-10): the phone layout (`ui/phoneLayout.css`, `ui/PhoneSheet.tsx`) gives increment 1's turn controls
+and part of increment 2: a selection bottom sheet, a bottom turn bar, the race strip and the advisor working end to end
+on turn 1 (`e2e/phone-turn-one.spec.ts`). Not yet done: the full-screen takeovers (Score ledger, Diplomacy) on a phone,
+phone landscape, and a full game on a real iPhone.
 
 1. **Skateboard: touch-playable on iPhone.** Touch map controls, tap-for-breakdowns and on-screen turn controls; a
    solo game playable end to end in iPhone Safari.
