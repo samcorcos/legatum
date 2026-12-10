@@ -641,7 +641,10 @@ fn refine_diplomacy(
     }
     let dogpile_peace = matches!(
         faction,
-        legatum_core::Faction::Mongols | legatum_core::Faction::Rome | legatum_core::Faction::Inca
+        legatum_core::Faction::Mongols
+            | legatum_core::Faction::Rome
+            | legatum_core::Faction::Inca
+            | legatum_core::Faction::Sparta
     ) && ctx.active_wars >= 2
         && (base.values[6] < 0 || ctx.threatened_cities > 0);
     let override_decline = byz_cap_threatened || dogpile_peace;

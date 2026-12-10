@@ -75,7 +75,7 @@ mod sparta_war_policy_tests {
         assert_eq!(hard.sparta_march_min_hp, 50);
         assert_eq!(hard.recover_hp, 50);
         assert_eq!(hard.sparta_capture_heal_forecast, 1);
-        assert_eq!(hard.army_hard_extra, 0);
+        assert_eq!(hard.army_hard_extra, 2);
     }
 
     #[test]

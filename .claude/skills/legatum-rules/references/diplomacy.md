@@ -188,7 +188,10 @@ says whether it is on.
   or Open Borders. Both empires must have revealed the resource, and the supplier must have sufficient own `exportable_spare`
   (imported supply cannot be re-exported; cumulative same-turn and pending outgoing proposals are checked). `resources::supplied`
   applies `resources::effective_resource_transfers` capped at each supplier's non-levied deposit supply in insertion order
-  so supply is never minted, and `SupplyView::supplied` lists active imports and exports. Active leases decrement at each
+  so supply is never minted, and `SupplyView::supplied` lists active imports and exports. View-only
+  `DiplomacyView::effective_resource_transfers` exposes those same signed per-counterparty deliveries
+  for the viewer (`(counterparty, resource, +delivered | -delivered)`, omitted/empty when deals are off).
+  Active leases decrement at each
   turn boundary, cancel immediately on War, elimination, or supplier Levy, and refresh `resources::update_supply` after
   `diplomacy::resolve_boundary` so expiry/cancellation naturally idles newest users. `DiplomacyView::spare_supply` exposes
   each met living empire's `exportable_spare` for mutually revealed strategic resources when deals are on.

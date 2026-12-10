@@ -708,6 +708,7 @@ pub(crate) fn determinize_with(
         s.superseded = d.superseded.clone();
         s.peace_cooldowns = d.peace_cooldowns.clone();
         s.gpt_deals = d.gpt_deals.clone();
+        s.resource_deals = d.resource_deals.clone();
         // The rules the game runs under: this team's open calls are public to it, the others' unknown.
         s.calls = d.calls.clone();
         s.next_proposal_id = d
