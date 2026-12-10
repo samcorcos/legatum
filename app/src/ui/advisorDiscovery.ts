@@ -1,6 +1,6 @@
 /** One-time lessons for useful optional controls, independent of the Hard AI's chosen orders. */
 import { cityAutomationFocus, isExploring } from '../automation';
-import { improvementName, isGrow, isHorseMounted, itemKey, itemName, siegeExplained, SIEGE_USES_IRON } from '../data';
+import { improvementName, isGrow, isHorseMounted, isNoGoldPlayer, itemKey, itemName, siegeExplained, SIEGE_USES_IRON } from '../data';
 import { siegeTier } from '../combat';
 import { dealsOn } from '../deals';
 import { empireTitle, headNameIfMet } from '../empires';
@@ -251,8 +251,11 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     team !== v.team && v.players.some((p) => p.team === team && p.alive));
   if (!ctx.phone && !ctx.selection && metRival != null && available('diplomacy')) {
     const rivalName = empireTitle(v, metRival);
+    const noGold = isNoGoldPlayer(v);
     const why = dealsOn(v)
-      ? 'Open Diplomacy to check relations, offer Peace or an Alliance, trade Gold or Open Borders, or declare War.'
+      ? (noGold
+          ? 'Open Diplomacy to check relations, offer Peace, Open Borders or an Alliance, or declare War.'
+          : 'Open Diplomacy to check relations, offer Peace or an Alliance, trade Gold or Open Borders, or declare War.')
       : 'Open Diplomacy to check relations, offer Peace or an Alliance, or declare War.';
     const instruction = ctx.touch
       ? `Tap ${rivalName} in the leader ribbon to open Diplomacy.`
@@ -272,10 +275,15 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       const peaceOnly = dealKindsFor(dealRival).every((k) => k === 'Peace');
       const members = v.players.filter((p) => p.team === dealRival && p.alive);
       const canQuote = !!ctx.canSuggestDeal && members.length > 0 && members.every((p) => !p.is_human);
+      const noGold = isNoGoldPlayer(v);
       const instruction = ctx.touch
         ? `Tap ${rivalName} in the leader ribbon, then Make a deal.`
         : `Click ${rivalName} in the leader ribbon, then Make a deal.`;
-      const why = canQuote
+      const why = noGold
+        ? (peaceOnly
+            ? 'Offer Peace or trade strategic resources in Diplomacy.'
+            : 'Offer Open Borders, an Alliance, or strategic resources in Diplomacy.')
+        : canQuote
         ? (peaceOnly
             ? 'Offer Peace with Gold or Gold a turn on either side. Press What would it take? to see the price they accept.'
             : 'Offer Open Borders or an Alliance with Gold or Gold a turn on either side. Press What would it take? to see the price they accept.')

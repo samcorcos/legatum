@@ -2,12 +2,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   bordersOpen,
+  canGiftTo,
   clampDealGold,
   clampDealGpt,
   clampDealResource,
   freeExportableResource,
   freeGold,
   freeGpt,
+  giftRecipient,
   goldForViewer,
   gptForViewer,
   incomingOfferHeadline,
@@ -293,5 +295,34 @@ describe('strategic resource leases', () => {
       [],
     );
     expect(bundleForecasts.some((f) => f.error?.includes('No single empire on that team'))).toBe(true);
+  });
+
+  it('selects a living Gold-using recipient on a mixed Inca team and blocks gifts from or to pure Inca', () => {
+    const mixed = {
+      team: 0,
+      me: 0,
+      economy: { gold: 100, gold_per_turn: { total: 10, parts: [] } },
+      players: [
+        { id: 0, team: 0, faction: 'Rome', alive: true },
+        { id: 1, team: 1, faction: 'Inca', alive: true },
+        { id: 2, team: 1, faction: 'Switzerland', alive: true },
+        { id: 3, team: 2, faction: 'Inca', alive: true },
+      ],
+      diplomacy: {
+        deals: true,
+        met: [1, 2],
+        relations: [
+          { a: 0, b: 1, state: 'Peace' },
+          { a: 0, b: 2, state: 'Peace' },
+        ],
+      },
+    } as unknown as PlayerView;
+    expect(giftRecipient(mixed, 1)).toBe(2);
+    expect(canGiftTo(mixed, 1)).toBe(true);
+    expect(giftRecipient(mixed, 2)).toBeNull();
+    expect(canGiftTo(mixed, 2)).toBe(false);
+    // When the viewer is Inca, no Gold gift is allowed.
+    const incaViewer = { ...mixed, me: 3, team: 2 } as unknown as PlayerView;
+    expect(canGiftTo(incaViewer, 1)).toBe(false);
   });
 });

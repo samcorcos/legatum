@@ -247,6 +247,23 @@ describe('feature discovery', () => {
     } finally { useAdvisor.setState(old, true); }
   });
 
+  it('omits Gold trading copy in Diplomacy and Deals discovery lessons for moneyless Inca', async () => {
+    const { ctx, view } = await fixture();
+    view.players = view.players.map((p) => (p.id === view.me ? { ...p, faction: 'Inca' } : p));
+    view.diplomacy.deals = true;
+    view.diplomacy.met = [1];
+    view.diplomacy.actions = [
+      { order: { type: 'ProposeTreaty', to: 1, kind: 'OpenBorders' }, effective_turn: view.turn + 1, cost: 0, blocked_reason: null },
+    ];
+    const baseCtx = { ...ctx, selection: null, canSuggestDeal: true };
+    const dip = discoverySuggestion(baseCtx, [...seen, 'cityAutomation'], [], {})!;
+    expect(dip.id).toBe('diplomacy');
+    expect(dip.why).not.toContain('Gold');
+    const deals = discoverySuggestion(baseCtx, [...seen, 'cityAutomation', 'diplomacy'], [], {})!;
+    expect(deals.id).toBe('deals');
+    expect(deals.why).not.toContain('Gold');
+  });
+
   it('teaches pillaging when an eligible unit stands on an enemy improvement, respects learning/priority, and explains Pillage and Repair', async () => {
     const { advisorWhy } = await import('./advisorModel');
     const { ctx, view, city, scout } = await fixture();

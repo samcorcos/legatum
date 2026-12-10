@@ -387,14 +387,13 @@ export function sentOfferGold(p: Pick<PeaceProposal, 'gold' | 'gold_per_turn' | 
 
 /** The player a gift to `team` goes to: its first living member (a gift goes to one empire). */
 export function giftRecipient(view: PlayerView, team: TeamId): PlayerId | null {
-  return empireMembers(view, team).find((p) => p.alive)?.id ?? null;
+  return empireMembers(view, team).find((p) => p.alive && !isNoGoldPlayer(view, p.id))?.id ?? null;
 }
 
-/** A gift to another team is possible: deals on, met, not at War, and both sides use Gold (core `gifts::gift_blocker`). */
+/** A gift to another team is possible: deals on, met, not at War, and both sides have a Gold-using member (core `gifts::gift_blocker`). */
 export function canGiftTo(view: PlayerView, team: TeamId): boolean {
   if (!dealsOn(view) || team === view.team || isNoGoldPlayer(view)) return false;
-  const to = giftRecipient(view, team);
-  if (to === null || isNoGoldPlayer(view, to)) return false;
+  if (giftRecipient(view, team) === null) return false;
   const relation = view.diplomacy.relations.find((r) => (r.a === view.team && r.b === team) || (r.b === view.team && r.a === team));
   const met = view.diplomacy.met === undefined || view.diplomacy.met.includes(team);
   return met && !!relation && relation.state !== 'War';

@@ -256,6 +256,17 @@ it('an Alliance deal shows its upkeep before you send it', () => {
   expect([...table.querySelectorAll('.dt-consequences .cost')].map((li) => li.textContent)).toEqual(['Cost: Upkeep 1 Gold/turn']);
 });
 
+it('omits Gold alliance upkeep and Gold breach cost copy for moneyless Inca', () => {
+  const view = priced();
+  view.players = view.players.map((p) => (p.id === view.me ? { ...p, faction: 'Inca' } : p));
+  useGame.setState({ views: [view] });
+  act(() => root.render(<DiplomacyPanel />));
+  const card = container.querySelector<HTMLElement>('.offer-card')!;
+  expect(card.textContent).not.toContain('Gold/turn');
+  expect(card.textContent).not.toMatch(/costs \d+ Gold/);
+  expect(card.textContent).toContain('is a betrayal');
+});
+
 it('opened for one empire, scrolls to its row and actions unless an offer awaits a reply', () => {
   const scroll = vi.fn();
   const original = window.Element.prototype.scrollIntoView;

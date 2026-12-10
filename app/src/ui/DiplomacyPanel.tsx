@@ -16,7 +16,7 @@ import { empireMembers, empireOfPlayer, empireTitle, isTeamAlive, unitsNearOurs 
 import { playerColor, playerInk } from '../theme';
 import { EmpireMark, EmpireWhere } from './EmpireIdentity';
 import { ALLIANCE_SHARES, allianceTerms, TREATY_TERMS, treatyDefinition } from '../treaties';
-import { FACTION_INFO } from '../data';
+import { FACTION_INFO, isNoGoldPlayer } from '../data';
 import { YIELD_COLORS } from '../theme';
 import { PortraitFrame, PortraitRoundel } from './premium';
 import { RingMedallion, TreatyEmblem } from './ringMedallion';
@@ -74,6 +74,7 @@ export const Terms = ({ items, className }: { items: ForYou[]; className?: strin
  * What an Alliance costs the viewer: its upkeep, stated once as the cost.
  */
 function allianceCosts(action: DiplomaticAction | undefined, view: PlayerView): ForYou[] {
+  if (isNoGoldPlayer(view)) return [];
   const terms = allianceTerms(view.cities.filter((c) => c.owner === view.me).length);
   const upkeep = action?.upkeep ?? terms.upkeep;
   return [{ tone: 'cost', text: `Upkeep ${upkeep} Gold/turn`, icon: 'yield-gold' }];
@@ -328,13 +329,18 @@ function relationText(relation: Relation, view: PlayerView): string[] {
       ? `Peace guaranteed through turn ${relation.guarantee_until - 1}. Earliest War: turn ${relation.guarantee_until}.`
       : 'Declaring War starts it at once.'}`];
   }
+  const noGold = isNoGoldPlayer(view);
   const { breachCost } = allianceTerms(view.cities.filter((c) => c.owner === view.me).length);
   const s = relation.security;
-  const lines = [`Shared sight and open borders; no combat. Allies defend each other at once, and each chooses whether to join the other’s wars. Each of you pays 1 Gold a turn for each of your own cities.`];
+  const lines = [noGold
+    ? `Shared sight and open borders; no combat. Allies defend each other at once, and each chooses whether to join the other’s wars.`
+    : `Shared sight and open borders; no combat. Allies defend each other at once, and each chooses whether to join the other’s wars. Each of you pays 1 Gold a turn for each of your own cities.`];
   if (s) {
     // Leaving costs Gold while the exit (next turn) would land before protected_until.
     lines.push(view.turn + 1 < s.protected_until
-      ? `Protected until turn ${s.protected_until}: leaving before then costs ${breachCost} Gold and is a betrayal. War on an ally is always a betrayal.`
+      ? (noGold
+          ? `Protected until turn ${s.protected_until}: leaving before then is a betrayal. War on an ally is always a betrayal.`
+          : `Protected until turn ${s.protected_until}: leaving before then costs ${breachCost} Gold and is a betrayal. War on an ally is always a betrayal.`)
       : `Signed turn ${s.started_turn}; the protected window has passed, so leaving is free. War on an ally is still a betrayal.`);
   }
   if (relation.guarantee_until > view.turn) {
@@ -369,6 +375,7 @@ export function goldTerm(p: PeaceProposal, view: PlayerView): ForYou[] {
  * attack, the protected window), then gains (green +).
  */
 export function offerForecast(p: PeaceProposal, view: PlayerView, accept: DiplomaticAction | undefined): ForYou[] {
+  const noGold = isNoGoldPlayer(view);
   if (p.kind === 'Trade') {
     const terms = goldTerm(p, view);
     return [
@@ -390,7 +397,9 @@ export function offerForecast(p: PeaceProposal, view: PlayerView, accept: Diplom
       ...(accept ? warLines(accept, view) : []),
       ...costs.filter((l) => l.tone === 'gain'),
       ...costs.filter((l) => l.tone === 'cost'),
-      { tone: 'cost', text: `Leaving within ${protectedTurns} turns costs ${breachCost} Gold and is a betrayal`, icon: 'yield-gold' },
+      noGold
+        ? { tone: 'cost', text: `Leaving within ${protectedTurns} turns is a betrayal`, icon: 'ui-alert' }
+        : { tone: 'cost', text: `Leaving within ${protectedTurns} turns costs ${breachCost} Gold and is a betrayal`, icon: 'yield-gold' },
       ...costs.filter((l) => l.tone === 'note'),
       { tone: 'gain', text: 'You see everything they see, and your units may enter their land', icon: 'effect-insight' },
       { tone: 'gain', text: 'Neither side can attack the other', icon: 'fortify' },
@@ -404,7 +413,8 @@ export function offerForecast(p: PeaceProposal, view: PlayerView, accept: Diplom
     if (closest) lines.push({ tone: 'cost', text: `You can’t attack their ${closest.unit} ${closest.tiles <= 1 ? 'next to' : `${closest.tiles} tiles from`} ${closest.near}${near.length > 1 ? ` (or their ${near.length - 1} other unit${near.length > 2 ? 's' : ''} nearby)` : ''}`, icon: 'unit-spearman' });
   }
   const gold = goldTerm(p, view);
-  lines.push(...(gold.length ? gold : [{ tone: 'note' as const, text: 'Costs no Gold' }]));
+  if (gold.length) lines.push(...gold);
+  else if (!noGold) lines.push({ tone: 'note' as const, text: 'Costs no Gold' });
   lines.push({ tone: 'gain', text: `Peace guaranteed through turn ${view.turn + TREATY_TERMS.guaranteeTurns}; after that either side may declare war`, icon: 'fortify' });
   return lines;
 }
@@ -607,7 +617,7 @@ function OfferCard({ p, view, forecastView, orders, current, ending }: {
         : kind === 'Alliance'
         ? <>
           <p>The Alliance starts in turn {start}. Each empire pays for its own cities. Declining is free.</p>
-          <p>Leaving within {terms.protectedTurns} turns of signing costs <Amount n={terms.breachCost} unit="Gold" /> and is a betrayal; so is declaring war on an ally at any time. A betrayed team won’t ally with its betrayer for {terms.betrayalTurns} turns.</p>
+          <p>Leaving within {terms.protectedTurns} turns of signing {isNoGoldPlayer(view) ? '' : <>costs <Amount n={terms.breachCost} unit="Gold" /> and </>}is a betrayal; so is declaring war on an ally at any time. A betrayed team won’t ally with its betrayer for {terms.betrayalTurns} turns.</p>
         </>
         : <>
           <p>Respond by turn {p.respond_by}. Acceptance now starts Peace in turn {start}, guaranteed through turn {view.turn + TREATY_TERMS.guaranteeTurns}. This turn’s attacks still resolve. {p.gold ? 'The Gold moves when Peace is made. If the payer cannot pay then, the offer ends.' : 'Peace costs no Gold.'}</p>
