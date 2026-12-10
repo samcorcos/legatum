@@ -703,10 +703,7 @@ impl Planner<'_> {
             if !v.at_war(v.me, u.owner)
                 // Gene `snipe_read`: a known sniper's Scout takes a Settler like any troop.
                 && !self.recent_surprise_war(u.owner)
-                && (self.early_settler_escort_active()
-                    && self.peace_settler_capture_chance(u.owner)
-                        < self.decisions.settler_risk_escort
-                    || !self.early_settler_escort_active() && u.kind == UnitKind::Scout)
+                && u.kind == UnitKind::Scout
             {
                 continue;
             }

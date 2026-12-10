@@ -415,7 +415,6 @@ decision_params! {
     settler_chain_priority: 500, 0, 10000, "Hard: extra capital production score for each quiet-opening Settler after Granary";
     settler_raid: 1, 0, 1, "Hard: consider declaring war to capture an exposed rival Settler within its configured reach";
     settler_raid_range: 2, 0, 2, "Hard: exposed rival Settler raid reach (0: adjacent; 1: this turn; 2: this turn or next)";
-    early_settler_escort: 0, 0, 4, "Hard (#1124): while we hold at most this many cities and turn <= 50, raise the flat peace-snipe Settler capture prior from 10% to 50% (above settler_risk_escort=40) so early Settlers request an escort or wait near peaceful rival Scouts/troops, relaxing automatically in the late game (0: off)";
     settler_risk_escort: 40, 1, 200, "Trip exposure at which an exposed Settler seeks an escort or waits";
     settler_risk_avoid: 100, 1, 300, "Trip exposure at which a site becomes a last resort";
     lone_city_radius: 4, 2, 8, "A lone surviving city builds no Settler while an army of a rival at war stands this close (playtest 8.4: eight kept a one-city empire at one city for 94 turns)";
@@ -624,8 +623,8 @@ decision_params! {
         science_containment,
         // Class B batch 6 (#1176).
         rome_colonia, vow_hold,
-        // Retired always-off Class B gene (#961/#1160/#1351).
-        walls_garrison_value,
+        // Retired always-off Class B genes (#961/#1160/#1351/#1287).
+        walls_garrison_value, early_settler_escort,
     ]
 }
 
@@ -959,7 +958,11 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Sparta, "sparta_march_min_hp", 50),
     (Faction::Sparta, "sparta_conquest_bundle", 0),
     (Faction::Sparta, "sparta_force_campaign", 0),
-    (Faction::Sparta, "second_front_temperament", 0),
+    // Hard Sparta (#1050): raise peacetime guard from 0 -> 2 (shared Hard default) and boost mid-game econ/science conversion.
+    (Faction::Sparta, "army_hard_extra", 2),
+    (Faction::Sparta, "production_building_percent", 120),
+    (Faction::Sparta, "research_science_percent", 115),
+    (Faction::Sparta, "research_economy_percent", 110),
     (Faction::Sparta, "march_ignores_dead_war", 0),
     (Faction::Sparta, "march_ignores_second_war", 0),
     (Faction::Sparta, "feudalism_bias", 0),
@@ -2147,7 +2150,7 @@ mod tests {
                 params
                     .decisions_for(Faction::Sparta, AiDifficulty::Hard)
                     .second_front_temperament,
-                0
+                25
             );
         }
 
@@ -2189,7 +2192,7 @@ mod tests {
                 params
                     .decisions_for(Faction::Sparta, AiDifficulty::Hard)
                     .second_front_temperament,
-                0
+                25
             );
         }
 
@@ -2253,7 +2256,7 @@ mod tests {
             legacy_untouched
                 .decisions_for(Faction::Sparta, AiDifficulty::Hard)
                 .second_front_temperament,
-            0
+            25
         );
 
         // (b) Renamed pre-PR dump
@@ -2284,7 +2287,7 @@ mod tests {
             legacy_renamed
                 .decisions_for(Faction::Sparta, AiDifficulty::Hard)
                 .second_front_temperament,
-            0
+            25
         );
 
         // (c) Pre-PR dump with one `faction_overrides` entry
@@ -2318,7 +2321,7 @@ mod tests {
             legacy_with_fo
                 .decisions_for(Faction::Sparta, AiDifficulty::Hard)
                 .second_front_temperament,
-            0
+            25
         );
 
         // Faction-specific equal-default overrides must also win over Hard Rome defaults.
@@ -2455,7 +2458,7 @@ mod tests {
         .planner_decisions();
         assert_eq!(sd.sparta_march_min_hp, 50);
         assert_eq!(sd.recover_hp, 50);
-        assert_eq!(sd.army_hard_extra, 0);
+        assert_eq!(sd.army_hard_extra, 2);
         let rd =
             ScriptedBrain::with_params(Faction::Rome, 1, PlayerId(0), AiDifficulty::Hard, &legacy)
                 .planner_decisions();
