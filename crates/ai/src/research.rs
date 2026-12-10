@@ -195,9 +195,14 @@ impl Planner<'_> {
             .iter()
             .filter(|o| o.turns.is_none_or(|turns| turns <= self.turns_remaining()))
             .map(|o| {
-                let military = is_military_tech(o.tech)
-                    || matches!(o.tech, TechId::IronWorking | TechId::Horsemanship)
-                        && self.mongol_iron_push();
+                let mongol_no_walls = self.mongol_horde()
+                    && self.rule_on(legatum_core::experiments::FactionRule::MongolsNoWalls);
+                let military = (is_military_tech(o.tech)
+                    && !(mongol_no_walls && o.tech == TechId::Masonry))
+                    || matches!(
+                        o.tech,
+                        TechId::BronzeWorking | TechId::IronWorking | TechId::Horsemanship
+                    ) && self.mongol_iron_push();
                 let mut value = self.tech_value_with(o.tech, &signals);
                 if signals.war_plan && military {
                     value += self.decisions.war_lean;
@@ -267,7 +272,9 @@ impl Planner<'_> {
     }
 
     fn mongol_iron_push(&self) -> bool {
-        self.mongol_horde() && !self.view().research.known.contains(&TechId::IronWorking)
+        let known = &self.view().research.known;
+        self.mongol_horde()
+            && (!known.contains(&TechId::IronWorking) || !known.contains(&TechId::Horsemanship))
     }
 
     fn tech_value_with(&self, tech: TechId, s: &Signals) -> i32 {
@@ -659,7 +666,7 @@ impl Planner<'_> {
                     20 + k.military / 2
                         + k.economy / 6
                         + if arms_race { 90 } else { 0 }
-                        + if self.mongol_iron_push() { 250 } else { 0 }
+                        + if self.mongol_iron_push() { 350 } else { 0 }
                 }
                 // Crossbowman, Siege to Walls II and Lumber Mills.
                 TechId::Machinery => {
@@ -1123,5 +1130,34 @@ mod tests {
             bay_val > inland_val + 50 && bay_val < coastal_val,
             "coastal city bordering open Coast ({bay_val}) must rank between landlocked ({inland_val}) and bridge ({coastal_val})"
         );
+    }
+
+    #[test]
+    fn hard_mongols_skips_masonry_under_threat_and_pushes_horsemanship_after_iron_working() {
+        use legatum_core::AiDifficulty::{Hard, Normal};
+        let mk = |f: Faction, known: &[TechId], diff| {
+            let mut v = ViewBuilder::new(24, 16)
+                .faction(f)
+                .known_techs(known)
+                .city(1, ME, off(4, 6), 3)
+                .unit(9, ENEMY, UnitKind::Spearman, off(7, 6))
+                .build();
+            v.diplomacy.legacy = true;
+            let mut p = Planner::new(&v, Knobs::for_faction(f), f, 1);
+            p.difficulty = diff;
+            p.decisions = crate::AiParams::default().decisions_for(f, diff);
+            (p.research_order()[0], p.mongol_iron_push())
+        };
+        let bw_iw = [TechId::BronzeWorking, TechId::IronWorking];
+        assert_eq!(
+            mk(Faction::Mongols, &[], Hard),
+            (TechId::BronzeWorking, true)
+        );
+        assert_eq!(mk(Faction::Athens, &[], Hard).0, TechId::Masonry);
+        assert_eq!(
+            mk(Faction::Mongols, &bw_iw, Hard),
+            (TechId::Horsemanship, true)
+        );
+        assert!(!mk(Faction::Mongols, &bw_iw, Normal).1);
     }
 }

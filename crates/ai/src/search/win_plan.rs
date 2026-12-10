@@ -257,10 +257,10 @@ pub fn refine_turn(
     let ctx = StrategicContext::from_view(view, &base);
 
     // 1. Value-guided tech queue aligned with committed win-plan.
-    refine_research(view, &base, &ctx, posture, &mut orders);
+    refine_research(view, &base, &ctx, faction, posture, &mut orders);
 
     // 2. Strategic diplomacy restraint & peace-seeking when overextended or holding VP.
-    refine_diplomacy(view, &base, &ctx, posture, &mut orders);
+    refine_diplomacy(view, &base, &ctx, faction, posture, &mut orders);
 
     // 3. Value-guided strategic gold spending (unit upgrades + surplus high-ROI buys).
     refine_gold_spending(
@@ -282,6 +282,7 @@ fn refine_research(
     view: &PlayerView,
     base: &PositionFeatures,
     ctx: &StrategicContext,
+    faction: legatum_core::Faction,
     posture: WinPosture,
     orders: &mut Vec<Order>,
 ) {
@@ -391,6 +392,16 @@ fn refine_research(
         return;
     }
 
+    // Preserve Hard Mongols' Keshig tech rush (BronzeWorking -> IronWorking -> Horsemanship).
+    if faction == legatum_core::Faction::Mongols
+        && matches!(
+            hard_top,
+            Some(TechId::BronzeWorking | TechId::IronWorking | TechId::Horsemanship)
+        )
+    {
+        return;
+    }
+
     // If threatened and Hard already picked a military tech, respect Hard's defense pick.
     if ctx.threatened_cities > 0
         && let Some(ht) = hard_top
@@ -436,6 +447,10 @@ fn tech_intrinsic_value(
     let mut val = 40i64; // Base era-step floor.
     let city_mult = i64::from(base.own_cities.clamp(1, 6));
     let mil_urgent = ctx.active_wars > 0 || ctx.threatened_cities > 0 || base.values[6] < -100;
+    let mongol_no_walls = view.faction_of(view.me) == legatum_core::Faction::Mongols
+        && !view
+            .rule_experiments
+            .rule_off(legatum_core::experiments::FactionRule::MongolsNoWalls);
 
     for u in view.research.unlocks.iter().filter(|u| u.tech == tech) {
         match u.item {
@@ -447,6 +462,9 @@ fn tech_intrinsic_value(
                         | BuildingKind::StarFort
                         | BuildingKind::AirDefence
                 ) {
+                    if mongol_no_walls && building != BuildingKind::AirDefence {
+                        continue;
+                    }
                     let mut b = 220i64;
                     if posture == WinPosture::VpHoldDefense || ctx.threatened_cities > 0 {
                         b += 420;
@@ -517,6 +535,7 @@ fn refine_diplomacy(
     view: &PlayerView,
     base: &PositionFeatures,
     ctx: &StrategicContext,
+    faction: legatum_core::Faction,
     posture: WinPosture,
     orders: &mut Vec<Order>,
 ) {
@@ -568,9 +587,10 @@ fn refine_diplomacy(
         );
     }
 
-    // B. Accept favorable peace on VP hold, losing 2+ wars, or threatened Constantinople; veto new
-    // wars if Walls <80% (earliest tier vs <75% repair in `byzantium` and <=60% peace in `diplomacy`).
-    let byz_cap_threatened = view.faction_of(view.me) == legatum_core::Faction::Byzantium
+    // B. Accept favorable peace on VP hold, losing 2+ wars, threatened Constantinople, or Mongol
+    // multi-front war; veto new wars if Constantinople Walls <80% (earliest tier vs <75% repair
+    // in `byzantium` and <=60% peace in `diplomacy`).
+    let byz_cap_threatened = faction == legatum_core::Faction::Byzantium
         && !view
             .rule_experiments
             .rule_off(legatum_core::experiments::FactionRule::ByzantiumCollapse)
@@ -604,13 +624,17 @@ fn refine_diplomacy(
             |o| !matches!(o, Order::DeclareWar { against, .. } if vetoed_targets.contains(against)),
         );
     }
-    if ctx.my_hold || (ctx.active_wars >= 2 && base.values[6] < 0) || byz_cap_threatened {
+    let mongol_dogpile = faction == legatum_core::Faction::Mongols
+        && ctx.active_wars >= 2
+        && (base.values[6] < 0 || ctx.threatened_cities > 0);
+    let override_decline = byz_cap_threatened || mongol_dogpile;
+    if ctx.my_hold || (ctx.active_wars >= 2 && base.values[6] < 0) || override_decline {
         let already_responded: BTreeSet<_> = orders
             .iter()
             .filter_map(|o| match o {
                 Order::RespondToProposal {
                     proposal, accept, ..
-                } if !byz_cap_threatened || *accept => Some(*proposal),
+                } if !override_decline || *accept => Some(*proposal),
                 _ => None,
             })
             .collect();
@@ -1452,5 +1476,101 @@ mod tests {
                 .any(|o| matches!(o, Order::SetResearchQueue { .. })),
             "conflicting scripted SetResearchQueue must be removed when view.research.queue already matches: {t2:?}"
         );
+    }
+
+    #[test]
+    fn hard_mongols_win_plan_research_and_multi_front_peace_controls() {
+        use legatum_core::diplomacy::{PeaceProposal, ProposalId, Relation, RelationState};
+        use legatum_core::{Faction, PlayerId};
+
+        let mut rv = ViewBuilder::new(24, 16)
+            .faction(Faction::Mongols)
+            .known_techs(&[TechId::BronzeWorking, TechId::IronWorking])
+            .city(1, ME, Hex::new(4, 6), 4)
+            .build();
+        rv.turn = 20;
+        let kept = refine_turn(
+            &mut WinPlanMemory::default(),
+            &rv,
+            vec![Order::SetResearchQueue {
+                techs: vec![TechId::Horsemanship, TechId::Writing],
+            }],
+        );
+        assert!(
+            matches!(kept.first(), Some(Order::SetResearchQueue { techs }) if techs.first() == Some(&TechId::Horsemanship))
+        );
+
+        let e2 = PlayerId(3);
+        let mut dv = ViewBuilder::new(24, 16)
+            .faction(Faction::Mongols)
+            .city(1, ME, Hex::new(4, 6), 5)
+            .city(10, ENEMY, Hex::new(14, 6), 5)
+            .city(11, e2, Hex::new(14, 12), 5)
+            .unit(90, ENEMY, UnitKind::Cataphract, Hex::new(6, 6))
+            .build();
+        let mut p2 = dv.players.iter().find(|p| p.id == ENEMY).unwrap().clone();
+        (p2.id, p2.team, dv.turn, dv.diplomacy.legacy) = (e2, TeamId(3), 85, false);
+        dv.players.push(p2);
+        let (me_t, t1, t2) = (dv.team, dv.team_of(ENEMY), dv.team_of(e2));
+        dv.diplomacy.relations = [t1, t2]
+            .map(|o| Relation {
+                a: me_t.min(o),
+                b: me_t.max(o),
+                state: RelationState::War,
+                effective_turn: 70,
+                guarantee_until: 0,
+                version: 1,
+                security: None,
+                war_id: Some(1),
+                declarers: vec![o],
+            })
+            .into();
+        *dv.standings = [(me_t, ME), (t1, ENEMY), (t2, e2)]
+            .map(|(team, p)| TeamStanding {
+                team,
+                members: vec![p],
+                vp: 2,
+                target: 10,
+                victory_hold: None,
+            })
+            .into();
+        let pid = ProposalId(77);
+        dv.diplomacy.proposals.push(PeaceProposal {
+            explanation: None,
+            id: pid,
+            kind: TreatyKind::Peace,
+            from: t2,
+            to: me_t,
+            proposer: e2,
+            created_turn: 85,
+            respond_by: 90,
+            relation_version: 1,
+            gold: 0,
+            gold_per_turn: 0,
+            resources: Vec::new(),
+            consents: vec![t2],
+            needs: vec![me_t],
+            required_teams: vec![t2, me_t],
+        });
+        let decline = vec![Order::RespondToProposal {
+            proposal: pid,
+            accept: false,
+            explanation: None,
+        }];
+        let accepted = |v: &PlayerView| {
+            refine_turn(&mut WinPlanMemory::default(), v, decline.clone())
+                .iter()
+                .any(|o| matches!(o, Order::RespondToProposal { proposal, accept: true, .. } if *proposal == pid))
+        };
+        assert!(accepted(&dv), "2-front war overrides prior decline");
+        let mut hold_v = dv.clone();
+        hold_v.standings[2].victory_hold = Some(VictoryHold {
+            turns_held: 1,
+            turns_needed: 5,
+        });
+        assert!(!accepted(&hold_v), "VP-hold proposer stays declined");
+        let mut one_v = dv.clone();
+        one_v.diplomacy.relations.retain(|r| r.between(me_t, t2));
+        assert!(!accepted(&one_v), "1v1 war control keeps prior decline");
     }
 }

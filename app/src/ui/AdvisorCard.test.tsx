@@ -88,26 +88,19 @@ it('rings the card itself for a research step, even when it is already queued', 
   for (const name of ['tech', 'queueTech'] as const) expect(targetElement({ kind: 'control', name, value: second.tech })?.classList.contains('tree-node')).toBe(true);
 });
 
-it.each([false, true])('targets the + button on touch and the card on desktop when teaching queue append (touch: %s)', (touch) => {
+it.each([false, true])('targets the + button, not the card, when teaching queue append (touch: %s)', (touch) => {
   vi.stubGlobal('matchMedia', () => ({ matches: touch, addEventListener: () => {}, removeEventListener: () => {} }));
   const [first, second] = view.research.available;
   const onReplace = vi.fn(), onQueue = vi.fn();
   render(<dialog className="tech-modal" open><TechTree view={view} faction="Athens" queue={[first.tech]} schedule={[]} goal={null} locked={false}
     onResearchNow={() => {}} onReplace={onReplace} onQueue={onQueue} onRemove={() => {}} onGoal={() => {}} /></dialog>);
+  // A plain click on the card would replace the path, so the ring sits on + for mouse and touch alike.
   const target = targetElement({ kind: 'control', name: 'queueTech', value: second.tech });
-  expect(target).not.toBeNull();
-  if (touch) {
-    expect(target?.classList.contains('tn-add-queue')).toBe(true);
-    expect(target?.dataset.techAdd).toBe(second.tech);
-    fireEvent.click(target!);
-    expect(onQueue).toHaveBeenCalledWith(second.tech);
-    expect(onReplace).not.toHaveBeenCalled();
-  } else {
-    expect(target?.classList.contains('tree-node')).toBe(true);
-    fireEvent.click(target!, { shiftKey: true });
-    expect(onQueue).toHaveBeenCalledWith(second.tech);
-    expect(onReplace).not.toHaveBeenCalled();
-  }
+  expect(target?.classList.contains('tn-add-queue')).toBe(true);
+  expect(target?.dataset.techAdd).toBe(second.tech);
+  fireEvent.click(target!);
+  expect(onQueue).toHaveBeenCalledWith(second.tech);
+  expect(onReplace).not.toHaveBeenCalled();
 });
 
 it('finds real unit action buttons on mounted panels', () => {

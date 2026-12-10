@@ -14,7 +14,6 @@
 
 mod determinize;
 pub mod joint_tactics;
-pub mod tactics;
 pub mod value_fn;
 pub mod win_plan;
 
@@ -84,15 +83,6 @@ pub struct SearchConfig {
     pub stances: bool,
     #[serde(default)]
     pub stance_horizon: u32,
-    /// `x`: move-level tactical search on city attacks (`tactics.rs`), resolved this turn
-    /// and scored by `material` after `tactic_horizon` Standard turns (`xh=`, default 3).
-    #[serde(default)]
-    pub tactics: bool,
-    #[serde(default)]
-    pub tactic_horizon: u32,
-    /// `xc`: tactical rollouts scored by `material_captures` instead of `material`.
-    #[serde(default)]
-    pub tactic_captures: bool,
     /// `z`: the first plan's review is delayed by the seat number (modulo the review interval),
     /// so several search seats don't all search on the same turn (the app, pillar 7).
     #[serde(default)]
@@ -158,9 +148,6 @@ impl Default for SearchConfig {
             fronts: false,
             stances: false,
             stance_horizon: 4,
-            tactics: false,
-            tactic_horizon: 3,
-            tactic_captures: false,
             stagger: false,
             rollout_policy: 0,
             proxy_rivals: 0,
@@ -248,9 +235,6 @@ impl SearchConfig {
                 "f" => c.fronts = true,
                 "s" => c.stances = true,
                 "sh" => c.stance_horizon = num()?.clamp(1, 40),
-                "x" => c.tactics = true,
-                "xh" => c.tactic_horizon = num()?.clamp(1, 40),
-                "xc" => c.tactic_captures = true,
                 "z" => c.stagger = true,
                 "r" => c.rollout_policy = num()?.min(4) as u8,
                 "a" => c.proxy_rivals = num()?.min(16) as u8,
@@ -263,7 +247,7 @@ impl SearchConfig {
                 "omniscient" => c.omniscient = true,
                 _ => {
                     return Err(format!(
-                        "unknown search option '{part}' (k, h, d, o, oh, v, t, e, p, w, g, f, s, sh, x, xh, xc, z, r, a, c, y, jt, jtb, vf, wp, omniscient)"
+                        "unknown search option '{part}' (k, h, d, o, oh, v, t, e, p, w, g, f, s, sh, z, r, a, c, y, jt, jtb, vf, wp, omniscient)"
                     ));
                 }
             }
@@ -306,12 +290,6 @@ impl SearchConfig {
         }
         if self.stances {
             s += &format!("-s{}", self.stance_horizon);
-        }
-        if self.tactics {
-            s += &format!("-x{}", self.tactic_horizon);
-            if self.tactic_captures {
-                s += "c";
-            }
         }
         if self.stagger {
             s += "-z";
@@ -758,12 +736,6 @@ pub fn rollout_with(
 /// minus the same for every team at war with us (a lost game is far below any material).
 pub fn material(state: &GameState, me: PlayerId) -> i32 {
     material_weighted(state, me, 200, 1)
-}
-
-/// `material` with cities and city HP weighted three and four times as much: a capture or a
-/// battered city outweighs the units it cost (tactical option `xc`).
-pub fn material_captures(state: &GameState, me: PlayerId) -> i32 {
-    material_weighted(state, me, 600, 4)
 }
 
 /// Material with `city` points per city and `hp_x2` half-points per city HP.

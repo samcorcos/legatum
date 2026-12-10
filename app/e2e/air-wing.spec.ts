@@ -337,11 +337,15 @@ for (const size of SIZES) {
     test('a finished Fighter announces its job, and the report keeps it', async ({ page }) => {
       await start(page, { enemies: false, planes: [], producing: 'Fighter' });
       await endPlanning(page);
-      // The turn's bigger moments play first; the aircraft card follows.
+      // A first Fighter has a held introduction before the timed aircraft-ready card.
+      const intro = page.getByRole('dialog', { name: 'Introducing the Fighter' });
+      await intro.getByRole('button', { name: /^Continue/ }).click();
       const card = page.locator('.moment-card', { hasText: 'Fighter ready' });
       await expect(card).toContainText('Aircraft ready · Waypost Seven', { timeout: 25_000 });
-      await expect(card).toContainText('On guard it intercepts enemy air strikes within 4 tiles of its city');
-      await expect(card).toContainText('Order it to strike enemies within 5 tiles instead');
+      const guardRole = 'On guard it intercepts enemy air strikes within 4 tiles of its city';
+      const strikeRole = 'Order it to strike enemies within 5 tiles instead';
+      await expect(card).toContainText(guardRole);
+      await expect(card).toContainText(strikeRole);
       await expect(card.locator('img.moment-wonder-art')).toBeVisible();
       // The title is short ("Fighter ready"); the city rides in the kicker. The body may scroll, but the buttons stay
       // pinned and on screen at every window size (8.9.4 review: the 1000x600 card hid them).
@@ -367,6 +371,11 @@ for (const size of SIZES) {
       expect(await store(page, (s) => s.air.plane)).toBe(fighterId);
       await plane(page, fighterId!).getByRole('button', { name: 'Stay on guard' }).click();
       await expect(page.getByTestId('air-watch')).toContainText('Fighter on guard');
+      await page.getByRole('button', { name: /^Turn report/ }).click();
+      const report = page.getByRole('complementary', { name: 'Turn report' });
+      await report.getByRole('button', { name: /Waypost Seven completed Fighter/ }).click();
+      await expect(report.getByText(guardRole)).toBeVisible();
+      await expect(report.getByText(strikeRole)).toBeVisible();
     });
   });
 }

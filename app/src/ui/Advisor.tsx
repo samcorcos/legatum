@@ -116,11 +116,10 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
       ?? first('dialog.tech-modal[open] .tree-node.researching');
     case 'queueTech': {
       const modal = document.querySelector<HTMLElement>('dialog.tech-modal[open]');
-      // On touch, + is always visible and the step says "Tap +", so ring the + button instead of the card (which replaces the path).
-      if (globalThis.matchMedia?.('(hover: none), (pointer: coarse)')?.matches) {
-        const add = [...(modal?.querySelectorAll<HTMLElement>('button.tn-add-queue') ?? [])].find((el) => el.dataset.techAdd === target.value);
-        if (add) return add;
-      }
+      // Ring the + button, not the card: a plain click on the card replaces the research path, so a player who clicks
+      // the ringed card loses the queue and the step asks again. With a mouse the ring keeps the + shown (research.css).
+      const add = [...(modal?.querySelectorAll<HTMLElement>('button.tn-add-queue') ?? [])].find((el) => el.dataset.techAdd === target.value);
+      if (add) return add;
       const node = [...(modal?.querySelectorAll<HTMLElement>('.tree-node') ?? [])].find((el) => el.dataset.tech === target.value);
       return node ?? null;
     }
@@ -221,8 +220,11 @@ export function AdvisorRing({ target, still, placed, onTargetKind }: { target: A
   useEffect(() => {
     if (!target) { setRect(null); onKindRef.current?.('default'); return; }
     // Null, not '': a new target whose first measure finds nothing (a tile under a panel) must still clear the old ring.
-    let frame = 0, last: string | null = null, lastKind: TargetAnchorKind | null = null;
+    let frame = 0, last: string | null = null, lastKind: TargetAnchorKind | null = null, marked: HTMLElement | null = null;
     const measure = () => {
+      // A control that only shows on hover (a technology's +) stays shown while the advisor points at it.
+      const el = target.kind === 'control' && target.name === 'queueTech' ? targetElement(target) : null;
+      if (el !== marked) { marked?.removeAttribute('data-advisor-target'); el?.setAttribute('data-advisor-target', ''); marked = el; }
       const next = targetRect(target);
       const key = next ? `${next.x},${next.y},${next.width},${next.height}` : '';
       if (key !== last) { last = key; setRect(next); }
@@ -241,7 +243,7 @@ export function AdvisorRing({ target, still, placed, onTargetKind }: { target: A
       const clipped = !!box && !!r && (r.top < box.top || r.bottom > box.bottom || r.left < box.left || r.right > box.right);
       if (el && r && (r.top < 0 || r.bottom > innerHeight || clipped || !targetRect(target))) el.scrollIntoView({ block: clipped ? 'nearest' : 'center', inline: 'nearest' });
     }, 150);
-    return () => { cancelAnimationFrame(frame); window.clearTimeout(scroll); };
+    return () => { cancelAnimationFrame(frame); window.clearTimeout(scroll); marked?.removeAttribute('data-advisor-target'); };
   }, [target?.kind, target?.kind === 'tile' ? `${target.hex.q},${target.hex.r}` : target?.kind === 'control' ? `${target.name}:${target.value}` : '']);
   if (!rect) return null;
   return <div className={`advisor-ring${rect.tile ? ' map-target' : ''}${placed ? ' advisor-ring--place' : ''}${still ? ' still' : ''}`} data-testid="advisor-ring" aria-hidden="true"

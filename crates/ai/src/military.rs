@@ -2743,7 +2743,29 @@ impl Planner<'_> {
             self.go_to(u, city.pos);
             return true;
         }
-        if u.pos.distance(city.pos) <= HOME_RADIUS
+        let siege_attacker_dist = |h: Hex| -> i32 {
+            let v = self.view();
+            self.ctx
+                .threat_units
+                .iter()
+                .filter(|e| {
+                    e.military
+                        && e.kind != UnitKind::Scout
+                        && v.at_war(v.me, e.owner)
+                        && e.pos.distance(city.pos) <= HOME_RADIUS
+                })
+                .map(|e| h.distance(e.pos))
+                .min()
+                .unwrap_or(i32::MAX)
+        };
+        // At ring distance HOME_RADIUS (2) on the opposite side of a besieged unwalled city
+        // (up to 4 hexes from an attacker inside HOME_RADIUS), reposition closer instead of
+        // freezing in place.
+        let far_side_freeze = self.mongol_horde()
+            && u.pos.distance(city.pos) == HOME_RADIUS
+            && siege_attacker_dist(city.pos) <= HOME_RADIUS;
+        if !far_side_freeze
+            && u.pos.distance(city.pos) <= HOME_RADIUS
             && self.free_tile_for(u, u.pos)
             && self.can_defend_at(u, u.pos)
         {
@@ -2769,7 +2791,12 @@ impl Planner<'_> {
                         t,
                     )
                 });
-            (h.distance(city.pos), -bonus, h.distance(u.pos), *h)
+            let att = if self.mongol_horde() {
+                siege_attacker_dist(*h)
+            } else {
+                0
+            };
+            (h.distance(city.pos), att, -bonus, h.distance(u.pos), *h)
         });
         if spots.is_empty() && self.relief.contains(&city.pos) {
             // Every safe tile beside the city is taken or under fire. Holding out of reach
@@ -5096,4 +5123,53 @@ fn flood(
         }
     }
     seen
+}
+
+#[cfg(test)]
+mod mongol_defend_tests {
+    use super::*;
+    use crate::fixture::{ENEMY, ME, ViewBuilder};
+    use legatum_core::Faction;
+
+    #[test]
+    fn mongol_defender_at_home_radius_repositions_toward_besieging_attacker() {
+        let foe = Hex::new(10, 8);
+        let mut view = ViewBuilder::new(24, 16)
+            .city(1, ME, Hex::new(8, 8), 3)
+            .unit(1, ME, UnitKind::Spearman, Hex::new(6, 8))
+            .unit(2, ME, UnitKind::Archer, Hex::new(8, 8))
+            .unit(50, ENEMY, UnitKind::Spearman, foe)
+            .build();
+        view.diplomacy.legacy = true;
+        let u = &view.units[0];
+        let mut m = Planner::new(
+            &view,
+            crate::Knobs::for_faction(Faction::Mongols),
+            Faction::Mongols,
+            7,
+        );
+        m.difficulty = legatum_core::AiDifficulty::Hard;
+        assert!(m.defend(u, &view.cities[0]));
+        assert!(
+            m.orders.iter().any(|o| matches!(o, Order::MoveUnit { unit, to } if *unit == u.id && to.distance(foe) < u.pos.distance(foe))),
+            "{:?}",
+            m.orders
+        );
+        let mut ctrl = Planner::new(
+            &view,
+            crate::Knobs::for_faction(Faction::Switzerland),
+            Faction::Switzerland,
+            7,
+        );
+        ctrl.difficulty = legatum_core::AiDifficulty::Hard;
+        assert!(ctrl.defend(u, &view.cities[0]));
+        assert!(
+            !ctrl
+                .orders
+                .iter()
+                .any(|o| matches!(o, Order::MoveUnit { unit, .. } if *unit == u.id)),
+            "{:?}",
+            ctrl.orders
+        );
+    }
 }

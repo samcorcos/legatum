@@ -122,11 +122,15 @@ for (const size of SIZES) test.describe(`first run with advisor ${size.name}`, (
     await expect(card).toHaveAttribute('data-advisor-id', 'researchQueue');
     await expect(card.locator('.advisor-copy p')).toHaveText('Queued technologies keep research moving. Clicking a later technology sets your path there; Shift+click or + adds to your queue.');
     const instruction = await card.locator('.advisor-step strong').textContent();
-    const next = /^Shift\+click (.+) \(or click \+\) to queue it next\.$/.exec(instruction ?? '')?.[1];
+    const next = /^Click \+ on (.+) to queue it next\.$/.exec(instruction ?? '')?.[1];
     expect(next, 'the queue lesson names the next technology').toBeTruthy();
     const nextNode = technology(next!);
-    await expectRingAround(nextNode);
-    await nextNode.click({ modifiers: ['Shift'] });
+    // The ring sits on the card's + (shown while ringed), so the plain click the advisor asks for queues it.
+    const add = tech.locator('.tree-node-wrap').filter({ has: page.getByText(next!, { exact: true }) }).getByTestId('tree-add-queue');
+    await expectRingAround(add);
+    // Shown and clickable before any hover: Playwright's visibility check alone accepts an opacity-zero control.
+    await expect.poll(() => add.evaluate((el) => { const s = getComputedStyle(el); return `${s.opacity} ${s.pointerEvents}`; })).toBe('1 auto');
+    await add.click();
     await expect(tech.getByTestId('tree-order-badge')).toHaveCount(2);
     await expect(node.getByTestId('tree-order-badge')).toHaveText('1');
     await expect(nextNode.getByTestId('tree-order-badge')).toHaveText('2');

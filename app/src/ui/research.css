@@ -329,7 +329,8 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
   transition: opacity .14s ease, transform .14s ease, padding .16s ease, background-color .14s ease, color .14s ease;
 }
 .tree-node-wrap.can-add:hover .tn-add-queue,
-.tree-node-wrap.can-add:focus-within .tn-add-queue { opacity: 1; pointer-events: auto; transform: scale(1); }
+.tree-node-wrap.can-add:focus-within .tn-add-queue,
+.tree-node-wrap.can-add .tn-add-queue[data-advisor-target] { opacity: 1; pointer-events: auto; transform: scale(1); }
 .tn-add-plus { font: 700 15px/1 var(--sans); }
 .tn-add-label { display: inline-block; max-width: 0; overflow: hidden; opacity: 0; transition: max-width .18s ease, opacity .14s ease, margin-left .16s ease; }
 .tn-add-queue:hover,
