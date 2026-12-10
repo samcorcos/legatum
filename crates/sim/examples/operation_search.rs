@@ -421,7 +421,6 @@ fn generate(
     d.rush_walls = 1;
     d.keep_walls = 1;
     d.walls_garrison = 1;
-    d.walls_garrison_value = 200;
     d.army_ratio_walls = 100;
     ops.push(Operation {
         name: "wall_up".into(),

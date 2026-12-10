@@ -25,6 +25,11 @@
 //!       [--ground flat,hills,river] [--hp 200,100] [--stride K] [--subset fixed]
 //!       [--static-defender]
 //!       [--check BASELINE.json] [--write-baseline FILE] [--trace CELL_ID SEED POLICY]
+//!   ... --campaign-compare DIR [--repeats 1] [--static-defender]: the player campaign spike
+//!       (#1431), `ai` vs `storm` vs `campaign` on 576 cells (a clear edge or not, with and
+//!       without two defenders screening the approach, with and without an own non-member
+//!       unit); forecasts are scored over every battle (`--trace ... campaign --campaign-mode
+//!       [--screen 2]` replays one). The lab is deterministic: one repeat is enough.
 //!
 //! Output: `cells.csv` (one row per cell), `summary.json` (runtime and run counts).
 use legatum_ai::{Brain, ScriptedBrain};
@@ -323,6 +328,22 @@ enum Policy {
     WaitShooters,
     Surround,
     FocusFire,
+    /// Player campaign spike (#1431): `ScriptedBrain::campaign_orders` with the starting
+    /// attackers as members (Hard's tactical planner, members only, leashed; never spends).
+    Campaign,
+}
+
+/// `--campaign-compare`: a deep attacker treasury (see `arena`).
+static CAMPAIGN_MODE: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+thread_local! {
+    /// `--campaign-compare`: defender units screening the approach, 2 tiles from the city on
+    /// the attackers' side, for the cell played on this thread (0 in every other mode, so
+    /// their cells and baselines are unchanged).
+    static CELL_SCREEN: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// `--campaign-compare`: also field one own melee unit that is not in the campaign, just
+    /// behind the force, for the cell played on this thread; its id once spawned.
+    static CELL_BYSTANDER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static BYSTANDER: std::cell::Cell<Option<UnitId>> = const { std::cell::Cell::new(None) };
 }
 
 fn passable(map: &Map, h: Hex) -> bool {
@@ -372,6 +393,11 @@ fn arena(c: &Cell, seed: u64) -> (GameState, legatum_core::CityId) {
     // The arena city starts with a meaningful treasury; later Gold comes from real city income
     // and pays the same purchase and upkeep rules as an ordinary player.
     s.player_mut(PlayerId(1)).gold = 300;
+    // `--campaign-compare`: the attacker's home economy is out of the picture; a deep treasury
+    // keeps unit upkeep from disbanding the force mid-fight (the campaign never spends it).
+    if CAMPAIGN_MODE.get().is_some() {
+        s.player_mut(PlayerId(0)).gold = 1_000_000;
+    }
     s.player_mut(PlayerId(1)).techs.insert(TechId::Masonry);
     // The defender stands in the attacker's era (every technology of the eras before it): its
     // city lines ride the era curve with its owner's era, as in a real game.
@@ -526,6 +552,31 @@ fn arena(c: &Cell, seed: u64) -> (GameState, legatum_core::CityId) {
         let pos = if k == 0 { centre } else { behind[k - 1] };
         let uid = spawn_unit(&mut s, PlayerId(1), kind, pos);
         s.units.get_mut(&uid).unwrap().fortify = FORTIFY_MAX;
+    }
+    BYSTANDER.with(|b| b.set(None));
+    if CELL_BYSTANDER.with(|c| c.get()) {
+        let spot = centre
+            .ring(c.dist + 1)
+            .into_iter()
+            .filter(|h| passable(&s.map, *h) && s.units_at(*h).next().is_none())
+            .min_by_key(|h| (h.distance(west), h.q, h.r));
+        if let Some(at) = spot {
+            let uid = spawn_unit(&mut s, PlayerId(0), c.era.melee(), at);
+            BYSTANDER.with(|b| b.set(Some(uid)));
+        }
+    }
+    let screen = CELL_SCREEN.with(|c| c.get());
+    if screen > 0 {
+        let mut front: Vec<Hex> = centre
+            .ring(2)
+            .into_iter()
+            .filter(|h| passable(&s.map, *h) && s.units_at(*h).next().is_none())
+            .collect();
+        front.sort_by_key(|h| (h.distance(west), h.q, h.r));
+        for at in front.into_iter().take(screen) {
+            let uid = spawn_unit(&mut s, PlayerId(1), c.era.melee(), at);
+            s.units.get_mut(&uid).unwrap().fortify = FORTIFY_MAX;
+        }
     }
     (s, id)
 }
@@ -789,6 +840,17 @@ struct Fight {
     engineer_lost: usize,
     /// Production the defender spent holding: units lost whole, plus units it added mid-fight.
     defender_cost: f64,
+    /// Attackers lost in a turn that began with under two thirds of the living force within
+    /// 3 tiles of the city (dying before the force had massed).
+    trickle_deaths: usize,
+    /// Attacker move orders to a tile farther from the city than both 3 and the unit's own
+    /// starting distance: a destination-radius check only (the approach corridor is not
+    /// checked).
+    wander_orders: usize,
+    /// Attackers at the start (the home guard and a bystander excluded).
+    force: usize,
+    /// `campaign`: orders given to own units outside the campaign (must be 0).
+    outsider_orders: usize,
 }
 
 /// `--ai-params FILE`: candidate AI parameters for the attacker (the defender keeps the built-in
@@ -979,9 +1041,10 @@ fn play(c: &Cell, seed: u64, policy: Policy, keep_trace: bool, static_defender: 
             .find(|c| c.owner == owner && c.is_capital)
             .map(|c| c.pos)
     };
+    let bystander = BYSTANDER.with(|b| b.get());
     let initial_att: Vec<_> = s
         .units_of(PlayerId(0))
-        .filter(|u| Some(u.pos) != home(PlayerId(0)))
+        .filter(|u| Some(u.pos) != home(PlayerId(0)) && Some(u.id) != bystander)
         .map(|u| (u.id, data::unit_stats_for(attacker_faction, u.kind).cost))
         .collect();
     let initial_def: Vec<_> = s
@@ -1004,8 +1067,22 @@ fn play(c: &Cell, seed: u64, policy: Policy, keep_trace: bool, static_defender: 
         .collect();
     let mut breach_turn = None;
     let mut city_dmg = 0;
+    let mut trickle_deaths = 0;
+    let mut wander_orders = 0;
+    let start_dist: BTreeMap<UnitId, i32> = initial_att
+        .iter()
+        .filter_map(|(id, _)| s.units.get(id))
+        .map(|u| (u.id, u.pos.distance(s.cities[&city].pos)))
+        .collect();
     let mut probe = Probe::default();
-    if policy == Policy::Ai {
+    let mut outsider_orders = 0;
+    if policy == Policy::Campaign {
+        // The campaign's own forecast: exactly its members, however far they start.
+        let view = legatum_core::player_view(&s, PlayerId(0));
+        let members: Vec<UnitId> = initial_att.iter().map(|(id, _)| *id).collect();
+        probe.siege = brains[0].campaign_forecast(&view, city, &members);
+        probe.city_visible = true;
+    } else if policy == Policy::Ai {
         let view = legatum_core::player_view(&s, PlayerId(0));
         if let Some(p) = brains[0].probe_city_assault(&view, city) {
             probe = Probe {
@@ -1046,9 +1123,17 @@ fn play(c: &Cell, seed: u64, policy: Policy, keep_trace: bool, static_defender: 
                 &mut events,
             );
         }
-        let mut orders = BTreeMap::new();
-        orders.insert(
-            PlayerId(0),
+        let city_pos = s.cities[&city].pos;
+        let alive: Vec<Hex> = initial_att
+            .iter()
+            .filter_map(|(id, _)| s.units.get(id).filter(|u| u.owner == PlayerId(0)))
+            .map(|u| u.pos)
+            .collect();
+        let massed = alive.iter().filter(|h| h.distance(city_pos) <= 3).count();
+        let attacker_orders = if policy == Policy::Campaign {
+            let members: Vec<UnitId> = initial_att.iter().map(|(id, _)| *id).collect();
+            brains[0].campaign_orders(&legatum_core::player_view(&s, PlayerId(0)), city, &members)
+        } else {
             policy_orders(
                 &s,
                 PlayerId(0),
@@ -1057,11 +1142,43 @@ fn play(c: &Cell, seed: u64, policy: Policy, keep_trace: bool, static_defender: 
                 ranged_city_damage,
                 started_city_hp,
                 &brains[0],
-            ),
-        );
+            )
+        };
+        if policy == Policy::Campaign {
+            outsider_orders += attacker_orders
+                .iter()
+                .filter(|o| {
+                    legatum_core::rules::units::order_unit(o)
+                        .is_some_and(|u| !initial_att.iter().any(|(id, _)| *id == u))
+                })
+                .count();
+        }
+        for o in &attacker_orders {
+            let (unit, to) = match o {
+                Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. } => (*unit, *to),
+                _ => continue,
+            };
+            if let Some(start) = start_dist.get(&unit)
+                && to.distance(city_pos) > (*start).max(3)
+            {
+                wander_orders += 1;
+            }
+        }
+        let mut orders = BTreeMap::new();
+        orders.insert(PlayerId(0), attacker_orders);
         orders.insert(PlayerId(1), brains[1].tactical_orders(&d_view, None));
         let (next, events) = resolve_tactical_turn(&s, &orders);
         turns += 1;
+        let died = initial_att
+            .iter()
+            .filter(|(id, _)| {
+                s.units.get(id).is_some_and(|u| u.owner == PlayerId(0))
+                    && next.units.get(id).is_none_or(|u| u.owner != PlayerId(0))
+            })
+            .count();
+        if died > 0 && massed * 3 < alive.len() * 2 {
+            trickle_deaths += died;
+        }
         if first_attack.is_none()
             && events.iter().any(|e| {
                 matches!(
@@ -1194,6 +1311,10 @@ fn play(c: &Cell, seed: u64, policy: Policy, keep_trace: bool, static_defender: 
         city_dmg,
         engineer_lost,
         defender_cost,
+        trickle_deaths,
+        wander_orders,
+        force: initial_att.len(),
+        outsider_orders,
     }
 }
 
@@ -1706,6 +1827,240 @@ fn check(results: &[CellResult], baseline: &[CellResult]) -> Result<(), String> 
     }
 }
 
+/// One `--campaign-compare` cell: a lab cell plus the screen in front of the city.
+#[derive(Clone)]
+struct CampaignCell {
+    cell: Cell,
+    screen: usize,
+    /// One own melee unit outside the campaign stands just behind the force.
+    bystander: bool,
+}
+impl CampaignCell {
+    fn id(&self) -> String {
+        format!(
+            "{}-screen{}{}",
+            self.cell.id(),
+            self.screen,
+            if self.bystander { "-bystander" } else { "" }
+        )
+    }
+    /// Defenders counted the crude way: each unit 1, the city 1, its Walls 1.
+    fn defenders(&self) -> usize {
+        self.cell.garrison + self.screen + 1 + usize::from(self.cell.walls)
+    }
+    /// Attackers per defender, in tenths.
+    fn ratio10(&self) -> usize {
+        self.cell.n * 10 / self.defenders()
+    }
+}
+
+/// The step-1 grid for player campaigns (#1431): forces with a clear edge, several turns out,
+/// with and without units screening the approach.
+fn campaign_cells() -> Vec<CampaignCell> {
+    let mut out = Vec::new();
+    for era in Era::ALL {
+        for mix in [Mix::Mixed, Mix::Melee, Mix::Shooters] {
+            for n in [6, 8] {
+                for walls in [false, true] {
+                    for garrison in [1, 2] {
+                        for screen in [0, 2] {
+                            for (dist, bystander) in [(4, false), (6, false), (4, true), (6, true)]
+                            {
+                                out.push(CampaignCell {
+                                    cell: Cell {
+                                        era,
+                                        faction: "generic".into(),
+                                        mix,
+                                        n,
+                                        walls,
+                                        fort: 0,
+                                        garrison,
+                                        garrison_ranged: garrison == 2,
+                                        city_hp: data::CITY_HP,
+                                        ground: Ground::Flat,
+                                        dist,
+                                        scout: false,
+                                        variant: String::new(),
+                                        eng_tier: 0,
+                                    },
+                                    screen,
+                                    bystander,
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// `--campaign-compare OUT`: the player-campaign spike (#1431). Plays every campaign cell with
+/// Hard's pinned tactical planner (`ai`), the forced `storm`, and the scoped campaign
+/// (`campaign`), same dice per repeat. Writes `OUT/campaign-compare.json` and `OUT/cells.csv`.
+fn campaign_compare(args: &[String], out: &str, static_defender: bool) {
+    let repeats: u32 = arg(args, "--repeats").map_or(4, |v| v.parse().expect("repeats"));
+    let stride: usize = arg(args, "--stride").map_or(1, |v| v.parse().expect("stride"));
+    let seed0: u64 = arg(args, "--seed0").map_or(1000, |v| v.parse().expect("seed0"));
+    fs::create_dir_all(out).expect("out dir");
+    let cells: Vec<CampaignCell> = campaign_cells()
+        .into_iter()
+        .step_by(stride.max(1))
+        .collect();
+    let start = Instant::now();
+    let policies = [Policy::Ai, Policy::Storm, Policy::Campaign];
+    let rows: Vec<(CampaignCell, Vec<[Fight; 3]>)> = cells
+        .par_iter()
+        .map(|c| {
+            CELL_SCREEN.with(|s| s.set(c.screen));
+            CELL_BYSTANDER.with(|s| s.set(c.bystander));
+            let fights = (0..repeats)
+                .map(|k| {
+                    let seed = seed0 + u64::from(k);
+                    policies.map(|p| play(&c.cell, seed, p, false, static_defender))
+                })
+                .collect();
+            CELL_SCREEN.with(|s| s.set(0));
+            CELL_BYSTANDER.with(|s| s.set(false));
+            (c.clone(), fights)
+        })
+        .collect();
+    let mut csv = String::from(
+        "cell,ratio,screen,policy,runs,captures,mean_turns,lost,half_lost_no_capture,trickle_deaths,wander_orders,fc_turns,fc_hit\n",
+    );
+    let mut groups: BTreeMap<String, BTreeMap<&str, serde_json::Value>> = BTreeMap::new();
+    for (band, pick) in [
+        (
+            "all",
+            Box::new(|_: &CampaignCell| true) as Box<dyn Fn(&CampaignCell) -> bool>,
+        ),
+        ("ratio>=2", Box::new(|c: &CampaignCell| c.ratio10() >= 20)),
+        (
+            "ratio>=2,screen",
+            Box::new(|c: &CampaignCell| c.ratio10() >= 20 && c.screen > 0),
+        ),
+        (
+            "ratio>=2,bystander",
+            Box::new(|c: &CampaignCell| c.ratio10() >= 20 && c.bystander),
+        ),
+        (
+            "ratio>=2,no bystander",
+            Box::new(|c: &CampaignCell| c.ratio10() >= 20 && !c.bystander),
+        ),
+        (
+            "ratio>=2,start 6 out",
+            Box::new(|c: &CampaignCell| c.ratio10() >= 20 && c.cell.dist == 6),
+        ),
+        ("ratio<2", Box::new(|c: &CampaignCell| c.ratio10() < 20)),
+    ] {
+        for (i, name) in ["ai", "storm", "campaign"].into_iter().enumerate() {
+            let fights: Vec<(&CampaignCell, &Fight)> = rows
+                .iter()
+                .filter(|(c, _)| pick(c))
+                .flat_map(|(c, f)| f.iter().map(move |x| (c, &x[i])))
+                .collect();
+            let n = fights.len().max(1) as f64;
+            let caps = fights.iter().filter(|(_, f)| f.captured).count();
+            let cap_turns: f64 = fights
+                .iter()
+                .filter(|(_, f)| f.captured)
+                .map(|(_, f)| f64::from(f.turns))
+                .sum();
+            let half = fights
+                .iter()
+                .filter(|(_, f)| !f.captured && f.attacker_lost * 2 > f.force)
+                .count();
+            let fc: Vec<_> = fights
+                .iter()
+                .filter_map(|(_, f)| f.probe.siege.map(|(t, _)| (t, f)))
+                .collect();
+            let fc_hit = fc
+                .iter()
+                .filter(|(t, f)| f.captured && (i64::from(f.turns) - i64::from(*t)).abs() <= 2)
+                .count();
+            // A forecast of "cannot take it" that comes true is also a right call.
+            let right_no = fights
+                .iter()
+                .filter(|(_, f)| f.probe.siege.is_none() && !f.captured)
+                .count();
+            groups.entry(band.into()).or_default().insert(
+                name,
+                serde_json::json!({
+                    "fights": fights.len(),
+                    "capture_rate": caps as f64 / n,
+                    "mean_capture_turns": if caps > 0 { cap_turns / caps as f64 } else { 0.0 },
+                    "units_lost": fights.iter().map(|(_, f)| f.attacker_lost as f64).sum::<f64>() / n,
+                    "loss_cost": fights.iter().map(|(_, f)| f.loss_cost).sum::<f64>() / n,
+                    "half_lost_no_capture": half,
+                    "trickle_deaths": fights.iter().map(|(_, f)| f.trickle_deaths).sum::<usize>(),
+                    "wander_orders": fights.iter().map(|(_, f)| f.wander_orders).sum::<usize>(),
+                    "forecasts": fc.len(),
+                    "forecast_coverage": fc.len() as f64 / n,
+                    "forecast_within_2_of_forecasts": if fc.is_empty() { 0.0 } else { fc_hit as f64 / fc.len() as f64 },
+                    "forecast_within_2_of_all": fc_hit as f64 / n,
+                    "forecast_right_of_all": (fc_hit + right_no) as f64 / n,
+                    "outsider_orders": fights.iter().map(|(_, f)| f.outsider_orders).sum::<usize>(),
+                }),
+            );
+        }
+    }
+    for (c, fights) in &rows {
+        for (i, name) in ["ai", "storm", "campaign"].into_iter().enumerate() {
+            let f: Vec<&Fight> = fights.iter().map(|x| &x[i]).collect();
+            let caps = f.iter().filter(|x| x.captured).count();
+            let mean_turns = if caps > 0 {
+                f.iter()
+                    .filter(|x| x.captured)
+                    .map(|x| f64::from(x.turns))
+                    .sum::<f64>()
+                    / caps as f64
+            } else {
+                0.0
+            };
+            let fc = f.first().and_then(|x| x.probe.siege.map(|s| s.0));
+            let fc_hit = f
+                .iter()
+                .filter(|x| {
+                    x.captured && fc.is_some_and(|t| (i64::from(x.turns) - i64::from(t)).abs() <= 2)
+                })
+                .count();
+            let _ = writeln!(
+                csv,
+                "{},{:.1},{},{},{},{},{:.2},{},{},{},{},{},{}",
+                c.id(),
+                c.ratio10() as f64 / 10.0,
+                c.screen,
+                name,
+                f.len(),
+                caps,
+                mean_turns,
+                f.iter().map(|x| x.attacker_lost).sum::<usize>(),
+                f.iter()
+                    .filter(|x| !x.captured && x.attacker_lost * 2 > x.force)
+                    .count(),
+                f.iter().map(|x| x.trickle_deaths).sum::<usize>(),
+                f.iter().map(|x| x.wander_orders).sum::<usize>(),
+                fc.map_or(String::new(), |t| t.to_string()),
+                fc_hit,
+            );
+        }
+    }
+    let summary = serde_json::json!({
+        "cells": rows.len(), "repeats": repeats, "seed0": seed0,
+        "static_defender": static_defender,
+        "groups": groups,
+        "seconds": start.elapsed().as_secs(),
+    });
+    fs::write(PathBuf::from(out).join("cells.csv"), csv).expect("write");
+    fs::write(
+        PathBuf::from(out).join("campaign-compare.json"),
+        serde_json::to_string_pretty(&summary).expect("json"),
+    )
+    .expect("write");
+    println!("{}", serde_json::to_string_pretty(&summary).expect("json"));
+}
+
 fn main() {
     let args: Vec<String> = env::args().collect();
     let static_defender = args.iter().any(|a| a == "--static-defender");
@@ -1717,6 +2072,11 @@ fn main() {
     }
     if let Some(i) = args.iter().position(|a| a == "--params-compare") {
         params_compare(&args, &args[i + 1], &args[i + 2], static_defender);
+        return;
+    }
+    if let Some(out) = arg(&args, "--campaign-compare") {
+        let _ = CAMPAIGN_MODE.set(());
+        campaign_compare(&args, &out, static_defender);
         return;
     }
     if let Some(out) = arg(&args, "--training-compare") {
@@ -1732,6 +2092,7 @@ fn main() {
             "wait" => Policy::WaitShooters,
             "surround" => Policy::Surround,
             "focus" => Policy::FocusFire,
+            "campaign" => Policy::Campaign,
             other => panic!("policy {other}"),
         };
         let all = Filters {
@@ -1746,8 +2107,15 @@ fn main() {
             .into_iter()
             .chain(fixed_cells())
             .chain(siege_grid(&all, &every_variant))
+            .chain(campaign_cells().into_iter().map(|c| c.cell))
             .find(|c| &c.id() == id)
             .expect("unknown cell id");
+        if args.iter().any(|a| a == "--campaign-mode") {
+            let _ = CAMPAIGN_MODE.set(());
+        }
+        if let Some(n) = arg(&args, "--screen") {
+            CELL_SCREEN.with(|c| c.set(n.parse().expect("screen")));
+        }
         let f = play(&cell, seed, policy, true, static_defender);
         for line in &f.trace {
             println!("{line}");
