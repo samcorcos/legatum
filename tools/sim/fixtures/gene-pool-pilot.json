@@ -38,12 +38,12 @@
   ],
   "genes": [
     {
-      "name": "walls_garrison_value",
+      "name": "walls_near_enemy_bonus",
       "min": 0,
-      "max": 200,
-      "baseline": 0,
-      "challenger": 100,
-      "rationale": "Shared Walls-as-garrison production valuation vs troop defense; tests whether explicit Walls valuation improves survival without stalling expansion."
+      "max": 300,
+      "baseline": 150,
+      "challenger": 250,
+      "rationale": "Shared frontier Walls valuation bonus when an enemy city or unit is nearby; tests whether explicit frontier Walls priority improves survival without stalling expansion."
     },
     {
       "name": "war_commit_ratio",

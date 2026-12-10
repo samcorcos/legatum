@@ -221,7 +221,6 @@ decision_params! {
     sparta_opening_search: 10, 0, 20, "Hard Sparta with sparta_rome_opening: while no rival city is known (through the opening window), the capital trains the opening melee and up to two melee units that are not a city's only defender explore the nearest unexplored land within this many hexes of the capital (0: off)";
     sparta_chain_opening: 1, 0, 1, "Hard Sparta: after eliminating its opening victim, use the opening march and finish against the nearest reachable open capital within the opening window (0: wait for the second war)";
     mongol_horde: 0, 0, 3, "Hard Mongols: 1 mounted war force and early counter plus Iron Working, 2 funded veteran Keshig upgrades and retreat, 3 ranged siege of walled cities before capture";
-    walls_garrison_value: 0, 0, 200, "Shared Walls-as-garrison valuation, percent: compare expected city damage saved and dealt per Production with a troop's defence plus its offensive service under the current plan (0: legacy garrison floor)";
     modernization_value: 100, 0, 200, "Weight squared combat strength against observed opponents in unit production and purchases (0: old valuation)";
     hard_purchase_scorer: 1, 0, 1, "Hard: score military purchases by combat against visible foes, survival, mobility and avoided refit cost; hold non-rescue buys for a due upgrade when the city survives (0: original purchase orders)";
     production_threat_agreement: 1, 0, 1, "Hard: routine production values a ranged defender after normal weights when emergency or threat exposure sees a nearby visible army; emergency leaves shooter-only choices to routine scoring and routine defers Settlers under visible threat (0: former alternating passes)";
@@ -625,6 +624,8 @@ decision_params! {
         science_containment,
         // Class B batch 6 (#1176).
         rome_colonia, vow_hold,
+        // Retired always-off Class B gene (#961/#1160/#1351).
+        walls_garrison_value,
     ]
 }
 
@@ -913,6 +914,11 @@ pub const HARD_ATHENS_BASE_KNOBS: Knobs = Knobs::new(100, 48, 100, 90, 52);
 /// Easy and Normal keep `Knobs::for_faction`.
 pub const HARD_INDIA_BASE_KNOBS: Knobs = Knobs::new(75, 58, 95, 100, 35);
 
+/// Hard Germany's base personality before difficulty scaling (#1351): keeps stock Germany's
+/// tuned `BUILTIN_FACTION_DECISIONS` while nudging expansion (35), military (62), science (75),
+/// and aggression (25) from the legacy `(15, 59, 48, 100, 0)` base. Easy/Normal keep stock knobs.
+pub const HARD_GERMANY_BASE_KNOBS: Knobs = Knobs::new(35, 62, 75, 100, 25);
+
 /// Built-in base personality for a faction and difficulty before difficulty scaling.
 pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
     match (faction, difficulty) {
@@ -920,6 +926,7 @@ pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
         (Faction::Sparta, AiDifficulty::Hard) => HARD_SPARTA_BASE_KNOBS,
         (Faction::Athens, AiDifficulty::Hard) => HARD_ATHENS_BASE_KNOBS,
         (Faction::India, AiDifficulty::Hard) => HARD_INDIA_BASE_KNOBS,
+        (Faction::Germany, AiDifficulty::Hard) => HARD_GERMANY_BASE_KNOBS,
         _ => Knobs::for_faction_difficulty(faction, difficulty),
     }
 }
