@@ -25,10 +25,11 @@
 //!       [--ground flat,hills,river] [--hp 200,100] [--stride K] [--subset fixed]
 //!       [--static-defender]
 //!       [--check BASELINE.json] [--write-baseline FILE] [--trace CELL_ID SEED POLICY]
-//!   ... --campaign-compare DIR [--repeats 8] [--seed0 N] [--static-defender]: the player
-//!       campaign spike (#1431), `ai` vs `storm` vs `campaign` on 288 cells with a clear edge
-//!       or not, with and without two defenders screening the approach (`--trace ... campaign
-//!       --campaign-mode [--screen 2]` replays one).
+//!   ... --campaign-compare DIR [--repeats 1] [--static-defender]: the player campaign spike
+//!       (#1431), `ai` vs `storm` vs `campaign` on 576 cells (a clear edge or not, with and
+//!       without two defenders screening the approach, with and without an own non-member
+//!       unit); forecasts are scored over every battle (`--trace ... campaign --campaign-mode
+//!       [--screen 2]` replays one). The lab is deterministic: one repeat is enough.
 //!
 //! Output: `cells.csv` (one row per cell), `summary.json` (runtime and run counts).
 use legatum_ai::{Brain, ScriptedBrain};
@@ -339,6 +340,10 @@ thread_local! {
     /// the attackers' side, for the cell played on this thread (0 in every other mode, so
     /// their cells and baselines are unchanged).
     static CELL_SCREEN: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// `--campaign-compare`: also field one own melee unit that is not in the campaign, just
+    /// behind the force, for the cell played on this thread; its id once spawned.
+    static CELL_BYSTANDER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static BYSTANDER: std::cell::Cell<Option<UnitId>> = const { std::cell::Cell::new(None) };
 }
 
 fn passable(map: &Map, h: Hex) -> bool {
@@ -547,6 +552,18 @@ fn arena(c: &Cell, seed: u64) -> (GameState, legatum_core::CityId) {
         let pos = if k == 0 { centre } else { behind[k - 1] };
         let uid = spawn_unit(&mut s, PlayerId(1), kind, pos);
         s.units.get_mut(&uid).unwrap().fortify = FORTIFY_MAX;
+    }
+    BYSTANDER.with(|b| b.set(None));
+    if CELL_BYSTANDER.with(|c| c.get()) {
+        let spot = centre
+            .ring(c.dist + 1)
+            .into_iter()
+            .filter(|h| passable(&s.map, *h) && s.units_at(*h).next().is_none())
+            .min_by_key(|h| (h.distance(west), h.q, h.r));
+        if let Some(at) = spot {
+            let uid = spawn_unit(&mut s, PlayerId(0), c.era.melee(), at);
+            BYSTANDER.with(|b| b.set(Some(uid)));
+        }
     }
     let screen = CELL_SCREEN.with(|c| c.get());
     if screen > 0 {
@@ -829,8 +846,10 @@ struct Fight {
     /// Attacker move orders to a tile farther from the city than both 3 and the unit's own
     /// starting distance (leaving the campaign area).
     wander_orders: usize,
-    /// Attackers at the start (the home guard excluded).
+    /// Attackers at the start (the home guard and a bystander excluded).
     force: usize,
+    /// `campaign`: orders given to own units outside the campaign (must be 0).
+    outsider_orders: usize,
 }
 
 /// `--ai-params FILE`: candidate AI parameters for the attacker (the defender keeps the built-in
@@ -1021,9 +1040,10 @@ fn play(c: &Cell, seed: u64, policy: Policy, keep_trace: bool, static_defender: 
             .find(|c| c.owner == owner && c.is_capital)
             .map(|c| c.pos)
     };
+    let bystander = BYSTANDER.with(|b| b.get());
     let initial_att: Vec<_> = s
         .units_of(PlayerId(0))
-        .filter(|u| Some(u.pos) != home(PlayerId(0)))
+        .filter(|u| Some(u.pos) != home(PlayerId(0)) && Some(u.id) != bystander)
         .map(|u| (u.id, data::unit_stats_for(attacker_faction, u.kind).cost))
         .collect();
     let initial_def: Vec<_> = s
@@ -1054,7 +1074,14 @@ fn play(c: &Cell, seed: u64, policy: Policy, keep_trace: bool, static_defender: 
         .map(|u| (u.id, u.pos.distance(s.cities[&city].pos)))
         .collect();
     let mut probe = Probe::default();
-    if matches!(policy, Policy::Ai | Policy::Campaign) {
+    let mut outsider_orders = 0;
+    if policy == Policy::Campaign {
+        // The campaign's own forecast: exactly its members, however far they start.
+        let view = legatum_core::player_view(&s, PlayerId(0));
+        let members: Vec<UnitId> = initial_att.iter().map(|(id, _)| *id).collect();
+        probe.siege = brains[0].campaign_forecast(&view, city, &members);
+        probe.city_visible = true;
+    } else if policy == Policy::Ai {
         let view = legatum_core::player_view(&s, PlayerId(0));
         if let Some(p) = brains[0].probe_city_assault(&view, city) {
             probe = Probe {
@@ -1116,6 +1143,15 @@ fn play(c: &Cell, seed: u64, policy: Policy, keep_trace: bool, static_defender: 
                 &brains[0],
             )
         };
+        if policy == Policy::Campaign {
+            outsider_orders += attacker_orders
+                .iter()
+                .filter(|o| {
+                    legatum_core::rules::units::order_unit(o)
+                        .is_some_and(|u| !initial_att.iter().any(|(id, _)| *id == u))
+                })
+                .count();
+        }
         for o in &attacker_orders {
             let (unit, to) = match o {
                 Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. } => (*unit, *to),
@@ -1277,6 +1313,7 @@ fn play(c: &Cell, seed: u64, policy: Policy, keep_trace: bool, static_defender: 
         trickle_deaths,
         wander_orders,
         force: initial_att.len(),
+        outsider_orders,
     }
 }
 
@@ -1794,10 +1831,17 @@ fn check(results: &[CellResult], baseline: &[CellResult]) -> Result<(), String> 
 struct CampaignCell {
     cell: Cell,
     screen: usize,
+    /// One own melee unit outside the campaign stands just behind the force.
+    bystander: bool,
 }
 impl CampaignCell {
     fn id(&self) -> String {
-        format!("{}-screen{}", self.cell.id(), self.screen)
+        format!(
+            "{}-screen{}{}",
+            self.cell.id(),
+            self.screen,
+            if self.bystander { "-bystander" } else { "" }
+        )
     }
     /// Defenders counted the crude way: each unit 1, the city 1, its Walls 1.
     fn defenders(&self) -> usize {
@@ -1819,7 +1863,8 @@ fn campaign_cells() -> Vec<CampaignCell> {
                 for walls in [false, true] {
                     for garrison in [1, 2] {
                         for screen in [0, 2] {
-                            for dist in [4, 6] {
+                            for (dist, bystander) in [(4, false), (6, false), (4, true), (6, true)]
+                            {
                                 out.push(CampaignCell {
                                     cell: Cell {
                                         era,
@@ -1838,6 +1883,7 @@ fn campaign_cells() -> Vec<CampaignCell> {
                                         eng_tier: 0,
                                     },
                                     screen,
+                                    bystander,
                                 });
                             }
                         }
@@ -1867,6 +1913,7 @@ fn campaign_compare(args: &[String], out: &str, static_defender: bool) {
         .par_iter()
         .map(|c| {
             CELL_SCREEN.with(|s| s.set(c.screen));
+            CELL_BYSTANDER.with(|s| s.set(c.bystander));
             let fights = (0..repeats)
                 .map(|k| {
                     let seed = seed0 + u64::from(k);
@@ -1874,6 +1921,7 @@ fn campaign_compare(args: &[String], out: &str, static_defender: bool) {
                 })
                 .collect();
             CELL_SCREEN.with(|s| s.set(0));
+            CELL_BYSTANDER.with(|s| s.set(false));
             (c.clone(), fights)
         })
         .collect();
@@ -1890,6 +1938,18 @@ fn campaign_compare(args: &[String], out: &str, static_defender: bool) {
         (
             "ratio>=2,screen",
             Box::new(|c: &CampaignCell| c.ratio10() >= 20 && c.screen > 0),
+        ),
+        (
+            "ratio>=2,bystander",
+            Box::new(|c: &CampaignCell| c.ratio10() >= 20 && c.bystander),
+        ),
+        (
+            "ratio>=2,no bystander",
+            Box::new(|c: &CampaignCell| c.ratio10() >= 20 && !c.bystander),
+        ),
+        (
+            "ratio>=2,start 6 out",
+            Box::new(|c: &CampaignCell| c.ratio10() >= 20 && c.cell.dist == 6),
         ),
         ("ratio<2", Box::new(|c: &CampaignCell| c.ratio10() < 20)),
     ] {
@@ -1918,6 +1978,11 @@ fn campaign_compare(args: &[String], out: &str, static_defender: bool) {
                 .iter()
                 .filter(|(t, f)| f.captured && (i64::from(f.turns) - i64::from(*t)).abs() <= 2)
                 .count();
+            // A forecast of "cannot take it" that comes true is also a right call.
+            let right_no = fights
+                .iter()
+                .filter(|(_, f)| f.probe.siege.is_none() && !f.captured)
+                .count();
             groups.entry(band.into()).or_default().insert(
                 name,
                 serde_json::json!({
@@ -1930,7 +1995,11 @@ fn campaign_compare(args: &[String], out: &str, static_defender: bool) {
                     "trickle_deaths": fights.iter().map(|(_, f)| f.trickle_deaths).sum::<usize>(),
                     "wander_orders": fights.iter().map(|(_, f)| f.wander_orders).sum::<usize>(),
                     "forecasts": fc.len(),
-                    "forecast_within_2": if fc.is_empty() { 0.0 } else { fc_hit as f64 / fc.len() as f64 },
+                    "forecast_coverage": fc.len() as f64 / n,
+                    "forecast_within_2_of_forecasts": if fc.is_empty() { 0.0 } else { fc_hit as f64 / fc.len() as f64 },
+                    "forecast_within_2_of_all": fc_hit as f64 / n,
+                    "forecast_right_of_all": (fc_hit + right_no) as f64 / n,
+                    "outsider_orders": fights.iter().map(|(_, f)| f.outsider_orders).sum::<usize>(),
                 }),
             );
         }

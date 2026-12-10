@@ -914,3 +914,38 @@ fn player_campaign_orders_only_members_and_keeps_the_leash() {
         );
     }
 }
+
+/// Player campaigns (#1431): the campaign forecast counts exactly its members; another own
+/// unit nearby changes nothing, and a member far out still gets a forecast.
+#[test]
+fn player_campaign_forecast_counts_only_members() {
+    let build = |outsider: bool| {
+        let mut b = ViewBuilder::new(30, 16)
+            .city(1, ME, Hex::new(3, 8), 3)
+            .city(9, ENEMY, TARGET, 2)
+            .unit(1, ME, UnitKind::Spearman, Hex::new(8, 8))
+            .unit(2, ME, UnitKind::Spearman, Hex::new(8, 9))
+            .unit(3, ME, UnitKind::Spearman, Hex::new(7, 8));
+        if outsider {
+            b = b.unit(4, ME, UnitKind::Spearman, Hex::new(12, 8));
+        }
+        b.build()
+    };
+    let brain = crate::ScriptedBrain::with_difficulty(
+        build(false).faction_of(ME),
+        7,
+        ME,
+        AiDifficulty::Hard,
+    );
+    let members = [UnitId(1), UnitId(2), UnitId(3)];
+    let alone = brain.campaign_forecast(&build(false), CityId(9), &members);
+    let with_outsider = brain.campaign_forecast(&build(true), CityId(9), &members);
+    assert!(
+        alone.is_some(),
+        "three Spearmen against an empty city: a forecast"
+    );
+    assert_eq!(
+        alone, with_outsider,
+        "a non-member must not change the forecast"
+    );
+}
