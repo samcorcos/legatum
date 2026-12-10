@@ -70,7 +70,11 @@ claude/production-banking). `City.production_stored` is the active unit's or bui
 progress. Switching away banks it in `City.production_banked` (one entry per item); the newly
 chosen item starts from its own bank (0 if none), and switching back resumes it. A banked
 Settler's progress goes to the next Settler that city builds. You can't move progress from one
-item to another (`state.rs::City::switch_production`, `production_for`; used by
+item to another, with one exception (rules 130): switching the active unit to a newer form of it
+along its upgrade line (`data::is_newer_form`, any number of steps over `upgrade_choices`, so
+Tank -> Main Battle Tank, Biplane -> Bomber or Jet Fighter) carries the progress over instead of
+banking it with the old form (`City::carries_to`). Another line, or an older form, banks as
+usual (`state.rs::City::switch_production`, `production_for`; used by
 `rules/cities.rs::apply_order`, `advance_queue`, `defer_blocked_head`, `produce`).
 - **Unassigned Production** (overflow from a completion, idle banking up to the idle cap,
   Production held while a queue waits) sits in `production_stored` while no unit or building

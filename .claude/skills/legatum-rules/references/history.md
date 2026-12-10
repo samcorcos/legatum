@@ -5,6 +5,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 130 (2026-12-10).** Switching the active unit to a newer form of it along its upgrade line keeps its progress (#1342; `cities-and-production.md`). Save shape is unchanged; version-129 saves are refused as usual.
+
 **Rules 129 (2026-12-10).** Disband works on owned aircraft (#1338; `air.md`). It frees a hangar slot and Oil or Silicon supply. Save shape is unchanged; version-128 saves are refused as usual.
 
 **Rules 128 (2026-12-10).** Triumph counts promoted aircraft alongside military units on the ground (#1334; `victory-and-scoring.md`). The Pay order uses the same unit IDs and can retire both kinds. Save shape is unchanged; version-127 saves are refused as usual.

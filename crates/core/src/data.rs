@@ -704,6 +704,24 @@ pub fn upgrade_choices(kind: UnitKind) -> Vec<UnitKind> {
     choices
 }
 
+/// Whether `later` is a newer form of `earlier` along its upgrade line (`upgrade_choices`, any
+/// number of steps): Biplane -> Bomber -> Jet Bomber, Tank -> Main Battle Tank. Switching a city's
+/// build from a unit to a newer form of it carries the progress over.
+pub fn is_newer_form(earlier: UnitKind, later: UnitKind) -> bool {
+    let mut frontier = upgrade_choices(earlier);
+    let mut seen = Vec::new();
+    while let Some(kind) = frontier.pop() {
+        if kind == later {
+            return true;
+        }
+        if !seen.contains(&kind) {
+            seen.push(kind);
+            frontier.extend(upgrade_choices(kind));
+        }
+    }
+    false
+}
+
 /// Whether an aircraft guards: it intercepts enemy strikes near its city unless it strikes itself.
 /// The Biplane guards too, within `BIPLANE_GUARD_RANGE`.
 pub fn is_fighter(kind: UnitKind) -> bool {

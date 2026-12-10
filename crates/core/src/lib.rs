@@ -126,7 +126,8 @@ pub mod rules;
 /// 127: Inca Warak'aq replaces Archer (Ancient) instead of Composite Archer (Classical) (#1300): keeps its Hills/Forest 1-move cost and +20% ranged strength from Hills (`data::special_unit`, `data::is_warakaq_rules`, `data::unit_name_for`), upgrading into ordinary Composite Archer at Engineering. Save shape is unchanged.
 /// 128: Triumph World Age cards also accept veteran aircraft (#1334). Retiring an aircraft removes it from its hangar and releases its strategic supply. Save shape is unchanged.
 /// 129: Aircraft can be disbanded, releasing their hangar slot and strategic supply (#1338). Save shape is unchanged.
-pub const RULES_VERSION: u32 = 129;
+/// 130: Switching a city's build from a unit to a newer form of it along its upgrade line carries the progress over instead of banking it with the old form (#1342). Save shape is unchanged.
+pub const RULES_VERSION: u32 = 130;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;

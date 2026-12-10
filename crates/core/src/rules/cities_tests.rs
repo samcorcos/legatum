@@ -815,6 +815,49 @@ fn set_production_switch_banks_progress_and_checks_tech() {
 }
 
 #[test]
+fn switching_to_a_newer_form_of_the_unit_keeps_its_progress() {
+    let unit = |unit| ProductionItem::Unit { unit };
+    let mut s = two_players();
+    let c = found(&mut s, P0, at(5, 5));
+    // A Tank 421 Production in, then the Main Battle Tank is researched: switching keeps it.
+    city_mut(&mut s, c).producing = Some(unit(UnitKind::Tank));
+    city_mut(&mut s, c).production_stored = 421;
+    let mbt = unit(UnitKind::MainBattleTank);
+    assert_eq!(city(&s, c).production_for(mbt), 421);
+    city_mut(&mut s, c).switch_production(Some(mbt));
+    assert_eq!(city(&s, c).production_stored, 421);
+    assert_eq!(city(&s, c).banked(unit(UnitKind::Tank)), 0);
+
+    // Any number of steps, and the Biplane's branch to the Bomber.
+    for (old, new) in [
+        (UnitKind::Biplane, UnitKind::Bomber),
+        (UnitKind::Biplane, UnitKind::JetFighter),
+        (UnitKind::Spearman, UnitKind::Pikeman),
+    ] {
+        let c = city_mut(&mut s, c);
+        c.producing = Some(unit(old));
+        c.production_stored = 300;
+        c.switch_production(Some(unit(new)));
+        assert_eq!(c.production_stored, 300, "{old:?} -> {new:?}");
+        assert_eq!(c.banked(unit(old)), 0);
+    }
+
+    // Another line, or an older form, banks as before.
+    for (old, new) in [
+        (UnitKind::Tank, UnitKind::Biplane),
+        (UnitKind::MainBattleTank, UnitKind::Tank),
+    ] {
+        let c = city_mut(&mut s, c);
+        c.production_banked.clear();
+        c.producing = Some(unit(old));
+        c.production_stored = 300;
+        c.switch_production(Some(unit(new)));
+        assert_eq!(c.production_stored, 0, "{old:?} -> {new:?}");
+        assert_eq!(c.banked(unit(old)), 300);
+    }
+}
+
+#[test]
 fn megaproject_start_is_announced_once() {
     let mut s = two_players();
     let c = found(&mut s, P0, at(5, 5));
