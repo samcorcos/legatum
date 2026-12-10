@@ -269,7 +269,8 @@ says whether it is on.
     above its reserve, 10 to 50, to the weakest met partner at War with the leader it fights itself
     (`shared_leader_war`), or an ally at War with its diplomatic target (`Order::GiveGold`), filtering to a specific living
     recipient player who uses Gold (core's `gifts.rs` checks the specific giver and recipient player, unlike team treaties
-    which check the proposing player and every living member of the recipient team).
+    which check the proposing player and every living member of the recipient team). It skips a team it declares
+    War on that turn and that team's allies, since core resolves the declaration first (#1454).
   - **Moneyless Inca deal legality (`no_gold_rules`, #1406 / PR #1408, 2026-12-10):** for outgoing team treaties,
     `offer_terms` returns `(0, 0)` and `plan_trade_offers` skips Gold/GPT strategic-resource buy and sell offers whenever
     the AI proposer itself (`no_gold`) or any living member of the target team (`team_has_no_gold`) uses no Gold, matching
