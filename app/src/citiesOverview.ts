@@ -6,7 +6,7 @@ import { itemName, sameItem } from './data';
 import { improvementShortTitle } from './improvements';
 import { tileIndex } from './hex';
 import { cityStrengthRule } from './format';
-import { effectiveProduction, productionQueue } from './orders';
+import { effectiveProduction, isProductionOrder, productionQueue } from './orders';
 import { cityAutomationFocus } from './automation';
 import type { CityBuildFocus, CityView, Faction, Order, PlayerView, ProductionItem, Yields } from './types';
 
@@ -87,7 +87,7 @@ export function cityRows(view: PlayerView, orders: Order[]): CityRow[] {
     const faction = view.players.find((p) => p.id === city.owner)?.faction;
     const queue = productionQueue(orders, city.id, d.producing, d.production_queue);
     const producing = effectiveProduction(orders, city.id, d.producing);
-    const pending = orders.some((o) => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city.id);
+    const pending = orders.some((o) => isProductionOrder(o, city.id));
     // The panel's rule: a build chosen this turn changes the worked tiles, so its preview yields stand in.
     const changed = pending && !(sameItem(producing, d.producing) || (!producing && !d.producing));
     const option = producing ? d.options.find((o) => sameItem(o.item, producing)) : undefined;
