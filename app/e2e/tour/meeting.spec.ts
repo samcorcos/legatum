@@ -30,7 +30,6 @@ async function meetingPlate(page: import('@playwright/test').Page) {
   // The film may end on its own between this wait and the click.
   await skip.evaluateAll((buttons) => (buttons[0] as HTMLButtonElement | undefined)?.click());
   await expect(plate).toBeVisible();
-  await expect(page.locator('.moment-lane [data-settling="true"]')).toHaveCount(0);
   return plate;
 }
 
@@ -68,6 +67,7 @@ for (const size of SIZES) test.describe(`first contact ${size.name}`, () => {
       if (await part.evaluate((el) => el.classList.contains('et-col'))) expect(await part.evaluate((el) => el.scrollHeight - el.clientHeight), 'nothing is cut inside it').toBeLessThanOrEqual(1);
     }
     const where = await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().report!.moments![0]![0]!.meeting!.where!.at);
+    await expect(page.locator('.moment-lane [data-settling="true"]')).toHaveCount(0);
     await page.keyboard.press('Enter');
     await expect(plate).toHaveCount(0);
     // Closing it takes the map to where they were met.
@@ -124,6 +124,8 @@ for (const size of SIZES) test.describe(`first contact ${size.name}`, () => {
     let plate = await meet(page);
     await expect(plate).toBeVisible();
     const before = await focusOf();
+    // The film's keyboard guard can still be active when the plate first appears.
+    await expect(page.locator('.moment-lane [data-settling="true"]')).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(plate).toHaveCount(0);
     expect(await focusOf()).toBe(before);
