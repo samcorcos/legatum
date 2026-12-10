@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { dismissInterstitials, endPlanning } from './turnActions';
+import { TECHS } from '../src/data';
 import { coreFixture } from '../src/test/coreFixture';
 import { researchFixture } from '../src/test/researchFixture';
 import type { useGame } from '../src/store';
@@ -63,7 +64,9 @@ for (const size of SIZES) {
     // gate-allow: negative assertion proves the obsolete view toggle is absent.
     await expect(page.getByRole('group', { name: 'Research view' })).toHaveCount(0);
     expect(await panel.boundingBox()).toEqual({ x: 0, y: 0, ...size });
-    await expect(tree.locator('.tree-node')).toHaveCount(49);
+    const cards = tree.locator('.tree-node');
+    await expect.poll(() => cards.evaluateAll((nodes) => nodes.map((el) => el.getAttribute('data-tech')).sort()))
+      .toEqual([...TECHS].sort());
     const node = (id: string) => tree.locator(`.tree-node[data-tech="${id}"]`);
     await expect(node('Irrigation')).toBeInViewport({ ratio: .98 });
     // Five rows always fit: the tree never scrolls vertically, and every card shows all its benefits.
@@ -73,7 +76,7 @@ for (const size of SIZES) {
     if (size.width >= 1000) await expect(node('Writing')).toBeInViewport({ ratio: .98 });
     await expect(tree).not.toContainText('more benefit');
     await expect(node('Masonry')).toContainText('Alpine Redoubt'); // Switzerland's Walls
-    for (const card of await tree.locator('.tree-node').all()) {
+    for (const card of await cards.all()) {
       expect(await card.locator('.tn-benefits').evaluate((el) => el.scrollHeight - el.clientHeight), await card.getAttribute('data-tech') ?? '').toBeLessThanOrEqual(1);
     }
     await shot(page, size, '01-choose');

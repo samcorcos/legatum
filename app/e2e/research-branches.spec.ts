@@ -1,54 +1,39 @@
-// Contract-level UI fixture for the coordinated core export. This does not validate the pending engine change.
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { test, expect } from './fixtures';
 import { coreFixture } from '../src/test/coreFixture';
 import { researchFixture } from '../src/test/researchFixture';
+import { loadFixture } from './tour/helpers';
 import { dismissInterstitials } from './turnActions';
 import type { useGame } from '../src/store';
 import type { TechId } from '../src/types';
+
 type GameWindow = Window & { legatum: typeof useGame };
-const deps: Partial<Record<TechId, TechId[]>> = {
-  Mathematics: ['Writing', 'Irrigation'], Engineering: ['Masonry', 'Mathematics'], IronWorking: ['BronzeWorking'], Horsemanship: ['BronzeWorking'],
-  CodeOfLaws: ['Writing', 'Currency'], Philosophy: ['Writing'], Feudalism: ['CodeOfLaws', 'Mathematics'],
-  Machinery: ['Engineering', 'IronWorking'], Guilds: ['Currency', 'Feudalism'], Chivalry: ['Horsemanship', 'Feudalism'], CropRotation: ['Irrigation', 'Feudalism'], Education: ['Philosophy', 'Mathematics'],
-};
 const out = fileURLToPath(new URL('../test-results/research-branches/', import.meta.url));
 for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }, { width: 390, height: 844 }]) {
   test(`branching research contract at ${size.width}x${size.height}`, async ({ page }) => {
     await page.setViewportSize(size);
-    const f = researchFixture('Switzerland'); f.players[0].techs = []; f.players[0].research_queue = [] as never; f.players[0].research = null as never;
-    const game = coreFixture(f);
-    await page.addInitScript(({ game }) => {
-      if (!location.protocol.startsWith('http')) return;
-      localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 2, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-      localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-    }, { game });
-    await page.goto('/?client=wasm'); await page.getByRole('button', { name: /^Continue/ }).click();
-    await page.waitForFunction(() => !!(window as unknown as GameWindow).legatum.getState().views);
-    await expect(page.locator('.loading-screen')).toHaveCount(0); await dismissInterstitials(page);
-    await page.evaluate((deps) => {
-      const store = (window as unknown as GameWindow).legatum;
-      const s = store.getState(), views = structuredClone(s.views!);
-      const r = views[s.seat].research;
-      r.known = []; r.queue = []; r.current = null; r.era = 0;
-      r.catalog = r.catalog.filter(t => t.era <= 2).map(t => ({ ...t,
-        prerequisites: deps[t.tech] ?? [], missing_prerequisites: deps[t.tech] ?? [],
-        foundation_era: t.era >= 2 ? t.era - 2 : null,
-        missing_foundations: t.era >= 2 ? ['Irrigation', 'BronzeWorking', 'Masonry', 'Currency', 'Writing'] as TechId[] : [],
-        researchable: t.era === 0,
-      }));
-      r.available = r.catalog.filter(t => t.researchable);
-      // UI contract only: do not submit these proposed rules to the old engine or advance a turn.
-      s.client!.validate = () => [];
-      store.setState({ views, orders: s.orders.map(() => []), errors: s.errors.map(() => []), techOpen: true });
-    }, deps);
-    const node = (id: string) => page.locator(`.tree-node[data-tech="${id}"]`);
-    await expect(page.locator('dialog.tech-modal')).toBeVisible();
+    const fixture = researchFixture('Switzerland');
+    fixture.players[0].techs = [];
+    fixture.players[0].research_queue = [];
+    fixture.players[0].research = null;
+    await loadFixture(page, coreFixture(fixture), 2);
+    await dismissInterstitials(page);
+    await page.locator('.topbar .research-chip').click();
+    const research = page.getByRole('dialog', { name: 'Research', exact: true });
+    const node = (id: TechId) => research.locator(`.tree-node[data-tech="${id}"]`);
+    await expect(research).toBeVisible();
+    const expectPlan = async (techs: TechId[]) => {
+      const plan = await page.evaluate(() => {
+        const { orders, errors, seat } = (window as unknown as GameWindow).legatum.getState();
+        const queue = orders[seat].find((order) => order.type === 'SetResearchQueue');
+        return { techs: queue?.techs ?? [], errors: errors[seat] };
+      });
+      expect(plan).toEqual({ techs, errors: [] });
+    };
     // A click queues the technology behind what it needs (Writing), never an unrelated sibling.
     await node('Philosophy').click();
-    const plan = () => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); const q = s.orders[s.seat].find(o => o.type === 'SetResearchQueue'); return q?.type === 'SetResearchQueue' ? q.techs : []; });
-    expect(await plan()).toEqual(['Writing', 'Philosophy']);
+    await expectPlan(['Writing', 'Philosophy']);
     await expect(node('Philosophy').getByTestId('tree-order-badge')).toHaveText('2');
     await mkdir(`${out}${size.width}`, { recursive: true });
     await page.mouse.move(0, 0);
@@ -56,10 +41,12 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }, 
     // Two eras ahead: Shift+click appends every Ancient technology still missing and the path, cheapest first.
     await expect(node('Education')).toHaveAttribute('data-state', 'locked');
     await node('Education').click({ modifiers: ['Shift'] });
-    expect(await plan()).toEqual(['Writing', 'Philosophy', 'Irrigation', 'BronzeWorking', 'Currency', 'Masonry', 'Mathematics', 'Education']);
+    await expectPlan(['Writing', 'Philosophy', 'Irrigation', 'BronzeWorking', 'Currency', 'Masonry', 'Sailing', 'Mathematics', 'Education']);
     await page.screenshot({ path: `${out}${size.width}/medieval-foundation.png` });
-    await node('Writing').click(); await page.getByRole('button', { name: 'Remove Writing from the queue' }).click();
-    expect(await plan()).toEqual(['Irrigation', 'BronzeWorking', 'Currency', 'Masonry']);
-    await page.keyboard.press('Escape'); await expect(page.locator('dialog.tech-modal')).toHaveCount(0);
+    await node('Writing').click();
+    await research.getByRole('button', { name: 'Remove Writing from the queue' }).click();
+    await expectPlan(['Irrigation', 'BronzeWorking', 'Currency', 'Masonry', 'Sailing']);
+    await page.keyboard.press('Escape');
+    await expect(research).toBeHidden();
   });
 }
