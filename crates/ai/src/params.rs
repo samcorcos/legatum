@@ -963,6 +963,13 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Sparta, "production_building_percent", 120),
     (Faction::Sparta, "research_science_percent", 115),
     (Faction::Sparta, "research_economy_percent", 110),
+    // Hard Byzantium (#1087): clear legacy pre-upkeep army_hard_extra=8 bloat to fund BuyCity,
+    // add frontier Walls + 2nd-front discipline, and widen settler reach.
+    (Faction::Byzantium, "army_hard_extra", 2),
+    (Faction::Byzantium, "second_front_temperament", -50),
+    (Faction::Byzantium, "walls_near_enemy_bonus", 150),
+    (Faction::Byzantium, "settler_max_site_distance", 7),
+    (Faction::Byzantium, "research_science_percent", 120),
     (Faction::Sparta, "march_ignores_dead_war", 0),
     (Faction::Sparta, "march_ignores_second_war", 0),
     (Faction::Sparta, "feudalism_bias", 0),

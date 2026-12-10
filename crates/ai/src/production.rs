@@ -4520,7 +4520,11 @@ impl Planner<'_> {
                         && building == B::Walls,
                 ) * 260;
                 let core_factions = self.mongol_horde()
-                    || (hard && matches!(self.faction, Faction::Aztecs | Faction::Sparta))
+                    || (hard
+                        && matches!(
+                            self.faction,
+                            Faction::Aztecs | Faction::Sparta | Faction::Byzantium
+                        ))
                     || (rome_hard && cities >= 2);
                 let want_core = match building {
                     B::Workshop
