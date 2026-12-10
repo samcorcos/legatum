@@ -7,6 +7,7 @@ import type { Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { test, expect } from './fixtures';
+import { openRivals } from './rivalsDrawer';
 import { skipEndFilm } from './turnActions';
 import { postGameSave, type PostGameFixture } from '../src/test/postGameFixture';
 import type { useGame } from '../src/store';
@@ -104,9 +105,12 @@ for (const size of SIZES) {
         await page.getByRole('button', { name: 'Keep looking at the map' }).click();
         await expect(page.locator('dialog.gameover')).toHaveCount(0);
         {
-          const race = page.locator('.panel.vp');
-          await expect(race.locator('.rv-row').first()).toBeVisible();
-          await expect(race).not.toContainText(/wins this turn|Next: .* era/i);
+          await openRivals(page);
+          const rivals = page.getByTestId('leader-ribbon-popover');
+          await expect(rivals.locator('.rv-row').first()).toBeVisible();
+          await expect(page.getByRole('region', { name: 'Victory race', exact: true })).not.toContainText(/wins this turn|Next: .* era/i);
+          await rivals.getByRole('button', { name: 'Close Rivals table' }).click();
+          await expect(rivals).toBeHidden();
         }
         // The game is decided: no unit awaits orders and none can be given, and no goal reads past its target (8.9.4 review).
         {
