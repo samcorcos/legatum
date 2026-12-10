@@ -4723,7 +4723,13 @@ impl Planner<'_> {
                                     140 + k.economy * 2
                                 }
                             } else if d.yields.total.food - 2 * c.population < 4 || inca_granaries {
-                                180 + k.economy * 3 + k.expansion
+                                if inca_granaries
+                                    && self.difficulty == legatum_core::AiDifficulty::Hard
+                                {
+                                    280 + k.economy * 4 + k.expansion
+                                } else {
+                                    180 + k.economy * 3 + k.expansion
+                                }
                             } else {
                                 50 + k.economy
                             }
@@ -4844,7 +4850,11 @@ impl Planner<'_> {
                                 && self.view().rule_experiments.inca_mita()
                             {
                                 // Inca feeds its army and pursues Imperial Granaries (+100 net Food).
-                                150 + k.economy * 2 + k.expansion
+                                if self.difficulty == legatum_core::AiDifficulty::Hard {
+                                    220 + k.economy * 3 + k.expansion
+                                } else {
+                                    150 + k.economy * 2 + k.expansion
+                                }
                             } else {
                                 100 + k.economy * 2 + k.expansion
                             }

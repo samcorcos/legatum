@@ -816,8 +816,9 @@ impl Planner<'_> {
         let target_food =
             legatum_core::goals::INCA_GRANARIES_NET_FOOD + if holding { 14 } else { 8 };
         let close_win = goal_pending && short <= goal_vp;
+        let race_push = goal_pending && short <= goal_vp + 2;
         let protect_hold = holding && !goal_pending;
-        if !(close_win || protect_hold) {
+        if !(close_win || race_push || protect_hold) {
             return;
         }
         let food_proj = ProductionItem::Project {
@@ -884,7 +885,24 @@ impl Planner<'_> {
             return;
         }
         let mut gained = 0;
-        for (delta, city) in switchable {
+        let max_cities = if close_win || protect_hold {
+            switchable.len()
+        } else {
+            2
+        };
+        let mut needed = 0usize;
+        let mut proj_gain = 0;
+        for &(delta, _) in switchable.iter().take(max_cities) {
+            proj_gain += delta;
+            needed += 1;
+            if proj_gain >= gap {
+                break;
+            }
+        }
+        if proj_gain < gap && !protect_hold {
+            return;
+        }
+        for (delta, city) in switchable.into_iter().take(needed) {
             self.orders.push(Order::SetProduction {
                 city,
                 item: food_proj,

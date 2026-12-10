@@ -913,10 +913,10 @@ pub const HARD_ATHENS_BASE_KNOBS: Knobs = Knobs::new(100, 48, 100, 90, 52);
 /// Easy and Normal keep `Knobs::for_faction`.
 pub const HARD_INDIA_BASE_KNOBS: Knobs = Knobs::new(75, 58, 95, 100, 35);
 
-/// Hard Inca's base personality before difficulty scaling (#1287): raises military (76) and
-/// aggression (65) to press Inca's Turn-1 Warak'aq, Tambos (+10 HP/turn healing), and 0-Gold
-/// unit upgrades into city captures and wider empires. Easy and Normal keep `Knobs::for_faction`.
-pub const HARD_INCA_BASE_KNOBS: Knobs = Knobs::new(75, 76, 75, 95, 65);
+/// Hard Inca's base personality before difficulty scaling (#1287): raises military (65) and
+/// aggression (48) slightly over stock `(75, 60, 75, 95, 45)` to defend and press Warak'aq +
+/// 0-Gold upgrades without triggering reckless wars. Easy and Normal keep `Knobs::for_faction`.
+pub const HARD_INCA_BASE_KNOBS: Knobs = Knobs::new(75, 65, 75, 95, 48);
 
 /// Built-in base personality for a faction and difficulty before difficulty scaling.
 pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
@@ -1021,7 +1021,7 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     // and storm timing to convert Warak'aq + 0-Gold upgrades + Tambos healing into captures.
     (Faction::Inca, "second_front_temperament", -50),
     (Faction::Inca, "storm_forecast", 2),
-    (Faction::Inca, "war_siege", 200),
+    (Faction::Inca, "war_siege", 180),
 ];
 
 /// Hard Byzantium replacement table (replaces the 51 legacy pre-upkeep / pre-Buy-a-City
