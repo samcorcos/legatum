@@ -429,19 +429,28 @@ impl Planner<'_> {
                     && self.ctx.own_cities.len() == 1
                     && self.view().turn <= 25
                     && self.ctx.capital().is_some_and(|cap| {
+                        let v = self.view();
                         !cap.walls
-                            && (self.ctx.threat_units.iter().any(|e| {
-                                e.military
-                                    && !e.owner.is_barbarian()
-                                    && self.view().faction_of(e.owner)
-                                        == legatum_core::Faction::Sparta
-                                    && e.pos.distance(cap.pos) <= 8
-                            }) || self.view().cities.iter().any(|ec| {
-                                !ec.owner.is_barbarian()
-                                    && self.view().faction_of(ec.owner)
-                                        == legatum_core::Faction::Sparta
-                                    && ec.pos.distance(cap.pos) <= 10
-                            }))
+                            && (self
+                                .ctx
+                                .threat_units
+                                .iter()
+                                .chain(self.ctx.peace_armies.iter())
+                                .any(|e| {
+                                    e.military
+                                        && !e.owner.is_barbarian()
+                                        && !v.same_team(v.me, e.owner)
+                                        && !v.allied(v.me, e.owner)
+                                        && v.faction_of(e.owner) == legatum_core::Faction::Sparta
+                                        && e.pos.distance(cap.pos) <= 8
+                                })
+                                || v.cities.iter().any(|ec| {
+                                    !ec.owner.is_barbarian()
+                                        && !v.same_team(v.me, ec.owner)
+                                        && !v.allied(v.me, ec.owner)
+                                        && v.faction_of(ec.owner) == legatum_core::Faction::Sparta
+                                        && ec.pos.distance(cap.pos) <= 10
+                                }))
                     }) =>
             {
                 300

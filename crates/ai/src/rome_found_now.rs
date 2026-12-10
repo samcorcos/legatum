@@ -155,7 +155,7 @@ impl Planner<'_> {
     /// Wounded Roman melee veteran standing in an own Castrum (`Walls`) that can upgrade right
     /// now: upgrading in a Castrum restores +50 HP (capped at 100), turning a 50..99 HP veteran
     /// into a full-health (Pop-2 if Legionary) founder on the very next turn instead of resting.
-    fn rome_castrum_upgrade_heals(&mut self) {
+    pub(crate) fn rome_castrum_upgrade_heals(&mut self) {
         let v = self.view();
         if v.rule_experiments
             .rule_off(legatum_core::experiments::FactionRule::RomeCastrum)
