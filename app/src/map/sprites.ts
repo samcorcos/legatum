@@ -358,17 +358,26 @@ export function drawTokenHealth(ctx: CanvasRenderingContext2D, _look: LookId, hp
 /**
  * A named veteran's regimental name on a narrow vellum ribbon under its base: swallowtail ends, an ink rule, a gilt hairline
  * inside it, the name in spaced display capitals. Close zoom only (the far tier keeps the rank badge alone); a long name is cut
- * with an ellipsis at about three token widths. Returns the ribbon's height so callers can stack under it.
+ * with an ellipsis at about five token widths. Returns the ribbon's height so callers can stack under it.
  */
+/** The ribbon's top: under the health bar's slot (`drawTokenHealth`), so it never jumps when the unit is hurt. */
+export const veteranNameTop = (y: number, w: number, drop = 0) => y + w * 1.04 + 3 + drop + 4.5 + 2;
+const ribbonHeight = (w: number) => Math.round(Math.max(14, Math.min(18, w * 0.95)));
+/** The most room a name ribbon can take (before the base's plaque drop), for keeping it clear of city banners. */
+export function veteranNameBox(x: number, y: number, w: number): Rect {
+  const h = ribbonHeight(w), width = w * 5 + h * 1.4;
+  return { x: x - width / 2, y: veteranNameTop(y, w, w * 0.8), w: width, h };
+}
+
 export function drawVeteranName(ctx: CanvasRenderingContext2D, look: LookId, name: string, x: number, top: number, w: number): number {
   const S = ATLAS.tone;
-  const h = Math.round(Math.max(12, Math.min(16, w * 0.78)));
-  const size = Math.round(h * 0.6);
+  const h = ribbonHeight(w);
+  const size = Math.round(h * 0.58);
   const notch = h * 0.32;
-  const maxText = w * 3.1;
+  const maxText = w * 5;
   ctx.save();
   ctx.font = `600 ${size}px ${FONTS[look].display}`;
-  ctx.letterSpacing = `${(size * 0.1).toFixed(1)}px`;
+  ctx.letterSpacing = `${(size * 0.07).toFixed(1)}px`;
   let text = name.toUpperCase();
   if (ctx.measureText(text).width > maxText) {
     while (text.length > 1 && ctx.measureText(`${text}\u2026`).width > maxText) text = text.slice(0, -1).trimEnd();
