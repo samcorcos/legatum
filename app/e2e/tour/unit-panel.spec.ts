@@ -63,8 +63,26 @@ for (const size of SIZES) test.describe(`unit panel ${size.name}`, () => {
     const dock = await page.locator('.left-dock').boundingBox();
     const box = await panel.boundingBox();
     if (size.width === 1000) {
-      const sidebar = await page.locator('.right-sidebar').boundingBox();
-      expect(sidebar!.x - box!.x - box!.width, 'map retains at least 40% of the viewport').toBeGreaterThanOrEqual(400);
+      const corridor = await page.evaluate((hex) => {
+        const map = document.querySelector('[data-game-map]')!.getBoundingClientRect();
+        const tile = (window as unknown as GameWindow).legatumMap.toScreen(hex);
+        const x = map.left + tile.x, y = map.top + tile.y;
+        if (x < map.left || x >= map.right || y < map.top || y >= map.bottom) return 0;
+        // The sidebar is transparent between its floating cards. Only count surfaces crossing the selected tile's band.
+        const islands = document.querySelectorAll('.unit-panel, .topbar, .minimap, .lens-legend, .map-lenses, .advisor-card, '
+          + '.right-sidebar :is(.leader-ribbon, .lr-popover, .sidebar-goal, .sidebar-objective, .hud-card, .turn-details, .turn-action-dock)');
+        let left = map.left, right = map.right;
+        for (const island of islands) {
+          const b = island.getBoundingClientRect();
+          const style = getComputedStyle(island);
+          if (!b.width || !b.height || style.visibility !== 'visible' || style.opacity === '0' || b.bottom <= y - 12 || b.top >= y + 12) continue;
+          if (b.right <= x) left = Math.max(left, b.right);
+          else if (b.left >= x) right = Math.min(right, b.left);
+          else return 0;
+        }
+        return right - left;
+      }, air ? s.cities[0].pos : unit.pos);
+      expect(corridor, 'unobstructed width through the selected tile').toBeGreaterThanOrEqual(400);
     }
     expect(box!.x).toBe(dock!.x);
     expect(box!.width).toBe(dock!.width);
