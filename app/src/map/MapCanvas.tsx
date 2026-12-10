@@ -585,7 +585,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     const r = canvas.getBoundingClientRect();
     // The docked Settle legend floats above the minimap, outside the dock's bounds.
     // A pinned breakdown (the supply chip's Show on map) stays open over the map: what it shows lands beside it.
-    return [...game.querySelectorAll('.moment-lane, .report, .vp, .topbar, .left-dock > *, .seatbar, .minimap, .minimap .lens-legend, .map-lenses'), ...document.querySelectorAll('.tip-bubble.tip-pinned')]
+    // On a phone: the race strip, the turn bar, the sheet and the advisor's card, which stays in its slot there.
+    return [...game.querySelectorAll('.moment-lane, .report, .vp, .topbar, .left-dock > *, .seatbar, .minimap, .minimap .lens-legend, .map-lenses, .phone-vp-strip, .phone-turn-dock, .right-sidebar > .phone-sheet'), ...document.querySelectorAll(phone ? '.tip-bubble.tip-pinned, .advisor-card, .right-sidebar > .ping-row' : '.tip-bubble.tip-pinned')]
       .map((el) => el.getBoundingClientRect()).filter((b) => b.width && b.height)
       .map((b) => ({ left: b.left - r.left - 10, right: b.right - r.left + 10, top: b.top - r.top - 10, bottom: b.bottom - r.top + 10 }));
   };
@@ -600,8 +601,10 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       const r = canvas.getBoundingClientRect(), zoom = cam.current.zoom;
       if (r.width && r.height) {
         const origin = { x: r.width / 2, y: r.height / 2 };
-        const visible = visibleTilePoint(origin, Math.max(selection ? 100 : 48, HEX_SIZE * zoom + 24),
-          { left: 8, top: 8, right: r.width - 8, bottom: r.height - 8 }, hudObstacles(canvas, game));
+        const bounds = { left: 8, top: 8, right: r.width - 8, bottom: r.height - 8 }, obstacles = hudObstacles(canvas, game);
+        // A small phone's clear band can be too short for the roomy margin: the tile itself in view still beats none.
+        const visible = visibleTilePoint(origin, Math.max(selection ? 100 : 48, HEX_SIZE * zoom + 24), bounds, obstacles)
+          ?? visibleTilePoint(origin, HEX_SIZE * zoom + 8, bounds, obstacles);
         if (visible) p = { x: p.x + (origin.x - visible.x) / zoom, y: p.y + (origin.y - visible.y) / zoom };
       }
     }
@@ -640,7 +643,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   // A click can open the left panel over its own unit. Once selection/focus motion settles,
   // reveal the unit and its adjacent destinations; resize follows the same measured HUD bounds.
   useEffect(() => {
-    if (phone || !selection || !view) return;
+    if (!selection || !view) return;
     const at = selection.kind === 'unit' ? view.units.find((u) => u.id === selection.id)?.pos
       : view.cities.find((c) => c.id === (selection.kind === 'air'
         ? view.aircraft?.find((p) => p.id === selection.id)?.city : selection.id))?.pos;
@@ -666,7 +669,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     const schedule = () => { clearTimeout(timer); timer = setTimeout(reveal, 420); };
     const observer = new ResizeObserver(schedule);
     observer.observe(canvas);
-    for (const el of game.querySelectorAll('.left-dock, .unit-panel, .minimap, .map-lenses')) observer.observe(el);
+    for (const el of game.querySelectorAll('.left-dock, .unit-panel, .minimap, .map-lenses, .phone-sheet')) observer.observe(el);
     // Explicit map navigation wins over an outstanding layout nudge.
     const cancel = () => clearTimeout(timer);
     // A player already moving the mouse to the next click keeps the map still under the cursor.

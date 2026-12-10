@@ -6,9 +6,7 @@ import { TECHS, TECH_ERA } from '../data';
 import type { BuildingKind, Event, Order, TechId } from '../types';
 import { fromOffset, within } from '../hex';
 import { WasmClient } from '../wasmClient';
-import { coreFixture } from './coreFixture';
-import { FixtureClient } from './fixtureEngine';
-import { idxOf, refreshVision } from './fixtureEngine';
+import { idxOf, loadFixturePair, type FixtureClient } from './fixtureEngine';
 import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import type { MCity, MState } from './fixtureState';
 
@@ -39,12 +37,7 @@ function city(s: MState, owner: number, col: number, row: number, population: nu
   return c;
 }
 
-function pair(s: MState) {
-  refreshVision(s);
-  const fixtureClient = new FixtureClient(); fixtureClient.load(JSON.stringify(s));
-  const core = makeCore(); core.load(coreFixture(s));
-  return { fixtureClient, core };
-}
+const pair = (s: MState) => loadFixturePair(s, makeCore);
 
 const era = (events: Event[]) => events.filter((e) => e.type === 'EraEntered' || e.type === 'TechResearched' || e.type === 'ResearchQueueAdvanced');
 const research = (client: FixtureClient | WasmClient, p: number) => client.view(p).research;

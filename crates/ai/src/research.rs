@@ -445,8 +445,10 @@ impl Planner<'_> {
         let d = &self.decisions;
         let faction_priority = match tech {
             TechId::Masonry
-                if self.faction == legatum_core::Faction::Rome
-                    && self.hard_defense()
+                if matches!(
+                    self.faction,
+                    legatum_core::Faction::Rome | legatum_core::Faction::Germany
+                ) && self.hard_defense()
                     && self.ctx.own_cities.len() == 1
                     && self.view().turn <= 25
                     && self.ctx.capital().is_some_and(|cap| {

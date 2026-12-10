@@ -194,21 +194,21 @@ Pre-release and moving fast. Rules, content and balance change often, and a save
 
 ## Privacy
 
-Every game played in the browser version is uploaded to us, so we can measure how well the AI plays and find bugs.
+The hosted game uploads ordinary play for AI measurement and bug reports.
 
 - **What is sent:** the game's record: the setup, every turn's orders, the score each turn, how long turns took, and how smoothly the game ran each turn (frame times, input delay and how many units were on screen, with the size of the map canvas). Performance data includes the rendering mode, a CPU core-count range, rounded pixel density and viewport size, and whether a new local game began in the phone layout. Player names are replaced with "Player 1", "AI 2" and so on before anything leaves your browser, and the server refuses a record with any other name.
 - **Coach questions:** if coach questions are on, your typed answers are uploaded with the game.
 - **Going back a turn:** if you load an earlier turn, the record keeps only the turns you played, plus when you went back and from which turn to which.
 - **What is not sent:** no account, no email, no cookies and no tracking. Legatum keeps no request logs. To limit abuse, the upload server remembers a scrambled form of your internet address until the end of the day (UTC), which cannot be turned back into the address, and nothing else about you. Each game is sent with a random key made for that game alone, kept in your browser, so that nobody else can replace its record; the key is not shared between your games.
 - **Who can read it:** the records are stored privately and only the maintainer can read them. They may be used to train and test the game's AI.
-- **Turning it off:** uploads cannot be turned off in the browser version. Builds from source upload nothing.
+- **Turning it off:** regular hosted games upload automatically. Builds from source, and the project’s own automated test sessions, upload nothing.
 
 ## Roadmap
 
 Direction, in rough order of how soon it matters:
 
 - **An AI that plays like a strong human.** The AI is being tuned against milestones recorded from human games, and it has not reached its targets yet. This comes before faction balance work, because balance numbers mean little while the AI is weak.
-- **Faction balance.** The aim is that the best people's win rate is at most 1.5 times the worst's, checked on about 2,000 games plus held-out seeds. It is not met yet: the 2026-12-04 census ([results](docs/sim-results/2026-12-04-census-eleven-factions-rules88.md), 2,112 games) has the Celts at 17.2% and Rome at 4.0% of wins, a ratio of 4.3. Balance changes add drawbacks or deepen a weak identity; they do not flatten strengths.
+- **Faction balance.** The aim is that the best people's win rate is at most 1.5 times the worst's, checked on about 2,000 games plus held-out seeds. It is not met yet: the 2026-12-10 census of all thirteen peoples ([results](docs/sim-results/2026-12-10-census-thirteen-factions-rules130.md), 1,040 games) has India at 11.2% and the Inca at 3.7% of wins (117 wins to 38), a ratio of about 3.1. Among the other twelve peoples in that census, Rome is lowest at 5.8%, and India to Rome is 1.95 (117 to 60). Balance changes add drawbacks or deepen a weak identity; they do not flatten strengths.
 - **A late-game way to score for stalemated games.** A stalled game should have a hard path to two more points in the Future era. It waits until simulations show it is needed.
 - **Delegation for the mid-game.** War across a big empire is tedious by hand. Generals who run a campaign for you are planned once the AI's own campaign logic is good enough to trust.
 

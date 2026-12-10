@@ -27,8 +27,10 @@ pub struct Config {
     pub factions: Option<[Faction; 8]>,
     /// Rotate explicit factions one seat per game for position-balanced smoke runs.
     pub rotate_factions: bool,
-    /// Seat the eleven cyclic rosters of eight over all eleven factions, in turn.
+    /// Seat cyclic rosters of eight over all factions, in turn.
     pub all_factions: bool,
+    /// Draw every seat from a seeded shuffle of `Faction::ALL`.
+    pub random_all_factions: bool,
     /// Pin one faction in a rotating seat (`seed % players`) and fill the remaining seats with a
     /// seeded random draw without replacement from all other factions in `Faction::ALL`.
     pub include_faction: Option<Faction>,
@@ -43,6 +45,7 @@ impl Default for Config {
             factions: None,
             rotate_factions: false,
             all_factions: false,
+            random_all_factions: false,
             include_faction: None,
             mirror: false,
         }

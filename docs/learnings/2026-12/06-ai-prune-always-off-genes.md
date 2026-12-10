@@ -11,6 +11,7 @@
 - **Gotcha.** A gene at 0 is not proof its code is off: accessors OR genes together (operations
   run through `runaway_coalition` bits even with `operations` 0), and per-faction defaults can
   switch a gene on. Check the accessor and `BUILTIN_FACTION_DECISIONS`, then prove it.
-- **Proof of a behaviour-identical cut.** `tools/ai-prune/identity.sh BASE CAND` plays 352
-  eight-player games on both builds (all eleven factions, Easy/Normal/Hard by seat rotation,
-  plus Hard (experimental) search seats) and compares every per-turn state hash in the tapes.
+- **Proof of a behaviour-identical cut.** `tools/ai-prune/identity.sh BASE CAND 88`
+  played 352 eight-player games on both eleven-faction builds, covering Easy/Normal/Hard by
+  seat rotation plus Hard (experimental) search seats. It compared every per-turn state hash
+  in the tapes. The default now covers one 104-game cycle per arm for thirteen factions.

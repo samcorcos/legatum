@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Faction-AI Ratchet Census & Ledger helper (#1160).
 
-Dispatches `--all-factions` Hard censuses through `.github/workflows/ai-bench.yml`
+Dispatches six-player randomized Hard censuses through `.github/workflows/ai-bench.yml`
 and summarizes downloaded shard JSONs (single or pooled disjoint dispatches) into
-a descriptive ranked 11-faction leaderboard with 95% Wilson intervals, survival/
+a descriptive faction leaderboard with 95% Wilson intervals, survival/
 economy/elimination triage metrics, and paired before/after checks (with exact
 McNemar p-values, exact seat-by-seat roster verification, expected-seed coverage
 verification, panic accounting, and non-target-lobby diff verification).
@@ -37,10 +37,15 @@ import summarize_matrix  # noqa: E402
 # Deterministic disjoint seed blocks (100,000 seeds apart) so rolling censuses rotate cleanly.
 SEED_BLOCK_BASE = 1_210_001
 SEED_BLOCK_STRIDE = 100_000
-# Fable's #1160 census coverage floor: 2,112 eight-player all-faction games = 1,536 seats/faction across 11 factions.
-EXPECTED_FACTION_COUNT = 11
-SELECTION_MIN_GAMES = 2112
+# #1160 keeps the observed seat floor. Six seats per game across 13 factions
+# reach that floor on average at 3,328 games, but any one faction can draw fewer.
+CENSUS_PLAYERS = 6
+CENSUS_FACTIONS = frozenset({
+    "Switzerland", "India", "Byzantium", "Germany", "Celts", "Mongols", "Sparta",
+    "Athens", "Aztecs", "Egypt", "Rome", "Russia", "Inca",
+})
 SELECTION_MIN_SEATS_PER_FACTION = 1536
+SELECTION_MIN_GAMES = math.ceil(SELECTION_MIN_SEATS_PER_FACTION * len(CENSUS_FACTIONS) / CENSUS_PLAYERS)
 
 
 def wilson_ci(wins: int, n: int, z: float = 1.959963984540054) -> tuple[float, float]:
@@ -127,11 +132,13 @@ def load_games(
             _check_expected_shards(root, prefix, files, expected_shards)
         for path in files:
             data = _load_json(path)
+            command = (data.get("meta") or {}).get("command") or []
+            random_all_factions = isinstance(command, list) and "--random-all-factions" in command
             for game in data.get("games") or []:
                 seed = int(game["seed"])
                 if seed in games:
                     raise ValueError(f"Duplicate seed {seed} in {prefix} shard {path}")
-                games[seed] = game
+                games[seed] = {**game, "_random_all_factions": random_all_factions}
     return games
 
 
@@ -187,6 +194,8 @@ def summarize_single(
     by_fac: dict[str, list[dict[str, Any]]] = defaultdict(list)
     panics = 0
     scored_games = 0
+    random_lobbies = 0
+    census_lobbies = 0
     for seed in seeds:
         g = games[seed]
         if _game_panicked(g):
@@ -195,7 +204,18 @@ def summarize_single(
         scored_games += 1
         winners = set(g.get("winner_players") or [])
         turns = int(g.get("turns") or 0)
-        for p in g.get("players") or []:
+        players = g.get("players") or []
+        if g.get("_random_all_factions"):
+            random_lobbies += 1
+        if (
+            len(players) == CENSUS_PLAYERS
+            and len({p["id"] for p in players}) == CENSUS_PLAYERS
+            and len({p.get("team") for p in players if p.get("team") is not None}) == CENSUS_PLAYERS
+            and len({p["faction"] for p in players}) == CENSUS_PLAYERS
+            and all(p.get("difficulty") == "Hard" for p in players)
+        ):
+            census_lobbies += 1
+        for p in players:
             row = dict(p)
             row["_won"] = p["id"] in winners
             row["_game_turns"] = turns
@@ -258,6 +278,8 @@ def summarize_single(
         "panics": panics,
         "factions_seen": len(out),
         "coverage_verified": expected_seeds is not None,
+        "random_lobbies": random_lobbies,
+        "census_lobbies": census_lobbies,
     }
     return out, meta
 
@@ -385,27 +407,35 @@ def describe_sample_status(
     pooled_dirs: int = 1,
 ) -> str:
     """Return an explicit descriptive status covering faction count, games, seats, and provenance."""
-    factions_seen = len(rows)
+    observed_factions = {r["faction"] for r in rows}
+    expected_count = len(CENSUS_FACTIONS)
     min_seats = min((r["n"] for r in rows), default=0)
-    total_games = int((meta or {}).get("total_games") or 0)
-    coverage_verified = bool((meta or {}).get("coverage_verified"))
+    sample = meta or {}
+    scored_games = int(sample.get("scored_games") or 0)
+    coverage_verified = bool(sample.get("coverage_verified"))
     caveats: list[str] = []
-    if factions_seen < EXPECTED_FACTION_COUNT:
-        caveats.append(f"incomplete faction coverage ({factions_seen}/{EXPECTED_FACTION_COUNT})")
-    if total_games < SELECTION_MIN_GAMES:
-        caveats.append(f"{total_games} < {SELECTION_MIN_GAMES} games")
+    if missing := CENSUS_FACTIONS - observed_factions:
+        caveats.append(f"incomplete faction coverage ({expected_count - len(missing)}/{expected_count})")
+    if unexpected := observed_factions - CENSUS_FACTIONS:
+        caveats.append(f"unexpected factions ({', '.join(sorted(unexpected))})")
+    if scored_games < SELECTION_MIN_GAMES:
+        caveats.append(f"{scored_games} < {SELECTION_MIN_GAMES} scored games")
     if min_seats < SELECTION_MIN_SEATS_PER_FACTION:
         caveats.append(f"{min_seats} < {SELECTION_MIN_SEATS_PER_FACTION} seats/faction")
     if not coverage_verified:
         caveats.append("unverified seed coverage")
+    if not scored_games or sample.get("census_lobbies") != scored_games:
+        caveats.append("six-player Hard FFA roster not verified for every scored game")
+    if not scored_games or sample.get("random_lobbies") != scored_games:
+        caveats.append("random all-faction draw not verified for every scored game")
     if pooled_dirs > 1:
         caveats.append(f"pooled across {pooled_dirs} directories (cross-dispatch provenance unverified)")
     if caveats:
         return f"descriptive only ({'; '.join(caveats)})"
     return (
         f"descriptive full-coverage sample "
-        f"({EXPECTED_FACTION_COUNT}/{EXPECTED_FACTION_COUNT} factions, "
-        f"{total_games} games, >= {SELECTION_MIN_SEATS_PER_FACTION} seats/faction, verified seeds)"
+        f"({expected_count}/{expected_count} factions, "
+        f"{scored_games} games, >= {SELECTION_MIN_SEATS_PER_FACTION} seats/faction, verified seeds)"
     )
 
 
@@ -461,7 +491,9 @@ def render_markdown(
             "## Manual Triage Note",
             "",
             "_Descriptive ranking for manual triage only (`#1160`): target selection requires "
-            "two independent censuses plus pre-stint goal-reach, human-history, and kit-use triage._",
+            "two independent censuses plus pre-stint goal-reach, human-history, and kit-use triage. "
+            "For a census assembled from disjoint dispatches, verify matching commits and settings "
+            "before using the pooled results to select a target._",
         ]
     )
     if paired:
@@ -504,11 +536,11 @@ def cmd_dispatch(args: argparse.Namespace) -> int:
         "-f",
         f"shards={args.shards}",
         "-f",
-        "players=8",
+        f"players={CENSUS_PLAYERS}",
         "-f",
         f"difficulty={args.difficulty}",
         "-f",
-        "all_factions=true",
+        "random_all_factions=true",
     ]
     print("Dispatching:", " ".join(cmd))
     if args.dry_run:
@@ -568,13 +600,13 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
 
-    p_disp = sub.add_parser("dispatch", help="Dispatch an --all-factions census via ai-bench.yml")
+    p_disp = sub.add_parser("dispatch", help="Dispatch six-player random all-faction games via ai-bench.yml")
     p_disp.add_argument("--candidate-ref", default="master")
     p_disp.add_argument("--baseline-ref", default="master")
     p_disp.add_argument("--seed-block", type=int, default=0)
     p_disp.add_argument("--seed-start", type=int, default=None)
-    p_disp.add_argument("--games-per-shard", type=int, default=88)
-    p_disp.add_argument("--shards", type=int, default=12)
+    p_disp.add_argument("--games-per-shard", type=int, default=100)
+    p_disp.add_argument("--shards", type=int, default=16)
     p_disp.add_argument("--difficulty", default="hard")
     p_disp.add_argument("--dry-run", action="store_true")
     p_disp.set_defaults(func=cmd_dispatch)

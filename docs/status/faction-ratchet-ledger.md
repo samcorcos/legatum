@@ -1,5 +1,11 @@
 # Faction AI Ratchet Census Ledger
 
+## Census format
+
+New censuses use six-player Hard FFA with seeded random lineups over all 13 factions. Run `tools/sim/ratchet_census.py dispatch` and use disjoint seed ranges when pooling results. Check each run’s refs, settings and seed coverage and verify the observed seat floor before using pooled results for slot selection. For a single-faction screen or held-out check, pin that faction with `--include-faction` and draw the other five from the remaining roster.
+
+## Historical eight-player census
+
 - **Run ID:** `48243985341` · **Commit:** `72025c45` (vs `e8341f6f`) · **Seeds:** `1810001..1811056 (1056 games)` · **Scored:** `1056/1056` (`panics: 0`)
 - **Sample status:** descriptive only (1056 < 2112 games; 768 < 1536 seats/faction)
 - **Best / Worst WR ratio:** `17.71% / 5.73% = 3.09x` (baseline `18.75% / 5.60% = 3.35x`; Pillar 8 target `<= 1.50x`)

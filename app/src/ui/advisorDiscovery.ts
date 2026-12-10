@@ -324,8 +324,16 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   }
   const unit = ctx.selection?.kind === 'unit' ? v.units.find((u) => u.owner === v.me && u.id === ctx.selection!.id)
     : !ctx.selection ? v.units.find((u) => u.owner === v.me && u.kind === 'Scout' && !u.goto && !u.standing_order && !isExploring(u, ctx.orders)) : undefined;
-  if (!unit || ctx.orders.some((o) => 'unit' in o && o.unit === unit.id)) return null;
+  if (!unit) return null;
   const selected = ctx.selection?.kind === 'unit' && ctx.selection.id === unit.id;
+  const openingScout = v.turn === 1 && unit.kind === 'Scout';
+  const riversAvailable = selected && available('rivers');
+  if (ctx.orders.some((o) => 'unit' in o && o.unit === unit.id)) {
+    // The opening Scout gets its move instruction first. Only its accepted move opens the river lesson this turn.
+    const moveQueued = openingScout && ctx.orders.some((o) =>
+      (o.type === 'MoveUnit' || o.type === 'MoveUnitPath') && o.unit === unit.id);
+    return moveQueued && riversAvailable ? riversLesson(v, unit, ctx.touch) : null;
+  }
   const unitSteps = (instruction: string, name: 'explore' | 'heal' | 'autoFire', key: string): AdvisorStep[] => [
     { instruction: `${click} your ${itemName({ kind: 'Unit', unit: unit.kind }, faction)}.`, target: { kind: 'tile', hex: unit.pos } },
     { instruction: `${click} ${instruction}.`, key: ctx.touch ? undefined : key, target: control(name) },
@@ -389,47 +397,48 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     && unit.hp >= 80 && unit.occupation_lock == null && !unit.goto && !unit.standing_order && !isExploring(unit, ctx.orders)
     && safe(unit.pos) && v.tiles.some((t) => !t.explored)) return lesson('autoExplore', 'Let your Scout explore',
     'Auto-explore finds reachable land and ruins while avoiding known threats. Give a manual order to take control.', unitSteps('Auto-explore', 'explore', 'E'), selected ? 1 : 0);
-  if (selected && available('rivers')) {
-    const isPassableRiverLand = (t: PlayerView['tiles'][number] | undefined) =>
-      !!t && t.explored && (t.river ?? 0) !== 0 && t.terrain != null
-      && t.terrain !== 'Ocean' && t.terrain !== 'Coast' && t.terrain !== 'Mountains' && !t.landmark;
-    let riverHex: { q: number; r: number } | null = null;
-    if (unit.kind === 'Settler') {
-      let bestDist = Infinity;
-      for (let dr = -5; dr <= 5; dr++) {
-        for (let dq = -5; dq <= 5; dq++) {
-          const h = { q: unit.pos.q + dq, r: unit.pos.r + dr };
-          const d = distance(unit.pos, h);
-          if (d > 5 || d >= bestDist) continue;
-          const idx = tileIndex(h, v.width, v.height);
-          if (idx >= 0 && isPassableRiverLand(v.tiles[idx])) {
-            bestDist = d;
-            riverHex = h;
-          }
+  return riversAvailable && !openingScout ? riversLesson(v, unit, ctx.touch) : null;
+}
+
+function riversLesson(v: PlayerView, unit: PlayerView['units'][number], touch: boolean): Suggestion | null {
+  const isPassableRiverLand = (t: PlayerView['tiles'][number] | undefined) =>
+    !!t && t.explored && (t.river ?? 0) !== 0 && t.terrain != null
+    && t.terrain !== 'Ocean' && t.terrain !== 'Coast' && t.terrain !== 'Mountains' && !t.landmark;
+  let riverHex: { q: number; r: number } | null = null;
+  if (unit.kind === 'Settler') {
+    let bestDist = Infinity;
+    for (let dr = -5; dr <= 5; dr++) {
+      for (let dq = -5; dq <= 5; dq++) {
+        const h = { q: unit.pos.q + dq, r: unit.pos.r + dr };
+        const d = distance(unit.pos, h);
+        if (d > 5 || d >= bestDist) continue;
+        const idx = tileIndex(h, v.width, v.height);
+        if (idx >= 0 && isPassableRiverLand(v.tiles[idx])) {
+          bestDist = d;
+          riverHex = h;
         }
       }
-    } else if (unit.military) {
-      const idx = tileIndex(unit.pos, v.width, v.height);
-      if (idx >= 0 && isPassableRiverLand(v.tiles[idx])) {
-        riverHex = unit.pos;
-      }
     }
-    if (riverHex) {
-      const inspect = unit.kind === 'Settler'
-        ? (ctx.touch
-            ? 'Tap the highlighted river tile to compare its settlement yields.'
-            : 'Hover over the highlighted river tile to compare its settlement yields.')
-        : (ctx.touch
-            ? 'Tap the river tile to inspect its yields and crossing rules.'
-            : 'Hover over the river tile to inspect its yields and crossing rules.');
-      return lesson(
-        'rivers',
-        'Use rivers to your advantage',
-        'River land gives +1 Food (+2 for a city). Crossing costs +1 move (roads on both sides remove it) and weakens melee attacks.',
-        [{ instruction: inspect, target: { kind: 'tile', hex: riverHex } }],
-        0,
-      );
+  } else if (unit.military) {
+    const idx = tileIndex(unit.pos, v.width, v.height);
+    if (idx >= 0 && isPassableRiverLand(v.tiles[idx])) {
+      riverHex = unit.pos;
     }
   }
-  return null;
+  if (!riverHex) return null;
+  const inspect = unit.kind === 'Settler'
+    ? (touch
+        ? 'Tap the highlighted river tile to compare its settlement yields.'
+        : 'Hover over the highlighted river tile to compare its settlement yields.')
+    : (touch
+        ? 'Tap the river tile to inspect its yields and crossing rules.'
+        : 'Hover over the river tile to inspect its yields and crossing rules.');
+  return {
+    id: 'rivers',
+    title: 'Use rivers to your advantage',
+    why: 'River land gives +1 Food (+2 for a city). Crossing costs +1 move (roads on both sides remove it) and weakens melee attacks.',
+    steps: [{ instruction: inspect, target: { kind: 'tile', hex: riverHex } }],
+    current: 0,
+    acknowledge: true,
+  };
 }

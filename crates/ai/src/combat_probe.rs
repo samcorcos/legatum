@@ -53,4 +53,36 @@ impl ScriptedBrain {
             assault_orders: p.orders.len(),
         })
     }
+
+    /// Player campaigns (#1431): the capture forecast for exactly `members` (no other unit of
+    /// ours counts, near or far), each from its own assault tile within a 30-turn march (`CAMPAIGN_APPROACH`).
+    /// `Some((capture turn, expected losses in Production))`, or `None` when the forecast
+    /// does not take the city (or the target is not an enemy city at War).
+    pub fn campaign_forecast(
+        &self,
+        view: &PlayerView,
+        city: CityId,
+        members: &[legatum_core::UnitId],
+    ) -> Option<(i32, i32)> {
+        let target = view
+            .cities
+            .iter()
+            .find(|c| c.id == city && view.at_war(view.me, c.owner))?;
+        let mut p = Planner::new(view, self.knobs, self.faction, self.seed);
+        p.difficulty = self.difficulty;
+        p.decisions = self.decisions.for_faction(self.faction);
+        let units: Vec<_> = p
+            .ctx
+            .own_units
+            .iter()
+            .copied()
+            .filter(|u| members.contains(&u.id) && u.military)
+            .collect();
+        let force = p.assault_tiles(view, target, CAMPAIGN_APPROACH, units);
+        p.forecast_siege(view, target, &force)
+            .map(|s| (s.turns, s.losses))
+    }
 }
+
+/// The longest march (turns) a campaign forecast plays: any force the player could hand over.
+const CAMPAIGN_APPROACH: i32 = 30;

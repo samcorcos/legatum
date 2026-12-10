@@ -5,8 +5,7 @@ import { fromOffset } from '../hex';
 import type { Terrain, UnitKind } from '../types';
 import { WasmClient } from '../wasmClient';
 import { coreFixture } from './coreFixture';
-import { FixtureClient } from './fixtureEngine';
-import { idxOf, refreshVision } from './fixtureEngine';
+import { idxOf, loadFixturePair, type FixtureClient } from './fixtureEngine';
 import { ROAD_NODE } from './fixtureEngine';
 import { createState, makeStandardSetup, spawnUnit, stateFromCore } from './fixtureEngine';
 import type { MCity, MState } from './fixtureState';
@@ -55,12 +54,7 @@ function hallWorld() {
   return { s, hall };
 }
 
-function pair(s: MState) {
-  refreshVision(s);
-  const fixtureClient = new FixtureClient(); fixtureClient.load(JSON.stringify(s));
-  const core = makeCore(); core.load(coreFixture(s));
-  return { fixtureClient, core };
-}
+const pair = (s: MState) => loadFixturePair(s, makeCore);
 
 const roadsOf = (c: FixtureClient | WasmClient, p = 0) => c.view(p).tiles.map((t) => t.road ?? 0);
 const laid = (es: { type: string }[]) => es.filter((e) => e.type === 'RoadsLaid');

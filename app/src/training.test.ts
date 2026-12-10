@@ -49,7 +49,6 @@ describe('Training search never holds the turn', () => {
     trainingBegin: () => p0,
     trainingStep: step,
     trainingFinish: () => null,
-    trainingGameId: () => 'game-1',
   });
   it('a search that never finishes settles at the cap', async () => {
     const driver = new TrainingDriver(engine(() => ({ ...p0 })), p0, 100, () => {});

@@ -11,7 +11,7 @@ beforeEach(() => {
   vi.stubGlobal('indexedDB', new IDBFactory());
   vi.stubEnv('VITE_LEGATUM_GAMES_URL', 'https://games.example/');
 });
-afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 const gunzip = (body: Blob) => new Response(body.stream().pipeThrough(new DecompressionStream('gzip'))).text();
 
@@ -91,6 +91,43 @@ it('keeps the game queued while offline and sends it on the next try', async () 
   fetch.mockClear();
   await archive.retryGameHistory();
   expect(fetch).not.toHaveBeenCalled();
+});
+
+it('exports a queued Astra recording without its upload marker and sends only the ordinary game after reload', async () => {
+  const taggedId = 'web-1795310626070-0000000000000001-0000000000000002';
+  const fetch = vi.fn().mockRejectedValue(new TypeError('offline'));
+  vi.stubGlobal('fetch', fetch);
+  const { ASTRA_PLAYTEST, historyToRecord } = await import('./gameUpload');
+  const tagged = historyToRecord({ archive: () => recording(taggedId) }, [], [], null, ASTRA_PLAYTEST);
+  expect(JSON.parse(tagged).playtest).toBe('astra');
+  const archive = await import('./archive');
+  await archive.recordGameHistory(recording());
+  await archive.recordGameHistory(tagged);
+  expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+    `https://games.example/v1/games/${ID}`,
+    `https://games.example/v1/games/${ID}`,
+  ]);
+
+  const blobs: Blob[] = [];
+  vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => { blobs.push(blob as Blob); return 'blob:history'; });
+  vi.stubGlobal('document', { createElement: () => ({ click: vi.fn() }) });
+  await archive.exportRetainedHistories();
+  const exports = (await Promise.all(blobs.map(gunzip))).map((json) => JSON.parse(json));
+  expect(exports).toEqual([JSON.parse(recording()), JSON.parse(recording(taggedId))]);
+
+  fetch.mockReset().mockImplementation(async () => new Response('{}', { status: 200 }));
+  vi.resetModules();
+  const reloaded = await import('./archive');
+  await reloaded.retryGameHistory();
+  expect(fetch).toHaveBeenCalledOnce();
+  const [url, init] = fetch.mock.calls[0] as [string, RequestInit];
+  expect(url).toBe(`https://games.example/v1/games/${ID}`);
+  expect(await gunzip(init.body as Blob)).toBe(recording());
+  await reloaded.retryGameHistory();
+  expect(fetch).toHaveBeenCalledOnce();
+  blobs.length = 0;
+  await reloaded.exportRetainedHistories();
+  expect(blobs).toHaveLength(0);
 });
 
 it('a refused record is not retried forever', async () => {
