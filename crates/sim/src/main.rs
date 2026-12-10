@@ -76,8 +76,14 @@ struct Cli {
     /// included), one roster per eight games, turned one seat per game. Needs --players 8 and
     /// --games a multiple of 88, so every faction plays every seat equally often. Off by
     /// default, so seeded rosters and pinned tapes are unchanged.
-    #[arg(long, conflicts_with_all = ["factions", "mirror", "proxy", "strategy_matchups", "replay", "replay_export", "tape_in"])]
+    #[arg(long, conflicts_with_all = ["factions", "include_faction", "mirror", "proxy", "strategy_matchups", "replay", "replay_export", "tape_in"])]
     all_factions: bool,
+    /// Pin one faction in a rotating seat (`seed % players`) and fill the remaining seats with a
+    /// seeded random draw without replacement from all other factions in `Faction::ALL`
+    /// (including Egypt, Rome, and Inca). Leaves default draws and pinned tapes unchanged.
+    #[arg(long, value_parser = lobby::parse_faction,
+        conflicts_with_all = ["factions", "all_factions", "mirror", "proxy", "strategy_matchups", "replay", "replay_export", "tape_in"])]
+    include_faction: Option<legatum_core::Faction>,
     /// Play each requested seed twice, reversing policies on the same map/factions.
     #[arg(long, conflicts_with_all = ["proxy", "strategy_matchups", "replay", "replay_export", "tape_in"])]
     mirror: bool,
@@ -544,6 +550,7 @@ fn lobby_options(cli: &Cli) -> Result<lobby::Config, String> {
         factions,
         rotate_factions: cli.rotate_factions,
         all_factions: cli.all_factions,
+        include_faction: cli.include_faction,
         mirror: cli.mirror,
     })
 }

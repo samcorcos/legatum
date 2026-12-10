@@ -29,6 +29,9 @@ pub struct Config {
     pub rotate_factions: bool,
     /// Seat the eleven cyclic rosters of eight over all eleven factions, in turn.
     pub all_factions: bool,
+    /// Pin one faction in a rotating seat (`seed % players`) and fill the remaining seats with a
+    /// seeded random draw without replacement from all other factions in `Faction::ALL`.
+    pub include_faction: Option<Faction>,
     pub mirror: bool,
 }
 
@@ -40,6 +43,7 @@ impl Default for Config {
             factions: None,
             rotate_factions: false,
             all_factions: false,
+            include_faction: None,
             mirror: false,
         }
     }
