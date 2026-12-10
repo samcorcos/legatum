@@ -221,7 +221,6 @@ decision_params! {
     sparta_opening_search: 10, 0, 20, "Hard Sparta with sparta_rome_opening: while no rival city is known (through the opening window), the capital trains the opening melee and up to two melee units that are not a city's only defender explore the nearest unexplored land within this many hexes of the capital (0: off)";
     sparta_chain_opening: 1, 0, 1, "Hard Sparta: after eliminating its opening victim, use the opening march and finish against the nearest reachable open capital within the opening window (0: wait for the second war)";
     mongol_horde: 0, 0, 3, "Hard Mongols: 1 mounted war force and early counter plus Iron Working, 2 funded veteran Keshig upgrades and retreat, 3 ranged siege of walled cities before capture";
-    walls_garrison_value: 0, 0, 200, "Shared Walls-as-garrison valuation, percent: compare expected city damage saved and dealt per Production with a troop's defence plus its offensive service under the current plan (0: legacy garrison floor)";
     modernization_value: 100, 0, 200, "Weight squared combat strength against observed opponents in unit production and purchases (0: old valuation)";
     hard_purchase_scorer: 1, 0, 1, "Hard: score military purchases by combat against visible foes, survival, mobility and avoided refit cost; hold non-rescue buys for a due upgrade when the city survives (0: original purchase orders)";
     production_threat_agreement: 1, 0, 1, "Hard: routine production values a ranged defender after normal weights when emergency or threat exposure sees a nearby visible army; emergency leaves shooter-only choices to routine scoring and routine defers Settlers under visible threat (0: former alternating passes)";
@@ -625,6 +624,8 @@ decision_params! {
         science_containment,
         // Class B batch 6 (#1176).
         rome_colonia, vow_hold,
+        // Retired always-off Class B gene (#961/#1160/#1351).
+        walls_garrison_value,
     ]
 }
 
@@ -2753,6 +2754,40 @@ mod tests {
         let over = params.decisions_for(Faction::India, AiDifficulty::Hard);
         assert_eq!(over.india_diwan_commit, 0);
         assert_eq!(over.currency_bias, 0);
+        assert_eq!(over.walls_near_enemy_bonus, 150);
+    }
+
+    #[test]
+    fn hard_germany_defaults_preserve_easy_normal_and_respect_explicit_overrides() {
+        use crate::scripted::ScriptedBrain;
+        use legatum_core::PlayerId;
+
+        for difficulty in [AiDifficulty::Easy, AiDifficulty::Normal] {
+            let brain =
+                ScriptedBrain::with_difficulty(Faction::Germany, 1, PlayerId(0), difficulty);
+            assert_eq!(brain.base, Knobs::for_faction(Faction::Germany));
+            let d = brain.planner_decisions();
+            assert_eq!(d.walled_quota, 0);
+            assert_eq!(d.settler_chain_priority, 0);
+            assert_eq!(d.bronze_bias, 100);
+        }
+
+        let hard =
+            ScriptedBrain::with_difficulty(Faction::Germany, 1, PlayerId(0), AiDifficulty::Hard);
+        assert_eq!(hard.base, HARD_GERMANY_BASE_KNOBS);
+        let hd = hard.planner_decisions();
+        assert_eq!(hd.walled_quota, DecisionParams::default().walled_quota);
+        assert_eq!(hd.settler_chain_priority, 1200);
+        assert_eq!(hd.bronze_bias, 0);
+        assert_eq!(hd.walls_near_enemy_bonus, 150);
+        assert_eq!(hd.war_siege, 180);
+
+        let params: AiParams = serde_json::from_str(
+            r#"{"schema":1,"name":"germany-override","faction_overrides":{"Germany":{"war_siege":0}}}"#,
+        )
+        .unwrap();
+        let over = params.decisions_for(Faction::Germany, AiDifficulty::Hard);
+        assert_eq!(over.war_siege, 0);
         assert_eq!(over.walls_near_enemy_bonus, 150);
     }
 }

@@ -136,3 +136,99 @@ fn hard_india_routes_final_missing_offices_through_faction_goal() {
         hard.orders
     );
 }
+
+#[test]
+fn hard_germany_routes_missing_ruhr_foundries_through_faction_goal() {
+    use crate::fixture::{ME, ViewBuilder, off};
+    use legatum_core::resources::{Resource, SupplyView};
+    use legatum_core::{
+        AiDifficulty, BuildingKind, Faction, Order, ProductionItem, TechId, UnitKind,
+    };
+
+    let mut view = ViewBuilder::new(24, 16)
+        .faction(Faction::Germany)
+        .city(1, ME, off(4, 4), 4)
+        .city(2, ME, off(8, 4), 4)
+        .city(3, ME, off(12, 4), 4)
+        .city(4, ME, off(16, 4), 4)
+        .unit(1, ME, UnitKind::Spearman, off(4, 4))
+        .unit(2, ME, UnitKind::Spearman, off(8, 4))
+        .unit(3, ME, UnitKind::Spearman, off(12, 4))
+        .unit(4, ME, UnitKind::Spearman, off(16, 4))
+        .unit(5, ME, UnitKind::Spearman, off(4, 5))
+        .build();
+    view.turn = 100;
+    view.players[0].faction_goal_done = false;
+    view.research.known.push(TechId::IronWorking);
+    view.economy.gold = 900;
+    view.economy.gold_per_turn.total = 30;
+    let forge = ProductionItem::Building {
+        building: BuildingKind::Forge,
+    };
+    for city in &mut view.cities[..3] {
+        city.detail
+            .as_mut()
+            .unwrap()
+            .buildings
+            .push(BuildingKind::Forge);
+    }
+    let detail = view.cities[3].detail.as_mut().unwrap();
+    detail.buildings.push(BuildingKind::Workshop);
+    let mut option = detail.options[0].clone();
+    option.item = forge;
+    option.cost = 320;
+    option.turns = 12;
+    option.buy_cost = Some(400);
+    option.buy_block = None;
+    detail.options.push(option);
+
+    // Without spare Iron, Hard Germany does not emit a foundry step.
+    let mut no_iron = Planner::new(
+        &view,
+        Knobs::for_faction(Faction::Germany),
+        Faction::Germany,
+        7,
+    );
+    no_iron.difficulty = AiDifficulty::Hard;
+    no_iron.plan_faction_goal();
+    assert!(no_iron.orders.is_empty(), "must skip when spare Iron is 0");
+
+    view.supply.push(SupplyView {
+        resource: Resource::Iron,
+        revealed_by: None,
+        revealed: true,
+        supplied: Default::default(),
+        deposits: vec![],
+        used: Default::default(),
+        idle: vec![],
+        held: vec![],
+        spare: 3,
+    });
+    let mut normal = Planner::new(
+        &view,
+        Knobs::for_faction(Faction::Germany),
+        Faction::Germany,
+        7,
+    );
+    normal.difficulty = AiDifficulty::Normal;
+    normal.plan_faction_goal();
+    assert!(normal.orders.is_empty(), "Normal Germany stays untouched");
+
+    let mut hard = Planner::new(
+        &view,
+        Knobs::for_faction(Faction::Germany),
+        Faction::Germany,
+        7,
+    );
+    hard.difficulty = AiDifficulty::Hard;
+    hard.plan_faction_goal();
+    assert!(
+        hard.orders.iter().any(|o| matches!(
+            o,
+            Order::BuyItem { city, item } | Order::SetProduction { city, item }
+                if *city == view.cities[3].id && *item == forge
+        )),
+        "Hard Germany should buy/build the final Ruhr Foundry: {:?}",
+        hard.orders
+    );
+}
