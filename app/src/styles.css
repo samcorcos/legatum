@@ -2439,16 +2439,6 @@ dialog.settings-modal {
     }
 /* Short screens: eight empires fit above the This Turn panel without scrolling. */
 @media (max-height: 960px) {
-  .vp .ph {
-    padding-bottom: 8px;
-  }
-  .vp .ph-sub {
-    display: none;
-  }
-  .vp > .hint {
-    padding-bottom: 4px;
-    font-size: 13px;
-  }
   .vp-foot {
     padding: 4px 16px 10px;
   }
