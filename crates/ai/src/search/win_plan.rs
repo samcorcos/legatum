@@ -456,6 +456,10 @@ fn tech_intrinsic_value(
         && !view
             .rule_experiments
             .rule_off(legatum_core::experiments::FactionRule::MongolsNoWalls);
+    let inca_no_gold = legatum_core::data::no_gold_rules(
+        view.rule_experiments.faction_rules_off,
+        view.faction_of(view.me),
+    );
 
     for u in view.research.unlocks.iter().filter(|u| u.tech == tech) {
         match u.item {
@@ -480,18 +484,20 @@ fn tech_intrinsic_value(
                 } else if data::is_great_work(building) {
                     val += 260;
                 } else {
-                    let d_pop = u.yields.food / 2;
-                    let proj = base.with_delta(
-                        0,
-                        d_pop,
-                        0,
-                        u.yields.science,
-                        u.yields.production,
-                        u.yields.gold,
-                        0,
-                        0,
-                        0,
-                    );
+                    let d_pop = if inca_no_gold {
+                        u.yields.food
+                    } else {
+                        u.yields.food / 2
+                    };
+                    let d_prod = if inca_no_gold {
+                        u.yields.production
+                            + u.yields.production * data::INCA_MITA_PRODUCTION_PERCENT / 100
+                    } else {
+                        u.yields.production
+                    };
+                    let d_gold = if inca_no_gold { 0 } else { u.yields.gold };
+                    let proj =
+                        base.with_delta(0, d_pop, 0, u.yields.science, d_prod, d_gold, 0, 0, 0);
                     let delta_bps = (i64::from(proj.win_prob_bps()) - base_prob).max(0);
                     let mut b = delta_bps * 18 * city_mult;
                     if u.yields.science > 0 && posture == WinPosture::ScienceSprint {
@@ -519,7 +525,8 @@ fn tech_intrinsic_value(
     }
 
     if upgrade_discount_units > 0 {
-        val += (upgrade_discount_units as i64).min(12) * 110;
+        let per_unit = if inca_no_gold { 180 } else { 110 };
+        val += (upgrade_discount_units as i64).min(12) * per_unit;
     }
 
     let reveals_strat = Resource::STRATEGIC
@@ -631,7 +638,7 @@ fn refine_diplomacy(
     }
     let dogpile_peace = matches!(
         faction,
-        legatum_core::Faction::Mongols | legatum_core::Faction::Rome
+        legatum_core::Faction::Mongols | legatum_core::Faction::Rome | legatum_core::Faction::Inca
     ) && ctx.active_wars >= 2
         && (base.values[6] < 0 || ctx.threatened_cities > 0);
     let override_decline = byz_cap_threatened || dogpile_peace;
@@ -808,8 +815,11 @@ fn refine_gold_spending(
     let mut spare_supply: BTreeMap<Resource, i32> =
         view.supply.iter().map(|s| (s.resource, s.spare)).collect();
 
+    let no_gold =
+        legatum_core::data::no_gold_rules(view.rule_experiments.faction_rules_off, faction);
+
     // Part A: High-ROI strategic unit upgrades for idle / sleeping / skipped military units.
-    if available_gold > upgrade_reserve {
+    if no_gold || available_gold > upgrade_reserve {
         let mut active_units: BTreeSet<UnitId> = BTreeSet::new();
         for o in orders.iter() {
             match *o {
@@ -838,7 +848,7 @@ fn refine_gold_spending(
             let (Some(cost), Some(new_kind)) = (u.upgrade_cost, u.upgrade_to) else {
                 continue;
             };
-            if cost <= 0 || u.upgrade_supply_blocker.is_some() {
+            if (!no_gold && cost <= 0) || u.upgrade_supply_blocker.is_some() {
                 continue;
             }
             let old_s = data::unit_stats_for(faction, u.kind);
@@ -847,7 +857,7 @@ fn refine_gold_spending(
             if gain < 3 {
                 continue;
             }
-            let mut score = i64::from(gain) * 1000 / i64::from(cost);
+            let mut score = i64::from(gain) * 1000 / i64::from(cost.max(1));
             if matches!(
                 posture,
                 WinPosture::PressDomination | WinPosture::VpHoldDefense
@@ -862,8 +872,9 @@ fn refine_gold_spending(
         candidates.sort_by_key(|&(score, cost, uid, _)| (std::cmp::Reverse(score), cost, uid));
 
         for (_, cost, uid, need) in candidates {
-            if available_gold - cost < upgrade_reserve
-                || (swiss_strict && !swiss_keeps_reserve(orders, available_gold - cost, 0))
+            if !(no_gold && cost == 0)
+                && (available_gold - cost < upgrade_reserve
+                    || (swiss_strict && !swiss_keeps_reserve(orders, available_gold - cost, 0)))
             {
                 continue;
             }
