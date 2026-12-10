@@ -1723,7 +1723,7 @@ export const useGame = create<State>((set, get) => {
           set({ why: rememberWhy(get().why, asyncRes.whyQuestion), whyQuestion: asyncRes.whyQuestion, whyHidden: false });
         }
         if (asyncRes.result.training_lines?.length) {
-          writeTrainingLog((client as unknown as TrainingEngine).trainingGameId(), asyncRes.result.training_lines);
+          writeTrainingLog(asyncRes.result.training_lines);
         }
         resetActivePlayTurn();
         if (asyncRes.save !== null) remember(client, asyncRes.save);
@@ -1783,7 +1783,7 @@ export const useGame = create<State>((set, get) => {
         set({ why: rememberWhy(get().why, asked), whyQuestion: asked, whyHidden: false });
       }
       if (result.training_lines?.length) {
-        writeTrainingLog((client as unknown as TrainingEngine).trainingGameId(), result.training_lines);
+        writeTrainingLog(result.training_lines);
       }
       if (!view0.continued_after_victory && client.recordTurnTime) {
         try {
