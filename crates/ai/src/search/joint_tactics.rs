@@ -1502,11 +1502,10 @@ pub(crate) fn choose(
         }
         let own_cities = view.cities.iter().filter(|c| c.owner == view.me).count();
         if own_cities <= 3 {
-            for &uid in brain.campaigns.rome_found_sites.keys() {
-                if scripted
-                    .iter()
-                    .any(|o| matches!(o, Order::MoveUnit { unit, .. } if *unit == uid))
-                {
+            for (&uid, &site) in &brain.campaigns.rome_found_sites {
+                if scripted.iter().any(
+                    |o| matches!(o, Order::MoveUnit { unit, to } if *unit == uid && *to == site),
+                ) {
                     fixed_units.insert(uid);
                 }
             }
@@ -2221,11 +2220,25 @@ mod tests {
         brain.campaigns.rome_found_sites.insert(UnitId(1), site);
         let cfg = SearchConfig::experimental_full();
 
-        // At <= 3 cities, the committed founder's MoveUnit march must survive joint_tactics.
+        // At <= 3 cities, the committed founder's MoveUnit march to its remembered site must
+        // survive joint_tactics.
         let (out_early, _) = choose(&brain, &cfg, &v, scripted.clone());
         assert!(
             out_early.contains(&march_order),
             "Roman founder march at <= 3 cities must survive joint_tactics: {out_early:?}"
+        );
+
+        // At <= 3 cities, a MoveUnit to a *different* tile (e.g. a wounded veteran or combat
+        // move with stale memory) is NOT a founding march and remains reassignable.
+        let other_move = Order::MoveUnit {
+            unit: UnitId(1),
+            to: crate::fixture::off(6, 6),
+        };
+        let scripted_other = vec![other_move.clone(), Order::SkipUnit { unit: UnitId(2) }];
+        let (out_other, _) = choose(&brain, &cfg, &v, scripted_other);
+        assert!(
+            !out_other.contains(&other_move),
+            "MoveUnit to a non-founding tile must remain reassignable even at <= 3 cities: {out_other:?}"
         );
 
         // At 4 cities, the founder is not fixed and joint_tactics may divert it into the kill.
