@@ -34,6 +34,8 @@ pub struct ScriptedBrain {
     pub(crate) strategy_switches: Vec<crate::opponents::StrategySwitch>,
     pub(crate) threat_log: Vec<crate::threat::ThreatEvent>,
     pub(crate) campaigns: crate::campaign::CampaignMemory,
+    /// Current-turn Roman veterans committed to a founding action by `plan_rome_found_now`.
+    pub(crate) rome_founders_now: BTreeSet<UnitId>,
     /// Replanning the same observation starts from the same campaign state. An
     /// actual turn advance commits the preceding decision to persistent memory.
     planning_campaigns: Option<(u32, crate::campaign::CampaignMemory)>,
@@ -341,6 +343,7 @@ impl ScriptedBrain {
             strategy_switches: Vec::new(),
             threat_log: Vec::new(),
             campaigns: Default::default(),
+            rome_founders_now: BTreeSet::new(),
             planning_campaigns: None,
             plan_layer: true,
             search: None,
@@ -381,6 +384,7 @@ impl ScriptedBrain {
             strategy_switches: Vec::new(),
             threat_log: Vec::new(),
             campaigns: self.campaigns.clone(),
+            rome_founders_now: BTreeSet::new(),
             planning_campaigns: None,
             plan_layer: self.plan_layer,
             // A rollout copy never searches, but keeps pricing its plans the same way.
@@ -834,6 +838,7 @@ impl ScriptedBrain {
             strategy_switches: self.strategy_switches.clone(),
             threat_log: self.threat_log.clone(),
             campaigns: self.campaigns.clone(),
+            rome_founders_now: self.rome_founders_now.clone(),
             planning_campaigns: self.planning_campaigns.clone(),
             plan_layer: self.plan_layer,
             search: self.search,
@@ -1147,7 +1152,10 @@ impl ScriptedBrain {
             .chain(p.posture_event.take())
             .chain(p.stance_event.take());
         let byz_city_buy_reserve = p.city_buy_savings;
-        self.campaigns = p.campaigns.clone();
+        let campaigns = p.campaigns.clone();
+        let rome_founders_now = p.rome_founders_now.clone();
+        self.campaigns = campaigns;
+        self.rome_founders_now = rome_founders_now;
         self.search_log.extend(searched);
         self.threat_log = log;
         // Hard+Search Layer 3 macro refinement (strictly opt-in via SearchConfig::value_fn).

@@ -1502,10 +1502,12 @@ pub(crate) fn choose(
         }
         let own_cities = view.cities.iter().filter(|c| c.owner == view.me).count();
         if own_cities <= 3 {
-            for (&uid, &site) in &brain.campaigns.rome_found_sites {
-                if scripted.iter().any(
-                    |o| matches!(o, Order::MoveUnit { unit, to } if *unit == uid && *to == site),
-                ) {
+            for &uid in &brain.rome_founders_now {
+                if let Some(&site) = brain.campaigns.rome_found_sites.get(&uid)
+                    && scripted.iter().any(
+                        |o| matches!(o, Order::MoveUnit { unit, to } if *unit == uid && *to == site),
+                    )
+                {
                     fixed_units.insert(uid);
                 }
             }
@@ -2218,6 +2220,7 @@ mod tests {
             AiDifficulty::Hard,
         );
         brain.campaigns.rome_found_sites.insert(UnitId(1), site);
+        brain.rome_founders_now.insert(UnitId(1));
         let cfg = SearchConfig::experimental_full();
 
         // At <= 3 cities, the committed founder's MoveUnit march to its remembered site must
@@ -2228,8 +2231,8 @@ mod tests {
             "Roman founder march at <= 3 cities must survive joint_tactics: {out_early:?}"
         );
 
-        // At <= 3 cities, a MoveUnit to a *different* tile (e.g. a wounded veteran or combat
-        // move with stale memory) is NOT a founding march and remains reassignable.
+        // At <= 3 cities, a MoveUnit to a *different* tile is NOT a founding march and remains
+        // reassignable even when `rome_founders_now` is set.
         let other_move = Order::MoveUnit {
             unit: UnitId(1),
             to: crate::fixture::off(6, 6),
@@ -2240,6 +2243,17 @@ mod tests {
             !out_other.contains(&other_move),
             "MoveUnit to a non-founding tile must remain reassignable even at <= 3 cities: {out_other:?}"
         );
+
+        // At <= 3 cities, matching stale coordinates in `rome_found_sites` WITHOUT a current-turn
+        // `rome_founders_now` assignment (e.g. a wounded veteran skipped by founding whose old
+        // target hex is now an attack/move destination) must remain reassignable.
+        brain.rome_founders_now.clear();
+        let (out_stale, _) = choose(&brain, &cfg, &v, scripted.clone());
+        assert!(
+            !out_stale.contains(&march_order),
+            "Matching stale coordinates without current-turn rome_founders_now must remain reassignable: {out_stale:?}"
+        );
+        brain.rome_founders_now.insert(UnitId(1));
 
         // At 4 cities, the founder is not fixed and joint_tactics may divert it into the kill.
         let mut v4 = crate::fixture::ViewBuilder::new(22, 14)
