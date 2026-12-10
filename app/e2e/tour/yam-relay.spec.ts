@@ -140,8 +140,11 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       { type: 'FactionGoalLost', player: f.glassSeat, faction: 'Mongols', vp: 2 },
       { type: 'FactionGoalCompleted', player: 0, faction: 'Mongols', vp: 2, again: true },
     ]);
-    await expect(page.locator('.moment-card').first()).toContainText('The Yam Relay Station is taken');
+    const award = page.getByRole('dialog', { name: /^VP scored: \+2\./ });
+    await expect(award.getByTestId('vp-how')).toHaveText('You took the Yam Relay Station in Sarai.');
     await shot(page, size, '95n-hall-capture-moment');
+    await award.getByRole('button', { name: /^Continue/ }).click();
+    await expect(award).toBeHidden();
     await dismissCelebrations(page);
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ reportOpen: true }));
     await expect(page.getByRole('complementary', { name: 'Turn report' })).toContainText('You took the Yam Relay Station');
@@ -246,7 +249,9 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       { type: 'ProductionCompleted', city: f.b, owner: 0, item: { kind: 'Wonder', building: 'YamRelayStation', tile: { q: f.hallPos.q + 1, r: f.hallPos.r } } },
       { type: 'FactionGoalCompleted', player: 0, faction: 'Mongols', vp: 2 },
     ]);
-    await expect(page.locator('.moment-card').first()).toContainText('The Yam Network');
+    const award = page.getByRole('dialog', { name: /^VP scored: \+2\./ });
+    await expect(award.getByRole('heading', { name: 'The Yam Network' })).toBeVisible();
+    await expect(award.getByTestId('vp-how')).toHaveText('You built the Yam Relay Station.');
     await shot(page, size, '95u-hall-built-moment');
     const context = await soloContext(browser, { baseURL, viewport: { width: size.width, height: size.height } });
     try {
