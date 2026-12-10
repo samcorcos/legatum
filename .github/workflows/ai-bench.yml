@@ -65,7 +65,7 @@ on:
         default: false
         type: boolean
       include_faction:
-        description: "Optional faction to pin in a rotating seat (`seed % players`) with seeded random opponents from Faction::ALL (conflicts with all_factions, factions, rotate_factions)"
+        description: "Optional faction to pin in a rotating seat (`seed % players`) with seeded random opponents from Faction::ALL (both baseline_ref and candidate_ref must support --include-faction; conflicts with all_factions, factions, rotate_factions)"
         required: false
         default: ""
         type: string
@@ -204,6 +204,22 @@ jobs:
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           cargo build --release -p legatum-sim
           cp target/release/legatum-sim /tmp/ai-bench-bins/legatum-sim-cand
+
+      - name: Verify --include-faction support in both binaries
+        if: steps.plan.outputs.include_faction != ''
+        env:
+          BASE_REF: ${{ inputs.baseline_ref }}
+          CAND_REF: ${{ inputs.candidate_ref }}
+        run: |
+          set -euo pipefail
+          if ! /tmp/ai-bench-bins/legatum-sim-base --help | grep -q -- --include-faction; then
+            echo "::error::baseline_ref '${BASE_REF}' does not support --include-faction; both baseline_ref and candidate_ref must include this flag."
+            exit 1
+          fi
+          if ! /tmp/ai-bench-bins/legatum-sim-cand --help | grep -q -- --include-faction; then
+            echo "::error::candidate_ref '${CAND_REF}' does not support --include-faction; both baseline_ref and candidate_ref must include this flag."
+            exit 1
+          fi
 
       - name: Upload sim binaries
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

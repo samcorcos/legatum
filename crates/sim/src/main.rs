@@ -82,7 +82,7 @@ struct Cli {
     /// seeded random draw without replacement from all other factions in `Faction::ALL`
     /// (including Egypt, Rome, and Inca). Leaves default draws and pinned tapes unchanged.
     #[arg(long, value_parser = lobby::parse_faction,
-        conflicts_with_all = ["factions", "all_factions", "mirror", "proxy", "strategy_matchups", "replay", "replay_export", "tape_in"])]
+        conflicts_with_all = ["factions", "all_factions", "duel_matrix", "mirror", "proxy", "strategy_matchups", "replay", "replay_export", "tape_in"])]
     include_faction: Option<legatum_core::Faction>,
     /// Play each requested seed twice, reversing policies on the same map/factions.
     #[arg(long, conflicts_with_all = ["proxy", "strategy_matchups", "replay", "replay_export", "tape_in"])]
@@ -205,7 +205,7 @@ struct Cli {
     search_rotation: bool,
     /// 1v1 over all 64 ordered faction pairs (needs --players 2): game i plays pair
     /// (i / 2) mod 64 on seed + i / 2, side A (the --search-rotation seat) in seat i mod 2.
-    #[arg(long, conflicts_with_all = ["factions", "mirror", "proxy", "strategy_matchups"])]
+    #[arg(long, conflicts_with_all = ["factions", "include_faction", "mirror", "proxy", "strategy_matchups"])]
     duel_matrix: bool,
     /// With --duel-matrix: side B plays this opponent instead of plain Hard: a full-game
     /// opening policy on Hard (e.g. rush) or a human-playbook proxy (proxy8o, proxy8g,
@@ -1139,6 +1139,14 @@ mod tests {
                 "India,Celts",
             ],
             vec!["sim", "--all-factions", "--proxy", "0"],
+            vec![
+                "sim",
+                "--players",
+                "2",
+                "--duel-matrix",
+                "--include-faction",
+                "Rome",
+            ],
         ] {
             assert!(Cli::try_parse_from(args).is_err());
         }

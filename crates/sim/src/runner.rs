@@ -258,7 +258,7 @@ fn setup_for_game(seed: u64, index: usize, opts: &RunOpts) -> GameSetup {
                 pool.swap(i, j);
             }
             let players = opts.lobby.players.clamp(2, 8);
-            let pinned_seat = (seed as usize) % players;
+            let pinned_seat = (seed % players as u64) as usize;
             let mut roster = [pinned; 8];
             let mut next = 0usize;
             for (seat, slot) in roster.iter_mut().enumerate() {
@@ -1469,7 +1469,7 @@ mod tests {
                 .enumerate()
                 .filter_map(|(i, p)| (p.faction == Faction::Rome).then_some(i))
                 .collect();
-            assert_eq!(rome_seats, vec![(seed as usize) % 6]);
+            assert_eq!(rome_seats, vec![(seed % 6) as usize]);
             seat_counts[rome_seats[0]] += 1;
             let unique: std::collections::BTreeSet<_> =
                 setup.players.iter().map(|p| p.faction).collect();
@@ -1493,6 +1493,18 @@ mod tests {
             Faction::ALL.len() - 1,
             "every other faction in Faction::ALL must appear across 60 random 6p lobbies"
         );
+
+        // Seeds above 2^32 must take the seat modulus in u64 (4_294_967_296 % 6 == 4, not 0).
+        let high_seed = 1u64 << 32;
+        let high_setup = setup_for_game(high_seed, 0, &opts);
+        let high_rome_seats: Vec<usize> = high_setup
+            .players
+            .iter()
+            .enumerate()
+            .filter_map(|(i, p)| (p.faction == Faction::Rome).then_some(i))
+            .collect();
+        assert_eq!(high_rome_seats, vec![(high_seed % 6) as usize]);
+        assert_eq!(high_rome_seats, vec![4]);
 
         opts.lobby.include_faction = None;
         for (i, before) in default_before.iter().enumerate() {
