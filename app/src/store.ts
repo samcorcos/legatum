@@ -994,7 +994,7 @@ export const useGame = create<State>((set, get) => {
       }
       if (needsOnlineHost(save)) throw new Error('This game has other players. Open Multiplayer and choose Host a saved game; they can then join the newly hosted game and take their former seats.');
       if (save.client !== 'wasm') throw new Error('This save used the retired TypeScript engine and cannot be loaded by the Rust engine.');
-      const client = await createClient(save.client);
+      const client = await createClient();
       measureTurn('loadClient', () => client.load(save.game));
       if (forkHistory) client.forkArchive?.();
       // Read pending orders before afterLoad enters screen='game': avoids a window where the UI renders
