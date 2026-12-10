@@ -113,7 +113,20 @@ describe('situational tips', () => {
     const garrison = { ...own, id: own.id + 8001, kind: 'Spearman' as const, pos: city.pos };
     v.units.push(garrison);
     expect(strategyTip(v, busy, false, null, [], null, {}, events, plan)?.detail).toBe(`You have 2 military units within 3 tiles: move them beside ${city.name}.`);
+    // A click on the garrisoned city selects the garrison first: the step asks for the second click.
+    expect(strategyTip(v, busy, false, { kind: 'unit', id: garrison.id }, [], null, {}, events, plan)?.steps[0].instruction).toBe(`Click ${city.name} again to open it.`);
+    // The card stays up with the garrison in hand, but not over another unit in hand.
+    const inHand = (id: number) => advisorSuggestion({ view: v, orders: [], selection: { kind: 'unit', id }, humans: 1, touch: false, plan, events }, ['welcome', 'report', 'howToWin'], [], {}, busy)?.id;
+    expect(inHand(garrison.id)).toBe(id);
+    expect(inHand(second.id)).not.toBe(id);
     v.units = v.units.filter((u) => u.id !== second.id && u.id !== garrison.id);
+    // The visible army picks the threatened city: a border city beside one of their towns does not win over it.
+    const tiles = v.tiles.map((_, i) => hexAt(i, v.width));
+    const borderAt = tiles.find((pos) => enemies.every((e) => distance(pos, e.pos) >= 9) && distance(pos, city.pos) >= 9 && neighbors(pos).every((n) => tiles.some((t) => hexEq(t, n))))!;
+    v.cities.push({ ...city, id: 7101, name: 'Borderton', is_capital: false, pos: borderAt },
+      { ...city, id: 7102, owner: r.id, name: 'Their town', is_capital: false, pos: neighbors(borderAt)[0] });
+    expect(strategyTip(v, busy, false, null, [], null, {}, events, plan)?.steps[0].target).toEqual({ kind: 'tile', hex: city.pos });
+    v.cities = v.cities.filter((c) => c.id !== 7101 && c.id !== 7102);
     // Once per declaration: the next turn, without the event, it does not come back.
     expect(strategyTip(v, { [id.slice(4)]: v.turn - 1, '#war': 1 }, false, null, [], null, {}, [], plan)?.id).not.toBe(id);
     // Not for a war your own team declared.

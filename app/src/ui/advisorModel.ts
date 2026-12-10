@@ -465,7 +465,12 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   // Situational advice comes before the routine decisions, but never interrupts a unit or panel already in hand.
   if (seen.includes('welcome') && !ctx.techOpen && !ctx.placingBuild) {
     const tip = strategyTip(v, tips, ctx.touch, ctx.selection, validOrders(ctx), ctx.placingTile ?? null, locks, ctx.events ?? [], plan);
-    if (tip && !skipped.includes(tip.id) && (!ctx.selection || tip.current > 0)) return tip;
+    // A click on a garrisoned city the tip rings selects the garrison first: keep the tip up for the second click.
+    const first = tip?.steps[0]?.target;
+    const garrisonOfTarget = !!tip && tip.current === 0 && ctx.selection?.kind === 'unit' && first?.kind === 'tile'
+      && v.cities.some((c) => c.owner === v.me && hexEq(c.pos, first.hex))
+      && v.units.some((u) => u.id === ctx.selection!.id && u.owner === v.me && hexEq(u.pos, first.hex));
+    if (tip && !skipped.includes(tip.id) && (!ctx.selection || tip.current > 0 || garrisonOfTarget)) return tip;
   }
   if (seen.includes('welcome')) {
     const discovery = discoverySuggestion({ ...ctx, orders, errors: [] }, seen, skipped, practice);

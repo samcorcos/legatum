@@ -91,7 +91,9 @@ function warTip(v: PlayerView, touch: boolean, selection: { kind: string; id: nu
     why: count === 0 ? `${people} declared war on your team. Defend ${city.name}.`
       : `${people} ${isBarbarian(owner) ? 'have' : 'has'} ${count} military ${count === 1 ? 'unit' : 'units'} near ${city.name}.`,
     current: selection?.kind === 'city' && selection.id === city.id ? 1 : 0,
-    steps: [{ instruction: `${click(touch)} ${city.name}.`, target: tile(city.pos) },
+    // A click on a garrisoned city selects its garrison first: the step then asks for the second click that opens the city.
+    steps: [{ instruction: selection?.kind === 'unit' && v.units.some((u) => u.id === selection.id && hexEq(u.pos, city.pos))
+      ? `${click(touch)} ${city.name} again to open it.` : `${click(touch)} ${city.name}.`, target: tile(city.pos) },
       { instruction: build ? `Build ${itemName(build, v.players.find((p) => p.id === v.me)?.faction)}.` : 'Build a military unit.',
         target: build || fallback ? { kind: 'control', name: 'build', value: itemKey(build ?? fallback!) } : null }] };
 }
@@ -115,7 +117,8 @@ function earlyWarTip(v: PlayerView, touch: boolean, selection: { kind: string; i
   const enemy = declaration.relation.declarers[0];
   const teamOf = (owner: number) => v.players.find((p) => p.id === owner)?.team;
   const army = v.units.filter((u) => u.military && u.kind !== 'Scout' && u.hp > 0 && teamOf(u.owner) === enemy);
-  const marks = [...army, ...v.cities.filter((c) => teamOf(c.owner) === enemy)];
+  // The visible army decides which city it threatens; its known cities stand in only when no army is in sight.
+  const marks = army.length ? army : v.cities.filter((c) => teamOf(c.owner) === enemy);
   const reach = (city: CityView) => Math.min(Infinity, ...marks.map((m) => distance(m.pos, city.pos)));
   const city = ownCities(v).filter((c) => c.occupation_lock == null).sort((a, b) => reach(a) - reach(b) || a.id - b.id)[0];
   // A city already under This Turn's alarm has its forecast on screen: a tip never repeats it.
@@ -146,7 +149,9 @@ function earlyWarTip(v: PlayerView, touch: boolean, selection: { kind: string; i
     // The forecast already carries the per-turn loss; the full breakdown is on the city alarm once they arrive.
     detail: pull,
     current: selection?.kind === 'city' && selection.id === city.id ? 1 : 0,
-    steps: [{ instruction: `${click(touch)} ${city.name}.`, target: tile(city.pos) },
+    // A click on a garrisoned city selects its garrison first: the step then asks for the second click that opens the city.
+    steps: [{ instruction: selection?.kind === 'unit' && v.units.some((u) => u.id === selection.id && hexEq(u.pos, city.pos))
+      ? `${click(touch)} ${city.name} again to open it.` : `${click(touch)} ${city.name}.`, target: tile(city.pos) },
       { instruction: build ? `Build ${itemName(build, faction)}.` : 'Build a defender or Walls.',
         target: build ? { kind: 'control', name: 'build', value: itemKey(build) } : null }] };
 }

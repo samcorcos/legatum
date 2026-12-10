@@ -150,16 +150,24 @@ for (const size of SIZES) test.describe(`advisor tips ${size.name}`, () => {
     await expect(page.getByTestId('advisor-ring')).toBeVisible();
     await park(page, size.height);
     await shot(page, size, '11-early-war');
-    // Step 2: the city panel is open and the ring is on the defence to build.
-    await page.evaluate((cityName) => {
-      const s = (window as unknown as GameWindow).legatum.getState();
-      const city = s.views![s.seat].cities.find((c) => c.name === cityName)!;
-      s.select({ kind: 'city', id: city.id });
-    }, name);
+    // Step 2, by real clicks on the ring: a garrisoned city takes a second click (the first selects the garrison).
+    const clickRing = async () => {
+      const box = (await page.getByTestId('advisor-ring').boundingBox())!;
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    };
+    await clickRing();
+    if (await card.getByText(`${name} again to open it`).isVisible()) await clickRing();
     await expect(card).toContainText('Step 2 of 2');
     await expect(card).toContainText(/Build /);
     await park(page, size.height);
     await shot(page, size, '12-early-war-build');
+    // The ringed Build is accepted as the city's production order.
+    await clickRing();
+    await expect.poll(() => page.evaluate((cityName) => {
+      const s = (window as unknown as GameWindow).legatum.getState();
+      const city = s.views![s.seat].cities.find((c) => c.name === cityName)!;
+      return (s.orders[s.seat] ?? []).some((o) => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city.id);
+    }, name)).toBe(true);
   });
 
   test('how to win: the target, the hold, the last turn and the four ways to score', async ({ page }) => {
