@@ -708,7 +708,9 @@ impl City {
             return self.production_stored;
         }
         if self.carries_to(item) {
-            return self.production_stored + self.banked(item);
+            // A legacy purchase's share is forfeited on a switch; only earned Production carries.
+            let purchased = self.bought.as_ref().map_or(0, |bought| bought.progress);
+            return self.production_stored - purchased + self.banked(item);
         }
         if matches!(item, ProductionItem::Project { .. }) {
             return 0;

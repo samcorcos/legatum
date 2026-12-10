@@ -858,6 +858,35 @@ fn switching_to_a_newer_form_of_the_unit_keeps_its_progress() {
 }
 
 #[test]
+fn newer_unit_preview_excludes_legacy_purchased_progress() {
+    let mut s = two_players();
+    let id = found(&mut s, P0, at(5, 5));
+    s.player_mut(P0).techs.insert(TechId::Mathematics);
+    let newer = ProductionItem::Unit {
+        unit: UnitKind::Phalangite,
+    };
+    let c = city_mut(&mut s, id);
+    c.producing = Some(spearman());
+    c.production_stored = 60;
+    c.bought = Some(crate::state::ProductionPurchase {
+        item: spearman(),
+        cost: 80,
+        progress: 40,
+    });
+    c.bank(newer, 10);
+    crate::validation::check_state(&s).unwrap();
+
+    let c = city_mut(&mut s, id);
+    assert_eq!(c.production_for(spearman()), 60);
+    let preview = c.production_for(newer);
+    c.switch_production(Some(newer));
+    assert_eq!(c.production_stored, 30); // 20 earned on the Spearman plus 10 banked for the Phalangite.
+    assert_eq!(preview, c.production_stored);
+    assert!(c.bought.is_none());
+    assert_eq!(c.banked(newer), 0);
+}
+
+#[test]
 fn megaproject_start_is_announced_once() {
     let mut s = two_players();
     let c = found(&mut s, P0, at(5, 5));
