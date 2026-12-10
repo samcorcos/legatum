@@ -178,9 +178,42 @@ pub(crate) fn spare_after(view: &PlayerView, orders: &[Order]) -> BTreeMap<Resou
     budget(view, orders).1
 }
 
+/// Counterparty team of a diplomatic order, matching `legatum_core::diplomacy::other_team`
+/// so `immediate_war_teams` applies core's first-order-per-pair (`chosen_orders`) precedence.
+fn diplomatic_other_team(
+    view: &PlayerView,
+    my_team: legatum_core::TeamId,
+    order: &Order,
+) -> Option<legatum_core::TeamId> {
+    match order {
+        Order::DeclareWar { against, .. } => Some(*against),
+        Order::BreakTreaty { with, .. } => Some(*with),
+        Order::ProposeTreaty { to, .. } => Some(*to),
+        Order::RespondToProposal { proposal, .. } | Order::WithdrawProposal { proposal } => {
+            if let Some(call) = view
+                .diplomacy
+                .calls
+                .iter()
+                .find(|c| c.id == *proposal && c.team == my_team)
+                .filter(|_| matches!(order, Order::RespondToProposal { .. }))
+            {
+                return Some(call.ally);
+            }
+            let p = view
+                .diplomacy
+                .proposals
+                .iter()
+                .find(|p| p.id == *proposal)?;
+            Some(if my_team == p.from { p.to } else { p.from })
+        }
+        _ => None,
+    }
+}
+
 /// Teams that `orders` will put us at immediate (surprise) War with before upgrades, purchases,
-/// and production resolve — matching `legatum_core::diplomacy::declare_surprise_wars` (both the
-/// direct target of a `surprise_war` declaration and any eligible direct Ally drawn in at once).
+/// and production resolve — using core's typed `view.diplomacy.actions` preview (which already
+/// enforces legality, Sakoku, peace guarantees, alliance conflicts, `effective_turn`, and
+/// defensive ally `new_wars`) and `chosen_orders` first-order-per-pair precedence.
 fn immediate_war_teams(view: &PlayerView, orders: &[Order]) -> Vec<legatum_core::TeamId> {
     let Some(my_team) = view
         .players
@@ -190,55 +223,43 @@ fn immediate_war_teams(view: &PlayerView, orders: &[Order]) -> Vec<legatum_core:
     else {
         return Vec::new();
     };
-    let my_side = view.diplomacy.side(my_team);
-    let team_alive =
-        |team: legatum_core::TeamId| view.players.iter().any(|p| p.team == team && p.alive);
-    let mut targets = Vec::new();
+    let mut seen_targets = Vec::new();
+    let mut war_teams = Vec::new();
     for order in orders {
-        let Order::DeclareWar {
-            against,
-            breach: false,
-        } = *order
-        else {
+        let Some(other) = diplomatic_other_team(view, my_team, order) else {
             continue;
         };
-        if against == my_team || my_side.contains(&against) || !team_alive(against) {
+        if seen_targets.contains(&other) {
             continue;
         }
-        let is_surprise = view.diplomacy.relations.iter().any(|r| {
-            r.between(my_team, against) && legatum_core::diplomacy::surprise_war(r, view.turn)
-        });
-        if is_surprise && !targets.contains(&against) {
-            targets.push(against);
+        seen_targets.push(other);
+        let Order::DeclareWar { .. } = order else {
+            continue;
+        };
+        let Some(action) = view.diplomacy.actions.iter().find(|a| {
+            a.order == *order && a.blocked_reason.is_none() && a.effective_turn == view.turn
+        }) else {
+            continue;
+        };
+        if !war_teams.contains(&other) {
+            war_teams.push(other);
         }
-    }
-    if targets.is_empty() {
-        return targets;
-    }
-    let mut all = targets.clone();
-    for victim in targets {
-        for r in &view.diplomacy.relations {
-            if r.state != legatum_core::diplomacy::RelationState::Alliance
-                || (r.a != victim && r.b != victim)
+        for nw in &action.new_wars {
+            let foe = if nw.team == my_team {
+                Some(nw.enemy)
+            } else if nw.enemy == my_team {
+                Some(nw.team)
+            } else {
+                None
+            };
+            if let Some(foe) = foe
+                && !war_teams.contains(&foe)
             {
-                continue;
-            }
-            let ally = if r.a == victim { r.b } else { r.a };
-            let already_at_war = view.diplomacy.relations.iter().any(|rel| {
-                rel.between(my_team, ally)
-                    && rel.state == legatum_core::diplomacy::RelationState::War
-            });
-            if ally != my_team
-                && team_alive(ally)
-                && !my_side.contains(&ally)
-                && !already_at_war
-                && !all.contains(&ally)
-            {
-                all.push(ally);
+                war_teams.push(foe);
             }
         }
     }
-    all
+    war_teams
 }
 
 /// Which orders fit the spare supply, and what is left after them (see [`within_budget`]).
@@ -246,27 +267,17 @@ fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, BTreeMap<Resource,
     let mut spare = spare(view);
     // Surprise War declarations resolve before upgrades, purchases, and production, cancelling
     // active strategic resource leases with the target and any defensive ally drawn in at once.
-    // Deduct only the *effective* delivery shown in `SupplyView::supplied.parts` (not the nominal
-    // contractual `ActiveResourceDeal::amount`, which core caps by supplier deposits and levies).
+    // Deduct only the typed effective deliveries from `effective_resource_imports`.
     let war_teams = immediate_war_teams(view, orders);
     if !war_teams.is_empty() {
-        for s in &view.supply {
-            for (label, amount) in &s.supplied.parts {
-                if *amount <= 0 {
-                    continue;
-                }
-                let Some(supplier_name) = label
-                    .strip_prefix("Imported from ")
-                    .and_then(|rest| rest.rsplit_once(" ("))
-                    .map(|(name, _)| name)
-                else {
-                    continue;
-                };
-                if view.players.iter().any(|p| {
-                    war_teams.contains(&p.team) && data::faction_name(p.faction) == supplier_name
-                }) {
-                    *spare.entry(s.resource).or_default() -= *amount;
-                }
+        for &(from, resource, delivered) in &view.diplomacy.effective_resource_imports {
+            if delivered > 0
+                && view
+                    .players
+                    .iter()
+                    .any(|p| p.id == from && war_teams.contains(&p.team))
+            {
+                *spare.entry(resource).or_default() -= delivered;
             }
         }
     }
@@ -914,6 +925,120 @@ mod tests {
                 .iter()
                 .any(|e| matches!(e, Event::OrderFailed { player, .. } if *player == p0)),
             "core must reject upgrade when defensive ally's lease is cancelled by surprise war"
+        );
+
+        // Case 5: Duplicate factions on different teams — Egypt A (P1) supplies 1 Iron while we
+        // declare surprise war on Egypt B (P2). Typed PlayerId identity keeps Egypt A's lease.
+        let (mut dup_state, dup_uid) = make_state(0, 1, 0);
+        dup_state.players[1].faction = Faction::Egypt;
+        dup_state.players[2].faction = Faction::Egypt;
+        dup_state
+            .diplomacy
+            .as_mut()
+            .unwrap()
+            .resource_deals
+            .push(ActiveResourceDeal {
+                from: p1,
+                to: p0,
+                resource: Resource::Iron,
+                amount: 1,
+                turns_left: 30,
+            });
+        let dup_view = player_view(&dup_state, p0);
+        let war_on_p2 = Order::DeclareWar {
+            against: TeamId(2),
+            breach: false,
+        };
+        let dup_upgrade = Order::UpgradeUnit { unit: dup_uid };
+        assert_eq!(
+            spare_after(&dup_view, std::slice::from_ref(&war_on_p2))[&Resource::Iron],
+            1
+        );
+        assert_eq!(
+            within_budget(&dup_view, vec![war_on_p2.clone(), dup_upgrade.clone()]),
+            vec![war_on_p2.clone(), dup_upgrade.clone()]
+        );
+        let (_, dup_events) = resolve_turn(
+            &dup_state,
+            &BTreeMap::from([(p0, vec![war_on_p2, dup_upgrade])]),
+        );
+        assert!(
+            !dup_events
+                .iter()
+                .any(|e| matches!(e, Event::OrderFailed { player, .. } if *player == p0)),
+            "war on duplicate-faction Egypt B must not cancel Egypt A's Iron lease: {dup_events:?}"
+        );
+
+        // Case 6: Blocked declaration (guaranteed peace) & superseded declaration (an earlier
+        // diplomatic order to the same team wins `chosen_orders`) — neither cancels the lease.
+        let (mut blocked_state, blocked_uid) = make_state(0, 1, 0);
+        {
+            let d = blocked_state.diplomacy.as_mut().unwrap();
+            let rel = d
+                .relations
+                .iter_mut()
+                .find(|r| r.between(TeamId(0), TeamId(1)))
+                .unwrap();
+            rel.guarantee_until = blocked_state.turn + 5;
+            d.resource_deals.push(ActiveResourceDeal {
+                from: p1,
+                to: p0,
+                resource: Resource::Iron,
+                amount: 1,
+                turns_left: 30,
+            });
+        }
+        let blocked_view = player_view(&blocked_state, p0);
+        let blocked_war = Order::DeclareWar {
+            against: TeamId(1),
+            breach: false,
+        };
+        let blocked_upgrade = Order::UpgradeUnit { unit: blocked_uid };
+        assert_eq!(
+            spare_after(&blocked_view, std::slice::from_ref(&blocked_war))[&Resource::Iron],
+            1
+        );
+        assert_eq!(
+            within_budget(
+                &blocked_view,
+                vec![blocked_war.clone(), blocked_upgrade.clone()]
+            ),
+            vec![blocked_war, blocked_upgrade.clone()]
+        );
+
+        // Superseded DeclareWar: ProposeTreaty(OpenBorders) to Team 1 appears first, so core's
+        // `chosen_orders` picks ProposeTreaty and skips DeclareWar; the lease stays active.
+        blocked_state
+            .diplomacy
+            .as_mut()
+            .unwrap()
+            .relations
+            .iter_mut()
+            .find(|r| r.between(TeamId(0), TeamId(1)))
+            .unwrap()
+            .guarantee_until = 0;
+        let super_view = player_view(&blocked_state, p0);
+        let first_order = Order::ProposeTreaty {
+            to: TeamId(1),
+            kind: legatum_core::diplomacy::TreatyKind::OpenBorders,
+            gold: 0,
+            gold_per_turn: 0,
+            resources: Vec::new(),
+        };
+        let second_war = Order::DeclareWar {
+            against: TeamId(1),
+            breach: false,
+        };
+        assert_eq!(
+            spare_after(&super_view, &[first_order.clone(), second_war.clone()])[&Resource::Iron],
+            1
+        );
+        assert!(
+            within_budget(
+                &super_view,
+                vec![first_order, second_war, blocked_upgrade.clone()]
+            )
+            .contains(&blocked_upgrade)
         );
     }
 }
