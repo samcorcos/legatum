@@ -958,7 +958,7 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Sparta, "sparta_march_min_hp", 50),
     (Faction::Sparta, "sparta_conquest_bundle", 0),
     (Faction::Sparta, "sparta_force_campaign", 0),
-    // Hard Sparta (#1050): lean peacetime guard (2 vs legacy 4) and mid-game econ/science conversion.
+    // Hard Sparta (#1050): raise peacetime guard from 0 -> 2 (shared Hard default) and boost mid-game econ/science conversion.
     (Faction::Sparta, "army_hard_extra", 2),
     (Faction::Sparta, "production_building_percent", 120),
     (Faction::Sparta, "research_science_percent", 115),
@@ -2150,7 +2150,7 @@ mod tests {
                 params
                     .decisions_for(Faction::Sparta, AiDifficulty::Hard)
                     .second_front_temperament,
-                0
+                25
             );
         }
 
@@ -2192,7 +2192,7 @@ mod tests {
                 params
                     .decisions_for(Faction::Sparta, AiDifficulty::Hard)
                     .second_front_temperament,
-                0
+                25
             );
         }
 
@@ -2256,7 +2256,7 @@ mod tests {
             legacy_untouched
                 .decisions_for(Faction::Sparta, AiDifficulty::Hard)
                 .second_front_temperament,
-            0
+            25
         );
 
         // (b) Renamed pre-PR dump
@@ -2287,7 +2287,7 @@ mod tests {
             legacy_renamed
                 .decisions_for(Faction::Sparta, AiDifficulty::Hard)
                 .second_front_temperament,
-            0
+            25
         );
 
         // (c) Pre-PR dump with one `faction_overrides` entry
@@ -2321,7 +2321,7 @@ mod tests {
             legacy_with_fo
                 .decisions_for(Faction::Sparta, AiDifficulty::Hard)
                 .second_front_temperament,
-            0
+            25
         );
 
         // Faction-specific equal-default overrides must also win over Hard Rome defaults.
@@ -2458,7 +2458,7 @@ mod tests {
         .planner_decisions();
         assert_eq!(sd.sparta_march_min_hp, 50);
         assert_eq!(sd.recover_hp, 50);
-        assert_eq!(sd.army_hard_extra, 0);
+        assert_eq!(sd.army_hard_extra, 2);
         let rd =
             ScriptedBrain::with_params(Faction::Rome, 1, PlayerId(0), AiDifficulty::Hard, &legacy)
                 .planner_decisions();

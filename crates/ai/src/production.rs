@@ -4508,62 +4508,42 @@ impl Planner<'_> {
                 {
                     return 0;
                 }
-                let rome_castrum_guard = if self.faction == Faction::Rome
-                    && self.hard_defense()
-                    && cities >= 2
-                    && !c.is_capital
-                    && !c.walls
-                    && self.view().turn <= 110
-                    && building == BuildingKind::Walls
-                {
-                    260
-                } else {
-                    0
+                use BuildingKind as B;
+                let hard = self.difficulty == AiDifficulty::Hard;
+                let rome_hard = self.faction == Faction::Rome && self.hard_defense();
+                let rome_castrum_guard = i32::from(
+                    rome_hard
+                        && cities >= 2
+                        && !c.is_capital
+                        && !c.walls
+                        && self.view().turn <= 110
+                        && building == B::Walls,
+                ) * 260;
+                let core_factions = self.mongol_horde()
+                    || (hard && matches!(self.faction, Faction::Aztecs | Faction::Sparta))
+                    || (rome_hard && cities >= 2);
+                let want_core = match building {
+                    B::Workshop
+                    | B::Forge
+                    | B::Factory
+                    | B::Library
+                    | B::University
+                    | B::ResearchLab => core_factions || (hard && self.faction == Faction::Inca),
+                    B::Market | B::Bank => core_factions,
+                    B::Granary | B::Mill | B::Supermarket => {
+                        hard && matches!(self.faction, Faction::Inca | Faction::Sparta)
+                    }
+                    B::Roadworks => hard && self.faction == Faction::Inca,
+                    _ => false,
                 };
-                let core_econ = matches!(
-                    building,
-                    BuildingKind::Workshop
-                        | BuildingKind::Forge
-                        | BuildingKind::Factory
-                        | BuildingKind::Library
-                        | BuildingKind::University
-                        | BuildingKind::ResearchLab
-                );
-                let core_food = matches!(
-                    building,
-                    BuildingKind::Granary | BuildingKind::Mill | BuildingKind::Supermarket
-                );
-                let core_gold = matches!(building, BuildingKind::Market | BuildingKind::Bank);
-                let hard_core_infra = if !threatened
-                    && t.army >= cities
-                    && (((self.mongol_horde()
-                        || (self.faction == Faction::Aztecs
-                            && self.difficulty == AiDifficulty::Hard)
-                        || (self.faction == Faction::Rome && self.hard_defense() && cities >= 2))
-                        && (core_econ || core_gold))
-                        || (self.difficulty == AiDifficulty::Hard
-                            && ((self.faction == Faction::Inca
-                                && (core_econ
-                                    || core_food
-                                    || building == BuildingKind::Roadworks))
-                                || (self.faction == Faction::Sparta
-                                    && (core_econ || core_food || core_gold)))))
-                {
-                    250
-                } else {
-                    0
-                };
-                let rome_market_pivot = if self.faction == Faction::Rome
-                    && self.hard_defense()
-                    && cities >= 3
-                    && !threatened
-                    && matches!(building, BuildingKind::Market | BuildingKind::Bank)
-                    && self.view().economy.gold_per_turn.total <= 2
-                {
-                    350
-                } else {
-                    0
-                };
+                let hard_core_infra = i32::from(!threatened && t.army >= cities && want_core) * 250;
+                let rome_market_pivot = i32::from(
+                    rome_hard
+                        && cities >= 3
+                        && !threatened
+                        && matches!(building, B::Market | B::Bank)
+                        && self.view().economy.gold_per_turn.total <= 2,
+                ) * 350;
                 self.infrastructure_bonus(ci, c, building)
                     + hard_core_infra
                     + rome_market_pivot
