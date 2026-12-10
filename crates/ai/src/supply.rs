@@ -178,29 +178,95 @@ pub(crate) fn spare_after(view: &PlayerView, orders: &[Order]) -> BTreeMap<Resou
     budget(view, orders).1
 }
 
+/// Teams that `orders` will put us at immediate (surprise) War with before upgrades, purchases,
+/// and production resolve — matching `legatum_core::diplomacy::declare_surprise_wars` (both the
+/// direct target of a `surprise_war` declaration and any eligible direct Ally drawn in at once).
+fn immediate_war_teams(view: &PlayerView, orders: &[Order]) -> Vec<legatum_core::TeamId> {
+    let Some(my_team) = view
+        .players
+        .iter()
+        .find(|p| p.id == view.me)
+        .map(|p| p.team)
+    else {
+        return Vec::new();
+    };
+    let my_side = view.diplomacy.side(my_team);
+    let team_alive =
+        |team: legatum_core::TeamId| view.players.iter().any(|p| p.team == team && p.alive);
+    let mut targets = Vec::new();
+    for order in orders {
+        let Order::DeclareWar {
+            against,
+            breach: false,
+        } = *order
+        else {
+            continue;
+        };
+        if against == my_team || my_side.contains(&against) || !team_alive(against) {
+            continue;
+        }
+        let is_surprise = view.diplomacy.relations.iter().any(|r| {
+            r.between(my_team, against) && legatum_core::diplomacy::surprise_war(r, view.turn)
+        });
+        if is_surprise && !targets.contains(&against) {
+            targets.push(against);
+        }
+    }
+    if targets.is_empty() {
+        return targets;
+    }
+    let mut all = targets.clone();
+    for victim in targets {
+        for r in &view.diplomacy.relations {
+            if r.state != legatum_core::diplomacy::RelationState::Alliance
+                || (r.a != victim && r.b != victim)
+            {
+                continue;
+            }
+            let ally = if r.a == victim { r.b } else { r.a };
+            let already_at_war = view.diplomacy.relations.iter().any(|rel| {
+                rel.between(my_team, ally)
+                    && rel.state == legatum_core::diplomacy::RelationState::War
+            });
+            if ally != my_team
+                && team_alive(ally)
+                && !my_side.contains(&ally)
+                && !already_at_war
+                && !all.contains(&ally)
+            {
+                all.push(ally);
+            }
+        }
+    }
+    all
+}
+
 /// Which orders fit the spare supply, and what is left after them (see [`within_budget`]).
 fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, BTreeMap<Resource, i32>) {
     let mut spare = spare(view);
-    // Declaring War resolves before upgrades, purchases, and production, cancelling any active
-    // strategic resource leases from the target team immediately. Deduct those inbound leases so
-    // the AI never emits orders relying on supply its own DeclareWar is about to cancel.
-    let war_targets: Vec<legatum_core::TeamId> = orders
-        .iter()
-        .filter_map(|o| match o {
-            Order::DeclareWar { against, .. } => Some(*against),
-            _ => None,
-        })
-        .collect();
-    if !war_targets.is_empty() {
-        for deal in &view.diplomacy.resource_deals {
-            if deal.turns_left > 0
-                && deal.to == view.me
-                && view
-                    .players
-                    .iter()
-                    .any(|p| p.id == deal.from && war_targets.contains(&p.team))
-            {
-                *spare.entry(deal.resource).or_default() -= deal.amount;
+    // Surprise War declarations resolve before upgrades, purchases, and production, cancelling
+    // active strategic resource leases with the target and any defensive ally drawn in at once.
+    // Deduct only the *effective* delivery shown in `SupplyView::supplied.parts` (not the nominal
+    // contractual `ActiveResourceDeal::amount`, which core caps by supplier deposits and levies).
+    let war_teams = immediate_war_teams(view, orders);
+    if !war_teams.is_empty() {
+        for s in &view.supply {
+            for (label, amount) in &s.supplied.parts {
+                if *amount <= 0 {
+                    continue;
+                }
+                let Some(supplier_name) = label
+                    .strip_prefix("Imported from ")
+                    .and_then(|rest| rest.rsplit_once(" ("))
+                    .map(|(name, _)| name)
+                else {
+                    continue;
+                };
+                if view.players.iter().any(|p| {
+                    war_teams.contains(&p.team) && data::faction_name(p.faction) == supplier_name
+                }) {
+                    *spare.entry(s.resource).or_default() -= *amount;
+                }
             }
         }
     }
@@ -610,89 +676,244 @@ mod tests {
     }
 
     #[test]
-    fn declare_war_deducts_cancelled_inbound_resource_leases_from_budget() {
-        use legatum_core::diplomacy::ActiveResourceDeal;
-        use legatum_core::{Breakdown, TeamId, UnitId, UnitKind};
+    fn surprise_war_deducts_effective_lease_delivery_and_matches_core_timing() {
+        use legatum_core::diplomacy::{ActiveResourceDeal, RelationState, SecurityTreaty};
+        use legatum_core::game::new_game;
+        use legatum_core::rules::resolve_turn;
+        use legatum_core::state::GameSetup;
+        use legatum_core::view::player_view;
+        use legatum_core::{Event, PlayerId, TeamId, TechId, UnitKind};
 
-        let mut view = ViewBuilder::new(20, 20)
-            .unit(4, ME, UnitKind::Spearman, off(3, 3))
-            .build();
-        view.units[0].upgrade_need = Some(Resource::Iron);
-        view.supply.push(resources::SupplyView {
-            resource: Resource::Iron,
-            revealed_by: Some(legatum_core::TechId::BronzeWorking),
-            revealed: true,
-            supplied: Breakdown {
-                total: 1,
-                parts: vec![],
-            },
-            deposits: vec![],
-            used: Breakdown {
-                total: 0,
-                parts: vec![],
-            },
-            idle: vec![],
-            held: vec![],
-            spare: 1,
-        });
-        let foe = view
-            .players
+        let make_state = |p0_iron: usize, p1_iron: usize, p2_iron: usize| {
+            let mut setup = GameSetup::all_ai(11);
+            setup.deals = true;
+            setup.players.truncate(3);
+            setup.players[0].faction = Faction::Athens;
+            setup.players[1].faction = Faction::Egypt;
+            setup.players[2].faction = Faction::India;
+            let mut state = new_game(&setup);
+            for p in &mut state.players {
+                p.gold = 2000;
+                p.techs.insert(TechId::BronzeWorking);
+                p.techs.insert(TechId::IronWorking);
+                p.techs.insert(TechId::Mathematics);
+            }
+            // Clear natural Iron deposits so supply counts are deterministic.
+            for tile in &mut state.map.tiles {
+                if tile.resource == Some(Resource::Iron) {
+                    tile.resource = None;
+                }
+            }
+            let place_iron =
+                |state: &mut legatum_core::GameState, owner: PlayerId, count: usize| {
+                    let mut placed = 0;
+                    for tile in &mut state.map.tiles {
+                        if placed >= count {
+                            break;
+                        }
+                        if tile.owner == Some(owner)
+                            && tile.terrain.is_land()
+                            && tile.resource.is_none()
+                        {
+                            tile.resource = Some(Resource::Iron);
+                            placed += 1;
+                        }
+                    }
+                    assert_eq!(placed, count, "could not place {count} Iron for {owner:?}");
+                };
+            place_iron(&mut state, PlayerId(0), p0_iron);
+            place_iron(&mut state, PlayerId(1), p1_iron);
+            place_iron(&mut state, PlayerId(2), p2_iron);
+
+            // Ensure P0 has a Spearman on its capital ready to upgrade into an Iron-needing unit.
+            let cap_pos = state
+                .cities
+                .values()
+                .find(|c| c.owner == PlayerId(0))
+                .unwrap()
+                .pos;
+            let uid = state
+                .units
+                .values()
+                .find(|u| u.owner == PlayerId(0) && u.kind == UnitKind::Spearman)
+                .unwrap()
+                .id;
+            state
+                .units
+                .retain(|id, u| *id == uid || !(u.owner == PlayerId(0) && u.pos == cap_pos));
+            state.units.get_mut(&uid).unwrap().pos = cap_pos;
+            if let Some(d) = state.diplomacy.as_mut() {
+                d.contacts = None;
+            }
+            (state, uid)
+        };
+
+        let p0 = PlayerId(0);
+        let p1 = PlayerId(1);
+        let p2 = PlayerId(2);
+
+        // Case 1: Partially supplied lease — 1 domestic Iron deposit (2 supply) + a 5-Iron
+        // contractual lease from P1 whose sole deposit supplies only 2 Iron (effective delivery 2,
+        // total spare 4). Subtracting contractual 5 would underflow to -1 and drop a legal upgrade.
+        let (mut state, uid) = make_state(1, 1, 0);
+        state
+            .diplomacy
+            .as_mut()
+            .unwrap()
+            .resource_deals
+            .push(ActiveResourceDeal {
+                from: p1,
+                to: p0,
+                resource: Resource::Iron,
+                amount: 5, // contractual 5, but P1 only has 1 deposit (2 supply) -> delivers 2
+                turns_left: 30,
+            });
+        let view = player_view(&state, p0);
+        let iron = view
+            .supply
             .iter()
-            .find(|p| p.id != ME)
-            .expect("fixture includes a rival")
-            .clone();
-        view.diplomacy.resource_deals.push(ActiveResourceDeal {
-            from: foe.id,
-            to: ME,
-            resource: Resource::Iron,
-            amount: 1,
-            turns_left: 30,
-        });
-
-        let upgrade = Order::UpgradeUnit { unit: UnitId(4) };
-        let war_on_supplier = Order::DeclareWar {
-            against: foe.team,
+            .find(|s| s.resource == Resource::Iron)
+            .unwrap();
+        assert_eq!(iron.spare, 4, "2 domestic + 2 effective leased = 4 spare");
+        let war_p1 = Order::DeclareWar {
+            against: TeamId(1),
             breach: false,
         };
-        let war_on_other = Order::DeclareWar {
-            against: TeamId(99),
+        let upgrade = Order::UpgradeUnit { unit: uid };
+        // Surprise war deducts only the 2 effectively delivered Iron, leaving 2 domestic Iron.
+        assert_eq!(
+            spare_after(&view, std::slice::from_ref(&war_p1))[&Resource::Iron],
+            2
+        );
+        assert_eq!(
+            within_budget(&view, vec![war_p1.clone(), upgrade.clone()]),
+            vec![war_p1.clone(), upgrade.clone()]
+        );
+        let (_, events) = resolve_turn(
+            &state,
+            &BTreeMap::from([(p0, vec![war_p1.clone(), upgrade.clone()])]),
+        );
+        assert!(
+            !events
+                .iter()
+                .any(|e| matches!(e, Event::OrderFailed { player, .. } if *player == p0)),
+            "domestic Iron must still fund upgrade after surprise war: {events:?}"
+        );
+
+        // Case 2: Interrupted lease delivering 0 (P1 has no Iron deposits) — surprise war deducts 0.
+        for tile in &mut state.map.tiles {
+            if tile.owner == Some(p1) && tile.resource == Some(Resource::Iron) {
+                tile.resource = None;
+            }
+        }
+        let view_zero = player_view(&state, p0);
+        assert_eq!(
+            spare_after(&view_zero, std::slice::from_ref(&war_p1))[&Resource::Iron],
+            2
+        );
+        assert_eq!(
+            within_budget(&view_zero, vec![war_p1.clone(), upgrade.clone()]),
+            vec![war_p1, upgrade]
+        );
+
+        // Case 3: Alliance breach (boundary war) — 0 domestic Iron + 1 leased from Allied P1.
+        // Because war on an ally takes effect at the turn boundary, the lease still funds this
+        // turn's upgrade in both core and within_budget.
+        let (mut ally_state, ally_uid) = make_state(0, 1, 0);
+        {
+            let d = ally_state.diplomacy.as_mut().unwrap();
+            let rel = d
+                .relations
+                .iter_mut()
+                .find(|r| r.between(TeamId(0), TeamId(1)))
+                .unwrap();
+            rel.state = RelationState::Alliance;
+            rel.security = Some(SecurityTreaty {
+                id: 1,
+                started_turn: 1,
+                protected_until: 1,
+                coalition_target: None,
+            });
+            d.resource_deals.push(ActiveResourceDeal {
+                from: p1,
+                to: p0,
+                resource: Resource::Iron,
+                amount: 1,
+                turns_left: 30,
+            });
+        }
+        let ally_view = player_view(&ally_state, p0);
+        let breach_p1 = Order::DeclareWar {
+            against: TeamId(1),
+            breach: true,
+        };
+        let ally_upgrade = Order::UpgradeUnit { unit: ally_uid };
+        assert_eq!(
+            within_budget(&ally_view, vec![breach_p1.clone(), ally_upgrade.clone()]),
+            vec![breach_p1.clone(), ally_upgrade.clone()]
+        );
+        let (_, ally_events) = resolve_turn(
+            &ally_state,
+            &BTreeMap::from([(p0, vec![breach_p1, ally_upgrade])]),
+        );
+        assert!(
+            !ally_events
+                .iter()
+                .any(|e| matches!(e, Event::OrderFailed { player, .. } if *player == p0)),
+            "alliance breach resolves at turn boundary so current-turn upgrade succeeds: {ally_events:?}"
+        );
+
+        // Case 4: Eligible defensive ally drawn into surprise war — P0 leases 1 Iron from P2,
+        // P2 is allied with P1, and P0 declares surprise war on P1. Core brings P2 into War at
+        // once and cancels P2's Iron lease before upgrades; within_budget drops the doomed upgrade.
+        let (mut def_state, def_uid) = make_state(0, 0, 1);
+        {
+            let d = def_state.diplomacy.as_mut().unwrap();
+            let rel = d
+                .relations
+                .iter_mut()
+                .find(|r| r.between(TeamId(1), TeamId(2)))
+                .unwrap();
+            rel.state = RelationState::Alliance;
+            rel.security = Some(SecurityTreaty {
+                id: 1,
+                started_turn: 1,
+                protected_until: 1,
+                coalition_target: None,
+            });
+            d.resource_deals.push(ActiveResourceDeal {
+                from: p2,
+                to: p0,
+                resource: Resource::Iron,
+                amount: 1,
+                turns_left: 30,
+            });
+        }
+        let def_view = player_view(&def_state, p0);
+        let war_on_p1 = Order::DeclareWar {
+            against: TeamId(1),
             breach: false,
         };
-
-        // Without declaring war on the supplier, the leased Iron funds the upgrade.
+        let def_upgrade = Order::UpgradeUnit { unit: def_uid };
         assert_eq!(
-            within_budget(&view, vec![upgrade.clone()]),
-            vec![upgrade.clone()]
-        );
-        assert_eq!(
-            within_budget(&view, vec![war_on_other.clone(), upgrade.clone()]),
-            vec![war_on_other, upgrade.clone()]
-        );
-
-        // Declaring war on the supplier cancels the Iron lease before upgrades resolve, so
-        // within_budget drops the doomed UpgradeUnit and spare_after reports 0 Iron.
-        assert_eq!(
-            within_budget(&view, vec![war_on_supplier.clone(), upgrade.clone()]),
-            vec![war_on_supplier.clone()]
-        );
-        assert_eq!(
-            spare_after(&view, std::slice::from_ref(&war_on_supplier))[&Resource::Iron],
+            spare_after(&def_view, std::slice::from_ref(&war_on_p1))[&Resource::Iron],
             0
         );
-
-        // Duplicate DeclareWar for the same team must not double-deduct when we have 2 spare Iron
-        // (1 own + 1 leased).
-        view.supply[0].spare = 2;
         assert_eq!(
-            within_budget(
-                &view,
-                vec![
-                    war_on_supplier.clone(),
-                    war_on_supplier.clone(),
-                    upgrade.clone(),
-                ]
-            ),
-            vec![war_on_supplier.clone(), war_on_supplier, upgrade]
+            within_budget(&def_view, vec![war_on_p1.clone(), def_upgrade.clone()]),
+            vec![war_on_p1.clone()]
+        );
+        // Confirm against core that submitting both indeed fails the upgrade.
+        let (after_def, def_events) = resolve_turn(
+            &def_state,
+            &BTreeMap::from([(p0, vec![war_on_p1, def_upgrade])]),
+        );
+        assert!(after_def.at_war(p0, p2));
+        assert!(
+            def_events
+                .iter()
+                .any(|e| matches!(e, Event::OrderFailed { player, .. } if *player == p0)),
+            "core must reject upgrade when defensive ally's lease is cancelled by surprise war"
         );
     }
 }
