@@ -309,13 +309,16 @@ says whether it is on.
     runs the shared live response preparation (`diplomacy.rs::prepare_and_answer_incoming`, `response_base_score`) on a
     read-only brain copy (including `ScriptedBrain`'s opponent assessment / campaign memory selection and `OpeningBrain`'s
     rushing Alliance strip), and checks Easy's seeded response lapse (`difficulty::order_lapses`), returning `NoAnswer`
-    distinctly from `Refused`. For moneyless Inca pairs (`no_gold_rules`, #1406 / PR #1408), the WASM bridge checks the
-    exact proposer player (`from_id`) and every living member of the recipient team (`to_team`), while the internal
-    team-only `suggest_deal_gold_with_resources` checks any living member of the AI's own recipient team (`v.team`) and
-    whether all living members of `from_team` use no Gold: a legal moneyless deal (such as Peace, Alliance, or a 0-Gold
-    resource offer) can still be quoted and accepted at zero Gold, while non-zero Gold/GPT and Gold-only `Trade` offers are
-    refused, and a non-Inca proposer with an Inca teammate retains legal Gold quotes when the recipient team has no living
-    Inca. It is a current-turn forecast, since wars, treasuries or other offers can change before the
+    distinctly from `Refused`. For moneyless Inca pairs (`no_gold_rules`, #1406 / PR #1408),
+    `crates/wasm/src/lib.rs::suggest_deal_with_resources` checks the exact proposer player (`from_id`) and every living
+    member of the recipient team (`to_team`), while the internal team-only `suggest_deal_gold_with_resources` checks any
+    living member of the AI's own recipient team (`v.team`) and whether all living members of `from_team` use no Gold. The
+    quote API receives no proposed lump Gold amount (it takes `kind`, `gold_per_turn`, and optional `resources` and solves
+    for lump Gold): for a moneyless pair, requests with non-zero `gold_per_turn` or a resource-free `Trade` are refused,
+    whereas legal moneyless requests (such as Peace, Alliance, Open Borders, or a resource-carrying `Trade` with
+    `gold_per_turn == 0`) return an accepted quote with zero lump Gold when acceptable at zero Gold (and refuse if the AI
+    would require non-zero lump Gold). A non-Inca proposer with an Inca teammate retains legal Gold quotes when the
+    recipient team has no living Inca. It is a current-turn forecast, since wars, treasuries or other offers can change before the
     AI answers next turn. Taught in the `deals` advisor card ("Click X in the right sidebar, then Make a deal.") and the
     `quickTrade` card ("Compare prices in Quick deals") when `canSuggestDeal` (`quickTrade.ts::canQuoteDeal(client)`) is
     true and an eligible AI rival has a legal treaty offer.
