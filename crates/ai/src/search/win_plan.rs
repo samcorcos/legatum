@@ -392,12 +392,17 @@ fn refine_research(
         return;
     }
 
-    // Preserve Hard Mongols' Keshig tech rush (BronzeWorking -> IronWorking -> Horsemanship).
-    if faction == legatum_core::Faction::Mongols
+    // Preserve Hard Mongols' Keshig tech rush and Hard Rome's Legionary/Siege tech push.
+    if (faction == legatum_core::Faction::Mongols
         && matches!(
             hard_top,
             Some(TechId::BronzeWorking | TechId::IronWorking | TechId::Horsemanship)
-        )
+        ))
+        || (faction == legatum_core::Faction::Rome
+            && matches!(
+                hard_top,
+                Some(TechId::BronzeWorking | TechId::IronWorking | TechId::Mathematics)
+            ))
     {
         return;
     }
@@ -624,10 +629,12 @@ fn refine_diplomacy(
             |o| !matches!(o, Order::DeclareWar { against, .. } if vetoed_targets.contains(against)),
         );
     }
-    let mongol_dogpile = faction == legatum_core::Faction::Mongols
-        && ctx.active_wars >= 2
+    let dogpile_peace = matches!(
+        faction,
+        legatum_core::Faction::Mongols | legatum_core::Faction::Rome
+    ) && ctx.active_wars >= 2
         && (base.values[6] < 0 || ctx.threatened_cities > 0);
-    let override_decline = byz_cap_threatened || mongol_dogpile;
+    let override_decline = byz_cap_threatened || dogpile_peace;
     if ctx.my_hold || (ctx.active_wars >= 2 && base.values[6] < 0) || override_decline {
         let already_responded: BTreeSet<_> = orders
             .iter()
@@ -894,10 +901,11 @@ fn refine_gold_spending(
 
     // Case 1: Pressing war / VP hold defense military unit buy when army is not already dominant.
     let mil_buy_reserve = 160;
-    if matches!(
+    if (matches!(
         posture,
         WinPosture::PressDomination | WinPosture::VpHoldDefense
-    ) && (ctx.active_wars > 0 || ctx.threatened_cities > 0)
+    ) || faction == legatum_core::Faction::Rome)
+        && (ctx.active_wars > 0 || ctx.threatened_cities > 0)
         && base.values[6] < 100
         && available_gold > mil_buy_reserve
     {
@@ -927,8 +935,16 @@ fn refine_gold_spending(
                 };
                 if !is_military(unit)
                     || unit == UnitKind::Scout
-                    || ((is_swiss || faction == legatum_core::Faction::Byzantium)
+                    || ((is_swiss
+                        || matches!(
+                            faction,
+                            legatum_core::Faction::Byzantium | legatum_core::Faction::Rome
+                        ))
                         && data::unit_era_tier(unit) + 1 < view.era_of(me))
+                    || (faction == legatum_core::Faction::Rome
+                        && base.own_cities <= 2
+                        && view.turn <= 120
+                        && data::unit_class(unit) == Some(legatum_core::UnitClass::Mounted))
                 {
                     continue;
                 }
@@ -956,12 +972,21 @@ fn refine_gold_spending(
                 {
                     continue;
                 }
-                let power = if faction == legatum_core::Faction::Byzantium {
+                let mut power = if matches!(
+                    faction,
+                    legatum_core::Faction::Byzantium | legatum_core::Faction::Rome
+                ) {
                     i64::from(legatum_core::army::fresh_value(faction, unit))
                 } else {
                     let s = data::unit_stats_for(faction, unit);
                     i64::from(s.strength.max(s.ranged))
                 };
+                if faction == legatum_core::Faction::Rome
+                    && base.own_cities < 6
+                    && data::unit_class(unit) == Some(legatum_core::UnitClass::Melee)
+                {
+                    power = power * 125 / 100;
+                }
                 let score = power * 1000 / i64::from(cost.max(1));
                 let cand = (score, cost, c.id, opt.item);
                 if best_mil.is_none_or(|b| cand.0 > b.0) {
@@ -1563,6 +1588,106 @@ mod tests {
                 .any(|o| matches!(o, Order::RespondToProposal { proposal, accept: true, .. } if *proposal == pid))
         };
         assert!(accepted(&dv), "2-front war overrides prior decline");
+        let mut hold_v = dv.clone();
+        hold_v.standings[2].victory_hold = Some(VictoryHold {
+            turns_held: 1,
+            turns_needed: 5,
+        });
+        assert!(!accepted(&hold_v), "VP-hold proposer stays declined");
+        let mut one_v = dv.clone();
+        one_v.diplomacy.relations.retain(|r| r.between(me_t, t2));
+        assert!(!accepted(&one_v), "1v1 war control keeps prior decline");
+    }
+
+    #[test]
+    fn hard_rome_win_plan_research_and_dogpile_peace_controls() {
+        use legatum_core::diplomacy::{PeaceProposal, ProposalId, Relation, RelationState};
+        use legatum_core::{Faction, PlayerId};
+
+        let mut rv = ViewBuilder::new(24, 16)
+            .faction(Faction::Rome)
+            .known_techs(&[TechId::BronzeWorking])
+            .city(1, ME, Hex::new(4, 6), 4)
+            .build();
+        rv.turn = 20;
+        let kept = refine_turn(
+            &mut WinPlanMemory::default(),
+            &rv,
+            vec![Order::SetResearchQueue {
+                techs: vec![TechId::IronWorking, TechId::Writing],
+            }],
+        );
+        assert!(
+            matches!(kept.first(), Some(Order::SetResearchQueue { techs }) if techs.first() == Some(&TechId::IronWorking)),
+            "Rome IronWorking push must survive win_plan::refine_research: {kept:?}"
+        );
+
+        let e2 = PlayerId(3);
+        let mut dv = ViewBuilder::new(24, 16)
+            .faction(Faction::Rome)
+            .city(1, ME, Hex::new(4, 6), 5)
+            .city(10, ENEMY, Hex::new(14, 6), 5)
+            .city(11, e2, Hex::new(14, 12), 5)
+            .unit(90, ENEMY, UnitKind::Cataphract, Hex::new(6, 6))
+            .build();
+        let mut p2 = dv.players.iter().find(|p| p.id == ENEMY).unwrap().clone();
+        (p2.id, p2.team, dv.turn, dv.diplomacy.legacy) = (e2, TeamId(3), 85, false);
+        dv.players.push(p2);
+        let (me_t, t1, t2) = (dv.team, dv.team_of(ENEMY), dv.team_of(e2));
+        dv.diplomacy.relations = [t1, t2]
+            .map(|o| Relation {
+                a: me_t.min(o),
+                b: me_t.max(o),
+                state: RelationState::War,
+                effective_turn: 70,
+                guarantee_until: 0,
+                version: 1,
+                security: None,
+                war_id: Some(1),
+                declarers: vec![o],
+            })
+            .into();
+        *dv.standings = [(me_t, ME), (t1, ENEMY), (t2, e2)]
+            .map(|(team, p)| TeamStanding {
+                team,
+                members: vec![p],
+                vp: 2,
+                target: 10,
+                victory_hold: None,
+            })
+            .into();
+        let pid = ProposalId(88);
+        dv.diplomacy.proposals.push(PeaceProposal {
+            explanation: None,
+            id: pid,
+            kind: TreatyKind::Peace,
+            from: t2,
+            to: me_t,
+            proposer: e2,
+            created_turn: 85,
+            respond_by: 90,
+            relation_version: 1,
+            gold: 0,
+            gold_per_turn: 0,
+            resources: Vec::new(),
+            consents: vec![t2],
+            needs: vec![me_t],
+            required_teams: vec![t2, me_t],
+        });
+        let decline = vec![Order::RespondToProposal {
+            proposal: pid,
+            accept: false,
+            explanation: None,
+        }];
+        let accepted = |v: &PlayerView| {
+            refine_turn(&mut WinPlanMemory::default(), v, decline.clone())
+                .iter()
+                .any(|o| matches!(o, Order::RespondToProposal { proposal, accept: true, .. } if *proposal == pid))
+        };
+        assert!(
+            accepted(&dv),
+            "2-front war overrides prior decline for Rome"
+        );
         let mut hold_v = dv.clone();
         hold_v.standings[2].victory_hold = Some(VictoryHold {
             turns_held: 1,

@@ -194,7 +194,7 @@ impl Planner<'_> {
         // Coordinated fire takes favourable kills first; surviving Roman recruits
         // then seek their own first promotion before routine garrisons park them.
         self.pass("drill_veterans");
-        if !self.rome_opening_active() {
+        if !self.rome_opening_active() || self.faction == Faction::Rome {
             self.drill_veterans(&army, true);
         }
         self.pass("rush_siege");
@@ -1000,6 +1000,7 @@ impl Planner<'_> {
             self.routed_plan().map(|p| &p.kind),
             Some(crate::plan::PlanKind::Campaign { .. })
         ) || self.conquest_city().is_some();
+        let mut close_barb_sent = 0usize;
         for u in candidates {
             let target = self
                 .ctx
@@ -1040,9 +1041,28 @@ impl Planner<'_> {
                 .iter()
                 .any(|p| p.id != v.me && p.alive && !p.id.is_barbarian() && v.at_war(v.me, p.id));
             let has_open_target = self.rome_opening_city().is_some_and(|c| !c.walls);
+            let rome_close_barb_ok = roman
+                && !at_war_rival
+                && self.ctx.own_cities.len() <= 2
+                && !self.defending(u.pos)
+                && self
+                    .ctx
+                    .own_units
+                    .iter()
+                    .filter(|m| crate::composition::is_melee_line(m.kind))
+                    .count()
+                    >= 4;
+            let close_barb_only = roman
+                && hunt_radius > 0
+                && campaign_planned
+                && !at_war_rival
+                && has_open_target
+                && rome_close_barb_ok
+                && close_barb_sent < 2;
             if roman
                 && hunt_radius > 0
                 && campaign_planned
+                && !close_barb_only
                 && (at_war_rival || self.ctx.own_cities.len() > 3 || has_open_target)
             {
                 continue;
@@ -1053,7 +1073,9 @@ impl Planner<'_> {
             if !quiet && (!roman || self.defending(u.pos)) {
                 continue;
             }
-            let effective_radius = if roman
+            let effective_radius = if close_barb_only {
+                10
+            } else if roman
                 && hunt_radius > 0
                 && !at_war_rival
                 && !has_open_target
@@ -1068,7 +1090,9 @@ impl Planner<'_> {
                 .enemy_units
                 .iter()
                 .filter(|e| {
-                    e.military && (e.owner.is_barbarian() || self.view().at_war(v.me, e.owner))
+                    e.military
+                        && (e.owner.is_barbarian()
+                            || (!close_barb_only && self.view().at_war(v.me, e.owner)))
                 })
                 .map(|e| e.pos)
                 .chain(self.view().barbarian_camps.iter().map(|c| c.pos))
@@ -1076,11 +1100,18 @@ impl Planner<'_> {
                     self.ctx
                         .enemy_cities
                         .iter()
-                        .filter(|c| roman && v.at_war(v.me, c.owner))
+                        .filter(|c| roman && !close_barb_only && v.at_war(v.me, c.owner))
                         .map(|c| c.pos),
                 )
                 .filter(|h| {
-                    u.pos.distance(*h) <= if roman { 12 } else { 8 }
+                    let max_step = if close_barb_only {
+                        6
+                    } else if roman {
+                        12
+                    } else {
+                        8
+                    };
+                    u.pos.distance(*h) <= max_step
                         && (!roman
                             || effective_radius == 0
                             || home_distance(*h) <= effective_radius)
@@ -1094,6 +1125,9 @@ impl Planner<'_> {
                 && let Some(to) = self.campaign_staging_spot(u, h, 1)
                 && (!roman || !self.mil_dest.contains(&to))
             {
+                if close_barb_only {
+                    close_barb_sent += 1;
+                }
                 self.go_to(u, to);
             } else if roman && !self.defending(u.pos) && hunt_radius == 0 {
                 // A visible barbarian is not guaranteed in the opening sight radius.
