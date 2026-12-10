@@ -100,6 +100,11 @@ Don't copy those rules here; extend them there and keep this skill to direction 
 - Superseded twice: "no real-time 3D, units as rendered sprite sheets" (2026-11-22) gave way to a real-time 3D map (2026-11-25), which was removed on 2026-12-02. The map is 2D.
 - Superseded: the fantasy and sci-fi directions (Japan insects, Mongol elves, relay-star iconography) by the historical re-theme (user, 2026-10-10).
 - Superseded: engraved-ink-only improvement drawings by painted improvements (user, 2026-10-25).
+- Rejected: a damaged-Walls ring and per-damage ring stages (#1183, 2026-12-10). Standing Walls draw the ring intact until broken; the Walls bar already shows the number, and a damaged ring would be a whole new family (era x size tier x bastion x Constantinople).
+- Rejected: layer decomposition for parallax or video keyframes (#1184) and SVG drafts for icons, heraldry and emblems (#1185) (2026-12-10). Neither has a backlog it would serve.
+- Decided: water improvements (Fishing Boats, Aquaculture) keep their discs; the "part of the land" rule covers land only. Revisit after the land set is converted (2026-12-10).
+- Decided: image tools. Use the image access already in use for the painted sets; a new or paid image model or service is used for shipped art only after its cost and output terms are recorded on the issue and approved by the maintainer. The art rules judge the result, not the tool. Construction stages are image edits of the approved finished master, never fresh generations (2026-12-10).
+- Decided: Gemini image output carries an invisible SynthID watermark; that is acceptable in shipped art (recorded in `app/src/assets/PROVENANCE.md`, 2026-12-10).
 
 ## Process
 
