@@ -467,15 +467,27 @@ impl Planner<'_> {
         city: &CityView,
         approach: i32,
     ) -> Vec<(&'u UnitView, Hex, i32)> {
-        let v = self.view();
-        let mut taken: BTreeSet<Hex> = BTreeSet::new();
-        let mut units: Vec<&UnitView> = self
+        let units: Vec<&UnitView> = self
             .ctx
             .own_units
             .iter()
             .copied()
             .filter(|u| self.could_strike(u, city.pos, approach))
             .collect();
+        self.assault_tiles(prospective, city, approach, units)
+    }
+
+    /// Each of `units`' assault tile on `city` and its turns to get there (within `approach`
+    /// turns), nearest units first, one unit to a tile.
+    pub(crate) fn assault_tiles<'u>(
+        &self,
+        prospective: &PlayerView,
+        city: &CityView,
+        approach: i32,
+        mut units: Vec<&'u UnitView>,
+    ) -> Vec<(&'u UnitView, Hex, i32)> {
+        let v = self.view();
+        let mut taken: BTreeSet<Hex> = BTreeSet::new();
         units.sort_by_key(|u| (u.pos.distance(city.pos), u.id));
         // Own units (one owner) on one view: one entry rule for every route.
         let entry = prospective.entry_table(v.me, legatum_core::UnitKind::Spearman);
