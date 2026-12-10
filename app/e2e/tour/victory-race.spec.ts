@@ -1,6 +1,8 @@
 // Screen tour, the victory race, holdings and objective cards. One of the domain slices of the old e2e/screen-tour.spec.ts; run it alone with
 // `npx playwright test e2e/tour/victory-race`. Shots land in test-results/screen-tour/<size>/victory-race/.
 import { test, expect } from '../fixtures';
+import type { Page } from '@playwright/test';
+import { openRivals } from '../rivalsDrawer';
 import { coreFixture } from '../../src/test/coreFixture';
 import { researchFixture } from '../../src/test/researchFixture';
 import { progressFixture } from '../../src/test/progressFixture';
@@ -11,11 +13,18 @@ import { holdBroken, holdStarted, stageHoldReport } from '../holdFixture';
 import { gameOverCoreSave } from '../../src/test/gameOverFixture';
 import { contextFromViews, formatEvents } from '../../src/format';
 import { factionGoalRule } from '../../src/data';
-import { SIZES, closeLedger, ledgerGoal, loadFixture, openLedger, shot, type GameWindow } from './helpers';
+import { SIZES, closeLedger, ledgerGoal, loadFixture, shot, type GameWindow } from './helpers';
 import { setMapSeed } from '../mapSeed';
 
 // Each test starts from its own save, so tests can run on separate workers.
 test.describe.configure({ mode: 'parallel' });
+
+async function openLedgerFromRivals(page: Page) {
+  await page.getByTestId('leader-ribbon-popover').getByRole('button', { name: 'Score ledger', exact: true }).click();
+  const sheet = page.getByTestId('objective-sheet');
+  await expect(sheet).toBeVisible();
+  return sheet;
+}
 
 for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
@@ -67,19 +76,20 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
 
   test('an eliminated empire leaves the race and the diplomacy list (it stays only in history)', async ({ page }) => {
     await loadFixture(page, eliminatedCoreSave(), ELIMINATED_TURN);
-    const race = page.getByRole('region', { name: 'Victory race', exact: true });
+    await openRivals(page);
+    const rivals = page.getByTestId('leader-ribbon-popover');
     // Six empires, one knocked out: five rows, the fallen Athens among none of them.
-    await expect(race.locator('.rivals .rv-row')).toHaveCount(5);
-    await expect(race).not.toContainText('Athens');
+    await expect(rivals.locator('.rv-row')).toHaveCount(5);
+    await expect(rivals).not.toContainText('Athens');
     await shot(page, size, '76-eliminated-race');
-    await race.getByRole('button', { name: 'Score ledger', exact: true }).click();
-    await expect(page.getByTestId('objective-sheet')).toBeVisible();
-    await expect(page.getByTestId('objective-sheet')).not.toContainText('Athens');
+    const sheet = await openLedgerFromRivals(page);
+    await expect(sheet).not.toContainText('Athens');
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, '77-eliminated-race-expanded');
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('objective-sheet')).toHaveCount(0);
-    await page.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
+    await openRivals(page);
+    await rivals.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
     const empires = page.getByRole('list', { name: 'Empires' });
     await expect(empires.locator('.empire-row')).toHaveCount(4);
     await expect(empires).not.toContainText('Athens');
@@ -96,7 +106,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, '79a-vp-holdings-2-empires');
     // Your held world wonder is a token in your column of the ledger.
-    const sheet = await openLedger(page);
+    const sheet = await openLedgerFromRivals(page);
     await expect(sheet.locator('.sl-row.k-work td.mine .sl-token').first()).toBeVisible();
     await shot(page, size, '79b-vp-token-card-title-2-empires');
     // Your own goal, scored by nobody yet.
@@ -122,7 +132,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await stageHold(page, { mine: true });
     await shot(page, size, '79g-vp-hold-countdown-8-empires');
     // The rival's scored goal is a token in its column of the ledger.
-    const sheet = await openLedger(page);
+    const sheet = await openLedgerFromRivals(page);
     await expect(sheet.locator('.sl-row.k-goal td:not(.mine) .sl-token, .sl-row.k-heldGoal td:not(.mine) .sl-token').first()).toBeVisible();
     await page.mouse.move(5, size.height - 5);
     await shot(page, size, '79e-vp-token-card-rival-8-empires');
