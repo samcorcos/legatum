@@ -1428,10 +1428,11 @@ pub struct DiplomacyView {
     /// Active strategic resource supply leases involving this team.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub resource_deals: Vec<ActiveResourceDeal>,
-    /// Currently effective inbound strategic resource deliveries to `me` from active leases,
-    /// as `(supplier, resource, delivered)` — capped by supplier deposits and levies.
+    /// Currently effective strategic resource lease deliveries involving `me`, as signed
+    /// `(counterparty, resource, delta)` (`+delivered` for inbound imports, `-delivered` for
+    /// outbound exports) — capped by supplier deposits and levies.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub effective_resource_imports: Vec<(PlayerId, crate::resources::Resource, i32)>,
+    pub effective_resource_transfers: Vec<(PlayerId, crate::resources::Resource, i32)>,
     /// Public spare strategic resource supply per met living empire (mutually revealed resources
     /// only, populated when `GameSetup::deals` is on).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -1476,7 +1477,7 @@ pub fn view(state: &GameState, me: PlayerId) -> DiplomacyView {
             open_borders: Vec::new(),
             gpt_deals: Vec::new(),
             resource_deals: Vec::new(),
-            effective_resource_imports: Vec::new(),
+            effective_resource_transfers: Vec::new(),
             spare_supply: BTreeMap::new(),
             deals: false,
             actions: Vec::new(),
@@ -1654,10 +1655,18 @@ pub fn view(state: &GameState, me: PlayerId) -> DiplomacyView {
             .filter(|r| state.team_of(r.from) == team || state.team_of(r.to) == team)
             .cloned()
             .collect(),
-        effective_resource_imports: crate::resources::effective_resource_transfers(state)
+        effective_resource_transfers: crate::resources::effective_resource_transfers(state)
             .into_iter()
             .filter_map(|(from, to, resource, delivered, _)| {
-                (to == me && delivered > 0).then_some((from, resource, delivered))
+                if delivered <= 0 {
+                    None
+                } else if to == me {
+                    Some((from, resource, delivered))
+                } else if from == me {
+                    Some((to, resource, -delivered))
+                } else {
+                    None
+                }
             })
             .collect(),
         spare_supply: if state.setup.deals {

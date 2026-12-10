@@ -266,18 +266,18 @@ fn immediate_war_teams(view: &PlayerView, orders: &[Order]) -> Vec<legatum_core:
 fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, BTreeMap<Resource, i32>) {
     let mut spare = spare(view);
     // Surprise War declarations resolve before upgrades, purchases, and production, cancelling
-    // active strategic resource leases with the target and any defensive ally drawn in at once.
-    // Deduct only the typed effective deliveries from `effective_resource_imports`.
+    // active strategic resource leases (both imports and exports) with the target and any
+    // defensive ally drawn in at once. Reverse their signed effective deliveries.
     let war_teams = immediate_war_teams(view, orders);
     if !war_teams.is_empty() {
-        for &(from, resource, delivered) in &view.diplomacy.effective_resource_imports {
-            if delivered > 0
+        for &(counterparty, resource, delta) in &view.diplomacy.effective_resource_transfers {
+            if delta != 0
                 && view
                     .players
                     .iter()
-                    .any(|p| p.id == from && war_teams.contains(&p.team))
+                    .any(|p| p.id == counterparty && war_teams.contains(&p.team))
             {
-                *spare.entry(resource).or_default() -= delivered;
+                *spare.entry(resource).or_default() -= delta;
             }
         }
     }
@@ -1039,6 +1039,58 @@ mod tests {
                 vec![first_order, second_war, blocked_upgrade.clone()]
             )
             .contains(&blocked_upgrade)
+        );
+
+        // Case 7: Bidirectional leases (export + import with the same surprise-war target) —
+        // P0 has 1 domestic Iron deposit (2 supply), exports 2 Iron to P1, and imports 1 Iron
+        // from P1 (spare = 2 - 2 + 1 = 1 before war). Surprise war cancels both leases, restoring
+        // the 2 exported Iron while dropping the 1 imported Iron (spare = 2 after war), so the
+        // legal upgrade passes in both `within_budget` and `resolve_turn`.
+        let (mut bi_state, bi_uid) = make_state(1, 1, 0);
+        {
+            let d = bi_state.diplomacy.as_mut().unwrap();
+            d.resource_deals.push(ActiveResourceDeal {
+                from: p0,
+                to: p1,
+                resource: Resource::Iron,
+                amount: 2,
+                turns_left: 30,
+            });
+            d.resource_deals.push(ActiveResourceDeal {
+                from: p1,
+                to: p0,
+                resource: Resource::Iron,
+                amount: 1,
+                turns_left: 30,
+            });
+        }
+        let bi_view = player_view(&bi_state, p0);
+        let bi_iron = bi_view
+            .supply
+            .iter()
+            .find(|s| s.resource == Resource::Iron)
+            .unwrap();
+        assert_eq!(bi_iron.spare, 1, "2 domestic - 2 exported + 1 imported = 1");
+        let bi_war = Order::DeclareWar {
+            against: TeamId(1),
+            breach: false,
+        };
+        let bi_upgrade = Order::UpgradeUnit { unit: bi_uid };
+        assert_eq!(
+            spare_after(&bi_view, std::slice::from_ref(&bi_war))[&Resource::Iron],
+            2
+        );
+        assert_eq!(
+            within_budget(&bi_view, vec![bi_war.clone(), bi_upgrade.clone()]),
+            vec![bi_war.clone(), bi_upgrade.clone()]
+        );
+        let (_, bi_events) =
+            resolve_turn(&bi_state, &BTreeMap::from([(p0, vec![bi_war, bi_upgrade])]));
+        assert!(
+            !bi_events
+                .iter()
+                .any(|e| matches!(e, Event::OrderFailed { player, .. } if *player == p0)),
+            "cancelling both export and import must leave domestic Iron available for upgrade: {bi_events:?}"
         );
     }
 }

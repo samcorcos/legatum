@@ -255,7 +255,7 @@ impl ViewBuilder {
                     open_borders: Default::default(),
                     gpt_deals: Vec::new(),
                     resource_deals: Vec::new(),
-                    effective_resource_imports: Vec::new(),
+                    effective_resource_transfers: Vec::new(),
                     spare_supply: Default::default(),
                 }
                 .into(),
