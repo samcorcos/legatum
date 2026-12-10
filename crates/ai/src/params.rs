@@ -915,8 +915,8 @@ pub const HARD_ATHENS_BASE_KNOBS: Knobs = Knobs::new(100, 48, 100, 90, 52);
 pub const HARD_INDIA_BASE_KNOBS: Knobs = Knobs::new(75, 58, 95, 100, 35);
 
 /// Hard Germany's base personality before difficulty scaling (#1351): replaces the legacy
-/// pre-upkeep `(15, 59, 48, 100, 0)` profile with high science (95), economy (100), solid
-/// Ruhr-Foundry expansion (70), and decisive military/aggression (62/35).
+/// pre-upkeep `(15, 59, 48, 100, 0)` profile with high science (95), economy (100), wide
+/// Ruhr-Foundry expansion (85), and balanced military/aggression (58/32).
 /// Easy and Normal keep `Knobs::for_faction`.
 pub const HARD_GERMANY_BASE_KNOBS: Knobs = Knobs::new(85, 58, 95, 100, 32);
 

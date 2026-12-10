@@ -994,7 +994,7 @@ export const useGame = create<State>((set, get) => {
       }
       if (needsOnlineHost(save)) throw new Error('This game has other players. Open Multiplayer and choose Host a saved game; they can then join the newly hosted game and take their former seats.');
       if (save.client !== 'wasm') throw new Error('This save used the retired TypeScript engine and cannot be loaded by the Rust engine.');
-      const client = await createClient(save.client);
+      const client = await createClient();
       measureTurn('loadClient', () => client.load(save.game));
       if (forkHistory) client.forkArchive?.();
       // Read pending orders before afterLoad enters screen='game': avoids a window where the UI renders
@@ -1723,7 +1723,7 @@ export const useGame = create<State>((set, get) => {
           set({ why: rememberWhy(get().why, asyncRes.whyQuestion), whyQuestion: asyncRes.whyQuestion, whyHidden: false });
         }
         if (asyncRes.result.training_lines?.length) {
-          writeTrainingLog((client as unknown as TrainingEngine).trainingGameId(), asyncRes.result.training_lines);
+          writeTrainingLog(asyncRes.result.training_lines);
         }
         resetActivePlayTurn();
         if (asyncRes.save !== null) remember(client, asyncRes.save);
@@ -1783,7 +1783,7 @@ export const useGame = create<State>((set, get) => {
         set({ why: rememberWhy(get().why, asked), whyQuestion: asked, whyHidden: false });
       }
       if (result.training_lines?.length) {
-        writeTrainingLog((client as unknown as TrainingEngine).trainingGameId(), result.training_lines);
+        writeTrainingLog(result.training_lines);
       }
       if (!view0.continued_after_victory && client.recordTurnTime) {
         try {
