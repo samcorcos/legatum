@@ -1,8 +1,8 @@
 //! Delegated city development, separate from Hard's war and victory priorities.
 //! All candidates and forecasts come from the same fogged view shown to the player.
 use legatum_core::{
-    CityId, Faction, IndustryProject, PlayerView, ProductionItem, ScienceConversion, TechId,
-    Yields, data,
+    BuildingKind, CityId, Faction, IndustryProject, PlayerView, ProductionItem, ScienceConversion,
+    TechId, Yields, data,
 };
 
 pub fn choose(view: &PlayerView, city: CityId) -> Option<ProductionItem> {
@@ -223,19 +223,60 @@ pub fn choose(view: &PlayerView, city: CityId) -> Option<ProductionItem> {
             (benefit > 0).then_some((benefit * 100 / (turns + 5), o.item))
         })
         .max();
+    let fallback = gold.map(|o| o.item).or_else(|| {
+        if !mita {
+            return None;
+        }
+        let project = |kind: IndustryProject| {
+            d.options
+                .iter()
+                .find(|o| o.item == ProductionItem::Project { project: kind })
+                .map(|o| o.item)
+        };
+        let food = project(IndustryProject::Food);
+        let science = project(IndustryProject::Science);
+        let walls = d
+            .options
+            .iter()
+            .find(|o| {
+                matches!(
+                    o.item,
+                    ProductionItem::Building {
+                        building: BuildingKind::Walls | BuildingKind::UpgradeWalls
+                    }
+                ) && o.turns >= 0
+                    && o.turns < horizon
+                    && o.resource_blocker.is_none()
+                    && d.producing != Some(o.item)
+                    && view.rule_experiments.available_to_player(
+                        faction,
+                        view.era_of(view.me),
+                        o.item,
+                    )
+            })
+            .map(|o| o.item);
+        if surplus <= 0 {
+            food.or(walls).or(science)
+        } else {
+            walls
+                .or_else(|| (science_weight > 0).then_some(science).flatten())
+                .or(food)
+                .or(science)
+        }
+    });
     investment
         .into_iter()
         .chain(growth_project)
         .max()
         .map(|(_, item)| item)
-        .or_else(|| gold.map(|o| o.item))
+        .or(fallback)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::fixture::{ME, ViewBuilder, off};
-    use legatum_core::{BuildingKind, ImprovementKind, Resource, TechId, view::ImprovementPreview};
+    use legatum_core::{ImprovementKind, Resource, TechId, view::ImprovementPreview};
 
     fn view() -> PlayerView {
         let mut v = ViewBuilder::new(20, 20)
@@ -509,5 +550,71 @@ mod tests {
         v.cities[0].detail.as_mut().unwrap().yields.total.production = 4;
         v.cities[0].detail.as_mut().unwrap().options.push(lumber);
         assert_eq!(choose(&v, CityId(1)), Some(expected));
+    }
+
+    #[test]
+    fn inca_automation_falls_back_to_walls_science_and_food_without_gold_project() {
+        let mut v = view();
+        v.players.iter_mut().find(|p| p.id == v.me).unwrap().faction = Faction::Inca;
+        let d = v.cities[0].detail.as_mut().unwrap();
+        let template = d.options[0].clone();
+        d.options.clear();
+        let make = |item, turns| {
+            let mut o = template.clone();
+            o.item = item;
+            o.turns = turns;
+            o.resource_blocker = None;
+            o
+        };
+        let walls = ProductionItem::Building {
+            building: BuildingKind::Walls,
+        };
+        let upgrade_walls = ProductionItem::Building {
+            building: BuildingKind::UpgradeWalls,
+        };
+        let library = ProductionItem::Building {
+            building: BuildingKind::Library,
+        };
+        let science = ProductionItem::Project {
+            project: IndustryProject::Science,
+        };
+        let food = ProductionItem::Project {
+            project: IndustryProject::Food,
+        };
+
+        // Economic buildings still outrank Walls and projects.
+        d.options = vec![
+            make(library, 4),
+            make(walls, 3),
+            make(science, -1),
+            make(food, -1),
+        ];
+        assert_eq!(choose(&v, CityId(1)), Some(library));
+
+        // Once economic buildings are gone, layer on Walls / UpgradeWalls.
+        v.cities[0]
+            .detail
+            .as_mut()
+            .unwrap()
+            .options
+            .retain(|o| o.item != library);
+        assert_eq!(choose(&v, CityId(1)), Some(walls));
+
+        v.cities[0].detail.as_mut().unwrap().options =
+            vec![make(upgrade_walls, 5), make(science, -1), make(food, -1)];
+        assert_eq!(choose(&v, CityId(1)), Some(upgrade_walls));
+
+        // When starving (surplus <= 0), Food project takes priority over Walls and Science.
+        v.cities[0].detail.as_mut().unwrap().yields.total.food = 8;
+        assert_eq!(choose(&v, CityId(1)), Some(food));
+        v.cities[0].detail.as_mut().unwrap().yields.total.food = 14;
+
+        // With Walls maxed (unavailable), fall back to Science while techs remain.
+        v.cities[0].detail.as_mut().unwrap().options = vec![make(science, -1), make(food, -1)];
+        assert_eq!(choose(&v, CityId(1)), Some(science));
+
+        // Once all techs are researched, fall back to Food (feeds Mit'a army upkeep / Granaries).
+        v.research.known = TechId::ALL.into_iter().collect();
+        assert_eq!(choose(&v, CityId(1)), Some(food));
     }
 }
