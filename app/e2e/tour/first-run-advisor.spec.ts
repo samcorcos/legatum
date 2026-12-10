@@ -128,6 +128,8 @@ for (const size of SIZES) test.describe(`first run with advisor ${size.name}`, (
     // The ring sits on the card's + (shown while ringed), so the plain click the advisor asks for queues it.
     const add = tech.locator('.tree-node-wrap').filter({ has: page.getByText(next!, { exact: true }) }).getByTestId('tree-add-queue');
     await expectRingAround(add);
+    // Shown and clickable before any hover: Playwright's visibility check alone accepts an opacity-zero control.
+    await expect.poll(() => add.evaluate((el) => { const s = getComputedStyle(el); return `${s.opacity} ${s.pointerEvents}`; })).toBe('1 auto');
     await add.click();
     await expect(tech.getByTestId('tree-order-badge')).toHaveCount(2);
     await expect(node.getByTestId('tree-order-badge')).toHaveText('1');
