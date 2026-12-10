@@ -1,6 +1,7 @@
 // Screen tour, the Yam Relay Station and roads. One of the domain slices of the old e2e/screen-tour.spec.ts; run it alone with
 // `npx playwright test e2e/tour/yam-relay`. Shots land in test-results/screen-tour/<size>/yam-relay/.
 import { test, expect, soloContext } from '../fixtures';
+import { openRivals } from '../rivalsDrawer';
 import { coreFixture } from '../../src/test/coreFixture';
 import { roadsFixture } from '../../src/test/roadsFixture';
 import { hallFixture } from '../../src/test/hallFixture';
@@ -109,7 +110,12 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     test.setTimeout(150_000);
     const f = await openHall(page, 'rival');
     await frameHall(page, f.hallPos, 1.25);
+    await openRivals(page);
+    const rivals = page.getByTestId('leader-ribbon-popover');
+    await expect(rivals.locator('.rv-row')).toHaveCount(3);
     await expectRaceWhole(page);
+    await rivals.getByRole('button', { name: 'Close Rivals table' }).click();
+    await expect(rivals).toBeHidden();
     await shot(page, size, '95i-hall-rival-map');
     await frameHall(page, f.hallPos, 0.55);
     await shot(page, size, '95j-hall-rival-map-far');
