@@ -772,15 +772,17 @@ impl Planner<'_> {
         let goal_pending = self.goal_pending();
         let cur_net = self.inca_net_food();
         let target_food =
-            legatum_core::goals::INCA_GRANARIES_NET_FOOD + if holding { 6 } else { 2 };
+            legatum_core::goals::INCA_GRANARIES_NET_FOOD + if holding { 12 } else { 4 };
         let close_win = goal_pending && short <= goal_vp;
         let protect_hold = holding && !goal_pending;
-        let race_push = goal_pending && short <= 4 && cur_net + 30 >= target_food;
-        if !(close_win || protect_hold || race_push) {
+        if !(close_win || protect_hold) {
             return;
         }
         let food_proj = ProductionItem::Project {
             project: legatum_core::IndustryProject::Food,
+        };
+        let sci_proj = ProductionItem::Project {
+            project: legatum_core::IndustryProject::Science,
         };
         let mut keep_running = Vec::new();
         let mut switchable = Vec::new();
@@ -802,7 +804,15 @@ impl Planner<'_> {
                 continue;
             };
             if d.producing == Some(food_proj) {
-                keep_running.push(c.id);
+                let drop = d
+                    .options
+                    .iter()
+                    .find(|o| o.item == sci_proj)
+                    .map_or(d.yields.total.food, |o| {
+                        d.yields.total.food - o.yields.total.food
+                    })
+                    .max(0);
+                keep_running.push((drop, c.id));
             } else {
                 let delta = opt.yields.total.food - d.yields.total.food;
                 if delta > 0 {
@@ -810,8 +820,12 @@ impl Planner<'_> {
                 }
             }
         }
-        if cur_net < target_food + 15 {
-            for city in keep_running {
+        let mut excess = cur_net - target_food;
+        keep_running.sort_unstable();
+        for (drop, city) in keep_running {
+            if excess >= drop + 4 {
+                excess -= drop;
+            } else {
                 self.orders.push(Order::SetProduction {
                     city,
                     item: food_proj,

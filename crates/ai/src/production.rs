@@ -3563,10 +3563,7 @@ impl Planner<'_> {
         let project = want.unwrap_or_else(|| {
             let research_done = self.view().research.known.len() >= legatum_core::TechId::ALL.len();
             if self.no_gold() {
-                if self.difficulty == AiDifficulty::Hard
-                    && (research_done
-                        || self.inca_net_food() < legatum_core::goals::INCA_GRANARIES_NET_FOOD + 15)
-                {
+                if self.difficulty == AiDifficulty::Hard && research_done {
                     Food
                 } else {
                     Science
