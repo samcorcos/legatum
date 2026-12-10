@@ -913,6 +913,11 @@ pub const HARD_ATHENS_BASE_KNOBS: Knobs = Knobs::new(100, 48, 100, 90, 52);
 /// Easy and Normal keep `Knobs::for_faction`.
 pub const HARD_INDIA_BASE_KNOBS: Knobs = Knobs::new(75, 58, 95, 100, 35);
 
+/// Hard Inca's base personality before difficulty scaling (#1287): raises mid-game science (95)
+/// and economy (100) to leverage moneyless skipped techs, free unit upgrades, and faster 50-tech
+/// `ScienceConversion::Food` for Imperial Granaries (+2 VP). Easy and Normal keep `Knobs::for_faction`.
+pub const HARD_INCA_BASE_KNOBS: Knobs = Knobs::new(78, 60, 95, 100, 42);
+
 /// Built-in base personality for a faction and difficulty before difficulty scaling.
 pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
     match (faction, difficulty) {
@@ -920,6 +925,7 @@ pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
         (Faction::Sparta, AiDifficulty::Hard) => HARD_SPARTA_BASE_KNOBS,
         (Faction::Athens, AiDifficulty::Hard) => HARD_ATHENS_BASE_KNOBS,
         (Faction::India, AiDifficulty::Hard) => HARD_INDIA_BASE_KNOBS,
+        (Faction::Inca, AiDifficulty::Hard) => HARD_INCA_BASE_KNOBS,
         _ => Knobs::for_faction_difficulty(faction, difficulty),
     }
 }
@@ -1011,6 +1017,22 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::India, "storm_forecast", 2),
     (Faction::India, "walls_near_enemy_bonus", 150),
     (Faction::India, "war_siege", 180),
+    // Hard Inca (#1287): moneyless Mit'a cannot buy buildings or units, so prioritize buildings,
+    // Science (to unlock 50-tech ScienceConversion::Food), disciplined sieges, and frontier Walls.
+    // Easy and Normal keep `BUILTIN_FACTION_DECISIONS`.
+    (Faction::Inca, "conquest_min_cities", 3),
+    (Faction::Inca, "peace_credibility", 400),
+    (Faction::Inca, "production_building_percent", 120),
+    (Faction::Inca, "production_settler_percent", 120),
+    (Faction::Inca, "recover_hp", 50),
+    (Faction::Inca, "research_science_percent", 115),
+    (Faction::Inca, "second_front_temperament", -50),
+    (Faction::Inca, "settler_chain_priority", 600),
+    (Faction::Inca, "settler_min_site_score", 45),
+    (Faction::Inca, "settler_open_cities", 5),
+    (Faction::Inca, "storm_forecast", 2),
+    (Faction::Inca, "walls_near_enemy_bonus", 150),
+    (Faction::Inca, "war_siege", 220),
 ];
 
 /// Hard Byzantium replacement table (replaces the 51 legacy pre-upkeep / pre-Buy-a-City

@@ -772,7 +772,7 @@ impl Planner<'_> {
         let goal_pending = self.goal_pending();
         let cur_net = self.inca_net_food();
         let target_food =
-            legatum_core::goals::INCA_GRANARIES_NET_FOOD + if holding { 12 } else { 4 };
+            legatum_core::goals::INCA_GRANARIES_NET_FOOD + if holding { 14 } else { 8 };
         let close_win = goal_pending && short <= goal_vp;
         let protect_hold = holding && !goal_pending;
         if !(close_win || protect_hold) {
