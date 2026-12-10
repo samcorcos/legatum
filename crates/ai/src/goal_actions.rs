@@ -125,7 +125,7 @@ fn cities_under_threat(view: &PlayerView, shrinks: impl Fn(legatum_core::CityId)
 /// designer's 8.9.22 game 2: he kindled it at War with four empires on T144, when it took him
 /// from 8 to 10 VP and started the hold he won on): when the rite starts the hold, only the
 /// cities it shrinks need to be clear of an enemy army; the others keep their population.
-fn swarm_now(view: &PlayerView, open_end: bool, closer: bool, hard: bool) -> bool {
+fn swarm_now(view: &PlayerView, open_end: bool, closer: bool, hard: bool, pending_vp: u32) -> bool {
     let Some(swarm) = &view.actions.swarm else {
         return false;
     };
@@ -136,7 +136,7 @@ fn swarm_now(view: &PlayerView, open_end: bool, closer: bool, hard: bool) -> boo
         return false;
     };
     let points = legatum_core::goals::spec_for(legatum_core::goals::GoalRule::Swarm).vp;
-    let net = vp + points;
+    let net = vp + if hard { pending_vp } else { 0 } + points;
     // Never when it costs as many points as it earns; and not into an enemy army, except in the
     // last turns when nothing after it matters.
     let starts_hold = standing(view).is_some_and(|(vp, target)| {
@@ -152,9 +152,9 @@ fn swarm_now(view: &PlayerView, open_end: bool, closer: bool, hard: bool) -> boo
     if net <= vp || (threatened && !is_late(view, 95, open_end)) {
         return false;
     }
-    // Hard Aztecs save New Fire's 30-population sacrifice as a true closer (firing immediately at
-    // any turn when +2 VP starts a Victory Hold) and delay non-closing sacrifices until 95% (T285).
-    let late_percent = if hard { 95 } else { 75 };
+    // Hard Aztecs save New Fire's 30-population sacrifice for a same-turn Victory Hold closer
+    // (including coordinated instant Age cards) and delay non-closing sacrifices until 88% (T264).
+    let late_percent = if hard { 88 } else { 75 };
     rite_pays(view, net, late_percent, open_end)
 }
 
@@ -478,12 +478,13 @@ pub fn with_goal_actions_for_difficulty(
     decisions: &crate::DecisionParams,
     hard: bool,
 ) {
-    let pending_athens_vp = if hard && view.faction_of(view.me) == Faction::Athens {
-        queued_instant_age_card_vp(view, orders)
-    } else {
-        0
-    };
-    let actions = goal_actions_inner(view, open_end, decisions, hard, pending_athens_vp);
+    let pending_card_vp =
+        if hard && matches!(view.faction_of(view.me), Faction::Athens | Faction::Aztecs) {
+            queued_instant_age_card_vp(view, orders)
+        } else {
+            0
+        };
+    let actions = goal_actions_inner(view, open_end, decisions, hard, pending_card_vp);
     let conflict = vow_rides_with_diplomacy(view, orders);
     orders.extend(actions.into_iter().filter(|o| {
         !(conflict
@@ -536,7 +537,7 @@ fn goal_actions_inner(
     // Gene `aztecs_playbook` bit 2: the New Fire as the closer.
     let closer = view.faction_of(view.me) == Faction::Aztecs
         && decisions.aztecs_playbook & crate::production::AZTEC_CLOSER != 0;
-    if swarm_now(view, open_end, closer, hard) {
+    if swarm_now(view, open_end, closer, hard, pending_athens_vp) {
         out.push(Order::Action {
             action: Action::Swarm,
         });
