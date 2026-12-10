@@ -1527,7 +1527,9 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     const p = local(e);
     // Trackpad pinch arrives as ctrl+wheel with small deltas; mouse wheels as larger steps.
     const k = e.ctrlKey ? 0.012 : 0.0018;
-    zoomAt(p.x, p.y, Math.exp(-e.deltaY * k), !e.ctrlKey);
+    // Pixel-mode wheel events (trackpad two-finger scroll and pinch) arrive at 60–120 Hz and must
+    // update synchronously; restarting a 120 ms ease on every tick starves and stutters them (#1322).
+    zoomAt(p.x, p.y, Math.exp(-e.deltaY * k), !e.ctrlKey && e.deltaMode !== 0);
   };
 
   useEffect(() => {
