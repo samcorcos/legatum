@@ -43,5 +43,6 @@
       "sheet": "panzer-attack-sheet.webp",
       "attackKind": "melee"
     }
-  }
+  },
+  "figureWidthFrac": 0.8125
 }

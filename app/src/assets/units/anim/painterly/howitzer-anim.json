@@ -43,5 +43,6 @@
       "sheet": "howitzer-attack-sheet.webp",
       "attackKind": "ranged"
     }
-  }
+  },
+  "figureWidthFrac": 0.8282
 }

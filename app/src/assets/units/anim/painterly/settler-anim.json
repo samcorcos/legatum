@@ -33,5 +33,6 @@
       "loop": true,
       "sheet": "settler-move-sheet.webp"
     }
-  }
+  },
+  "figureWidthFrac": 0.5
 }

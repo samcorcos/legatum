@@ -212,12 +212,13 @@ export function animatedFigureRect(meta: UnitAnimFrame['meta'], x: number, y: nu
   const [cw, ch] = meta.cell;
   const [px, py] = meta.pivot;
   const footY = y + S * 0.4;
-  // Static miniatures fill ~88% of their 256px square; compensate when extended attack weapons widen the shared cell.
-  const figScale = meta.figureHeightFrac
+  // Match upright figures to the static miniature, while keeping wide idle/move figures inside its width.
+  const heightScale = meta.figureHeightFrac
     ? Math.max(0.85, Math.min(2.1, 0.88 / meta.figureHeightFrac))
     : 1;
-  const drawW = S * figScale;
-  const drawH = S * figScale * (ch / Math.max(1, cw));
+  const widthScale = meta.figureWidthFrac ? 1 / meta.figureWidthFrac : Infinity;
+  const drawW = S * Math.min(heightScale, widthScale);
+  const drawH = drawW * (ch / Math.max(1, cw));
   return {
     x: x - (px / Math.max(1, cw)) * drawW,
     y: footY - (py / Math.max(1, ch)) * drawH,

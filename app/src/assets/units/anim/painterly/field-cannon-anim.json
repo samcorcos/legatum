@@ -43,5 +43,6 @@
       "attackKind": "ranged",
       "sheet": "field-cannon-attack-sheet.webp"
     }
-  }
+  },
+  "figureWidthFrac": 0.5157
 }

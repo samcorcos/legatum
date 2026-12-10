@@ -374,6 +374,16 @@ def opaque_bbox(rgba: np.ndarray, alpha_min: int = 16) -> Optional[Tuple[int, in
     return int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1
 
 
+def figure_width_fraction(frames: Sequence[np.ndarray], pivot_x: int) -> float:
+    """Width of the smallest pivot-centred interval covering the opaque figure in every frame."""
+    half_width_frac = max(
+        (max(pivot_x - box[0], box[2] - pivot_x) / frame.shape[1]
+         for frame in frames if (box := opaque_bbox(frame))),
+        default=0,
+    )
+    return math.ceil(2 * half_width_frac * 10_000) / 10_000
+
+
 def foot_anchor(rgba: np.ndarray, alpha_min: int = 16) -> Tuple[float, float, int]:
     """Return (foot_cx, foot_y, height) from the bottom 8% band of opaque pixels."""
     bb = opaque_bbox(rgba, alpha_min=alpha_min)
@@ -831,6 +841,13 @@ def cmd_build(args: argparse.Namespace) -> int:
         "frames": args.frames,
         "cycles": cycle_meta,
     }
+    if args.mode == "painterly":
+        # Attack poses may extend a weapon beyond the standing figure. Scale idle and movement
+        # to fit at rest, then use that same scale for every cycle and both facings.
+        travel_frames = [frame for cycle in ("idle", "move") for frame in final_se.get(cycle, [])]
+        scale_frames = travel_frames or final_se[ref_cycle]
+        mirrored_frames = [frame[:, ::-1, :] for frame in scale_frames]
+        meta["figureWidthFrac"] = figure_width_fraction(scale_frames + mirrored_frames, pivot_x)
     meta_path = os.path.join(args.out_dir, f"{args.slug}-anim.json")
     with open(meta_path, "w", encoding="utf-8") as fh:
         json.dump(meta, fh, indent=2)
