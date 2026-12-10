@@ -26,7 +26,7 @@ export function PingControl() {
         onClick={() => set(!mode)}>
         {mode ? 'Cancel ping' : 'Ping'} <kbd className="kbd">{mode ? 'Esc' : 'P'}</kbd>
       </button>
-      {mode && <span className="ping-hint" data-testid="ping-hint" role="status">{touch ? 'Tap' : 'Click'} a tile to ping it</span>}
+      {mode && <span className="ping-hint" data-testid="ping-hint" role="status">{touch ? 'Tap a tile to ping it' : 'Click a tile to ping it'}</span>}
       {theirs.map((p) => {
         const from = view.players.find((x) => x.id === p.from);
         const name = from?.name ?? 'Your teammate';
