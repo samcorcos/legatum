@@ -262,7 +262,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
             </li>);
         })()}
       </ul>}
-      {shown === 'rebase' && <ul ref={revealPicker} className="air-targets" aria-label={`${name} rebase cities`}>
+      {shown === 'rebase' && <ul ref={revealPicker} className="air-targets air-rebase-targets" aria-label={`${name} rebase cities`}>
         {rebases.map(({ city: destination, count, queued, cap, available }) => <li key={destination.id}>
           <button className="air-target" disabled={!available} onPointerEnter={() => ring(destination.pos)} onPointerLeave={() => ring(null)} onFocus={() => ring(destination.pos)} onBlur={() => ring(null)}
             onClick={() => order({ type: 'Rebase', plane: plane.id, to: destination.id })}>

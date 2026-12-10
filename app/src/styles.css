@@ -4352,6 +4352,9 @@ dialog.gameover::backdrop {
 .city-hangar { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin: 6px 18px; padding: 5px 0; border-bottom: 1px solid var(--rule); font-size: 12px; }
 .city-hangar .btn { font-size: 11px; padding: 4px 6px; }
 .air-targets { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
+@media (max-height: 700px) {
+  .air-rebase-targets { margin-top: 0; }
+}
 .air-target { width: 100%; text-align: left; padding: 5px 8px; border: 1px solid var(--rule-2); background: var(--panel); cursor: pointer; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: baseline; }
 .air-target > b { overflow-wrap: anywhere; }
 .air-where { font-size: 12px; text-align: right; }
