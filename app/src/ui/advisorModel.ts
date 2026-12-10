@@ -541,6 +541,8 @@ function savePreferences({ enabled, seen, practice, tips, locks }: AdvisorPrefer
   try { globalThis.localStorage?.setItem(ADVISOR_KEY, JSON.stringify({ enabled, seen, practice, tips, locks })); } catch { /* Session state still works. */ }
 }
 interface AdvisorState extends AdvisorPreferences {
+  /** The suggestion the card shows now (null when none), so other parts of the layout can make room for it. */
+  showing: string | null;
   skippedTurn: number;
   skipped: string[];
   markSeen(id: string, turn?: number): void;
@@ -557,7 +559,7 @@ interface AdvisorState extends AdvisorPreferences {
   setEnabled(enabled: boolean): void;
 }
 export const useAdvisor = create<AdvisorState>((set) => ({
-  ...readAdvisorPreferences(), discoveryTurn: -1, skippedTurn: -1, skipped: [], practisedTurn: -1, practised: [],
+  ...readAdvisorPreferences(), showing: null, discoveryTurn: -1, skippedTurn: -1, skipped: [], practisedTurn: -1, practised: [],
   practise: (kinds, turn) => set((s) => {
     const done = s.practisedTurn === turn ? s.practised : [];
     const fresh = [...new Set(kinds)].filter((k) => !done.includes(k));

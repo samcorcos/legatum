@@ -6,13 +6,14 @@ import { feel } from '../feel';
  * turn bar, so the map stays in view. The handle grows it to most of the screen and back; a downward swipe on the
  * handle closes it. With a peek, the short sheet shows only that (a unit's name and its main buttons), so the map
  * around the unit stays in view; the handle opens the full card. While `collapse` holds (the player is picking a tile on
- * the map), the sheet drops back to its short form, keeping the selection and the order being aimed.
+ * the map, or a lesson needs the map tools above the sheet), the sheet stays in its short form and its handle is put
+ * away, keeping the selection and any order being aimed.
  */
 export function PhoneSheet({ label, onClose, peek, collapse = false, children }: { label: string; onClose: () => void; peek?: ReactNode; collapse?: boolean; children: ReactNode }) {
   const [tall, setTall] = useState(false);
   useEffect(() => { if (collapse) setTall(false); }, [collapse]);
   const start = useRef<number | null>(null);
-  const toggle = () => { setTall((t) => !t); feel.sheet(); };
+  const toggle = () => { if (collapse) return; setTall((t) => !t); feel.sheet(); };
   // The map's corner tools (lens, world map) stand just above the sheet: publish its height.
   const box = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -25,7 +26,7 @@ export function PhoneSheet({ label, onClose, peek, collapse = false, children }:
     return () => { watch.disconnect(); game.style.removeProperty('--phone-sheet-h'); };
   }, []);
   return (
-    <section ref={box} className="phone-sheet" data-tall={tall || undefined} data-peek={(!tall && !!peek) || undefined} aria-label={label}>
+    <section ref={box} className="phone-sheet" data-held={collapse || undefined} data-tall={tall || undefined} data-peek={(!tall && !!peek) || undefined} aria-label={label}>
       <div className="phone-sheet-head"
         onPointerDown={(e) => { start.current = e.clientY; }}
         onPointerUp={(e) => {
@@ -34,9 +35,9 @@ export function PhoneSheet({ label, onClose, peek, collapse = false, children }:
           if (from === null) return;
           const dy = e.clientY - from;
           if (dy > 48) { if (tall) setTall(false); else onClose(); }
-          else if (dy < -48 && !tall) setTall(true);
+          else if (dy < -48 && !tall && !collapse) setTall(true);
         }}>
-        <button type="button" className="phone-sheet-grip" aria-expanded={tall} aria-label={tall ? `Show less of ${label}` : `Show more of ${label}`} onClick={toggle}>
+        <button type="button" className="phone-sheet-grip" aria-expanded={tall} aria-disabled={collapse || undefined} aria-label={tall ? `Show less of ${label}` : `Show more of ${label}`} onClick={toggle}>
           <span aria-hidden="true" />
         </button>
         <button type="button" className="phone-sheet-close" aria-label={`Close ${label}`} onClick={onClose}>×</button>

@@ -75,17 +75,29 @@ test('the real Yields lesson on an open city sheet: tap Lens, turn on Yields, an
   await page.locator('.map-lenses [data-overlay="yields"]').tap();
   // Yields on ends the lesson; whatever the advisor says next is on screen, not hidden behind the Lens.
   await expect(card).not.toHaveAttribute('data-advisor-id', 'mapYields');
-  if (await card.count()) await expect(card).toBeVisible();
+  if (await card.count()) {
+    await expect(card).toBeVisible();
+    expect(await overlap('.advisor-card', '.map-lenses')).toBe(false);
+  }
 });
 
-test('a tall city sheet makes room for the Lens while the Yields lesson asks for it', async ({ page }) => {
+test('during the Yields lesson the city sheet stays short, and nothing jumps when the lesson ends', async ({ page }) => {
   test.setTimeout(120_000);
   await openLate(page);
   await expect(page.getByTestId('advisor')).toHaveAttribute('data-advisor-id', 'mapYields', { timeout: 15_000 });
-  await page.locator('.phone-sheet-grip').tap();
-  await expect(page.locator('.phone-sheet')).toHaveAttribute('data-tall', 'true');
-  await expect(page.locator('.map-lenses')).toBeVisible();
-  expect(await hit(page, '.map-lenses .lens-toggle')).toBe(true);
+  const sheet = page.locator('.phone-sheet');
+  await expect(sheet).toHaveAttribute('data-held', 'true');
+  // The handle is put away: a tap where it stands does not grow the sheet.
+  await expect(sheet.locator('.phone-sheet-grip')).toBeHidden();
+  const top = (await sheet.boundingBox())!.y;
+  await page.locator('.map-lenses .lens-toggle').tap();
+  await page.locator('.map-lenses [data-overlay="yields"]').tap();
+  await expect(page.getByTestId('advisor')).not.toHaveAttribute('data-advisor-id', 'mapYields');
+  await expect(sheet).not.toHaveAttribute('data-tall', 'true');
+  expect(Math.abs((await sheet.boundingBox())!.y - top)).toBeLessThan(2);
+  // Back to normal: the handle grows the sheet again.
+  await sheet.locator('.phone-sheet-grip').tap();
+  await expect(sheet).toHaveAttribute('data-tall', 'true');
 });
 
 test('Ping stands above the world map button, on screen and uncovered', async ({ page }) => {

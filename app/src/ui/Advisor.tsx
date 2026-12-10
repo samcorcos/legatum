@@ -392,6 +392,8 @@ export function Advisor() {
   const supportCity = !hidden && suggestion?.id.startsWith('tip:support:') && suggestion.current === 1 ? suggestion.steps[1]?.target : null;
   useEffect(() => { if (supportCity?.kind === 'tile') useGame.getState().jumpTo(supportCity.hex); }, [supportCity?.kind === 'tile' ? `${supportCity.hex.q},${supportCity.hex.r}` : null]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (tipKey && view) noteTip(tipKey, view.turn); }, [tipKey, view?.turn, noteTip]);
+  const showing = !hidden && suggestion ? suggestion.id : null;
+  useEffect(() => { useAdvisor.setState({ showing }); return () => useAdvisor.setState({ showing: null }); }, [showing]);
   const [modal, setModal] = useState<HTMLDialogElement | null>(null);
   useEffect(() => {
     if (!techOpen) { setModal(null); return; }

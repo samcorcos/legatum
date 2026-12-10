@@ -5,6 +5,7 @@ import { lazy, memo, Suspense, useCallback, useEffect, useState, type ComponentT
 import { warmDiplomacyArt, warmSmallArt, warmTechTreeArt } from '../artWarm';
 import { isReadOnlyObserver, isSeatEliminated, seatSpectator, useGame } from '../store';
 import { itemName } from '../data';
+import { useAdvisor } from '../ui/advisorModel';
 import { MapCanvas } from '../map/MapCanvas';
 
 // Heavy non-initial dialogs stay out of the initial GameScreen chunk until first opened; once
@@ -147,6 +148,8 @@ const SelectionDock = memo(function SelectionDock() {
   const seat = useGame((s) => s.seat);
   const selection = useGame((s) => s.selection);
   const mode = useGame((s) => s.mode);
+  // The Yields lesson asks for the Lens, which stands above the sheet: the sheet stays short while it is up.
+  const yieldsLesson = useAdvisor((s) => s.showing === 'mapYields');
   const phone = usePhoneLayout();
   const view = views?.[seat];
   if (!view) return null;
@@ -167,7 +170,7 @@ const SelectionDock = memo(function SelectionDock() {
       <div className="left-dock" data-overlay-slot="selection-dock">
         {(unit || (plane && airCity) || city) && <PhoneSheet key={`${selection?.kind}-${selection?.id}`}
           label={city ? city.name : unitName ?? 'Air wing'} onClose={() => useGame.getState().select(null)}
-          collapse={!!unit && mode !== 'normal'}
+          collapse={(!!unit && mode !== 'normal') || yieldsLesson}
           peek={unit && <>
             <div className="phone-peek-title"><b>{unitName}</b><span>Health {unit.hp} · Moves {unit.moves_left}/{unit.max_moves}</span></div>
             <UnitPanel unit={unit} view={view} peek />

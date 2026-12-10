@@ -105,10 +105,9 @@
     .game:has(.phone-sheet):not(:has(.advisor-card[data-advisor-id='mapYields'])) .map-lenses,
     .game:has(.phone-sheet) :is(.minimap-button, .ping-row) { display: none; }
   }
-  .game:has(.phone-sheet[data-tall]) :is(.minimap-button, .ping-row),
-  .game:has(.phone-sheet[data-tall]):not(:has(.advisor-card[data-advisor-id='mapYields'])) .map-lenses { display: none; }
-  /* While the Yields lesson asks for the Lens, a tall sheet stands at its usual height so the Lens has room. */
-  .game:has(.advisor-card[data-advisor-id='mapYields']) .phone-sheet[data-tall] { height: auto; max-height: var(--phone-sheet-max); }
+  .game:has(.phone-sheet[data-tall]) :is(.map-lenses, .minimap-button, .ping-row) { display: none; }
+  /* A held sheet (aiming, or a lesson that needs the map tools) stays short: its handle is put away. */
+  .phone-sheet[data-held] .phone-sheet-grip { visibility: hidden; }
   /* With a sheet open on a short screen the open Lens reaches up to the Yields lesson's card: that card steps aside
      while the Lens is open (its ring still marks the option). Turning Yields on ends the lesson, so the next card shows. */
   @media (max-height: 699px) {
