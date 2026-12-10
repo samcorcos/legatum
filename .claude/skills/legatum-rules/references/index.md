@@ -4,7 +4,7 @@ Facts below are cited to file (and usually function), read 2026-10-02 and audite
 recommendations that assume Civ 6 defaults this game doesn't have. If a fact isn't in the cited
 file, say so rather than guessing.
 
-**Rules version: 124** (`crates/core/src/lib.rs::RULES_VERSION`, checked 2026-12-08). Every save carries `save_version = RULES_VERSION`; normal play refuses saves from any other version (`parse_state`), while analysis tooling can upgrade a 49 to 123 state with `upgrade_from_49`; tapes still require their matching rules version. The version log and old compatibility notes are in `history.md`.
+**Rules and compatibility.** Every save carries the version defined by `crates/core/src/lib.rs::RULES_VERSION`. Normal play refuses saves from other versions (`parse_state`). The analysis-only reader `upgrade_from_49` lists which archived states it accepts. Tapes still require their matching rules version. See `history.md` for the version log.
 
 The reference was one file, `game-rules.md`, until 2026-11-22. It is now one file per system, each holding its original text verbatim and in its original order. Open only the files your question needs, plus `not-in-game.md` before proposing anything.
 
@@ -16,7 +16,7 @@ The reference was one file, `game-rules.md`, until 2026-11-22. It is now one fil
 | `setup.md` | New-game faction choice, AI levels (Easy, Normal, Hard; Training is a dev-only research tool), the setup choices the app offers (no turn limit, barbarians or AI alliances setting; old AI alliances kept for saves), the calendar, what every empire starts with and what is legal on turn 1 |
 | `research-and-eras.md` | The nine eras, the tech tree and its gates, research costs, game length and pacing |
 | `units.md` | Unit stats and costs, the land triangle, Outriders, indirect fire and built-in Siege, Future-era units, one unit per class per era |
-| `air.md` | Aircraft, strikes, recon, rebase, hangars, Air Defence, aircraft promotion, aircraft sight |
+| `air.md` | Aircraft, strikes, recon, rebase, disband, hangars, Air Defence, aircraft promotion, aircraft sight |
 | `wonders.md` | The world wonder race, wonder tiles and held wonder VP, natural wonders |
 | `cities-and-production.md` | City and Settler rules (Settler needs population 2), population is territory, borders, city automation, banked production, hidden faction-useless items, tile improvements |
 | `economy-and-purchases.md` | Upkeep, buying items (`BuyItem`) and tiles (`BuyTile`), treasury bounds, resources, strategic supply; the `no_purchase_under_threat` experiment |
