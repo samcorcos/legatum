@@ -460,18 +460,6 @@ impl ScriptedBrain {
         self.planning_campaigns = None;
     }
 
-    /// Offline labels: keep this seat's observations and active plan, but review it now.
-    /// No live seat calls this; the copied memory is changed only inside a diagnostic search.
-    #[doc(hidden)]
-    pub fn offline_review_copy(&self, turn: u32) -> Self {
-        let mut copy = self.rollout_copy();
-        if let Some(plan) = copy.campaigns.plan.active.as_mut() {
-            plan.review_turn = turn;
-        }
-        copy.campaigns.plan.searched.clear();
-        copy
-    }
-
     /// The map-generation sample `index` for unexplored terrain (fixed for the whole game).
     pub(crate) fn prior_map(
         &self,
@@ -1015,32 +1003,6 @@ impl ScriptedBrain {
             max_payer_gold,
             max_receiver_gold,
         )
-    }
-
-    /// Diagnostics: per own city this turn, the conqueror alarm, the neighbour-fall warning,
-    /// the local defence
-    /// it is weighed against, the exposure to the top threat and whether a rival's border
-    /// threat is assessed there. Works on a copy: memory is untouched.
-    #[doc(hidden)]
-    pub fn alarm_diagnosis(&self, view: &PlayerView) -> Vec<(legatum_core::CityId, [i32; 5])> {
-        let affordable = crate::supply::affordable(view);
-        let p = self.planner_through_plan(&affordable, false);
-        p.ctx
-            .own_cities
-            .iter()
-            .map(|c| {
-                (
-                    c.id,
-                    [
-                        p.conqueror_alarm(c),
-                        p.neighbour_fall_power(c),
-                        p.local_defense(c),
-                        i32::from(p.threat_exposure(c)),
-                        i32::from(p.assessed_border_threat(c.pos)),
-                    ],
-                )
-            })
-            .collect()
     }
 }
 

@@ -134,31 +134,17 @@ impl Planner<'_> {
     fn plan_science_conversion(&mut self) {
         let v = self.view();
         let science = v.economy.science_per_turn.total;
-        let local = self.science_conversion_food_local();
+        let local: i32 = v
+            .economy
+            .science_per_turn
+            .parts
+            .iter()
+            .filter(|(name, _)| v.cities.iter().any(|c| c.owner == v.me && c.name == *name))
+            .map(|(_, amount)| amount / 2)
+            .sum();
         let production = local * (100 + self.knobs.military.max(0) / 2) / 100;
-        let base_inca_food = self.inca_net_food()
-            - if v.research.science_conversion == ScienceConversion::Food {
-                local
-            } else {
-                0
-            };
-        let granaries_close_or_hold = self.inca_granaries_active()
-            && v.standings
-                .iter()
-                .find(|s| s.team == v.team)
-                .is_some_and(|s| {
-                    let short = s.target.saturating_sub(s.vp);
-                    let goal_vp = legatum_core::goals::spec(self.faction).vp;
-                    let holding = s.victory_hold.is_some();
-                    (self.goal_pending() && short <= goal_vp)
-                        || (holding
-                            && !self.goal_pending()
-                            && base_inca_food < legatum_core::goals::INCA_GRANARIES_NET_FOOD + 14)
-                });
         let food = local
-            * (if granaries_close_or_hold {
-                200
-            } else if self.research_signals().stalled_growth > 0
+            * (if self.research_signals().stalled_growth > 0
                 || (self.no_gold()
                     && (self.goal_pending()
                         || self.inca_net_food()
