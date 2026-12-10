@@ -1364,7 +1364,16 @@ impl<'a> Planner<'a> {
                 .filter(|e| hostile(e.owner) && e.pos.distance(c.pos) <= 12)
                 .map(|e| e.pos.distance(c.pos) / 2 + 3)
                 .min()
-                .unwrap_or(99)
+                // Gene `unknown_rush_by`: an army and city we have not found yet are not late
+                // ones (#1262: India saw only a Roman Scout on turn 13, started 12-turn Walls,
+                // and three Spearmen arrived on turn 19). Walls must still finish by an early
+                // rush's turn, so a slow-walling city puts a body in first; after that turn an
+                // unseen rival is no deadline again.
+                .unwrap_or(match self.decisions.unknown_rush_by {
+                    0 => 99,
+                    by if (v.turn as i32) < by => by - v.turn as i32,
+                    _ => 99,
+                })
         });
         turns <= eta
     }
