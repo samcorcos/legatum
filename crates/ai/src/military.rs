@@ -194,8 +194,10 @@ impl Planner<'_> {
         // Coordinated fire takes favourable kills first; surviving Roman recruits
         // then seek their own first promotion before routine garrisons park them.
         self.pass("drill_veterans");
-        if !self.rome_opening_active() || self.faction == Faction::Rome {
+        if !self.rome_opening_active() {
             self.drill_veterans(&army, true);
+        } else {
+            self.drill_rome_opening_close_barbarians(&army);
         }
         self.pass("rush_siege");
         self.rush_siege(&army);
@@ -1000,7 +1002,6 @@ impl Planner<'_> {
             self.routed_plan().map(|p| &p.kind),
             Some(crate::plan::PlanKind::Campaign { .. })
         ) || self.conquest_city().is_some();
-        let mut close_barb_sent = 0usize;
         for u in candidates {
             let target = self
                 .ctx
@@ -1041,28 +1042,9 @@ impl Planner<'_> {
                 .iter()
                 .any(|p| p.id != v.me && p.alive && !p.id.is_barbarian() && v.at_war(v.me, p.id));
             let has_open_target = self.rome_opening_city().is_some_and(|c| !c.walls);
-            let rome_close_barb_ok = roman
-                && !at_war_rival
-                && self.ctx.own_cities.len() <= 2
-                && !self.defending(u.pos)
-                && self
-                    .ctx
-                    .own_units
-                    .iter()
-                    .filter(|m| crate::composition::is_melee_line(m.kind))
-                    .count()
-                    >= 4;
-            let close_barb_only = roman
-                && hunt_radius > 0
-                && campaign_planned
-                && !at_war_rival
-                && has_open_target
-                && rome_close_barb_ok
-                && close_barb_sent < 2;
             if roman
                 && hunt_radius > 0
                 && campaign_planned
-                && !close_barb_only
                 && (at_war_rival || self.ctx.own_cities.len() > 3 || has_open_target)
             {
                 continue;
@@ -1073,9 +1055,7 @@ impl Planner<'_> {
             if !quiet && (!roman || self.defending(u.pos)) {
                 continue;
             }
-            let effective_radius = if close_barb_only {
-                10
-            } else if roman
+            let effective_radius = if roman
                 && hunt_radius > 0
                 && !at_war_rival
                 && !has_open_target
@@ -1090,9 +1070,7 @@ impl Planner<'_> {
                 .enemy_units
                 .iter()
                 .filter(|e| {
-                    e.military
-                        && (e.owner.is_barbarian()
-                            || (!close_barb_only && self.view().at_war(v.me, e.owner)))
+                    e.military && (e.owner.is_barbarian() || self.view().at_war(v.me, e.owner))
                 })
                 .map(|e| e.pos)
                 .chain(self.view().barbarian_camps.iter().map(|c| c.pos))
@@ -1100,18 +1078,11 @@ impl Planner<'_> {
                     self.ctx
                         .enemy_cities
                         .iter()
-                        .filter(|c| roman && !close_barb_only && v.at_war(v.me, c.owner))
+                        .filter(|c| roman && v.at_war(v.me, c.owner))
                         .map(|c| c.pos),
                 )
                 .filter(|h| {
-                    let max_step = if close_barb_only {
-                        6
-                    } else if roman {
-                        12
-                    } else {
-                        8
-                    };
-                    u.pos.distance(*h) <= max_step
+                    u.pos.distance(*h) <= if roman { 12 } else { 8 }
                         && (!roman
                             || effective_radius == 0
                             || home_distance(*h) <= effective_radius)
@@ -1125,9 +1096,6 @@ impl Planner<'_> {
                 && let Some(to) = self.campaign_staging_spot(u, h, 1)
                 && (!roman || !self.mil_dest.contains(&to))
             {
-                if close_barb_only {
-                    close_barb_sent += 1;
-                }
                 self.go_to(u, to);
             } else if roman && !self.defending(u.pos) && hunt_radius == 0 {
                 // A visible barbarian is not guaranteed in the opening sight radius.
@@ -1164,6 +1132,81 @@ impl Planner<'_> {
                 {
                     self.go_to(u, h);
                 }
+            }
+        }
+    }
+
+    /// Bounded peacetime opening exception for Hard Rome: while staging against an unwalled
+    /// opening target (`own_cities <= 2`, `>= 4` melee, not at war with any rival), send at most
+    /// 2 spare level-0 recruits toward a known barbarian camp or visible barbarian military unit
+    /// within 6 hexes of the recruit and 10 hexes of an owned city. Never attacks rivals or falls
+    /// through to the full `drill_veterans` pass.
+    fn drill_rome_opening_close_barbarians(&mut self, army: &[&UnitView]) {
+        if self.faction != Faction::Rome
+            || !self.hard_defense()
+            || self.decisions.roman_founders == 0
+            || self.ctx.own_cities.len() > 2
+            || !self.rome_opening_city().is_some_and(|c| !c.walls)
+        {
+            return;
+        }
+        let v = self.view();
+        if v.faction_goal.as_ref().is_some_and(|g| g.done) {
+            return;
+        }
+        let at_war_rival = v
+            .players
+            .iter()
+            .any(|p| p.id != v.me && p.alive && !p.id.is_barbarian() && v.at_war(v.me, p.id));
+        if at_war_rival {
+            return;
+        }
+        let melee_count = self
+            .ctx
+            .own_units
+            .iter()
+            .filter(|m| crate::composition::is_melee_line(m.kind))
+            .count();
+        if melee_count < 4 {
+            return;
+        }
+        let mut candidates: Vec<&UnitView> = self
+            .free(army)
+            .into_iter()
+            .filter(|u| {
+                crate::composition::is_melee_line(u.kind)
+                    && u.level == 0
+                    && self.roman_unit_can_leave(u)
+                    && !self.defending(u.pos)
+            })
+            .collect();
+        candidates.sort_by_key(|u| (std::cmp::Reverse(u.xp.unwrap_or(0)), u.id));
+        let homes: Vec<Hex> = self.ctx.own_cities.iter().map(|c| c.pos).collect();
+        let home_distance = |h: Hex| homes.iter().map(|c| c.distance(h)).min().unwrap_or(0);
+        let mut sent = 0usize;
+        for u in candidates {
+            if sent >= 2 {
+                break;
+            }
+            let prey = self
+                .ctx
+                .enemy_units
+                .iter()
+                .filter(|e| e.military && e.owner.is_barbarian())
+                .map(|e| e.pos)
+                .chain(self.view().barbarian_camps.iter().map(|c| c.pos))
+                .filter(|h| {
+                    u.pos.distance(*h) <= 6
+                        && home_distance(*h) <= 10
+                        && self.ctx.reachable(u.pos, *h)
+                })
+                .min_by_key(|h| (u.pos.distance(*h), *h));
+            if let Some(h) = prey
+                && let Some(to) = self.campaign_staging_spot(u, h, 1)
+                && !self.mil_dest.contains(&to)
+            {
+                sent += 1;
+                self.go_to(u, to);
             }
         }
     }
@@ -5204,6 +5247,89 @@ mod mongol_defend_tests {
                 .any(|o| matches!(o, Order::MoveUnit { unit, .. } if *unit == u.id)),
             "{:?}",
             ctrl.orders
+        );
+    }
+
+    #[test]
+    fn rome_opening_close_barbarian_drill_enforces_cap_peace_and_unwalled_target() {
+        use crate::fixture::off;
+        use legatum_core::CityId;
+        use legatum_core::diplomacy::{Relation, RelationState};
+        use legatum_core::view::BarbarianCampView;
+
+        let mut view = ViewBuilder::new(24, 16)
+            .faction(Faction::Rome)
+            .city(1, ME, off(4, 6), 3)
+            .city(2, ENEMY, off(16, 6), 3)
+            .unit(1, ME, UnitKind::Spearman, off(8, 6))
+            .unit(2, ME, UnitKind::Spearman, off(8, 7))
+            .unit(3, ME, UnitKind::Spearman, off(8, 8))
+            .unit(4, ME, UnitKind::Spearman, off(8, 9))
+            .unit(5, ME, UnitKind::Spearman, off(4, 6))
+            .build();
+        view.barbarian_camps = vec![
+            BarbarianCampView {
+                pos: off(11, 6),
+                visible: true,
+            },
+            BarbarianCampView {
+                pos: off(11, 8),
+                visible: true,
+            },
+        ];
+        view.turn = 20;
+        view.diplomacy.legacy = false;
+        view.diplomacy.relations.clear();
+
+        let run = |v: &legatum_core::view::PlayerView| -> usize {
+            let mut p = Planner::new(
+                v,
+                crate::Knobs::for_faction(Faction::Rome),
+                Faction::Rome,
+                7,
+            );
+            p.difficulty = legatum_core::AiDifficulty::Hard;
+            p.decisions =
+                crate::params::AiParams::builtin().decisions_for(Faction::Rome, p.difficulty);
+            p.campaigns.rome_opening_target = Some(CityId(2));
+            let army: Vec<&UnitView> = p.ctx.own_units.clone();
+            p.drill_rome_opening_close_barbarians(&army);
+            p.orders
+                .iter()
+                .filter(|o| matches!(o, Order::MoveUnit { .. } | Order::MoveUnitPath { .. }))
+                .count()
+        };
+
+        // Peacetime with >= 4 melee and unwalled opening target: sends at most 2 recruits.
+        assert_eq!(
+            run(&view),
+            2,
+            "must cap close-barbarian opening drill at 2 recruits"
+        );
+
+        // Active war with rival: must NOT fire.
+        let mut war_v = view.clone();
+        let (me_t, foe_t) = (war_v.team, war_v.team_of(ENEMY));
+        war_v.diplomacy.relations.push(Relation {
+            a: me_t.min(foe_t),
+            b: me_t.max(foe_t),
+            state: RelationState::War,
+            effective_turn: 18,
+            guarantee_until: 0,
+            version: 1,
+            security: None,
+            war_id: Some(1),
+            declarers: vec![me_t],
+        });
+        assert_eq!(run(&war_v), 0, "must not fire while at war with a rival");
+
+        // Walled opening target: must NOT fire (no fallthrough to ordinary hunt).
+        let mut walled_v = view.clone();
+        walled_v.cities[1].walls = true;
+        assert_eq!(
+            run(&walled_v),
+            0,
+            "must not fire when opening target has Walls"
         );
     }
 }
