@@ -1,5 +1,6 @@
 // The unit action panel's five common states, served from the real build and core view.
 import { test, expect } from '../fixtures';
+import { showMapOptions } from '../overlayHelpers';
 import { coreFixture } from '../../src/test/coreFixture';
 import { improvementCity } from '../../src/test/improvementsFixture';
 import { spawnUnit, refreshVision } from '../../src/test/fixtureEngine';
@@ -106,9 +107,10 @@ for (const size of SIZES) test.describe(`unit panel ${size.name}`, () => {
         return point.x - 100 >= panel.right || point.x + 100 <= panel.left || point.y - 100 >= panel.bottom || point.y + 100 <= panel.top;
       }, unit.id)).toBe(true);
       const lens = page.getByRole('button', { name: /^Lens: / });
-      await lens.click();
+      const wasCollapsed = await lens.isVisible() && await lens.getAttribute('aria-expanded') !== 'true';
+      await showMapOptions(page);
       await expect(page.getByRole('radiogroup', { name: 'Map lens', exact: true })).toBeVisible();
-      await lens.click();
+      if (wasCollapsed) await lens.click();
     }
     if (air) {
       const head = await panel.locator('.up-head').evaluate((e) => ({ scroll: e.scrollHeight, client: e.clientHeight }));
