@@ -267,17 +267,67 @@ fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, BTreeMap<Resource,
     let mut spare = spare(view);
     // Surprise War declarations resolve before upgrades, purchases, and production, cancelling
     // active strategic resource leases (both imports and exports) with the target and any
-    // defensive ally drawn in at once. Reverse their signed effective deliveries.
+    // defensive ally drawn in at once. Lost imports always reduce spare; freed export capacity is
+    // capped by what surviving outgoing nominal leases reallocate from our own deposit supply.
     let war_teams = immediate_war_teams(view, orders);
     if !war_teams.is_empty() {
-        for &(counterparty, resource, delta) in &view.diplomacy.effective_resource_transfers {
-            if delta != 0
-                && view
-                    .players
+        let held = levied(view);
+        let my_team = view
+            .players
+            .iter()
+            .find(|p| p.id == view.me)
+            .map(|p| p.team);
+        let is_war_player = |pid: legatum_core::PlayerId| {
+            view.players
+                .iter()
+                .any(|p| p.id == pid && war_teams.contains(&p.team))
+        };
+        for s in &view.supply {
+            let res = s.resource;
+            let mut imported_before = 0;
+            let mut exported_before = 0;
+            let mut lost_import = 0;
+            for &(counterparty, r, delta) in &view.diplomacy.effective_resource_transfers {
+                if r != res {
+                    continue;
+                }
+                if delta > 0 {
+                    imported_before += delta;
+                    if is_war_player(counterparty) {
+                        lost_import += delta;
+                    }
+                } else if delta < 0 {
+                    exported_before += -delta;
+                }
+            }
+            let freed_export = if exported_before > 0 && !held.contains(&res) {
+                let deposit_supply = (s.supplied.total - imported_before + exported_before).max(0);
+                let surviving_nominal_exports: i32 = view
+                    .diplomacy
+                    .resource_deals
                     .iter()
-                    .any(|p| p.id == counterparty && war_teams.contains(&p.team))
-            {
-                *spare.entry(resource).or_default() -= delta;
+                    .filter(|d| {
+                        d.from == view.me
+                            && d.resource == res
+                            && d.turns_left > 0
+                            && d.amount > 0
+                            && view.players.iter().any(|p| {
+                                p.id == d.to
+                                    && p.alive
+                                    && !war_teams.contains(&p.team)
+                                    && my_team.is_none_or(|mt| !view.teams_at_war(mt, p.team))
+                            })
+                    })
+                    .map(|d| d.amount)
+                    .sum();
+                let exported_after = deposit_supply.min(surviving_nominal_exports);
+                (exported_before - exported_after).max(0)
+            } else {
+                0
+            };
+            let net_change = freed_export - lost_import;
+            if net_change != 0 {
+                *spare.entry(res).or_default() += net_change;
             }
         }
     }
@@ -1091,6 +1141,62 @@ mod tests {
                 .iter()
                 .any(|e| matches!(e, Event::OrderFailed { player, .. } if *player == p0)),
             "cancelling both export and import must leave domestic Iron available for upgrade: {bi_events:?}"
+        );
+
+        // Case 8: Surviving export reallocation — P0 has 1 domestic Iron deposit (2 supply) and
+        // two nominal 2-Iron exports: first to war target P1 (delivering 2), second to peaceful P2
+        // (delivering 0). Surprise war cancels P1's lease, and core immediately reallocates all 2
+        // Iron to surviving contract P2, so actual spare stays 0 and the upgrade must be dropped.
+        let (mut realloc_state, realloc_uid) = make_state(1, 0, 0);
+        {
+            let d = realloc_state.diplomacy.as_mut().unwrap();
+            d.resource_deals.push(ActiveResourceDeal {
+                from: p0,
+                to: p1,
+                resource: Resource::Iron,
+                amount: 2,
+                turns_left: 30,
+            });
+            d.resource_deals.push(ActiveResourceDeal {
+                from: p0,
+                to: p2,
+                resource: Resource::Iron,
+                amount: 2,
+                turns_left: 30,
+            });
+        }
+        let realloc_view = player_view(&realloc_state, p0);
+        let realloc_iron = realloc_view
+            .supply
+            .iter()
+            .find(|s| s.resource == Resource::Iron)
+            .unwrap();
+        assert_eq!(realloc_iron.spare, 0, "2 domestic - 2 exported to P1 = 0");
+        let realloc_war = Order::DeclareWar {
+            against: TeamId(1),
+            breach: false,
+        };
+        let realloc_upgrade = Order::UpgradeUnit { unit: realloc_uid };
+        assert_eq!(
+            spare_after(&realloc_view, std::slice::from_ref(&realloc_war))[&Resource::Iron],
+            0
+        );
+        assert_eq!(
+            within_budget(
+                &realloc_view,
+                vec![realloc_war.clone(), realloc_upgrade.clone()]
+            ),
+            vec![realloc_war.clone()]
+        );
+        let (_, realloc_events) = resolve_turn(
+            &realloc_state,
+            &BTreeMap::from([(p0, vec![realloc_war, realloc_upgrade])]),
+        );
+        assert!(
+            realloc_events
+                .iter()
+                .any(|e| matches!(e, Event::OrderFailed { player, .. } if *player == p0)),
+            "core must reallocate freed Iron to surviving P2 contract and reject upgrade"
         );
     }
 }
