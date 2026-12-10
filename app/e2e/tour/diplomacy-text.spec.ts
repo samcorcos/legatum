@@ -3,6 +3,7 @@
 // Run alone with `npx playwright test e2e/tour/diplomacy-text`. Shots land in test-results/screen-tour/<size>/diplomacy-text/.
 import { mkdir, writeFile } from 'node:fs/promises';
 import { test, expect } from '../fixtures';
+import { openRivals } from '../rivalsDrawer';
 import { coreFixture } from '../../src/test/coreFixture';
 import { diplomacyState } from '../../src/test/diplomacyFixture';
 import { createState, makeStandardSetup, meetAll } from '../../src/test/fixtureEngine';
@@ -37,7 +38,9 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     const rel = state.diplomacy!.relations.find((r) => (r.a === 0 && r.b === 1) || (r.a === 1 && r.b === 0))!;
     Object.assign(rel, { state: 'Alliance', effective_turn: 12, guarantee_until: 15, version: 1, security: { id: 1, started_turn: 12, protected_until: 22 } });
     await loadFixture(page, coreFixture(state), 20);
-    await page.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
+    await openRivals(page);
+    const rivals = page.getByTestId('leader-ribbon-popover');
+    await rivals.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
     const inbox = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
     await expect(inbox).toBeVisible();
     await page.mouse.move(5, size.height / 2);
