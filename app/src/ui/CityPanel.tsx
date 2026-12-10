@@ -57,7 +57,7 @@ const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1
 const upperFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** How Build and + Queue work, and what happens to progress when you switch (one rule, one wording). */
-const BUILD_RULE = 'Build replaces the current item; its progress stays banked. Shift+click Build adds to the queue (on touch, tap + Queue).';
+const BUILD_RULE = 'Build replaces the current item. Progress carries to a newer form of the same unit; otherwise it stays banked. Shift+click Build adds to the queue (on touch, tap + Queue).';
 /** Why a + Queue button is greyed out once the queue holds its 50 items. */
 const QUEUE_FULL = 'The queue is full (50 items)';
 
@@ -463,6 +463,11 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   const banks = d.production_banked ?? [];
   const costOf = (item: ProductionItem) => d.options.find((o) => sameItem(o.item, item))?.cost ?? unavailable.find((u) => sameItem(u.item, item))?.cost ?? null;
   const bankOf = (item: ProductionItem) => banks.find((b) => sameItem(b.item, item))?.progress ?? 0;
+  // Only a different unit can receive the active unit's progress. The engine's preview already
+  // accounts for upgrade branches and excludes legacy purchased progress; don't rebuild that graph here.
+  const carryTo = (next: ProductionOption | null | undefined) => d.producing?.kind === 'Unit' && next?.item.kind === 'Unit' && !sameItem(d.producing, next.item)
+    ? Math.max(0, next.production_stored - next.production_banked) : 0;
+  const pendingCarry = buildChanged ? carryTo(option) : 0;
   const whyUnavailable = (u: UnavailableOption) => unavailableText(u, city.name, city.population, growth, itemName(u.item, faction));
   const changeQueue = (items: ProductionItem[]) => editOrders((o) => setProductionQueue(o, city.id, items), 'queue');
   const append = (item: ProductionItem, from?: Element | null) => {
@@ -512,11 +517,12 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   const pendingBuy = (orders ?? []).find((o): o is Extract<Order, { type: 'BuyItem' }> => o.type === 'BuyItem' && o.city === city.id);
   const pendingBuyPrice = pendingBuy ? purchases.options.get(itemKey(pendingBuy.item))?.cost ?? null : null;
   const pendingBuyText = pendingBuy ? `Buying ${itemName(pendingBuy.item, faction)}${pendingBuyPrice === null ? '' : ` for ${pendingBuyPrice} Gold`}. It arrives when the turn ends.` : null;
-  // Switching banks the old item's progress with it; the new item starts from its own bank.
+  // A newer form receives the active unit's progress; other switches keep it with the old item.
   const oldItem = d.producing;
   // Said only when progress moves somewhere: an old build's banks, or a new one resuming or carrying some.
   const switchNote = buildChanged && ((oldItem && oldItem.kind !== 'Project' && d.production_stored > 0) || (option?.production_stored ?? 0) > 0) ? upperFirst([
-    oldItem && oldItem.kind !== 'Project' && d.production_stored > 0 ? `${city.name} keeps the ${d.production_stored} ${faction === 'Egypt' && oldItem.kind === 'Building' ? 'Food-funded progress' : 'Production'} already put into ${theName(itemName(oldItem, faction))}` : null,
+    pendingCarry > 0 && oldItem && producing ? `${pendingCarry} Production from ${theName(itemName(oldItem, faction))} carries to ${theName(itemName(producing, faction))}`
+      : oldItem && oldItem.kind !== 'Project' && d.production_stored > 0 ? `${city.name} keeps the ${d.production_stored} ${faction === 'Egypt' && oldItem.kind === 'Building' ? 'Food-funded progress' : 'Production'} already put into ${theName(itemName(oldItem, faction))}` : null,
     !producing ? 'choose a new build' : producing.kind !== 'Project' && option ? `${itemName(producing, faction)} ${option.production_banked > 0 ? 'resumes' : 'starts'} at ${option.production_stored}/${option.cost}` : null,
   ].filter(Boolean).join('; ')) : '';
   // No build because the city can't make what it banked (e.g. a Settler after the city shrank to 1).
@@ -657,7 +663,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
     // The card shows the item's own progress: the active build's, or what an earlier switch banked.
     const wasActive = sameItem(o.item, d.producing);
     const progress = wasActive && !buildChanged ? progressText(d.production_stored, 0, o.cost, true)
-      : wasActive ? progressText(d.production_stored, d.production_stored, o.cost, false)
+      : wasActive ? pendingCarry > 0 ? null : progressText(d.production_stored, d.production_stored, o.cost, false)
         : (o.production_banked ?? 0) > 0 ? progressText(o.production_stored, o.production_banked, o.cost, false) : null;
     const key = itemKey(o.item);
     // G53: every build card shows its ongoing cost. Gold/turn after sits in the tooltip, not the
@@ -1082,7 +1088,14 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
             const after = first > 0 && firstItem ? [firstItem, ...rest.filter((_, k) => k !== first)] : rest;
             const next = firstItem ?? null;
             const rest0 = rest[0];
-            const tip = `Stop building ${name}: its progress stays banked${next ? `, and ${itemName(next, owner?.faction)} starts${first > 0 && rest0 ? ` (${itemName(rest0, owner?.faction)} cannot start: ${blockedWhy(rest0)})` : ''}` : rest0 ? `. Nothing queued can start yet: ${itemName(rest0, owner?.faction)} ${blockedWhy(rest0)}` : ''}`;
+            const carry = carryTo(next ? d.options.find((o) => sameItem(o.item, next)) : null);
+            const nextName = next ? itemName(next, owner?.faction) : null;
+            const progressRule = carry > 0 && nextName
+              ? `${nextName} starts with ${carry} Production from this build`
+              : `its progress stays banked${nextName ? `, and ${nextName} starts` : ''}`;
+            const blockedNote = first > 0 && rest0 ? ` (${itemName(rest0, owner?.faction)} cannot start: ${blockedWhy(rest0)})` : '';
+            const waitingNote = !next && rest0 ? `. Nothing queued can start yet: ${itemName(rest0, owner?.faction)} ${blockedWhy(rest0)}` : '';
+            const tip = `Stop building ${name}: ${progressRule}${blockedNote}${waitingNote}`;
             return <Tip content={tip} placement="top" className="cp-now-stop-tip"><button className="queue-remove cp-now-stop" data-testid="production-stop" aria-label={`Stop building ${name}`}
               disabled={view.finished} onClick={() => changeQueue(after)}><Icon name="ui-cross" size={12} /></button></Tip>;
           })()}</span>}
@@ -1109,7 +1122,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
         {isGrow(producing) && queue[1] && !tombStopped && <div className="production-switch" data-testid="egypt-grow-queue" role="status">{`Grow once, then start the next item (${itemName(queue[1], owner?.faction)}).`}</div>}
         {parkedText && <div className="production-choose" data-testid="production-choose"><b>Choose a new build.</b> <Amounts text={parkedText} /></div>}
         {productionWarning && <Tip as="div" className="production-warning" content={FORECAST_ASSUMPTIONS}><Amounts text={productionWarning} /></Tip>}
-        {shownBanks.length > 0 && <Tip as="div" className="cp-banked" content="Progress stays with the item you switched away from, in this city. It resumes when you build that item again and never moves to another item. Buying an item is a separate full-price purchase and leaves its banked progress alone.">
+        {shownBanks.length > 0 && <Tip as="div" className="cp-banked" content="Progress stays with the item you switched away from, in this city. It resumes when you build that item again. Switching an active unit to a newer form carries its progress to that form instead. Buying an item is a separate full-price purchase and leaves its banked progress alone.">
           <span data-testid="city-banked"><span className="lbl">Banked</span> {shownBanks.map((b) => `${itemName(b.item, faction)} ${b.progress}/${costOf(b.item) ?? '?'}`).join(' · ')}</span>
         </Tip>}
       </div>
@@ -1133,7 +1146,12 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
                 if (i === 0) return null;
                 const name = itemName(item, owner?.faction);
                 const queued = d.options.find((o) => sameItem(o.item, item));
-                const turns = queued?.turns;
+                // This row waits for earlier builds to finish: it cannot also spend their
+                // active progress, even when Build now would carry that progress into it.
+                const remaining = queued ? queued.cost - queued.production_banked : 0;
+                const turns = queued && carryTo(queued) > 0 && queued.turns > 0
+                  ? remaining <= 0 ? 1 : queued.yields.total.production > 0 ? Math.ceil(remaining / queued.yields.total.production) : -1
+                  : queued?.turns;
                 const waitsFor = queued?.resource_blocker ? queued.supply_need : null;
                 const note = bankOf(item) > 0 ? `${bankOf(item)}/${costOf(item) ?? '?'} banked` : null;
                 const growTail = isGrow(item) ? (i < queue.length - 1 ? 'Grow once (+1 pop)' : 'Keeps growing') : null;

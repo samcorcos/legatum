@@ -670,7 +670,43 @@ it('shows banked progress on cards and in the city, and what stays banked when s
   // The resumed item leaves the Banked line while it is the pending build.
   expect(container.querySelector('[data-testid="city-banked"]')).toBeNull();
   // The rule is one hover away on the picker title.
-  expect(document.body.textContent).toContain('its progress stays banked.');
+  expect(document.body.textContent).toContain('Progress carries to a newer form of the same unit; otherwise it stays banked.');
+});
+
+it('shows a newer queued unit using its own bank, then carries progress only when it becomes the head', async () => {
+  const { city, view } = await renderCity('India');
+  const d = city.detail!;
+  const spear = d.options.find((o) => o.item.kind === 'Unit' && o.item.unit === 'Spearman')!;
+  const pike = { ...spear, item: { kind: 'Unit', unit: 'Pikeman' } as const, cost: 100,
+    production_banked: 5, production_stored: 45, turns: 6,
+    yields: { ...spear.yields, total: { ...spear.yields.total, production: 10 } } };
+  d.options.push(pike);
+  Object.assign(d, { producing: spear.item, production_stored: 40, production_cost: spear.cost,
+    production_queue: [pike.item], production_banked: [{ item: pike.item, progress: 5 }] });
+  act(() => root.render(<CityPanel city={{ ...city }} view={view} />));
+  expect(container.querySelector('.queue-turns')!.textContent).toBe('10 turns');
+  expect(container.querySelector('.queue-note')!.textContent).toBe('5/100 banked');
+  expect(document.body.textContent).toContain('40 Production carries to Pikeman');
+
+  act(() => useGame.setState({ orders: [[{ type: 'SetProductionQueue', city: city.id, queue: [pike.item] }]] }));
+  expect(container.querySelector('[data-testid="production-switch"]')!.textContent)
+    .toBe('40 Production from the Spearman carries to the Pikeman; Pikeman resumes at 45/100.');
+  expect(container.querySelector('[data-testid="city-production"]')!.textContent).toContain('45/100 stored');
+  expect(container.querySelector('[data-item="u:Spearman"] .prod-cost')!.textContent).not.toContain('banked');
+  expect(container.querySelector('[data-testid="city-banked"]')).toBeNull();
+});
+
+it('does not fund a waiting newer unit with active progress when its own production rate is zero', async () => {
+  const { city, view } = await renderCity('India');
+  const d = city.detail!;
+  const spear = d.options.find((o) => o.item.kind === 'Unit' && o.item.unit === 'Spearman')!;
+  const pike = { ...spear, item: { kind: 'Unit', unit: 'Pikeman' } as const, cost: 100,
+    production_banked: 0, production_stored: 100, turns: 1,
+    yields: { ...spear.yields, total: { ...spear.yields.total, production: 0 } } };
+  d.options.push(pike);
+  Object.assign(d, { producing: spear.item, production_stored: 100, production_queue: [pike.item] });
+  act(() => root.render(<CityPanel city={{ ...city }} view={view} />));
+  expect(container.querySelector('.queue-turns')!.textContent).toBe('—');
 });
 
 it('counts repeats on the Queue button and the queue list, inserting no line and stacking no badges', async () => {
