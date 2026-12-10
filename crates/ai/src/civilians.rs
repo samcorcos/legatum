@@ -2444,10 +2444,19 @@ impl Planner<'_> {
                 && !v.same_team(v.me, p.id)
                 && !v.cities.iter().any(|c| c.owner == p.id)
         });
+        let has_known_rival_city = v
+            .cities
+            .iter()
+            .any(|c| !c.owner.is_barbarian() && !v.same_team(v.me, c.owner));
+        let weight = if self.faction == Faction::Rome && !has_known_rival_city {
+            self.decisions.scout_find.min(200)
+        } else {
+            self.decisions.scout_find
+        };
         Some(ValueFrontier {
             near: in_window && unseen_capital,
             reach: (spacing * 13 / 10).clamp(10, 24),
-            weight: self.decisions.scout_find,
+            weight,
         })
     }
 }
@@ -2675,6 +2684,51 @@ mod scouting_tests {
         let mut off_planner = hard(&v, 100);
         off_planner.difficulty = AiDifficulty::Normal;
         assert!(off_planner.value_frontier().is_none(), "Hard only");
+    }
+
+    #[test]
+    fn rome_caps_scout_find_until_a_rival_city_is_known() {
+        let v_unfound = view_with_rivals_unfound();
+        let mut rome_unfound = Planner::new(
+            &v_unfound,
+            Knobs::for_faction(Faction::Rome),
+            Faction::Rome,
+            3,
+        );
+        rome_unfound.difficulty = AiDifficulty::Hard;
+        rome_unfound.decisions.scout_find = 350;
+        assert_eq!(
+            rome_unfound.value_frontier().expect("gene on").weight,
+            200,
+            "Rome caps scout_find at 200 before any rival city is known"
+        );
+
+        let v_found = ViewBuilder::new(48, 32)
+            .city(1, ME, off(6, 16), 3)
+            .city(2, ENEMY, off(18, 16), 3)
+            .unexplored_from_col(20)
+            .unit(1, ME, UnitKind::Scout, off(8, 16))
+            .build();
+        let mut rome_found = Planner::new(
+            &v_found,
+            Knobs::for_faction(Faction::Rome),
+            Faction::Rome,
+            3,
+        );
+        rome_found.difficulty = AiDifficulty::Hard;
+        rome_found.decisions.scout_find = 350;
+        assert_eq!(
+            rome_found.value_frontier().expect("gene on").weight,
+            350,
+            "Rome applies full scout_find once a rival city is known"
+        );
+
+        let sparta_unfound = hard(&v_unfound, 350);
+        assert_eq!(
+            sparta_unfound.value_frontier().expect("gene on").weight,
+            350,
+            "Non-Rome factions keep full scout_find unconditionally"
+        );
     }
 }
 
