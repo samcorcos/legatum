@@ -27,7 +27,7 @@ pub struct Config {
     pub factions: Option<[Faction; 8]>,
     /// Rotate explicit factions one seat per game for position-balanced smoke runs.
     pub rotate_factions: bool,
-    /// Seat the eleven cyclic rosters of eight over all eleven factions, in turn.
+    /// Seat the cyclic rosters of eight over every faction, in turn.
     pub all_factions: bool,
     pub mirror: bool,
 }

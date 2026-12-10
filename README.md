@@ -208,7 +208,7 @@ Every game played in the browser version is uploaded to us, so we can measure ho
 Direction, in rough order of how soon it matters:
 
 - **An AI that plays like a strong human.** The AI is being tuned against milestones recorded from human games, and it has not reached its targets yet. This comes before faction balance work, because balance numbers mean little while the AI is weak.
-- **Faction balance.** The aim is that the best people's win rate is at most 1.5 times the worst's, checked on about 2,000 games plus held-out seeds. It is not met yet: the 2026-12-04 census ([results](docs/sim-results/2026-12-04-census-eleven-factions-rules88.md), 2,112 games) has the Celts at 17.2% and Rome at 4.0% of wins, a ratio of 4.3. Balance changes add drawbacks or deepen a weak identity; they do not flatten strengths.
+- **Faction balance.** The aim is that the best people's win rate is at most 1.5 times the worst's, checked on about 2,000 games plus held-out seeds. It is not met yet: the 2026-12-10 census of all thirteen peoples ([results](docs/sim-results/2026-12-10-census-thirteen-factions-rules130.md), 1,040 games) has India at 11.2% and the Inca at 3.7% of wins, a ratio of 3.1; without the Inca the spread is 1.9 (Rome lowest at 5.8%). Balance changes add drawbacks or deepen a weak identity; they do not flatten strengths.
 - **A late-game way to score for stalemated games.** A stalled game should have a hard path to two more points in the Future era. It waits until simulations show it is needed.
 - **Delegation for the mid-game.** War across a big empire is tedious by hand. Generals who run a campaign for you are planned once the AI's own campaign logic is good enough to trust.
 

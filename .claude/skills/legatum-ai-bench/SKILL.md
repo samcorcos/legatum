@@ -29,9 +29,9 @@ gh workflow run ai-bench.yml \
   -f difficulty=hard
 ```
 
-### 2. All-11-factions 8-player sweep (`--all-factions --players 8`)
+### 2. All-factions 8-player sweep (`--all-factions --players 8`)
 
-`legatum-sim --all-factions` requires each invocation's `--games` to be divisible by 88, so run full 88-game censuses per shard (`games_per_shard=88`, `shards=1` for 88 games, `shards=2` for 176 games, etc.; verify per-faction counts in the summary table):
+`legatum-sim --all-factions` requires each invocation's `--games` to be a multiple of one full cycle, 8 x the faction count. With 13 factions that is 104, above the 100-games-per-shard cap below, so `ai-bench.yml` cannot run a full census until that cap is raised (#1280); run it locally with `--threads` instead (1,040 games took about 100 minutes on 4 cores, `docs/sim-results/2026-12-10-census-thirteen-factions-rules130.md`), or use `all_factions=false` for a paired nine-faction draw. The command below is the shape for when one cycle fits a shard (it was 88 with 11 factions):
 
 ```sh
 gh workflow run ai-bench.yml \
@@ -84,5 +84,5 @@ The summary (`tools/sim/summarize_matrix.py`) validates complete shard/seed cove
 
 - **Scope:** Pair the hosted matrix with the public human gate (`tools/sim/human_bench.py`, `docs/sim-results/human-bench/README.md`): recorded human games replayed against the candidate from turn 1, plus the checkpoint suite. A Hard default change needs its `Gate: PASS`. Do not require private out-of-Git tapes.
 - **Security:** `workflow_dispatch` only, `permissions: contents: read`, zero secrets, SHA-pinned actions.
-- **Shard cap:** `shards` is bounded to `1..16` and `games_per_shard` to `1..100` (each shard has a 30-minute timeout on 4 vCPUs; `--all-factions` requires `games_per_shard % 88 == 0`).
+- **Shard cap:** `shards` is bounded to `1..16` and `games_per_shard` to `1..100` (each shard has a 30-minute timeout on 4 vCPUs; `--all-factions` requires `games_per_shard` to be a multiple of 8 x the faction count, 104 with 13 factions).
 - **Determinism:** Every shard uses disjoint seeds `seed_start + shard * games_per_shard`, so baseline and candidate play the exact same seeds and rosters.

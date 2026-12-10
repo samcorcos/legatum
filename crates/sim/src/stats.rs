@@ -856,7 +856,7 @@ pub struct RunMeta {
     pub proxy_version: Option<u32>,
     pub strategies: Vec<legatum_ai::Strategy>,
     pub strategy_matchups: bool,
-    /// `--all-factions`: the eleven cyclic census rosters. Omitted when off.
+    /// `--all-factions`: the cyclic census rosters over every faction. Omitted when off.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub all_factions: bool,
     pub safety_cap: u32,
@@ -1052,12 +1052,12 @@ pub fn render_markdown(meta: &RunMeta, s: &Summary, records: &[GameRecord]) -> S
         meta.first_setup.height,
         meta.first_setup.players.len(),
         if meta.all_factions {
-            "Games seat the eleven cyclic rosters of eight over all eleven factions \
-             (`--all-factions`), one roster per eight games, turned one seat per game, so \
-             every faction plays every seat equally often"
+            "Games seat the cyclic rosters of eight over every faction (`--all-factions`), \
+             one roster per eight games, turned one seat per game, so every faction plays \
+             every seat equally often"
         } else {
             "All games use a deterministic shuffle of the original nine factions, taking \
-             eight distinct factions (Egypt and Rome join with `--all-factions` or `--factions`)"
+             eight distinct factions (the later factions join with `--all-factions` or `--factions`)"
         },
         serde_json::to_string(&meta.command)
             .expect("argv serializes")

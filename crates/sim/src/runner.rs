@@ -221,8 +221,9 @@ fn setup_for_game(seed: u64, index: usize, opts: &RunOpts) -> GameSetup {
     (setup.width, setup.height) = opts.lobby.map_size.dimensions();
     // One seat per faction, randomly assigned independently of map generation.
     // Modulo in u64/i64 before narrowing keeps this identical on native and wasm32.
-    // Preserve established seeded sim rosters and their order tapes. Egypt and Rome join
-    // through an explicit lobby roster until the next deliberate roster repin.
+    // Preserve established seeded sim rosters and their order tapes. The later factions
+    // (Egypt onward) join through an explicit lobby roster until the next deliberate roster
+    // repin.
     let mut factions: [legatum_core::Faction; 9] = legatum_core::Faction::ALL[..9]
         .try_into()
         .expect("the original nine factions");
@@ -233,10 +234,10 @@ fn setup_for_game(seed: u64, index: usize, opts: &RunOpts) -> GameSetup {
     }
     let mut factions = opts.lobby.factions.unwrap_or_else(|| {
         if opts.lobby.all_factions {
-            // The census rosters: the eleven cyclic windows of eight over `Faction::ALL`, one
-            // window per eight games, turned one seat per game. Every 88 games each faction
-            // plays 64 seats, 8 in each seat position. Opt-in, so the nine-faction draw above
-            // and every pinned roster stay as they are.
+            // The census rosters: one cyclic window of eight over `Faction::ALL` per eight
+            // games, turned one seat per game. Every `CENSUS_CYCLE` games each faction plays
+            // 64 seats, 8 in each seat position. Opt-in, so the nine-faction draw above and
+            // every pinned roster stay as they are.
             let all = legatum_core::Faction::ALL;
             let window = index / CENSUS_SEATS % all.len();
             let mut roster: [legatum_core::Faction; CENSUS_SEATS] =
