@@ -462,6 +462,14 @@ const GARRISON_FLOOR_VALUE: i32 = 2200;
 /// every other city's build, because its fall ends the capitals victory race for us.
 const CAPITAL_PRESSED_VALUE: i32 = 4000;
 
+/// Walls, their higher tiers, an upgrade or repair, and the Walls of Constantinople: work that
+/// core holds while the city is under attack (`rules::cities::walls_work_blocked`).
+fn is_walls_work(item: ProductionItem) -> bool {
+    matches!(item, ProductionItem::Building { building }
+        if data::building_family(building) == BuildingKind::Walls
+            || matches!(building, BuildingKind::UpgradeWalls | BuildingKind::WallsOfConstantinople))
+}
+
 fn item_is_settler(item: Option<ProductionItem>) -> bool {
     item == Some(ProductionItem::Unit {
         unit: UnitKind::Settler,
@@ -3427,6 +3435,12 @@ impl Planner<'_> {
             }
             if matches!(opt.item, ProductionItem::Project { .. }) {
                 self.record_option_gate(opt.item, "routine production skips Projects");
+                continue;
+            }
+            // Walls work cannot complete while the city is under attack
+            // (`rules::cities::walls_work_blocked`); its Production would only wait.
+            if d.walls_blocked && is_walls_work(opt.item) {
+                self.record_option_gate(opt.item, "Walls work waits while under attack");
                 continue;
             }
             if !self.opening_allows_optional_military(opt.item) {
