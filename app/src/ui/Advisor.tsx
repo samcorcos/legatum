@@ -544,7 +544,9 @@ export function Advisor() {
         <h3>{seal}<span>{suggestion.title}</span></h3>
         <p>{suggestion.why}</p>
         {/* The how-it-works line is for reading before acting: step 1 only, so later steps leave the map clear. */}
-        {suggestion.detail && suggestion.current === 0 && <p className="advisor-detail">{suggestion.detail}</p>}
+        {/* Once a unit on the city is in hand (step 1 rings its Open city link) the player has read it: the shorter card
+            then fits beside the map's panels instead of over the selection. */}
+        {suggestion.detail && suggestion.current === 0 && !(step?.target?.kind === 'control' && step.target.name === 'openCity') && <p className="advisor-detail">{suggestion.detail}</p>}
       </div>
       {step && <div className="advisor-step">{suggestion.steps.length > 1 && <span className="advisor-count">Step {suggestion.current + 1} of {suggestion.steps.length}</span>}
         <strong>{stepInstruction(step, effectiveAnchorKind)}</strong>{step.key && <Kbd>{step.key}</Kbd>}{modal && <span className="advisor-dialog-why">{suggestion.why}</span>}

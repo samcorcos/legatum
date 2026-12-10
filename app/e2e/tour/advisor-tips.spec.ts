@@ -160,12 +160,19 @@ for (const size of SIZES) test.describe(`advisor tips ${size.name}`, () => {
       const box = (await page.getByTestId('advisor-ring').boundingBox())!;
       await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     };
+    const cityTile = (await page.getByTestId('advisor-ring').boundingBox())!;
     await clickRing();
     await expect(card).toContainText('Click Open city.');
     // The ring sits on the unit card's Open city link (the next click on the ring opens the city).
     await expect.poll(async () => {
       const [ring, link] = await Promise.all([page.getByTestId('advisor-ring').boundingBox(), page.locator('[data-testid="unit-open-city"] button').boundingBox()]);
       return !!ring && !!link && ring.x <= link.x + 1 && ring.y <= link.y + 1 && ring.x + ring.width >= link.x + link.width - 1 && ring.y + ring.height >= link.y + link.height - 1;
+    }).toBe(true);
+    // The card keeps clear of the selected tile (the city and the unit just clicked; the ring sat on it in step 1).
+    await park(page, size.height);
+    await expect.poll(async () => {
+      const b = (await card.boundingBox())!;
+      return cityTile.x + cityTile.width <= b.x || cityTile.x >= b.x + b.width || cityTile.y + cityTile.height <= b.y || cityTile.y >= b.y + b.height;
     }).toBe(true);
     await shot(page, size, '11b-early-war-cycle');
     await clickRing();
