@@ -1,0 +1,10 @@
+# First contact: Russia (#1264)
+# Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 8s, 720p Original)
+# Date: 2026-12-09
+# Delivery: https://cinematics.playlegatum.com/first-contact/russia/1edb95be5e41ae80b1ba9bb675ea0df326962ad1ac40aa60d4d18f445820d1d9.mp4
+# SHA-256: 1edb95be5e41ae80b1ba9bb675ea0df326962ad1ac40aa60d4d18f445820d1d9
+# Bytes: 954894
+# Format: 1280x720, 24 fps, 8.043 s, H.264 CRF 26 yuv420p + AAC 96k +faststart
+
+## Prompt
+Full-frame 16:9 edge-to-edge live-action cinematography filling the entire frame from top edge to bottom edge with zero black bars. Single continuous unbroken one-take gentle dolly-in, zero cuts, zero transitions, zero wipes, zero fades. Crisp low golden winter afternoon sunlight on a broad carved-stone fortress terrace in 17th-century Muscovy around 1650 CE, overlooking a wide snow-dusted birch forest, a gleaming frozen river bend, and distant white-stone kremlin walls and onion domes against a pale winter sky. A dignified Russian boyar envoy and noblewoman stand side-by-side wearing rich dark-burgundy and deep-forest heavy wool kaftans with woven geometric borders, dark fur-trimmed collars, tall fur-trimmed velvet caps, and worn leather boots. Both take two calm measured steps forward along the stone terrace with completely bare empty hands, pausing respectfully facing the camera as the boyar offers a composed diplomatic nod and open-palm welcoming gesture. Consistent faces, authentic heavy wool and fur textures, subtle breath mist in the cold air, zero flags or text. Soft boots on cold stone, light winter wind through birch trees, and distant birds. Pure natural environmental audio only, zero voices, zero speech, zero music.

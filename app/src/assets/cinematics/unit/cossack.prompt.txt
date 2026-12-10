@@ -1,0 +1,10 @@
+# Russia unique unit: Cossack (#1264)
+# Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 8s, 720p Original)
+# Date: 2026-12-09
+# Delivery: https://cinematics.playlegatum.com/unit/cossack/4cca59308ccc55f7e9411827f43fcbf0dcdc0a4bdcb5b94a73860c3ae6bcd6b7.mp4
+# SHA-256: 4cca59308ccc55f7e9411827f43fcbf0dcdc0a4bdcb5b94a73860c3ae6bcd6b7
+# Bytes: 1659877
+# Format: 1280x720, 24 fps, 8.043 s, H.264 CRF 26 yuv420p + AAC 96k +faststart
+
+## Prompt
+Full-frame 16:9 edge-to-edge live-action cinematography filling the entire frame from top edge to bottom edge with zero black bars. Single continuous unbroken one-take smooth lateral tracking shot, zero cuts, zero transitions, zero wipes, zero fades. Crisp low golden afternoon sunlight across a vast wind-swept Russian steppe bordered by pale birch trees and distant snow-dusted hills around 1860. One lone 19th-century Cossack horseman mounted on a single strong dark chestnut horse trots smoothly from left to front-right across the dry autumn grass, then reins in cleanly to a calm, watchful halt on a low rise. He wears a traditional unmarked dark charcoal wool cherkeska coat with neat wooden-capped cartridge loops across his chest, a tall dark sheepskin papakha fur hat, dark riding trousers, tall worn leather boots, and leather reins in his left hand, holding a single curved steel shashka saber steady upright against his right shoulder. Anatomically accurate four-legged horse gait, subtle breath mist in cool steppe air, consistent straight saber, zero flags or markings. Crisp hoofbeats on turf, creaking leather saddle, jingle of bridle, soft horse snort, and open steppe wind. Pure natural environmental audio only, zero voices, zero speech, zero music.
