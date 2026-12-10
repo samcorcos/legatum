@@ -1017,6 +1017,27 @@ describe('feature discovery', () => {
     expect(discoverySuggestion(selectedCtx, seen, [], {})?.id).not.toBe('renameVeteran');
   });
 
+  it('waits for the opening Scout’s own move before offering the river lesson', async () => {
+    const { ctx, view, scout } = await fixture();
+    view.turn = 1;
+    scout.military = true;
+    const at = tileIndex(scout.pos, view.width, view.height);
+    view.tiles[at] = { ...view.tiles[at], explored: true, terrain: 'Plains', river: 1, landmark: null };
+    ctx.selection = { kind: 'unit', id: scout.id };
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('rivers');
+    ctx.orders = [{ type: 'SkipUnit', unit: scout.id }];
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('rivers');
+    const to = neighbors(scout.pos)[0];
+    ctx.orders = [{ type: 'MoveUnit', unit: scout.id + 1, to }];
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('rivers');
+    ctx.orders = [{ type: 'MoveUnit', unit: scout.id, to }];
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('rivers');
+    expect(advisorSuggestion({ ...ctx, errors: [{ index: 0, message: 'The move is blocked.' }] }, seen, [])?.id).not.toBe('rivers');
+    ctx.orders = [];
+    view.turn = 2;
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('rivers');
+  });
+
   it('teaches river Food, crossing cost, road bridges and melee penalty for a Settler near a river or a military unit on one', async () => {
     const { ctx, view, scout } = await fixture();
     // Clear any pre-existing rivers so the test controls river placement deterministically.

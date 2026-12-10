@@ -68,7 +68,7 @@ import { HOST_AWAY, HOST_OFFLINE, connectionFirst, roomBase } from './platform/r
 import { checkSaveText } from './platform/saveLimits';
 import { listAutosaves, newCampaignId, readPendingOrders, writeAutosave as keepAutosave, writePendingOrders, type AutosaveRecord } from './platform/autosaveStore';
 import { abandonGameHistory, recordGameHistory } from './platform/archive';
-import { historyToRecord, isHistoryCheckpoint } from './platform/gameUpload';
+import { ASTRA_PLAYTEST, historyToRecord, isAstraPlaytestPage, isHistoryCheckpoint } from './platform/gameUpload';
 import { currentActivePlaySeconds, currentPlaySessionId, resetActivePlayTurn } from './activePlayTime';
 import { takeTurnFrameTime } from './frameTelemetry';
 import { PHONE_LAYOUT_QUERY } from './ui/usePhoneLayout';
@@ -187,6 +187,8 @@ const measureTurn = <T>(name: string, run: () => T): T => {
 export interface SaveFile {
   /** The viewport at this local game's original start, when known. */
   startedAtPhoneWidth?: boolean;
+  /** Local agent playtests never upload, including when the save is opened on another page. */
+  archivePlaytest?: typeof ASTRA_PLAYTEST;
   /** First-unit cards already announced; UI history only, portable across local save imports. */
   unitIntros?: string[];
   format: 'legatum-save';
@@ -583,9 +585,12 @@ export function canResolveToEnd(view: PlayerView, net: NetState | null = null, s
   return !controller || controller.seat === net?.mySeat;
 }
 
+const archivePlaytests = new WeakSet<GameClient>();
+
 export function saveFile(client: GameClient, views: PlayerView[]): SaveFile {
   return {
     startedAtPhoneWidth: client.kind === 'wasm' && client === useGame.getState().client ? getStartedAtPhoneWidth() : undefined,
+    ...(archivePlaytests.has(client) ? { archivePlaytest: ASTRA_PLAYTEST } : {}),
     unitIntros: useGame.getState().unitIntros,
     format: 'legatum-save',
     version: 1,
@@ -706,7 +711,8 @@ function writeAutosave(client: GameClient, views: PlayerView[], uploadNow = fals
   if (client.archive && !first.continued_after_victory && (uploadNow || first.finished || isHistoryCheckpoint(first.turn - 1))) {
     try {
       const { why, rewinds } = useGame.getState();
-      void recordGameHistory(historyToRecord(client as { archive(): string }, why.answers, rewinds, getPerfSummary())).catch((error) => useGame.getState().set({ error: String(error) }));
+      const playtest = archivePlaytests.has(client) ? ASTRA_PLAYTEST : undefined;
+      void recordGameHistory(historyToRecord(client as { archive(): string }, why.answers, rewinds, getPerfSummary(), playtest)).catch((error) => useGame.getState().set({ error: String(error) }));
     } catch (error) { useGame.getState().set({ error: `Could not record game history: ${String(error)}` }); }
   }
   return savedGame;
@@ -897,7 +903,8 @@ export const useGame = create<State>((set, get) => {
     let replacingSameGame = false;
     if (previous !== client && previous?.archive) {
       try {
-        const history = historyToRecord(previous as { archive(): string }, get().why.answers, get().rewinds, getPerfSummary());
+        const playtest = archivePlaytests.has(previous) ? ASTRA_PLAYTEST : undefined;
+        const history = historyToRecord(previous as { archive(): string }, get().why.answers, get().rewinds, getPerfSummary(), playtest);
         replacingSameGame = Boolean(client.archive && JSON.parse(client.archive()).metadata.game_id === JSON.parse(history).metadata.game_id);
         if (!replacingSameGame && !get().views?.[0]?.continued_after_victory) void abandonGameHistory(history).catch((error) => set({ error: String(error) }));
       }
@@ -997,6 +1004,7 @@ export const useGame = create<State>((set, get) => {
       const client = await createClient();
       measureTurn('loadClient', () => client.load(save.game));
       if (forkHistory) client.forkArchive?.();
+      if (!save.online && save.archivePlaytest === ASTRA_PLAYTEST) archivePlaytests.add(client);
       // Read pending orders before afterLoad enters screen='game': avoids a window where the UI renders
       // empty orders or the 400ms persistence timer overwrites saved orders with null before read finishes.
       const keptOrders = restoreOrders && resume ? await readPendingOrders(resume, client.view(0).turn) : null;
@@ -2280,11 +2288,13 @@ export const useGame = create<State>((set, get) => {
         return;
       }
       const startedAtPhoneWidth = humanCount === 1 && typeof window !== 'undefined' ? window.matchMedia?.(PHONE_LAYOUT_QUERY).matches : undefined;
+      const archivePlaytest = isAstraPlaytestPage();
       set({ busy: 'Surveying the map…', error: null });
       const tStart = perfNow();
       try {
         const client = await createClient();
         await client.newGame(setup);
+        if (archivePlaytest) archivePlaytests.add(client);
         afterLoad(client, startedAtPhoneWidth);
         const tReady = perfNow();
         if (tStart !== null && tReady !== null) recordStartToTurn1Ms(tReady - tStart);

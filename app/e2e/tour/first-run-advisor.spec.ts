@@ -156,15 +156,24 @@ for (const size of SIZES) test.describe(`first run with advisor ${size.name}`, (
     await expect(ring).toBeVisible();
     await capture('06-unit-ring');
     await page.evaluate((id) => { const s = (window as unknown as GameWindow).legatum.getState(); s.select({ kind: 'unit', id }, true); }, unitId);
-    // Selecting this unit beside a river introduces crossings before the move lesson resumes.
-    await expect(card).toHaveAttribute('data-advisor-id', 'rivers');
-    await card.getByRole('button', { name: 'Got it' }).click();
+    // The opening Scout's move comes before the river lesson, even when the Scout starts on a river tile.
+    await expect(card.getByRole('heading', { name: 'Move with your Scout' })).toBeVisible();
     await expect(card).toHaveAttribute('data-advisor-id', `unit:${unitId}`);
     await expect(card).toContainText('Step 2 of 2');
     await expect(ring).toBeVisible();
     await capture('07-move-destination-ring');
     const destination = (await ring.boundingBox())!;
     await page.mouse.click(destination.x + destination.width / 2, destination.y + destination.height / 2, { button: 'right' });
+    await expect.poll(() => page.evaluate((id) => {
+      const s = (window as unknown as GameWindow).legatum.getState();
+      return s.orders[s.seat].some((order, i) => (order.type === 'MoveUnit' || order.type === 'MoveUnitPath')
+        && order.unit === id && !s.errors[s.seat]?.some((error) => error.index === i));
+    }, unitId), { message: 'the opening Scout has an accepted move order' }).toBe(true);
+    // Auto-advance may change selection; revisit the ordered Scout while its river is still in view.
+    await page.evaluate((id) => { const s = (window as unknown as GameWindow).legatum.getState(); s.select({ kind: 'unit', id }, true); }, unitId);
+    await expect(card).toHaveAttribute('data-advisor-id', 'rivers');
+    await capture('07b-rivers-after-scout-move');
+    await card.getByRole('button', { name: 'Got it' }).click();
 
     // Other units can be ordered without more tour shots; then the advisor points at End turn.
     await page.evaluate(() => {

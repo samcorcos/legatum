@@ -4,10 +4,11 @@ import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { coopVsAiSetup } from './gameSetup';
 import { FixtureClient } from './test/fixtureEngine';
-import { parseAutosave, useGame } from './store';
+import { onlineSaveFile, parseAutosave, useGame } from './store';
 import { setProductionQueue } from './orders';
 import { getPerfSummary, resetGamePerf } from './perfTelemetry';
 import { autosavesSettled, listAutosaves, readPendingOrders, resetAutosaveStoreForTests, writePendingOrders } from './platform/autosaveStore';
+import * as archive from './platform/archive';
 
 vi.mock('./client', async (orig) => ({
   ...(await orig<typeof import('./client')>()),
@@ -35,6 +36,7 @@ beforeEach(() => {
 afterEach(async () => {
   await autosavesSettled();
   viewport.setViewport({ width: initialWidth });
+  window.history.replaceState(null, '', '/');
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -62,6 +64,42 @@ const continueNewest = async () => {
   const [record] = await listAutosaves();
   await useGame.getState().continueAutosave(record, parseAutosave(record.text)!);
 };
+
+it.each([
+  ['?playtest=astra', '', 'astra'],
+  ['?playtest=ASTRA', '?playtest=astra', undefined],
+] as const)('keeps the upload setting from %s through Continue, rewind and file load', async (startQuery, restoredQuery, marker) => {
+  const checkpoint = vi.spyOn(archive, 'recordGameHistory');
+  window.history.replaceState(null, '', `/${startQuery}`);
+  const starting = start();
+  window.history.replaceState(null, '', `/${restoredQuery}`);
+  await starting;
+  await autosavesSettled();
+  const [record] = await listAutosaves();
+  const turnOne = parseAutosave(record.text)!;
+  expect(turnOne.archivePlaytest).toBe(marker);
+
+  reload();
+  await continueNewest();
+  await endTurn();
+  expect(parseAutosave((await listAutosaves())[0].text)?.archivePlaytest).toBe(marker);
+
+  await useGame.getState().rewindTo(record.campaign, turnOne);
+  await autosavesSettled();
+  const rewound = parseAutosave((await listAutosaves())[0].text)!;
+  expect(rewound.turn).toBe(1);
+  expect(rewound.archivePlaytest).toBe(marker);
+  expect(rewound.rewinds).toMatchObject([{ from_turn: 2, to_turn: 1 }]);
+
+  await useGame.getState().loadSave(turnOne, true);
+  await autosavesSettled();
+  const loaded = parseAutosave((await listAutosaves())[0].text)!;
+  expect(loaded.archivePlaytest).toBe(marker);
+  expect(onlineSaveFile(loaded.game, useGame.getState().views!)).not.toHaveProperty('archivePlaytest');
+  expect(checkpoint).toHaveBeenCalledTimes(5);
+  for (const [recorded] of checkpoint.mock.calls) expect(JSON.parse(recorded).playtest).toBe(marker);
+  await archive.retryGameHistory();
+});
 
 it.each([699, 700])('retains the starting width at %ipx through setup, reload, and rewind', async (width) => {
   viewport.setViewport({ width });

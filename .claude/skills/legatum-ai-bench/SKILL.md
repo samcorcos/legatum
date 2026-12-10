@@ -1,6 +1,6 @@
 ---
 name: legatum-ai-bench
-description: Run large paired legatum-sim AI benchmarks (N = 300+ held-out proofs, --all-factions --players 8 sweeps) in ~6–8 minutes on GitHub Actions parallel 4-vCPU ubuntu-latest runners via .github/workflows/ai-bench.yml instead of waiting hours on a 2-core agent VM. Use whenever you need paired win-rate, McNemar p-value, VP-share, or all-factions confirmation for AI or balance work.
+description: Run large paired legatum-sim AI benchmarks (held-out tests and six-player full-roster censuses) on GitHub Actions parallel 4-vCPU ubuntu-latest runners via .github/workflows/ai-bench.yml instead of waiting hours on a 2-core agent VM. Use whenever you need paired win-rate, McNemar p-value, VP-share, or all-factions confirmation for AI or balance work.
 ---
 
 # Running Parallel AI Benchmarks on GitHub Actions (`ai-bench.yml`)
@@ -29,23 +29,23 @@ gh workflow run ai-bench.yml \
   -f difficulty=hard
 ```
 
-### 2. All-factions 8-player sweep (`--all-factions --players 8`)
+### 2. Full-roster six-player census
 
-`legatum-sim --all-factions` requires each invocation's `--games` to be a multiple of one full cycle, 8 x the faction count. With 13 factions that is 104, above the 100-games-per-shard cap below, so `ai-bench.yml` cannot run a full census until that cap is raised (#1280); run it locally with `--threads` instead (1,040 games took about 100 minutes on 4 cores, `docs/sim-results/2026-12-10-census-thirteen-factions-rules130.md`), or use `all_factions=false` for a paired nine-faction draw. The command below is the shape for when one cycle fits a shard (it was 88 with 11 factions):
+Use seeded random six-player lobbies from all 13 factions for the ratchet census. Each game draws a lineup without replacement. Shards replay the same lineup for a seed in both arms, and each faction’s total seat count is measured from the results. Use disjoint seed ranges for independent censuses.
 
 ```sh
 gh workflow run ai-bench.yml \
   -f candidate_ref=<your-branch-or-sha> \
-  -f baseline_ref=master \
-  -f baseline_search="k=0,jt,vf,wp" \
-  -f candidate_search="k=2,h=10,d=1,r=3,z,jt,jtb=280,vf,wp" \
+  -f baseline_ref=<baseline-sha> \
   -f seed_start=80001 \
-  -f games_per_shard=88 \
-  -f shards=2 \
-  -f players=8 \
+  -f games_per_shard=100 \
+  -f shards=16 \
+  -f players=6 \
   -f difficulty=hard \
-  -f all_factions=true
+  -f random_all_factions=true
 ```
+
+Both refs must support `--random-all-factions`. Leave `all_factions`, `factions`, `rotate_factions`, and `include_faction` unset. This example runs one descriptive batch of 1,600 games. Pool additional disjoint batches, then manually verify provenance and the 1,536 observed seats per faction needed for target selection. The census helper marks pooled results descriptive until that provenance is checked. Keep the balanced eight-player `--all-factions` mode for reproducing earlier benchmarks on compatible refs.
 
 ### 3. Single-faction 6-player benchmark (`--include-faction`, standard method)
 
@@ -100,5 +100,5 @@ The summary (`tools/sim/summarize_matrix.py`) validates complete shard/seed cove
 
 - **Scope:** Pair the hosted matrix with the public human gate (`tools/sim/human_bench.py`, `docs/sim-results/human-bench/README.md`): recorded human games replayed against the candidate from turn 1, plus the checkpoint suite. A Hard default change needs its `Gate: PASS`. Do not require private out-of-Git tapes.
 - **Security:** `workflow_dispatch` only, `permissions: contents: read`, zero secrets, SHA-pinned actions.
-- **Shard cap:** `shards` is bounded to `1..16` and `games_per_shard` to `1..100` (each shard has a 30-minute timeout on 4 vCPUs; `--all-factions` requires `games_per_shard` to be a multiple of 8 x the faction count, 104 with 13 factions).
+- **Shard cap:** `shards` is bounded to `1..16` and `games_per_shard` to `1..100` (each shard has a 30-minute timeout on 4 vCPUs; balanced `--all-factions` runs need a full roster cycle per shard, currently 104 games, so use the local CLI for that current mode or a compatible historical ref with a shorter cycle).
 - **Determinism:** Every shard uses disjoint seeds `seed_start + shard * games_per_shard`, so baseline and candidate play the exact same seeds and rosters.

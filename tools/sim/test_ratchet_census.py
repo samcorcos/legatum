@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ratchet_census as rc  # noqa: E402
@@ -33,6 +34,8 @@ def _make_game(
             {
                 "id": pid,
                 "faction": fac,
+                "team": pid,
+                "difficulty": "Hard",
                 "alive": alive,
                 "vp": vp,
                 "cities": cities,
@@ -49,8 +52,11 @@ def _make_game(
     }
 
 
-def _write_shard(directory: Path, name: str, games: list[dict]) -> None:
-    (directory / name).write_text(json.dumps({"games": games}), encoding="utf-8")
+def _write_shard(directory: Path, name: str, games: list[dict], *, flags: tuple[str, ...] = ()) -> None:
+    (directory / name).write_text(
+        json.dumps({"meta": {"command": ["legatum-sim", *flags]}, "games": games}),
+        encoding="utf-8",
+    )
 
 
 class RatchetCensusTest(unittest.TestCase):
@@ -164,20 +170,62 @@ class RatchetCensusTest(unittest.TestCase):
             rc.paired_target_report(base, cand, "Rome", expected_seeds=expected)
 
     def test_incomplete_faction_coverage_flagged_even_at_1536_seats(self) -> None:
-        # A 1-faction Egypt-only fixture with 1,536 seats must stay descriptive-only and flag 1/11 factions.
         rows = [{"faction": "Egypt", "n": 1536, "wr": 100.0}]
         meta = {"total_games": 1536, "scored_games": 1536, "panics": 0, "coverage_verified": True}
         status = rc.describe_sample_status(rows, meta, pooled_dirs=1)
         self.assertIn("descriptive only", status)
-        self.assertIn("incomplete faction coverage (1/11)", status)
-        self.assertIn("1536 < 2112 games", status)
+        self.assertIn("incomplete faction coverage (1/13)", status)
+        self.assertIn("1536 < 3328 scored games", status)
 
-        # Pooling across multiple --dir sources always notes unverified cross-dispatch provenance.
-        full_rows = [{"faction": f"F{i}", "n": 1536, "wr": 9.1} for i in range(11)]
-        full_meta = {"total_games": 2112, "scored_games": 2112, "panics": 0, "coverage_verified": True}
-        pooled_status = rc.describe_sample_status(full_rows, full_meta, pooled_dirs=2)
+    def test_selection_uses_named_factions_actual_seats_and_verified_provenance(self) -> None:
+        rows = [{"faction": name, "n": 1536, "wr": 0.0} for name in sorted(rc.CENSUS_FACTIONS)]
+        meta = {"scored_games": 3328, "coverage_verified": True, "census_lobbies": 3328, "random_lobbies": 3328}
+        status = rc.describe_sample_status(rows, meta)
+        self.assertIn("full-coverage sample (13/13 factions, 3328 games, >= 1536 seats/faction", status)
+        pooled_status = rc.describe_sample_status(rows, meta, pooled_dirs=3)
         self.assertIn("descriptive only", pooled_status)
         self.assertIn("cross-dispatch provenance unverified", pooled_status)
+        legacy = [row for row in rows if row["faction"] not in {"Inca", "Russia"}]
+        self.assertIn("incomplete faction coverage (11/13)", rc.describe_sample_status(legacy, meta))
+
+        rows[0]["n"] -= 1
+        rows[1]["n"] += 1
+        self.assertIn("1535 < 1536 seats/faction", rc.describe_sample_status(rows, meta))
+        rows[0]["faction"] = "Unexpected"
+        status = rc.describe_sample_status(rows, meta)
+        self.assertIn("incomplete faction coverage (12/13)", status)
+        self.assertIn("unexpected factions (Unexpected)", status)
+
+    def test_random_draw_and_six_hard_ffa_seats_checked_from_artifacts(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            players = [(i, faction, True, 6, 5, None) for i, faction in enumerate(sorted(rc.CENSUS_FACTIONS)[:8])]
+            random = _make_game(1001, players[:6], [0])
+            casual = _make_game(1002, players[:6], [0])
+            casual["players"][0]["difficulty"] = "Normal"
+            casual["players"][1]["team"] = 0
+            legacy = _make_game(1003, players, [0])
+            _write_shard(root, "cand_00.json", [random, casual], flags=("--random-all-factions",))
+            _write_shard(root, "cand_01.json", [legacy], flags=("--all-factions",))
+            rows, meta = rc.summarize_single(rc.load_games(str(root), "cand"))
+            self.assertEqual(meta["scored_games"], 3)
+            self.assertEqual(meta["random_lobbies"], 2)
+            self.assertEqual(meta["census_lobbies"], 1)
+            status = rc.describe_sample_status(rows, meta)
+            self.assertIn("six-player Hard FFA roster not verified", status)
+            self.assertIn("random all-faction draw not verified", status)
+
+    def test_dispatch_defaults_to_six_player_randomized_census(self) -> None:
+        with patch.object(rc.subprocess, "call", return_value=0) as call:
+            self.assertEqual(rc.main(["dispatch", "--seed-block", "2"]), 0)
+        args, = call.call_args.args
+        self.assertIn("players=6", args)
+        self.assertIn("random_all_factions=true", args)
+        self.assertNotIn("all_factions=true", args)
+        self.assertIn("difficulty=hard", args)
+        self.assertIn("shards=16", args)
+        self.assertIn("games_per_shard=100", args)
+        self.assertIn("seed_start=1410001", args)
 
     def test_changed_roster_or_seat_order_rejected(self) -> None:
         base = {
