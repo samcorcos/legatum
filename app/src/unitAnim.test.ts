@@ -145,6 +145,8 @@ describe('unitAnim', () => {
       ['Pikeman', 'Byzantium', 'tagmatic-soldier', 'melee', 3],
       ['Knight', 'India', 'war-elephant', 'melee', 3],
       ['Tank', 'Germany', 'panzer', 'melee', 1],
+      ['Cavalry', 'Russia', 'cossack', 'melee', 4],
+      ['Archer', 'Inca', 'warakaq', 'ranged', 3],
     ];
     for (const [kind, faction, slug, attackKind, contactFrame] of cases) {
       expect(unitAnimMeta(kind, faction, 'painterly')).toMatchObject({

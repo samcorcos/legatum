@@ -152,12 +152,61 @@ impl Planner<'_> {
             && !(self.view().turn > 160 && own_cities >= 8)
     }
 
+    /// Wounded Roman melee veteran standing in an own Castrum (`Walls`) that can upgrade right
+    /// now: upgrading in a Castrum restores +50 HP (capped at 100), turning a 50..99 HP veteran
+    /// into a full-health (Pop-2 if Legionary) founder on the very next turn instead of resting.
+    pub(crate) fn rome_castrum_upgrade_heals(&mut self) {
+        let v = self.view();
+        if v.rule_experiments
+            .rule_off(legatum_core::experiments::FactionRule::RomeCastrum)
+        {
+            return;
+        }
+        let mut wounded_in_castrum: Vec<&UnitView> = self
+            .ctx
+            .own_units
+            .iter()
+            .copied()
+            .filter(|u| {
+                u.level >= 1
+                    && u.hp >= 50
+                    && u.hp < data::UNIT_HP
+                    && data::unit_class(u.kind) == Some(UnitClass::Melee)
+                    && !self.has_acted(u.id)
+                    && u.upgrade_supply_blocker.is_none()
+                    && u.upgrade_cost.is_some()
+                    && self
+                        .ctx
+                        .own_cities
+                        .iter()
+                        .any(|c| c.pos == u.pos && c.walls)
+            })
+            .collect();
+        wounded_in_castrum.sort_by_key(|u| (u.hp, u.id));
+        for u in wounded_in_castrum {
+            let Some(cost) = u.upgrade_cost else { continue };
+            if self.gold_left < cost || !self.affordable_beyond_runway(cost) {
+                continue;
+            }
+            let upgrade = Order::UpgradeUnit { unit: u.id };
+            let mut orders = self.orders.clone();
+            orders.push(upgrade.clone());
+            if !crate::supply::within_budget(self.view(), orders).contains(&upgrade) {
+                continue;
+            }
+            self.gold_left -= cost;
+            self.mil_dest.insert(u.pos);
+            self.unit_order(u.id, upgrade);
+        }
+    }
+
     /// Send every free veteran to found: on its tile when that is its site, else one march
     /// closer to the site it is committed to.
     pub(crate) fn plan_rome_found_now(&mut self) {
         if !self.rome_found_now() {
             return;
         }
+        self.rome_castrum_upgrade_heals();
         let wants_ordinary = self.rome_wants_more_cities();
         let has_colonia_founder = self
             .ctx
