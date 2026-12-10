@@ -891,11 +891,13 @@ pub const BUILTIN_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Egypt, "egypt_peace_army", 100),
 ];
 
-/// Hard Rome's base personality before difficulty scaling: relies on the early
-/// conquest/founder passes for T1–T70 melee mass while setting military to 65
-/// (just below the 70 `army_military_bonus` threshold) so mature cities maximize
-/// economy (100) and science (95) with disciplined post-opening aggression (25).
-pub const HARD_ROME_BASE_KNOBS: Knobs = Knobs::new(75, 65, 95, 100, 25);
+/// Hard Rome's base personality before difficulty scaling (`military + 20` on Hard -> 80):
+/// raises expansion (85) and mid-game aggression (40) while trimming military base to 60
+/// (final 80) and keeping high science/economy (95/95) paired with war-disciplined macro
+/// decision genes (`campaign_commit`, `peace_credibility`, `strike_eagerness`,
+/// `war_commit_ratio`, `era_entry_percent`, `scout_find`, `surplus_purchase_percent`,
+/// `walled_quota`, `recover_hp`).
+pub const HARD_ROME_BASE_KNOBS: Knobs = Knobs::new(85, 60, 95, 95, 40);
 
 /// Hard Sparta's base personality before difficulty scaling (#1050): raises mid-game
 /// economy (95), science (80), and expansion (75) while Easy/Normal keep `Knobs::for_faction`.
@@ -936,7 +938,7 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Rome, "unit_preservation", 135),
     (Faction::Rome, "veteran_value_percent", 50),
     (Faction::Rome, "war_siege", 180),
-    (Faction::Rome, "recover_hp", 50),
+    (Faction::Rome, "recover_hp", 65),
     (Faction::Rome, "production_building_percent", 115),
     (Faction::Rome, "research_science_percent", 115),
     (Faction::Rome, "research_economy_percent", 110),
@@ -944,6 +946,14 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Rome, "conquest_min_cities", 2),
     (Faction::Rome, "peace_lean", 60),
     (Faction::Rome, "army_hard_extra", 1),
+    (Faction::Rome, "campaign_commit", 600),
+    (Faction::Rome, "peace_credibility", 480),
+    (Faction::Rome, "strike_eagerness", -45),
+    (Faction::Rome, "war_commit_ratio", 135),
+    (Faction::Rome, "era_entry_percent", 45),
+    (Faction::Rome, "scout_find", 350),
+    (Faction::Rome, "surplus_purchase_percent", 220),
+    (Faction::Rome, "walled_quota", 4),
     // Hard Sparta (#1050): keep the committed conquest opening while clearing legacy
     // pre-upkeep war-bloat/detour overrides and raising the recovery floor to 50.
     // Easy and Normal keep `BUILTIN_FACTION_DECISIONS`.
