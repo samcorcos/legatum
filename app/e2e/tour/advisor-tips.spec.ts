@@ -154,16 +154,20 @@ for (const size of SIZES) test.describe(`advisor tips ${size.name}`, () => {
     await expect(page.getByTestId('advisor-ring')).toBeVisible();
     await park(page, size.height);
     await shot(page, size, '11-early-war');
-    // Step 2, by real clicks on the ring: the first selects the garrison, the second the Settler, the third opens the city.
+    // Step 2, by real clicks on the ring: the first selects the garrison, whose unit card's Open city link the step
+    // then rings; clicking it opens the city.
     const clickRing = async () => {
       const box = (await page.getByTestId('advisor-ring').boundingBox())!;
       await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     };
     await clickRing();
-    await expect(card).toContainText(`Click ${name} 2 more times to open it.`);
+    await expect(card).toContainText('Click Open city.');
+    // The ring sits on the unit card's Open city link (the next click on the ring opens the city).
+    await expect.poll(async () => {
+      const [ring, link] = await Promise.all([page.getByTestId('advisor-ring').boundingBox(), page.locator('[data-testid="unit-open-city"] button').boundingBox()]);
+      return !!ring && !!link && ring.x <= link.x + 1 && ring.y <= link.y + 1 && ring.x + ring.width >= link.x + link.width - 1 && ring.y + ring.height >= link.y + link.height - 1;
+    }).toBe(true);
     await shot(page, size, '11b-early-war-cycle');
-    await clickRing();
-    await expect(card).toContainText(`Click ${name} again to open it.`);
     await clickRing();
     await expect(card).toContainText('Step 2 of 2');
     await expect(card).toContainText(/Build /);

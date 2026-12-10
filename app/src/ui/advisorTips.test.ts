@@ -113,8 +113,11 @@ describe('situational tips', () => {
     const garrison = { ...own, id: own.id + 8001, kind: 'Spearman' as const, pos: city.pos };
     v.units.push(garrison);
     expect(strategyTip(v, busy, false, null, [], null, {}, events, plan)?.detail).toBe(`You have 2 military units within 3 tiles: move them beside ${city.name}.`);
-    // A click on the garrisoned city selects the garrison first: the step asks for the second click.
-    expect(strategyTip(v, busy, false, { kind: 'unit', id: garrison.id }, [], null, {}, events, plan)?.steps[0].instruction).toBe(`Click ${city.name} again to open it.`);
+    // A click on the garrisoned city selects the garrison first: the step rings its unit card's Open city link
+    // (a touch screen's short unit sheet has none, so there it asks for the second click).
+    expect(strategyTip(v, busy, false, { kind: 'unit', id: garrison.id }, [], null, {}, events, plan)?.steps[0])
+      .toEqual({ instruction: 'Click Open city.', target: { kind: 'control', name: 'openCity', value: String(city.id) } });
+    expect(strategyTip(v, busy, true, { kind: 'unit', id: garrison.id }, [], null, {}, events, plan)?.steps[0].instruction).toBe(`Tap ${city.name} again to open it.`);
     // The card stays up with the garrison in hand, but not over another unit in hand.
     const inHand = (id: number) => advisorSuggestion({ view: v, orders: [], selection: { kind: 'unit', id }, humans: 1, touch: false, plan, events }, ['welcome', 'report', 'howToWin'], [], {}, busy)?.id;
     expect(inHand(garrison.id)).toBe(id);
@@ -126,9 +129,12 @@ describe('situational tips', () => {
     const plane = { id: 9901, owner: v.me, kind: 'Fighter', city: city.id } as unknown as NonNullable<typeof v.aircraft>[number];
     const hangar = v.aircraft;
     v.aircraft = [...(v.aircraft ?? []), plane];
-    const step = (sel: { kind: string; id: number }) => strategyTip(v, busy, false, sel, [], null, {}, events, plan)?.steps[0].instruction;
-    expect(step({ kind: 'unit', id: garrison.id })).toBe(`Click ${city.name} 3 more times to open it.`);
-    expect(step({ kind: 'unit', id: settler.id })).toBe(`Click ${city.name} 2 more times to open it.`);
+    const step = (sel: { kind: string; id: number }, touch = false) => strategyTip(v, busy, touch, sel, [], null, {}, events, plan)?.steps[0].instruction;
+    expect(step({ kind: 'unit', id: garrison.id })).toBe('Click Open city.');
+    expect(step({ kind: 'unit', id: settler.id })).toBe('Click Open city.');
+    expect(step({ kind: 'unit', id: garrison.id }, true)).toBe(`Tap ${city.name} 3 more times to open it.`);
+    expect(step({ kind: 'unit', id: settler.id }, true)).toBe(`Tap ${city.name} 2 more times to open it.`);
+    // An aircraft in the hangar has no unit card: the step counts the clicks left.
     expect(step({ kind: 'air', id: plane.id })).toBe(`Click ${city.name} again to open it.`);
     const held = (sel: { kind: 'unit' | 'air'; id: number }) => advisorSuggestion({ view: v, orders: [], selection: sel, humans: 1, touch: false, plan, events }, ['welcome', 'report', 'howToWin'], [], {}, busy)?.id;
     expect(held({ kind: 'unit', id: settler.id })).toBe(id);

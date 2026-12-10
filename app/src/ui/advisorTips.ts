@@ -45,11 +45,13 @@ const click = (touch: boolean) => (touch ? 'Tap' : 'Click');
 
 /**
  * The step that opens a city by clicking its tile. Clicks on a tile select its own units and aircraft before the city
- * (`tileCycle`), so once one of those is in hand the step counts the clicks still needed.
+ * (`tileCycle`). With one of its units in hand (mouse), the unit card's "Open city" link opens it in one click, so the
+ * step rings that link; otherwise (an aircraft, or a touch screen's short unit sheet) it counts the clicks still needed.
  */
 function openCityStep(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, city: CityView): AdvisorStep {
   const n = selection ? clicksToCity(v, city.pos, selection) : 0;
   const onTile = n > 0 && tileCycle(v, city.pos).some((c) => c.kind === selection!.kind && c.id === selection!.id);
+  if (onTile && !touch && selection!.kind === 'unit') return { instruction: 'Click Open city.', target: { kind: 'control', name: 'openCity', value: String(city.id) } };
   const instruction = !onTile ? `${click(touch)} ${city.name}.`
     : n === 1 ? `${click(touch)} ${city.name} again to open it.` : `${click(touch)} ${city.name} ${n} more times to open it.`;
   return { instruction, target: tile(city.pos) };
