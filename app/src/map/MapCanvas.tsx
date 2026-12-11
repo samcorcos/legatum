@@ -40,7 +40,7 @@ import { CombinedForecastCard, ForecastCard, ForecastSummary, forecastTargetName
 import { civilianCaptureRace, occupationSelectionNotice, reinforcementNote } from '../ui/forecastWarnings';
 import type { CardAnchor } from '../ui/usePlacedCard';
 import { PeaceHint } from '../ui/PeaceHint';
-import { empireTitle } from '../empires';
+import { empireTitle, placeName } from '../empires';
 import { TileCard } from '../ui/TileCard';
 import { mapPlayerColor } from './style';
 import { shotBlockReason } from '../los';
@@ -67,7 +67,7 @@ import { atWar, relationWith } from '../diplomacy';
 
 import { emptyGesture, fitWorldCamera, gestureStep, isDoubleTap, LONG_PRESS_MS, MIN_ZOOM, zoomCamera, type GestureEvent, type Point, type Tap } from './gestures';
 import { sameOrderContext, tapOrder, type TapOrder } from './tapOrders';
-import { coord, setUnitOrder } from '../orders';
+import { setUnitOrder } from '../orders';
 import { ORDER_CONFIRM_MS, SELECT_BURST_MS, queuedConfirmTargets } from './selectionMark';
 import { FOG_REVEAL_MS, newlyExploredHexes } from './fogReveal';
 import { notifyMapCamera, registerMapCamera } from './camera';
@@ -327,7 +327,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     if (!inspectRequest) return;
     setHover(null);
     setTapPreview(null);
-    setTouchInfo({ hex: inspectRequest, context: true, placement: 'top' });
+    setTouchInfo({ hex: inspectRequest, context: true, placement: phone ? 'bottom' : 'top' });
   }, [inspectRequest]);
   useEffect(() => { setTapPreview(null); }, [selection, seat, view?.turn, mode, orders]);
   useEffect(() => {
@@ -750,6 +750,40 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     schedule();
     return () => { observer.disconnect(); cancelAnimationFrame(measureFrame); cancelAnimationFrame(focusAnimation.current); };
   }, [celebration.active, celebration.holding, focus, still]);
+
+  // On a phone the tapped tile's card (Confirm move, attack) always stands in one place, at the foot above the turn
+  // bar where the thumb is; the map glides once so the tapped tile stays in view above it, never under it.
+  const touchKey = phone && touchInfo ? `${touchInfo.hex.q},${touchInfo.hex.r}` : null;
+  useEffect(() => {
+    if (!touchKey || !touchInfo) return;
+    const world = hexToPixel(touchInfo.hex, HEX_SIZE);
+    const frameId = requestAnimationFrame(() => {
+      const canvas = canvasRef.current, game = canvas?.closest('.game'), card = inspectorRef.current;
+      if (!canvas || !game || !card) return;
+      const r = canvas.getBoundingClientRect(), b = card.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      const start = { ...cam.current };
+      const origin = { x: (world.x - start.x) * start.zoom + r.width / 2, y: (world.y - start.y) * start.zoom + r.height / 2 };
+      const obstacles = [...hudObstacles(canvas, game), { left: b.left - r.left - 10, right: b.right - r.left + 10, top: b.top - r.top - 10, bottom: b.bottom - r.top + 10 }];
+      const visible = visibleTilePoint(origin, HEX_SIZE * start.zoom + 8, { left: 8, top: 8, right: r.width - 8, bottom: r.height - 8 }, obstacles);
+      if (!visible) return;
+      const target = { x: start.x + (origin.x - visible.x) / start.zoom, y: start.y + (origin.y - visible.y) / start.zoom };
+      if (Math.abs(target.x - start.x) + Math.abs(target.y - start.y) < .5) return;
+      cancelAnimationFrame(focusAnimation.current);
+      const t0 = performance.now();
+      const step = (t: number) => {
+        const k = still ? 1 : Math.min(1, (t - t0) / 300);
+        const ease = 1 - (1 - k) ** 3;
+        cam.current.x = start.x + (target.x - start.x) * ease;
+        cam.current.y = start.y + (target.y - start.y) * ease;
+        dirty.current = true;
+        if (k < 1) focusAnimation.current = requestAnimationFrame(step);
+      };
+      step(t0);
+    });
+    return () => cancelAnimationFrame(frameId);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [touchKey]);
 
   // Resize.
   useEffect(() => {
@@ -1445,7 +1479,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       else {
         if (!context) feel.preview();
         setTapPreview(result.order);
-        setTouchInfo({ hex, context, placement: point.y > size.current.h / 2 ? 'top' : 'bottom' });
+        setTouchInfo({ hex, context, placement: phone || point.y <= size.current.h / 2 ? 'bottom' : 'top' });
       }
       return;
     }
@@ -1460,12 +1494,12 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     setTapPreview(null);
     if (s.mode === 'normal' && lens === 'settle' && siteAt(hex)) {
       // Inspect occupied sites too, without cycling away from the selected Settler.
-      setTouchInfo({ hex, context, placement: point.y > size.current.h / 2 ? 'top' : 'bottom' });
+      setTouchInfo({ hex, context, placement: phone || point.y <= size.current.h / 2 ? 'bottom' : 'top' });
       return;
     }
     // Long-press inspects without executing a ranged order or cycling away from the selected unit.
     if (!context) clickHex(hex, false);
-    setTouchInfo(context || !phone ? { hex, context, placement: point.y > size.current.h / 2 ? 'top' : 'bottom' } : null);
+    setTouchInfo(context || !phone ? { hex, context, placement: phone || point.y <= size.current.h / 2 ? 'bottom' : 'top' } : null);
   };
 
   const stepGesture = (event: GestureEvent) => {
@@ -1501,7 +1535,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       clearTouch();
       const hex = targetAtScreen(intent.point.x, intent.point.y);
       if (mode === 'normal' && lens === 'settle' && siteAt(hex)) {
-        setTouchInfo({ hex, context: false, placement: intent.point.y > size.current.h / 2 ? 'top' : 'bottom' });
+        setTouchInfo({ hex, context: false, placement: phone || intent.point.y <= size.current.h / 2 ? 'bottom' : 'top' });
       } else clickHex(hex, true);
     } else touchHex(intent.point, false);
   };
@@ -1616,7 +1650,9 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         // Safari/WKWebView can deliver a mouse move without a matching pointer move.
-        onMouseMove={(e) => { if (!gesture.current.contacts.length) updateMouseHover(local(e)); }}
+        // A touch screen also sends a compatibility mouse move after a tap: only a real mouse hovers (on a phone the
+        // hover tile card stood over the tapped tile's own card).
+        onMouseMove={(e) => { if (!gesture.current.contacts.length && lastPointerType.current === 'mouse') updateMouseHover(local(e)); }}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerCancel}
         onLostPointerCapture={(e) => { if (gesture.current.contacts.some((p) => p.id === e.pointerId)) onPointerCancel(e); }}
@@ -1640,7 +1676,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         <section ref={inspectorRef} className={`map-touch-card at-${touchInfo.placement}`} data-settlement={!!inspectedSite} data-overlay-slot="map-preview" aria-label={touchInfo.context ? 'Tile actions' : 'Destination preview'}>
           <div className="map-touch-head">
             {/* Attacks name their target ("Attack Sunken India"), never raw coordinates. */}
-            <b>{inspectedSite && !activePreview ? 'Place for a city' : <>{activePreview ? mode === 'ranged' ? 'Ranged strike' : pathAttack || previewPeace ? 'Attack' : 'Move' : 'Tile'} {(activePreview && (mode === 'ranged' || pathAttack || previewPeace) && forecastTargetName(view, touchInfo.hex)) || coord(touchInfo.hex)}</>}</b>
+            <b>{inspectedSite && !activePreview ? 'Place for a city' : <>{activePreview ? mode === 'ranged' ? 'Ranged strike' : pathAttack || previewPeace ? 'Attack' : 'Move' : 'Tile'} {(activePreview && (mode === 'ranged' || pathAttack || previewPeace) && forecastTargetName(view, touchInfo.hex)) || placeName(view, touchInfo.hex) || (activePreview ? 'here' : '')}</>}</b>
             <button className="btn quiet" aria-label="Close tile actions" onClick={clearTouch}>Close</button>
           </div>
           {inspectedSite && <div className="settlement-details" aria-label="Settlement suitability"><SettlementDetails faction={view?.players.find((p) => p.id === view.me)?.faction} key={`${inspectedSite.pos.q},${inspectedSite.pos.r}`} site={inspectedSite} /></div>}

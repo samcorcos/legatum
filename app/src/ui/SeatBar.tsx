@@ -316,6 +316,10 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, onDone, race }: {
         </li>)}</ul>
       </section>}
       {phoneDetails && report && <LastTurnButton className="phone-turn-row" />}
+      {/* The phone's turn bar only ends the turn once nothing needs orders: ending early is this quiet row (it still
+          asks first, naming what is left). */}
+      {phoneDetails && decisions.length > 0 && !ready[seat] && !view.finished && <button type="button" className="phone-turn-anyway" data-testid="phone-end-anyway"
+        onClick={() => { onDone?.(); readyAndPass(); }} disabled={!!busy || !!disconnected || resolvingToEnd}>{!remote && humans.length === 1 ? 'End turn anyway' : 'Ready anyway'}</button>}
       {/* A city under attack is the turn's first concern: its card leads the body, outside the collapsed details. */}
       <SiegeAlerts />
       <CampaignRows view={view} />
@@ -375,19 +379,24 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, onDone, race }: {
       <button className="btn" disabled>{cta.label}</button>
     )}
   </div></>;
-  if (phone) return <>{race}<div className="phone-turn-dock" data-overlay-slot="turn-dock" data-pending-decisions={decisions.length}>
-    <button className="btn" onClick={onOpenDetails} aria-controls="phone-sheet-content" aria-label="This Turn">{remote && !view.finished && net?.turnSecondsLeft != null ? <span role="timer">Turn · {disconnected ? "—" : `${Math.floor(net.turnSecondsLeft / 60)}:${String(net.turnSecondsLeft % 60).padStart(2, "0")}`}</span> : "This Turn"}</button>
-    {/* While a decision is pending, Next names it, is the primary call to action, and goes where its
-        label says (the CTA's decision, as on desktop), not to whatever follows the selection. */}
-    <button className={`btn${cta.kind === 'todo' && !stepBack ? ' primary' : ''}`} onClick={() => { if (cta.kind === 'todo') cta.onClick(); else nextDecision(); notePhoneNext(); }} aria-label={`Next decision: ${cta.label}`}
-      disabled={!!busy || view.finished || eliminated || disconnected}>
-      {/* Two short lines, so the decision's name is never cut on a narrow phone. */}
-      {cta.kind !== 'todo' ? 'Next' : <><span className="dock-kicker">Next:</span> <span className="dock-what">{next?.kind === 'diplomacy' ? 'Offer' : next?.kind === 'city' ? 'Build' : next?.kind === 'research' ? 'Research' : next?.kind === 'freeTechs' ? 'Free tech' : next?.kind === 'promotion' ? 'Promote' : 'Unit'}</span></>}
-    </button>
-    <button className={`btn${cta.kind === 'todo' || stepBack ? '' : ' primary'}`} onClick={readyAndPass}
-      disabled={!!busy || view.finished || disconnected || (eliminated && !observerCanAdvance) || resolvingToEnd}>
-      {ready[seat] ? 'Keep planning' : !remote && humans.length === 1 ? 'End turn' : 'Ready'}
-    </button>
+  // The phone's turn bar has one primary, as in Civ: while anything still needs orders it walks to the next one, and
+  // only once nothing is left does it become End turn. Ending early is a quiet "End turn anyway" in This Turn's sheet,
+  // so a thumb resting on the bar never skips a turn by accident.
+  const phoneWalks = cta.kind === 'todo' && !ready[seat];
+  const endLabel = ready[seat] ? 'Keep planning' : !remote && humans.length === 1 ? 'End turn' : 'Ready';
+  if (phone) return <>{race}<div className="phone-turn-dock" data-overlay-slot="turn-dock" data-pending-decisions={decisions.length} data-walks={phoneWalks || undefined}>
+    <button className="btn" onClick={onOpenDetails} aria-controls="phone-sheet-content" aria-label="This Turn">{remote && !view.finished && net?.turnSecondsLeft != null ? <span role="timer">Turn · {disconnected ? "—" : `${Math.floor(net.turnSecondsLeft / 60)}:${String(net.turnSecondsLeft % 60).padStart(2, "0")}`}</span> : "This turn"}</button>
+    {phoneWalks
+      /* While a decision is pending, the primary names it and goes where its label says (the CTA's decision). */
+      ? <button className={`btn phone-turn-main${stepBack ? '' : ' primary'}`} onClick={() => { cta.onClick(); notePhoneNext(); }} aria-label={`Next decision: ${cta.label}`}
+        disabled={!!busy || view.finished || eliminated || disconnected}>
+        {/* Two short lines, so the decision's name is never cut on a narrow phone. */}
+        <span className="dock-kicker">Next:</span> <span className="dock-what">{next?.kind === 'diplomacy' ? 'Offer' : next?.kind === 'city' ? 'Build' : next?.kind === 'research' ? 'Research' : next?.kind === 'freeTechs' ? 'Free tech' : next?.kind === 'promotion' ? 'Promote' : 'Unit'}</span>
+      </button>
+      : <button className={`btn phone-turn-main${stepBack ? '' : ' primary'}`} onClick={readyAndPass}
+        disabled={!!busy || view.finished || disconnected || (eliminated && !observerCanAdvance) || resolvingToEnd}>
+        {endLabel}
+      </button>}
     <EndTurnConfirmation onConfirm={confirmEndTurn} />
   </div></>;
 
