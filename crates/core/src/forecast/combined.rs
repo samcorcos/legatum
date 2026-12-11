@@ -181,7 +181,29 @@ fn step_move_cost(view: &PlayerView, u: &UnitView, from: Hex, to: Hex) -> Option
     Some(land + river)
 }
 
-/// Which movement round (1-indexed step count) `u` reaches `target` along an explicit path,
+/// Movement points `u` (owned by `view.me`) will have at the start of the coming turn once
+/// `rules::units::reset_turn` refreshes movement and applies any road/Coast start-of-turn bonus.
+/// (`UnitView::moves_left` reflects what remained after *last* turn's resolution — 0 for any unit
+/// that attacked, fired, or exhausted its moves.)
+fn next_turn_moves(view: &PlayerView, u: &UnitView) -> i32 {
+    if u.max_moves <= 0 {
+        return 0;
+    }
+    let bonus = match view.tile(u.pos) {
+        Some(t) if t.road != 0 => {
+            if view.research.known.contains(&TechId::Railways) {
+                crate::data::RAILWAY_MOVES
+            } else {
+                crate::data::ROAD_MOVES
+            }
+        }
+        Some(t) if t.terrain == Some(Terrain::Coast) => crate::data::COAST_MOVES,
+        _ => 0,
+    };
+    u.max_moves + bonus
+}
+
+/// Exact melee arrival round for an explicit path (e.g. a queued `MoveUnitPath` waypoint route),
 /// using only tiles explored in `view`, `rules::movement::can_step`, and atomic friendly hops
 /// (`path::crossing_end` / `path::path_turns`).
 /// Returns `(arrival_round, round_positions)` where `round_positions[r - 1]` is the unit's tile
@@ -195,11 +217,12 @@ fn melee_arrival_round_for_path(
     unit_hp: &BTreeMap<UnitId, i32>,
     departing: &BTreeSet<UnitId>,
 ) -> Option<(usize, Vec<Hex>)> {
-    if u.moves_left <= 0 || path.is_empty() {
+    let start_moves = next_turn_moves(view, u);
+    if start_moves <= 0 || path.is_empty() {
         return None;
     }
     let mut cur = u.pos;
-    let mut rem = u.moves_left;
+    let mut rem = start_moves;
     let mut positions = vec![u.pos];
     let mut round = 0usize;
     let mut i = 0usize;
@@ -279,7 +302,8 @@ fn melee_arrival_round(
     unit_hp: &BTreeMap<UnitId, i32>,
     departing: &BTreeSet<UnitId>,
 ) -> Option<(usize, Vec<Hex>)> {
-    if u.moves_left <= 0 || u.pos == target {
+    let start_moves = next_turn_moves(view, u);
+    if start_moves <= 0 || u.pos == target {
         return None;
     }
     // Early-out if `target` is explored-impassable for this unit (e.g. Ocean, Mountain, or Coast
@@ -287,7 +311,7 @@ fn melee_arrival_round(
     view.tile_move_cost_for(u.owner, target)?;
     if u.pos.distance(target) == 1 {
         let target_cost = step_move_cost(view, u, u.pos, target)?;
-        return crate::rules::movement::can_step(u.moves_left, u.max_moves, target_cost)
+        return crate::rules::movement::can_step(start_moves, u.max_moves, target_cost)
             .then(|| (1, vec![u.pos]));
     }
 
@@ -313,7 +337,7 @@ fn melee_arrival_round(
         if best_target.is_some_and(|(bc, _, _, _)| cost_spent >= bc) {
             break;
         }
-        let rem_before = u.moves_left - cost_spent;
+        let rem_before = start_moves - cost_spent;
         if rem_before <= 0 {
             continue;
         }
@@ -349,7 +373,7 @@ fn melee_arrival_round(
             if blocked_by_enemy {
                 continue;
             }
-            let rem_after = u.moves_left - next_cost;
+            let rem_after = start_moves - next_cost;
             if rem_after > 0
                 && best
                     .get(&next)
@@ -451,7 +475,7 @@ pub fn forecast_combined_attack_with_departing(
             && let Some(u) = view
                 .units
                 .iter()
-                .find(|u| u.id == inp.unit && u.owner == view.me && u.military && u.moves_left > 0)
+                .find(|u| u.id == inp.unit && u.owner == view.me && u.military && u.max_moves > 0)
         {
             let steps_out = if let Some(&first) = inp.path.first() {
                 first != target
@@ -494,7 +518,7 @@ pub fn forecast_combined_attack_with_departing(
             }
             CombinedAttackKind::Ranged => {
                 let Some(u) = view.units.iter().find(|u| {
-                    u.id == inp.unit && u.owner == view.me && u.military && u.moves_left > 0
+                    u.id == inp.unit && u.owner == view.me && u.military && u.max_moves > 0
                 }) else {
                     continue;
                 };
@@ -514,7 +538,7 @@ pub fn forecast_combined_attack_with_departing(
             }
             CombinedAttackKind::Melee => {
                 let Some(u) = view.units.iter().find(|u| {
-                    u.id == inp.unit && u.owner == view.me && u.military && u.moves_left > 0
+                    u.id == inp.unit && u.owner == view.me && u.military && u.max_moves > 0
                 }) else {
                     continue;
                 };
@@ -2210,5 +2234,142 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn combined_ranged_forecast_includes_units_that_fired_on_previous_turn() {
+        // Regression for #1462: after a unit fires or fights, `GameState` (and `PlayerView`) holds
+        // `moves_left == 0` until `rules::units::reset_turn` refreshes it at the start of the next
+        // turn's resolution. Combined ranged forecasts must still include all 3 units.
+        let mut s = flat_state(Faction::Mongols, Faction::Celts);
+        let target = Hex::new(6, 5);
+        let k1 = spawn(&mut s, P0, UnitKind::Cataphract, Hex::new(5, 5), 100);
+        let k2 = spawn(&mut s, P0, UnitKind::Cataphract, Hex::new(4, 6), 100);
+        let k3 = spawn(&mut s, P0, UnitKind::Cataphract, Hex::new(6, 4), 100);
+        let def = spawn(&mut s, P2, UnitKind::Spearman, target, 100);
+        let decoy = spawn(&mut s, P2, UnitKind::Spearman, Hex::new(5, 6), 100);
+
+        // Turn 1: all 3 Keshigs fire at the decoy so turn resolution leaves them with moves_left = 0.
+        let mut turn1_orders = BTreeMap::new();
+        turn1_orders.insert(
+            P0,
+            vec![
+                Order::RangedAttack {
+                    unit: k1,
+                    target: Hex::new(5, 6),
+                },
+                Order::RangedAttack {
+                    unit: k2,
+                    target: Hex::new(5, 6),
+                },
+                Order::RangedAttack {
+                    unit: k3,
+                    target: Hex::new(5, 6),
+                },
+            ],
+        );
+        let (mut s2, _) = resolve_tactical_turn(&s, &turn1_orders);
+        let _ = decoy;
+        for uid in [k1, k2, k3] {
+            assert_eq!(
+                s2.units[&uid].moves_left, 0,
+                "unit {uid:?} should have moves_left == 0 after firing on previous turn"
+            );
+        }
+
+        // Turn 2 planning: all 3 Keshigs now target `def` at `target`.
+        let v = view0(&mut s2);
+        let inputs = [
+            CombinedAttackInput {
+                unit: k1,
+                kind: CombinedAttackKind::Ranged,
+                path: Vec::new(),
+            },
+            CombinedAttackInput {
+                unit: k2,
+                kind: CombinedAttackKind::Ranged,
+                path: Vec::new(),
+            },
+            CombinedAttackInput {
+                unit: k3,
+                kind: CombinedAttackKind::Ranged,
+                path: Vec::new(),
+            },
+        ];
+        let forecast = forecast_combined_attack(&v, target, &inputs)
+            .expect("combined ranged forecast must include units with moves_left == 0");
+        assert_eq!(forecast.attacks.len(), 3, "all 3 Keshigs must be included");
+
+        let mut turn2_orders = BTreeMap::new();
+        turn2_orders.insert(
+            P0,
+            vec![
+                Order::RangedAttack { unit: k1, target },
+                Order::RangedAttack { unit: k2, target },
+                Order::RangedAttack { unit: k3, target },
+            ],
+        );
+        let (oracle, _) = resolve_tactical_turn(&s2, &turn2_orders);
+        let resolved_hp = oracle.units.get(&def).map_or(0, |u| u.hp);
+        assert_eq!(
+            forecast.hp_after, resolved_hp,
+            "combined ranged forecast must match next turn's resolved health"
+        );
+    }
+
+    #[test]
+    fn combined_melee_forecast_includes_units_with_zero_moves_left_from_previous_turn() {
+        // Same simultaneous-turn invariant for melee charges (including multi-step approaches).
+        let mut s = flat_state(Faction::Germany, Faction::Rome);
+        let target = Hex::new(6, 5);
+        let a1 = spawn(&mut s, P0, UnitKind::Spearman, Hex::new(5, 5), 100);
+        let a2 = spawn(&mut s, P0, UnitKind::Spearman, Hex::new(4, 6), 100);
+        let def = spawn(&mut s, P2, UnitKind::Spearman, target, 100);
+        // Simulate both units having exhausted their movement on the previous turn.
+        s.units.get_mut(&a1).unwrap().moves_left = 0;
+        s.units.get_mut(&a2).unwrap().moves_left = 0;
+
+        let v = view0(&mut s);
+        let forecast = forecast_combined_attack(
+            &v,
+            target,
+            &[
+                CombinedAttackInput {
+                    unit: a1,
+                    kind: CombinedAttackKind::Melee,
+                    path: Vec::new(),
+                },
+                CombinedAttackInput {
+                    unit: a2,
+                    kind: CombinedAttackKind::Melee,
+                    path: vec![Hex::new(5, 6), target],
+                },
+            ],
+        )
+        .expect("combined melee forecast must include units with moves_left == 0");
+        assert_eq!(forecast.attacks.len(), 2, "both Spearmen must be included");
+
+        let mut orders = BTreeMap::new();
+        orders.insert(
+            P0,
+            vec![
+                Order::MoveUnit {
+                    unit: a1,
+                    to: target,
+                },
+                Order::MoveUnitPath {
+                    unit: a2,
+                    to: target,
+                    path: vec![Hex::new(5, 6), target],
+                    stop_on_block: false,
+                },
+            ],
+        );
+        let (oracle, _) = resolve_tactical_turn(&s, &orders);
+        let resolved_hp = oracle.units.get(&def).map_or(0, |u| u.hp);
+        assert_eq!(
+            forecast.hp_after, resolved_hp,
+            "combined melee forecast must match next turn's resolved health"
+        );
     }
 }

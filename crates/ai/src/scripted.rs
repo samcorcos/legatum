@@ -291,21 +291,36 @@ impl ScriptedBrain {
         self.finish(view, p)
     }
 
-    /// Player campaigns, step 1 spike (issue #1431): Hard's tactical planner pinned on
-    /// `target`, for `members` only. Only members get orders; nothing is bought, upgraded or
-    /// spent; no difficulty lapse. A leash keeps the force on the objective: a member never
-    /// moves farther from the target than both 4 tiles and where it stands now (it holds
-    /// instead of falling back across the map). Offline (combat lab) until the spike's bar is
-    /// met. (A first version ran Hard's committed strike operation, `operation.rs`; it took
-    /// fewer cities with twice the losses in the lab, so it was dropped.)
+    /// Player campaigns (#1431): Hard's tactical planner pinned on `target`, for `members`
+    /// only. Only members get orders; nothing is bought, upgraded or spent; no difficulty lapse.
+    /// A leash keeps the force on the objective: a member never moves farther from the target
+    /// than both 4 tiles and where it stands now (it holds instead of falling back across the
+    /// map). Members are not held back to wait for stragglers (that cost captures and units in
+    /// the combat lab); an army that happens to gather earns the Prepared assault bonus in core.
+    /// (A first version ran Hard's committed strike operation, `operation.rs`; it took fewer
+    /// cities with twice the losses in the combat lab, so it was dropped.)
     pub fn campaign_orders(
         &self,
         view: &PlayerView,
         target: legatum_core::CityId,
         members: &[UnitId],
     ) -> Vec<Order> {
+        self.campaign_plan(view, target, members).orders
+    }
+
+    /// `campaign_orders` with the campaign's phase, for the player's campaign card.
+    pub fn campaign_plan(
+        &self,
+        view: &PlayerView,
+        target: legatum_core::CityId,
+        members: &[UnitId],
+    ) -> CampaignPlan {
+        let status = campaign_status(view, target, members);
         let Some(city) = view.cities.iter().find(|c| c.id == target) else {
-            return Vec::new();
+            return CampaignPlan {
+                orders: Vec::new(),
+                ..status
+            };
         };
         let pos = city.pos;
         let mut p = Planner::new(view, self.knobs, self.faction, self.seed);
@@ -316,7 +331,7 @@ impl ScriptedBrain {
         p.dedupe_first_steps();
         p.supported_defence_orders();
         let here = |id: UnitId| view.units.iter().find(|u| u.id == id).map(|u| u.pos);
-        std::mem::take(&mut p.orders)
+        let orders = std::mem::take(&mut p.orders)
             .into_iter()
             .filter(|o| {
                 legatum_core::rules::units::order_unit(o).is_some_and(|u| members.contains(&u))
@@ -330,7 +345,8 @@ impl ScriptedBrain {
                 | Order::DisbandUnit { .. } => false,
                 _ => true,
             })
-            .collect()
+            .collect();
+        CampaignPlan { orders, ..status }
     }
 
     /// Faction knobs scaled for `difficulty` (see `difficulty.rs`).
@@ -2005,5 +2021,62 @@ mod inca_net_food_tests {
             legatum_core::goals::inca_net_food(&s, PlayerId(0)),
             "AI inca_net_food must ignore resisting pop-3 city just like core goals::inca_net_food"
         );
+    }
+}
+
+/// Where a player campaign stands (#1431), for its card and the map tag.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum CampaignPhase {
+    /// No member is in place yet.
+    March,
+    /// Some members are in place, the rest still on the way.
+    Gather,
+    /// The army has gathered, or a member is fighting next to the city.
+    Assault,
+}
+
+/// A player campaign's orders for this turn and its phase.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct CampaignPlan {
+    pub orders: Vec<Order>,
+    pub phase: CampaignPhase,
+    /// Members within `campaigns::GATHER_RADIUS` of the city.
+    pub in_place: u32,
+    /// Living members.
+    pub total: u32,
+}
+
+/// The phase of the campaign against `target` with these `members` (no orders).
+pub fn campaign_status(
+    view: &PlayerView,
+    target: legatum_core::CityId,
+    members: &[UnitId],
+) -> CampaignPlan {
+    let pos = view.cities.iter().find(|c| c.id == target).map(|c| c.pos);
+    let alive: Vec<&UnitView> = view
+        .units
+        .iter()
+        .filter(|u| u.owner == view.me && members.contains(&u.id))
+        .collect();
+    let in_place = pos.map_or(0, |pos| {
+        alive
+            .iter()
+            .filter(|u| u.pos.distance(pos) <= legatum_core::campaigns::GATHER_RADIUS)
+            .count()
+    }) as u32;
+    let record = view.campaigns.iter().find(|c| c.city == target);
+    let engaged = pos.is_some_and(|pos| alive.iter().any(|u| u.pos.distance(pos) <= 1));
+    let phase = if record.is_some_and(|c| c.gathered) || engaged {
+        CampaignPhase::Assault
+    } else if in_place > 0 {
+        CampaignPhase::Gather
+    } else {
+        CampaignPhase::March
+    };
+    CampaignPlan {
+        orders: Vec::new(),
+        phase,
+        in_place,
+        total: alive.len() as u32,
     }
 }

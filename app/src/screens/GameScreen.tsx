@@ -81,6 +81,7 @@ import { AgePayDialog } from '../ui/ageCard/AgePayDialog';
 import { FreeTechPicker, FreeTechsPrompt } from '../ui/FreeTechs';
 import { PromotionModal } from '../ui/PromotionModal';
 import { DecisionNotice } from '../ui/DecisionNotice';
+import { CampaignDispatch, CampaignLaunch } from '../ui/Campaigns';
 import { SaveNotice } from '../ui/SaveNotice';
 import { TurnFailureDialog } from '../ui/TurnFailureDialog';
 import { EraNotice } from '../ui/EraNotice';
@@ -268,6 +269,8 @@ export function GameScreen() {
       {!observerActive && <AgePayDialog />}
       {!observerActive && <MemoFreeTechPicker />}
       {!observerActive && <MemoDecisionNotice />}
+      {!observerActive && <CampaignLaunch />}
+      {!observerActive && <CampaignDispatch />}
       <MemoSaveNotice />
       <MemoTurnFailureDialog />
       <MemoEraNotice />

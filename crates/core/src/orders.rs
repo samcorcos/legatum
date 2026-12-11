@@ -190,6 +190,12 @@ pub enum Order {
         unit: UnitId,
         name: String,
     },
+    /// Put a land military unit in a campaign against an enemy city (`Some`) or take it out
+    /// (`None`) (`campaigns`). Free action: the unit still has its one order this turn.
+    SetCampaign {
+        unit: UnitId,
+        city: Option<CityId>,
+    },
     /// Land military unit (not Scout, not occupation-locked) pillages an at-War empire's
     /// improved, non-pillaged resource tile (non-city-centre). Clears fortify; resolves after
     /// ranged fire and movement combat if the unit survives.

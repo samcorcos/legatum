@@ -340,6 +340,32 @@ fn coalition_disengage(v: &PlayerView, other: TeamId) -> bool {
         && (coalition_pressure(v, other) < 60 || best >= coalition_pressure(v, other) + 10)
 }
 
+/// The team a diplomatic order is addressed to, as core's `other_team` reads it from what this
+/// player can see; `None` for a non-diplomatic order or an unknown proposal.
+fn order_counterparty(v: &PlayerView, order: &Order) -> Option<TeamId> {
+    match order {
+        Order::DeclareWar { against, .. } => Some(*against),
+        Order::BreakTreaty { with, .. } => Some(*with),
+        Order::ProposeTreaty { to, .. } => Some(*to),
+        Order::RespondToProposal { proposal, .. } | Order::WithdrawProposal { proposal } => {
+            let d = &v.diplomacy;
+            if matches!(order, Order::RespondToProposal { .. })
+                && let Some(call) = d
+                    .calls
+                    .iter()
+                    .find(|c| c.id == *proposal && c.team == v.team)
+            {
+                return Some(call.ally);
+            }
+            d.proposals
+                .iter()
+                .find(|p| p.id == *proposal)
+                .map(|p| d.counterparty(p, v.team))
+        }
+        _ => None,
+    }
+}
+
 impl Planner<'_> {
     /// Opportunity cost of ending a war that can remove a rival's next point. Compare it
     /// with the same city's retaliation loss used by the plan model; a collapsing defence
@@ -411,6 +437,48 @@ impl Planner<'_> {
             })
             .map(|s| s.team)
             .collect()
+    }
+
+    /// Teams our own `DeclareWar` orders (queued, or in `decisions`) put at War with us before
+    /// core resolves this turn's gifts. Core's legal preview (`diplomacy.actions`) says when
+    /// each declaration takes effect: a surprise war starts this turn, before `GiveGold`, and
+    /// drags in the allies listed in `new_wars`; a breach or guaranteed-Peace declaration
+    /// starts at the turn boundary, after gifts, so it blocks nothing this turn. Core takes only
+    /// the first diplomatic order to each team (`chosen_orders`), so a declaration that follows
+    /// a response or proposal to the same team starts nothing. A declaration the preview does
+    /// not list is counted against its target only, to stay safe.
+    pub(crate) fn war_before_gifts(&self, decisions: &[Order]) -> Vec<TeamId> {
+        let v = self.view();
+        let mut teams = BTreeSet::new();
+        let mut slots = BTreeSet::new();
+        for o in self.orders.iter().chain(decisions) {
+            // The first diplomatic order to a team takes its slot; later ones are dropped.
+            if let Some(other) = order_counterparty(v, o)
+                && !slots.insert(other)
+            {
+                continue;
+            }
+            let Order::DeclareWar { against, .. } = *o else {
+                continue;
+            };
+            match v.diplomacy.actions.iter().find(|a| a.order == *o) {
+                None => {
+                    teams.insert(against);
+                }
+                Some(a) if a.blocked_reason.is_none() && a.effective_turn == v.turn => {
+                    teams.insert(against);
+                    for w in &a.new_wars {
+                        if w.enemy == v.team {
+                            teams.insert(w.team);
+                        } else if w.team == v.team {
+                            teams.insert(w.enemy);
+                        }
+                    }
+                }
+                Some(_) => {}
+            }
+        }
+        teams.into_iter().collect()
     }
 
     /// Public city counts plus a recent declared war identify a locally expanding
@@ -1127,7 +1195,8 @@ impl Planner<'_> {
             decisions.push(order);
         }
         // Deals (rules 61): Hard's coalition Gold to a partner fighting the leader.
-        if deals && let Some(gift) = self.plan_coalition_gift() {
+        let declaring = self.war_before_gifts(&decisions);
+        if deals && let Some(gift) = self.plan_coalition_gift(&declaring) {
             decisions.push(gift);
         }
         if let Some(pledge) = self.coalition_pledge() {

@@ -199,7 +199,7 @@ it('shares one Iron reason between Upgrade and Siege and links both disabled con
   act(() => root.render(<UnitPanel unit={unit} view={view} />));
   const reasons = container.querySelectorAll('.improve-reason');
   expect(reasons).toHaveLength(1);
-  expect(reasons[0].textContent).toBe('Upgrade and Siege need 1 Iron. Your 6 Iron are all in use: claim another Iron deposit or build a Mine (+1).');
+  expect(reasons[0].textContent).toBe('Upgrade and Siege need 1 Iron. Your 6 Iron are all in use: bring another Iron deposit inside your borders, or build a Mine on one (+1 Iron).');
   expect(reasons[0].querySelector('.resource-reason-link')?.getAttribute('aria-label')).toBe('Open Iron supply');
   const buttons = [...container.querySelectorAll<HTMLButtonElement>('.improve-row button.act')];
   expect(buttons.length).toBeGreaterThan(0);
@@ -215,8 +215,13 @@ it('does not compact unrelated engine refusals or call reserved/idle supply in u
   view.supply![0].held = ['Forge in Kyoto'];
   expect(improvementReason(NO_IRON, 'Iron', view)).toContain('reserved for construction');
   view.supply![0].idle = ['Pikeman'];
-  expect(improvementReason(NO_IRON, 'Iron', view)).toContain('You are already 1 Iron short: claim another Iron deposit or build a Mine (+1).');
+  expect(improvementReason(NO_IRON, 'Iron', view)).toContain('You are already 1 Iron short: bring another Iron deposit inside your borders, or build a Mine on one (+1 Iron).');
   expect(improvementReason(`Siege: ${NO_IRON[0].toLowerCase()}${NO_IRON.slice(1)}`, 'Iron', view)).toMatch(/^Siege needs 1 Iron\. You are already 1 Iron short: /);
+  // No supply at all: a Mine helps only on a deposit, so the deposit is the only step named.
+  view.supply![0] = { ...view.supply![0], supplied: { total: 0, parts: [] }, used: { total: 0, parts: [] }, idle: [], held: [], spare: 0 };
+  const none = improvementReason('Needs 1 Iron: you have none yet. Bring an Iron deposit inside your borders, or build a Mine on one for +1 Iron.', 'Iron', view);
+  expect(none).toBe('Upgrade needs 1 Iron. You have no Iron: bring an Iron deposit inside your borders.');
+  expect(none).not.toContain('Mine');
 });
 
 it('computes promotion-aware upgrade gains and preserves a lost bow in the visible effect', async () => {
