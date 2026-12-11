@@ -156,6 +156,16 @@ fn simultaneous_founding_failures_are_remembered_without_revealing_a_rival() {
         &setup,
         Map::new(setup.width, setup.height, Terrain::Grassland),
     );
+    // A city each, far away, keeps both empires alive through the full resolver.
+    for (owner, col) in [(ME, 1), (ENEMY, setup.width as i32 - 2)] {
+        let keep = spawn_unit(
+            &mut state,
+            owner,
+            UnitKind::Settler,
+            Hex::from_offset(col, setup.height as i32 - 2),
+        );
+        legatum_core::rules::cities::found_city(&mut state, keep, &mut Vec::new()).unwrap();
+    }
     let a = Hex::from_offset(10, 8);
     let b = Hex::from_offset(13, 8);
     let first = spawn_unit(&mut state, ME, UnitKind::Settler, a);
