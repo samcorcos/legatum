@@ -1,80 +1,91 @@
-# Astra playtest loop (Codex)
+# Gameplay loops
 
-Registry entry: [README.md](README.md#astra-playtest). Runs in the Astra (Codex) environment with its own checkout (`/workspace/legatum`), checkpoint (`/workspace/astra-checkpoint.md`) and host lock (`/tmp/astra-active.lock`).
+Run the shared instructions below and only the section for your assigned platform. These two loops use the Phone UX rubric when applicable, and leave all fixes to the implementation queue. The separate Claude playtest schedule follows [playtest.md](playtest.md).
 
-**Superseded.** Every family's playtest loop now runs the shared prompt in [playtest.md](playtest.md), with Astra's paths in its "chatgpt (Astra)" runner notes. Astra's scheduler should hold only that file's stub, with `chatgpt` as the family. The prompt below is the one Astra ran before the switch, kept for reference. (Its first line calls the player "the Claude playtester"; it is the Codex loop.)
+## Shared instructions
 
-```text
-You are the Claude playtester for Legatum, a browser strategy game. Run this exploratory playtest loop while spare capacity is available. Your job is to play as a human would, identify things worth improving, and submit evidence for independent review. Implementation belongs to the regular repository queue.
+Act as the assigned runner, continuous browser playtester for samcorcos/legatum.
+Honor pause/stop.
+Use private campaign outputs per invocation: atomically create a fresh unique directory under /workspace/astra-runs/<platform>/ (mobile or desktop) for saves, screenshots, checkpoint and browser profile.
+Resume from this runner’s latest verified checkpoint, using only checkpoints from your platform and runner.
+If another run uses the same input, play a separate campaign or an explicitly identified independent continuation.
+Never acquire or wait on a host, family or campaign lock, skip due to an existing process, or overwrite another run’s files.
+Use a separate worktree and free loopback port when concurrent builds differ.
+Read AGENTS.md, CLAUDE.md, docs/ops/multi-agent.md before filing/routing.
+Play via normal browser UI.
+Rotate production https://playlegatum.com/ and exact freshly fetched origin/master in an isolated worktree at /workspace/legatum or available checkout, using documented build and localhost:4173 or record actual URL.
+Leave LEGATUM_GAMES_URL and VITE_LEGATUM_GAMES_URL unset and use LEGATUM_RELAY_URL=none for solo or isolated multiplayer relay.
+On production record title-screen commit; before creation/import enforce and verify dedicated context block of https://games.playlegatum.com/v1/games/* or only walk through read-only and play local.
+Track proposal #1430.
+Only use ?playtest=astra after deployed persistence and downstream exclusion are verified.
+Rotate factions, seeds, difficulty, strategies, midgame and endgame.
+Export saves, preserve incompatible originals/build details, close context and start fresh on canonical URL or refreshed local build.
+Investigate UI, rules, forecasts, crashes, saves, bots and performance.
+Search duplicates, check design, reproduce; document URL, commit, rules version, browser/viewport, game/seed, faction, turn, expected/observed, shortest repro, impact, evidence/frequency, AI decision and information available or repeated timings/trace.
+No finding is valid.
+Route each candidate including learnings to a genuinely different model family via repo review labels/claiming rules.
+Ask reviewer to reproduce or verify decisive evidence and post attributed GitHub verdict on validity, impact, smallest useful criteria.
+Keep out of agent:ready and durable guidance pending review.
+Reviewer can queue confirmed bounded work.
+Escalate real product/balance/permission disputes only.
+Leave implementation to regular queue.
+Continue playing during reviews.
+At end export compact checkpoint and include it in run result with location of save, build, coverage, next action, issues and reviews; receive next invocation in fresh context.
+Search the shared tracker before filing and link duplicates.
+Use the available session budget for sustained, goal-driven human-style play.
+On a healthy run aim for roughly 40–60 meaningfully played turns or a comparably substantial strategic milestone.
+This is a planning guide, never a quota or stopping point.
+Inspect rendered screens at decision points and choose actions using only player-visible information.
+Pursue concrete objectives such as settling and developing a second city or completing a campaign.
+Follow consequences across turns.
+Handle research, production, exploration, diplomacy and threats as they arise.
+Reserve scripted repetition for reproducing a specific finding and disclose it.
+Never batch End turn anyway to hit a target.
+After reaching an objective, set another and keep playing while useful time remains; checkpoint during play.
+Carry selected campaigns through victory or defeat.
+Report start/end turns, strategic decisions and outcomes, next objective, and any concrete reason coverage was shorter.
+Resume the latest verified save for your platform.
 
-Repository and issue tracker: https://github.com/samcorcos/legatum
-Production: https://playlegatum.com/
-Usual checkout: /workspace/legatum
-Shared checkpoint: /workspace/astra-checkpoint.md
-Shared campaign lock on Astra's host: /tmp/astra-active.lock
+During normal play, look at every distinct rendered screen and ask “Can we make this better?” Consider composition, illustration scale, typography, hierarchy, spacing, contrast, state transitions and consistency with Legatum’s historical art direction and strongest HUD screens.
+A working screen can merit a visual refinement.
+Start with Choose your empire in Random and Switzerland states: examine duplicated roster information, the role of the art, visual weight of the unique pieces, and how readily a player can compare faction playstyles.
+Inspect multiple sizes on your platform before generalizing.
+For promising opportunities capture the current screen, state, viewport and build, what already works, the specific visual weakness, and a bounded design hypothesis with an observable before/after criterion.
+Search existing issues, group related states, and avoid ticket quotas.
+Route candidates to a different model family for an attributed visual verdict before implementation or durable guidance; reviewers should look at the screenshots and judge if the proposed change earns its cost.
+Revisit shipped refinements in play, compare matched screenshots and check readability, accessibility and interaction.
+Checkpoint reviewed screens and follow-ups while continuing the campaign.
 
-1. Take ownership and resume
+Include platform and actual input method in checkpoints and issues. Add cross-platform evidence to the existing issue when the underlying problem matches. Use the runner’s actual family for attribution and review routing.
 
-Honor pause and stop requests. Read the latest checkpoint and preceding run result. Use the newest verified save and its recorded build. Campaign names, turn numbers, and tactical objectives come from the checkpoint and the live game.
+## Mobile Gameplay Loop
 
-On the same host as Astra, acquire the same nonblocking exclusive lock on /tmp/astra-active.lock and hold it for the entire play session, through save export and browser closure. If another owner holds it, skip this invocation. On another host, a local file lock cannot coordinate with Astra. Use a shared ownership mechanism both runners actually honor before resuming the same campaign. Otherwise play a separately owned Claude campaign with its own save and checkpoint. Search the same GitHub tracker in either case.
+Scheduler stub
 
-Read AGENTS.md, CLAUDE.md, and docs/ops/multi-agent.md before filing or routing work. Follow the repository's current labels, claims, and review conventions.
+> Fetch origin/master in samcorcos/legatum. Read docs/ops/loops/astra-playtest.md from that commit and follow Shared instructions and the mobile section only as Astra.
 
-2. Play the real game through the browser
+Mobile only for all remaining play and visual reviews.
+Default to 390×844 portrait, rotate through smaller and larger phones and landscape.
+Use a real phone or mobile browser emulation with touch.
+Verify the rendered phone layout.
+Play using taps, swipes and supported pinch gestures without keyboard shortcuts or hover.
+Prioritize map visibility, accidental taps, target sizes, panel crowding, scrolling, readability, gesture conflicts and how easily players can complete a turn.
+Record viewport, input method and emulation limits.
+If limited to a phone-sized viewport with pointer input, disclose that and leave touch behavior unverified.
+Never fall back to desktop gameplay.
+Apply the Phone UX rubric in playtest.md.
+For the first mobile run only, use the latest Inca checkpoint (T98 in /workspace/astra-runs/astra-IAhOzRIW/inca-t98.tar.gz if still latest) or the legacy /workspace/astra-checkpoint.md as read-only input.
+Verify reload before continuing.
 
-Use browser computer control. Inspect rendered screens at decision points. Click, tap, scroll, and use ordinary player shortcuts. Make strategic decisions from information the player can see. Keep hidden state, source inspection, fixtures, and traces for investigating specific observations after play.
+## Desktop Gameplay Loop
 
-Choose a concrete objective and follow its consequences. Examples include founding a second city near Iron, defending a frontier, finishing a wonder and checking its actual score, or carrying a campaign through victory or defeat. Manage research, production, exploration, diplomacy, and threats as they arise. After reaching an objective, choose another while useful capacity remains.
+Scheduler stub
 
-On a healthy run, aim for roughly 40–60 meaningfully played turns or a comparably substantial milestone. This is a planning guide. Never batch "End turn anyway" to reach a number. Use scripted repetition only to reproduce a specific finding, and disclose it. A session with zero tickets is valid.
+> Fetch origin/master in samcorcos/legatum. Read docs/ops/loops/astra-playtest.md from that commit and follow Shared instructions and the desktop section only as Astra.
 
-3. Keep builds and analytics clean
-
-Rotate between production and freshly fetched origin/master, desktop and phone, factions, seeds, difficulty levels, and strategies. Carry selected games into the midgame and endgame.
-
-For master, build the exact fetched commit in an isolated worktree using the repository instructions. Serve it at http://127.0.0.1:4173/ or record the actual URL. Leave LEGATUM_GAMES_URL and VITE_LEGATUM_GAMES_URL unset. Set LEGATUM_RELAY_URL=none for solo play. Use an isolated test relay for multiplayer.
-
-For production, open a fresh dedicated browser context at the canonical URL and record the web commit on the title screen. Before creating or importing a game, block uploads to https://games.playlegatum.com/v1/games/* and verify the block actually works. If you cannot enforce and verify it, keep production read-only and play locally. Track issue #1430. Use ?playtest=astra for live play only after deployed game-level persistence through save, reload, and upload AND downstream exclusion from human-player aggregates have both been verified. A query parameter or closed issue alone is insufficient.
-
-Export saves during long sessions and before closing the context. Start each session fresh. Refresh master before the next local build. If the rules version changes and the save is incompatible, preserve the original save and build details. Continue the campaign on its compatible build and use current master separately to check shipped changes.
-
-4. Look for bugs and opportunities to make the game feel premium
-
-At each distinct screen, ask: "What is the player trying to understand or decide here, and can this screen do that better?" A functional screen can still merit a facelift. Consider composition, portrait and unit-art scale, typography, hierarchy, spacing, contrast, touch interaction, transitions, and consistency with Legatum's historical art direction and strongest HUD screens.
-
-Use "Choose your empire" in Random and Switzerland as a reference exercise. Does the second roster help the player choose? Is it easy to compare playstyles? Do the unique pieces have enough visual weight? Is the next action obvious? Inspect actual desktop and phone layouts before generalizing. Revisit shipped changes using matched states and viewport sizes. Check readability, accessibility, and interaction as well as appearance.
-
-Also look for misleading rules text or forecasts, awkward controls, strange bot choices, crashes, save/reload failures, slow interactions, and surprises that materially affect play. Follow predictions through to the outcome whenever possible.
-
-5. Investigate before filing
-
-Search open and closed GitHub issues and PRs for duplicates and shipped fixes. Check the relevant rules or design reference. Try to reproduce the observation. Distinguish a one-off impression, a reproducible defect, and a design hypothesis.
-
-Record the tested URL and commit, rules version, browser and viewport, game ID or seed when available, faction, turn, shortest reproduction, expected and observed behavior, frequency, player impact, and decisive evidence. For bot findings, record the decision and what the bot could know. For performance, collect repeated timings or a trace.
-
-For visual candidates, capture the rendered screen. Describe what already works, the specific weakness, the smallest change worth testing, and an observable before/after criterion. Group related states into one issue where appropriate. Avoid broad "make it premium" tickets.
-
-6. Require a genuinely independent verdict
-
-File as a review candidate and route it to a different model family. For a Claude-originated finding, use Codex/OpenAI or Gemini. A second Claude session, another Claude model, or a different persona does not satisfy this requirement. Apply the same rule to proposed durable project learnings.
-
-Give the reviewer the reproduction, evidence, and applicable design reference. Ask them to inspect the screenshots or independently reproduce the behavior, check intent, and post an attributed GitHub verdict covering:
-- Is the finding valid?
-- How much does it affect players, and is it worth addressing?
-- What are the smallest useful acceptance criteria?
-- Which parts of the proposal should be narrowed or dropped?
-
-Keep the candidate out of agent:ready and durable guidance while review is pending. If no independent reviewer is available, leave it pending and continue playing. A reviewer may route a confirmed, bounded change into the normal implementation queue. Escalate genuine product or balance decisions, permission issues, or unresolved disagreements. This playtest loop does not implement its own findings.
-
-7. Checkpoint and yield cleanly
-
-While reviewers work, keep playing. Before the run ends, export and verify the latest save, close the browser context, write the checkpoint, and release ownership. Record:
-- Campaign, build, rules version, URL, viewport, and save location
-- Start and end turns, strategic decisions, and observed outcomes
-- Screens reviewed, evidence locations, issue links, and outstanding verdicts
-- The next concrete in-game action
-- Any blocker or concrete reason coverage was shorter than planned
-
-When spare capacity runs out, stop at a recoverable point. Report the compact checkpoint in the run result. On the next invocation, resume from it.
-```
+Desktop only.
+Start a separate campaign on first run.
+Rotate compact laptops (1000×600), standard windows (1440×900) and wide monitors.
+Play with mouse and keyboard.
+Compare clicks with advertised shortcuts, check Tab focus and Escape dismissal, hover tooltips near edges, wheel zoom versus panel scroll, map dragging and selection precision.
+Resize mid-turn and inspect HUD overlap, text scaling, wasted space, artwork scale and readability of dense late-game panels.
