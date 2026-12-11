@@ -1,4 +1,5 @@
 // Veterans: the third-perk popup offers the regimental name, and named veterans wear it on the map.
+import { mkdir, writeFile } from 'node:fs/promises';
 import { test, expect } from '../fixtures';
 import { coreFixture } from '../../src/test/coreFixture';
 import { improvementCity } from '../../src/test/improvementsFixture';
@@ -63,5 +64,44 @@ for (const size of SIZES) test.describe(`veteran names ${size.name}`, () => {
     await page.evaluate(() => { const w = window as unknown as GameWindow & { legatumMap: { camera: { zoom: number }; redraw(): void } }; w.legatumMap.camera.zoom *= 1.8; w.legatumMap.redraw(); });
     await page.waitForTimeout(500);
     await shot(page, size, '03-named-close');
+  });
+
+  // A veteran that just earned its name: the ribbon opens from the middle once, then stays still.
+  test('a new name unfurls once', async ({ page }) => {
+    const s = city();
+    const at = ring(s.cities[0].pos, 2)[8];
+    const vet = spawnUnit(s, 0, 'Spearman', at, false);
+    vet.xp = 150; vet.promotions = ['Shock', 'Breacher', 'Vanguard'];
+    refreshVision(s);
+    await loadFixture(page, coreFixture(s), s.turn);
+    await page.evaluate((pos) => {
+      const w = window as unknown as GameWindow & { legatumMap: { camera: { zoom: number }; redraw(): void } };
+      const st = w.legatum.getState(); st.set({ techOpen: false }); st.select(null); st.jumpTo(pos);
+      w.legatumMap.camera.zoom *= 1.8; w.legatumMap.redraw();
+    }, at);
+    await page.mouse.move(20, 25);
+    await page.waitForTimeout(500);
+    // The next view names it (as the turn that granted its third perk would).
+    const name = defaultVeteranName('Athens', 'Melee', vet.id);
+    // Mid-unfurl, straight from the map canvas about 150 ms in (`shot` waits for transitions to finish).
+    const frames = await page.evaluate(({ id, name }) => {
+      const st = (window as unknown as GameWindow).legatum.getState();
+      const views = st.views!.map((v, i) => i !== st.seat ? v : { ...v, units: v.units.map((u) => u.id === id ? { ...u, name } : u) });
+      st.set({ views });
+      const canvas = document.querySelector('canvas[data-game-map]') as HTMLCanvasElement;
+      const t0 = performance.now(), out: string[] = [];
+      return new Promise<string[]>((done) => {
+        const tick = () => {
+          const ms = performance.now() - t0;
+          if (ms > 150 && !out.length) out.push(canvas.toDataURL('image/png'));
+          if (ms < 160) requestAnimationFrame(tick); else done(out);
+        };
+        requestAnimationFrame(tick);
+      });
+    }, { id: vet.id, name });
+    const dir = `test-results/screen-tour/${size.name}/veteran-names`;
+    await mkdir(dir, { recursive: true });
+    await writeFile(`${dir}/04-unfurling.png`, Buffer.from(frames[0].split(',')[1], 'base64'));
+    await shot(page, size, '05-unfurled');
   });
 });

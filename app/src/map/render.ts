@@ -209,6 +209,8 @@ export interface RenderInput {
   reportArrow?: ReportArrow | null;
   /** Teammates' map pings (teamPing.ts), with each ring's age for its pulse. */
   pings?: PingMark[];
+  /** Name ribbons unfurling (ribbonUnfurl.ts): unit id to how far open (0 closed, 1 open); absent means open. */
+  ribbonUnfurl?: ReadonlyMap<number, number>;
   celebration?: MapCelebration;
   /** The hovered tile holds the player's own unit or city: draw a select ring, not a path. */
   hoverSelect?: boolean;
@@ -522,7 +524,7 @@ function viewCacheOf(view: PlayerView): ViewRenderCache {
 // ---- main draw ----
 
 /** Draw a frame, returning visible label bounds and whether terrain needs another frame. */
-export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending: boolean; labelRects: Rect[]; bannerRects: Rect[]; bannerHits: { city: CityView; rect: Rect; cover: Rect; parts: Rect[]; far: boolean }[]; liftedHits: { hex: Hex; rect: Rect }[]; idle: boolean; spriteIdle: boolean; ring: SelectionRing | null; ambient: Rect[] } {
+export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending: boolean; labelRects: Rect[]; bannerRects: Rect[]; bannerHits: { city: CityView; rect: Rect; cover: Rect; parts: Rect[]; far: boolean }[]; liftedHits: { hex: Hex; rect: Rect }[]; idle: boolean; spriteIdle: boolean; ring: SelectionRing | null; ambient: Rect[]; ribbonIds: number[] } {
   const t0 = performance.now();
   const { view, cam, width: w, height: h, dpr } = inp;
   const look: LookId = 'atlas';
@@ -1357,11 +1359,15 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
 
   // A ribbon that would cover another unit (its roundel or figure) waits for open ground, like one under a city banner;
   // the selected or hovered veteran shows its name over a neighbour, drawn last (a city banner still hides it: `nameRoom`).
+  // The ribbons drawn this frame (ids), so a newly named veteran's unfurl starts when it is first on screen.
+  const ribbonIds: number[] = [];
   const focusRibbon = (r: VeteranRibbon) => r.id === inp.selectedUnit || (inp.hover != null && r.pos.q === inp.hover.q && r.pos.r === inp.hover.r);
   for (const r of [...ribbons].sort((a, b) => Number(focusRibbon(a)) - Number(focusRibbon(b)))) {
     const layout = veteranNameLayout(ctx, look, r.name, r.x, r.top, r.w, r.hexPx);
     if (!focusRibbon(r) && ribbonCoversUnit(layout.rect, r.id, drawnUnits)) continue;
-    drawVeteranName(ctx, layout);
+    ribbonIds.push(r.id);
+    const open = inp.ribbonUnfurl?.get(r.id) ?? 1;
+    if (open > 0) drawVeteranName(ctx, layout, open);
   }
 
   // Team pings sit above the tokens and under every city banner. Armed, the hovered tile shows a ghost ring.
@@ -1644,7 +1650,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       return { city: b.c, rect, cover: b.cover, parts, far: !!b.far };
     }),
     liftedHits,
-    idle: idleLive > 0, spriteIdle: spriteIdleVisible, ring, ambient };
+    idle: idleLive > 0, spriteIdle: spriteIdleVisible, ring, ambient, ribbonIds };
 }
 
 const q24 = (f: number) => Math.round(Math.max(0, Math.min(1, f)) * 24) / 24;
