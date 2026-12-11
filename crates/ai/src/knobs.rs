@@ -70,7 +70,7 @@ impl Knobs {
     pub fn for_faction_difficulty(faction: Faction, difficulty: AiDifficulty) -> Self {
         match (faction, difficulty) {
             (Faction::Mongols, AiDifficulty::Hard) => Knobs::new(60, 70, 95, 100, 0),
-            (Faction::Aztecs, AiDifficulty::Hard) => Knobs::new(75, 55, 90, 100, 20),
+            (Faction::Aztecs, AiDifficulty::Hard) => Knobs::new(95, 58, 95, 100, 25),
             (Faction::Byzantium, AiDifficulty::Hard) => Knobs::new(70, 65, 95, 100, 45),
             _ => Self::for_faction(faction),
         }
@@ -132,7 +132,7 @@ mod tests {
     fn hard_aztecs_knobs_leave_easy_normal_and_other_factions_unchanged() {
         assert_eq!(
             Knobs::for_faction_difficulty(Faction::Aztecs, AiDifficulty::Hard),
-            Knobs::new(75, 55, 90, 100, 20)
+            Knobs::new(95, 58, 95, 100, 25)
         );
         for d in [AiDifficulty::Easy, AiDifficulty::Normal] {
             assert_eq!(
