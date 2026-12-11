@@ -1397,7 +1397,10 @@ fn a_food_tribute_being_paid_keeps_the_price_it_was_ordered_at_when_a_new_age_be
         },
     );
     assert_eq!(price_now(&after, 2).unwrap().1, Price::Gold { amount: 450 });
-    assert_eq!(price_for(&after, P0, 2).unwrap().1, Price::Food { amount: 320 });
+    assert_eq!(
+        price_for(&after, P0, 2).unwrap().1,
+        Price::Food { amount: 320 }
+    );
     let view = crate::player_view(&after, P0);
     let card = view.eras.iter().find(|e| e.era == 2).unwrap();
     assert_eq!(
