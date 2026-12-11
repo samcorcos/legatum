@@ -86,16 +86,21 @@ pub fn check(
     if !can_join(u.kind) {
         return Err("only land military units can join a campaign".into());
     }
+    // Only a city on land the player has explored counts, and the refusals name nothing, so an
+    // order cannot probe the fog.
     let target = state
         .cities
         .get(&city)
+        .filter(|c| {
+            state
+                .map
+                .index(c.pos)
+                .is_some_and(|i| state.player(player).explored.get(i))
+        })
         .ok_or_else(|| "no such city".to_string())?;
     let team = state.team_of(target.owner);
     if !(state.at_war(player, target.owner) || declared.contains(&team)) {
-        return Err(format!(
-            "a campaign needs a city you are at War with ({} is not)",
-            target.name
-        ));
+        return Err("a campaign needs a city you are at War with".into());
     }
     Ok(())
 }
@@ -106,10 +111,11 @@ pub fn apply(state: &mut GameState, player: PlayerId, unit: UnitId, city: Option
     let Some(u) = state.units.get_mut(&unit) else {
         return;
     };
-    u.campaign = city;
-    if city.is_none() {
+    // A unit's Prepared assault belongs to its campaign: joining another (or leaving) drops it.
+    if u.campaign != city {
         u.prepared = false;
     }
+    u.campaign = city;
     if let Some(city) = city {
         let record = state
             .player_mut(player)
@@ -206,7 +212,11 @@ pub fn end_of_turn(state: &mut GameState, events: &mut Vec<Event>) {
             let any_close = members
                 .iter()
                 .any(|id| state.units[id].pos.distance(pos) <= 2);
-            let attacked = members.iter().any(|id| attackers.contains(id));
+            // A member that attacked and died this turn still counts as fighting.
+            let attacked = record.joined.iter().any(|id| {
+                attackers.contains(id)
+                    && state.units.get(id).is_none_or(|u| u.campaign == Some(city))
+            });
             let now = defence(state, city);
             let record = state
                 .player_mut(player)

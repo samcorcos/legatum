@@ -5,3 +5,5 @@ For player campaigns (#1431, rules 131) the HOI4-style "planning bonus" was firs
 Also: the lab's campaign members must join through `legatum_core::campaigns::apply`, or the core never sets `Unit.prepared` and the bonus silently does nothing.
 
 The stall limit (`STALL_TURNS` = 2 turns at the city without harming it) is a first guess, not a measured value; tune it once real campaign games exist.
+
+Cross-model review caught three edges in the first core cut: a unit's cached `prepared` flag followed it into a different campaign (now cleared whenever the target changes), validation accepted a city id on unexplored land and named it in the refusal (now explored land only, refusals name nothing), and an assault turn went uncounted when the only attacking member died (now counted from the campaign's joined list). The lab numbers did not move.
