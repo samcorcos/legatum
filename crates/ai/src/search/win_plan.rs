@@ -951,15 +951,15 @@ fn refine_gold_spending(
                 let ProductionItem::Unit { unit } = opt.item else {
                     continue;
                 };
+                let use_fresh_mil = matches!(
+                    faction,
+                    legatum_core::Faction::Byzantium
+                        | legatum_core::Faction::Rome
+                        | legatum_core::Faction::Aztecs
+                );
                 if !is_military(unit)
                     || unit == UnitKind::Scout
-                    || ((is_swiss
-                        || matches!(
-                            faction,
-                            legatum_core::Faction::Byzantium
-                                | legatum_core::Faction::Rome
-                                | legatum_core::Faction::Aztecs
-                        ))
+                    || ((is_swiss || use_fresh_mil)
                         && data::unit_era_tier(unit) + 1 < view.era_of(me))
                     || (faction == legatum_core::Faction::Rome
                         && base.own_cities <= 2
@@ -992,12 +992,7 @@ fn refine_gold_spending(
                 {
                     continue;
                 }
-                let mut power = if matches!(
-                    faction,
-                    legatum_core::Faction::Byzantium
-                        | legatum_core::Faction::Rome
-                        | legatum_core::Faction::Aztecs
-                ) {
+                let mut power = if use_fresh_mil {
                     i64::from(legatum_core::army::fresh_value(faction, unit))
                 } else {
                     let s = data::unit_stats_for(faction, unit);

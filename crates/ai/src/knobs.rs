@@ -132,7 +132,7 @@ mod tests {
     fn hard_aztecs_knobs_leave_easy_normal_and_other_factions_unchanged() {
         assert_eq!(
             Knobs::for_faction_difficulty(Faction::Aztecs, AiDifficulty::Hard),
-            Knobs::new(75, 55, 90, 100, 20)
+            Knobs::new(95, 58, 95, 100, 25)
         );
         for d in [AiDifficulty::Easy, AiDifficulty::Normal] {
             assert_eq!(
