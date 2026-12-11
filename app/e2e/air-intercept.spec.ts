@@ -1,0 +1,143 @@
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import path from 'node:path';
+import type { Page } from '@playwright/test';
+import type { useGame } from '../src/store';
+import type { Hex } from '../src/types';
+import { test, expect } from './fixtures';
+import { endPlanning } from './turnActions';
+import { coreFixture } from '../src/test/coreFixture';
+import { siegeFixture } from '../src/test/siegeFixture';
+import { TECHS, TECH_ERA } from '../src/data';
+
+// An air strike met in the air plays as an air fight (map/combatFx.ts `FxIntercept`): the striker flies in, the rival
+// Fighter climbs from its city, tracer bursts, and the one shot down falls trailing smoke, under an "Intercepted"
+// plate. Never a sword clash or a plane toppling like a soldier at its base. Played in the real build at playing speed.
+// INTERCEPT_CLIP=1 also films each case at 60 fps into test-results/air-intercept/<size>/<case>.mp4.
+type GameWindow = Window & {
+  legatum: typeof useGame;
+  legatumMap: { camera: { x: number; y: number; zoom: number }; redraw(): void; toScreen(hex: Hex): { x: number; y: number } };
+};
+const SIZES = [{ name: '1000x600', width: 1000, height: 600 }, { name: '1440x900', width: 1440, height: 900 }] as const;
+const SHOTS = path.resolve('test-results/air-intercept');
+const BERA = 2;
+const BOMBER = 900, FIGHTER = 901;
+
+/** Waypost Seven with a Jet Bomber in its hangar; the rival's Berea, next to your Spearman, with a Fighter on guard. */
+async function start(page: Page, bomberHp: number) {
+  const setup = siegeFixture({ approach: true });
+  // Your empire is in the jet age, so the rival keeps its Fighter home on guard against your bombers (ai::air `bombers_likely`).
+  const jet = TECH_ERA.JetEngines;
+  setup.fixture.players[0].techs = TECHS.filter((t) => TECH_ERA[t] < jet || t === 'JetEngines');
+  const aircraft = JSON.stringify([
+    { id: BOMBER, kind: 'JetBomber', city: setup.own, hp: bomberHp },
+    { id: FIGHTER, kind: 'Fighter', city: BERA, hp: 100 },
+  ]);
+  const save = coreFixture(setup.fixture).replace(/"next_unit_id":\d+/, '"next_unit_id":902');
+  const game = save.replace(/^\{/, `{"aircraft":${aircraft},`);
+  await page.clock.install();
+  await page.addInitScript((g) => {
+    if (!location.protocol.startsWith('http')) return;
+    localStorage.setItem('legatum.autosave.v1', JSON.stringify({
+      format: 'legatum-save', version: 1, client: 'wasm', turn: 2, names: ['Ada'], savedAt: new Date().toISOString(), game: g,
+    }));
+    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
+    localStorage.setItem('legatum.combat-fx', JSON.stringify({ enabled: true }));
+  }, game);
+  await page.goto('/?client=wasm');
+  await page.getByRole('button', { name: /^Continue/ }).click();
+  await expect(page.getByTestId('turn-number')).toHaveText('2');
+  await expect(page.locator('.loading-screen')).toHaveCount(0);
+  await page.clock.runFor(800);
+}
+
+async function strikeAndResolve(page: Page) {
+  await page.evaluate(({ bomber, city }) => {
+    const s = (window as unknown as GameWindow).legatum.getState();
+    const v = s.views![s.seat];
+    const pos = v.cities.find((c) => c.id === city)!.pos;
+    s.editOrders((o) => [...o, { type: 'AirStrike', plane: bomber, target: pos }]);
+    s.select(null);
+  }, { bomber: BOMBER, city: BERA });
+  // Frame the fight: between the two cities, a little toward Berea.
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(now + 2000);
+  for (let i = 0; i < 6 && !(await page.locator('[data-overlay-slot="turn-dock"]').count()); i++) {
+    await page.keyboard.press('Escape');
+    await page.clock.runFor(400);
+  }
+  await endPlanning(page);
+  const confirm = page.getByRole('button', { name: 'End turn anyway', exact: true });
+  await confirm.waitFor({ state: 'visible', timeout: 2500 }).then(() => confirm.click()).catch(() => undefined);
+  await page.mouse.move(2, 2);
+  for (let i = 0; (await page.getByTestId('turn-number').textContent()) !== '3'; i++) {
+    if (i > 3000) throw new Error('the turn did not resolve');
+    await page.waitForTimeout(30);
+    await page.clock.runFor(5);
+  }
+  return page.evaluate(() => {
+    const s = (window as unknown as GameWindow).legatum.getState();
+    const p = s.anim?.plan;
+    return p ? { total: p.total, airClashes: p.clashes.filter((c) => c.attacker === 900 || c.defender === 901).length, airDeaths: p.deaths.filter((d) => d.unit.id === 900 || d.unit.id === 901).length, intercepts: p.intercepts.map((x) => ({ ...x })) } : null;
+  });
+}
+
+async function frame(page: Page, out: string) {
+  await page.screenshot({ path: out });
+}
+
+for (const size of SIZES) {
+  test.describe(size.name, () => {
+    test.use({ viewport: { width: size.width, height: size.height } });
+
+    for (const [name, hp, down] of [['shot-down', 25, true], ['turned-back', 100, false]] as const) {
+      test(`a Jet Bomber intercepted by a Fighter: ${name}`, async ({ page }) => {
+        test.setTimeout(240_000);
+        await start(page, hp);
+        const plan = await strikeAndResolve(page);
+        expect(plan, 'the turn plays back').not.toBeNull();
+        expect(plan!.airClashes, 'no melee clash for an air fight').toBe(0);
+        expect(plan!.airDeaths, 'no aircraft toppling at its base').toBe(0);
+        if (plan!.intercepts.length !== 1) console.log('events', JSON.stringify(await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return (s.report?.events?.[s.seat] ?? []).filter((e) => e.type !== 'UnitMoved').map((e) => ({ ...e, attacker_strength: undefined, defender_strength: undefined })); })).slice(0, 4000));
+        expect(plan!.intercepts).toHaveLength(1);
+        const x = plan!.intercepts[0];
+        expect([x.striker, x.fighter, x.strikerDown]).toEqual(['JetBomber', 'Fighter', down]);
+        // Centre the camera over the meeting, a little above it where the aircraft fly.
+        // The map only: the turn report opens over it after a costly turn, and the film is of the map.
+        await page.addStyleTag({ content: 'body *{visibility:hidden!important}[data-game-map],[data-game-map] *{visibility:visible!important}' });
+        const cam = await page.evaluate((h) => {
+          const m = (window as unknown as GameWindow).legatumMap, c = m.camera, p = m.toScreen(h);
+          const box = document.querySelector('[data-game-map]')!.getBoundingClientRect();
+          return { x: c.x + (p.x - box.width / 2) / c.zoom - 40, y: c.y + (p.y - box.height / 2) / c.zoom - 45, zoom: 1.5 };
+        }, x.meetHex);
+        // Hold the camera on the fight every frame (the turn's result may pan the map).
+        const aim = () => page.evaluate((c) => { const m = (window as unknown as GameWindow).legatumMap; Object.assign(m.camera, c); m.redraw(); }, cam);
+        const dir = path.join(SHOTS, size.name);
+        mkdirSync(dir, { recursive: true });
+        const clip = !!process.env.INTERCEPT_CLIP;
+        const frames = path.join(dir, `${name}.frames`);
+        if (clip) { rmSync(frames, { recursive: true, force: true }); mkdirSync(frames, { recursive: true }); }
+        const stills = new Map([[x.t0 + 900, 'approach'], [x.tMeet - 300, 'fighter-climbs'], [x.tMeet + 380, 'exchange'], [x.tOut + 700, down ? 'falling' : 'breaking-off'], [x.tOut + 1420, down ? 'impact' : 'heading-home']]);
+        let t = 0, i = 0;
+        const end = Math.min(plan!.total, x.tOut + 3200);
+        while (t <= end) {
+          await aim();
+          const due = [...stills].find(([at]) => at <= t);
+          if (due) { await frame(page, path.join(dir, `${name}-${String(Math.round(due[0])).padStart(5, '0')}-${due[1]}.png`)); stills.delete(due[0]); }
+          if (clip) await frame(page, path.join(frames, `f${String(i).padStart(5, '0')}.png`));
+          const step = i % 3 === 2 ? 16 : 17;
+          await page.clock.runFor(step);
+          t += step; i++;
+        }
+        if (clip) {
+          const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', '60', '-i', path.join(frames, 'f%05d.png'), '-vf', 'format=yuv420p', '-c:v', 'libx264', '-crf', '18', path.join(dir, `${name}.mp4`)], { encoding: 'utf8' });
+          if (r.status !== 0) throw new Error(r.stderr);
+          rmSync(frames, { recursive: true, force: true });
+        }
+        writeFileSync(path.join(dir, `${name}.plan.json`), JSON.stringify(plan, null, 1));
+        // The report says it too, as before.
+        await expect(page.getByText(/was intercepted by/).first()).toBeAttached();
+      });
+    }
+  });
+}

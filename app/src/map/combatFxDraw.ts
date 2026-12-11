@@ -2,7 +2,9 @@
 // The look is the atlas's (legatum-art): engraved arrows and trails, painted smoke and dust, and vellum for a flash.
 // Soft washes, fire and stone are pre-rendered, so a late-game turn with dozens of fights stays cheap.
 // Zoomed out (the far tier) the combat playback keeps only its strongest marks.
-import { ARC, CAPTURE_MS, LOOT_MS, rnd, type CombatPlan, type FxCapture, type FxClash, type FxDeath, type FxLoot, type FxShot, type Pt } from './combatFx';
+import { ARC, CAPTURE_MS, INTERCEPT_BURSTS, INTERCEPT_LABEL_MS, LOOT_MS, interceptEnd, interceptImpacts, interceptPoses, rnd, type AirPose, type CombatPlan, type Craft, type FxCapture, type FxClash, type FxDeath, type FxIntercept, type FxLoot, type FxShot, type Pt } from './combatFx';
+import { FONTS } from './sprites';
+import { UNIT_NAME } from '../data';
 import { ATLAS } from './style';
 import { airPlanImage } from '../unitArt';
 import { tintedIcon } from '../icons';
@@ -12,6 +14,8 @@ const INK2 = ATLAS.tone.ink2;
 const VELLUM = ATLAS.tone.vellum;
 const RED = ATLAS.tone.red;
 const SPARK = ATLAS.tone.bad;
+/** A tracer: a vermilion streak on a vellum halo, so it reads over sand, grass and sea alike. */
+const TRACER = ATLAS.tone.red;
 
 /** Effects are sized from the hex; this lifts them to read at trailer distance without swamping the units. */
 const SIZE = 1.5;
@@ -388,6 +392,158 @@ function drawAircraft(ctx: CanvasRenderingContext2D, s: FxShot, t: number, b: Pt
   ctx.restore();
 }
 
+/** One aircraft of an interception as drawn: lifted by its altitude, banked (the sprite foreshortened across its wings), its shadow on the ground. */
+function drawPlane(ctx: CanvasRenderingContext2D, craft: Craft, pose: AirPose, v: FxView) {
+  const hp = v.hexPx;
+  const g = v.toScreen(pose);
+  const lift = hp * AIR_HEIGHT * pose.alt;
+  ctx.globalAlpha = 0.16 * pose.alpha * (0.4 + 0.6 * pose.alt); ctx.fillStyle = INK;
+  ctx.beginPath(); ctx.ellipse(g.x + hp * 0.5 * pose.alt, g.y, hp * 0.5, hp * 0.15, pose.ang, 0, Math.PI * 2); ctx.fill();
+  const img = airPlanImage(craft);
+  if (!img) return;
+  const sc = hp * AIR_SPAN[craft] * (0.82 + 0.18 * pose.alt) / Math.max(img.naturalWidth, img.naturalHeight);
+  ctx.save();
+  ctx.translate(g.x, g.y - lift); ctx.rotate(pose.ang);
+  ctx.scale(1, Math.max(0.18, Math.abs(Math.cos(pose.roll))));
+  ctx.globalAlpha = pose.alpha;
+  ctx.drawImage(img, -img.naturalWidth * sc / 2, -img.naturalHeight * sc / 2, img.naturalWidth * sc, img.naturalHeight * sc);
+  ctx.restore();
+}
+
+/** Smoke streaming behind a damaged or falling aircraft: puffs left where it was a moment ago, spreading and thinning. */
+function drawTrail(ctx: CanvasRenderingContext2D, x: FxIntercept, which: 'striker' | 'fighter', t: number, v: FxView, seed: number) {
+  const hp = v.hexPx;
+  for (let i = 9; i >= 1; i--) {
+    const p = interceptPoses(x, t - i * 65)[which];
+    if (!p || p.smoke <= 0) continue;
+    const g = v.toScreen(p);
+    const fall = p.smoke >= 1;
+    puff(ctx, fall ? 'soot' : 'smoke', seed + i, g.x + (rnd(seed, i) - 0.5) * hp * 0.08, g.y - hp * AIR_HEIGHT * p.alt - hp * 0.03 * i, hp * (0.07 + 0.03 * i) * SIZE, p.smoke * p.alpha * (fall ? 0.7 : 0.45) * (1 - i / 10));
+  }
+}
+
+/** Tracer fire from one aircraft (or the ground) to another during a burst: short dashes of light that cross in a blink. */
+function drawTracers(ctx: CanvasRenderingContext2D, from: Pt, to: Pt, t: number, t0: number, seed: number, hp: number) {
+  for (let j = 0; j < 4; j++) {
+    const k = (t - t0 - j * 55) / 170;
+    if (k < 0 || k > 1) continue;
+    const sx = (rnd(seed, j) - 0.5) * hp * 0.22, sy = (rnd(seed, j + 7) - 0.5) * hp * 0.16;
+    const ex = to.x + sx, ey = to.y + sy;
+    const dx = ex - from.x, dy = ey - from.y, d = Math.hypot(dx, dy) || 1;
+    const len = Math.min(d * 0.4, hp * 0.22);
+    const hx = from.x + dx * k, hy = from.y + dy * k;
+    ctx.globalAlpha = 0.85; ctx.strokeStyle = VELLUM; ctx.lineWidth = 3.2;
+    ctx.beginPath(); ctx.moveTo(hx - dx / d * len, hy - dy / d * len); ctx.lineTo(hx, hy); ctx.stroke();
+    ctx.globalAlpha = 1; ctx.strokeStyle = TRACER; ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+  flash(ctx, t, t0, from.x, from.y, hp * 0.05, 90, false);
+}
+
+/** The air position (screen) of a pose: its ground point lifted by its altitude. */
+const airAt = (p: AirPose, v: FxView): Pt => { const g = v.toScreen(p); return { x: g.x, y: g.y - v.hexPx * AIR_HEIGHT * p.alt }; };
+
+/** "Intercepted", with what came of it, on a vellum slip over the meeting: the one line that says what the map just showed. */
+export function interceptCaption(x: FxIntercept): string {
+  if (x.strikerDown && x.fighterDown) return 'Both aircraft shot down';
+  if (x.strikerDown) return `${UNIT_NAME[x.striker]} shot down`;
+  if (x.fighterDown) return `${UNIT_NAME[x.fighter!]} shot down`;
+  return 'The strike turned back';
+}
+
+function drawInterceptLabel(ctx: CanvasRenderingContext2D, x: FxIntercept, t: number, v: FxView) {
+  const dt = t - x.tMeet;
+  if (dt < 0 || dt > INTERCEPT_LABEL_MS) return;
+  const R = v.hexPx;
+  const c = v.toScreen(x.meet);
+  const inA = easeOut(Math.min(1, dt / 300));
+  const alpha = inA * Math.min(1, (INTERCEPT_LABEL_MS - dt) / 450);
+  const size = Math.round(Math.max(14, Math.min(22, R * 0.5)));
+  const sub = Math.round(size * 0.68);
+  const cx = c.x, cy = c.y - (v.far ? R * 1.1 : R * AIR_HEIGHT + R * 1.45) - (1 - inA) * 5;
+  const caption = interceptCaption(x);
+  ctx.save();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  ctx.font = `600 ${size}px ${FONTS.atlas.display}`;
+  const w1 = ctx.measureText('Intercepted').width;
+  ctx.font = `italic 500 ${sub}px ${FONTS.atlas.display}`;
+  const w2 = ctx.measureText(caption).width;
+  const tw = Math.max(w1, w2), padX = size * 0.55;
+  const top = cy - size * 0.9, hgt = size * 1.12 + sub * 1.15;
+  ctx.globalAlpha = alpha * 0.92; ctx.fillStyle = VELLUM;
+  ctx.fillRect(cx - tw / 2 - padX, top, tw + padX * 2, hgt);
+  ctx.globalAlpha = alpha; ctx.strokeStyle = 'rgba(43,36,25,0.55)'; ctx.lineWidth = 0.75;
+  ctx.strokeRect(cx - tw / 2 - padX + 0.5, top + 0.5, tw + padX * 2 - 1, hgt - 1);
+  ctx.fillStyle = INK;
+  ctx.font = `600 ${size}px ${FONTS.atlas.display}`;
+  ctx.fillText('Intercepted', cx, cy);
+  // What came of it, once the exchange is over: until then the plate says only that the strike was met.
+  const told = easeOut(Math.min(1, Math.max(0, (t - x.tOut) / 300)));
+  ctx.globalAlpha = alpha * told;
+  ctx.fillStyle = x.strikerDown || x.fighterDown ? RED : INK2;
+  ctx.font = `italic 500 ${sub}px ${FONTS.atlas.display}`;
+  ctx.fillText(caption, cx, cy + sub * 1.15);
+  ctx.restore();
+}
+
+function drawIntercept(ctx: CanvasRenderingContext2D, x: FxIntercept, t: number, v: FxView) {
+  const hp = v.hexPx;
+  if (v.far) {
+    const m = v.toScreen(x.meet);
+    ring(ctx, t, x.tMeet, m.x, m.y, 3, 12, 520, x.strikerDown || x.fighterDown ? RED : INK, 2);
+    drawInterceptLabel(ctx, x, t, v);
+    return;
+  }
+  const now = interceptPoses(x, t);
+  drawTrail(ctx, x, 'striker', t, v, x.seed);
+  if (x.fighter) drawTrail(ctx, x, 'fighter', t, v, x.seed + 50);
+  // The exchange: the Fighter's guns from behind the striker (its gunners answering when the Fighter is hit), or the Air Defence's from the city.
+  for (const [i, b] of INTERCEPT_BURSTS.entries()) {
+    const t0 = x.tMeet + b;
+    if (t < t0 || t > t0 + 400) continue;
+    const s = interceptPoses(x, t).striker;
+    if (!s) continue;
+    const sAir = airAt(s, v);
+    if (x.fighter) {
+      const f = now.fighter;
+      if (!f) continue;
+      const fAir = airAt(f, v);
+      const nose = { x: fAir.x + Math.cos(f.ang) * hp * 0.3, y: fAir.y + Math.sin(f.ang) * hp * 0.3 };
+      drawTracers(ctx, nose, sAir, t, t0, x.seed + i * 11, hp);
+      if (x.fighterHit && i > 0) drawTracers(ctx, sAir, fAir, t, t0 + 120, x.seed + i * 13, hp);
+      if (x.fighterHit && i > 0) rays(ctx, x.seed + i, t, t0 + 290, fAir.x, fAir.y, hp * 0.3, 5, 1, 220);
+    } else {
+      const g = v.toScreen(x.base);
+      drawTracers(ctx, { x: g.x, y: g.y - hp * 0.2 }, sAir, t, t0, x.seed + i * 11, hp);
+      // Flak bursting around the striker.
+      for (let j = 0; j < 3; j++) {
+        const ft = t0 + 140 + j * 80;
+        cloud(ctx, 'soot', x.seed + i * 5 + j, t, ft, 700, sAir.x + (rnd(x.seed, i * 9 + j) - 0.5) * hp * 0.9, sAir.y + (rnd(x.seed, i * 9 + j + 3) - 0.5) * hp * 0.6, 2, hp * 0.05, hp * 0.16, hp * 0.12, { x: 0, y: -hp * 0.1 }, 0.85);
+        flash(ctx, t, ft, sAir.x + (rnd(x.seed, i * 9 + j) - 0.5) * hp * 0.9, sAir.y + (rnd(x.seed, i * 9 + j + 3) - 0.5) * hp * 0.6, hp * 0.06, 110, false);
+      }
+    }
+    if (x.strikerHit && i > 0) rays(ctx, x.seed + i + 30, t, t0 + 170, sAir.x, sAir.y, hp * 0.32, 5, 1, 220);
+  }
+  if (x.fighter && now.fighter) drawPlane(ctx, x.fighter, now.fighter, v);
+  if (now.striker) drawPlane(ctx, x.striker, now.striker, v);
+  // A burning glint on the one going down.
+  for (const [p, down] of [[now.striker, x.strikerDown], [now.fighter, x.fighterDown]] as const) {
+    if (!p || !down || t < x.tOut) continue;
+    const a = airAt(p, v);
+    if (Math.floor((t - x.tOut) / 120) % 2 === 0) flash(ctx, t, x.tOut + Math.floor((t - x.tOut) / 120) * 120, a.x, a.y, hp * 0.07, 120, true);
+  }
+  // Where it comes down: the same blast as a bomb's.
+  for (const [k, im] of interceptImpacts(x).entries()) {
+    const g = v.toScreen(im.at);
+    flash(ctx, t, im.t, g.x, g.y - hp * 0.15, hp * 0.3, 170, true);
+    rays(ctx, x.seed + 60 + k, t, im.t, g.x, g.y - hp * 0.15, hp * 0.7, 10, 2, 380);
+    ring(ctx, t, im.t, g.x, g.y, hp * 0.25, hp * 1.2, 520, INK, 2);
+    debris(ctx, x.seed + k, t, im.t, g.x, g.y - hp * 0.1, hp * 0.8, 10, INK);
+    cloud(ctx, 'soot', x.seed + 70 + k, t, im.t + 60, 1500, g.x, g.y - hp * 0.2, 5, hp * 0.16, hp * 0.55, hp * 0.25, { x: hp * 0.1, y: -hp * 1.0 }, 0.85);
+  }
+  drawInterceptLabel(ctx, x, t, v);
+}
+
 function drawClash(ctx: CanvasRenderingContext2D, c: FxClash, t: number, v: FxView, stepMs: number) {
   const a = v.toScreen(c.from), b = v.toScreen(c.to);
   const hp = v.hexPx;
@@ -535,6 +691,10 @@ export function drawCombatFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t:
     if (t < d.t || t > d.t + 2000) continue;
     const at = deathAt(d);
     if (on(at)) drawDeath(ctx, d, t, v, at);
+  }
+  for (const x of plan.intercepts ?? []) {
+    if (t < x.t0 || t > interceptEnd(x) || (!on(x.meet) && !on(x.base))) continue;
+    drawIntercept(ctx, x, t, v);
   }
   for (const c of plan.captures) if (t >= c.t && t < c.t + CAPTURE_MS * 1.5 && on(c.at)) drawCapture(ctx, c, t, v);
   for (const l of plan.loots) if (t >= l.t && t < l.t + LOOT_MS + 400 && (on(l.at) || on(l.to))) drawLoot(ctx, l, t, v);

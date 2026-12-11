@@ -1879,6 +1879,8 @@ export function formatEvents(events: Event[], ctx: ReportContext): ReportLine[] 
       const garrisonOfCaptured = events.some((x) => x.type === 'CityCaptured' && x.from === e.owner
         && hexEq(ctx.cityPos(x.city), e.at) && assaults.has(assaultKey({ kind: 'City', city: x.city, owner: x.from })));
       if (inAssault || (garrisonOfCaptured && !e.unit_name)) continue;
+      // An aircraft shot down in an interception: its interception line already says so, and "destroyed at" its base would mislead.
+      if (events.some((x) => x.type === 'Battle' && !x.ranged && x.air_strike && (x.attacker === e.unit || (x.defender.kind === 'Unit' && x.defender.unit === e.unit)))) continue;
     }
     if (e.type === 'Battle' && !e.ranged && !e.meeting && typeof e.attacker === 'number' && assaults.has(assaultKey(e.defender))) {
       const group = assaults.get(assaultKey(e.defender))!;

@@ -20,7 +20,7 @@
 //     sunburst), `flash`, `ring`, `debris`. Reuse them so every effect shares one line language (legatum-art).
 import type { Event, Hex, PlayerView, UnitKind, UnitView } from '../types';
 import { attackerUnit } from '../types';
-import { hexToPixel, hexEq, tileIndex } from '../hex';
+import { distance, hexToPixel, hexEq, neighbors, tileIndex } from '../hex';
 import { unitClass, unitEraTier } from '../data';
 import { siegePropFor } from '../siegeProps';
 import { HEX_SIZE } from './grid';
@@ -29,6 +29,8 @@ export interface Pt { x: number; y: number }
 
 /** The aircraft kinds a strike can fly. */
 const AIR_CRAFT = ['Biplane', 'Bomber', 'JetBomber', 'Fighter', 'JetFighter', 'StealthBomber', 'StealthFighter'] as const;
+export type Craft = (typeof AIR_CRAFT)[number];
+const asCraft = (k: string | null | undefined, fallback: Craft): Craft => AIR_CRAFT.find((c) => c === k) ?? fallback;
 /** What flies: by the shooter's kind and era (a city's walls by its owner's era). */
 export type ShotKind = 'arrows' | 'bolts' | 'shot' | 'stone' | 'ball' | 'shell' | 'rocket' | 'drone' | 'bombs';
 
@@ -76,6 +78,36 @@ export interface FxClash {
 }
 
 export interface FxDeath { unit: UnitView; t: number; seed: number }
+
+/**
+ * An air strike met in the air (core `air::resolve_ranged_phase`): the striking aircraft flies in from its base, the
+ * defender's Fighter scrambles from its city (or the city's Air Defence opens fire), they trade fire, and whichever
+ * is shot down falls trailing smoke; a striker that survives turns back, its strike not landed. Aircraft never stand
+ * on the map, so this is drawn in the air and never as a ground unit.
+ */
+export interface FxIntercept {
+  striker: Craft;
+  /** The intercepting Fighter's kind; null for a city's Air Defence (guns from the ground). */
+  fighter: Craft | null;
+  strikerId: number;
+  fighterId: number;
+  /** World px (ground under the aircraft): the striker's way in starts from `strikerFrom`; the Fighter's base (or the Air Defence city); where they meet. */
+  strikerFrom: Pt;
+  base: Pt;
+  meet: Pt;
+  meetHex: Hex;
+  /** The striker comes into view, the two meet (first burst), and the exchange is over. */
+  t0: number;
+  tMeet: number;
+  tOut: number;
+  strikerHit: boolean;
+  fighterHit: boolean;
+  strikerDown: boolean;
+  fighterDown: boolean;
+  seed: number;
+}
+/** An aircraft in the air at one moment: ground position (world px), altitude (share of the cruising height), heading, roll and opacity. */
+export interface AirPose { x: number; y: number; alt: number; ang: number; roll: number; alpha: number; smoke: number }
 export interface FxCapture { city: number; at: Pt; t: number; owner: number; razed: boolean; orderedRaze: boolean }
 /** Barbarians loot a capital (core `barbarians::loot_city`): Gold carried from the city out to the raider. */
 export interface FxLoot { city: number; at: Pt; to: Pt; t: number; gold: number; seed: number }
@@ -97,6 +129,7 @@ export interface CombatPlan {
   deaths: FxDeath[];
   captures: FxCapture[];
   loots: FxLoot[];
+  intercepts: FxIntercept[];
   /** Visible Walls damage and the impact that breached the ring. */
   wallBars: Map<number, { max: number }>;
   breaches: { city: number; at: Pt; t: number }[];
@@ -125,6 +158,16 @@ export const CAPTURE_MS = 1300;
 /** How long the looted Gold takes to reach the raider. */
 export const LOOT_MS = 1500;
 const TAIL_MS = 500;
+/** An interception: the striker's way in, the exchange of fire, a fall, the survivors' turn for home, and the gap between two. */
+export const INTERCEPT_APPROACH_MS = 1500;
+export const INTERCEPT_EXCHANGE_MS = 950;
+export const INTERCEPT_FALL_MS = 1400;
+export const INTERCEPT_LEAVE_MS = 1300;
+export const INTERCEPT_GAP_MS = 900;
+/** How long the "Intercepted" plate stays up after the first burst. */
+export const INTERCEPT_LABEL_MS = 2600;
+/** When the last of an interception has left the screen (the plate, a fall's impact smoke, a survivor heading home). */
+export const interceptEnd = (x: FxIntercept) => Math.max(x.tMeet + INTERCEPT_LABEL_MS, x.tOut + INTERCEPT_FALL_MS + 1200, x.tOut + 700 + INTERCEPT_LEAVE_MS);
 
 const key = (h: Hex) => `${h.q},${h.r}`;
 export const world = (h: Hex): Pt => hexToPixel(h, HEX_SIZE);
@@ -151,6 +194,20 @@ export function shotKindFor(kind: UnitKind | null, era: number, siege: string | 
     case 'Biplane': case 'Bomber': case 'JetBomber': case 'Fighter': case 'JetFighter': case 'StealthBomber': case 'StealthFighter': return 'bombs';
     default: return cityShotKind(era);
   }
+}
+
+/** A Battle that is an air strike met in the air: an aircraft fought hand to hand (core plans the duel as a melee). */
+export const isInterception = (e: Event): boolean => e.type === 'Battle' && !e.ranged && !!e.air_strike;
+
+/**
+ * Where an interception happens, as a hex: one tile out from the Fighter's base toward the striker's base (the strike's
+ * target is always within the Fighter's guard range, so the meeting is near its base); on the base when the striker's
+ * base is unseen or the Air Defence's own city. The map cue and the animation both use it.
+ */
+export function interceptionHex(e: Extract<Event, { type: 'Battle' }>): Hex {
+  const from = e.attacker_at;
+  if (!from || distance(from, e.at) < 2) return e.at;
+  return neighbors(e.at).reduce((best, h) => (distance(h, from) < distance(best, from) ? h : best));
 }
 
 /** A city's walls fire by its owner's era (0-based): arrows, then bolts, cannon and shells. */
@@ -182,7 +239,7 @@ export function buildCombatPlan(events: Event[], before: PlayerView | null, afte
       if (moved.has(e.unit)) { round++; moved = new Set(); }
       moved.add(e.unit);
       steps.push({ unit: e.unit, from: e.from, to: e.to, round });
-    } else if (e.type === 'Battle' && !e.ranged) battleRound.set(i, round);
+    } else if (e.type === 'Battle' && !e.ranged && !isInterception(e)) battleRound.set(i, round);
   });
   const rounds = steps.length ? Math.max(...steps.map((s) => s.round)) + 1 : 0;
 
@@ -224,7 +281,37 @@ export function buildCombatPlan(events: Event[], before: PlayerView | null, afte
     impact.set(i, launch + flight);
     firstAt(e.at, launch + flight);
   });
-  const volley = shots.length ? Math.max(...shots.map((s) => s.launch + s.flight)) + VOLLEY_TAIL_MS : 0;
+  // Interceptions fly in the same ranged phase, one after another so each exchange reads on its own.
+  const intercepts: FxIntercept[] = [];
+  const inAir = new Set<number>();
+  events.forEach((e, i) => {
+    if (e.type !== 'Battle' || !isInterception(e) || e.defender.kind !== 'Unit') return;
+    const strikerId = attackerUnit(e.attacker) ?? -1;
+    const d = e.defender;
+    const meetHex = interceptionHex(e);
+    const meet = world(meetHex), base = world(e.at);
+    const city = after.cities.find((c) => hexEq(c.pos, e.at)) ?? before?.cities.find((c) => hexEq(c.pos, e.at));
+    // A city's Air Defence fights in a Jet Fighter's place and takes no damage (core `AIR_DEFENCE_INTERCEPTOR`).
+    const airDefence = d.unit_kind === 'JetFighter' && e.damage_to_defender === 0 && !!city && !!city.has_air_defence;
+    // An unseen base: the striker comes in from a little way off, on the side away from the Fighter's base.
+    let strikerFrom = e.attacker_at ? world(e.attacker_at) : null;
+    if (!strikerFrom || Math.hypot(strikerFrom.x - meet.x, strikerFrom.y - meet.y) < HEX_SIZE) {
+      const away = { x: meet.x - base.x, y: meet.y - base.y };
+      const len = Math.hypot(away.x, away.y);
+      strikerFrom = len > 1 ? { x: meet.x + away.x / len * HEX_SIZE * 4, y: meet.y + away.y / len * HEX_SIZE * 4 } : { x: meet.x - HEX_SIZE * 3.6, y: meet.y - HEX_SIZE * 1.4 };
+    }
+    const t0 = intercepts.length * INTERCEPT_GAP_MS;
+    const tMeet = t0 + INTERCEPT_APPROACH_MS;
+    intercepts.push({
+      striker: asCraft(craftOf.get(strikerId), 'Bomber'), fighter: airDefence ? null : asCraft(d.unit_kind, 'Fighter'),
+      strikerId, fighterId: d.unit, strikerFrom, base, meet, meetHex, t0, tMeet, tOut: tMeet + INTERCEPT_EXCHANGE_MS,
+      strikerHit: e.damage_to_attacker > 0, fighterHit: e.damage_to_defender > 0,
+      strikerDown: e.attacker_hp_after <= 0, fighterDown: !airDefence && e.defender_hp_after <= 0, seed: 5 + i * 23,
+    });
+    inAir.add(strikerId); inAir.add(d.unit);
+    firstAt(meetHex, tMeet + INTERCEPT_EXCHANGE_MS);
+  });
+  const volley = Math.max(shots.length ? Math.max(...shots.map((s) => s.launch + s.flight)) + VOLLEY_TAIL_MS : 0, ...intercepts.map((x) => x.tOut + VOLLEY_TAIL_MS));
   const stepMs = rounds ? Math.min(STEP_MS, MOVE_BUDGET_MS / rounds) : STEP_MS;
 
   const moves = new Map<number, FxStep[]>();
@@ -246,7 +333,7 @@ export function buildCombatPlan(events: Event[], before: PlayerView | null, afte
   const ARMOUR = new Set<UnitKind>(['EarlyTank', 'Tank', 'MainBattleTank', 'AutonomousArmour']);
   const clashes: FxClash[] = [];
   events.forEach((e, i) => {
-    if (e.type !== 'Battle' || e.ranged) return;
+    if (e.type !== 'Battle' || e.ranged || isInterception(e)) return;
     const r = battleRound.get(i) ?? 0;
     const id = attackerUnit(e.attacker);
     const a = unitOf(id);
@@ -314,7 +401,8 @@ export function buildCombatPlan(events: Event[], before: PlayerView | null, afte
   const deaths: FxDeath[] = [];
   const ghosts = new Map<number, UnitView>();
   events.forEach((e, i) => {
-    if (e.type !== 'UnitDestroyed') return;
+    // An aircraft shot down in the air falls in its interception, not as a figure toppling at its base.
+    if (e.type !== 'UnitDestroyed' || inAir.has(e.unit)) return;
     let t = -1;
     for (let j = i - 1; j >= 0; j--) {
       const b = events[j];
@@ -359,8 +447,8 @@ export function buildCombatPlan(events: Event[], before: PlayerView | null, afte
   });
 
   // A shot-only turn still leaves 600 ms after the volley marker to read the final impact.
-  const ends = [volley + 100, endMoves, ...clashes.map((c) => c.t + 900), ...deaths.map((d) => d.t + DEATH_MS + 600), ...captures.map((c) => c.t + CAPTURE_MS), ...loots.map((l) => l.t + LOOT_MS + 400), ...breaches.map((b) => b.t + 900)];
-  return { volley, stepMs, total: Math.max(...ends) + TAIL_MS, shots, clashes, deaths, captures, loots, wallBars, breaches, moves, ghosts, cueDelay, hp };
+  const ends = [volley + 100, endMoves, ...clashes.map((c) => c.t + 900), ...deaths.map((d) => d.t + DEATH_MS + 600), ...captures.map((c) => c.t + CAPTURE_MS), ...loots.map((l) => l.t + LOOT_MS + 400), ...breaches.map((b) => b.t + 900), ...intercepts.map(interceptEnd)];
+  return { volley, stepMs, total: Math.max(...ends) + TAIL_MS, shots, clashes, deaths, captures, loots, intercepts, wallBars, breaches, moves, ghosts, cueDelay, hp };
 }
 
 const easeInOut = (k: number) => (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2);
@@ -554,4 +642,108 @@ export function captureTime(plan: CombatPlan, hex: Hex): number | null {
   const at = world(hex);
   const c = plan.captures.find((x) => Math.abs(x.at.x - at.x) < 1 && Math.abs(x.at.y - at.y) < 1);
   return c ? c.t : null;
+}
+
+const INTERCEPT_RUN_HEX = 3.4;
+const TURN_MS = 700;
+const unitDir = (a: Pt, b: Pt): Pt => { const d = Math.hypot(b.x - a.x, b.y - a.y); return d > 0.5 ? { x: (b.x - a.x) / d, y: (b.y - a.y) / d } : { x: 1, y: 0 }; };
+const turnSide = (x: FxIntercept) => (rnd(x.seed, 1) < 0.5 ? -1 : 1);
+
+/** A shot-down aircraft: it keeps some way on, loses height ever faster, yaws and rolls, trailing smoke; null once it has hit the ground. */
+function fallPose(p: Pt, u: Pt, speed: number, dt: number, side: number): AirPose | null {
+  const k = dt / INTERCEPT_FALL_MS;
+  if (k > 1) return null;
+  const run = speed * dt * (1 - 0.45 * k);
+  return { x: p.x + u.x * run, y: p.y + u.y * run, alt: 1 - k * k, ang: Math.atan2(u.y, u.x) + side * 0.7 * k, roll: side * k * 2.4, alpha: Math.min(1, (1 - k) * 12), smoke: 1 };
+}
+
+/** A survivor breaking off: a banked half-turn toward `side`, then away the way it came, fading out; null once gone. */
+function breakPose(p: Pt, u: Pt, speed: number, dt: number, side: number, smoke: number): AirPose | null {
+  const R = speed * TURN_MS / Math.PI;
+  const perp = { x: -u.y * side, y: u.x * side };
+  if (dt <= TURN_MS) {
+    const phi = Math.PI * easeInOut(dt / TURN_MS);
+    const h = { x: u.x * Math.cos(phi) + perp.x * Math.sin(phi), y: u.y * Math.cos(phi) + perp.y * Math.sin(phi) };
+    return { x: p.x + u.x * R * Math.sin(phi) + perp.x * R * (1 - Math.cos(phi)), y: p.y + u.y * R * Math.sin(phi) + perp.y * R * (1 - Math.cos(phi)), alt: 1, ang: Math.atan2(h.y, h.x), roll: side * 0.5 * Math.sin(phi), alpha: 1, smoke };
+  }
+  const after = dt - TURN_MS;
+  const alpha = 1 - after / INTERCEPT_LEAVE_MS;
+  if (alpha <= 0) return null;
+  const back = speed * 1.3 * after;
+  return { x: p.x + perp.x * 2 * R - u.x * back, y: p.y + perp.y * 2 * R - u.y * back, alt: 1, ang: Math.atan2(-u.y, -u.x), roll: 0, alpha, smoke: smoke * alpha };
+}
+
+/**
+ * Both aircraft of an interception at `t` ms (null: not in the air or not on screen at that moment). Ground positions in
+ * world px; the drawing lifts each by its altitude. Pure, so the sequence is tested without a canvas.
+ */
+export function interceptPoses(x: FxIntercept, t: number): { striker: AirPose | null; fighter: AirPose | null } {
+  const u = unitDir(x.strikerFrom, x.meet);
+  const ang = Math.atan2(u.y, u.x);
+  const run = HEX_SIZE * INTERCEPT_RUN_HEX;
+  const speed = run / INTERCEPT_APPROACH_MS;
+  const cruise = speed * 0.7;
+  const side = turnSide(x);
+  const perp = { x: -u.y, y: u.x };
+  const strikerIn = (tt: number): Pt => {
+    const dt = Math.min(tt, x.tOut) - x.tMeet;
+    return { x: x.meet.x + u.x * cruise * dt, y: x.meet.y + u.y * cruise * dt };
+  };
+  let striker: AirPose | null = null;
+  if (t >= x.t0) {
+    if (t <= x.tMeet) {
+      const k = (t - x.t0) / INTERCEPT_APPROACH_MS;
+      striker = { x: x.meet.x - u.x * run * (1 - k), y: x.meet.y - u.y * run * (1 - k), alt: 1, ang, roll: 0, alpha: Math.min(1, k * 5), smoke: 0 };
+    } else if (t <= x.tOut) {
+      const p = strikerIn(t);
+      striker = { ...p, alt: 1, ang, roll: 0, alpha: 1, smoke: x.strikerHit && t > x.tMeet + 300 ? 0.45 : 0 };
+    } else {
+      const p = strikerIn(x.tOut);
+      striker = x.strikerDown ? fallPose(p, u, cruise, t - x.tOut, side) : breakPose(p, u, cruise, t - x.tOut, side, x.strikerHit ? 0.45 : 0);
+    }
+  }
+  let fighter: AirPose | null = null;
+  if (x.fighter) {
+    // It flies out at the striker, wheels round and settles off its flank and a little behind, guns on it.
+    const wing = -side;
+    const flank = (tt: number): Pt => { const p = strikerIn(tt); return { x: p.x - u.x * HEX_SIZE * 1.05 + perp.x * wing * HEX_SIZE * 0.85, y: p.y - u.y * HEX_SIZE * 1.05 + perp.y * wing * HEX_SIZE * 0.85 }; };
+    const aimAt = (f: Pt, tt: number) => { const p = strikerIn(tt); const a = Math.atan2(p.y - f.y, p.x - f.x); let d = a - ang; d = Math.atan2(Math.sin(d), Math.cos(d)); return ang + d * 0.5; };
+    const tL = x.tMeet - FIGHTER_CLIMB_MS;
+    if (t >= tL && t <= x.tMeet) {
+      const k = (t - tL) / FIGHTER_CLIMB_MS;
+      const e = 1 - (1 - k) * (1 - k);
+      const T = flank(x.tMeet);
+      const dir = unitDir(x.base, T);
+      const climb = Math.atan2(dir.y, dir.x);
+      // The wheel onto the striker's heading over the last part of the climb, always turning toward its own wing.
+      let turn = aimAt(T, x.tMeet) - climb;
+      turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+      if (Math.sign(turn) !== wing && Math.abs(turn) > 0.3) turn += wing * Math.PI * 2;
+      const blend = easeInOut(clamp01((k - 0.45) / 0.55));
+      // Bowed out toward its wing as it wheels, so the turn reads as a turn.
+      const bow = Math.sin(Math.PI * k) * HEX_SIZE * 0.5;
+      fighter = { x: x.base.x + (T.x - x.base.x) * e + perp.x * wing * bow, y: x.base.y + (T.y - x.base.y) * e + perp.y * wing * bow, alt: 0.3 + 0.7 * e, ang: climb + turn * blend, roll: wing * 0.6 * Math.sin(Math.PI * blend), alpha: Math.min(1, k * 6), smoke: 0 };
+    } else if (t > x.tMeet && t <= x.tOut) {
+      const f = flank(t);
+      fighter = { ...f, alt: 1, ang: aimAt(f, t), roll: 0, alpha: 1, smoke: x.fighterHit && t > x.tMeet + 450 ? 0.4 : 0 };
+    } else if (t > x.tOut) {
+      const p = flank(x.tOut);
+      fighter = x.fighterDown ? fallPose(p, u, cruise, t - x.tOut, wing) : breakPose(p, u, cruise * 1.25, t - x.tOut, wing, x.fighterHit ? 0.4 : 0);
+    }
+  }
+  return { striker, fighter };
+}
+/** How long the Fighter takes from its base to the striker's tail. */
+export const FIGHTER_CLIMB_MS = 1100;
+
+/** The bursts of the exchange (ms from the meeting): the Fighter's guns, or the Air Defence's, three times over. */
+export const INTERCEPT_BURSTS = [0, 340, 680];
+/** Where a shot-down aircraft hits the ground, and when; null when neither is shot down there. */
+export function interceptImpacts(x: FxIntercept): { at: Pt; t: number }[] {
+  const out: { at: Pt; t: number }[] = [];
+  const end = x.tOut + INTERCEPT_FALL_MS - 1;
+  const p = interceptPoses(x, end);
+  if (x.strikerDown && p.striker) out.push({ at: { x: p.striker.x, y: p.striker.y }, t: x.tOut + INTERCEPT_FALL_MS });
+  if (x.fighterDown && p.fighter) out.push({ at: { x: p.fighter.x, y: p.fighter.y }, t: x.tOut + INTERCEPT_FALL_MS });
+  return out;
 }

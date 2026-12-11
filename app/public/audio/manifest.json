@@ -1967,5 +1967,33 @@
     "rationale": "Rocket Artillery launches a missile salvo (take 2).",
     "modified": "extracted audio from Google Flow Veo 3.1 clip (1.54-2.45 s), 5 ms fade-in and 40 ms fade-out; static gain -0.7 dB (now -20.1 LUFS, -6.2 dBTP); mixed to mono, resampled to 44.1 kHz, encoded as AAC-LC 64 kb/s .m4a; metadata stripped",
     "gain": 0.64
+  },
+  {
+    "file": "fx/air-guns-1.m4a",
+    "events": [
+      "fx:airGuns:1"
+    ],
+    "title": "Heavy machine gun (mgheavy.ogg)",
+    "author": "the Warzone 2100 Project",
+    "source": "https://archive.ubuntu.com/ubuntu/pool/universe/w/warzone2100/warzone2100-data_4.4.2-1build3_all.deb (usr/share/games/warzone2100/base.wz: audio/sfx/weapons/mgheavy.ogg)",
+    "attribution": "\"Heavy machine gun (mgheavy.ogg)\" by the Warzone 2100 Project (https://wz2100.net/), GPL v2 or later (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html), edited for Legatum",
+    "rationale": "An aircraft's machine guns, when a Fighter or an Air Defence meets an air strike.",
+    "license": "GPL-2.0-or-later",
+    "modified": "silence trimmed, cut to at most 1.1 s with a 0.25 s fade-out, 3 ms fade-in and 10 ms fade-out; static gain -6.6 dB (now -20.2 LUFS, -4.9 dBTP); mixed to mono, resampled to 44.1 kHz, encoded as AAC-LC 64 kb/s .m4a; metadata stripped",
+    "gain": 0.64
+  },
+  {
+    "file": "fx/air-guns-2.m4a",
+    "events": [
+      "fx:airGuns:2"
+    ],
+    "title": "Assault gun (asltmg.ogg)",
+    "author": "the Warzone 2100 Project",
+    "source": "https://archive.ubuntu.com/ubuntu/pool/universe/w/warzone2100/warzone2100-data_4.4.2-1build3_all.deb (usr/share/games/warzone2100/base.wz: audio/sfx/weapons/asltmg.ogg)",
+    "attribution": "\"Assault gun (asltmg.ogg)\" by the Warzone 2100 Project (https://wz2100.net/), GPL v2 or later (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html), edited for Legatum",
+    "rationale": "An aircraft's machine guns, when a Fighter or an Air Defence meets an air strike.",
+    "license": "GPL-2.0-or-later",
+    "modified": "silence trimmed, cut to at most 1.1 s with a 0.25 s fade-out, 3 ms fade-in and 10 ms fade-out; static gain -7.4 dB (now -20.3 LUFS, -7.0 dBTP); mixed to mono, resampled to 44.1 kHz, encoded as AAC-LC 64 kb/s .m4a; metadata stripped",
+    "gain": 0.65
   }
 ]
