@@ -16,6 +16,7 @@ import { loadTerrainSprites } from './map/terrainVariant';
 import { loadWasmModule, wasmAvailable } from './wasmClient';
 import { CrashCard, RootErrorBoundary, installGlobalErrorHandlers } from './ui/CrashScreen';
 import './phonePregame.css';
+import './phonePolishPregame.css';
 
 // First, so an error anywhere below is logged and a fatal one reaches the crash card, not a blank page.
 installGlobalErrorHandlers();

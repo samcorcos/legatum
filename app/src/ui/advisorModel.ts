@@ -289,7 +289,7 @@ function unitSuggestion(ctx: AdvisorContext, unit: UnitView, order?: Order): Sug
   const base = { id: `unit:${unit.id}`, current, steps: [first], why: order ? advisorWhy(order, ctx.view, undefined, unit, ctx.forecast, ctx.orders) : 'Each unit needs an order this turn.' };
   const canFortify = canUnitFortify(ctx.view, unit);
   const idleAction = canFortify ? 'Fortify' : 'Sleep';
-  if (!order) return { ...base, title: `Give your ${name} an order`, steps: [first, { instruction: `${ctx.touch ? 'Tap' : 'Click'} ${idleAction}, or move it, or press Space to skip.`, target: control('fortify') }] };
+  if (!order) return { ...base, title: `Give your ${name} an order`, steps: [first, { instruction: ctx.touch ? `Tap ${idleAction}, or move it, or tap Skip this turn.` : `Click ${idleAction}, or move it, or press Space to skip.`, target: control('fortify') }] };
   if (order.type === 'MoveUnit' || order.type === 'MoveUnitPath' || order.type === 'RangedAttack') {
     const at = order.type === 'RangedAttack' ? order.target : order.to;
     const enemy = ctx.view.units.find((u) => hexEq(u.pos, at) && otherSide(ctx.view, u.owner));
@@ -409,7 +409,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
       nextTech &&
       ((ctx.techOpen && queue.length === 1) || (ctx.researchQueueDrained && queue.length === 0))) {
     return { id: 'researchQueue', title: 'Queue your research', acknowledge: true, current: ctx.techOpen ? 1 : 0,
-      why: queue.length ? 'Queued technologies keep research moving. Clicking a later technology sets your path there; Shift+click or + adds to your queue.' : 'Choose a technology to resume research.',
+      why: queue.length ? (ctx.touch ? 'Queued technologies keep research moving. Tapping a later technology sets your path there; + adds it to your queue.' : 'Queued technologies keep research moving. Clicking a later technology sets your path there; Shift+click or + adds to your queue.') : 'Choose a technology to resume research.',
       steps: [{ instruction: `${ctx.touch ? 'Tap' : 'Click'} Research at the top.`, target: control('research') },
         { instruction: queue.length
           ? `${ctx.touch ? 'Tap' : 'Click'} + on ${TECH_NAME[nextTech]} to queue it next.`

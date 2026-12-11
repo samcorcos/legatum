@@ -17,6 +17,7 @@ import { eraArt } from './eraArt';
 import { PEACE_OFFER, WAR_REPLY } from './greetings';
 import './peaceTalks.css';
 import { DealTable } from './DealTable';
+import { keepNameTogether } from '../ui/nameWrap';
 
 function focusables(root: HTMLElement): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>(
@@ -214,7 +215,7 @@ export function WarPlate({ view, team, attackText, confirmLabel = 'Declare War',
   return <Plate view={view} team={team} mode="war" onClose={onClose}>
     <Top view={view} team={team} war />
     <main className="pt-main"><People view={view} team={team} /><div className="pt-content">
-      <h1>Declare War on {empireTitle(view, team)}?</h1>
+      <h1>Declare War on {keepNameTogether(empireTitle(view, team))}?</h1>
       {lead && <blockquote>“{WAR_REPLY[lead.faction]}”</blockquote>}
       <section className="pt-war-box"><h2>What happens</h2>{lines.map((line) => <p key={line}>{line}</p>)}
         {launch && <p className="pt-war-bad" data-testid="war-coalition-launch"><ToneIcon tone="bad" size={11} /> {launch}</p>}

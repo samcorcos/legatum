@@ -1256,7 +1256,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
           ? <p className="hint" data-testid="wonder-limit-used">You built your world wonder: {baseItemName({ kind: 'Building', building: ownCompletedWonder.completed }, faction)}. Capture a wonder's city to hold more.</p>
           : availableWonderCards.length + unavailableWonderCards.length === 0
             ? <p className="hint" data-testid="wonders-all-built">Every world wonder has been built. Capture a wonder's city to hold its VP.</p>
-            : <Tip as="div" className="hint" content={greatWorkRules(owner?.faction)}>Wonders are built with Production only. One built per empire, each once in the world: choose Build, then click a highlighted tile on the map.</Tip>}
+            : <Tip as="div" className="hint" content={greatWorkRules(owner?.faction)}>Wonders are built with Production only. One built per empire, each once in the world: choose Build, then pick a highlighted tile on the map.</Tip>}
         {availableWonderCards.length > 0 && <div className="prod-list">{availableWonderCards}</div>}
         {unavailableWonderCards.length > 0 && <>
           <button type="button" className="prod-unavailable-toggle" aria-expanded={unavailableWondersOpen} aria-controls={`unavailable-wonders-${city.id}`}

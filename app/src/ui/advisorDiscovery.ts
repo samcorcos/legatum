@@ -309,7 +309,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       return lesson(
         'quickTrade',
         'Compare prices in Quick deals',
-        'Quick deals shows every empire’s price for Open Borders, Peace and an Alliance. Click a price to open that deal.',
+        `Quick deals shows every empire’s price for Open Borders, Peace and an Alliance. ${click} a price to open that deal.`,
         [{ instruction, target: control('diplomacy') }],
         0,
       );

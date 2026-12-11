@@ -22,6 +22,7 @@ import { useSiteBuilds } from '../ui/useSiteBuilds';
 import { OpenGamesList } from '../ui/OpenGamesList';
 import { MIN_SEATS } from '../lobby';
 import { MAX_PLAYERS } from '../gameSetup';
+import { usePhoneLayout } from '../ui/usePhoneLayout';
 
 /** Autosaves (by save time) that failed to open as an older version's save, so Continue can't repeat the failure. */
 const olderAutosaves = new Set<string>();
@@ -269,7 +270,11 @@ function MultiplayerMenu({ hostSave, onBack }: { hostSave: SaveFile | null; onBa
   const savePrimary = !views && (!!hostSave || resuming === 'failed') && !hostPrimary;
   // The doors are equal until the game knows which one this player needs: after a refusal Host Game cannot fix,
   // Join is the way on.
-  const joinPrimary = !views && !busy && !savePrimary && hostCannotRetry;
+  // A phone shows one door above the other, so it always marks one: Join when a hosted game is listed, else Host.
+  const phone = usePhoneLayout();
+  const phoneDefault = phone && !views && !busy && !savePrimary && !hostPrimary && !hostCannotRetry && !hostSave;
+  const joinPrimary = (!views && !busy && !savePrimary && hostCannotRetry) || (phoneDefault && !!openGames);
+  const hostDefault = phoneDefault && !openGames;
   const hostOnline = async () => {
     if (codeNote) return;
     const who = name.trim().slice(0, MAX_PLAYER_NAME) || DEFAULT_PLAYER_NAME;
@@ -363,7 +368,7 @@ function MultiplayerMenu({ hostSave, onBack }: { hostSave: SaveFile | null; onBa
                     </span>
                   </button>
                 ) : (
-                  <button className={`btn big mp-door-main ${hostPrimary ? 'primary' : ''}`} disabled={busy || !!codeNote} onClick={hostOnline}>
+                  <button className={`btn big mp-door-main ${hostPrimary || hostDefault ? 'primary' : ''}`} disabled={busy || !!codeNote} onClick={hostOnline}>
                     Host Game
                     <span className="btn-sub">
                       {hosting === 'starting' ? <><span className="spinner" /> Opening your game…</>

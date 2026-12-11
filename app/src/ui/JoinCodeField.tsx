@@ -14,6 +14,8 @@ export function JoinCodeField() {
   const wrong = rejected !== null && text === rejected;
   useEffect(() => {
     // The box is the next thing to do on a locked game: focus it on arrival, and again (text selected) after a wrong code.
+    // Not on arrival on a touch screen: focus there pops the keyboard up over the seats before the player asked to type.
+    if (!wrong && globalThis.matchMedia?.('(pointer: coarse)').matches) return;
     input.current?.focus();
     if (wrong) input.current?.select();
   }, [wrong]);

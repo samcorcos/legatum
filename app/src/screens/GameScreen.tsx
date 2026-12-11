@@ -95,6 +95,7 @@ import { ReclaimSeatButton } from '../ui/ReclaimSeatButton';
 import '../ui/sidebar.css';
 import '../ui/phoneLayout.css';
 import '../ui/phoneViews.css';
+import '../ui/phonePolishViews.css';
 import '../ui/phonePolishHud.css';
 import { PhoneSheet } from '../ui/PhoneSheet';
 

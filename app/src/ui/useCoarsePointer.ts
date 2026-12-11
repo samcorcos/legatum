@@ -16,3 +16,8 @@ export function useCoarsePointer(any = false) {
   }, [query]);
   return coarse;
 }
+
+/** The same question once, outside React's state (a line of player text read at render). */
+export function coarsePointer(): boolean {
+  return !!globalThis.matchMedia?.('(pointer: coarse)').matches;
+}

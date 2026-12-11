@@ -29,7 +29,7 @@ import { bankruptcyWarning, FORECAST_ASSUMPTIONS, idleProductionWarning, wounded
 import { usePhoneLayout } from './usePhoneLayout';
 import { useReducedMotion } from './useReducedMotion';
 import { motionStill } from './motion';
-import { useCoarsePointer } from './useCoarsePointer';
+import { coarsePointer, useCoarsePointer } from './useCoarsePointer';
 import { useAdvisor } from './advisorModel';
 import { LastTurnButton } from './TurnReport';
 import { useScrollHint } from './useScrollHint';
@@ -237,7 +237,7 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, race }: { phoneDe
   } else if (ready[seat]) {
     cta = {
       label: waitingOn.length === 0 ? 'Resolving…' : `Waiting for ${waitingOn.join(', ')}…`,
-      sub: 'Click to keep planning',
+      sub: coarsePointer() ? 'Tap to keep planning' : 'Click to keep planning',
       onClick: () => toggleReady(seat),
       kind: 'waiting',
     };

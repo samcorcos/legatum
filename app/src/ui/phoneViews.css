@@ -7,7 +7,7 @@
  */
 @media (max-width: 699px) {
   /* ---------- Shared: full-screen sheets ---------- */
-  html :is(.diplo-head, .sl-head, .co-head, .guide-head) { padding-top: max(8px, env(safe-area-inset-top, 0px)); }
+  html :is(.diplo-head, .sl-head, .co-head, .guide-head) { padding-top: calc(env(safe-area-inset-top, 0px) + 8px); }
   html :is(.diplo-close, .vh-close, .co-close, .guide-close) { min-height: 44px; min-width: 64px; padding-inline: 12px; font-size: 12px; }
 
   /* ---------- Diplomacy: one page at a time (the list of empires, or one empire with a way back) ---------- */
@@ -137,8 +137,6 @@
   html .co-table thead th { position: static; flex: none; width: auto !important; border: 0; background: transparent; }
   html .co-table thead th.co-go, html .co-table thead th:empty { display: none; }
   html .co-table thead th:last-child:not(:has(button)) { display: none; }
-  html .co-sort { width: auto; min-height: 40px; padding: 4px 12px; border: 1px solid var(--rule-2); border-radius: 999px; background: var(--panel); font-size: 12px; white-space: nowrap; }
-  html .co-table th.sorted .co-sort, html .co-table th[aria-sort="ascending"] .co-sort, html .co-table th[aria-sort="descending"] .co-sort { border-color: var(--ink); color: var(--ink); background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
   html .co-table thead th.co-select { padding: 0 !important; }
   html .co-select input { width: 26px; height: 26px; }
   html .co-table thead th.co-select { display: grid; place-items: center; width: 44px !important; height: 44px; }
@@ -169,7 +167,7 @@
 
 @media (max-width: 699px) {
   /* ---------- End of the game: the reveal ---------- */
-  html .gr-stage { padding: max(16px, env(safe-area-inset-top, 0px)) 16px max(16px, env(safe-area-inset-bottom, 0px)); max-height: 100dvh; align-content: start; }
+  html .gr-stage { padding: calc(env(safe-area-inset-top, 0px) + 12px) 16px max(16px, env(safe-area-inset-bottom, 0px)); max-height: 100dvh; align-content: start; }
   html .gameover.go-end .gr-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   html .gameover.go-end .gr-actions .btn { min-height: 44px; justify-content: center; text-align: center; white-space: normal; padding-inline: 10px; font-size: 12px; }
   html .gameover.go-end .gr-actions .btn.primary { grid-column: 1 / -1; min-height: 48px; font-size: 13px; }
@@ -179,14 +177,14 @@
 
   /* ---------- End of the game: the report is one scrolling page with its actions pinned at the bottom ---------- */
   html dialog.gameover.go-report { inset: 0; width: 100vw; height: 100dvh; max-height: none; margin: 0; border: 0; }
-  html .pg { height: 100%; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: max(12px, env(safe-area-inset-top, 0px)) 14px 0; }
+  html .pg { height: 100%; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: calc(env(safe-area-inset-top, 0px) + 8px) 14px 0; }
   html .pg-head { flex: none; column-gap: 12px; }
   html .pg-hero { --pw: 52px; --ph: 64px; }
   html .pg-title .go-kicker { font-size: 11px; }
   html .gameover.go-end .pg-title h1 { font-size: 34px; }
   html .gameover.go-end .pg-reason { font-size: 15px; }
   html .gameover.go-end .pg-partial, html .gameover.go-end .pg-note { font-size: 12px; }
-  html .pg-tabs { position: sticky; top: calc(-1 * max(12px, env(safe-area-inset-top, 0px))); z-index: 3; margin-inline: -14px; padding: 0 14px; background: var(--panel); }
+  html .pg-tabs { position: sticky; top: -8px; z-index: 3; margin-inline: -14px; padding: 0 14px; background: var(--panel); }
   html .pg-tab-btn { min-height: 44px; padding-inline: 12px; font-size: 13px; }
   html .pg-body { flex: none; display: block; padding-top: 10px; }
   html .pg-tab { flex: none; display: flex; gap: 8px; }
@@ -228,7 +226,7 @@
 
 @media (max-width: 699px) {
   /* ---------- Research ---------- */
-  html .research-takeover .modal-head { padding: max(8px, env(safe-area-inset-top, 0px)) 14px 8px; }
+  html .research-takeover .modal-head { padding: calc(env(safe-area-inset-top, 0px) + 8px) 14px 8px; }
   html .research-takeover .research-head-main > .muted { font-size: 12px; }
   html .research-takeover .modal-head .btn { min-height: 44px; }
   html .tree-toolbar { padding: 4px 14px; }

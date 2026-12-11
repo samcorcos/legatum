@@ -1,0 +1,136 @@
+/*
+ * Phone portrait, second pass (UI review 2026-12-11) for the views opened from a game: Research, Cities, the end of the
+ * game, Diplomacy titles and the era takeover. Every rule sits under the phone query; `html` prefixes win over
+ * component sheets that load later in lazy chunks. Desktop layouts are untouched.
+ */
+
+@media (max-width: 699px) {
+  /* ---------- Cities: one sort control (a native select and an order button), square like every other control ---------- */
+  html .co-table thead { display: none; }
+  html .co-phone-sort { display: flex; flex: none; align-items: center; gap: 8px; padding: 8px 14px 8px 6px; border-bottom: 1px solid var(--rule-2); background: var(--panel-2); }
+  html .co-phone-sort .co-all { display: grid; place-items: center; flex: none; width: 44px; height: 44px; }
+  html .co-phone-sort .co-all input { width: 26px; height: 26px; margin: 0; }
+  html .co-sort-pick { display: flex; flex: 1 1 0; align-items: center; gap: 8px; min-width: 0; font: 600 12px/1.2 var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
+  html .co-sort-pick span { flex: none; }
+  html .co-tabs .btn { font-size: 12px; }
+  html .co-idle-mark { font-size: 12px; }
+  /* 16 px: anything smaller makes iOS zoom the page when the picker opens. */
+  html .co-sort-pick select { flex: 1 1 auto; min-width: 0; min-height: 44px; width: 100%; padding: 0 26px 0 10px; border: 1px solid var(--rule-2); border-radius: 0; background-color: var(--panel); color: var(--ink); font: 600 16px/1.2 var(--sans); letter-spacing: 0; text-transform: none; }
+  html .co-sort-dir { flex: none; display: grid; place-items: center; width: 44px; min-height: 44px; padding: 0; border: 1px solid var(--rule-2); border-radius: 0; background: var(--panel); color: var(--ink); }
+  /* Automate shows once a city is checked: no row of greyed buttons before there is anything to automate. */
+  html .co-automation:not([data-chosen]) { display: none; }
+  html .co-automation .btn:disabled { border-style: solid; background: transparent; }
+}
+
+@media (max-width: 699px) {
+  /* ---------- End of the game: one pinned primary; the other ways out wait at the end of the page ---------- */
+  html .gameover .go-kicker { text-wrap: balance; }
+  html .pg-actions.go-actions { display: block; }
+  html .pg-actions .btn, html .pg-actions .btn.primary { width: 100%; min-height: 48px; font-size: 13px; letter-spacing: .06em; }
+  html .pg-more-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 18px 0 4px; padding-top: 14px; border-top: 1px solid var(--rule-2); }
+  html .pg-more-actions .btn { min-height: 44px; justify-content: center; text-align: center; white-space: normal; padding-inline: 8px; font-size: 13px; line-height: 1.2; }
+  html .pg-more-actions .btn:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  /* The measures are one sideways strip, never a block of wrapped buttons. */
+  html .pg-switch { display: flex; flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; scrollbar-width: none; margin-inline: -14px; padding: 2px 14px; }
+  html .pg-switch::-webkit-scrollbar { display: none; }
+  html .pg-switch .pg-seg { flex: none; min-height: 44px; white-space: nowrap; }
+  /* The reveal: only See the game report is pinned; the rest scroll in under the standings. */
+  html .gameover.go-end .gr-actions { display: block; }
+  html .gameover.go-end .gr-actions .btn.primary { width: 100%; }
+  html .gameover.go-end .gr-row .go-name small { font-size: 12px; }
+  html .gr-more-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 0 max(8px, env(safe-area-inset-bottom, 0px)); }
+  html .gr-more-actions .btn { min-height: 44px; justify-content: center; text-align: center; white-space: normal; padding-inline: 10px; font-size: 13px; line-height: 1.2; }
+  html .gr-more-actions .btn:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  /* Small print in Diplomacy's grid and the Score ledger reads at 12 px. */
+  html .relations-cell small, html .sl-public { font-size: 12px; }
+  html .pg-head .rb-text, html .pg-count, html .pg-table thead th, html .pg-table thead th span, html .pg-table td small, html .pg-row-who small { font-size: 12px; }
+  html .sl-mini-meter { height: 15px; }
+  html .sl-mini-meter b { font-size: 12px; line-height: 15px; }
+}
+
+@media (max-width: 699px) {
+  /* ---------- Research: each era is a list of technology cards; the chosen one waits in a peek at the thumb ---------- */
+  html .tech-modal .modal-foot { display: none; }
+  html .tree-toolbar { gap: 8px; min-height: 52px; padding: 4px 8px 4px 14px; border-bottom: 1px solid var(--rule-2); }
+  html .tree-toolbar > .btn { flex: none; min-height: 44px; padding-inline: 10px; font-size: 12px; }
+  html .tree-workspace, html .tree-workspace.details-hidden { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  html .tree-list { overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; scrollbar-gutter: auto; padding-bottom: 24px; }
+  html .tree-list-era { position: relative; padding: 0 14px 14px; }
+  html .tree-list-era .tree-era-head { position: sticky; top: 0; z-index: 4; height: auto; margin: 0 -14px 4px; padding: 8px 14px 7px; border-bottom: 1px solid var(--rule-2); background: var(--panel); }
+  html .tree-list-era.current .tree-era-head { border-bottom: 2px solid var(--gold, #a98b43); }
+  html .tree-list-era .tree-era-head b, html .tree-list-era .tree-era-head span { position: static; max-width: none; }
+  html .tree-list-era .tree-era-head span { font-size: 12px; }
+  html .tree-list .tree-node-wrap { position: relative; margin-top: 10px; }
+  html .tree-list .tree-node-wrap > .tree-node { position: relative; width: 100%; height: auto; min-height: 64px; padding: 10px 12px 11px; gap: 6px; scroll-margin: 64px 0 12px; }
+  html .tree-list .tree-node.researching, html .tree-list .tree-node.selected { padding: 9px 11px 10px; }
+  html .tree-list .tree-node-wrap.can-add > .tree-node { padding-right: 62px; }
+  html .tree-list .tn-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 10px; }
+  html .tree-list .tn-head b { font-size: 20px; }
+  html .tree-list .tn-meta { margin-right: 22px; font-size: 12px; }
+  html .tree-list .tn-benefits { overflow: visible; font-size: 13px; gap: 5px 12px; }
+  html .tree-list .tn-needs { font: italic 12.5px/1.3 var(--sans); color: var(--ink-2); }
+  html .tree-list .tn-badge { top: -8px; right: -6px; }
+  /* + Queue: a 44 px square at the card's right edge (no hover on a phone, so it always shows). */
+  html .tree-list .tree-node-wrap.can-add .tn-add-queue { top: 50%; right: 8px; width: 44px; height: 44px; min-width: 44px; padding: 0; border-radius: 2px; transform: translateY(-50%); background: var(--panel); }
+  html .tree-list .tn-add-queue .tn-add-label { display: none; }
+  html .tree-list .tn-add-plus { font-size: 22px; font-weight: 600; }
+  html .tree-list .tree-node-wrap.can-add .tn-meta { margin-right: 0; }
+
+  /* The peek: one row (what is chosen, and the one thing to do about it); a tap opens the details above it. */
+  html .tree-inspector { position: relative; z-index: 5; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto; align-items: center; min-height: 0;
+    border-top: 1px solid var(--rule-2); background: var(--field); box-shadow: 0 -10px 18px -12px rgb(43 36 25 / .45); padding-bottom: env(safe-area-inset-bottom, 0px); }
+  html .tree-peek-toggle { grid-column: 1; grid-row: 1; display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 64px; padding: 8px 6px 8px 14px; border: 0; background: none; color: var(--ink); text-align: left; cursor: pointer; }
+  html .tree-peek-text { display: flex; flex: 1 1 auto; flex-direction: column; gap: 1px; min-width: 0; }
+  html .tree-peek-eyebrow { font: 600 12px/1.2 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
+  html .tree-peek-name { font: 600 20px/1.1 var(--display); overflow-wrap: anywhere; }
+  html .tree-peek-meta { font: 12.5px/1.3 var(--sans); color: var(--ink-2); }
+  html .tree-peek-more { display: inline-flex; flex: none; flex-direction: column; align-items: center; gap: 2px; font: 600 12px/1 var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
+  html .tree-inspector .tree-action { grid-column: 2; grid-row: 1; flex-direction: row; align-items: center; gap: 8px; padding: 8px 14px 8px 4px; border: 0; }
+  html .tree-inspector .tree-action > b, html .tree-inspector .tree-action > p { display: none; }
+  html .tree-inspector .tree-action .btn { flex: none; width: auto; min-height: 44px; padding-inline: 16px; font-size: 13px; }
+  html .tree-inspector .tree-action .tree-remove { display: none; }
+  html .tree-inspector .tree-action:not(:has(.btn)) { display: none; }
+  html .tree-inspector .tree-detail-scroll, html .tree-inspector .tree-peek-cost { display: none; }
+  /* Open: a sheet over the lower part of the list, its details scrolling between the name and the actions. */
+  html .tree-inspector[data-open] { position: absolute; left: 0; right: 0; bottom: 0; max-height: 82%; grid-template-rows: auto auto minmax(0, 1fr) auto; align-items: stretch; }
+  html .tree-inspector[data-open] .tree-peek-toggle { grid-column: 1 / -1; }
+  html .tree-inspector[data-open] .tree-peek-cost { display: block; grid-column: 1 / -1; margin: -4px 0 4px; padding: 0 14px; font: 12.5px/1.3 var(--sans); color: var(--ink-2); }
+  html .tree-inspector[data-open] .tree-detail-scroll { display: block; grid-column: 1 / -1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid var(--rule); }
+  html .tree-inspector[data-open] .tree-action { grid-column: 1 / -1; grid-row: auto; padding: 8px 14px; border-top: 1px solid var(--rule-2); }
+  html .tree-inspector[data-open] .tree-action > b, html .tree-inspector[data-open] .tree-action > p { display: block; flex: 1 1 auto; margin: 0; font-size: 13px; }
+  html .tree-inspector[data-open] .tree-action .tree-remove { display: inline-flex; }
+  html .tree-inspector[data-open] .tree-action:not(:has(.btn)) { display: flex; }
+  html .tree-detail-scroll summary { min-height: 44px; display: flex; align-items: center; }
+}
+
+@media (max-width: 359px) {
+  /* The narrowest phones: the select says what it sorts by on its own. */
+  html .co-sort-pick > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+
+@media (max-width: 699px) {
+  /* ---------- A film that has not started yet never blanks the takeover: the card shows (and animates) under it
+     until the first frame plays, so a film that fails to load (offline, blocked) only ever shows the card. ---------- */
+  html .era-takeover > .et-cine { transition: background-color 240ms ease; }
+  html .era-takeover > .et-cine:not(.live) { background: transparent; }
+  html .era-takeover > .et-cine:not(.live) video { opacity: 0; }
+  html .era-takeover.filming:has(> .et-cine:not(.live)) > :not(.et-cine),
+  html .era-takeover.filming:has(> .et-cine:not(.live)) > :not(.et-cine) * { animation-play-state: running; }
+
+  /* Headings that name an empire or a turn break between words in balanced lines, never with a lone "2?" or "203". */
+  html :is(.pt-layout h1, .dt-card h1, .sl-kick, .co-kick, .pg-title .go-kicker, .et-kicker, .pt-kicker) { text-wrap: balance; }
+}
+
+@media (max-width: 699px) {
+  /* The deal table is one page that scrolls: the two peoples, then the whole deal card (never slid up under the
+     portraits over "Deal with …", never squeezed to its buttons), Cancel and Propose side by side at its end, the primary on the right. */
+  html .peace-talks.deal .pt-terms-main { flex: none; grid-template-rows: auto auto; align-content: start; }
+  html .peace-talks.deal .pt-terms-main > .pt-people { grid-row: 1; }
+  html .peace-talks.deal .pt-terms-main > .pt-deal-card { grid-row: 2; }
+  html .peace-talks.deal .dt-card { max-height: none; overflow: visible; }
+  html .peace-talks.deal .dt-scroll { overflow: visible; }
+  html .peace-talks.deal .dt-scroll::after { display: none; }
+  html .peace-talks.deal .pt-deal-card .pt-actions { flex-direction: row; flex-wrap: wrap; gap: 8px; }
+  html .peace-talks.deal .pt-deal-card .pt-actions .btn { flex: 1 1 0; min-height: 48px; }
+  html .peace-talks.deal .pt-deal-card .pt-actions [data-testid="deal-suggest"] { order: -1; flex-basis: 100%; }
+}
