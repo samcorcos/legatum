@@ -55,11 +55,11 @@
   :root .settings-body .onoff-row .seg { flex: none; margin: 0; }
   :root .settings-body .onoff-row .seg.small button { min-width: 64px; height: 44px; flex-direction: row; }
   :root .settings-body .onoff-row .seg button:disabled { opacity: .45; }
+  :root .settings-body .sound-settings { grid-template-columns: minmax(0, 1fr); }
   :root .settings-body .sound-settings .sound-row { min-height: 48px; }
-  :root .settings-body .sound-settings .sound-part { flex: 0 0 96px; min-height: 44px; }
+  :root:root .settings-body .sound-settings .sound-part { flex: 0 0 96px; min-height: 44px; }
   /* The sliders run to the row's right edge, lining up with the On | Off segments above and below. */
-  :root .settings-body .sound-settings input[type='range'],
-  :root dialog.settings-modal .settings-body .sound-settings input[type='range'] { flex: 1 1 auto; width: auto; min-width: 0; max-width: none; }
+  :root:root dialog.settings-modal .settings-body .sound-settings input[type='range'] { flex: 1 1 auto; width: auto; min-width: 0; max-width: none; }
   :root .settings-body .hint-settings-foot, :root .settings-body .campaign-note, :root .settings-body .combat-fx-note { margin-top: 2px; }
   :root .settings-body .campaign-note { font-size: 13px; color: var(--ink-2); }
 }
