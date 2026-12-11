@@ -929,6 +929,11 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Inca, "unit_preservation", 135),
     (Faction::Inca, "walls_near_enemy_bonus", 150),
     (Faction::Inca, "second_front_temperament", -50),
+    // Hard Inca: the Granaries need ~10 cities' Food; keep settling (human Inca win, 11 cities by T100).
+    (Faction::Inca, "settler_pipeline", 3),
+    (Faction::Inca, "settler_open_cities", 8),
+    (Faction::Inca, "settler_min_site_score", 40),
+    (Faction::Inca, "settler_chain_priority", 1500),
     (Faction::Rome, "walls_near_enemy_bonus", 150),
     (Faction::Rome, "second_front_temperament", -50),
     (Faction::Rome, "unit_preservation", 135),
