@@ -4,7 +4,7 @@ import { isReadOnlyObserver, useGame } from '../store';
 import { CALENDAR_NOTE, TECH_NAME, effectiveTurnLimit, calendarLabel, decadenceRules } from '../data';
 import { effectiveResearchQueue, pendingResearchQueue } from '../orders';
 import { firstScienceForecast } from '../research';
-import { eraName, eraNumeral, queueSchedule } from './eraResearch';
+import { eraName, eraNumeral, queueSchedule, unpaidTreatise } from './eraResearch';
 import { BreakdownTable, Icon, Tip, YieldIcon } from './index';
 import { signed } from './bits';
 import { GameMenu } from './GameMenu';
@@ -99,7 +99,7 @@ export function TopBar() {
   const pending = pendingResearchQueue(orders ?? []);
   const queue = effectiveResearchQueue(orders ?? [], r);
   const researching = queue[0];
-  const forecasts = queueSchedule(r, queue, e.science_per_turn.total, view.turn);
+  const forecasts = queueSchedule(r, queue, e.science_per_turn.total, view.turn, unpaidTreatise(view));
   const mePublic = view.players.find((p) => p.id === view.me);
   const decadence = decadenceRules(view.rule_experiments).decadenceSlope > 0 ? mePublic?.decadence_percent ?? 0 : 0;
   const queued = e.gold - gold;

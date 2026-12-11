@@ -1,4 +1,4 @@
-import { eraName, eraNumeral } from '../ui/eraResearch';
+import { afterTreatise, eraName, eraNumeral, unpaidTreatise } from '../ui/eraResearch';
 import { BUILDING_STATS, FACTION_PIECES, GERMANY_FACTORY_NOTE, TECH_NAME, greatWorkRequirement, isGreatWork, itemDescription, itemIcon, itemKey, itemName, sameItem, uniquePieceGain } from '../data';
 import { addsText, pieceComparison, standardText } from '../pieceCompare';
 import { TECH_QUOTE } from '../techQuotes';
@@ -149,6 +149,6 @@ export function unlockCardFor(view: PlayerView, tech: TechId): UnlockCard {
     tiles, keys: tiles.flatMap((t) => t.key ? [t.key] : []),
     show, primary: show ? 'show' : chooseNext ? 'research' : 'continue',
     chooseNext,
-    next: current ? { name: TECH_NAME[current], turns: view.research.turns_left, unlocks: nextUnlocks.length ? nextUnlocks.join(', ') : null } : null,
+    next: current ? { name: TECH_NAME[current], turns: afterTreatise(view.research.turns_left, unpaidTreatise(view), view.economy.science_per_turn.total), unlocks: nextUnlocks.length ? nextUnlocks.join(', ') : null } : null,
   };
 }

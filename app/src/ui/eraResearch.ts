@@ -31,7 +31,7 @@ export interface QueueSlot {
  * strictly increasing because the engine finishes at most one tech per turn, and it follows an unsent
  * reorder of the queue rather than only the saved one.
  */
-export function queueSchedule(r: ResearchView, queue: readonly TechId[], science: number, turn: number): QueueSlot[] {
+export function queueSchedule(r: ResearchView, queue: readonly TechId[], science: number, turn: number, unpaid = 0): QueueSlot[] {
   const price = new Map(r.catalog.map((t) => [t.tech, t.cost.total]));
   let cumulative = 0;
   let last = 0;
@@ -39,12 +39,26 @@ export function queueSchedule(r: ResearchView, queue: readonly TechId[], science
   return queue.map((tech): QueueSlot => {
     const cost = price.get(tech) ?? 0;
     cumulative += cost;
-    const remaining = cumulative - r.progress;
-    const needed = remaining <= 0 ? 1 : science > 0 ? Math.max(1, Math.ceil(remaining / science)) : null;
+    const remaining = unpaid + cumulative - r.progress;
+    // A Treatise being paid takes all Science (and what is banked) first, including the turn it fills: research resumes the turn after.
+    const floor = unpaid > 0 ? Math.ceil(unpaid / Math.max(science, 1)) + 1 : 1;
+    const needed = unpaid > 0 && science <= 0 ? null : remaining <= 0 ? floor : science > 0 ? Math.max(floor, Math.ceil(remaining / science)) : null;
     if (needed === null || stuck) { stuck = true; return { tech, cost, turns: null, arrivalTurn: null }; }
     last = Math.max(needed, last + 1);
     return { tech, cost, turns: last, arrivalTurn: turn + last };
   });
+}
+
+/** Science still owed to this empire's running Treatise (price less paid), 0 with none. */
+export function unpaidTreatise(view: { me: number | string; players: readonly { id: number | string; treatise?: { price: number; paid: number } | null }[] }): number {
+  const t = view.players.find((p) => p.id === view.me)?.treatise;
+  return t ? Math.max(0, t.price - t.paid) : 0;
+}
+
+/** Core's turns for one tech, pushed back by the Treatise payment still owed; null with no Science. */
+export function afterTreatise(turns: number | null, unpaid: number, science: number): number | null {
+  if (turns === null || unpaid <= 0) return turns;
+  return science > 0 ? turns + Math.ceil(unpaid / science) : null;
 }
 
 export const turnsText = (n: number) => `${n} turn${n === 1 ? '' : 's'}`;

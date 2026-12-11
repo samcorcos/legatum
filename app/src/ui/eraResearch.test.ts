@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Breakdown, ResearchView, TechId, TechOption } from '../types';
-import { queueSchedule, queueThrough, researchFirst } from './eraResearch';
+import { afterTreatise, queueSchedule, unpaidTreatise, queueThrough, researchFirst } from './eraResearch';
 
 const breakdown = (parts: [string, number][]): Breakdown => ({ parts, total: parts.reduce((n, [, v]) => n + v, 0) });
 const option = (tech: TechId, era: number, total: number, extra: Partial<TechOption> = {}): TechOption => ({
@@ -49,6 +49,38 @@ describe('queue forecast', () => {
   it('has no arrival without Science income', () => {
     const slots = queueSchedule(research(), ['Engineering', 'IronWorking'], 0, 3);
     expect(slots.map((s) => s.arrivalTurn)).toEqual([null, null]);
+  });
+});
+
+describe('queue forecast during a Treatise', () => {
+  it('adds the unpaid price to the first tech (448 unpaid, 41 Science)', () => {
+    const r = research();
+    const [first, second] = queueSchedule(r, ['Engineering', 'IronWorking'], 41, 100, 448);
+    expect(first.turns).toBe(Math.ceil((448 + 60) / 41)); // 13
+    expect(first.turns!).toBeGreaterThan(Math.ceil(448 / 41)); // later than the pause's last turn (11)
+    expect(first.arrivalTurn).toBe(113);
+    expect(second.turns).toBe(Math.ceil((448 + 125) / 41));
+  });
+  it('never lands sooner than one turn after the Treatise fills', () => {
+    const r = research({ progress: 500 });
+    expect(queueSchedule(r, ['Engineering'], 10, 5, 30)[0].turns).toBe(4);
+  });
+  it('is unchanged with no Treatise', () => {
+    const r = research({ progress: 10 });
+    const q: TechId[] = ['Engineering', 'IronWorking', 'Philosophy'];
+    expect(queueSchedule(r, q, 10, 20, 0)).toEqual(queueSchedule(r, q, 10, 20));
+    expect(queueSchedule(r, q, 10, 20, 0).map((s) => s.turns)).toEqual([5, 12, 19]);
+  });
+  it('has no arrival without Science while paying', () => {
+    expect(queueSchedule(research(), ['Engineering'], 0, 3, 100)[0].arrivalTurn).toBeNull();
+  });
+  it('reads the unpaid amount and pushes back core turns', () => {
+    const view = { me: 1, players: [{ id: 0 }, { id: 1, treatise: { price: 748, paid: 300 } }] };
+    expect(unpaidTreatise(view)).toBe(448);
+    expect(unpaidTreatise({ me: 0, players: view.players })).toBe(0);
+    expect(afterTreatise(5, 448, 41)).toBe(16);
+    expect(afterTreatise(5, 0, 41)).toBe(5);
+    expect(afterTreatise(null, 448, 41)).toBeNull();
   });
 });
 
