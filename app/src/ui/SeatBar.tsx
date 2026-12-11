@@ -2,7 +2,7 @@ import { GoalActionRow } from './GoalActions';
 import { FactionGoalProgressLine } from './FactionGoalProgress';
 import { AUTOMATION_NO_CHOICE, automatedUnits } from '../automation';
 import { campaignOffer, hasCampaigns, useCampaignOffers } from '../campaigns';
-import { CampaignRows } from './Campaigns';
+import { CampaignRows, useCampaignDispatchUp } from './Campaigns';
 import { orderUnit, setUnitOrder } from '../orders';
 import { Component, useState, type ErrorInfo, type ReactNode } from 'react';
 import { nextDecision as nextPendingDecision, pendingDecisions } from '../turnFlow';
@@ -164,7 +164,8 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, race }: { phoneDe
   const { active: moment, deferred: momentDeferred } = useCelebration();
   const alarmUp = useGame((s) => pendingAlarms(s).length > 0);
   const advisorWelcome = useAdvisor((s) => s.enabled && !s.seen.includes('welcome')) && views?.[seat]?.turn === 1;
-  const returnOwned = alarmUp || advisorWelcome || (!!moment && moment.tier !== 'minor' && !momentDeferred);
+  const campaignDispatchUp = useCampaignDispatchUp();
+  const returnOwned = alarmUp || advisorWelcome || campaignDispatchUp || (!!moment && moment.tier !== 'minor' && !momentDeferred);
   const report = useGame((s) => s.report);
   const remote = useGame((s) => s.client?.kind === 'remote');
   const disconnected = remote && net?.conn !== 'open';
