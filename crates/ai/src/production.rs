@@ -4520,7 +4520,11 @@ impl Planner<'_> {
                         && building == B::Walls,
                 ) * 260;
                 let core_factions = self.mongol_horde()
-                    || (hard && matches!(self.faction, Faction::Aztecs | Faction::Sparta))
+                    || (hard
+                        && matches!(
+                            self.faction,
+                            Faction::Aztecs | Faction::Sparta | Faction::Byzantium
+                        ))
                     || (rome_hard && cities >= 2);
                 let want_core = match building {
                     B::Workshop
@@ -4544,10 +4548,12 @@ impl Planner<'_> {
                         && matches!(building, B::Market | B::Bank)
                         && self.view().economy.gold_per_turn.total <= 2,
                 ) * 350;
+                let byz_cap_fortress = self.byz_capital_fortress_bonus(c, building);
                 self.infrastructure_bonus(ci, c, building)
                     + hard_core_infra
                     + rome_market_pivot
                     + rome_castrum_guard
+                    + byz_cap_fortress
                     + self.goal_building_bonus(c, building, opt.turns)
                     + if !threatened {
                         self.work_bonus(c.id, building)
