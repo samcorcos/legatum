@@ -56,7 +56,9 @@
   :root .phone-sheet-body .refined-unit-panel .act-wrap > .tip-trigger > .act { border-radius: 0; }
   /* The card's buttons are plain until pressed: a ringed, inset frame reads as "on". */
   :root:root .phone-sheet-body .refined-unit-panel .act-pair .act:not(.primary):not(.active):not([aria-pressed='true']) { background: transparent; border-color: var(--btn-border, var(--rule)); box-shadow: none; }
-  :root .phone-sheet-body .refined-unit-panel .up-rank { justify-content: flex-start; min-height: 0; margin-top: 6px; }
+  :root .phone-sheet-body .refined-unit-panel .up-rank { justify-content: flex-start; min-height: 0; margin-top: 2px; }
+  :root .phone-sheet-body .refined-unit-panel .up-owner { display: flex; align-items: center; gap: 4px; margin-top: 2px; }
+  :root:root .phone-sheet-body .refined-unit-panel .up-owner .tip-trigger { min-height: 32px; display: inline-flex; align-items: center; }
 
   /* ---- The unit's short sheet (peek): its main buttons. ---- */
   :root .phone-primary-actions > .btn { font-size: 13px; letter-spacing: .04em; }
@@ -67,8 +69,11 @@
   :root .phone-sheet-body .turn-details .last-turn { min-height: 44px; padding: 0 4px; font-size: 12px; letter-spacing: .02em; text-transform: none; }
   :root .phone-sheet-body .turn-details .last-turn-label { font-size: 13px; text-transform: none; letter-spacing: 0; }
 
-  /* The turn report with nothing in it: one plain line under its head, not an empty panel the height of the screen. */
-  :root .game .report:has(.report-empty) { bottom: auto; }
+  /* The turn report is as tall as what it says (one plain line when there is nothing), up to the turn bar, never an
+     empty panel the height of the screen. */
+  :root .game .report { bottom: auto; max-height: calc(100dvh - var(--phone-top) - 6px - var(--phone-dock-h) - 8px); }
+  :root .game:has(.moment-card) .report { max-height: calc(100dvh - var(--phone-top) - 6px - var(--moment-lane-height, 0px) - var(--phone-dock-h) - 8px); }
+  :root .game .report :is(.rline-show-map, .rline-show-card) { display: inline-flex; align-items: center; min-height: 44px; font-size: 13px; }
   :root .game .report .report-kicker, :root .game .report .report-head.compact .report-kicker { font-size: 12px; letter-spacing: .08em; }
   :root .game .report .report-step { font-size: 13px; }
   :root .game .report .report-filters .seg button { font-size: 13px; }

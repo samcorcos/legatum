@@ -54,7 +54,7 @@ export function revealPhoneChoice(sheet: HTMLElement): boolean {
   if (!title) return false;
   const head = sheet.querySelector<HTMLElement>('.cp-head');
   const pinned = !!head && getComputedStyle(head).position === 'sticky';
-  const edge = (pinned ? head!.getBoundingClientRect().bottom : sheet.getBoundingClientRect().top) + 4;
+  const edge = pinned ? head!.getBoundingClientRect().bottom : sheet.getBoundingClientRect().top;
   const room = sheet.getBoundingClientRect().bottom - edge;
   // The rows from the heading's block down to the list that holds the first option, each a place the view may start.
   const panel = title.closest<HTMLElement>('.city-panel');
