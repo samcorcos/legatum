@@ -144,17 +144,17 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       );
     }
   }
+  // The third-perk popup offers the name itself, so the lesson is only for a veteran that has no name yet (its popup was put
+  // off) and is not being promoted this turn.
   if (!ctx.placingBuild && available('renameVeteran') && ctx.selection?.kind === 'unit') {
-    const veteran = v.units.find((u) => u.owner === v.me && u.id === ctx.selection!.id && u.military && (u.level ?? 0) >= 3);
-    if (veteran && !ctx.orders.some((o) => o.type === 'RenameUnit' && o.unit === veteran.id)) {
+    const veteran = v.units.find((u) => u.owner === v.me && u.id === ctx.selection!.id && u.military && (u.level ?? 0) >= 3 && !u.name);
+    if (veteran && !ctx.orders.some((o) => (o.type === 'RenameUnit' || o.type === 'PromoteUnit') && o.unit === veteran.id)) {
       const unitLabel = itemName({ kind: 'Unit', unit: veteran.kind }, faction);
       return lesson(
         'renameVeteran',
-        veteran.name ? `Rename ${veteran.name}` : `Name your veteran ${unitLabel}`,
-        veteran.name
-          ? 'Level-3 veterans earn a regimental name. Renaming is optional and free, and the name stays with the unit as it upgrades.'
-          : 'Choosing its third specialization awards a default regimental name, or you can name it now for free. The name stays with the unit as it upgrades.',
-        [{ instruction: veteran.name ? `${click} the rename button beside its name.` : `${click} Name unit.`, target: control('renameVeteran') }],
+        `Name your veteran ${unitLabel}`,
+        'Its third perk gives it a regimental name, or you can name it yourself now, for free. The name stays with the unit as it upgrades.',
+        [{ instruction: `${click} Name unit.`, target: control('renameVeteran') }],
         0,
       );
     }

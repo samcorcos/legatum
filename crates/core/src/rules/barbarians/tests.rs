@@ -653,6 +653,32 @@ fn raiders_attack_an_unwalled_city_but_bleed_a_walled_one_from_outside_its_fire(
 }
 
 #[test]
+fn a_ranged_raider_closes_in_until_barbarians_can_see_the_city() {
+    let mut s = peaceful();
+    let c = city(&mut s, 0, hex(5, 5), 2);
+    let (_, raider) = raid_on(&mut s, c, hex(10, 8), UnitKind::RocketArtillery, hex(8, 5));
+    assert_eq!(hex(8, 5).distance(hex(5, 5)), 3);
+    let mut sight = BitSet::new(s.map.tiles.len());
+    let plan = |sight: &BitSet| {
+        let r = Raider {
+            sight,
+            id: raider,
+            home: Some(hex(10, 8)),
+            raid: Some(c),
+        };
+        super::raider_plan(&s, &r, &mut BTreeSet::new())
+    };
+    // Unseen at range 3: no shot that the turn would reject; it closes to the prowl distance.
+    match plan(&sight) {
+        Act::Goto(h) => assert_eq!(h.distance(hex(5, 5)), RAID_PROWL),
+        other => panic!("expected a move toward the city, got {other:?}"),
+    }
+    // Once barbarians see the city, it shoots from where it stands.
+    sight.set(s.map.index(hex(5, 5)).unwrap());
+    assert_eq!(plan(&sight), Act::Shoot(hex(5, 5)));
+}
+
+#[test]
 fn pillage_pays_the_camp_and_a_hurt_raider_falls_back_home() {
     let mut s = peaceful();
     let c = city(&mut s, 0, hex(5, 5), 2);
@@ -729,7 +755,15 @@ fn scout_pillage_is_not_planned_on_a_healthy_raid() {
     let mine = hex(1, 5);
     improved(&mut s, c, mine, ImprovementKind::Mine);
     let raider = spawn(&mut s, UnitKind::Scout, hex(9, 5));
-    let plan = |s: &GameState| raid_plan(s, &s.units[&raider], &s.cities[&c], &mut BTreeSet::new());
+    let plan = |s: &GameState| {
+        raid_plan(
+            s,
+            &s.units[&raider],
+            &s.cities[&c],
+            true,
+            &mut BTreeSet::new(),
+        )
+    };
 
     assert_ne!(plan(&s), Act::Goto(mine));
     s.units.get_mut(&raider).unwrap().pos = mine;
