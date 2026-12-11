@@ -201,6 +201,15 @@ test('campaign: joining, a member in its own city, a manual order and Call off',
   const { horses, spare, keeper, city } = await start(page, small);
   await orderAt(page, horses, city);
   await launchCard(page).getByRole('button', { name: 'Launch campaign' }).click();
+  // A unit not sent at the city is never offered the campaign on its card, and the members never come up for orders.
+  await select(page, keeper);
+  await expect(page.locator('.unit-panel')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^(Join campaign|Campaign on) / })).toHaveCount(0);
+  for (let i = 0; i < 4; i++) {
+    await page.evaluate(() => S().nextUnit());
+    const sel = await page.evaluate(() => S().selection);
+    expect(sel?.kind === 'unit' && horses.includes(sel.id)).toBe(false);
+  }
   // More units sent at the same city: the offer asks to add them, never more than once for the same units.
   await orderAt(page, [spare, keeper], city);
   await expect(launchCard(page).getByRole('heading')).toHaveText('Join the campaign?');

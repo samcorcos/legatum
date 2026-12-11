@@ -90,7 +90,7 @@ export function CampaignCard({ view, unit }: { view: PlayerView; unit: UnitView 
       <button className="btn" onClick={() => edit([unit.id], null)}>Leave campaign</button>
       <button className="btn danger" onClick={() => edit(c.members.map((u) => u.id), null)}>Call off</button>
     </div>
-    <p className="campaign-note">To add a unit, select it and choose Join campaign.</p>
+    <p className="campaign-note">To add a unit, send it at {c.target.name}.</p>
   </section>;
 }
 
