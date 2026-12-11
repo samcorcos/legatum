@@ -1,6 +1,6 @@
 // Campaigns on screen: the offer when units are sent at one enemy city, the army card on a member's
 // unit card, the This Turn row, and the dispatch when a campaign ends or stalls.
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { create } from 'zustand';
 import { isReadOnlyObserver, useGame } from '../store';
 import type { CityId, CityView, Event, Order, PlayerView, UnitId, UnitView } from '../types';
@@ -14,7 +14,7 @@ import { itemName, pluralUnit, unitIconName } from '../data';
 import { healthColor } from '../theme';
 import { Bar, Icon } from './bits';
 import { feel } from '../feel';
-import { centerOnWorld, mapViewport, onMapCamera } from '../map/camera';
+import { centerOnWorld, mapViewport } from '../map/camera';
 import { tileOnScreen } from '../map/screenPos';
 import './Campaigns.css';
 
@@ -130,57 +130,31 @@ function ArmyRows({ view, units }: { view: PlayerView; units: UnitView[] }) {
   })}</>;
 }
 
-type Side = 'center' | 'left' | 'right';
-
 /**
- * Where the offer stands so it never covers its own target: centred over the map, or at the map's left or right
- * edge when the city (and its banner above it) would sit under the centred card. Where neither edge clears it (a
- * narrow window with a unit card open), the map glides once to bring the city out beside the card. Follows pans
- * and zooms.
+ * The offer never covers its own target: when the city (and its banner above it) would sit under the card, the map
+ * glides once, each time the offer appears, to bring the city out beside it, on a side no panel covers. The free map between the side panels is
+ * rarely much wider than the card, so moving the card instead would not clear the city.
  */
-function useClearOf(card: React.RefObject<HTMLElement | null>, target: { q: number; r: number } | null): Side {
-  const [side, setSide] = useState<Side>('center');
+function useClearOf(card: React.RefObject<HTMLElement | null>, target: { q: number; r: number } | null) {
   const panned = useRef<string | null>(null);
   const q = target?.q, r = target?.r;
   useLayoutEffect(() => {
-    if (q === undefined || r === undefined) { setSide('center'); return; }
-    const place = () => {
-      const el = card.current, game = el?.offsetParent as HTMLElement | null | undefined;
-      const at = tileOnScreen({ q, r });
-      if (!el || !game || !at) return;
-      const box = el.getBoundingClientRect();
-      // The free map between the side panels, as Campaigns.css places the card (the story insets may be calc()s).
-      const probe = document.createElement('div');
-      probe.style.cssText = 'position:absolute;top:0;height:0;visibility:hidden;left:var(--story-left,16px);right:var(--story-right,16px)';
-      game.appendChild(probe);
-      const story = probe.getBoundingClientRect();
-      probe.remove();
-      // The city's name banner rides above its tile and is wider than it.
-      const reachX = at.radius * 3, reachY = at.radius * 2;
-      if (at.y < box.top - reachY || at.y > box.bottom + reachY) { setSide('center'); return; }
-      // The card's left edge at each place, measured from the same insets, so the choice never flickers between places.
-      const mid = story.left + story.width / 2;
-      const lefts: Record<Side, number> = { center: mid - box.width / 2, left: story.left + 16, right: story.right - 16 - box.width };
-      const clear = (s: Side) => at.x + reachX <= lefts[s] || at.x - reachX >= lefts[s] + box.width;
-      const away: Side = at.x < mid ? 'right' : 'left';
-      const pick = (['center', away, away === 'left' ? 'right' : 'left'] as const).find(clear);
-      if (pick) { setSide(pick); return; }
-      // No place clears it (a narrow window with a unit card open): glide the map once so the city stands beside
-      // the centred card, on a side no panel covers.
-      setSide('center');
-      const key = `${q},${r}`, view = mapViewport();
-      if (panned.current === key || !view) return;
-      panned.current = key;
-      const panels = [...document.querySelectorAll('.game .unit-panel, .game .city-panel, .game .leader-ribbon, .game .lr-popover, .game .sidebar-goal, .game .turn-action-dock, .game .turn-details, .minimap')]
-        .map((e) => e.getBoundingClientRect()).filter((p) => p.width > 0 && p.top < at.y + reachY && p.bottom > at.y - reachY);
-      const spots = [lefts.center + box.width + reachX + 8, lefts.center - reachX - 8].sort((x, y) => Math.abs(x - at.x) - Math.abs(y - at.x));
-      const to = spots.find((x) => x - reachX >= 0 && x + reachX <= innerWidth && !panels.some((p) => p.left < x + reachX && p.right > x - reachX)) ?? spots[0]!;
-      centerOnWorld(view.x - (to - at.x) / view.zoom, view.y, true);
-    };
-    place();
-    return onMapCamera(place);
+    if (q === undefined || r === undefined) { panned.current = null; return; }
+    const key = `${q},${r}`;
+    if (panned.current === key) return;
+    const el = card.current, at = tileOnScreen({ q, r }), view = mapViewport();
+    if (!el || !at || !view) return;
+    panned.current = key;
+    const box = el.getBoundingClientRect();
+    // The city's name banner rides above its tile and is wider than it.
+    const reachX = at.radius * 3, reachY = at.radius * 2;
+    if (at.y < box.top - reachY || at.y > box.bottom + reachY || at.x + reachX <= box.left || at.x - reachX >= box.right) return;
+    const panels = [...document.querySelectorAll('.game .unit-panel, .game .city-panel, .game .leader-ribbon, .game .lr-popover, .game .sidebar-goal, .game .turn-action-dock, .game .turn-details, .minimap')]
+      .map((e) => e.getBoundingClientRect()).filter((p) => p.width > 0 && p.top < at.y + reachY && p.bottom > at.y - reachY);
+    const spots = [box.right + reachX + 8, box.left - reachX - 8].sort((x, y) => Math.abs(x - at.x) - Math.abs(y - at.x));
+    const to = spots.find((x) => x - reachX >= 0 && x + reachX <= innerWidth && !panels.some((p) => p.left < x + reachX && p.right > x - reachX)) ?? spots[0]!;
+    centerOnWorld(view.x - (to - at.x) / view.zoom, view.y, true);
   }, [card, q, r]);
-  return side;
 }
 
 /**
@@ -195,7 +169,7 @@ export function CampaignLaunch() {
   const enabled = useCampaignOffers((s) => s.enabled);
   const offer = view ? campaignOffer(view, orders, declined, enabled) : null;
   const card = useRef<HTMLDivElement>(null);
-  const side = useClearOf(card, offer?.city.pos ?? null);
+  useClearOf(card, offer?.city.pos ?? null);
   if (!view || !offer) return null;
   const { city, units, joining } = offer;
   const foes = inTheWay(view, orders, city);
@@ -203,7 +177,7 @@ export function CampaignLaunch() {
   const decline = () => st().set({ campaignDeclined: [...declined, { city: city.id, units: units.map((u) => u.id) }] });
   const stop = () => { useCampaignOffers.getState().setEnabled(false); feel.select(); };
   const walls = city.walls && !city.walls_breached ? `Level ${city.walls_level ?? 1}` : 'None';
-  return <div ref={card} className={`campaign-launch${side === 'center' ? '' : ` at-${side}`}`} role="dialog" aria-labelledby="campaign-launch-title" data-testid="campaign-launch" data-side={side}>
+  return <div ref={card} className="campaign-launch" role="dialog" aria-labelledby="campaign-launch-title" data-testid="campaign-launch">
     <div className="campaign-body">
       <div className="campaign-head">
         <Icon name="mark-campaign" size={26} className="campaign-seal" />

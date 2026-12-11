@@ -247,17 +247,19 @@ const offerAndBanner = (page: Page, city: number) => page.evaluate((city) => {
   const canvas = document.querySelector('[data-game-map]')!.getBoundingClientRect();
   const b = w.legatumMap.banners.find((x) => x.city === city)?.cover;
   const card = document.querySelector('[data-testid="campaign-launch"]')!.getBoundingClientRect();
-  return { card: { l: card.left, r: card.right, t: card.top, b: card.bottom }, side: (document.querySelector('[data-testid="campaign-launch"]') as HTMLElement).dataset.side,
+  return { card: { l: card.left, r: card.right, t: card.top, b: card.bottom },
     banner: b ? { l: canvas.left + b.x, r: canvas.left + b.x + b.w, t: canvas.top + b.y, b: canvas.top + b.y + b.h } : null };
 }, city);
 
 for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) {
   test(`campaign offer: stands clear of its city's banner at ${size.width}x${size.height}`, async ({ page }, info) => {
-    const { horses, city } = await start(page, size);
+    const { horses, spare, city } = await start(page, size);
     await orderAt(page, horses, city);
     await expect(launchCard(page)).toBeVisible();
-    // Pan the map so the city stands just under where the centred card would be.
+    // Note where the card stands, put it away, and pan the map so the city stands just under that place.
     const box = await launchCard(page).boundingBox();
+    await launchCard(page).getByRole('button', { name: 'Not now' }).click();
+    await expect(launchCard(page)).toHaveCount(0);
     await page.evaluate(({ city, x, y }) => {
       const w = window as unknown as { legatumMap: { toScreen(h: { q: number; r: number }): { x: number; y: number }; camera: { x: number; y: number; zoom: number }; redraw(): void } };
       const s = S();
@@ -267,7 +269,9 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
       w.legatumMap.camera.y += (at.y - y) / w.legatumMap.camera.zoom;
       w.legatumMap.redraw();
     }, { city, x: box!.x + box!.width / 2 - (await page.locator('[data-game-map]').first().boundingBox())!.x, y: box!.y + box!.height / 3 - (await page.locator('[data-game-map]').first().boundingBox())!.y });
-    // It moves to an edge, or (no edge clears the city) the map glides once to bring the city out beside it.
+    // Another unit sent there brings the offer back, and the map glides once to bring the city out beside it.
+    await orderAt(page, [spare], city);
+    await expect(launchCard(page)).toContainText('4 Horsemen');
     await expect.poll(async () => {
       const { card, banner } = await offerAndBanner(page, city);
       return !!banner && !(card.l < banner.r && banner.l < card.r && card.t < banner.b && banner.t < card.b);
