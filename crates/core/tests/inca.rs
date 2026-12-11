@@ -396,6 +396,51 @@ fn tambos_cost_yield_range_and_healing() {
 }
 
 #[test]
+fn mita_buildings_give_their_gold_as_food() {
+    // The Grand Canal still scores its VP for the Inca, so its +2 Gold becomes +2 Food.
+    assert_eq!(
+        data::building_stats_for(Faction::Inca, BuildingKind::GrandCanal).yields,
+        Yields::new(2, 0, 0, 0)
+    );
+    assert_eq!(
+        data::building_stats_for(Faction::Rome, BuildingKind::GrandCanal).yields,
+        Yields::new(0, 0, 2, 0)
+    );
+    // The Gold-only Market line is not swapped: it stays unavailable, and a captured one gives nothing.
+    assert_eq!(
+        data::building_stats_for(Faction::Inca, BuildingKind::Market).yields,
+        Yields::new(0, 0, 3, 0)
+    );
+    // With Mit'a switched off (ablation), the Grand Canal gives Gold again.
+    let mut off = FactionRuleSet::EMPTY;
+    off.insert(FactionRule::IncaMita);
+    assert_eq!(
+        data::building_stats_for_rules(off, Faction::Inca, BuildingKind::GrandCanal).yields,
+        Yields::new(0, 0, 2, 0)
+    );
+
+    // In a city, the Canal's Food shows as its own line and no Gold is left over.
+    let mut s = flat_game(Faction::Inca, Faction::Rome);
+    let c = add_city(&mut s, P0, Hex::new(4, 4), 3);
+    let before = economy::city_yields(&s, &s.cities[&c]).total;
+    s.cities
+        .get_mut(&c)
+        .unwrap()
+        .buildings
+        .insert(BuildingKind::GrandCanal);
+    let y = economy::city_yields(&s, &s.cities[&c]);
+    assert_eq!(y.total.food, before.food + 2);
+    assert_eq!(y.total.gold, 0);
+    assert!(
+        y.sources
+            .iter()
+            .any(|src| src.label == "Grand Canal" && src.yields == Yields::new(2, 0, 0, 0)),
+        "{:?}",
+        y.sources
+    );
+}
+
+#[test]
 fn imperial_granaries_live_goal_gained_lost_and_regained() {
     let mut s = flat_game(Faction::Inca, Faction::Rome);
     for (q, r) in [(2, 2), (7, 2), (12, 2), (2, 7), (7, 7)] {

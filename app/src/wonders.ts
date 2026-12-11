@@ -17,7 +17,7 @@ export const WONDER_INFO: Record<Wonder, { name: string; slug: string; terrain: 
   GreatBarrierReef: { name: 'Great Barrier Reef', slug: 'great-barrier-reef', terrain: ['Coast'], yield: 'science' },
 };
 
-/** The discovery reward; a no-Gold empire takes a Gold reward as the 50 Science (rules 138). */
+/** The discovery reward; a no-Gold empire takes a Gold reward as the 50 Science (rules 139). */
 export function wonderReward(wonder: Wonder, noGold = false): { gold: number; science: number } {
   return noGold || ['MountFuji', 'GrandCanyon', 'HaLongBay', 'GreatBarrierReef'].includes(wonder)
     ? { gold: 0, science: 50 } : { gold: 80, science: 0 };

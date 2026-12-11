@@ -1962,6 +1962,17 @@ pub fn building_stats_for_rules(
         }
         _ => {}
     }
+    // Mit'a: the Inca use no Gold, so a building they can still build (the Grand Canal) gives its
+    // Gold as Food instead. The Gold-only Market line and the Suez Canal stay unavailable to them
+    // (`can_build_rules`), and one taken in a captured city still gives them nothing.
+    if no_gold_rules(off, faction)
+        && s.yields.gold > 0
+        && !is_market_line_building(kind)
+        && kind != BuildingKind::SuezCanal
+    {
+        s.yields.food += s.yields.gold;
+        s.yields.gold = 0;
+    }
     // The Station's price is its own goal cost.
     s
 }

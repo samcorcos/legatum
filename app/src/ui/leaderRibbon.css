@@ -56,10 +56,7 @@
     transform: translateY(1px);
   }
 }
-.lr-medallion:hover .lr-vp small,
-.lr-medallion:focus-visible .lr-vp small {
-  color: var(--ink);
-}
+
 .lr-medallion:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
@@ -161,14 +158,8 @@
   line-height: 1;
   font-variant-numeric: lining-nums tabular-nums;
 }
-.lr-vp b {
-  font: 700 13px/1 var(--display);
-  color: var(--ink);
-}
-.lr-vp small {
-  font: 600 9.5px/1 var(--sans);
-  color: var(--muted);
-}
+/* The VP pips under the portrait: two rows of five for a solo target, rows of ten for a team's. */
+.lr-vp .vh-pips { --pip: 6px; --pip-gap: 2px; margin-top: 3px; }
 
 /* Collapsed "+N" unmet empires chip */
 .lr-unmet {

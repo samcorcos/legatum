@@ -155,7 +155,7 @@ pub fn discover(state: &mut GameState, events: &mut Vec<Event>) {
             .map(|p| p.id);
         let Some(owner) = owner else { continue };
         let (mut gold, mut science) = kind.discovery();
-        // A no-Gold empire takes a Gold reward as the Science reward, like a ruin's (rules 138).
+        // A no-Gold empire takes a Gold reward as the Science reward, like a ruin's (rules 139).
         if gold > 0
             && crate::data::no_gold_rules(
                 state.setup.rule_experiments.faction_rules_off,

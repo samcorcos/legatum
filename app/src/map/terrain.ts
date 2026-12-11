@@ -479,7 +479,7 @@ export class TerrainCache {
       const i = tileOf(c.pos.q, c.pos.r, this.w, this.h);
       if (i < 0) continue;
       cityAt.set(i, c);
-      if (c.visible && c.walls) {
+      if (c.walls) {
         const bastion = view.players.find((p) => p.id === c.owner)?.faction === 'Switzerland';
         wallAt.set(i, { bastion, constantinople: Boolean(c.constantinople_walls), building: false, ring: ringEraOf(c.walls_level ?? 1) });
       }

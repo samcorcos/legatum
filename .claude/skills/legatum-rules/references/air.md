@@ -29,7 +29,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 | Factory | 440 | +5 Production; adds 1 Coal and keeps the Forge's Iron (idle without either) | Industrialization |
 | Marib Dam (`MaribDam`, Masonry, Ancient) | 360 | +1 Food | World wonder, +1 VP for its builder while held (`scoring::GREAT_WORK_VP`) |
 | Library of Alexandria (`GreatLibrary`, Philosophy, Classical) | 400 | +1 Science | World wonder, +1 VP for its builder while held (`scoring::GREAT_WORK_VP`); needs a Library in its city |
-| Grand Canal (`GrandCanal`, Guilds, Medieval) | 400 | +2 Gold | World wonder, +1 VP for its builder while held (`scoring::GREAT_WORK_VP`) |
+| Grand Canal (`GrandCanal`, Guilds, Medieval) | 400 | +2 Gold (Inca: +2 Food) | World wonder, +1 VP for its builder while held (`scoring::GREAT_WORK_VP`) |
 | Venetian Arsenal (`VenetianArsenal`, Military Engineering, Renaissance) | 600 | +2 Production | World wonder, +1 VP for its builder while held (`scoring::GREAT_WORK_VP`) |
 | Suez Canal (`SuezCanal`, Steam Power, Industrial) | 600 | +2 Gold | World wonder, +1 VP for its builder while held (`scoring::GREAT_WORK_VP`); needs two Banks, including one in its city |
 | Highland Park Ford Plant (`HighlandParkFordPlant`, Assembly Line, Machine Age) | 720 | +3 Production | World wonder, +1 VP for its builder while held (`scoring::GREAT_WORK_VP`); needs a Factory in its city |
