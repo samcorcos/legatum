@@ -33,7 +33,7 @@ export function payRows(view: PlayerView, card: AgeCard): Row[] {
     case 'Food': {
       const perTurn = tributeFoodPerTurn(view);
       return [
-        { label: 'Spare Food', value: `+${perTurn} a turn` },
+        { label: 'Surplus Food', value: `+${perTurn} a turn` },
         ...(perTurn > 0 ? [{ label: 'Cities stop growing', value: `about ${counted(Math.ceil(price.amount / perTurn), 'turn')}`, tone: 'neg' as const }] : []),
       ];
     }

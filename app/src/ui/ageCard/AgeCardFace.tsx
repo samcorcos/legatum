@@ -49,9 +49,9 @@ export interface AgeCardFaceProps {
 export function AgeCardFace({ card, onPay, onCancel, refusal }: AgeCardFaceProps) {
   const next = nextPriceLine(card);
   const progress = progressWords(card);
-  // Gold short of the price, a Treatise being paid and a capture card count up; the other prices are paid whole.
+  // Gold short of the price, a Treatise or Food Tribute being paid and a capture card count up; the other prices are paid whole.
   const kind = card.price?.price;
-  const counts = progress !== null && ((kind === 'Gold' && card.status === 'open') || (kind === 'Science' && card.status === 'paying') || (kind === 'Captures' && card.status !== 'scored'));
+  const counts = progress !== null && ((kind === 'Gold' && card.status === 'open') || ((kind === 'Science' || kind === 'Food') && card.status === 'paying') || (kind === 'Captures' && card.status !== 'scored'));
   const blocker = card.blocker;
   return <article className={`agc is-${card.status}`} data-testid="age-card" data-advisor="age-card" data-era={card.era} data-status={card.status} aria-label={`${card.age}: ${card.name}, ${vpWords(card.vp)}`}>
     <header className="agc-age">

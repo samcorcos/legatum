@@ -166,7 +166,7 @@ function factsOf(view: PlayerView, card: Omit<AgeCard, 'facts'>): string[] {
       const left = Math.max(0, card.target - card.current);
       const turns = perTurn > 0 ? Math.ceil(left / perTurn) : null;
       if (card.status === 'paying') return [`Your cities don't grow until it is paid${turns === null ? '' : `, about ${counted(turns, 'more turn')}`}.`];
-      return [`Your cities make ${perTurn} spare Food a turn${turns === null ? '' : `: about ${counted(turns, 'turn')} to pay it`}.`];
+      return [`Your cities make ${perTurn} surplus Food a turn${turns === null ? '' : `: about ${counted(turns, 'turn')} to pay it`}.`];
     }
     case 'Science': {
       const perTurn = view.economy.science_per_turn.total;

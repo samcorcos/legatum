@@ -188,7 +188,7 @@ export function drawResourceIcons(ctx: CanvasRenderingContext2D, view: PlayerVie
     const cy = (centerY(i, W) - cam.y) * cam.zoom + height / 2;
     if (x < -r || x > width + r || cy < -r * 1.5 || cy > height + r) continue;
     ctx.globalAlpha = t.visible ? 1 : 0.75;
-    const dormant = isDormant(t, view.me, myFaction, view.research.known);
+    const dormant = isDormant(t, view.me, myFaction, view.research?.known);
     const pillaged = !!t.improvement?.pillaged;
     const ringed = !!t.improvement && !pillaged && !art;
     if (detail === 'dots') {

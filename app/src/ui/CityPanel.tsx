@@ -890,7 +890,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
     return [firstRemaining];
   });
   // The same check as the map's faded medallions and the tile card: owned, known and unimproved.
-  const dormant = d.territory.filter((h) => { const t = view.tiles[tileIndex(h, view.width, view.height)]; return !!t && isDormant(t, view.me, owner?.faction, view.research.known); }).length;
+  const dormant = d.territory.filter((h) => { const t = view.tiles[tileIndex(h, view.width, view.height)]; return !!t && isDormant(t, view.me, owner?.faction, view.research?.known); }).length;
   const terrainRemainingCount = terrainImprovementOptions.filter((o) =>
     o.item.kind === 'Improvement' && !claimedImprovementTiles.has(`${o.item.tile.q},${o.item.tile.r}`),
   ).length;
