@@ -1,0 +1,5 @@
+# Campaigns and Hard's siege planner stall against hill cities
+
+2026-12-11, #1476. `combat_lab --campaign-compare --campaign-ground hills,river --campaign-sizes 6,8,12 --campaign-screens 0,2,4` (2,592 battles, about a minute on 4 cores). At 2x or more against an unwalled city on Hills, the player campaign captures 40% and Hard's planner 19%, while walking every unit in captures 97% for about the same losses. On flat ground the campaign takes 93%. A trace shows six full-health units reach the city's ring and then get `SkipUnit` every turn; "idle members march" only moves members outside the gathering ring, so it does not help. Hills also block sight, so from 6 tiles out Hard's probe never sees the city's units.
+
+Lesson: the flat 576-cell lab hid a terrain gap in the shared planner. Run the hills and river rows before any claim about campaign or Hard siege strength. Rivers without Walls are fine (campaign 85%); a walled city behind a ford holds against every policy. Report: `docs/sim-results/ai-quality/campaign-spike-1431/README.md`.
