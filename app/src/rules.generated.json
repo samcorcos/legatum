@@ -12170,7 +12170,7 @@
   "romeBarbarianBonusPercent": 50,
   "russiaConscriptionCostPercent": 50,
   "russiaScorchedEarthMinImprovements": 20,
-  "saveVersion": 140,
+  "saveVersion": 141,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,
@@ -24637,7 +24637,7 @@
       "name": "Autonomous Systems",
       "prerequisites": [
         "MechanisedWarfare",
-        "Robotics"
+        "GuidedMissiles"
       ]
     },
     "Banking": {
@@ -24646,7 +24646,8 @@
       "name": "Banking",
       "prerequisites": [
         "Currency",
-        "CodeOfLaws"
+        "CodeOfLaws",
+        "Gunpowder"
       ]
     },
     "BronzeWorking": {
@@ -24662,7 +24663,8 @@
       "prerequisites": [
         "Gunpowder",
         "Mathematics",
-        "MilitaryEngineering"
+        "MilitaryEngineering",
+        "Industrialization"
       ]
     },
     "Chivalry": {
@@ -24688,7 +24690,6 @@
       "era": 5,
       "name": "Combustion",
       "prerequisites": [
-        "Steel",
         "Industrialization"
       ]
     },
@@ -24731,7 +24732,8 @@
       "name": "Electricity",
       "prerequisites": [
         "Industrialization",
-        "Education"
+        "Education",
+        "Combustion"
       ]
     },
     "Electronics": {
@@ -24820,7 +24822,8 @@
       "era": 1,
       "name": "Horsemanship",
       "prerequisites": [
-        "BronzeWorking"
+        "BronzeWorking",
+        "IronWorking"
       ]
     },
     "Industrialization": {
@@ -24886,7 +24889,8 @@
       "name": "Mathematics",
       "prerequisites": [
         "Writing",
-        "Irrigation"
+        "Irrigation",
+        "IronWorking"
       ]
     },
     "MechanisedWarfare": {
@@ -24904,7 +24908,8 @@
       "name": "Metallurgy",
       "prerequisites": [
         "IronWorking",
-        "Machinery"
+        "Machinery",
+        "Gunpowder"
       ]
     },
     "MilitaryEngineering": {
@@ -24922,7 +24927,8 @@
       "name": "Military Science",
       "prerequisites": [
         "Gunpowder",
-        "Chivalry"
+        "Chivalry",
+        "Industrialization"
       ]
     },
     "Philosophy": {
@@ -24967,7 +24973,8 @@
       "name": "Replaceable Parts",
       "prerequisites": [
         "Industrialization",
-        "Rifling"
+        "Rifling",
+        "Combustion"
       ]
     },
     "Rifling": {
@@ -24976,7 +24983,8 @@
       "name": "Rifling",
       "prerequisites": [
         "Gunpowder",
-        "Metallurgy"
+        "Metallurgy",
+        "Industrialization"
       ]
     },
     "Robotics": {
@@ -24985,7 +24993,7 @@
       "name": "Robotics",
       "prerequisites": [
         "Electronics",
-        "GuidedMissiles"
+        "AutonomousSystems"
       ]
     },
     "Rocketry": {
@@ -25010,7 +25018,7 @@
       "prerequisites": [
         "JetEngines",
         "CompositeArmour",
-        "Electronics"
+        "AutonomousSystems"
       ]
     },
     "SteamPower": {
@@ -25027,7 +25035,8 @@
       "name": "Steel",
       "prerequisites": [
         "Metallurgy",
-        "Industrialization"
+        "Industrialization",
+        "Combustion"
       ]
     },
     "Writing": {

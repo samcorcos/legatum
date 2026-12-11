@@ -182,7 +182,7 @@ fn migrate_legacy_walls(value: &mut Value) {
 
 pub const UPGRADABLE_RULES_VERSION: u32 = 49;
 
-/// Read a rules-49 to rules-139 saved state as a current (rules-140) one, for analysis that starts from
+/// Read a rules-49 to rules-140 saved state as a current (rules-141) one, for analysis that starts from
 /// recorded positions which cannot be regenerated (hill-climb do-no-harm states). `json` is a save
 /// (`save_version` 49 to 139) or a bare state line with no `save_version` (`audit_states` output; a
 /// line carrying `capitals_taken` is read as rules 49, any other as rules 50 or later). See
@@ -204,7 +204,7 @@ pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
         | Some(118) | Some(119) | Some(120) | Some(121) | Some(122) | Some(123) | Some(124)
         | Some(125) | Some(126) | Some(127) | Some(128) | Some(129) | Some(130) | Some(131)
         | Some(132) | Some(133) | Some(134) | Some(135) | Some(136) | Some(137) | Some(138)
-        | Some(139) => upgrade_value_from_50(v),
+        | Some(139) | Some(140) => upgrade_value_from_50(v),
         Some(49) => upgrade_value_from_49(v),
         Some(n) if n == u64::from(legatum_core::RULES_VERSION) => parse_state(json),
         Some(n) => Err(format!(
@@ -575,9 +575,11 @@ mod tests {
         // Rules 138: a building the Inca can build gives its Gold as Food; save shape unchanged.
         // Rules 139: a no-Gold empire takes a Gold natural wonder's reward as Science (#1540);
         // save shape unchanged.
-        // Rules 140: battle records and earned names (#1543): `Unit::record` defaults empty and is
+        // Rules 140: a technology whose unit or building uses a strategic resource requires the
+        // technology that reveals it; save shape unchanged.
+        // Rules 141: battle records and earned names (#1543): `Unit::record` defaults empty and is
         // omitted when empty.
-        assert_eq!(legatum_core::RULES_VERSION, 140);
+        assert_eq!(legatum_core::RULES_VERSION, 141);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);
@@ -600,7 +602,7 @@ mod tests {
         );
         assert_eq!(state.cities[&city].producing, Some(grow), "{events:?}");
         let save = state_to_json(&state);
-        assert!(save.contains("\"save_version\":140"));
+        assert!(save.contains("\"save_version\":141"));
         assert!(!save.contains("capitals_taken"));
         assert!(
             state

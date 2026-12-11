@@ -158,6 +158,13 @@
   .topbar .science-stat { flex: 0 0 44px; }
   .topbar .research-slot { flex: 0 1 92px; }
   .topbar .gold-hoard-readout { display: none; }
+  /* Egypt's tomb count ("6/15", short form via TombReadout's `short`) keeps its own width between Gold and Science. */
+  .topbar .tomb-stat { flex: none; padding: 0 4px; }
+  .topbar .tomb-stat .tomb-readout { gap: 3px; }
+  .topbar .tomb-stat .tomb-readout.is-short .tomb-short { font-size: 13px; }
+  /* Under 360 px (iPhone SE) the count would squeeze Research: the icon and its progress underline stay, the
+     count is in the tap tip. */
+  @media (max-width: 359px) { .topbar .tomb-stat .tomb-readout.is-short .tomb-short { display: none; } }
   /* Every resource keeps its own 44 px tap target in a second top-bar row. */
   .topbar .supplies { position: absolute; top: 52px; left: 0; right: 0; height: 44px; overflow-x: auto; overflow-y: hidden; border-top: 1px solid var(--rule); background: var(--topbar-bg); }
   .topbar .supplies .supply-stat { height: 44px; min-width: 44px; padding: 0 7px; border-left: 1px solid var(--rule); flex: none; flex-wrap: nowrap; }
