@@ -5,7 +5,7 @@ and rules as everywhere else. There is no native app: the desktop and iOS apps w
 web build is the only way to play. A later native shell for the app stores is proposed in issue 1343 and waits on the
 results of this plan's first increments.
 
-Phones were not a target until 2026-12-10; the README now says the game is built for a laptop or desktop and has a phone layout. This plan is
+Phones were not a target until 2026-12-10; the README now says the game is built for a laptop or desktop and has a phone layout.
 This plan covers the work (increments below).
 
 ## What carries over unchanged
