@@ -74,9 +74,9 @@ export function unitLead(o: { leads: boolean; scout: boolean; roleAction: boolea
   improvePrimary: 'upgrade' | 'siege' | null; movePrimary: boolean; canExplore: boolean; locked: boolean; promote?: boolean }): UnitLead {
   // A Roman veteran on a Colonia site founds it whatever else the turn asks.
   if (o.coloniaHere) return 'found';
-  if (!o.leads) return null;
-  // A promotion waiting to be chosen is free and comes first: the short sheet and the full card lead with it.
+  // A promotion waiting to be chosen is free and is this unit's own: the short sheet and the full card lead with it.
   if (o.promote) return 'promote';
+  if (!o.leads) return null;
   if (o.improvePrimary && !o.roleAction) return o.improvePrimary;
   if (o.scout) return o.canExplore && !o.locked ? 'explore' : null;
   if (o.roleAction) return o.canFound ? 'found' : null;
