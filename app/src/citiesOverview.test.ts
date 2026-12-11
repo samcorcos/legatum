@@ -63,3 +63,19 @@ describe('sorting', () => {
     expect(nextSort({ key: 'gold', dir: 'desc' }, 'build')).toEqual({ key: 'build', dir: 'asc' });
   });
 });
+
+describe('the Inca Food Tribute', () => {
+  it('names the Tribute instead of "Not growing" for a city whose surplus goes to it', () => {
+    const view = fixtureView();
+    const plain = cityRows(view, []);
+    const me = view.players.find((p) => p.id === view.me)!;
+    me.food_tribute = { era: 2, price: 320, paid: 0 };
+    const paying = cityRows(view, []);
+    paying.forEach((r, i) => {
+      const before = plain[i];
+      if (before.foodNet > 0 && before.growth?.state !== 'resisting' && before.growth?.state !== 'starving') expect(r.growthText).toBe('Tribute');
+      else expect(r.growthText).toBe(before.growthText);
+    });
+    expect(paying.some((r) => r.growthText === 'Tribute')).toBe(true);
+  });
+});

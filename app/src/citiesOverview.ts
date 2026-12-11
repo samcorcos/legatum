@@ -62,8 +62,9 @@ export interface CityRow {
 
 const plural = (n: number) => `${n} turn${n === 1 ? '' : 's'}`;
 
-function growthText(g: GrowthProgress | null): string {
+function growthText(g: GrowthProgress | null, tribute = false): string {
   if (!g) return '—';
+  if (tribute && g.state !== 'starving' && g.state !== 'resisting') return 'Tribute';
   switch (g.state) {
     case 'growing': return g.turns === null ? '—' : plural(g.turns);
     case 'starving': return g.turns === null ? 'Starving' : `Starving: −1 in ${plural(g.turns)}`;
@@ -81,6 +82,7 @@ function fortName(city: CityView, faction: Faction | undefined): string | null {
 
 /** One row per city of yours, with the pending orders applied the way the city panel applies them. */
 export function cityRows(view: PlayerView, orders: Order[]): CityRow[] {
+  const tribute = !!view.players.find((p) => p.id === view.me)?.food_tribute;
   return view.cities.filter((c) => c.owner === view.me && c.detail).map((city) => {
     const d = city.detail!;
     const focus = cityAutomationFocus(city.id, view, orders);
@@ -114,7 +116,7 @@ export function cityRows(view: PlayerView, orders: Order[]): CityRow[] {
     }
     return {
       id: city.id, name: city.name, isCapital: city.is_capital, population: city.population,
-      growth, growthText: growthText(growth), growthBad: growth?.state === 'starving' || growth?.state === 'shortage', foodNet: surplus,
+      growth, growthText: growthText(growth, tribute && surplus > 0 && d.resistance === 0), growthBad: growth?.state === 'starving' || growth?.state === 'shortage', foodNet: surplus,
       food: yields.food, production: yields.production, gold: yields.gold, science: yields.science,
       strength: city.strength, hp: city.hp, maxHp: city.max_hp, fort: fortName(city, faction), strengthRule: cityStrengthRule(city, faction, (view.players.find((p) => p.id === city.owner)?.era ?? 1) - 1),
       build, focus, idle: !producing && !focus,

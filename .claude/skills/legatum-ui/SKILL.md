@@ -187,6 +187,8 @@ This file holds the current rules, one line each. The user's words, dates, as-bu
 
 Every word a player reads (sheets, cards, the Guide, tooltips, breakdowns, report lines, refusals) follows this guide (user, 2026-10-17: "'per complete pair' is not normal language... is there a rule... to make sure we use normal language"). The cause of the bad wording was agents translating code literally (`floor(pop / 2)` became "per complete pair"). Write what the player gets, not how the code computes it.
 
+- When a faction lacks a yield, every "nothing to build" or empty-bonus line names that faction's real reason (Egypt: no Production; the Inca: no Gold), never another faction's sentence (2026-12-11).
+- Anything that takes a city's surplus Food (Egypt's build, the Royal Tomb, the Inca Tribute) names itself in the growth slot, the growth breakdown and the Cities overview. "Not growing" is only for a city with no surplus (2026-12-11).
 - A refusal shown to a player about their own faction uses "you", not the faction name ("You use no Gold, so you can't break an Alliance in its first 10 turns.", not "The Inca use no Gold, so they..."; 2026-12-11).
 
 - A threshold rule ("up to N are free, past that ...") must say what happens to the first N once you pass N. Check the wording against the formula at N+1: city upkeep charges all 7 cities at 7, so "your first 6 cities are free" was wrong (plain-language review, 2026-11-26).

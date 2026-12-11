@@ -165,7 +165,7 @@ function factsOf(view: PlayerView, card: Omit<AgeCard, 'facts'>): string[] {
       const perTurn = tributeFoodPerTurn(view);
       const left = Math.max(0, card.target - card.current);
       const turns = perTurn > 0 ? Math.ceil(left / perTurn) : null;
-      if (card.status === 'paying') return [`Your cities don't grow until it is paid${turns === null ? '' : `, about ${counted(turns, 'more turn')}`}.`];
+      if (card.status === 'paying') return turns === null ? [] : [`About ${counted(turns, 'more turn')} to pay it.`];
       return [`Your cities make ${perTurn} surplus Food a turn${turns === null ? '' : `: about ${counted(turns, 'turn')} to pay it`}.`];
     }
     case 'Science': {
@@ -246,7 +246,7 @@ export function riskLine(card: AgeCard): string {
   if (!price) return seen;
   switch (price.price) {
     case 'Gold': return `You will have ${Math.max(0, card.current - price.amount)} Gold left. ${seen}`;
-    case 'Food': return `Your cities stop growing until the Food is paid. ${seen}`;
+    case 'Food': return seen;
     case 'Science': return `Your research stops until the Science is paid. ${seen}`;
     case 'Veterans': return `${price.units === 1 ? 'The unit leaves' : 'The units leave'} your army for good. ${seen}`;
     case 'Supply': return `Your ${price.resources.length === 1 ? `${price.resources[0]} units` : 'units that use a strategic resource'} fight at ${UNSUPPLIED_PERCENT}% less for ${price.turns} turns. ${seen}`;
