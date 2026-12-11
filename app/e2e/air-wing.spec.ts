@@ -177,19 +177,19 @@ for (const size of SIZES) {
       await start(page, { enemies: false, hp: 25 });
       await openPlane(page, 900);
       const bomber = plane(page, 900);
-      await expect(bomber.getByTestId('air-heal-hint')).toHaveText('Heals 20 health at the end of the turn if it takes no order.');
+      await expect(bomber.getByTestId('air-heal-hint')).toHaveText('Heals 20 health a turn while it rests in its hangar (no strike, scout or rebase).');
       await expect(bomber.getByRole('button', { name: /^Heal/ })).toBeVisible();
       await shot(page, size.name, 'heal-damaged-bomber');
       await page.locator('[data-game-map]').focus();
       await page.keyboard.press('h');
       await expect(bomber.locator('.up-status')).toHaveText('Healing: full in 4 turns');
       await expect(bomber.getByRole('button', { name: /^Heal/ })).toHaveClass(/active/);
-      await expect(bomber).toContainText('Heals 20 health a turn: full in 4 turns. It asks for orders again once full.');
+      await expect(bomber).toContainText('Heals 20 health a turn. Asks for orders again at full health.');
       await shot(page, size.name, 'heal-bomber-healing');
       // The Fighter is damaged too; it stays on guard and heals as well.
       await openPlane(page, 901);
       await plane(page, 901).getByRole('button', { name: /^Heal/ }).click();
-      await expect(plane(page, 901).locator('.up-status')).toHaveText('Healing, still on guard: full in 4 turns');
+      await expect(plane(page, 901).locator('.up-status')).toHaveText('Healing on guard: full in 4 turns');
       await shot(page, size.name, 'heal-fighter-healing');
       // A rival Peace offer may stand in the way of ending the turn.
       await page.keyboard.press('Escape');

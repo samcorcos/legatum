@@ -323,7 +323,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     if (plane && turns && heal > 0 && state && (state.kind === 'guard' || state.kind === 'idle') && !state.healing && state.targets === 0
       && !ctx.orders.some((o) => 'plane' in o && o.plane === plane.id)) {
       return lesson('airHeal', 'Rest a damaged aircraft',
-        `It heals ${heal} health a turn in its hangar when it takes no order: full in ${turns} ${turns === 1 ? 'turn' : 'turns'}.`,
+        `It heals ${heal} health a turn while it rests in its hangar: full in ${turns} ${turns === 1 ? 'turn' : 'turns'}.`,
         [{ instruction: `${click} Heal to rest it until full.`, key: ctx.touch ? undefined : 'H', target: control('heal') }], 0);
     }
   }
