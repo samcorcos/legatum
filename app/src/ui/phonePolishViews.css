@@ -43,7 +43,7 @@
   html .gr-more-actions .btn:last-child:nth-child(odd) { grid-column: 1 / -1; }
   /* Small print in Diplomacy's grid and the Score ledger reads at 12 px. */
   html .relations-cell small, html .sl-public { font-size: 12px; }
-  html .pg-head .rb-text, html .pg-count, html .pg-table thead th, html .pg-table thead th span { font-size: 12px; }
+  html .pg-head .rb-text, html .pg-count, html .pg-table thead th, html .pg-table thead th span, html .pg-table td small, html .pg-row-who small { font-size: 12px; }
   html .sl-mini-meter { height: 15px; }
   html .sl-mini-meter b { font-size: 12px; line-height: 15px; }
 }
@@ -119,4 +119,18 @@
 
   /* Headings that name an empire or a turn break between words in balanced lines, never with a lone "2?" or "203". */
   html :is(.pt-layout h1, .dt-card h1, .sl-kick, .co-kick, .pg-title .go-kicker, .et-kicker, .pt-kicker) { text-wrap: balance; }
+}
+
+@media (max-width: 699px) {
+  /* The deal table is one page that scrolls: the two peoples, then the whole deal card (never slid up under the
+     portraits over "Deal with …", never squeezed to its buttons), Cancel and Propose side by side at its end, the primary on the right. */
+  html .peace-talks.deal .pt-terms-main { flex: none; grid-template-rows: auto auto; align-content: start; }
+  html .peace-talks.deal .pt-terms-main > .pt-people { grid-row: 1; }
+  html .peace-talks.deal .pt-terms-main > .pt-deal-card { grid-row: 2; }
+  html .peace-talks.deal .dt-card { max-height: none; overflow: visible; }
+  html .peace-talks.deal .dt-scroll { overflow: visible; }
+  html .peace-talks.deal .dt-scroll::after { display: none; }
+  html .peace-talks.deal .pt-deal-card .pt-actions { flex-direction: row; flex-wrap: wrap; gap: 8px; }
+  html .peace-talks.deal .pt-deal-card .pt-actions .btn { flex: 1 1 0; min-height: 48px; }
+  html .peace-talks.deal .pt-deal-card .pt-actions [data-testid="deal-suggest"] { order: -1; flex-basis: 100%; }
 }

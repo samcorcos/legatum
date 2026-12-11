@@ -80,13 +80,16 @@ export function usePlacePicker(view: PlayerView | null, selection: Selection, or
   // Buying a tile: an affordable lit tile says what a click does; an unaffordable one is refused in place, in red, on the tile card.
   const placeRefusal = placeSites?.kind === 'tile' && hover && placeHover && placeHover.reason
     ? `Costs ${placeHover.price} Gold. You have ${placeHover.funds} Gold, ${placeHover.price - placeHover.funds} short.` : undefined;
+  // A touch screen taps, and has no Esc.
+  const touch = !!globalThis.matchMedia?.('(pointer: coarse)').matches;
+  const click = touch ? 'Tap' : 'Click', orEsc = touch ? '' : ', or press Esc to cancel';
   const placeNote = !placeSites || !hover || placeRefusal ? undefined : placeHover && placeHover.price > 0
-    ? placeHover.queued ? 'Queued for this turn. Click to cancel it.'
-      : `Click to buy for ${placeHover.price} Gold. ${placeSites.city}'s next tile costs ${placeHover.base} Gold${placeHover.ring > 1 ? `, and one ${placeHover.ring} tiles from the city costs ${tileRingPercent(placeHover.ring) - 100}% more` : ''}.`
-    : placeSites.kind === 'tile' ? 'Not a tile this city can buy. Click a highlighted tile, or press Esc to cancel.'
+    ? placeHover.queued ? `Queued for this turn. ${click} to cancel it.`
+      : `${click} to buy for ${placeHover.price} Gold. ${placeSites.city}'s next tile costs ${placeHover.base} Gold${placeHover.ring > 1 ? `, and one ${placeHover.ring} tiles from the city costs ${tileRingPercent(placeHover.ring) - 100}% more` : ''}.`
+    : placeSites.kind === 'tile' ? `Not a tile this city can buy. ${click} a highlighted tile${orEsc}.`
     : placeHover
-    ? `${capitalise(theName(placeSites.name))} here gives up ${placeHover.lost ? yieldsText(placeHover.lost) : 'this tile\'s yield'}. Click to place it here.`
-    : `${capitalise(theName(placeSites.name))} can't go here. Click a highlighted tile, or press Esc to cancel.`;
+    ? `${capitalise(theName(placeSites.name))} here gives up ${placeHover.lost ? yieldsText(placeHover.lost) : 'this tile\'s yield'}. ${click} to place it here.`
+    : `${capitalise(theName(placeSites.name))} can't go here. ${click} a highlighted tile${orEsc}.`;
   return { placeOverlay, placeNote, placeRefusal };
 }
 

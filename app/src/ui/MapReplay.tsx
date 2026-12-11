@@ -2,6 +2,7 @@
 // Renders the full world terrain, colored empire territories + crisp borders, city markers, and
 // original capital stars from Turn 1 to the final turn with Play/Pause, speed toggle, turn scrubber,
 // and an interactive live Chronicle feed.
+import { coarsePointer } from './useCoarsePointer';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ERA_NAMES } from '../data';
 import { drawReplayTerrain, drawReplayTurn, minimapLayout, replayCityNear } from '../mapReplayDraw';
@@ -447,7 +448,7 @@ export function MapReplay({
         {exportStatus ? (
           <span className="mr-export-status" role="status" data-testid="replay-export-status">{exportStatus}</span>
         ) : (
-          'Borders and cities turn by turn. Click any chronicle entry to jump to that turn, or click an empire on the right to pick out its territory.'
+          coarsePointer() ? 'Borders and cities turn by turn. Tap any chronicle entry to jump to that turn, or tap an empire to pick out its territory.' : 'Borders and cities turn by turn. Click any chronicle entry to jump to that turn, or click an empire on the right to pick out its territory.'
         )}
       </p>
     </div>
