@@ -133,12 +133,24 @@ fn epithet(faction: Option<Faction>, deed: NameDeed) -> &'static str {
 }
 
 /// The name of the city nearest `at` (ties to the lower city id), if any city stands.
-fn nearest_city(state: &GameState, at: Hex) -> Option<&str> {
+/// The nearest city `owner` knows: its own team's cities by their current names, any other city
+/// only as the owner last saw it (its remembered name), so a name never reveals a city in fog
+/// that the owner has not seen, such as one founded near the battle site later.
+fn nearest_city(state: &GameState, owner: PlayerId, at: Hex) -> Option<&str> {
+    let team = (!owner.is_barbarian()).then(|| state.team_of(owner));
+    let memory = (!owner.is_barbarian()).then(|| &state.player(owner).tile_memory);
     state
         .cities
         .values()
-        .min_by_key(|c| (c.pos.distance(at), c.id))
-        .map(|c| c.name.as_str())
+        .filter_map(|c| {
+            if team.is_none() || team == Some(state.team_of(c.owner)) {
+                return Some((c, c.name.as_str()));
+            }
+            let seen = memory?.get(state.map.index(c.pos)?)?.as_ref()?.city.as_ref()?;
+            (seen.id == c.id && !seen.name.is_empty()).then_some((c, seen.name.as_str()))
+        })
+        .min_by_key(|(c, _)| (c.pos.distance(at), c.id))
+        .map(|(_, name)| name)
 }
 
 fn roman(n: usize) -> &'static str {
@@ -161,7 +173,7 @@ pub fn earned_name(state: &GameState, id: UnitId) -> Option<(String, NameDeed, S
     .unwrap_or(u.pos);
     let faction = (!u.owner.is_barbarian()).then(|| state.player(u.owner).faction);
     let title = epithet(faction, deed);
-    let place = nearest_city(state, at)
+    let place = nearest_city(state, u.owner, at)
         .unwrap_or("the Frontier")
         .to_string();
     let mut base = format!("{title} of {place}");
@@ -189,6 +201,23 @@ mod tests {
     use super::*;
     use crate::orders::Order;
     use crate::state::BattleRecord;
+
+    /// `who` has seen city `c` as it stands now (its tile memory holds the city).
+    fn remember(s: &mut GameState, who: PlayerId, c: CityId) {
+        let city = &s.cities[&c];
+        let (i, memory) = (s.map.index(city.pos).unwrap(), crate::state::CityMemory::from(city));
+        let len = s.map.len();
+        let p = s.player_mut(who);
+        p.tile_memory.resize(len, None);
+        p.tile_memory[i] = Some(crate::state::TileMemory {
+            owner: Some(memory.owner),
+            ruin: false,
+            improved: false,
+            terrain_improvement: None,
+            pillaged: false,
+            city: Some(memory),
+        });
+    }
 
     #[test]
     fn a_kill_is_recorded_for_the_attacker_and_a_battle_for_both_sides() {
@@ -247,6 +276,8 @@ mod tests {
         let far = city(&mut s, 1, hex(1, 1), 3);
         s.cities.get_mut(&near).unwrap().name = "Amyclae".into();
         s.cities.get_mut(&far).unwrap().name = "Sparta".into();
+        remember(&mut s, PlayerId(0), near);
+        remember(&mut s, PlayerId(0), far);
         let u = unit(&mut s, 0, UnitKind::Spearman, hex(2, 2));
         let set = |s: &mut GameState, r: BattleRecord| s.units.get_mut(&u).unwrap().record = r;
 
@@ -304,6 +335,7 @@ mod tests {
         s.player_mut(PlayerId(0)).faction = Faction::Rome;
         let c = city(&mut s, 1, hex(8, 5), 3);
         s.cities.get_mut(&c).unwrap().name = "Amyclae".into();
+        remember(&mut s, PlayerId(0), c);
         let first = unit(&mut s, 0, UnitKind::Spearman, hex(7, 5));
         let second = unit(&mut s, 0, UnitKind::Spearman, hex(7, 4));
         s.units.get_mut(&first).unwrap().name = Some("Ironsides of Amyclae".into());
@@ -342,5 +374,31 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_name_never_reveals_a_city_the_owner_has_not_seen() {
+        let mut s = game(&[0, 1]);
+        s.player_mut(PlayerId(0)).faction = Faction::Rome;
+        let seen = city(&mut s, 1, hex(1, 1), 3);
+        let hidden = city(&mut s, 1, hex(8, 5), 3);
+        s.cities.get_mut(&seen).unwrap().name = "Sparta".into();
+        s.cities.get_mut(&hidden).unwrap().name = "Amyclae".into();
+        remember(&mut s, PlayerId(0), seen);
+        let u = unit(&mut s, 0, UnitKind::Spearman, hex(2, 2));
+        s.units.get_mut(&u).unwrap().record = BattleRecord {
+            battles: 2,
+            site: Some(hex(7, 5)),
+            ..Default::default()
+        };
+        // Amyclae is nearer the battle but unseen: the name uses the city the owner knows.
+        assert_eq!(earned_name(&s, u).unwrap().0, "Ironsides of Sparta");
+        // A city renamed since it was last seen keeps its remembered name.
+        s.cities.get_mut(&seen).unwrap().name = "Lacedaemon".into();
+        assert_eq!(earned_name(&s, u).unwrap().0, "Ironsides of Sparta");
+        // Own cities are always known, by their current names.
+        let own = city(&mut s, 0, hex(6, 6), 3);
+        s.cities.get_mut(&own).unwrap().name = "Roma Nova".into();
+        assert_eq!(earned_name(&s, u).unwrap().0, "Ironsides of Roma Nova");
     }
 }

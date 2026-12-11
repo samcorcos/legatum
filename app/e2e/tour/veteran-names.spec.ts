@@ -5,7 +5,7 @@ import { test, expect } from '../fixtures';
 import { coreFixture } from '../../src/test/coreFixture';
 import { improvementCity } from '../../src/test/improvementsFixture';
 import { keepAliveCity, spawnUnit, refreshVision } from '../../src/test/fixtureEngine';
-import { ring } from '../../src/hex';
+import { ring, tileIndex } from '../../src/hex';
 import { endPlanning } from '../turnActions';
 import { SIZES, loadFixture, shot, type GameWindow, type Size } from './helpers';
 
@@ -127,6 +127,10 @@ for (const size of [...SIZES, PHONE]) test.describe(`naming ceremony ${size.name
     vet.xp = 90; vet.promotions = ['Bulwark', 'HoldTheLine'];
     vet.record = { battles: 6, kills: 3, site: ring(rival.pos, 1)[0] };
     refreshVision(s);
+    // Its battles were fought in sight of Amyclae: the empire has seen the city (a name only uses cities it knows).
+    const at = tileIndex(rival.pos, s.width, s.height);
+    s.players[0].explored[at] = 1;
+    s.knownCities = { ...s.knownCities, [s.players[0].team]: { ...s.knownCities?.[s.players[0].team], [rival.id]: rival } };
     await loadFixture(page, coreFixture(s), s.turn);
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ techOpen: false }));
     await expect(page.getByTestId('promotion-modal')).toBeVisible();
@@ -149,10 +153,22 @@ for (const size of [...SIZES, PHONE]) test.describe(`naming ceremony ${size.name
     await page.waitForTimeout(900);
     await shot(page, size as unknown as Size, '06-naming-ceremony');
 
+    // Keyboard: Return on Rename opens the form (never closes the ceremony); Esc cancels it.
+    await expect(page.getByTestId('naming-continue')).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(page.getByTestId('naming-rename')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('naming-rename-input')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(ceremony).toBeVisible();
+    await expect(page.getByTestId('naming-name')).toHaveText('Tridents of Amyclae');
     await page.getByTestId('naming-rename').click();
     await page.getByTestId('naming-rename-input').fill('The Iron Wall');
     await shot(page, size as unknown as Size, '07-naming-rename');
-    await page.getByTestId('naming-rename-save').click();
+    // Return on Save name saves the name and keeps the ceremony open.
+    await page.getByTestId('naming-rename-save').focus();
+    await page.keyboard.press('Enter');
+    await expect(ceremony).toBeVisible();
     await expect(page.getByTestId('naming-name')).toHaveText('The Iron Wall');
     const orders = await page.evaluate(() => { const st = (window as unknown as GameWindow).legatum.getState(); return st.orders[st.seat]; });
     expect(orders).toContainEqual({ type: 'RenameUnit', unit: vet.id, name: 'The Iron Wall' });

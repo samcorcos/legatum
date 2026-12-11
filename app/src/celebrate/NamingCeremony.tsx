@@ -47,10 +47,11 @@ export function NamingCeremony({ card, dismiss }: { card: NamingCard; dismiss():
       <img className="naming-art" src={unitMiniatureUrl(card.kind, card.faction) ?? undefined} alt="" />
       <p className="naming-kicker">A name earned in battle</p>
       {editing
-        ? <form className="naming-rename" data-naming-rename onSubmit={(e) => { e.preventDefault(); save(); }}>
+        ? <form className="naming-rename" data-naming-rename onSubmit={(e) => { e.preventDefault(); save(); }}
+          onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setDraft(name); setEditing(false); } }}>
           <input ref={input} type="text" aria-label="Unit name" data-testid="naming-rename-input" value={draft} spellCheck={false} autoComplete="off"
             onChange={(e) => { const next = e.target.value; if (next.length < draft.length || Array.from(clean(next)).length <= MAX_UNIT_NAME_CHARS) setDraft(next); }}
-            onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setDraft(name); setEditing(false); } }} />
+ />
           <button type="submit" className="btn primary" data-testid="naming-rename-save">Save name</button>
         </form>
         : <div className="naming-ribbon"><h2 data-testid="naming-name">{name}</h2></div>}
@@ -61,7 +62,7 @@ export function NamingCeremony({ card, dismiss }: { card: NamingCard; dismiss():
       </dl>
       <p className="naming-unit">Your {unitName} · Level {card.level}. The name stays with it through every upgrade.</p>
       {!editing && <footer>
-        <button className="btn quiet" data-testid="naming-rename" onClick={() => { setDraft(name); setEditing(true); }}>Rename</button>
+        <button className="btn quiet" data-testid="naming-rename" data-naming-rename-open onClick={() => { setDraft(name); setEditing(true); }}>Rename</button>
         <button className="btn primary" ref={primary} data-testid="naming-continue" onClick={finish}>Continue <span className="kbd">Return</span></button>
       </footer>}
     </div>

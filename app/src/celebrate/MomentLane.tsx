@@ -173,8 +173,10 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
         const plain = !e.repeat && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey;
         const typing = !!target?.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
         if (e.key === 'Enter' && target?.closest('[data-unit-intro-guide], [data-wonder-history], a[href], summary')) return;
-        // The naming ceremony's rename field owns Return (save) and Esc (cancel).
-        if (typing && target?.closest('[data-naming-rename]')) return;
+        // The naming ceremony's rename form owns its keys (Return saves, Esc cancels), and Return on
+        // its Rename button opens the form rather than closing the ceremony.
+        if (target?.closest('[data-naming-rename]')) return;
+        if (e.key === 'Enter' && target?.closest('[data-naming-rename-open]')) return;
         // Return takes the primary and Esc puts it off; neither reaches End Turn or the map, and neither drops the cards queued behind.
         if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); dismiss(); }
         else if (e.key === 'Enter' && plain && !typing && !(target?.closest('button, a[href], summary') && !target.closest('.moment-lane'))) {
