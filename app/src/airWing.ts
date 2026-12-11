@@ -95,8 +95,8 @@ export function airHeadline(plane: AircraftView, city: CityView, state: AirState
   if (state.kind === 'ordered' && state.order.type === 'DisbandUnit') return 'Disbands at turn end';
   if ((state.kind === 'guard' || state.kind === 'idle') && state.healing) {
     const turns = airTurnsToHeal(plane);
-    const full = turns ? `full in ${plural(turns, 'turn')}` : 'heals nothing here';
-    return isFighter(plane.kind) ? `Healing, still on guard: ${full}` : `Healing: ${full}`;
+    const full = turns ? `: full in ${plural(turns, 'turn')}` : '';
+    return isFighter(plane.kind) ? `Healing, still on guard${full}` : `Healing${full}`;
   }
   if (isFighter(plane.kind)) {
     if (state.kind === 'ordered') return state.order.type === 'AirStrike' ? 'Striking this turn, so it will not intercept' : state.order.type === 'AirRecon' ? 'Scouting this turn; it still guards' : state.order.type === 'UpgradeAircraft' ? 'Upgrading this turn' : 'Rebasing this turn, so it will not intercept';

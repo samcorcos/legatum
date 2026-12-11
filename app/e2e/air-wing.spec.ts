@@ -177,14 +177,14 @@ for (const size of SIZES) {
       await start(page, { enemies: false, hp: 25 });
       await openPlane(page, 900);
       const bomber = plane(page, 900);
-      await expect(bomber.getByTestId('air-heal-hint')).toHaveText('Heals 20 health at turn end if it takes no order.');
+      await expect(bomber.getByTestId('air-heal-hint')).toHaveText('Heals 20 health at the end of the turn if it takes no order.');
       await expect(bomber.getByRole('button', { name: /^Heal/ })).toBeVisible();
       await shot(page, size.name, 'heal-damaged-bomber');
       await page.locator('[data-game-map]').focus();
       await page.keyboard.press('h');
       await expect(bomber.locator('.up-status')).toHaveText('Healing: full in 4 turns');
       await expect(bomber.getByRole('button', { name: /^Heal/ })).toHaveClass(/active/);
-      await expect(bomber).toContainText('Heals 20 health a turn in its hangar: full in 4 turns. It sits out strikes meanwhile.');
+      await expect(bomber).toContainText('Heals 20 health a turn: full in 4 turns. It asks for orders again once full.');
       await shot(page, size.name, 'heal-bomber-healing');
       // The Fighter is damaged too; it stays on guard and heals as well.
       await openPlane(page, 901);

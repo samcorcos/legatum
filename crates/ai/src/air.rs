@@ -586,9 +586,24 @@ mod tests {
 
     #[test]
     fn a_badly_damaged_bomber_rests_to_heal_unless_the_strike_surely_kills() {
-        let mut v = view_with_war();
+        // A Tank survives a wounded Bomber's strike, so the strike is not a sure kill.
+        let mut v = ViewBuilder::new(24, 16)
+            .faction(Faction::India)
+            .city(1, ME, off(5, 8), 3)
+            .city(2, RIVAL, off(14, 8), 3)
+            .unit(1, ME, UnitKind::Scout, off(8, 8))
+            .unit(2, RIVAL, UnitKind::Tank, off(9, 8))
+            .aircraft(30, UnitKind::Bomber, 1)
+            .build();
         v.aircraft[0].hp = REST_BELOW_HP - 1;
+        let f = forecast_attack_mode(&v, UnitId(30), off(9, 8), AttackMode::Ranged).unwrap();
+        assert!(f.win_chance < 100, "{f:?}");
         assert!(air_orders(&v, true).is_empty(), "it rests and heals");
+        // At half health or more it strikes as before.
+        v.aircraft[0].hp = REST_BELOW_HP;
+        assert_eq!(air_orders(&v, true).len(), 1);
+        // A sure kill is still taken.
+        v.aircraft[0].hp = REST_BELOW_HP - 1;
         v.units.iter_mut().find(|u| u.id == UnitId(2)).unwrap().hp = 1;
         assert_eq!(
             air_orders(&v, true),

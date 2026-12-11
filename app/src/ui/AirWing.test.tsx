@@ -208,7 +208,7 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
   it('a damaged Bomber offers Heal (H): it rests in its hangar until full, then asks for orders again', () => {
     render((view) => { quiet(view); view.aircraft![0].hp = 25; });
     const bomber = card(900);
-    expect(bomber.querySelector('[data-testid="air-heal-hint"]')?.textContent?.trim()).toBe('Heals 20 health at turn end if it takes no order.');
+    expect(bomber.querySelector('[data-testid="air-heal-hint"]')?.textContent?.trim()).toBe('Heals 20 health at the end of the turn if it takes no order.');
     expect([...bomber.querySelectorAll('button')].map((b) => b.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Recon…A', 'Wait for targetF', 'HealH', 'Skip this turnSpace', 'Rebase…R', 'Disband']);
     // One primary: Heal, not Wait, for a damaged plane with nothing in reach.
     expect(button(/^Heal/, bomber).classList.contains('primary')).toBe(true);
@@ -219,7 +219,7 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
     const city = view.cities.find((c) => c.id === view.aircraft![0].city)!;
     act(() => root.render(<AirWing city={city} view={view} planeId={900} />));
     expect(card(900).querySelector('.up-status')?.textContent).toBe('Healing: full in 4 turns');
-    expect(card(900).textContent).toContain('Heals 20 health a turn in its hangar: full in 4 turns. It sits out strikes meanwhile. It asks for orders again once full.');
+    expect(card(900).textContent).toContain('Heals 20 health a turn: full in 4 turns. It asks for orders again once full.');
     expect(card(900).querySelector('[data-testid="air-heal-hint"]')).toBeNull();
     expect(button(/^Heal/, card(900)).classList.contains('active')).toBe(true);
     // H again stops it; with no selection the key does nothing.
