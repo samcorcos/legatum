@@ -41,6 +41,8 @@ pub fn blank_game(setup: &GameSetup, map: Map) -> GameState {
             fight: Default::default(),
             treatise: None,
             levy: None,
+            mission: None,
+            missions_landed: 0,
             eras: Default::default(),
             capitals_sacked: Vec::new(),
             great_work_completed: None,

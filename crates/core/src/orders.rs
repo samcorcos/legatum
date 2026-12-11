@@ -302,6 +302,11 @@ pub enum Action {
     /// owned by Russia (requiring at least `goals::RUSSIA_SCORCHED_EARTH_MIN_IMPROVEMENTS` standing
     /// improvements) for +2 permanent VP. One-time action.
     ScorchedEarth,
+    /// Launch a Space Mission from the capital (`missions`): Science goes into it instead of
+    /// research until its price is paid, then it scores `missions::MISSION_VP` for good.
+    LaunchMission,
+    /// Scrap the Space Mission under way; what was paid is lost.
+    AbortMission,
 }
 
 pub(crate) fn is_zero(n: &i32) -> bool {

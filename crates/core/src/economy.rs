@@ -466,7 +466,7 @@ fn yields_for_item<const FULL: bool>(
             }
         }
     }
-    if crate::eras::all_researched(&owner.techs) {
+    if crate::eras::all_researched(&owner.techs) && owner.mission.is_none() {
         let converted = y.y.total.science / 2;
         match owner.science_conversion {
             ScienceConversion::Food => y.add(
@@ -1325,6 +1325,7 @@ pub(crate) fn base_player_income(state: &GameState, p: crate::types::PlayerId) -
         state.setup.rule_experiments.faction_rules_off,
         state.player(p).faction,
     ) && crate::eras::all_researched(&state.player(p).techs)
+        && state.player(p).mission.is_none()
         && state.player(p).science_conversion == ScienceConversion::Gold
     {
         gold.add(

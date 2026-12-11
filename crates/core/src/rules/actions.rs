@@ -273,6 +273,8 @@ pub fn validate_action(state: &GameState, player: PlayerId, action: &Action) -> 
         Action::RetireVeteran { unit } => retire_blocker(state, player, *unit).map_or(Ok(()), Err),
         Action::CallTheWild => wild_blocker(state, player).map_or(Ok(()), Err),
         Action::ScorchedEarth => scorched_earth_blocker(state, player).map_or(Ok(()), Err),
+        Action::LaunchMission => crate::missions::launch_blocker(state, player).map_or(Ok(()), Err),
+        Action::AbortMission => crate::missions::abort_blocker(state, player).map_or(Ok(()), Err),
         Action::PayAgeCard { era, units } => {
             crate::objectives::pay_blocker(state, player, *era, units).map_or(Ok(()), Err)
         }
@@ -436,6 +438,8 @@ pub fn apply_actions(
             Action::RetireVeteran { unit } => retire_veteran(state, player, *unit, events),
             Action::CallTheWild => call_the_wild(state, player, events),
             Action::ScorchedEarth => scorched_earth(state, player, events),
+            Action::LaunchMission => crate::missions::launch(state, player, events),
+            Action::AbortMission => crate::missions::abort(state, player, events),
             Action::PayAgeCard { era, units } => {
                 // R2: one Age per empire per turn.
                 if events.iter().any(|e| matches!(e, Event::EraObjectiveScored { player: q, .. } | Event::TreatiseBegun { player: q, .. } if *q == player)) {
@@ -779,6 +783,9 @@ pub struct ActionsView {
     pub wild: Option<WildView>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scorched_earth: Option<ScorchedEarthView>,
+    /// Space Missions (`missions`), once `missions::MISSION_TECH` is known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mission: Option<crate::missions::LaunchView>,
 }
 
 /// Russia's Scorched Earth action: required standing count, current standing improvements, total

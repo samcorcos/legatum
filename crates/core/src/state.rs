@@ -1085,6 +1085,12 @@ pub struct Player {
     /// (`objectives::Levy`, `resources::supplied`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub levy: Option<crate::objectives::Levy>,
+    /// A Space Mission in flight: Science goes to it instead of research (`missions`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mission: Option<crate::missions::Mission>,
+    /// Space Missions landed, each worth `missions::MISSION_VP` for good.
+    #[serde(default, skip_serializing_if = "is_zero_u8")]
+    pub missions_landed: u8,
     /// Number of rival cities Byzantium has bought (`buy_city`, `Order::BuyCity`). Each prior
     /// purchase raises future city prices by `buy_city::PRIOR_PURCHASE_PERCENT`%.
     #[serde(default, skip_serializing_if = "is_zero_u32")]
@@ -1291,6 +1297,8 @@ static BARBARIAN_PLAYER: std::sync::LazyLock<Player> = std::sync::LazyLock::new(
     supply: Vec::new(),
     treatise: None,
     levy: None,
+    mission: None,
+    missions_landed: 0,
     cities_bought: 0,
     wild_called_turn: None,
 });

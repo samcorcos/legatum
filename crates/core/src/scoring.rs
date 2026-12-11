@@ -178,6 +178,12 @@ pub fn vp(state: &GameState, p: PlayerId) -> Vec<(VpSource, u32)> {
     for (capital, _) in &state.player(p).capitals_sacked {
         out.push((VpSource::CapitalSacked { capital: *capital }, CAPITAL_VP));
     }
+    for number in 1..=state.player(p).missions_landed {
+        out.push((
+            VpSource::SpaceMission { number },
+            crate::missions::MISSION_VP,
+        ));
+    }
     for (of, holder) in goals::holders(state) {
         if holder == p {
             out.push((

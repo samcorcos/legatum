@@ -572,9 +572,15 @@ pub fn pay_blocker(state: &GameState, p: PlayerId, era: u8, units: &[UnitId]) ->
                 })
             }
         }
-        Price::Science { .. } => player
-            .treatise
-            .map(|_| "You are already paying a Treatise".to_string()),
+        Price::Science { .. } => {
+            if player.mission.is_some() {
+                Some("Not while a Space Mission is under way".to_string())
+            } else {
+                player
+                    .treatise
+                    .map(|_| "You are already paying a Treatise".to_string())
+            }
+        }
         Price::Veterans { units: need, level } => {
             if units.len() != usize::from(need) {
                 return Some(format!(

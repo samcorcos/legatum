@@ -189,7 +189,11 @@ pub fn visible_events(
                 Event::EraObjectiveScored { .. }
                 | Event::AgeBegan { .. }
                 | Event::TreatiseBegun { .. }
-                | Event::LevyEnded { .. } => true,
+                | Event::LevyEnded { .. }
+                | Event::MissionLaunched { .. }
+                | Event::MissionLanded { .. }
+                | Event::MissionLost { .. }
+                | Event::MissionHalted { .. } => true,
                 Event::GreatWorkCompleted { .. }
                 | Event::GreatWorkLost { .. }
                 | Event::CapitalTaken { .. }

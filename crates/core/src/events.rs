@@ -696,6 +696,29 @@ pub enum Event {
         price: u32,
         paid: u32,
     },
+    /// An empire launched its `number`th Space Mission from `city` (`missions`). Public.
+    MissionLaunched {
+        player: PlayerId,
+        city: CityId,
+        price: u32,
+        number: u8,
+    },
+    /// A Space Mission was paid: `vp` VP for good. Public.
+    MissionLanded {
+        player: PlayerId,
+        city: CityId,
+        number: u8,
+        vp: u32,
+    },
+    /// A Space Mission was lost with the `paid` Science in it. Public.
+    MissionLost {
+        player: PlayerId,
+        city: CityId,
+        paid: u32,
+        why: crate::missions::MissionLoss,
+    },
+    /// An enemy unit next to the launch city held the mission back this turn. Public.
+    MissionHalted { player: PlayerId, city: CityId },
     /// An empire's Levy ended: its strategic resources supply again. Public.
     LevyEnded {
         player: PlayerId,

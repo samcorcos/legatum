@@ -27,6 +27,7 @@ pub mod improvements;
 pub mod landmarks;
 pub mod los;
 pub mod mapgen;
+pub mod missions;
 pub mod objectives;
 pub mod orders;
 pub mod path;

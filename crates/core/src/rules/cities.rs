@@ -2495,6 +2495,12 @@ pub fn process_research(state: &mut GameState, events: &mut Vec<Event>) {
         })
         .collect();
     for (id, science, target) in plans {
+        // A Space Mission takes the turn's Science, with anything banked, unless its launch city
+        // is besieged (`missions::feed`); a mission whose launch city is gone is lost first.
+        crate::missions::check_lost(state, id, events);
+        if crate::missions::feed(state, id, science, events) {
+            continue;
+        }
         let player = state.player_mut(id);
         // A Treatise takes the turn's Science before research does (`objectives::Treatise`),
         // with anything that reached the bank meanwhile (a ruin's Science, say). It runs for an
