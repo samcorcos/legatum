@@ -56,7 +56,7 @@ fn the_tech_table_has_seven_eras_with_rising_costs_and_a_strict_gate() {
     assert!(economy::tech_available(&s, P, TechId::Masonry));
     // Finishing the Ancient era opens the Classical one, and only that one.
     crate::rules::test_support::know_eras_before(&mut s, P, 1);
-    assert!(economy::tech_available(&s, P, TechId::Mathematics));
+    assert!(economy::tech_available(&s, P, TechId::IronWorking));
     assert!(
         !economy::tech_available(&s, P, TechId::Masonry),
         "already known"
