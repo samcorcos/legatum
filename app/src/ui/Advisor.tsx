@@ -415,9 +415,9 @@ export function Advisor() {
   const [placeRect, setPlaceRect] = useState<{ left: number; top: number; width: number } | null>(null);
   const inPlacement = !!placingBuild && !modal;
   useEffect(() => { setCardTop(null); setCardLeft(null); setPlaceRect(null); }, [suggestion?.id, suggestion?.current, inPlacement]);
-  // The card that last nudged the map to show the units it names: once per card, so the player keeps the camera.
+  // The card that last nudged the map to show the units it names: once per card and screen edge, so the player keeps the camera.
   const panned = useRef<string | null>(null);
-  // When the current card first showed: the nudge comes only then, never while the player is panning later.
+  // When the current card first showed at this edge: the nudge comes only then, never while the player is panning later.
   const shownAt = useRef<{ id: string; at: number } | null>(null);
   useLayoutEffect(() => {
     if (hidden || !suggestion) return;
