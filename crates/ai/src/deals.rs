@@ -219,17 +219,24 @@ pub const GPT_DISCOUNT_PERCENT: i32 = 80;
 pub const TRADE_INCOMING_GPT_PERCENT: i32 = 70;
 /// Standalone Trade outgoing GPT valuation (100%: 30 lump Gold per 1 GPT over 30 turns).
 pub const TRADE_OUTGOING_GPT_PERCENT: i32 = 100;
+// What one Production a turn is worth over a 30-turn lease, in lump-sum Gold: 30 turns at the
+// tile score's exchange rate (Production 3 : Gold 2, so 1.5 Gold per Production) is 45 Gold. The
+// bid sits just under it and the ask just over it, so both sides of a lease gain: an idle Iron
+// building worth 3-4 Production a turn is bid 120-160 Gold (4-5 Gold a turn), not 36-48.
+
 /// Lump-sum Gold per Production/turn of unmet demand the AI will bid for a 30-turn resource lease.
-const RESOURCE_BUY_GOLD_PER_PPT: i32 = 12;
-/// Maximum lump-sum Gold bid per unit of strategic supply.
-const MAX_RESOURCE_BUY_UNIT_GOLD: i32 = 90;
+const RESOURCE_BUY_GOLD_PER_PPT: i32 = 40;
+/// Maximum lump-sum Gold bid per unit of strategic supply (a Research Lab's 6 Production a turn).
+const MAX_RESOURCE_BUY_UNIT_GOLD: i32 = 240;
 /// Lump-sum Gold per Production/turn of opportunity loss the AI asks when exporting strategic supply
 /// (strictly above `RESOURCE_BUY_GOLD_PER_PPT` so `bid < ask` holds in every state).
-const RESOURCE_SELL_GOLD_PER_PPT: i32 = 20;
-/// Minimum lump-sum Gold per unit the AI asks when exporting strategic supply to a non-ally.
-pub const RESOURCE_ASK_FLOOR_GOLD: i32 = 30;
-/// Friendly ask discount for a peaceful Ally (75%: still strictly above `RESOURCE_BUY_GOLD_PER_PPT`).
-const ALLY_ASK_DISCOUNT_PERCENT: i32 = 75;
+const RESOURCE_SELL_GOLD_PER_PPT: i32 = 50;
+/// Minimum lump-sum Gold per unit the AI asks when exporting strategic supply to a non-ally: one
+/// Production a turn at the ask rate (spare supply today can still feed a building started later).
+pub const RESOURCE_ASK_FLOOR_GOLD: i32 = RESOURCE_SELL_GOLD_PER_PPT;
+/// Friendly ask discount for a peaceful Ally (85%: 42 Gold per Production a turn and a 42 Gold
+/// floor, both still strictly above `RESOURCE_BUY_GOLD_PER_PPT`).
+const ALLY_ASK_DISCOUNT_PERCENT: i32 = 85;
 /// Maximum share of free Gold an AI spends on a standalone Trade (buying resources or lending).
 const TRADE_PAY_PERCENT: i32 = 25;
 const TRADE_PAY_MAX: i32 = 200;
@@ -1214,8 +1221,10 @@ impl Planner<'_> {
 
     /// Hard's coalition Gold: every `GIFT_EVERY_TURNS` turns, a solvent AI gives a little of the
     /// Gold above its reserve to the weakest partner at War with the leader it fights itself
-    /// (`shared_leader_war`), or an ally at War with our diplomatic target.
-    pub(crate) fn plan_coalition_gift(&mut self) -> Option<Order> {
+    /// (`shared_leader_war`), or an ally at War with our diplomatic target. `declaring` lists the
+    /// teams our own declarations put at War with us before core resolves gifts
+    /// (`war_before_gifts`): a gift to one of them would fail.
+    pub(crate) fn plan_coalition_gift(&mut self, declaring: &[TeamId]) -> Option<Order> {
         let v = self.view();
         if !self.deals_on()
             || self.no_gold()
@@ -1242,6 +1251,7 @@ impl Planner<'_> {
                 t != v.team
                     && Some(t) != target
                     && !v.teams_at_war(v.team, t)
+                    && !declaring.contains(&t)
                     && v.players.iter().any(|p| {
                         p.team == t && p.alive && !legatum_core::data::no_gold_rules(off, p.faction)
                     })
@@ -2820,6 +2830,8 @@ mod tests {
         spawn_unit(&mut s, p0, UnitKind::Spearman, Hex::from_offset(3, 11));
         spawn_unit(&mut s, p1, UnitKind::Spearman, Hex::from_offset(10, 11));
         s.turn = 6; // divisible by TRADE_SELL_EVERY_TURNS (3)
+        // A Forge's lease is worth ~120 Gold; give P1 a treasury that can pay it.
+        s.players[1].gold = 2000;
         visibility::update_explored(&mut s);
 
         // P0 proactively offers to sell 1 spare Iron to P1.
@@ -2842,7 +2854,9 @@ mod tests {
         let v1 = player_view(&s, p1);
         let p1_planner = planner(&v1);
         assert!(supply_value::unmet(&v1, Resource::Iron) > 0);
-        assert!(p1_planner.resource_buy_gold(Resource::Iron, 1) > 0);
+        // An idle Iron user is priced at Iron's best building (University, worth 4 Production a
+        // turn): 4 x 40 = 160 Gold for the 30 turns, not the old 48 Gold no sensible seller takes.
+        assert_eq!(p1_planner.resource_buy_gold(Resource::Iron, 1), 160);
         let buy_offers = p1_planner.plan_trade_offers(&BTreeSet::new());
         let buy = buy_offers
             .iter()
@@ -3028,6 +3042,8 @@ mod tests {
                 }],
             );
         }
+        // A lease is worth ~120 Gold; give P0 a treasury that can pay it.
+        s.players[0].gold = 2000;
         let (s_offers, _) = rules::resolve_turn(&s, &orders);
         let v_offers = player_view(&s_offers, p0);
         let mut p = planner(&v_offers);
@@ -3731,9 +3747,174 @@ mod tests {
         let mut p_gift = planner(&v_gift);
         p_gift.difficulty = legatum_core::AiDifficulty::Hard;
         assert_eq!(
-            p_gift.plan_coalition_gift(),
+            p_gift.plan_coalition_gift(&[]),
             None,
             "Hard AI must not emit GiveGold to a moneyless Inca ally"
+        );
+    }
+
+    #[test]
+    fn coalition_gift_skips_a_team_we_declare_war_on_this_turn() {
+        // #1454: core resolves a surprise DeclareWar before GiveGold, so a gift to the team we
+        // declare on (or to its ally, drawn into the war) fails and locks the Gold for the
+        // turn. A declaration that only takes effect at the turn boundary (an Alliance breach)
+        // or that core blocks leaves the gift legal.
+        use legatum_core::diplomacy::{DiplomaticAction, NewWar};
+        let s = three_player_state(false);
+        let mut v = player_view(&s, PlayerId(0));
+        v.turn = GIFT_EVERY_TURNS;
+        v.economy.gold = 600;
+        v.economy.gold_per_turn.total = 40;
+        // Team 1 is at Peace with us; both of us fight team 2, the VP leader.
+        for r in &mut v.diplomacy.relations {
+            if r.between(TeamId(0), TeamId(2)) || r.between(TeamId(1), TeamId(2)) {
+                r.state = RelationState::War;
+            }
+        }
+        for st in &mut v.standings {
+            st.vp = if st.team == TeamId(2) { st.target } else { 0 };
+        }
+        let declare = |against: u8, breach: bool| Order::DeclareWar {
+            against: TeamId(against),
+            breach,
+        };
+        let preview = |order: Order, effective_turn: u32, new_wars: Vec<NewWar>, blocked: bool| {
+            DiplomaticAction {
+                order,
+                effective_turn,
+                cost: 0,
+                upkeep: 0,
+                betrayal: false,
+                new_wars,
+                calls: Vec::new(),
+                also_agree: Vec::new(),
+                blocked_reason: blocked.then(|| "blocked".into()),
+            }
+        };
+        // Previews: a surprise war on team 1; a surprise war on team 3 that draws its ally
+        // team 1 in; a breach of an Alliance with team 3 that starts at the boundary; and a
+        // breach declaration on team 1 that core blocks.
+        let now = v.turn;
+        v.diplomacy.actions = vec![
+            preview(declare(1, false), now, Vec::new(), false),
+            preview(
+                declare(3, false),
+                now,
+                vec![NewWar {
+                    team: TeamId(1),
+                    enemy: TeamId(0),
+                }],
+                false,
+            ),
+            preview(declare(3, true), now + 1, Vec::new(), false),
+            preview(declare(1, true), now, Vec::new(), true),
+        ];
+        let gift = |v: &PlayerView, decisions: &[Order]| {
+            let mut p = planner(v);
+            p.difficulty = legatum_core::AiDifficulty::Hard;
+            let declaring = p.war_before_gifts(decisions);
+            p.plan_coalition_gift(&declaring)
+        };
+        let gift_to_partner = |o: Option<Order>| {
+            matches!(
+                o,
+                Some(Order::GiveGold {
+                    to: PlayerId(1),
+                    ..
+                })
+            )
+        };
+        assert!(
+            gift_to_partner(gift(&v, &[])),
+            "control: the partner at War with the leader gets the gift"
+        );
+        assert_eq!(
+            gift(&v, &[declare(1, false)]),
+            None,
+            "no gift to a team we surprise-declare War on this turn"
+        );
+        assert_eq!(
+            gift(&v, &[declare(3, false)]),
+            None,
+            "no gift to an ally drawn into this turn's surprise war"
+        );
+        assert!(
+            gift_to_partner(gift(&v, &[declare(3, true)])),
+            "a breach war starts at the boundary, after gifts: the gift stays legal"
+        );
+        assert!(
+            gift_to_partner(gift(&v, &[declare(1, true)])),
+            "a declaration core blocks starts no war: the gift stays legal"
+        );
+        // A queued declaration counts like one decided this pass.
+        let mut p = planner(&v);
+        p.orders.push(declare(1, false));
+        assert_eq!(p.war_before_gifts(&[]), vec![TeamId(1)]);
+    }
+
+    #[test]
+    fn shadowed_declaration_keeps_the_gift_legal_in_core() {
+        // Core takes only the first diplomatic order to each team (`chosen_orders`): a
+        // DeclareWar that follows a response to the same team starts no war, so a gift to that
+        // team still lands. Measured against core's own resolution.
+        let mut s = three_player_state(false);
+        let pid = push_incoming(&mut s, 900, TeamId(1), TreatyKind::OpenBorders, 0);
+        let v = player_view(&s, PlayerId(0));
+        let declare = Order::DeclareWar {
+            against: TeamId(1),
+            breach: false,
+        };
+        assert!(
+            v.diplomacy.actions.iter().any(|a| a.order == declare
+                && a.blocked_reason.is_none()
+                && a.effective_turn == v.turn),
+            "precondition: core previews a surprise war on team 1"
+        );
+        let respond = Order::RespondToProposal {
+            proposal: pid,
+            accept: false,
+            explanation: None,
+        };
+        let p = planner(&v);
+        assert_eq!(
+            p.war_before_gifts(&[respond.clone(), declare.clone()]),
+            Vec::<TeamId>::new(),
+            "the response takes team 1's slot, so the declaration starts nothing"
+        );
+        assert_eq!(
+            p.war_before_gifts(&[declare.clone(), respond.clone()]),
+            vec![TeamId(1)],
+            "the declaration first takes the slot and starts the war"
+        );
+        // Core agrees: with the response first, team 1 stays at Peace and the gift lands.
+        let gift = Order::GiveGold {
+            to: PlayerId(1),
+            amount: 20,
+        };
+        let before = s.players[1].gold;
+        let mut orders = std::collections::BTreeMap::new();
+        orders.insert(
+            PlayerId(0),
+            vec![respond.clone(), declare.clone(), gift.clone()],
+        );
+        let (shadowed, _) = rules::resolve_turn(&s, &orders);
+        let rel = |st: &GameState| {
+            st.diplomacy
+                .as_ref()
+                .unwrap()
+                .relation(TeamId(0), TeamId(1))
+                .unwrap()
+                .state
+        };
+        assert_ne!(rel(&shadowed), RelationState::War);
+        assert!(shadowed.players[1].gold >= before + 20, "the gift lands");
+        // With the declaration first, the war starts before gifts and the gift fails.
+        orders.insert(PlayerId(0), vec![declare, respond, gift]);
+        let (declared, _) = rules::resolve_turn(&s, &orders);
+        assert_eq!(rel(&declared), RelationState::War);
+        assert!(
+            declared.players[1].gold < before + 20,
+            "no gift to an enemy"
         );
     }
 

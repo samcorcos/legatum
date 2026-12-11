@@ -203,7 +203,7 @@ jobs:
     # Headless Chromium art distinctness check; runs when art assets, wonders, art tools, app test/dep config, or CI change.
     needs: [changes, wasm]
     if: needs.changes.outputs.art == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -256,7 +256,7 @@ jobs:
     # Browser smoke tests on the built site with the real relay: play, autosave and Continue, Exit to title,
     # online host and join, turn flow, label contrast. The full Playwright suite runs nightly (e2e-nightly.yml).
     needs: wasm
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:

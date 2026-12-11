@@ -206,7 +206,7 @@ impl Planner<'_> {
             }
             let guaranteed_volley: i32 = arrivals
                 .iter()
-                .filter(|(u, to)| fires_from(u, *to, target.pos))
+                .filter(|(u, to)| self.fires_from(u, *to, target.pos))
                 .filter_map(|(u, _)| {
                     forecast_attack_mode(&self.attack_view(), u.id, target.pos, AttackMode::Ranged)
                 })
@@ -231,7 +231,7 @@ impl Planner<'_> {
                     .map(|(u, _)| u.id);
                 arrivals.retain(|(u, to)| {
                     crate::composition::shooter_only(u.kind, u.ranged)
-                        || fires_from(u, *to, target.pos)
+                        || self.fires_from(u, *to, target.pos)
                         || Some(u.id) == capturer
                 });
             }
@@ -262,7 +262,7 @@ impl Planner<'_> {
                     .collect(),
             );
             for (u, to) in arrivals {
-                if fires_from(u, to, target.pos) {
+                if self.fires_from(u, to, target.pos) {
                     self.mil_dest.insert(u.pos);
                     self.unit_order(
                         u.id,
@@ -295,7 +295,7 @@ impl Planner<'_> {
         // A Keshig in the Mongol bow siege keeps shooting until the city reaches zero HP.
         let first_volley: Vec<_> = arrivals
             .iter()
-            .filter(|(u, to)| fires_from(u, *to, target))
+            .filter(|(u, to)| self.fires_from(u, *to, target))
             .map(|(u, _)| u.id)
             .collect();
         let bow_siege = self.mongol_horde() && self.decisions.mongol_horde >= 3;
@@ -596,12 +596,14 @@ impl Planner<'_> {
         }
         None
     }
-}
 
-/// Whether an assault arrival fires this turn: it stays where it is with the city in range (a
-/// shooter's place, or a Keshig that cannot reach the city and holds within its bow's range).
-fn fires_from(u: &UnitView, to: Hex, target: Hex) -> bool {
-    u.ranged > 0 && to == u.pos && u.pos.distance(target) <= u.range
+    /// Whether an assault arrival can fire this turn from its current tile.
+    fn fires_from(&self, u: &UnitView, to: Hex, target: Hex) -> bool {
+        u.ranged > 0
+            && to == u.pos
+            && u.pos.distance(target) <= u.range
+            && self.ranged_unit_clear(u, u.pos, target)
+    }
 }
 
 fn response_round(view: &PlayerView, unit: &UnitView, target: Hex) -> Option<usize> {
@@ -637,6 +639,22 @@ mod tests {
             view.faction_of(ME),
             7,
         )
+    }
+
+    #[test]
+    fn staged_keshig_needs_a_clear_shot() {
+        let fire_from = Hex::new(8, 8);
+        let obstacle = Hex::new(9, 8);
+        for (terrain, can_fire) in [(Terrain::Grassland, true), (Terrain::Forest, false)] {
+            let view = ViewBuilder::new(26, 18)
+                .faction(legatum_core::Faction::Mongols)
+                .city(9, ENEMY, CITY, 3)
+                .unit(1, ME, legatum_core::data::KESHIG_KIND, fire_from)
+                .terrain(obstacle, terrain)
+                .build();
+            let unit = &view.units[0];
+            assert_eq!(planner(&view).fires_from(unit, fire_from, CITY), can_fire);
+        }
     }
 
     #[test]

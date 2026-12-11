@@ -437,6 +437,8 @@ pub fn forecast_air_strike(
         goto: None,
         path: Vec::new(),
         automation: None,
+        campaign: None,
+        prepared: false,
         standing_order: None,
         needs_orders: false,
         attack_target: None,
@@ -778,6 +780,15 @@ pub fn forecast_attack_mode(
             owner.is_barbarian(),
         );
     }
+    crate::campaigns::add_prepared_bonus(
+        &mut attacker_strength,
+        view.rule_experiments.faction_rules_off,
+        view.faction_of(att.owner),
+        view.made_by(&att),
+        att.kind,
+        ranged,
+        att.prepared,
+    );
     let (mut defender_strength, defender_hp) = match defender {
         Defender::Unit {
             faction,

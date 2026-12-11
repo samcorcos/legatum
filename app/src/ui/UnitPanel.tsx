@@ -34,6 +34,8 @@ import { Bar, BreakdownTable, Icon, Tip } from './index';
 import { Action, UnitBadge } from './UnitAction';
 import { placeName } from '../empires';
 import { isExploring } from '../automation';
+import { campaignOf } from '../campaigns';
+import { CampaignCard, campaignAction } from './Campaigns';
 import { PlayerBadge } from './PlayerBadge';
 import { useScrollHint } from './useScrollHint';
 import { useUnitCardLeads } from './turnLead';
@@ -106,6 +108,9 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   const fullStrength = unit.strength + strengthBonus(unit.strength, level);
   const teammate = !mine && owner?.team === view.team;
   const exploring = isExploring(unit, orders);
+  const campaignCity = mine ? campaignOf(unit, orders ?? []) : null;
+  const campaignName = campaignCity === null ? null : view.cities.find((c) => c.id === campaignCity)?.name ?? 'an enemy city';
+  const joinCampaign = mine && !over && unit.occupation_lock == null && campaignCity === null ? campaignAction(view, orders ?? [], unit) : null;
   const pending = pendingUnitOrder(orders, unit.id);
   const pendingPromote = pendingPromoteOrder(orders, unit.id);
   const pendingRename = pendingRenameOrder(orders, unit.id);
@@ -132,7 +137,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   const status = mode === 'move' && mine && !over ? 'Choose a tile · Esc to cancel' : retiring ? 'Retiring with honour · leaves the army when the turn ends'
     : pending
     ? pendingText.charAt(0).toUpperCase() + pendingText.slice(1)
-    : exploring ? 'Auto-exploring' : unit.goto
+    : exploring ? 'Auto-exploring' : campaignName ? `On campaign: ${campaignName}` : unit.goto
       ? `Moving to ${placeName(view, unit.goto, Infinity) ?? 'the marked tile'}`
       : released ? `${releasedFrom} is secure, needs orders`
       : standing === 'Sleep' || standing === 'Heal' ? sleepOrderText(unit, standing === 'Heal')
@@ -242,7 +247,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
           )}
           {mine && isColoniaFounder(view, unit.id) && <p className="up-colonia" data-testid="unit-colonia"><Icon name="goal-colonia" size={14} /> Can found your Colonia Victrix{coloniaHere ? ' here' : ''} (+{factionGoalVp('Rome')} VP){coloniaHere ? '' : coloniaSiteKnown(view) === false ? `. No site known yet: it must be within ${COLONIA_REACH} tiles of a rival's land.` : ': gilt rings on the Settle lens mark the sites'}</p>}
         </div>
-        {status && <div className={`up-status ${broken ? 'bad' : pending ? 'pending' : exploring || unit.goto || standing ? 'standing' : ''}`}><Amounts text={status} />{broken && ' · won’t resolve'}</div>}
+        {status && <div className={`up-status ${broken ? 'bad' : pending ? 'pending' : exploring || campaignName || unit.goto || standing ? 'standing' : ''}`}><Amounts text={status} />{broken && ' · won’t resolve'}</div>}
         {locked && <p className="up-status-why up-lock" data-testid="occupation-lock"><Icon name="mark-lock" size={14} className="ui-mark" /> {occupationLead(view, unit)}</p>}
         {locked && <p className="up-status-why up-lock-note" data-testid="occupation-lock-note">{occupationNote(view, unit)}</p>}
         {broken && <p className="up-status-why" data-testid="unit-order-error">{why}</p>}
@@ -318,6 +323,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
             );
           })()}
           <div className="unit-movement-actions">{moveAction}{unit.kind !== 'Scout' && exploreAction}</div>
+          {joinCampaign && <Action label={joinCampaign.label} icon="mark-campaign" onClick={joinCampaign.run} tip={joinCampaign.tip} />}
           {!locked && unit.ranged > 0 && (
             <Action label="Ranged Attack" disabled={closed || onWater} reason={closed ? "Leave closed foreign territory before attacking" : onWater ? "Embarked units cannot make ranged attacks" : undefined} hotkey="R" active={mode === 'ranged' || pending?.type === 'RangedAttack'} onClick={toggleRangedMode} tip={bow ? `Shoot a target ${unit.range === 1 ? 'next to' : `within ${unit.range} tiles of`} this ${fromLabel}, from where it stands: no return fire, and it never moves. A shot cannot take a city. Right-click the target instead to charge it. One order a turn.` : `Pick a target within ${unit.range} tiles. Only if the unit doesn't move this turn.`} />
           )}
@@ -349,6 +355,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
           </div>
         </div>
       )}
+      {mine && !over && campaignCity !== null && <CampaignCard view={view} unit={unit} />}
       {/* Contextual notes stay in the scrolling side panel. */}
       <div className="up-hints">
         {onWater && <div className="hint" data-testid="embarked-note">Embarked on Coast: no terrain defence or fortification bonus.</div>}

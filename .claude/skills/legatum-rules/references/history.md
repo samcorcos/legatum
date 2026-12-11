@@ -5,6 +5,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 131 (2026-12-10).** Player campaigns (#1431; `turn-and-orders.md`): `Order::SetCampaign` (a free action), `Unit.campaign` / `Unit.prepared`, `Player.campaigns`, `Event::CampaignEnded` / `CampaignStalled`, and the Prepared assault bonus. A save with no campaign has the same shape as before; version-130 saves are refused as usual.
+
 **Rules 130 (2026-12-10).** Switching the active unit to a newer form of it along its upgrade line keeps its progress (#1342; `cities-and-production.md`). Save shape is unchanged; version-129 saves are refused as usual.
 
 **Rules 129 (2026-12-10).** Disband works on owned aircraft (#1338; `air.md`). It frees a hangar slot and Oil or Silicon supply. Save shape is unchanged; version-128 saves are refused as usual.

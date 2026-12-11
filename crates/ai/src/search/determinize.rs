@@ -708,6 +708,7 @@ pub(crate) fn determinize_with(
         s.superseded = d.superseded.clone();
         s.peace_cooldowns = d.peace_cooldowns.clone();
         s.gpt_deals = d.gpt_deals.clone();
+        s.resource_deals = d.resource_deals.clone();
         // The rules the game runs under: this team's open calls are public to it, the others' unknown.
         s.calls = d.calls.clone();
         s.next_proposal_id = d
@@ -972,6 +973,8 @@ pub(crate) fn unit_from_view(u: &UnitView, view: &PlayerView) -> Unit {
         path: u.path.clone(),
         path_stop_on_block: false,
         automation: u.automation,
+        campaign: u.campaign,
+        prepared: u.prepared,
         standing_order: u.standing_order,
         needs_orders: u.needs_orders,
         blocked_turns: 0,
@@ -1006,6 +1009,8 @@ pub(crate) fn fresh_unit(
         path: Vec::new(),
         path_stop_on_block: false,
         automation: None,
+        campaign: None,
+        prepared: false,
         standing_order: None,
         needs_orders: false,
         blocked_turns: 0,
