@@ -1,0 +1,3 @@
+# Barbarian raid shots must check barbarian sight
+
+`raider_plan` checked barbarian sight before shooting a unit, but `raid_plan` shot the raided city with only range and line of fire. Phase 4 rejects a ranged attack on a hex the shooter's side can't see, so a range-3, sight-2 raider (Rocket Artillery) at distance 3 from an unspotted city failed its shot every turn and never moved. Any planner that emits `Act::Shoot` must apply the same visibility test the turn applies (`battle::check_visible`), or the unit stalls on a rejected order. `raid_plan` now takes `city_seen`; unseen, the raider falls through to pillage or closing to `RAID_PROWL` (2), inside its sight, and shoots the next turn. Issue #1472.
