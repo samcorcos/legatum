@@ -56,7 +56,7 @@ export function NamingCeremony({ card, dismiss }: { card: NamingCard; dismiss():
       <p className="naming-story" data-testid="naming-story">{deedStory(card.deed, card.place)}</p>
       <dl className="naming-record" data-testid="naming-record">
         {([['battle', 'Battles', battles], ['kill', 'Enemies destroyed', kills], ['city', 'Cities taken', cities]] as const).map(([kind, label, n]) =>
-          <div key={kind}><dt>{label}</dt><dd>{n > 0 ? <TallyMarks kind={kind} count={n} cap={TALLY_CAP} size={22} /> : <span className="naming-none">None yet</span>}</dd></div>)}
+          <div key={kind}><dt>{label}</dt><dd>{n > 0 ? <TallyMarks kind={kind} count={n} cap={TALLY_CAP} size={22} label={String(n)} /> : <span className="naming-none">None yet</span>}</dd></div>)}
       </dl>
       <p className="naming-unit">Your {unitName} · Level {card.level}. The name stays with it through every upgrade.</p>
       {!editing && <footer>

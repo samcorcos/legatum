@@ -16,7 +16,7 @@ export const tallyLabel: Record<TallyKind, (n: number) => string> = {
 export function recordLine(record: BattleRecord | null | undefined): string | null {
   const battles = record?.battles ?? 0, kills = record?.kills ?? 0, cities = record?.cities ?? 0;
   if (!battles && !cities) return null;
-  return [tallyLabel.battle(battles), kills ? tallyLabel.kill(kills) : null, cities ? tallyLabel.city(cities) : null].filter(Boolean).join(' · ');
+  return [battles ? tallyLabel.battle(battles) : null, kills ? tallyLabel.kill(kills) : null, cities ? tallyLabel.city(cities) : null].filter(Boolean).join(' · ');
 }
 
 /** Why a unit carries its earned name, in one sentence. */

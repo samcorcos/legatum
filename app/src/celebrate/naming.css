@@ -10,10 +10,14 @@
 .naming-story { margin: 2px 0 0; font: italic 500 20px/1.35 var(--display); color: #eadfc9; text-wrap: pretty; }
 .naming-record { display: grid; grid-template-columns: auto auto; justify-content: center; align-items: center; gap: 8px 16px; margin: 4px 0 0; padding: 12px 0 0; border-top: 1px solid #a68b5266; }
 .naming-record div { display: contents; }
-.naming-record dt { font: 500 12px/1.2 var(--sans); color: #c9bda7; text-align: right; text-transform: uppercase; letter-spacing: .08em; }
+.naming-record dt { font: 500 13px/1.2 var(--sans); color: #c9bda7; text-align: right; }
 .naming-record dd { margin: 0; min-height: 22px; display: flex; align-items: center; text-align: left; }
 .naming-record .tally { color: #c6ad73; gap: 2px; }
 .naming-record .tally-more { font-size: 14px; }
+/* The record is counted out: each mark stamps in after the name has inked. */
+.naming-record .tally-mark { animation: naming-stamp .32s cubic-bezier(.2,.9,.3,1.2) both; animation-delay: calc(1000ms + var(--i) * 60ms); }
+@keyframes naming-stamp { from { opacity: 0; transform: scale(1.6); } to { opacity: 1; transform: scale(1); } }
+.naming.still .naming-record .tally-mark { animation: none; }
 .naming-none { font: italic 500 13px/1 var(--sans); color: #c9bda799; }
 .naming-unit { margin: 0; font: 500 13px/1.4 var(--sans); color: #c9bda7; }
 .naming footer { display: flex; justify-content: center; gap: 12px; margin-top: 6px; }
@@ -25,7 +29,7 @@
 .naming.still .naming-ribbon, .naming.still .naming-ribbon h2 { animation: none; }
 @keyframes naming-unfurl { from { transform: scaleX(.04); opacity: .3; } to { transform: scaleX(1); opacity: 1; } }
 @keyframes naming-ink { from { opacity: 0; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .naming-ribbon, .naming-ribbon h2 { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .naming-ribbon, .naming-ribbon h2, .naming-record .tally-mark { animation: none; } }
 @media (max-width: 600px) {
   .naming { padding: 12px; align-items: safe center; }
   .naming-card { padding: 20px 16px 16px; gap: 10px; }

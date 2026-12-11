@@ -6,6 +6,7 @@ describe('battle record', () => {
     expect(recordLine(undefined)).toBeNull();
     expect(recordLine({})).toBeNull();
     expect(recordLine({ battles: 1 })).toBe('1 battle');
+    expect(recordLine({ cities: 1 })).toBe('1 city taken');
     expect(recordLine({ battles: 4, kills: 1 })).toBe('4 battles · 1 enemy destroyed');
     expect(recordLine({ battles: 6, kills: 3, cities: 2 })).toBe('6 battles · 3 enemies destroyed · 2 cities taken');
   });

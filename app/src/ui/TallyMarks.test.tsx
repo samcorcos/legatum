@@ -18,5 +18,6 @@ describe('TallyMarks', () => {
     expect(render(<RecordTally record={{}} />).container.innerHTML).toBe('');
     const { container } = render(<RecordTally record={{ battles: 2, cities: 1 }} />);
     expect([...container.querySelectorAll('[data-tally]')].map((e) => e.getAttribute('data-tally'))).toEqual(['battle', 'city']);
+    expect(container.textContent).toBe('2 battles1 city taken');
   });
 });
