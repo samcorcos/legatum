@@ -906,6 +906,17 @@ describe('feature discovery', () => {
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('harrying');
     view.diplomacy.relations = [makeRelation('War')];
 
+    // Melee-line targets (anti-mounted bonus) and unfavourable forecasts never trigger Harrying (#1542).
+    (foe as { kind: string }).kind = 'Spearman';
+    foe.fortify = 2;
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('harrying');
+    (foe as { kind: string }).kind = 'Archer';
+    foe.fortify = 0;
+    const losing = () => ({ expected_damage_to_attacker: 41, expected_damage_to_defender: 22 }) as unknown as import('../types').BattleForecast;
+    expect(discoverySuggestion({ ...ctx, forecast: losing }, seen, [], {})?.id).not.toBe('harrying');
+    const winning = () => ({ expected_damage_to_attacker: 18, expected_damage_to_defender: 45 }) as unknown as import('../types').BattleForecast;
+    expect(discoverySuggestion({ ...ctx, forecast: winning }, seen, [], {})?.id).toBe('harrying');
+
     // Occupation-locked, already ordered, seen, or skipped suppresses Harrying.
     horse.occupation_lock = rival.id;
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('harrying');
