@@ -34,7 +34,7 @@ import { syncedAttackElapsedMs, unitAnimFrame, unitAnimMeta, type UnitAnimFrame,
 import { siegePropFor, siegePropImage, siegePropRect, type SiegeProp } from '../siegeProps';
 import { attackableEnemies, drawEraPlaque, drawStrengthChip, matchupStrength, plaqueHeight, unitEra } from './unitEra';
 import { rankLevel } from '../rankInsignia';
-import { animatedFigureRect, FONTS, type BannerSpec, type GoalSeal, bannerMetersSize, bannerRect, drawBadge, drawBanner, drawBannerMeters, type BannerMeter, barbarianMiniature, drawBarbarianToken, drawLabel, drawPip, drawPromotion, drawRankInsignia, drawSprite, drawTag, drawToken, drawTokenHealth, fontEpoch, miniatureGeometry, nameSprite, sealSprite, TOKEN_INK, capitalSealRadius, CAPITAL_GILT } from './sprites';
+import { animatedFigureRect, FONTS, type BannerSpec, type GoalSeal, bannerMetersSize, bannerRect, drawBadge, drawBanner, drawBannerMeters, type BannerMeter, barbarianMiniature, drawBarbarianToken, drawLabel, drawPip, drawPromotion, drawRankInsignia, drawSprite, drawTag, drawToken, drawTokenHealth, drawVeteranName, veteranNameBox, veteranNameLayout, veteranNameTop, fontEpoch, miniatureGeometry, nameSprite, sealSprite, TOKEN_INK, capitalSealRadius, CAPITAL_GILT } from './sprites';
 import { mapFeatureImage, RUIN_MASS } from './mapFeatures';
 import { BARBARIAN, isBarbarian } from '../barbarians';
 import type { Rect } from './compass';
@@ -126,6 +126,14 @@ export function unitOverlapRect(
   }
   return { x: left, y: top, w: right - left, h: bottom - top };
 }
+
+interface VeteranRibbon { id: number; pos: Hex; name: string; x: number; top: number; w: number; hexPx: number }
+/** True when a veteran's name ribbon would lie over another unit's drawn footprint (`unitOverlapRect`). */
+export function ribbonCoversUnit(rect: Rect, own: number, units: readonly DrawnUnitBox[]): boolean {
+  return units.some((u) => u.id !== own && rectsMeet(rect, u.rect));
+}
+const grow = (r: Rect, m: number): Rect => ({ x: r.x - m, y: r.y - m, w: r.w + 2 * m, h: r.h + 2 * m });
+const rectsMeet = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 /**
  * Opacity multiplier for a zoomed-in city banner when visible units stand behind it.
@@ -1232,6 +1240,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   const drawnUnits: DrawnUnitBox[] = [];
   // A held garrison stands in its city, under the banner: its padlock is drawn after the banners so it is never hidden.
   const lockMarks: { x: number; y: number; w: number }[] = [];
+  // Veteran name ribbons are drawn after every token, so a neighbour's figure never cuts one in half.
+  const ribbons: VeteranRibbon[] = [];
   let order: UnitView[];
   const selAir = inp.selectedAir ?? null;
   const uoc = vc.unitOrder;
@@ -1321,7 +1331,9 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     if (embarked && inp.idle && !inp.unitPos.has(u.id)) {
       y += embarkedSwellOffset(u.id, idleT, hexPx, false);
     }
-    drawUnit(ctx, look, u, x, y, tw, dpr, u.owner === view.me, inp.pendingMarks.get(u.id), faction, strengthCue, siegePropFor(view, u), hexBox, u.owner === view.me && isColoniaFounder(view, u.id), embarked, animFrame);
+    // A veteran's name ribbon hangs below its base; where a city banner would cover it, the name waits for open ground.
+    const nameRoom = !!u.name && !banners.some((bn) => !bn.far && rectsMeet(grow(bn.cover, 6), veteranNameBox(x, y, tw, hexPx)));
+    drawUnit(ctx, look, u, x, y, tw, dpr, u.owner === view.me, inp.pendingMarks.get(u.id), faction, strengthCue, siegePropFor(view, u), hexBox, u.owner === view.me && isColoniaFounder(view, u.id), embarked, animFrame, nameRoom ? { hexPx, out: ribbons } : null);
     if (tileStack && sorted.length > 2 && tileStack.badgeUnitId === u.id) drawBadge(ctx, look, x - tw, y - tw, tw * 0.45, String(sorted.length), true);
   }
   // A natural wonder's bonus pill that a resting counter would hide goes above the units (still under the banners).
@@ -1341,6 +1353,15 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     else if (isBarbarian(g.unit.owner)) drawBarbarianToken(ctx, look, g.unit.kind as UnitKind, g.unit.military, x, y, tw, dpr);
     else drawToken(ctx, look, g.unit.kind as UnitKind, mapPlayerColor(g.unit.owner), g.unit.military, x, y, tw, dpr, g.unit.owner, 1, factionOf.get(g.unit.owner));
     ctx.restore();
+  }
+
+  // A ribbon that would cover another unit (its roundel or figure) waits for open ground, like one under a city banner;
+  // the selected or hovered veteran shows its name over a neighbour, drawn last (a city banner still hides it: `nameRoom`).
+  const focusRibbon = (r: VeteranRibbon) => r.id === inp.selectedUnit || (inp.hover != null && r.pos.q === inp.hover.q && r.pos.r === inp.hover.r);
+  for (const r of [...ribbons].sort((a, b) => Number(focusRibbon(a)) - Number(focusRibbon(b)))) {
+    const layout = veteranNameLayout(ctx, look, r.name, r.x, r.top, r.w, r.hexPx);
+    if (!focusRibbon(r) && ribbonCoversUnit(layout.rect, r.id, drawnUnits)) continue;
+    drawVeteranName(ctx, layout);
   }
 
   // Team pings sit above the tokens and under every city banner. Armed, the hovered tile shows a ghost ring.
@@ -2063,7 +2084,7 @@ function resolveUnitAnimFrame(u: UnitView, faction: Faction | undefined, inp: Re
   return null;
 }
 
-function drawUnit(ctx: CanvasRenderingContext2D, look: LookId, u: UnitView, x: number, y: number, w: number, dpr: number, mine: boolean, mark: PendingMark | undefined, faction?: Faction, cue?: StrengthCue | null, prop?: SiegeProp | null, hexBox?: { cx: number; half: number }, colonia = false, embarked = false, animFrame?: UnitAnimFrame | null) {
+function drawUnit(ctx: CanvasRenderingContext2D, look: LookId, u: UnitView, x: number, y: number, w: number, dpr: number, mine: boolean, mark: PendingMark | undefined, faction?: Faction, cue?: StrengthCue | null, prop?: SiegeProp | null, hexBox?: { cx: number; half: number }, colonia = false, embarked = false, animFrame?: UnitAnimFrame | null, names: { hexPx: number; out: VeteranRibbon[] } | null = null) {
   if (embarked) {
     const hull = embarkHullImage();
     if (hull) {
@@ -2094,6 +2115,8 @@ function drawUnit(ctx: CanvasRenderingContext2D, look: LookId, u: UnitView, x: n
   }
   if (u.hp < 100) drawTokenHealth(ctx, look, u.hp, x, y, w, drop);
   if (u.military && u.level) drawPromotion(ctx, look, u.level, x, y, w, faction);
+  // A named veteran carries its name on a ribbon under the health bar's place, so the ribbon never moves when it is hurt.
+  if (names && u.name && u.military) names.out.push({ id: u.id, pos: u.pos, name: u.name, x, top: veteranNameTop(y, w, drop), w, hexPx: names.hexPx });
   // Rome: a veteran that founds the Colonia Victrix wears its laurel on a gilt-ringed seal over the token's head (16 px or more),
   // clear of the owner roundel (upper left) and the order badge (upper right).
   if (colonia) drawColoniaSeal(ctx, x, y - w * 1.12, w, dpr);

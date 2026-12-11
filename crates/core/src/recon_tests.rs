@@ -170,6 +170,86 @@ mod recon {
     }
 
     #[test]
+    fn a_strike_scouts_its_target_so_the_next_strike_needs_no_recon() {
+        let (mut s, _, plane) = arena(UnitKind::Bomber);
+        let victim = unit(&mut s, 1, UnitKind::Infantry, hex(10, 4));
+        let strike = Order::AirStrike {
+            plane,
+            target: hex(10, 4),
+        };
+        let (seen_once, _) = crate::rules::test_support::resolve_units(
+            &s,
+            &orders(0, vec![recon(plane, hex(9, 4))]),
+        );
+        let (hit, _) = resolve_tactical_turn(&seen_once, &orders(0, vec![strike.clone()]));
+        assert!(hit.units.get(&victim).is_some_and(|u| u.hp < 100));
+        assert_eq!(
+            visible_tiles(&hit, TeamId(0)),
+            with_disc(&without_recons(&hit), TeamId(0), hex(10, 4)),
+            "the strike shows the 2 tiles around its target next turn, like a Recon"
+        );
+        assert_eq!(
+            visible_tiles(&hit, TeamId(1)),
+            visible_tiles(&without_recons(&hit), TeamId(1)),
+            "the rival team sees nothing of it"
+        );
+        assert!(
+            crate::player_view(&hit, P0)
+                .units
+                .iter()
+                .any(|u| u.id == victim),
+            "the AI's view lists the struck unit, so its air planner can strike it again"
+        );
+        assert!(
+            errors(&hit, vec![strike.clone()]).is_empty(),
+            "a follow-up strike needs no Recon"
+        );
+        let (again, _) = resolve_tactical_turn(&hit, &orders(0, vec![strike]));
+        assert!(
+            again
+                .units
+                .get(&victim)
+                .is_none_or(|u| u.hp < hit.units[&victim].hp)
+        );
+        let (later, _) = crate::rules::test_support::resolve_units(
+            &again,
+            &crate::rules::test_support::no_orders(),
+        );
+        assert!(
+            !seen(&later, hex(10, 4)),
+            "with no strike or Recon the fog returns"
+        );
+    }
+
+    #[test]
+    fn an_intercepted_strike_still_scouts_its_target() {
+        let (mut s, _, plane) = arena(UnitKind::Bomber);
+        let theirs = city(&mut s, 1, hex(11, 4), 3);
+        air::base_new(&mut s, theirs, UnitKind::Fighter);
+        let fighter = s.aircraft[1].id;
+        unit(&mut s, 1, UnitKind::Spearman, hex(9, 4));
+        unit(&mut s, 0, UnitKind::Scout, hex(7, 5));
+        let strike = Order::AirStrike {
+            plane,
+            target: hex(9, 4),
+        };
+        assert!(errors(&s, vec![strike.clone()]).is_empty());
+        let (next, events) = resolve_tactical_turn(&s, &orders(0, vec![strike]));
+        assert!(
+            events.iter().any(|e| matches!(
+                e,
+                crate::events::Event::Battle { defender: crate::events::Defender::Unit { unit, .. }, .. }
+                    if *unit == fighter
+            )),
+            "the Fighter met the strike"
+        );
+        assert!(
+            seen(&next, hex(11, 4)),
+            "the 2 tiles around the target show"
+        );
+    }
+
+    #[test]
     fn allies_share_a_recon_and_each_player_sees_only_their_team() {
         let mut s = game(&[0, 0, 1]);
         let a = city(&mut s, 0, hex(3, 4), 3);
@@ -284,9 +364,14 @@ mod recon {
         let (struck, events) =
             resolve_tactical_turn(&s, &orders(0, vec![strike, recon(plane, hex(9, 4))]));
         assert!(struck.units.get(&victim).is_none_or(|u| u.hp < 100));
-        assert!(
-            struck.air_recons.is_empty(),
-            "the strike came first, so no recon"
+        assert_eq!(
+            struck
+                .air_recons
+                .iter()
+                .map(|r| r.target)
+                .collect::<Vec<_>>(),
+            vec![hex(6, 4)],
+            "the strike came first, so it scouts its own target and the recon is refused"
         );
         assert!(
             !events
@@ -316,7 +401,11 @@ mod recon {
             next.cities[&b].hp, s.cities[&b].hp,
             "the Fighter intercepted"
         );
-        assert_eq!(next.air_recons.len(), 1);
+        assert_eq!(
+            next.air_recons.len(),
+            2,
+            "the recon and the strike both scout"
+        );
     }
 
     #[test]

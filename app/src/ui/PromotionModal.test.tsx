@@ -8,6 +8,7 @@ import { useGame } from '../store';
 import { pendingDecisions } from '../turnFlow';
 import { setUnitOrder } from '../orders';
 import type { PlayerView, UnitView } from '../types';
+import { defaultVeteranName } from '../promotion';
 
 let container: HTMLDivElement;
 let root: Root;
@@ -280,4 +281,79 @@ it('does not steal focus or keys when a higher-z-index overlay renders earlier i
   });
   expect(useGame.getState().orders[0]).toContainEqual({ type: 'PromoteUnit', unit: unit.id, perk: 'Bulwark' });
   expect(container.querySelector('[data-testid="promotion-modal"]')).toBeNull();
+});
+
+it('offers the regimental name with the third perk, and queues a rename only when the player types a new one', async () => {
+  const { client, view, unit } = await makeFixture();
+  unit.level = 3;
+  unit.xp = 120;
+  unit.promotions = ['Bulwark', 'HoldTheLine'];
+  unit.promotion_choices = ['Stalwart', 'Vanguard'];
+  const other: UnitView = { ...structuredClone(unit), id: unit.id + 100 };
+  view.units.push(other);
+  useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0, introSeats: [] });
+
+  act(() => root.render(<PromotionModal />));
+  const input = () => container.querySelector<HTMLInputElement>('[data-testid="promo-modal-name-input"]')!;
+  expect(container.textContent).toContain('Name this veteran');
+  expect(input().value).toBe(defaultVeteranName('India', 'Melee', unit.id));
+
+  // Keeping the default queues no rename (the core names the unit itself).
+  act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true })); });
+  expect(useGame.getState().orders[0]!.some((o) => o.type === 'RenameUnit')).toBe(false);
+
+  // The next veteran gets its own default; a typed name rides along with the perk.
+  expect(input().value).toBe(defaultVeteranName('India', 'Melee', other.id));
+  act(() => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    setter.call(input(), '  The   Iron Wall ');
+    input().dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  act(() => container.querySelector<HTMLButtonElement>('[data-testid="promo-modal-choice-Vanguard"]')!.click());
+  expect(useGame.getState().orders[0]).toContainEqual({ type: 'RenameUnit', unit: other.id, name: 'The Iron Wall' });
+  expect(useGame.getState().orders[0]).toContainEqual({ type: 'PromoteUnit', unit: other.id, perk: 'Vanguard' });
+});
+
+it('asks for no name before the third perk', async () => {
+  const { client, view } = await makeFixture();
+  useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0, introSeats: [] });
+  act(() => root.render(<PromotionModal />));
+  expect(container.querySelector('[data-testid="promo-modal-name"]')).toBeNull();
+});
+
+it('Esc in the name field puts the popup off, and the typed name is still there when it comes back', async () => {
+  const { client, view, unit } = await makeFixture();
+  unit.level = 3; unit.xp = 120; unit.promotions = ['Bulwark', 'HoldTheLine']; unit.promotion_choices = ['Stalwart', 'Vanguard'];
+  useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0, introSeats: [] });
+  act(() => root.render(<PromotionModal />));
+  const input = () => container.querySelector<HTMLInputElement>('[data-testid="promo-modal-name-input"]')!;
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input(), 'Old Guard');
+    input().dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  act(() => { input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+  expect(container.querySelector('[data-testid="promotion-modal"]')).toBeNull();
+  act(() => useGame.getState().nextDecision(true));
+  expect(input().value).toBe('Old Guard');
+});
+
+it('starts from a name queued on the unit card, keeps it on a plain perk pick, and drops an older draft', async () => {
+  const { client, view, unit } = await makeFixture();
+  unit.level = 3; unit.xp = 120; unit.promotions = ['Bulwark', 'HoldTheLine']; unit.promotion_choices = ['Stalwart', 'Vanguard'];
+  useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0, introSeats: [] });
+  act(() => root.render(<PromotionModal />));
+  const input = () => container.querySelector<HTMLInputElement>('[data-testid="promo-modal-name-input"]')!;
+  // A draft typed, then the popup put off.
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input(), 'Old Draft');
+    input().dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  act(() => { input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+  // The unit card queues a different name.
+  act(() => useGame.setState({ orders: [[{ type: 'RenameUnit', unit: unit.id, name: 'Card Name' }]] }));
+  act(() => useGame.getState().nextDecision(true));
+  expect(input().value).toBe('Card Name');
+  act(() => container.querySelector<HTMLButtonElement>('[data-testid="promo-modal-choice-Stalwart"]')!.click());
+  const renames = useGame.getState().orders[0]!.filter((o) => o.type === 'RenameUnit');
+  expect(renames).toEqual([{ type: 'RenameUnit', unit: unit.id, name: 'Card Name' }]);
 });
