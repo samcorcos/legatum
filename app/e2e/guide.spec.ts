@@ -77,6 +77,7 @@ test('in-game guide contains keys; advisor moves on and its switch persists', as
   await expect(advisor).toHaveAttribute('data-advisor-id', 'welcome');
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await expect(advisor).toHaveCount(0);
+  // gate-allow: the menu still reads How to Play (?) (the key hint is now its own span)
   await page.getByRole('button', { name: 'How to Play (?)', exact: true }).click();
   await guide(page).getByRole('region').focus();
   // Game keys pressed inside the guide stay there.

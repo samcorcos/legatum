@@ -582,6 +582,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await expect(page.getByTestId('city-placement')).toBeVisible();
     const point = await hexPoint(page, target.tile);
     await page.mouse.move(point.x, point.y);
+    // gate-allow: desktop still says Click to buy for; a touch screen says Tap
     await expect(page.locator('.tilecard')).toContainText(`Click to buy for ${target.price} Gold`);
     await shot(page, size, '11e-city-buy-tile-placement');
     await page.mouse.click(point.x, point.y);
@@ -636,6 +637,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await shot(page, size, '11h-buy-tile-mixed-affordability-refusal');
     const cheap = await hexPoint(page, info.cheap);
     await page.mouse.move(cheap.x, cheap.y);
+    // gate-allow: desktop still says Click to buy for; a touch screen says Tap
     await expect(page.locator('.tilecard')).toContainText('Click to buy for');
     await shot(page, size, '11i-buy-tile-mixed-affordability-hover');
     await page.keyboard.press('Escape');
