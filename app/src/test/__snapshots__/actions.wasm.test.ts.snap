@@ -1971,7 +1971,7 @@ exports[`one-time actions core behavior > validates and spends the free technolo
 [
   {
     "index": 0,
-    "message": "Mathematics requires Writing, Irrigation",
+    "message": "Mathematics requires Writing, Irrigation, Iron Working",
   },
 ]
 `;
@@ -2044,7 +2044,6 @@ exports[`one-time actions core behavior > validates and spends the free technolo
       "Currency",
       "Writing",
       "IronWorking",
-      "Horsemanship",
     ],
     "from": 0,
     "pending": 1,
