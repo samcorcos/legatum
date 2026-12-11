@@ -14,7 +14,7 @@ import { effectiveProduction, errorsWhere, isProductionOrder, refusalLine, order
 import { distance, hexEq, tileIndex } from '../hex';
 import { WONDER_INFO, WONDER_PERCENT, cityWonders, wonderArt, wonderBonusSentence, wonderYieldWord } from '../wonders';
 import { improvementName, improvementShortTitle, improvementTitle, improvementWhere, isDormant } from '../improvements';
-import { playerInk, YIELD_COLORS } from '../theme';
+import { healthColor, playerInk, YIELD_COLORS } from '../theme';
 import { ItemArt } from './ItemArt';
 import { BreakdownTable, Tip, YieldIcon, YieldSourceTable } from './index';
 import { YieldsAfter } from './bits';
@@ -320,7 +320,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
       {((fire && !tuckedFire) || heal || (bounty !== null && tuckedBounty === null) || city.greece_captive_at_risk) && <div className="cp-status">
         {heal && <Tip as="div" className="cp-healing-wrap" content={CITY_HEAL_RULE}>
           <ProgressBar className="cp-healing" testId="city-heal" name="City healing"
-            label={heal.blocked ? 'Healing' : `Healing · ${heal.text.replace(/^Heals /, '')}`} color="var(--good)" tone={heal.blocked ? 'paused' : 'good'}
+            label={heal.blocked ? 'Healing' : `Healing · ${heal.text.replace(/^Heals /, '')}`} color={healthColor(city.max_hp > 0 ? city.hp / city.max_hp : 1)} tone={heal.blocked ? 'paused' : 'good'}
             value={city.hp} max={city.max_hp} turns={heal.blocked ? heal.text : undefined} />
         </Tip>}
         {fire && !tuckedFire && <Tip content={CITY_STRIKE_RULE}>

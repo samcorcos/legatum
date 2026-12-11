@@ -220,7 +220,7 @@ export function CitiesOverview() {
                   <td className="co-num" data-label="Production">{row.production}</td>
                   {!noGold && <td className="co-num" data-label="Gold">{row.gold}</td>}
                   <td className="co-num" data-label="Science">{row.science}</td>
-                  <td className="co-def" data-label="Strength"><Tip content={row.hp < row.maxHp ? `${row.strengthRule} Health ${row.hp} of ${row.maxHp}.` : row.strengthRule}><span><b>{row.strength}</b><span className="co-sub">{row.fort ?? 'No Walls'}{row.hp < row.maxHp && <span className="co-hurt"> <CityMeter kind="health" value={row.hp} max={row.maxHp} className="co-hp" /></span>}</span></span></Tip></td>
+                  <td className="co-def" data-label="Strength"><Tip content={row.hp < row.maxHp ? `${row.strengthRule} City health ${row.hp} of ${row.maxHp}.` : row.strengthRule}><span><b>{row.strength}</b><span className="co-sub">{row.fort ?? 'No Walls'}{row.hp < row.maxHp && <span className="co-hurt"> · health <CityMeter kind="health" value={row.hp} max={row.maxHp} className="co-hp" /></span>}</span></span></Tip></td>
                   <td className="co-buildcell"><BuildCell row={row} faction={faction} tomb={tomb} /></td>
                   <td className="co-go" aria-hidden="true"><span className="co-chevron">›</span></td>
                 </tr>

@@ -5,7 +5,7 @@ import { lazy, memo, Suspense, useCallback, useEffect, useState, type ComponentT
 import { warmDiplomacyArt, warmSmallArt, warmTechTreeArt } from '../artWarm';
 import { isReadOnlyObserver, isSeatEliminated, seatSpectator, useGame } from '../store';
 import { itemName } from '../data';
-import { comingTurnMoves } from '../path';
+import { comingTurnMoves, moveBonusSource } from '../path';
 import { Bar } from '../ui/bits';
 import { MovePips } from '../ui/MovePips';
 import { useAdvisor } from '../ui/advisorModel';
@@ -198,7 +198,7 @@ const SelectionDock = memo(function SelectionDock() {
           label={city ? city.name : unitName ?? 'Air wing'} onClose={() => useGame.getState().select(null)}
           collapse={(!!unit && mode !== 'normal') || yieldsLesson}
           peek={unit && <>
-            <div className="phone-peek-title"><b>{unitName}</b><span className="phone-peek-stats"><span role="img" aria-label={`Health ${unit.hp}`}><Bar value={unit.hp} max={100} color={healthColor(unit.hp / 100)} className="hp-bar" /></span><MovePips moves={comingTurnMoves(view, unit)} max={unit.max_moves} /></span></div>
+            <div className="phone-peek-title"><b>{unitName}</b><span className="phone-peek-stats"><span role="img" aria-label={`Health ${unit.hp}`}><Bar value={unit.hp} max={100} color={healthColor(unit.hp / 100)} className="hp-bar" /></span><MovePips moves={comingTurnMoves(view, unit)} max={unit.max_moves} bonus={moveBonusSource(view, unit)} /></span></div>
             <UnitPanel unit={unit} view={view} peek />
           </>}>{panel}</PhoneSheet>}
       </div>
