@@ -58,7 +58,7 @@ it('without deals: no Gold in deals, no Open Borders, no Give Gold to another em
   act(() => button('Make a deal')!.click());
   expect(table()!.querySelector('[data-testid=deal-kind-OpenBorders]')).toBeNull();
   expect(table()!.querySelector('[data-testid=deal-you-give]')).toBeNull();
-  expect(table()!.textContent).toContain('This game has no Gold in deals.');
+  expect(table()!.textContent).toContain('Gold trades are off in this game.');
 });
 
 it('the leader screen: their prices, then Make a deal, Give Gold and Declare War last', async () => {

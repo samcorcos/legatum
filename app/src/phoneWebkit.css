@@ -6,9 +6,9 @@
    before on desktop, where the inset is 0. */
 .game .seat-frame { top: var(--hud-height, 52px); }
 
-/* A touch screen has no keyboard focus to show: dialogs that focus their first button (Begin, Close, Save to file…)
+/* A touch phone has no keyboard focus to show (an iPad may have a keyboard, so it keeps its rings): dialogs that focus their first button (Begin, Close, Save to file…)
    drew a thick red frame round it, which read as an error. Text fields keep theirs while you type. */
-@media (hover: none) and (pointer: coarse) {
+@media (max-width: 699px) and (hover: none) and (pointer: coarse) {
   :root:root :is(button, a, summary, select, [role='button'], [role='tab']):focus-visible { outline: none; }
 }
 

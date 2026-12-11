@@ -18,6 +18,7 @@ import { PEACE_OFFER, WAR_REPLY } from './greetings';
 import './peaceTalks.css';
 import { DealTable } from './DealTable';
 import { keepNameTogether } from '../ui/nameWrap';
+import { usePhoneLayout } from '../ui/usePhoneLayout';
 
 function focusables(root: HTMLElement): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>(
@@ -38,7 +39,8 @@ export function warFacts(view: PlayerView, team: TeamId): string[] {
   ];
 }
 
-export function armyLine(view: PlayerView, team: TeamId, extras: TeamId[] = []): string | null {
+/** Each side's army points, you first: the rows a phone shows in place of `armyLine`'s sentence. */
+export function armyRows(view: PlayerView, team: TeamId, extras: TeamId[] = []): { name: string; points: number; you: boolean }[] | null {
   const army = (t: TeamId) => {
     const members = view.players.filter((p) => p.team === t && p.alive);
     return members.length && members.every((p) => p.army !== undefined)
@@ -49,9 +51,16 @@ export function armyLine(view: PlayerView, team: TeamId, extras: TeamId[] = []):
   if (ours === null || theirs === null) return null;
   const more = [...new Set(extras)].filter((t) => t !== view.team && t !== team).flatMap((t) => {
     const points = army(t);
-    return points !== null && view.standings.some((s) => s.team === t) ? [`${empireTitle(view, t)} ${points}`] : [];
+    return points !== null && view.standings.some((s) => s.team === t) ? [{ name: empireTitle(view, t), points, you: false }] : [];
   });
-  return `Army points: you ${ours}, ${empireTitle(view, team)} ${theirs}${more.length ? `, ${more.join(', ')}` : ''}`;
+  return [{ name: 'You', points: ours, you: true }, { name: empireTitle(view, team), points: theirs, you: false }, ...more];
+}
+
+export function armyLine(view: PlayerView, team: TeamId, extras: TeamId[] = []): string | null {
+  const rows = armyRows(view, team, extras);
+  if (!rows) return null;
+  const [ours, theirs, ...more] = rows;
+  return `Army points: you ${ours!.points}, ${theirs!.name} ${theirs!.points}${more.length ? `, ${more.map((r) => `${r.name} ${r.points}`).join(', ')}` : ''}`;
 }
 
 export function Plate({ view, team, mode, children, onClose }: { view: PlayerView; team: TeamId; mode: 'offer' | 'deal' | 'war'; children: ReactNode; onClose(): void }) {
@@ -201,6 +210,7 @@ export function WarPlate({ view, team, attackText, confirmLabel = 'Declare War',
     window.addEventListener('keydown', key, true);
     return () => window.removeEventListener('keydown', key, true);
   }, [onClose]);
+  const phone = usePhoneLayout();
   const lead = empireMembers(view, team)[0];
   const lines = action && !action.blocked_reason ? [
     attackText ?? (action.effective_turn === view.turn ? 'War starts now: attacks you order this turn happen this turn.' : `War begins turn ${action.effective_turn}.`),
@@ -211,17 +221,23 @@ export function WarPlate({ view, team, attackText, confirmLabel = 'Declare War',
     ...(relationWith(view, team)?.state === 'Alliance' ? ['The Alliance ends: no more shared sight or open borders.'] : []),
   ] : [];
   const launch = action && !action.blocked_reason ? pactLaunchLine(view, team) : null;
-  const armies = armyLine(view, team, [...(action?.new_wars ?? []).flatMap((w) => [w.team, w.enemy]), ...(action?.calls ?? []).flatMap((w) => [w.team, w.enemy]), ...pactLaunchTeams(view, team)]);
+  const armyTeams = [...(action?.new_wars ?? []).flatMap((w) => [w.team, w.enemy]), ...(action?.calls ?? []).flatMap((w) => [w.team, w.enemy]), ...pactLaunchTeams(view, team)];
+  const armies = armyLine(view, team, armyTeams);
+  // Phone: the army points are rows, not one long sentence of names and numbers.
+  const rows = phone ? armyRows(view, team, armyTeams) : null;
+  const title = keepNameTogether(empireTitle(view, team));
+  const cut = title.search(/\s·\s/);
   return <Plate view={view} team={team} mode="war" onClose={onClose}>
     <Top view={view} team={team} war />
     <main className="pt-main"><People view={view} team={team} /><div className="pt-content">
-      <h1>Declare War on {keepNameTogether(empireTitle(view, team))}?</h1>
+      <h1>Declare War on {cut > 0 ? <>{title.slice(0, cut)}<span className="pt-name-suffix">{title.slice(cut)}</span></> : title}?</h1>
       {lead && <blockquote>“{WAR_REPLY[lead.faction]}”</blockquote>}
       <section className="pt-war-box"><h2>What happens</h2>{lines.map((line) => <p key={line}>{line}</p>)}
         {launch && <p className="pt-war-bad" data-testid="war-coalition-launch"><ToneIcon tone="bad" size={11} /> {launch}</p>}
         {action && !action.blocked_reason && allianceOfferLines(view, allies).map((l) => <p key={l.text} data-testid="war-alliance-offer">{l.text}{l.cost ? <>: <span className="pt-cost">{l.cost}</span>.</> : '.'}</p>)}
         {action && !action.blocked_reason && pledgesWithWar(view, team, allies, orders) && <p data-testid="war-coalition-pledge">You also join the coalition against {headNameIfMet(view, team)}. It is free.</p>}
-        {armies && <p className="pt-army">{armies}</p>}
+        {rows ? <dl className="pt-army-rows"><dt>Army points</dt>{rows.map((r) => <dd key={r.name} className={r.you ? 'you' : ''}><span>{r.name}</span><b>{r.points.toLocaleString('en-US')}</b></dd>)}</dl>
+          : armies && <p className="pt-army">{armies}</p>}
       </section>
       {action?.blocked_reason && <p className="pt-blocked">{action.blocked_reason}</p>}
       {!action && <p className="pt-blocked">War is unavailable now.</p>}
