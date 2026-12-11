@@ -44,5 +44,7 @@
       "attackKind": "melee"
     }
   },
-  "figureWidthFrac": 0.6875
+  "figureWidthFrac": 0.6875,
+  "bodyHeightFrac": 0.5312,
+  "bodyWidthFrac": 0.6719
 }
