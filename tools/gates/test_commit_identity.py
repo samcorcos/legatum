@@ -44,7 +44,10 @@ class CommitIdentity(unittest.TestCase):
         self.commit("work", SWAPPED)
         found = self.findings()
         self.assertEqual(len(found), 2)  # author and committer
-        self.assertIn("2626231+samcorcos", found[0])
+        self.assertTrue(found[0].endswith("before merging"))
+        for f in found:  # the public CI log must not repeat the identity or either number
+            for leak in ("samcorcos", "2626231", "2662631", "Agent"):
+                self.assertNotIn(leak, f)
 
     def test_swapped_number_in_trailer_fails(self):
         self.commit(f"work\n\nCo-authored-by: Agent <{SWAPPED}>", "t@example.com")

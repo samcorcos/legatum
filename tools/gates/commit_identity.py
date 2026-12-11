@@ -39,9 +39,9 @@ def check(repo, base, tip):
                 number, login = int(m.group(1)), m.group(2).lower()
                 want = KNOWN.get(login)
                 if want is not None and number != want:
-                    findings.append(f"{sha[:9]}: {role} `{who}` uses account number {number} for {login}; GitHub "
-                                    f"credits that number's owner, not {login}. Use {want}+{login}@users.noreply."
-                                    "github.com (fix the commit before merging)")
+                    findings.append(f"{sha[:9]}: {role} has a GitHub noreply address whose account number does "
+                                    "not match its login, so GitHub credits an unrelated account. Copy the "
+                                    "configured noreply address exactly and fix the commit before merging")
     return findings
 
 
