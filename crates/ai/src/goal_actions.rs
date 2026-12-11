@@ -153,8 +153,8 @@ fn swarm_now(view: &PlayerView, open_end: bool, closer: bool, hard: bool, pendin
         return false;
     }
     // Hard Aztecs save New Fire's 30-population sacrifice for a same-turn Victory Hold closer
-    // (including coordinated instant Age cards) and delay non-closing sacrifices until 88% (T264).
-    let late_percent = if hard { 88 } else { 75 };
+    // (including coordinated instant Age cards) and delay non-closing sacrifices until 85% (T255).
+    let late_percent = if hard { 85 } else { 75 };
     rite_pays(view, net, late_percent, open_end)
 }
 

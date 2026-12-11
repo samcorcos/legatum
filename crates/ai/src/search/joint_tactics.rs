@@ -758,31 +758,43 @@ fn score_arena(
             if c.original_capital {
                 d_capitals_pts -= 250;
             }
-        } else if is_target {
-            let after_hp = end.cities.get(&c.id).map_or(0, |e| e.hp);
-            let hp_delta = i64::from(c.hp - after_hp);
-            let walls_delta = end
-                .cities
-                .get(&c.id)
-                .map_or(0, |e| i64::from(e.walls_damage - c.walls_damage));
-            match theater.kind {
-                TheaterKind::Attack => {
-                    // Uncaptured city HP heals back (+20/turn), so chip damage is weighted
-                    // conservatively to avoid trading whole units for temporary HP; actual
-                    // captures and permanent wall damage carry the real reward.
-                    total += hp_delta / 2 + walls_delta;
-                }
-                TheaterKind::Defend => {
-                    total -= hp_delta * 2 + walls_delta;
-                    if end
-                        .units
-                        .values()
-                        .any(|u| u.owner == me && u.pos == c.pos && u.hp >= 40)
-                    {
-                        total += 40;
+        } else {
+            if was_mine
+                && now_mine
+                && start.player(me).faction == legatum_core::Faction::Aztecs
+                && let Some(ec) = end.cities.get(&c.id)
+                && ec.population > c.population
+            {
+                let gained = ec.population - c.population;
+                total += i64::from(gained) * 120;
+                d_own_pop += gained;
+            }
+            if is_target {
+                let after_hp = end.cities.get(&c.id).map_or(0, |e| e.hp);
+                let hp_delta = i64::from(c.hp - after_hp);
+                let walls_delta = end
+                    .cities
+                    .get(&c.id)
+                    .map_or(0, |e| i64::from(e.walls_damage - c.walls_damage));
+                match theater.kind {
+                    TheaterKind::Attack => {
+                        // Uncaptured city HP heals back (+20/turn), so chip damage is weighted
+                        // conservatively to avoid trading whole units for temporary HP; actual
+                        // captures and permanent wall damage carry the real reward.
+                        total += hp_delta / 2 + walls_delta;
                     }
+                    TheaterKind::Defend => {
+                        total -= hp_delta * 2 + walls_delta;
+                        if end
+                            .units
+                            .values()
+                            .any(|u| u.owner == me && u.pos == c.pos && u.hp >= 40)
+                        {
+                            total += 40;
+                        }
+                    }
+                    TheaterKind::Field => {}
                 }
-                TheaterKind::Field => {}
             }
         }
     }
