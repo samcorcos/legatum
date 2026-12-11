@@ -60,7 +60,7 @@ including through fog once its city is explored; the owner's private production 
 the exact cost and stored production (`view.rs::player_view_detail`, `app/src/map/constructionSites.ts`).
 `CityView.walls_building` likewise tells every viewer that a city is building Walls, through fog too
 (no progress; the map draws the era's Walls footings for the whole build, 2026-11-22).
-Walls are public through fog as well (rules 137, after the design call that hidden Walls led the AI
+Walls are public through fog as well (2026-12-11, no `RULES_VERSION` bump: a view change only; hidden Walls led the AI
 to march on remembered open cities that had walled since): `view.rs::player_view_detail` overlays the
 city's current `walls`, `walls_level`, `walls_upgrades`, Citadel, Star Fort and Walls of Constantinople
 on the remembered observation, and the map draws the Walls ring on fogged cities (`data.ts::wallTierOf`).
