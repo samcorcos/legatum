@@ -1810,7 +1810,7 @@ dialog.settings-modal {
 .cp-fire.fires {
   color: var(--ink);
 }
-/* Rules 138: a city at 0 health with nobody inside loses population to every hit. The ochre is the banner's notch colour. */
+/* Rules 139: a city at 0 health with nobody inside loses population to every hit. The ochre is the banner's notch colour. */
 .cp-exposed [data-testid="city-exposed"] {
   color: #8a5420;
 }

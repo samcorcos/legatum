@@ -109,7 +109,7 @@ pub enum Chronicle {
         city: String,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         ordered: bool,
-        /// Blown up by bombardment (rules 138): not a capture.
+        /// Blown up by bombardment (rules 139): not a capture.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         bombed: bool,
     },

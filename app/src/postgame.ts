@@ -291,7 +291,7 @@ function statRow(e: ReportEmpire, h: GameHistory, chronicle: Chronicle[]): StatR
   let founded = 0, captured = 0, lost = 0, wars = 0;
   for (const c of chronicle) {
     if (c.kind === 'Founded' && c.player === e.id) founded++;
-    // A city blown up by bombardment (rules 138) was lost, never taken.
+    // A city blown up by bombardment (rules 139) was lost, never taken.
     if ((c.kind === 'Captured' || (c.kind === 'Razed' && !c.ordered && !c.bombed)) && c.by === e.id) captured++;
     if ((c.kind === 'Captured' || (c.kind === 'Razed' && !c.ordered)) && c.from === e.id) lost++;
     if (c.kind === 'Razed' && c.ordered && c.by === e.id) lost++;

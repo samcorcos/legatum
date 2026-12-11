@@ -823,7 +823,7 @@ fn apply_stage(
     // same order `carried_damage` planned them in.
     let mut city_front: BTreeMap<CityId, (i32, i32)> = BTreeMap::new();
     let mut city_hits: Vec<Option<combat::CityHit>> = vec![None; fights.len()];
-    // Rules 138: a shot or strike that finds the city already at 0 HP with nobody in it kills
+    // Rules 139: a shot or strike that finds the city already at 0 HP with nobody in it kills
     // population instead (`bombard`).
     let mut bombarded = super::bombard::Hits::new();
     for s in shots {
@@ -1224,7 +1224,7 @@ pub fn ranged_target(
     target_at(state, player, target)
 }
 
-/// A shot by `unit` at an empty barbarian camp on `target` (rules 138, `bombard`): the camp it
+/// A shot by `unit` at an empty barbarian camp on `target` (rules 139, `bombard`): the camp it
 /// would destroy, when the shot is in range, in sight and clear.
 pub fn ranged_camp(
     state: &GameState,

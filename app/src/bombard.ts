@@ -1,4 +1,4 @@
-// Bombarding what has no defence left (rules 138, core `rules::bombard`): a city at 0 health with nobody
+// Bombarding what has no defence left (rules 139, core `rules::bombard`): a city at 0 health with nobody
 // inside loses 1 population to every ranged shot or air strike, and the hit on its last population destroys
 // it. One place for the map banner, the city card and the Guide, so they never disagree.
 import { hexEq } from './hex';

@@ -1,4 +1,4 @@
-//! Bombarding what has no defence left (rules 138): a ranged shot or air strike on a hostile city
+//! Bombarding what has no defence left (rules 139): a ranged shot or air strike on a hostile city
 //! at 0 HP with nobody in it kills one population; the hit that kills its last population
 //! destroys the city. A shot or strike on a barbarian camp with no unit on it destroys the camp.
 //!

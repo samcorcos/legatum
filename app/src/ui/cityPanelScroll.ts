@@ -21,7 +21,7 @@ export function revealIdleProductionPicker(scroller: HTMLElement, minVisibleCard
   // A damaged city's healing line (or why it is not healing) sits under the head: never scroll it away on open.
   const healing = scroller.querySelector<HTMLElement>('.cp-healing-wrap');
   if (healing) delta = Math.min(delta, healing.getBoundingClientRect().top - edge);
-  // Nor the warning that an empty city at 0 health loses population to every hit (rules 138).
+  // Nor the warning that an empty city at 0 health loses population to every hit (rules 139).
   const exposed = scroller.querySelector<HTMLElement>('.cp-exposed');
   if (exposed) delta = Math.min(delta, exposed.getBoundingClientRect().top - edge);
   // Nor the red production warning ("No economic build is available"): it is the reason for the choice.
@@ -68,7 +68,7 @@ export function revealPhoneChoice(sheet: HTMLElement): boolean {
     if (row) rows.push(row);
   }
   const need = (card?.firstElementChild as HTMLElement | null ?? card)?.getBoundingClientRect().bottom;
-  // An exposed city's warning (rules 138) always leads: the city is one hit from losing people, so that comes before the build.
+  // An exposed city's warning (rules 139) always leads: the city is one hit from losing people, so that comes before the build.
   const exposed = sheet.querySelector<HTMLElement>('.cp-exposed');
   const start = exposed ?? (need === undefined ? title : rows.find((r) => need - r.getBoundingClientRect().top <= room) ?? card!);
   const delta = start.getBoundingClientRect().top - edge;

@@ -44,7 +44,7 @@ pub(crate) fn removed_share(remaining: i32, f: &legatum_core::BattleForecast) ->
     win * 100 + survived_damage * 100 / rem / 2
 }
 
-/// A shot at a fallen enemy city with nobody in it (rules 138, core `rules::bombard`): it kills
+/// A shot at a fallen enemy city with nobody in it (rules 139, core `rules::bombard`): it kills
 /// one population, and the last one destroys the city. Valued like chipping a city no melee unit
 /// of ours can reach (`city_shot_value` with no captor): the share of its population removed,
 /// double for the hit that destroys it, so any real target ranks first.

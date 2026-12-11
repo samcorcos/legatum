@@ -480,7 +480,7 @@ const UNIQUE_PIECE: Record<Exclude<Faction, 'Aztecs' | 'Celts'>, UniquePiece> & 
   Egypt: { name: 'Royal Granary', replaces: 'Granary', cost: 50, effect: '+3 Food total', rules: [] },
   Rome: { name: 'Castrum', replaces: 'Walls', cost: 100, effect: '+10 city strength', requires: 'Masonry', rules: ['Upgrading a melee unit here restores 50 health.'] },
   Russia: { name: 'Zemstvo', replaces: 'Mill', cost: 200, effect: '+4 Food, +1 Production', requires: 'Feudalism', rules: [] },
-  Inca: { name: 'Tambos', replaces: 'Roadworks', cost: RULES.tambosCost, effect: '+1 Food', requires: 'Engineering', rules: [`Links cities within ${RULES.tambosRange} tiles (${RULES.railwaysTambosRange} after Railways). Friendly units resting here heal +${RULES.tambosHealBonus} health faster.`] },
+  Inca: { name: 'Tambos', replaces: 'Roadworks', cost: RULES.tambosCost, effect: '+1 Food', requires: 'Engineering', rules: [`Links cities within ${RULES.tambosRange} tiles (${RULES.railwaysTambosRange} with Railways). Friendly units resting here heal +${RULES.tambosHealBonus} health faster.`] },
 };
 /** Egypt's Grow project (the Nile): the city grows with its surplus Food instead of building. */
 export const isGrow = (item: ProductionItem | null | undefined): boolean => item?.kind === 'Project' && item.project === 'Grow';
@@ -532,7 +532,10 @@ export const swissInterestRule = (): string => `Every ${RULES.swissInterestThres
 /** Unique-piece prose where a faction has more than one piece. */
 const PIECE_TEXT: Partial<Record<Faction, Partial<Record<string, string>>>> = {
   Byzantium: { 'u:Pikeman': BYZANTIUM_LEGIONARY },
-  Inca: { 'u:Archer': `Inca slinger. Strikes from ${UNIT_STATS.Archer.range} tiles away, and the target can't hit back.` },
+  Inca: {
+    'u:Archer': `Inca slinger. Strikes from ${UNIT_STATS.Archer.range} tiles away, and the target can't hit back.`,
+    'b:Roadworks': `Friendly units resting here heal +${RULES.tambosHealBonus} health faster.`,
+  },
 };
 /** The build card's own line for a faction piece: the effect first, short enough to read whole in
  * the production list (the tooltip keeps the full text). */
@@ -555,7 +558,10 @@ const CARD_SUMMARY: Partial<Record<Faction, Partial<Record<string, string>>>> = 
   Athens: { 'b:Library': '+5 Science' },
   Egypt: { 'u:Archer': `${RULES.specialUnitNumbers.chariotArcherMoves} moves, +${RULES.specialUnitNumbers.chariotArcherVolleyPercent}% shooting melee units; Forest or Hills take its whole turn` },
   Russia: { 'u:Cavalry': `+${RULES.cossackHomelandPercent}% combat strength in or next to own territory` },
-  Inca: { 'u:Archer': `Hills & Forest cost 1 move; +${RULES.specialUnitNumbers.warakaqHillsBonusPercent}% ranged strength from Hills` },
+  Inca: {
+    'u:Archer': `Hills & Forest cost 1 move; +${RULES.specialUnitNumbers.warakaqHillsBonusPercent}% ranged strength from Hills`,
+    'b:Roadworks': `+1 Food; links cities within ${RULES.tambosRange} tiles (${RULES.railwaysTambosRange} with Railways)`,
+  },
 };
 
 /** Core `goals::spec`, exported with the rules: every number a goal counts toward comes from here. */
@@ -903,12 +909,21 @@ export function moreText(text: string, ...cardLines: string[]): string {
   return lead && cardLines.some((line) => line && norm(line) === norm(lead[1])) ? lead[2] : text;
 }
 
+/** Mit'a (core `data::building_stats_for_rules`): a building whose Gold the Inca get as Food says Food. The text is the
+ * standard item's, so the swap is read from the faction's own stat line rather than written per building. */
+export function goldAsFood(faction: Faction | undefined, building: BuildingKind, text: string): string {
+  if (!faction) return text;
+  const was = BUILDING_STATS[building].yields, now = buildingStatsFor(faction, building).yields;
+  const swapped = (was.gold ?? 0) > 0 && (now.gold ?? 0) === 0 && (now.food ?? 0) === (was.food ?? 0) + (was.gold ?? 0);
+  return swapped ? text.replace(/\bGold\b/g, 'Food') : text;
+}
+
 /** One short description for every production kind; detail, blockers and forecasts are separate. */
 export function itemSummary(item: ProductionItem, faction?: Faction): string {
   const override = faction && CARD_SUMMARY[faction]?.[itemKey(item)];
   if (override) return override;
   if (item.kind === 'Unit') return UNIT_STATS[item.unit].summary;
-  if (item.kind === 'Building' || item.kind === 'Wonder') return BUILDING_STATS[item.building].summary;
+  if (item.kind === 'Building' || item.kind === 'Wonder') return goldAsFood(faction, item.building, BUILDING_STATS[item.building].summary);
   // The Nile: Egypt has no Production, so its Mine is for Copper's Gold and the supply.
   if (item.kind === 'Improvement') return faction === 'Egypt' && item.improvement === 'Mine' ? 'Gives Gold on Copper, and supply on Iron or Coal' : IMPROVEMENT_SUMMARY[item.improvement];
   return projectCopy(item.project, faction).summary;
@@ -945,7 +960,7 @@ export function itemDescription(item: ProductionItem, faction?: Faction): string
     const next = BUILDING_STATS[successor];
     return `${BUILDING_STATS[item.building].blurb}. Upgrades to the ${itemName({ kind: 'Building', building: successor }, faction)}${next.requires ? ` with ${TECH_NAME[next.requires]}` : ''}.`;
   }
-  return BUILDING_STATS[item.building].blurb;
+  return goldAsFood(faction, item.building, BUILDING_STATS[item.building].blurb);
 }
 
 /** What a German Factory leaves standing: the Foundry stays, and the goal still counts it (core `goals::factory_cities` counts the Forge-slot building wherever it stands). */
@@ -1101,8 +1116,8 @@ export function standardBuildingStatsFor(faction: Faction, kind: BuildingKind) {
 /** The held VP of a completed world wonder (core `scoring::GREAT_WORK_VP`). */
 export const GREAT_WORK_VP = 1;
 /** A built world wonder's tile card: who scores it and what its city gets. */
-export function wonderTileText(building: BuildingKind): string {
-  const gives = Object.entries(BUILDING_STATS[building].yields).filter(([, n]) => n).map(([k, n]) => `+${n} ${k[0].toUpperCase()}${k.slice(1)}`);
+export function wonderTileText(building: BuildingKind, faction?: Faction): string {
+  const gives = Object.entries(faction ? buildingStatsFor(faction, building).yields : BUILDING_STATS[building].yields).filter(([, n]) => n).map(([k, n]) => `+${n} ${k[0].toUpperCase()}${k.slice(1)}`);
   return `Its builder scores +${GREAT_WORK_VP} VP while holding this tile.${gives.length ? ` Its city gets ${gives.join(', ')}.` : ''}`;
 }
 /** The nine world wonders, one per era in era order (core `data::GREAT_WORKS`). */

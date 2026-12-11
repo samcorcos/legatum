@@ -227,7 +227,7 @@ export function cityShotKind(era: number): ShotKind {
  */
 export function buildCombatPlan(events: Event[], before: PlayerView | null, after: PlayerView): CombatPlan | null {
   if (!events.some((e) => e.type === 'Battle' || e.type === 'UnitDestroyed' || e.type === 'CityCaptured' || e.type === 'CityRazed' || e.type === 'CityLooted')) return null;
-  // A bombarding hit (rules 138) does no health damage but lands: show its impact like a hit.
+  // A bombarding hit (rules 139) does no health damage but lands: show its impact like a hit.
   const bombarded = (at: Hex) => events.some((x) => (x.type === 'CityBombarded' || (x.type === 'CityRazed' && x.bombed) || (x.type === 'BarbarianCampCleared' && x.bombed)) && x.at.q === at.q && x.at.r === at.r);
   const unitOf = (id: number | null): UnitView | null => id == null ? null
     : after.units.find((u) => u.id === id) ?? before?.units.find((u) => u.id === id) ?? null;

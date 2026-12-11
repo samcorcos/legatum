@@ -150,7 +150,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   const owner = view.players.find((p) => p.id === city.owner);
   const fire = city.visible ? cityFireStatus(view, city) : null;
   const heal = city.visible ? cityHealStatus(city) : null;
-  // Rules 138: at 0 health with nobody inside, every hit kills population.
+  // Rules 139: at 0 health with nobody inside, every hit kills population.
   const exposed = cityExposedLine(view, city);
   const noGold = isNoGoldPlayer(view);
   // Your own city's bounty is what a captor would take: noise until it is worth defending over.

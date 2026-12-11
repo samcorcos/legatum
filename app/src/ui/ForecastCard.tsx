@@ -728,7 +728,7 @@ export function ForecastSummary({ forecast: f, ranged, view, unit, target, assau
 }
 
 /**
- * Rules 138: a hit on what has no defence left (a city at 0 health with nobody inside, or an empty barbarian camp).
+ * Rules 139: a hit on what has no defence left (a city at 0 health with nobody inside, or an empty barbarian camp).
  * No strengths to compare, so the card is the outcome alone: what is destroyed, and the one thing that can change it.
  */
 function BombardCard({ f, view, unit, target, placed }: { f: BattleForecast; view: PlayerView; unit: UnitView; target: Hex; placed: ReturnType<typeof usePlacedCard<HTMLDivElement>> }) {

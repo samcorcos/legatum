@@ -5,7 +5,9 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
-**Rules 138 (2026-12-11).** Bombardment kills population (`combat.md`, `barbarians.md`, `air.md`): a ranged hit or air strike on a hostile city at 0 health with no garrison kills 1 population, and the hit on the last destroys the city with no Gold or capture; a ground shot or strike destroys an empty barbarian camp for 0 Gold. New `Event::CityBombarded`; `CityRazed.bombed`, `BarbarianCampCleared.bombed`, `Chronicle::Razed.bombed` (serde default false); `BattleForecast::bombard`. Save shape otherwise unchanged; version-137 saves are refused as usual.
+**Rules 139 (2026-12-11).** Bombardment kills population (`combat.md`, `barbarians.md`, `air.md`): a ranged hit or air strike on a hostile city at 0 health with no garrison kills 1 population, and the hit on the last destroys the city with no Gold or capture; a ground shot or strike destroys an empty barbarian camp for 0 Gold. New `Event::CityBombarded`; `CityRazed.bombed`, `BarbarianCampCleared.bombed`, `Chronicle::Razed.bombed` (serde default false); `BattleForecast::bombard`. Save shape otherwise unchanged; version-138 saves are refused as usual.
+
+**Rules 138 (2026-12-11).** Mit'a: a building the Inca can build gives its Gold as Food (`data::building_stats_for_rules`): the Grand Canal gives them +2 Food instead of +2 Gold (`factions.md`). The Gold-only Market line and the Suez Canal stay unavailable to them, and one in a captured city still gives them nothing. Tiles (Coast, Desert, Copper, Oil) still give the Inca no Gold and no Food in its place. Save shape is unchanged.
 
 **Rules 137 (2026-12-11).** A player campaign whose members do damage on the target city's tile is not stalled, even when the city's health and Walls are already 0 and the blows land on its garrison (`campaigns::end_of_turn`, #1476; `turn-and-orders.md`). Save shape unchanged.
 

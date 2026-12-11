@@ -60,7 +60,7 @@ fn bombers_likely(
 /// its strike does less (strength falls with health) and an interception could destroy it.
 pub(crate) const REST_BELOW_HP: i32 = 50;
 
-/// A strike that kills one population of a fallen, empty enemy city (rules 138), and one that
+/// A strike that kills one population of a fallen, empty enemy city (rules 139), and one that
 /// destroys it: below a typical strike on a unit, so planes hit armies first.
 const BOMBARD_VALUE: i32 = 40;
 const BOMBARD_DESTROY_VALUE: i32 = 90;
@@ -175,7 +175,7 @@ pub(crate) fn air_orders_with_prizes(
                 return;
             }
             if let Some(f) = forecast_attack_mode(view, plane.id, pos, AttackMode::Ranged) {
-                // A fallen enemy city with nobody in it (rules 138): the strike kills population
+                // A fallen enemy city with nobody in it (rules 139): the strike kills population
                 // before the turn's movement, so it never hits a city our own melee can walk
                 // into this turn; otherwise it is worth a little per population, more for the
                 // hit that destroys the city. Commitments count hits, one population each.
@@ -605,7 +605,7 @@ mod tests {
             .build()
     }
 
-    /// Rules 138: with nothing else in reach, a Bomber bombards a fallen enemy city with nobody
+    /// Rules 139: with nothing else in reach, a Bomber bombards a fallen enemy city with nobody
     /// in it, but never one our own melee can walk into this turn.
     #[test]
     fn a_bomber_bombards_an_empty_fallen_city_unless_our_melee_can_take_it() {

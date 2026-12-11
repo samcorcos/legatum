@@ -1,4 +1,4 @@
-//! Covering a fallen city from bombardment (rules 138, core `rules::bombard`). A city of ours at
+//! Covering a fallen city from bombardment (rules 139, core `rules::bombard`). A city of ours at
 //! 0 HP with nobody in it loses one population to every enemy shot or air strike, and the city
 //! itself to the shot that kills its last. A military unit inside takes those hits instead, so
 //! when an enemy shooter or a sighted bomber can reach such a city, the nearest free combat unit

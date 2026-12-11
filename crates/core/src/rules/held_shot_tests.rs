@@ -194,7 +194,7 @@ fn with_nobody_coming_in_the_shot_lands_on_the_empty_city_and_kills_population()
     assert_eq!(next.cities[&city].owner, PlayerId(1));
     assert_eq!(
         next.cities[&city].population, 2,
-        "rules 138: one population killed"
+        "rules 139: one population killed"
     );
     let r = &next.units[&rangers[0]];
     assert!(
