@@ -83,6 +83,8 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await expect(card).toBeVisible();
     await expect(card.getByRole('button', { name: 'Call off' })).toBeVisible();
     await expect(page.locator('.unit-panel .up-status')).toContainText('On campaign:');
+    // The campaign gives a member its orders: its card offers none of its own (Leave campaign hands it back).
+    await expect(page.locator('.unit-panel').getByRole('button', { name: /^(Move or attack|Fortify|Skip this turn)/ })).toHaveCount(0);
     await shot('2-army-card');
     // End turn: the generals order every member, and the army moves.
     const before = await page.evaluate((ids) => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views![s.seat]!.units.filter((u) => ids.includes(u.id)).map((u) => u.pos); }, horses);
