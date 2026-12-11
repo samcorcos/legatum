@@ -32,3 +32,6 @@
   .naming-record { gap: 16px; }
   .naming-record dd { font-size: 22px; }
 }
+/* One filled primary on the dark card: gilt, so Continue reads above the quiet Rename. */
+.naming .btn.primary { background: #c6ad73; border-color: #c6ad73; color: #1a160f; }
+.naming .btn.primary .kbd { color: #1a160f; border-color: #1a160f66; }

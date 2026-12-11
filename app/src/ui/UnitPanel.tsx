@@ -284,7 +284,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
           )}
           {mine && unit.military && recordLine(unit.record) && (
             <p className="up-record" data-testid="unit-battle-record">
-              <Tip as="span" content="Battle record: the battles this unit has fought, the enemy units it destroyed and the cities it marched into. A unit earns its name from it at its third promotion.">{recordLine(unit.record)}</Tip>
+              <Tip as="span" content="Battles fought, enemies destroyed and cities taken. A unit's third promotion earns a name from this record.">{recordLine(unit.record)}</Tip>
             </p>
           )}
           {mine && isColoniaFounder(view, unit.id) && <p className="up-colonia" data-testid="unit-colonia"><Icon name="goal-colonia" size={14} /> Can found your Colonia Victrix{coloniaHere ? ' here' : ''} (+{factionGoalVp('Rome')} VP){coloniaHere ? '' : coloniaSiteKnown(view) === false ? `. No site known yet: it must be within ${COLONIA_REACH} tiles of a rival's land.` : ': gilt rings on the Settle lens mark the sites'}</p>}

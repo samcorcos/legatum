@@ -153,7 +153,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       return lesson(
         'renameVeteran',
         `Name your veteran ${unitLabel}`,
-        'Its third perk earns it a name from its battles, or you can name it yourself now, for free. The name stays with the unit as it upgrades.',
+        'Its third perk earns it a name from its battles. You can also name it yourself now, for free.',
         [{ instruction: `${click} Name unit.`, target: control('renameVeteran') }],
         0,
       );

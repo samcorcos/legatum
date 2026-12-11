@@ -290,7 +290,7 @@ it('promises a name with the third perk and queues no rename: the core names the
   unit.promotion_choices = ['Stalwart', 'Vanguard'];
   useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0, introSeats: [] });
   act(() => root.render(<PromotionModal />));
-  expect(container.querySelector('[data-testid="promo-modal-name"]')!.textContent).toContain('earns the unit a name');
+  expect(container.querySelector('[data-testid="promo-modal-name"]')!.textContent).toContain('names the unit after its battles');
   expect(container.querySelector('input')).toBeNull();
   act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true })); });
   expect(useGame.getState().orders[0]).toContainEqual({ type: 'PromoteUnit', unit: unit.id, perk: 'Stalwart' });

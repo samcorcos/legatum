@@ -251,7 +251,7 @@ export function PromotionModal() {
 
         {naming && (
           <p className="promo-name-teaser" data-testid="promo-modal-name">
-            <Star size={11} /> This promotion earns the unit a name, drawn from its deeds in battle.
+            <Star size={11} /> This promotion names the unit after its battles.
           </p>
         )}
 

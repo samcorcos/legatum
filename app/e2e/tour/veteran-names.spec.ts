@@ -33,7 +33,7 @@ for (const size of SIZES) test.describe(`veteran names ${size.name}`, () => {
       await loadFixture(page, coreFixture(s), s.turn);
       await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ techOpen: false }));
       await expect(page.getByTestId('promotion-modal')).toBeVisible();
-      await expect(page.getByTestId('promo-modal-name')).toContainText('earns the unit a name');
+      await expect(page.getByTestId('promo-modal-name')).toContainText('names the unit after its battles');
       await page.mouse.move(20, 25);
       await shot(page, size, '01-third-perk-name');
       await page.getByTestId('promo-modal-choice-Vanguard').click();
