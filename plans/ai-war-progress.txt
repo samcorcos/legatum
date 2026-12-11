@@ -432,3 +432,4 @@ Card-search-loop result (Codex, not yet verified by the lead): Hold Biel hit the
 
 2026-12-10 (Claude, PR #1458 second review fix): `war_before_gifts` applies core's first-order-per-team rule (`chosen_orders`) to the planner's own order sequence, so a DeclareWar shadowed by an earlier response or proposal to the same team no longer blocks a legal gift. New engine-backed test resolves both orderings through `resolve_turn`.
 2026-12-11: campaigns: campaign_plan sends idle members (planner SkipUnit garrison) at the city; lab 93.8%/0.42 at 2x (was 93.1/0.37). Offer is opt-in only (no default focus), mid-game gated.
+2026-12-11 (Claude, Refs #1521): the siege sighting step picks a tile with a clear line to the city (Hills/Forest ring blocked every ring-2 sighting, so the assault planner never saw hill cities). Lab hills at 2x+: ai 14.9% -> 40.5%, campaign 33.0% -> 63.6%, losses flat; river and flat default identical. See docs/learnings/2026-12/11-hill-city-sighting.md.
