@@ -1044,17 +1044,21 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
 /// `BUILTIN_FACTION_DECISIONS` entries for Hard Byzantium only, leaving Easy and Normal on
 /// `BUILTIN_FACTION_DECISIONS` so Easy/Normal tape pins stay bit-identical).
 const BUILTIN_HARD_BYZANTIUM_DECISIONS: &[(&str, i32)] = &[
-    ("army_hard_extra", 1),
+    ("army_hard_extra", 2),
     ("army_rush_extra", 2),
-    ("buy_city_bank_turns", 12),
+    ("buy_city_bank_turns", 16),
     ("buy_city_value", 300),
+    ("byz_capital_guard", 200),
     ("campaign_persist", 150),
     ("capital_keep", 1),
     ("conquest_min_cities", 3),
     ("peace_credibility", 400),
+    ("production_building_percent", 120),
     ("production_military_percent", 115),
     ("production_settler_percent", 130),
     ("recover_hp", 50),
+    ("research_economy_percent", 115),
+    ("research_science_percent", 120),
     ("second_front_temperament", -50),
     ("storm_forecast", 2),
     ("surplus_purchase_percent", 320),
@@ -2676,10 +2680,10 @@ mod tests {
         let stock_hard =
             ScriptedBrain::with_difficulty(Faction::Byzantium, 1, PlayerId(0), AiDifficulty::Hard);
         assert_eq!(stock_hard.base, Knobs::new(70, 65, 95, 100, 45));
-        assert_eq!(stock_hard.decisions.army_hard_extra, 1);
+        assert_eq!(stock_hard.decisions.army_hard_extra, 2);
         assert_eq!(stock_hard.decisions.army_rush_extra, 2);
         assert_eq!(stock_hard.decisions.buy_city_value, 300);
-        assert_eq!(stock_hard.decisions.buy_city_bank_turns, 12);
+        assert_eq!(stock_hard.decisions.buy_city_bank_turns, 16);
         assert_eq!(stock_hard.decisions.walls_near_enemy_bonus, 150);
         for params in [&blank, &builtin, &round_trip] {
             let via = ScriptedBrain::with_params(

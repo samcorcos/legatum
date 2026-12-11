@@ -645,6 +645,7 @@ fn refine_diplomacy(
             | legatum_core::Faction::Rome
             | legatum_core::Faction::Inca
             | legatum_core::Faction::Sparta
+            | legatum_core::Faction::Byzantium
             | legatum_core::Faction::Aztecs
     ) && ctx.active_wars >= 2
         && (base.values[6] < 0 || ctx.threatened_cities > 0);
