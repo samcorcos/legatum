@@ -85,6 +85,8 @@ for (const name of ['iPhone SE', 'iPhone 13'] as const) test.describe(`before th
     await page.locator('dialog.ps-sheet').getByRole('radio', { name: /^Team 1/ }).tap();
     await expect(page.getByRole('button', { name: /^Opponent 1 team: Team 1/ })).toBeVisible();
     await expect(page.getByTestId('ps-teams')).toContainText('2 teams');
+    // Team numbers run 1, 2, 3 with no gap once Team 2's only empire leaves it.
+    await expect(page.locator('.ps-team-chip')).toHaveText(['Team 1', 'Team 1', 'Team 2']);
     // Switching teams off puts everyone back on a team of their own.
     await page.getByTestId('ps-teams').tap();
     await expect(page.locator('.ps-team-chip')).toHaveCount(0);
@@ -116,6 +118,14 @@ for (const name of ['iPhone SE', 'iPhone 13'] as const) test.describe(`before th
     expect(await play.evaluate((el) => getComputedStyle(el).textTransform)).toBe('none');
     await play.tap();
     await expect(page.getByRole('button', { name: /^Your faction: Celts/ })).toBeVisible();
+    // An opponent's sheet names a choice for that seat: never "your empire" or "Play as".
+    await page.getByRole('button', { name: /^Opponent 1 faction:/ }).tap();
+    const rival = page.locator('dialog[data-testid="faction-stage"][open]');
+    await expect(rival.getByRole('heading', { name: 'Choose an opponent' })).toBeVisible();
+    await rival.locator('[role="option"][data-faction="Celts"]').tap();
+    await expect(rival.getByTestId('faction-play')).toHaveText('Choose Celts');
+    // A touch screen has no keys: the goal line names no "(G)".
+    await expect(rival.getByTestId('faction-sheet')).not.toContainText('(G)');
   });
 });
 
