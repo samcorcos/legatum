@@ -389,13 +389,16 @@ mod tests {
             .build();
         v.research.progress = 1000;
         let mut missing = BTreeSet::new();
-        // Mathematics requires only Irrigation and Writing (rolling two-era foundation).
+        // Mathematics requires Irrigation, Writing and Iron Working (which needs Bronze Working);
+        // the rolling two-era foundation adds nothing for a Classical technology.
         prerequisites(TechId::Mathematics, &[], &mut missing);
         let schedule = research_schedule(&Ctx::new(&v), &missing);
         assert_eq!(schedule[&TechId::Irrigation], 1);
-        assert_eq!(schedule[&TechId::Writing], 2);
-        assert_eq!(schedule[&TechId::Mathematics], 3);
-        assert_eq!(schedule.len(), 3);
+        assert_eq!(schedule.len(), 5);
+        assert_eq!(schedule[&TechId::Mathematics], 5);
+        let mut turns: Vec<_> = schedule.values().copied().collect();
+        turns.sort();
+        assert_eq!(turns, vec![1, 2, 3, 4, 5]);
     }
 
     #[test]
@@ -440,7 +443,7 @@ mod tests {
         d.yields.total.production = 12;
         // With every earlier technology known but Industrialization, commit to the Highland Park
         // Ford Plant route: the Forge already built leaves the Factory, Industrialization,
-        // Replaceable Parts and Assembly Line.
+        // Combustion (Replaceable Parts needs it), Replaceable Parts and Assembly Line.
         d.producing = Some(ProductionItem::Building {
             building: BuildingKind::HighlandParkFordPlant,
         });
@@ -452,6 +455,7 @@ mod tests {
             plan.research,
             BTreeSet::from([
                 TechId::Industrialization,
+                TechId::Combustion,
                 TechId::ReplaceableParts,
                 TechId::AssemblyLine
             ])

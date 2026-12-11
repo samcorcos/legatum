@@ -21,6 +21,7 @@ import './phonePregame.css';
 import './phoneWebkit.css';
 import './phonePolishPregame.css';
 import './phoneTitle.css';
+import './phoneSetup.css';
 
 // First, so an error anywhere below is logged and a fatal one reaches the crash card, not a blank page.
 installGlobalErrorHandlers();

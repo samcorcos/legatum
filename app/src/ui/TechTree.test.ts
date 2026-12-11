@@ -26,15 +26,16 @@ it('keeps the sixth technology beside its parent for a people that skips one of 
 
 it('forecasts a goal from its missing prerequisites and older foundations, at one a turn at least', () => {
   const cols = techTreeLayout(catalog).bands.map((b) => b.techs);
-  // Feudalism (Medieval, era 2) requires CodeOfLaws + Mathematics (Classical) plus every Ancient tech (already known here).
+  // Feudalism (Medieval, era 2) requires CodeOfLaws + Mathematics (Classical), Iron Working (Mathematics
+  // needs it) plus every Ancient tech (already known here).
   const goal = cols[2][0];
   const view = { me: 0, players: [], turn: 10, economy: { science_per_turn: { total: 1000 } }, research: { known: cols[0], catalog, progress: 0, era: 1 } } as unknown as PlayerView;
   const f = goalForecast(view, goal);
-  expect(f.before).toBe(2);
-  expect(f.turns).toBe(3);
-  expect(f.arrival).toBe(13);
+  expect(f.before).toBe(3);
+  expect(f.turns).toBe(4);
+  expect(f.arrival).toBe(14);
   const slow = { ...view, economy: { science_per_turn: { total: 50 } } } as unknown as PlayerView;
-  expect(goalForecast(slow, goal).turns).toBe(6);
+  expect(goalForecast(slow, goal).turns).toBe(8);
   const none = { ...view, economy: { science_per_turn: { total: 0 } } } as unknown as PlayerView;
   expect(goalForecast(none, goal).arrival).toBeNull();
 });
@@ -55,18 +56,19 @@ it('queues a technology behind its missing prerequisites and E - 2 foundations',
   const { legalQueue, missingBefore, queueThrough, removeFromQueue } = await import('./eraResearch');
   const priced = catalog.map((t) => ({ ...t, cost: { total: t.tech === 'Writing' ? 10 : t.tech === 'Masonry' ? 90 : 50, parts: [] } as never }));
   const r = { catalog: priced, known: ['Irrigation', 'BronzeWorking', 'Sailing', 'Currency'] as TechId[] };
-  // Feudalism (Medieval) needs Ancient foundation (Writing, Masonry) plus Classical prerequisites (Mathematics, CodeOfLaws).
+  // Feudalism (Medieval) needs Ancient foundation (Writing, Masonry) plus Classical prerequisites (Mathematics,
+  // CodeOfLaws) and Iron Working, which Mathematics needs.
   const before = missingBefore(r, [], 'Feudalism');
   expect(before.slice(0, 2)).toEqual(['Writing', 'Masonry']);
-  expect(before.slice(2).sort()).toEqual(['CodeOfLaws', 'Mathematics']);
-  // Classical Mathematics only needs Writing (Irrigation is already known), not Masonry!
+  expect(before.slice(2).sort()).toEqual(['CodeOfLaws', 'IronWorking', 'Mathematics']);
+  // Classical Mathematics only needs Writing and Iron Working (Irrigation is already known), not Masonry!
   const q = queueThrough(r, [], 'Mathematics');
-  expect(q).toEqual(['Writing', 'Mathematics']);
+  expect(q).toEqual(['Writing', 'IronWorking', 'Mathematics']);
   expect(legalQueue(r, q)).toEqual(q);
   expect(legalQueue(r, ['Mathematics', 'Writing'])).toEqual(['Writing']);
-  // Taking out Writing drops Mathematics that depended on it; removing Mathematics keeps Writing.
-  expect(removeFromQueue(r, q, 'Writing')).toEqual([]);
-  expect(removeFromQueue(r, q, 'Mathematics')).toEqual(['Writing']);
+  // Taking out Writing drops Mathematics that depended on it; removing Mathematics keeps the rest.
+  expect(removeFromQueue(r, q, 'Writing')).toEqual(['IronWorking']);
+  expect(removeFromQueue(r, q, 'Mathematics')).toEqual(['Writing', 'IronWorking']);
   // legalQueue retains legal independent entries while dropping illegal dependents.
-  expect(legalQueue(r, ['Writing', 'Engineering', 'Mathematics'])).toEqual(['Writing', 'Mathematics']);
+  expect(legalQueue(r, ['Writing', 'IronWorking', 'Engineering', 'Mathematics'])).toEqual(['Writing', 'IronWorking', 'Mathematics']);
 });

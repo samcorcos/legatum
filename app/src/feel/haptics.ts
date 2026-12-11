@@ -82,7 +82,8 @@ function nativeBridge(): NativeBridge | null {
 
 /** Each pulse as the native plugin's call: selection ticks, impacts and notification patterns. */
 const native: Record<Pulse, readonly (readonly [method: string, options?: object])[]> = {
-  selection: [['selectionStart'], ['selectionChanged'], ['selectionEnd']],
+  // A selection tick (UISelectionFeedbackGenerator) is too faint to notice on a tap, so a tap uses a light impact.
+  selection: [['impact', { style: 'LIGHT' }]],
   soft: [['impact', { style: 'LIGHT' }]], light: [['impact', { style: 'LIGHT' }]],
   medium: [['impact', { style: 'MEDIUM' }]], rigid: [['impact', { style: 'MEDIUM' }]], heavy: [['impact', { style: 'HEAVY' }]],
   success: [['notification', { type: 'SUCCESS' }]], warning: [['notification', { type: 'WARNING' }]], error: [['notification', { type: 'ERROR' }]],
