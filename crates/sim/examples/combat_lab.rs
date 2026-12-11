@@ -335,6 +335,8 @@ enum Policy {
 
 /// `--campaign-compare`: a deep attacker treasury (see `arena`).
 static CAMPAIGN_MODE: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+/// `--no-prepared`: strip the Prepared assault bonus before each turn (measures the bonus).
+static NO_PREPARED: std::sync::OnceLock<()> = std::sync::OnceLock::new();
 thread_local! {
     /// `--campaign-compare`: defender units screening the approach, 2 tiles from the city on
     /// the attackers' side, for the cell played on this thread (0 in every other mode, so
@@ -1082,6 +1084,11 @@ fn play(c: &Cell, seed: u64, policy: Policy, keep_trace: bool, static_defender: 
         let members: Vec<UnitId> = initial_att.iter().map(|(id, _)| *id).collect();
         probe.siege = brains[0].campaign_forecast(&view, city, &members);
         probe.city_visible = true;
+        // The members join as the player's `SetCampaign` would: the core then tracks the
+        // gathering and the Prepared assault bonus.
+        for id in &members {
+            legatum_core::campaigns::apply(&mut s, PlayerId(0), *id, Some(city));
+        }
     } else if policy == Policy::Ai {
         let view = legatum_core::player_view(&s, PlayerId(0));
         if let Some(p) = brains[0].probe_city_assault(&view, city) {
@@ -1167,6 +1174,11 @@ fn play(c: &Cell, seed: u64, policy: Policy, keep_trace: bool, static_defender: 
         let mut orders = BTreeMap::new();
         orders.insert(PlayerId(0), attacker_orders);
         orders.insert(PlayerId(1), brains[1].tactical_orders(&d_view, None));
+        if NO_PREPARED.get().is_some() {
+            for u in s.units.values_mut() {
+                u.prepared = false;
+            }
+        }
         let (next, events) = resolve_tactical_turn(&s, &orders);
         turns += 1;
         let died = initial_att
@@ -2064,6 +2076,9 @@ fn campaign_compare(args: &[String], out: &str, static_defender: bool) {
 fn main() {
     let args: Vec<String> = env::args().collect();
     let static_defender = args.iter().any(|a| a == "--static-defender");
+    if args.iter().any(|a| a == "--no-prepared") {
+        let _ = NO_PREPARED.set(());
+    }
     if let Some(path) = arg(&args, "--ai-params") {
         let text = fs::read_to_string(&path).expect("--ai-params file");
         let params: legatum_ai::AiParams = serde_json::from_str(&text).expect("--ai-params");

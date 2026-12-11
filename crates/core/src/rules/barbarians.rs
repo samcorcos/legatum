@@ -800,7 +800,10 @@ fn raider_plan(state: &GameState, r: &Raider, claimed: &mut BTreeSet<Hex>) -> Ac
     }
     // Hurt: a Farm or Pasture underfoot heals; otherwise fall back to the camp and heal there.
     if hurt {
-        if pillageable(state, u.pos) && pillage_heals(state, u.pos) {
+        if super::units::pillage_capable(u.kind)
+            && pillageable(state, u.pos)
+            && pillage_heals(state, u.pos)
+        {
             return Act::Pillage;
         }
         return match r.home {
@@ -908,29 +911,31 @@ fn raid_plan(
             }
         }
     }
-    // Pillage underfoot when it is safe from the Walls (or it heals).
-    if pillageable(state, u.pos) && (!under_fire(state, u.pos) || pillage_heals(state, u.pos)) {
-        return Act::Pillage;
-    }
-    // Walk to the nearest unclaimed improvement of the raided city, out of its Walls' reach.
-    let target = state
-        .map
-        .tiles
-        .iter()
-        .enumerate()
-        .filter(|(_, t)| t.city == Some(city.id))
-        .map(|(i, _)| state.map.hex_at(i))
-        .filter(|h| {
-            !claimed.contains(h)
-                && pillageable(state, *h)
-                && passable(state, *h)
-                && !under_fire(state, *h)
-                && state.units_at(*h).next().is_none()
-        })
-        .min_by_key(|h| (h.distance(u.pos), *h));
-    if let Some(t) = target {
-        claimed.insert(t);
-        return Act::Goto(t);
+    if super::units::pillage_capable(u.kind) {
+        // Pillage underfoot when it is safe from the Walls (or it heals).
+        if pillageable(state, u.pos) && (!under_fire(state, u.pos) || pillage_heals(state, u.pos)) {
+            return Act::Pillage;
+        }
+        // Walk to the nearest unclaimed improvement of the raided city, out of its Walls' reach.
+        let target = state
+            .map
+            .tiles
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| t.city == Some(city.id))
+            .map(|(i, _)| state.map.hex_at(i))
+            .filter(|h| {
+                !claimed.contains(h)
+                    && pillageable(state, *h)
+                    && passable(state, *h)
+                    && !under_fire(state, *h)
+                    && state.units_at(*h).next().is_none()
+            })
+            .min_by_key(|h| (h.distance(u.pos), *h));
+        if let Some(t) = target {
+            claimed.insert(t);
+            return Act::Goto(t);
+        }
     }
     // Nothing left to take: prowl just outside the Walls' reach (or at the old distance).
     let prowl = if walled {

@@ -16,7 +16,7 @@ import { distance, hexEq } from '../hex';
 import { attacksInMelee } from '../data';
 import { enemyAt, rangedEnemyAt } from '../commands';
 import { shotBlockReason } from '../los';
-import { planTurnsFromNow, previewPath } from '../path';
+import { planTurns, previewPath } from '../path';
 import { atWar } from '../diplomacy';
 import { perkMovementBonus } from '../promotion';
 import type { PartnerForecast } from '../ui/ForecastCard';
@@ -35,9 +35,11 @@ export interface BattlePreview {
   partners: PartnerForecast[];
 }
 
-/** A queued charge counts in the whole fight only if it reaches the target this turn: next to it with moves left, or on
- * its route (the stored waypoints of a confirmed path, else the planned way there) with every step inside the moves it
- * has left. One still on its way arrives later and changes nothing now. */
+/** A queued charge counts in the whole fight only if it reaches the target on the coming turn:
+ * next to it with movement, or on its route (the stored waypoints of a confirmed path, else the
+ * planned way there) with every step inside the coming turn's full moves (plus road/Coast bonus
+ * and any queued movement-perk promotion). `unit.moves_left` in `PlayerView` is what remained
+ * after last turn's resolution (`reset_turn` refreshes it at the start of the coming turn). */
 export function reachesThisTurn(view: PlayerView, unitId: number, target: Hex, orders: readonly Order[]): boolean {
   const raw = view.units.find((v) => v.id === unitId);
   if (!raw) return false;
@@ -46,13 +48,13 @@ export function reachesThisTurn(view: PlayerView, unitId: number, target: Hex, o
       o.type === 'PromoteUnit' && o.unit === unitId && !!raw.promotion_choices?.includes(o.perk),
   );
   const moveBonus = promote ? perkMovementBonus(promote.perk) : 0;
-  const u = moveBonus > 0 ? { ...raw, moves_left: raw.moves_left + moveBonus, max_moves: raw.max_moves + moveBonus } : raw;
-  if (u.moves_left <= 0) return false;
+  const maxMoves = raw.max_moves + moveBonus;
+  if (maxMoves <= 0) return false;
   const order = orders.find((o) => (o.type === 'MoveUnit' || o.type === 'MoveUnitPath') && o.unit === unitId && hexEq(o.to, target));
-  if (distance(u.pos, target) === 1 && order?.type !== 'MoveUnitPath') return true;
-  const path = order?.type === 'MoveUnitPath' ? order.path : previewPath(view, u.pos, target, [...orders], u.id);
+  if (distance(raw.pos, target) === 1 && order?.type !== 'MoveUnitPath') return true;
+  const path = order?.type === 'MoveUnitPath' ? order.path : previewPath(view, raw.pos, target, [...orders], raw.id);
   if (!path || path.length === 0) return false;
-  return planTurnsFromNow(view, path, u).every((step) => step.turn === 1);
+  return planTurns(view, path, raw.pos, maxMoves, undefined, { ...raw, max_moves: maxMoves }).every((step) => step.turn === 1);
 }
 
 /** Collect all of the viewer's queued legal attacks targeting `target` this turn, plus an optional hovered candidate. */
@@ -98,7 +100,7 @@ export function departingFriendlyUnits(view: PlayerView, orders: readonly Order[
   const out: number[] = [];
   for (const o of orders) {
     if (o.type !== 'MoveUnit' && o.type !== 'MoveUnitPath') continue;
-    const u = view.units.find((v) => v.id === o.unit && v.owner === view.me && v.military && v.moves_left > 0);
+    const u = view.units.find((v) => v.id === o.unit && v.owner === view.me && v.military && v.max_moves > 0);
     if (!u || hexEq(o.to, u.pos)) continue;
     if (o.type === 'MoveUnitPath' && o.path.length === 0) continue;
     const firstStep = o.type === 'MoveUnitPath' ? o.path[0] : (distance(u.pos, o.to) === 1 ? o.to : null);

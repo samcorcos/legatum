@@ -269,6 +269,8 @@ pub(crate) fn purchased_defender(view: &PlayerView, city: &CityView, kind: UnitK
         goto: None,
         path: Vec::new(),
         automation: None,
+        campaign: None,
+        prepared: false,
         needs_orders: false,
         attack_target: None,
         fortify: 0,

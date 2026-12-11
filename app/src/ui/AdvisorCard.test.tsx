@@ -158,6 +158,15 @@ it('turns off, moves on, and pauses for busy, ready and blocking overlays', asyn
   overlay.remove();
   await act(async () => { await Promise.resolve(); });
   expect(screen.queryByTestId('advisor')).not.toBeNull();
+  for (const cls of ['campaign-launch', 'campaign-dispatch']) {
+    const card = document.body.appendChild(document.createElement('div'));
+    card.className = cls;
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.queryByTestId('advisor')).toBeNull();
+    card.remove();
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.queryByTestId('advisor')).not.toBeNull();
+  }
   fireEvent.click(screen.getByRole('button', { name: 'Turn off' }));
   expect(screen.queryByTestId('advisor')).toBeNull();
 });

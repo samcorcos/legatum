@@ -272,7 +272,11 @@ says whether it is on.
     above its reserve, 10 to 50, to the weakest met partner at War with the leader it fights itself
     (`shared_leader_war`), or an ally at War with its diplomatic target (`Order::GiveGold`), filtering to a specific living
     recipient player who uses Gold (core's `gifts.rs` checks the specific giver and recipient player, unlike team treaties
-    which check the proposing player and every living member of the recipient team).
+    which check the proposing player and every living member of the recipient team). It skips any team its own
+    declarations put at War with it before gifts resolve: a surprise war (from Peace) starts this turn, before
+    `GiveGold`, and draws the target's allies in; a breach or other boundary declaration does not block that turn's
+    gift, nor does a declaration that core drops because an earlier diplomatic order to the same team took that
+    team's one slot (`chosen_orders`) (#1454).
   - **Moneyless Inca deal legality (`no_gold_rules`, #1406 / PR #1408, 2026-12-10):** for outgoing team treaties,
     `offer_terms` returns `(0, 0)` and `plan_trade_offers` skips Gold/GPT strategic-resource buy and sell offers whenever
     the AI proposer itself (`no_gold`) or any living member of the target team (`team_has_no_gold`) uses no Gold, matching
@@ -281,9 +285,9 @@ says whether it is on.
     proposers filter out living moneyless players when picking a recipient.
   - **Strategic resource leases & standalone Trade AI** (`crates/ai/src/deals.rs`, #1037 / PR #1040, gated behind
     `DiplomacyView::deals`, so `deals: false` simulations and pins are unchanged): values 30-turn resource leases from
-    `supply_value::own_gain` / `own_loss` with a strict `bid < ask` spread (marginal bid `12` Gold/PPT capped at
-    `90`/unit, `0` for unwanted surplus or after pending/same-turn accepted buys in `resource_bought_committed`; ask
-    `max(30, 20 * own_loss)` per unit, `75%` for peaceful allies, `0` for warring-ally aid; refused to threats,
+    `supply_value::own_gain` / `own_loss` with a strict `bid < ask` spread (marginal bid `40` Gold/PPT capped at
+    `240`/unit, `0` for unwanted surplus or after pending/same-turn accepted buys in `resource_bought_committed`; ask
+    `max(50, 50 * own_loss)` per unit, `85%` for peaceful allies, `0` for warring-ally aid; refused to threats,
     runaway leaders, betrayers, and enemies of our living allies), reading exportability from core
     `DiplomacyView::spare_supply` minus pending/same-turn `resource_committed`. Standalone `TreatyKind::Trade` uses an
     asymmetric `70%` incoming / `100%` outgoing GPT spread (`trade_gpt_value`: `21` vs `30` lump Gold per GPT) and
