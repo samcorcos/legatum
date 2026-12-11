@@ -974,27 +974,30 @@ describe('feature discovery', () => {
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('promotion');
   });
 
-  it('teaches veteran renaming when an eligible own level-3+ unit is selected, and suppresses once used, ordered, seen or skipped', async () => {
+  it('teaches naming only for an unnamed level-3+ veteran not being promoted, and suppresses once used, ordered, seen or skipped', async () => {
     const { ctx, scout } = await fixture();
     const unit = scout;
     unit.kind = 'Spearman';
     unit.military = true;
     unit.level = 3;
-    unit.name = '1st Legio';
+    unit.name = null;
+    unit.promotions = ['Bulwark', 'HoldTheLine'];
 
     // Unselected: does not nag while nothing is selected.
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('renameVeteran');
 
-    // Selected own level-3+ military unit: targets the inline rename control.
+    // Selected unnamed level-3 veteran (its popup was put off): rings the card's Name unit control.
     const selectedCtx = { ...ctx, selection: { kind: 'unit' as const, id: unit.id } };
     const tip = discoverySuggestion(selectedCtx, seen, [], {});
     expect(tip?.id).toBe('renameVeteran');
     expect(tip?.current).toBe(0);
-    expect(tip?.why).toContain('optional');
+    expect(tip?.why).toContain('third perk');
     expect(tip?.why).toContain('free');
+    expect(tip?.steps[0].instruction).toContain('Name unit');
     expect(tip?.steps[0].target).toEqual({ kind: 'control', name: 'renameVeteran' });
 
-    // Queuing RenameUnit counts as using the feature and suppresses the lesson.
+    // Promoting it this turn (the popup offered the name) or queuing RenameUnit suppresses the lesson.
+    expect(discoverySuggestion({ ...selectedCtx, orders: [{ type: 'PromoteUnit', unit: unit.id, perk: 'Stalwart' }] }, seen, [], {})?.id).not.toBe('renameVeteran');
     expect(discoveriesUsed([{ type: 'RenameUnit', unit: unit.id, name: 'Iron Guard' }])).toContain('renameVeteran');
     expect(discoverySuggestion({ ...selectedCtx, orders: [{ type: 'RenameUnit', unit: unit.id, name: 'Iron Guard' }] }, seen, [], {})?.id).not.toBe('renameVeteran');
 
@@ -1002,14 +1005,10 @@ describe('feature discovery', () => {
     expect(discoverySuggestion(selectedCtx, [...seen, 'renameVeteran'], [], {})?.id).not.toBe('renameVeteran');
     expect(discoverySuggestion(selectedCtx, seen, ['renameVeteran'], {})?.id).not.toBe('renameVeteran');
 
-    // Unnamed level-3 veteran (e.g. before choosing its 3rd specialization): says "Name unit" and explains the default name.
+    // Already named (through the popup): nothing to teach.
+    unit.name = '1st Legio';
+    expect(discoverySuggestion(selectedCtx, seen, [], {})?.id).not.toBe('renameVeteran');
     unit.name = null;
-    unit.promotions = ['Bulwark', 'HoldTheLine'];
-    const unnamedTip = discoverySuggestion(selectedCtx, seen, [], {});
-    expect(unnamedTip?.id).toBe('renameVeteran');
-    expect(unnamedTip?.why).toContain('third specialization');
-    expect(unnamedTip?.steps[0].instruction).toContain('Name unit');
-    expect(unnamedTip?.steps[0].target).toEqual({ kind: 'control', name: 'renameVeteran' });
 
     // Below level 3, the lesson does not fire.
     unit.level = 2;

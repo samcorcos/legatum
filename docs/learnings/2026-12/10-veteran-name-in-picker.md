@@ -1,0 +1,3 @@
+# Veteran names: the picker shows the core's default before the core assigns it
+
+The core names a unit when its third perk resolves (`rules/promotion.rs::default_veteran_name`), so the promotion popup cannot read the name from the view yet. The titles are exported in `rules.generated.json` (`promotion.veteranTitles`) and `app/src/promotion.ts::defaultVeteranName` rebuilds the same name; `promotion.names.test.ts` pins the ordinal and title order. The popup queues `RenameUnit` with the perk only when the player typed something else: `PromoteUnit` and `RenameUnit` validate together in one turn (`rules/mod.rs` checks rename against the promoted state), so a typed name never loses to the default.
