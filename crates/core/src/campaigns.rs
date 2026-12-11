@@ -112,10 +112,18 @@ pub fn apply(state: &mut GameState, player: PlayerId, unit: UnitId, city: Option
         return;
     };
     // A unit's Prepared assault belongs to its campaign: joining another (or leaving) drops it.
+    let left = u.campaign.filter(|old| Some(*old) != city);
     if u.campaign != city {
         u.prepared = false;
     }
     u.campaign = city;
+    // A unit that leaves is no longer on its old campaign's roster, so its later attacks and
+    // death count only where it fights now.
+    if let Some(old) = left
+        && let Some(record) = state.player_mut(player).campaigns.get_mut(&old)
+    {
+        record.joined.remove(&unit);
+    }
     if let Some(city) = city {
         let record = state
             .player_mut(player)

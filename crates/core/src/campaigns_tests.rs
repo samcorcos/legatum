@@ -278,11 +278,20 @@ fn a_member_that_dies_attacking_still_spends_an_assault_turn() {
     let (mut s, _) = resolve_units(&s, &orders(0, vec![join(a, target), join(b, target)]));
     campaigns::end_of_turn(&mut s, &mut Vec::new());
     assert_eq!(s.player(PlayerId(0)).campaigns[&target].prepared_left(), 2);
-    let battle = Event::Battle {
-        attacker: crate::events::Attacker::Unit(a),
+    let battle = fatal_attack(a, target);
+    s.units.remove(&a);
+    let mut events = vec![battle];
+    campaigns::end_of_turn(&mut s, &mut events);
+    assert_eq!(s.player(PlayerId(0)).campaigns[&target].assault_turns, 1);
+}
+
+/// A battle in which `unit` attacked `city` and died.
+fn fatal_attack(unit: UnitId, city: CityId) -> Event {
+    Event::Battle {
+        attacker: crate::events::Attacker::Unit(unit),
         attacker_owner: PlayerId(0),
         defender: crate::events::Defender::City {
-            city: target,
+            city,
             owner: PlayerId(1),
         },
         at: hex(9, 4),
@@ -299,9 +308,35 @@ fn a_member_that_dies_attacking_still_spends_an_assault_turn() {
         air_strike: false,
         meeting: false,
         defender_leaving: false,
-    };
-    s.units.remove(&a);
-    let mut events = vec![battle];
+    }
+}
+
+#[test]
+fn a_member_that_switched_campaigns_and_died_counts_only_for_its_new_one() {
+    let mut s = world(&[0, 1]);
+    let first = city(&mut s, 1, hex(9, 4), 3);
+    let second = city(&mut s, 1, hex(9, 9), 3);
+    let a = unit(&mut s, 0, UnitKind::Spearman, hex(7, 4));
+    let mover = unit(&mut s, 0, UnitKind::Spearman, hex(7, 5));
+    let b = unit(&mut s, 0, UnitKind::Spearman, hex(7, 9));
+    let (mut s, _) = resolve_units(
+        &s,
+        &orders(0, vec![join(a, first), join(mover, first), join(b, second)]),
+    );
+    campaigns::end_of_turn(&mut s, &mut Vec::new());
+    let (mut s, _) = resolve_units(&s, &orders(0, vec![join(mover, second)]));
+    s.units.remove(&mover);
+    let mut events = vec![fatal_attack(mover, second)];
     campaigns::end_of_turn(&mut s, &mut events);
-    assert_eq!(s.player(PlayerId(0)).campaigns[&target].assault_turns, 1);
+    let records = &s.player(PlayerId(0)).campaigns;
+    assert_eq!(
+        records[&first].assault_turns, 0,
+        "the old campaign did not fight"
+    );
+    assert!(!records[&first].joined.contains(&mover));
+    assert_eq!(records[&second].assault_turns, 1);
+    assert!(
+        records[&second].joined.contains(&mover),
+        "the loss is the new campaign's"
+    );
 }
