@@ -406,3 +406,19 @@ export function cityEntryWarning(unit: Pick<UnitView, 'kind'>, shot = false): st
   return !attacksInMelee(unit.kind) ? "Ranged units can't capture cities; move a melee unit in to take it."
     : 'To capture the city, your unit must survive and clear every enemy unit in it.';
 }
+
+/**
+ * The card for a bombarding hit (rules 138, core `forecast::BombardForecast`): what has no defence left is
+ * blown up, one population a hit, then the city; an empty camp at once. Board-game short: the Guide holds the rest.
+ * `air`: an air strike lands at once; a ground shot still hits a unit that moves in first (core `HeldShot`).
+ */
+export function bombardText(f: BattleForecast, cityName: string | null, air: boolean): { title: string; detail: string; note: string | null } | null {
+  const b = f.bombard;
+  if (!b) return null;
+  if (b.camp) return { title: 'Destroys the camp', detail: 'Nobody guards it: the hit blows it up. No Gold for this.', note: null };
+  const name = cityName ?? 'the city';
+  const note = air ? null : `If a unit moves into ${name} this turn, the shot hits it instead.`;
+  if (b.destroys) return { title: `Destroys ${name}`, detail: 'Kills its last population. Nothing is captured.', note };
+  const killed = b.population_lost === 1 ? '1 population' : `${b.population_lost} population`;
+  return { title: `Kills ${killed}`, detail: `${name} has 0 health and nobody inside: population ${b.population} → ${b.population - b.population_lost}.`, note };
+}

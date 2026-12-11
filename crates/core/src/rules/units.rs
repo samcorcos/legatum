@@ -576,7 +576,14 @@ pub(crate) fn validate_unit_order(
         }
         Order::FoundCity { .. } => super::cities::check_found_city(state, id),
         Order::RangedAttack { target, .. } => {
-            battle::ranged_target(state, player, id, *target, vision).map(|_| ())
+            match battle::ranged_target(state, player, id, *target, vision) {
+                Ok(_) => Ok(()),
+                // Rules 138: an empty barbarian camp in reach can be shot to pieces.
+                Err(_) if battle::ranged_camp(state, player, id, *target, vision).is_some() => {
+                    Ok(())
+                }
+                Err(reason) => Err(reason),
+            }
         }
         Order::SleepUnit {
             until_healed: true, ..

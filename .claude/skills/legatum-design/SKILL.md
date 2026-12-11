@@ -91,6 +91,7 @@ Current principles and decisions, one line each with date and who. The user's fu
 - Rules freeze: lifted 2026-11-11 (user). Talk before building tech-tree changes (user, 2026-11-01).
 
 - A faction rule-break that removes a currency never shuts that faction out of a VP or offers it a build that only pays in that currency (2026-12-11): a card priced in the missing currency is repriced in the faction's own one at the game's exchange rate (the Inca pay the Tribute in Food, one for one, while their cities don't grow), and the city panel hides builds that would give the faction nothing (Egypt's Production-only improvements, the Inca's Copper Mine before Steam Power).
+- Bombardment kills population (rules 138, 2026-12-11): once a city is at 0 health with nobody inside, each ranged shot or air strike kills 1 population and the hit on the last destroys it, capitals included, with no Gold, capture or experience. An empty barbarian camp can be shot or struck for no Gold. Reason: ranged fire at a fallen empty city did nothing, so it was a free endless target and an army without melee could never finish a city; destruction rather than loot keeps capture (walk in) the better prize. UI stays quiet: ochre population notches under the empty health bar, one forecast line.
 
 ## How to propose
 

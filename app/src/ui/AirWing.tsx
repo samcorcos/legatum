@@ -65,6 +65,8 @@ const revealPicker = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: '
 /** What a strike that lands does, for the target picker: a certain result named as the card names it ("Drops it to 0
  * health" at a city), else the damage, with a walled city's Walls apart from its health. */
 export function strikeOutcome(f: BattleForecast, city: boolean): string {
+  // Rules 138: nothing defends it, so the strike blows it up: a camp at once, a city one population at a time.
+  if (f.bombard) return f.bombard.camp ? 'Destroys the camp (no Gold)' : f.bombard.destroys ? 'Destroys the city' : `−${f.bombard.population_lost} population`;
   if (f.win_chance >= 100) {
     const label = forecastWinLabel(f, city, true, true);
     return label === 'destroy it' ? 'Destroys it' : label === 'destroy the garrison' ? 'Destroys the garrison' : 'Drops it to 0 health';

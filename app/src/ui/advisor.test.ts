@@ -551,7 +551,10 @@ describe('one decision at a time', () => {
     // An empty city at 0 health: walking in captures it, it is never "destroyed".
     view.cities[view.cities.length - 1].hp = 0;
     expect(advisorWhy(order, view, undefined, unit, stub(100))).toBe(`Walking in captures ${city.name}.`);
-    expect(advisorWhy(shot, view, undefined, unit, stub(100))).toBe(`${city.name} has no health left to shoot at.`);
+    view.cities[view.cities.length - 1].population = 3;
+    expect(advisorWhy(shot, view, undefined, unit, stub(100))).toBe(`This shot kills 1 of ${city.name}'s population. Walking in would capture it.`);
+    view.cities[view.cities.length - 1].population = 1;
+    expect(advisorWhy(shot, view, undefined, unit, stub(100))).toBe(`This shot destroys ${city.name}. Walking in would capture it.`);
   });
 
   it('the first-run tour seed has a Hard move to teach', async () => {

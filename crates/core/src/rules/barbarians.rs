@@ -341,7 +341,7 @@ fn place_near(state: &GameState, camp: Hex, military: bool) -> Option<Hex> {
     })
 }
 
-fn spawn(state: &mut GameState, kind: UnitKind, at: Hex) -> UnitId {
+pub(crate) fn spawn(state: &mut GameState, kind: UnitKind, at: Hex) -> UnitId {
     crate::game::spawn_unit(state, PlayerId::BARBARIAN, kind, at)
 }
 
@@ -1217,6 +1217,7 @@ pub fn burn_city(state: &mut GameState, city: CityId, unit: UnitId, events: &mut
         sack_gold: Some(gold),
         camp: None,
         ordered: false,
+        bombed: false,
         prize,
         walled,
     });
@@ -1381,6 +1382,7 @@ pub fn clear_camps(state: &mut GameState, events: &mut Vec<Event>) {
                     by,
                     unit: Some(unit),
                     gold,
+                    bombed: false,
                 });
             }
             None => kept.push(camp),
@@ -1428,6 +1430,7 @@ pub fn end_of_turn(before: &GameState, state: &mut GameState, events: &mut Vec<E
                 by,
                 unit: None,
                 gold: 0,
+                bombed: false,
             }),
             None => kept.push(camp),
         }

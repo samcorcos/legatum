@@ -53,10 +53,17 @@ export function enemyAt(v: PlayerView, h: Hex): { kind: 'unit' | 'city'; owner: 
 
 export { peacefulAt, peacefulRangedAt, warDeclaration, warQueuedNow };
 
-/** A target a ranged attack can hit now: a military unit or city of a team at War (or barbarians). */
+/** A target a ranged attack can hit now: a military unit or city of a team at War (or barbarians), or an empty barbarian camp in sight (rules 138: a shot destroys it). */
 export function rangedEnemyAt(v: PlayerView, h: Hex): boolean {
   return v.cities.some((c) => hexEq(c.pos, h) && atWar(v, c.owner))
-    || v.units.some((u) => hexEq(u.pos, h) && u.military && atWar(v, u.owner));
+    || v.units.some((u) => hexEq(u.pos, h) && u.military && atWar(v, u.owner))
+    || emptyCampAt(v, h);
+}
+
+/** A barbarian camp in sight with no unit on it: a shot or air strike destroys it (core `rules::bombard`, no Gold). */
+export function emptyCampAt(v: PlayerView, h: Hex): boolean {
+  return (v.barbarian_camps ?? []).some((c) => c.visible && hexEq(c.pos, h))
+    && !v.units.some((u) => hexEq(u.pos, h));
 }
 
 /** Ask before attacking a team at Peace (Civ-style). `unit` null: declaring from a city card. */
@@ -296,7 +303,7 @@ export function rangedSelected(target: Hex) {
     return;
   }
   const order: Order = { type: 'RangedAttack', unit: u.id, target };
-  const problem = !enemy && !peace ? 'Nothing to fire on there: pick an enemy military unit or city in range.' : orderProblem(order);
+  const problem = !enemy && !peace ? 'Nothing to fire on there: pick an enemy military unit, city or camp in range.' : orderProblem(order);
   if (problem) {
     // Nothing is queued, and targeting stays on so another tile can be picked.
     st().set({ error: `${problem.charAt(0).toUpperCase()}${problem.slice(1)}${/[.!?]$/.test(problem) ? '' : '.'}` });

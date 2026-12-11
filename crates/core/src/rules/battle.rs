@@ -823,6 +823,9 @@ fn apply_stage(
     // same order `carried_damage` planned them in.
     let mut city_front: BTreeMap<CityId, (i32, i32)> = BTreeMap::new();
     let mut city_hits: Vec<Option<combat::CityHit>> = vec![None; fights.len()];
+    // Rules 138: a shot or strike that finds the city already at 0 HP with nobody in it kills
+    // population instead (`bombard`).
+    let mut bombarded = super::bombard::Hits::new();
     for s in shots {
         *unit_damage.entry(s.unit).or_default() += s.damage;
     }
@@ -835,6 +838,12 @@ fn apply_stage(
                     let city = &state.cities[&c];
                     (city.walls_hp(), city.hp.max(0))
                 });
+                if f.kind == FightKind::Ranged && front.1 <= 0 {
+                    let by = state.units[&f.attacker].owner;
+                    if !super::bombard::garrisoned(state, c, by) {
+                        bombarded.entry(c).or_insert((0, by)).0 += 1;
+                    }
+                }
                 let hit = combat::city_hit(front.0, front.1, f.damage_to_defender, f.wall_percent);
                 front.0 -= hit.walls;
                 front.1 -= hit.hp;
@@ -984,6 +993,7 @@ fn apply_stage(
         flower_wars(state, events, id, owner, kind, pos, stage_start, chained);
     }
     promotion::grant_xp(state, &xp, events);
+    super::bombard::apply(state, &bombarded, events);
     dead
 }
 
@@ -1210,6 +1220,34 @@ pub fn ranged_target(
     target: Hex,
     vision: &mut Option<BitSet>,
 ) -> Result<Target, String> {
+    ranged_reach(state, player, unit, target, vision)?;
+    target_at(state, player, target)
+}
+
+/// A shot by `unit` at an empty barbarian camp on `target` (rules 138, `bombard`): the camp it
+/// would destroy, when the shot is in range, in sight and clear.
+pub fn ranged_camp(
+    state: &GameState,
+    player: PlayerId,
+    unit: UnitId,
+    target: Hex,
+    vision: &mut Option<BitSet>,
+) -> Option<u32> {
+    let camp = super::bombard::empty_camp_at(state, player, target)?;
+    ranged_reach(state, player, unit, target, vision)
+        .is_ok()
+        .then_some(camp)
+}
+
+/// Whether `unit` can shoot at `target` at all (whose unit, range, sight, line of sight),
+/// whatever stands there.
+fn ranged_reach(
+    state: &GameState,
+    player: PlayerId,
+    unit: UnitId,
+    target: Hex,
+    vision: &mut Option<BitSet>,
+) -> Result<(), String> {
     let u = state
         .units
         .get(&unit)
@@ -1285,7 +1323,7 @@ pub fn ranged_target(
             at.r
         ));
     }
-    target_at(state, player, target)
+    Ok(())
 }
 
 /// Why `player` cannot see `target` (a ranged or air target must be in sight).
@@ -1405,6 +1443,7 @@ pub fn resolve_ranged(
     let mut vision: BTreeMap<TeamId, Option<BitSet>> = BTreeMap::new();
     let mut fights = Vec::new();
     let mut held = Vec::new();
+    let mut camps = Vec::new();
     for (player, unit, target) in orders {
         let ready = state
             .units
@@ -1412,7 +1451,14 @@ pub fn resolve_ranged(
             .is_some_and(|u| u.moves_left > 0 && !u.acted);
         let result = if ready {
             let v = vision.entry(state.team_of(*player)).or_default();
-            ranged_target(state, *player, *unit, *target, v)
+            let result = ranged_target(state, *player, *unit, *target, v);
+            if result.is_err()
+                && let Some(camp) = ranged_camp(state, *player, *unit, *target, v)
+            {
+                camps.push((*unit, *player, camp));
+                continue;
+            }
+            result
         } else {
             Err("the unit cannot act this turn".into())
         };
@@ -1523,9 +1569,11 @@ pub fn resolve_ranged(
     }
     let carry = carried_damage(state, &fights, &BTreeSet::new(), &BTreeMap::new());
     apply_stage(state, &fights, &shots, &carry, events);
+    super::bombard::destroy_camps(state, &camps, events);
     let shooters = fights.iter().map(|f| f.attacker);
     for id in shooters
         .chain(held.iter().map(|h| h.attacker))
+        .chain(camps.iter().map(|(unit, _, _)| *unit))
         .collect::<Vec<_>>()
     {
         if let Some(u) = state.units.get_mut(&id) {
@@ -1698,6 +1746,7 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
             sack_gold: Some(sack_gold),
             camp,
             ordered: false,
+            bombed: false,
             prize,
             walled,
         });

@@ -179,7 +179,7 @@ fn a_keshig_shoots_from_where_it_stands_or_charges_but_never_both() {
 fn a_keshig_charge_can_take_a_city_and_its_shot_cannot() {
     let mut s = game(&[0, 1]);
     mongols(&mut s, 0);
-    let c = city(&mut s, 1, hex(5, 4), 1);
+    let c = city(&mut s, 1, hex(5, 4), 2);
     s.cities.get_mut(&c).unwrap().hp = 0;
     let keshig = unit(&mut s, 0, KESHIG_KIND, hex(4, 4));
     let (next, _) = resolve_units(
@@ -204,6 +204,7 @@ fn a_keshig_charge_can_take_a_city_and_its_shot_cannot() {
         ),
     );
     assert_eq!(next.cities[&c].owner, PlayerId(1), "a shot never captures");
+    assert_eq!(next.cities[&c].population, 1, "it kills population (rules 138)");
 }
 
 #[test]

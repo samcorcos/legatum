@@ -414,7 +414,12 @@ fn validate_strike(
         ));
     }
     battle::check_visible(state, player, target, vision)?;
-    battle::target_at(state, player, target).map(|_| ())
+    match battle::target_at(state, player, target) {
+        Ok(_) => Ok(()),
+        // Rules 138: an empty barbarian camp can be blown up from the air.
+        Err(_) if super::bombard::empty_camp_at(state, player, target).is_some() => Ok(()),
+        Err(reason) => Err(reason),
+    }
 }
 
 /// A Recon needs an own aircraft and a tile on the map within its strike range of its city (the
@@ -2029,6 +2034,63 @@ mod tests {
             xp_of(&next, plane),
             promotion::city_attack_xp(s.cities[&b].hp, next.cities[&b].hp)
         );
+    }
+
+    /// Rules 138: a strike on a fallen city with nobody in it kills one population, and earns no
+    /// XP; the strike on its last population destroys it.
+    #[test]
+    fn a_strike_on_an_empty_fallen_city_kills_population_then_destroys_it() {
+        let (mut s, a, b) = arena();
+        city(&mut s, 1, hex(11, 0), 1);
+        unit(&mut s, 0, UnitKind::Scout, hex(6, 4));
+        s.cities.get_mut(&b).unwrap().hp = 0;
+        s.cities.get_mut(&b).unwrap().population = 2;
+        base_new(&mut s, a, UnitKind::Bomber);
+        let plane = s.aircraft[0].id;
+        let (next, events) = resolve_tactical_turn(&s, &strike(plane, hex(7, 4)));
+        assert_eq!(next.cities[&b].population, 1, "{events:#?}");
+        assert_eq!(xp_of(&next, plane), xp_of(&s, plane));
+        let mut s2 = next.clone();
+        s2.turn += 1;
+        let (next, events) = resolve_tactical_turn(&s2, &strike(plane, hex(7, 4)));
+        assert!(!next.cities.contains_key(&b), "{events:#?}");
+        assert!(events.iter().any(|e| matches!(e, Event::CityRazed { bombed: true, .. })));
+    }
+
+    /// Rules 138: an empty barbarian camp can be blown up from the air, for no Gold.
+    #[test]
+    fn a_strike_destroys_an_empty_camp_for_no_gold() {
+        let (mut s, a, _) = arena();
+        unit(&mut s, 0, UnitKind::Scout, hex(5, 2));
+        s.setup.barbarians = true;
+        let mut barb = super::super::barbarians::BarbarianState::default();
+        barb.camps.push(super::super::barbarians::Camp {
+            id: 7,
+            pos: hex(5, 1),
+            founded_turn: 0,
+            guard: None,
+            scout: None,
+            raiders: Vec::new(),
+            scout_report: None,
+            raid: None,
+            next_raid_turn: 0,
+            next_spawn_turn: 100,
+            rite: None,
+            plunder: 0,
+        });
+        s.barbarians = Some(barb);
+        crate::visibility::update_explored(&mut s);
+        base_new(&mut s, a, UnitKind::Bomber);
+        let plane = s.aircraft[0].id;
+        let gold = s.players[0].gold;
+        let view = crate::view::player_view(&s, P0);
+        let f = crate::forecast::forecast_air_strike(&view, plane, hex(5, 1)).expect("forecast");
+        assert!(f.bombard.is_some_and(|b| b.camp && b.destroys));
+        let (next, events) = resolve_tactical_turn(&s, &strike(plane, hex(5, 1)));
+        assert!(next.barbarians.as_ref().unwrap().camps.is_empty(), "{events:#?}");
+        assert!(events.iter().any(|e| matches!(e,
+            Event::BarbarianCampCleared { camp: 7, gold: 0, bombed: true, .. })));
+        assert_eq!(next.players[0].gold, gold);
     }
 
     /// A garrison killed by the strike's overflow (`battle::carried_damage`, rules 27) is no

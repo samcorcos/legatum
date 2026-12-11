@@ -179,7 +179,7 @@ fn held_shots_alone_besiege_the_city_so_the_unit_slipping_in_is_hit() {
 }
 
 #[test]
-fn with_nobody_coming_in_the_shot_lands_on_the_empty_city_as_before() {
+fn with_nobody_coming_in_the_shot_lands_on_the_empty_city_and_kills_population() {
     let Fallen {
         s,
         city,
@@ -192,6 +192,7 @@ fn with_nobody_coming_in_the_shot_lands_on_the_empty_city_as_before() {
         Event::Battle { defender: Defender::City { city: c, .. }, ranged: true, .. } if *c == city)));
     assert_eq!(next.cities[&city].hp, 0);
     assert_eq!(next.cities[&city].owner, PlayerId(1));
+    assert_eq!(next.cities[&city].population, 2, "rules 138: one population killed");
     let r = &next.units[&rangers[0]];
     assert!(
         r.acted && r.moves_left == 0,

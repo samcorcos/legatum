@@ -24,6 +24,7 @@ same indirect-fire check in planning and resolution (`crates/core/src/rules/barb
 roam plus a Howitzer's range (or a seen gun's moves plus range) after the threshold, counted from the public
 diffusion number `TechOption::known_by` (`app/src/barbarians.ts::campsKnow`, `campGunsInReach`; `barbarianGuns` card). Clearing
 a camp pays `CAMP_CLEAR_GOLD` = 50 Gold.
+**Bombarding an empty camp (rules 138, `rules/bombard.rs::empty_camp_at`, `destroy_camps`).** A camp with no unit on its tile can be the target of a ground ranged shot (`battle.rs::ranged_camp`, `units.rs` RangedAttack validation) or an air strike (`air.rs::validate_strike`); the hit destroys it for 0 Gold (`Event::BarbarianCampCleared { gold: 0, bombed: true }`). Walking in still pays 50. A camp with any unit on it shields: the shot hits the unit. The AI's aircraft never pick camp strikes.
 **Units by era** (`barbarians.rs::unit_kinds`, `data.rs::design_stats`): a required technology counts
 once at least half the living empires know it. Melee advances Spearman, Pikeman (Feudalism),
 Musketman (Gunpowder), Rifleman (Rifling), Trench Infantry (Replaceable Parts), Infantry

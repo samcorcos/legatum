@@ -25,6 +25,25 @@ function breath(time: number, level: SiegeLevel, reduced: boolean): number {
   return 1 - PULSE[level] * (0.5 + 0.5 * Math.sin(time / (level === 'now' ? 220 : 340)));
 }
 
+/** Burnt ochre for the population an empty, fallen city has left: warm like danger, apart from the red of health. */
+export const POPULATION_EMBER = '#b9772f';
+
+/**
+ * Rules 138: a city at 0 health with nobody inside loses 1 population to each hit. Its empty bar shows what is
+ * left as one ochre notch per population (at most 24), so the next hits read as coming out of the city itself.
+ */
+export function drawPopulationNotches(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, population: number) {
+  const n = Math.min(Math.max(0, Math.floor(population)), 24);
+  if (n === 0) return;
+  const inset = h >= 6 ? 2 : 1;
+  const gap = n > 12 ? 1 : 1.5;
+  const seg = (w - inset * 2 - gap * (n - 1)) / n;
+  ctx.save();
+  ctx.fillStyle = POPULATION_EMBER;
+  for (let i = 0; i < n; i++) ctx.fillRect(x + inset + i * (seg + gap), y + inset, Math.max(1, seg), Math.max(1, h - inset * 2));
+  ctx.restore();
+}
+
 /** The wide HP bar under an alarmed banner: track, red fill, white rim, ink edge and "120/200". */
 /** Stone grey for a city's Walls bar, apart from the red of its health. */
 export const WALLS_STONE = '#a39a8a';
@@ -32,7 +51,7 @@ export const WALLS_STONE = '#a39a8a';
 export const WALLS_TRACK = '#4a3b2a';
 
 
-export function drawSiegeBar(ctx: CanvasRenderingContext2D, cx: number, y: number, w: number, hp: number, maxHp: number, fontFamily: string, withText = true, walls = false) {
+export function drawSiegeBar(ctx: CanvasRenderingContext2D, cx: number, y: number, w: number, hp: number, maxHp: number, fontFamily: string, withText = true, walls = false, exposedPopulation = 0) {
   const h = withText ? SIEGE_BAR_H : 6;
   const x = Math.round(cx - w / 2);
   const f = Math.max(0, Math.min(1, hp / maxHp));
@@ -41,6 +60,7 @@ export function drawSiegeBar(ctx: CanvasRenderingContext2D, cx: number, y: numbe
   ctx.fillRect(x - 1.5, y - 1.5, w + 3, h + 3);
   ctx.fillStyle = WALLS_TRACK;
   ctx.fillRect(x, y, w, h);
+  if (!walls && hp <= 0) drawPopulationNotches(ctx, x, y, w, h, exposedPopulation);
   ctx.fillStyle = walls ? WALLS_STONE : SIEGE_RED;
   ctx.fillRect(x, y, Math.round(w * f), h);
   // A hard edge at the fill's end, so the remaining HP is a length, not a shade.

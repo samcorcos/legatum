@@ -69,6 +69,27 @@ function decides what an attack on a hostile city's tile damages:
   fortify, promotion, wounds); a melee attack fights the garrison, and if the garrison dies the
   attacker advances and captures. With no garrison, a melee unit entering captures as before;
   ranged fire at an empty fallen city is held for whoever comes in (next bullet).
+- **Bombardment kills population (rules 138, 2026-12-11; `rules/bombard.rs`).** A ranged hit
+  (ground shot, held shot released after movement, or air strike) on a hostile city whose
+  health is already 0 in the running stage, with no military unit of the city's side on the
+  tile (`bombard::garrisoned`), kills `POPULATION_PER_HIT` = 1 population per hit
+  (`battle.rs::apply_stage` collects the hits, `bombard::apply` runs after `grant_xp`). The hit
+  on the last population destroys the city (`bombard::destroy_city`: its aircraft are lost,
+  tiles cleared, `Event::CityRazed { bombed: true, sack_gold: None }`); capitals included.
+  No Gold, no loot, no capture: objectives' Taken and the postgame captured count skip
+  `bombed`. Otherwise `Event::CityBombarded { population_lost, population_left }` and
+  `cities::settle_territory`. No experience (`promotion::city_attack_xp` already gives none
+  at 0 HP), so a 0-HP city is no longer free XP or a free target. A melee unit walking in the
+  same turn still captures the city whole: held shots only land after movement, and a city
+  captured by then takes nothing. A unit inside takes the hits instead. Garrison auto-fire
+  (`Automation`) never bombards. Forecast: `BattleForecast::bombard` (`BombardForecast {
+  population, population_lost, destroys, camp }`). UI: the city banner shows the population
+  left as ochre notches under the empty health bar (`map/siegeMark.ts::drawPopulationNotches`),
+  the city card says the city is exposed (`app/src/bombard.ts`), and the forecast card says
+  "Kills 1 population" / "Destroys X" / "No experience from this hit.". AI: `tactics::bombard_shot_value`
+  for ground shooters (not auto-fire), `ai/air.rs` bombs when no own melee can take the city
+  this turn (`captor_near`), and `ai/cover_fallen.rs` moves a free unit into its own exposed
+  0-HP city when an enemy shooter or aircraft can reach it.
 - **Held shots at a fallen city** (Sam, 2026-11-21, RULES_VERSION 47, from his turn-67 Geneva
   siege: five Keshig volleys hit the empty 0-HP city and did nothing, then a Swiss Spearman
   slipped in as garrison and only met the charge; his rule: "1) slip into garrison (with

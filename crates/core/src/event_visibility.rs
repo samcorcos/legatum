@@ -294,6 +294,9 @@ pub fn visible_events(
                 Event::CityRazed {
                     from, by, at: pos, ..
                 } => teammates.contains(from) || teammates.contains(by) || at(*pos),
+                Event::CityBombarded {
+                    owner, by, at: pos, ..
+                } => teammates.contains(owner) || teammates.contains(by) || at(*pos),
                 Event::AircraftRebased { owner, .. } => teammates.contains(owner),
                 Event::TileClaimed { owner, tile, .. }
                 | Event::TileReleased { owner, tile, .. }
@@ -443,6 +446,7 @@ mod tests {
             sack_gold: Some(1_230),
             camp: Some(Hex::new(6, 5)),
             ordered,
+            bombed: false,
             prize: false,
             walled: false,
         };

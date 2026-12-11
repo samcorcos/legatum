@@ -109,6 +109,9 @@ pub enum Chronicle {
         city: String,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         ordered: bool,
+        /// Blown up by bombardment (rules 138): not a capture.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        bombed: bool,
     },
     War {
         turn: u32,
@@ -401,6 +404,7 @@ fn chronicle_entry(turn: u32, prev: &GameState, s: &GameState, event: &Event) ->
             from,
             by,
             ordered,
+            bombed,
             ..
         } => {
             let name = prev.cities.get(city).or_else(|| s.cities.get(city))?;
@@ -410,6 +414,7 @@ fn chronicle_entry(turn: u32, prev: &GameState, s: &GameState, event: &Event) ->
                 from: *from,
                 city: name.name.clone(),
                 ordered: *ordered,
+                bombed: *bombed,
             })
         }
         Event::WarDeclared { relation } | Event::WarJoined { relation, .. }
