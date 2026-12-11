@@ -252,12 +252,13 @@ export function CrashCard({ error, kind = 'crash', handlers }: { error: unknown;
   const hasSave = !!saved?.any;
   const engine = kind === 'engine';
   // Lockdown Mode on iPhone, iPad and Mac switches WebAssembly off, so the engine can't start at all;
-  // nothing else in a current browser removes it, so the card names the setting the player can change.
+  // nothing else in a current browser removes it, so the card names the setting the player can change. Excluding
+  // the app from Lockdown Mode brings WebAssembly back but not the fast compilers, so the card says to turn it off.
   const noWasm = engine && typeof WebAssembly === 'undefined';
-  const heading = noWasm ? 'Turn off Lockdown Mode for Legatum' : engine ? 'The game could not load' : 'Something went wrong';
+  const heading = noWasm ? 'Turn off Lockdown Mode to play' : engine ? 'The game could not load' : 'Something went wrong';
   const goBack = !engine && !!saved?.again && saved.earlier;
   const sentence = noWasm
-    ? 'Lockdown Mode blocks the game engine. In Settings\u00a0> Privacy & Security\u00a0> Lockdown Mode\u00a0> Configure Web Browsing, turn it off for Legatum, then reload.'
+    ? 'Lockdown Mode blocks the game engine. Turn it off in Settings\u00a0> Privacy & Security\u00a0> Lockdown Mode, then reopen the game. Excluding only Legatum lets it start, but turns can take 30 seconds.'
     : engine
     ? 'The game did not finish loading. Check your connection, then reload the page.'
     : goBack
