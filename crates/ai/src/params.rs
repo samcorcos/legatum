@@ -896,7 +896,7 @@ pub const BUILTIN_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
 /// (final 80) and keeping high science/economy (95/95) paired with war-disciplined macro
 /// decision genes (`campaign_commit`, `peace_credibility`, `strike_eagerness`,
 /// `war_commit_ratio`, `era_entry_percent`, `scout_find`, `surplus_purchase_percent`,
-/// `walled_quota`, `recover_hp`).
+/// `recover_hp`).
 pub const HARD_ROME_BASE_KNOBS: Knobs = Knobs::new(85, 60, 95, 95, 40);
 
 /// Hard Sparta's base personality before difficulty scaling (#1050): raises mid-game
@@ -953,7 +953,6 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Rome, "era_entry_percent", 45),
     (Faction::Rome, "scout_find", 350),
     (Faction::Rome, "surplus_purchase_percent", 220),
-    (Faction::Rome, "walled_quota", 4),
     // Hard Sparta (#1050): keep the committed conquest opening while clearing legacy
     // pre-upkeep war-bloat/detour overrides and raising the recovery floor to 50.
     // Easy and Normal keep `BUILTIN_FACTION_DECISIONS`.
