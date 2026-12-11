@@ -348,7 +348,7 @@ pub fn validate_orders(state: &GameState, player: PlayerId, orders: &[Order]) ->
             continue;
         }
         if let Some((_, crate::objectives::Price::Gold { amount })) =
-            crate::objectives::price_now(&after_cities, *era)
+            crate::objectives::price_for(&after_cities, player, *era)
         {
             after_cities.player_mut(player).gold -= amount as i32;
         }

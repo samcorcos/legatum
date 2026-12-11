@@ -212,6 +212,7 @@ impl ViewBuilder {
                 sakoku_turns: None,
                 levy: None,
                 treatise: None,
+                food_tribute: None,
                 tomb_work: false,
                 tomb_turns: 0,
                 goal_rule: None,

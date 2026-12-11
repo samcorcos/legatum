@@ -379,8 +379,10 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   const projectRate = (item: ProductionItem & { kind: 'Project' }, y: typeof yields): string => projectRateText(item.project, y, owner?.faction, city.population, d);
   const growOption = owner?.faction === 'Egypt' ? d.options.find((o) => isGrow(o.item)) ?? null : null;
   const nileSurplus = egyptBuilding ? -(yields.sources.find((src) => src.label.startsWith('The Nile: surplus Food builds'))?.yields.food ?? 0) : 0;
+  // The Inca's Food Tribute: no city grows while it runs (core `rules::cities::process_cities`).
+  const payingTribute = city.owner === view.me && !!view.players.find((p) => p.id === view.me)?.food_tribute;
   const turnsToGrow = buildChanged
-    ? d.resistance > 0 || egyptBuilding ? null
+    ? d.resistance > 0 || egyptBuilding || payingTribute ? null
       : d.food_stored + surplus >= d.growth_threshold ? 1
       : surplus > 0 ? Math.max(1, Math.ceil((d.growth_threshold - d.food_stored) / surplus)) : null
     : d.turns_to_grow;
@@ -413,7 +415,13 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   const growthLabelText = growth?.state === 'starving' ? 'Starving' : `Grows to ${city.population + 1}${claim ? ` · ${claim.text}` : ''}${unlockNames ? ` · unlocks ${unlockNames}` : ''}`;
   const counts = territoryCounts(d);
   const ownedWonders = cityWonders(view, city);
+  // The Inca's Food Tribute (core `rules::cities`): every city's surplus Food goes to it, so none grows.
+  // `tributeHolds`: no growth because of the Tribute (any surplus, not starving or resisting);
+  // `tributeTaking`: it also takes Food this turn (the transfer rows).
+  const tributeHolds = payingTribute && d.resistance === 0 && growth?.state !== 'starving' && growth?.state !== 'shortage';
+  const tributeTaking = tributeHolds && surplus > 0;
   const growthTurns = tombStopped && d.resistance === 0 ? 'Paused'
+    : tributeHolds ? 'Tribute'
     : egyptBuilding && d.resistance === 0 ? 'Food builds instead'
     : growth?.state === 'resisting' ? 'Paused'
     : growth?.state === 'starving' ? `−1 population in ${growth.turns}`
@@ -428,11 +436,14 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
       <div className="bd-row bd-total"><span>Surplus</span><span>{surplus + nileSurplus}</span></div>
       {egyptBuilding && <div className="bd-row"><span>Goes into the {producing ? itemName(producing, owner?.faction) : 'build'}</span><span>−{nileSurplus} Food, +{egyptProgress} progress</span></div>}
       {egyptBuilding && <div className="bd-row bd-total"><span>Left to grow</span><span>{surplus}</span></div>}
+      {tributeTaking && <div className="bd-row"><span>Goes to the Tribute</span><span className="neg">−{surplus} Food</span></div>}
+      {tributeTaking && <div className="bd-row bd-total"><span>Left to grow</span><span>0</span></div>}
       <div className="bd-row"><span>Stored</span><span><Amount n={`${d.food_stored}/${d.growth_threshold}`} unit="Food" /></span></div>
       <div className="bd-note"><Amounts text={
         growth?.state === 'starving' ? `Stored Food runs out and ${city.name} loses 1 population in ${growth.turns} turn${growth.turns === 1 ? '' : 's'}. Build a Farm or a Granary to add Food.`
           : growth?.state === 'resisting' ? `No growth during resistance (${d.resistance} turns).`
           : tombStopped ? TOMB_CITY_NOTE
+          : tributeHolds ? `Until the Tribute is paid, ${city.name} doesn't grow. Any surplus Food goes to the Tribute.`
           : egyptBuilding ? `While ${city.name} is building, its surplus Food goes into the build and the city doesn't grow. Choose Grow to grow it instead.`
           : `Grows at ${d.growth_threshold} Food. The first growth costs ${FIRST_GROWTH} Food. After that, each growth costs ${GROWTH_BASE} Food plus ${GROWTH_PER_POP} for every population above 1. Leftover Food carries over, and a city grows at most 1 population a turn. Each growth claims one more tile.`
       } /></div>
@@ -887,7 +898,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
     return [firstRemaining];
   });
   // The same check as the map's faded medallions and the tile card: owned, known and unimproved.
-  const dormant = d.territory.filter((h) => { const t = view.tiles[tileIndex(h, view.width, view.height)]; return !!t && isDormant(t, view.me, owner?.faction); }).length;
+  const dormant = d.territory.filter((h) => { const t = view.tiles[tileIndex(h, view.width, view.height)]; return !!t && isDormant(t, view.me, owner?.faction, view.research?.known); }).length;
   const terrainRemainingCount = terrainImprovementOptions.filter((o) =>
     o.item.kind === 'Improvement' && !claimedImprovementTiles.has(`${o.item.tile.q},${o.item.tile.r}`),
   ).length;

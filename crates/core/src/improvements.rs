@@ -409,24 +409,42 @@ pub fn check<R: economy::Reason>(
     None
 }
 
-/// The Nile: whether `item` only adds Production, which Egypt does not have, so it would give an
-/// Egyptian city nothing. That is the Quarry and the bare-terrain Mine and Lumber Mill; a Mine on a
-/// known Copper, Iron or Coal deposit still pays Gold or supply. View-only: the order stays legal.
-pub fn production_only(state: &GameState, owner: PlayerId, item: ProductionItem) -> bool {
+/// Whether `item` would give `owner` nothing it can use, so the city panel leaves it out. Egypt
+/// (the Nile) has no Production: the Quarry, the bare-Hill Mine and the Lumber Mill give it
+/// nothing. The Inca (Mit'a) have no Gold: a Copper Mine gives them nothing until Steam Power
+/// adds Production to it. A Mine on Iron or Coal still supplies its resource. View-only: the
+/// order stays legal.
+pub fn gives_nothing(state: &GameState, owner: PlayerId, item: ProductionItem) -> bool {
     let ProductionItem::Improvement { improvement, tile } = item else {
         return false;
     };
-    if improvement == ImprovementKind::Quarry {
-        return true;
+    let player = state.player(owner);
+    let rules = state.setup.rule_experiments;
+    let no_production = player.faction == Faction::Egypt && rules.egypt_nile();
+    let no_gold = data::no_gold_rules(rules.faction_rules_off, player.faction);
+    if !no_production && !no_gold {
+        return false;
     }
-    let techs = &state.player(owner).techs;
-    let on_resource = state.map.get(tile).is_some_and(|t| {
-        t.resource.is_some_and(|r| {
-            resources::known(r, |tech| techs.contains(&tech)) && kind_for(r) == improvement
-        })
-    });
-    let y = terrain_base_yields(improvement);
-    !on_resource && y.production > 0 && y.food == 0 && y.gold == 0 && y.science == 0
+    let knows = |tech: TechId| player.techs.contains(&tech);
+    let resource = state
+        .map
+        .get(tile)
+        .and_then(|t| t.resource)
+        .filter(|r| resources::known(*r, knows) && kind_for(*r) == improvement);
+    if resource.is_some_and(resources::is_strategic) {
+        return false;
+    }
+    let mut y = match resource {
+        Some(r) => resource_yields(r, knows),
+        None => terrain_yields(improvement, knows),
+    };
+    if no_production {
+        y.production = 0;
+    }
+    if no_gold {
+        y.gold = 0;
+    }
+    y == Yields::ZERO
 }
 
 /// Every improvement this city could build or repair now, nearest ring first then hex order:

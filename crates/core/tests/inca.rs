@@ -199,7 +199,7 @@ fn mita_refuses_gold_orders_but_allows_zero_gold_resource_leases() {
     );
     assert!(errs.is_empty(), "resource lease should be valid: {errs:?}");
 
-    // Tribute World Age card refused for Inca.
+    // The Tribute World Age card is paid in Food by the Inca (rules 136), so it is not refused.
     let tribute_seed = (1u64..500)
         .find(|&seed| {
             let mut setup = GameSetup::standard(seed, [Faction::Inca, Faction::Rome]);
@@ -216,8 +216,11 @@ fn mita_refuses_gold_orders_but_allows_zero_gold_resource_leases() {
             base: Default::default(),
         },
     );
-    let blocker = objectives::pay_blocker(&s, P0, 2, &[]);
-    assert_eq!(blocker.as_deref(), Some(data::INCA_NO_GOLD_REASON));
+    assert_eq!(
+        objectives::price_for(&s, P0, 2).map(|(_, p)| p),
+        Some(objectives::Price::Food { amount: 320 })
+    );
+    assert_eq!(objectives::pay_blocker(&s, P0, 2, &[]), None);
     let errs = rules::validate_orders(
         &s,
         P0,
@@ -228,8 +231,7 @@ fn mita_refuses_gold_orders_but_allows_zero_gold_resource_leases() {
             },
         }],
     );
-    assert_eq!(errs.len(), 1);
-    assert!(errs[0].message.contains("The Inca use no Gold"));
+    assert!(errs.is_empty(), "{errs:?}");
 }
 
 #[test]

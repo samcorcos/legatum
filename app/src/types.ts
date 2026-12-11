@@ -655,6 +655,8 @@ export interface PlayerPublic {
   levy?: { until: number; resources: Resource[] } | null;
   /** A Treatise being paid (public): this empire's Science goes to it, not to research. */
   treatise?: { era: number; price: number; paid: number } | null;
+  /** An Inca Tribute being paid in Food (public): this empire's cities don't grow until it is paid. */
+  food_tribute?: { era: number; price: number; paid: number } | null;
   tomb_work?: boolean;
   /** Turn ends of work this empire has put toward its Royal Tomb (public; kept across a pause, absent at 0). */
   tomb_turns?: number;
@@ -789,6 +791,8 @@ export type ObjectiveFamily = 'Pay' | 'Fight';
 /** What a World Age card costs (core `objectives::Price`). */
 export type AgePrice =
   | { price: 'Gold'; amount: number }
+  /** The Inca (no Gold) pay a Tribute in Food: their cities don't grow until it is paid. */
+  | { price: 'Food'; amount: number }
   | { price: 'Science'; amount: number }
   | { price: 'Veterans'; units: number; level: number }
   | { price: 'Supply'; resources: Resource[]; turns: number }
@@ -1580,6 +1584,7 @@ export type Event =
   | { type: 'EraObjectiveScored'; player: PlayerId; era: number; slot: number; objective: string; vp?: number; how?: string }
   /** An empire starts paying a Treatise: its Science goes to the card until `price` is paid. Public. */
   | { type: 'TreatiseBegun'; player: PlayerId; era: number; price: number; paid: number }
+  | { type: 'TributeBegun'; player: PlayerId; era: number; price: number }
   /** An empire's Levy ended. Public. */
   | { type: 'LevyEnded'; player: PlayerId }
   /** World Ages: an Age began, so its card is open to every empire. `era` is 1-based; `first` entered it first. Public. */

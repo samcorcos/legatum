@@ -1510,6 +1510,8 @@ pub fn check_elimination(state: &mut GameState, events: &mut Vec<Event>) {
             state.player_mut(p).alive = false;
             // A defeated empire's campaigns end with it; its units are gone or rebel.
             state.player_mut(p).campaigns.clear();
+            // An unpaid Food Tribute dies with the empire: no VP, nothing returned.
+            state.player_mut(p).food_tribute = None;
             let rebels = super::barbarians::raise_rebels(state, p).len() as u32;
             state.units.retain(|_, u| u.owner != p);
             events.push(Event::PlayerEliminated { player: p, rebels });

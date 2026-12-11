@@ -28,6 +28,7 @@ export function progressWords(card: AgeCard): string | null {
   const shown = Math.min(card.current, card.target);
   switch (price.price) {
     case 'Gold': return card.blocker ? null : `${shown} of ${card.target} Gold`;
+    case 'Food': return card.status === 'paying' ? `${shown} of ${card.target} Food` : null;
     case 'Science': return `${shown} of ${card.target} Science`;
     case 'Captures': return `${shown} of ${card.target} ${card.target === 1 ? 'capture' : 'captures'}`;
     default: return null;
@@ -48,9 +49,9 @@ export interface AgeCardFaceProps {
 export function AgeCardFace({ card, onPay, onCancel, refusal }: AgeCardFaceProps) {
   const next = nextPriceLine(card);
   const progress = progressWords(card);
-  // Gold short of the price, a Treatise being paid and a capture card count up; the other prices are paid whole.
+  // Gold short of the price, a Treatise or Food Tribute being paid and a capture card count up; the other prices are paid whole.
   const kind = card.price?.price;
-  const counts = progress !== null && ((kind === 'Gold' && card.status === 'open') || (kind === 'Science' && card.status === 'paying') || (kind === 'Captures' && card.status !== 'scored'));
+  const counts = progress !== null && ((kind === 'Gold' && card.status === 'open') || ((kind === 'Science' || kind === 'Food') && card.status === 'paying') || (kind === 'Captures' && card.status !== 'scored'));
   const blocker = card.blocker;
   return <article className={`agc is-${card.status}`} data-testid="age-card" data-advisor="age-card" data-era={card.era} data-status={card.status} aria-label={`${card.age}: ${card.name}, ${vpWords(card.vp)}`}>
     <header className="agc-age">
@@ -65,7 +66,7 @@ export function AgeCardFace({ card, onPay, onCancel, refusal }: AgeCardFaceProps
       <VpHex vp={card.vp} /><span>{payLabel(card)}</span>
     </button>}
     {card.status === 'queued' && <p className="agc-queued" data-testid="age-card-queued">
-      <span><Icon name="ui-check" size={12} className="ui-mark" /> <b>Paid when the turn ends</b></span>
+      <span><Icon name="ui-check" size={12} className="ui-mark" /> <b>{card.price?.price === 'Food' ? 'Payment starts when the turn ends' : 'Paid when the turn ends'}</b></span>
       {onCancel && <button type="button" className="link" onClick={onCancel}>Cancel</button>}
     </p>}
     {card.status === 'met' && <p className="agc-queued"><span><Icon name="ui-check" size={12} className="ui-mark" /> <b>+{vpWords(card.vp)} when the turn ends</b></span></p>}

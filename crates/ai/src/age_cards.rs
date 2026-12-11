@@ -449,6 +449,22 @@ impl Planner<'_> {
                     pay
                 })
             }
+            (Objective::Tribute, Price::Food { amount }) => {
+                // The Inca pay a Tribute in Food: their cities' surplus goes to it and they do
+                // not grow until it is paid, so it starts only when the surplus pays it soon.
+                let income = self.food_tribute_income();
+                let turns = if income > 0 {
+                    (*amount as i32 + income - 1) / income
+                } else {
+                    i32::MAX
+                };
+                let fast =
+                    self.difficulty == legatum_core::AiDifficulty::Hard && !self.city_threatened();
+                (ready && turns <= self.decisions.treatise_max_turns && (safe || fast)).then(|| {
+                    pay.cost = *amount as i32;
+                    pay
+                })
+            }
             (Objective::Treatise, Price::Science { amount }) => {
                 let left = (*amount as i32 - p.current as i32).max(0);
                 // Banked Science pays it at once: research loses nothing it had not saved.
@@ -502,9 +518,9 @@ impl Planner<'_> {
             (Objective::Emigration, Price::People { .. }) => {
                 pay.cost = p.cities.iter().map(|(_, people)| *people).sum::<i32>() * PERSON_GOLD;
                 // Emigration halves population (long-term economy) without weakening combat power.
-                // Moneyless Inca cannot pay Tribute, regrows fast, and gains net Food surplus from
-                // lower population upkeep (helping Imperial Granaries), so it can take Emigration
-                // earlier when safe and not threatened.
+                // Moneyless Inca regrow fast and gain net Food surplus from lower population
+                // upkeep (helping Imperial Granaries), so they can take Emigration earlier when
+                // safe and not threatened.
                 let near_win = self.difficulty == legatum_core::AiDifficulty::Hard
                     && self.decisions.age_card_war_margin > 0
                     && !self.city_threatened()
@@ -570,7 +586,9 @@ impl Planner<'_> {
             .filter_map(|(p, card, price)| {
                 let wins = short.is_some_and(|short| short > 0 && card.vp >= short)
                     // A Treatise scores this turn only when banked Science covers it.
-                    && !matches!(price, Price::Science { amount } if p.current < *amount);
+                    && !matches!(price, Price::Science { amount } if p.current < *amount)
+                    // A Food Tribute is paid by later turns' surplus, never at once.
+                    && !matches!(price, Price::Food { .. });
                 let closing = closing_eras.contains(&p.era);
                 self.card_payment(
                     p,
@@ -593,6 +611,19 @@ impl Planner<'_> {
                     pay.era,
                 )
             })
+    }
+
+    /// Food a turn an Inca Tribute would take: every city's surplus above its people's upkeep.
+    fn food_tribute_income(&self) -> i32 {
+        self.ctx
+            .own_cities
+            .iter()
+            .filter_map(|c| {
+                c.detail.as_ref().filter(|d| d.resistance == 0).map(|d| {
+                    (d.yields.total.food - legatum_core::data::FOOD_PER_POP * c.population).max(0)
+                })
+            })
+            .sum()
     }
 
     /// Gold to keep for an open Tribute card that net income pays for within

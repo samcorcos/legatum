@@ -133,7 +133,8 @@ pub mod rules;
 /// 133: A production plan can hold one Upgrade Walls per stack left (queued copies count toward the +50% cap when the queue is checked), and buying Upgrade Walls removes only the bought copy from the plan (#1473). Save shape is unchanged.
 /// 134: An empire is eliminated as soon as it has no city, even with Settlers left (`rules::units::check_elimination`). Its military units (Scouts excepted) become barbarian rebels where they stand, keeping HP, experience, promotions and name, and raid the nearest city taken from it (`rules::barbarians::raise_rebels`, through `BarbarianState::uprisings`); its Settlers, Scouts and other civilians are removed. `Event::PlayerEliminated` gains `rebels` (omitted at 0). Save shape is unchanged.
 /// 135: Based aircraft heal: an aircraft with no order that turn that fought no interception regains `data::HEAL_TERRITORY` health in its hangar (+`data::MASS_MOBILISATION_HOME_HEAL` with Mass Mobilisation) at the end of the ranged phase (`rules::air::resting_heal`); before, aircraft regained health only on a level-up. `AircraftView::resting_heal` shows the rate. Save shape is unchanged.
-pub const RULES_VERSION: u32 = 135;
+/// 136: The Inca pay the Tribute Age card in Food (`objectives::Price::Food`, `objectives::price_in_kind`): the Gold price, one Food for one Gold. Paying starts it (`Event::TributeBegun`); each turn every Inca city's surplus Food above what its people eat goes to it instead of growth (`rules::cities::process_cities`) until it is paid, then the card scores (`objectives::finish_food_tribute`). Tile claims and releases ignore Gold for the Inca (`economy::owner_tile_potential`). Save shape gains `Player::food_tribute`; `PlayerPublic` gains `food_tribute`.
+pub const RULES_VERSION: u32 = 136;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;

@@ -75,12 +75,17 @@ export function improvementShortTitle(item: Extract<ProductionItem, { kind: 'Imp
  * comes from one shared check). Strategic deposits count too: their supply works as soon as they are inside the borders, but the
  * tile's own yield waits for the Mine.
  */
-export const isDormant = (tile: Pick<TileView, 'resource' | 'owner' | 'improvement'>, me: number, faction?: string): boolean =>
+export const isDormant = (tile: Pick<TileView, 'resource' | 'owner' | 'improvement'>, me: number, faction?: string, known: readonly TechId[] = []): boolean =>
   !!tile.resource
   && tile.owner === me
   && (!tile.improvement || tile.improvement.kind !== improvementKindFor(tile.resource))
-  && offersImprovement(faction, improvementKindFor(tile.resource));
+  && offersImprovement(faction, tile.resource, known);
 
-/** The Nile: Egypt has no Production, so it isn't offered the Quarry on Stone (core `view.rs::city_detail` also hides its bare-Hill Mine and Lumber Mill; this check covers resource tiles only). */
-export const offersImprovement = (faction: string | undefined, kind: ImprovementKind): boolean => !(faction === 'Egypt' && kind === 'Quarry');
-
+/**
+ * Whether the city panel offers this resource's works (core `improvements::gives_nothing`, which also hides Egypt's bare-Hill
+ * Mine and Lumber Mill; this check covers resource tiles only). The Nile: Egypt has no Production, so no Quarry on Stone.
+ * Mit'a: the Inca have no Gold, so no Mine on Copper until Steam Power adds Production to it.
+ */
+export const offersImprovement = (faction: string | undefined, resource: Resource, known: readonly TechId[] = []): boolean =>
+  !(faction === 'Egypt' && resource === 'Stone')
+  && !(faction === 'Inca' && resource === 'Copper' && !known.includes('SteamPower'));

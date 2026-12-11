@@ -696,6 +696,13 @@ pub enum Event {
         price: u32,
         paid: u32,
     },
+    /// The Inca start paying a Tribute in Food (`objectives::Price::Food`): their cities' surplus
+    /// Food goes to the card until `price` is paid, so they do not grow meanwhile. Public.
+    TributeBegun {
+        player: PlayerId,
+        era: u8,
+        price: u32,
+    },
     /// An empire's Levy ended: its strategic resources supply again. Public.
     LevyEnded {
         player: PlayerId,
