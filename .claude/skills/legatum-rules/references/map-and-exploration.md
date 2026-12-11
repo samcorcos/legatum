@@ -64,7 +64,8 @@ Walls are public through fog as well (2026-12-11, no `RULES_VERSION` bump: a vie
 to march on remembered open cities that had walled since): `view.rs::player_view_detail` overlays the
 city's current `walls`, `walls_level`, `walls_upgrades`, Citadel, Star Fort and Walls of Constantinople
 on the remembered observation, and the map draws the Walls ring on fogged cities (`data.ts::wallTierOf`).
-The Walls' damage stays as last seen. `TileMemory` itself is unchanged (state hashes and saves are not
+The Walls' damage stays as last seen, but a remembered breach (`walls_breached_by`) ends once the city has no breach now
+(rebuilt Walls are public too). `TileMemory` itself is unchanged (state hashes and saves are not
 affected). `TileMemory` retains last-seen private facts
 (improvements and city population, HP and defenses); a newly public city with no observation
 uses a neutral 1-population, full-HP estimate until sighted. Units remain sight-limited. Fogged city
