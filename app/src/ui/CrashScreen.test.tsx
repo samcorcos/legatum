@@ -115,6 +115,16 @@ it('the engine card says the engine did not load', async () => {
   expect(host.textContent).toContain('Check your connection, then reload the page.');
 });
 
+it('with WebAssembly switched off (Lockdown Mode) the engine card names the setting', async () => {
+  vi.stubGlobal('WebAssembly', undefined);
+  try {
+    await show(<CrashCard error={new ReferenceError("Can't find variable: WebAssembly")} kind="engine" handlers={{ reload: vi.fn() }} />);
+  } finally { vi.unstubAllGlobals(); }
+  expect(host.querySelector('h1')!.textContent).toBe('The game could not load');
+  expect(host.textContent).toContain('Lockdown Mode');
+  expect(host.textContent).not.toContain('Check your connection');
+});
+
 it('a fatal window error reaches the mounted boundary; a benign rejection is only logged', async () => {
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.spyOn(console, 'error').mockImplementation(() => {});
