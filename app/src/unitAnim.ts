@@ -80,7 +80,7 @@ const animSheetUrls = import.meta.glob<string>('./assets/units/anim/*/*-sheet.{w
 const PAINTERLY_FIGURE_CLASS: Partial<Record<string, FigureClass>> = {
   cataphract: 'mounted', cavalry: 'mounted', 'chariot-archer': 'mounted', cossack: 'mounted', cuirassier: 'mounted',
   horseman: 'mounted', keshig: 'mounted', knight: 'mounted', 'war-elephant': 'mounted',
-  artillery: 'gun', 'barbarian-artillery': 'gun', 'barbarian-field-cannon': 'gun', 'barbarian-howitzer': 'gun',
+  artillery: 'gun', 'barbarian-artillery': 'gun', 'barbarian-howitzer': 'gun',
   'barbarian-rocket-artillery': 'gun', howitzer: 'gun',
   'autonomous-armour': 'armour', 'barbarian-mechanised-infantry': 'armour', 'hunter-killer': 'armour', landship: 'armour',
   'main-battle-tank': 'armour', 'mechanised-infantry': 'armour', panzer: 'armour', 'rocket-artillery': 'armour', tank: 'armour',
