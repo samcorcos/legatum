@@ -1,6 +1,8 @@
 // The race panel's chips and hold strips: the public facts a rivals-table row carries beside its name
 // (a closed country, Egypt's tomb work, lead and decadence, a fallen capital) and the countdown strips of
 // a team holding its VP target. Every way to score, token by token, lives in the Score ledger.
+import { useGame } from '../store';
+import { lossToReset } from '../holdSources';
 import { Star } from '../brand/ornaments';
 import { DECADENCE_FOOD_RULE, POWER_RULE, decadenceCurveText, decadenceRules, type DecadenceRules } from '../data';
 import { Icon } from './bits';
@@ -105,7 +107,7 @@ export function holdWords(row: VpRow, { short = false }: { short?: boolean } = {
 }
 
 /** The countdown with the fact first, for a narrow strip that must never cut it: "Wins in 7 turns", "You win in 1 turn". */
-function holdHeadline(row: VpRow): string {
+export function holdHeadline(row: VpRow): string {
   const left = row.hold!.left;
   const when = left === 0 ? 'this turn' : `in ${left} turn${left === 1 ? '' : 's'}`;
   return `${row.isMine ? (row.members.length > 1 ? 'Your team wins' : 'You win') : 'Wins'} ${when}`;
@@ -137,6 +139,9 @@ export function HoldStrips({ model, limit = 2, named = false }: { model: VpModel
           <small>{row.isMine || named ? `Holding ${row.vp} of ${row.target} VP` : `${row.label} · holding ${row.vp} of ${row.target} VP`}</small>
         </span>
         <HoldMeter row={row} />
+        <button type="button" className="link vhc-reset" onClick={() => useGame.getState().set({ vpExpanded: true })}>
+          {lossToReset(row)} VP loss to reset · See points
+        </button>
       </div>
     ))}
     {model.holds.length > shown.length && <div className="vhc-hold-more">+{model.holds.length - shown.length} more holding</div>}

@@ -12,7 +12,7 @@ import { playerInk } from '../theme';
 import { buildVpModel, type VpRow } from '../vpModel';
 import { usePhoneLayout } from './usePhoneLayout';
 import { feel } from '../feel';
-import { HoldStrips, type RowRelation } from './VpHoldings';
+import { holdHeadline, holdWords, HoldStrips, type RowRelation } from './VpHoldings';
 import { RivalsTable } from './RivalsTable';
 import { LeaderRibbon } from './LeaderRibbon';
 import { SidebarAgeCards } from './EraObjectives';
@@ -91,6 +91,7 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
   if (!view) return null;
   const finished = view.finished;
   const victoryClosed = view.finished || !!view.continued_after_victory;
+  const countdown = !victoryClosed && model?.holds[0];
   const tracks = buildTracks(view, { aliveOnly: true, neutral: observer.active });
   // Incoming offers still awaiting a valid response: the same list as "Respond to offer".
   const incoming = pendingDecisions(view, orders[seat] ?? [], errors[seat] ?? [], { humans, orders, errors })
@@ -232,10 +233,13 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
 
   return (
     <>
-      {phone && <button className="phone-vp-strip" data-overlay-slot="victory-race" aria-label={`Victory race: you ${mine?.vp ?? 0} of ${mine?.target ?? 0} VP; leader ${leader?.vp ?? 0} of ${leader?.target ?? 0} VP`}
+      {phone && <button className="phone-vp-strip" data-overlay-slot="victory-race" aria-label={`Victory race: you ${mine?.vp ?? 0} of ${mine?.target ?? 0} VP; ${countdown ? holdWords(countdown) : `leader ${leader?.vp ?? 0} of ${leader?.target ?? 0} VP`}`}
         aria-haspopup="dialog" onClick={() => { set({ vpExpanded: true }); feel.select(); }}>
         <span aria-hidden="true">You <span data-celebration-counter="vp"><VpPips vp={mine?.vp ?? 0} target={mine?.target ?? 10} perRow={10} mine /></span></span>
-        <span aria-hidden="true">Lead <VpPips vp={leader?.vp ?? 0} target={leader?.target ?? 10} perRow={10} mine={!!leader?.isMine} ink={leader?.members[0] ? playerInk(leader.members[0].id) : undefined} /> <span>▾</span></span>
+        {countdown ? <span className="phone-countdown" aria-hidden="true">
+          {!countdown.isMine && <b>{countdown.label}</b>}
+          {countdown.isMine ? holdWords(countdown) : holdHeadline(countdown).toLowerCase()} ▾
+        </span> : <span aria-hidden="true">Lead <VpPips vp={leader?.vp ?? 0} target={leader?.target ?? 10} perRow={10} mine={!!leader?.isMine} ink={leader?.members[0] ? playerInk(leader.members[0].id) : undefined} /> <span>▾</span></span>}
       </button>}
       {!phone && <section ref={panel} className="panel vp leader-ribbon-dock" aria-label="Victory race" data-overlay-slot="victory-race">
         {raceDetails}

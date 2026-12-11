@@ -6,7 +6,10 @@
 // recommends a route (user, 2026-10-06).
 import { GREAT_WORK_VP, ageName } from '../data';
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
-import { useGame } from '../store';
+import { holdSources, lossToReset } from '../holdSources';
+import { coalitionTarget, pactAgainstYouLine } from '../rivalWin';
+import { CoalitionStrip } from './RivalWin';
+import { isReadOnlyObserver, useGame } from '../store';
 import { Icon } from './bits';
 import { Tip } from './Tip';
 import { Amount } from './Amounts';
@@ -18,7 +21,7 @@ import { holdWords } from './VpHoldings';
 import { TWO_VP_AGE } from '../ageCards';
 import { usePhoneLayout } from './usePhoneLayout';
 import { unmetFolds, type Source, type VpEmpire, type VpModel, type VpRow } from '../vpModel';
-import type { ObjectiveFamily } from '../types';
+import type { ObjectiveFamily, PlayerView } from '../types';
 import './scoreLedger.css';
 
 const fmt = (n: number) => n.toLocaleString('en-US');
@@ -268,6 +271,28 @@ function PhoneUnmetFold({ count, target }: { count: number; target: number }) {
   </li>;
 }
 
+function HoldDetails({ view, row, close }: { view: PlayerView; row: VpRow; close: () => void }) {
+  const sources = holdSources(view, row.team);
+  const exposed = sources?.stakes.reduce((n, s) => n + s.vp, 0) ?? 0;
+  const known = sources && sources.secured + exposed === row.vp;
+  const needed = lossToReset(row);
+  return <section className={`sl-countdown${row.isMine ? ' mine' : ''}`} aria-label={holdWords(row)}>
+    <h3>{holdWords(row)} <small>{row.vp}/{row.target} VP</small></h3>
+    <p>{known && sources.secured >= row.target
+      ? 'Enough VP are permanent to keep the count going.'
+      : `The count resets with a net loss of ${needed} VP by turn’s end.`}
+      {known && <> <b>{sources.secured} permanent · {exposed} at risk</b></>}
+    </p>
+    {sources && sources.stakes.length > 0 && <div className="sl-stakes">
+      {sources.stakes.map(({ name, vp, at }, i) => at
+        ? <button type="button" key={i} onClick={() => { close(); useGame.getState().jumpTo(at, true); }}>
+          {name} · {vp} VP <span>Show on map</span>
+        </button>
+        : <span key={i}>{name} · {vp} VP</span>)}
+    </div>}
+  </section>;
+}
+
 export function ScoreLedger({ model, turn, close, closeRef }: { model: VpModel; turn: number; close: () => void; closeRef: React.RefObject<HTMLButtonElement | null> }) {
   // The Age in focus is the newest one you have not scored: every empire can score it from the turn it begins. It opens
   // with the ledger, so its card is in view.
@@ -276,9 +301,16 @@ export function ScoreLedger({ model, turn, close, closeRef }: { model: VpModel; 
   const toggle = (id: string) => setOpen((o) => (o === id ? null : id));
   const phone = usePhoneLayout();
   const body = useRef<HTMLDivElement>(null);
+  const view = useGame((s) => s.views?.[s.seat]);
+  const readOnly = useGame(isReadOnlyObserver);
+  const live = view && !view.finished && !view.continued_after_victory;
+  const countdowns = live && model.holds.map((row) => <HoldDetails key={row.team} view={view} row={row} close={close} />);
+  const diplomacy = phone && live && !readOnly;
+  const rival = diplomacy && coalitionTarget(view);
+  const pact = diplomacy && view.diplomacy?.pact && pactAgainstYouLine(view, view.diplomacy.pact);
   // The ledger opens on the open Age, so its cards and claims are in view, not below the held rows.
   useEffect(() => {
-    if (!current) return;
+    if (!current || (live && model.holds.length)) return;
     // The sheet's dialog opens in its own effect, which runs after this one: until then the body has no layout, so wait a frame.
     const frame = requestAnimationFrame(() => {
       const box = body.current;
@@ -370,6 +402,9 @@ export function ScoreLedger({ model, turn, close, closeRef }: { model: VpModel; 
     return <>
       {head}
       <div className="sl-body slp-body" ref={body}>
+        {countdowns}
+        {rival && <CoalitionStrip view={view} rival={rival} />}
+        {pact && <div className="rv-coalition" role="status">{pact.head} {pact.detail}</div>}
         <ol className="slp-cards" aria-label="The race">
           {cards.map(({ row, e }) => {
             const folded = foldOf(row);
@@ -393,6 +428,7 @@ export function ScoreLedger({ model, turn, close, closeRef }: { model: VpModel; 
   return <>
     {head}
     <div className="sl-body" ref={body}>
+      {countdowns}
       <table className="sl-table">
         <thead>
           <tr className="sl-cols">

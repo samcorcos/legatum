@@ -1,0 +1,63 @@
+import { BUILDING_NAME, FACTION_GOAL, isGreatWork } from './data';
+import { empireTitle, unmetTeam } from './empires';
+import { hexEq } from './hex';
+import type { CityView, Hex, PlayerView, TeamStanding } from './types';
+import { teamHold } from './vp';
+import { heldPlace } from './vpModel';
+
+export const lossToReset = ({ vp, target }: Pick<TeamStanding, 'vp' | 'target'>) => vp - target + 1;
+
+interface Stake { name: string; vp: number; at?: Hex }
+
+/** Only scored points can be lost. A public score does not imply a known location. */
+export function holdSources(view: PlayerView, team: number) {
+  if (unmetTeam(view, team)) return null;
+  const stakes: Stake[] = [];
+  let secured = 0;
+  for (const p of view.players) {
+    if (p.team !== team || !p.alive) continue;
+    for (const [source, vp] of p.vp_sources) {
+      switch (source.kind) {
+        case 'CapitalTaken': {
+          const city = view.cities.find((c) => c.id === source.capital && c.owner === p.id);
+          const name = city?.name ?? p.capitals_taken?.find(([id]) => id === source.capital)?.[1];
+          stakes.push({ name: name ?? 'Captured capital', vp, at: city?.pos });
+          break;
+        }
+        case 'GreatWork': {
+          const site = view.tiles.find((t) => t.owner === p.id && t.landmark?.of === source.of && isGreatWork(t.landmark.building))?.landmark;
+          const city = site && view.cities.find((c) => c.id === site.city && c.owner === p.id);
+          const work = site?.building ?? view.great_works?.find((w) => w.player === source.of)?.completed;
+          const name = work ? BUILDING_NAME[work] : 'World wonder';
+          stakes.push({ name: city ? `${name} · ${city.name}` : name, vp, at: city?.pos });
+          break;
+        }
+        case 'FactionGoal': {
+          const builder = view.players.find((b) => b.id === source.of);
+          if (!builder) return null;
+          const goal = FACTION_GOAL[builder.faction];
+          if (!goal.live && !goal.held) { secured += vp; break; }
+          const place = heldPlace(view, builder.id, builder.faction);
+          const walls = builder.goal_rule === 'Walls' && view.cities.find((c) => c.owner === p.id && c.constantinople_walls);
+          stakes.push({ name: place?.city ? `${goal.name} · ${place.city}` : goal.name, vp, at: walls ? walls.pos : place?.pos });
+          break;
+        }
+        case 'CapitalSacked':
+        case 'EraObjective':
+          secured += vp;
+      }
+    }
+  }
+  return { secured, stakes };
+}
+
+/** A conditional swing, before simultaneous scoring, based only on known city-bound points. */
+export function captureHoldLine(view: PlayerView, city: CityView): string | null {
+  if (view.finished || view.continued_after_victory) return null;
+  const standing = view.standings.find((s) => s.members.includes(city.owner));
+  if (!standing || standing.team === view.team || !teamHold(standing)) return null;
+  const loss = holdSources(view, standing.team)?.stakes.reduce((n, s) => n + (s.at && hexEq(s.at, city.pos) ? s.vp : 0), 0);
+  if (!loss) return null;
+  const effect = loss >= lossToReset(standing) ? 'reset' : 'continue';
+  return `Capture alone would cost ${empireTitle(view, standing.team)} ${loss} VP (down to ${standing.vp - loss}/${standing.target}). The count would ${effect}.`;
+}

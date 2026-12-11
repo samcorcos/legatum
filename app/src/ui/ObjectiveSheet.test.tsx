@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import { ObjectiveSheet } from './ObjectiveSheet';
+import { captureHoldLine, holdSources } from '../holdSources';
 import { useGame } from '../store';
 import { withV2 } from '../test/vpV2Fixture';
 import { buildVpModel } from '../vpModel';
@@ -177,4 +178,54 @@ it('in observer mode, suppresses personal Age-card status, mine class, gilt lege
   expect(detail3).not.toBeNull();
   expect(detail3.querySelector('.vh-obj.mine')).toBeNull();
   expect(detail3.textContent).toContain('Scored with this');
+});
+
+function rivalHold() {
+  const view = useGame.getState().views![0];
+  const rival = view.players.find((p) => p.team !== view.team && p.alive)!;
+  const standing = view.standings.find((s) => s.team === rival.team)!;
+  Object.assign(standing, { vp: 10, target: 10, victory_hold: { turns_held: 5, turns_needed: 10 } });
+  const city = { ...view.cities[0]!, id: 999, name: 'Sparta', owner: rival.id };
+  view.cities = [city];
+  rival.vp_sources = [[{ kind: 'CapitalTaken', capital: city.id }, 1],
+    [{ kind: 'CapitalSacked', capital: 1000 }, 1], [{ kind: 'EraObjective', era: 2 }, 8]];
+  rival.capitals_taken = [[city.id, city.name]];
+  return { view, rival, city, standing };
+}
+
+it('links only scored, known locations and closes the ledger before centering the map', () => {
+  const { city } = rivalHold();
+  const jumpTo = vi.fn();
+  useGame.setState({ jumpTo });
+  act(() => root.render(<ObjectiveSheet />));
+  const panel = sheet().querySelector('.sl-countdown')!;
+  expect(panel.textContent).toContain('9 permanent · 1 at risk');
+  expect(panel.textContent).toContain('net loss of 1 VP');
+  expect(panel.querySelectorAll('button')).toHaveLength(1);
+  act(() => panel.querySelector('button')!.click());
+  expect(jumpTo).toHaveBeenCalledWith(city.pos, true);
+  expect(useGame.getState().vpExpanded).toBe(false);
+});
+
+it('distinguishes taking the last point from reducing a margin and hides unknown locations', () => {
+  const { view, rival, city, standing } = rivalHold();
+  expect(captureHoldLine(view, city)).toContain('9/10). The count would reset');
+  standing.vp++;
+  rival.vp_sources.push([{ kind: 'CapitalSacked', capital: 1001 }, 1]);
+  expect(captureHoldLine(view, city)).toContain('10/10). The count would continue');
+  view.cities = [];
+  expect(holdSources(view, rival.team)?.stakes[0]?.at).toBeUndefined();
+  expect(captureHoldLine(view, city)).toBeNull();
+  view.diplomacy = { ...view.diplomacy, met: [], relations: [] };
+  expect(holdSources(view, rival.team)).toBeNull();
+});
+
+it('shows the phone countdown and hides it after continuing a finished game', () => {
+  const { view } = rivalHold();
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('max-width'), addEventListener() {}, removeEventListener() {} }));
+  act(() => root.render(<ObjectiveSheet />));
+  expect(sheet().querySelector('.slp-body .sl-countdown')?.textContent).toContain('wins in 5 turns');
+  act(() => useGame.setState({ views: [{ ...view, continued_after_victory: true }] }));
+  expect(sheet().querySelector('.sl-countdown')).toBeNull();
+  expect(sheet().querySelector('.rv-coalition')).toBeNull();
 });
