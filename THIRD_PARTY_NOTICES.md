@@ -4,12 +4,12 @@ Legatum's own code is source-available under the PolyForm Noncommercial License 
 original artwork, cinematics, game writing and brand are All Rights Reserved (`LICENSE-ART`). It builds on
 the open-source components and third-party media below, each under its own licence. Last audited 2026-12-05
 against `Cargo.lock` (92 external Rust crates), `app/package-lock.json` (186 npm packages) and
-`app/public/audio/manifest.json` (123 audio files). No shipped code dependency is GPL, LGPL-only or AGPL,
+`app/public/audio/manifest.json` (127 audio files). No shipped code dependency is GPL, LGPL-only or AGPL,
 none is unlicensed, and none comes from git or from a path outside this repository. (Note: `sharp`'s
 dev-only image-processing helper packages `@img/sharp-libvips-*` are LGPL-3.0-or-later and are build-time
-devDependencies only, never shipped in the web build. Twelve third-party audio files under
+devDependencies only, never shipped in the web build. Fourteen third-party audio files under
 `app/public/audio/` are GPL-2.0-or-later and 53 are CC BY-SA 3.0; they remain under their original licences
-and the 12 GPL files are flagged for replacement before any commercial release.)
+and the 14 GPL files are flagged for replacement before any commercial release.)
 
 Where a component offers a choice of licences, Legatum uses it under MIT or, where MIT is not offered, Apache-2.0.
 
@@ -77,7 +77,7 @@ Contributor Covenant 2.1 (CC BY 4.0), as it says.
 
 ## Audio
 
-The shipped music and sound effects (`app/public/audio/`, 123 files) are third-party works under five licences.
+The shipped music and sound effects (`app/public/audio/`, 127 files) are third-party works under five licences.
 The per-file source, author and processing are in `app/public/audio/CREDITS.md` and
 `app/public/audio/manifest.json`, and the same credits appear in the game under How to Play → Credits.
 
@@ -102,12 +102,12 @@ The per-file source, author and processing are in `app/public/audio/CREDITS.md` 
   Ubuntu's `warzone2100-music` package), licensed under Creative Commons Attribution-ShareAlike 3.0
   (https://creativecommons.org/licenses/by-sa/3.0/). Cut to the first four minutes, loudness-matched and re-encoded
   (`tools/audio/build_later.py`); the edited files stay under CC BY-SA 3.0.
-- **GPL version 2 or later** (12 files, for sounds no CC source covered):
+- **GPL version 2 or later** (14 files, for sounds no CC source covered):
   6 music tracks for the Machine Age and the World War era from The Battle for Wesnoth (https://www.wesnoth.org/),
   by Mattias Westlund, Jeremy Nicoll, Tyler Johnson and Doug Kaufman; two musket shots by Richard Kettering (Jetrel)
   and three cries of a falling soldier by Lari Nieminen (zookeeper), also from The Battle for Wesnoth (author and licence of each file in the game's `copyrights.csv`); and one drone
-  sound from Warzone 2100 (https://wz2100.net/; Debian's copyright file for `warzone2100-data`). Trimmed,
-  loudness-matched and re-encoded (`tools/audio/build_gpl.py`, which names each source file); the edited files stay
+  sound and two machine-gun bursts (an aircraft's guns) from Warzone 2100 (https://wz2100.net/; Debian's copyright file for `warzone2100-data`). Trimmed,
+  loudness-matched and re-encoded (`tools/audio/build_gpl.py` and `tools/audio/build_air_guns.py`, which name each source file); the edited files stay
   under the GPL, version 2 or later. The licence text is in `app/public/audio/licenses/GPL-2.0-or-later.txt`. The
   GPL covers these audio files only: they are separate works that the game plays, and it does not extend to
   Legatum's code or art.
