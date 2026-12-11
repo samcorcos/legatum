@@ -442,7 +442,48 @@ p {
     linear-gradient(to bottom, rgba(242, 234, 216, 0.36), transparent 46%),
     radial-gradient(ellipse 80% 75% at 50% 46%, transparent 58%, rgba(74, 55, 30, 0.42));
 }
+/* The sun's warm bloom, placed on the painted sun (it moves with the painting) and breathing slowly. */
+.title-art-sun {
+  position: absolute;
+  left: var(--sun-x, 82%);
+  top: var(--sun-y, 35%);
+  width: 70vmax;
+  height: 70vmax;
+  translate: -50% -50%;
+  background: radial-gradient(closest-side, rgba(255, 214, 150, 0.5), rgba(255, 206, 140, 0.16) 45%, transparent);
+  mix-blend-mode: soft-light;
+  opacity: 0.55;
+  pointer-events: none;
+  animation: title-sun 12s 1.2s ease-in-out infinite alternate;
+}
+@keyframes title-sun {
+  to { opacity: 1; }
+}
+/* A soft band of haze on the horizon, drifting at its own pace, so the plain reads as deep. */
+.title-art-haze {
+  position: absolute;
+  left: -20%;
+  right: -20%;
+  top: calc(var(--horizon, 40%) - 9vh);
+  height: 18vh;
+  background: radial-gradient(ellipse 50% 50% at 50% 50%, rgba(250, 240, 222, 0.55), transparent);
+  opacity: 0.32;
+  pointer-events: none;
+  animation: title-haze 40s ease-in-out infinite alternate;
+}
+@keyframes title-haze {
+  from { transform: translate3d(-30px, 0, 0); }
+  to { transform: translate3d(30px, 0, 0); }
+}
+.title-art.paused *,
+.title-art.paused {
+  animation-play-state: paused !important;
+}
 @media (prefers-reduced-motion: reduce) {
+  .title-art-sun,
+  .title-art-haze {
+    animation: none;
+  }
   .title-art-drift {
     transform: none;
   }
