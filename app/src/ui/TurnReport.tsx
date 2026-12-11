@@ -96,6 +96,8 @@ export function CoachLine() {
 
 /** Drawer with a turn's events, grouped and filterable, steppable through recent turns; click a line to jump there. */
 export function TurnReport({ embedded = false }: { embedded?: boolean }) {
+  // A phone shows the report inside This Turn's sheet (embedded there), never as a second card over the map.
+  const phone = usePhoneLayout();
   const report = useGame(viewedReport);
   const latest = useGame((s) => s.report);
   const history = useGame((s) => s.reportHistory);
@@ -109,7 +111,8 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
   const set = useGame((s) => s.set);
   const jumpTo = useGame((s) => s.jumpTo);
   const touch = useCoarsePointer();
-  const [filter, setFilter] = useState<ReportFilter>(() => (godView ? 'all' : 'team'));
+  // Null until the player picks: the phone's sheet then opens on Everyone when the team's view has nothing to say.
+  const [picked, setFilter] = useState<ReportFilter | null>(() => (godView ? 'all' : embedded ? null : 'team'));
   useEffect(() => { if (godView) setFilter('all'); }, [godView]);
   const [hidden, setHidden] = useState<Set<EventCategory>>(new Set(['movement']));
   const [expanded, setExpanded] = useState<number | null>(null);
@@ -141,9 +144,14 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
 
   const seatView = views?.[seat];
   const ctx = useMemo(() => (seatView ? contextFromViews(null, seatView) : null), [seatView]);
+  // Alone on a team, Team says the same as Mine: a phone offers only Mine and Everyone.
+  const solo = embedded && !!ctx && ctx.team.length <= 1;
+  const teamShows = (f: ReportFilter) => !!report && !!ctx && groupLines(filterLines(report.lines[seat] ?? [], f, ctx)).some((g) => !hidden.has(g.category));
+  const auto: ReportFilter = solo ? 'mine' : 'team';
+  const filter: ReportFilter = picked === null ? (teamShows(auto) ? auto : 'all') : solo && picked === 'team' ? 'mine' : picked;
   const lines = report && ctx ? filterLines(report.lines[seat] ?? [], filter, ctx) : [];
   const groups = groupLines(lines);
-  if (!open || !report) return null;
+  if (!open || !report || (phone && !embedded)) return null;
   // The category controls and event list must count the same Mine / Team / Everyone scope.
   const shownGroups = groups.filter(({ category }) => !hidden.has(category));
   const hiddenCount = groups.length - shownGroups.length;
@@ -185,7 +193,7 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
       </div>
       <div className="report-filters" id="report-filters" hidden={embedded && !filtersOpen}>
         <div className="seg small">
-          {(['mine', 'team', 'all'] as ReportFilter[]).map((f) => (
+          {((solo ? ['mine', 'all'] : ['mine', 'team', 'all']) as ReportFilter[]).map((f) => (
             <button key={f} className={filter === f ? 'on' : ''} aria-pressed={filter === f} onClick={() => setFilter(f)}>
               {f === 'mine' ? 'Mine' : f === 'team' ? 'Team' : 'Everyone'}
             </button>

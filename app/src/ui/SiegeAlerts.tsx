@@ -10,13 +10,15 @@ import './siege.css';
 /** The most cards shown in full; any others are one line each, still one click from their city. */
 const FULL_CARDS = 3;
 
-/** What the attackers are doing, in one line, with the damage they do: "3 Spearmen from Byzantium: about −84 health a turn". */
-function whoLine(a: CityAlarm): string {
+/** What the attackers are doing, in plain sentences: "A Field Cannon from Sparta is hitting the Walls for about 75 a turn. One more is within 3 tiles." */
+export function whoLine(a: CityAlarm): string {
   if (a.kind === 'approach') return `${a.force} from ${a.from} within 3 tiles`;
   if (a.attackers.length) {
-    const more = a.approaching.length ? ` · ${a.approaching.length} more within 3 tiles` : '';
-    const loss = a.walls > 0 ? `about −${a.wallsPerTurn} Walls a turn` : `about −${a.perTurn} health a turn`;
-    return `${a.force} from ${a.from}: ${loss}${more}`;
+    const who = `${a.force.charAt(0).toUpperCase()}${a.force.slice(1)} from ${a.from} ${a.attackers.length === 1 ? 'is' : 'are'}`;
+    const loss = a.walls > 0 ? `hitting the Walls for about ${a.wallsPerTurn} a turn` : `hitting the city for about ${a.perTurn} health a turn`;
+    const k = a.approaching.length;
+    const more = k ? ` ${k === 1 ? 'One more is' : `${k} more are`} within 3 tiles.` : '';
+    return `${who} ${loss}.${more}`;
   }
   return 'Hit last turn; nothing can strike it next turn';
 }

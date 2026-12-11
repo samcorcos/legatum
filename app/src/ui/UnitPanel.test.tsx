@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { improvementReason, upgradeGain } from './UnitImprovements';
-import { UnitPanel, disbandTip, upgradeStepBreakdown, upgradeCheck } from './UnitPanel';
+import { UnitPanel, disbandTip, unitLead, upgradeStepBreakdown, upgradeCheck } from './UnitPanel';
 import { FixtureClient } from '../test/fixtureEngine';
 import { useGame } from '../store';
 import { tileIndex } from '../hex';
@@ -748,4 +748,16 @@ it('counts normalized Unicode scalar values in the rename editor so supplementar
       .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
   });
   expect(useGame.getState().orders[0]).toContainEqual({ type: 'RenameUnit', unit: unit.id, name: astralName });
+});
+
+it('names one primary order for both the phone peek and the full card', () => {
+  const base = { leads: true, scout: false, roleAction: false, canFound: false, coloniaHere: false, improvePrimary: null, movePrimary: true, canExplore: true, locked: false } as const;
+  expect(unitLead(base)).toBe('move');
+  expect(unitLead({ ...base, leads: false })).toBeNull();
+  expect(unitLead({ ...base, improvePrimary: 'upgrade', movePrimary: false })).toBe('upgrade');
+  expect(unitLead({ ...base, scout: true, roleAction: true, movePrimary: false })).toBe('explore');
+  expect(unitLead({ ...base, roleAction: true, canFound: true, movePrimary: false })).toBe('found');
+  expect(unitLead({ ...base, locked: true })).toBeNull();
+  // A Colonia site leads even while another decision holds the turn's call to action.
+  expect(unitLead({ ...base, leads: false, canFound: true, coloniaHere: true })).toBe('found');
 });

@@ -5,6 +5,7 @@ import { campaignOffer, hasCampaigns, useCampaignOffers } from '../campaigns';
 import { CampaignRows } from './Campaigns';
 import { orderUnit, setUnitOrder } from '../orders';
 import { Component, useState, type ErrorInfo, type ReactNode } from 'react';
+import { notePhoneNext } from './PhoneNextBuild';
 import { nextDecision as nextPendingDecision, pendingDecisions } from '../turnFlow';
 import { unitCardLeads } from './turnLead';
 import { EndTurnConfirmation } from './EndTurnConfirmation';
@@ -366,7 +367,7 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, race }: { phoneDe
     <button className="btn" onClick={onOpenDetails} aria-controls="phone-sheet-content" aria-label="This Turn">{remote && !view.finished && net?.turnSecondsLeft != null ? <span role="timer">Turn · {disconnected ? "—" : `${Math.floor(net.turnSecondsLeft / 60)}:${String(net.turnSecondsLeft % 60).padStart(2, "0")}`}</span> : "This Turn"}</button>
     {/* While a decision is pending, Next names it, is the primary call to action, and goes where its
         label says (the CTA's decision, as on desktop), not to whatever follows the selection. */}
-    <button className={`btn${cta.kind === 'todo' && !stepBack ? ' primary' : ''}`} onClick={() => (cta.kind === 'todo' ? cta.onClick() : nextDecision())} aria-label={`Next decision: ${cta.label}`}
+    <button className={`btn${cta.kind === 'todo' && !stepBack ? ' primary' : ''}`} onClick={() => { if (cta.kind === 'todo') cta.onClick(); else nextDecision(); notePhoneNext(); }} aria-label={`Next decision: ${cta.label}`}
       disabled={!!busy || view.finished || eliminated || disconnected}>
       {/* Two short lines, so the decision's name is never cut on a narrow phone. */}
       {cta.kind !== 'todo' ? 'Next' : <><span className="dock-kicker">Next:</span> <span className="dock-what">{next?.kind === 'diplomacy' ? 'Offer' : next?.kind === 'city' ? 'Build' : next?.kind === 'research' ? 'Research' : next?.kind === 'freeTechs' ? 'Free tech' : next?.kind === 'promotion' ? 'Promote' : 'Unit'}</span></>}

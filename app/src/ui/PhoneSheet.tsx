@@ -9,11 +9,28 @@ import { feel } from '../feel';
  * the map, or a lesson needs the map tools above the sheet), the sheet stays in its short form and its handle is put
  * away, keeping the selection and any order being aimed.
  */
-export function PhoneSheet({ label, onClose, peek, collapse = false, children }: { label: string; onClose: () => void; peek?: ReactNode; collapse?: boolean; children: ReactNode }) {
+export function PhoneSheet({ label, onClose, onBack, backLabel, peek, collapse = false, children }: {
+  label: string; onClose: () => void; onBack?: () => void; backLabel?: string; peek?: ReactNode; collapse?: boolean; children: ReactNode;
+}) {
   const [tall, setTall] = useState(false);
   useEffect(() => { if (collapse) setTall(false); }, [collapse]);
+  // A short sheet whose whole content already shows offers no taller form: the handle would open an empty sheet.
+  const [fits, setFits] = useState(false);
+  const body = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = body.current;
+    if (!el || tall || peek) { setFits(false); return; }
+    const check = () => setFits(el.scrollHeight <= el.clientHeight + 1);
+    check();
+    if (typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(check);
+    watch.observe(el);
+    for (const child of el.children) watch.observe(child);
+    return () => watch.disconnect();
+  });
+  const still = collapse || fits;
   const start = useRef<number | null>(null);
-  const toggle = () => { if (collapse) return; setTall((t) => !t); feel.sheet(); };
+  const toggle = () => { if (still) return; setTall((t) => !t); feel.sheet(); };
   // The map's corner tools (lens, world map) stand just above the sheet: publish its height.
   const box = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -35,14 +52,17 @@ export function PhoneSheet({ label, onClose, peek, collapse = false, children }:
           if (from === null) return;
           const dy = e.clientY - from;
           if (dy > 48) { if (tall) setTall(false); else onClose(); }
-          else if (dy < -48 && !tall && !collapse) setTall(true);
+          else if (dy < -48 && !tall && !still) setTall(true);
         }}>
-        <button type="button" className="phone-sheet-grip" aria-expanded={tall} aria-disabled={collapse || undefined} aria-label={tall ? `Show less of ${label}` : `Show more of ${label}`} onClick={toggle}>
+        {onBack && <button type="button" className="phone-sheet-back" onClick={onBack} aria-label={`Back to ${backLabel ?? 'the list'}`}>
+          <span aria-hidden="true">‹</span> {backLabel}
+        </button>}
+        <button type="button" className="phone-sheet-grip" aria-expanded={tall} aria-disabled={still || undefined} data-fits={fits || undefined} aria-label={tall ? `Show less of ${label}` : `Show more of ${label}`} onClick={toggle}>
           <span aria-hidden="true" />
         </button>
         <button type="button" className="phone-sheet-close" aria-label={`Close ${label}`} onClick={onClose}>×</button>
       </div>
-      <div className="phone-sheet-body" id="phone-sheet-content">{!tall && peek ? peek : children}</div>
+      <div ref={body} className="phone-sheet-body" id="phone-sheet-content">{!tall && peek ? peek : children}</div>
     </section>
   );
 }

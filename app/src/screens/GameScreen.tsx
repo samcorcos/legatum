@@ -90,6 +90,7 @@ import { handleAircraftKey, handleGameKey } from './gameKeyHandler';
 import { handleOverlayKey, notePointerDown, returnFocusAfterPointer } from '../gameplayKeys';
 import { playerColor } from '../theme';
 import { Advisor } from '../ui/Advisor';
+import { PhoneNextBuildRing } from '../ui/PhoneNextBuild';
 import { ObserverBar } from '../ui/ObserverBar';
 import { ReclaimSeatButton } from '../ui/ReclaimSeatButton';
 import '../ui/sidebar.css';
@@ -136,14 +137,30 @@ const RightSidebar = memo(function RightSidebar() {
   const [details, setDetails] = useState(false);
   const openDetails = useCallback(() => { useGame.getState().select(null); setDetails(true); }, []);
   const selection = useGame((s) => s.selection);
-  useEffect(() => { if (selection) setDetails(false); }, [selection]);
+  useEffect(() => {
+    if (!selection) return;
+    setDetails(false);
+    if (phone && useGame.getState().reportOpen) useGame.getState().set({ reportOpen: false, reportArrow: null });
+  }, [selection]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A phone shows the turn report inside This Turn's sheet, one surface with a way back, never as a second card.
+  const reportShown = useGame((s) => s.reportOpen && !!s.report);
+  useEffect(() => {
+    if (!phone || !reportShown) return;
+    if (useGame.getState().selection) useGame.getState().select(null);
+    setDetails(true);
+  }, [phone, reportShown]);
+  const closeDetails = useCallback(() => { setDetails(false); if (useGame.getState().reportOpen) useGame.getState().set({ reportOpen: false, reportArrow: null }); }, []);
+  const backToTurn = useCallback(() => useGame.getState().set({ reportOpen: false, reportArrow: null }), []);
   // The Ping lesson needs Ping, which stands just above the sheet: the sheet stays short while it is up.
   const pingLesson = useAdvisor((s) => s.showing === 'teamPing');
   return (
     <aside className="right-sidebar" aria-label="Empire sidebar">
       <SeatBar race={<VpTrack showGoal={!phone} />} onOpenDetails={phone ? openDetails : undefined} />
       {phone && <Minimap />}
-      {phone && details && <PhoneSheet label="This turn" onClose={() => setDetails(false)} collapse={pingLesson}><SeatBar phoneDetails /></PhoneSheet>}
+      {phone && details && <PhoneSheet key={reportShown ? 'report' : 'turn'} label={reportShown ? 'Turn report' : 'This turn'} onClose={closeDetails}
+        onBack={reportShown ? backToTurn : undefined} backLabel="This Turn" collapse={pingLesson}>
+        {reportShown ? <TurnReport embedded /> : <SeatBar phoneDetails />}
+      </PhoneSheet>}
       <PingControl />
     </aside>
   );
@@ -285,6 +302,7 @@ export function GameScreen() {
       {!observerActive && <MemoFreeTechsPrompt />}
       {!observerActive && <MemoPromotionModal />}
       {!observerActive && <MemoAdvisor />}
+      {!observerActive && <PhoneNextBuildRing />}
       <MemoObserverBar />
       {!observerActive && <MemoWhyCard />}
       <BusyOverlay />

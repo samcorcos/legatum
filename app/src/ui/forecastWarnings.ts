@@ -302,12 +302,11 @@ function waitingQueueText(detail: CityDetail, cityName: string, faction?: Factio
   if (!head) return null;
   const name = itemName(head, faction);
   const option = detail.options.find((o) => sameItem(o.item, head));
-  const cap = detail.idle_production_cap;
-  const held = `Production is held for it meanwhile (${detail.production_stored}/${cap}); a different build started now would use it instead.`;
-  const waste = detail.idle_production_waste > 0 ? ` ${detail.idle_production_waste} Production over ${cap} is wasted next turn.` : '';
+  const held = `${detail.production_stored} Production is saved for it. Start something else to use it now.`;
+  const waste = detail.idle_production_waste > 0 ? ` Otherwise ${detail.idle_production_waste} is wasted next turn.` : '';
   if (option?.resource_blocker) return `${name} is waiting: ${option.resource_blocker.replace(/\.$/, '')}. It starts by itself once the resource is there. ${held}${waste}`;
   if (head.kind === 'Unit') return `${name} is waiting: no free tile in or beside ${cityName} for the new unit. Move a unit off a neighbouring tile and it starts once there is room. ${held}${waste}`;
-  return `${name} can't start yet. ${held}${waste}`;
+  return `${name} is waiting for its requirement. ${held}${waste}`;
 }
 
 /** A short "waiting for" tag for the queue's first item ("waiting for Iron", "waiting for room"). */

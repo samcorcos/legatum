@@ -224,7 +224,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
       // Card art and fonts settle over the first frames and change the heights: place it again until the player
       // touches the sheet.
       // A lesson on screen scrolls to what it rings: the sheet leaves that to it.
-      const lesson = () => !!document.querySelector('.advisor-card');
+      const lesson = () => !!document.querySelector('.advisor-card, .advisor-ring');
       if (!lesson()) revealPhoneChoice(sheet);
       let touched = false;
       const stop = () => { touched = true; };
@@ -1023,76 +1023,17 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
     </section>;
   }
 
-  return (
-    <div ref={panel} className="panel city-panel" style={{ ['--pc' as string]: col }}>
-      {headWith(<>
-      <div className="cp-yields" aria-label="City yields per turn" data-testid="city-yields">
-        {YIELD_KEYS.filter((k) => !(owner?.faction === 'Inca' && k === 'gold')).map((k) => owner?.faction === 'Egypt' && k === 'production' ? (
-          // The Nile: Egypt has no Production, so this cell says what its surplus Food builds instead.
-          <Tip key={k} content={`Egypt has no Production. Surplus Food builds what ${city.name} is working on, or grows it if you choose Grow.`} className="cp-yield" placement="top">
-            <span><YieldIcon k="food" size={15} /> <b data-testid="city-nile-builds">{egyptBuilding ? egyptProgress : 0}</b></span>
-            <span className="cp-yield-l">Builds</span>
-          </Tip>
-        ) : (
-          <Tip key={k} content={<YieldSourceTable yields={yields} k={k} />} summary={<CityYieldHover yields={yields} k={k} eaten={k === 'food' ? 2 * city.population : undefined} />} className="cp-yield" placement="top">
-            {/* Food is what is left after the population eats, so a starving city reads negative (8.9.23 review: a gross "+2 Food" beside "losing population"). */}
-            <span><YieldIcon k={k} size={15} /> <b className={k === 'food' && surplus < 0 ? 'neg' : undefined} data-testid={k === 'food' ? 'city-food-net' : undefined}>{k === 'food' ? signed(surplus) : yields.total[k]}</b></span>
-            <span className="cp-yield-l">{YIELD_LABEL[k]}</span>
-          </Tip>
-        ))}
-      </div>
-      </>)}
-      {status}
-      {!idleChoice && automationRow}
-      {city.owner === view.me && (view.aircraft ?? []).some((a) => a.city === city.id) && <div className="city-hangar" aria-label="City hangar">
-        <b>Hangar {(view.aircraft ?? []).filter((a) => a.city === city.id).length} / {RULES.airBaseCap}</b>
-        {(view.aircraft ?? []).filter((a) => a.city === city.id).map((a) => <button key={a.id} className="btn quiet" onClick={() => useGame.getState().select({ kind: 'air', id: a.id }, true)}>{baseItemName({ kind: 'Unit', unit: a.kind }, owner?.faction)} · {a.hp} health</button>)}
-      </div>}
-      {city.owner !== view.me && city.visible && (view.air_sightings ?? []).some((a) => a.city === city.id) && <div className="city-hangar" aria-label="Visible rival hangar">
-        <b>Hangar in sight</b>
-        {(view.air_sightings ?? []).filter((a) => a.city === city.id).map((a, i) => <span key={i}>{baseItemName({ kind: 'Unit', unit: a.kind }, owner?.faction)}</span>)}
-      </div>}
-      {d.resistance > 0 && (
-        <Tip as="div" className="cp-block cp-resist" content="A captured city resists: no Food, Production, growth or border growth until resistance ends.">
-          <ProgressBar testId="city-resistance" label="Resistance after capture" tone="paused" color={YIELD_COLORS.production}
-            value={Math.max(0, CAPTURE_RESISTANCE_TURNS - d.resistance)} max={CAPTURE_RESISTANCE_TURNS}
-            turns={`${d.resistance} turn${d.resistance === 1 ? '' : 's'} left`} />
-        </Tip>
-      )}
-      <div className="cp-progress" data-testid="city-progress">
-        <div className="cp-progress-cell cp-territory-bar" onPointerEnter={() => setClaimHover(true)} onPointerLeave={() => setClaimHover(false)}
-          onFocus={() => setClaimHover(true)} onBlur={() => setClaimHover(false)}>
-          <Tip as="div" content={growthTip}>
-            <ProgressBar testId="city-growth" label={growthLabel} name={growthLabelText} color={YIELD_COLORS.food}
-              value={d.food_stored} max={d.growth_threshold} amount={`${d.food_stored}/${d.growth_threshold}`} foot={claimFoot ?? <span />}
-              turns={growthTurns} tone={growth?.state === 'starving' ? 'bad' : growth?.state === 'growing' ? 'neutral' : 'paused'} />
-          </Tip>
-        </div>
-      </div>
-      {ownedWonders.length > 0 && <div className="cp-wonders" data-testid="city-wonders">
-        {ownedWonders.map((w) => (
-          <Tip key={`${w.hex.q},${w.hex.r}`} as="div" className="cp-wonder" content={<div className="bd"><div className="bd-note">{wonderBonusSentence(w.wonder)} It follows the tile: lose the tile and the bonus goes with it.</div></div>}>
-            <img src={wonderArt(w.wonder, 'b', 128)} width={26} height={26} alt="" />
-            <span><b>{WONDER_INFO[w.wonder].name}</b> +{WONDER_PERCENT}% {wonderYieldWord(w.wonder)}{w.amount ? <> (<b>+{w.amount}</b> <YieldIcon k={WONDER_INFO[w.wonder].yield} size={13} />)</> : null}</span>
-          </Tip>
-        ))}
-      </div>}
-      <div className="cp-economy-row">
-        <details className="cp-economy" open={territory.open} onToggle={(e) => setTerritoryOpen(e.currentTarget.open)}><summary>
-          <span data-testid="city-tiles">Tiles</span>{' '}
-          <span className="cp-economy-borders" data-testid="city-territory">{counts.worked} worked · {counts.owned} owned</span>
-        </summary>
-          <div className="cp-territory">
-            <Tip as="div" className="hint" content={<div className="bd"><div className="bd-note">A city works every tile it owns within {WORK_RADIUS} tiles. Each population above 1 claims one more tile next to its border, nearest first and the best by its focus within a ring. An out-of-reach tile goes to another city of yours that can work it, if there is one. Otherwise it keeps rivals out. {TILE_RELEASE_RULE}</div></div>}>
-              Works every tile it owns within {WORK_RADIUS} tiles{counts.owned > counts.worked ? ` · ${counts.owned - counts.worked} claimed, not worked` : ''}
-            </Tip>
-          </div>
-        </details>
-        {city.owner === view.me && !phone && <button className="link cp-compare" onClick={() => useGame.getState().set({ citiesOpen: true })}>Compare cities <kbd>C</kbd></button>}
-      </div>
-      {/* A building city has its picker far below the fold, so the tile purchase sits right under the tile count (an idle city keeps it in the picker's head). */}
-      {!idleChoice && !occupiedLine && buyTile('territory')}
-
+  const buyline = <div className="cp-buyline">
+    {!noGold && <div className="purchase-status" id={`purchase-status-${city.id}`} role="status">
+      <Tip content={`Gold available for purchases this turn. Gold/turn: ${signed(view.economy.gold_per_turn.total)}.`}><span><Amount n={purchases.gold} unit="Gold" /> to spend</span></Tip>
+    </div>}
+    {idleChoice && <div className="cp-automation-inline" role="group" aria-label="City building automation">
+      {autoSelect}
+    </div>}
+  </div>;
+  // On a phone a building city says what it builds right under its yields, so the short sheet shows it.
+  const phoneNowFirst = phone && !idleChoice && !observerActive && city.owner === view.me;
+  const nowBlock = <>
       <div className="cp-block">
         {/* The active item shares this row, keeping at least five choices visible at 1280x800. */}
         <ProgressBar className="cp-production" testId="city-production" name={egyptBuilding ? 'Built from Food' : 'Production'} color={YIELD_COLORS.production}
@@ -1160,6 +1101,79 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
           <span data-testid="city-banked"><span className="lbl">Banked</span> {shownBanks.map((b) => `${itemName(b.item, faction)} ${b.progress}/${costOf(b.item) ?? '?'}`).join(' · ')}</span>
         </Tip>}
       </div>
+  </>;
+  return (
+    <div ref={panel} className="panel city-panel" style={{ ['--pc' as string]: col }}>
+      {headWith(<>
+      <div className="cp-yields" aria-label="City yields per turn" data-testid="city-yields">
+        {YIELD_KEYS.filter((k) => !(owner?.faction === 'Inca' && k === 'gold')).map((k) => owner?.faction === 'Egypt' && k === 'production' ? (
+          // The Nile: Egypt has no Production, so this cell says what its surplus Food builds instead.
+          <Tip key={k} content={`Egypt has no Production. Surplus Food builds what ${city.name} is working on, or grows it if you choose Grow.`} className="cp-yield" placement="top">
+            <span><YieldIcon k="food" size={15} /> <b data-testid="city-nile-builds">{egyptBuilding ? egyptProgress : 0}</b></span>
+            <span className="cp-yield-l">Builds</span>
+          </Tip>
+        ) : (
+          <Tip key={k} content={<YieldSourceTable yields={yields} k={k} />} summary={<CityYieldHover yields={yields} k={k} eaten={k === 'food' ? 2 * city.population : undefined} />} className="cp-yield" placement="top">
+            {/* Food is what is left after the population eats, so a starving city reads negative (8.9.23 review: a gross "+2 Food" beside "losing population"). */}
+            <span><YieldIcon k={k} size={15} /> <b className={k === 'food' && surplus < 0 ? 'neg' : undefined} data-testid={k === 'food' ? 'city-food-net' : undefined}>{k === 'food' ? signed(surplus) : yields.total[k]}</b></span>
+            <span className="cp-yield-l">{YIELD_LABEL[k]}</span>
+          </Tip>
+        ))}
+      </div>
+      </>)}
+      {phoneNowFirst && nowBlock}
+      {status}
+      {!idleChoice && automationRow}
+      {city.owner === view.me && (view.aircraft ?? []).some((a) => a.city === city.id) && <div className="city-hangar" aria-label="City hangar">
+        <b>Hangar {(view.aircraft ?? []).filter((a) => a.city === city.id).length} / {RULES.airBaseCap}</b>
+        {(view.aircraft ?? []).filter((a) => a.city === city.id).map((a) => <button key={a.id} className="btn quiet" onClick={() => useGame.getState().select({ kind: 'air', id: a.id }, true)}>{baseItemName({ kind: 'Unit', unit: a.kind }, owner?.faction)} · {a.hp} health</button>)}
+      </div>}
+      {city.owner !== view.me && city.visible && (view.air_sightings ?? []).some((a) => a.city === city.id) && <div className="city-hangar" aria-label="Visible rival hangar">
+        <b>Hangar in sight</b>
+        {(view.air_sightings ?? []).filter((a) => a.city === city.id).map((a, i) => <span key={i}>{baseItemName({ kind: 'Unit', unit: a.kind }, owner?.faction)}</span>)}
+      </div>}
+      {d.resistance > 0 && (
+        <Tip as="div" className="cp-block cp-resist" content="A captured city resists: no Food, Production, growth or border growth until resistance ends.">
+          <ProgressBar testId="city-resistance" label="Resistance after capture" tone="paused" color={YIELD_COLORS.production}
+            value={Math.max(0, CAPTURE_RESISTANCE_TURNS - d.resistance)} max={CAPTURE_RESISTANCE_TURNS}
+            turns={`${d.resistance} turn${d.resistance === 1 ? '' : 's'} left`} />
+        </Tip>
+      )}
+      <div className="cp-progress" data-testid="city-progress">
+        <div className="cp-progress-cell cp-territory-bar" onPointerEnter={() => setClaimHover(true)} onPointerLeave={() => setClaimHover(false)}
+          onFocus={() => setClaimHover(true)} onBlur={() => setClaimHover(false)}>
+          <Tip as="div" content={growthTip}>
+            <ProgressBar testId="city-growth" label={growthLabel} name={growthLabelText} color={YIELD_COLORS.food}
+              value={d.food_stored} max={d.growth_threshold} amount={`${d.food_stored}/${d.growth_threshold}`} foot={claimFoot ?? <span />}
+              turns={growthTurns} tone={growth?.state === 'starving' ? 'bad' : growth?.state === 'growing' ? 'neutral' : 'paused'} />
+          </Tip>
+        </div>
+      </div>
+      {ownedWonders.length > 0 && <div className="cp-wonders" data-testid="city-wonders">
+        {ownedWonders.map((w) => (
+          <Tip key={`${w.hex.q},${w.hex.r}`} as="div" className="cp-wonder" content={<div className="bd"><div className="bd-note">{wonderBonusSentence(w.wonder)} It follows the tile: lose the tile and the bonus goes with it.</div></div>}>
+            <img src={wonderArt(w.wonder, 'b', 128)} width={26} height={26} alt="" />
+            <span><b>{WONDER_INFO[w.wonder].name}</b> +{WONDER_PERCENT}% {wonderYieldWord(w.wonder)}{w.amount ? <> (<b>+{w.amount}</b> <YieldIcon k={WONDER_INFO[w.wonder].yield} size={13} />)</> : null}</span>
+          </Tip>
+        ))}
+      </div>}
+      <div className="cp-economy-row">
+        <details className="cp-economy" open={territory.open} onToggle={(e) => setTerritoryOpen(e.currentTarget.open)}><summary>
+          <span data-testid="city-tiles">Tiles</span>{' '}
+          <span className="cp-economy-borders" data-testid="city-territory">{counts.worked} worked · {counts.owned} owned</span>
+        </summary>
+          <div className="cp-territory">
+            <Tip as="div" className="hint" content={<div className="bd"><div className="bd-note">A city works every tile it owns within {WORK_RADIUS} tiles. Each population above 1 claims one more tile next to its border, nearest first and the best by its focus within a ring. An out-of-reach tile goes to another city of yours that can work it, if there is one. Otherwise it keeps rivals out. {TILE_RELEASE_RULE}</div></div>}>
+              Works every tile it owns within {WORK_RADIUS} tiles{counts.owned > counts.worked ? ` · ${counts.owned - counts.worked} claimed, not worked` : ''}
+            </Tip>
+          </div>
+        </details>
+        {city.owner === view.me && !phone && <button className="link cp-compare" onClick={() => useGame.getState().set({ citiesOpen: true })}>Compare cities <kbd>C</kbd></button>}
+      </div>
+      {/* A building city has its picker far below the fold, so the tile purchase sits right under the tile count (an idle city keeps it in the picker's head). */}
+      {!idleChoice && !occupiedLine && buyTile('territory')}
+
+      {!phoneNowFirst && nowBlock}
 
       {!observerActive && <>
       {/* The production queue: its own section under "Now producing", never hidden, with visible reorder and remove controls. */}
@@ -1220,17 +1234,10 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
         {!touch && !autoHeading && !tombStopped && <span className="cp-queue-hint" data-testid="queue-hint">Shift+click to queue</span>}
       </div>
       {tombStopped && <p className="hint" data-testid="city-tomb-picker">You can still buy with Gold.</p>}
-      <div className="cp-buyline">
-        {!noGold && <div className="purchase-status" id={`purchase-status-${city.id}`} role="status">
-          <Tip content={`Gold available for purchases this turn. Gold/turn: ${signed(view.economy.gold_per_turn.total)}.`}><span><Amount n={purchases.gold} unit="Gold" /> to spend</span></Tip>
-        </div>}
-        {idleChoice && <div className="cp-automation-inline" role="group" aria-label="City building automation">
-          {autoSelect}
-        </div>}
-      </div>
-      {idleChoice && buyTile('row')}
+      {!phone && buyline}
+      {idleChoice && !phone && buyTile('row')}
       {growOption && <><div className="cp-sub">Growth</div><div className="prod-list">{renderOption(growOption)}</div></>}
-      <div className="cp-sub"><span>Units</span>{idleChoice && buyTile('inline')}</div>
+      <div className="cp-sub"><span>Units</span>{idleChoice && !phone && buyTile('inline')}</div>
       <div className={`prod-list ${producing ? '' : 'choosing'}`}>
         {withUnavailable(unitLines(listOptions, owner?.faction ?? 'India'), (line) => line.main.item, listUnavailable.filter((u) => u.item.kind === 'Unit' && !isPermanentlyUnavailable(u, faction))).map((r) => r.row ? <div key={itemKey(r.row.main.item)}>
           {renderOption(r.row.main, r.row.keeps)}
@@ -1268,6 +1275,8 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
       </section>
       {/* Projects come last, as in Civ 6: the fallback when nothing else is worth building (Sam, 2026-11-22). */}
       {d.options.some((o) => o.item.kind === 'Project' && !isGrow(o.item)) && <><div className="cp-sub">Projects</div><div className="prod-list">{d.options.filter((o) => o.item.kind === 'Project' && !isGrow(o.item)).map((o) => renderOption(o))}</div></>}
+      {/* A phone's sheet opens on the build list: Gold, Automate and Buy a tile follow it instead of pushing it down. */}
+      {phone && <div className="cp-phone-after" data-testid="city-after-builds">{buyline}{idleChoice && buyTile('territory')}</div>}
 
       </>}
       </>}
