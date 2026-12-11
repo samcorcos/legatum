@@ -742,6 +742,9 @@ pub struct AircraftView {
     /// The supply missing at its base; an unsupplied plane strikes and intercepts at a penalty.
     #[serde(default)]
     pub unsupplied: Option<crate::resources::Resource>,
+    /// What it regains on a turn it rests in its hangar (no order, no interception).
+    #[serde(default)]
+    pub resting_heal: Breakdown,
 }
 
 /// One line an aircraft can upgrade along now (`Order::UpgradeAircraft::to` is `via`).
@@ -806,6 +809,7 @@ pub fn aircraft_views(state: &GameState, team: TeamId) -> Vec<AircraftView> {
                         crate::resources::SupplyUser::Unit { unit: a.id },
                     )
                 }),
+                resting_heal: crate::rules::air::resting_heal(state, a),
             })
         })
         .collect()
@@ -1040,6 +1044,9 @@ pub struct PlayerPublic {
     /// A Treatise being paid (public): this empire's Science goes to it, not to research.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub treatise: Option<crate::objectives::Treatise>,
+    /// An Inca Tribute being paid in Food (public): this empire's cities do not grow until it is paid.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub food_tribute: Option<crate::objectives::Treatise>,
     /// This empire is building its royal tomb (public): none of its cities builds or grows.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub tomb_work: bool,
@@ -2029,6 +2036,7 @@ pub fn public_view(state: &GameState) -> PublicView {
             sakoku_turns: p.sakoku_turns,
             levy: p.levy.clone(),
             treatise: p.treatise,
+            food_tribute: p.food_tribute,
             tomb_work: p.tomb_work,
             tomb_turns: p.tomb_turns,
             goal_rule: Some(crate::goals::rule(state, p.id)),
@@ -2146,7 +2154,7 @@ fn objective_progress(state: &GameState, me: PlayerId) -> Vec<ObjectiveProgress>
                     let (current, target) = objectives::progress(state, me, era);
                     let entered = player.eras.contains_key(&era);
                     let era_scored = player.eras.get(&era).is_some_and(|r| r.scored.is_some());
-                    let price = objectives::price_now(state, era).map(|(_, p)| p);
+                    let price = objectives::price_for(state, me, era).map(|(_, p)| p);
                     let veterans = match price {
                         Some(Price::Veterans { .. }) => objectives::triumph_candidates(state, me),
                         _ => Vec::new(),
@@ -2246,6 +2254,7 @@ pub(crate) fn order_check_view(state: &GameState, me: PlayerId) -> PlayerView {
                 sakoku_turns: p.sakoku_turns,
                 levy: p.levy.clone(),
                 treatise: p.treatise,
+                food_tribute: p.food_tribute,
                 tomb_work: p.tomb_work,
                 tomb_turns: p.tomb_turns,
                 goal_rule: Some(crate::goals::rule(state, p.id)),
@@ -2631,11 +2640,33 @@ pub fn player_view_cached(
         eras,
         standings,
     } = public.clone();
-    // A future Age's card stays hidden from every view until an empire enters it.
+    // A future Age's card stays hidden from every view until an empire enters it. The Inca read
+    // a Tribute in Food (`objectives::price_in_kind`).
     let eras = eras
         .iter()
         .filter(|e| e.era <= objectives::revealed_era(state))
         .cloned()
+        .map(|mut e| {
+            for o in &mut e.objectives {
+                let in_kind = |p: Option<objectives::Price>| {
+                    p.map(|p| objectives::price_in_kind(state, me, p))
+                };
+                // `price_for` also keeps a Food Tribute being paid at the price it was ordered at.
+                let price = match objectives::price_for(state, me, e.era) {
+                    Some((card, p)) if card == o.objective && o.price.is_some() => Some(p),
+                    _ => in_kind(o.price.clone()),
+                };
+                let next = in_kind(o.next_price.clone());
+                if price != o.price {
+                    if let Some(p) = &price {
+                        o.text = o.objective.describe(p.clone());
+                    }
+                    o.price = price;
+                    o.next_price = next;
+                }
+            }
+            e
+        })
         .collect::<Vec<_>>()
         .into();
 
@@ -3273,17 +3304,13 @@ fn city_detail(
         .collect();
     population_unlocks.sort_by_key(|u| u.population);
     let era = state.era_of(c.owner);
-    // The Nile: Egypt has no Production, so a Quarry, bare-Hill Mine or Lumber Mill (Production
-    // only) would give it nothing. The order stays legal; the view just doesn't offer it.
-    let nile = state.player(c.owner).faction == Faction::Egypt
-        && state.setup.rule_experiments.egypt_nile();
+    // Improvements that would give this empire nothing (Egypt has no Production, the Inca no
+    // Gold) are left out; the order stays legal (`improvements::gives_nothing`).
     let options = all_items()
         .chain(
             crate::improvements::candidates(state, c)
                 .into_iter()
-                .filter(|item| {
-                    !(nile && crate::improvements::production_only(state, c.owner, *item))
-                }),
+                .filter(|item| !crate::improvements::gives_nothing(state, c.owner, *item)),
         )
         .chain(
             BuildingKind::ALL
@@ -3471,6 +3498,7 @@ fn city_detail(
         growth_threshold,
         growth_breakdown: economy::growth_threshold(state, c),
         turns_to_grow: if c.resistance > 0
+            || state.player(c.owner).food_tribute.is_some()
             || c.producing
                 .is_some_and(|item| crate::rules::cities::egypt_building(state, c, item))
                 && economy::production_blocker(state, c, c.producing.expect("checked"), false)

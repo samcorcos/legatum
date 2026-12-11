@@ -169,3 +169,34 @@ it('hides the Gold column in Cities and shows Free upgrades in Army for moneyles
   expect(host.querySelector('.army-upgrades')!.textContent).toContain('Free');
   expect(host.querySelector('.army-upgrades')!.textContent).not.toContain('0 Gold');
 });
+
+it('shows a Gold project as ongoing with its per-turn result, never stalled or a /0 fraction', async () => {
+  const view = await citiesView();
+  const city = view.cities.find((c) => c.name === 'Second city')!;
+  const d = city.detail!;
+  d.producing = { kind: 'Project', project: 'Gold' };
+  d.production_stored = 11; d.production_cost = null; d.turns_to_complete = null;
+  await openOverview(view);
+  const cell = host.querySelector(`[data-city="${city.id}"] [data-testid="city-build"]`)!;
+  expect(cell.textContent).toContain('Gold project');
+  expect(cell.textContent).toContain('ongoing');
+  expect(cell.textContent).toMatch(/\+\d+ Gold\/turn/);
+  expect(cell.textContent).not.toMatch(/stalled|\/0/);
+  expect(cell.querySelector('[role="progressbar"]')).toBeNull();
+});
+
+it('shows Grow with a queued item as growing once, then naming the next build', async () => {
+  const view = await citiesView();
+  const city = view.cities.find((c) => c.name === 'Second city')!;
+  const d = city.detail!;
+  d.producing = { kind: 'Project', project: 'Grow' };
+  d.production_queue = [{ kind: 'Unit', unit: 'Scout' }];
+  d.production_stored = 0; d.production_cost = null; d.turns_to_complete = null;
+  d.food_stored = 0; d.growth_threshold = 10;
+  d.yields = { ...d.yields, total: { ...d.yields.total, food: 2 * city.population + 5 } };
+  await openOverview(view);
+  const cell = host.querySelector(`[data-city="${city.id}"] [data-testid="city-build"]`)!;
+  expect(cell.textContent).toContain('grow once');
+  expect(cell.textContent).not.toContain('ongoing');
+  expect(cell.textContent).toContain('Grows in 2 turns, then Scout');
+});

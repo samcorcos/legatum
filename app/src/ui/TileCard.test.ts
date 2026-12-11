@@ -217,6 +217,33 @@ it('names the item, stored Production and turns left for your own city', async (
   expect(text).toContain('Producing Settler: 12/45, 4 turns');
 });
 
+it('shows a project as a per-turn result, never as a fraction of a zero cost', async () => {
+  const yields = { ...baseDetail.yields, total: { food: 0, production: 11, gold: 0, science: 0 } };
+  const detail = { ...baseDetail, yields, producing: { kind: 'Project', project: 'Gold' } as ProductionItem, production_stored: 11, production_cost: null, turns_to_complete: null };
+  const text = await render(cardWithCity(0, detail).view);
+  expect(text).toMatch(/Producing Gold project: \+\d+ Gold\/turn/);
+  expect(text).not.toContain('/0');
+});
+
+it("takes a project's amount from the core's line, not the Production after Science conversion", async () => {
+  const yields = { ...baseDetail.yields, total: { food: 0, production: 40, gold: 5, science: 0 }, sources: [
+    { label: 'Gold project (25% of Production)', yields: { food: 0, production: 0, gold: 5, science: 0 } },
+    { label: 'Science conversion: Production (50%)', yields: { food: 0, production: 20, gold: 0, science: -40 } },
+  ] };
+  const detail = { ...baseDetail, yields, producing: { kind: 'Project', project: 'Gold' } as ProductionItem, production_stored: 0, production_cost: null, turns_to_complete: null };
+  expect(await render(cardWithCity(0, detail).view)).toContain('Producing Gold project: +5 Gold/turn');
+});
+
+it('names the item queued after Grow, which starts when the city grows', async () => {
+  const pop = 3;
+  const yields = { ...baseDetail.yields, total: { food: 2 * pop + 5, production: 0, gold: 0, science: 0 } };
+  const detail = { ...baseDetail, yields, producing: { kind: 'Project', project: 'Grow' } as ProductionItem, production_queue: [{ kind: 'Unit', unit: 'Scout' } as ProductionItem],
+    production_stored: 0, production_cost: null, turns_to_complete: null, food_stored: 0, growth_threshold: 10 };
+  const { view } = cardWithCity(0, detail);
+  view.cities[0].population = pop;
+  expect(await render(view)).toMatch(/Producing Grow: Grows in 2 turns, then Scout/);
+});
+
 it('never shows production for a city you do not own (pillar 6: no hidden info)', async () => {
   // A foreign city's detail is null (the core only sends full detail for your own cities), but
   // the row must stay hidden even if a detail happened to be present.

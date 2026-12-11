@@ -1146,3 +1146,22 @@ it('labels each military unit in the production list with its class, and Scouts 
   expect(label('Archer')).toBe('Ranged');
   expect(label('Scout')).toBeNull();
 });
+
+it('while the Inca Food Tribute runs, a city at zero surplus names the Tribute and never says it grows', async () => {
+  const { city, view } = await renderCity('Inca');
+  const d = city.detail!;
+  // Food exactly at upkeep, with more banked than the next growth needs.
+  d.yields = { ...d.yields, total: { ...d.yields.total, food: 2 * city.population } };
+  d.food_stored = d.growth_threshold + 5;
+  d.turns_to_grow = null;
+  view.players.find((p) => p.id === view.me)!.food_tribute = { era: 2, price: 320, paid: 40 };
+  act(() => root.render(<CityPanel city={city} view={view} />));
+  expect(container.querySelector('[data-testid="city-growth"] .pbar-foot-right')!.textContent).toContain('Tribute');
+  const growth = [...container.querySelectorAll<HTMLElement>('.tip-trigger')].find((el) => el.querySelector('[data-testid="city-growth"]'))!;
+  act(() => growth.click());
+  const tip = document.querySelector('[aria-label="Breakdown"]')!.textContent!;
+  expect(tip).toContain("Until the Tribute is paid");
+  expect(tip).not.toContain('Grows at');
+  // No surplus this turn: nothing is shown going to the Tribute.
+  expect(tip).not.toContain('Goes to the Tribute');
+});

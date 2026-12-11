@@ -9,7 +9,7 @@ import type { BuildingKind, CityView, Faction, Order, PlayerView, ProductionItem
 import { comparisonSentence, pieceAgainst, pieceComparison } from '../pieceCompare';
 import { PieceVsLine } from './PieceVs';
 import { razeLossLines, razeLosses, razeWorkText } from '../razeLosses';
-import { BUILDING_NAME, BUILDING_STATS, TERRAIN_NAME, FIRST_GROWTH, GROWTH_BASE, GROWTH_PER_POP, WORK_RADIUS, projectPercent, costInFactionYield, costYield, isGrow, greatWorkRules, greatWorkRequirement, GREAT_WORKS, isGreatWork, isNoGoldPlayer, isProductionBuilding, TECH_NAME, CAPTURE_RESISTANCE_TURNS, itemCardText, itemDescription, itemSummary, moreText, itemKey, itemName as baseItemName, IMPROVEMENT_INFO, sameItem, buildingFamily, RULES, HORSE_MOUNTED, MAX_WALL_UPGRADES, upgradeWallsCost, wallsUpgradeName, wallsRepairing, theName } from '../data';
+import { BUILDING_NAME, BUILDING_STATS, TERRAIN_NAME, FIRST_GROWTH, GROWTH_BASE, GROWTH_PER_POP, WORK_RADIUS, costInFactionYield, costYield, isGrow, greatWorkRules, greatWorkRequirement, GREAT_WORKS, isGreatWork, isNoGoldPlayer, isProductionBuilding, TECH_NAME, CAPTURE_RESISTANCE_TURNS, itemCardText, itemDescription, itemSummary, moreText, itemKey, itemName as baseItemName, IMPROVEMENT_INFO, sameItem, buildingFamily, RULES, HORSE_MOUNTED, MAX_WALL_UPGRADES, upgradeWallsCost, wallsUpgradeName, wallsRepairing, theName } from '../data';
 import { effectiveProduction, errorsWhere, isProductionOrder, refusalLine, orderCity, productionQueue, queueAfterBuild, setProductionQueue, toggleBuy } from '../orders';
 import { distance, hexEq, tileIndex } from '../hex';
 import { WONDER_INFO, WONDER_PERCENT, cityWonders, wonderArt, wonderBonusSentence, wonderYieldWord } from '../wonders';
@@ -47,7 +47,7 @@ import { CityBuy } from './CityBuy';
 import { capitalFallLine } from '../buyCity';
 import { CityBorders } from './CityBorders';
 import { ProgressBar } from './ProgressBar';
-import { claimSummary, growthProgress, terrainYieldChange, territoryCounts, yieldsText } from '../cityProgress';
+import { claimSummary, growthProgress, projectRate as projectRateText, terrainYieldChange, territoryCounts, yieldsText } from '../cityProgress';
 import { revealBelowStickyHead, revealIdleProductionPicker, revealPhoneChoice } from './cityPanelScroll';
 import { WhereToBuild, WhereToBuildLine } from './WhereToBuild';
 import { TILE_RELEASE_RULE } from './cityTerritoryText';
@@ -404,19 +404,13 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   const egyptBuilding = owner?.faction === 'Egypt' && !!producing && !isGrow(producing);
   const egyptProgress = Math.max(0, yields.total.production);
   /** A project's per-turn result: Germany's Gold or Science, or how soon Grow grows the city. */
-  const projectRate = (item: ProductionItem & { kind: 'Project' }, y: typeof yields): string => {
-    if (item.project === 'Grow') {
-      const gain = y.total.food - 2 * city.population;
-      if (gain <= 0) return 'No surplus Food';
-      const turns = Math.max(1, Math.ceil((d.growth_threshold - d.food_stored) / gain));
-      return `Grows in ${turns} turn${turns === 1 ? '' : 's'}`;
-    }
-    return `+${Math.floor(Math.max(0, y.total.production) * projectPercent(owner?.faction, item.project) / 100)} ${item.project}/turn`;
-  };
+  const projectRate = (item: ProductionItem & { kind: 'Project' }, y: typeof yields): string => projectRateText(item.project, y, owner?.faction, city.population, d);
   const growOption = owner?.faction === 'Egypt' ? d.options.find((o) => isGrow(o.item)) ?? null : null;
   const nileSurplus = egyptBuilding ? -(yields.sources.find((src) => src.label.startsWith('The Nile: surplus Food builds'))?.yields.food ?? 0) : 0;
+  // The Inca's Food Tribute: no city grows while it runs (core `rules::cities::process_cities`).
+  const payingTribute = city.owner === view.me && !!view.players.find((p) => p.id === view.me)?.food_tribute;
   const turnsToGrow = buildChanged
-    ? d.resistance > 0 || egyptBuilding ? null
+    ? d.resistance > 0 || egyptBuilding || payingTribute ? null
       : d.food_stored + surplus >= d.growth_threshold ? 1
       : surplus > 0 ? Math.max(1, Math.ceil((d.growth_threshold - d.food_stored) / surplus)) : null
     : d.turns_to_grow;
@@ -449,7 +443,13 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   const growthLabelText = growth?.state === 'starving' ? 'Starving' : `Grows to ${city.population + 1}${claim ? ` · ${claim.text}` : ''}${unlockNames ? ` · unlocks ${unlockNames}` : ''}`;
   const counts = territoryCounts(d);
   const ownedWonders = cityWonders(view, city);
+  // The Inca's Food Tribute (core `rules::cities`): every city's surplus Food goes to it, so none grows.
+  // `tributeHolds`: no growth because of the Tribute (any surplus, not starving or resisting);
+  // `tributeTaking`: it also takes Food this turn (the transfer rows).
+  const tributeHolds = payingTribute && d.resistance === 0 && growth?.state !== 'starving' && growth?.state !== 'shortage';
+  const tributeTaking = tributeHolds && surplus > 0;
   const growthTurns = tombStopped && d.resistance === 0 ? 'Paused'
+    : tributeHolds ? 'Tribute'
     : egyptBuilding && d.resistance === 0 ? 'Food builds instead'
     : growth?.state === 'resisting' ? 'Paused'
     : growth?.state === 'starving' ? `−1 population in ${growth.turns}`
@@ -464,11 +464,14 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
       <div className="bd-row bd-total"><span>Surplus</span><span>{surplus + nileSurplus}</span></div>
       {egyptBuilding && <div className="bd-row"><span>Goes into the {producing ? itemName(producing, owner?.faction) : 'build'}</span><span>−{nileSurplus} Food, +{egyptProgress} progress</span></div>}
       {egyptBuilding && <div className="bd-row bd-total"><span>Left to grow</span><span>{surplus}</span></div>}
+      {tributeTaking && <div className="bd-row"><span>Goes to the Tribute</span><span className="neg">−{surplus} Food</span></div>}
+      {tributeTaking && <div className="bd-row bd-total"><span>Left to grow</span><span>0</span></div>}
       <div className="bd-row"><span>Stored</span><span><Amount n={`${d.food_stored}/${d.growth_threshold}`} unit="Food" /></span></div>
       <div className="bd-note"><Amounts text={
         growth?.state === 'starving' ? `Stored Food runs out and ${city.name} loses 1 population in ${growth.turns} turn${growth.turns === 1 ? '' : 's'}. Build a Farm or a Granary to add Food.`
           : growth?.state === 'resisting' ? `No growth during resistance (${d.resistance} turns).`
           : tombStopped ? TOMB_CITY_NOTE
+          : tributeHolds ? `Until the Tribute is paid, ${city.name} doesn't grow. Any surplus Food goes to the Tribute.`
           : egyptBuilding ? `While ${city.name} is building, its surplus Food goes into the build and the city doesn't grow. Choose Grow to grow it instead.`
           : `Grows at ${d.growth_threshold} Food. The first growth costs ${FIRST_GROWTH} Food. After that, each growth costs ${GROWTH_BASE} Food plus ${GROWTH_PER_POP} for every population above 1. Leftover Food carries over, and a city grows at most 1 population a turn. Each growth claims one more tile.`
       } /></div>
@@ -923,7 +926,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
     return [firstRemaining];
   });
   // The same check as the map's faded medallions and the tile card: owned, known and unimproved.
-  const dormant = d.territory.filter((h) => { const t = view.tiles[tileIndex(h, view.width, view.height)]; return !!t && isDormant(t, view.me, owner?.faction); }).length;
+  const dormant = d.territory.filter((h) => { const t = view.tiles[tileIndex(h, view.width, view.height)]; return !!t && isDormant(t, view.me, owner?.faction, view.research?.known); }).length;
   const terrainRemainingCount = terrainImprovementOptions.filter((o) =>
     o.item.kind === 'Improvement' && !claimedImprovementTiles.has(`${o.item.tile.q},${o.item.tile.r}`),
   ).length;

@@ -36,7 +36,7 @@ export type TipLog = Readonly<Record<string, number>>;
 export type LockLog = Readonly<Record<string, number>>;
 export const tipKind = (key: string) => key.split(':')[0];
 type TipKind = keyof typeof TIP_COOLDOWN;
-interface Tip { key: string; kind: TipKind; title: string; why: string; detail?: string; steps: AdvisorStep[]; current?: number }
+interface Tip { key: string; kind: TipKind; title: string; why: string; detail?: string; steps: AdvisorStep[]; current?: number; keepClear?: Hex[] }
 
 const ownCities = (v: PlayerView) => v.cities.filter((c) => c.owner === v.me);
 const rivalTeam = (v: PlayerView, owner: number) => v.players.find((p) => p.id === owner)?.team !== v.team;
@@ -161,6 +161,8 @@ function earlyWarTip(v: PlayerView, touch: boolean, selection: { kind: string; i
       : `You see no enemy army within ${EARLY_WAR_ENEMY_RANGE} tiles of ${city.name}. It is your closest city to them.`,
     // The forecast already carries the per-turn loss; the full breakdown is on the city alarm once they arrive.
     detail: pull,
+    // The card names these units and the city: it keeps them (and the city's banner) in view where it can.
+    keepClear: [city.pos, ...near.map((u) => u.pos)],
     current: selection?.kind === 'city' && selection.id === city.id ? 1 : 0,
     steps: [openCityStep(v, touch, selection, city),
       { instruction: build ? `Build ${itemName(build, faction)}.` : 'Build a defender or Walls.',
@@ -504,6 +506,7 @@ function payRisk(v: PlayerView, c: AgeCardState): string {
   const p = c.price;
   switch (p?.price) {
     case 'Gold': return `It leaves you ${Math.max(0, v.economy.gold - p.amount)} Gold.`;
+    case 'Food': return "Your cities don't grow until it is paid.";
     case 'Science': return 'Your research waits until it is paid.';
     case 'Veterans': return `It retires ${p.units === 1 ? 'one of your most experienced units' : `${p.units} of your most experienced units`} for good.`;
     case 'Supply': return `Your units that need ${p.resources.length === 1 ? p.resources[0] : 'a strategic resource'} fight weaker for ${turnsOf(p.turns)}.`;
@@ -516,6 +519,7 @@ function payWarning(v: PlayerView, c: AgeCardState): string {
   const p = c.price;
   switch (p?.price) {
     case 'Gold': return `Paying ${p.amount} Gold now would leave you ${Math.max(0, v.economy.gold - p.amount)} Gold to buy defenders.`;
+    case 'Food': return `A Tribute now would stop your cities growing until ${p.amount} Food is paid.`;
     case 'Science': return `A Treatise now would stop your research until ${p.amount} Science is paid.`;
     case 'Veterans': return `A Triumph now would retire ${p.units === 1 ? 'one of your most experienced units' : `${p.units} of your most experienced units`}.`;
     case 'Supply': return `A Levy now would weaken your ${p.resources.length === 1 ? `${p.resources[0]} units` : 'units that need a strategic resource'} for ${turnsOf(p.turns)}.`;
@@ -684,7 +688,7 @@ export function supportSuggestion(view: PlayerView, saved: TipLog, touch = false
   if (view.turn < 3) return null;
   const log: TipLog = Object.entries(saved).some(([k, t]) => !k.startsWith('#') && t > view.turn) ? {} : saved;
   const tip = supportTip(view, log, touch, selection, orders, plan);
-  return tip && { id: `tip:${tip.key}`, title: tip.title, why: tip.why, detail: tip.detail, steps: tip.steps, current: tip.current ?? 0, acknowledge: true, tip: true };
+  return tip && { id: `tip:${tip.key}`, title: tip.title, why: tip.why, detail: tip.detail, steps: tip.steps, current: tip.current ?? 0, acknowledge: true, tip: true, ...(tip.keepClear ? { keepClear: tip.keepClear } : {}) };
 }
 
 /** The tip to show now, or null. A tip already shown this turn keeps showing until the player dismisses it. */
@@ -710,5 +714,5 @@ export function strategyTip(view: PlayerView, saved: TipLog, touch = false, sele
   const tips = [cardTip(view, touch, orders, plan), garrisonTip(view, locks), armyTip(view), warTip(view, touch, selection, events, plan), defenderTip(view, touch, selection, orders, plan), healTip(view, touch, selection, orders), siegeTip(view, touch, selection, orders), cardWatchTip(view, orders, plan), foodTip(view, touch, selection, orders), resourceTip(view, touch, selection, orders, placingTile), upgradeTip(view, touch, selection, orders, plan), peaceTip(view, touch, orders, plan), allyTip(view, touch, orders, plan), aidTip(view, touch, orders, plan), buyTip(view, touch, selection, orders), goldTip(view, touch, selection, orders, plan)].filter((t): t is Tip => !!t);
   const tip = early ?? tips.find((t) => shownThisTurn(t.key)) ?? tips.find(ready);
   if (!tip) return null;
-  return { id: `tip:${tip.key}`, title: tip.title, why: tip.why, detail: tip.detail, steps: tip.steps, current: tip.current ?? 0, acknowledge: true, tip: true };
+  return { id: `tip:${tip.key}`, title: tip.title, why: tip.why, detail: tip.detail, steps: tip.steps, current: tip.current ?? 0, acknowledge: true, tip: true, ...(tip.keepClear ? { keepClear: tip.keepClear } : {}) };
 }

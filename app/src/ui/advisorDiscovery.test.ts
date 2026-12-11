@@ -153,6 +153,31 @@ describe('feature discovery', () => {
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('modernize');
   });
 
+  it('teaches Heal on a damaged aircraft first, until it heals or takes an order', async () => {
+    const { ctx, view, city } = await fixture();
+    view.aircraft = [{ id: 500, owner: view.me, kind: 'Biplane', city: city.id, hp: 40, resting_heal: { total: 20, parts: [['Resting in its hangar', 20]] } }];
+    ctx.selection = { kind: 'air', id: 500 };
+    expect(advisorSuggestion(ctx, seen, [])).toMatchObject({ id: 'airHeal', why: expect.stringContaining('20 health a turn'), steps: [{ target: { name: 'heal' } }] });
+    expect(advisorSuggestion(ctx, seen, [])?.why).toContain('full in 3 turns');
+    // Already healing (a client hold): the lesson moves on.
+    ctx.local = { ...(ctx.local ?? { humans: [], orders: [], errors: [] }), airHeld: { [view.me]: { turn: view.turn, planes: [], healing: [500] } } } as typeof ctx.local;
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('airHeal');
+    ctx.local = undefined;
+    ctx.orders = [{ type: 'AirRecon', plane: 500, target: city.pos }];
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('airHeal');
+    ctx.orders = [];
+    view.aircraft[0].hp = 100;
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('airHeal');
+  });
+
+  it('teaches Heal on a damaged aircraft that is the turn\'s first open decision', async () => {
+    const { ctx, view, city } = await fixture();
+    view.units = view.units.filter((u) => u.owner !== view.me);
+    view.aircraft = [{ id: 500, owner: view.me, kind: 'Biplane', city: city.id, hp: 40, resting_heal: { total: 20, parts: [['Resting in its hangar', 20]] } }];
+    ctx.selection = { kind: 'air', id: 500 };
+    expect(advisorSuggestion(ctx, seen, [])).toMatchObject({ id: 'airHeal', steps: [{ target: { name: 'heal' } }] });
+  });
+
   it('teaches air controls and pings only when available', async () => {
     const { ctx, view, city } = await fixture();
     view.aircraft = [{ id: 500, owner: view.me, kind: 'Biplane', city: city.id, hp: 100 }];

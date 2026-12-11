@@ -37,7 +37,7 @@ export function AgeCardStack({ view, orders = [], errors = [], onPay, onCancel }
   const lead = open.find((c) => c.era === picked) ?? leadCard(cards);
   const refusal = agePaymentRefusal(orders, errors);
   const me = view.players.find((p) => p.id === view.me);
-  const effects = me ? ageEffects(me, '', true).filter((e) => e.kind !== 'treatise') : [];
+  const effects = me ? ageEffects(me, '', true).filter((e) => e.kind === 'levy') : [];
   if (!cards.length && !effects.length) return null;
   const newest = Math.max(0, ...cards.map((c) => c.era));
   return <section className="sidebar-objective age-cards" data-testid="era-hud" aria-label="Age cards">

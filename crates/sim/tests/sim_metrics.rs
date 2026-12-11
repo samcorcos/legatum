@@ -114,7 +114,7 @@ fn instrumented_metrics_match_replayed_tapes() {
                             .entry((player.0, *resource))
                             .or_insert(turn.turn);
                     }
-                    Event::PlayerEliminated { player } => {
+                    Event::PlayerEliminated { player, .. } => {
                         counts[3] += 1;
                         // Matches runner.rs's observe_events: the elimination's `by` names
                         // whoever took or razed the player's last city, found by scanning

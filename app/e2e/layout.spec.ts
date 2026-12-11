@@ -265,6 +265,20 @@ test(`${look} look: faction sheet cards stay readable without horizontal spill o
   await expect(stage).toBeVisible();
   await stage.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
   const sheet = stage.getByTestId('faction-sheet');
+  await stage.locator('[role="option"][data-faction="Random"]').click();
+  await expect(sheet.locator('.fs-sheet-name')).toHaveText('Random');
+  await page.evaluate(() => document.fonts.ready);
+  const candidates = sheet.getByRole('region', { name: 'Possible factions' });
+  const labels = await candidates.locator('.fs-random-seal b').evaluateAll((names) =>
+    names.map((name) => {
+      const text = document.createRange();
+      text.selectNodeContents(name);
+      return { name: name.textContent, spill: text.getBoundingClientRect().right - name.getBoundingClientRect().right };
+    }),
+  );
+  expect(labels.length).toBeGreaterThan(0);
+  for (const label of labels) expect(label.spill, `${label.name}: Random candidate text spills on a phone`).toBeLessThanOrEqual(1);
+
   for (const faction of ['Switzerland', 'Byzantium', 'Mongols'] as const) {
     const name = FACTION_INFO[faction].name;
     await page.getByRole('option', { name }).click();

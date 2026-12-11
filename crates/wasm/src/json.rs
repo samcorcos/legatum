@@ -182,9 +182,9 @@ fn migrate_legacy_walls(value: &mut Value) {
 
 pub const UPGRADABLE_RULES_VERSION: u32 = 49;
 
-/// Read a rules-49 to rules-132 saved state as a current (rules-133) one, for analysis that starts from
+/// Read a rules-49 to rules-135 saved state as a current (rules-136) one, for analysis that starts from
 /// recorded positions which cannot be regenerated (hill-climb do-no-harm states). `json` is a save
-/// (`save_version` 49 to 132) or a bare state line with no `save_version` (`audit_states` output; a
+/// (`save_version` 49 to 135) or a bare state line with no `save_version` (`audit_states` output; a
 /// line carrying `capitals_taken` is read as rules 49, any other as rules 50 or later). See
 /// `upgrade_value_from_49` and `upgrade_value_from_50` for what changes.
 pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
@@ -203,7 +203,7 @@ pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
         | Some(111) | Some(112) | Some(113) | Some(114) | Some(115) | Some(116) | Some(117)
         | Some(118) | Some(119) | Some(120) | Some(121) | Some(122) | Some(123) | Some(124)
         | Some(125) | Some(126) | Some(127) | Some(128) | Some(129) | Some(130) | Some(131)
-        | Some(132) => upgrade_value_from_50(v),
+        | Some(132) | Some(133) | Some(134) | Some(135) => upgrade_value_from_50(v),
         Some(49) => upgrade_value_from_49(v),
         Some(n) if n == u64::from(legatum_core::RULES_VERSION) => parse_state(json),
         Some(n) => Err(format!(
@@ -564,7 +564,12 @@ mod tests {
         // Rules 132: a strike scouts its target like a Recon (#1477); save shape unchanged.
         // Rules 133: a plan can hold one Upgrade Walls per stack left, and buying one keeps the
         // other queued copies (#1473); save shape unchanged.
-        assert_eq!(legatum_core::RULES_VERSION, 133);
+        // Rules 134: no city means elimination; the army turns barbarian rebel; save shape unchanged.
+        // Rules 135: based aircraft heal in their hangar on a turn with no order (#1498); save
+        // shape unchanged.
+        // Rules 136: the Inca pay the Tribute in Food: `Player::food_tribute` defaults to none and
+        // is omitted when none.
+        assert_eq!(legatum_core::RULES_VERSION, 136);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);
@@ -587,7 +592,7 @@ mod tests {
         );
         assert_eq!(state.cities[&city].producing, Some(grow), "{events:?}");
         let save = state_to_json(&state);
-        assert!(save.contains("\"save_version\":133"));
+        assert!(save.contains("\"save_version\":136"));
         assert!(!save.contains("capitals_taken"));
         assert!(
             state
@@ -598,12 +603,12 @@ mod tests {
         assert!(save.contains("\"Grow\""));
         assert_eq!(parse_state(&save).unwrap(), state);
         let mut old: Value = serde_json::from_str(&save).unwrap();
-        old["save_version"] = Value::from(132);
+        old["save_version"] = Value::from(135);
         assert!(
             parse_state(&old.to_string())
                 .unwrap_err()
                 .contains(&format!(
-                    "incompatible rules version: saved Some(132), current {}",
+                    "incompatible rules version: saved Some(135), current {}",
                     legatum_core::RULES_VERSION
                 ))
         );

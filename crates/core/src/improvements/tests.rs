@@ -1092,3 +1092,68 @@ fn fishing_boats_improve_fish_on_turn_one_and_upgrade_to_aquaculture() {
         s.player(P0).techs.contains(&t)
     }));
 }
+
+#[test]
+fn the_inca_are_not_offered_a_copper_mine_until_steam_power_gives_it_production() {
+    let (mut s, id) = game();
+    let copper = at(4, 4);
+    let iron = at(5, 4);
+    for (h, r) in [(copper, Resource::Copper), (iron, Resource::Iron)] {
+        let t = s.map.get_mut(h).unwrap();
+        t.terrain = Terrain::Hills;
+        t.resource = Some(r);
+        t.improved = false;
+    }
+    s.player_mut(P0).techs.insert(TechId::IronWorking);
+    let copper_mine = ProductionItem::Improvement {
+        improvement: ImprovementKind::Mine,
+        tile: copper,
+    };
+    let iron_mine = ProductionItem::Improvement {
+        improvement: ImprovementKind::Mine,
+        tile: iron,
+    };
+    let offered = |s: &GameState, wanted: ProductionItem| {
+        player_view(s, P0)
+            .cities
+            .iter()
+            .find(|c| c.id == id)
+            .unwrap()
+            .detail
+            .as_ref()
+            .unwrap()
+            .options
+            .iter()
+            .any(|o| o.item == wanted)
+    };
+    assert!(offered(&s, copper_mine), "Copper's Gold for Byzantium");
+    s.player_mut(P0).faction = Faction::Egypt;
+    assert!(offered(&s, copper_mine), "Egypt keeps Copper's Gold");
+    s.player_mut(P0).faction = Faction::Inca;
+    s.player_mut(P0).gold = 0;
+    // Mit'a: a Copper Mine only adds Gold, which the Inca do not have.
+    assert!(!offered(&s, copper_mine));
+    assert!(offered(&s, iron_mine), "a Mine on Iron supplies Iron");
+    assert!(blocker(&s, &s.cities[&id], ImprovementKind::Mine, copper).is_none());
+    // Steam Power adds Production to resource Mines: now it gives the Inca something.
+    s.player_mut(P0).techs.insert(TechId::SteamPower);
+    assert!(offered(&s, copper_mine));
+}
+
+#[test]
+fn deep_mine_card_lines_name_only_what_the_faction_can_use() {
+    use crate::data::tech_card_effects_for;
+    let line = |f| tech_card_effects_for(f, TechId::IronWorking);
+    assert_eq!(
+        line(Faction::Byzantium),
+        ["Mines upgrade: Deep Mine (+1 Gold on Copper, +1 Production on Iron and Coal)"]
+    );
+    assert_eq!(
+        line(Faction::Inca),
+        ["Mines upgrade: Deep Mine (+1 Production on Iron and Coal)"]
+    );
+    assert_eq!(
+        line(Faction::Egypt),
+        ["Mines upgrade: Deep Mine (+1 Gold on Copper)"]
+    );
+}

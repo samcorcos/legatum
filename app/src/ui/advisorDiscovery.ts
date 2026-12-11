@@ -6,7 +6,7 @@ import { dealsOn } from '../deals';
 import { empireTitle, headNameIfMet } from '../empires';
 import { coalitionTarget, joinButtonLabel, pactAgainst } from '../rivalWin';
 import { tombWorking } from '../goalCities';
-import { reconBlocker } from '../airWing';
+import { airState, airTurnsToHeal, reconBlocker } from '../airWing';
 import { upgradeCheck } from './UnitImprovements';
 import { pendingSpend } from './productionPurchases';
 import { isThreat, unqueuedTeams } from '../diplomacy';
@@ -15,7 +15,7 @@ import { reachTiles } from '../map/reach';
 import type { Order, PlayerView } from '../types';
 import type { AdvisorContext, AdvisorStep, Practice, Suggestion } from './advisorModel';
 
-export const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy', 'deals', 'quickTrade', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'breachWalls', 'harrying', 'coalition', 'waypoints'] as const;
+export const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy', 'deals', 'quickTrade', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'breachWalls', 'harrying', 'coalition', 'waypoints'] as const;
 export type DiscoveryId = typeof DISCOVERY_IDS[number];
 
 /** Using a feature is evidence it is known, even if its lesson was never displayed. */
@@ -313,6 +313,20 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
         [{ instruction, target: control('diplomacy') }],
         0,
       );
+    }
+  }
+  // A damaged aircraft with nothing to strike: teach Heal before Recon, since any order (Recon too) stops that turn's healing.
+  if (ctx.selection?.kind === 'air' && available('airHeal')) {
+    const plane = v.aircraft?.find((p) => p.id === ctx.selection!.id && p.owner === v.me);
+    const base = plane && cities.find((c) => c.id === plane.city);
+    const heal = plane?.resting_heal?.total ?? 0;
+    const turns = plane ? airTurnsToHeal(plane) : null;
+    const state = plane && base ? airState(v, base, plane, ctx.orders, ctx.local?.airHeld?.[v.me]) : null;
+    if (plane && turns && heal > 0 && state && (state.kind === 'guard' || state.kind === 'idle') && !state.healing && state.targets === 0
+      && !ctx.orders.some((o) => 'plane' in o && o.plane === plane.id)) {
+      return lesson('airHeal', 'Rest a damaged aircraft',
+        `It heals ${heal} health a turn while it rests in its hangar: full in ${turns} ${turns === 1 ? 'turn' : 'turns'}.`,
+        [{ instruction: `${click} Heal to rest it until full.`, key: ctx.touch ? undefined : 'H', target: control('heal') }], 0);
     }
   }
   if (ctx.selection?.kind === 'air' && available('airOperations')) {

@@ -205,9 +205,16 @@ export function resourceBenefitLines(r: Resource, known: readonly TechId[], fact
   const info = RESOURCE_INFO[r];
   const gain = nileYields(faction, improvementGain(r, known));
   const bonus = YIELD_WORD.filter(([k]) => gain[k]).map(([k, word]) => `+${gain[k]} ${word}`).join(', ');
-  const lines = bonus ? [`${bonus} with ${aWorks(r)}`] : info.class === 'Strategic' ? [] : ['Nothing to build here: you have no Production'];
+  const lines = bonus ? [`${bonus} with ${aWorks(r)}`] : info.class === 'Strategic' ? [] : [emptyBonusLine(r, faction)];
   if (info.class === 'Strategic') lines.push(`Supplies ${supplyPerDeposit(faction)} ${info.name} inside your borders, ${supplyPerDeposit(faction) + supplyPerMine(faction)} with ${aWorks(r)}`);
   return lines;
+}
+
+/** Why a resource gives this faction nothing to build: Egypt has no Production, the Inca use no Gold (core `improvements::gives_nothing`). */
+function emptyBonusLine(r: Resource, faction?: string): string {
+  // Steam Power gives every Mine +1 Production, so a Copper Mine is worth building for the Inca from then on.
+  if (faction === 'Inca') return r === 'Copper' ? `Nothing to build here until ${TECH_NAME.SteamPower}: the Inca use no Gold` : 'Nothing to build here: the Inca use no Gold';
+  return 'Nothing to build here: you have no Production';
 }
 
 /** "Coal: revealed by Machine Tools" for strategic resources the viewer can't see yet. */

@@ -63,6 +63,9 @@ it('rings modernization, aircraft recon and a supported teammate ping', () => {
   view.aircraft = [{ id: 500, owner: view.me, kind: 'Biplane', city: city.id, hp: 100 }];
   mounted.rerender(<AirWing city={city} view={view} planeId={500} />);
   expect(targetElement({ kind: 'control', name: 'airRecon' })?.textContent).toContain('Recon');
+  view.aircraft = [{ id: 500, owner: view.me, kind: 'Biplane', city: city.id, hp: 40, resting_heal: { total: 20, parts: [['Resting in its hangar', 20]] } }];
+  mounted.rerender(<AirWing city={city} view={view} planeId={500} />);
+  expect(targetElement({ kind: 'control', name: 'heal' })?.textContent).toContain('Heal');
   useGame.setState({ canPing: () => true });
   mounted.rerender(<PingControl />);
   expect(targetElement({ kind: 'control', name: 'ping' })?.textContent).toContain('Ping');

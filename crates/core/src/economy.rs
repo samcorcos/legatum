@@ -102,14 +102,25 @@ pub(crate) fn owner_tile_yields(
     })
 }
 
-/// What the tile would yield once its resource is improved: claim and release scoring.
+/// What the tile would yield once its resource is improved, in yields the owner can use: claim
+/// and release scoring.
 pub(crate) fn owner_tile_potential(
     state: &GameState,
     owner: PlayerId,
     tile: &crate::state::Tile,
 ) -> Yields {
     let player = state.player(owner);
-    crate::resources::tile_potential_yields(player.faction, tile, |t| player.techs.contains(&t))
+    let mut y = crate::resources::tile_potential_yields(player.faction, tile, |t| {
+        player.techs.contains(&t)
+    });
+    // The Inca have no Gold, so it never draws their borders.
+    if data::no_gold_rules(
+        state.setup.rule_experiments.faction_rules_off,
+        player.faction,
+    ) {
+        y.gold = 0;
+    }
+    y
 }
 
 /// Owned tiles within the work radius, in hex order, except tiles barbarians hold. (A city

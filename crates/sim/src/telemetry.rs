@@ -200,7 +200,7 @@ impl Collector {
             } if objective.to_ascii_lowercase().contains("captur") => {
                 self.capture_objective_turns.push((player.0, resolved_turn));
             }
-            Event::PlayerEliminated { player } => {
+            Event::PlayerEliminated { player, .. } => {
                 self.empire_flow.entry(player.0).or_default().eliminated_by =
                     self.last_city_captor.get(&player.0).copied();
             }

@@ -167,6 +167,8 @@ export interface ReportContext {
   cityNamed?(name: string): Hex | null;
   /** Where one of your idle buildings or units short of this resource is (the first in the supply's list), for "Show on map". */
   idleSupplyAt?(resource: Resource): Hex | null;
+  /** A unit's or aircraft's kind in the view before the turn that resolved (an upgrade's source), when known. */
+  unitKindBefore?(id: number): UnitKind | null;
   /** Names of the idle users, including aircraft in hangars, for the shortage report. */
   idleSupplyNames?(resource: Resource): string[];
   /** What a city's new population unlocked ("Settler"), from the post-turn view's forecasts. */
@@ -190,9 +192,13 @@ export function contextFromViews(before: PlayerView | null, after: PlayerView): 
       if (r.security && r.state === 'Alliance') treaties.set(r.security.id, r.state);
     }
   }
+  const kindsBefore = new Map<number, UnitKind>();
+  for (const u of before?.units ?? []) kindsBefore.set(u.id, u.kind);
+  for (const a of before?.aircraft ?? []) kindsBefore.set(a.id, a.kind);
   const team = after.players.filter((p) => p.team === after.team).map((p) => p.id);
   return {
     me: after.me,
+    unitKindBefore: (id) => kindsBefore.get(id) ?? null,
     // An unmet empire's faction stays hidden: its units and buildings take their generic names.
     playerFaction: (id) => (unmetPlayer(after, id) ? undefined : players.get(id)?.faction),
     eraName: (era) => after.eras?.find((x) => x.era === era)?.name,
@@ -1203,7 +1209,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       });
     }
     case 'CampaignStalled':
-      return line('orders', `Campaign of ${e.city_name} has stalled: ${CAMPAIGN_STALL_TURNS} turns without harming the city. Keep attacking, send more units, or take command yourself.`, {
+      return line('orders', `Campaign of ${e.city_name} has stalled: ${CAMPAIGN_STALL_TURNS} turns without harming the city. Keep attacking, send more units, or give orders yourself.`, {
         players: [e.owner], weight: 2, tone: toneFor(e.owner, false), icon: 'mark-campaign',
       });
     case 'UnitDisbanded':
@@ -1480,6 +1486,13 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         players: [e.player], weight: 1, tone: 'neutral',
       });
     }
+    case 'TributeBegun': {
+      const name = ctx.eraName?.(e.era);
+      const own = e.player === ctx.me;
+      return line('victory', `${who(ctx, e.player)} began paying the Tribute of ${name ? `the ${ageName(name)}` : `Age ${e.era}`}: ${e.price} Food. ${own ? 'Your' : 'Its'} cities don't grow until it is paid.`, {
+        players: [e.player], weight: 1, tone: 'neutral',
+      });
+    }
     case 'LevyEnded':
       return line('victory', e.player === ctx.me ? 'Your Levy ended. Your strategic resources supply your units again.' : `${possessive(ctx, e.player)} Levy ended. Its strategic resources supply its units again.`, {
         players: [e.player], weight: 1, tone: toneFor(e.player),
@@ -1687,10 +1700,17 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         players: [e.owner],
         icon: ctx.unitKind(e.unit) ? unitIconName(ctx.unitKind(e.unit)!, ctx.playerFaction?.(e.owner)) : undefined,
       });
-    case 'UnitUpgraded':
-      return line('economy', `${unitLabel(ctx, e.unit, e.owner)} upgraded to ${itemName({ kind: 'Unit', unit: e.to }, ctx.playerFaction?.(e.owner))} for ${e.gold} Gold`, {
+    case 'UnitUpgraded': {
+      // The after-turn view already shows the new kind, so the source comes from the view before;
+      // with no earlier view (or the same name) the line names no source rather than "X upgraded to X".
+      const to = itemName({ kind: 'Unit', unit: e.to }, ctx.playerFaction?.(e.owner));
+      const from = ctx.unitKindBefore?.(e.unit) ?? null;
+      const source = from && unitName(ctx, e.unit, e.owner, from) !== to ? from : null;
+      const subject = source ? unitLabel(ctx, e.unit, e.owner, source) : `${possessive(ctx, e.owner)} unit`;
+      return line('economy', `${subject} upgraded to ${to} for ${e.gold} Gold`, {
         players: [e.owner],
       });
+    }
     case 'OrderFailed': {
       const production = cityProductionFailure(e.reason);
       if (production) {
@@ -1717,7 +1737,12 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     }
     case 'PlayerEliminated': {
       const name = who(ctx, e.player);
-      return line('victory', e.player === ctx.me ? 'You have been eliminated' : `${name} ${pluralPeople(name) ? 'have' : 'has'} been eliminated`, {
+      const mine = e.player === ctx.me;
+      const fallen = mine ? 'You have been eliminated' : `${name} ${pluralPeople(name) ? 'have' : 'has'} been eliminated`;
+      const rebels = e.rebels ?? 0;
+      const their = mine ? 'your' : pluralPeople(name) ? 'their' : 'its';
+      const rose = rebels === 0 ? '' : ` and ${rebels} of ${their} units became ${rebels === 1 ? 'a barbarian rebel' : 'barbarian rebels'}`;
+      return line('victory', fallen + rose, {
         players: [e.player],
         weight: 2,
         tone: toneFor(e.player, false),

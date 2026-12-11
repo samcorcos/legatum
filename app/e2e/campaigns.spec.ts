@@ -110,10 +110,18 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
         { type: 'CampaignEnded', owner: v.me, city, city_name: name, reason: 'Taken', turns: 6, lost: 1, army: horses.slice(1) },
       ]] } as never });
     }, { city, horses });
-    await expect(page.getByTestId('campaign-stalled')).toBeVisible();
+    const stalled = page.getByTestId('campaign-stalled');
+    await expect(stalled).toContainText('give orders yourself');
+    await expect(stalled.locator('.campaign-seal')).toBeVisible();
+    await expect(stalled.getByRole('button', { name: 'Give orders myself' })).toBeVisible();
+    // The dispatch's focused button owns Return: the turn's call to action steps back and drops its key chip.
+    await expect(page.locator('.turn-action-dock .cta')).toHaveClass(/stepped/);
+    await expect(page.locator('.turn-action-dock .cta .kbd')).toHaveCount(0);
     await shot('4-stalled');
     await page.getByTestId('campaign-stalled').getByRole('button', { name: 'Keep attacking' }).click();
-    await expect(page.getByTestId('campaign-fallen')).toContainText('has fallen');
+    const fallen = page.getByTestId('campaign-fallen');
+    await expect(fallen).toContainText('has fallen');
+    await expect(fallen.locator('.campaign-seal')).toBeVisible();
     await shot('5-fallen');
   });
 }
@@ -232,3 +240,42 @@ test('campaign offer: the longest card (walled city, defenders, mixed and hurt a
   await fitsWhole(page);
   await page.screenshot({ path: info.outputPath('worst-1000x600.png') });
 });
+
+/** The offer's box and the target city's banner on screen, in viewport pixels. */
+const offerAndBanner = (page: Page, city: number) => page.evaluate((city) => {
+  const w = window as unknown as { legatumMap: { banners: { city: number; cover: { x: number; y: number; w: number; h: number } }[] } };
+  const canvas = document.querySelector('[data-game-map]')!.getBoundingClientRect();
+  const b = w.legatumMap.banners.find((x) => x.city === city)?.cover;
+  const card = document.querySelector('[data-testid="campaign-launch"]')!.getBoundingClientRect();
+  return { card: { l: card.left, r: card.right, t: card.top, b: card.bottom },
+    banner: b ? { l: canvas.left + b.x, r: canvas.left + b.x + b.w, t: canvas.top + b.y, b: canvas.top + b.y + b.h } : null };
+}, city);
+
+for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) {
+  test(`campaign offer: stands clear of its city's banner at ${size.width}x${size.height}`, async ({ page }, info) => {
+    const { horses, spare, city } = await start(page, size);
+    await orderAt(page, horses, city);
+    await expect(launchCard(page)).toBeVisible();
+    // Note where the card stands, put it away, and pan the map so the city stands just under that place.
+    const box = await launchCard(page).boundingBox();
+    await launchCard(page).getByRole('button', { name: 'Not now' }).click();
+    await expect(launchCard(page)).toHaveCount(0);
+    await page.evaluate(({ city, x, y }) => {
+      const w = window as unknown as { legatumMap: { toScreen(h: { q: number; r: number }): { x: number; y: number }; camera: { x: number; y: number; zoom: number }; redraw(): void } };
+      const s = S();
+      const pos = s.views![s.seat]!.cities.find((c) => c.id === city)!.pos;
+      const at = w.legatumMap.toScreen(pos);
+      w.legatumMap.camera.x += (at.x - x) / w.legatumMap.camera.zoom;
+      w.legatumMap.camera.y += (at.y - y) / w.legatumMap.camera.zoom;
+      w.legatumMap.redraw();
+    }, { city, x: box!.x + box!.width / 2 - (await page.locator('[data-game-map]').first().boundingBox())!.x, y: box!.y + box!.height / 3 - (await page.locator('[data-game-map]').first().boundingBox())!.y });
+    // Another unit sent there brings the offer back, and the map glides once to bring the city out beside it.
+    await orderAt(page, [spare], city);
+    await expect(launchCard(page)).toContainText('4 Horsemen');
+    await expect.poll(async () => {
+      const { card, banner } = await offerAndBanner(page, city);
+      return !!banner && !(card.l < banner.r && banner.l < card.r && card.t < banner.b && banner.t < card.b);
+    }).toBe(true);
+    await page.screenshot({ path: info.outputPath(`${size.width}x${size.height}-offer-clear-of-city.png`) });
+  });
+}

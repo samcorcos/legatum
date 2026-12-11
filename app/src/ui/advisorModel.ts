@@ -24,7 +24,9 @@ import type { TurnReport } from '../store';
 export const ADVISOR_KEY = 'legatum.first-game-hints.v2';
 export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyCity' | 'buyItem' | 'automate' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'cities' | 'egyptGrow' | 'ageCardPay' | 'ageCard' | 'openCity'; value?: string } | null;
 export interface AdvisorStep { instruction: string; key?: string; target: AdvisorTarget }
-export interface Suggestion { id: string; title: string; why: string; /** A second, quieter line: how a rule works, for the first showings. */ detail?: string; steps: AdvisorStep[]; current: number; acknowledge?: boolean; tip?: boolean }
+export interface Suggestion { id: string; title: string; why: string; /** A second, quieter line: how a rule works, for the first showings. */ detail?: string; steps: AdvisorStep[]; current: number; acknowledge?: boolean; tip?: boolean;
+  /** Map tiles the card names (an enemy army): its placement keeps them in view where it can. */
+  keepClear?: Hex[] }
 export interface AdvisorContext {
   view: PlayerView;
   orders: Order[];
@@ -443,7 +445,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
     const d = unanswered, id = `answer:${d.kind}:${'id' in d ? d.id : ''}`;
     if (d.kind === 'air' && ctx.selection?.kind === 'air' && ctx.selection.id === d.id) {
       const discovery = discoverySuggestion({ ...ctx, orders, errors: [] }, seen, skipped, practice);
-      if (discovery?.id === 'airOperations') return discovery;
+      if (discovery?.id === 'airOperations' || discovery?.id === 'airHeal') return discovery;
     }
     const peace = d.kind === 'diplomacy' && v.diplomacy.proposals.some((p) => p.id === d.id && (p.kind ?? 'Peace') === 'Peace');
     // Inside Research the turn's button is under the takeover: name only what is on screen, its Close.

@@ -1576,7 +1576,8 @@ dialog.settings-modal {
 }
 .act-pair .act-wrap:first-child { min-width: 0; }
 .act-pair .act-wrap:first-child .act { width: 100%; min-width: 0; }
-.act-pair .act-wrap:first-child .act:not(.primary) { background: var(--panel-2); border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+/* The lead emphasis belongs to the hold button (Fortify, Sleep, Wait, Stay on guard); a pair without one (.no-hold) has no lead. */
+.act-pair:not(.no-hold) .act-wrap:first-child .act:not(.primary) { background: var(--panel-2); border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
 .act-pair .act-wrap:last-child .act { flex: none; }
 .act-reason {
   margin: 4px 2px 0;

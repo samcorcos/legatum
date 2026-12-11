@@ -24,6 +24,8 @@ export function benefitLine(entry: TechCardUnlock): string {
     .replace(/^Wheat Farms and Pastures upgrade: .*\(\+1 Food\)$/, 'Wheat Farm/Pasture +1 Food')
     .replace(/^Mines upgrade: .*\(\+1 Production\)$/, 'Mines +1 Production')
     .replace(/^Mines upgrade: Deep Mine \(\+1 Gold on Copper, \+1 Production on Iron and Coal\)$/, 'Mines +1 Production, Copper +1 Gold')
+    .replace(/^Mines upgrade: Deep Mine \(\+1 Production on Iron and Coal\)$/, 'Iron and Coal Mines +1 Production')
+    .replace(/^Mines upgrade: Deep Mine \(\+1 Gold on Copper\)$/, 'Copper Mines +1 Gold')
     .replace(/^Quarries upgrade: .*\(\+1 Production\)$/, 'Quarries +1 Production')
     .replace(/^Siege: full damage to Walls up to level (\w+)$/, 'Siege: Walls $1')
     .replace(/^Units can (?:buy|equip) Siege: full damage to Walls level I$/, 'Equip Siege: Walls I')

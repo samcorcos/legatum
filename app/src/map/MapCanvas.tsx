@@ -32,6 +32,7 @@ import { useLandSound } from './useLandSound';
 import { battleSoundCues } from '../feel/battleSound';
 import { SettlementCard, SettlementDetails } from './SettlementCard';
 import { PING_PULSE_MS, pingsFor } from '../teamPing';
+import { UNFURL_MS, newlyNamed, unfurlAt } from './ribbonUnfurl';
 import type { PingMark } from './pingDraw';
 import { arrowAt, battleCues, cuesAt, ARROW_FADE_MS, ARROW_HOLD_MS, CUE_FADE_MS, CUE_HOLD_MS, type MapCue, type ReportArrow } from './cues';
 import { UNIT_ACTIONS, orderUnit } from '../orders';
@@ -224,8 +225,21 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const canPing = useGame((s) => s.canPing());
   const livePings = useMemo(() => pingsFor(views ? views[seat] : null, allPings), [views, seat, allPings]);
   const pingSeen = useRef(new Map<string, number>());
+  // Name ribbons that unfurl once (ribbonUnfurl.ts): veterans named since the last view wait until first drawn, then open.
+  const ribbonWait = useRef(new Set<number>());
+  const ribbonStart = useRef(new Map<number, number>());
+  const ribbonLast = useRef<{ seat: number; units: PlayerView['units'] } | null>(null);
   const busy = useGame((s) => s.busy);
   const view: PlayerView | null = views ? views[seat] : null;
+  // Noted as the view arrives (not in an effect), so the draw loop never shows a new name open for a frame first.
+  if (view && (ribbonLast.current?.units !== view.units || ribbonLast.current.seat !== seat)) {
+    const last = ribbonLast.current;
+    if (!last || last.seat !== seat) { ribbonWait.current.clear(); ribbonStart.current.clear(); }
+    else for (const id of newlyNamed(last.units, view.units)) ribbonWait.current.add(id);
+    const here = new Set(view.units.map((u) => u.id));
+    for (const id of [...ribbonWait.current]) if (!here.has(id)) ribbonWait.current.delete(id);
+    ribbonLast.current = { seat, units: view.units };
+  }
   // A goal action, while it is weighed or ordered: the Great Migration's shrinking cities and released tiles,
   // the warbands's cities and camps. A veteran's retirement marks the valid Agoge cities (below).
   const swarmOpen = useGame((s) => s.goalDialog === 'Swarm' || !!(s.orders[s.seat] ?? []).find((o) => o.type === 'Action' && o.action.action === 'Swarm'));
@@ -990,10 +1004,23 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         if (age < PING_PULSE_MS) pingLive = true;
         pingMarks.push({ hex: p.hex, color: mapPlayerColor(p.from), age, own: p.from === f.view.me });
       }
+      // A newly named veteran's ribbon: closed until first drawn, then it opens over UNFURL_MS (none with motion off).
+      if (still && (ribbonWait.current.size || ribbonStart.current.size)) { ribbonWait.current.clear(); ribbonStart.current.clear(); }
+      let ribbonLive = false;
+      let ribbonUnfurl: Map<number, number> | undefined;
+      if (ribbonWait.current.size || ribbonStart.current.size) {
+        ribbonUnfurl = new Map();
+        for (const id of ribbonWait.current) ribbonUnfurl.set(id, 0);
+        for (const [id, at] of ribbonStart.current) {
+          if (t - at >= UNFURL_MS) { ribbonStart.current.delete(id); continue; }
+          ribbonLive = true;
+          ribbonUnfurl.set(id, unfurlAt(t - at));
+        }
+      }
       const celebrating = !still && !!f.celebration.active && t - celebStarted < EFFECT_MS + 50;
       // One full unclipped frame after any full-frame animation/effect ends so movement reach
       // (suppressed while unitPos.size > 0) and cleared overlays repaint across the whole map.
-      const fullMotion = animating || celebrating || cueLive || arrowLive || pingLive;
+      const fullMotion = animating || celebrating || cueLive || arrowLive || pingLive || ribbonLive;
       const motionEnding = fullMotionEnding(hadFullMotion, fullMotion);
       hadFullMotion = fullMotion;
       const siegePulse = !still && f.siege.size > 0 && t - lastPulse > 33;
@@ -1009,7 +1036,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         smoulderTick = hasVisibleSmoulder(f.view.cities, cam.current, size.current.w, size.current.h);
       }
       const hoverMoved = hoverDirty.current && !dirty.current;
-      if (!dirty.current && !hoverMoved && !animating && !motionEnding && !pulse && !cueLive && !arrowLive && !pingLive && !celebrating && !orderConfirmLive && !confirmClean && !fogRevealLive && !fogRevealClean && !siegePulse && !smoulderTick && !idleTick) {
+      if (!dirty.current && !hoverMoved && !animating && !motionEnding && !pulse && !cueLive && !arrowLive && !pingLive && !ribbonLive && !celebrating && !orderConfirmLive && !confirmClean && !fogRevealLive && !fogRevealClean && !siegePulse && !smoulderTick && !idleTick) {
         // Only the terrain wants this frame: paint a stage of it and draw the map once a chunk is whole. Redrawing
         // the whole map for every stage cost a slow machine more than the painting did.
         if (!terrainWaiting || !stepTerrain()) return;
@@ -1021,7 +1048,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       // smoke, idle life): repaint just their boxes, with the rest of the map's clock held. A full redraw of a crowded
       // late-game map 20 to 30 times a second only for these kept the main thread busy and made hover and clicks lag.
       // The pointer reaching a new tile is the same kind of frame: the old and new hover marks and routes are a few boxes.
-      const pulseOnly = !(spriteIdleActive && idleTick) && (pulse || siegePulse || smoulderTick || idleTick || hoverMoved || orderConfirmLive || confirmClean || fogRevealLive || fogRevealClean) && !dirty.current && !animating && !motionEnding && !cueLive && !arrowLive && !pingLive && !celebrating
+      const pulseOnly = !(spriteIdleActive && idleTick) && (pulse || siegePulse || smoulderTick || idleTick || hoverMoved || orderConfirmLive || confirmClean || fogRevealLive || fogRevealClean) && !dirty.current && !animating && !motionEnding && !cueLive && !arrowLive && !pingLive && !ribbonLive && !celebrating
         && (!pulse || !!lastRing) && (!(siegePulse || smoulderTick) || lastAmbient.length > 0);
       const drawT = pulseOnly ? lastFullT : t;
       if (!pulseOnly) lastFullT = t;
@@ -1115,7 +1142,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         for (const box of clipBoxes) ctx.rect(box.x, box.y, box.w, box.h);
         ctx.clip();
       }
-      const { pending, labelRects, bannerRects, bannerHits: hits, liftedHits: lifted, idle: idleSeen, spriteIdle: spriteIdleSeen, ring, ambient } = draw(ctx, {
+      const { pending, labelRects, bannerRects, bannerHits: hits, liftedHits: lifted, idle: idleSeen, spriteIdle: spriteIdleSeen, ring, ambient, ribbonIds } = draw(ctx, {
         view: f.view,
         cam: cam.current,
         width: size.current.w,
@@ -1149,6 +1176,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         cityBuilds: f.cityBuilds,
         cues: f.cues ? cuesAt(f.cues.list, cueElapsed, still, cueDelay) : [],
         pings: pingMarks,
+        ribbonUnfurl,
         reportArrow: (drawnArrow.current = f.arrow ? arrowAt(f.arrow, t - f.arrow.start) : null),
         celebration: !still && f.celebration.active && t >= celebStarted ? { moment: f.celebration.active, elapsed: t - celebStarted, reduced: still, targets: celebrationTargets.current } : undefined,
         rangedTiles: f.rangedTiles,
@@ -1176,6 +1204,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         reducedMotion: still,
       });
       if (pulseOnly) ctx.restore();
+      // A waiting ribbon drawn (closed) this frame starts opening now; the next frame picks it up.
+      if (ribbonWait.current.size) for (const id of ribbonIds) if (ribbonWait.current.delete(id)) { ribbonStart.current.set(id, t); dirty.current = true; }
       lastRing = ring ?? null;
       // A new route is a new box for the pulse frames to repaint.
       if (!pulseOnly || hoverMoved) lastAmbient = ambient;

@@ -25,7 +25,7 @@ fn queue(state: &mut GameState, id: CityId, unit: UnitKind) {
 #[test]
 fn concurrent_settler_forecasts_use_costs_in_city_resolution_order() {
     let mut s = test_state(24, 16);
-    spawn_unit(&mut s, P2, UnitKind::Settler, at(20, 12));
+    add_city(&mut s, P2, at(20, 12), 1);
     let first = add_city(&mut s, P0, at(5, 5), 2);
     let second = add_city(&mut s, P0, at(12, 5), 2);
     s.turn = 100;
@@ -89,7 +89,7 @@ fn concurrent_settler_forecasts_use_costs_in_city_resolution_order() {
 #[test]
 fn growth_forecast_uses_food_retained_after_settler_completion() {
     let mut s = test_state(16, 12);
-    spawn_unit(&mut s, P2, UnitKind::Settler, at(14, 10));
+    add_city(&mut s, P2, at(14, 10), 1);
     let pos = at(5, 5);
     let id = add_city(&mut s, P0, pos, 3);
     // Grassland center plus desert ring one: four food. The Settler's pop 3 to 2 loses nothing
@@ -279,7 +279,7 @@ fn idle_waste_uses_the_idle_cap_and_preserves_existing_overflow() {
 fn starvation_forecast_matches_the_turn_a_population_is_lost() {
     for stored in [0, 3, 7] {
         let mut s = test_state(16, 12);
-        spawn_unit(&mut s, P2, UnitKind::Settler, at(14, 10));
+        add_city(&mut s, P2, at(14, 10), 1);
         let id = add_city(&mut s, P0, at(5, 5), 3);
         for t in &mut s.map.tiles {
             t.terrain = Terrain::Desert;

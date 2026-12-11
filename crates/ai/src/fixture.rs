@@ -212,6 +212,7 @@ impl ViewBuilder {
                 sakoku_turns: None,
                 levy: None,
                 treatise: None,
+                food_tribute: None,
                 tomb_work: false,
                 tomb_turns: 0,
                 goal_rule: None,
@@ -467,6 +468,7 @@ impl ViewBuilder {
             upgrade_cost: None,
             upgrade_options: Vec::new(),
             unsupplied: None,
+            resting_heal: Default::default(),
         });
         self
     }

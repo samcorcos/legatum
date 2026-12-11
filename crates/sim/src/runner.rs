@@ -371,7 +371,7 @@ fn observe_events(
                 *early_war_captures += 1;
             }
         }
-        if let Event::PlayerEliminated { player } = event {
+        if let Event::PlayerEliminated { player, .. } = event {
             let by = events[..index].iter().rev().find_map(|event| match event {
                 Event::CityCaptured { from, to, .. } if from == player => Some(to.0),
                 Event::CityRazed {
@@ -1982,6 +1982,7 @@ mod tests {
             },
             Event::PlayerEliminated {
                 player: PlayerId(1),
+                rebels: 0,
             },
             Event::UnitDestroyed {
                 unit: UnitId(1),

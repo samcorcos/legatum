@@ -655,6 +655,8 @@ export interface PlayerPublic {
   levy?: { until: number; resources: Resource[] } | null;
   /** A Treatise being paid (public): this empire's Science goes to it, not to research. */
   treatise?: { era: number; price: number; paid: number } | null;
+  /** An Inca Tribute being paid in Food (public): this empire's cities don't grow until it is paid. */
+  food_tribute?: { era: number; price: number; paid: number } | null;
   tomb_work?: boolean;
   /** Turn ends of work this empire has put toward its Royal Tomb (public; kept across a pause, absent at 0). */
   tomb_turns?: number;
@@ -789,6 +791,8 @@ export type ObjectiveFamily = 'Pay' | 'Fight';
 /** What a World Age card costs (core `objectives::Price`). */
 export type AgePrice =
   | { price: 'Gold'; amount: number }
+  /** The Inca (no Gold) pay a Tribute in Food: their cities don't grow until it is paid. */
+  | { price: 'Food'; amount: number }
   | { price: 'Science'; amount: number }
   | { price: 'Veterans'; units: number; level: number }
   | { price: 'Supply'; resources: Resource[]; turns: number }
@@ -1580,6 +1584,7 @@ export type Event =
   | { type: 'EraObjectiveScored'; player: PlayerId; era: number; slot: number; objective: string; vp?: number; how?: string }
   /** An empire starts paying a Treatise: its Science goes to the card until `price` is paid. Public. */
   | { type: 'TreatiseBegun'; player: PlayerId; era: number; price: number; paid: number }
+  | { type: 'TributeBegun'; player: PlayerId; era: number; price: number }
   /** An empire's Levy ended. Public. */
   | { type: 'LevyEnded'; player: PlayerId }
   /** World Ages: an Age began, so its card is open to every empire. `era` is 1-based; `first` entered it first. Public. */
@@ -1622,7 +1627,7 @@ export type Event =
   | { type: 'SpartaKillHeal'; player: PlayerId; unit: UnitId; victim_owner: PlayerId; unit_kind: UnitKind; hp_healed: number }
   | { type: 'SpartaConquest'; city: CityId; player: PlayerId; units_healed: number }
   | { type: 'OrderFailed'; player: PlayerId; reason: string }
-  | { type: 'PlayerEliminated'; player: PlayerId }
+  | { type: 'PlayerEliminated'; player: PlayerId; rebels?: number }
   /** A team reached its VP target and now has to hold it for `turns_needed` turns. Public to every player. */
   | { type: 'VictoryHoldStarted'; team: TeamId; vp: number; target: number; turns_needed: number }
   /** A team that was holding its VP target dropped below it (or was eliminated): its count is back to zero. Public. */
@@ -1774,7 +1779,7 @@ export interface DevelopmentForecast {
 /** An aircraft in a city's hangar (core `view::AircraftView`). */
 /** Core `view::AircraftUpgradeOption`: a line the aircraft can upgrade along now (`via`, the order's `to`), the form it becomes and the Gold. */
 export interface AircraftUpgradeOption { via: UnitKind; to: UnitKind; cost: number }
-export interface AircraftView { id: UnitId; owner: PlayerId; kind: UnitKind; city: CityId; hp: number; level?: number; xp?: number | null; xp_next?: number | null; upgrade_cost?: number | null; upgrade_options?: AircraftUpgradeOption[]; unsupplied?: Resource | null }
+export interface AircraftView { id: UnitId; owner: PlayerId; kind: UnitKind; city: CityId; hp: number; level?: number; xp?: number | null; xp_next?: number | null; upgrade_cost?: number | null; upgrade_options?: AircraftUpgradeOption[]; unsupplied?: Resource | null; /** What it regains on a turn it rests in its hangar (no order, no interception). */ resting_heal?: Breakdown }
 export interface AirSightingView { owner: PlayerId; kind: UnitKind; city: CityId }
 export interface AirContactView { owner: PlayerId; kind?: UnitKind | null; turn: number; city?: CityId | null }
 

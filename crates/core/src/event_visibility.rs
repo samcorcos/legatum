@@ -189,6 +189,7 @@ pub fn visible_events(
                 Event::EraObjectiveScored { .. }
                 | Event::AgeBegan { .. }
                 | Event::TreatiseBegun { .. }
+                | Event::TributeBegun { .. }
                 | Event::LevyEnded { .. } => true,
                 Event::GreatWorkCompleted { .. }
                 | Event::GreatWorkLost { .. }
@@ -370,8 +371,8 @@ mod tests {
     fn enemy_movement_redacts_hidden_endpoints_and_drops_steps_behind_fog() {
         let setup = GameSetup::standard(7, [Faction::India, Faction::Byzantium]);
         let mut state = blank_game(&setup, Map::new(48, 32, Terrain::Grassland));
-        spawn_unit(&mut state, PlayerId(0), UnitKind::Settler, Hex::new(20, 20));
-        spawn_unit(&mut state, PlayerId(2), UnitKind::Settler, Hex::new(30, 5));
+        crate::view::tests::add_city(&mut state, PlayerId(0), Hex::new(20, 20), 1);
+        crate::view::tests::add_city(&mut state, PlayerId(2), Hex::new(30, 5), 1);
         spawn_unit(&mut state, PlayerId(0), UnitKind::Spearman, Hex::new(5, 5));
         let enemy = spawn_unit(&mut state, PlayerId(2), UnitKind::Scout, Hex::new(7, 5));
         update_explored(&mut state);

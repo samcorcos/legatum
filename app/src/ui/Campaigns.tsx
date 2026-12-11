@@ -1,7 +1,8 @@
 // Campaigns on screen: the offer when units are sent at one enemy city, the army card on a member's
 // unit card, the This Turn row, and the dispatch when a campaign ends or stalls.
-import { useState } from 'react';
-import { useGame } from '../store';
+import { useLayoutEffect, useRef } from 'react';
+import { create } from 'zustand';
+import { isReadOnlyObserver, useGame } from '../store';
 import type { CityId, CityView, Event, Order, PlayerView, UnitId, UnitView } from '../types';
 import {
   CAMPAIGN_GATHER_RADIUS, CAMPAIGN_OFFER_AT, CAMPAIGN_STALL_TURNS, PHASES, PREPARED_PERCENT, PREPARED_TURNS, campaignChoiceFor, campaignOf, campaignOffer, campaignPhase,
@@ -15,6 +16,8 @@ import { Bar, Icon } from './bits';
 import { feel } from '../feel';
 import { OnOffRow } from './OnOffRow';
 import { usePhoneLayout } from './usePhoneLayout';
+import { centerOnWorld, mapViewport } from '../map/camera';
+import { tileOnScreen } from '../map/screenPos';
 import './Campaigns.css';
 
 const st = () => useGame.getState();
@@ -130,6 +133,33 @@ function ArmyRows({ view, units }: { view: PlayerView; units: UnitView[] }) {
 }
 
 /**
+ * The offer never covers its own target: when the city (and its banner above it) would sit under the card, the map
+ * glides once, each time the offer appears, to bring the city out beside it, on a side no panel covers. The free map between the side panels is
+ * rarely much wider than the card, so moving the card instead would not clear the city.
+ */
+function useClearOf(card: React.RefObject<HTMLElement | null>, target: { q: number; r: number } | null) {
+  const panned = useRef<string | null>(null);
+  const q = target?.q, r = target?.r;
+  useLayoutEffect(() => {
+    if (q === undefined || r === undefined) { panned.current = null; return; }
+    const key = `${q},${r}`;
+    if (panned.current === key) return;
+    const el = card.current, at = tileOnScreen({ q, r }), view = mapViewport();
+    if (!el || !at || !view) return;
+    panned.current = key;
+    const box = el.getBoundingClientRect();
+    // The city's name banner rides above its tile and is wider than it.
+    const reachX = at.radius * 3, reachY = at.radius * 2;
+    if (at.y < box.top - reachY || at.y > box.bottom + reachY || at.x + reachX <= box.left || at.x - reachX >= box.right) return;
+    const panels = [...document.querySelectorAll('.game .unit-panel, .game .city-panel, .game .leader-ribbon, .game .lr-popover, .game .sidebar-goal, .game .turn-action-dock, .game .turn-details, .minimap')]
+      .map((e) => e.getBoundingClientRect()).filter((p) => p.width > 0 && p.top < at.y + reachY && p.bottom > at.y - reachY);
+    const spots = [box.right + reachX + 8, box.left - reachX - 8].sort((x, y) => Math.abs(x - at.x) - Math.abs(y - at.x));
+    const to = spots.find((x) => x - reachX >= 0 && x + reachX <= innerWidth && !panels.some((p) => p.left < x + reachX && p.right > x - reachX)) ?? spots[0]!;
+    centerOnWorld(view.x - (to - at.x) / view.zoom, view.y, true);
+  }, [card, q, r]);
+}
+
+/**
  * The offer, when 3 units are headed for one enemy city (or any unit for a city a campaign already attacks). Nothing
  * here has focus, so Return keeps its turn meaning: only a click on Launch starts a campaign. Not now holds the offer
  * back until another unit is sent there; Stop offering turns offers off (Settings turns them back on).
@@ -139,16 +169,17 @@ export function CampaignLaunch() {
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const declined = useGame((s) => s.campaignDeclined);
   const enabled = useCampaignOffers((s) => s.enabled);
-  if (!view) return null;
-  const offer = campaignOffer(view, orders, declined, enabled);
-  if (!offer) return null;
+  const offer = view ? campaignOffer(view, orders, declined, enabled) : null;
+  const card = useRef<HTMLDivElement>(null);
+  useClearOf(card, offer?.city.pos ?? null);
+  if (!view || !offer) return null;
   const { city, units, joining } = offer;
   const foes = inTheWay(view, orders, city);
   const d = defence(city);
   const decline = () => st().set({ campaignDeclined: [...declined, { city: city.id, units: units.map((u) => u.id) }] });
   const stop = () => { useCampaignOffers.getState().setEnabled(false); feel.select(); };
   const walls = city.walls && !city.walls_breached ? `Level ${city.walls_level ?? 1}` : 'None';
-  return <div className="campaign-launch" role="dialog" aria-labelledby="campaign-launch-title" data-testid="campaign-launch">
+  return <div ref={card} className="campaign-launch" role="dialog" aria-labelledby="campaign-launch-title" data-testid="campaign-launch">
     <div className="campaign-body">
       <div className="campaign-head">
         <Icon name="mark-campaign" size={26} className="campaign-seal" />
@@ -181,27 +212,42 @@ export function CampaignLaunch() {
 
 type Dispatch = Extract<Event, { type: 'CampaignEnded' | 'CampaignStalled' }>;
 
+/** How many of this turn report's dispatches the player has closed. */
+const useDispatchSeen = create<{ report: unknown; n: number }>(() => ({ report: null, n: 0 }));
+
+/** The dispatch on screen now, if any: they wait for the turn report to close, then show one at a time. */
+function useOpenDispatch(): { e: Dispatch; close: () => void } | null {
+  const me = useGame((s) => s.views?.[s.seat]?.me);
+  const report = useGame((s) => s.report);
+  const events = useGame((s) => s.report?.events[s.seat]);
+  const reportOpen = useGame((s) => s.reportOpen);
+  const seen = useDispatchSeen();
+  if (me === undefined || !report || !events || reportOpen) return null;
+  const all = events.filter((e): e is Dispatch => ((e.type === 'CampaignEnded' && e.reason === 'Taken') || e.type === 'CampaignStalled') && e.owner === me);
+  const done = seen.report === report ? seen.n : 0;
+  const e = all[done];
+  return e ? { e, close: () => useDispatchSeen.setState({ report, n: done + 1 }) } : null;
+}
+
+/** A campaign dispatch is open: its focused button owns Return, so the turn's call to action steps back (SeatBar). */
+export function useCampaignDispatchUp(): boolean {
+  const observer = useGame(isReadOnlyObserver);
+  return useOpenDispatch() !== null && !observer;
+}
+
 /** After the turn: a city fallen (with the army's next target) or a campaign stalled. */
 export function CampaignDispatch() {
   const view = useGame((s) => s.views?.[s.seat]);
-  const report = useGame((s) => s.report);
-  const events = useGame((s) => s.report?.events[s.seat]);
-  // After the report: the dispatch waits for the turn report to close.
-  const reportOpen = useGame((s) => s.reportOpen);
-  const [seen, setSeen] = useState<{ report: unknown; n: number }>({ report: null, n: 0 });
-  if (!view || !report || !events || reportOpen) return null;
-  const all = events.filter((e): e is Dispatch => (e.type === 'CampaignEnded' && e.reason === 'Taken') || e.type === 'CampaignStalled')
-    .filter((e) => e.owner === view.me);
-  const done = seen.report === report ? seen.n : 0;
-  const e = all[done];
-  if (!e) return null;
-  const close = () => setSeen({ report, n: done + 1 });
+  const open = useOpenDispatch();
+  if (!view || !open) return null;
+  const { e, close } = open;
   if (e.type === 'CampaignStalled') {
     const c = campaignsOf(view, st().orders[st().seat] ?? []).find((x) => x.city === e.city);
     return <div className="campaign-dispatch panel" role="dialog" aria-labelledby="campaign-dispatch-title" data-testid="campaign-stalled">
+      <Icon name="mark-campaign" size={30} className="campaign-seal" />
       <div className="campaign-kicker">Campaign stalled</div>
       <h3 id="campaign-dispatch-title" className="campaign-title big">{e.city_name} holds out</h3>
-      <p className="campaign-line">{CAMPAIGN_STALL_TURNS} turns without harming the city. Send more units, bring Siege, or take command yourself.</p>
+      <p className="campaign-line">{CAMPAIGN_STALL_TURNS} turns without harming the city. Send more units, bring Siege, or give orders yourself.</p>
       <div className="campaign-actions">
         <button className="campaign-go" autoFocus onClick={close}>Keep attacking</button>
         <button className="campaign-not-now" onClick={() => { if (c) { edit(c.members.map((u) => u.id), null); st().select({ kind: 'unit', id: c.members[0]!.id }, true); } close(); }}>Give orders myself</button>

@@ -955,6 +955,10 @@ pub fn tech_stats(tech: TechId) -> TechStats {
     }
 }
 
+/// Iron Working's card line for the Deep Mine.
+const DEEP_MINE_EFFECT: &str =
+    "Mines upgrade: Deep Mine (+1 Gold on Copper, +1 Production on Iron and Coal)";
+
 /// What an immediate research effect changes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CardEffect {
@@ -991,10 +995,7 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
             ("Units can equip Siege: full damage to Walls level I", Siege),
         ],
         Engineering => &[("Archers can upgrade to Composite Archers", Other)],
-        IronWorking => &[(
-            "Mines upgrade: Deep Mine (+1 Gold on Copper, +1 Production on Iron and Coal)",
-            Other,
-        )],
+        IronWorking => &[(DEEP_MINE_EFFECT, Other)],
         Horsemanship => &[
             ("Horsemen can upgrade to Cataphracts", HorseUpgrade),
             ("Pastures +1 Production", Production),
@@ -1158,7 +1159,15 @@ pub fn tech_card_effects_for_rules(
         .filter(|(_, effect)| !no_horses || *effect != CardEffect::HorseUpgrade)
         .filter(|(_, effect)| !no_production || *effect != CardEffect::Production)
         .filter(|(_, effect)| !no_gold || *effect != CardEffect::Gold)
-        .map(|(label, _)| *label)
+        .map(|(label, _)| match *label {
+            // The Deep Mine line names Copper's Gold and Iron and Coal's Production: each of
+            // the Inca (no Gold) and Egypt (no Production) reads only the half it can use.
+            DEEP_MINE_EFFECT if no_gold => {
+                "Mines upgrade: Deep Mine (+1 Production on Iron and Coal)"
+            }
+            DEEP_MINE_EFFECT if no_production => "Mines upgrade: Deep Mine (+1 Gold on Copper)",
+            label => label,
+        })
         .collect();
     effects
 }
