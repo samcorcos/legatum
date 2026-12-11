@@ -116,7 +116,6 @@ impl Planner<'_> {
     /// A goal is paid through normal quotes, reserve, upkeep and purchase limits. Begin
     /// before the endgame; no free building, upgrade, resource, population or army slot.
     pub(crate) fn plan_faction_goal(&mut self) {
-        self.granaries_push();
         let mut steps = Vec::new();
         self.hall_steps(&mut steps);
         self.diwan_steps(&mut steps);
@@ -204,53 +203,6 @@ impl Planner<'_> {
             {
                 self.orders.push(Order::SetProduction { city: id, item });
             }
-        }
-    }
-
-    /// Hard Inca, the Imperial Granaries (live 2 VP at +100 net Food): when Food projects in
-    /// the fewest unthreatened cities close the gap, those cities run them (the human Inca
-    /// win held the goal from turn 90 this way); otherwise the ordinary planner builds.
-    fn granaries_push(&mut self) {
-        use legatum_core::{IndustryProject::Food, goals::INCA_GRANARIES_NET_FOOD as GOAL};
-        if !self.no_gold() || self.difficulty != legatum_core::AiDifficulty::Hard {
-            return;
-        }
-        let food = ProductionItem::Project { project: Food };
-        let pct = self
-            .view()
-            .rule_experiments
-            .project_percent(self.faction, Food);
-        let gain = |c: &CityView| {
-            c.detail
-                .as_ref()
-                .map_or(0, |d| d.yields.total.production.max(0) * pct / 100)
-        };
-        let mut base = self.inca_net_food();
-        let mut picks: Vec<(i32, legatum_core::CityId)> = Vec::new();
-        for (ci, c) in self.ctx.own_cities.iter().enumerate() {
-            let Some(d) = c.detail.as_ref() else { continue };
-            if d.producing == Some(food) {
-                base -= gain(c);
-            }
-            let free = d.resistance == 0
-                && self.ctx.threat[ci] == 0
-                && d.options.iter().any(|o| o.item == food)
-                && !self.orders.iter().any(|o| matches!(o, Order::SetProduction { city, .. } | Order::BuyItem { city, .. } if *city == c.id));
-            if free {
-                picks.push((gain(c), c.id));
-            }
-        }
-        picks.sort_by(|a, b| b.cmp(a));
-        let (mut sum, mut used) = (0, 0);
-        while base + sum < GOAL + 3 && used < picks.len() && used < 2 {
-            sum += picks[used].0;
-            used += 1;
-        }
-        if base < GOAL - 20 || base + sum < GOAL + 3 {
-            return;
-        }
-        for &(_, city) in &picks[..used] {
-            self.orders.push(Order::SetProduction { city, item: food });
         }
     }
 

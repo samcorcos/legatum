@@ -32,7 +32,7 @@ pub fn choose(view: &PlayerView, city: CityId) -> Option<ProductionItem> {
     } else if growth {
         3
     } else if mita {
-        // Inca's Mit'a army Food upkeep and Imperial Granaries (+100 net Food) make surplus Food valuable.
+        // Inca's Mit'a army Food upkeep and Imperial Granaries (+50 net Food) make surplus Food valuable.
         4
     } else {
         0

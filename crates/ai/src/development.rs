@@ -101,7 +101,8 @@ impl Planner<'_> {
                 + ring_food * self.decisions.site_terrain_weight / 2;
         }
         if self.faction == legatum_core::Faction::Inca && self.view().rule_experiments.inca_mita() {
-            // Inca: no Gold; Food feeds the army and the Granaries (+100). Ring-one Food + Production.
+            // Inca uses no Gold and gains +25% Production, while needing Food for army upkeep and
+            // Imperial Granaries (+50 net Food). Score ring-one Food + boosted Production, 0 Gold.
             workers.sort_by_key(|(h, y)| {
                 (
                     std::cmp::Reverse(y.food * 4 + y.production * 5),
