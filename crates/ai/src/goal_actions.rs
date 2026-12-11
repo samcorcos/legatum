@@ -134,16 +134,17 @@ fn swarm_now(view: &PlayerView, open_end: bool, closer: bool, hard: bool, pendin
     if swarm.blocker.is_some() {
         return false;
     }
-    let Some((vp, _)) = standing(view) else {
+    let Some((vp, target)) = standing(view) else {
         return false;
     };
     let points = legatum_core::goals::spec_for(legatum_core::goals::GoalRule::Swarm).vp;
-    let net = vp + if hard { pending_vp } else { 0 } + points;
+    let projected_vp = vp + if hard { pending_vp } else { 0 };
+    let net = projected_vp + points;
     // Never when it costs as many points as it earns; and not into an enemy army, except in the
     // last turns when nothing after it matters.
-    let starts_hold = standing(view).is_some_and(|(vp, target)| {
-        vp < target && net >= target && view.turn + hold_turns(view) <= last_turn(view, open_end)
-    });
+    let starts_hold = projected_vp < target
+        && net >= target
+        && view.turn + hold_turns(view) <= last_turn(view, open_end);
     let threatened = if closer && starts_hold {
         cities_under_threat(view, |id| {
             swarm.cities.iter().any(|c| c.city == id && c.lost > 0)
@@ -151,13 +152,13 @@ fn swarm_now(view: &PlayerView, open_end: bool, closer: bool, hard: bool, pendin
     } else {
         city_under_threat(view)
     };
-    if net <= vp || (threatened && !is_late(view, 95, open_end)) {
+    if points == 0 || (threatened && !is_late(view, 95, open_end)) {
         return false;
     }
     // Hard Aztecs save New Fire's 30-population sacrifice for a same-turn Victory Hold closer
     // (including coordinated instant Age cards) and delay non-closing sacrifices until 85% (T255).
     let late_percent = if hard { 85 } else { 75 };
-    rite_pays(view, net, late_percent, open_end)
+    starts_hold || is_late(view, late_percent, open_end)
 }
 
 /// Whether Russia enacts Scorched Earth now: destroying all owned tile improvements for +2
@@ -350,26 +351,20 @@ fn wild_now(
     let Some(w) = &view.actions.wild else {
         return false;
     };
-    if view.faction_of(view.me) != Faction::Celts || w.blocker.is_some() {
-        return false;
-    }
-    // Gene `celts_playbook` part 2: a call adds a camp only to the cities without one, so it
-    // pays whenever every city holds a camp afterwards; a city founded later is covered by the
-    // next call, as the designer re-called after each new city and each cleared camp.
-    if crate::celts_playbook::playbook(view, decisions.celts_playbook, crate::celts_playbook::WILD)
-    {
-        return w.with_camp < w.cities
-            && w.with_camp + w.sites.len() as i32 >= w.cities
-            && wild_window(view, open_end, decisions, hard);
-    }
-    // A call that can't give every city a camp would only add raiders: wait until each has room.
-    if w.with_camp >= w.cities
-        || (w.sites.len() as i32) < w.cities
+    if view.faction_of(view.me) != Faction::Celts
+        || w.blocker.is_some()
+        || w.with_camp >= w.cities
         || !wild_window(view, open_end, decisions, hard)
     {
         return false;
     }
-    is_late(view, WILD_EXPANSION_PERCENT, open_end) || expansion_done(view)
+    if crate::celts_playbook::playbook(view, decisions.celts_playbook, crate::celts_playbook::WILD)
+    {
+        return w.with_camp + w.sites.len() as i32 >= w.cities;
+    }
+    // A call that can't give every city a camp would only add raiders: wait until each has room.
+    (w.sites.len() as i32) >= w.cities
+        && (is_late(view, WILD_EXPANSION_PERCENT, open_end) || expansion_done(view))
 }
 
 fn expansion_done(view: &PlayerView) -> bool {
@@ -716,6 +711,13 @@ mod tests {
         assert!(swarms_hard(&t255));
         // When New Fire starts the winning hold, Hard still fires immediately.
         assert!(swarms_hard(&aztecs(70, 18, 20)));
+        // Queued instant Age cards: skip New Fire early when cards alone reach the target, fire
+        // when New Fire is needed to close, and keep the late-game 85% window open.
+        assert!(!swarm_now(&aztecs(70, 18, 20), true, false, true, 2));
+        assert!(swarm_now(&aztecs(70, 16, 20), true, false, true, 2));
+        let mut t255_card = aztecs(255, 18, 20);
+        t255_card.turn_limit = None;
+        assert!(swarm_now(&t255_card, true, false, true, 2));
     }
 
     #[test]
