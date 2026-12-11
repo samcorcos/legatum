@@ -146,7 +146,11 @@ fn nearest_city(state: &GameState, owner: PlayerId, at: Hex) -> Option<&str> {
             if team.is_none() || team == Some(state.team_of(c.owner)) {
                 return Some((c, c.name.as_str()));
             }
-            let seen = memory?.get(state.map.index(c.pos)?)?.as_ref()?.city.as_ref()?;
+            let seen = memory?
+                .get(state.map.index(c.pos)?)?
+                .as_ref()?
+                .city
+                .as_ref()?;
             (seen.id == c.id && !seen.name.is_empty()).then_some((c, seen.name.as_str()))
         })
         .min_by_key(|(c, _)| (c.pos.distance(at), c.id))
@@ -205,7 +209,10 @@ mod tests {
     /// `who` has seen city `c` as it stands now (its tile memory holds the city).
     fn remember(s: &mut GameState, who: PlayerId, c: CityId) {
         let city = &s.cities[&c];
-        let (i, memory) = (s.map.index(city.pos).unwrap(), crate::state::CityMemory::from(city));
+        let (i, memory) = (
+            s.map.index(city.pos).unwrap(),
+            crate::state::CityMemory::from(city),
+        );
         let len = s.map.len();
         let p = s.player_mut(who);
         p.tile_memory.resize(len, None);
