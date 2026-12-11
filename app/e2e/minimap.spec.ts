@@ -28,7 +28,8 @@ async function start(browser: Browser, baseURL: string | undefined, watchErrors:
   const press = (name: RegExp) => touch ? page.getByRole('button', { name }).tap() : page.getByRole('button', { name }).click();
   await press(/^Single Player/);
   // A new lobby has 6 empires; these checks are about a full table of 8, so add the last two.
-  for (let i = 0; i < 2; i++) await press(/^\+ Add an AI empire/);
+  // (A phone counts its opponents with a − / + stepper instead.)
+  for (let i = 0; i < 2; i++) await press(size.width < 700 ? /^One more opponent/ : /^\+ Add an AI empire/);
   await setMapSeed(page, '424242');
   await press(/^Start game/);
   await expect(page.getByTestId('turn-number')).toHaveText('1', { timeout: 60_000 });
