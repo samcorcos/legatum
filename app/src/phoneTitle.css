@@ -233,9 +233,15 @@
     text-transform: none;
     color: var(--ink);
   }
+  /* Without tracked capitals, Close must still look like something to tap: ink, underlined, a 44px target. */
   :root .settings-modal .settings-head .btn.quiet {
     font: 500 17px/1 var(--display);
     letter-spacing: 0;
     text-transform: none;
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    text-decoration-thickness: 1px;
   }
+  :root .settings-modal .settings-body :is(.hint, p) { text-wrap: pretty; }
 }
