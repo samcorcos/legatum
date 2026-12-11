@@ -31,10 +31,22 @@ for (const name of ['iPhone SE', 'iPhone 13'] as const) test.describe(`before th
     const menu = (await page.locator('.title-menu').boundingBox())!, main = (await primary.boundingBox())!;
     expect(main.x).toBeGreaterThanOrEqual(menu.x);
     expect(main.x + main.width).toBeLessThanOrEqual(menu.x + menu.width);
-    for (const b of await page.locator('.title-actions .btn.big').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    // The menu scrolls in the band above the footer, so the footer never covers a control.
-    const foot = (await page.locator('.title-foot').boundingBox())!, band = (await page.locator('.title-inner').boundingBox())!;
-    expect(band.y + band.height).toBeLessThanOrEqual(foot.y);
+    for (const b of await page.locator('.title-actions .btn.big:visible').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    // The painting is the screen: no version line over it, the menu stands at the foot in thumb reach, Settings is a
+    // gear in the top corner, and a dead Continue (no saved game) is left out.
+    await expect(page.locator('.title-foot')).toHaveCount(0);
+    await expect(page.locator('.title-frame')).toBeHidden();
+    const last = (await page.locator('.title-actions > .btn.big:visible').last().boundingBox())!;
+    expect(last.y + last.height).toBeGreaterThan(page.viewportSize()!.height * 0.75);
+    expect(last.y + last.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+    await expect(page.getByRole('button', { name: /^Continue/ })).toBeHidden();
+    const gear = page.getByRole('button', { name: 'Settings' });
+    const g = (await gear.boundingBox())!;
+    expect(g.width).toBeGreaterThanOrEqual(44);
+    expect(g.y).toBeLessThan(80);
+    await gear.tap();
+    await expect(page.locator('.settings-version')).toBeVisible();
+    await page.getByRole('button', { name: 'Close settings' }).tap();
     await page.getByRole('button', { name: /^Multiplayer/ }).tap();
     await expect(page.locator('.mp-doors')).toBeVisible();
     await page.waitForTimeout(600);

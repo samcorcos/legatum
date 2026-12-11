@@ -1,5 +1,6 @@
 // Semantic contract: docs/design/haptics.md.
-// Haptics go through the Vibration API, which only Android browsers offer.
+// Haptics go through the iPhone app's native Taptic Engine (the Capacitor Haptics plugin) when the game runs in it,
+// else through the Vibration API, which only Android browsers offer.
 import { useHaptics } from './preferences';
 import { playSound, soundAudible, SOUND_FILES, type CelebrationSound } from './sound';
 
@@ -63,10 +64,46 @@ function later(fn: () => void, delay: number): void {
   timers.add(timer);
 }
 
+/** The bridge the iPhone app (Capacitor) injects into the page; absent in every browser. */
+interface NativeBridge {
+  isNativePlatform?: () => boolean;
+  isPluginAvailable?: (name: string) => boolean;
+  nativePromise?: (plugin: string, method: string, options?: object) => Promise<unknown>;
+}
+declare global { interface Window { Capacitor?: NativeBridge } }
+
+function nativeBridge(): NativeBridge | null {
+  const cap = typeof window === 'undefined' ? undefined : window.Capacitor;
+  try {
+    if (cap?.isNativePlatform?.() && typeof cap.nativePromise === 'function' && cap.isPluginAvailable?.('Haptics') !== false) return cap;
+  } catch { /* A broken bridge means no native haptics. */ }
+  return null;
+}
+
+/** Each pulse as the native plugin's call: selection ticks, impacts and notification patterns. */
+const native: Record<Pulse, readonly (readonly [method: string, options?: object])[]> = {
+  selection: [['selectionStart'], ['selectionChanged'], ['selectionEnd']],
+  soft: [['impact', { style: 'LIGHT' }]], light: [['impact', { style: 'LIGHT' }]],
+  medium: [['impact', { style: 'MEDIUM' }]], rigid: [['impact', { style: 'MEDIUM' }]], heavy: [['impact', { style: 'HEAVY' }]],
+  success: [['notification', { type: 'SUCCESS' }]], warning: [['notification', { type: 'WARNING' }]], error: [['notification', { type: 'ERROR' }]],
+};
+
 /** Whether this device can give haptic feedback at all; Settings hides the toggle where it would do nothing. */
 export function hapticsAvailable(): boolean {
+  if (nativeBridge()) return true;
   const nav = globalThis.navigator;
   return !!nav && /Android/i.test(nav.userAgent) && typeof nav.vibrate === 'function';
+}
+
+function buzz(kind: Pulse): void {
+  const cap = nativeBridge();
+  if (!cap) {
+    navigator.vibrate(vibration[kind]);
+    return;
+  }
+  for (const [method, options] of native[kind]) {
+    cap.nativePromise!('Haptics', method, options ?? {}).catch(() => { /* Feedback must never affect gameplay. */ });
+  }
 }
 
 const vibration: Record<Pulse, number | number[]> = {
@@ -79,7 +116,7 @@ function play(pattern: Pattern, token: number, current: () => boolean): void {
   const pulse = (kind: Pulse) => {
     try {
       if (token !== generation || !useHaptics.getState().enabled || !current()) return;
-      navigator.vibrate(vibration[kind]);
+      buzz(kind);
     } catch { /* Feedback must never affect gameplay. */ }
   };
   if (token !== generation || !useHaptics.getState().enabled || !current()) return;
@@ -109,6 +146,19 @@ function emit(name: FeelName, isReady?: boolean, current?: () => boolean, soundH
     playSound(soundHook && SOUND_FILES[soundHook] ? soundHook : name === 'ready' && isReady === false ? 'unready' : name);
     if (useHaptics.getState().enabled) play(pattern, generation, current ?? (() => true));
   } catch { /* Even diagnostics are best-effort. */ }
+}
+
+/** A touch with no sound of its own, such as a menu row: the haptic only, under the same debounce and toggle. */
+export function touchHaptic(name: 'select' | 'commit'): void {
+  try {
+    if (!useHaptics.getState().enabled || !hapticsAvailable()) return;
+    const at = performance.now();
+    if (at < blockedUntil) return;
+    blockedUntil = at + DEBOUNCE_MS;
+    lastWasTurn = false;
+    if (import.meta.env.DEV && typeof window !== 'undefined') (window.__feelLog ??= []).push({ name, at });
+    play(patterns[name], generation, () => true);
+  } catch { /* Feedback must never affect gameplay. */ }
 }
 
 export const feel = Object.fromEntries(Object.keys(patterns).map((name) =>
