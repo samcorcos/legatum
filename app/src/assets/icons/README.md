@@ -147,6 +147,9 @@ Replace text glyphs (they differ between macOS and Windows, and some render as c
 | `ui-cross.svg` | Cross (unmet, close, remove, disband). |
 | `ui-trend-up.svg` | Bold up arrow: good for you, upgrade. |
 | `ui-trend-down.svg` | Bold down arrow: bad for you. |
+| `ui-tally-battle.svg` | A single upright sword: one battle fought, painted once per battle on a unit's record (the naming ceremony, the unit card). |
+| `ui-tally-kill.svg` | A battlefield trophy, helmet and round shield hung on a post: one enemy unit destroyed. |
+| `ui-tally-city.svg` | A crenellated tower with a gate and pennant: one city taken. |
 | `ui-chevron-up.svg` / `ui-chevron-down.svg` | Open and closed, more above and below. |
 | `mark-move.svg` | Right arrow: a move or route badge. |
 | `mark-heal.svg` | Plus: heal. |

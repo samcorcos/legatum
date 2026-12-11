@@ -161,7 +161,8 @@ for (const size of [...SIZES, PHONE]) test.describe(`naming ceremony ${size.name
     await expect(ceremony).toHaveCount(0);
     // On a phone the unit card opens as a peek: show all of it.
     if (size.name === PHONE.name) await page.locator('.phone-sheet[data-peek] .phone-sheet-grip').click();
-    await expect(page.getByTestId('unit-battle-record')).toContainText('6 battles · 3 enemies destroyed');
+    await expect(page.getByTestId('unit-battle-record').getByRole('img', { name: '6 battles' })).toBeVisible();
+    await expect(page.getByTestId('unit-battle-record').getByRole('img', { name: '3 enemies destroyed' })).toBeVisible();
     await page.waitForTimeout(600);
     await page.mouse.move(20, 25);
     await shot(page, size as unknown as Size, '08-named-unit-card');

@@ -1,0 +1,4 @@
+.tally { display: inline-flex; align-items: center; flex-wrap: nowrap; gap: 1px; }
+.tally .icon { flex: none; }
+.tally-more { margin-left: 4px; font: 600 12px/1 var(--sans); font-variant-numeric: lining-nums; color: inherit; opacity: .85; }
+.record-tally { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; }

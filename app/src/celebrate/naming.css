@@ -8,10 +8,13 @@
   clip-path: polygon(0 0, 100% 0, calc(100% - 22px) 50%, 100% 100%, 0 100%, 22px 50%); transform-origin: 50% 50%; animation: naming-unfurl 700ms cubic-bezier(.2, .7, .2, 1) both; }
 .naming-ribbon h2 { margin: 0; font: 600 clamp(26px, 4.4vw, 40px)/1.1 var(--display); font-variant: small-caps; letter-spacing: .04em; overflow-wrap: anywhere; animation: naming-ink 500ms 450ms ease-out both; }
 .naming-story { margin: 2px 0 0; font: italic 500 20px/1.35 var(--display); color: #eadfc9; text-wrap: pretty; }
-.naming-record { display: flex; justify-content: center; gap: 28px; margin: 4px 0 0; padding: 10px 0 0; border-top: 1px solid #a68b5266; }
-.naming-record div { display: grid; gap: 2px; }
-.naming-record dt { font: 500 12px/1.2 var(--sans); color: #c6ad73; }
-.naming-record dd { margin: 0; font: 600 26px/1.1 var(--display); font-variant-numeric: lining-nums; }
+.naming-record { display: grid; grid-template-columns: auto auto; justify-content: center; align-items: center; gap: 8px 16px; margin: 4px 0 0; padding: 12px 0 0; border-top: 1px solid #a68b5266; }
+.naming-record div { display: contents; }
+.naming-record dt { font: 500 12px/1.2 var(--sans); color: #c9bda7; text-align: right; text-transform: uppercase; letter-spacing: .08em; }
+.naming-record dd { margin: 0; min-height: 22px; display: flex; align-items: center; text-align: left; }
+.naming-record .tally { color: #c6ad73; gap: 2px; }
+.naming-record .tally-more { font-size: 14px; }
+.naming-none { font: italic 500 13px/1 var(--sans); color: #c9bda799; }
 .naming-unit { margin: 0; font: 500 13px/1.4 var(--sans); color: #c9bda7; }
 .naming footer { display: flex; justify-content: center; gap: 12px; margin-top: 6px; }
 .naming footer .btn, .naming-rename .btn { min-height: 44px; padding: 8px 24px; }
@@ -29,8 +32,7 @@
   .naming-art { width: 120px; height: 120px; }
   .naming-ribbon { padding: 8px 36px 10px; clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 50%, 100% 100%, 0 100%, 14px 50%); }
   .naming-story { font-size: 18px; }
-  .naming-record { gap: 16px; }
-  .naming-record dd { font-size: 22px; }
+  .naming-record { gap: 8px 12px; }
 }
 /* One filled primary on the dark card: gilt, so Continue reads above the quiet Rename. */
 .naming .btn.primary { background: #c6ad73; border-color: #c6ad73; color: #1a160f; }

@@ -9,9 +9,12 @@ import { deedStory } from '../battleRecord';
 import { useGame } from '../store';
 import { unitMiniatureUrl } from '../unitArt';
 import { useReducedMotion } from '../ui/useReducedMotion';
+import { TallyMarks } from '../ui/TallyMarks';
 import type { NamingCard } from './naming';
 import './naming.css';
 
+/** Marks per row before "+N": twelve fit the phone card at 22 px. */
+const TALLY_CAP = 12;
 const clean = (raw: string) => raw.trim().replace(/\s+/g, ' ');
 
 /** After the ceremony: the named unit, selected on the map so its new ribbon is in view. */
@@ -52,9 +55,8 @@ export function NamingCeremony({ card, dismiss }: { card: NamingCard; dismiss():
         : <div className="naming-ribbon"><h2 data-testid="naming-name">{name}</h2></div>}
       <p className="naming-story" data-testid="naming-story">{deedStory(card.deed, card.place)}</p>
       <dl className="naming-record" data-testid="naming-record">
-        <div><dt>Battles</dt><dd>{battles}</dd></div>
-        <div><dt>Enemies destroyed</dt><dd>{kills}</dd></div>
-        <div><dt>Cities taken</dt><dd>{cities}</dd></div>
+        {([['battle', 'Battles', battles], ['kill', 'Enemies destroyed', kills], ['city', 'Cities taken', cities]] as const).map(([kind, label, n]) =>
+          <div key={kind}><dt>{label}</dt><dd>{n > 0 ? <TallyMarks kind={kind} count={n} cap={TALLY_CAP} size={22} /> : <span className="naming-none">None yet</span>}</dd></div>)}
       </dl>
       <p className="naming-unit">Your {unitName} · Level {card.level}. The name stays with it through every upgrade.</p>
       {!editing && <footer>

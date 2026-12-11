@@ -3,15 +3,20 @@ import type { BattleRecord, NameDeed } from './types';
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
+export type TallyKind = 'battle' | 'kill' | 'city';
+
+/** How each kind of tally mark reads aloud: "3 enemies destroyed". */
+export const tallyLabel: Record<TallyKind, (n: number) => string> = {
+  battle: (n) => plural(n, 'battle', 'battles'),
+  kill: (n) => `${plural(n, 'enemy', 'enemies')} destroyed`,
+  city: (n) => `${plural(n, 'city', 'cities')} taken`,
+};
+
 /** "4 battles · 2 enemies destroyed · 1 city taken"; null for a unit that has not fought. */
 export function recordLine(record: BattleRecord | null | undefined): string | null {
   const battles = record?.battles ?? 0, kills = record?.kills ?? 0, cities = record?.cities ?? 0;
   if (!battles && !cities) return null;
-  return [
-    plural(battles, 'battle', 'battles'),
-    kills ? `${plural(kills, 'enemy', 'enemies')} destroyed` : null,
-    cities ? `${plural(cities, 'city', 'cities')} taken` : null,
-  ].filter(Boolean).join(' · ');
+  return [tallyLabel.battle(battles), kills ? tallyLabel.kill(kills) : null, cities ? tallyLabel.city(cities) : null].filter(Boolean).join(' · ');
 }
 
 /** Why a unit carries its earned name, in one sentence. */
