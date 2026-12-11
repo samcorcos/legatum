@@ -580,6 +580,11 @@ pub struct CityDetail {
     pub idle_production_cap: i32,
     /// Production lost next turn if this city stays idle or waiting, at current yields.
     pub idle_production_waste: i32,
+    /// Progress a building in this city gains per turn at current yields (Production, or
+    /// Egypt's surplus Food conversion): the app times queued rows the options don't price,
+    /// such as later Upgrade Walls copies.
+    #[serde(default)]
+    pub building_rate: i32,
     pub buy_cost: Option<i32>,
     pub buildings: Vec<BuildingKind>,
     /// Building tiers idle for lack of strategic supply: they yield nothing until it returns.
@@ -3495,6 +3500,19 @@ fn city_detail(
         production_stall,
         idle_production_cap,
         idle_production_waste,
+        building_rate: {
+            let walls = ProductionItem::Building {
+                building: BuildingKind::UpgradeWalls,
+            };
+            let preview = economy::city_yields_for_item(state, c, Some(walls), &base, full);
+            if crate::rules::cities::egypt_building(state, c, walls) {
+                (preview.total.food - FOOD_PER_POP * c.population)
+                    .max(0)
+                    .saturating_mul(2)
+            } else {
+                preview.total.production
+            }
+        },
         buy_cost: economy::buy_cost(state, c),
         buildings: c.buildings.iter().copied().collect(),
         idle_buildings: crate::resources::idle_tiers(state.player(c.owner), c)

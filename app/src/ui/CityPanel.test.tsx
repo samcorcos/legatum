@@ -9,7 +9,7 @@ import { ForecastCard } from './ForecastCard';
 import { FixtureClient } from '../test/fixtureEngine';
 import { useGame } from '../store';
 import { neighbors, tileIndex } from '../hex';
-import { FIRST_GROWTH, TECHS, greatWorkRules } from '../data';
+import { FIRST_GROWTH, TECHS, greatWorkRules, upgradeWallsCost } from '../data';
 import { TILE_RELEASE_RULE } from './cityTerritoryText';
 import { pickerClick } from '../map/tilePickers';
 import type { BattleForecast, CityView, Faction, PlayerView } from '../types';
@@ -156,6 +156,18 @@ it('queues one Upgrade Walls per stack left, naming each queued copy by its stac
   expect(button().disabled).toBe(true);
   expect(button().title).toBe('Every upgrade left is in the queue');
   expect(container.querySelector('[data-testid="production-queue"] li .queue-name')!.textContent).toBe('Upgrade Walls (+50%)');
+  // The +50% copy is timed at its own price (560), not the next copy's.
+  const rate = city.detail!.building_rate!;
+  expect(rate).toBeGreaterThan(0);
+  const turns = Math.ceil(upgradeWallsCost(4) / rate);
+  expect(container.querySelector('[data-testid="production-queue"] li .queue-turns')!.textContent).toBe(`${turns} turn${turns === 1 ? '' : 's'}`);
+});
+
+it('prices Upgrade Walls like the core', async () => {
+  const city = await renderWalledCity(0);
+  const option = city.detail!.options.find((o) => o.item.kind === 'Building' && o.item.building === 'UpgradeWalls')!;
+  expect(option.cost).toBe(upgradeWallsCost(0));
+  expect([0, 1, 2, 3, 4, 5].map(upgradeWallsCost)).toEqual([240, 320, 400, 480, 560, 560]);
 });
 
 it('queues Walls and then every Walls upgrade from the Walls card', async () => {

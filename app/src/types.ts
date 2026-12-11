@@ -508,6 +508,8 @@ export interface CityDetail {
   food_construction_paused?: string | null;
   production_stall: ProductionStall | null;
   idle_production_cap: number;
+  /** Progress a building gains here per turn at current yields (core `CityDetail::building_rate`). */
+  building_rate?: number;
   /** Lost next turn if this city stays idle. */
   idle_production_waste: number;
   buy_cost: number | null;
