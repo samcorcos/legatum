@@ -886,10 +886,10 @@ impl Planner<'_> {
                 taken.push(to);
                 continue;
             }
-            // Pass B: short-range Barbarian hunt while below 6 cities (at most 2 recruits at
-            // peace, or 1 home recruit on a short 4-hex detour during war when not near the
-            // rival front; from turn 45 onward at peace, surplus melee beyond 1/city may range
-            // out to 18 hexes to turn distant unclaimed-frontier camps into cities #4–#6).
+            // Pass B: Barbarian hunt while below 6 cities (at peace: up to 3 recruits below 4
+            // cities with 12/14 walk/home limits, or 2 at 4–5 cities with 7/10; during war: 1
+            // home recruit on a 4/8 detour; from turn 45+ at peace, surplus melee beyond 1/city
+            // may range out to 18 hexes for distant camps).
             let max_hunters = if at_war_rival {
                 1
             } else if self.ctx.own_cities.len() < 4 {
