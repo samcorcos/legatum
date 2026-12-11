@@ -1556,7 +1556,7 @@ export type Event =
   /** Team only: Gold one empire gave a teammate, after this turn's purchases. */
   | { type: 'GoldGiven'; from: PlayerId; to: PlayerId; amount: number }
   | { type: 'CapitalLost'; player: PlayerId; capital: CityId; name: string }
-  /** Rules 139: shots or air strikes killed population in a city at 0 health with nobody in it (public). */
+  /** Rules 140: shots or air strikes killed population in a city at 0 health with nobody in it (public). */
   | { type: 'CityBombarded'; city: CityId; owner: PlayerId; by: PlayerId; at: Hex; population_lost: number; population_left: number }
   | { type: 'CityRazed'; city: CityId; from: PlayerId; by: PlayerId; at: Hex; original_capital?: boolean; sack_gold?: number; camp?: Hex; ordered?: boolean; bombed?: boolean }
   | { type: 'BuildingDismantled'; city: CityId; owner: PlayerId; building: BuildingKind; reason: string }
@@ -1619,7 +1619,7 @@ export type Event =
   | { type: 'BarbarianCampDiscovered'; camp: number; team: TeamId; at: Hex }
   | { type: 'BarbarianScoutSpotted'; unit: UnitId; city: CityId; owner: PlayerId; at: Hex }
   | { type: 'BarbarianRaidLaunched'; camp: number; city: CityId; owner: PlayerId; direction: string }
-  /** `bombed` (rules 139): blown up by a shot or air strike on the empty camp, for no Gold. */
+  /** `bombed` (rules 140): blown up by a shot or air strike on the empty camp, for no Gold. */
   | { type: 'BarbarianCampCleared'; camp: number; at: Hex; by: PlayerId; unit: UnitId | null; gold: number; bombed?: boolean }
   /** A strategic source became usable near `city` (or, with no city, a tech revealed it with none in your borders). */
   | { type: 'ResourcesRevealed'; player: PlayerId; resource: Resource; city: CityId | null; sources: number; supply: number }
@@ -1669,7 +1669,7 @@ export interface BattleForecast {
   city_hp_percent?: number | null;
   /** An air strike on a city with an Air Defence: the strike is met and does not land (core `forecast::AirDefenceForecast`); absent for a Stealth Bomber, which passes it. */
   air_defence?: AirDefenceForecast;
-  /** Rules 139 (core `forecast::BombardForecast`): a shot or strike on a hostile city at 0 health with nobody in it kills population; on an empty barbarian camp it destroys the camp. */
+  /** Rules 140 (core `forecast::BombardForecast`): a shot or strike on a hostile city at 0 health with nobody in it kills population; on an empty barbarian camp it destroys the camp. */
   bombard?: BombardForecast;
 }
 

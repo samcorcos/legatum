@@ -578,7 +578,7 @@ pub(crate) fn validate_unit_order(
         Order::RangedAttack { target, .. } => {
             match battle::ranged_target(state, player, id, *target, vision) {
                 Ok(_) => Ok(()),
-                // Rules 139: an empty barbarian camp in reach can be shot to pieces.
+                // Rules 140: an empty barbarian camp in reach can be shot to pieces.
                 Err(_) if battle::ranged_camp(state, player, id, *target, vision).is_some() => {
                     Ok(())
                 }

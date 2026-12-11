@@ -6,7 +6,7 @@ const players = [{ id: 0, team: 0 }, { id: 1, team: 1 }] as PlayerView['players'
 const city = (hp: number, population = 3) => ({ id: 7, pos: { q: 3, r: 3 }, hp, owner: 1, visible: true, population, name: 'Geneva' }) as unknown as CityView;
 const unit = (owner: number, military = true) => ({ id: 9, owner, pos: { q: 3, r: 3 }, military }) as unknown as UnitView;
 
-describe('exposed cities (rules 139)', () => {
+describe('exposed cities (rules 140)', () => {
   it('is exposed only at 0 health with nobody of its side inside', () => {
     expect(cityExposed({ units: [], players }, city(10))).toBe(false);
     expect(cityExposed({ units: [], players }, city(0))).toBe(true);

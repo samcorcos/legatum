@@ -62,7 +62,7 @@ export function battleCues(events: Event[], view: PlayerView): MapCue[] {
     } else if (e.type === 'UnitDestroyed') {
       put(e.at, 'Destroyed', team.has(e.owner), true);
     } else if (e.type === 'CityBombarded') {
-      // Bombardment (rules 139): the hit costs people, not health.
+      // Bombardment (rules 140): the hit costs people, not health.
       put(e.at, `−${e.population_lost} population`, team.has(e.owner), true);
     } else if (e.type === 'CityRazed' && e.bombed) {
       put(e.at, 'Destroyed', team.has(e.from), true);

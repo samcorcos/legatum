@@ -69,7 +69,7 @@ function decides what an attack on a hostile city's tile damages:
   fortify, promotion, wounds); a melee attack fights the garrison, and if the garrison dies the
   attacker advances and captures. With no garrison, a melee unit entering captures as before;
   ranged fire at an empty fallen city is held for whoever comes in (next bullet).
-- **Bombardment kills population (rules 139, 2026-12-11; `rules/bombard.rs`).** A ranged hit
+- **Bombardment kills population (rules 140, 2026-12-11; `rules/bombard.rs`).** A ranged hit
   (ground shot, held shot released after movement, or air strike) on a hostile city whose
   health is already 0 in the running stage, with no military unit of the city's side on the
   tile (`bombard::garrisoned`), kills `POPULATION_PER_HIT` = 1 population per hit
@@ -110,12 +110,12 @@ function decides what an attack on a hostile city's tile damages:
   The melee of that round then fights what is left; the volley's and the melee's damage land
   together (the stage is one snapshot), so a garrison the volley kills still gives that
   round's melee its counterattack. If nobody comes in all turn, the held shots land on the
-  empty city after movement and bombard it (rules 139, "Bombardment kills population" above):
+  empty city after movement and bombard it (rules 140, "Bombardment kills population" above):
   each kills 1 population and the last destroys the city; a city
   captured or no longer hostile by then takes nothing. A city razed during movement (a Celtic capture) leaves its held shots with no city: they besiege nothing (`movement.rs::reserves` reads the city with `cities.get`, `held_shot_tests::a_held_shot_whose_city_was_razed_does_not_stop_a_later_relief`) and are dropped. A held shooter counts toward its side's
   force in a rival assault. Aircraft never hold (they return to their hangars after the ranged
   phase). Replaying his tape at rules 47, the five volleys kill the Spearman (29 + 32 + 27 + 27
-  + 28) and his Keshig takes Geneva. Since rules 139 the forecast card (`BattleForecast::bombard`) describes the bombardment and notes that a unit moving in first takes the shot.
+  + 28) and his Keshig takes Geneva. Since rules 140 the forecast card (`BattleForecast::bombard`) describes the bombardment and notes that a unit moving in first takes the shot.
   Tests: `rules/held_shot_tests.rs`.
 - **Overflow on a city tile is per hit** (user decision 2026-10-04, made per hit by the designer
   2026-11-11, RULES_VERSION 27; `rules/battle.rs::carried_damage`, `combat::carried_share`): the
@@ -373,7 +373,7 @@ loss chance) by the number of this turn's queued friendly melee orders on the sa
 attackers, with none in later rounds. `military.rs::best_shot`
 (used by `ranged_fire` and `fire_from_holds`) shoots garrisoned cities with HP (it no longer skips
 them), scores shots at a shielded tile as capture progress against the city's remaining HP
-(`tactics.rs::city_shot_value`, see "Ranged fire" in section 8), and past 0 HP shoots only a fallen empty city it can't take this turn, valued by `tactics::bombard_shot_value` (rules 139; garrison auto-fire never does). `tactics.rs::city_shield` (Full /
+(`tactics.rs::city_shot_value`, see "Ranged fire" in section 8), and past 0 HP shoots only a fallen empty city it can't take this turn, valued by `tactics::bombard_shot_value` (rules 140; garrison auto-fire never does). `tactics.rs::city_shield` (Full /
 MeleeOnly / None) makes a garrison of a city that cannot be broken this turn safe in
 `can_defend_at`, `garrison_doomed` and `unit_exposure_key`; when it can be broken, only melee
 reaches the garrison. `purchase_defense.rs::city_risk_with` applies hits to the city first and

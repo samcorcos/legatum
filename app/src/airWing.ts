@@ -30,7 +30,7 @@ export function spotsIn(view: PlayerView, city: CityView, range: number, orders:
       .map((u) => ({ at: u.pos, owner: u.owner, team: teamOf(u.owner), city: false, surprise: false, name: `${UNIT_NAME[u.kind]} · ${ownerName(view, u.owner).split(' · ')[0]}` })),
     ...view.cities.filter((c) => c.owner !== view.me && c.visible && distance(c.pos, city.pos) <= range)
       .map((c) => ({ at: c.pos, owner: c.owner, team: teamOf(c.owner), city: true, surprise: false, name: c.name })),
-    // Rules 139: an empty barbarian camp in sight can be blown up from the air (no Gold).
+    // Rules 140: an empty barbarian camp in sight can be blown up from the air (no Gold).
     ...(view.barbarian_camps ?? []).filter((c) => c.visible && distance(c.pos, city.pos) <= range && !view.units.some((u) => hexEq(u.pos, c.pos)))
       .map((c) => ({ at: c.pos, owner: BARBARIAN, team: -1, city: false, surprise: false, camp: true, name: 'Barbarian camp' })),
   ].filter((s) => !view.players.some((p) => p.id === s.owner && p.team === view.team));

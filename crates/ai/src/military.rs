@@ -103,7 +103,7 @@ impl Planner<'_> {
         // Gene `storm_fallen`: a fallen enemy city is entered before withdrawals and strikes.
         self.pass("storm_fallen");
         self.storm_fallen(&army);
-        // Rules 139: an empty fallen city of ours loses population to every shot; cover it.
+        // Rules 140: an empty fallen city of ours loses population to every shot; cover it.
         self.pass("cover_fallen_cities");
         self.cover_fallen_cities(&army);
         self.pass("withdraw_failed_campaign");
@@ -2545,7 +2545,7 @@ impl Planner<'_> {
                 continue;
             }
             // At zero HP a city needs occupation (or its garrison shot, above). With nobody in
-            // it, a shot kills population (rules 139, `bombard_shot_value`); the shot waits for
+            // it, a shot kills population (rules 140, `bombard_shot_value`); the shot waits for
             // a defender who slips in and never spoils our own capture that turn.
             if c.hp <= 0 {
                 // A garrison's standing auto-fire never bombards: only an explicit or planned shot.
