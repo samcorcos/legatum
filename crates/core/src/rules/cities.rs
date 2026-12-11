@@ -246,10 +246,22 @@ fn check_order(
                 {
                     return Err("A wonder tile can only be queued once".into());
                 }
-                if let ProductionItem::Building { building }
-                | ProductionItem::Wonder { building, .. } = item
-                {
-                    economy::install_building(&mut projected, building);
+                match item {
+                    // Each queued Upgrade Walls counts toward the +50% cap, so a plan can hold
+                    // the city's remaining stacks (Walls first when they are not built yet).
+                    ProductionItem::Building {
+                        building: BuildingKind::UpgradeWalls,
+                    } => {
+                        if projected.walls_upgrades < data::MAX_WALL_UPGRADES {
+                            projected.walls_upgrades += 1;
+                        }
+                        projected.walls_damage = 0;
+                    }
+                    ProductionItem::Building { building }
+                    | ProductionItem::Wonder { building, .. } => {
+                        economy::install_building(&mut projected, building);
+                    }
+                    _ => {}
                 }
             }
         }
