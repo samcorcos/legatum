@@ -742,6 +742,9 @@ pub struct AircraftView {
     /// The supply missing at its base; an unsupplied plane strikes and intercepts at a penalty.
     #[serde(default)]
     pub unsupplied: Option<crate::resources::Resource>,
+    /// What it regains on a turn it rests in its hangar (no order, no interception).
+    #[serde(default)]
+    pub resting_heal: Breakdown,
 }
 
 /// One line an aircraft can upgrade along now (`Order::UpgradeAircraft::to` is `via`).
@@ -806,6 +809,7 @@ pub fn aircraft_views(state: &GameState, team: TeamId) -> Vec<AircraftView> {
                         crate::resources::SupplyUser::Unit { unit: a.id },
                     )
                 }),
+                resting_heal: crate::rules::air::resting_heal(state, a),
             })
         })
         .collect()

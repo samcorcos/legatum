@@ -378,6 +378,7 @@ impl Planner<'_> {
                                 upgrade_cost: None,
                                 upgrade_options: Vec::new(),
                                 unsupplied: None,
+                                resting_heal: Default::default(),
                             },
                             1,
                         ));
@@ -465,6 +466,7 @@ impl Planner<'_> {
             upgrade_cost: None,
             upgrade_options: Vec::new(),
             unsupplied: None,
+            resting_heal: Default::default(),
         });
         let range = data::unit_stats(kind).range;
         let units = v

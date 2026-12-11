@@ -467,6 +467,7 @@ impl ViewBuilder {
             upgrade_cost: None,
             upgrade_options: Vec::new(),
             unsupplied: None,
+            resting_heal: Default::default(),
         });
         self
     }
