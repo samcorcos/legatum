@@ -3196,6 +3196,18 @@ dialog.settings-modal {
   max-height: calc(100% - 72px);
   overflow: hidden;
 }
+/* A hold adds a second VP line. Make room for it and keep the strength modifiers visible. */
+.forecast:has([data-testid="forecast-hold"]) { width: 368px; }
+@media (max-height: 760px) {
+  .forecast:has([data-testid="forecast-hold"]) {
+    .forecast-risk { font-size: 12px; line-height: 1.2; }
+    /* The two strength totals already appear above the bars. Keep every modifier. */
+    .forecast-head .forecast-kind:not(:has(.forecast-key)), .forecast-bd .bd-total { display: none; }
+    .forecast-bd .bd-row { gap: 4px; font-size: 12px; }
+    .forecast-bd .bd-title { padding-bottom: 1px; margin-bottom: 1px; font-size: 14px; }
+    .fside-name { font-size: 15px; }
+  }
+}
 /* The compact default card fits; an opened explanation remains reachable at every height. */
 .forecast.forecast:has(.forecast-strike details[open], details.forecast-strike[open]) { overflow-y: auto; scrollbar-width: thin; }
 /* The touch card's forecast headline, above Confirm (playtest-6 H2). */
