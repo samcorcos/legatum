@@ -1066,7 +1066,7 @@ it('summarizes when another city is building a wonder, and hides every wonder on
   expect(completedSection.querySelectorAll('.production-choice')).toHaveLength(0);
   expect(completedSection.querySelector('.prod-unavailable-toggle')).toBeNull();
   expect(completedSection.querySelector('[data-testid="wonder-limit-used"]')?.textContent)
-    .toBe("You built your world wonder: Marib Dam. Capture a wonder's city to hold more.");
+    .toBe("You built your world wonder: Marib Dam. Each empire builds only one.");
 });
 
 it('shows Walls as Production only in the build list and disables its Buy control with the reason', async () => {
