@@ -44,3 +44,11 @@ it('the Inca Tambos card gives Food, not Gold, and describes only the Tambos', (
   expect(itemDescription(tambos, 'Inca')).not.toMatch(/Gold|Warak/);
   expect(itemDescription(tambos, 'Inca')).toMatch(/^\+1 Food\./);
 });
+
+it('the Inca Grand Canal card says Food, as core gives it, and other empires keep Gold', () => {
+  const canal: ProductionItem = { kind: 'Wonder', building: 'GrandCanal', tile: { q: 0, r: 0 } };
+  expect(itemSummary(canal, 'Inca')).toBe('World wonder: +2 Food and +1 VP (builder only)');
+  expect(itemDescription(canal, 'Inca')).toContain('+2 Food');
+  expect(itemDescription(canal, 'Inca')).not.toContain('Gold');
+  expect(itemSummary(canal, 'Rome')).toContain('+2 Gold');
+});
