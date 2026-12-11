@@ -411,7 +411,13 @@ impl Game {
         {
             return Rc::clone(view);
         }
-        let view = Rc::new(player_view(&self.session.state, p));
+        let mut view = player_view(&self.session.state, p);
+        // These forecasts preview the player's own orders, and an order of the player's takes a
+        // unit out of its campaign before it fights, so its Prepared assault never applies.
+        for u in view.units.iter_mut().filter(|u| u.owner == p) {
+            u.prepared = false;
+        }
+        let view = Rc::new(view);
         self.forecast_view
             .replace(Some((p, self.state_change, Rc::clone(&view))));
         view
@@ -2524,6 +2530,26 @@ mod tests {
         assert_ne!(to_json(&*first).unwrap(), to_json(&*after).unwrap());
     }
 
+    #[test]
+    fn forecasts_drop_the_prepared_assault_a_manual_order_gives_up() {
+        let setup = standard_setup_json("7", "India", "Byzantium", "A", "B").unwrap();
+        let mut game = Game::from_setup_json(&setup).unwrap();
+        let id = game
+            .session
+            .state
+            .units
+            .values()
+            .find(|u| u.owner == PlayerId(0))
+            .unwrap()
+            .id;
+        game.session.state.units.get_mut(&id).unwrap().prepared = true;
+        game.invalidate_view();
+        let view = game.forecast_view(PlayerId(0));
+        assert!(!view.units.iter().find(|u| u.id == id).unwrap().prepared);
+        let plain = player_view(&game.session.state, PlayerId(0));
+        assert!(plain.units.iter().find(|u| u.id == id).unwrap().prepared);
+    }
+
     /// Lobby setups: solo on a small map with per-AI difficulty. Normal is omitted from JSON (old
     /// hashes unchanged), other difficulties survive save/load, and difficulty changes AI play.
     #[test]
@@ -3121,6 +3147,41 @@ mod bicycle_two_tests {
 #[wasm_bindgen]
 pub fn explore_step(view_json: &str, unit: u32) -> Result<String, JsError> {
     js(explore_step_json(view_json, unit))
+}
+
+/// A player campaign's orders for this turn and its phase (#1431): Hard's tactical planner
+/// pinned on `city`, for exactly the `members` (a JSON array of unit ids), planned only from the
+/// seat's own fogged view. Stateless: a fresh Hard brain each call.
+#[wasm_bindgen]
+pub fn campaign_orders(view_json: &str, city: u32, members_json: &str) -> Result<String, JsError> {
+    js(guard(|| {
+        campaign_orders_json(view_json, city, members_json)
+    }))
+}
+
+pub fn campaign_orders_json(
+    view_json: &str,
+    city: u32,
+    members_json: &str,
+) -> Result<String, String> {
+    let view: PlayerView =
+        serde_json::from_str(view_json).map_err(|e| format!("invalid view: {e}"))?;
+    let members: Vec<legatum_core::UnitId> =
+        serde_json::from_str(members_json).map_err(|e| format!("invalid members: {e}"))?;
+    let city = legatum_core::CityId(city);
+    let faction = view
+        .players
+        .iter()
+        .find(|p| p.id == view.me)
+        .map(|p| p.faction)
+        .ok_or("the view has no player for its seat")?;
+    let brain = legatum_ai::ScriptedBrain::with_difficulty(
+        faction,
+        0,
+        view.me,
+        legatum_core::AiDifficulty::Hard,
+    );
+    to_json(&brain.campaign_plan(&view, city, &members))
 }
 
 /// The in-game advisor: what a Hard AI would order for this seat this turn, planned only from the

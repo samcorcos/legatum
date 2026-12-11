@@ -891,11 +891,13 @@ pub const BUILTIN_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Egypt, "egypt_peace_army", 100),
 ];
 
-/// Hard Rome's base personality before difficulty scaling: relies on the early
-/// conquest/founder passes for T1–T70 melee mass while setting military to 65
-/// (just below the 70 `army_military_bonus` threshold) so mature cities maximize
-/// economy (100) and science (95) with disciplined post-opening aggression (25).
-pub const HARD_ROME_BASE_KNOBS: Knobs = Knobs::new(75, 65, 95, 100, 25);
+/// Hard Rome's base personality before difficulty scaling (`military + 20` on Hard -> 80):
+/// raises expansion (85) and mid-game aggression (40) while trimming military base to 60
+/// (final 80) and keeping high science/economy (95/95) paired with war-disciplined macro
+/// decision genes (`campaign_commit`, `peace_credibility`, `strike_eagerness`,
+/// `war_commit_ratio`, `era_entry_percent`, `scout_find`, `surplus_purchase_percent`,
+/// `recover_hp`).
+pub const HARD_ROME_BASE_KNOBS: Knobs = Knobs::new(85, 60, 95, 95, 40);
 
 /// Hard Sparta's base personality before difficulty scaling (#1050): raises mid-game
 /// economy (95), science (80), and expansion (75) while Easy/Normal keep `Knobs::for_faction`.
@@ -942,7 +944,7 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Rome, "unit_preservation", 135),
     (Faction::Rome, "veteran_value_percent", 50),
     (Faction::Rome, "war_siege", 180),
-    (Faction::Rome, "recover_hp", 50),
+    (Faction::Rome, "recover_hp", 65),
     (Faction::Rome, "production_building_percent", 115),
     (Faction::Rome, "research_science_percent", 115),
     (Faction::Rome, "research_economy_percent", 110),
@@ -950,6 +952,13 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Rome, "conquest_min_cities", 2),
     (Faction::Rome, "peace_lean", 60),
     (Faction::Rome, "army_hard_extra", 1),
+    (Faction::Rome, "campaign_commit", 600),
+    (Faction::Rome, "peace_credibility", 480),
+    (Faction::Rome, "strike_eagerness", -45),
+    (Faction::Rome, "war_commit_ratio", 135),
+    (Faction::Rome, "era_entry_percent", 45),
+    (Faction::Rome, "scout_find", 350),
+    (Faction::Rome, "surplus_purchase_percent", 220),
     // Hard Sparta (#1050): keep the committed conquest opening while clearing legacy
     // pre-upkeep war-bloat/detour overrides and raising the recovery floor to 50.
     // Easy and Normal keep `BUILTIN_FACTION_DECISIONS`.
@@ -1027,17 +1036,21 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
 /// `BUILTIN_FACTION_DECISIONS` entries for Hard Byzantium only, leaving Easy and Normal on
 /// `BUILTIN_FACTION_DECISIONS` so Easy/Normal tape pins stay bit-identical).
 const BUILTIN_HARD_BYZANTIUM_DECISIONS: &[(&str, i32)] = &[
-    ("army_hard_extra", 1),
+    ("army_hard_extra", 2),
     ("army_rush_extra", 2),
-    ("buy_city_bank_turns", 12),
+    ("buy_city_bank_turns", 16),
     ("buy_city_value", 300),
+    ("byz_capital_guard", 200),
     ("campaign_persist", 150),
     ("capital_keep", 1),
     ("conquest_min_cities", 3),
     ("peace_credibility", 400),
+    ("production_building_percent", 120),
     ("production_military_percent", 115),
     ("production_settler_percent", 130),
     ("recover_hp", 50),
+    ("research_economy_percent", 115),
+    ("research_science_percent", 120),
     ("second_front_temperament", -50),
     ("storm_forecast", 2),
     ("surplus_purchase_percent", 320),
@@ -2659,10 +2672,10 @@ mod tests {
         let stock_hard =
             ScriptedBrain::with_difficulty(Faction::Byzantium, 1, PlayerId(0), AiDifficulty::Hard);
         assert_eq!(stock_hard.base, Knobs::new(70, 65, 95, 100, 45));
-        assert_eq!(stock_hard.decisions.army_hard_extra, 1);
+        assert_eq!(stock_hard.decisions.army_hard_extra, 2);
         assert_eq!(stock_hard.decisions.army_rush_extra, 2);
         assert_eq!(stock_hard.decisions.buy_city_value, 300);
-        assert_eq!(stock_hard.decisions.buy_city_bank_turns, 12);
+        assert_eq!(stock_hard.decisions.buy_city_bank_turns, 16);
         assert_eq!(stock_hard.decisions.walls_near_enemy_bonus, 150);
         for params in [&blank, &builtin, &round_trip] {
             let via = ScriptedBrain::with_params(

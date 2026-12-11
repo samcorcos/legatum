@@ -118,6 +118,21 @@ pub(crate) fn project_unit_orders_before_cities(
             .into_iter()
             .filter_map(|(team, other)| (team == state.team_of(player)).then_some(other))
             .collect();
+    // Campaign membership is a free action: at most one per unit, checked on its own.
+    let mut joined = BTreeSet::new();
+    for (index, order) in orders.iter().enumerate() {
+        let Order::SetCampaign { unit, city } = order else {
+            continue;
+        };
+        if let Err(message) = crate::campaigns::check(unit_state, player, *unit, *city, &declared) {
+            errors.push(OrderError { index, message });
+        } else if !joined.insert(*unit) {
+            errors.push(OrderError {
+                index,
+                message: format!("Unit {} already has a campaign order this turn", unit.0),
+            });
+        }
+    }
     // Resolution opens valid surprise wars before ranged fire. Validate ranged and air orders against
     // that same relationship snapshot, without changing the state used by other orders.
     let mut ranged_state = None;
@@ -594,6 +609,8 @@ pub fn resolve_turn(
     // (city purchases), so the newly returned planning view and the next turn's combat both see
     // the owner's current era tier immediately.
     cities::scale_walls_to_era(&mut s);
+    // Campaigns end, stall or prepare only after every ownership and peace change of the turn.
+    crate::campaigns::end_of_turn(&mut s, &mut events);
     // An attack reveal lasts one planning turn.
     visibility::expire_attack_reveals(&mut s);
     // Newly allied sight must enter observation memory before its sources can disappear.
@@ -655,6 +672,7 @@ pub fn resolve_tactical_turn(
     units::heal_and_fortify(&mut s);
     units::wake_healed(&mut s, &mut events);
     units::finish_automation(&mut s, &plan);
+    crate::campaigns::end_of_turn(&mut s, &mut events);
     remember_air_contacts(state, &mut s, &events);
     s.turn = s.turn.checked_add(1).expect("turn has headroom");
     (s, events)

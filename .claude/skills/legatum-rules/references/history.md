@@ -5,7 +5,11 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
-**Rules 131 (2026-12-11).** Defeat on the last city, and rebels (`barbarians.md`, `turn-and-orders.md`): an empire with no city is eliminated even if it still has Settlers (`rules::units::check_elimination`); its military units become barbarian rebels (`barbarians::raise_rebels`) and its Settlers, Scouts and other civilians are removed. `Event::PlayerEliminated` gains `rebels` (omitted at 0). Save shape is unchanged; version-130 saves are refused as usual.
+**Rules 133 (2026-12-11).** Defeat on the last city, and rebels (`barbarians.md`, `turn-and-orders.md`): an empire with no city is eliminated even if it still has Settlers (`rules::units::check_elimination`); its military units become barbarian rebels (`barbarians::raise_rebels`) and its Settlers, Scouts and other civilians are removed. `Event::PlayerEliminated` gains `rebels` (omitted at 0). Save shape is unchanged; version-132 saves are refused as usual.
+
+**Rules 132 (2026-12-11).** A valid air strike also scouts its target like a Recon: the tiles within 2 of it are in the striker's team sight next turn, landed or intercepted, so repeated bombing of one area needs no Recon between strikes (#1477; `air.md`). Save shape is unchanged; version-131 saves are refused as usual.
+
+**Rules 131 (2026-12-10).** Player campaigns (#1431; `turn-and-orders.md`): `Order::SetCampaign` (a free action), `Unit.campaign` / `Unit.prepared`, `Player.campaigns`, `Event::CampaignEnded` / `CampaignStalled`, and the Prepared assault bonus. A save with no campaign has the same shape as before; version-130 saves are refused as usual.
 
 **Rules 130 (2026-12-10).** Switching the active unit to a newer form of it along its upgrade line keeps its progress (#1342; `cities-and-production.md`). Save shape is unchanged; version-129 saves are refused as usual.
 

@@ -78,4 +78,6 @@ One-time lessons use persisted `seen` IDs. Learning or acknowledging one pauses 
 
 The table records verified discovery routes, including introductions outside the advisor where the game already presents the mechanic at the relevant moment. Individual faction abilities, diplomacy terms and air-operation variants still need their own changed-feature check: the existence of a general panel is not evidence that a new mechanic is taught. The common optional controls listed here now have independent discovery triggers. A future feature still needs an explicit row and reachable trigger; this table is not a blanket exemption for features inside an existing panel.
 
+Campaigns are taught by the offer card (`Campaigns.tsx` `CampaignLaunch`), which the advisor yields to, so they have no discovery lesson.
+
 For every gameplay PR, the design and advisor reviewers must inventory affected mechanics, identify a reachable teaching situation and control, and name the evidence. Missing optional-feature coverage is a review finding just like a new mandatory decision with no instruction. Add a direct trigger test, suppression tests for unsafe/inapplicable states, and a mounted target test when a new ring selector is introduced. Do not require a player to happen to follow a rare AI plan before learning a broadly useful feature.

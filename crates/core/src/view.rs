@@ -349,6 +349,12 @@ pub struct UnitView {
     /// Private intent, visible only to the owner. Absent in older saves/views.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub automation: Option<Automation>,
+    /// Own units only: the city this unit's campaign targets.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub campaign: Option<CityId>,
+    /// Own units only: this turn's attacks gain the Prepared assault bonus.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub prepared: bool,
     /// Private standing order; the combat defense bonus below is independent of it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub standing_order: Option<StandingOrder>,
@@ -1352,6 +1358,9 @@ pub struct PlayerView {
     /// Only this player's failed founding locations; no enemy city or rejection reason.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub failed_city_sites: BTreeSet<Hex>,
+    /// Only this player's open campaigns (`campaigns`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub campaigns: Vec<crate::campaigns::CampaignView>,
     /// Explored, otherwise-foundable tiles inside the real founding gap of any city. Only the blocked tile is exposed;
     /// a city on unexplored land contributes no identity, owner or center position to the view.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
@@ -2572,6 +2581,7 @@ pub fn player_view_cached(
             units,
             cities: cities.into(),
             failed_city_sites: Default::default(),
+            campaigns: Vec::new(),
             city_gap_blocked,
             observed_threats: Vec::new(),
             barbarian_camps: Vec::new(),
@@ -2739,6 +2749,7 @@ pub fn player_view_cached(
         units,
         cities: cities.into(),
         failed_city_sites: player.failed_city_sites.clone(),
+        campaigns: crate::campaigns::views(state, me),
         city_gap_blocked,
         observed_threats: visibility::threat_observations(state, me, &visible),
         barbarian_camps: state
@@ -3033,6 +3044,8 @@ fn unit_view(
         goto: if own { u.goto } else { None },
         path: if own { u.path.clone() } else { Vec::new() },
         automation: if own { u.automation } else { None },
+        campaign: if own { u.campaign } else { None },
+        prepared: own && u.prepared,
         standing_order: if own { u.standing_order } else { None },
         needs_orders: own && u.needs_orders,
         attack_target: if own { u.attack_target } else { None },
@@ -3255,8 +3268,8 @@ fn city_detail(
         .collect();
     population_unlocks.sort_by_key(|u| u.population);
     let era = state.era_of(c.owner);
-    // The Nile: Egypt has no Production, so a Quarry (Production only) would give it nothing.
-    // The order stays legal; the view just doesn't offer it (no rules change).
+    // The Nile: Egypt has no Production, so a Quarry, bare-Hill Mine or Lumber Mill (Production
+    // only) would give it nothing. The order stays legal; the view just doesn't offer it.
     let nile = state.player(c.owner).faction == Faction::Egypt
         && state.setup.rule_experiments.egypt_nile();
     let options = all_items()
@@ -3264,14 +3277,7 @@ fn city_detail(
             crate::improvements::candidates(state, c)
                 .into_iter()
                 .filter(|item| {
-                    !(nile
-                        && matches!(
-                            item,
-                            ProductionItem::Improvement {
-                                improvement: ImprovementKind::Quarry,
-                                ..
-                            }
-                        ))
+                    !(nile && crate::improvements::production_only(state, c.owner, *item))
                 }),
         )
         .chain(

@@ -9,6 +9,7 @@ pub mod army;
 pub mod bitset;
 pub mod buy_city;
 pub mod calendar;
+pub mod campaigns;
 pub mod combat;
 pub mod data;
 pub mod diplomacy;
@@ -127,8 +128,10 @@ pub mod rules;
 /// 128: Triumph World Age cards also accept veteran aircraft (#1334). Retiring an aircraft removes it from its hangar and releases its strategic supply. Save shape is unchanged.
 /// 129: Aircraft can be disbanded, releasing their hangar slot and strategic supply (#1338). Save shape is unchanged.
 /// 130: Switching a city's build from a unit to a newer form of it along its upgrade line carries the progress over instead of banking it with the old form (#1342). Save shape is unchanged.
-/// 131: An empire is eliminated as soon as it has no city, even with Settlers left (`rules::units::check_elimination`). Its military units (Scouts excepted) become barbarian rebels where they stand, keeping HP, experience, promotions and name, and raid the nearest city taken from it (`rules::barbarians::raise_rebels`, through `BarbarianState::uprisings`); its Settlers, Scouts and other civilians are removed. `Event::PlayerEliminated` gains `rebels` (omitted at 0). Save shape is unchanged.
-pub const RULES_VERSION: u32 = 131;
+/// 131: Player campaigns (#1431): `Order::SetCampaign { unit, city }` puts a land military unit in (or takes it out of) a campaign against an enemy city as a free action (`campaigns`). `Player::campaigns` keeps each campaign's record; `Unit::campaign` and `Unit::prepared` (owner-only in `UnitView`, `PlayerView::campaigns`). At the end of each turn a campaign ends when its city is taken, lost or at peace, or its army is gone (`Event::CampaignEnded`), and says when it stalls (`Event::CampaignStalled`, 2 turns with a member near the city and no damage to it). Prepared assault: an army whose members all stood within 3 tiles of the city at the end of a turn gains +25% base strength on its attacks for its first 2 turns of attacking (`campaigns::PREPARED_PERCENT`, breakdown line). Older saves load with no campaigns.
+/// 132: A valid air strike also scouts its target like `Order::AirRecon` (#1477): `rules::air::resolve_ranged_phase` records an `AirRecon` reveal of the tiles within `data::RECON_RADIUS` of each valid strike's target for the next turn, landed or intercepted, so a follow-up strike needs no separate Recon. Save shape is unchanged.
+/// 133: An empire is eliminated as soon as it has no city, even with Settlers left (`rules::units::check_elimination`). Its military units (Scouts excepted) become barbarian rebels where they stand, keeping HP, experience, promotions and name, and raid the nearest city taken from it (`rules::barbarians::raise_rebels`, through `BarbarianState::uprisings`); its Settlers, Scouts and other civilians are removed. `Event::PlayerEliminated` gains `rebels` (omitted at 0). Save shape is unchanged.
+pub const RULES_VERSION: u32 = 133;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;
@@ -158,6 +161,8 @@ pub use state::{AiDifficulty, GameSetup, GameState, PlayerSetup};
 
 #[cfg(test)]
 mod bicycle_tests;
+#[cfg(test)]
+mod campaigns_tests;
 #[cfg(test)]
 mod chariot_tests;
 #[cfg(test)]
