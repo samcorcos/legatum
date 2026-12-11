@@ -79,8 +79,18 @@ describe('queue forecast during a Treatise', () => {
   it('is unchanged with no Treatise', () => {
     const r = research({ progress: 10 });
     const q: TechId[] = ['Engineering', 'IronWorking', 'Philosophy'];
-    expect(queueSchedule(r, q, 10, 20, 0)).toEqual(queueSchedule(r, q, 10, 20));
-    expect(queueSchedule(r, q, 10, 20, 0).map((s) => s.turns)).toEqual([5, 12, 19]);
+    expect(queueSchedule(r, q, 10, 20, null)).toEqual(queueSchedule(r, q, 10, 20));
+    expect(queueSchedule(r, q, 10, 20, null).map((s) => s.turns)).toEqual([5, 12, 19]);
+  });
+  it('still pauses research for an active Treatise already paid in full, and banks its overpayment', () => {
+    // Filled on a turn another Age scored: core keeps it open one more turn (objectives::finish_treatise).
+    expect(treatiseTurns(0, -15, 10)).toBe(1);
+    // Turn 1 still goes to the Treatise; 15 + 10 overpaid return to the bank, Engineering (60) lands on turn 5.
+    expect(queueSchedule(research(), ['Engineering'], 10, 5, -15)[0].turns).toBe(5);
+    const view = { me: 1, players: [{ id: 1, treatise: { price: 300, paid: 315 } }], turn: 40, research: research(), economy: { science_per_turn: { total: 10 } } };
+    expect(unpaidTreatise(view)).toBe(-15);
+    expect(techTurns(view, 'Engineering')).toBe(5);
+    expect(treatiseNotice(view)).toBe('Your Treatise takes all Science this turn; research resumes on turn 41.');
   });
   it('has no arrival without Science while paying', () => {
     expect(queueSchedule(research(), ['Engineering'], 0, 3, 100)[0].arrivalTurn).toBeNull();
@@ -89,7 +99,7 @@ describe('queue forecast during a Treatise', () => {
     const players = [{ id: 0 }, { id: 1, treatise: { price: 748, paid: 300 } }];
     const view = { me: 1, players, turn: 100, research: research({ progress: 30 }), economy: { science_per_turn: { total: 41 } } };
     expect(unpaidTreatise(view)).toBe(448);
-    expect(unpaidTreatise({ me: 0, players })).toBe(0);
+    expect(unpaidTreatise({ me: 0, players })).toBeNull();
     expect(techTurns(view, 'Engineering')).toBe(queueSchedule(view.research, ['Engineering'], 41, 100, 448)[0].turns);
     expect(techTurns(view, 'Engineering')).toBe(12);
     expect(techTurns({ ...view, me: 0 }, 'Engineering')).toBe(1);

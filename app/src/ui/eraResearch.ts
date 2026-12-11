@@ -31,11 +31,13 @@ export interface QueueSlot {
  * strictly increasing because the engine finishes at most one tech per turn, and it follows an unsent
  * reorder of the queue rather than only the saved one.
  */
-export function queueSchedule(r: ResearchView, queue: readonly TechId[], science: number, turn: number, unpaid = 0): QueueSlot[] {
+export function queueSchedule(r: ResearchView, queue: readonly TechId[], science: number, turn: number, owed: number | null = null): QueueSlot[] {
   const price = new Map(r.catalog.map((t) => [t.tech, t.cost.total]));
   // A Treatise being paid takes the bank and each turn's Science first; any overpayment returns to the
   // bank and research resumes the turn after it fills (core `process_research`, `objectives::finish_treatise`).
-  const fill = treatiseTurns(r.progress, unpaid, science);
+  // An active Treatise already paid in full (it filled on a turn another Age scored) still takes one
+  // more turn, and its overpayment (negative `owed`) returns to the bank.
+  const fill = treatiseTurns(r.progress, owed, science);
   const floor = fill === null ? null : fill + 1;
   let cumulative = 0;
   let last = 0;
@@ -43,7 +45,7 @@ export function queueSchedule(r: ResearchView, queue: readonly TechId[], science
   return queue.map((tech): QueueSlot => {
     const cost = price.get(tech) ?? 0;
     cumulative += cost;
-    const remaining = unpaid + cumulative - r.progress;
+    const remaining = (owed ?? 0) + cumulative - r.progress;
     const needed = floor === null ? null : remaining <= 0 ? floor : science > 0 ? Math.max(floor, Math.ceil(remaining / science)) : null;
     if (needed === null || stuck) { stuck = true; return { tech, cost, turns: null, arrivalTurn: null }; }
     last = Math.max(needed, last + 1);
@@ -51,17 +53,18 @@ export function queueSchedule(r: ResearchView, queue: readonly TechId[], science
   });
 }
 
-/** Turns a running Treatise still takes all Science, counting the bank it is paid first: 0 with none, null if it never fills. */
-export function treatiseTurns(progress: number, unpaid: number, science: number): number | null {
-  if (unpaid <= 0) return 0;
-  if (progress >= unpaid) return 1;
-  return science > 0 ? Math.ceil((unpaid - progress) / science) : null;
+/** Turns a running Treatise still takes all Science, counting the bank it is paid first: 0 with none, null if it never fills.
+ *  An active Treatise always takes at least this turn, even one already paid in full. */
+export function treatiseTurns(progress: number, owed: number | null, science: number): number | null {
+  if (owed === null) return 0;
+  if (progress >= owed) return 1;
+  return science > 0 ? Math.ceil((owed - progress) / science) : null;
 }
 
-/** Science still owed to this empire's running Treatise (price less paid), 0 with none. */
-export function unpaidTreatise(view: { me: number | string; players: readonly { id: number | string; treatise?: { price: number; paid: number } | null }[] }): number {
+/** Science this empire's active Treatise still needs (price less paid; negative once overpaid), null with none. */
+export function unpaidTreatise(view: { me: number | string; players: readonly { id: number | string; treatise?: { price: number; paid: number } | null }[] }): number | null {
   const t = view.players.find((p) => p.id === view.me)?.treatise;
-  return t ? Math.max(0, t.price - t.paid) : 0;
+  return t ? t.price - t.paid : null;
 }
 
 type ForecastView = Parameters<typeof unpaidTreatise>[0] & { research: ResearchView; turn: number; economy: { science_per_turn: { total: number } } };
@@ -73,14 +76,14 @@ export function techTurns(view: ForecastView, tech: TechId): number | null {
 
 /** Stored Science that will count toward research: what is left once the running Treatise is paid from the bank. */
 export function researchProgress(view: ForecastView): number {
-  return Math.max(0, view.research.progress - unpaidTreatise(view));
+  return Math.max(0, view.research.progress - (unpaidTreatise(view) ?? 0));
 }
 
 /** The one-line Treatise notice for research screens, null with no Treatise being paid. */
 export function treatiseNotice(view: ForecastView): string | null {
-  const unpaid = unpaidTreatise(view);
-  if (unpaid <= 0) return null;
-  const n = treatiseTurns(view.research.progress, unpaid, view.economy.science_per_turn.total);
+  const owed = unpaidTreatise(view);
+  if (owed === null) return null;
+  const n = treatiseTurns(view.research.progress, owed, view.economy.science_per_turn.total);
   if (n === null) return 'Your Treatise takes all Science; research waits until it is paid.';
   return `Your Treatise takes all Science ${n === 1 ? 'this turn' : `for ${n} more turns`}; research resumes on turn ${view.turn + n}.`;
 }
