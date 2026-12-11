@@ -411,7 +411,13 @@ impl Game {
         {
             return Rc::clone(view);
         }
-        let view = Rc::new(player_view(&self.session.state, p));
+        let mut view = player_view(&self.session.state, p);
+        // These forecasts preview the player's own orders, and an order of the player's takes a
+        // unit out of its campaign before it fights, so its Prepared assault never applies.
+        for u in view.units.iter_mut().filter(|u| u.owner == p) {
+            u.prepared = false;
+        }
+        let view = Rc::new(view);
         self.forecast_view
             .replace(Some((p, self.state_change, Rc::clone(&view))));
         view
@@ -2522,6 +2528,26 @@ mod tests {
             to_json(&player_view(&game.session.state, PlayerId(0))).unwrap()
         );
         assert_ne!(to_json(&*first).unwrap(), to_json(&*after).unwrap());
+    }
+
+    #[test]
+    fn forecasts_drop_the_prepared_assault_a_manual_order_gives_up() {
+        let setup = standard_setup_json("7", "India", "Byzantium", "A", "B").unwrap();
+        let mut game = Game::from_setup_json(&setup).unwrap();
+        let id = game
+            .session
+            .state
+            .units
+            .values()
+            .find(|u| u.owner == PlayerId(0))
+            .unwrap()
+            .id;
+        game.session.state.units.get_mut(&id).unwrap().prepared = true;
+        game.invalidate_view();
+        let view = game.forecast_view(PlayerId(0));
+        assert!(!view.units.iter().find(|u| u.id == id).unwrap().prepared);
+        let plain = player_view(&game.session.state, PlayerId(0));
+        assert!(plain.units.iter().find(|u| u.id == id).unwrap().prepared);
     }
 
     /// Lobby setups: solo on a small map with per-AI difficulty. Normal is omitted from JSON (old

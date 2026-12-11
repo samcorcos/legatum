@@ -7,3 +7,5 @@ Also: the lab's campaign members must join through `legatum_core::campaigns::app
 The stall limit (`STALL_TURNS` = 2 turns at the city without harming it) is a first guess, not a measured value; tune it once real campaign games exist.
 
 Cross-model review caught three edges in the first core cut: a unit's cached `prepared` flag followed it into a different campaign (now cleared whenever the target changes), validation accepted a city id on unexplored land and named it in the refusal (now explored land only, refusals name nothing), and an assault turn went uncounted when the only attacking member died (now counted from the campaign's joined list, which a unit leaves when it switches or quits, so an attack counts only for the campaign it was fought for). The lab numbers did not move.
+
+Player forecasts preview the player's own order, and any such order takes a member out of its campaign before combat, so a forecast that read the unit's `prepared` flag promised a bonus the attack would not get. The WASM `forecast_view` now clears `prepared` on the viewer's units; the army card is where the player sees the bonus.
