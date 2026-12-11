@@ -2489,7 +2489,23 @@ pub fn player_view_cached(
             let observation = if vis {
                 current
             } else {
-                CityMemory::with_public_identity(&current, memory)
+                // Walls are public through the fog, like the owner and name: a remembered
+                // city shows the Walls it has now (their damage stays as last seen).
+                let mut seen = CityMemory::with_public_identity(&current, memory);
+                seen.walls = current.walls;
+                seen.walls_level = current.walls_level;
+                seen.walls_upgrades = current.walls_upgrades;
+                seen.citadel = current.citadel;
+                seen.star_fort = current.star_fort;
+                seen.constantinople_walls = current.constantinople_walls;
+                if !seen.walls {
+                    seen.walls_damage = 0;
+                }
+                // Rebuilt Walls are public too: a remembered breach ends with them.
+                if current.walls_breached_by.is_none() {
+                    seen.walls_breached_by = None;
+                }
+                seen
             };
             let mut observed = CityView::observed(
                 &observation,
@@ -3970,7 +3986,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn fog_shows_current_city_owner_and_name_but_remembers_private_facts() {
+    fn fog_shows_current_city_owner_name_and_walls_but_remembers_private_facts() {
         let mut s = test_state(24, 16);
         // Test a captor that keeps cities, independently of the rotating AI roster.
         s.player_mut(P3).faction = Faction::Byzantium;
@@ -4005,10 +4021,12 @@ pub(crate) mod tests {
                 (P3, "Changed unseen")
             );
             assert!(!captured.visible);
+            // Population and HP stay as last seen; Walls are public through the fog.
             assert_eq!(
-                (captured.population, captured.hp, captured.walls),
-                (remembered.population, remembered.hp, remembered.walls)
+                (captured.population, captured.hp),
+                (remembered.population, remembered.hp)
             );
+            assert!(captured.walls && !remembered.walls);
             assert_eq!(v.tile(site).unwrap().owner, Some(P3));
             assert!(v.tile(site).unwrap().ruin);
             assert!(unit(&v, hidden_guard).is_none());

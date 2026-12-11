@@ -55,3 +55,10 @@
 
 /* An empire this seat has not met: a dashed "?" disc in place of its crest, as in the rivals table. */
 .vh-unknown { box-sizing: border-box; width: var(--us, 20px); height: var(--us, 20px); border-radius: 50%; border: 1.5px dashed var(--rule-2); display: inline-grid; place-items: center; font: 700 calc(var(--us, 20px) * 0.62)/1 var(--display); color: var(--muted); flex: none; }
+
+/* ---------- VP pip track (VpPips) ----------
+   One pip per VP of the target, in the empire's ink; yours are gilt. Size with --pip and --pip-gap. */
+.vh-pips { display: inline-grid; grid-template-columns: repeat(var(--cols), var(--pip, 6px)); gap: var(--pip-gap, 2px); line-height: 0; vertical-align: middle; }
+.vh-pips i { display: block; width: var(--pip, 6px); height: var(--pip, 6px); border-radius: 1px; box-shadow: inset 0 0 0 1px var(--rule-2); }
+.vh-pips i.on { background: var(--oi, var(--ink-2)); box-shadow: inset 0 0 0 1px var(--oi, var(--ink-2)); }
+.vh-pips.mine i.on { background: var(--gilt); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gilt) 70%, var(--ink)); }

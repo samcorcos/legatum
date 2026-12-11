@@ -338,7 +338,8 @@ it('lists empires with mark, faction name, relation and VP, and collapses unusab
   const view = useGame.getState().views![0];
   expect(open.querySelector('.empire-pick-name')!.textContent).toBe(empireTitle(view, 1));
   expect(open.querySelector('.empire-relation')!.textContent).toBe('Peace');
-  expect(open.querySelector('.empire-vp')!.textContent).toMatch(/^\d+\/\d+ VP$/);
+  expect(open.querySelector('.empire-vp .vh-pips')!.getAttribute('aria-label')).toMatch(/^\d+ of \d+ VP$/);
+  expect(open.querySelectorAll('.empire-vp .vh-pips i')).toHaveLength(Number(open.querySelector('.empire-vp .vh-pips')!.getAttribute('aria-label')!.split(' of ')[1].split(' ')[0]));
   // One sentence says what Peace means in its detail (the generic definition is not repeated above it).
   expect(detail.querySelector('.treaty-definition')).toBeNull();
   expect(detail.textContent).toContain('No combat or captures; closed borders.');

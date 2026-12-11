@@ -25,6 +25,8 @@ Runner: **Claude** = Claude cloud scheduled task (claude.ai → Scheduled), **Co
 | [Nightly lean check](#nightly-lean-check) | Claude (Fable) | daily 2:13 ET | Speed and size regressions, real players' telemetry | [perf-supervisor.md](perf-supervisor.md) | yes | enabled, last run 07:13 OK |
 | [Weekly lean improvement](#weekly-lean-improvement) | Claude (Fable) | Sunday 3:41 ET | One small behaviour-identical speed or size PR | [perf-supervisor.md](perf-supervisor.md) | yes | enabled, last run 12-06 OK |
 | [Claude playtest](#claude-playtest) | Claude | hourly :35 | Plays the game, files the top three findings | [playtest.md](playtest.md) (shared) | yes (spare capacity only) | enabled 2026-12-11, first run 16:35 |
+| [Growth daily](#growth-daily) | Claude (Growth project) | daily, US Eastern morning | Listens and replies on Legatum's channels, does one piece of the week's plan, records numbers | [growth-daily.md](growth-daily.md) | spend cap in the Growth project | not scheduled yet: created in the Growth project after this row merges |
+| [Growth weekly](#growth-weekly) | Claude (Growth project) | Monday, US Eastern morning | Scores the week, judges experiments, plans the next week, reports to the maintainer | [growth-weekly.md](growth-weekly.md) | spend cap in the Growth project | not scheduled yet |
 | [Codex moderation](#codex-moderation) | Codex (Mac) | hourly :27 | Closes off-topic issues and PRs, hides off-topic comments | [codex-moderation.md](codex-moderation.md) | no | running, last log 14:27 "nothing new" |
 | [Codex supervisor](#codex-supervisor) | Codex (Mac) | hourly | Works a fixed task list on the Mac | [codex-supervisor.md](codex-supervisor.md) | no | running, but every task on its list is done (see below) |
 | [Mac housekeeping](#mac-housekeeping) | Codex (Mac) | nightly 02:00-06:59 local | Frees disk, flags stuck processes | [codex-supervisor.md](codex-supervisor.md#mac-housekeeping) | no | ran today, reports 3 problems (see below) |
@@ -64,6 +66,14 @@ Same session as the nightly check. One or two small behaviour-identical PRs a we
 ## Claude playtest
 
 Fresh cloud session hourly at :35, thirty minutes after the heartbeat, running the [shared playtest prompt](playtest.md) as `claude`. Plays the real game in the cloud container's headless browser: at least every other session rushes a neighbour on Hard and files where the AI failed to respond; the others follow a concrete objective across factions, builds and screen sizes. Files at most three issues per session, each for review by another model family, and learns from the verdicts. It runs only on spare capacity (more than half the weekly budget left, the same rule as the heartbeat's idle backlog) and holds its own lock, so only one session plays at a time. Checkpoint, lock, saves, backlog and verdict record: `/mnt/project-files/playtest/` (private). **Healthy:** the checkpoint moved in the last day while the budget allowed, and most filed issues get an independent verdict. **Stop:** pause it in Scheduled; write "paused" at the top of the checkpoint to pause from inside.
+
+## Growth daily
+
+Runs in the separate Legatum Growth project, the game's marketing and business lead, which has its own instructions (goals, a monthly spend cap, and what it must ask the maintainer first) and its own private state files (scorecard, spend ledger, accounts list, outreach log, each community's self-promotion rules). It posts only as the developer on Legatum's own accounts and follows each community's rules. **Healthy:** the scorecard has yesterday's numbers. **Stop:** pause it in that project's Scheduled tasks, or write "paused" at the top of its scorecard.
+
+## Growth weekly
+
+Same project. Scores the week against the 90-day targets, keeps or kills experiments, sets the next week's three bets for the daily loop, and sends the maintainer a short numbered report. **Healthy:** a report every Monday. **Stop:** as for Growth daily.
 
 ## Codex moderation
 
