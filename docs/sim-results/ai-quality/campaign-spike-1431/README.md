@@ -149,4 +149,4 @@ Cause of the hill stall: the march sends one unit two tiles from the city to see
 | River | 47.5% / 1.26 | 47.5% / 1.26 | 57.7% / 2.04 | 57.7% / 2.04 |
 | 4-unit screen | 27.8% / 0.56 | 37.5% / 0.57 | 55.6% / 0.53 | 72.2% / 0.53 |
 
-The flat 576-cell default is identical (campaign 93.4% / 0.41 at 2x). Storm still takes 88% on Hills.
+The flat 576-cell default is identical (campaign 93.4% / 0.41 at 2x). Storm still takes 88% on Hills. Unexplored tiles count as open ground for the line check (treating them as walls sent units beside cities on flat ground in full games); the lab rows above are the same either way (rechecked on master `5ca1621`).
