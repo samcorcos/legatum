@@ -87,7 +87,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     }, { city, horses });
     await expect(page.getByTestId('campaign-stalled')).toBeVisible();
     await shot('4-stalled');
-    await page.getByTestId('campaign-stalled').getByRole('button', { name: 'Keep the siege' }).click();
+    await page.getByTestId('campaign-stalled').getByRole('button', { name: 'Keep attacking' }).click();
     await expect(page.getByTestId('campaign-fallen')).toContainText('has fallen');
     await shot('5-fallen');
   });

@@ -345,7 +345,7 @@ export function Advisor() {
     (s.client?.kind === 'remote' && s.net?.conn !== 'open'));
   const [blockingOverlay, setBlockingOverlay] = useState(false);
   useEffect(() => {
-    const check = () => setBlockingOverlay(!!document.querySelector('[data-game-overlay]:not([data-dismissible])'));
+    const check = () => setBlockingOverlay(!!document.querySelector('[data-game-overlay]:not([data-dismissible]), .campaign-launch, .campaign-dispatch'));
     check();
     const observer = new MutationObserver(check);
     observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-game-overlay', 'data-dismissible'] });

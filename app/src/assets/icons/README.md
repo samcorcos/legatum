@@ -154,7 +154,7 @@ Replace text glyphs (they differ between macOS and Windows, and some render as c
 | `mark-lock.svg` | Padlock: a unit a rule holds in place (occupation lock). |
 | `mark-sleep.svg` | Crescent: sleep. |
 | `mark-found.svg` | Flag: found a city. |
-| `mark-campaign.svg` | A Roman vexillum: leaf spear tip, knobbed crossbar wider than the banner, a banner with a knocked-out ring and three points, the pole showing below. A unit on campaign, the Campaign action and campaign report lines. |
+| `mark-campaign.svg` | A Roman vexillum: leaf spear tip, knobbed crossbar wider than the banner, a banner with a knocked-out ring and three points, the pole showing above and below. A unit on campaign, the Campaign action and campaign report lines. |
 | `mark-invalid.svg` | Question mark: an order that cannot run. |
 
 Map pending-order badges reuse `fortify` (hold), `unit-scout` (auto-explore), `unit-archer` (ranged attack), `ui-alert` (wake), `ui-cross` (disband) and `ui-trend-up` (upgrade). Iron Guard uses `title-strongest-army` (crossed swords).

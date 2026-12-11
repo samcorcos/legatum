@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useGame } from '../store';
 import type { CityId, CityView, Event, PlayerView, UnitId, UnitView } from '../types';
 import {
-  CAMPAIGN_GATHER_RADIUS, CAMPAIGN_STALL_TURNS, PHASES, PREPARED_PERCENT, PREPARED_TURNS, campaignChoiceFor, campaignOf, campaignOffer, campaignPhase,
+  CAMPAIGN_GATHER_RADIUS, CAMPAIGN_STALL_TURNS, PHASES, PREPARED_PERCENT, campaignChoiceFor, campaignOf, campaignOffer, campaignPhase,
   campaignsOf, declinedNow, phaseLabel, setCampaign, type Campaign,
 } from '../campaigns';
 import { atWar } from '../diplomacy';
@@ -132,7 +132,7 @@ export function CampaignLaunch() {
     <div className="campaign-body">
       <div className="campaign-kicker">Campaign</div>
       <h3 id="campaign-launch-title" className="campaign-title big">Take {city.name}?</h3>
-      <p className="campaign-line">{units.length} of your units are ordered at {city.name}. As a campaign they march on it and attack each turn until it falls, without your orders. A gathered army attacks at +{PREPARED_PERCENT}% for its first {PREPARED_TURNS} turns of fighting.</p>
+      <p className="campaign-line">{units.length} of your units are ordered at {city.name}. As a campaign, they march on it and attack until it falls, without your orders.</p>
       <div className="campaign-group">
         <div className="campaign-pair"><span>{armyWords(view, units)}</span><span>{hurt ? `${hurt} hurt` : 'Full health'}</span></div>
         <div className="campaign-pair"><span>Walls at {city.name}</span><span>{city.walls && !city.walls_breached ? `Level ${city.walls_level ?? 1}` : 'None'}</span></div>
@@ -168,10 +168,10 @@ export function CampaignDispatch() {
     return <div className="campaign-dispatch panel" role="dialog" aria-labelledby="campaign-dispatch-title" data-testid="campaign-stalled">
       <div className="campaign-kicker">Campaign stalled</div>
       <h3 id="campaign-dispatch-title" className="campaign-title big">{e.city_name} holds out</h3>
-      <p className="campaign-line">{CAMPAIGN_STALL_TURNS} turns without harming the city. Send more units, bring Siege, or command them yourself.</p>
+      <p className="campaign-line">{CAMPAIGN_STALL_TURNS} turns without harming the city. Send more units, bring Siege, or take command yourself.</p>
       <div className="campaign-actions">
-        <button className="btn primary" autoFocus onClick={close}>Keep the siege</button>
-        <button className="btn" onClick={() => { if (c) { edit(c.members.map((u) => u.id), null); st().select({ kind: 'unit', id: c.members[0]!.id }, true); } close(); }}>Call off and take command</button>
+        <button className="btn primary" autoFocus onClick={close}>Keep attacking</button>
+        <button className="btn" onClick={() => { if (c) { edit(c.members.map((u) => u.id), null); st().select({ kind: 'unit', id: c.members[0]!.id }, true); } close(); }}>Give orders myself</button>
       </div>
     </div>;
   }
