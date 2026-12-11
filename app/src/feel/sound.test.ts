@@ -347,6 +347,36 @@ describe('music', () => {
     expect(second.play).toHaveBeenCalledTimes(1);
   });
 
+  it('never plays two tracks when the page is hidden, or music muted, in the silence after a track', async () => {
+    const audible = () => FakeAudio.made.filter((a) => !a.paused);
+    for (const interrupt of ['hide', 'mute'] as const) {
+      sound.installSound();
+      sound.setMusicForView(peace, 'Rome');
+      await sound.unlockSound();
+      const juno = FakeAudio.made.find((a) => file(a) === 'music/juno-protect-you.m4a')!;
+      juno.finish();
+      vi.advanceTimersByTime(1000);
+      // Still in the silence: the page is hidden and shown again (or music turned off and on).
+      if (interrupt === 'hide') {
+        Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+        Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+      } else {
+        soundPrefs.useSound.getState().update({ musicOn: false });
+        soundPrefs.useSound.getState().update({ musicOn: true });
+      }
+      vi.advanceTimersByTime(sound.MUSIC_GAP_MS);
+      fade();
+      expect(audible()).toHaveLength(1);
+      vi.resetModules();
+      FakeAudio.made = [];
+      localStorage.clear();
+      sound = await import('./sound');
+      soundPrefs = await import('./soundPreferences');
+    }
+  });
+
   it('plays the title piece again from the top when it ends', async () => {
     sound.installSound();
     await sound.unlockSound();
@@ -433,6 +463,20 @@ describe('music', () => {
     sound.setFilmPlaying(false);
     expect(atlas.paused).toBe(false);
     expect(FakeAudio.made).toHaveLength(1);
+  });
+
+  it('keeps the music out until the last of two overlapping films closes', async () => {
+    sound.installSound();
+    await sound.unlockSound();
+    const [atlas] = FakeAudio.made;
+    sound.setFilmPlaying(true);
+    sound.setFilmPlaying(true);
+    fade();
+    sound.setFilmPlaying(false);
+    fade();
+    expect(atlas.paused).toBe(true);
+    sound.setFilmPlaying(false);
+    expect(atlas.paused).toBe(false);
   });
 });
 

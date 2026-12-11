@@ -153,6 +153,8 @@ let choice: MusicChoice = { mood: 'title', people: null };
 /** The playlist's current track; it changes when the choice changes or the track ends. */
 let chosen: string | null = TITLE_MUSIC;
 let gap: ReturnType<typeof setTimeout> | undefined;
+/** The track that ran out and is waiting out the silence before the next one; it must not start again meanwhile. */
+let ending: string | null = null;
 let wantedAmbience: Ambience | null = null;
 const bytes = new Map<string, Promise<ArrayBuffer>>();
 
@@ -270,6 +272,7 @@ function track(e: Engine, file: string): Track {
     el.addEventListener('ended', () => {
       if (chosen !== file) return;
       clearTimeout(gap);
+      ending = file;
       gap = setTimeout(() => advanceMusic(file), MUSIC_GAP_MS);
     });
     const gain = e.ctx.createGain();
@@ -283,6 +286,7 @@ function track(e: Engine, file: string): Track {
 }
 
 function advanceMusic(ended: string): void {
+  if (ending === ended) ending = null;
   if (chosen !== ended) return;
   const e = engine;
   const next = nextTrack(musicPool(choice), ended);
@@ -294,7 +298,8 @@ function advanceMusic(ended: string): void {
     return;
   }
   chosen = next;
-  if (e && e.active === ended) e.active = null; // It has stopped by itself: nothing to fade out.
+  // It has stopped by itself: nothing to fade out. If it is somehow playing again, syncMusic fades it out.
+  if (e && e.active === ended && track(e, ended).el.paused) e.active = null;
   if (e && next) track(e, next).gain.gain.value = 1; // After silence a track starts at full level, not faded in.
   syncMusic();
 }
@@ -320,16 +325,18 @@ export function setMusicForView(view: Pick<PlayerView, 'team' | 'players' | 'dip
   const pool = musicPool(next);
   choice = next;
   clearTimeout(gap);
+  ending = null;
   chosen = samePeople ? nextTrack(pool, chosen) : pool[0] ?? null;
   syncMusic();
 }
 
-let filmPlaying = false;
+/** Films on screen: counted, so one film closing never brings the music back under another. */
+let films = 0;
 /** A cinematic owns the sound: the soundtrack fades out while it plays and back in after. */
 export function setFilmPlaying(on: boolean): void {
-  if (filmPlaying === on) return;
-  filmPlaying = on;
-  syncMusic();
+  const was = films > 0;
+  films = Math.max(0, films + (on ? 1 : -1));
+  if (was !== films > 0) syncMusic();
 }
 
 /** Fade between tracks, or fade out when hidden, muted or under a film. `retry` runs inside a user gesture. */
@@ -337,7 +344,7 @@ export function syncMusic(retry = false): void {
   const e = engine;
   if (!e) return;
   try {
-    const want = !hidden() && !filmPlaying && busGain(useSound.getState(), 'music') > 0;
+    const want = !hidden() && films === 0 && busGain(useSound.getState(), 'music') > 0;
     const next = want ? chosen : null;
     if (next === e.active) {
       if (retry && next) { const t = track(e, next); if (t.el.paused && !t.el.ended) void t.el.play().catch(() => {}); }
@@ -349,7 +356,9 @@ export function syncMusic(retry = false): void {
       clearTimeout(out.pause);
       out.pause = setTimeout(() => out.el.pause(), MUSIC_FADE_S * 1000 + 100);
     }
-    if (next) {
+    // A track in the silence after it ran out stays silent: the hand-over starts the next one.
+    // Restarting it here would leave it playing under the next track.
+    if (next && next !== ending) {
       const t = track(e, next);
       clearTimeout(t.pause);
       if (t.el.ended) t.el.currentTime = 0;
