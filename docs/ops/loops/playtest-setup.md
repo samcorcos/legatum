@@ -64,6 +64,12 @@ Each step is a short Node script that attaches with `chromium.connectOverCDP('ht
 
 Viewports: 1000x600 and 1440x900 for desktop, 390x844 with touch for iPhone (Playwright's iPhone device profile). Evidence screenshots for UI and art findings use all three; screenshots only you look at can use device scale 1.
 
+Phone sessions need a different setup, because a viewport or touch setting made through CDP lasts only while the script that made it stays attached, and the headless window will not shrink below 500 px wide. Run one long-lived Node process instead: `chromium.launch()`, a context from `devices['iPhone 13']` (390 px wide, touch), the production upload route, and a small local HTTP endpoint that runs one player action per request and saves a screenshot. Then:
+
+- Act only with touch: `page.touchscreen.tap(x, y)`, and pan or scroll a sheet with CDP `Input.dispatchTouchEvent` (`touchStart`, a few `touchMove`, `touchEnd`). Never use `page.mouse` in a phone session: it leaves a mouse hover behind, and the map then draws desktop tile tooltips over everything, which looks like a bug but is not.
+- Buttons styled in capitals often have a mixed-case accessible name: find them with `getByRole('button', { name: /…/i })`, not exact text.
+- For desktop evidence from the same game, open a second context at 1000x600 or 1440x900 in that process and load the exported save there.
+
 Known cloud noise: requests to `cinematics.playlegatum.com` fail here (blocked host), so cinematics do not play. That is not a finding.
 
 ## Saves
