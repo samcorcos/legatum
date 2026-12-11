@@ -824,7 +824,9 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
             aria-describedby={`purchase-status-${city.id}`}
             disabled={view.finished || (!selectedBuy && !!reason)} onClick={() => unplaced && !selectedBuy ? openPlace('buy') : selectedBuy ? editOrders((ord) => toggleBuy(ord, city.id, o.item)) : buy(o.item, price)}>
             {/* G16: the price is a spend chip; a chosen buy keeps it, with ✓ (clicking again cancels). */}
-            {selectedBuy ? <Icon name="ui-check" size={13} className="ui-mark" label="Buying" /> : 'Buy'} {price === null ? '—' : resourceBlocked && !selectedBuy ? null : <CostChip spends={[selectedBuy ? { unit: 'Gold', amount: price, from: purchase.gold, to: purchase.gold - price } : { unit: 'Gold', amount: price }]} />}
+            {/* A phone reads it as a plain price ("Buy 120 Gold"); the spend chip with its minus is the desktop's. */}
+            {phone && !selectedBuy ? <>Buy{price !== null && !(resourceBlocked && !selectedBuy) && <span className="buy-price"><Amount n={price} unit="Gold" /></span>}</>
+              : <>{selectedBuy ? <Icon name="ui-check" size={13} className="ui-mark" label="Buying" /> : 'Buy'} {price === null ? '—' : resourceBlocked && !selectedBuy ? null : <CostChip spends={[selectedBuy ? { unit: 'Gold', amount: price, from: purchase.gold, to: purchase.gold - price } : { unit: 'Gold', amount: price }]} />}</>}
           </button>
         </Tip>
         </> : null}
@@ -865,7 +867,8 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
     const buyReason = wallsOnly ? "Walls must be built with Production; they can't be bought." : `Can't buy ${name} yet: ${lowerFirst(why.short)}.`;
     const key = itemKey(u.item);
     const hasBuy = !noGold && !(u.item.kind === 'Wonder' && isGreatWork(u.item.building));
-    const hasSecondary = touch || hasBuy;
+    // A phone shows a card it can't build yet as one quiet row: tapping it says why, so no greyed + Queue or Buy.
+    const hasSecondary = !phone && (touch || hasBuy);
     return <div className={`production-choice unavailable${hasSecondary ? '' : ' no-secondary'}`} key={key} data-item={key} data-unavailable="true">
       <Tip as="div" placement="right" summary={why.full} content={<><p><Amounts text={`${why.full} ${descriptionOf(u.item, faction)}`} /></p>{u.item.kind === 'Unit' && classSentence(u.item.unit) && <p className="class-sentence"><Amounts text={classSentence(u.item.unit)!} /></p>}</>}>
         <button className="prod" aria-label={`Build ${name}`} aria-disabled="true" aria-description={why.line} disabled={view.finished} onClick={() => refuse(u)}>
@@ -1083,10 +1086,12 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   </div>;
   // On a phone a building city says what it builds right under its yields, so the short sheet shows it.
   const phoneNowFirst = phone && !idleChoice && !observerActive && city.owner === view.me;
+  // An idle phone city with nothing stored goes straight to its choice: an empty meter and "Queue: Empty" only repeat it.
+  const phoneIdleQuiet = phone && idleChoice && storedProduction === 0;
   const nowBlock = <>
-      <div className="cp-block">
+      <div className={`cp-block${phoneIdleQuiet ? ' cp-idle-quiet' : ''}`}>
         {/* The active item shares this row, keeping at least five choices visible at 1280x800. */}
-        <ProgressBar className="cp-production" testId="city-production" name={egyptBuilding ? 'Built from Food' : 'Production'} color={YIELD_COLORS.production}
+        {!phoneIdleQuiet && <ProgressBar className="cp-production" testId="city-production" name={egyptBuilding ? 'Built from Food' : 'Production'} color={YIELD_COLORS.production}
           label={<span className="cp-now-line"><span className="lbl">{tombStopped ? 'Waiting for the tomb' : 'Now producing'}</span>{producing ? <>
             <span className="cp-now-item"><ItemArt item={producing} faction={owner?.faction} size={16} /><span className="cp-now-name">{meterName(producing)}</span></span>
           </> : raceLost ? <>
@@ -1138,7 +1143,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
                 : waitingCap !== null ? `${d.production_stored}/${waitingCap} held` : `${d.production_stored}/${d.idle_production_cap} stored`}
             </>}
           </span>}
-          value={storedProduction} max={waitingCap !== null ? Math.max(1, waitingCap) : pendingQueue ? producing ? option?.cost ?? d.production_cost ?? 1 : d.idle_production_cap : d.production_cost ?? d.idle_production_cap} />
+          value={storedProduction} max={waitingCap !== null ? Math.max(1, waitingCap) : pendingQueue ? producing ? option?.cost ?? d.production_cost ?? 1 : d.idle_production_cap : d.production_cost ?? d.idle_production_cap} />}
 
         {productionErrs.map((m, i) => <div key={i} className="order-error production-refused" role="alert" data-testid="production-refused"><Amounts text={`${refusalLine(m)} Choose another build.`} /></div>)}
         {switchNote && <div className="production-switch" data-testid="production-switch" role="status"><Amounts text={`${switchNote}.`} /></div>}
@@ -1234,9 +1239,9 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
           ? <div data-testid="wonder-lost-queue"><p className="queue-empty"><span className="lbl">Queue</span> {queue.map((item) => itemName(item, owner?.faction)).join(' → ')} · waits for your choice</p>
             <div className="cp-resume"><button className="btn" disabled={view.finished} onClick={() => changeQueue(queue)}>Resume {itemName(queue[0], owner?.faction)}</button></div></div>
           : queue.length === 0
-          ? <p className="queue-empty"><span className="lbl">Queue</span> Empty{!occupiedLine && ' · add from the list below'}</p>
+          ? phoneIdleQuiet ? null : <p className="queue-empty"><span className="lbl">Queue</span> Empty{!occupiedLine && ' · add from the list below'}</p>
           : queue.length === 1
-            ? <p className="queue-empty"><span className="lbl">Queue</span> Nothing after this{!occupiedLine && ' · add from the list below'}</p>
+            ? phone ? null : <p className="queue-empty"><span className="lbl">Queue</span> Nothing after this{!occupiedLine && ' · add from the list below'}</p>
           : <>
             <div className="queue-head"><span className="lbl">Next in queue</span><span className="queue-count-note">{queue.length - 1} item{queue.length === 2 ? '' : 's'} · builds in this order</span></div>
             <ol aria-label="Production queue" start={2}>
