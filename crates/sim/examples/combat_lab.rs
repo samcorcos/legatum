@@ -30,6 +30,8 @@
 //!       without two defenders screening the approach, with and without an own non-member
 //!       unit); forecasts are scored over every battle (`--trace ... campaign --campaign-mode
 //!       [--screen 2]` replays one). The lab is deterministic: one repeat is enough.
+//!       [--campaign-ground flat,hills,river] [--campaign-sizes 6,8,12]
+//!       [--campaign-screens 0,2,4] widen that grid (defaults: flat, 6,8 and 0,2).
 //!
 //! Output: `cells.csv` (one row per cell), `summary.json` (runtime and run counts).
 use legatum_ai::{Brain, ScriptedBrain};
@@ -1867,37 +1869,43 @@ impl CampaignCell {
 }
 
 /// The step-1 grid for player campaigns (#1431): forces with a clear edge, several turns out,
-/// with and without units screening the approach.
-fn campaign_cells() -> Vec<CampaignCell> {
+/// with and without units screening the approach. The defaults (flat ground, armies of 6 and
+/// 8, screens of 0 and 2) are the 576 cells of the spike report; `--campaign-ground`,
+/// `--campaign-sizes` and `--campaign-screens` add Hills, river, bigger armies and deeper
+/// screens (#1476).
+fn campaign_cells(grounds: &[Ground], sizes: &[usize], screens: &[usize]) -> Vec<CampaignCell> {
     let mut out = Vec::new();
-    for era in Era::ALL {
-        for mix in [Mix::Mixed, Mix::Melee, Mix::Shooters] {
-            for n in [6, 8] {
-                for walls in [false, true] {
-                    for garrison in [1, 2] {
-                        for screen in [0, 2] {
-                            for (dist, bystander) in [(4, false), (6, false), (4, true), (6, true)]
-                            {
-                                out.push(CampaignCell {
-                                    cell: Cell {
-                                        era,
-                                        faction: "generic".into(),
-                                        mix,
-                                        n,
-                                        walls,
-                                        fort: 0,
-                                        garrison,
-                                        garrison_ranged: garrison == 2,
-                                        city_hp: data::CITY_HP,
-                                        ground: Ground::Flat,
-                                        dist,
-                                        scout: false,
-                                        variant: String::new(),
-                                        eng_tier: 0,
-                                    },
-                                    screen,
-                                    bystander,
-                                });
+    for &ground in grounds {
+        for era in Era::ALL {
+            for mix in [Mix::Mixed, Mix::Melee, Mix::Shooters] {
+                for &n in sizes {
+                    for walls in [false, true] {
+                        for garrison in [1, 2] {
+                            for &screen in screens {
+                                for (dist, bystander) in
+                                    [(4, false), (6, false), (4, true), (6, true)]
+                                {
+                                    out.push(CampaignCell {
+                                        cell: Cell {
+                                            era,
+                                            faction: "generic".into(),
+                                            mix,
+                                            n,
+                                            walls,
+                                            fort: 0,
+                                            garrison,
+                                            garrison_ranged: garrison == 2,
+                                            city_hp: data::CITY_HP,
+                                            ground,
+                                            dist,
+                                            scout: false,
+                                            variant: String::new(),
+                                            eng_tier: 0,
+                                        },
+                                        screen,
+                                        bystander,
+                                    });
+                                }
                             }
                         }
                     }
@@ -1908,6 +1916,30 @@ fn campaign_cells() -> Vec<CampaignCell> {
     out
 }
 
+/// `--campaign-ground flat,hills,river` (default `flat`).
+fn campaign_grounds(args: &[String]) -> Vec<Ground> {
+    list(args, "--campaign-ground", &["flat"])
+        .iter()
+        .map(|g| match g.as_str() {
+            "flat" => Ground::Flat,
+            "hills" => Ground::Hills,
+            "river" => Ground::River,
+            other => panic!("--campaign-ground: unknown ground {other}"),
+        })
+        .collect()
+}
+
+/// A comma list of counts, e.g. `--campaign-screens 0,2,4`.
+fn counts(args: &[String], key: &str, default: &[&str]) -> Vec<usize> {
+    list(args, key, default)
+        .iter()
+        .map(|v| {
+            v.parse()
+                .unwrap_or_else(|_| panic!("{key}: not a count: {v}"))
+        })
+        .collect()
+}
+
 /// `--campaign-compare OUT`: the player-campaign spike (#1431). Plays every campaign cell with
 /// Hard's pinned tactical planner (`ai`), the forced `storm`, and the scoped campaign
 /// (`campaign`), same dice per repeat. Writes `OUT/campaign-compare.json` and `OUT/cells.csv`.
@@ -1916,10 +1948,14 @@ fn campaign_compare(args: &[String], out: &str, static_defender: bool) {
     let stride: usize = arg(args, "--stride").map_or(1, |v| v.parse().expect("stride"));
     let seed0: u64 = arg(args, "--seed0").map_or(1000, |v| v.parse().expect("seed0"));
     fs::create_dir_all(out).expect("out dir");
-    let cells: Vec<CampaignCell> = campaign_cells()
-        .into_iter()
-        .step_by(stride.max(1))
-        .collect();
+    let cells: Vec<CampaignCell> = campaign_cells(
+        &campaign_grounds(args),
+        &counts(args, "--campaign-sizes", &["6", "8"]),
+        &counts(args, "--campaign-screens", &["0", "2"]),
+    )
+    .into_iter()
+    .step_by(stride.max(1))
+    .collect();
     let start = Instant::now();
     let policies = [Policy::Ai, Policy::Storm, Policy::Campaign];
     let rows: Vec<(CampaignCell, Vec<[Fight; 3]>)> = cells
@@ -1965,6 +2001,19 @@ fn campaign_compare(args: &[String], out: &str, static_defender: bool) {
             Box::new(|c: &CampaignCell| c.ratio10() >= 20 && c.cell.dist == 6),
         ),
         ("ratio<2", Box::new(|c: &CampaignCell| c.ratio10() < 20)),
+        (
+            "ratio>=2,hills",
+            Box::new(|c: &CampaignCell| c.ratio10() >= 20 && c.cell.ground == Ground::Hills),
+        ),
+        (
+            "ratio>=2,river",
+            Box::new(|c: &CampaignCell| c.ratio10() >= 20 && c.cell.ground == Ground::River),
+        ),
+        ("screen4", Box::new(|c: &CampaignCell| c.screen >= 4)),
+        (
+            "ratio>=2,screen4",
+            Box::new(|c: &CampaignCell| c.ratio10() >= 20 && c.screen >= 4),
+        ),
     ] {
         for (i, name) in ["ai", "storm", "campaign"].into_iter().enumerate() {
             let fights: Vec<(&CampaignCell, &Fight)> = rows
@@ -2122,7 +2171,15 @@ fn main() {
             .into_iter()
             .chain(fixed_cells())
             .chain(siege_grid(&all, &every_variant))
-            .chain(campaign_cells().into_iter().map(|c| c.cell))
+            .chain(
+                campaign_cells(
+                    &[Ground::Flat, Ground::Hills, Ground::River],
+                    &[6, 8, 12],
+                    &[0],
+                )
+                .into_iter()
+                .map(|c| c.cell),
+            )
             .find(|c| &c.id() == id)
             .expect("unknown cell id");
         if args.iter().any(|a| a == "--campaign-mode") {
