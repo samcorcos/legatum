@@ -1880,23 +1880,6 @@ impl<'a> Planner<'a> {
             .sum()
     }
 
-    /// Whether a moneyless (Mit'a) empire can feed one more troop (3 Food each past the free
-    /// two). Hard keeps 2 Food per city for growth, and the +100 of the Imperial Granaries
-    /// once within 15 of it, unless a city is threatened.
-    pub(crate) fn mita_funded(&self, army: i32) -> bool {
-        use legatum_core::{
-            data::INCA_MITA_ARMY_FOOD_UPKEEP as UPKEEP, goals::INCA_GRANARIES_NET_FOOD as GOAL,
-        };
-        let net = self.inca_net_food();
-        let floor = match self.difficulty {
-            AiDifficulty::Hard if self.ctx.threat.iter().any(|t| *t > 0) => UPKEEP,
-            AiDifficulty::Hard if net >= GOAL - 15 => GOAL + UPKEEP,
-            AiDifficulty::Hard => UPKEEP + 2 * self.ctx.own_cities.len() as i32,
-            _ => 1,
-        };
-        army < 2 || net >= floor
-    }
-
     /// Gold the AI keeps in hand before buying or upgrading.
     pub fn gold_reserve(&self) -> i32 {
         if self.no_gold() {

@@ -929,6 +929,9 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Inca, "unit_preservation", 135),
     (Faction::Inca, "walls_near_enemy_bonus", 150),
     (Faction::Inca, "second_front_temperament", -50),
+    // Hard Inca: take a weak neighbour's open capital early (human Inca win: Warak'aq + Spearman, T25).
+    (Faction::Inca, "early_prize_opening", 1),
+    (Faction::Inca, "conquest_min_cities", 0),
     (Faction::Rome, "walls_near_enemy_bonus", 150),
     (Faction::Rome, "second_front_temperament", -50),
     (Faction::Rome, "unit_preservation", 135),

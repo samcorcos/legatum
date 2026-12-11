@@ -19,6 +19,12 @@
       "path": "rome-3.json",
       "split": "held_out",
       "note": "Rome takes the Celtic capital on turn 23 and eliminates the Celts by turn 33 (6 players)"
+    },
+    {
+      "id": "inca-1",
+      "path": "inca-1.json",
+      "split": "train",
+      "note": "Inca takes the Celtic capital on turn 25 with a Warak'aq and a Spearman, eliminating the Celts, then settles 11 cities by turn 100 on a small upgraded army (6 players)"
     }
   ]
 }

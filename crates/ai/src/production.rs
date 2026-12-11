@@ -2125,7 +2125,7 @@ impl Planner<'_> {
             legatum_core::data::military_upkeep(self.faction)
         };
         let funded = if self.no_gold() {
-            self.mita_funded(t.army)
+            self.inca_net_food() > 0 || t.army < 2
         } else {
             self.view().economy.gold_per_turn.total >= upkeep || self.gold_left >= 60 * upkeep
         };
@@ -2577,14 +2577,6 @@ impl Planner<'_> {
             && self.planned_runway(1) == Some(0)
         {
             return true;
-        }
-        if self.no_gold()
-            && self.difficulty == AiDifficulty::Hard
-            && legatum_core::data::pays_upkeep(unit)
-            && !self.funding_front(ci, c)
-        {
-            return !self
-                .mita_funded(self.ctx.own_units.iter().filter(|u| u.military).count() as i32);
         }
         if self.faction == Faction::India
             && legatum_core::data::pays_upkeep(unit)
@@ -3184,7 +3176,7 @@ impl Planner<'_> {
                 o.next_build.is_none() && tally.army < o.policy.numbers.war_army + 2
             })
             && (if self.no_gold() {
-                self.mita_funded(tally.army)
+                self.inca_net_food() > 0 || tally.army < 2
             } else {
                 self.view().economy.gold_per_turn.total >= data::military_upkeep(self.faction)
                     || self.gold_left >= 60 * data::military_upkeep(self.faction)
@@ -3404,18 +3396,11 @@ impl Planner<'_> {
         d: &legatum_core::view::CityDetail,
         want: Option<legatum_core::IndustryProject>,
     ) -> Option<ProductionItem> {
-        use legatum_core::IndustryProject::{Food, Gold, Science};
+        use legatum_core::IndustryProject::{Gold, Science};
         let project = want.unwrap_or_else(|| {
             let research_done = self.view().research.known.len() >= legatum_core::TechId::ALL.len();
             if self.no_gold() {
-                // Mit'a: Production into Food (the only currency) until the Granaries hold.
-                let short =
-                    self.inca_net_food() < legatum_core::goals::INCA_GRANARIES_NET_FOOD + 10;
-                if short && self.difficulty == AiDifficulty::Hard {
-                    Food
-                } else {
-                    Science
-                }
+                Science
             } else if self.view().economy.gold_per_turn.total <= 0 || research_done {
                 Gold
             } else {
@@ -3740,7 +3725,7 @@ impl Planner<'_> {
         let undefended = threat > self.local_defense(c);
         let cities = ctx.own_cities.len() as i32;
         let solvent = if self.no_gold() {
-            self.mita_funded(t.army)
+            t.army < 2 || self.inca_net_food() > 0
         } else {
             self.view().economy.gold_per_turn.total > 0 || t.army < 2
         };
