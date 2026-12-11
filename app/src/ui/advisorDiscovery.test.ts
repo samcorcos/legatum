@@ -127,6 +127,15 @@ describe('feature discovery', () => {
     d.producing = { kind: 'Project', project: 'Gold' };
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('productionQueue');
   });
+  it('never rings Queue all: it is a labelled link on a card the advisor already rings (deliberate skip)', async () => {
+    const { ctx, city } = await fixture();
+    ctx.selection = { kind: 'city', id: city.id };
+    const d = city.detail!;
+    d.producing = { kind: 'Improvement', tile: city.pos, improvement: 'Farm' };
+    d.production_queue = [];
+    const s = discoverySuggestion(ctx, seen, [], {});
+    expect(JSON.stringify(s ?? {})).not.toMatch(/queueAll|queue-all/i);
+  });
 
   it('teaches healing and city auto-fire only when those controls apply', async () => {
     const { ctx, city, scout } = await fixture();

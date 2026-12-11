@@ -4188,7 +4188,11 @@ dialog.gameover::backdrop {
 .production-secondary .btn-buy { justify-content: center; text-decoration: underline; text-underline-offset: 3px; }
 .production-secondary button:disabled { cursor: default; color: var(--muted); text-decoration: none; }
 /* The Queue button confirms in place, same size as before and after: nothing under the pointer moves. */
-.production-secondary .queue-add, .production-secondary .queue-all { white-space: nowrap; }
+.production-secondary .queue-add { white-space: nowrap; }
+/* Queue all may name what it counts ("Queue Walls + 5 upgrades"), so it wraps inside the column. */
+.production-secondary .queue-all { white-space: normal; line-height: 1.25; }
+/* Text-link buttons in the secondary column read as links before hover, like Buy. */
+.production-secondary :is(.queue-add, .queue-all):not(.queued):not(:disabled) { text-decoration: underline; text-underline-offset: 3px; }
 .production-secondary :is(.queue-add, .queue-all).queued { color: var(--good); font-weight: 600; text-decoration: none; }
 .production-secondary :is(.queue-add, .queue-all).queued .icon { vertical-align: -1px; }
 .production-secondary .tip-trigger { display: block; }

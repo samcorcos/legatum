@@ -532,6 +532,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
     const added = items.slice(0, room);
     if (added.length === 0) { setFlash({ city: city.id, key, label: 'Queue full' }); clearTimeout(flashTimer.current); flashTimer.current = setTimeout(() => setFlash(null), 1500); return; }
     keepInPlace(from);
+    setImproveHover(null);
     changeQueue([...queue, ...added]);
     setNotice(null);
     setFlash({ city: city.id, key, label: `Queued ${added.length}` });
@@ -735,14 +736,19 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
         : wallsLeft > 0 ? Array.from({ length: wallsLeft }, () => o.item)
           : wallsUpgradeNext ? [o.item, ...Array.from({ length: wallsUpgradesLeft - queue.filter(isUpgradeWalls).length }, (): ProductionItem => ({ kind: 'Building', building: 'UpgradeWalls' }))]
             : [];
-    const allKey = `all:${key}`;
+    // Keyed by kind for terrain cards (their item changes tile once the first is claimed), by item otherwise.
+    const allKey = terrainAuto ? `all:terrain:${imp!.improvement}` : `all:${key}`;
     const allFlash = flash?.key === allKey && flash.city === city.id ? flash.label : null;
-    const allWhat = terrainAuto ? `${allItems.length} ${improvementName(imp!.improvement, null)}${imp!.improvement === 'Aquaculture' ? '' : 's'}, nearest first`
+    // A card whose every copy was just queued stays for the confirmation, with nothing left to click.
+    const spent = !!allFlash && allItems.length === 0;
+    const allWhat = terrainAuto ? `${allItems.length} ${improvementName(imp!.improvement, null)}${imp!.improvement === 'Aquaculture' ? '' : 's'}, nearest first,`
       : wallsUpgradeNext ? `${name} and ${allItems.length - 1} upgrade${allItems.length === 2 ? '' : 's'}` : `${allItems.length} Walls upgrades`;
-    const queueAll = allItems.length > 1 ? <button className={`queue-all${allFlash?.startsWith('Queued') ? ' queued' : ''}`} data-testid="queue-all"
+    // The label says what it counts where the card's name doesn't (a Walls card queues Walls and its upgrades).
+    const allLabel = terrainAuto ? `Queue all ${allItems.length}` : wallsUpgradeNext ? `Queue Walls + ${allItems.length - 1} upgrade${allItems.length === 2 ? '' : 's'}` : `Queue ${allItems.length} upgrades`;
+    const queueAll = allItems.length > 1 || allFlash ? <button className={`queue-all${allFlash?.startsWith('Queued') ? ' queued' : ''}`} data-testid="queue-all"
       aria-label={`Queue all: ${allWhat}`} title={queue.length >= 50 ? QUEUE_FULL : `Add ${allWhat} to the end of the queue`}
-      disabled={queue.length >= 50} onClick={(event) => appendAll(allItems, allKey, event.currentTarget)}>
-      {allFlash ? <>{allFlash.startsWith('Queued') && <><Icon name="ui-check" size={11} className="ui-mark" /> </>}{allFlash}</> : queue.length >= 50 ? 'Queue full' : `Queue all ${allItems.length}`}
+      disabled={queue.length >= 50 || allItems.length < 2} onClick={(event) => appendAll(allItems, allKey, event.currentTarget)}>
+      {allFlash ? <>{allFlash.startsWith('Queued') && <><Icon name="ui-check" size={11} className="ui-mark" /> </>}{allFlash}</> : queue.length >= 50 ? 'Queue full' : allLabel}
     </button> : null;
     const tile = imp?.tile ?? (unplaced ? undefined : site?.tile);
     const picked = !!tile && !!improve.pick && hexEq(improve.pick, tile);
@@ -784,7 +790,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
         aria-disabled={resourceBlocked || undefined}
         aria-description={resourceBlocked ? `${o.resource_blocker}${o.supply_need ? ` Open ${o.supply_need} supply.` : ''}` : undefined}
         title={imp || site ? detail : undefined}
-        disabled={view.finished} onClick={(event) => { if (unplaced) { openPlace(event.shiftKey ? 'queue' : 'build'); return; } if (resourceBlocked) { if (headOnly) { if (o.supply_need) openResourceChip(o.supply_need); return; } if (!duplicate && queue.length < 50) append(o.item, event.currentTarget); return; } if (event.shiftKey) { shiftQueue(o.item, event.currentTarget, duplicate); } else if (!buildNow(o.item, event.currentTarget)) advanceAfterBuild(); }}>
+        disabled={view.finished || spent} onClick={(event) => { if (unplaced) { openPlace(event.shiftKey ? 'queue' : 'build'); return; } if (resourceBlocked) { if (headOnly) { if (o.supply_need) openResourceChip(o.supply_need); return; } if (!duplicate && queue.length < 50) append(o.item, event.currentTarget); return; } if (event.shiftKey) { shiftQueue(o.item, event.currentTarget, duplicate); } else if (!buildNow(o.item, event.currentTarget)) advanceAfterBuild(); }}>
         <span className="prod-icons"><ItemArt item={o.item} faction={owner?.faction} size={20} />{imp && preview?.resource && <Icon name={`resource-${preview.resource.toLowerCase()}`} size={18} label={RESOURCE_INFO[preview.resource].name} />}</span>
         <span className="prod-name">{imp ? <><span className="prod-what">{repair ? `Repair ${improvementName(imp.improvement, preview?.resource)}` : improvementName(imp.improvement, preview?.resource)}</span><span className="prod-where">{improvementWhere(imp, city.pos)}{terrainCount > 1 ? ` · ${terrainCount} to improve` : ''}</span></> : site ? <><span className="prod-what">{baseItemName(site, owner?.faction)}</span>{unplaced && !isGreatWork(site.building) && <span className="prod-where place-where">{placingHere ? 'Click a highlighted tile on the map' : 'Choose its tile on the map'}</span>}{!unplaced && <><span className="prod-where">{sitePlace(site.tile)}</span>{o.wonder && <span className="prod-where site-cost"><Amounts text={`gives up ${yieldsText(o.wonder.lost)}`} /></span>}</>}</> : name} {positions.length > 1
           ? <span className="queue-badge queue-count" title={`In the queue ${positions.length} times (positions ${positions.join(', ')})`}>×{positions.length}</span>
@@ -955,7 +961,12 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
       .filter((o) => o.item.kind === 'Improvement' && o.item.improvement === kind && !claimedImprovementTiles.has(`${o.item.tile.q},${o.item.tile.r}`))
       .sort((a, b) => distance(city.pos, (a.item as Extract<ProductionItem, { kind: 'Improvement' }>).tile) - distance(city.pos, (b.item as Extract<ProductionItem, { kind: 'Improvement' }>).tile));
     const firstRemaining = remaining[0];
-    if (!firstRemaining) return [];
+    if (!firstRemaining) {
+      // Just queued every tile with Queue all: the card stays while it confirms ("Queued N"), then goes.
+      const last = flash?.city === city.id && flash.key === `all:terrain:${kind}` && flash.label.startsWith('Queued')
+        ? terrainImprovementOptions.find((o) => o.item.kind === 'Improvement' && o.item.improvement === kind) : undefined;
+      return last ? [last] : [];
+    }
     terrainCounts.set(kind, remaining.length);
     terrainRemaining.set(kind, remaining.map((o) => o.item));
     return [firstRemaining];

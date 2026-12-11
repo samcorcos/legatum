@@ -185,11 +185,13 @@ it('Queue all adds every Walls stack left in one click, on desktop too', async (
   const city = await renderWalledCity(1);
   const upgrade = { kind: 'Building', building: 'UpgradeWalls' } as const;
   const all = container.querySelector<HTMLButtonElement>('[data-item="b:UpgradeWalls"] [data-testid="queue-all"]')!;
-  expect(all.textContent).toBe('Queue all 4');
+  expect(all.textContent).toBe('Queue 4 upgrades');
   act(() => all.click());
   expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProductionQueue', city: city.id, queue: [upgrade, upgrade, upgrade, upgrade] }]);
-  // Nothing left to add: the link goes away rather than offering a no-op.
-  expect(container.querySelector('[data-item="b:UpgradeWalls"] [data-testid="queue-all"]')).toBeNull();
+  // Nothing left to add: the link stays only to confirm, greyed out, then goes.
+  const spent = container.querySelector<HTMLButtonElement>('[data-item="b:UpgradeWalls"] [data-testid="queue-all"]')!;
+  expect(spent.textContent).toContain('Queued 4');
+  expect(spent.disabled).toBe(true);
 });
 
 it('Queue all on unbuilt Walls adds the Walls and every upgrade', async () => {
@@ -197,7 +199,7 @@ it('Queue all on unbuilt Walls adds the Walls and every upgrade', async () => {
   const walls = { kind: 'Building', building: 'Walls' } as const;
   const upgrade = { kind: 'Building', building: 'UpgradeWalls' } as const;
   const all = container.querySelector<HTMLButtonElement>('[data-item="b:Walls"] [data-testid="queue-all"]')!;
-  expect(all.textContent).toBe('Queue all 6');
+  expect(all.textContent).toBe('Queue Walls + 5 upgrades');
   expect(all.getAttribute('aria-label')).toBe('Queue all: Walls and 5 upgrades');
   act(() => all.click());
   expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProductionQueue', city: city.id, queue: [walls, upgrade, upgrade, upgrade, upgrade, upgrade] }]);
@@ -223,8 +225,10 @@ it('Queue all on a terrain improvement adds every free tile, nearest first, and 
   expect(queued.every((i) => i.kind === 'Improvement' && i.improvement === 'Farm')).toBe(true);
   const dist = (i: (typeof queued)[number]) => i.kind === 'Improvement' ? Math.max(Math.abs(i.tile.q - c.pos.q), Math.abs(i.tile.r - c.pos.r), Math.abs(i.tile.q + i.tile.r - c.pos.q - c.pos.r)) : 0;
   expect(queued.map(dist)).toEqual([...queued.map(dist)].sort((a, b) => a - b));
-  // Every Farm tile is claimed, so the Farm card is gone.
-  expect(container.querySelector('[data-terrain-place="Farm"]')).toBeNull();
+  // Every Farm tile is claimed: the card stays only to confirm, with Build disabled, then goes.
+  const spentCard = container.querySelector<HTMLElement>('[data-terrain-place="Farm"]')!;
+  expect(spentCard.querySelector('[data-testid="queue-all"]')!.textContent).toContain(`Queued ${farms.length}`);
+  expect(spentCard.querySelector<HTMLButtonElement>('button.prod')!.disabled).toBe(true);
 
   // With room for only two, it adds two.
   const full = Array.from({ length: 48 }, () => ({ kind: 'Unit' as const, unit: 'Scout' as const }));
