@@ -65,9 +65,9 @@ export function PhoneSoloSeats({ lobby, onChange }: { lobby: Lobby; onChange: (l
       <div className="ps-head">
         <h3 id="ps-rivals">{watching ? 'Other empires' : 'Opponents'}</h3>
         <div className="ps-stepper" role="group" aria-labelledby="ps-rivals">
-          <button type="button" className="ps-step" aria-label="One fewer opponent" disabled={lobby.slots.length <= MIN_SEATS} onClick={() => step(-1)}>−</button>
-          <output className="ps-count" aria-live="polite" aria-label={`${rivals} opponents`}>{rivals}</output>
-          <button type="button" className="ps-step" aria-label="One more opponent" disabled={lobby.slots.length >= MAX_PLAYERS} onClick={() => step(1)}>+</button>
+          <button type="button" className="ps-step" aria-label={watching ? 'One fewer empire' : 'One fewer opponent'} disabled={lobby.slots.length <= MIN_SEATS} onClick={() => step(-1)}>−</button>
+          <output className="ps-count" aria-live="polite" aria-label={watching ? `${rivals} other empires` : `${rivals} opponents`}>{rivals}</output>
+          <button type="button" className="ps-step" aria-label={watching ? 'One more empire' : 'One more opponent'} disabled={lobby.slots.length >= MAX_PLAYERS} onClick={() => step(1)}>+</button>
         </div>
       </div>
       <ul className="ps-list">
