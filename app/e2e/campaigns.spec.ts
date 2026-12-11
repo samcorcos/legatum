@@ -110,10 +110,15 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
         { type: 'CampaignEnded', owner: v.me, city, city_name: name, reason: 'Taken', turns: 6, lost: 1, army: horses.slice(1) },
       ]] } as never });
     }, { city, horses });
-    await expect(page.getByTestId('campaign-stalled')).toBeVisible();
+    const stalled = page.getByTestId('campaign-stalled');
+    await expect(stalled).toContainText('give orders yourself');
+    await expect(stalled.locator('.campaign-seal')).toBeVisible();
+    await expect(stalled.getByRole('button', { name: 'Give orders myself' })).toBeVisible();
     await shot('4-stalled');
     await page.getByTestId('campaign-stalled').getByRole('button', { name: 'Keep attacking' }).click();
-    await expect(page.getByTestId('campaign-fallen')).toContainText('has fallen');
+    const fallen = page.getByTestId('campaign-fallen');
+    await expect(fallen).toContainText('has fallen');
+    await expect(fallen.locator('.campaign-seal')).toBeVisible();
     await shot('5-fallen');
   });
 }
