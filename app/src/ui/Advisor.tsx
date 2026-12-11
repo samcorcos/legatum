@@ -294,6 +294,7 @@ function usePractice() {
   const diplomacyOpen = useGame((s) => s.diplomacyOpen);
   const diplomacyTakeover = useGame((s) => s.diplomacyTakeover);
   const pings = useGame((s) => s.pings);
+  const airHealing = useGame((s) => (view ? s.airHeld[view.me]?.healing?.length ?? 0 : 0));
   const overlays = useOverlays();
   const turn = view?.turn;
   useEffect(() => {
@@ -302,7 +303,9 @@ function usePractice() {
     if (diplomacyOpen || diplomacyTakeover) markSeen('diplomacy', view.turn);
     if (overlays.yields) markSeen('mapYields', view.turn);
     if (pings.some((ping) => ping.from === view.me && ping.turn === view.turn)) markSeen('teamPing', view.turn);
-  }, [citiesOpen, diplomacyOpen, diplomacyTakeover, overlays.yields, pings, view, markSeen]);
+    // Heal on an aircraft is a client hold, not an order, so discoveriesUsed cannot see it.
+    if (airHealing > 0 && !useAdvisor.getState().seen.includes('airHeal')) markSeen('airHeal', view.turn);
+  }, [citiesOpen, diplomacyOpen, diplomacyTakeover, overlays.yields, pings, view, markSeen, airHealing]);
   useEffect(() => {
     if (!view || !orders?.length) return;
     const kinds = orders.filter((_, i) => !errors?.some((e) => e.index === i)).map((o) => practiceKind(o, view)).filter((k): k is PracticeKind => k !== null);
