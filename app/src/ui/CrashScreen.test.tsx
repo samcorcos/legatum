@@ -120,8 +120,9 @@ it('with WebAssembly switched off (Lockdown Mode) the engine card names the sett
   try {
     await show(<CrashCard error={new ReferenceError("Can't find variable: WebAssembly")} kind="engine" handlers={{ reload: vi.fn() }} />);
   } finally { vi.unstubAllGlobals(); }
-  expect(host.querySelector('h1')!.textContent).toBe('The game could not load');
-  expect(host.textContent).toContain('Lockdown Mode');
+  expect(host.querySelector('h1')!.textContent).toBe('Turn off Lockdown Mode for Legatum');
+  expect(host.textContent).toContain('Configure Web Browsing');
+  expect(button('Reload')).toBeTruthy();
   expect(host.textContent).not.toContain('Check your connection');
 });
 
