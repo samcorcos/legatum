@@ -589,6 +589,12 @@
     --ph: 90px;
     gap: 12px;
   }
+  .fs-random-seals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .fs-random-seal small {
+    display: none;
+  }
   .fs-pairs,
   .fs-cards,
   .fs-cards[data-count='3'],
