@@ -81,7 +81,7 @@ export function EraUpTakeover({ moment, dismiss }: { moment: Moment; dismiss(): 
   const toUrl = urlOf(to.era), fromUrl = from ? urlOf(from.era) : null;
   return <div key={moment.id} className={`era-takeover ${reduced ? 'reduced' : ''} ${playing ? 'filming' : ''}`} data-settling={settling || undefined} role="dialog" aria-modal="true" aria-label={`The ${card.eraName} era begins`}
     data-testid="era-takeover" data-era={card.era} data-primary={card.primary} data-tier={moment.tier}>
-    {playing && <Cinematic src={film!} started={startFilm} testId="era-cinematic" title={`The ${card.eraName} Era`} kicker="A new era" done={endFilm} />}
+    {playing && <Cinematic src={film!} started={startFilm} testId="era-cinematic" title={`The ${card.eraName} Era`} done={endFilm} />}
     <div className="et-art" aria-hidden="true">
       {art && <img src={art.small} srcSet={`${art.small} 1280w, ${art.large} 1920w`} sizes="100vw" alt="" draggable={false} />}
     </div>
