@@ -217,7 +217,7 @@ export function animatedFigureRect(meta: UnitAnimFrame['meta'], x: number, y: nu
     ? Math.max(0.85, Math.min(2.1, 0.88 / meta.figureHeightFrac))
     : 1;
   const widthScale = meta.figureWidthFrac ? 1 / meta.figureWidthFrac : Infinity;
-  const drawW = S * Math.min(heightScale, widthScale) * (meta.displayScale ?? 1);
+  const drawW = S * Math.min(heightScale * (meta.displayScale ?? 1), widthScale);
   const drawH = drawW * (ch / Math.max(1, cw));
   return {
     x: x - (px / Math.max(1, cw)) * drawW,
