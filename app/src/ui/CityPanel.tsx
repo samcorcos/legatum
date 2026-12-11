@@ -14,13 +14,14 @@ import { effectiveProduction, errorsWhere, isProductionOrder, refusalLine, order
 import { distance, hexEq, tileIndex } from '../hex';
 import { WONDER_INFO, WONDER_PERCENT, cityWonders, wonderArt, wonderBonusSentence, wonderYieldWord } from '../wonders';
 import { improvementName, improvementShortTitle, improvementTitle, improvementWhere, isDormant } from '../improvements';
-import { playerInk, YIELD_COLORS } from '../theme';
+import { healthColor, playerInk, YIELD_COLORS } from '../theme';
 import { ItemArt } from './ItemArt';
 import { BreakdownTable, Tip, YieldIcon, YieldSourceTable } from './index';
 import { YieldsAfter } from './bits';
 import { CityYieldHover } from './CityYieldHover';
 import { OwnDecadenceNote, decadenceLinePercent, isDecadenceLine } from './DecadenceNote';
 import { TILE_PRIORITY_INFO, YIELD_KEYS, YIELD_LABEL, signed } from './bits';
+import { CityMeter } from './CityMeter';
 import { CITY_HEAL_RULE, CITY_STRIKE_RULE, wallsBarRule, WALLS_UNDER_ATTACK_NOTE, cityFireStatus, cityHealStatus, cityStrengthRule, upkeepText } from '../format';
 import { WALLS_QUIET_TURNS, WALLS_REPAIR_PER_TURN } from '../combat';
 import { Icon, ToneIcon } from './bits';
@@ -281,17 +282,17 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
             <b>{city.strength}</b>
           </Tip>
           {showWallsMeta && <span className="cp-break" aria-hidden="true" />}
-          {showWallsMeta && <Tip content={wallsBarRule(`${wallsRepairing(city, owner?.era ?? 1) ? 'Repair' : 'Upgrade'} ${baseItemName({ kind: 'Building', building: 'Walls' }, owner?.faction)}`, city)}>
+          {showWallsMeta && <Tip content={(hasWallsBar ? `Walls ${city.walls_hp ?? 0} of ${city.walls_max_hp}. ` : '') + wallsBarRule(`${wallsRepairing(city, owner?.era ?? 1) ? 'Repair' : 'Upgrade'} ${baseItemName({ kind: 'Building', building: 'Walls' }, owner?.faction)}`, city)}>
             <span className="lbl">Walls</span>
             {hasWallsBar ? <>
+              <CityMeter kind="walls" value={city.walls_hp ?? 0} max={city.walls_max_hp ?? 0} />
               <b data-testid="city-walls-bar">{city.walls_hp ?? 0}</b>
-              <span className="muted">/{city.walls_max_hp}</span>
             </> : <b data-testid="city-walls-bar">Breached</b>}
           </Tip>}
-          <Tip content={`City health. ${CITY_HEAL_RULE}`}>
+          <Tip content={`City health ${city.hp} of ${city.max_hp}. ${CITY_HEAL_RULE}`}>
             <span className="lbl">Health</span>
+            <CityMeter kind="health" value={city.hp} max={city.max_hp} />
             <b>{city.hp}</b>
-            <span className="muted"> / {city.max_hp}</span>
           </Tip>
         </div>;
       })()}
@@ -319,7 +320,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
       {((fire && !tuckedFire) || heal || (bounty !== null && tuckedBounty === null) || city.greece_captive_at_risk) && <div className="cp-status">
         {heal && <Tip as="div" className="cp-healing-wrap" content={CITY_HEAL_RULE}>
           <ProgressBar className="cp-healing" testId="city-heal" name="City healing"
-            label={heal.blocked ? 'Healing' : `Healing · ${heal.text.replace(/^Heals /, '')}`} color="var(--good)" tone={heal.blocked ? 'paused' : 'good'}
+            label={heal.blocked ? 'Healing' : `Healing · ${heal.text.replace(/^Heals /, '')}`} color={healthColor(city.max_hp > 0 ? city.hp / city.max_hp : 1)} tone={heal.blocked ? 'paused' : 'good'}
             value={city.hp} max={city.max_hp} turns={heal.blocked ? heal.text : undefined} />
         </Tip>}
         {fire && !tuckedFire && <Tip content={CITY_STRIKE_RULE}>

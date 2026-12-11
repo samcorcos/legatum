@@ -18,6 +18,20 @@ const css = (v: Record<string, string | number>) => v as CSSProperties;
 /** The empire's colours as CSS variables: `--oc` for fills and tints, `--oi` for outlines and bars on paper. */
 export const empireVars = (e?: Pick<VpEmpire, 'color' | 'ink'>): CSSProperties => css({ '--oc': e?.color ?? 'var(--ink-2)', '--oi': e?.ink ?? 'var(--ink-2)' });
 
+/**
+ * The VP race as a pip track: one pip per VP of the target, filled up to the empire's VP (the
+ * ledger's track, used wherever the race is shown). `perRow` wraps it into rows (5 makes a solo
+ * target of 10 read as two rows of five). The exact number is the accessible name.
+ */
+export function VpPips({ vp, target, perRow, ink, mine, className }: { vp: number; target: number; perRow?: number; ink?: string; mine?: boolean; className?: string }) {
+  const n = Math.max(1, target);
+  const cols = perRow ?? n;
+  return <span className={`vh-pips${mine ? ' mine' : ''}${className ? ` ${className}` : ''}`} role="img" aria-label={`${vp} of ${target} VP`}
+    style={css({ '--cols': Math.min(cols, n), ...(ink ? { '--oi': ink } : {}) })}>
+    {Array.from({ length: n }, (_, i) => <i key={i} className={i < vp ? 'on' : undefined} />)}
+  </span>;
+}
+
 /** The VP value as a small wax seal: "+2" over the VP mark. */
 export function VpSeal({ vp, className }: { vp: number; className?: string }) {
   return <span className={`vh-seal ${className ?? ''}`} role="img" aria-label={`${vp} VP`}><b>+{vp}</b><Icon name="vp" size={8} /></span>;
