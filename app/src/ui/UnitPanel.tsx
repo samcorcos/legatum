@@ -566,14 +566,18 @@ export function PromotionLine({ unit, faction, inline = false }: { unit: Pick<Un
   const topRank = isTopRank(faction, level);
   const name = topRank && faction === 'Sparta' ? 'Spartan Veteran' : topRank ? 'Veteran' : level ? `Level ${level} · +${level * STRENGTH_PERCENT}%` : 'Not promoted';
   const detail = topRank ? `Level ${level} · +${level * STRENGTH_PERCENT}%` : own ? next !== null ? `${unit.xp}/${next} Experience` : `${unit.xp} Experience · max level` : '';
-  const tip = <><p>{level ? `Promotion level ${level}: +${level * STRENGTH_PERCENT}% strength.` : 'Not promoted yet.'} {progress}</p><p>{rule}</p></>;
+  // The card draws progress to the next level as a hairline bar under the rank (the numbers are in the hover).
+  const xpBar = !inline && !topRank && own && next !== null && next > 0
+    ? <span className="up-xp" role="progressbar" aria-label={`Experience toward level ${level + 1}`} aria-valuemin={0} aria-valuemax={next} aria-valuenow={Math.min(unit.xp!, next)}><i style={{ width: `${Math.min(100, (unit.xp! / next) * 100)}%` }} /></span>
+    : null;
+  const tip = <><p>{level ? `Promotion level ${level}: +${level * STRENGTH_PERCENT}% strength.` : 'Not promoted yet.'} {xpBar ? `${unit.xp}/${next} experience; ` : ''}{progress}</p><p>{rule}</p></>;
   if (inline) return <Tip as="span" className="up-rank-inline" content={tip}>{name}{detail && ` · ${detail}`}</Tip>;
   return (
     <Tip className={`up-rank${topRank ? ' elite' : ''}`} content={tip}>
       <RankMark level={level} faction={faction} />
       <span className="up-rank-text">
         <span>{name}</span>
-        <span className="muted">{detail}</span>
+        {xpBar ?? <span className="muted">{detail}</span>}
       </span>
     </Tip>
   );
