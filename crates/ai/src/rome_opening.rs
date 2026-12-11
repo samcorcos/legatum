@@ -339,15 +339,10 @@ impl Planner<'_> {
         let target = city.pos;
         let at_war = self.view().at_war(self.view().me, city.owner);
         let finish = self.rome_finish();
-        // Gene `rome_opening_finish`: out of a walled city's fire, and at peace two hexes out
-        // where the land is open, so the declaration turn lands hits.
-        let radius = if finish && at_war && city.walls && city.hp > 0 {
-            3
-        } else if at_war {
-            1
-        } else {
-            3
-        };
+        // At war beside the city, walled or not: the siege drill (`rome_drill.rs`) farms its
+        // hits for promotions. Gene `rome_opening_finish`: at peace two hexes out where the
+        // land is open, so the declaration turn lands hits.
+        let radius = if at_war { 1 } else { 3 };
         let open_at = |p: &Self, unit: &legatum_core::view::UnitView, h: Hex| {
             p.free_tile_for(unit, h)
                 && p.ctx.reachable(unit.pos, h)
