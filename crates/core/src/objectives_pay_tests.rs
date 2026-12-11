@@ -1407,4 +1407,70 @@ fn a_food_tribute_being_paid_keeps_the_price_it_was_ordered_at_when_a_new_age_be
         card.objectives[0].text,
         "Tribute: pay 320 Food. Your cities don't grow until it is paid"
     );
+    // When it completes, the scored card names the price it was ordered at.
+    after.player_mut(P0).food_tribute.as_mut().unwrap().paid = 319;
+    let mut events = Vec::new();
+    for _ in 0..20 {
+        let (next, ev) = turn(&after, Vec::new());
+        after = next;
+        if !scores(&ev, P0).is_empty() {
+            events = ev;
+            break;
+        }
+    }
+    let scored = events
+        .iter()
+        .find_map(|e| match e {
+            Event::EraObjectiveScored {
+                player,
+                objective,
+                how,
+                ..
+            } if *player == P0 => Some((objective.clone(), how.clone())),
+            _ => None,
+        })
+        .expect("the Tribute scores");
+    assert_eq!(
+        scored,
+        (
+            "Tribute: pay 320 Food. Your cities don't grow until it is paid".to_string(),
+            "Paid 320 Food".to_string()
+        )
+    );
+}
+
+#[test]
+fn a_city_at_zero_surplus_or_a_small_deficit_with_banked_food_does_not_grow_while_the_food_tribute_runs()
+ {
+    let mut s = card_game(Objective::Tribute, 2, 2);
+    s.player_mut(P0).faction = Faction::Inca;
+    s.player_mut(P0).gold = 0;
+    let city = capital(&s, P0);
+    let (base, _) = turn(&s, vec![pay(2)]);
+    assert!(base.player(P0).food_tribute.is_some());
+    let food = crate::economy::city_totals(&base, &base.cities[&city]).food;
+    // Raise the population until the city's Food is at or just under what its people eat.
+    let mut checked = 0;
+    for extra in 0..12 {
+        let mut st = base.clone();
+        let pop = st.cities[&city].population + extra;
+        st.cities.get_mut(&city).unwrap().population = pop;
+        let net =
+            crate::economy::city_totals(&st, &st.cities[&city]).food - data::FOOD_PER_POP * pop;
+        if !(-3..=0).contains(&net) {
+            continue;
+        }
+        let threshold = crate::economy::growth_threshold(&st, &st.cities[&city]).total;
+        st.cities.get_mut(&city).unwrap().food_stored = threshold + 10;
+        let (next, events) = turn(&st, Vec::new());
+        let c = &next.cities[&city];
+        assert_eq!(c.population, pop, "net {net}, food {food}: {events:?}");
+        assert_eq!(
+            c.food_stored,
+            threshold + 10 + net,
+            "a deficit eats the store"
+        );
+        checked += 1;
+    }
+    assert!(checked > 0, "found a zero or small-deficit population");
 }

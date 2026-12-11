@@ -1674,10 +1674,12 @@ pub(crate) fn process_cities_recorded(
             // a city with a surplus neither stores Food nor grows, even with Food banked above
             // its threshold; a city short of Food still eats into its store and can starve.
             let owner = state.cities[id].owner;
-            if let Some(t) = state.player_mut(owner).food_tribute.as_mut()
-                && surplus > 0
-            {
+            if let Some(t) = state.player_mut(owner).food_tribute.as_mut() {
+                // Never grows while it runs, at any surplus: the surplus is paid, the store
+                // stays put, and a deficit still eats the store and can starve the city.
                 t.paid = t.paid.saturating_add(surplus as u32);
+                let c = state.cities.get_mut(id).expect("city exists");
+                events.extend(grow_city(c, y.food - surplus, i32::MAX));
             } else {
                 grew = grow(state, *id, y.food, events);
             }

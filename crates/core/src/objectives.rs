@@ -855,7 +855,7 @@ pub fn finish_food_tribute(state: &mut GameState, p: PlayerId, events: &mut Vec<
     {
         return;
     }
-    state.player_mut(p).food_tribute = None;
+    // Score while the Tribute is still set, so the card text keeps the price it was ordered at.
     if state
         .player(p)
         .eras
@@ -864,6 +864,7 @@ pub fn finish_food_tribute(state: &mut GameState, p: PlayerId, events: &mut Vec<
     {
         score(state, p, t.era, format!("Paid {} Food", t.price), events);
     }
+    state.player_mut(p).food_tribute = None;
 }
 
 /// The era an empire is in, 1-based (1 Ancient .. 9 Future): `eras::current_era` + 1. It rises
