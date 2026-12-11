@@ -137,6 +137,12 @@ export function productionQueue(orders: Order[], city: CityId, current: Producti
  */
 export function queueAfterBuild(queue: ProductionItem[], producing: ProductionItem | null, item: ProductionItem): ProductionItem[] {
   const rest = queue.slice(producing || sameItem(item, queue[0]) ? 1 : 0);
+  // Upgrade Walls can be queued once per stack left: Build moves its first queued copy to the
+  // front and keeps the others (the head itself, when it is already that copy).
+  if (item.kind === 'Building' && item.building === 'UpgradeWalls') {
+    const first = sameItem(item, queue[0]) ? -1 : rest.findIndex((queued) => sameItem(item, queued));
+    return [item, ...rest.filter((_, i) => i !== first)];
+  }
   return [item, ...rest.filter((queued) => (item.kind !== 'Building' && item.kind !== 'Improvement') || !sameItem(item, queued))];
 }
 
