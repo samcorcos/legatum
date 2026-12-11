@@ -238,13 +238,7 @@ impl Planner<'_> {
         }
         if self.faction == Faction::Byzantium && self.difficulty == legatum_core::AiDifficulty::Hard
         {
-            let Some(cap) = self
-                .ctx
-                .own_cities
-                .iter()
-                .copied()
-                .find(|c| self.byz_capital_riders(c) > 0)
-            else {
+            let Some(cap) = self.ctx.own_cities.iter().copied().find(|c| c.is_capital) else {
                 return false;
             };
             if u.pos.distance(cap.pos) > 2 {
@@ -271,13 +265,7 @@ impl Planner<'_> {
             == Faction::Byzantium
             && self.difficulty == legatum_core::AiDifficulty::Hard
         {
-            let Some(capital) = self
-                .ctx
-                .own_cities
-                .iter()
-                .copied()
-                .find(|c| self.byz_capital_riders(c) > 0)
-            else {
+            let Some(capital) = self.ctx.own_cities.iter().copied().find(|c| c.is_capital) else {
                 return;
             };
             let v = self.view();
@@ -308,9 +296,10 @@ impl Planner<'_> {
             let land_threat = v.units.iter().any(|u| {
                 u.military
                     && u.kind != UnitKind::Scout
-                    && !u.owner.is_barbarian()
-                    && v.at_war(v.me, u.owner)
-                    && u.pos.distance(capital.pos) <= 7
+                    && ((!u.owner.is_barbarian()
+                        && v.at_war(v.me, u.owner)
+                        && u.pos.distance(capital.pos) <= 7)
+                        || (u.owner.is_barbarian() && u.pos.distance(capital.pos) <= 4))
                     && self.ctx.reachable(u.pos, capital.pos)
             });
             let local_units = self
