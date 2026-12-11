@@ -812,19 +812,10 @@ fn refine_gold_spending(
             + swiss_interest_at(after_spend);
         after_spend >= hoard && after_spend + post_gpt >= hoard
     };
-    let base_upgrade_reserve = if net_gpt < 0 {
+    let upgrade_reserve = if net_gpt < 0 {
         140 + (-net_gpt) * 6
     } else {
         80
-    };
-    let upgrade_reserve = if faction == legatum_core::Faction::Byzantium
-        && ctx.active_wars == 0
-        && ctx.threatened_cities == 0
-        && byz_city_buy_reserve > 0
-    {
-        base_upgrade_reserve.max(byz_city_buy_reserve)
-    } else {
-        base_upgrade_reserve
     };
 
     // Track remaining spare strategic supply after orders already in `orders`.
