@@ -4535,7 +4535,10 @@ impl Planner<'_> {
                     | B::ResearchLab => core_factions || (hard && self.faction == Faction::Inca),
                     B::Market | B::Bank => core_factions,
                     B::Granary | B::Mill | B::Supermarket => {
-                        hard && matches!(self.faction, Faction::Inca | Faction::Sparta)
+                        hard && matches!(
+                            self.faction,
+                            Faction::Inca | Faction::Sparta | Faction::Aztecs
+                        )
                     }
                     B::Roadworks => hard && self.faction == Faction::Inca,
                     _ => false,
