@@ -25,12 +25,13 @@ pub const PREPARED_TURNS: u8 = 2;
 /// The breakdown line of the Prepared assault bonus (states the percentage).
 pub const PREPARED_LABEL: &str = "Prepared assault (+25%)";
 
-/// One campaign: the player's record of a target city and the units ever sent against it.
+/// One campaign: the player's record of a target city and the units sent against it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Campaign {
     /// The turn it started.
     pub started: u32,
-    /// Every unit that ever joined (a member no longer alive counts as lost).
+    /// Its members and the members that died in it (a member no longer alive counts as lost); a
+    /// unit that leaves or switches campaigns is removed.
     pub joined: BTreeSet<UnitId>,
     /// Every member stood within `GATHER_RADIUS` of the city at the end of a turn.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
