@@ -442,7 +442,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
         growth?.state === 'starving' ? `Stored Food runs out and ${city.name} loses 1 population in ${growth.turns} turn${growth.turns === 1 ? '' : 's'}. Build a Farm or a Granary to add Food.`
           : growth?.state === 'resisting' ? `No growth during resistance (${d.resistance} turns).`
           : tombStopped ? TOMB_CITY_NOTE
-          : tributeTaking ? `While the Tribute is paid, ${city.name}'s surplus Food goes to it and the city doesn't grow.`
+          : tributeTaking ? `Until the Tribute is paid, ${city.name}'s surplus Food goes to it and the city doesn't grow.`
           : egyptBuilding ? `While ${city.name} is building, its surplus Food goes into the build and the city doesn't grow. Choose Grow to grow it instead.`
           : `Grows at ${d.growth_threshold} Food. The first growth costs ${FIRST_GROWTH} Food. After that, each growth costs ${GROWTH_BASE} Food plus ${GROWTH_PER_POP} for every population above 1. Leftover Food carries over, and a city grows at most 1 population a turn. Each growth claims one more tile.`
       } /></div>
