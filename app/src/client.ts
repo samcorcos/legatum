@@ -34,7 +34,7 @@ export interface EndTurnAsyncOptions {
     asked: { keys: string[]; last: [number, WhyCategory] | null; skipped?: WhyCategory[] };
   };
   /** Optional play-time telemetry recorded on the engine before saving. */
-  turnTime?: { turn: number; endedAt: string; activeSeconds: number; era: number; sessionId: string };
+  turnTime?: { turn: number; endedAt: string; activeSeconds: number; era: number; sessionId: string; workloadJson?: string };
   /** Optional frame telemetry recorded on the engine before saving. */
   frameTime?: TurnFrameTime;
   /** Pre-serialize the owner archive in the Worker (e.g. at a history checkpoint). */
@@ -122,7 +122,7 @@ export interface GameClient {
   archive?(): string;
   /** The same history with every seat under its default name, for upload. */
   publicArchive?(): string;
-  recordTurnTime?(turn: number, endedAt: string, activeSeconds: number, era: number, sessionId: string): void;
+  recordTurnTime?(turn: number, endedAt: string, activeSeconds: number, era: number, sessionId: string, workloadJson?: string): void;
   /** Attach a turn's browser frame and input timing (frameTelemetry.ts) to the archive. */
   recordFrameTime?(time: TurnFrameTime): void;
   forkArchive?(): void;

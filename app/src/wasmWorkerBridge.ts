@@ -16,6 +16,7 @@ export interface WorkerTurnTime {
   activeSeconds: number;
   era: number;
   sessionId: string;
+  workloadJson?: string;
 }
 
 export interface WorkerEndTurnRequest {

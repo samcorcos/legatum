@@ -29,6 +29,56 @@ Every 15 minutes (launchd, `io.legatum.game-analysis`), `analyse_games.py poll`:
 
 Engine builds are heavy, so analysis waits while the Mac is on battery (`--force` overrides).
 
+## Measuring turn workload
+
+Run this from the repository root with one save per game. It reads files locally, including compressed game records.
+
+```sh
+python3 tools/games/analyse_games.py workload game.legatum.json record.json.gz
+```
+
+In a JSON save, parse the `game` string and inspect `archive.turn_times[].workload`. In a game record start at `turn_times`.
+Each row belongs to the turn the player just finished. It shares the existing turn number, era and active seconds.
+Only solo human planning turns on the local engine qualify. Online games, observers, multiple human seats and
+continued play after victory are excluded. Counts start fresh on load, so a mid-turn reload loses any activity before
+the reload. A game stopped before End Turn has no row for that unfinished turn. The report skips missing measurements,
+including turns played on older builds, and retains measured zeroes. Older builds with strict archive readers may
+reject a save containing the new field.
+
+| Measure | What it counts |
+| --- | --- |
+| `inputs` | Clicks (including right-click), taps and key presses. Excludes drags over 8 CSS pixels, canceled gestures, key repeats, modifier keys and typing in text fields. Wheel scrolling and pointer movement add nothing. |
+| `city_inputs`, `unit_inputs`, `map_inputs`, `report_inputs` | Subsets by input target, including keyboard focus. Other controls count only in the total. A city selected on the map is a map input. |
+| `city_opens`, `end_turn_prompts` | Transitions to a different owned city selection or into End Turn confirmation. The game can select a city automatically. |
+| `order_edits` | Changes to the pending list through the order editor, including changes later undone. One edit can affect multiple orders. |
+| `production_edits`, `purchase_edits`, `unit_edits`, `skips`, `invalid_edits`, `cancellations` | Overlapping edit counts. A skip is also a unit edit. Invalid means a new order failed validation. A cancellation removes orders without adding replacements. |
+| `automated_orders` | Submitted orders added by the unit, campaign or city planners at Ready. The tape holds all submitted orders. |
+
+The report groups measured turns by empire size and repeats the split within each era. It gives the median and
+90th percentile of inputs per turn (nearest rank). Other counts are totals. Divide by `turns` for per-turn rates,
+or divide `city_inputs` by `cities` for interactions per owned city per turn. `cities` and `units` sum the player's
+pre-resolution counts across turns. Use one checkpoint per campaign to avoid counting earlier turns twice.
+
+For a baseline, compare turns with **10 or more cities** within the same era, separating phone and desktop games
+when available. This follows the [earlier order study](../../docs/design/research/repetitive-input-2026-10-31.md).
+Check the median and the 90th percentile alongside active seconds, skips and order edits. Review repeated choices
+with [the order analysis](../analysis/repetitive_input.py) before calling any of those inputs busywork. A reduction
+in inputs can also mean that players have fewer interesting choices.
+
+### What to investigate next
+
+These are analysis ideas. No extra counters are collected for them.
+
+- **Which prompts earn their place?** For each type of End Turn warning, measure how often the player changes the
+  relevant order before proceeding. A common warning that rarely changes a choice is a candidate for a quieter
+  reminder. This would need counts by warning type and outcome.
+- **Where do players take control back?** Use the order tape to find the share of automated units or cities that
+  receive a manual override within two turns. Separate automatic stops and changes in danger from routine corrections.
+  Review the most common corrections before expanding automation.
+- **How long does a settled game last?** From existing scores, identify the last change of leader in finished games
+  and sum the active minutes from there to victory. Check how often a lead of that size was reversed in other games.
+  A long lead alone can still be a close race. Compare the same stage in abandoned games to avoid looking only at finishers.
+
 ## Safety
 
 Anyone can upload a game, so everything in an upload is treated as hostile:

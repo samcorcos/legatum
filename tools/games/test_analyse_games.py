@@ -12,6 +12,41 @@ from tools.games import analyse_games as ag
 NOW = dt.datetime(2026, 11, 22, 18, 0, tzinfo=dt.timezone.utc)
 
 
+class TurnWorkload(unittest.TestCase):
+    def row(self, turn, era=2, **counts):
+        return {"turn": turn, "era": era, "active_seconds": 12,
+                "workload": {**dict.fromkeys(ag.WORKLOAD_FIELDS, 0), **counts}}
+
+    def test_measured_turns_include_zero_but_exclude_missing_duplicate_and_bad_data(self):
+        record = {"turn_times": [
+            {"turn": 1, "era": 2, "active_seconds": 15},
+            self.row(2, cities=9), self.row(2, clicks=500),
+            self.row(3, cities=10, taps=3, key_presses=1, label="ignore me"),
+            self.row(4, era=3, cities=12, clicks=6),
+            self.row(5, cities=True), self.row(6, clicks="ignore me"),
+            self.row(7, clicks=-1), self.row(8, era=100), {"workload": {}},
+        ]}
+        report = ag.workload_report([record, {}, None])
+        self.assertEqual(report["measured_turns"], 3)
+        self.assertEqual(report["under_10_cities"]["inputs_p50"], 0)
+        large = report["cities_10_plus"]
+        self.assertEqual((large["inputs"], large["inputs_p50"], large["inputs_p90"]), (10, 4, 6))
+        self.assertEqual(large["active_seconds"], 24)
+        self.assertEqual([r["era"] for r in report["by_era"]], [2, 3])
+        numbers = ag.telemetry_numbers(record)
+        self.assertEqual(numbers["workload"]["cities_10_plus"], large)
+        self.assertNotIn("ignore me", json.dumps(numbers))
+        self.assertNotIn("workload", ag.telemetry_numbers({"turn_times": record["turn_times"][:1]}))
+
+    def test_save_raw_game_and_compressed_archive_are_equivalent(self):
+        archive = {"turn_times": [self.row(1, cities=3, city_inputs=2, clicks=3)]}
+        game = json.dumps({"archive": archive})
+        save = json.dumps({"format": "legatum-save", "game": game})
+        for data in (save.encode(), game.encode(), gzip.compress(json.dumps(archive).encode())):
+            with mock.patch.object(ag.Path, "read_bytes", return_value=data):
+                self.assertEqual(ag.workload_archive("test"), archive)
+
+
 class PhoneFunnel(unittest.TestCase):
     def test_fixed_cohort_counts_only_aggregate_checked_fields(self):
         base = "https://games.example"

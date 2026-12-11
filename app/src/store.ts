@@ -71,6 +71,7 @@ import { listAutosaves, newCampaignId, readPendingOrders, writeAutosave as keepA
 import { abandonGameHistory, recordGameHistory } from './platform/archive';
 import { ASTRA_PLAYTEST, historyToRecord, isAstraPlaytestPage, isHistoryCheckpoint } from './platform/gameUpload';
 import { currentActivePlaySeconds, currentPlaySessionId, resetActivePlayTurn } from './activePlayTime';
+import { workloadFor } from './turnWorkload';
 import { takeTurnFrameTime } from './frameTelemetry';
 import { PHONE_LAYOUT_QUERY } from './ui/usePhoneLayout';
 import { addTurnIoMs, getPerfSummary, getStartedAtPhoneWidth, perfNow, recordEndTurn, recordStartToTurn1Ms, resetGamePerf } from './perfTelemetry';
@@ -1613,6 +1614,7 @@ export const useGame = create<State>((set, get) => {
     if (!client || !views || busy) return;
     const endedAt = new Date().toISOString();
     const activeSeconds = currentActivePlaySeconds();
+    const workload = workloadFor(get());
     stopPlanningAhead();
     flushAutosave();
     const seq = ++turnSeq;
@@ -1712,7 +1714,8 @@ export const useGame = create<State>((set, get) => {
           orders: submitted[0] ?? [],
           asked: { keys: why.asked, last: why.last, skipped: priorQuestion ? [...(why.skipped ?? []), priorQuestion.category] : (why.skipped ?? []) },
         } : undefined,
-        turnTime: !continued && client.recordTurnTime ? { turn: view0.turn, endedAt, activeSeconds, era, sessionId: currentPlaySessionId() } : undefined,
+        turnTime: !continued && client.recordTurnTime ? { turn: view0.turn, endedAt, activeSeconds, era, sessionId: currentPlaySessionId(),
+          workloadJson: JSON.stringify(workload?.summary(view0, submitted[0] ?? [])) } : undefined,
         frameTime: !continued && client.recordFrameTime ? takeTurnFrameTime(view0.turn, {
           units: view0.units.length,
           cities: view0.cities.length,
@@ -1805,7 +1808,7 @@ export const useGame = create<State>((set, get) => {
       if (!view0.continued_after_victory && client.recordTurnTime) {
         try {
           const era = view0.players.find((player) => player.id === view0.me)?.era ?? 1;
-          client.recordTurnTime(view0.turn, endedAt, activeSeconds, era, currentPlaySessionId());
+          client.recordTurnTime(view0.turn, endedAt, activeSeconds, era, currentPlaySessionId(), JSON.stringify(workload?.summary(view0, submitted[0] ?? [])));
         } catch (e) {
           console.error('legatum: turn play time was not recorded', e);
         }
@@ -2437,6 +2440,11 @@ export const useGame = create<State>((set, get) => {
         planes: oldHold.planes.filter((id) => !changedPlanes.includes(id)),
         asleep: oldHold.asleep?.filter((id) => !changedPlanes.includes(id)),
         healing: oldHold.healing?.filter((id) => !changedPlanes.includes(id)) } } : held;
+      workloadFor(s)?.edit(
+        changed.map((i) => next[i]!),
+        seatErrors.some((err) => changed.includes(err.index)),
+        next.length < curOrders.length,
+      );
       set({ orders: o, errors: e, ready: r, airHeld, endTurnConfirmation: null, notice: null });
       if (feedback) {
         if (feedback === 'purchase' && get().client?.kind === 'remote') {
@@ -2578,6 +2586,7 @@ export const useGame = create<State>((set, get) => {
           const plan = await addCityAutomatedOrders(seatView, await addCampaignOrders(seatView, await addAutomatedOrders(seatView, seatOrders)));
           // A load, disconnect, or order edit while WASM initializes invalidates this plan.
           if (get().client !== client || get().views !== views || get().orders !== orders || get().screen !== 'game') return;
+          workloadFor(get())?.planned(seatOrders, plan.orders);
           submitted = orders.map((list, i) => i === s ? plan.orders : list);
           set({ orders: submitted });
           const firstUnchosen = plan.unchosen_cities[0];
@@ -3028,6 +3037,11 @@ useGame.subscribe((state, previous) => {
 
 useGame.subscribe((state, previous) => {
   if (state.screen !== previous.screen || state.client !== previous.client || state.seat !== previous.seat) cancelTurnFeedback();
+  if (state.endTurnConfirmation && !previous.endTurnConfirmation) workloadFor(state)?.prompted();
+  if (state.selection?.kind === 'city' && (previous.selection?.kind !== 'city' || previous.selection.id !== state.selection.id)) {
+    const view = state.views?.[state.seat];
+    if (view?.cities.some((c) => c.id === state.selection?.id && c.owner === view.me)) workloadFor(state)?.cityOpened();
+  }
 });
 
 // Orders entered for the turn in progress are kept beside its autosave, a moment after each change, and come back on Continue.

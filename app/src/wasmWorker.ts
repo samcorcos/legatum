@@ -16,7 +16,7 @@ export interface WorkerWasmGame {
   save(): string;
   archive(): string;
   public_archive?(): string;
-  record_turn_time?(turn: number, endedAt: string, activeSeconds: number, era: number, sessionId: string): void;
+  record_turn_time?(turn: number, endedAt: string, activeSeconds: number, era: number, sessionId: string, workloadJson?: string): void;
   record_frame_time?(timeJson: string): void;
   fork_archive(): void;
   why_review?(player: number, ordersJson: string, askedJson: string): string;
@@ -96,7 +96,7 @@ export function createWorkerDispatcher(loadMod: () => Promise<WorkerWasmModule>)
           if (args.turnTime && typeof g.record_turn_time === 'function') {
             try {
               const t = args.turnTime;
-              g.record_turn_time(t.turn, t.endedAt, t.activeSeconds, t.era, t.sessionId);
+              g.record_turn_time(t.turn, t.endedAt, t.activeSeconds, t.era, t.sessionId, t.workloadJson);
             } catch { /* Non-fatal telemetry; matches main-thread behavior. */ }
           }
           if (args.frameTimeJson && typeof g.record_frame_time === 'function') {
