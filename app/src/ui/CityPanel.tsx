@@ -424,9 +424,12 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   const counts = territoryCounts(d);
   const ownedWonders = cityWonders(view, city);
   // The Inca's Food Tribute (core `rules::cities`): every city's surplus Food goes to it, so none grows.
-  const tributeTaking = payingTribute && d.resistance === 0 && surplus > 0;
+  // `tributeHolds`: no growth because of the Tribute (any surplus, not starving or resisting);
+  // `tributeTaking`: it also takes Food this turn (the transfer rows).
+  const tributeHolds = payingTribute && d.resistance === 0 && growth?.state !== 'starving' && growth?.state !== 'shortage';
+  const tributeTaking = tributeHolds && surplus > 0;
   const growthTurns = tombStopped && d.resistance === 0 ? 'Paused'
-    : tributeTaking ? 'Tribute'
+    : tributeHolds ? 'Tribute'
     : egyptBuilding && d.resistance === 0 ? 'Food builds instead'
     : growth?.state === 'resisting' ? 'Paused'
     : growth?.state === 'starving' ? `−1 population in ${growth.turns}`
@@ -448,7 +451,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
         growth?.state === 'starving' ? `Stored Food runs out and ${city.name} loses 1 population in ${growth.turns} turn${growth.turns === 1 ? '' : 's'}. Build a Farm or a Granary to add Food.`
           : growth?.state === 'resisting' ? `No growth during resistance (${d.resistance} turns).`
           : tombStopped ? TOMB_CITY_NOTE
-          : tributeTaking ? `Until the Tribute is paid, ${city.name}'s surplus Food goes to it and the city doesn't grow.`
+          : tributeHolds ? `Until the Tribute is paid, ${city.name}'s surplus Food goes to it and the city doesn't grow.`
           : egyptBuilding ? `While ${city.name} is building, its surplus Food goes into the build and the city doesn't grow. Choose Grow to grow it instead.`
           : `Grows at ${d.growth_threshold} Food. The first growth costs ${FIRST_GROWTH} Food. After that, each growth costs ${GROWTH_BASE} Food plus ${GROWTH_PER_POP} for every population above 1. Leftover Food carries over, and a city grows at most 1 population a turn. Each growth claims one more tile.`
       } /></div>

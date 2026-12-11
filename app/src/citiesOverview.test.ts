@@ -73,7 +73,7 @@ describe('the Inca Food Tribute', () => {
     const paying = cityRows(view, []);
     paying.forEach((r, i) => {
       const before = plain[i];
-      if (before.foodNet > 0 && before.growth?.state !== 'resisting' && before.growth?.state !== 'starving') expect(r.growthText).toBe('Tribute');
+      if (r.growth?.state !== 'resisting' && r.growth?.state !== 'starving' && r.growth?.state !== 'shortage') expect(r.growthText).toBe('Tribute');
       else expect(r.growthText).toBe(before.growthText);
     });
     expect(paying.some((r) => r.growthText === 'Tribute')).toBe(true);
