@@ -1,6 +1,16 @@
 # Performance supervisor (nightly lean check, weekly lean improvement)
 
-Registry entries: [README.md](README.md#nightly-lean-check) and [README.md](README.md#weekly-lean-improvement). Both scheduled tasks wake the same long-lived session and run on Fable. The method lives in [`.claude/agents/legatum-perf-supervisor.md`](../../../.claude/agents/legatum-perf-supervisor.md); the prompts below only pick the steps and the budget gate. They are the live prompts (word for word, except that people are named by role); change this file first, then the tasks (see [Changing a loop](README.md#changing-a-loop)).
+Registry entries: [README.md](README.md#nightly-lean-check) and [README.md](README.md#weekly-lean-improvement). Both scheduled tasks wake the same long-lived session and run on Fable. The method lives in [`.claude/agents/legatum-perf-supervisor.md`](../../../.claude/agents/legatum-perf-supervisor.md); the prompts below only pick the steps and the budget gate. Each task holds only its stub, so it reads this file from `origin/master` on every run: a merged change here is live from the next run.
+
+## Stubs (the whole scheduled prompts)
+
+```text
+Run the Legatum loop "Nightly lean check" for samcorcos/legatum. Fetch origin, then read docs/ops/loops/perf-supervisor.md from origin/master and follow its "Nightly" section exactly. Read the file fresh on every run; never work from a remembered or pasted copy.
+```
+
+```text
+Run the Legatum loop "Weekly lean improvement" for samcorcos/legatum. Fetch origin, then read docs/ops/loops/perf-supervisor.md from origin/master and follow its "Weekly" section exactly. Read the file fresh on every run; never work from a remembered or pasted copy.
+```
 
 ## Nightly (2:13 AM US Eastern)
 

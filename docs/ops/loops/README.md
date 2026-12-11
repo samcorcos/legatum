@@ -6,11 +6,12 @@ This page lists what is configured. Live state lives in each scheduler; the **Ch
 
 ## Rules
 
-1. **Prompts live here.** A loop's prompt is a file in this folder. Change the file by pull request first, then copy it into the scheduler (or, better, keep the scheduled prompt a one-line pointer that reads the file from `origin/master`, as the Claude playtest loop does). A prompt that exists only in a scheduler is drift: copy it here.
-2. **Register before you schedule.** A new loop gets a row and a prompt file here, merged, before its scheduled task is created. Check the schedulers for an existing loop first, so you never create a duplicate.
-3. **Budget-gated.** Claude loops read the shared budget gate (`claude_budget.py` in private project storage) before doing work, and slow down or skip when the weekly budget runs low. Codex loops are paced by their own limits on the maintainer's Mac.
-4. **Stop means stop.** When the maintainer says stop, pause the loop in its scheduler, then update its row. Claude scheduled tasks are paused, never deleted: deleting one deletes the history of every run.
-5. **Re-check monthly, and whenever a loop misbehaves.** Walk the table, run each loop's health check, and update **Checked**. A loop that is enabled but has nothing left to do is retired (paused) rather than left running.
+1. **Prompts live here; schedulers hold only a stub.** A loop's prompt is a file in this folder. Its scheduler (Claude Scheduled, ChatGPT/Codex scheduled tasks, Antigravity, launchd) holds only a short stub that fetches `origin/master` and follows that file, read fresh on every run. So a change merged here reaches every runner of that loop, in every agent family, on its next run, with no one editing a scheduler. Each file shows its stub. A prompt that exists only in a scheduler is drift: move it here and replace it with the stub.
+2. **Improve a loop by pull request.** When a run learns something every runner of its loop should do differently, it proposes a small pull request to the loop's file (normal gates and cross-family review). It never edits its own stub or another family's scheduler to carry the change.
+3. **Register before you schedule.** A new loop gets a row and a prompt file here, merged, before its scheduled task is created. Check the schedulers for an existing loop first, so you never create a duplicate.
+4. **Budget-gated.** Claude loops read the shared budget gate (`claude_budget.py` in private project storage) before doing work, and slow down or skip when the weekly budget runs low. Codex loops are paced by their own limits on the maintainer's Mac.
+5. **Stop means stop.** When the maintainer says stop, pause the loop in its scheduler, then update its row. Claude scheduled tasks are paused, never deleted: deleting one deletes the history of every run.
+6. **Re-check monthly, and whenever a loop misbehaves.** Walk the table, run each loop's health check, and update **Checked**. A loop that is enabled but has nothing left to do is retired (paused) rather than left running.
 
 ## Registry
 
@@ -23,13 +24,13 @@ Runner: **Claude** = Claude cloud scheduled task (claude.ai → Scheduled), **Co
 | [Daily commitments check](#daily-commitments-check) | Claude | daily 8:41 ET | Finds agreed work that has stalled or not landed | [commitments-check.md](commitments-check.md) | no | enabled, last run 13:41 OK |
 | [Nightly lean check](#nightly-lean-check) | Claude (Fable) | daily 2:13 ET | Speed and size regressions, real players' telemetry | [perf-supervisor.md](perf-supervisor.md) | yes | enabled, last run 07:13 OK |
 | [Weekly lean improvement](#weekly-lean-improvement) | Claude (Fable) | Sunday 3:41 ET | One small behaviour-identical speed or size PR | [perf-supervisor.md](perf-supervisor.md) | yes | enabled, last run 12-06 OK |
-| [Claude playtest](#claude-playtest) | Claude | hourly :35 | Plays the game, files the top three findings | [claude-playtest.md](claude-playtest.md) | yes (spare capacity only) | enabled 2026-12-11, first run 16:35 |
+| [Claude playtest](#claude-playtest) | Claude | hourly :35 | Plays the game, files the top three findings | [playtest.md](playtest.md) (shared) | yes (spare capacity only) | enabled 2026-12-11, first run 16:35 |
 | [Codex moderation](#codex-moderation) | Codex (Mac) | hourly :27 | Closes off-topic issues and PRs, hides off-topic comments | [codex-moderation.md](codex-moderation.md) | no | running, last log 14:27 "nothing new" |
 | [Codex supervisor](#codex-supervisor) | Codex (Mac) | hourly | Works a fixed task list on the Mac | [codex-supervisor.md](codex-supervisor.md) | no | running, but every task on its list is done (see below) |
 | [Mac housekeeping](#mac-housekeeping) | Codex (Mac) | nightly 02:00-06:59 local | Frees disk, flags stuck processes | [codex-supervisor.md](codex-supervisor.md#mac-housekeeping) | no | ran today, reports 3 problems (see below) |
 | [Codex repo heartbeat](#codex-repo-heartbeat) | Codex | hourly :10 ET | The ChatGPT family's heartbeat ([multi-agent.md](../multi-agent.md#autonomous-heartbeat-recurring-check)) | [multi-agent.md](../multi-agent.md#copy-paste-heartbeat-prompt-for-each-agents-recurring-schedule) | own | not verifiable from a Claude session |
 | [Gemini heartbeat](#gemini-heartbeat) | Gemini | unknown | The Gemini family's heartbeat | [multi-agent.md](../multi-agent.md#copy-paste-heartbeat-prompt-for-each-agents-recurring-schedule) | own | schedule unknown; Gemini PRs were opened today |
-| [Astra playtest](#astra-playtest) | Codex | continuous while spare capacity | Plays the game, files findings for cross-family review | [astra-playtest.md](astra-playtest.md) | own | not verifiable from a Claude session; its issues appear in the tracker |
+| [Astra playtest](#astra-playtest) | Codex | continuous while spare capacity | Plays the game, files findings for cross-family review | [playtest.md](playtest.md) (shared; earlier prompt in [astra-playtest.md](astra-playtest.md)) | own | not verifiable from a Claude session; switches to the shared stub when its scheduler is updated |
 | [CI](#github-workflows) | Actions | every push and PR | `ci-ok`, the required check | [ci.yml](../../../.github/workflows/ci.yml) | no | running |
 | [Deploy web](#github-workflows) | Actions | push to `master` (app paths) | Deploys playlegatum.com | [deploy-web.yml](../../../.github/workflows/deploy-web.yml) | no | last deploy 14:05 OK |
 | [E2E nightly](#github-workflows) | Actions | daily 09:17 | Full browser suite on `master` | [e2e-nightly.yml](../../../.github/workflows/e2e-nightly.yml) | no | **failing every night since at least 12-06** (#1288) |
@@ -61,7 +62,7 @@ Same session as the nightly check. One or two small behaviour-identical PRs a we
 
 ## Claude playtest
 
-Fresh cloud session hourly at :35, thirty minutes after the heartbeat. Plays the real game in the cloud container's headless browser: at least every other session rushes a neighbour on Hard and files where the AI failed to respond; the others follow a concrete objective across factions, builds and screen sizes. Files at most three issues per session, each for review by another model family, and learns from the verdicts. It runs only on spare capacity (more than half the weekly budget left, the same rule as the heartbeat's idle backlog) and holds its own lock, so only one session plays at a time. Checkpoint, lock, saves, backlog and verdict record: `/mnt/project-files/playtest/` (private). **Healthy:** the checkpoint moved in the last day while the budget allowed, and most filed issues get an independent verdict. **Stop:** pause it in Scheduled; write "paused" at the top of the checkpoint to pause from inside.
+Fresh cloud session hourly at :35, thirty minutes after the heartbeat, running the [shared playtest prompt](playtest.md) as `claude`. Plays the real game in the cloud container's headless browser: at least every other session rushes a neighbour on Hard and files where the AI failed to respond; the others follow a concrete objective across factions, builds and screen sizes. Files at most three issues per session, each for review by another model family, and learns from the verdicts. It runs only on spare capacity (more than half the weekly budget left, the same rule as the heartbeat's idle backlog) and holds its own lock, so only one session plays at a time. Checkpoint, lock, saves, backlog and verdict record: `/mnt/project-files/playtest/` (private). **Healthy:** the checkpoint moved in the last day while the budget allowed, and most filed issues get an independent verdict. **Stop:** pause it in Scheduled; write "paused" at the top of the checkpoint to pause from inside.
 
 ## Codex moderation
 
@@ -85,7 +86,7 @@ Antigravity desktop Automations (local, pauses when the computer sleeps) or a Re
 
 ## Astra playtest
 
-Runs in the Astra (Codex) environment with its own checkout, checkpoint and host lock, while spare Codex capacity lasts. Files candidates for review by another model family (its issues end "Filed by Astra (OpenAI)"). **Healthy:** new candidates or verdicts in the tracker most days. **Stop:** in the Codex environment that runs it.
+Runs in the Astra (Codex) environment with its own checkout, checkpoint and host lock, while spare Codex capacity lasts. It moves to the [shared playtest prompt](playtest.md) (as `chatgpt`) once its scheduler holds that file's stub. Files candidates for review by another model family (its issues end "Filed by Astra (OpenAI)"). **Healthy:** new candidates or verdicts in the tracker most days. **Stop:** in the Codex environment that runs it.
 
 ## GitHub workflows
 
@@ -93,9 +94,9 @@ The workflow files are the code; schedules and triggers are in each file's `on:`
 
 ## Changing a loop
 
-1. Edit its prompt file here in a pull request (the normal gates and reviews apply).
-2. After it merges, update the scheduler: for a Claude task whose prompt is a pointer, nothing to do; otherwise create a new task with the new prompt, then pause the old one (never delete it), and update the row.
-3. For the heartbeat, also update the copy the watchdog recreates it from.
+1. Edit its prompt file here in a pull request (the normal gates and reviews apply). Once merged, every runner picks it up on its next run.
+2. Touch a scheduler only to change the stub, the schedule or the enabled state, and update the row when you do. Claude tasks are edited in place (never deleted). Stubs for jobs on the maintainer's Mac and in other families' schedulers are set by the maintainer or that family.
+3. Loops whose runner cannot read the repository at run time yet (the Codex moderation judge and the Codex supervisor, which read files on the Mac) keep a copy here; change the copy here first, then on the Mac.
 
 ## Onboarding a new agent family
 

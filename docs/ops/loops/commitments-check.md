@@ -1,6 +1,14 @@
 # Daily commitments check
 
-Registry entry: [README.md](README.md#daily-commitments-check). The live scheduled task's prompt is the block below (word for word, except that people are named by role); change this file first, then the task (see [Changing a loop](README.md#changing-a-loop)). The ledger it reads is private project storage, not part of this repository.
+Registry entry: [README.md](README.md#daily-commitments-check). The scheduled task holds only the stub below, so it reads this file from `origin/master` on every run: a merged change here is live from the next run. The ledger it reads is private project storage, not part of this repository.
+
+## Stub (the whole scheduled prompt)
+
+```text
+Run the Legatum loop "Daily commitments check" for samcorcos/legatum. Fetch origin, then read docs/ops/loops/commitments-check.md from origin/master and follow its "Prompt" section exactly. Read the file fresh on every run; never work from a remembered or pasted copy.
+```
+
+## Prompt
 
 ```text
 Daily commitments check (8:41 AM ET). Read /mnt/project-files/commitments/ledger.md. For every row not `live`: check origin/master of samcorcos/legatum (git log, grep the code), open PRs, and the owner thread's state (list_threads: offline, blocked, idle >24h, resolved without the PR landing). Update each row's State and Evidence; set `live` with the PR when it has landed on master. Also scan the last 24h of project chat (read_project_chat) for new decisions or approvals from the maintainer and add rows for them.

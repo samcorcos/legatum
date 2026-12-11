@@ -1,6 +1,6 @@
 # Playtest setup (Claude cloud container)
 
-Mechanics for the [Claude playtest loop](claude-playtest.md). The loop's prompt covers judgment; this page covers how to build, play, save and coordinate. Everything here runs in the Claude cloud container. Never use the maintainer's Mac or their browser for playtests: browser control there competes with them for the screen, and the Mac's agent lanes stay browser-free.
+Mechanics for the Claude runner of the [playtest loop](playtest.md); other families use the parts their runner notes point to. The loop's prompt covers judgment; this page covers how to build, play, save and coordinate. The Claude runner works only in the Claude cloud container. Never use the maintainer's Mac or their browser for playtests: browser control there competes with them for the screen, and the Mac's agent lanes stay browser-free.
 
 ## Files (private project storage, not this repository)
 
@@ -74,4 +74,4 @@ Known cloud noise: requests to `cinematics.playlegatum.com` fail here (blocked h
 
 ## Verdicts
 
-After each session, read the new comments on issues labelled `author:claude` that this loop filed (their body says "Filed by the Claude playtest loop"), and add a row to `verdicts.md` for each new verdict. A category with at least five verdicts and fewer than a third accepted is switched off: write `off: <category> (<date>, n accepted of m)` at the top of `verdicts.md`. The maintainer turns a category back on by deleting that line.
+After each session, read the new comments on issues labelled `author:claude` that this loop filed (their body ends "Filed by the claude playtest loop."), and add a row to `verdicts.md` for each new verdict. A category with at least five verdicts and fewer than a third accepted is switched off: write `off: <category> (<date>, n accepted of m)` at the top of `verdicts.md`. The maintainer turns a category back on by deleting that line.
