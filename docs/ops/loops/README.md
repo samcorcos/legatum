@@ -33,11 +33,11 @@ Runner: **Claude** = Claude cloud scheduled task (claude.ai → Scheduled), **Co
 | [CI](#github-workflows) | Actions | every push and PR | `ci-ok`, the required check | [ci.yml](../../../.github/workflows/ci.yml) | no | running |
 | [Deploy web](#github-workflows) | Actions | push to `master` (app paths) | Deploys playlegatum.com | [deploy-web.yml](../../../.github/workflows/deploy-web.yml) | no | last deploy 14:05 OK |
 | [E2E nightly](#github-workflows) | Actions | daily 09:17 | Full browser suite on `master` | [e2e-nightly.yml](../../../.github/workflows/e2e-nightly.yml) | no | **failing every night since at least 12-06** (#1288) |
-| [Peer review, Kanban sync, Needs-human hygiene](#github-workflows) | Actions | PR, issue and comment events | Review gate, board, label hygiene | [peer-review.yml](../../../.github/workflows/peer-review.yml), [kanban-sync.yml](../../../.github/workflows/kanban-sync.yml), [needs-human-hygiene.yml](../../../.github/workflows/needs-human-hygiene.yml) | no | **every `pull_request_target` run is a `startup_failure` since at least 12-10**; comment, issue and push runs work |
-| [Moderation check](#github-workflows) | Actions | new issue, PR or comment | Instant first-pass moderation | [moderate.yml](../../../.github/workflows/moderate.yml) | no | still runs; its `MODERATION_UNTIL` date (2026-12-09) has passed, so it is due for removal |
+| [Peer review](#github-workflows) | Actions | PR and comment events | The required review gate | [peer-review.yml](../../../.github/workflows/peer-review.yml) | no | **every `pull_request_target` run is a `startup_failure` since at least 12-10** (#1525); comment runs work |
+| [Moderation check](#github-workflows) | Actions | new issue, PR or comment | Instant first-pass moderation | [moderate.yml](../../../.github/workflows/moderate.yml) | no | still runs; its `MODERATION_UNTIL` date (2026-12-09) has passed, so it is due for removal (#1526) |
 | [Dependabot](#github-workflows) | Actions | weekly | One grouped update PR per ecosystem | [dependabot.yml](../../../.github/dependabot.yml) | no | configured |
 
-Paused and kept for their history (do not re-enable without a new row): two earlier versions of the Claude heartbeat, the Claude hourly moderation (replaced by Codex moderation), and the weekly game-upload limits check.
+Retired: the Kanban sync and needs-human hygiene workflows (`kanban-sync.yml`, `needs-human-hygiene.yml`), an unused experiment, disabled on the Actions tab on 2026-12-11 pending removal of the files. Paused and kept for their history (do not re-enable without a new row): two earlier versions of the Claude heartbeat, the Claude hourly moderation (replaced by Codex moderation), and the weekly game-upload limits check.
 
 ## Claude heartbeat
 
