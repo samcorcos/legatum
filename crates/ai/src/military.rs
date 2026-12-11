@@ -827,7 +827,6 @@ impl Planner<'_> {
             .players
             .iter()
             .any(|p| p.id != v.me && p.alive && !p.id.is_barbarian() && v.at_war(v.me, p.id));
-        let has_open_target = self.rome_opening_city().is_some_and(|c| !c.walls);
         let homes: Vec<Hex> = self.ctx.own_cities.iter().map(|c| c.pos).collect();
         let home_distance = |h: Hex| homes.iter().map(|c| c.distance(h)).min().unwrap_or(0);
         let mut candidates: Vec<&UnitView> = self
@@ -887,14 +886,18 @@ impl Planner<'_> {
                 taken.push(to);
                 continue;
             }
-            // Pass B: short-range Barbarian hunt while below 6 cities (at most 2 recruits at
-            // peace, or 1 home recruit on a short 4-hex detour during war when not near the
-            // rival front; from turn 45 onward at peace, surplus melee beyond 1/city may range
-            // out to 18 hexes to turn distant unclaimed-frontier camps into cities #4–#6).
-            if self.ctx.own_cities.len() >= 6
-                || hunters >= if at_war_rival { 1 } else { 2 }
-                || self.defending(u.pos)
-            {
+            // Pass B: Barbarian hunt while below 6 cities (at peace: up to 3 recruits below 4
+            // cities with 12/14 walk/home limits, or 2 at 4–5 cities with 7/10; during war: 1
+            // home recruit on a 4/8 detour; from turn 45+ at peace, surplus melee beyond 1/city
+            // may range out to 18 hexes for distant camps).
+            let max_hunters = if at_war_rival {
+                1
+            } else if self.ctx.own_cities.len() < 4 {
+                3
+            } else {
+                2
+            };
+            if self.ctx.own_cities.len() >= 6 || hunters >= max_hunters || self.defending(u.pos) {
                 continue;
             }
             let surplus_midgame = !at_war_rival
@@ -912,8 +915,8 @@ impl Planner<'_> {
                 8
             } else if surplus_midgame {
                 18
-            } else if !has_open_target && self.ctx.own_cities.len() < 4 {
-                12
+            } else if self.ctx.own_cities.len() < 4 {
+                14
             } else {
                 10
             };
@@ -921,8 +924,8 @@ impl Planner<'_> {
                 4
             } else if surplus_midgame {
                 18
-            } else if !has_open_target && self.ctx.own_cities.len() < 4 {
-                10
+            } else if self.ctx.own_cities.len() < 4 {
+                12
             } else {
                 7
             };
