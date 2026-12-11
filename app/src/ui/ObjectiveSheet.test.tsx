@@ -252,6 +252,9 @@ it('agrees with the ledger on whether a hold can be reset', () => {
   expect(sheet().querySelector('.sl-countdown')?.textContent).toContain('net loss of 1 VP');
   rival.vp_sources = [[{ kind: 'EraObjective', era: 2 }, 10]];
   render();
-  expect(host.querySelector('.vhc-reset')?.textContent).toContain('Can’t be reset');
+  expect(host.querySelector('.vhc-reset')?.textContent).toContain('10 VP kept for good');
   expect(sheet().querySelector('.sl-countdown')?.textContent).toContain('Enough VP are permanent');
+  rival.vp_sources = [];
+  render();
+  expect(host.querySelector('.vhc-reset')?.textContent).toContain('Below 10 VP to reset');
 });

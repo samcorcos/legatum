@@ -122,6 +122,12 @@ function HoldMeter({ row }: { row: VpRow }) {
   </span>;
 }
 
+function holdSummary(view: PlayerView, row: VpRow) {
+  const { sources, known, permanent } = holdBreakdown(view, row);
+  if (!known || !sources) return `Below ${row.target} VP to reset`;
+  return permanent ? `${sources.secured} VP kept for good` : `${lossToReset(row)} VP loss to reset`;
+}
+
 /**
  * Teams holding their VP target are counting down to the win: the race says so above its rows,
  * in the empire's own colour, a red-ringed alarm when it is a rival's and gilt when it is yours.
@@ -141,7 +147,7 @@ export function HoldStrips({ view, model, limit = 2, named = false }: { view: Pl
         </span>
         <HoldMeter row={row} />
         <button type="button" className="link vhc-reset" onClick={() => useGame.getState().set({ vpExpanded: true })}>
-          {holdBreakdown(view, row).permanent ? "Can’t be reset" : `${lossToReset(row)} VP loss to reset`} · See points
+          {holdSummary(view, row)} · See points
         </button>
       </div>
     ))}
