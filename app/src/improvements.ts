@@ -81,6 +81,6 @@ export const isDormant = (tile: Pick<TileView, 'resource' | 'owner' | 'improveme
   && (!tile.improvement || tile.improvement.kind !== improvementKindFor(tile.resource))
   && offersImprovement(faction, improvementKindFor(tile.resource));
 
-/** The Nile: Egypt has no Production, so it isn't offered the Quarry (core `view.rs::city_detail`). */
+/** The Nile: Egypt has no Production, so it isn't offered the Quarry on Stone (core `view.rs::city_detail` also hides its bare-Hill Mine and Lumber Mill; this check covers resource tiles only). */
 export const offersImprovement = (faction: string | undefined, kind: ImprovementKind): boolean => !(faction === 'Egypt' && kind === 'Quarry');
 
