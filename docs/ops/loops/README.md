@@ -30,6 +30,7 @@ Runner: **Claude** = Claude cloud scheduled task (claude.ai → Scheduled), **Co
 | [Mac housekeeping](#mac-housekeeping) | Codex (Mac) | nightly 02:00-06:59 local | Frees disk, flags stuck processes | [codex-supervisor.md](codex-supervisor.md#mac-housekeeping) | no | ran today, reports 3 problems (see below) |
 | [Codex repo heartbeat](#codex-repo-heartbeat) | Codex | hourly :10 ET | The ChatGPT family's heartbeat ([multi-agent.md](../multi-agent.md#autonomous-heartbeat-recurring-check)) | [multi-agent.md](../multi-agent.md#copy-paste-heartbeat-prompt-for-each-agents-recurring-schedule) | own | not verifiable from a Claude session |
 | [Gemini heartbeat](#gemini-heartbeat) | Gemini | unknown | The Gemini family's heartbeat | [multi-agent.md](../multi-agent.md#copy-paste-heartbeat-prompt-for-each-agents-recurring-schedule) | own | schedule unknown; Gemini PRs were opened today |
+| [Hard AI ratchet](#hard-ai-ratchet) | Gemini (handoff-ready) | continuous on demand (paused) | Two-track Hard AI faction win-rate ratchet (#1160) on 6-player FFA | [hard-ai-ratchet.md](hard-ai-ratchet.md) | own | paused 2026-12-11 after merging Rome (#1496) and Switzerland (#1518) |
 | [Astra playtest](#astra-playtest) | Codex | continuous while spare capacity | Plays the game, files findings for cross-family review | [playtest.md](playtest.md) (shared; earlier prompt in [astra-playtest.md](astra-playtest.md)) | own | not verifiable from a Claude session; switches to the shared stub when its scheduler is updated |
 | [CI](#github-workflows) | Actions | every push and PR | `ci-ok`, the required check | [ci.yml](../../../.github/workflows/ci.yml) | no | running |
 | [Deploy web](#github-workflows) | Actions | push to `master` (app paths) | Deploys playlegatum.com | [deploy-web.yml](../../../.github/workflows/deploy-web.yml) | no | last deploy 14:05 OK |
@@ -82,6 +83,10 @@ ChatGPT/Codex scheduled task **Legatum Repo Heartbeat**, configured by the maint
 ## Gemini heartbeat
 
 Antigravity desktop Automations (local, pauses when the computer sleeps) or a Remote Agent `/schedule`. Its schedule is not recorded anywhere a Claude session can read; fill it in here when known. **Healthy:** its budget-board row on #705 is recent. **Stop:** pause it in Antigravity Automations.
+
+## Hard AI ratchet
+
+Long-lived interactive loop (currently run by Gemini in Antigravity, written so any agent family can take it over) maintaining two parallel, non-overlapping Hard-AI faction improvement tracks (#1160) on 6-player random-opponent FFA. After each merge onto `master`, it runs a fresh 1,024-game 6-player FFA census and rotates the freed track to the next lowest-win-rate unblocked faction. Paused on 2026-12-11 after merging Hard Rome (#1496) and Hard Switzerland (#1518). **Healthy:** while enabled, two active non-overlapping tracks are moving through screens, held-out verification, or peer review, with fresh censuses after merges. **Stop:** tell the active thread to pause or stop, then update its row here.
 
 ## Astra playtest
 
