@@ -599,13 +599,17 @@ pub(crate) fn validate_unit_order(
     }
 }
 
+pub(super) fn pillage_capable(kind: UnitKind) -> bool {
+    is_military(kind) && kind != UnitKind::Scout
+}
+
 /// Why `u` cannot pillage the tile it stands on, or `None` when it can.
 pub fn pillage_blocker(
     state: &GameState,
     player: PlayerId,
     u: &crate::state::Unit,
 ) -> Option<String> {
-    if !is_military(u.kind) || u.kind == UnitKind::Scout {
+    if !pillage_capable(u.kind) {
         return Some("only land military units (not Scouts) can pillage".into());
     }
     if let Some(reason) = super::occupation::refusal(state, u) {
