@@ -4,12 +4,12 @@ import { useState } from 'react';
 import { useGame } from '../store';
 import type { CityId, CityView, Event, PlayerView, UnitId, UnitView } from '../types';
 import {
-  CAMPAIGN_GATHER_RADIUS, CAMPAIGN_STALL_TURNS, PHASES, PREPARED_PERCENT, campaignChoiceFor, campaignOf, campaignOffer, campaignPhase,
+  CAMPAIGN_GATHER_RADIUS, CAMPAIGN_STALL_TURNS, PHASES, PREPARED_PERCENT, PREPARED_TURNS, campaignChoiceFor, campaignOf, campaignOffer, campaignPhase,
   campaignsOf, phaseLabel, setCampaign, useCampaignOffers, type Campaign,
 } from '../campaigns';
 import { atWar } from '../diplomacy';
 import { distance } from '../hex';
-import { itemName, pluralUnit } from '../data';
+import { itemName, pluralUnit, unitIconName } from '../data';
 import { healthColor } from '../theme';
 import { Bar, Icon } from './bits';
 import { feel } from '../feel';
@@ -115,13 +115,14 @@ export function CampaignRows({ view }: { view: PlayerView }) {
   </div>;
 }
 
-/** One line per kind of unit: "2 Horsemen", and how many are hurt. */
+/** One line per kind of unit, with its icon: "2 Horsemen", and how many are hurt. */
 function ArmyRows({ view, units }: { view: PlayerView; units: UnitView[] }) {
   const kinds = new Map<string, UnitView[]>();
   for (const u of units) kinds.set(unitName(view, u), [...(kinds.get(unitName(view, u)) ?? []), u]);
+  const faction = view.players.find((p) => p.id === view.me)?.faction;
   return <>{[...kinds.entries()].sort((a, b) => b[1].length - a[1].length).map(([name, us]) => {
     const hurt = us.filter((u) => u.hp < 100).length;
-    return <div key={name} className="campaign-pair"><span>{us.length} {us.length > 1 ? pluralUnit(name) : name}</span>
+    return <div key={name} className="campaign-pair"><span className="campaign-kind"><Icon name={unitIconName(us[0]!.kind, faction)} size={16} />{us.length} {us.length > 1 ? pluralUnit(name) : name}</span>
       <span className={hurt ? 'bad' : undefined}>{hurt ? `${hurt} hurt` : 'Full health'}</span></div>;
   })}</>;
 }
@@ -144,30 +145,31 @@ export function CampaignLaunch() {
   const d = defence(city);
   const decline = () => st().set({ campaignDeclined: [...declined, { city: city.id, units: units.map((u) => u.id) }] });
   const stop = () => { useCampaignOffers.getState().setEnabled(false); feel.select(); };
-  const n = units.length;
+  const walls = city.walls && !city.walls_breached ? `Walls level ${city.walls_level ?? 1}` : 'No Walls';
   return <div className="campaign-launch" role="dialog" aria-labelledby="campaign-launch-title" data-testid="campaign-launch">
     <div className="campaign-body">
-      <div className="campaign-kicker">{joining ? `Campaign of ${city.name}` : 'Campaign'}</div>
-      <h3 id="campaign-launch-title" className="campaign-launch-title">{joining ? 'Join the campaign?' : `Take ${city.name}?`}</h3>
+      <div className="campaign-head">
+        <Icon name="mark-campaign" size={26} className="campaign-seal" />
+        <div>
+          <div className="campaign-kicker">{joining ? `Campaign of ${city.name}` : 'Campaign'}</div>
+          <h3 id="campaign-launch-title" className="campaign-launch-title">{joining ? 'Join the campaign?' : `Take ${city.name}?`}</h3>
+        </div>
+      </div>
       <p className="campaign-line">{joining
-        ? `${n} more of your unit${n === 1 ? ' is' : 's are'} headed for ${city.name}. In the campaign, ${n === 1 ? 'it marches' : 'they march'} and ${n === 1 ? 'attacks' : 'attack'} with the army, without your orders.`
-        : `${n} of your units are headed for ${city.name}. As a campaign, they march, gather and attack together until the city falls, without your orders.`}</p>
+        ? `These units are headed for ${city.name}. They join the army and march on it with them.`
+        : `These units are headed for ${city.name}. As a campaign, they march, gather and attack together until it falls. You don't give them orders.`}</p>
       <section className="campaign-group" aria-label="Your units">
-        <div className="campaign-lbl">{joining ? `Joining · ${n}` : `Your army · ${n}`}</div>
         <ArmyRows view={view} units={units} />
-        {joining && <div className="campaign-pair muted"><span>Already in the campaign</span><span>{joining.members.length}</span></div>}
       </section>
       <section className="campaign-group" aria-label={`Seen at ${city.name}`}>
-        <div className="campaign-lbl">Seen at {city.name}</div>
-        <div className="campaign-row static"><span>City health</span><Bar value={d.now} max={d.max} color="var(--bad)" /><b>{d.now}</b></div>
-        <div className="campaign-pair"><span>Walls</span><span>{city.walls && !city.walls_breached ? `Level ${city.walls_level ?? 1}` : 'None'}</span></div>
-        <div className="campaign-pair"><span>In the way</span><span>{foes.length ? armyWords(view, foes) : 'None seen'}</span></div>
+        <div className="campaign-sub">Seen at {city.name}</div>
+        <div className="campaign-row static"><span>City health</span><Bar value={d.now} max={d.max} color="var(--ink)" /><b>{d.now}</b></div>
+        <div className="campaign-pair"><span>{walls}</span><span>{foes.length ? `In the way: ${armyWords(view, foes)}` : 'No defenders seen'}</span></div>
       </section>
-      {!joining && <p className="campaign-note">Gathered within {CAMPAIGN_GATHER_RADIUS} tiles before the assault, they attack at +{PREPARED_PERCENT}%.</p>}
-      <p className="campaign-note">Any order you give a unit takes it out of the campaign.</p>
+      {!joining && <p className="campaign-note">If they all gather within {CAMPAIGN_GATHER_RADIUS} tiles first, they attack with +{PREPARED_PERCENT}% strength for {PREPARED_TURNS} turns.</p>}
     </div>
     <div className="campaign-launch-actions">
-      <button className="campaign-go" onClick={() => edit(units.map((u) => u.id), city.id)}>{joining ? 'Join campaign' : 'Launch campaign'}</button>
+      <button className="campaign-go" onClick={() => edit(units.map((u) => u.id), city.id)}>{joining ? 'Add them to the campaign' : 'Launch campaign'}</button>
       <button className="campaign-not-now" onClick={decline}>Not now</button>
       <button className="campaign-stop" onClick={stop}>Stop offering campaigns</button>
     </div>
@@ -232,5 +234,6 @@ export function CampaignSettings() {
   const { enabled, setEnabled } = useCampaignOffers();
   return <div className="hint-settings" onKeyDown={(e) => e.stopPropagation()}>
     <label><input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />Offer campaigns</label>
+    <p className="campaign-note">Asks when 3 of your units head for one enemy city.</p>
   </div>;
 }

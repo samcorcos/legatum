@@ -1,7 +1,7 @@
 // What the map marks on units and city banners from the player's queued orders.
 import type { CityBuildFocus, Order, OrderError, PlayerView, ProductionItem } from '../types';
 import { isExploring, cityAutomationFocus, cityAutomationPreview } from '../automation';
-import { campaignOf, campaignsOf, phaseLabel, type CampaignOffer } from '../campaigns';
+import { campaignOf, campaignsOf, phaseLabel } from '../campaigns';
 import { UNIT_ACTIONS, orderUnit, pendingProduction } from '../orders';
 import type { CampaignArrow, PendingMark } from './render';
 
@@ -25,15 +25,13 @@ export function pendingMarksFor(view: PlayerView | null, orders: readonly Order[
   return m;
 }
 
-/** One broad arrow per campaign, from its army to its city, named and with its stage; and the open offer's, as proposed. */
-export function campaignArrowsFor(view: PlayerView | null, orders: readonly Order[], offer: CampaignOffer | null = null): CampaignArrow[] {
+/** One broad arrow per campaign, from its army to its city, named and with its stage. */
+export function campaignArrowsFor(view: PlayerView | null, orders: readonly Order[]): CampaignArrow[] {
   if (!view) return [];
-  const arrows: CampaignArrow[] = campaignsOf(view, orders).flatMap((c) => c.target ? [{
+  return campaignsOf(view, orders).flatMap((c) => c.target ? [{
     from: c.members.map((u) => u.pos), to: c.target.pos,
     label: `Campaign of ${c.target.name}`, tag: phaseLabel(c),
   }] : []);
-  if (offer && !offer.joining) arrows.push({ from: offer.units.map((u) => u.pos), to: offer.city.pos, label: `Campaign of ${offer.city.name}?`, tag: 'Proposed' });
-  return arrows;
 }
 
 /** A delegated city whose focus excludes every build waits for the player: its banner shows the red Build prompt, not "Auto". */

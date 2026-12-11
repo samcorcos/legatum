@@ -120,6 +120,8 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
 
 const small = { width: 1000, height: 600 };
 const launchCard = (page: Page) => page.getByTestId('campaign-launch');
+/** Every fact on the offer shows without scrolling (overlay scrollbars would hide clipping in a screenshot). */
+const fitsWhole = async (page: Page) => expect(await page.locator('.campaign-launch .campaign-body').evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
 const noCampaignOrders = async (page: Page) => expect((await ordersNow(page)).filter((o) => o.type === 'SetCampaign')).toEqual([]);
 
 test('campaign offer: never early in the game; the unit card still offers one', async ({ page }) => {
@@ -139,6 +141,7 @@ test('campaign offer: Return never launches it, and End turn leaves the units un
   await expect(launchCard(page)).toBeVisible();
   // Nothing in the offer holds focus, so the key keeps its turn meaning.
   expect(await page.evaluate(() => !!document.activeElement?.closest('[data-testid="campaign-launch"]'))).toBe(false);
+  await fitsWhole(page);
   await page.screenshot({ path: info.outputPath('offer-1000x600.png') });
   for (let i = 0; i < 4; i++) await page.keyboard.press('Enter');
   await noCampaignOrders(page);
@@ -191,9 +194,9 @@ test('campaign: joining, a member in its own city, a manual order and Call off',
   // More units sent at the same city: the offer asks to add them, never more than once for the same units.
   await orderAt(page, [spare, keeper], city);
   await expect(launchCard(page).getByRole('heading')).toHaveText('Join the campaign?');
-  await expect(launchCard(page)).toContainText('Already in the campaign');
+  await fitsWhole(page);
   await page.screenshot({ path: info.outputPath('join-1000x600.png') });
-  await launchCard(page).getByRole('button', { name: 'Join campaign' }).click();
+  await launchCard(page).getByRole('button', { name: 'Add them to the campaign' }).click();
   await expect(page.getByTestId('campaign-rows')).toContainText('5 units');
   const before = await unitsNow(page, [keeper]);
   await endTurn(page, 101);
