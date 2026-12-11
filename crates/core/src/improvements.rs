@@ -409,6 +409,26 @@ pub fn check<R: economy::Reason>(
     None
 }
 
+/// The Nile: whether `item` only adds Production, which Egypt does not have, so it would give an
+/// Egyptian city nothing. That is the Quarry and the bare-terrain Mine and Lumber Mill; a Mine on a
+/// known Copper, Iron or Coal deposit still pays Gold or supply. View-only: the order stays legal.
+pub fn production_only(state: &GameState, owner: PlayerId, item: ProductionItem) -> bool {
+    let ProductionItem::Improvement { improvement, tile } = item else {
+        return false;
+    };
+    if improvement == ImprovementKind::Quarry {
+        return true;
+    }
+    let techs = &state.player(owner).techs;
+    let on_resource = state.map.get(tile).is_some_and(|t| {
+        t.resource.is_some_and(|r| {
+            resources::known(r, |tech| techs.contains(&tech)) && kind_for(r) == improvement
+        })
+    });
+    let y = terrain_base_yields(improvement);
+    !on_resource && y.production > 0 && y.food == 0 && y.gold == 0 && y.science == 0
+}
+
 /// Every improvement this city could build or repair now, nearest ring first then hex order:
 /// its worked tiles (known resource or eligible non-resource terrain) that are unoccupied and
 /// either unimproved, pillaged, or holding a mismatched terrain improvement under a newly revealed
