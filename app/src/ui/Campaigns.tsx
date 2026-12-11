@@ -1,7 +1,8 @@
 // Campaigns on screen: the offer when units are sent at one enemy city, the army card on a member's
 // unit card, the This Turn row, and the dispatch when a campaign ends or stalls.
-import { useState } from 'react';
-import { useGame } from '../store';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { create } from 'zustand';
+import { isReadOnlyObserver, useGame } from '../store';
 import type { CityId, CityView, Event, Order, PlayerView, UnitId, UnitView } from '../types';
 import {
   CAMPAIGN_GATHER_RADIUS, CAMPAIGN_OFFER_AT, CAMPAIGN_STALL_TURNS, PHASES, PREPARED_PERCENT, PREPARED_TURNS, campaignChoiceFor, campaignOf, campaignOffer, campaignPhase,
@@ -13,6 +14,8 @@ import { itemName, pluralUnit, unitIconName } from '../data';
 import { healthColor } from '../theme';
 import { Bar, Icon } from './bits';
 import { feel } from '../feel';
+import { onMapCamera } from '../map/camera';
+import { tileOnScreen } from '../map/screenPos';
 import './Campaigns.css';
 
 const st = () => useGame.getState();
@@ -127,6 +130,37 @@ function ArmyRows({ view, units }: { view: PlayerView; units: UnitView[] }) {
   })}</>;
 }
 
+type Side = 'center' | 'left' | 'right';
+
+/**
+ * Where the offer stands so it never covers its own target: centred over the map, or at the map's left or right
+ * edge when the city (and its banner above it) would sit under the centred card. Follows pans and zooms.
+ */
+function useClearOf(card: React.RefObject<HTMLElement | null>, target: { q: number; r: number } | null): Side {
+  const [side, setSide] = useState<Side>('center');
+  const q = target?.q, r = target?.r;
+  useLayoutEffect(() => {
+    if (q === undefined || r === undefined) { setSide('center'); return; }
+    const place = () => {
+      const el = card.current, game = el?.offsetParent as HTMLElement | null | undefined;
+      const at = tileOnScreen({ q, r });
+      if (!el || !game || !at) return;
+      const box = el.getBoundingClientRect(), area = game.getBoundingClientRect();
+      const css = getComputedStyle(game);
+      const storyLeft = parseFloat(css.getPropertyValue('--story-left')) || 16;
+      const storyRight = parseFloat(css.getPropertyValue('--story-right')) || 16;
+      // The centred card's span, whichever side it stands at now, so the choice never flickers between two places.
+      const mid = area.left + storyLeft + (area.width - storyLeft - storyRight) / 2;
+      const reach = Math.max(at.radius * 2, 40); // the city's banner rides above its tile
+      const covered = Math.abs(at.x - mid) < box.width / 2 + reach && at.y > box.top - reach && at.y < box.bottom + reach;
+      setSide(!covered ? 'center' : at.x < mid ? 'right' : 'left');
+    };
+    place();
+    return onMapCamera(place);
+  }, [card, q, r]);
+  return side;
+}
+
 /**
  * The offer, when 3 units are headed for one enemy city (or any unit for a city a campaign already attacks). Nothing
  * here has focus, so Return keeps its turn meaning: only a click on Launch starts a campaign. Not now holds the offer
@@ -137,16 +171,17 @@ export function CampaignLaunch() {
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const declined = useGame((s) => s.campaignDeclined);
   const enabled = useCampaignOffers((s) => s.enabled);
-  if (!view) return null;
-  const offer = campaignOffer(view, orders, declined, enabled);
-  if (!offer) return null;
+  const offer = view ? campaignOffer(view, orders, declined, enabled) : null;
+  const card = useRef<HTMLDivElement>(null);
+  const side = useClearOf(card, offer?.city.pos ?? null);
+  if (!view || !offer) return null;
   const { city, units, joining } = offer;
   const foes = inTheWay(view, orders, city);
   const d = defence(city);
   const decline = () => st().set({ campaignDeclined: [...declined, { city: city.id, units: units.map((u) => u.id) }] });
   const stop = () => { useCampaignOffers.getState().setEnabled(false); feel.select(); };
   const walls = city.walls && !city.walls_breached ? `Level ${city.walls_level ?? 1}` : 'None';
-  return <div className="campaign-launch" role="dialog" aria-labelledby="campaign-launch-title" data-testid="campaign-launch">
+  return <div ref={card} className={`campaign-launch${side === 'center' ? '' : ` at-${side}`}`} role="dialog" aria-labelledby="campaign-launch-title" data-testid="campaign-launch" data-side={side}>
     <div className="campaign-body">
       <div className="campaign-head">
         <Icon name="mark-campaign" size={26} className="campaign-seal" />
@@ -179,21 +214,35 @@ export function CampaignLaunch() {
 
 type Dispatch = Extract<Event, { type: 'CampaignEnded' | 'CampaignStalled' }>;
 
+/** How many of this turn report's dispatches the player has closed. */
+const useDispatchSeen = create<{ report: unknown; n: number }>(() => ({ report: null, n: 0 }));
+
+/** The dispatch on screen now, if any: they wait for the turn report to close, then show one at a time. */
+function useOpenDispatch(): { e: Dispatch; close: () => void } | null {
+  const me = useGame((s) => s.views?.[s.seat]?.me);
+  const report = useGame((s) => s.report);
+  const events = useGame((s) => s.report?.events[s.seat]);
+  const reportOpen = useGame((s) => s.reportOpen);
+  const seen = useDispatchSeen();
+  if (me === undefined || !report || !events || reportOpen) return null;
+  const all = events.filter((e): e is Dispatch => ((e.type === 'CampaignEnded' && e.reason === 'Taken') || e.type === 'CampaignStalled') && e.owner === me);
+  const done = seen.report === report ? seen.n : 0;
+  const e = all[done];
+  return e ? { e, close: () => useDispatchSeen.setState({ report, n: done + 1 }) } : null;
+}
+
+/** A campaign dispatch is open: its focused button owns Return, so the turn's call to action steps back (SeatBar). */
+export function useCampaignDispatchUp(): boolean {
+  const observer = useGame(isReadOnlyObserver);
+  return useOpenDispatch() !== null && !observer;
+}
+
 /** After the turn: a city fallen (with the army's next target) or a campaign stalled. */
 export function CampaignDispatch() {
   const view = useGame((s) => s.views?.[s.seat]);
-  const report = useGame((s) => s.report);
-  const events = useGame((s) => s.report?.events[s.seat]);
-  // After the report: the dispatch waits for the turn report to close.
-  const reportOpen = useGame((s) => s.reportOpen);
-  const [seen, setSeen] = useState<{ report: unknown; n: number }>({ report: null, n: 0 });
-  if (!view || !report || !events || reportOpen) return null;
-  const all = events.filter((e): e is Dispatch => (e.type === 'CampaignEnded' && e.reason === 'Taken') || e.type === 'CampaignStalled')
-    .filter((e) => e.owner === view.me);
-  const done = seen.report === report ? seen.n : 0;
-  const e = all[done];
-  if (!e) return null;
-  const close = () => setSeen({ report, n: done + 1 });
+  const open = useOpenDispatch();
+  if (!view || !open) return null;
+  const { e, close } = open;
   if (e.type === 'CampaignStalled') {
     const c = campaignsOf(view, st().orders[st().seat] ?? []).find((x) => x.city === e.city);
     return <div className="campaign-dispatch panel" role="dialog" aria-labelledby="campaign-dispatch-title" data-testid="campaign-stalled">
