@@ -21,14 +21,14 @@ export function treeMetrics(visibleHeight: number, phone = false): TreeMetrics {
 // Presentation order only. Requirements come exclusively from the core catalog.
 const ROWS: TechId[][] = [
   ['Irrigation', 'Masonry', 'BronzeWorking', 'Currency', 'Writing', 'Sailing'],
-  ['IronWorking', 'Mathematics', 'Horsemanship', 'CodeOfLaws', 'Philosophy', 'Engineering'],
+  ['Mathematics', 'IronWorking', 'Horsemanship', 'CodeOfLaws', 'Philosophy', 'Engineering'],
   ['Feudalism', 'Machinery', 'Chivalry', 'CropRotation', 'Education', 'Guilds'],
   ['Gunpowder', 'MilitaryEngineering', 'Metallurgy', 'Banking', 'PrintingPress'],
-  ['Industrialization', 'Rifling', 'Cannonry', 'MilitaryScience', 'SteamPower', 'Railways'],
-  ['Combustion', 'ReplaceableParts', 'Steel', 'Flight', 'Electricity', 'AssemblyLine'],
+  ['Rifling', 'Cannonry', 'MilitaryScience', 'Industrialization', 'Railways', 'SteamPower'],
+  ['ReplaceableParts', 'Steel', 'Combustion', 'Flight', 'Electricity', 'AssemblyLine'],
   ['MassMobilisation', 'Rocketry', 'ArmouredWarfare', 'AirPower', 'Electronics'],
   ['MechanisedWarfare', 'GuidedMissiles', 'CompositeArmour', 'JetEngines', 'GreenRevolution'],
-  ['AutonomousSystems', 'Robotics', 'FusionPower', 'StealthTechnology', 'RecursiveAi'],
+  ['Robotics', 'AutonomousSystems', 'FusionPower', 'StealthTechnology', 'RecursiveAi'],
 ];
 export interface TreePosition { x: number; y: number; era: number; column: number }
 export interface PrerequisiteLink { from: TechId; to: TechId; points: [number, number][]; path: string }
