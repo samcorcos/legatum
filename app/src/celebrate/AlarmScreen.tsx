@@ -67,7 +67,11 @@ export function AlarmScreen() {
   const touch = useCoarsePointer();
   const primary = useRef<HTMLButtonElement>(null);
   const focusBefore = useRef<HTMLElement | null>(null);
-  const [armed, setArmed] = useState(false);
+  const [armed, setArmedState] = useState(false);
+  // The key handler reads the ref: it is re-added only after a render's effects run, so a Return pressed between
+  // the render that shows the screen armed and that effect would otherwise meet the old, disarmed handler and be lost.
+  const armedNow = useRef(false);
+  const setArmed = (on: boolean) => { armedNow.current = on; setArmedState(on); };
   const [actionOpen, setActionOpen] = useState(false);
   const title = useId();
   // A turn may resolve while a player is still using a dialog or another decision screen.
@@ -143,6 +147,7 @@ export function AlarmScreen() {
     const key = (e: KeyboardEvent) => {
       if (e.key !== 'Enter' && e.key !== 'Escape') return;
       const onControl = e.key === 'Enter' && (e.target as HTMLElement | null)?.closest?.('button, a[href]');
+      const armed = armedNow.current;
       if (onControl && armed) return; // A focused control takes its own Return.
       e.preventDefault();
       e.stopPropagation();
