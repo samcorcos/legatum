@@ -1,0 +1,343 @@
+/* Phone Single Player setup and the "Choose your empire" sheet, in the title screen's voice: sentence case, one
+   ink primary at the thumb, art at full width, quiet list rows with a chevron, and room to breathe. Phone only
+   (the 699px phone layout); the desktop seats table and faction gallery are untouched. Loads after phoneTitle.css. */
+@media (max-width: 699px) {
+  /* ---- Setup: header and dock ---- */
+  :root .lobby-screen .setup-top .btn.quiet {
+    min-height: 44px;
+    padding: 0 8px 0 0;
+    font: 500 16px/1 var(--sans);
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  :root .lobby-go.btn.big.primary {
+    min-height: 64px;
+    gap: 4px;
+    font-size: 25px;
+    border: 1px solid var(--primary-bg);
+    box-shadow: none;
+    outline: none;
+  }
+  :root .lobby-go.btn.big.primary::before,
+  :root .lobby-go.btn.big.primary::after { display: none; }
+  :root .lobby-go .btn-sub {
+    font: italic 400 15px/1.25 var(--display);
+    letter-spacing: 0;
+    text-transform: none;
+    opacity: 0.82;
+  }
+  :root .lobby-go .btn-sub::first-letter { text-transform: uppercase; }
+
+  /* ---- Setup: your empire ---- */
+  :root .phone-seats { display: flex; flex-direction: column; }
+  :root .ps-label {
+    margin: 0 0 8px;
+    font: italic 400 16px/1.2 var(--display);
+    color: var(--ink-2);
+  }
+  :root .ps-you { display: flex; flex-direction: column; gap: 10px; }
+  :root .faction-current.faction-hero,
+  :root .faction-current.faction-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    width: 100%;
+    margin: 0;
+    color: var(--ink);
+    text-align: left;
+    background: none;
+    border: 0;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  :root .faction-current.faction-hero {
+    gap: 16px;
+    min-height: 104px;
+    padding: 14px 14px 14px 12px;
+    border: 1px solid color-mix(in srgb, var(--ink) 18%, transparent);
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--panel) 70%, transparent);
+  }
+  :root .faction-hero .faction-current-name { font: var(--display-weight) 28px/1.05 var(--display); letter-spacing: 0.005em; }
+  :root .faction-hero .faction-current-identity { margin-top: 4px; font: italic 400 16px/1.25 var(--display); color: var(--ink-2); }
+  :root .faction-current-text { display: flex; flex-direction: column; min-width: 0; }
+  :root .faction-chevron {
+    width: 9px;
+    height: 9px;
+    margin-right: 4px;
+    border-top: 1.5px solid currentColor;
+    border-right: 1.5px solid currentColor;
+    rotate: 45deg;
+    opacity: 0.45;
+  }
+  :root :is(.faction-hero, .faction-row):active:not(:disabled) { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+
+  /* ---- Setup: opponents ---- */
+  :root .ps-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 30px 0 4px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--frame);
+  }
+  :root .ps-head h3 { margin: 0; font-size: 22px; }
+  :root .ps-stepper {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent);
+    border-radius: 22px;
+  }
+  :root .ps-step {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 40px;
+    padding: 0;
+    font: 400 24px/1 var(--sans);
+    color: var(--ink);
+    background: none;
+    border: 0;
+    border-radius: 22px;
+    -webkit-tap-highlight-color: transparent;
+  }
+  :root .ps-step:active:not(:disabled) { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+  :root .ps-step:disabled { opacity: 0.28; }
+  :root .ps-count { min-width: 22px; font: 600 18px/1 var(--sans); font-variant-numeric: tabular-nums; text-align: center; }
+  :root .ps-list { margin: 0; padding: 0; list-style: none; }
+  :root .ps-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 60px;
+    border-bottom: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
+    animation: ps-row-in 180ms ease-out;
+  }
+  :root .ps-row .faction-picker { flex: 1 1 auto; min-width: 0; }
+  :root .faction-current.faction-row { gap: 14px; min-height: 60px; padding: 8px 6px 8px 0; }
+  :root .faction-row .faction-current-name { font: var(--display-weight) 20px/1.15 var(--display); }
+  :root .faction-row .faction-current-identity { font: italic 400 14px/1.25 var(--display); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  :root .ps-remove {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    color: var(--ink-2);
+    background: none;
+    border: 0;
+    border-radius: 22px;
+    opacity: 0.7;
+  }
+  :root .ps-remove:active { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+
+  /* ---- Setup: teams, closed until wanted ---- */
+  :root .ps-teams {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 2px 12px;
+    width: 100%;
+    min-height: 60px;
+    margin: 18px 0 0;
+    padding: 10px 0;
+    color: var(--ink);
+    text-align: left;
+    background: none;
+    border: 0;
+    border-top: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
+    border-bottom: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
+    -webkit-tap-highlight-color: transparent;
+  }
+  :root .ps-list + .ps-teams { border-top: 0; }
+  :root .ps-teams-label { font: var(--display-weight) 20px/1.15 var(--display); }
+  :root .ps-teams-value { grid-row: 2; font: italic 400 14px/1.25 var(--display); color: var(--ink-2); }
+  :root .ps-switch {
+    position: relative;
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    width: 46px;
+    height: 28px;
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--ink) 18%, transparent);
+    transition: background-color 180ms ease;
+  }
+  :root .ps-switch::after {
+    content: '';
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--panel);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+    transition: translate 180ms ease;
+  }
+  :root .ps-teams[aria-checked='true'] .ps-switch { background: var(--primary-bg); }
+  :root .ps-teams[aria-checked='true'] .ps-switch::after { translate: 18px 0; }
+  /* A seat's team: quiet serif text with its own chevron at the row's end, a full 44px to tap. */
+  :root .ps-team-chip {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 6px 0 10px;
+    font: italic 400 16px/1 var(--display);
+    color: var(--ink-2);
+    white-space: nowrap;
+    background: none;
+    border: 0;
+    border-radius: 4px;
+    -webkit-tap-highlight-color: transparent;
+  }
+  :root .ps-team-chip:active { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+  :root .ps-row.with-team .faction-current > .faction-chevron { display: none; }
+  /* Your team sits inside your card, at its lower right corner. */
+  :root .ps-you { position: relative; }
+  :root .ps-you.with-team .faction-hero { padding-bottom: 40px; }
+  :root .ps-you .ps-team-chip { position: absolute; right: 6px; bottom: 2px; }
+
+  /* The team sheet rises from the foot of the screen. */
+  :root .ps-sheet {
+    position: fixed;
+    inset: auto 0 0;
+    width: 100%;
+    max-width: none;
+    max-height: 80dvh;
+    margin: 0;
+    padding: 8px 20px calc(env(safe-area-inset-bottom, 0px) + 16px);
+    overflow-y: auto;
+    color: var(--ink);
+    background: var(--panel);
+    border: 0;
+    border-radius: 14px 14px 0 0;
+    box-shadow: 0 -8px 30px rgb(0 0 0 / 0.25);
+    animation: ps-sheet-up 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  :root .ps-sheet::backdrop { background: rgb(20 16 10 / 0.42); }
+  :root .ps-sheet-grip { width: 38px; height: 4px; margin: 0 auto 14px; border-radius: 2px; background: color-mix(in srgb, var(--ink) 22%, transparent); }
+  :root .ps-sheet h3 { margin: 0; font: var(--display-weight) 24px/1.15 var(--display); }
+  :root .ps-sheet-lede { margin: 4px 0 12px; font: italic 400 15px/1.3 var(--display); color: var(--ink-2); }
+  :root .ps-sheet-row {
+    display: grid;
+    grid-template-columns: 76px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 52px;
+    padding: 6px 4px;
+    color: var(--ink);
+    text-align: left;
+    background: none;
+    border: 0;
+    border-bottom: 1px solid color-mix(in srgb, var(--ink) 10%, transparent);
+  }
+  :root .ps-sheet-row.on { font-weight: 600; }
+  :root .ps-sheet-row:active { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+  :root .ps-sheet-team { font: var(--display-weight) 19px/1.1 var(--display); }
+  :root .ps-sheet-members { display: flex; flex-wrap: wrap; gap: 4px; }
+  :root .ps-sheet-empty { font: italic 400 15px/1 var(--display); color: var(--ink-2); }
+  :root .ps-sheet-row { min-height: 54px; }
+
+  /* ---- Choose your empire ---- */
+  :root .faction-stage .fs-head { padding-bottom: 6px; border-bottom: 0; }
+  :root .faction-stage .fs-head h1 { font-size: 26px; }
+  /* "Chosen: …" is said by the art, the name and the Play button; it stays for screen readers only. */
+  :root .faction-stage .fs-chosen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  /* The gallery: a strip of portraits with the name below, not a row of clipped boxes. */
+  :root .faction-stage .fs-gallery {
+    gap: 4px;
+    padding: 4px 12px 10px;
+    border-bottom: 1px solid color-mix(in srgb, var(--ink) 14%, transparent);
+  }
+  :root .faction-stage .fs-tile {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    width: 76px;
+    min-height: 0;
+    padding: 4px 0 2px;
+    background: none;
+    border: 0;
+    box-shadow: none;
+  }
+  :root .faction-stage .fs-tile-text { align-items: center; }
+  :root .faction-stage .fs-tile-name { font-size: 13px; line-height: 1.15; text-align: center; white-space: nowrap; }
+  :root .faction-stage .fs-tile-identity,
+  :root .faction-stage .fs-tile .fs-early-tag,
+  :root .faction-stage .fs-tile-check { display: none; }
+  :root .faction-stage .fs-tile .fs-thumb { transition: box-shadow 160ms ease; }
+  :root .faction-stage .fs-tile.on .fs-thumb { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--ink); }
+  :root .faction-stage .fs-tile.on .fs-tile-name { font-weight: 700; }
+  /* The sheet: the painting across the width, then the name, the lore and the ratings, with room around them. */
+  :root .faction-stage .fs-sheet > * { flex-shrink: 0; }
+  :root .faction-stage .fs-sheet { gap: 18px; padding: 0 20px calc(env(safe-area-inset-bottom, 0px) + 20px); }
+  :root .faction-stage .fs-banner {
+    position: relative;
+    width: calc(100% + 40px);
+    max-width: none;
+    height: clamp(200px, 32dvh, 300px);
+    margin: 0 -20px -34px;
+    overflow: hidden;
+  }
+  :root .faction-stage .fs-banner img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 28%; }
+  :root .faction-stage .fs-banner::after {
+    content: '';
+    position: absolute;
+    inset: 45% 0 0;
+    background: linear-gradient(to bottom, transparent, var(--panel) 92%);
+  }
+  :root .faction-stage .fs-sheet:has(> .fs-banner) .fs-hero { position: relative; display: block; padding-bottom: 16px; }
+  :root .faction-stage .fs-sheet:has(> .fs-banner) .fs-portrait { display: none; }
+  :root .faction-stage .fs-hero-text { gap: 10px; }
+  :root .faction-stage .fs-sheet-name { font-size: 36px; }
+  :root .faction-stage .fs-sheet-motto { font-size: 17px; }
+  :root .faction-stage .fs-lore { margin: 0; font-size: 16px; line-height: 1.5; }
+  :root .faction-stage .fs-ratings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 4px; }
+  :root .faction-stage .fs-pips { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+  :root .faction-stage .fs-pips-label { font: 500 14px/1 var(--sans); letter-spacing: 0; text-transform: none; color: var(--ink-2); }
+  :root .faction-stage .fs-col-lbl,
+  :root .faction-stage .fs-fact .lbl,
+  :root .faction-stage .fs-random-label { font: italic 400 19px/1.2 var(--display); letter-spacing: 0; text-transform: none; }
+  :root .faction-stage .fs-trait .mr-text,
+  :root .faction-stage .fs-fact p { font-size: 15px; line-height: 1.45; }
+  :root .faction-stage .fs-pairs { gap: 18px; }
+  :root .faction-stage .fs-foot .fs-confirm {
+    min-height: 58px;
+    font: var(--display-weight) 23px/1 var(--display);
+    letter-spacing: 0;
+    text-transform: none;
+    border: 1px solid var(--primary-bg);
+    box-shadow: none;
+    outline: none;
+  }
+  :root .faction-stage .fs-foot .fs-confirm::before,
+  :root .faction-stage .fs-foot .fs-confirm::after { display: none; }
+}
+
+@keyframes ps-row-in { from { opacity: 0; translate: 0 -6px; } }
+@keyframes ps-sheet-up { from { translate: 0 100%; } }
+@media (prefers-reduced-motion: reduce) {
+  :root .ps-row, :root .ps-sheet { animation: none; }
+  :root .ps-switch, :root .ps-switch::after { transition: none; }
+}
+
+@media (max-width: 699px) {
+  /* Setup settings speak in sentence case too: no tracked capitals over the map size and AI level. */
+  :root .lobby-screen .lobby-field > .lbl {
+    font: italic 400 17px/1.2 var(--display);
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--ink-2);
+  }
+}
+
+/* A narrow phone with teams on: a rival row keeps its portrait, name and team; a cut-off identity line says nothing. */
+@media (max-width: 359px) {
+  :root .ps-row.with-team .faction-current-identity { display: none; }
+}
