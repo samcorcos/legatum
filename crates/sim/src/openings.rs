@@ -303,7 +303,7 @@ impl SeatRecord {
                         }
                     }
                 }
-                Event::PlayerEliminated { player } if *player == seat => {
+                Event::PlayerEliminated { player, .. } if *player == seat => {
                     self.eliminated_turn = Some(turn);
                     for war in self.wars.iter_mut().filter(|w| w.ended_turn.is_none()) {
                         war.ended_turn = Some(turn);

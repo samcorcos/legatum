@@ -477,7 +477,7 @@ fn chronicle_entry(turn: u32, prev: &GameState, s: &GameState, event: &Event) ->
             turn,
             player: *player,
         }),
-        Event::PlayerEliminated { player } if empire(*player) => Some(Chronicle::Eliminated {
+        Event::PlayerEliminated { player, .. } if empire(*player) => Some(Chronicle::Eliminated {
             turn,
             player: *player,
         }),
@@ -750,12 +750,16 @@ mod tests {
             })
         );
         assert_eq!(
-            entry(Event::PlayerEliminated { player: b }),
+            entry(Event::PlayerEliminated {
+                player: b,
+                rebels: 0
+            }),
             Some(Chronicle::Eliminated { turn: 7, player: b })
         );
         assert_eq!(
             entry(Event::PlayerEliminated {
-                player: PlayerId::BARBARIAN
+                player: PlayerId::BARBARIAN,
+                rebels: 0
             }),
             None
         );

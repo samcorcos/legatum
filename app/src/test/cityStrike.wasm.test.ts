@@ -21,9 +21,10 @@ const middle = fromOffset(8, 5);
 
 const fixture = (teams?: number[]) => swissWarFixture({ teams, gold: 10000 });
 function addCity(s: MState, owner: number, pos: Hex, hp = 200, walls = true) {
+  s.nextCityId += 1;
   const c: MCity = { id: s.nextCityId, owner, founder: owner, name: `City ${s.nextCityId}`, pos, population: 3, food: 0, prod: 0, producing: null,
-    bought: null, buildings: walls ? ['Walls'] : [], hp, grownTiles: [], tilesClaimed: 0, isCapital: s.nextCityId === 0, foundedTurn: 1, resistance: 0 };
-  s.cities.push(c); s.nextCityId += 1; s.owner[idxOf(s, pos)] = owner; s.tileCity[idxOf(s, pos)] = c.id;
+    bought: null, buildings: walls ? ['Walls'] : [], hp, grownTiles: [], tilesClaimed: 0, isCapital: !s.cities.some((x) => x.isCapital), foundedTurn: 1, resistance: 0 };
+  s.cities.push(c); s.owner[idxOf(s, pos)] = owner; s.tileCity[idxOf(s, pos)] = c.id;
   return c;
 }
 function unit(s: MState, owner: number, kind: 'Spearman' | 'Archer' | 'Settler' | 'Pikeman' | 'Scout', at: Hex, hp = 100) {

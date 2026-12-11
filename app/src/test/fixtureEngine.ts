@@ -108,6 +108,19 @@ export function spawnUnit(s: MState, owner: number, kind: UnitKind, pos: Hex, fr
   s.units.push(u);
   return u;
 }
+/** A population-1 city that only keeps `owner` alive: an empire with no city is eliminated at turn
+ *  end even if it still has Settlers. Put it far from the scene. It is the empire's original capital
+ *  (so a rival's lone capital doesn't win the capitals victory at once) but not its seat
+ *  (`isCapital`), which stays free for the scene's own cities. Ids follow core: it takes
+ *  `nextCityId + 1`. */
+export function keepAliveCity(s: MState, owner: number, pos: Hex): MCity {
+  s.nextCityId += 1;
+  const c: MCity = { id: s.nextCityId, owner, founder: owner, name: `Keep ${owner}`, pos: { ...pos }, population: 1, food: 0, prod: 0,
+    producing: null, bought: null, buildings: [], hp: 200, grownTiles: [], tilesClaimed: 0, isCapital: false, originalCapital: true,
+    foundedTurn: 1, resistance: 0 };
+  s.cities.push(c); s.owner[idxOf(s, pos)] = owner; s.tileCity[idxOf(s, pos)] = c.id;
+  return c;
+}
 export function meetAll(s: MState): void {
   const teams = [...new Set(s.players.map((p) => p.team))].sort((a, b) => a - b);
   if (s.diplomacy) s.diplomacy.contacts = teams.flatMap((a, i) => teams.slice(i + 1).map((b): [number, number] => [a, b]));

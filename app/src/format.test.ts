@@ -37,6 +37,8 @@ it('gives a people named in the plural a plural verb when it is eliminated', () 
   const empireOf = (id: number) => (id === 2 ? 'Aztecs' : 'Rome');
   expect(formatEvent({ type: 'PlayerEliminated', player: 2 }, { ...ctx, empireOf }).text).toBe('Aztecs have been eliminated');
   expect(formatEvent({ type: 'PlayerEliminated', player: 3 }, { ...ctx, empireOf }).text).toBe('Rome has been eliminated');
+  expect(formatEvent({ type: 'PlayerEliminated', player: 3, rebels: 3 }, { ...ctx, empireOf }).text).toBe('Rome has been eliminated and 3 of its units became barbarian rebels');
+  expect(formatEvent({ type: 'PlayerEliminated', player: 2, rebels: 1 }, { ...ctx, empireOf }).text).toBe('Aztecs have been eliminated and 1 of their units became a barbarian rebel');
 });
 
 it('reports the capture resistance', () => {

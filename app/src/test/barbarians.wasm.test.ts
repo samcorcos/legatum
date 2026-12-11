@@ -6,7 +6,7 @@ import { fromOffset, ring } from '../hex';
 import { WasmClient } from '../wasmClient';
 import { coreFixture } from '../test/coreFixture';
 import { FixtureClient } from './fixtureEngine';
-import { createState, makeStandardSetup, spawnUnit, stateFromCore } from './fixtureEngine';
+import { createState, keepAliveCity, makeStandardSetup, spawnUnit, stateFromCore } from './fixtureEngine';
 import { BARBARIAN, idxOf, refreshVision } from './fixtureEngine';
 import { newBarbarians } from './fixtureEngine';
 import type { MCamp } from './fixtureState';
@@ -26,7 +26,7 @@ function fixture(peace = true) {
   s.terrain.fill('Grassland'); s.ruin.fill(0); s.owner.fill(-1); s.tileCity.fill(-1);
   s.knownOwner = {}; s.knownCities = {}; s.knownRuins = {};
   s.barbarians = newBarbarians();
-  for (const p of s.players) { p.gold = 500; p.explored.fill(0); spawnUnit(s, p.id, 'Settler', fromOffset(1 + 8 * p.id, 11), false); }
+  for (const p of s.players) { p.gold = 500; p.explored.fill(0); keepAliveCity(s, p.id, fromOffset(1 + 8 * p.id, 11)); }
   return s;
 }
 function addCity(s: MState, owner: number, pos: Hex) {

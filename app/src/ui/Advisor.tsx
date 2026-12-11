@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useCelebration } from '../celebrate/MomentLane';
 import { useCombatFx } from '../feel';
+import { centerOnWorld, mapViewport } from '../map/camera';
 import { tileOnScreen } from '../map/screenPos';
 import { useGame } from '../store';
 import type { PlayerView } from '../types';
@@ -417,6 +418,10 @@ export function Advisor() {
   const [placeRect, setPlaceRect] = useState<{ left: number; top: number; width: number } | null>(null);
   const inPlacement = !!placingBuild && !modal;
   useEffect(() => { setCardTop(null); setCardLeft(null); setPlaceRect(null); }, [suggestion?.id, suggestion?.current, inPlacement]);
+  // The card that last nudged the map to show the units it names: once per card and screen edge, so the player keeps the camera.
+  const panned = useRef<string | null>(null);
+  // When the current card first showed at this edge: the nudge comes only then, never while the player is panning later.
+  const shownAt = useRef<{ id: string; at: number } | null>(null);
   useLayoutEffect(() => {
     if (hidden || !suggestion) return;
     let frame = 0, previous = '';
@@ -469,7 +474,13 @@ export function Advisor() {
         const legend = legendBox && legendBox.width > 0 && legendBox.height > 0 ? legendBox : null;
         const ownCities = (view?.cities ?? []).filter((c) => c.owner === view?.me).map((c) => tileOnScreen(c.pos))
           .filter((p): p is NonNullable<typeof p> => !!p).map((p) => new DOMRect(p.x - 1.3 * p.radius, p.y - 2.3 * p.radius, 2.6 * p.radius, 3.3 * p.radius));
-        const every = [target, selectedTile, selectedControl, heldTile, tools, legend, ...ownCities].filter((r): r is DOMRect => !!r && r.width > 0);
+        // Units the card names (an early war's enemy army) stay in view where they can, like the player's own cities.
+        // A city it names keeps its whole banner (name, star and Build run right of the tile) in view.
+        const ownAt = (h: { q: number; r: number }) => (view?.cities ?? []).some((c) => c.owner === view?.me && c.pos.q === h.q && c.pos.r === h.r);
+        const named = (suggestion.keepClear ?? []).map((h) => ({ city: ownAt(h), p: tileOnScreen(h) })).filter((n): n is { city: boolean; p: NonNullable<typeof n.p> } => !!n.p)
+          .map(({ city, p }) => city ? new DOMRect(p.x - 2.3 * p.radius, p.y - 2.3 * p.radius, 4.6 * p.radius, 3.3 * p.radius)
+            : new DOMRect(p.x - p.radius, p.y - 1.6 * p.radius, 2 * p.radius, 2.6 * p.radius));
+        const every = [target, selectedTile, selectedControl, heldTile, tools, legend, ...ownCities, ...named].filter((r): r is DOMRect => !!r && r.width > 0);
         const blockers = every.filter((r) => r.right > box.left && r.left < box.right);
         const clearOf = (rects: DOMRect[]) => (top: number) => rects.every((r) => top + box.height + 8 <= r.top || top >= r.bottom + 8);
         // Keep the step target, the selection, and an open Settle legend and its controls visible.
@@ -489,19 +500,53 @@ export function Advisor() {
         let nextLeft: number | null = null;
         // Judged for the CSS slot (the centre), not the card's current place, so it cannot flip back and forth.
         const slot = innerWidth / 2 - box.width / 2;
-        const atSlot = every.filter((r) => r.right > slot && r.left < slot + box.width);
-        const slotOptions = [home, ...atSlot.map((r) => r.bottom + 12), ...atSlot.map((r) => r.top - 12 - box.height)].filter((top) => top >= 64 && top <= floor);
-        if (atSlot.length && !slotOptions.find(clearOf(atSlot))) {
+        const slotFits = (rects: DOMRect[]) => {
+          const atSlot = rects.filter((r) => r.right > slot && r.left < slot + box.width);
+          const slotOptions = [home, ...atSlot.map((r) => r.bottom + 12), ...atSlot.map((r) => r.top - 12 - box.height)].filter((top) => top >= 64 && top <= floor);
+          return !atSlot.length || !!slotOptions.find(clearOf(atSlot));
+        };
+        // Named units count when an edge can clear them too; otherwise the card places as if they were not named.
+        const others = every.filter((r) => !named.includes(r));
+        if (!slotFits(every)) {
           // The edges belong to the free map: never slide over the Victory race sidebar, This Turn, minimap, or an open unit or city panel.
           const panels = [...document.querySelectorAll('.game .leader-ribbon, .game .lr-popover, .game .sidebar-goal, .game .turn-action-dock, .game .turn-details, .minimap, .unit-panel, .city-panel')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
           const edgeTops = [home, ...panels.map((r) => Math.round(r.bottom + 12))].filter((top, i, a) => top >= 64 && top <= floor && a.indexOf(top) === i);
-          for (const edgeTop of edgeTops) {
-            const candidate = cardEdgePosition([...every, ...panels], box.width, box.height, innerWidth, edgeTop);
-            if (candidate !== null) {
-              nextLeft = candidate;
-              next = edgeTop === home ? null : edgeTop;
-              break;
+          const passes = named.length && !slotFits(others) ? [every, others] : [every];
+          search: for (const rects of passes) {
+            for (const edgeTop of edgeTops) {
+              const candidate = cardEdgePosition([...rects, ...panels], box.width, box.height, innerWidth, edgeTop);
+              if (candidate !== null) {
+                nextLeft = candidate;
+                next = edgeTop === home ? null : edgeTop;
+                break search;
+              }
             }
+          }
+        }
+        // At an edge over units it names (no place clears them all), nudge the map once so they stand beside the card.
+        const viewport = mapViewport();
+        // Once per edge: a panel the steps open moves the card to the other edge, where it may now cover the city.
+        const shown = `${suggestion.id}:${nextLeft === null ? 'slot' : nextLeft < innerWidth / 2 ? 'left' : 'right'}`;
+        if (shownAt.current?.id !== shown) shownAt.current = { id: shown, at: performance.now() };
+        if (nextLeft !== null && named.length && viewport && panned.current !== shown && performance.now() - shownAt.current.at < 600) {
+          const left = nextLeft - box.width / 2, right = nextLeft + box.width / 2, top = next ?? home;
+          const covered = named.filter((r) => r.right + 8 > left && r.left - 8 < right && r.bottom + 8 > top && r.top - 8 < top + box.height);
+          if (covered.length) {
+            panned.current = shown;
+            let shift = nextLeft < innerWidth / 2 ? right + 8 - Math.min(...covered.map((r) => r.left)) : left - 8 - Math.max(...covered.map((r) => r.right));
+            // The step's tile keeps the clear margin the map's selection reveal wants from the side panels
+            // (`MapCanvas` hudObstacles), so a click on it next does not move the map a second time.
+            const at = step?.target?.kind === 'tile' ? tileOnScreen(step.target.hex) : null;
+            if (at) {
+              const margin = Math.max(100, 2.5 * at.radius);
+              for (const r of document.querySelectorAll('.game .report, .game .vp, .game .seatbar, .game .left-dock > *, .game .minimap, .game .map-lenses')) {
+                const b = r.getBoundingClientRect();
+                if (!b.width || b.bottom + 10 <= at.y - margin || b.top - 10 >= at.y + margin) continue;
+                if (shift > 0 && b.left >= at.x) shift = Math.min(shift, b.left - 10 - margin - at.x);
+                if (shift < 0 && b.right <= at.x) shift = Math.max(shift, b.right + 10 + margin - at.x);
+              }
+            }
+            if (Math.sign(shift) === (nextLeft < innerWidth / 2 ? 1 : -1)) centerOnWorld(viewport.x - shift / viewport.zoom, viewport.y, true);
           }
         }
         if (next !== cardTop) setCardTop(next);

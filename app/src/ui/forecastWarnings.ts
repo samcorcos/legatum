@@ -4,7 +4,7 @@ import { attacksInMelee, isGreatWork, itemName, sameItem, wallLevelLabel } from 
 import { wonderLostDecision, wonderRaceWarning } from '../wonderRace';
 import { Game } from '../wasm-pkg/legatum.js';
 import { effectiveProduction } from '../orders';
-import { atWar, isThreat } from '../diplomacy';
+import { atWar, barbariansSpareMe, isThreat } from '../diplomacy';
 import { distance, hexEq } from '../hex';
 import { formatBreakdown } from '../format';
 import { ownerName } from '../barbarians';
@@ -37,6 +37,15 @@ export function civilianCaptureRace(view: PlayerView, mover: UnitView, target: H
 export function occupationLockWarning(view: PlayerView, mover: UnitView | undefined, city: CityView | undefined): string | null {
   if (!mover?.military || !city || city.occupation_lock == null || hexEq(mover.pos, city.pos)) return null;
   return `Occupation: a unit that ends its move in ${city.name} stays as its garrison, holding the city down until Peace with ${ownerName(view, city.occupation_lock)}, and the city builds and buys nothing until then.`;
+}
+
+/** Rules 134: taking an empire's last city eliminates it, and its army turns barbarian rebel next to the city. Null when the owner keeps another city. */
+export function lastCityWarning(view: PlayerView, city: CityView | undefined): string | null {
+  if (!city || city.owner === view.me) return null;
+  const owner = view.players.find((p) => p.id === city.owner);
+  if (!owner || owner.cities !== 1) return null;
+  const fate = barbariansSpareMe(view) ? 'turns barbarian, but leaves the Celts alone' : 'turns barbarian and raids the cities taken from them';
+  return `Taking ${city.name} eliminates ${ownerName(view, owner.id)}. Their army ${fate}.`;
 }
 
 /** Occupation lock: an own city frozen until Peace, in the words core refuses its purchases with (`occupation::city_refusal`). Null when the city builds and buys. */

@@ -86,7 +86,7 @@ exports[`WASM agree on fog-safe decisions, moves, ruin finds, and stopping 3`] =
     "reward": {
       "affordable": null,
       "amount": 40,
-      "balance": 10040,
+      "balance": 10042,
       "kind": "Gold",
     },
     "type": "RuinExplored",

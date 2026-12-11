@@ -559,7 +559,7 @@ pub fn resting_heal(state: &GameState, plane: &Aircraft) -> crate::types::Breakd
 }
 
 /// Aircraft that had no order this turn and fought no interception heal in their hangar, as a
-/// resting ground unit does (rules 134). Before, an aircraft regained health only on a level-up.
+/// resting ground unit does (rules 135). Before, an aircraft regained health only on a level-up.
 fn heal_resting(state: &mut GameState, busy: &BTreeSet<UnitId>) {
     let heals: Vec<(UnitId, i32)> = state
         .aircraft

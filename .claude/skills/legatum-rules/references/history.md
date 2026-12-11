@@ -5,7 +5,9 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
-**Rules 134 (2026-12-11).** Aircraft heal in their hangar (#1498; `air.md`): a based aircraft with no order that turn that fought no interception regains 20 health (+10 with Mass Mobilisation) at the end of the ranged phase (`rules::air::resting_heal`, `heal_resting`); before, aircraft regained health only on a level-up. `AircraftView::resting_heal` is new; save shape unchanged.
+**Rules 135 (2026-12-11).** Aircraft heal in their hangar (#1498; `air.md`): a based aircraft with no order that turn that fought no interception regains 20 health (+10 with Mass Mobilisation) at the end of the ranged phase (`rules::air::resting_heal`, `heal_resting`); before, aircraft regained health only on a level-up. `AircraftView::resting_heal` is new; save shape unchanged; version-134 saves are refused as usual.
+
+**Rules 134 (2026-12-11).** Defeat on the last city, and rebels (`barbarians.md`, `turn-and-orders.md`): an empire with no city is eliminated even if it still has Settlers (`rules::units::check_elimination`); its military units become barbarian rebels (`barbarians::raise_rebels`) and its Settlers, Scouts and other civilians are removed. `Event::PlayerEliminated` gains `rebels` (omitted at 0). Save shape is unchanged; version-133 saves are refused as usual.
 
 **Rules 133 (2026-12-11).** Queued Walls upgrades (#1473; `combat.md`): a production plan can hold one Upgrade Walls per stack left to +50% (the `SetProductionQueue` check counts each queued copy toward `data::MAX_WALL_UPGRADES`; more copies are refused instead of being skipped later), and buying Upgrade Walls removes only the bought copy from the plan instead of every queued copy. Save shape is unchanged; version-132 saves are refused as usual.
 

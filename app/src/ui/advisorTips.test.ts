@@ -103,6 +103,8 @@ describe('situational tips', () => {
       steps: [{ instruction: `Click ${city.name}.`, target: { kind: 'tile', hex: city.pos } },
         { instruction: `Build ${itemName(build, v.players.find((p) => p.id === v.me)?.faction)}.`, target: { kind: 'control', name: 'build', value: itemKey(build) } }],
       current: 0, acknowledge: true, tip: true,
+      // The card keeps the city and the army it names in view.
+      keepClear: [city.pos, ...enemies.map((e) => e.pos)],
     });
     expect(strategyTip(v, busy, false, { kind: 'city', id: city.id }, [], null, {}, events, plan)?.current).toBe(1);
     // A city holds one military unit: with two outside an empty city, one goes in and the rest stand beside it.
