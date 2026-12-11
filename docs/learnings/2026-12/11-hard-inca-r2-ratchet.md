@@ -1,6 +1,6 @@
 # Hard Inca R2: Field-Unit Preservation, Frontier Walls, and 2nd-Front Discipline
 
-Date: 2026-12-11. Closes #1490 (PR #1491, branch `gemini/inca-ratchet-s2`, Hard Inca only — zero `crates/core` edits, `-5` net production and total lines in `crates/ai/`, Easy/Normal and non-Inca lobbies unchanged).
+Date: 2026-12-11. Closes #1490 (PR #1491, branch `gemini/inca-ratchet-s2`, Hard Inca only — zero `crates/core` edits, `-6` net production and total lines in `crates/ai/`, Easy/Normal and non-Inca lobbies unchanged).
 
 ## Diagnosis
 
@@ -8,12 +8,12 @@ Forensic shard telemetry on rules 136 (after PR #1500 moved Inca's Tribute Age c
 
 ## What Changed
 
-- `crates/ai/src/params.rs` (`BUILTIN_HARD_FACTION_DECISIONS`): adds four Hard-only decision defaults for `Faction::Inca` on stock `Knobs`:
+- `crates/ai/src/params.rs` (`BUILTIN_HARD_FACTION_DECISIONS`): adds three Hard-only decision defaults for `Faction::Inca` on stock `Knobs`:
   - `unit_preservation = 135`
-  - `recover_hp = 60`
   - `walls_near_enemy_bonus = 150`
   - `second_front_temperament = -50`
-- `crates/ai/src/params.rs` cleanup (`#1160` net-zero line budget): removes the dead duplicate `(Faction::Sparta, "army_hard_extra", 0)` entry (immediately overwritten 6 lines later by `2`) and tightens adjacent multi-line comments in `BUILTIN_HARD_FACTION_DECISIONS` (`-5` net lines in `crates/ai/`).
+  (The earlier measured candidate also listed `recover_hp = 60`, which is already `DecisionParams::default().recover_hp`; removing that no-op entry leaves effective `DecisionParams` identical.)
+- `crates/ai/src/params.rs` cleanup (`#1160` net-zero line budget): removes the dead duplicate `(Faction::Sparta, "army_hard_extra", 0)` entry (immediately overwritten 6 lines later by `2`) and tightens adjacent multi-line comments in `BUILTIN_HARD_FACTION_DECISIONS` (`-6` net lines in `crates/ai/`).
 
 ## Verification (`ai-bench.yml`, 6-player FFA, all 13 `Faction::ALL` factions, 0 panics)
 
