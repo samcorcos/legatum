@@ -7,12 +7,12 @@ import { Icon } from './bits';
 import './tallyMarks.css';
 
 
-/** `label` overrides what a screen reader hears; `null` hides the marks when visible words beside them say it. */
-export function TallyMarks({ kind, count, cap, size, label }: { kind: TallyKind; count: number; cap: number; size: number; label?: string | null }) {
+/** `start` numbers the first mark, so rows of a record can stamp in one after another. `label` overrides what a screen reader hears; `null` hides the marks when visible words beside them say it. */
+export function TallyMarks({ kind, count, cap, size, label, start = 0 }: { kind: TallyKind; count: number; cap: number; size: number; label?: string | null; start?: number }) {
   const shown = Math.min(count, cap);
   const a11y = label === null ? { 'aria-hidden': true } : { role: 'img', 'aria-label': label ?? tallyLabel[kind](count) };
   return <span className={`tally tally-${kind}`} {...a11y} data-tally={kind} data-count={count}>
-    {Array.from({ length: shown }, (_, i) => <span key={i} className="tally-mark" style={{ '--i': i } as CSSProperties}><Icon name={`ui-tally-${kind}`} size={size} /></span>)}
+    {Array.from({ length: shown }, (_, i) => <span key={i} className="tally-mark" style={{ '--i': start + i } as CSSProperties}><Icon name={`ui-tally-${kind}`} size={size} /></span>)}
     {count > cap && label !== null && <span className="tally-more">+{count - cap}</span>}
   </span>;
 }

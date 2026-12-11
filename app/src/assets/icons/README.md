@@ -10,6 +10,7 @@ The set is **solid silhouettes with knocked-out detail** (the majority of the or
 - Strokes are the exception: a hairline hanger, arc or the question mark may use `stroke="currentColor"` with round caps, 1.1 to 2.4 wide. Never `stroke="black"` or a bare fill, which would break tinting.
 - Touching parts overlap by about 0.2 so no seam shows when scaled.
 - Separate parts that sit close (a crest over a helmet dome, a pennant by its pole) either overlap by about 0.2 or keep a gap of at least 1.5: a thinner sliver turns into a grey smudge at 16 px. Check by rendering large and measuring the gaps (art review, 2026-11-22).
+- A break or cut that carries an icon's meaning (a snapped shaft) is at least 1.5 units wide or offset so it survives at 16 px. A mark repeated as a tally must not read as a text stroke ("/", "|", "+") or an arrow at its smallest size: no V-shaped guard or barb along its long axis.
 - One metaphor per concept, and a different concept gets its own drawing: every unit, every building tier and every faction replacement piece has its own icon, so nothing falls back to a family icon or a text glyph. A test (`src/icons.test.ts`) fails when one is missing or duplicated.
 - Naming: `unit-<kind>`, `building-<kind>` (lower case, no separators), a faction piece is named after the piece (`unit-keshig`, `building-alpineredoubt`; `itemIcon(item, faction)` resolves it), `ui-*` for interface marks, `mark-*` for the map's pending-order badges.
 - Faction emblems: `viewBox="0 0 64 64"`, two tones (solid `currentColor` plus a secondary layer at `opacity=".42"`). Logo: wide viewBox (about 300 x 50), scaled by height.
@@ -148,7 +149,7 @@ Replace text glyphs (they differ between macOS and Windows, and some render as c
 | `ui-trend-up.svg` | Bold up arrow: good for you, upgrade. |
 | `ui-trend-down.svg` | Bold down arrow: bad for you. |
 | `ui-tally-battle.svg` | A single upright sword with a guard swept toward the point (so a row never reads as down arrows or a cross): one battle fought, painted once per battle on a unit's record (the naming ceremony, the unit card). |
-| `ui-tally-kill.svg` | A spear snapped in two, leaf head to the upper right: one enemy unit destroyed. |
+| `ui-tally-kill.svg` | A spear snapped in two, leaf head to the upper right, the lower half jogged off the line so the break shows at 16 px: one enemy unit destroyed. |
 | `ui-tally-city.svg` | A narrow crenellated tower with a gate, its pennant pole standing on the centre merlon (no ground line, unlike `building-walls`): one city taken. |
 | `ui-chevron-up.svg` / `ui-chevron-down.svg` | Open and closed, more above and below. |
 | `mark-move.svg` | Right arrow: a move or route badge. |

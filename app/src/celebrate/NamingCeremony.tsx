@@ -35,6 +35,7 @@ export function NamingCeremony({ card, dismiss }: { card: NamingCard; dismiss():
   useEffect(() => { if (!editing) primary.current?.focus({ preventScroll: true }); else input.current?.select(); }, [editing]);
   const unitName = itemName({ kind: 'Unit', unit: card.kind }, card.faction);
   const battles = card.record.battles ?? 0, kills = card.record.kills ?? 0, cities = card.record.cities ?? 0;
+  const rows = [['battle', 'Battles', battles], ['kill', 'Enemies destroyed', kills], ['city', 'Cities taken', cities]] as const;
   const save = () => {
     const next = clean(draft);
     if (next && next !== name && Array.from(next).length <= MAX_UNIT_NAME_CHARS && renameUnit(card.unit, next)) setName(next);
@@ -55,8 +56,8 @@ export function NamingCeremony({ card, dismiss }: { card: NamingCard; dismiss():
         : <div className="naming-ribbon"><h2 data-testid="naming-name">{name}</h2></div>}
       <p className="naming-story" data-testid="naming-story">{deedStory(card.deed, card.place)}</p>
       <dl className="naming-record" data-testid="naming-record">
-        {([['battle', 'Battles', battles], ['kill', 'Enemies destroyed', kills], ['city', 'Cities taken', cities]] as const).map(([kind, label, n]) =>
-          <div key={kind}><dt>{label}</dt><dd>{n > 0 ? <TallyMarks kind={kind} count={n} cap={TALLY_CAP} size={22} label={String(n)} /> : <span className="naming-none">None yet</span>}</dd></div>)}
+        {rows.map(([kind, label, n], r) =>
+          <div key={kind}><dt>{label}</dt><dd>{n > 0 ? <TallyMarks kind={kind} count={n} cap={TALLY_CAP} size={22} label={String(n)} start={rows.slice(0, r).reduce((sum, row) => sum + Math.min(row[2], TALLY_CAP), 0)} /> : <span className="naming-none">None yet</span>}</dd></div>)}
       </dl>
       <p className="naming-unit">Your {unitName} · Level {card.level}. The name stays with it through every upgrade.</p>
       {!editing && <footer>
