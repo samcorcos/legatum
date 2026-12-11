@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useGame } from '../store';
+import { observerAnimElapsedMs } from '../observer';
 import { Cinematic } from './Cinematic';
 import './eraTakeover.css';
 import { filmUrl } from './filmManifest';
@@ -26,15 +27,24 @@ export function markRaidFilmSeen(campaign: string, seat: number): void {
 export function RaidFilm({ moment, campaign, dismiss }: { moment: Moment; campaign: string; dismiss(): void }) {
   const src = filmUrl(FILM);
   // The film waits for the turn's combat playback on the map (the loot itself) to finish first.
-  const ends = useGame((s) => s.anim?.plan ? s.anim.start + Math.max(s.anim.duration, s.anim.plan.total) : 0);
-  const [ready, setReady] = useState(() => performance.now() >= ends);
+  // Measured on the playback clock, so a playback held for its sprite sheets (or sped up) is waited for exactly.
+  const anim = useGame((s) => s.anim);
+  const waitMs = () => {
+    if (!anim?.plan) return 0;
+    if (anim.hold) return Infinity;
+    const left = Math.max(anim.duration, anim.plan.total) - observerAnimElapsedMs(anim, performance.now());
+    return left / Math.max(0.25, anim.rate ?? 1);
+  };
+  const [ready, setReady] = useState(() => waitMs() <= 0);
   useEffect(() => {
-    const wait = ends - performance.now();
+    const wait = waitMs();
+    if (wait === Infinity) { setReady(false); return; }
     if (wait <= 0) { setReady(true); return; }
     setReady(false);
     const timer = setTimeout(() => setReady(true), wait);
     return () => clearTimeout(timer);
-  }, [ends]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- waitMs reads only `anim`
+  }, [anim]);
   if (!src || !ready) return null;
   return <div className="era-takeover raid-film filming" role="dialog" aria-modal="true" aria-label={moment.title} data-game-overlay>
     <Cinematic src={src} title={moment.title} testId="raid-film" started={() => markRaidFilmSeen(campaign, moment.owner)} done={dismiss} />

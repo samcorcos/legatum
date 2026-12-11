@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures';
+import { openRivals } from './rivalsDrawer';
 
 test.use({ viewport: { width: 1000, height: 600 } });
 
@@ -24,13 +25,18 @@ test('an 8.9.11 Hard profile starts a game with every AI on Hard', async ({ page
   });
   expect(difficulties).toEqual(['Hard', 'Hard', 'Hard']);
   // Every AI plays Hard, so no row repeats the level; on turn 1 the three unmet rivals at 0 VP share one line.
-  await expect(page.getByTestId('rivals-unmet-fold')).toContainText('3 empires');
-  await expect(page.locator('.rivals .rv-row:not(.mine):not(.rv-unmet-fold)')).toHaveCount(0);
-  await page.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
+  await openRivals(page);
+  const rivals = page.getByTestId('leader-ribbon-popover');
+  await expect(rivals.locator('.rv-row')).toHaveCount(2);
+  await expect(rivals.getByTestId('rivals-unmet-fold')).toContainText('3 empires');
+  await expect(rivals.locator('.rv-row:not(.mine):not(.rv-unmet-fold)')).toHaveCount(0);
+  await rivals.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
   // On turn 1 nobody is met: Diplomacy hides them as the rivals table does, and counts them on one line.
   await expect(page.locator('.empire-pick-level')).toHaveCount(0);
   await expect(page.getByTestId('unmet-empires')).toContainText('3 empires not met yet');
   await page.getByRole('button', { name: 'Close diplomacy' }).click();
   await page.getByRole('region', { name: 'Victory race', exact: true }).getByRole('button', { name: 'Score ledger', exact: true }).click();
-  await expect(page.locator('.sl-ai-level')).toHaveCount(0);
+  const ledger = page.getByTestId('objective-sheet');
+  await expect(ledger).toBeVisible();
+  await expect(ledger.locator('.sl-ai-level')).toHaveText(['Not met yet', 'Not met yet', 'Not met yet']);
 });

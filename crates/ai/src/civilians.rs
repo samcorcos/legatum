@@ -256,18 +256,8 @@ impl Planner<'_> {
         })
     }
 
-    /// Gene `early_settler_escort` (#1124): true on Hard while the empire still has at most
-    /// `early_settler_escort` cities and `turn <= 50`, when losing a Settler is game-ending.
-    pub(crate) fn early_settler_escort_active(&self) -> bool {
-        self.hard_defense()
-            && self.decisions.early_settler_escort > 0
-            && self.ctx.own_cities.len() <= self.decisions.early_settler_escort as usize
-            && self.view().turn <= 50
-    }
-
-    /// Percent chance that a rival at Peace treats a free Settler as worth a surprise war: 50
-    /// while the early Settler escort is active and 10 otherwise, or a known sniper's
-    /// `snipe_read` if higher.
+    /// Percent chance that a rival at Peace treats a free Settler as worth a surprise war: 10,
+    /// or a known sniper's `snipe_read` if higher.
     pub(crate) fn peace_settler_capture_chance(&self, owner: legatum_core::PlayerId) -> i32 {
         let v = self.view();
         if v.same_team(v.me, owner) || v.allied(v.me, owner) {
@@ -289,12 +279,7 @@ impl Planner<'_> {
         } else {
             0
         };
-        let early_floor = if self.early_settler_escort_active() {
-            50
-        } else {
-            10
-        };
-        record.max(early_floor)
+        record.max(10)
     }
 
     /// Gene `snipe_read`: `owner` is a known Settler sniper. Either its team alone declared a war
@@ -504,6 +489,12 @@ impl Planner<'_> {
                     siege.as_ref().is_some_and(|(_, ids)| ids.contains(&u.id))
                 }
             };
+            // Before safe wounded veterans spend the turn resting (`SkipUnit`), let any
+            // veteran standing in an own Castrum (`Walls`) take an affordable upgrade for the
+            // instant +50 HP Castrum heal.
+            if found_now {
+                self.rome_castrum_upgrade_heals();
+            }
             // A veteran cannot retire while wounded. Let a safe one recover before
             // ordinary military assignments spend another turn of its health.
             let healing: Vec<_> = self
@@ -1696,7 +1687,6 @@ impl Planner<'_> {
                 // site over a distant marginally richer one.
                 value -= turns * 30;
             }
-            value += self.science_land_contest_value(h, value);
             value += self.site_strategy_value(h, value, s);
             if self.hard_defense() && !first_city && !spearman {
                 // Retain the established two-seat policy used by the paired duel.
@@ -1833,42 +1823,6 @@ impl Planner<'_> {
             }
         }
         chosen
-    }
-
-    /// Bounded expansion-denial bonus for a safe, reachable site inside a scaling science
-    /// rival's Settler reach (e.g., wide Athens before its Lyceums finish). Keeps existing
-    /// site-quality, travel, and Settler-safety checks intact and caps the bonus at 35% of
-    /// `value` so detours never displace a clearly stronger core city.
-    pub(crate) fn science_land_contest_value(&self, site: Hex, value: i32) -> i32 {
-        if self.decisions.science_containment == 0
-            || !self.hard_defense()
-            || value <= 0
-            || self.ctx.own_cities.is_empty()
-        {
-            return 0;
-        }
-        let v = self.view();
-        let Some((d, owner, reach, pressure)) = v
-            .cities
-            .iter()
-            .filter(|c| !c.owner.is_barbarian() && !v.same_team(v.me, c.owner))
-            .filter_map(|c| {
-                let d = c.pos.distance(site);
-                let reach = 2 * v.rule_experiments.min_city_gap(v.faction_of(c.owner)) + 2;
-                if d > reach {
-                    return None;
-                }
-                let pressure = crate::threat::science_pressure(v, v.team_of(c.owner)).total();
-                (pressure >= crate::threat::SCIENCE_PRESSURE_SITE_FLOOR)
-                    .then_some((d, c.owner, reach, pressure))
-            })
-            .min_by_key(|&(d, owner, _, pressure)| (d, std::cmp::Reverse(pressure), owner.0))
-        else {
-            return 0;
-        };
-        let _ = owner;
-        let bonus_percent = (pressure * 35 / 100).clamp(0, 35);
-        value * bonus_percent / 100 * (reach + 1 - d) / reach
     }
 
     /// Diagnostics: the evidence behind a border-risk verdict on `site` (the unseen tiles that
@@ -2475,10 +2429,19 @@ impl Planner<'_> {
                 && !v.same_team(v.me, p.id)
                 && !v.cities.iter().any(|c| c.owner == p.id)
         });
+        let has_known_rival_city = v
+            .cities
+            .iter()
+            .any(|c| !c.owner.is_barbarian() && !v.same_team(v.me, c.owner));
+        let weight = if self.faction == Faction::Rome && !has_known_rival_city {
+            self.decisions.scout_find.min(200)
+        } else {
+            self.decisions.scout_find
+        };
         Some(ValueFrontier {
             near: in_window && unseen_capital,
             reach: (spacing * 13 / 10).clamp(10, 24),
-            weight: self.decisions.scout_find,
+            weight,
         })
     }
 }
@@ -2706,6 +2669,51 @@ mod scouting_tests {
         let mut off_planner = hard(&v, 100);
         off_planner.difficulty = AiDifficulty::Normal;
         assert!(off_planner.value_frontier().is_none(), "Hard only");
+    }
+
+    #[test]
+    fn rome_caps_scout_find_until_a_rival_city_is_known() {
+        let v_unfound = view_with_rivals_unfound();
+        let mut rome_unfound = Planner::new(
+            &v_unfound,
+            Knobs::for_faction(Faction::Rome),
+            Faction::Rome,
+            3,
+        );
+        rome_unfound.difficulty = AiDifficulty::Hard;
+        rome_unfound.decisions.scout_find = 350;
+        assert_eq!(
+            rome_unfound.value_frontier().expect("gene on").weight,
+            200,
+            "Rome caps scout_find at 200 before any rival city is known"
+        );
+
+        let v_found = ViewBuilder::new(48, 32)
+            .city(1, ME, off(6, 16), 3)
+            .city(2, ENEMY, off(18, 16), 3)
+            .unexplored_from_col(20)
+            .unit(1, ME, UnitKind::Scout, off(8, 16))
+            .build();
+        let mut rome_found = Planner::new(
+            &v_found,
+            Knobs::for_faction(Faction::Rome),
+            Faction::Rome,
+            3,
+        );
+        rome_found.difficulty = AiDifficulty::Hard;
+        rome_found.decisions.scout_find = 350;
+        assert_eq!(
+            rome_found.value_frontier().expect("gene on").weight,
+            350,
+            "Rome applies full scout_find once a rival city is known"
+        );
+
+        let sparta_unfound = hard(&v_unfound, 350);
+        assert_eq!(
+            sparta_unfound.value_frontier().expect("gene on").weight,
+            350,
+            "Non-Rome factions keep full scout_find unconditionally"
+        );
     }
 }
 
@@ -3194,189 +3202,5 @@ mod peace_army_site_tests {
         let mut busy = planner(&view, 7);
         busy.difficulty = AiDifficulty::Hard;
         assert!(busy.peace_army_site_risk(exposed) < peace);
-    }
-
-    #[test]
-    fn early_settler_escort_raises_peace_snipe_prior_early_and_relaxes_late() {
-        let mut state = legatum_core::new_game(&legatum_core::GameSetup::all_ai(7));
-        state.turn = 15;
-        let me = state.players[0].id;
-        let rival = state.players[1].id;
-        let me_team = state.players[0].team;
-        let rival_team = state.players[1].team;
-        state.diplomacy.as_mut().unwrap().meet(me_team, rival_team);
-        let view = legatum_core::player_view(&state, me);
-
-        // Default gene=0 preserves the 10% prior.
-        let mut off = planner(&view, 7);
-        off.difficulty = AiDifficulty::Hard;
-        off.decisions.early_settler_escort = 0;
-        assert_eq!(off.peace_settler_capture_chance(rival), 10);
-
-        // Gene=3 on Hard with turn <= 50 and <= 3 cities raises the floor to 50% (> settler_risk_escort=40).
-        let mut on_early = planner(&view, 7);
-        on_early.difficulty = AiDifficulty::Hard;
-        on_early.decisions.early_settler_escort = 3;
-        assert_eq!(on_early.peace_settler_capture_chance(rival), 50);
-
-        // Relaxes automatically in the late game (turn > 50).
-        state.turn = 60;
-        let late_view = legatum_core::player_view(&state, me);
-        let mut on_late = planner(&late_view, 7);
-        on_late.difficulty = AiDifficulty::Hard;
-        on_late.decisions.early_settler_escort = 3;
-        assert_eq!(on_late.peace_settler_capture_chance(rival), 10);
-    }
-
-    #[test]
-    fn early_settler_escort_marks_peaceful_scout_danger_and_relaxes_late() {
-        let mut state = legatum_core::new_game(&legatum_core::GameSetup::all_ai(7));
-        state.turn = 15;
-        let me = state.players[0].id;
-        let rival = state.players[1].id;
-        let me_team = state.players[0].team;
-        let rival_team = state.players[1].team;
-        state.diplomacy.as_mut().unwrap().meet(me_team, rival_team);
-
-        let cap_pos = state.cities.values().find(|c| c.owner == me).unwrap().pos;
-        // Convert `me`'s first starting unit into an explicit Settler on `cap_pos`, and keep
-        // the second starting unit as a Scout spotter on a neighbor of `cap_pos` so the
-        // distance-3 rival Scout is visible while leaving `exposed_tile` and `safe_tile` free.
-        let mut my_ids: Vec<_> = state
-            .units
-            .values()
-            .filter(|u| u.owner == me)
-            .map(|u| u.id)
-            .collect();
-        my_ids.sort();
-        let settler_id = my_ids[0];
-        let spotter_id = my_ids[1];
-        {
-            let u = state.units.get_mut(&settler_id).unwrap();
-            u.kind = UnitKind::Settler;
-            u.pos = cap_pos;
-        }
-        let is_passable = |h: Hex| {
-            state.map.get(h).is_some_and(|t| {
-                t.terrain.is_land() && t.terrain != legatum_core::Terrain::Mountains
-            })
-        };
-        let (exposed_tile, scout_pos, safe_tile, spotter_pos) = cap_pos
-            .neighbors()
-            .into_iter()
-            .filter(|&e| is_passable(e))
-            .find_map(|e| {
-                let s = e.within(2).into_iter().find(|&s| {
-                    s.distance(cap_pos) == 3
-                        && is_passable(s)
-                        && !state.units.values().any(|u| u.pos == s)
-                })?;
-                let safe = cap_pos.neighbors().into_iter().find(|&ok| {
-                    ok != e
-                        && ok.distance(s) >= 4
-                        && is_passable(ok)
-                        && !state.units.values().any(|u| u.pos == ok)
-                })?;
-                let spot = cap_pos
-                    .neighbors()
-                    .into_iter()
-                    .find(|&sp| sp != e && sp != safe && sp.distance(s) <= 2 && is_passable(sp))?;
-                Some((e, s, safe, spot))
-            })
-            .expect("geometry with exposed tile, distance-3 scout, safe neighbor, and spotter");
-        {
-            let sp = state.units.get_mut(&spotter_id).unwrap();
-            sp.kind = UnitKind::Scout;
-            sp.pos = spotter_pos;
-        }
-        let rival_unit = state
-            .units
-            .values_mut()
-            .find(|u| u.owner == rival && legatum_core::rules::is_military(u.kind))
-            .expect("rival starting unit");
-        rival_unit.kind = UnitKind::Scout;
-        rival_unit.pos = scout_pos;
-        let view = legatum_core::player_view(&state, me);
-        let scout_idx = view.index(scout_pos).unwrap();
-        let exposed_idx = view.index(exposed_tile).unwrap();
-        let safe_idx = view.index(safe_tile).unwrap();
-        let settler = view
-            .units
-            .iter()
-            .find(|u| u.id == settler_id)
-            .expect("settler in view")
-            .clone();
-
-        let mut p_off = planner(&view, 7);
-        p_off.difficulty = AiDifficulty::Hard;
-        p_off.decisions.early_settler_escort = 0;
-        p_off.prepare_hard_defense();
-        assert!(!p_off.ctx.settler_danger[scout_idx]);
-        assert!(!p_off.ctx.settler_danger[exposed_idx]);
-        assert!(!p_off.ctx.settler_danger[safe_idx]);
-
-        let mut p_on = planner(&view, 7);
-        p_on.difficulty = AiDifficulty::Hard;
-        p_on.decisions.early_settler_escort = 3;
-        p_on.prepare_hard_defense();
-        assert!(p_on.ctx.settler_danger[scout_idx]);
-        assert!(p_on.ctx.settler_danger[exposed_idx]);
-        assert!(!p_on.ctx.settler_danger[safe_idx]);
-
-        // Above-floor threshold control: settler_risk_escort = 60 > 50% early floor -> not marked.
-        let mut p_high_thresh = planner(&view, 7);
-        p_high_thresh.difficulty = AiDifficulty::Hard;
-        p_high_thresh.decisions.early_settler_escort = 3;
-        p_high_thresh.decisions.settler_risk_escort = 60;
-        p_high_thresh.prepare_hard_defense();
-        assert!(!p_high_thresh.ctx.settler_danger[scout_idx]);
-
-        // Unconditional Settler route assertions:
-        // 1) Exposed tile: gene=0 walks onto it, gene=3 refuses to walk onto it.
-        p_off.move_settler(&settler, exposed_tile);
-        p_on.move_settler(&settler, exposed_tile);
-        let steps_to = |orders: &[Order], dest: Hex| {
-            orders.iter().any(|o| {
-                matches!(o, Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. } if *to == dest)
-            })
-        };
-        assert!(
-            steps_to(&p_off.orders, exposed_tile),
-            "gene=0 should walk onto peaceful-Scout-reachable tile"
-        );
-        assert!(
-            !steps_to(&p_on.orders, exposed_tile),
-            "gene=3 should refuse to walk onto peaceful-Scout-reachable tile"
-        );
-
-        // 2) Safe-route control: both gene=0 and gene=3 proceed onto `safe_tile`.
-        let mut p_off_safe = planner(&view, 7);
-        p_off_safe.difficulty = AiDifficulty::Hard;
-        p_off_safe.decisions.early_settler_escort = 0;
-        p_off_safe.prepare_hard_defense();
-        p_off_safe.move_settler(&settler, safe_tile);
-
-        let mut p_on_safe = planner(&view, 7);
-        p_on_safe.difficulty = AiDifficulty::Hard;
-        p_on_safe.decisions.early_settler_escort = 3;
-        p_on_safe.prepare_hard_defense();
-        p_on_safe.move_settler(&settler, safe_tile);
-
-        assert!(
-            steps_to(&p_off_safe.orders, safe_tile),
-            "gene=0 should proceed on safe control route"
-        );
-        assert!(
-            steps_to(&p_on_safe.orders, safe_tile),
-            "gene=3 should proceed on safe control route"
-        );
-
-        state.turn = 60;
-        let late_view = legatum_core::player_view(&state, me);
-        let mut p_late = planner(&late_view, 7);
-        p_late.difficulty = AiDifficulty::Hard;
-        p_late.decisions.early_settler_escort = 3;
-        p_late.prepare_hard_defense();
-        assert!(!p_late.ctx.settler_danger[scout_idx]);
     }
 }

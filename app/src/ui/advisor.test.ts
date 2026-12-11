@@ -369,6 +369,19 @@ describe('one decision at a time', () => {
       .toEqual({ instruction: `Tap ${action}.`, key: undefined, target: { kind: 'control', name: 'fortify' } });
     expect(advisorSuggestion({ ...planned, plan: null }, seen, [])?.steps[1])
       .toEqual({ instruction: `Click ${action}, or move it, or press Space to skip.`, target: { kind: 'control', name: 'fortify' } });
+    expect(advisorSuggestion({ ...planned, plan: null, touch: true }, seen, [])?.steps[1])
+      .toEqual({ instruction: `Tap ${action}, or move it, or tap Skip this turn.`, target: { kind: 'control', name: 'fortify' } });
+  });
+
+  it('teaches the welcome and the Turn report in touch words on a touch screen', async () => {
+    const { view, ctx } = await opening();
+    expect(advisorSuggestion({ ...ctx(), touch: true }, [], [])?.why).toContain('where to tap');
+    view.turn = 2;
+    expect(advisorSuggestion(ctx(), ['welcome'], [])?.steps[0]).toMatchObject({ instruction: 'Press L to open it.', key: 'L' });
+    expect(advisorSuggestion({ ...ctx(), touch: true }, ['welcome'], [])?.steps[0]).toEqual({ instruction: 'Tap This Turn, then Turn report.', key: undefined, target: null });
+    // A phone's This Turn names the row; under Research (a takeover) the tip waits.
+    expect(advisorSuggestion({ ...ctx(), touch: true, phone: true }, ['welcome'], [])?.steps[0]?.instruction).toBe("Tap This Turn, then Last turn's report.");
+    expect(advisorSuggestion({ ...ctx(), touch: true, phone: true, techOpen: true }, ['welcome'], [])?.id).not.toBe('report');
   });
 
   it('answers an earlier unsupported decision through the dock', async () => {
@@ -377,6 +390,9 @@ describe('one decision at a time', () => {
     const suggestion = advisorSuggestion({ ...ctx(), turnLabel: 'Choose 1 free technology' }, ['welcome'], []);
     expect(suggestion).toMatchObject({ title: 'Answer this first', why: 'Choose 1 free technology',
       steps: [{ instruction: 'Click Choose 1 free technology.', target: { kind: 'control', name: 'turn' } }] });
+    // Inside Research the turn's button is under the takeover: the step names its Close instead.
+    expect(advisorSuggestion({ ...ctx(), touch: true, techOpen: true, turnLabel: 'Next: Free tech' }, ['welcome', 'report'], [])?.steps[0])
+      .toMatchObject({ instruction: 'Tap Close to leave Research.', target: { kind: 'control', name: 'closeResearch' } });
   });
 
   it('answers an incoming Open Borders offer by its own name, never as a Peace (advisor review of PR 184)', async () => {
@@ -578,8 +594,8 @@ describe('research queue advice', () => {
     expect(first?.steps).toEqual([
       { instruction: 'Click Research at the top.', key: 'T', target: { kind: 'control', name: 'research', value: undefined } },
       { instruction: `Click ${names[0]}.`, target: { kind: 'control', name: 'tech', value: techs[0] } },
-      { instruction: `Shift+click ${names[1]} (or click +) to queue it next.`, target: { kind: 'control', name: 'queueTech', value: techs[1] } },
-      { instruction: `Shift+click ${names[2]} (or click +) to queue it next.`, target: { kind: 'control', name: 'queueTech', value: techs[2] } },
+      { instruction: `Click + on ${names[1]} to queue it next.`, target: { kind: 'control', name: 'queueTech', value: techs[1] } },
+      { instruction: `Click + on ${names[2]} to queue it next.`, target: { kind: 'control', name: 'queueTech', value: techs[2] } },
     ]);
     expect(advisorSuggestion({ ...open(), touch: true }, seen, [])?.steps[2].instruction)
       .toBe(`Tap + on ${names[1]} to queue it next.`);
@@ -615,7 +631,7 @@ describe('research queue advice', () => {
     expect(lesson).toEqual({ id: 'researchQueue', title: 'Queue your research', acknowledge: true, current: 1,
       why: 'Queued technologies keep research moving. Clicking a later technology sets your path there; Shift+click or + adds to your queue.',
       steps: [{ instruction: 'Click Research at the top.', target: { kind: 'control', name: 'research', value: undefined } },
-        { instruction: `Shift+click ${nextName} (or click +) to queue it next.`, target: { kind: 'control', name: 'queueTech', value: nextTech } }] });
+        { instruction: `Click + on ${nextName} to queue it next.`, target: { kind: 'control', name: 'queueTech', value: nextTech } }] });
     expect(advisorSuggestion({ ...ctx(chosen), techOpen: true, touch: true }, ['welcome'], [])?.steps[1])
       .toEqual({ instruction: `Tap + on ${nextName} to queue it next.`, target: { kind: 'control', name: 'queueTech', value: nextTech } });
     expect(advisorSuggestion({ ...ctx(chosen), techOpen: true }, ['welcome', 'researchQueue'], [])?.id).not.toBe('researchQueue');

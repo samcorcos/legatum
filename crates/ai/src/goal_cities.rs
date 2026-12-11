@@ -53,7 +53,8 @@ impl Planner<'_> {
         self.goal_city_at(c).is_some_and(|g| {
             g.holder == self.ctx.me
                 && if g.of == self.ctx.me {
-                    self.faction == Faction::Egypt && self.decisions.egypt_tomb > 0
+                    (self.faction == Faction::Egypt && self.decisions.egypt_tomb > 0)
+                        || (self.faction == Faction::Rome && self.hard_defense())
                 } else {
                     self.decisions.goal_city_capture > 0
                 }

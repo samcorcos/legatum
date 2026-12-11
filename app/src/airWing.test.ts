@@ -279,6 +279,20 @@ describe('the map', () => {
     expect(rebaseOptions(v, city, queued).find((option) => option.city.id === destination.id)).toMatchObject({ count: 3, queued: 2, available: false });
     expect(pickerCandidates(v, city, bomber, 'rebase', queued)).toEqual([]);
   });
+
+  it('makes room to rebase into a full hangar after a valid aircraft disband', () => {
+    const { v, city, bomber } = wing();
+    const destination = addCity(v, 0, 'Emain Macha', fromOffset(12, 8));
+    v.aircraft!.push({ ...bomber, id: 52, city: destination.id }, { ...bomber, id: 53, city: destination.id });
+    const disband: Order = { type: 'DisbandUnit', unit: 52 };
+    const destinationOption = (orders: Order[], errors: { index: number }[] = []) =>
+      rebaseOptions(v, city, orders, errors).find((option) => option.city.id === destination.id);
+
+    expect(destinationOption([])).toMatchObject({ count: 2, available: false });
+    expect(destinationOption([disband])).toMatchObject({ count: 1, available: true });
+    expect(destinationOption([disband], [{ index: 0 }])).toMatchObject({ count: 2, available: false });
+    expect(destinationOption([{ type: 'Rebase', plane: 52, to: city.id }, disband])).toMatchObject({ count: 2, available: false });
+  });
 });
 
 describe('the moment an aircraft is ready', () => {

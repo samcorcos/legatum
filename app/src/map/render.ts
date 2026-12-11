@@ -34,7 +34,7 @@ import { syncedAttackElapsedMs, unitAnimFrame, unitAnimMeta, type UnitAnimFrame,
 import { siegePropFor, siegePropImage, siegePropRect, type SiegeProp } from '../siegeProps';
 import { attackableEnemies, drawEraPlaque, drawStrengthChip, matchupStrength, plaqueHeight, unitEra } from './unitEra';
 import { rankLevel } from '../rankInsignia';
-import { animatedFigureRect, FONTS, type BannerSpec, type GoalSeal, bannerMetersSize, bannerRect, drawBadge, drawBanner, drawBannerMeters, type BannerMeter, barbarianMiniature, drawBarbarianToken, drawLabel, drawPip, drawPromotion, drawRankInsignia, drawSprite, drawTag, drawToken, drawTokenHealth, fontEpoch, miniatureGeometry, nameSprite, sealSprite, TOKEN_INK, capitalSealRadius, CAPITAL_GILT } from './sprites';
+import { animatedFigureRect, FONTS, type BannerSpec, type GoalSeal, bannerMetersSize, bannerRect, drawBadge, drawBanner, drawBannerMeters, type BannerMeter, barbarianMiniature, drawBarbarianToken, drawLabel, drawPip, drawPromotion, drawRankInsignia, drawSprite, drawTag, drawToken, drawTokenHealth, drawVeteranName, veteranNameBox, veteranNameLayout, veteranNameTop, fontEpoch, miniatureGeometry, nameSprite, sealSprite, TOKEN_INK, capitalSealRadius, CAPITAL_GILT } from './sprites';
 import { mapFeatureImage, RUIN_MASS } from './mapFeatures';
 import { BARBARIAN, isBarbarian } from '../barbarians';
 import type { Rect } from './compass';
@@ -127,6 +127,14 @@ export function unitOverlapRect(
   return { x: left, y: top, w: right - left, h: bottom - top };
 }
 
+interface VeteranRibbon { id: number; pos: Hex; name: string; x: number; top: number; w: number; hexPx: number }
+/** True when a veteran's name ribbon would lie over another unit's drawn footprint (`unitOverlapRect`). */
+export function ribbonCoversUnit(rect: Rect, own: number, units: readonly DrawnUnitBox[]): boolean {
+  return units.some((u) => u.id !== own && rectsMeet(rect, u.rect));
+}
+const grow = (r: Rect, m: number): Rect => ({ x: r.x - m, y: r.y - m, w: r.w + 2 * m, h: r.h + 2 * m });
+const rectsMeet = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
 /**
  * Opacity multiplier for a zoomed-in city banner when visible units stand behind it.
  * A unit on the city's own tile sits below the banner and does not fade it; hovering or
@@ -139,6 +147,7 @@ export function bannerUnitOverlapAlpha(
   units: readonly DrawnUnitBox[],
   hover: Hex | null,
   selectedUnit: number | null,
+  touch = false,
 ): number {
   let overlapped = false;
   let focused = false;
@@ -147,14 +156,17 @@ export function bannerUnitOverlapAlpha(
     const r = u.rect;
     if (r.x + r.w <= cover.x || r.x >= cover.x + cover.w || r.y + r.h <= cover.y || r.y >= cover.y + cover.h) continue;
     overlapped = true;
-    if (u.id === selectedUnit || (hover != null && u.pos.q === hover.q && u.pos.r === hover.r)) {
+    // A touch screen has no hover: only a selected unit behind the banner fades it.
+    if (u.id === selectedUnit || (!touch && hover != null && u.pos.q === hover.q && u.pos.r === hover.r)) {
       focused = true;
       break;
     }
   }
   if (!overlapped) return 1;
   if (focused) return BANNER_FOCUS_ALPHA;
-  if (citySelected) return 1;
+  // On a touch screen no hover can lift the fade again, so a banner a unit merely stands behind stays whole (a phone's
+  // zoom put the capital's name at 42% beside its own starting units).
+  if (citySelected || touch) return 1;
   return BANNER_OVERLAP_ALPHA;
 }
 
@@ -162,8 +174,11 @@ export function neutralBarbarianCue(view: Pick<PlayerView, 'me' | 'players'>, ow
   return isBarbarian(owner) && view.players.find((p) => p.id === view.me)?.faction === 'Celts';
 }
 
+/** A campaign on the map: the army's tiles, its city, its name and its stage. */
+export interface CampaignArrow { from: Hex[]; to: Hex; label: string; tag: string }
+
 /** `invalid`: the queued order will fail (shown on the unit instead of its order line). */
-export type PendingMark = 'explore' | 'move' | 'sleep' | 'heal' | 'skip' | 'found' | 'disband' | 'ranged' | 'upgrade' | 'invalid';
+export type PendingMark = 'campaign' | 'explore' | 'move' | 'sleep' | 'heal' | 'skip' | 'found' | 'disband' | 'ranged' | 'upgrade' | 'invalid';
 
 export interface RenderInput {
   view: PlayerView;
@@ -198,6 +213,8 @@ export interface RenderInput {
   reportArrow?: ReportArrow | null;
   /** Teammates' map pings (teamPing.ts), with each ring's age for its pulse. */
   pings?: PingMark[];
+  /** Name ribbons unfurling (ribbonUnfurl.ts): unit id to how far open (0 closed, 1 open); absent means open. */
+  ribbonUnfurl?: ReadonlyMap<number, number>;
   celebration?: MapCelebration;
   /** The hovered tile holds the player's own unit or city: draw a select ring, not a path. */
   hoverSelect?: boolean;
@@ -212,6 +229,8 @@ export interface RenderInput {
   /** A friend on this turn's route that may stop it (path.ts:previewRoute). */
   pathRisk?: Hex | null;
   pendingLines: { from: Hex; to: Hex; attack: boolean }[];
+  /** This seat's campaigns: a broad arrow from the army to its city (drawn under units). */
+  campaigns?: CampaignArrow[];
   pendingMarks: Map<number, PendingMark>;
   /** Stops the player placed on the selected unit's exact route (Shift+right-click), marked where the drawn route passes them. */
   routeStops?: Hex[];
@@ -509,7 +528,7 @@ function viewCacheOf(view: PlayerView): ViewRenderCache {
 // ---- main draw ----
 
 /** Draw a frame, returning visible label bounds and whether terrain needs another frame. */
-export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending: boolean; labelRects: Rect[]; bannerRects: Rect[]; bannerHits: { city: CityView; rect: Rect; cover: Rect; parts: Rect[]; far: boolean }[]; liftedHits: { hex: Hex; rect: Rect }[]; idle: boolean; spriteIdle: boolean; ring: SelectionRing | null; ambient: Rect[] } {
+export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending: boolean; labelRects: Rect[]; bannerRects: Rect[]; bannerHits: { city: CityView; rect: Rect; cover: Rect; parts: Rect[]; far: boolean }[]; liftedHits: { hex: Hex; rect: Rect }[]; idle: boolean; spriteIdle: boolean; ring: SelectionRing | null; ambient: Rect[]; ribbonIds: number[] } {
   const t0 = performance.now();
   const { view, cam, width: w, height: h, dpr } = inp;
   const look: LookId = 'atlas';
@@ -1029,6 +1048,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     }
   }
 
+  for (const c of inp.campaigns ?? []) drawCampaignArrow(ctx, S, look, c, hxCenter, (x, y) => worldToScreen(cam, w, h, x, y), hexPx);
+
   // Pending move lines for other units.
   for (const l of inp.pendingLines) {
     const a = S2(l.from);
@@ -1225,6 +1246,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   const drawnUnits: DrawnUnitBox[] = [];
   // A held garrison stands in its city, under the banner: its padlock is drawn after the banners so it is never hidden.
   const lockMarks: { x: number; y: number; w: number }[] = [];
+  // Veteran name ribbons are drawn after every token, so a neighbour's figure never cuts one in half.
+  const ribbons: VeteranRibbon[] = [];
   let order: UnitView[];
   const selAir = inp.selectedAir ?? null;
   const uoc = vc.unitOrder;
@@ -1314,7 +1337,9 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     if (embarked && inp.idle && !inp.unitPos.has(u.id)) {
       y += embarkedSwellOffset(u.id, idleT, hexPx, false);
     }
-    drawUnit(ctx, look, u, x, y, tw, dpr, u.owner === view.me, inp.pendingMarks.get(u.id), faction, strengthCue, siegePropFor(view, u), hexBox, u.owner === view.me && isColoniaFounder(view, u.id), embarked, animFrame);
+    // A veteran's name ribbon hangs below its base; where a city banner would cover it, the name waits for open ground.
+    const nameRoom = !!u.name && !banners.some((bn) => !bn.far && rectsMeet(grow(bn.cover, 6), veteranNameBox(x, y, tw, hexPx)));
+    drawUnit(ctx, look, u, x, y, tw, dpr, u.owner === view.me, inp.pendingMarks.get(u.id), faction, strengthCue, siegePropFor(view, u), hexBox, u.owner === view.me && isColoniaFounder(view, u.id), embarked, animFrame, nameRoom ? { hexPx, out: ribbons } : null);
     if (tileStack && sorted.length > 2 && tileStack.badgeUnitId === u.id) drawBadge(ctx, look, x - tw, y - tw, tw * 0.45, String(sorted.length), true);
   }
   // A natural wonder's bonus pill that a resting counter would hide goes above the units (still under the banners).
@@ -1336,6 +1361,19 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     ctx.restore();
   }
 
+  // A ribbon that would cover another unit (its roundel or figure) waits for open ground, like one under a city banner;
+  // the selected or hovered veteran shows its name over a neighbour, drawn last (a city banner still hides it: `nameRoom`).
+  // The ribbons drawn this frame (ids), so a newly named veteran's unfurl starts when it is first on screen.
+  const ribbonIds: number[] = [];
+  const focusRibbon = (r: VeteranRibbon) => r.id === inp.selectedUnit || (inp.hover != null && r.pos.q === inp.hover.q && r.pos.r === inp.hover.r);
+  for (const r of [...ribbons].sort((a, b) => Number(focusRibbon(a)) - Number(focusRibbon(b)))) {
+    const layout = veteranNameLayout(ctx, look, r.name, r.x, r.top, r.w, r.hexPx);
+    if (!focusRibbon(r) && ribbonCoversUnit(layout.rect, r.id, drawnUnits)) continue;
+    ribbonIds.push(r.id);
+    const open = inp.ribbonUnfurl?.get(r.id) ?? 1;
+    if (open > 0) drawVeteranName(ctx, layout, open);
+  }
+
   // Team pings sit above the tokens and under every city banner. Armed, the hovered tile shows a ghost ring.
   if (inp.pings?.length) drawPings(ctx, inp.pings, S2, hexPx, S.tone.vellum, !!inp.reducedMotion);
   if (inp.pingArmed && inp.hover && tileIndex(inp.hover, W, H) >= 0) drawPingGhost(ctx, S2(inp.hover), hexPx, S.tone.vellum);
@@ -1349,6 +1387,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
 
   // Zoomed in, every banner above the units; a city under attack also wears its alarm: a ring
   // (steady under reduced motion) and a siege badge, on top of the banner or seal at both zoom levels.
+  const touchBanners = !!globalThis.matchMedia?.('(pointer: coarse)').matches;
   for (const { c, spec, x, y, fs, alpha, meters, cover, far: city } of banners) {
     const level = siege.get(c.id);
     if (city) {
@@ -1359,7 +1398,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       drawSiegeBadge(ctx, city.x + rad * 0.85, city.y - rad * 0.85, 8, dpr);
     } else {
       const motion = bannerMotion?.get(c.id);
-      const overlapAlpha = bannerUnitOverlapAlpha(cover, c.pos, c.id === inp.selectedCity, drawnUnits, inp.hover, inp.selectedUnit);
+      const overlapAlpha = bannerUnitOverlapAlpha(cover, c.pos, c.id === inp.selectedCity, drawnUnits, inp.hover, inp.selectedUnit, touchBanners);
       const baseAlpha = alpha * (motion?.alpha ?? 1);
       const drawAlpha = baseAlpha * overlapAlpha;
       if (drawAlpha <= 0.01) continue;
@@ -1616,7 +1655,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       return { city: b.c, rect, cover: b.cover, parts, far: !!b.far };
     }),
     liftedHits,
-    idle: idleLive > 0, spriteIdle: spriteIdleVisible, ring, ambient };
+    idle: idleLive > 0, spriteIdle: spriteIdleVisible, ring, ambient, ribbonIds };
 }
 
 const q24 = (f: number) => Math.round(Math.max(0, Math.min(1, f)) * 24) / 24;
@@ -1635,7 +1674,7 @@ export function bannerMeters(c: CityView, faction?: Faction, focus: CityBuildFoc
     out.push({ kind: 'production', fraction: q24(tomb.turns / Math.max(1, tomb.target)), text: tombChip(tomb), paused: true, icon: GOAL_CITY_ICON.tomb, inkIcon: true });
     return out;
   }
-  const production = productionProgress(c);
+  const production = productionProgress(c, faction);
   // Occupation lock experiment: a frozen city shows the seal of a held city, not the red Build prompt.
   if (production && c.occupation_lock != null) out.push({ kind: 'production', fraction: 0, text: 'Held', paused: true, icon: 'fortify', inkIcon: true });
   else if (production && chosen && !sameItem(chosen, c.detail?.producing ?? null)) {
@@ -2006,7 +2045,7 @@ function drawSelection(ctx: CanvasRenderingContext2D, x: number, y: number, hexP
 interface StrengthCue { sel: UnitView; selFaction?: Faction; targets: Set<number>; neutralBarbarians: boolean }
 
 /** Pending-order badges are icons (the same ones the panels use), each with a plain-text label for accessibility tooling. */
-export const MARK_ICON: Record<PendingMark, string> = { explore: 'unit-scout', move: 'mark-move', sleep: 'mark-sleep', heal: 'mark-heal', skip: 'mark-skip', found: 'mark-found', disband: 'ui-cross', ranged: 'unit-archer', upgrade: 'ui-trend-up', invalid: 'mark-invalid' };
+export const MARK_ICON: Record<PendingMark, string> = { campaign: 'mark-campaign', explore: 'unit-scout', move: 'mark-move', sleep: 'mark-sleep', heal: 'mark-heal', skip: 'mark-skip', found: 'mark-found', disband: 'ui-cross', ranged: 'unit-archer', upgrade: 'ui-trend-up', invalid: 'mark-invalid' };
 
 /** Occupation lock experiment: a padlock on the token's top-left shoulder (the right is the order badge, the left foot the rank), so a unit a rule holds in place looks held before it is asked to move. */
 function drawLockMark(ctx: CanvasRenderingContext2D, look: LookId, x: number, y: number, w: number) {
@@ -2056,7 +2095,7 @@ function resolveUnitAnimFrame(u: UnitView, faction: Faction | undefined, inp: Re
   return null;
 }
 
-function drawUnit(ctx: CanvasRenderingContext2D, look: LookId, u: UnitView, x: number, y: number, w: number, dpr: number, mine: boolean, mark: PendingMark | undefined, faction?: Faction, cue?: StrengthCue | null, prop?: SiegeProp | null, hexBox?: { cx: number; half: number }, colonia = false, embarked = false, animFrame?: UnitAnimFrame | null) {
+function drawUnit(ctx: CanvasRenderingContext2D, look: LookId, u: UnitView, x: number, y: number, w: number, dpr: number, mine: boolean, mark: PendingMark | undefined, faction?: Faction, cue?: StrengthCue | null, prop?: SiegeProp | null, hexBox?: { cx: number; half: number }, colonia = false, embarked = false, animFrame?: UnitAnimFrame | null, names: { hexPx: number; out: VeteranRibbon[] } | null = null) {
   if (embarked) {
     const hull = embarkHullImage();
     if (hull) {
@@ -2087,6 +2126,8 @@ function drawUnit(ctx: CanvasRenderingContext2D, look: LookId, u: UnitView, x: n
   }
   if (u.hp < 100) drawTokenHealth(ctx, look, u.hp, x, y, w, drop);
   if (u.military && u.level) drawPromotion(ctx, look, u.level, x, y, w, faction);
+  // A named veteran carries its name on a ribbon under the health bar's place, so the ribbon never moves when it is hurt.
+  if (names && u.name && u.military) names.out.push({ id: u.id, pos: u.pos, name: u.name, x, top: veteranNameTop(y, w, drop), w, hexPx: names.hexPx });
   // Rome: a veteran that founds the Colonia Victrix wears its laurel on a gilt-ringed seal over the token's head (16 px or more),
   // clear of the owner roundel (upper left) and the order badge (upper right).
   if (colonia) drawColoniaSeal(ctx, x, y - w * 1.12, w, dpr);
@@ -2237,4 +2278,118 @@ export function cityArtCovers(view: PlayerView, toScreen: (p: { x: number; y: nu
     const footprintScale = hasWall ? p.ringScale : p.townScale;
     return [{ ...townCover(toScreen({ x: base.x + p.dx, y: base.y + p.dy }), HEX_SIZE * zoom, footprintScale), tile }];
   });
+}
+
+let campaignHatch: { size: number; pattern: CanvasPattern } | null = null;
+/** The atlas hatching of a campaign arrow: the accent, crossed with darker diagonal strokes. */
+function hatchPattern(ctx: CanvasRenderingContext2D, size: number): CanvasPattern | string {
+  if (campaignHatch?.size === size) return campaignHatch.pattern;
+  if (typeof document === 'undefined') return CAMPAIGN_INK;
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d');
+  if (!g) return CAMPAIGN_INK;
+  g.fillStyle = CAMPAIGN_INK;
+  g.fillRect(0, 0, size, size);
+  g.strokeStyle = CAMPAIGN_HATCH;
+  g.lineWidth = size * 0.3;
+  for (const o of [-size, 0, size]) { g.beginPath(); g.moveTo(o, size); g.lineTo(o + size, 0); g.stroke(); }
+  const pattern = ctx.createPattern(c, 'repeat');
+  if (!pattern) return CAMPAIGN_INK;
+  campaignHatch = { size, pattern };
+  return pattern;
+}
+const CAMPAIGN_INK = '#9a3322';
+const CAMPAIGN_HATCH = '#7a2719';
+const CAMPAIGN_PAPER = '#f2ead8';
+
+/** A campaign on the map, in the atlas manner of a war map: a broad hatched arrow from the army's centre to its
+ * city, stopping short of the city, with the campaign's name along it and its stage on a paper tag by the head. */
+function drawCampaignArrow(ctx: CanvasRenderingContext2D, S: MapStyle, look: LookId, c: CampaignArrow,
+  world: (hx: Hex) => { x: number; y: number }, screen: (x: number, y: number) => { x: number; y: number }, hexPx: number) {
+  if (!c.from.length) return;
+  const pts = c.from.map(world);
+  const a0 = screen(pts.reduce((t, p) => t + p.x, 0) / pts.length, pts.reduce((t, p) => t + p.y, 0) / pts.length);
+  const bw = world(c.to);
+  const b0 = screen(bw.x, bw.y);
+  const dx = b0.x - a0.x, dy = b0.y - a0.y;
+  const len = Math.hypot(dx, dy);
+  // At the walls the standards and the card say it all: no arrow.
+  if (len < hexPx * 1.6) return;
+  const ux = dx / len, uy = dy / len;
+  const a = { x: a0.x + ux * hexPx * 0.45, y: a0.y + uy * hexPx * 0.45 };
+  const b = { x: b0.x - ux * hexPx * 0.7, y: b0.y - uy * hexPx * 0.7 };
+  // A gentle bend, so the straight name stays on the band.
+  const bend = Math.min(len * 0.06, hexPx * 0.6);
+  const ctl = { x: (a.x + b.x) / 2 - uy * bend, y: (a.y + b.y) / 2 + ux * bend };
+  const far = isFar(hexPx);
+  const band = Math.max(far ? 5 : 10, Math.min(28, hexPx * 0.34));
+  const head = band * 1.7;
+  // The body ends where the head begins, along the curve's last tangent.
+  const tx = b.x - ctl.x, ty = b.y - ctl.y, tl = Math.hypot(tx, ty) || 1;
+  const hx = tx / tl, hy = ty / tl;
+  const neck = { x: b.x - hx * head * 0.8, y: b.y - hy * head * 0.8 };
+  ctx.save();
+  ctx.lineCap = 'butt';
+  const body = () => { ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.quadraticCurveTo(ctl.x, ctl.y, neck.x, neck.y); };
+  const tip = (grow: number) => {
+    const w = head * 0.62 + grow;
+    ctx.beginPath();
+    ctx.moveTo(b.x + hx * grow, b.y + hy * grow);
+    ctx.lineTo(neck.x - hx * grow - hy * w, neck.y - hy * grow + hx * w);
+    ctx.lineTo(neck.x - hx * grow + hy * w, neck.y - hy * grow - hx * w);
+    ctx.closePath();
+  };
+  ctx.globalAlpha = 0.88;
+  ctx.strokeStyle = CAMPAIGN_PAPER;
+  ctx.lineWidth = band + 6;
+  body(); ctx.stroke();
+  ctx.fillStyle = CAMPAIGN_PAPER;
+  tip(3); ctx.fill();
+  ctx.globalAlpha = 0.92;
+  ctx.strokeStyle = hatchPattern(ctx, Math.max(5, Math.round(band * 0.42)));
+  ctx.lineWidth = band;
+  body(); ctx.stroke();
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = CAMPAIGN_INK;
+  tip(0); ctx.fill();
+  if (!far) {
+    // The name rides the middle of the band, kept upright.
+    const m = { x: 0.25 * a.x + 0.5 * ctl.x + 0.25 * neck.x, y: 0.25 * a.y + 0.5 * ctl.y + 0.25 * neck.y };
+    let angle = Math.atan2(neck.y - a.y, neck.x - a.x);
+    if (angle > Math.PI / 2 || angle < -Math.PI / 2) angle += Math.PI;
+    const size = Math.max(9, Math.min(13, band * 0.55));
+    ctx.font = `700 ${size}px ${FONTS[look].sans}`;
+    (ctx as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = `${(size * 0.2).toFixed(1)}px`;
+    const text = c.label.toUpperCase();
+    if (ctx.measureText(text).width + band * 2 < Math.hypot(neck.x - a.x, neck.y - a.y)) {
+      ctx.save();
+      ctx.translate(m.x, m.y);
+      ctx.rotate(angle);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#f7f1e3';
+      ctx.fillText(text, 0, 1);
+      ctx.restore();
+    }
+    // The stage, on a paper tag beside the middle of the band, on the outside of its bend.
+    ctx.font = `600 11px ${FONTS[look].sans}`;
+    (ctx as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = '0px';
+    const tag = c.tag;
+    const tw = ctx.measureText(tag).width + 16, th = 22;
+    const nx = -uy, ny = ux;
+    const off = band / 2 + th / 2 + 6;
+    const cx = m.x - nx * off, cy = m.y - ny * off;
+    const tx0 = cx - tw / 2, ty0 = cy - th / 2;
+    ctx.fillStyle = '#f7f1e3';
+    ctx.strokeStyle = S.ink.marker;
+    ctx.lineWidth = 1;
+    ctx.fillRect(tx0, ty0, tw, th);
+    ctx.strokeRect(tx0 + 0.5, ty0 + 0.5, tw - 1, th - 1);
+    ctx.fillStyle = S.ink.marker;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(tag, tx0 + tw / 2, ty0 + th / 2 + 0.5);
+  }
+  ctx.restore();
 }

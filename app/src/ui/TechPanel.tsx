@@ -8,7 +8,7 @@ import { Icon, YieldIcon } from './index';
 import { closeTips } from './Tip';
 import { Amount, Amounts } from './Amounts';
 import { TechTree } from './TechTree';
-import { legalQueue, queueThrough, removeFromQueue, queueSchedule, researchCatalog, researchFirst } from './eraResearch';
+import { legalQueue, queueThrough, removeFromQueue, queueSchedule, researchCatalog, unpaidTreatise, researchFirst } from './eraResearch';
 import './research.css';
 
 export function TechPanel() {
@@ -70,7 +70,7 @@ export function TechPanel() {
   const knownCount = catalog.filter((t) => r.known.includes(t.tech)).length;
   const locked = view.finished || observerActive;
   const complete = knownCount === catalog.length;
-  const schedule = queueSchedule(r, queue, science, view.turn);
+  const schedule = queueSchedule(r, queue, science, view.turn, unpaidTreatise(view));
   const editQueue = (techs: TechId[]) => editOrders((o) => setResearchQueue(o, techs, r), 'queue');
   const researchNow = (tech: TechId) => {
     if (locked || queue[0] === tech) return;

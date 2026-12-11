@@ -43,5 +43,8 @@
       "sheet": "barbarian-rifleman-attack-sheet.webp",
       "attackKind": "melee"
     }
-  }
+  },
+  "figureWidthFrac": 0.6719,
+  "bodyHeightFrac": 0.543,
+  "bodyWidthFrac": 0.5157
 }

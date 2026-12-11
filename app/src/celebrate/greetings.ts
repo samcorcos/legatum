@@ -21,6 +21,7 @@ export const GREETING: Record<Faction, Greeting> = {
   Athens: { native: 'Chaírete.', meaning: 'Be well.', line: 'Athens greets you. Come and hear our assembly and our poets. We have much to teach.' },
   Sparta: { native: 'Chaírete.', meaning: 'Be well.', line: 'Sparta sees you. Be a good neighbour.' },
   Egypt: { native: 'Ankh, wedja, seneb.', meaning: 'Life, prosperity, health.', line: 'Pharaoh greets you from the Two Lands. The river feeds us all. Let it feed friendship between us.' },
+  Inca: { native: 'Allillanchu.', meaning: 'Are you well?', line: 'The Sapa Inca greets you from Cusco. Our roads cross the peaks and our granaries are full. Walk in peace.' },
   Byzantium: { native: 'Eirēnē hymîn.', meaning: 'Peace be with you.', line: 'The Emperor in Constantinople greets you. The City has outlasted many neighbours. Be a friendly one.' },
   Aztecs: { native: 'Nimitztlahpaloa.', meaning: 'I greet you.', line: 'Tenochtitlan greets you. Honour the Mexica, and you will be our friends.' },
   Mongols: { native: 'Möngke Tengri-yin küchün-dür.', meaning: 'By the power of Eternal Heaven.', line: 'The Great Khan has heard of you. Those who bow are spared. Those who resist are remembered.' },
@@ -28,6 +29,7 @@ export const GREETING: Record<Faction, Greeting> = {
   Germany: { native: 'Seid gegrüßt.', meaning: 'Be greeted.', line: 'The German Empire greets you. Our forges never rest. Let us be neighbours, not rivals.' },
   Switzerland: { line: 'The Confederates greet you. Come as a guest and the passes are open. Come as an army and they are not.' },
   India: { native: 'Namaste.', meaning: 'I bow to you.', line: 'The court of Hindustan greets you. Many peoples live under one emperor here. There is room for one more friend.' },
+  Russia: { native: 'Zdravstvuyte.', meaning: 'Be in health.', line: 'Moscow greets you. Our lands are wide and our winters are long. Come as a friend, and you will find warmth at our hearth.' },
 };
 
 /** Short lines spoken by the other people at the peace table and on receiving a declaration. */
@@ -36,6 +38,7 @@ export const PEACE_OFFER: Record<Faction, string> = {
   Athens: 'Let reason settle what spears could not. We offer a peace both cities can keep.',
   Sparta: 'Enough. Let each people hold what is theirs, and put down the spear.',
   Egypt: 'The river has carried enough grief. Let our lands prosper in peace.',
+  Inca: 'Let our hands return from the sling to the terraces, and peace hold across the mountains.',
   Byzantium: 'A wise ruler knows when to close a war. Let our envoys finish it.',
   Aztecs: 'The tribute of battle has been paid. Let our peoples lay down their shields.',
   Mongols: 'The road ahead is long. Let our riders leave your lands in peace.',
@@ -43,6 +46,7 @@ export const PEACE_OFFER: Record<Faction, string> = {
   Germany: 'Our princes have spent enough on war. Let the borders stand in peace.',
   Switzerland: 'Our cantons ask for quiet in the valleys. Let us agree to peace.',
   India: 'Let the court record an end to this war, and our people tend their fields.',
+  Russia: 'Enough blood has been spent on the snow. Let our peoples keep their borders in peace.',
 };
 
 export const WAR_REPLY: Record<Faction, string> = {
@@ -50,6 +54,7 @@ export const WAR_REPLY: Record<Faction, string> = {
   Athens: 'Our assembly will answer your march with ships and spears.',
   Sparta: 'Come, then. We will meet you in the field.',
   Egypt: 'The Two Lands will stand before your army.',
+  Inca: 'The mountains and our armies will break whoever marches on Tawantinsuyu.',
   Byzantium: 'The walls of the City have heard such threats before.',
   Aztecs: 'Our warriors will meet yours beneath their banners.',
   Mongols: 'Our riders will carry word of your choice across the steppe.',
@@ -57,4 +62,5 @@ export const WAR_REPLY: Record<Faction, string> = {
   Germany: 'Our princes will answer your declaration together.',
   Switzerland: 'The passes are narrow, and we know every one.',
   India: 'The court has heard your challenge. Our armies will answer.',
+  Russia: 'March into our lands, then. You will find our armies endless and our fields bare.',
 };

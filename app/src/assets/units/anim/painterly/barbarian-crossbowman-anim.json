@@ -43,5 +43,8 @@
       "sheet": "barbarian-crossbowman-attack-sheet.webp",
       "attackKind": "ranged"
     }
-  }
+  },
+  "figureWidthFrac": 0.5469,
+  "bodyHeightFrac": 0.5469,
+  "bodyWidthFrac": 0.4375
 }

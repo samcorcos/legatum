@@ -1,9 +1,11 @@
 import { awayLine, awayPlayers } from '../awayPlayers';
 import { CelebrationProvider, MomentLane } from '../celebrate/MomentLane';
 import { PeopleIntro } from '../celebrate/PeopleIntro';
-import { lazy, memo, Suspense, useEffect, useState, type ComponentType } from 'react';
+import { lazy, memo, Suspense, useCallback, useEffect, useState, type ComponentType } from 'react';
 import { warmDiplomacyArt, warmSmallArt, warmTechTreeArt } from '../artWarm';
 import { isReadOnlyObserver, isSeatEliminated, seatSpectator, useGame } from '../store';
+import { itemName } from '../data';
+import { useAdvisor } from '../ui/advisorModel';
 import { MapCanvas } from '../map/MapCanvas';
 
 // Heavy non-initial dialogs stay out of the initial GameScreen chunk until first opened; once
@@ -79,6 +81,7 @@ import { AgePayDialog } from '../ui/ageCard/AgePayDialog';
 import { FreeTechPicker, FreeTechsPrompt } from '../ui/FreeTechs';
 import { PromotionModal } from '../ui/PromotionModal';
 import { DecisionNotice } from '../ui/DecisionNotice';
+import { CampaignDispatch, CampaignLaunch } from '../ui/Campaigns';
 import { SaveNotice } from '../ui/SaveNotice';
 import { TurnFailureDialog } from '../ui/TurnFailureDialog';
 import { EraNotice } from '../ui/EraNotice';
@@ -87,9 +90,15 @@ import { handleAircraftKey, handleGameKey } from './gameKeyHandler';
 import { handleOverlayKey, notePointerDown, returnFocusAfterPointer } from '../gameplayKeys';
 import { playerColor } from '../theme';
 import { Advisor } from '../ui/Advisor';
+import { PhoneNextBuildRing } from '../ui/PhoneNextBuild';
 import { ObserverBar } from '../ui/ObserverBar';
 import { ReclaimSeatButton } from '../ui/ReclaimSeatButton';
 import '../ui/sidebar.css';
+import '../ui/phoneLayout.css';
+import '../ui/phoneViews.css';
+import '../ui/phonePolishViews.css';
+import '../ui/phonePolishHud.css';
+import { PhoneSheet } from '../ui/PhoneSheet';
 
 export function GameErrorToast() {
   const error = useGame((s) => s.error);
@@ -124,10 +133,34 @@ const MemoGameErrorToast = memo(GameErrorToast);
 
 const RightSidebar = memo(function RightSidebar() {
   const phone = usePhoneLayout();
+  // On a phone, This Turn opens the turn's details (orders, warnings, cities) in a bottom sheet.
+  const [details, setDetails] = useState(false);
+  const openDetails = useCallback(() => { useGame.getState().select(null); setDetails(true); }, []);
+  const selection = useGame((s) => s.selection);
+  useEffect(() => {
+    if (!selection) return;
+    setDetails(false);
+    if (phone && useGame.getState().reportOpen) useGame.getState().set({ reportOpen: false, reportArrow: null });
+  }, [selection]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A phone shows the turn report inside This Turn's sheet, one surface with a way back, never as a second card.
+  const reportShown = useGame((s) => s.reportOpen && !!s.report);
+  useEffect(() => {
+    if (!phone || !reportShown) return;
+    if (useGame.getState().selection) useGame.getState().select(null);
+    setDetails(true);
+  }, [phone, reportShown]);
+  const closeDetails = useCallback(() => { setDetails(false); if (useGame.getState().reportOpen) useGame.getState().set({ reportOpen: false, reportArrow: null }); }, []);
+  const backToTurn = useCallback(() => useGame.getState().set({ reportOpen: false, reportArrow: null }), []);
+  // The Ping lesson needs Ping, which stands just above the sheet: the sheet stays short while it is up.
+  const pingLesson = useAdvisor((s) => s.showing === 'teamPing');
   return (
     <aside className="right-sidebar" aria-label="Empire sidebar">
-      <SeatBar race={<VpTrack showGoal={!phone} />} />
+      <SeatBar race={<VpTrack showGoal={!phone} />} onOpenDetails={phone ? openDetails : undefined} />
       {phone && <Minimap />}
+      {phone && details && <PhoneSheet key={reportShown ? 'report' : 'turn'} label={reportShown ? 'Turn report' : 'This turn'} onClose={closeDetails}
+        onBack={reportShown ? backToTurn : undefined} backLabel="This Turn" collapse={pingLesson}>
+        {reportShown ? <TurnReport embedded /> : <SeatBar phoneDetails onDone={closeDetails} />}
+      </PhoneSheet>}
       <PingControl />
     </aside>
   );
@@ -137,19 +170,42 @@ const SelectionDock = memo(function SelectionDock() {
   const views = useGame((s) => s.views);
   const seat = useGame((s) => s.seat);
   const selection = useGame((s) => s.selection);
+  const mode = useGame((s) => s.mode);
+  // The Yields lesson asks for the Lens, which stands above the sheet: the sheet stays short while it is up.
+  const yieldsLesson = useAdvisor((s) => s.showing === 'mapYields');
+  const phone = usePhoneLayout();
   const view = views?.[seat];
   if (!view) return null;
   const unit = selection?.kind === 'unit' ? view.units.find((u) => u.id === selection.id) : null;
   const city = selection?.kind === 'city' ? view.cities.find((c) => c.id === selection.id) : null;
   const plane = selection?.kind === 'air' ? view.aircraft?.find((a) => a.id === selection.id) : null;
   const airCity = plane ? view.cities.find((c) => c.id === plane.city) : null;
+  // The name the unit card uses: a faction's own unit carries its own name.
+  const unitName = unit ? itemName({ kind: 'Unit', unit: unit.kind }, view.players.find((p) => p.id === unit.owner)?.faction) : null;
+  const panel = <>
+    {unit && <UnitPanel unit={unit} view={view} />}
+    {plane && airCity && <AirWing city={airCity} view={view} planeId={plane.id} />}
+    {city && <CityPanel city={city} view={view} />}
+  </>;
+  // A phone shows the selection in a bottom sheet over the map's lower part, so the map stays in view above it.
+  if (phone) return (
+    <div className="command-docks">
+      <div className="left-dock" data-overlay-slot="selection-dock">
+        {(unit || (plane && airCity) || city) && <PhoneSheet key={`${selection?.kind}-${selection?.id}`}
+          label={city ? city.name : unitName ?? 'Air wing'} onClose={() => useGame.getState().select(null)}
+          collapse={(!!unit && mode !== 'normal') || yieldsLesson}
+          peek={unit && <>
+            <div className="phone-peek-title"><b>{unitName}</b><span>Health {unit.hp} · Moves {unit.moves_left}/{unit.max_moves}</span></div>
+            <UnitPanel unit={unit} view={view} peek />
+          </>}>{panel}</PhoneSheet>}
+      </div>
+    </div>
+  );
   return (
     <div className="command-docks">
       <div className="left-dock" data-overlay-slot="selection-dock">
         {selection && <button className="btn quiet selection-close touch-only" onClick={() => useGame.getState().select(null)}>Close selection</button>}
-        {unit && <UnitPanel unit={unit} view={view} />}
-        {plane && airCity && <AirWing city={airCity} view={view} planeId={plane.id} />}
-        {city && <CityPanel city={city} view={view} />}
+        {panel}
       </div>
     </div>
   );
@@ -185,11 +241,11 @@ export function GameScreen() {
   const away = useGame((s) => awayLine(awayPlayers(s), 'until'));
   const credentialRejected = useGame((s) => s.client?.kind === 'remote' && s.net?.credentialRejected);
 
-  useEffect(() => { warmSmallArt(); }, []);
   useEffect(() => {
     const warm = (s: ReturnType<typeof useGame.getState>) => {
       const v = s.views?.[s.seat];
-      if (v) { warmTechTreeArt(v); warmDiplomacyArt(v); }
+      // In the order a player is likely to need them: each set waits for the one before it.
+      if (v) { warmTechTreeArt(v); warmDiplomacyArt(v); warmSmallArt(); }
     };
     warm(useGame.getState());
     return useGame.subscribe(warm);
@@ -233,6 +289,8 @@ export function GameScreen() {
       {!observerActive && <AgePayDialog />}
       {!observerActive && <MemoFreeTechPicker />}
       {!observerActive && <MemoDecisionNotice />}
+      {!observerActive && <CampaignLaunch />}
+      {!observerActive && <CampaignDispatch />}
       <MemoSaveNotice />
       <MemoTurnFailureDialog />
       <MemoEraNotice />
@@ -244,6 +302,7 @@ export function GameScreen() {
       {!observerActive && <MemoFreeTechsPrompt />}
       {!observerActive && <MemoPromotionModal />}
       {!observerActive && <MemoAdvisor />}
+      {!observerActive && <PhoneNextBuildRing />}
       <MemoObserverBar />
       {!observerActive && <MemoWhyCard />}
       <BusyOverlay />

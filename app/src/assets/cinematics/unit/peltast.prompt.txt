@@ -1,13 +1,19 @@
-Model: Gemini Omni 1.2 Flash; 720p, 16:9, 8 seconds.
-Reference: miniature inspected; text-only generation.
+# Unit introduction: peltast (1080p Omni 1.2 Flash replacement, #1221)
+# Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 8s, 1080p Upscaled)
+# Date: 2026-12-08
+# Delivery: https://cinematics.playlegatum.com/unit/peltast/e882812c038a33a3305f3bce5f3925f709202fb84264a1b34e38ddbc17083ec5.mp4
+# SHA-256: e882812c038a33a3305f3bce5f3925f709202fb84264a1b34e38ddbc17083ec5
+# Bytes: 4574699
+# Format: 1920x1080, 24 fps, 7.93 s, H.264 CRF 27 yuv420p + AAC 96k +faststart
 
-Prompt v1:
-Eight-second historical cinematic of an adult Greek peltast around the fifth century BCE on a dry hillside training path. Short muted red chiton, indigo cloak, soft Thracian fox-fur cap, dark leather boots and bare lower legs, no metal armor. Left arm bears a small crescent-shaped wicker pelte shield; two spare slender javelins remain bundled behind the shield. Right hand holds one separate light javelin at a low ready angle. One coherent action: he moves lightly three steps along the path, stops in a balanced stance, brings the single javelin to shoulder-height preparation beside his ear with palm supporting shaft, then holds without throwing. Continuous separate shafts, anatomically coherent wrist and grip, natural grounded footwork. Full-body three-quarter shot, refined painterly realism, ochre hillside and olive trees, restrained red and blue cloth, tangible wicker. No release or projectile, no combat, flags, letters, numbers, logos, symbols, modern props or fantasy. Native audio only boots in grit, cloth and wind; no speech, voices, chants, music or narration.
+## Prompt
+Full-frame 16:9 edge-to-edge live-action cinematography filling the entire frame from top edge to bottom edge with zero black bars. Single continuous unbroken one-take gentle tracking shot, zero cuts, zero transitions, zero wipes, zero fades. Bright late-afternoon Mediterranean sunlight on a rocky Greek hillside dotted with olive trees and dry scrub around 400 BCE. Seen from a front-three-quarter angle, a lone agile Classical Greek peltast skirmisher in a short woven terracotta-and-cream wool tunic, leather belt, worn hide boots, and soft dark felt cap jogs three nimble strides forward across the stony ground and plants his feet into a poised skirmishing stance facing front-right. On his left forearm he carries only a light crescent-shaped woven wicker and hide pelte shield with a completely clear smooth front face, while his right hand holds a single straight slender wooden throwing javelin with a small iron tip, raising it steadily back at shoulder height poised to throw without releasing. Clear separation between shield and javelin, consistent straight shaft, authentic sun-weathered skin and fabric. Light sandaled footsteps on gravel, subtle leather creak, dry hillside wind, and cicadas. Pure natural environmental audio only, zero voices, zero speech, zero music.
 
-Source v1: AI Studio session (link withheld)
-Local Whisper empty segments; full listening and independent review pending.
-
-Selected v1: provisional visual pass full 8s. One right-hand javelin lifts into preparation, two spare shafts remain with shield arm; shield-side grip partly occluded but no floating shafts. Crescent wicker shield, red/indigo/fur identity, stable feet/face/hand. No throw or readable markings.
-
-Selected v1, selected duration 8.042667s from start. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
-Cut: ffmpeg -i peltast-v1.mp4 -t 8.042667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.542667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.342667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-peltast.mp4
+## Final Cut Command
+ffmpeg -y -i raw_1080p.mp4 \
+  -vf "setsar=1,format=yuv420p,fade=t=in:st=0:d=0.35,fade=t=out:st=7.23:d=0.7" \
+  -af "afade=t=in:st=0:d=0.35,afade=t=out:st=7.23:d=0.7" \
+  -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p \
+  -c:a aac -b:a 96k -ar 48000 -ac 2 \
+  -movflags +faststart \
+  peltast.mp4

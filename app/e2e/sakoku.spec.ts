@@ -9,6 +9,7 @@ import { test, expect } from './fixtures';
 import type { useGame } from '../src/store';
 import { sakokuCoreSave, sakokuRivalCoreSave } from '../src/test/goalActionsFixture';
 import { endPlanning } from './turnActions';
+import { openRivals } from './rivalsDrawer';
 
 type GameWindow = Window & { legatum: typeof useGame };
 const SIZES = [{ name: '1000x600', width: 1000, height: 600 }, { name: '1440x900', width: 1440, height: 900 }];
@@ -65,20 +66,23 @@ for (const size of SIZES) {
       await shot(page, size, '3-ordered');
       await endPlanning(page);
       await expect(page.getByTestId('turn-number')).toHaveText('61');
-      await expect(page.locator('[data-testid="closed-chip"]').first()).toHaveText('1/30');
-      await expect(row.getByRole('button', { name: /^Reopen the country/ })).toBeVisible();
+      await openRivals(page);
+      await expect(page.locator('[data-testid="closed-chip"][data-owner="0"]')).toHaveText('1/30');
       await expectRaceWhole(page);
       // The map draws the closed border from the public count.
       await page.evaluate(() => { const g = (window as unknown as GameWindow).legatum.getState(); g.select(null); });
       await shot(page, size, '4-closed');
+      await page.getByRole('button', { name: 'Close Rivals table' }).click();
+      await expect(row.getByRole('button', { name: /^Reopen the country/ })).toBeVisible();
     });
 
     test('a rival unit inside the closed empire does not break the held vow: the count and palisade', async ({ page }) => {
       test.setTimeout(120_000);
       await load(page, sakokuRivalCoreSave(true), 100);
-      // The fixture's seat has not met Japan; the closed chip shows only in a met rival's row.
+      // The fixture's seat has not met India; the closed chip shows only in a met rival's row.
       await meetEveryone(page);
-      await expect(page.locator('[data-testid="closed-chip"]').first()).toHaveText('holding');
+      await openRivals(page);
+      await expect(page.locator('[data-testid="closed-chip"][data-owner="1"]')).toHaveText('holding');
       await expectRaceWhole(page);
       await page.evaluate(() => {
         const g = (window as unknown as GameWindow).legatum.getState(), v = g.views![g.seat];
@@ -93,9 +97,10 @@ for (const size of SIZES) {
     test('a rival sees a held vow: the chip says holding', async ({ page }) => {
       test.setTimeout(120_000);
       await load(page, sakokuRivalCoreSave(false), 100);
-      // The fixture's seat has not met Japan; the closed chip shows only in a met rival's row.
+      // The fixture's seat has not met India; the closed chip shows only in a met rival's row.
       await meetEveryone(page);
-      await expect(page.locator('[data-testid="closed-chip"]').first()).toHaveText('holding');
+      await openRivals(page);
+      await expect(page.locator('[data-testid="closed-chip"][data-owner="1"]')).toHaveText('holding');
       await expectRaceWhole(page);
       await shot(page, size, '6-rival-holding');
     });

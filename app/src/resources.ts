@@ -76,11 +76,6 @@ const YIELD_WORD: [keyof Yields, string][] = [
   ['science', 'Science'],
 ];
 
-/** "+1 Production" */
-function bonusText(r: Resource, b: Yields = RESOURCE_INFO[r].bonus): string {
-  return YIELD_WORD.filter(([k]) => b[k]).map(([k, w]) => `+${b[k]} ${w}`).join(', ');
-}
-
 /** "Uses 1 Iron" */
 export const needText = (r: Resource): string => `Uses 1 ${RESOURCE_INFO[r].name}`;
 
@@ -209,9 +204,17 @@ export const supplyRuleText = (r: Resource, faction?: string): string => `Each $
 export function resourceBenefitLines(r: Resource, known: readonly TechId[], faction?: string): string[] {
   const info = RESOURCE_INFO[r];
   const gain = nileYields(faction, improvementGain(r, known));
-  const lines = YIELD_WORD.some(([k]) => gain[k]) ? [`${bonusText(r, gain)} with ${aWorks(r)}`] : info.class === 'Strategic' ? [] : ['Nothing to build here: you have no Production'];
+  const bonus = YIELD_WORD.filter(([k]) => gain[k]).map(([k, word]) => `+${gain[k]} ${word}`).join(', ');
+  const lines = bonus ? [`${bonus} with ${aWorks(r)}`] : info.class === 'Strategic' ? [] : [emptyBonusLine(r, faction)];
   if (info.class === 'Strategic') lines.push(`Supplies ${supplyPerDeposit(faction)} ${info.name} inside your borders, ${supplyPerDeposit(faction) + supplyPerMine(faction)} with ${aWorks(r)}`);
   return lines;
+}
+
+/** Why a resource gives this faction nothing to build: Egypt has no Production, the Inca use no Gold (core `improvements::gives_nothing`). */
+function emptyBonusLine(r: Resource, faction?: string): string {
+  // Steam Power gives every Mine +1 Production, so a Copper Mine is worth building for the Inca from then on.
+  if (faction === 'Inca') return r === 'Copper' ? `Nothing to build here until ${TECH_NAME.SteamPower}: the Inca use no Gold` : 'Nothing to build here: the Inca use no Gold';
+  return 'Nothing to build here: you have no Production';
 }
 
 /** "Coal: revealed by Machine Tools" for strategic resources the viewer can't see yet. */
@@ -259,9 +262,11 @@ export function tileYields(faction: Faction, tile: Pick<TileView, 'terrain' | 'r
   return nileYields(faction, { food: t.food + riverFood + b.food, production: t.production + b.production, gold: t.gold + b.gold, science: t.science + b.science });
 }
 
-/** The Nile (core `economy::nile`): Egypt's Food gains 50% and it has no Production. Other factions' yields pass through. */
+/** The Nile (core `economy::nile`) and Inca Mit'a (core `economy::mita_city`): Egypt has no Production (+50% Food); Inca has no Gold (+25% Production). */
 export function nileYields(faction: Faction | string | undefined, y: Yields): Yields {
-  return faction === 'Egypt' ? { ...y, food: Math.floor((y.food * RULES.egyptNileFoodPercent) / 100), production: 0 } : y;
+  if (faction === 'Egypt') return { ...y, food: Math.floor((y.food * RULES.egyptNileFoodPercent) / 100), production: 0 };
+  if (faction === 'Inca') return { ...y, production: y.production + Math.floor((y.production * RULES.incaMitaProductionPercent) / 100), gold: 0 };
+  return y;
 }
 
 /** What the viewer has seen of a resource's deposits that it could still take: held by another empire, or nobody's. */

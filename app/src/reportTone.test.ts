@@ -105,6 +105,12 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
   UnitAwakened: [['yours', ev({ type: 'UnitAwakened', unit: 7, owner: 0, unit_kind: 'Archer', at }), 'neutral']],
   UnitHealed: [['yours', ev({ type: 'UnitHealed', unit: 7, owner: 0, unit_kind: 'Archer', at }), 'good']],
   AutomationStopped: [['yours', ev({ type: 'AutomationStopped', unit: 7, owner: 0, at, reason: 'EnemySighted' }), 'neutral']],
+  CampaignEnded: [
+    ['has fallen', ev({ type: 'CampaignEnded', owner: 0, city: 4, city_name: 'Gergovia', reason: 'Taken', turns: 5, lost: 1 }), 'good'],
+    ['all 4 units fell', ev({ type: 'CampaignEnded', owner: 0, city: 4, city_name: 'Gergovia', reason: 'Defeated', turns: 5, lost: 4 }), 'bad'],
+    ['at Peace', ev({ type: 'CampaignEnded', owner: 0, city: 4, city_name: 'Gergovia', reason: 'Peace', turns: 2, lost: 0 }), 'neutral'],
+  ],
+  CampaignStalled: [['has stalled', ev({ type: 'CampaignStalled', owner: 0, city: 4, city_name: 'Gergovia' }), 'bad']],
   UnitMoved: [['moved', ev({ type: 'UnitMoved', unit: 9, owner: 2, from: at, to: { q: 4, r: 1 } }), 'neutral']],
   MoveBlocked: [
     ['your move stopped', ev({ type: 'MoveBlocked', unit: 7, owner: 0, at, toward: at, reason: 'move stopped after 2 blocked turns: blocked' }), 'bad'],
@@ -244,6 +250,10 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
     ['yours', ev({ type: 'TreatiseBegun', player: 0, era: 2, price: 360, paid: 120 }), 'neutral'],
     ['theirs', ev({ type: 'TreatiseBegun', player: 2, era: 2, price: 360, paid: 120 }), 'neutral'],
   ],
+  TributeBegun: [
+    ['yours', ev({ type: 'TributeBegun', player: 0, era: 2, price: 320 }), 'neutral'],
+    ['theirs', ev({ type: 'TributeBegun', player: 2, era: 2, price: 320 }), 'neutral'],
+  ],
   LevyEnded: [
     ['yours', ev({ type: 'LevyEnded', player: 0 }), 'good'],
     ['theirs', ev({ type: 'LevyEnded', player: 2 }), 'neutral'],
@@ -291,6 +301,10 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
   SwarmUnleashed: [
     ['yours', ev({ type: 'SwarmUnleashed', player: 0, cities: [{ city: 1, lost: 20, population: 5, tiles: 20 }] }), 'good'],
     ['theirs', ev({ type: 'SwarmUnleashed', player: 2, cities: [{ city: 5, lost: 20, population: 5, tiles: 20 }] }), 'neutral'],
+  ],
+  ScorchedEarth: [
+    ['yours', ev({ type: 'ScorchedEarth', player: 0, improvements_destroyed: 20, strategic_destroyed: 2 }), 'good'],
+    ['theirs', ev({ type: 'ScorchedEarth', player: 2, improvements_destroyed: 20, strategic_destroyed: 2 }), 'neutral'],
   ],
   SignalBroadcast: [
     ['yours', ev({ type: 'SignalBroadcast', from: 0, receivers: [2], techs_each: 3 }), 'good'],

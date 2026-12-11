@@ -411,7 +411,13 @@ impl Game {
         {
             return Rc::clone(view);
         }
-        let view = Rc::new(player_view(&self.session.state, p));
+        let mut view = player_view(&self.session.state, p);
+        // These forecasts preview the player's own orders, and an order of the player's takes a
+        // unit out of its campaign before it fights, so its Prepared assault never applies.
+        for u in view.units.iter_mut().filter(|u| u.owner == p) {
+            u.prepared = false;
+        }
+        let view = Rc::new(view);
         self.forecast_view
             .replace(Some((p, self.state_change, Rc::clone(&view))));
         view
@@ -1051,13 +1057,42 @@ pub(crate) fn suggest_deal_with_resources(
     let requester_view = player_view(&session.state, from_id);
     let to_team = ai_view.team;
     let from_team = ai_view.team_of(from_id);
-    let max_payer_gold = ai_view
-        .players
-        .iter()
-        .find(|p| p.id == from_id)
-        .map_or(0, |p| p.gold)
-        .max(0);
-    let max_receiver_gold = ai_view.economy.gold.max(0);
+    let off = session.state.setup.rule_experiments.faction_rules_off;
+    let from_no_gold =
+        legatum_core::data::no_gold_rules(off, session.state.player(from_id).faction);
+    let to_team_no_gold =
+        session.state.players.iter().any(|p| {
+            p.team == to_team && p.alive && legatum_core::data::no_gold_rules(off, p.faction)
+        });
+    let no_gold_deal = from_no_gold || to_team_no_gold;
+    if no_gold_deal
+        && (clamped_gpt != 0
+            || (kind == legatum_core::diplomacy::TreatyKind::Trade && resources.is_empty()))
+    {
+        return DealSuggestionJson {
+            acceptable: false,
+            gold: 0,
+            affordable: false,
+            no_answer: false,
+            unavailable: false,
+            reason: None,
+        };
+    }
+    let max_payer_gold = if no_gold_deal {
+        0
+    } else {
+        ai_view
+            .players
+            .iter()
+            .find(|p| p.id == from_id)
+            .map_or(0, |p| p.gold)
+            .max(0)
+    };
+    let max_receiver_gold = if no_gold_deal {
+        0
+    } else {
+        ai_view.economy.gold.max(0)
+    };
     match brain.suggest_deal_gold_with_resources(
         &ai_view,
         from_team,
@@ -1067,14 +1102,27 @@ pub(crate) fn suggest_deal_with_resources(
         max_payer_gold,
         max_receiver_gold,
     ) {
-        legatum_ai::DealSuggestion::Accepted { gold, affordable } => DealSuggestionJson {
-            acceptable: true,
-            gold,
-            affordable,
-            no_answer: false,
-            unavailable: false,
-            reason: None,
-        },
+        legatum_ai::DealSuggestion::Accepted { gold, affordable } => {
+            if no_gold_deal && gold != 0 {
+                DealSuggestionJson {
+                    acceptable: false,
+                    gold: 0,
+                    affordable: false,
+                    no_answer: false,
+                    unavailable: false,
+                    reason: None,
+                }
+            } else {
+                DealSuggestionJson {
+                    acceptable: true,
+                    gold,
+                    affordable,
+                    no_answer: false,
+                    unavailable: false,
+                    reason: None,
+                }
+            }
+        }
         legatum_ai::DealSuggestion::Refused { reason } => DealSuggestionJson {
             acceptable: false,
             gold: 0,
@@ -1824,6 +1872,82 @@ mod tests {
     }
 
     #[test]
+    fn suggest_deal_gold_enforces_mixed_team_inca_direction() {
+        use legatum_core::{PlayerId, TeamId};
+
+        // Case 1: Mixed proposer team (P0 Rome + P1 Inca on Team 0) proposing Trade to non-Inca AI
+        // (P2 Athens on Team 1).
+        let mut setup = GameSetup::standard(11, [Faction::Rome, Faction::Inca]);
+        setup.deals = true;
+        setup.players[0].team = TeamId(0);
+        setup.players[1].team = TeamId(0);
+        setup.players[2].faction = Faction::Athens;
+        setup.players[2].team = TeamId(1);
+        let mut game = Game::from_setup_json(&json::setup_to_value(&setup).to_string()).unwrap();
+        game.session
+            .state
+            .diplomacy
+            .as_mut()
+            .unwrap()
+            .meet(TeamId(0), TeamId(1));
+        game.session.state.player_mut(PlayerId(0)).gold = 500;
+        game.session.state.player_mut(PlayerId(2)).gold = 500;
+
+        // P0 (Rome) with an Inca teammate CAN legally quote a Gold/GPT Trade with non-Inca AI.
+        let rome_trade: Value =
+            serde_json::from_str(&game.suggest_deal_gold_json(0, 2, "Trade", 1).unwrap()).unwrap();
+        assert_eq!(
+            rome_trade["acceptable"],
+            Value::Bool(true),
+            "Rome proposer with an Inca teammate must retain legal Gold trade quote: {rome_trade}"
+        );
+        assert!(
+            rome_trade["gold"].as_i64().unwrap() < 0,
+            "Rome proposer offering 1 GPT should receive a non-zero lump-sum Gold quote: {rome_trade}"
+        );
+
+        // P1 (Inca) with a Rome teammate MUST NOT receive a Gold/GPT quote.
+        let inca_trade: Value =
+            serde_json::from_str(&game.suggest_deal_gold_json(1, 2, "Trade", 1).unwrap()).unwrap();
+        assert_eq!(
+            inca_trade["acceptable"],
+            Value::Bool(false),
+            "Inca proposer on a mixed team must be refused Gold/GPT Trade quote: {inca_trade}"
+        );
+        assert_eq!(inca_trade["gold"], Value::from(0));
+
+        // Case 2: Non-Inca proposer (P0 Rome on Team 0) proposing to a mixed recipient team
+        // (P2 Athens AI + P3 Inca AI on Team 1). Core forbids Gold when ANY living member of the
+        // recipient team is Inca.
+        let mut setup2 = GameSetup::standard(13, [Faction::Rome, Faction::Egypt]);
+        setup2.deals = true;
+        setup2.players[0].team = TeamId(0);
+        setup2.players[2].faction = Faction::Athens;
+        setup2.players[2].team = TeamId(1);
+        setup2.players[3].faction = Faction::Inca;
+        setup2.players[3].team = TeamId(1);
+        let mut game2 = Game::from_setup_json(&json::setup_to_value(&setup2).to_string()).unwrap();
+        game2
+            .session
+            .state
+            .diplomacy
+            .as_mut()
+            .unwrap()
+            .meet(TeamId(0), TeamId(1));
+        game2.session.state.player_mut(PlayerId(0)).gold = 500;
+        game2.session.state.player_mut(PlayerId(2)).gold = 500;
+
+        let to_mixed_trade: Value =
+            serde_json::from_str(&game2.suggest_deal_gold_json(0, 2, "Trade", 1).unwrap()).unwrap();
+        assert_eq!(
+            to_mixed_trade["acceptable"],
+            Value::Bool(false),
+            "recipient team with a living Inca teammate must refuse Gold/GPT Trade quote: {to_mixed_trade}"
+        );
+        assert_eq!(to_mixed_trade["gold"], Value::from(0));
+    }
+
+    #[test]
     fn legacy_plain_and_experimental_hard_saves_and_tapes_load_and_replay() {
         use std::collections::BTreeMap;
         // Historical Rules 106 setups (before #1022): plain Hard (no `experimental` key) and
@@ -1834,12 +1958,12 @@ mod tests {
             (
                 false,
                 2_449_366_369_708_347_003u64,
-                2_823_298_095_438_888_106u64,
+                1_538_540_622_313_810_522u64,
             ),
             (
                 true,
                 17_452_456_952_397_912_727u64,
-                12_038_093_652_710_007_718u64,
+                1_571_193_248_171_614_854u64,
             ),
         ] {
             let mut setup = GameSetup::all_ai(7_100_010);
@@ -2404,6 +2528,26 @@ mod tests {
             to_json(&player_view(&game.session.state, PlayerId(0))).unwrap()
         );
         assert_ne!(to_json(&*first).unwrap(), to_json(&*after).unwrap());
+    }
+
+    #[test]
+    fn forecasts_drop_the_prepared_assault_a_manual_order_gives_up() {
+        let setup = standard_setup_json("7", "India", "Byzantium", "A", "B").unwrap();
+        let mut game = Game::from_setup_json(&setup).unwrap();
+        let id = game
+            .session
+            .state
+            .units
+            .values()
+            .find(|u| u.owner == PlayerId(0))
+            .unwrap()
+            .id;
+        game.session.state.units.get_mut(&id).unwrap().prepared = true;
+        game.invalidate_view();
+        let view = game.forecast_view(PlayerId(0));
+        assert!(!view.units.iter().find(|u| u.id == id).unwrap().prepared);
+        let plain = player_view(&game.session.state, PlayerId(0));
+        assert!(plain.units.iter().find(|u| u.id == id).unwrap().prepared);
     }
 
     /// Lobby setups: solo on a small map with per-AI difficulty. Normal is omitted from JSON (old
@@ -3003,6 +3147,41 @@ mod bicycle_two_tests {
 #[wasm_bindgen]
 pub fn explore_step(view_json: &str, unit: u32) -> Result<String, JsError> {
     js(explore_step_json(view_json, unit))
+}
+
+/// A player campaign's orders for this turn and its phase (#1431): Hard's tactical planner
+/// pinned on `city`, for exactly the `members` (a JSON array of unit ids), planned only from the
+/// seat's own fogged view. Stateless: a fresh Hard brain each call.
+#[wasm_bindgen]
+pub fn campaign_orders(view_json: &str, city: u32, members_json: &str) -> Result<String, JsError> {
+    js(guard(|| {
+        campaign_orders_json(view_json, city, members_json)
+    }))
+}
+
+pub fn campaign_orders_json(
+    view_json: &str,
+    city: u32,
+    members_json: &str,
+) -> Result<String, String> {
+    let view: PlayerView =
+        serde_json::from_str(view_json).map_err(|e| format!("invalid view: {e}"))?;
+    let members: Vec<legatum_core::UnitId> =
+        serde_json::from_str(members_json).map_err(|e| format!("invalid members: {e}"))?;
+    let city = legatum_core::CityId(city);
+    let faction = view
+        .players
+        .iter()
+        .find(|p| p.id == view.me)
+        .map(|p| p.faction)
+        .ok_or("the view has no player for its seat")?;
+    let brain = legatum_ai::ScriptedBrain::with_difficulty(
+        faction,
+        0,
+        view.me,
+        legatum_core::AiDifficulty::Hard,
+    );
+    to_json(&brain.campaign_plan(&view, city, &members))
 }
 
 /// The in-game advisor: what a Hard AI would order for this seat this turn, planned only from the

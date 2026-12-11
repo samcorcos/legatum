@@ -588,8 +588,8 @@ fn search_options_parse() {
     );
     assert!(SearchConfig::parse("omniscient").unwrap().omniscient);
     assert!(SearchConfig::parse("zz=1").is_err());
-    let c = SearchConfig::parse("w,g,f,s,sh=6,x,xh=5,xc").unwrap();
-    assert_eq!(c.label(), "k3h20d4-w-g-f-s6-x5c");
+    let c = SearchConfig::parse("w,g,f,s,sh=6").unwrap();
+    assert_eq!(c.label(), "k3h20d4-w-g-f-s6");
     assert_eq!(SearchConfig::default().label(), "k3h20d4");
     let c = SearchConfig::parse("h=end,o,oh=80,v=3,t").unwrap();
     assert_eq!(c.label(), "k3hendd4-o80-v3-t");
@@ -1227,6 +1227,83 @@ fn determinize_preserves_gpt_deals_income_expiry_and_war_cancellation() {
     assert!(det_war.at_war(p0, p1));
     assert!(det_war.diplomacy.as_ref().unwrap().gpt_deals.is_empty());
     let _ = TreatyKind::OpenBorders;
+}
+
+#[test]
+fn determinize_preserves_resource_deals_supply_expiry_and_war_cancellation() {
+    use legatum_core::diplomacy::ActiveResourceDeal;
+    use legatum_core::{Order, Resource, TeamId};
+
+    let mut setup = GameSetup::all_ai(11);
+    setup.deals = true;
+    setup.players.truncate(3);
+    let mut state = legatum_core::game::new_game(&setup);
+    let p0 = PlayerId(0);
+    let p1 = PlayerId(1);
+    let p2 = PlayerId(2);
+    // Establish contact and add an active 2-turn Iron lease from p1 to p0, plus a private
+    // p1->p2 lease that p0 must not see.
+    if let Some(d) = state.diplomacy.as_mut() {
+        d.contacts = None;
+        d.resource_deals.push(ActiveResourceDeal {
+            from: p1,
+            to: p0,
+            resource: Resource::Iron,
+            amount: 1,
+            turns_left: 2,
+        });
+        d.resource_deals.push(ActiveResourceDeal {
+            from: p1,
+            to: p2,
+            resource: Resource::Iron,
+            amount: 1,
+            turns_left: 5,
+        });
+    }
+
+    let view = player_view(&state, p0);
+    assert_eq!(view.diplomacy.resource_deals.len(), 1);
+    let prior = prior_map(&view, 7);
+    let det = determinize(&view, &prior, 7);
+
+    // Determinized state preserves p0's visible resource lease and excludes third-party leases.
+    let det_deals = &det.diplomacy.as_ref().unwrap().resource_deals;
+    assert_eq!(det_deals.len(), 1);
+    assert_eq!(det_deals[0].from, p1);
+    assert_eq!(det_deals[0].to, p0);
+    assert_eq!(det_deals[0].resource, Resource::Iron);
+    assert_eq!(det_deals[0].amount, 1);
+    assert_eq!(det_deals[0].turns_left, 2);
+
+    // Expiry: after 2 turns, the lease decrements and expires cleanly.
+    let (det_t1, _) = resolve_turn(&det, &BTreeMap::new());
+    assert_eq!(det_t1.diplomacy.as_ref().unwrap().resource_deals.len(), 1);
+    assert_eq!(
+        det_t1.diplomacy.as_ref().unwrap().resource_deals[0].turns_left,
+        1
+    );
+    let (det_t2, _) = resolve_turn(&det_t1, &BTreeMap::new());
+    assert!(det_t2.diplomacy.as_ref().unwrap().resource_deals.is_empty());
+
+    // Cancellation on War: declaring war cancels the determinized resource lease immediately.
+    let mut war_orders = BTreeMap::new();
+    war_orders.insert(
+        p0,
+        vec![Order::DeclareWar {
+            against: TeamId(1),
+            breach: false,
+        }],
+    );
+    let (det_war, _) = resolve_turn(&det, &war_orders);
+    assert!(det_war.at_war(p0, p1));
+    assert!(
+        det_war
+            .diplomacy
+            .as_ref()
+            .unwrap()
+            .resource_deals
+            .is_empty()
+    );
 }
 
 #[test]

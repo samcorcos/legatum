@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useCelebration } from '../celebrate/MomentLane';
 import { useCombatFx } from '../feel';
+import { centerOnWorld, mapViewport } from '../map/camera';
 import { tileOnScreen } from '../map/screenPos';
 import { useGame } from '../store';
 import type { PlayerView } from '../types';
@@ -15,7 +16,8 @@ import { discoveriesUsed } from './advisorDiscovery';
 import { pendingResearchQueue } from '../orders';
 import { advisorSuggestion, eraEntryFromReport, practiceKind, useAdvisor, type AdvisorTarget, type PracticeKind } from './advisorModel';
 import { useCoarsePointer } from './useCoarsePointer';
-import { usePhoneLayout } from './usePhoneLayout';
+import { PHONE_LAYOUT_QUERY, usePhoneLayout } from './usePhoneLayout';
+import { OnOffRow } from './OnOffRow';
 import './Advisor.css';
 
 function productionCard(value?: string): HTMLElement | null {
@@ -88,6 +90,7 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'ping': return first('[data-testid="ping-button"]');
     case 'autoFire': return action(/^Auto-fire from city/i);
     case 'automate': return first('.city-panel [data-advisor="automate"]');
+    case 'openCity': return first('[data-testid="unit-open-city"] button');
     case 'egyptGrow': return first('.city-panel [data-testid="egypt-grow-instead"]', '.city-panel .production-choice[data-item="p:Grow"] button.prod');
     case 'queueBuild': {
       const card = productionCard(target.value);
@@ -116,11 +119,10 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
       ?? first('dialog.tech-modal[open] .tree-node.researching');
     case 'queueTech': {
       const modal = document.querySelector<HTMLElement>('dialog.tech-modal[open]');
-      // On touch, + is always visible and the step says "Tap +", so ring the + button instead of the card (which replaces the path).
-      if (globalThis.matchMedia?.('(hover: none), (pointer: coarse)')?.matches) {
-        const add = [...(modal?.querySelectorAll<HTMLElement>('button.tn-add-queue') ?? [])].find((el) => el.dataset.techAdd === target.value);
-        if (add) return add;
-      }
+      // Ring the + button, not the card: a plain click on the card replaces the research path, so a player who clicks
+      // the ringed card loses the queue and the step asks again. With a mouse the ring keeps the + shown (research.css).
+      const add = [...(modal?.querySelectorAll<HTMLElement>('button.tn-add-queue') ?? [])].find((el) => el.dataset.techAdd === target.value);
+      if (add) return add;
       const node = [...(modal?.querySelectorAll<HTMLElement>('.tree-node') ?? [])].find((el) => el.dataset.tech === target.value);
       return node ?? null;
     }
@@ -183,8 +185,21 @@ function targetRect(target: AdvisorTarget): { x: number; y: number; width: numbe
   if (!r || !r.width || !r.height || r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) return null;
   const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
   if (!hit || !(el === hit || el?.contains(hit))) return null;
-  const pad = 6;
-  return { x: r.x - pad, y: r.y - pad, width: r.width + pad * 2, height: r.height + pad * 2, tile: false };
+  // The ring stays on screen: a control at the window's edge (a phone's End turn) gets a thinner gap on that side.
+  const pad = 6, edge = 3;
+  const left = Math.max(edge, r.x - pad), top = Math.max(edge, r.y - pad);
+  const right = Math.min(innerWidth - edge, r.right + pad), bottom = Math.min(innerHeight - edge, r.bottom + pad);
+  return { x: left, y: top, width: Math.max(right - left, r.width), height: Math.max(bottom - top, r.height), tile: false };
+}
+
+/** A unit's controls that only its full card has: a phone's short unit sheet shows found, fortify, explore and skip. */
+const UNIT_CARD_CONTROLS = new Set<string>(['ranged', 'pillage', 'heal', 'upgrade', 'siege', 'airRecon', 'autoFire', 'promote', 'renameVeteran']);
+
+/** A phone's layers over the map: a tile the advisor names that any of them overlaps is not clear to tap. */
+function coveredOnPhone(r: { x: number; y: number; width: number; height: number }): boolean {
+  return [...document.querySelectorAll('.advisor-card, .phone-vp-strip, .phone-sheet, .phone-turn-dock, .map-lenses, .minimap-button, .ping-row')]
+    .map((e) => e.getBoundingClientRect()).filter((b) => b.width && b.height)
+    .some((b) => r.x < b.right && r.x + r.width > b.left && r.y < b.bottom && r.y + r.height > b.top);
 }
 
 /** Leave one hex radius beyond the target tile when placing the card. */
@@ -221,27 +236,47 @@ export function AdvisorRing({ target, still, placed, onTargetKind }: { target: A
   useEffect(() => {
     if (!target) { setRect(null); onKindRef.current?.('default'); return; }
     // Null, not '': a new target whose first measure finds nothing (a tile under a panel) must still clear the old ring.
-    let frame = 0, last: string | null = null, lastKind: TargetAnchorKind | null = null;
+    let frame = 0, last: string | null = null, lastKind: TargetAnchorKind | null = null, marked: HTMLElement | null = null, jumps = 0, jumpedAt = -Infinity;
     const measure = () => {
+      // A control that only shows on hover (a technology's +) stays shown while the advisor points at it.
+      const el = target.kind === 'control' && target.name === 'queueTech' ? targetElement(target) : null;
+      if (el !== marked) { marked?.removeAttribute('data-advisor-target'); el?.setAttribute('data-advisor-target', ''); marked = el; }
       const next = targetRect(target);
       const key = next ? `${next.x},${next.y},${next.width},${next.height}` : '';
       if (key !== last) { last = key; setRect(next); }
+      // A phone's card, race strip, sheet and turn bar cover much of the map: a tile the step names that is hidden
+      // under them (or off screen) is brought into the clear part of the map.
+      // The map's own reveal of a new selection can move it back under a layer, so it is tried again after a pause, a few times at most.
+      if (target.kind === 'tile' && jumps < 3 && performance.now() - jumpedAt > 900 && globalThis.matchMedia?.(PHONE_LAYOUT_QUERY)?.matches && (!next || coveredOnPhone(next))) {
+        jumps++;
+        jumpedAt = performance.now();
+        useGame.getState().jumpTo(target.hex, true);
+      }
       const kind = target.kind === 'control' ? targetAnchorKind(targetElement(target)) : 'default';
       if (kind !== lastKind) { lastKind = kind; onKindRef.current?.(kind); }
       // The map camera can glide and pan; follow it on every frame.
       frame = requestAnimationFrame(measure);
     };
     measure();
-    // A build card or technology further down its list is brought into view once, inside its own panel.
-    const scroll = window.setTimeout(() => {
+    // A build card or technology further down its list is brought into view inside its own panel; checked again
+    // once a phone's sheet has slid up and has its height.
+    const onPhone = !!globalThis.matchMedia?.(PHONE_LAYOUT_QUERY)?.matches;
+    const bringIntoView = () => {
       if (target.kind !== 'control') return;
       const el = targetElement(target), r = el?.getBoundingClientRect();
-      // A tree node can sit cut off at the edge of the tree's own scroll area while still inside the window.
-      const box = el?.closest('.tree-scroll')?.getBoundingClientRect();
-      const clipped = !!box && !!r && (r.top < box.top || r.bottom > box.bottom || r.left < box.left || r.right > box.right);
+      // A phone's unit sheet opens short, with only the unit's main buttons: a lesson about another of its controls
+      // (Ranged attack, Heal, Upgrade...) opens the full card so the control it names is there to ring.
+      if (!el && onPhone && UNIT_CARD_CONTROLS.has(target.name)) document.querySelector<HTMLElement>('.phone-sheet[data-peek] .phone-sheet-grip')?.click();
+      // A tree node, or a build card in a phone's sheet, can sit cut off at the edge of its own scroll area while still inside the window.
+      const box = el?.closest('.tree-scroll, .phone-sheet-body')?.getBoundingClientRect();
+      // A city's pinned head (phone sheet) covers the top of its own scroll area too.
+      const head = el && !el.closest('.cp-head') ? el.closest('.phone-sheet-body')?.querySelector<HTMLElement>('.cp-head') : null;
+      const pinned = head && getComputedStyle(head).position === 'sticky' ? head.getBoundingClientRect() : null;
+      const clipped = !!box && !!r && (r.top < box.top || r.bottom > box.bottom || r.left < box.left || r.right > box.right || (!!pinned && r.top < pinned.bottom));
       if (el && r && (r.top < 0 || r.bottom > innerHeight || clipped || !targetRect(target))) el.scrollIntoView({ block: clipped ? 'nearest' : 'center', inline: 'nearest' });
-    }, 150);
-    return () => { cancelAnimationFrame(frame); window.clearTimeout(scroll); };
+    };
+    const scrolls = (onPhone ? [150, 600] : [150]).map((delay) => window.setTimeout(bringIntoView, delay));
+    return () => { cancelAnimationFrame(frame); scrolls.forEach((t) => window.clearTimeout(t)); marked?.removeAttribute('data-advisor-target'); };
   }, [target?.kind, target?.kind === 'tile' ? `${target.hex.q},${target.hex.r}` : target?.kind === 'control' ? `${target.name}:${target.value}` : '']);
   if (!rect) return null;
   return <div className={`advisor-ring${rect.tile ? ' map-target' : ''}${placed ? ' advisor-ring--place' : ''}${still ? ' still' : ''}`} data-testid="advisor-ring" aria-hidden="true"
@@ -266,6 +301,7 @@ function usePractice() {
   const diplomacyOpen = useGame((s) => s.diplomacyOpen);
   const diplomacyTakeover = useGame((s) => s.diplomacyTakeover);
   const pings = useGame((s) => s.pings);
+  const airHealing = useGame((s) => (view ? s.airHeld[view.me]?.healing?.length ?? 0 : 0));
   const overlays = useOverlays();
   const turn = view?.turn;
   useEffect(() => {
@@ -274,7 +310,9 @@ function usePractice() {
     if (diplomacyOpen || diplomacyTakeover) markSeen('diplomacy', view.turn);
     if (overlays.yields) markSeen('mapYields', view.turn);
     if (pings.some((ping) => ping.from === view.me && ping.turn === view.turn)) markSeen('teamPing', view.turn);
-  }, [citiesOpen, diplomacyOpen, diplomacyTakeover, overlays.yields, pings, view, markSeen]);
+    // Heal on an aircraft is a client hold, not an order, so discoveriesUsed cannot see it.
+    if (airHealing > 0 && !useAdvisor.getState().seen.includes('airHeal')) markSeen('airHeal', view.turn);
+  }, [citiesOpen, diplomacyOpen, diplomacyTakeover, overlays.yields, pings, view, markSeen, airHealing]);
   useEffect(() => {
     if (!view || !orders?.length) return;
     const kinds = orders.filter((_, i) => !errors?.some((e) => e.index === i)).map((o) => practiceKind(o, view)).filter((k): k is PracticeKind => k !== null);
@@ -309,6 +347,7 @@ export function Advisor() {
   const humans = useGame((s) => s.humans);
   const selection = useGame((s) => s.selection);
   const mode = useGame((s) => s.mode);
+  const pingArmed = useGame((s) => s.pingMode);
   const techOpen = useGame((s) => s.techOpen);
   const report = useGame((s) => s.report);
   const reportHistory = useGame((s) => s.reportHistory);
@@ -318,7 +357,7 @@ export function Advisor() {
     (s.client?.kind === 'remote' && s.net?.conn !== 'open'));
   const [blockingOverlay, setBlockingOverlay] = useState(false);
   useEffect(() => {
-    const check = () => setBlockingOverlay(!!document.querySelector('[data-game-overlay]:not([data-dismissible])'));
+    const check = () => setBlockingOverlay(!!document.querySelector('[data-game-overlay]:not([data-dismissible]), .campaign-launch, .campaign-dispatch'));
     check();
     const observer = new MutationObserver(check);
     observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-game-overlay', 'data-dismissible'] });
@@ -346,7 +385,7 @@ export function Advisor() {
     ?? document.querySelector<HTMLElement>('.phone-turn-dock button[aria-label^="Next decision"]')?.textContent?.trim() ?? undefined;
   // Nothing to plan while the card is hidden (a takeover, the Guide, a paused game): the plan runs the engine.
   const advice = view && !hidden ? advisorSuggestion({ view, orders: orders[seat] ?? [], errors: errors[seat], selection,
-    humans: humans.length, remote: client?.kind === 'remote', canPing: useGame.getState().canPing(), canSuggestDeal: canQuoteDeal(client), discoveryTurn, yieldsVisible: overlays.yields, touch, phone, touchQueue, techOpen, mode, turnLabel, placingTile, placingBuild, local: useGame.getState(),
+    humans: humans.length, remote: client?.kind === 'remote', canPing: useGame.getState().canPing(), pingArmed, canSuggestDeal: canQuoteDeal(client), discoveryTurn, yieldsVisible: overlays.yields, touch, phone, touchQueue, techOpen, mode, turnLabel, placingTile, placingBuild, local: useGame.getState(),
     researchQueueDrained: report?.events[seat]?.some((event) => event.type === 'ResearchQueueAdvanced' && event.player === view.me && event.next === null),
     events: report?.turn === view.turn - 1 ? report.events[seat] : [],
     eraUp: eraEntryFromReport(report, view, seat, reportHistory),
@@ -366,6 +405,9 @@ export function Advisor() {
   const supportCity = !hidden && suggestion?.id.startsWith('tip:support:') && suggestion.current === 1 ? suggestion.steps[1]?.target : null;
   useEffect(() => { if (supportCity?.kind === 'tile') useGame.getState().jumpTo(supportCity.hex); }, [supportCity?.kind === 'tile' ? `${supportCity.hex.q},${supportCity.hex.r}` : null]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (tipKey && view) noteTip(tipKey, view.turn); }, [tipKey, view?.turn, noteTip]);
+  const showing = !hidden && suggestion ? suggestion.id : null;
+  useEffect(() => { useAdvisor.setState({ showing }); return () => useAdvisor.setState({ showing: null }); }, [showing]);
+  useEffect(() => { useAdvisor.setState({ quiet: hidden }); return () => useAdvisor.setState({ quiet: true }); }, [hidden]);
   const [modal, setModal] = useState<HTMLDialogElement | null>(null);
   useEffect(() => {
     if (!techOpen) { setModal(null); return; }
@@ -385,6 +427,10 @@ export function Advisor() {
   const [placeRect, setPlaceRect] = useState<{ left: number; top: number; width: number } | null>(null);
   const inPlacement = !!placingBuild && !modal;
   useEffect(() => { setCardTop(null); setCardLeft(null); setPlaceRect(null); }, [suggestion?.id, suggestion?.current, inPlacement]);
+  // The card that last nudged the map to show the units it names: once per card and screen edge, so the player keeps the camera.
+  const panned = useRef<string | null>(null);
+  // When the current card first showed at this edge: the nudge comes only then, never while the player is panning later.
+  const shownAt = useRef<{ id: string; at: number } | null>(null);
   useLayoutEffect(() => {
     if (hidden || !suggestion) return;
     let frame = 0, previous = '';
@@ -405,6 +451,11 @@ export function Advisor() {
           previous = 'none';
           setPlaceRect(null);
         }
+      } else if (el && globalThis.matchMedia?.(PHONE_LAYOUT_QUERY)?.matches) {
+        // A phone keeps the card in its slot under the race strip (phoneLayout.css): the map moves what it names into
+        // view below it, and a card that dodged lower would cover the sheet with the control it asks for.
+        if (cardTop !== null) setCardTop(null);
+        if (cardLeft !== null) setCardLeft(null);
       } else if (el) {
         const box = el.getBoundingClientRect();
         const step = suggestion.steps[suggestion.current];
@@ -427,12 +478,22 @@ export function Advisor() {
         // Also keep clear of the map tools and the player's own cities with their banners (drawn above the tile).
         const selectedControl = selection?.kind === 'city' ? document.querySelector('.city-panel [data-advisor="automate"]')?.getBoundingClientRect() ?? null : null;
         const tools = document.querySelector('.map-lenses')?.getBoundingClientRect() ?? null;
+        // The docked Settle legend floats above the bar and is outside the bar's measured box.
+        const legendBox = document.querySelector('.map-lenses[data-docked="true"] .lens-legend')?.getBoundingClientRect();
+        const legend = legendBox && legendBox.width > 0 && legendBox.height > 0 ? legendBox : null;
         const ownCities = (view?.cities ?? []).filter((c) => c.owner === view?.me).map((c) => tileOnScreen(c.pos))
           .filter((p): p is NonNullable<typeof p> => !!p).map((p) => new DOMRect(p.x - 1.3 * p.radius, p.y - 2.3 * p.radius, 2.6 * p.radius, 3.3 * p.radius));
-        const blockers = [target, selectedTile, selectedControl, heldTile, tools, ...ownCities].filter((r): r is DOMRect => !!r && r.width > 0 && r.right > box.left && r.left < box.right);
+        // Units the card names (an early war's enemy army) stay in view where they can, like the player's own cities.
+        // A city it names keeps its whole banner (name, star and Build run right of the tile) in view.
+        const ownAt = (h: { q: number; r: number }) => (view?.cities ?? []).some((c) => c.owner === view?.me && c.pos.q === h.q && c.pos.r === h.r);
+        const named = (suggestion.keepClear ?? []).map((h) => ({ city: ownAt(h), p: tileOnScreen(h) })).filter((n): n is { city: boolean; p: NonNullable<typeof n.p> } => !!n.p)
+          .map(({ city, p }) => city ? new DOMRect(p.x - 2.3 * p.radius, p.y - 2.3 * p.radius, 4.6 * p.radius, 3.3 * p.radius)
+            : new DOMRect(p.x - p.radius, p.y - 1.6 * p.radius, 2 * p.radius, 2.6 * p.radius));
+        const every = [target, selectedTile, selectedControl, heldTile, tools, legend, ...ownCities, ...named].filter((r): r is DOMRect => !!r && r.width > 0);
+        const blockers = every.filter((r) => r.right > box.left && r.left < box.right);
         const clearOf = (rects: DOMRect[]) => (top: number) => rects.every((r) => top + box.height + 8 <= r.top || top >= r.bottom + 8);
-        // The step's target and the selection must stay visible; the rest is avoided when there is room.
-        const must = blockers.filter((r) => r === target || r === selectedTile || r === selectedControl || r === heldTile);
+        // Keep the step target, the selection, and an open Settle legend and its controls visible.
+        const must = blockers.filter((r) => r === target || r === selectedTile || r === selectedControl || r === heldTile || r === legend || (legend !== null && r === tools));
         const home = 76;
         const floor = innerHeight - box.height - 8;
         // A tile target takes the side away from the middle of the window; other steps keep the usual slot.
@@ -442,26 +503,59 @@ export function Advisor() {
         const options = [...tileTops, home, ...blockers.map((r) => r.bottom + 12), ...blockers.map((r) => r.top - 12 - box.height)]
           .filter((top) => top >= 64 && top <= floor);
         const cities = blockers.filter((r) => r !== tools);
-        const best = options.find(clearOf(blockers)) ?? options.find(clearOf(cities)) ?? options.find(clearOf(must));
+        const best = options.find(clearOf(blockers)) ?? (legend ? undefined : options.find(clearOf(cities))) ?? options.find(clearOf(must));
         let next = best === undefined || best === home ? null : Math.round(best);
         // No height clears every banner: try either map edge at the usual height.
         let nextLeft: number | null = null;
         // Judged for the CSS slot (the centre), not the card's current place, so it cannot flip back and forth.
-        const every = [target, selectedTile, selectedControl, heldTile, tools, ...ownCities].filter((r): r is DOMRect => !!r && r.width > 0);
         const slot = innerWidth / 2 - box.width / 2;
-        const atSlot = every.filter((r) => r.right > slot && r.left < slot + box.width);
-        const slotOptions = [home, ...atSlot.map((r) => r.bottom + 12), ...atSlot.map((r) => r.top - 12 - box.height)].filter((top) => top >= 64 && top <= floor);
-        if (atSlot.length && !slotOptions.find(clearOf(atSlot))) {
-          // The edges belong to the free map: never slide over the Victory race sidebar, minimap, or an open unit or city panel.
-          const panels = [...document.querySelectorAll('.game .leader-ribbon, .game .lr-popover, .game .sidebar-goal, .game .turn-action-dock, .minimap, .unit-panel, .city-panel')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
+        const slotFits = (rects: DOMRect[]) => {
+          const atSlot = rects.filter((r) => r.right > slot && r.left < slot + box.width);
+          const slotOptions = [home, ...atSlot.map((r) => r.bottom + 12), ...atSlot.map((r) => r.top - 12 - box.height)].filter((top) => top >= 64 && top <= floor);
+          return !atSlot.length || !!slotOptions.find(clearOf(atSlot));
+        };
+        // Named units count when an edge can clear them too; otherwise the card places as if they were not named.
+        const others = every.filter((r) => !named.includes(r));
+        if (!slotFits(every)) {
+          // The edges belong to the free map: never slide over the Victory race sidebar, This Turn, minimap, or an open unit or city panel.
+          const panels = [...document.querySelectorAll('.game .leader-ribbon, .game .lr-popover, .game .sidebar-goal, .game .turn-action-dock, .game .turn-details, .minimap, .unit-panel, .city-panel')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
           const edgeTops = [home, ...panels.map((r) => Math.round(r.bottom + 12))].filter((top, i, a) => top >= 64 && top <= floor && a.indexOf(top) === i);
-          for (const edgeTop of edgeTops) {
-            const candidate = cardEdgePosition([...every, ...panels], box.width, box.height, innerWidth, edgeTop);
-            if (candidate !== null) {
-              nextLeft = candidate;
-              next = edgeTop === home ? null : edgeTop;
-              break;
+          const passes = named.length && !slotFits(others) ? [every, others] : [every];
+          search: for (const rects of passes) {
+            for (const edgeTop of edgeTops) {
+              const candidate = cardEdgePosition([...rects, ...panels], box.width, box.height, innerWidth, edgeTop);
+              if (candidate !== null) {
+                nextLeft = candidate;
+                next = edgeTop === home ? null : edgeTop;
+                break search;
+              }
             }
+          }
+        }
+        // At an edge over units it names (no place clears them all), nudge the map once so they stand beside the card.
+        const viewport = mapViewport();
+        // Once per edge: a panel the steps open moves the card to the other edge, where it may now cover the city.
+        const shown = `${suggestion.id}:${nextLeft === null ? 'slot' : nextLeft < innerWidth / 2 ? 'left' : 'right'}`;
+        if (shownAt.current?.id !== shown) shownAt.current = { id: shown, at: performance.now() };
+        if (nextLeft !== null && named.length && viewport && panned.current !== shown && performance.now() - shownAt.current.at < 600) {
+          const left = nextLeft - box.width / 2, right = nextLeft + box.width / 2, top = next ?? home;
+          const covered = named.filter((r) => r.right + 8 > left && r.left - 8 < right && r.bottom + 8 > top && r.top - 8 < top + box.height);
+          if (covered.length) {
+            panned.current = shown;
+            let shift = nextLeft < innerWidth / 2 ? right + 8 - Math.min(...covered.map((r) => r.left)) : left - 8 - Math.max(...covered.map((r) => r.right));
+            // The step's tile keeps the clear margin the map's selection reveal wants from the side panels
+            // (`MapCanvas` hudObstacles), so a click on it next does not move the map a second time.
+            const at = step?.target?.kind === 'tile' ? tileOnScreen(step.target.hex) : null;
+            if (at) {
+              const margin = Math.max(100, 2.5 * at.radius);
+              for (const r of document.querySelectorAll('.game .report, .game .vp, .game .seatbar, .game .left-dock > *, .game .minimap, .game .map-lenses')) {
+                const b = r.getBoundingClientRect();
+                if (!b.width || b.bottom + 10 <= at.y - margin || b.top - 10 >= at.y + margin) continue;
+                if (shift > 0 && b.left >= at.x) shift = Math.min(shift, b.left - 10 - margin - at.x);
+                if (shift < 0 && b.right <= at.x) shift = Math.max(shift, b.right + 10 + margin - at.x);
+              }
+            }
+            if (Math.sign(shift) === (nextLeft < innerWidth / 2 ? 1 : -1)) centerOnWorld(viewport.x - shift / viewport.zoom, viewport.y, true);
           }
         }
         if (next !== cardTop) setCardTop(next);
@@ -507,7 +601,9 @@ export function Advisor() {
         <h3>{seal}<span>{suggestion.title}</span></h3>
         <p>{suggestion.why}</p>
         {/* The how-it-works line is for reading before acting: step 1 only, so later steps leave the map clear. */}
-        {suggestion.detail && suggestion.current === 0 && <p className="advisor-detail">{suggestion.detail}</p>}
+        {/* Once a unit on the city is in hand (step 1 rings its Open city link) the player has read it: the shorter card
+            then fits beside the map's panels instead of over the selection. */}
+        {suggestion.detail && suggestion.current === 0 && !(step?.target?.kind === 'control' && step.target.name === 'openCity') && <p className="advisor-detail">{suggestion.detail}</p>}
       </div>
       {step && <div className="advisor-step">{suggestion.steps.length > 1 && <span className="advisor-count">Step {suggestion.current + 1} of {suggestion.steps.length}</span>}
         <strong>{stepInstruction(step, effectiveAnchorKind)}</strong>{step.key && <Kbd>{step.key}</Kbd>}{modal && <span className="advisor-dialog-why">{suggestion.why}</span>}
@@ -532,8 +628,10 @@ export function AdvisorSettings() {
   const practised = Object.values(practice).some((n) => (n ?? 0) > 0);
   const [reset, setReset] = useState(false);
   useEffect(() => { if (!reset) return; const t = window.setTimeout(() => setReset(false), 2500); return () => window.clearTimeout(t); }, [reset]);
+  const phone = usePhoneLayout();
   return <div className="hint-settings" onKeyDown={(e) => { if (e.key !== 'Escape') e.stopPropagation(); }}>
-    <label><input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />Show the advisor</label>
+    {phone ? <OnOffRow label="Show the advisor" on={enabled} set={setEnabled} />
+      : <label><input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />Show the advisor</label>}
     <div className="hint-settings-foot"><span>On by default. Steps you already know, like moving a unit, stop showing after a few turns.</span>
       {practised ? <button onClick={() => { resetPractice(); setReset(true); }}>Show every step again</button>
         : reset && <span role="status">Every step will show again.</span>}</div>

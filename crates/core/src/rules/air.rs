@@ -11,7 +11,8 @@
 //! - `Order::AirRecon`: scout any tile within the aircraft's strike range of its city: the tiles
 //!   within `data::RECON_RADIUS` of it are in the team's sight for the next turn only, so a strike
 //!   can be ordered then. Recorded in `settle_recon`, the last step of the ranged phase; the
-//!   aircraft has used its order (no strike that turn) but a Fighter still guards.
+//!   aircraft has used its order (no strike that turn) but a Fighter still guards. A strike scouts
+//!   its target the same way, so a follow-up strike needs no separate Recon.
 //! - `Order::UpgradeAircraft`: upgrade a based aircraft to its newest researched form (a Biplane
 //!   to a Fighter or a Bomber, the player's choice; a Fighter or Bomber to its Stealth form).
 //!
@@ -112,22 +113,33 @@ pub fn lose_city_aircraft(state: &mut GameState, city: CityId, events: &mut Vec<
     }
 }
 
+pub(super) fn mission_plane(order: &Order) -> Option<UnitId> {
+    match *order {
+        Order::AirStrike { plane, .. }
+        | Order::Rebase { plane, .. }
+        | Order::AirRecon { plane, .. }
+        | Order::UpgradeAircraft { plane, .. } => Some(plane),
+        _ => None,
+    }
+}
+
+/// A disband and an air mission compete for the same aircraft's turn.
+pub(super) fn first_air_orders(orders: &[Order]) -> impl Iterator<Item = (usize, UnitId, &Order)> {
+    let mut seen = BTreeSet::new();
+    orders.iter().enumerate().filter_map(move |(index, order)| {
+        let plane = match *order {
+            Order::DisbandUnit { unit } => unit,
+            _ => mission_plane(order)?,
+        };
+        seen.insert(plane).then_some((index, plane, order))
+    })
+}
+
 /// First air order per aircraft in `orders`, keeping only those whose first order is `Rebase`,
 /// keyed by `UnitId` (so iteration is in deterministic aircraft-id order).
 pub(crate) fn first_rebase_orders(orders: &[Order]) -> BTreeMap<UnitId, (CityId, usize)> {
-    let mut seen = BTreeSet::new();
     let mut rebases = BTreeMap::new();
-    for (index, order) in orders.iter().enumerate() {
-        let plane = match order {
-            Order::AirStrike { plane, .. }
-            | Order::Rebase { plane, .. }
-            | Order::AirRecon { plane, .. }
-            | Order::UpgradeAircraft { plane, .. } => *plane,
-            _ => continue,
-        };
-        if !seen.insert(plane) {
-            continue;
-        }
+    for (index, plane, order) in first_air_orders(orders) {
         if let Order::Rebase { to, .. } = *order {
             rebases.insert(plane, (to, index));
         }
@@ -231,12 +243,13 @@ pub(crate) fn validate_orders_with_evacuations(
         (!econ.cities.contains_key(&a.city)).then(|| format!("{} is being razed this turn", c.name))
     };
     for (index, order) in orders.iter().enumerate() {
-        let plane = match order {
-            Order::AirStrike { plane, .. }
-            | Order::Rebase { plane, .. }
-            | Order::AirRecon { plane, .. }
-            | Order::UpgradeAircraft { plane, .. } => *plane,
-            _ => continue,
+        if let Order::DisbandUnit { unit } = order {
+            // Disbands are validated in the unit phase, before purchases.
+            acted.insert(*unit);
+            continue;
+        }
+        let Some(plane) = mission_plane(order) else {
+            continue;
         };
         let owned = own_plane(state, player, plane).is_ok();
         if owned && acted.contains(&plane) {
@@ -367,7 +380,7 @@ fn validate_upgrade(
     Ok((to, cost))
 }
 
-fn own_plane(
+pub(super) fn own_plane(
     state: &GameState,
     player: PlayerId,
     plane: UnitId,
@@ -439,7 +452,7 @@ fn validate_recon(
 }
 
 /// The turn's reconnaissance, the last step of the ranged phase (after strikes, rebases and
-/// upgrades): each valid `Order::AirRecon` records a reveal of its target for the next turn
+/// upgrades; each valid strike then records its own reveal): each valid `Order::AirRecon` records a reveal of its target for the next turn
 /// (`visibility::add_recon_sight`: live only when `state.turn` is one past the recorded turn, so
 /// nothing changes this turn's movement or fire). Reveals older than the turn just played are
 /// dropped here.
@@ -455,21 +468,24 @@ fn settle_recon(
     recons.sort();
     for (plane, player, target) in recons {
         match validate_recon(state, player, plane, target) {
-            Ok(()) => {
-                let recon = AirRecon {
-                    owner: player,
-                    target,
-                    turn,
-                };
-                if !state.air_recons.contains(&recon) {
-                    state.air_recons.push(recon);
-                }
-            }
+            Ok(()) => record_reveal(state, player, target),
             Err(reason) => events.push(Event::OrderFailed {
                 player,
                 reason: format!("Recon by aircraft {} failed: {reason}", plane.0),
             }),
         }
+    }
+}
+
+/// Record a reveal of `target` for `owner` next turn (`visibility::add_recon_sight`), once.
+fn record_reveal(state: &mut GameState, owner: PlayerId, target: Hex) {
+    let recon = AirRecon {
+        owner,
+        target,
+        turn: state.turn,
+    };
+    if !state.air_recons.contains(&recon) {
+        state.air_recons.push(recon);
     }
 }
 
@@ -514,8 +530,58 @@ pub fn resolve_ranged_phase(
 pub(crate) fn resolve_ranged_phase_with_evacuations(
     state: &mut GameState,
     orders: &BTreeMap<PlayerId, &[Order]>,
+    ranged: Vec<(PlayerId, UnitId, Hex)>,
+    evacuated: &BTreeSet<(PlayerId, UnitId)>,
+    events: &mut Vec<Event>,
+) -> Vec<battle::HeldShot> {
+    let mut busy = BTreeSet::new();
+    let held = resolve_air_actions(state, orders, ranged, evacuated, &mut busy, events);
+    heal_resting(state, &busy);
+    held
+}
+
+/// How much a based aircraft regains on a turn it rests (no order, no interception): the same
+/// as a ground unit resting in its own territory, with Mass Mobilisation's bonus.
+pub fn resting_heal(state: &GameState, plane: &Aircraft) -> crate::types::Breakdown {
+    let mut result = crate::types::Breakdown::default();
+    let Some(owner) = owner_of(state, plane) else {
+        return result;
+    };
+    result.add("Resting in its hangar", data::HEAL_TERRITORY);
+    if state
+        .player(owner)
+        .techs
+        .contains(&TechId::MassMobilisation)
+    {
+        result.add("Mass Mobilisation", data::MASS_MOBILISATION_HOME_HEAL);
+    }
+    result
+}
+
+/// Aircraft that had no order this turn and fought no interception heal in their hangar, as a
+/// resting ground unit does (rules 135). Before, an aircraft regained health only on a level-up.
+fn heal_resting(state: &mut GameState, busy: &BTreeSet<UnitId>) {
+    let heals: Vec<(UnitId, i32)> = state
+        .aircraft
+        .iter()
+        .filter(|a| !busy.contains(&a.id) && a.hp < data::UNIT_HP)
+        .map(|a| (a.id, resting_heal(state, a).total))
+        .collect();
+    for (id, heal) in heals {
+        if let Some(a) = find_mut(state, id) {
+            a.hp = (a.hp + heal).min(data::UNIT_HP);
+        }
+    }
+}
+
+/// The air orders of the ranged phase. `busy` collects every aircraft that had an order (valid
+/// or not) or fought an interception, so it does not rest this turn.
+fn resolve_air_actions(
+    state: &mut GameState,
+    orders: &BTreeMap<PlayerId, &[Order]>,
     mut ranged: Vec<(PlayerId, UnitId, Hex)>,
     evacuated: &BTreeSet<(PlayerId, UnitId)>,
+    busy: &mut BTreeSet<UnitId>,
     events: &mut Vec<Event>,
 ) -> Vec<battle::HeldShot> {
     let mut strikes = Vec::new();
@@ -526,6 +592,9 @@ pub(crate) fn resolve_ranged_phase_with_evacuations(
     for (player, list) in orders {
         for order in list.iter() {
             match order {
+                Order::DisbandUnit { unit } => {
+                    seen.insert((*player, *unit));
+                }
                 Order::AirStrike { plane, target } if seen.insert((*player, *plane)) => {
                     strikes.push((*plane, *player, *target));
                 }
@@ -542,6 +611,7 @@ pub(crate) fn resolve_ranged_phase_with_evacuations(
             }
         }
     }
+    busy.extend(seen.iter().map(|(_, plane)| *plane));
     if strikes.is_empty() && rebases.is_empty() && upgrades.is_empty() {
         let held = battle::resolve_ranged(state, &ranged, events);
         settle_recon(state, recons, events);
@@ -566,6 +636,11 @@ pub(crate) fn resolve_ranged_phase_with_evacuations(
                 true
             }
         })
+        .collect();
+    // A strike scouts its target like a Recon, landed or intercepted: the crew saw the area.
+    let struck: Vec<(PlayerId, Hex)> = valid_strikes
+        .iter()
+        .map(|(_, player, target)| (*player, *target))
         .collect();
     let mut used_fighters: BTreeSet<UnitId> = valid_strikes
         .iter()
@@ -643,6 +718,7 @@ pub(crate) fn resolve_ranged_phase_with_evacuations(
     }
     let held = battle::resolve_ranged(state, &ranged, events);
     // Back to the hangars: survivors keep their wounds; the destroyed are gone.
+    busy.extend(ghosts.iter().copied());
     for id in ghosts {
         match state.units.remove(&id) {
             Some(u) => {
@@ -700,6 +776,9 @@ pub(crate) fn resolve_ranged_phase_with_evacuations(
         }
     }
     settle_recon(state, recons, events);
+    for (owner, target) in struck {
+        record_reveal(state, owner, target);
+    }
     held
 }
 
@@ -774,6 +853,135 @@ mod tests {
 
     fn plane_hp(s: &GameState, id: UnitId) -> Option<i32> {
         find(s, id).map(|a| a.hp)
+    }
+
+    #[test]
+    fn aircraft_disband_checks_ownership_and_conflicts_in_order() {
+        let (mut s, home, enemy) = arena();
+        let destination = city(&mut s, 0, hex(6, 2), 2);
+        base_new(&mut s, home, UnitKind::Fighter);
+        base_new(&mut s, enemy, UnitKind::Bomber);
+        let plane = s.aircraft[0].id;
+        let rival = s.aircraft[1].id;
+        let disband = Order::DisbandUnit { unit: plane };
+        let validate = |os: &[Order]| crate::rules::validate_orders(&s, P0, os);
+        assert!(validate(std::slice::from_ref(&disband)).is_empty());
+        let foreign = Order::DisbandUnit { unit: rival };
+        assert_eq!(
+            validate(std::slice::from_ref(&foreign)),
+            validate(&[Order::DisbandUnit {
+                unit: UnitId(u32::MAX)
+            }])
+        );
+        let (next, events) =
+            crate::rules::resolve_turn(&s, &orders(0, vec![disband.clone(), foreign]));
+        assert!(find(&next, plane).is_none());
+        assert!(find(&next, rival).is_some());
+        assert_eq!(
+            events
+                .iter()
+                .filter(|e| matches!(e, Event::UnitDisbanded { unit, owner, reason }
+            if *unit == plane && *owner == P0 && reason == "Disbanded by order"))
+                .count(),
+            1
+        );
+        let rebase = Order::Rebase {
+            plane,
+            to: destination,
+        };
+        for other in [
+            rebase.clone(),
+            Order::AirRecon {
+                plane,
+                target: hex(4, 4),
+            },
+            Order::AirStrike {
+                plane,
+                target: hex(7, 4),
+            },
+            Order::UpgradeAircraft { plane, to: None },
+            disband.clone(),
+        ] {
+            let errors = validate(&[disband.clone(), other.clone()]);
+            assert_eq!(errors.len(), 1, "{errors:?}");
+            assert_eq!(errors[0].index, 1);
+            assert!(
+                validate(&[other, disband.clone()])
+                    .iter()
+                    .any(|e| e.index == 1)
+            );
+        }
+        let (kept, _) = crate::rules::resolve_turn(&s, &orders(0, vec![rebase, disband]));
+        assert_eq!(find(&kept, plane).unwrap().city, destination);
+    }
+
+    #[test]
+    fn aircraft_disband_frees_capacity_and_supply_before_purchases_and_raze() {
+        let (mut s, home, _) = arena();
+        let source = city(&mut s, 0, hex(6, 2), 2);
+        s.cities.get_mut(&source).unwrap().founder = P1;
+        s.player_mut(P0)
+            .techs
+            .extend([TechId::AirPower, TechId::Combustion]);
+        s.player_mut(P0).gold = 5000;
+        let tile = s.map.get_mut(hex(3, 5)).unwrap();
+        tile.owner = Some(P0);
+        tile.city = Some(home);
+        tile.resource = Some(crate::resources::Resource::Oil);
+        tile.improved = true;
+        base_new(&mut s, home, UnitKind::Fighter);
+        base_new(&mut s, home, UnitKind::Fighter);
+        base_new(&mut s, source, UnitKind::Bomber);
+        let scrapped = s.aircraft[0].id;
+        let bomber = s.aircraft[2].id;
+        let disband = Order::DisbandUnit { unit: scrapped };
+        let buy = Order::BuyItem {
+            city: home,
+            item: crate::ProductionItem::Unit {
+                unit: UnitKind::Fighter,
+            },
+        };
+        let view = crate::view::player_view(&s, P0);
+        let oil = view
+            .supply
+            .iter()
+            .find(|r| r.resource == crate::resources::Resource::Oil)
+            .unwrap();
+        assert_eq!(oil.supplied.total, oil.used.total);
+        assert!(hangar_blocker(&s, home).is_some());
+        assert!(!crate::rules::validate_orders(&s, P0, std::slice::from_ref(&buy)).is_empty());
+        assert!(crate::rules::validate_orders(&s, P0, &[buy.clone(), disband.clone()]).is_empty());
+        let rebase = Order::Rebase {
+            plane: bomber,
+            to: home,
+        };
+        let raze = Order::Raze { city: source };
+        for (os, expected) in [
+            (vec![rebase.clone(), disband.clone(), raze.clone()], vec![]),
+            (vec![buy, disband, rebase, raze.clone()], vec![bomber]),
+            (vec![Order::DisbandUnit { unit: bomber }, raze], vec![]),
+        ] {
+            assert_eq!(
+                super::super::cities::projected_raze_lost_aircraft(&s, P0, source, &os),
+                expected
+            );
+            assert_eq!(
+                super::super::cities::projected_raze_lost_aircraft_from_view(&view, source, &os),
+                expected
+            );
+            let (next, events) = crate::rules::resolve_turn(&s, &orders(0, os));
+            let losses: Vec<_> = events
+                .iter()
+                .filter_map(|e| match e {
+                    Event::UnitDestroyed { unit, at, .. } if *at == s.cities[&source].pos => {
+                        Some(*unit)
+                    }
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(losses, expected);
+            assert_eq!(hangar(&next, home).count(), 2);
+        }
     }
 
     #[test]
@@ -1146,6 +1354,66 @@ mod tests {
             ])
             .len(),
             1
+        );
+    }
+
+    #[test]
+    fn a_resting_aircraft_heals_in_its_hangar_and_a_busy_one_does_not() {
+        let (mut s, a, b) = arena();
+        unit(&mut s, 0, UnitKind::Scout, hex(5, 4));
+        base_new(&mut s, a, UnitKind::Bomber);
+        base_new(&mut s, a, UnitKind::Bomber);
+        base_new(&mut s, b, UnitKind::Fighter);
+        let (rest, striker, fighter) = (s.aircraft[0].id, s.aircraft[1].id, s.aircraft[2].id);
+        for a in s.aircraft.iter_mut() {
+            a.hp = 25;
+        }
+        // No order: +20, as a ground unit resting at home.
+        let (next, _) = resolve_tactical_turn(&s, &BTreeMap::new());
+        for id in [rest, striker, fighter] {
+            assert_eq!(plane_hp(&next, id), Some(25 + data::HEAL_TERRITORY));
+        }
+        assert_eq!(
+            resting_heal(&s, find(&s, rest).unwrap()).total,
+            data::HEAL_TERRITORY
+        );
+        // A strike uses the turn, and so does the interception it meets.
+        let (next, _) = resolve_tactical_turn(&s, &strike(striker, hex(7, 4)));
+        assert_eq!(plane_hp(&next, rest), Some(25 + data::HEAL_TERRITORY));
+        assert!(plane_hp(&next, striker).is_none_or(|hp| hp <= 25));
+        assert!(plane_hp(&next, fighter).is_none_or(|hp| hp <= 25));
+        // A rebase or a recon uses the turn too.
+        let other = city(&mut s, 0, hex(3, 1), 2);
+        let (next, _) = resolve_tactical_turn(
+            &s,
+            &orders(
+                0,
+                vec![
+                    Order::Rebase {
+                        plane: rest,
+                        to: other,
+                    },
+                    Order::AirRecon {
+                        plane: striker,
+                        target: hex(6, 4),
+                    },
+                ],
+            ),
+        );
+        assert_eq!(plane_hp(&next, rest), Some(25));
+        assert_eq!(plane_hp(&next, striker), Some(25));
+        // Mass Mobilisation adds its home bonus, and health stops at full.
+        s.player_mut(P0).techs.insert(TechId::MassMobilisation);
+        s.aircraft[0].hp = 95;
+        assert_eq!(
+            resting_heal(&s, find(&s, rest).unwrap()).total,
+            data::HEAL_TERRITORY + data::MASS_MOBILISATION_HOME_HEAL
+        );
+        let (next, _) = resolve_tactical_turn(&s, &BTreeMap::new());
+        assert_eq!(plane_hp(&next, rest), Some(data::UNIT_HP));
+        assert_eq!(
+            plane_hp(&next, striker),
+            Some(25 + data::HEAL_TERRITORY + data::MASS_MOBILISATION_HOME_HEAL)
         );
     }
 

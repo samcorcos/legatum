@@ -375,17 +375,36 @@ impl Planner<'_> {
     pub(crate) fn swarm_weakness_value(&self, city: &legatum_core::view::CityView) -> i32 {
         let v = self.view();
         // A working Egypt's cities build nothing until its tomb stands (`goal_cities.rs`).
-        let retired = self.retired_army_weakness_value(city) + self.tomb_weakness_value(city);
-        if v.team_of(city.owner) == v.team
-            || !v.players.iter().any(|p| {
-                p.id == city.owner
-                    && p.rule() == legatum_core::goals::GoalRule::Swarm
-                    && p.faction_goal_done
-            })
-        {
-            return retired;
+        let mut weakness = self.retired_army_weakness_value(city) + self.tomb_weakness_value(city);
+        if v.team_of(city.owner) == v.team {
+            return weakness;
         }
-        retired + (8 - city.population).max(0) * 15
+        if v.faction_of(city.owner) == Faction::Russia {
+            // A pop-1 Russian city cannot conscript defenders; post-Scorched-Earth Russia has
+            // destroyed its improvements.
+            if city.population <= 1
+                && !v
+                    .rule_experiments
+                    .rule_off(legatum_core::experiments::FactionRule::RussiaConscription)
+            {
+                weakness += 60;
+            }
+            if v.players.iter().any(|p| {
+                p.id == city.owner
+                    && p.rule() == legatum_core::goals::GoalRule::ScorchedEarth
+                    && p.faction_goal_done
+            }) {
+                weakness += 45;
+            }
+        }
+        if v.players.iter().any(|p| {
+            p.id == city.owner
+                && p.rule() == legatum_core::goals::GoalRule::Swarm
+                && p.faction_goal_done
+        }) {
+            weakness += (8 - city.population).max(0) * 15;
+        }
+        weakness
     }
 
     pub(crate) fn saving_wins(&self) -> bool {

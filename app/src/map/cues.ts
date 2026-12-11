@@ -2,6 +2,7 @@
 // ("−24", "Destroyed") for a few seconds, so the outcome reads on the map, not only in the report.
 import { attackerUnit, type Event, type Hex, type PlayerView } from '../types';
 import { hexEq } from '../hex';
+import { interceptionHex, isInterception } from './combatFx';
 
 export interface MapCue {
   hex: Hex;
@@ -11,6 +12,8 @@ export interface MapCue {
   /** Filled in per frame: opacity and upward drift in px. */
   alpha: number;
   rise: number;
+  /** An interception's result: the combat playback says it on its own plate, so this cue is for a map without it. */
+  air?: boolean;
 }
 
 export const CUE_HOLD_MS = 3500;
@@ -31,7 +34,25 @@ export function battleCues(events: Event[], view: PlayerView): MapCue[] {
     }
     cues.push({ hex, text, tone, alpha: 1, rise: 0 });
   };
+  // Aircraft met in the air never stand on the map: their result goes where they met, not on their bases.
+  const inAir = new Set<number>();
   for (const e of events) {
+    if (e.type !== 'Battle' || !isInterception(e) || e.defender.kind !== 'Unit') continue;
+    const striker = attackerUnit(e.attacker);
+    if (striker != null) inAir.add(striker);
+    inAir.add(e.defender.unit);
+    const hex = interceptionHex(e);
+    const fighterLost = e.defender_hp_after <= 0 && e.damage_to_defender > 0;
+    const text = e.attacker_hp_after <= 0 || fighterLost ? 'Shot down' : 'Intercepted';
+    // The bad news is the side that lost an aircraft, or the striker whose strike did not land.
+    const mine = e.attacker_hp_after <= 0 ? team.has(e.attacker_owner) : fighterLost ? team.has(e.defender.owner) : team.has(e.attacker_owner);
+    const at = cues.findIndex((c) => hexEq(c.hex, hex));
+    const cue: MapCue = { hex, text, tone: mine ? 'bad' : 'good', alpha: 1, rise: 0, air: true };
+    if (at >= 0) cues[at] = cue; else cues.push(cue);
+  }
+  for (const e of events) {
+    if (e.type === 'Battle' && isInterception(e)) continue;
+    if (e.type === 'UnitDestroyed' && inAir.has(e.unit)) continue;
     if (e.type === 'Battle') {
       const defenderOwner = e.defender.owner;
       if (e.damage_to_defender > 0) put(e.at, `−${e.damage_to_defender}`, team.has(defenderOwner));

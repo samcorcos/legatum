@@ -87,6 +87,29 @@ const PIECES: Partial<Record<Faction, Record<string, PieceSpec>>> = {
     },
   },
   Athens: { 'b:Library': { against: building('Library') }, 'u:CompositeArcher': { against: unit('CompositeArcher') } },
+  Russia: {
+    'b:Mill': { against: building('Mill') },
+    'u:Cavalry': {
+      against: unit('Cavalry'),
+      rules: [{ text: `+${RULES.cossackHomelandPercent}% combat strength in or next to own territory.`, tone: 'good' }],
+    },
+  },
+  Inca: {
+    'b:Roadworks': {
+      against: building('Roadworks'),
+      rules: [
+        { text: `Links cities within ${RULES.tambosRange} tiles (${RULES.railwaysTambosRange} after Railways).`, tone: 'good' },
+        { text: `Friendly units resting here heal +${RULES.tambosHealBonus} health faster.`, tone: 'good' },
+      ],
+    },
+    'u:Archer': {
+      against: unit('Archer'),
+      rules: [
+        { text: 'Ignores Hills and Forest movement penalties.', tone: 'good' },
+        { text: `+${RULES.specialUnitNumbers.warakaqHillsBonusPercent}% ranged strength when attacking from Hills.`, tone: 'good' },
+      ],
+    },
+  },
 };
 
 /** The item keys that have a comparison for `faction`. */

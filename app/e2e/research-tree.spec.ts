@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { dismissInterstitials, endPlanning } from './turnActions';
+import { TECHS } from '../src/data';
 import { coreFixture } from '../src/test/coreFixture';
 import { researchFixture } from '../src/test/researchFixture';
 import type { useGame } from '../src/store';
@@ -63,8 +64,12 @@ for (const size of SIZES) {
     // gate-allow: negative assertion proves the obsolete view toggle is absent.
     await expect(page.getByRole('group', { name: 'Research view' })).toHaveCount(0);
     expect(await panel.boundingBox()).toEqual({ x: 0, y: 0, ...size });
-    await expect(tree.locator('.tree-node')).toHaveCount(49);
+    const cards = tree.locator('.tree-node');
+    await expect.poll(() => cards.evaluateAll((nodes) => nodes.map((el) => el.getAttribute('data-tech')).sort()))
+      .toEqual([...TECHS].sort());
     const node = (id: string) => tree.locator(`.tree-node[data-tech="${id}"]`);
+    // A phone keeps the chosen technology in a peek: Remove from queue is in its details.
+    const details = async () => { if (size.width < 700 && await page.locator('.tree-inspector:not([data-open])').count()) await page.locator('.tree-peek-toggle').click(); };
     await expect(node('Irrigation')).toBeInViewport({ ratio: .98 });
     // Five rows always fit: the tree never scrolls vertically, and every card shows all its benefits.
     const scroller = page.locator('.tree-scroll');
@@ -73,7 +78,7 @@ for (const size of SIZES) {
     if (size.width >= 1000) await expect(node('Writing')).toBeInViewport({ ratio: .98 });
     await expect(tree).not.toContainText('more benefit');
     await expect(node('Masonry')).toContainText('Alpine Redoubt'); // Switzerland's Walls
-    for (const card of await tree.locator('.tree-node').all()) {
+    for (const card of await cards.all()) {
       expect(await card.locator('.tn-benefits').evaluate((el) => el.scrollHeight - el.clientHeight), await card.getAttribute('data-tech') ?? '').toBeLessThanOrEqual(1);
     }
     await shot(page, size, '01-choose');
@@ -101,7 +106,10 @@ for (const size of SIZES) {
     await shot(page, size, '03-far-path-queued');
     // Back to the two-technology queue for the steps below.
     await node('Feudalism').click();
+    await details();
     await page.getByRole('button', { name: 'Remove Feudalism from the queue' }).click();
+    // The open details cover most of the list on a phone: close them before tapping the cards under them.
+    if (size.width < 700 && await page.locator('.tree-inspector[data-open]').count()) await page.locator('.tree-peek-toggle').click();
     await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); s.editOrders((o) => o.map((x) => x.type === 'SetResearchQueue' ? { ...x, techs: ['Masonry', 'Writing'] } : x)); });
     expect((await plan(page)).queue).toEqual(['Masonry', 'Writing']);
     // A mouse hover previews switching the path, and hovering the + button previews appending.
@@ -138,6 +146,7 @@ for (const size of SIZES) {
       await expect(page.locator('.tree-inspector')).toBeVisible();
     }
     await node('Writing').click();
+    await details();
     await page.getByRole('button', { name: 'Remove Writing from the queue' }).click();
     expect((await plan(page)).queue).not.toContain('Engineering');
     await page.keyboard.press('Escape');

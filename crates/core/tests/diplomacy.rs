@@ -6,6 +6,9 @@ use legatum_core::*;
 fn h(c: i32, r: i32) -> Hex {
     Hex::from_offset(c, r)
 }
+/// Gold the fixture's one city per empire makes each turn (its center tile), which these
+/// otherwise empty economies earn on top of every treaty cost.
+const CITY_GOLD: i32 = 1;
 fn game(teams: &[u8]) -> GameState {
     let mut setup = GameSetup::all_ai(19);
     // These tests isolate treaty rules from unit upkeep in their empty economies.
@@ -16,14 +19,16 @@ fn game(teams: &[u8]) -> GameState {
         p.team = TeamId(*team);
     }
     let mut s = blank_game(&setup, Map::new(16, 12, Terrain::Grassland));
-    // Independent settlers keep all parties alive, so tests isolate diplomacy from conquest.
+    // A city in the bottom row keeps every party alive (no cities = eliminated), so tests
+    // isolate diplomacy from conquest.
     for i in 0..teams.len() {
-        spawn_unit(
+        let settler = spawn_unit(
             &mut s,
             PlayerId(i as u8),
             UnitKind::Settler,
-            h(i as i32 * 3, 11),
+            h(i as i32 * 5, 11),
         );
+        rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
     }
     // These tests isolate treaty rules from first contact (tested on its own below).
     let teams = s.teams();
@@ -770,12 +775,19 @@ fn legacy_saves_keep_all_war_and_new_games_start_peace() {
 fn eliminated_team_cannot_accept_and_scoring_precedes_diplomacy() {
     let s = establish_war(&game(&[0, 1, 2]));
     let (mut s, _) = step(&s, &[(0, vec![offer(1)])]);
-    // Last settler disbands in the same resolution as acceptance.
-    let id = s.units_of(PlayerId(1)).next().unwrap().id;
+    // P1's last city falls in the same resolution as its acceptance.
+    let last = s.cities_of(PlayerId(1)).next().unwrap().id;
+    let at = s.cities[&last].pos;
+    s.cities.get_mut(&last).unwrap().hp = 1;
+    let a = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(5, 10));
     let (after, events) = step(
         &s,
-        &[(1, vec![response(1, true), Order::DisbandUnit { unit: id }])],
+        &[
+            (0, vec![Order::MoveUnit { unit: a, to: at }]),
+            (1, vec![response(1, true)]),
+        ],
     );
+    assert!(!after.player(PlayerId(1)).alive);
     assert!(after.diplomacy.as_ref().unwrap().proposals.is_empty());
     assert!(
         !events
@@ -944,9 +956,9 @@ fn alliance_upkeep_is_a_gold_cost_in_income_and_bankruptcy_forecasts() {
     assert_eq!(upkeep.1, -TreatyKind::Alliance.upkeep());
     assert_eq!(economy::upkeep(&s, PlayerId(0)), 1);
     assert_eq!(economy::upkeep(&s, PlayerId(2)), 0);
+    // The fixture city plus one more: an Alliance costs 1 Gold per city.
     let mut grown = s.clone();
     city(&mut grown, 0, h(4, 4));
-    city(&mut grown, 0, h(8, 4));
     let larger_income = economy::player_income(&grown, PlayerId(0));
     assert!(
         larger_income.gold.parts.iter().any(|(label, amount)| label
@@ -976,9 +988,14 @@ fn alliance_upkeep_is_a_gold_cost_in_income_and_bankruptcy_forecasts() {
     );
     let gold = s.player(PlayerId(0)).gold;
     let (mut s, _) = step(&s, &[]);
-    assert_eq!(s.player(PlayerId(0)).gold, gold - 1);
-    // A treasury that the upkeep would tip below zero is forecast as bankrupt.
+    assert_eq!(s.player(PlayerId(0)).gold, gold - 1 + CITY_GOLD);
+    // A treasury that the upkeep would tip below zero is forecast as bankrupt, with the Alliance
+    // upkeep in its breakdown. The city's 1 Gold pays the 1 Gold Alliance upkeep, so a third
+    // Spearman (beyond two free) supplies the deficit.
     s.player_mut(PlayerId(0)).gold = 0;
+    for r in 4..7 {
+        spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(8, r));
+    }
     let forecast = player_view(&s, PlayerId(0))
         .economy
         .bankruptcy
@@ -1060,7 +1077,7 @@ fn leaving_inside_the_window_costs_gold_and_is_a_visible_betrayal() {
     assert_eq!(alliance_relation(&s, 0, 1).state, RelationState::Peace);
     assert_eq!(
         s.player(PlayerId(0)).gold,
-        gold - breach - 1,
+        gold - breach - 1 + CITY_GOLD,
         "breach and upkeep"
     );
     let betrayal = s.diplomacy.as_ref().unwrap().betrayals[0].clone();
@@ -1122,7 +1139,7 @@ fn leaving_after_the_window_is_free_takes_effect_next_turn_and_is_no_betrayal() 
     assert_eq!(alliance_relation(&s, 0, 1).state, RelationState::Peace);
     assert_eq!(
         s.player(PlayerId(1)).gold,
-        gold - 1,
+        gold - 1 + CITY_GOLD,
         "only this turn's upkeep"
     );
     assert!(s.diplomacy.as_ref().unwrap().betrayals.is_empty());
@@ -1155,7 +1172,7 @@ fn war_on_an_ally_needs_an_explicit_betrayal_and_starts_next_turn() {
     assert!(s.teams_at_war(TeamId(0), TeamId(1)));
     assert_eq!(relation(&s).effective_turn, s.turn, "effective next turn");
     // Outside the window it costs no Gold but is still a betrayal.
-    assert_eq!(s.player(PlayerId(0)).gold, gold - 1);
+    assert_eq!(s.player(PlayerId(0)).gold, gold - 1 + CITY_GOLD);
     assert!(
         events
             .iter()
@@ -1173,7 +1190,10 @@ fn simultaneous_wars_on_allies_charge_and_record_both_betrayers() {
     let (next, events) = step(&s, &[(0, vec![betray(1)]), (1, vec![betray(0)])]);
     assert!(at_war(&next, 0, 1));
     for p in 0..2 {
-        assert_eq!(next.player(PlayerId(p)).gold, gold[p as usize] - cost - 1);
+        assert_eq!(
+            next.player(PlayerId(p)).gold,
+            gold[p as usize] - cost - 1 + CITY_GOLD
+        );
     }
     let d = next.diplomacy.as_ref().unwrap();
     assert_eq!(d.betrayals.len(), 2);
@@ -1291,12 +1311,13 @@ fn shared_sight_is_one_hop_observations_survive_exit_and_byzantium_earns_only_na
     }
     let mut s = blank_game(&setup, Map::new(60, 14, Terrain::Grassland));
     for i in 0..3 {
-        spawn_unit(
+        let settler = spawn_unit(
             &mut s,
             PlayerId(i),
             UnitKind::Settler,
             h(2 + i as i32 * 20, 2),
         );
+        rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
     }
     let mut s = rich(s);
     visibility::update_explored(&mut s);
@@ -1372,7 +1393,7 @@ fn declaring_war_on_a_team_tied_to_you_by_another_alliance_is_refused() {
     // 0 and 2 are both allied with 1: they are one side, so 0 cannot declare on 2.
     let s = alliance(&alliance(&rich(game(&[0, 1, 2])), 0, 1), 1, 2);
     let errors = validate_orders(&s, PlayerId(0), &[war(2)]);
-    assert!(errors[0].message.contains("another Alliance"), "{errors:?}");
+    assert!(errors[0].message.contains("same Alliance"), "{errors:?}");
     // A war on a direct ally whose Alliance is the only link is the betrayal, as before.
     let s = alliance(&rich(game(&[0, 1])), 0, 1);
     assert!(validate_orders(&s, PlayerId(0), &[betray(1)]).is_empty());
@@ -1617,7 +1638,11 @@ fn declining_a_call_keeps_the_alliance_and_the_peace_with_no_penalty() {
     assert!(!at_war(&s, 1, 2));
     assert!(s.diplomacy.as_ref().unwrap().betrayals.is_empty());
     assert!(calls_for(&s, 1).is_empty());
-    assert_eq!(s.player(PlayerId(1)).gold, gold - 1, "only the upkeep");
+    assert_eq!(
+        s.player(PlayerId(1)).gold,
+        gold - 1 + CITY_GOLD,
+        "only the upkeep"
+    );
     // The ally can still call: nothing remembers the refusal, and 2 is not at war with 1.
     assert!(
         validate_orders(&s, PlayerId(1), &[war(2)]).is_empty(),

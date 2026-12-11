@@ -43,5 +43,8 @@
       "sheet": "rocket-artillery-attack-sheet.webp",
       "attackKind": "ranged"
     }
-  }
+  },
+  "figureWidthFrac": 0.8907,
+  "bodyHeightFrac": 0.5156,
+  "bodyWidthFrac": 0.7657
 }

@@ -77,6 +77,8 @@ export interface ObserverAnimTiming {
   /** Accumulated animation ms before `start` (preserved when playback speed changes mid-animation). */
   offset?: number;
   rate?: number;
+  /** Held at its first frame (`offset`) until the attackers' sprite sheets decode. */
+  hold?: boolean;
   plan?: { total: number } | null;
   moments?: { total: number } | null;
 }
@@ -90,9 +92,10 @@ export function observerAnimRate(speed: ObserverSpeed): number {
 
 /** Current position along an animation timeline in animation ms, continuous across mid-animation rate changes. */
 export function observerAnimElapsedMs(
-  anim: Pick<ObserverAnimTiming, 'start' | 'offset' | 'rate'>,
+  anim: Pick<ObserverAnimTiming, 'start' | 'offset' | 'rate' | 'hold'>,
   now: number,
 ): number {
+  if (anim.hold) return anim.offset ?? 0;
   const rate = Math.max(0.25, anim.rate ?? 1);
   return (anim.offset ?? 0) + Math.max(0, (now - anim.start) * rate);
 }

@@ -22,7 +22,7 @@ Co-authored-by: Gemini (Google) <noreply@google.com>
 Co-authored-by: Claude (Anthropic) <noreply@anthropic.com>
 ```
 
-Use only the lines for agents that actually contributed; never copy all three by default or claim another model reviewed work it did not review. These are project attribution conventions, not proof of an authenticated provider account or a guaranteed linked GitHub profile. Native tooling may add equivalent attribution automatically; check the result and add missing attribution explicitly through the GitHub body/comment and Git commit message. Do not rewrite published history solely to add attribution.
+Copy these addresses exactly; never type a numbered `<number>+<login>@users.noreply.github.com` address by hand. GitHub credits such an address by its number, so one wrong digit credits an unrelated account, and the `commit-identity` gate (`tools/gates/commit_identity.py`) fails the PR. Use only the lines for agents that actually contributed; never copy all three by default or claim another model reviewed work it did not review. These are project attribution conventions, not proof of an authenticated provider account or a guaranteed linked GitHub profile. Native tooling may add equivalent attribution automatically; check the result and add missing attribution explicitly through the GitHub body/comment and Git commit message. Do not rewrite published history solely to add attribution.
 
 ## First-time onboarding (when told to follow these instructions)
 

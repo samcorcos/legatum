@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect } from './fixtures';
+import { openRivals } from './rivalsDrawer';
 
 /** A visible control is whole, in the column, and receives clicks at both edges. */
 async function whole(control: Locator) {
@@ -18,7 +19,7 @@ export async function expectSidebarGlance(page: Page) {
   for (const selector of ['.race-headline', '.sidebar-objective', '.sidebar-goal > summary, .sidebar-goal-action .goal-action-btn', '.cta']) {
     const el = sidebar.locator(selector);
     if (!await el.count() || !await el.isVisible()) continue;
-    // The next-Age objective sits below the always-open rivals table, so a short window scrolls to it.
+    // A short window may need to scroll to the next-Age objective.
     if (selector === '.sidebar-objective') await el.evaluate(x => x.scrollIntoView({ block: 'center' }));
     await whole(el);
     await sidebar.locator('.sidebar-scroll').evaluate(el => { el.scrollTop = 0; });
@@ -39,12 +40,19 @@ export async function expectSidebarGlance(page: Page) {
 export async function expectSidebarReachable(page: Page) {
   const sidebar = page.getByRole('complementary', { name: 'Empire sidebar' });
   const scroll = sidebar.locator('.sidebar-scroll');
-  // The rivals table is always open: its last row is reachable by scrolling and whole.
-  const rivalRows = sidebar.locator('.rivals .rv-row');
-  if (await rivalRows.count()) {
-    await rivalRows.last().evaluate(el => el.scrollIntoView({ block: 'center' }));
-    await whole(rivalRows.last());
-    await whole(sidebar.locator('.cta'));
+  // Open the collapsed Rivals table and check its last row alongside the pinned turn action.
+  const rivalsToggle = sidebar.getByTestId('leader-ribbon-toggle').first();
+  const rivalsWasOpen = (await rivalsToggle.getAttribute('aria-expanded')) === 'true';
+  await openRivals(page);
+  const rivals = sidebar.getByTestId('leader-ribbon-popover');
+  const lastRival = rivals.getByRole('table', { name: 'Rivals' }).locator('.rv-row').last();
+  await expect(lastRival).toBeVisible();
+  await lastRival.evaluate(el => el.scrollIntoView({ block: 'center' }));
+  await whole(lastRival);
+  await whole(sidebar.locator('.cta'));
+  if (!rivalsWasOpen) {
+    await rivals.getByRole('button', { name: 'Close Rivals table' }).click();
+    await expect(rivals).toBeHidden();
   }
   const groups = ['.sidebar-alerts', '.sidebar-goal', '.sidebar-turn-more'];
   for (const selector of groups) {

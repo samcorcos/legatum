@@ -248,15 +248,15 @@ describe('Combined combat forecast UI (#953)', () => {
   });
 
   it('forwards confirmed MoveUnitPath detour waypoints and excludes multi-turn adjacent detours', () => {
-    const horse = makeUnit(1, 0, 'Horseman', 7, 6, { moves_left: 3, max_moves: 3 });
-    const slow = makeUnit(2, 0, 'Spearman', 5, 6, { moves_left: 1, max_moves: 2 });
+    const horse = makeUnit(1, 0, 'Horseman', 7, 6, { moves_left: 0, max_moves: 3 });
+    const slow = makeUnit(2, 0, 'Spearman', 5, 6, { moves_left: 0, max_moves: 2 });
     const enemy = makeUnit(10, 1, 'Spearman', 6, 6);
     const view = makeView([horse, slow, enemy]);
     const detourPath = [{ q: 7, r: 5 }, enemy.pos];
     const orders: Order[] = [
       { type: 'MoveUnitPath', unit: horse.id, to: enemy.pos, path: detourPath },
-      // Adjacent unit with only 1 move left taking a 2-step detour cannot finish this turn.
-      { type: 'MoveUnitPath', unit: slow.id, to: enemy.pos, path: [{ q: 5, r: 7 }, enemy.pos] },
+      // Adjacent 2-move unit taking a 3-step detour cannot finish on the coming turn.
+      { type: 'MoveUnitPath', unit: slow.id, to: enemy.pos, path: [{ q: 5, r: 7 }, { q: 6, r: 7 }, enemy.pos] },
     ];
 
     const collected = combinedAttacksAt(view, enemy.pos, orders);

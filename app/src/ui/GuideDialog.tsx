@@ -28,6 +28,16 @@ export function GuideDialog() {
     page.current?.scrollTo(0, 0);
   }, [section, open]);
 
+  // On a phone the chapters are one sideways row: keep the open chapter's tab in view (it can start off-screen when
+  // How to Play opens at a later chapter, or a link inside a chapter jumps to another).
+  const nav = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const row = nav.current, tab = row?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!row || !tab || row.scrollWidth <= row.clientWidth) return;
+    const left = tab.getBoundingClientRect().left - row.getBoundingClientRect().left + row.scrollLeft;
+    row.scrollLeft = Math.max(0, left - (row.clientWidth - tab.offsetWidth) / 2);
+  }, [section, open]);
+
   const chapter = GUIDE_SECTIONS.find((s) => s.id === section)!;
   return (
     <dialog
@@ -67,7 +77,7 @@ export function GuideDialog() {
         </button>
       </header>
       <div className="guide-body">
-        <nav className="guide-nav" aria-label="How to Play chapters">
+        <nav ref={nav} className="guide-nav" aria-label="How to Play chapters">
           <div className="guide-label">Contents</div>
           {GUIDE_SECTIONS.map((s, i) => (
             <button key={s.id} aria-current={section === s.id ? 'page' : undefined} onClick={() => show(s.id)}>

@@ -118,6 +118,21 @@ pub(crate) fn project_unit_orders_before_cities(
             .into_iter()
             .filter_map(|(team, other)| (team == state.team_of(player)).then_some(other))
             .collect();
+    // Campaign membership is a free action: at most one per unit, checked on its own.
+    let mut joined = BTreeSet::new();
+    for (index, order) in orders.iter().enumerate() {
+        let Order::SetCampaign { unit, city } = order else {
+            continue;
+        };
+        if let Err(message) = crate::campaigns::check(unit_state, player, *unit, *city, &declared) {
+            errors.push(OrderError { index, message });
+        } else if !joined.insert(*unit) {
+            errors.push(OrderError {
+                index,
+                message: format!("Unit {} already has a campaign order this turn", unit.0),
+            });
+        }
+    }
     // Resolution opens valid surprise wars before ranged fire. Validate ranged and air orders against
     // that same relationship snapshot, without changing the state used by other orders.
     let mut ranged_state = None;
@@ -150,6 +165,11 @@ pub(crate) fn project_unit_orders_before_cities(
     }
     for (index, order) in orders.iter().enumerate() {
         if units::order_unit(order).is_none() {
+            if let Some(plane) = air::mission_plane(order)
+                && air::own_plane(unit_state, player, plane).is_ok()
+            {
+                acted.insert(plane);
+            }
             continue;
         }
         let result = units::validate_unit_order(
@@ -263,7 +283,7 @@ pub(crate) fn project_unit_orders_before_cities(
             }
         }
         for unit in disbanded {
-            after.units.remove(&unit);
+            units::remove_disbanded(&mut after, unit);
         }
         Some(after)
     };
@@ -328,7 +348,7 @@ pub fn validate_orders(state: &GameState, player: PlayerId, orders: &[Order]) ->
             continue;
         }
         if let Some((_, crate::objectives::Price::Gold { amount })) =
-            crate::objectives::price_now(&after_cities, *era)
+            crate::objectives::price_for(&after_cities, player, *era)
         {
             after_cities.player_mut(player).gold -= amount as i32;
         }
@@ -589,6 +609,8 @@ pub fn resolve_turn(
     // (city purchases), so the newly returned planning view and the next turn's combat both see
     // the owner's current era tier immediately.
     cities::scale_walls_to_era(&mut s);
+    // Campaigns end, stall or prepare only after every ownership and peace change of the turn.
+    crate::campaigns::end_of_turn(&mut s, &mut events);
     // An attack reveal lasts one planning turn.
     visibility::expire_attack_reveals(&mut s);
     // Newly allied sight must enter observation memory before its sources can disappear.
@@ -650,6 +672,7 @@ pub fn resolve_tactical_turn(
     units::heal_and_fortify(&mut s);
     units::wake_healed(&mut s, &mut events);
     units::finish_automation(&mut s, &plan);
+    crate::campaigns::end_of_turn(&mut s, &mut events);
     remember_air_contacts(state, &mut s, &events);
     s.turn = s.turn.checked_add(1).expect("turn has headroom");
     (s, events)
@@ -888,7 +911,7 @@ pub(crate) mod test_support {
 
     /// Every unit phase of `resolve_turn`, skipping the city/research/border/scoring calls
     /// (owned by rules-cities) and founding (only conflict filtering runs). Elimination is
-    /// skipped too, so test empires need no cities or settlers; it is tested directly.
+    /// skipped too, so test empires need no cities; it is tested directly.
     pub fn resolve_units(
         state: &GameState,
         orders: &BTreeMap<PlayerId, Vec<Order>>,
@@ -941,8 +964,8 @@ mod tests {
         let attacker = unit(&mut s, 0, UnitKind::Spearman, hex(4, 4));
         let _defender = unit(&mut s, 1, UnitKind::Spearman, hex(5, 4));
         // Keep both empires alive in the full resolver, which also processes elimination.
-        unit(&mut s, 0, UnitKind::Settler, hex(1, 1));
-        unit(&mut s, 1, UnitKind::Settler, hex(10, 8));
+        crate::rules::test_support::city(&mut s, 0, hex(1, 1), 1);
+        crate::rules::test_support::city(&mut s, 1, hex(10, 8), 1);
         let os = orders(
             0,
             vec![Order::MoveUnit {
@@ -969,7 +992,7 @@ mod tests {
         unit(&mut s, 1, UnitKind::Spearman, hex(5, 5));
         let spearman = unit(&mut s, 0, UnitKind::Spearman, hex(4, 5));
         let siege = unit(&mut s, 0, UnitKind::Archer, hex(3, 5));
-        unit(&mut s, 0, UnitKind::Settler, hex(1, 1));
+        crate::rules::test_support::city(&mut s, 0, hex(1, 1), 1);
         let os = orders(
             0,
             vec![

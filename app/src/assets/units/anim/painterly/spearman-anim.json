@@ -42,5 +42,8 @@
       "sheet": "spearman-attack-sheet.webp"
     }
   },
-  "figureHeightFrac": 0.5469
+  "figureHeightFrac": 0.5469,
+  "figureWidthFrac": 0.3125,
+  "bodyHeightFrac": 0.4102,
+  "bodyWidthFrac": 0.2969
 }

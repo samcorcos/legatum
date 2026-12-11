@@ -43,5 +43,8 @@
       "sheet": "autonomous-armour-attack-sheet.webp",
       "attackKind": "melee"
     }
-  }
+  },
+  "figureWidthFrac": 0.6719,
+  "bodyHeightFrac": 0.4766,
+  "bodyWidthFrac": 0.6563
 }

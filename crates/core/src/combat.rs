@@ -372,6 +372,28 @@ pub fn fight_reislaufer_bonus_for_rules(
 /// The breakdown line of the Chariot Archer's volley against the melee line (states the percentage).
 pub const CHARIOT_VOLLEY_LABEL: &str = "Shooting melee units (+40%)";
 
+/// The breakdown line of the Inca Warak'aq's ranged attack from Hills.
+pub const WARAKAQ_HILLS_LABEL: &str = "Warak'aq: high ground (+20%)";
+
+/// Bonus ranged strength for an Inca Warak'aq shooting from Hills (`data::WARAKAQ_HILLS_BONUS_PERCENT`
+/// of its ranged strength, rounded down).
+pub fn add_warakaq_hills_bonus_rules(
+    b: &mut Breakdown,
+    off: FactionRuleSet,
+    made_by: Faction,
+    kind: UnitKind,
+    ranged: bool,
+    attacker_terrain: Terrain,
+) {
+    if ranged && attacker_terrain == Terrain::Hills && data::is_warakaq_rules(off, made_by, kind) {
+        let base = data::unit_stats_for_rules(off, made_by, kind).ranged;
+        let bonus = base * data::WARAKAQ_HILLS_BONUS_PERCENT / 100;
+        if bonus != 0 {
+            b.add(WARAKAQ_HILLS_LABEL, bonus);
+        }
+    }
+}
+
 /// The extra an Egyptian Chariot Archer's shot gets against a melee-line unit
 /// (`data::CHARIOT_ARCHER_VOLLEY_PERCENT` of its own ranged strength, rounded down; Sam,
 /// 2026-11-25): only for its own shot (`attacker_side && shot`), never defending, and only while
@@ -464,6 +486,54 @@ pub fn add_rome_barbarian_bonus_rules(
     let bonus = rome_barbarian_bonus_rules(off, faction, made_by, kind, ranged, vs_barbarian);
     if bonus != 0 {
         b.add(ROME_VS_BARBARIANS_LABEL, bonus);
+    }
+}
+
+/// The breakdown line of Russia's Cossack homeland defence bonus.
+pub const COSSACK_HOMELAND_LABEL: &str = "Cossack: homeland defence (+20%)";
+
+/// Whether `pos` is in `owner`'s territory or adjacent to a tile owned by `owner`.
+pub fn in_or_adjacent_own_territory(
+    state: &crate::state::GameState,
+    owner: crate::types::PlayerId,
+    pos: crate::hex::Hex,
+) -> bool {
+    state.map.get(pos).is_some_and(|t| t.owner == Some(owner))
+        || pos
+            .neighbors()
+            .into_iter()
+            .any(|h| state.map.get(h).is_some_and(|t| t.owner == Some(owner)))
+}
+
+/// Strength a Russian Cossack gains when fighting in or adjacent to own territory
+/// (`data::COSSACK_HOMELAND_PERCENT` of its base strength, rounded down).
+pub fn cossack_homeland_bonus_rules(
+    off: FactionRuleSet,
+    faction: Faction,
+    made_by: Faction,
+    kind: UnitKind,
+    homeland: bool,
+) -> i32 {
+    if homeland && data::is_cossack_rules(off, made_by, kind) {
+        let stats = data::unit_stats_made_by_rules(off, faction, made_by, kind);
+        stats.strength * data::COSSACK_HOMELAND_PERCENT / 100
+    } else {
+        0
+    }
+}
+
+/// Add Russia's Cossack homeland defence bonus to a strength breakdown.
+pub fn add_cossack_homeland_bonus_rules(
+    b: &mut Breakdown,
+    off: FactionRuleSet,
+    faction: Faction,
+    made_by: Faction,
+    kind: UnitKind,
+    homeland: bool,
+) {
+    let bonus = cossack_homeland_bonus_rules(off, faction, made_by, kind, homeland);
+    if bonus != 0 {
+        b.add(COSSACK_HOMELAND_LABEL, bonus);
     }
 }
 
@@ -974,7 +1044,7 @@ pub fn unit_defense_total_rules(
         + crate::rules::promotion::strength_bonus(base, level)
         + gaesatae_defense(off, made_by, kind)
         + data::terrain_defense_rules(off, faction, terrain)
-        + fortify
+        + if terrain.is_land() { fortify } else { 0 }
         + wound_penalty(off, faction, kind, hp);
     debug_assert_eq!(
         total,
@@ -1267,6 +1337,66 @@ pub fn city_defense_vs(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fast_defense_total_counts_fortified_on_land_only() {
+        for terrain in Terrain::ALL {
+            for fortify in [0, 1, 3] {
+                let fast = unit_defense_total(
+                    Faction::Aztecs,
+                    UnitKind::Spearman,
+                    100,
+                    terrain,
+                    fortify,
+                    0,
+                );
+                let labelled = unit_defense_strength_for(
+                    Faction::Aztecs,
+                    UnitKind::Spearman,
+                    100,
+                    terrain,
+                    fortify,
+                    0,
+                )
+                .total;
+                assert_eq!(fast, labelled, "{terrain:?} fortify {fortify}");
+            }
+        }
+        let water = unit_defense_total(
+            Faction::Aztecs,
+            UnitKind::Spearman,
+            100,
+            Terrain::Coast,
+            3,
+            0,
+        );
+        let water_unfortified = unit_defense_total(
+            Faction::Aztecs,
+            UnitKind::Spearman,
+            100,
+            Terrain::Coast,
+            0,
+            0,
+        );
+        assert_eq!(water, water_unfortified);
+        let land = unit_defense_total(
+            Faction::Aztecs,
+            UnitKind::Spearman,
+            100,
+            Terrain::Plains,
+            3,
+            0,
+        );
+        let land_unfortified = unit_defense_total(
+            Faction::Aztecs,
+            UnitKind::Spearman,
+            100,
+            Terrain::Plains,
+            0,
+            0,
+        );
+        assert_eq!(land, land_unfortified + 3);
+    }
 
     #[test]
     fn outrider_applies_to_horses_but_not_vehicles_or_non_melee_attacks() {

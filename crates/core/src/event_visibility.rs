@@ -127,6 +127,17 @@ pub fn visible_events(
                         })
                     });
                 }
+                Event::ScorchedEarth {
+                    player,
+                    improvements_destroyed,
+                    ..
+                } if !teammates.contains(player) => {
+                    return Some(VisibleEvent::Complete(Event::ScorchedEarth {
+                        player: *player,
+                        improvements_destroyed: *improvements_destroyed,
+                        strategic_destroyed: 0,
+                    }));
+                }
                 _ => {}
             }
             let visible = match event {
@@ -178,6 +189,7 @@ pub fn visible_events(
                 Event::EraObjectiveScored { .. }
                 | Event::AgeBegan { .. }
                 | Event::TreatiseBegun { .. }
+                | Event::TributeBegun { .. }
                 | Event::LevyEnded { .. } => true,
                 Event::GreatWorkCompleted { .. }
                 | Event::GreatWorkLost { .. }
@@ -196,6 +208,7 @@ pub fn visible_events(
                 | Event::TombPaused { .. }
                 | Event::TombRaised { .. }
                 | Event::SignalBroadcast { .. }
+                | Event::ScorchedEarth { .. }
                 | Event::RoadsLaid { .. }
                 | Event::WildCalled { .. }
                 | Event::MegaprojectStarted { .. }
@@ -252,6 +265,8 @@ pub fn visible_events(
                 | Event::UnitAwakened { owner, .. }
                 | Event::UnitHealed { owner, .. }
                 | Event::AutomationStopped { owner, .. }
+                | Event::CampaignEnded { owner, .. }
+                | Event::CampaignStalled { owner, .. }
                 | Event::UnitDisbanded { owner, .. }
                 | Event::UnitUpgraded { owner, .. }
                 | Event::SiegeBought { owner, .. }
@@ -356,8 +371,8 @@ mod tests {
     fn enemy_movement_redacts_hidden_endpoints_and_drops_steps_behind_fog() {
         let setup = GameSetup::standard(7, [Faction::India, Faction::Byzantium]);
         let mut state = blank_game(&setup, Map::new(48, 32, Terrain::Grassland));
-        spawn_unit(&mut state, PlayerId(0), UnitKind::Settler, Hex::new(20, 20));
-        spawn_unit(&mut state, PlayerId(2), UnitKind::Settler, Hex::new(30, 5));
+        crate::view::tests::add_city(&mut state, PlayerId(0), Hex::new(20, 20), 1);
+        crate::view::tests::add_city(&mut state, PlayerId(2), Hex::new(30, 5), 1);
         spawn_unit(&mut state, PlayerId(0), UnitKind::Spearman, Hex::new(5, 5));
         let enemy = spawn_unit(&mut state, PlayerId(2), UnitKind::Scout, Hex::new(7, 5));
         update_explored(&mut state);
@@ -825,5 +840,50 @@ mod tests {
         let own = visible_events(&[event], &owner_view, &owner_view);
         assert_eq!(own.len(), 1);
         assert_eq!(serde_json::to_value(&own[0]).unwrap()["gold"], 70);
+    }
+
+    #[test]
+    fn scorched_earth_hides_owner_tech_dependent_strategic_supply_from_other_teams() {
+        let state = crate::new_game(&GameSetup::standard(
+            7,
+            [Faction::Russia, Faction::Byzantium],
+        ));
+        let event = Event::ScorchedEarth {
+            player: PlayerId(0),
+            improvements_destroyed: 21,
+            strategic_destroyed: 3,
+        };
+        let owner_view = player_view(&state, PlayerId(0));
+        let ally_view = player_view(&state, PlayerId(1));
+        let rival_view = player_view(&state, PlayerId(2));
+
+        let own = visible_events(std::slice::from_ref(&event), &owner_view, &owner_view);
+        assert_eq!(own.len(), 1);
+        assert_eq!(
+            serde_json::to_value(&own[0]).unwrap()["improvements_destroyed"],
+            21
+        );
+        assert_eq!(
+            serde_json::to_value(&own[0]).unwrap()["strategic_destroyed"],
+            3
+        );
+
+        let ally = visible_events(std::slice::from_ref(&event), &ally_view, &ally_view);
+        assert_eq!(ally.len(), 1);
+        assert_eq!(
+            serde_json::to_value(&ally[0]).unwrap()["strategic_destroyed"],
+            3
+        );
+
+        let rival = visible_events(&[event], &rival_view, &rival_view);
+        assert_eq!(rival.len(), 1);
+        assert_eq!(
+            serde_json::to_value(&rival[0]).unwrap()["improvements_destroyed"],
+            21
+        );
+        assert_eq!(
+            serde_json::to_value(&rival[0]).unwrap()["strategic_destroyed"],
+            0
+        );
     }
 }

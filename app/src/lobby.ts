@@ -1,6 +1,7 @@
 // The game lobby (staging room) as plain data: seats and game settings, and the
 // GameSetup they produce. The Lobby screen renders this; the preference boundary is below.
 import { FACTIONS } from './data';
+import { FACTION_SHEETS } from './factionSheets';
 import { MAX_PLAYERS, factionChoiceIndex, teamTarget } from './gameSetup';
 import { localGet, localSet } from './platform/storage';
 import { colorFactions } from './theme';
@@ -41,7 +42,6 @@ export interface Lobby {
   /** AI-vs-AI observer mode: every seat is AI-controlled (solo lobby only). */
   observer?: boolean;
 }
-
 
 export const MIN_SEATS = 2;
 /**
@@ -226,12 +226,6 @@ export function setDifficulty(l: Lobby, level: AiLevel): Lobby {
   return { ...l, ...fields, slots: l.slots.map((s) => (s.kind === 'ai' ? { ...s, ...fields } : s)) };
 }
 
-/** Toggle AI-vs-AI observer mode (solo lobby only): switches seat 0 between You and AI. */
-export function setObserver(l: Lobby, observer: boolean): Lobby {
-  if (l.mode !== 'solo' || !!l.observer === observer) return l;
-  return setSlot(l, 0, { kind: observer ? 'ai' : 'you' });
-}
-
 export function activeCount(l: Lobby): number {
   return l.slots.filter(isActive).length;
 }
@@ -325,12 +319,13 @@ function resolveFactions(l: Lobby): Faction[] {
   const active = new Set(playerOrder(l));
   const resolved: (Faction | undefined)[] = l.slots.map((s, i) => !active.has(i) || s.faction === 'Random' ? undefined : s.faction);
   const used = new Set(resolved.filter((f): f is Faction => f !== undefined));
-  const pool = FACTIONS.filter((f) => !used.has(f));
+  const randomPool = FACTIONS.filter((f) => !FACTION_SHEETS[f].beta);
+  const pool = randomPool.filter((f) => !used.has(f));
   for (const slot of playerOrder(l)) {
     if (resolved[slot] !== undefined) continue;
-    const counts = FACTIONS.map((f) => resolved.filter((x) => x === f).length);
+    const counts = randomPool.map((f) => resolved.filter((x) => x === f).length);
     const least = Math.min(...counts);
-    const available = pool.length ? pool : FACTIONS.filter((_, i) => counts[i] === least);
+    const available = pool.length ? pool : randomPool.filter((_, i) => counts[i] === least);
     const f = available[factionChoiceIndex(l.seed, slot, available.length)];
     resolved[slot] = f;
     if (pool.length) pool.splice(pool.indexOf(f), 1);

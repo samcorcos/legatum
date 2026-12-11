@@ -72,12 +72,21 @@ struct Cli {
     /// Rotate the explicitly listed factions one seat per game.
     #[arg(long, requires = "factions", conflicts_with = "mirror")]
     rotate_factions: bool,
-    /// The eleven-faction census: seat the eleven cyclic rosters of eight (Egypt and Rome
-    /// included), one roster per eight games, turned one seat per game. Needs --players 8 and
-    /// --games a multiple of 88, so every faction plays every seat equally often. Off by
-    /// default, so seeded rosters and pinned tapes are unchanged.
-    #[arg(long, conflicts_with_all = ["factions", "mirror", "proxy", "strategy_matchups", "replay", "replay_export", "tape_in"])]
+    /// Balanced census: seat cyclic rosters of eight from all factions, one roster per eight
+    /// games, turned one seat per game. Needs --players 8 and a whole number of cycles (eight
+    /// games per faction), so every faction plays every seat equally often.
+    #[arg(long, conflicts_with_all = ["factions", "include_faction", "mirror", "proxy", "strategy_matchups", "replay", "replay_export", "tape_in"])]
     all_factions: bool,
+    /// Draw distinct factions from the full roster for every lobby using its game seed.
+    /// Works with any supported player count and does not require complete census cycles.
+    #[arg(long, conflicts_with_all = ["factions", "rotate_factions", "all_factions", "include_faction", "duel_matrix", "mirror", "proxy", "strategy_matchups", "replay", "replay_export", "tape_in"])]
+    random_all_factions: bool,
+    /// Pin one faction in a rotating seat (`seed % players`) and fill the remaining seats with a
+    /// seeded random draw without replacement from all other factions in `Faction::ALL`
+    /// (including Egypt, Rome, and Inca). Leaves default draws and pinned tapes unchanged.
+    #[arg(long, value_parser = lobby::parse_faction,
+        conflicts_with_all = ["factions", "all_factions", "duel_matrix", "mirror", "proxy", "strategy_matchups", "replay", "replay_export", "tape_in"])]
+    include_faction: Option<legatum_core::Faction>,
     /// Play each requested seed twice, reversing policies on the same map/factions.
     #[arg(long, conflicts_with_all = ["proxy", "strategy_matchups", "replay", "replay_export", "tape_in"])]
     mirror: bool,
@@ -199,7 +208,7 @@ struct Cli {
     search_rotation: bool,
     /// 1v1 over all 64 ordered faction pairs (needs --players 2): game i plays pair
     /// (i / 2) mod 64 on seed + i / 2, side A (the --search-rotation seat) in seat i mod 2.
-    #[arg(long, conflicts_with_all = ["factions", "mirror", "proxy", "strategy_matchups"])]
+    #[arg(long, conflicts_with_all = ["factions", "include_faction", "mirror", "proxy", "strategy_matchups"])]
     duel_matrix: bool,
     /// With --duel-matrix: side B plays this opponent instead of plain Hard: a full-game
     /// opening policy on Hard (e.g. rush) or a human-playbook proxy (proxy8o, proxy8g,
@@ -544,6 +553,8 @@ fn lobby_options(cli: &Cli) -> Result<lobby::Config, String> {
         factions,
         rotate_factions: cli.rotate_factions,
         all_factions: cli.all_factions,
+        random_all_factions: cli.random_all_factions,
+        include_faction: cli.include_faction,
         mirror: cli.mirror,
     })
 }
@@ -1132,6 +1143,14 @@ mod tests {
                 "India,Celts",
             ],
             vec!["sim", "--all-factions", "--proxy", "0"],
+            vec![
+                "sim",
+                "--players",
+                "2",
+                "--duel-matrix",
+                "--include-faction",
+                "Rome",
+            ],
         ] {
             assert!(Cli::try_parse_from(args).is_err());
         }
@@ -1143,6 +1162,48 @@ mod tests {
             vec!["sim", "--mirror", "--brain", "mixed"],
         ] {
             assert!(lobby_options(&Cli::try_parse_from(args).unwrap()).is_err());
+        }
+    }
+
+    #[test]
+    fn random_all_factions_selects_seeded_lobbies_and_excludes_other_modes() {
+        use super::*;
+        let cli = Cli::try_parse_from([
+            "sim",
+            "--random-all-factions",
+            "--players",
+            "6",
+            "--games",
+            "7",
+        ])
+        .unwrap();
+        let lobby = lobby_options(&cli).unwrap();
+        assert!(lobby.random_all_factions);
+        assert!(!lobby.all_factions);
+        assert_eq!(lobby.players, 6);
+
+        for incompatible in [
+            &["--factions", "India,Celts"][..],
+            &["--factions", "India,Celts", "--rotate-factions"],
+            &["--all-factions"],
+            &["--include-faction", "Inca"],
+            &["--duel-matrix"],
+            &["--mirror"],
+            &["--proxy", "0"],
+            &["--strategy-matchups"],
+            &["--replay", "game.tape"],
+            &["--replay-export", "game.tape"],
+            &["--tape-in", "game.tape"],
+        ] {
+            let args = ["sim", "--random-all-factions"]
+                .into_iter()
+                .chain(incompatible.iter().copied());
+            let error = Cli::try_parse_from(args).unwrap_err();
+            assert_eq!(
+                error.kind(),
+                clap::error::ErrorKind::ArgumentConflict,
+                "{incompatible:?}: {error}"
+            );
         }
     }
 

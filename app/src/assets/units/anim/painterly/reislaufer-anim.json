@@ -43,5 +43,8 @@
       "sheet": "reislaufer-attack-sheet.webp",
       "attackKind": "melee"
     }
-  }
+  },
+  "figureWidthFrac": 0.2657,
+  "bodyHeightFrac": 0.4961,
+  "bodyWidthFrac": 0.2344
 }

@@ -174,8 +174,14 @@ pub fn treaty_cost(v: &PlayerView, kind: TreatyKind, partner: TeamId) -> TreatyC
 }
 
 /// The Gold per turn an Alliance with `partner` would cost `v.me` now: nothing while the waiver
-/// applies, otherwise the ordinary upkeep for its cities.
+/// applies or for a moneyless empire, otherwise the ordinary upkeep for its cities.
 pub fn treaty_upkeep(v: &PlayerView, kind: TreatyKind, partner: TeamId) -> i32 {
+    if v.players.iter().any(|p| {
+        p.id == v.me
+            && legatum_core::data::no_gold_rules(v.rule_experiments.faction_rules_off, p.faction)
+    }) {
+        return 0;
+    }
     if kind == TreatyKind::Alliance && v.alliance_upkeep_waived_by(v.team, partner).is_some() {
         return 0;
     }
@@ -334,6 +340,32 @@ fn coalition_disengage(v: &PlayerView, other: TeamId) -> bool {
         && (coalition_pressure(v, other) < 60 || best >= coalition_pressure(v, other) + 10)
 }
 
+/// The team a diplomatic order is addressed to, as core's `other_team` reads it from what this
+/// player can see; `None` for a non-diplomatic order or an unknown proposal.
+fn order_counterparty(v: &PlayerView, order: &Order) -> Option<TeamId> {
+    match order {
+        Order::DeclareWar { against, .. } => Some(*against),
+        Order::BreakTreaty { with, .. } => Some(*with),
+        Order::ProposeTreaty { to, .. } => Some(*to),
+        Order::RespondToProposal { proposal, .. } | Order::WithdrawProposal { proposal } => {
+            let d = &v.diplomacy;
+            if matches!(order, Order::RespondToProposal { .. })
+                && let Some(call) = d
+                    .calls
+                    .iter()
+                    .find(|c| c.id == *proposal && c.team == v.team)
+            {
+                return Some(call.ally);
+            }
+            d.proposals
+                .iter()
+                .find(|p| p.id == *proposal)
+                .map(|p| d.counterparty(p, v.team))
+        }
+        _ => None,
+    }
+}
+
 impl Planner<'_> {
     /// Opportunity cost of ending a war that can remove a rival's next point. Compare it
     /// with the same city's retaliation loss used by the plan model; a collapsing defence
@@ -372,7 +404,9 @@ impl Planner<'_> {
             .with_relative(&self.decisions)
             .refined();
         let lost = self.city_lost(&base, against);
-        self.retaliation_permille(against, &[]) * (base.chance() - lost.chance()).max(0) / 1000
+        let c0 = base.chance();
+        let one_city = self.retaliation_permille(against, &[]) * (c0 - lost.chance()).max(0) / 1000;
+        one_city.max(self.byz_collapse_retaliation_loss(c0, against, &[]))
             + if self.endangered() { 200 } else { 0 }
     }
 
@@ -403,6 +437,48 @@ impl Planner<'_> {
             })
             .map(|s| s.team)
             .collect()
+    }
+
+    /// Teams our own `DeclareWar` orders (queued, or in `decisions`) put at War with us before
+    /// core resolves this turn's gifts. Core's legal preview (`diplomacy.actions`) says when
+    /// each declaration takes effect: a surprise war starts this turn, before `GiveGold`, and
+    /// drags in the allies listed in `new_wars`; a breach or guaranteed-Peace declaration
+    /// starts at the turn boundary, after gifts, so it blocks nothing this turn. Core takes only
+    /// the first diplomatic order to each team (`chosen_orders`), so a declaration that follows
+    /// a response or proposal to the same team starts nothing. A declaration the preview does
+    /// not list is counted against its target only, to stay safe.
+    pub(crate) fn war_before_gifts(&self, decisions: &[Order]) -> Vec<TeamId> {
+        let v = self.view();
+        let mut teams = BTreeSet::new();
+        let mut slots = BTreeSet::new();
+        for o in self.orders.iter().chain(decisions) {
+            // The first diplomatic order to a team takes its slot; later ones are dropped.
+            if let Some(other) = order_counterparty(v, o)
+                && !slots.insert(other)
+            {
+                continue;
+            }
+            let Order::DeclareWar { against, .. } = *o else {
+                continue;
+            };
+            match v.diplomacy.actions.iter().find(|a| a.order == *o) {
+                None => {
+                    teams.insert(against);
+                }
+                Some(a) if a.blocked_reason.is_none() && a.effective_turn == v.turn => {
+                    teams.insert(against);
+                    for w in &a.new_wars {
+                        if w.enemy == v.team {
+                            teams.insert(w.team);
+                        } else if w.team == v.team {
+                            teams.insert(w.enemy);
+                        }
+                    }
+                }
+                Some(_) => {}
+            }
+        }
+        teams.into_iter().collect()
     }
 
     /// Public city counts plus a recent declared war identify a locally expanding
@@ -1119,7 +1195,8 @@ impl Planner<'_> {
             decisions.push(order);
         }
         // Deals (rules 61): Hard's coalition Gold to a partner fighting the leader.
-        if deals && let Some(gift) = self.plan_coalition_gift() {
+        let declaring = self.war_before_gifts(&decisions);
+        if deals && let Some(gift) = self.plan_coalition_gift(&declaring) {
             decisions.push(gift);
         }
         if let Some(pledge) = self.coalition_pledge() {
@@ -2106,13 +2183,20 @@ impl Planner<'_> {
             })
     }
 
-    /// Gene `peace_own_danger`: the escape valve. A city of ours at half HP or less with enemies
-    /// at war beside it that outweigh what holds it is about to fall, whoever's war it is. A
-    /// city we just took and wore down ourselves, held by an army that outweighs them, is not.
+    /// Gene `peace_own_danger`: the escape valve. A city at <=50% HP (or Constantinople Walls
+    /// <=60% on Hard — strictest tier vs <75% repair in `byzantium.rs` and <80% war veto in
+    /// `win_plan.rs`) with enemies beside it that outweigh local defense is about to fall.
     pub(crate) fn collapsing(&self) -> bool {
         let v = self.view();
+        let hard_byz = self.faction == legatum_core::Faction::Byzantium
+            && self.difficulty == legatum_core::AiDifficulty::Hard;
         self.ctx.own_cities.iter().any(|c| {
-            c.hp * 2 <= c.max_hp
+            let byz_walls_failing = hard_byz
+                && self.byz_capital_riders(c) > 0
+                && c.walls_max_hp > 0
+                && c.walls_hp * 5 <= c.walls_max_hp * 3;
+            let radius = if byz_walls_failing { 3 } else { 2 };
+            (c.hp * 2 <= c.max_hp || byz_walls_failing)
                 && self
                     .ctx
                     .enemy_units
@@ -2121,7 +2205,7 @@ impl Planner<'_> {
                         e.military
                             && !e.owner.is_barbarian()
                             && v.at_war(v.me, e.owner)
-                            && e.pos.distance(c.pos) <= 2
+                            && e.pos.distance(c.pos) <= radius
                     })
                     .map(|e| crate::analysis::threat_power(v, e))
                     .sum::<i32>()

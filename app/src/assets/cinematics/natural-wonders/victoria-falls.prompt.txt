@@ -8,3 +8,9 @@ Cut:
 ffmpeg -i wonder-victoria-falls-v2-1080p.mp4 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.4:d=0.45" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.15:d=0.7" -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p -c:a aac -b:a 96k -movflags +faststart victoria-falls-v2.mp4
 
 Immutable R2 object verified by full HTTPS GET (SHA-256 + bytes) and Range 206.
+
+# Audio fix (2026-12-09, #1221): Replaced unintended orchestral/brass chord swell in 5.2-7.85 s by crossfading the clean 0.0-5.2 s waterfall roar (`-c:v copy`, bit-identical 1080p video).
+# Delivery: https://cinematics.playlegatum.com/natural-wonders/victoria-falls/d76984b5163265b189e5bf2b65993f459b496df352a2e0984cc5cb4f7dc603b3.mp4
+# SHA-256: d76984b5163265b189e5bf2b65993f459b496df352a2e0984cc5cb4f7dc603b3
+# Bytes: 3944758
+# Duration: 7.833 s

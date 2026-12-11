@@ -1,19 +1,19 @@
-Rifleman introduction. Google Gemini Omni 1.2 Flash via AI Studio, 720p16:9, 8s, 2026-11-28. Current miniature and unit prompt viewed, not uploaded. Independent art/listening review required.
+# Unit introduction: rifleman (1080p Omni 1.2 Flash replacement, #1221)
+# Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 8s, 1080p Upscaled)
+# Date: 2026-12-08
+# Delivery: https://cinematics.playlegatum.com/unit/rifleman/5bbeb4bc4dde1e5d3a7d3082e91ed7678a26ddec8411ad4617679550274dd96d.mp4
+# SHA-256: 5bbeb4bc4dde1e5d3a7d3082e91ed7678a26ddec8411ad4617679550274dd96d
+# Bytes: 3779326
+# Format: 1920x1080, 24 fps, 7.93 s, H.264 CRF 27 yuv420p + AAC 96k +faststart
 
-Prompt v1:
-Eight-second historical cinematic of nineteenth-century rifle infantry around 1860 moving along a dusty lane. Nearest adult soldier wears a dark blue wool tunic and kepi, pale blue trousers, brown leather cartridge belt and boots, carrying one wooden-stock percussion rifled musket diagonally across his chest with a fixed narrow bayonet. He advances with two other similarly equipped soldiers, halts, then raises his gaze toward the distant ridge while keeping his weapon safely carried, no firing or reloading. One continuous side-tracking shot, whole bodies and weapon tips visible, natural synchronized footfalls and steady hands. Refined painterly cinematic realism, navy and faded blue, warm ivory, umber and ochre, soft dusty sunlight. No flags, stars, national insignia, crosses, coats of arms, numbers, writing, modern objects or logos. Audio: marching boots, leather gear and breeze only; no voices, speech, music or narration.
+## Prompt
+Full-frame 16:9 edge-to-edge live-action cinematography filling the entire frame from top edge to bottom edge with zero black bars. Single continuous unbroken one-take gentle tracking shot, zero cuts, zero transitions, zero wipes, zero fades. Overcast morning light across a misty temperate European meadow around 1885. Seen from a front-three-quarter angle, three disciplined line riflemen in plain unmarked dark charcoal-slate wool tunics, dark trousers, leather belts with cartridge pouches, and plain dark kepi caps advance two steady paces side-by-side and smoothly drop to one knee in a staggered line. Each carries a single wooden-stocked late-19th-century bolt-action rifle with a plain bare steel barrel, smoothly raising it to his shoulder and holding rock-steady disciplined aim toward the front-right without firing. Consistent rifle length, steady hands, authentic weathered wool and leather. Soft boots on damp meadow grass, subtle wool and leather rustle, light morning breeze, and distant birds. Pure natural environmental audio only, zero voices, zero speech, zero music.
 
-Source: AI Studio session (link withheld)
-
-Review: provisional visual accept full8s. Sheet/full5s show coherent march-to-halt, stable feet/faces and grip transfer to diagonal guard. Rifle/bayonet continuous, navy/kepi/pale-blue kit matches. Lock is NOT verified percussion equipment specifically c1860; describe selected weapon conservatively as nineteenth-century muzzle-loading rifle. Rear weapons partly occluded. Independent art/listening pending.
-Audio screening: local Whisper returned no speech segments; final listening pending.
-
-Selected v1, full source duration 8.042667s. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
-Cut: ffmpeg -i rifleman-v1.mp4 -t 8.042667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.542667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.342667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-rifleman.mp4
-
-Replacement (2026-12-08, #1162 Batch 2A): Google Flow (Veo 3.1 - Quality), 1080p Upscaled 16:9, 7.85s single continuous unbroken one-take tracking shot.
-Prompt:
-Single continuous unbroken one-take historical cinematic tracking shot, zero cuts, zero transitions, zero wipes, zero fades. Three-quarter side angle slowly tracking beside three late-nineteenth-century European line infantry riflemen marching calmly across a misty autumn meadow in soft overcast morning light. They wear completely plain unadorned dark charcoal-slate wool single-breasted coats, plain dark trousers, black leather gaiters and boots, simple brown leather waist belts with cartridge pouches, and plain dark wool round pillbox field caps with completely blank cloth surfaces (zero badges, zero brass emblems, zero flags, zero colored piping). Each soldier carries ONE straight wooden-stock bolt-action rifle held steadily at shoulder arms. They march three crisp steps forward, halt together cleanly, and lower their rifles smoothly to a calm ready stance; no firing or combat. Refined painterly cinematic realism, cool overcast daylight, charcoal slate, weathered walnut, umber leather and muted autumn grass. Native ambient sound only: rhythmic boots on grass, wool and leather rustle, crisp rifle wood-and-steel click, light breeze; no speech, commands, narration, or music.
-QA: Dense 1 fps 8-frame inspection across full 7.85s; full-bleed 16:9, generic charcoal-slate European line infantry (zero American uniform/insignia), coherent march-to-halt and rifle lower. Audio volumedetect mean -35.0 dB.
-Cut: ffmpeg -i rifleman.mp4 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.4:d=0.45" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.15:d=0.7" -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p -c:a aac -b:a 96k -movflags +faststart unit-rifleman.mp4
-Immutable R2 object verified by full HTTPS GET (SHA-256 + bytes) and Range 206.
+## Final Cut Command
+ffmpeg -y -i raw_1080p.mp4 \
+  -vf "setsar=1,format=yuv420p,fade=t=in:st=0:d=0.35,fade=t=out:st=7.23:d=0.7" \
+  -af "afade=t=in:st=0:d=0.35,afade=t=out:st=7.23:d=0.7" \
+  -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p \
+  -c:a aac -b:a 96k -ar 48000 -ac 2 \
+  -movflags +faststart \
+  rifleman.mp4

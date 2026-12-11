@@ -5,6 +5,7 @@ import type { Page } from '@playwright/test';
 import type { useGame } from '../src/store';
 import type { Hex } from '../src/types';
 import { test, expect } from './fixtures';
+import { openRivals } from './rivalsDrawer';
 import { endPlanning } from './turnActions';
 import { warDeclaredCoreSave } from '../src/test/warDeclaredFixture';
 
@@ -70,6 +71,7 @@ test('War declared on you: a full-screen declaration before the report; Return c
   }, focus.hex)).toBeLessThan(4);
   // The first-contact plate comes after the alarm; Esc closes it without moving the map.
   await expect(page.getByTestId('meeting-takeover')).toBeVisible();
+  await expect(page.getByTestId('moment-lane').locator('[data-settling="true"]')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('meeting-takeover')).toHaveCount(0);
 
@@ -82,7 +84,11 @@ test('War declared on you: a full-screen declaration before the report; Return c
   const line = report(page).locator('.rline', { hasText: /Sparta declared war/ });
   await expect(line).toHaveAttribute('data-tone', 'bad');
   await expect(line.locator('.rline-tone .rm.bad .rm-sign .mask-icon')).toHaveCount(1);
-  await expect(page.locator('.rv-row .rv-rel.war.new')).toHaveAttribute('data-relation', /War/);
+  await openRivals(page);
+  const rivals = page.getByTestId('leader-ribbon-popover');
+  await expect(rivals.locator('.rv-row .rv-rel.war.new')).toHaveAttribute('data-relation', /War/);
+  await rivals.getByRole('button', { name: 'Close Rivals table' }).click();
+  await expect(rivals).toBeHidden();
   // Once seen, it does not come back this turn.
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('alarm-screen')).toHaveCount(0);

@@ -174,3 +174,11 @@ A destroyed machine (tank, artillery piece, aircraft, drone, Mechanised Infantry
 | OpenGameArt, *Ritual Traps* by Alexandr Zhelanov | *Ritual Traps*, "ethnic ancient aztecs\maya music style" in the author's words (the Ogg Vorbis file) | CC BY 4.0: the page, same attribution |
 
 The four are the Aztecs' peace music in every era and lead their playlist (*Great Pyramids* opens it); the two New World pieces from FreeCol stay behind them. A cloud session cannot reach opengameart.org, so the files were downloaded on another machine; the script checks each file's MD5. Nobody has listened to them in the game: they were chosen by title, the author's description and measurement. With this pass every gap named above has a recording.
+
+**Status (2026-12-11, seventh pass): aircraft machine guns.** Built by `tools/audio/build_air_guns.py`.
+
+| Source | What we ship | Licence, and where it is stated |
+| --- | --- | --- |
+| Unciv's copy of "uzzi_full_single" by Deganoth (Freesound 348685; already shipped as `fx/gunshot.m4a`) | two takes of an aircraft's machine guns, each built from the one recorded shot: 8 rounds 75 ms apart and 10 rounds 60 ms apart (about 800 and 1,000 rounds a minute), with fixed small changes of pitch and level per round. They play when a Fighter or a city's Air Defence meets an air strike | CC BY 4.0: Unciv's `docs/Credits.md`; the script checks the file's SHA-256 |
+
+An interception is heard as an air fight: the striker's engine (propeller or jet) on its way in, the Fighter's as it climbs (an Air Defence's guns fire instead), three bursts of machine-gun fire, and the explosion recording where a shot-down aircraft lands. It used to sound a sword clash, because the rules settle the duel as a melee. No GPL file is added: Warzone 2100's machine guns (GPL) were tried first and replaced, since the GPL files are to be replaced before any commercial release (issue 991). Nobody has listened to the bursts in the game: they were built to the rate of fire and measured.

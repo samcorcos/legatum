@@ -1,12 +1,19 @@
-Field Cannon introduction. Google Gemini Omni 1.2 Flash via AI Studio, 720p16:9, 10s, 2026-11-28. Current miniature and unit prompt viewed, not uploaded. Independent art/listening review required.
+# Unit introduction: field-cannon (#1221)
+# Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 8s, 720p Original -> Lanczos 1920x1080)
+# Date: 2026-12-09
+# Delivery: https://cinematics.playlegatum.com/unit/field-cannon/99fc65bf067520eb3ae2bdd5dadcc92565e27fd3aae6ab107ad6f5f4dc6b511e.mp4
+# SHA-256: 99fc65bf067520eb3ae2bdd5dadcc92565e27fd3aae6ab107ad6f5f4dc6b511e
+# Bytes: 1891275
+# Format: 1920x1080, 24 fps, 8.043 s, H.264 CRF 27 yuv420p + AAC 96k +faststart
 
-Prompt v1:
-Ten-second historical cinematic of an early nineteenth-century field cannon on a training ground. A short bronze smoothbore barrel sits on a dark wooden carriage with two large wooden spoked wheels and a single trail. Two adult artillerymen in navy wool coats, ivory trousers, black shakos with small muted red plumes, crossbelts and black boots prepare the position: they push the cannon a short distance forward, the wheels turn naturally, then stop and step to either side while one holds a long rammer upright. No loading demonstration or firing. Low three-quarter tracking shot shows the whole gun, rotating wheels, crew hands and feet, then settles on the ready position. Rigid barrel and axle, natural weight, no sliding wheels. Painterly cinematic realism, bronze, navy, ivory and dusty ochre. No flags, national insignia, crosses, coats of arms, numbers, text, logos, modern tires or fantasy. Audio: wooden wheels on gravel, bootsteps, carriage creaks and breeze only; no voices, speech, music or narration.
+## Prompt
+Full-frame 16:9 edge-to-edge live-action cinematography filling the entire frame from top edge to bottom edge with zero black bars. Single continuous unbroken one-take slow lateral dolly, zero cuts, zero transitions, zero wipes, zero fades. Cool overcast late-afternoon light on a wide grassy European ridge around 1810. Seen from a clean side-three-quarter angle, a weathered bronze 12-pounder field cannon sits completely stationary and firmly emplaced on its heavy oak carriage with two large iron-rimmed spoked wooden wheels; its bronze muzzle points steadily to the right while the heavy oak trail rests solidly on the grass behind it to the left, with a neat stack of iron cannonballs beside the left wheel. Two artillerymen in plain unmarked dark charcoal-grey wool coats, light breeches, tall boots, and plain dark caps stand calmly beside the stationary breech—one leans forward slightly to sight along the bronze barrel with bare empty hands on the breech, while the other stands watchful beside the left wheel looking out across the mist-filled valley. Completely rigid unchanging cannon and carriage geometry, wind rippling the tall grass. Open hillside wind, soft grass rustle, faint distant birds, and quiet leather/wool movement. Pure natural environmental audio only, zero voices, zero speech, zero music.
 
-Source: AI Studio session (link withheld)
-
-Review: provisional visual accept full10s. Sheet/full4s/6s show stable barrel/carriage/axle/trail, intact rotating spoked wheels and credible crew contact. Rammer emerges into consistent upright hold; no loading/firing claim. Navy/ivory/shako kit matches. Indistinct hat relief is not definite readable text or identifiable national emblem. Full ready-position hold retained. Independent review/listening pending.
-Audio screening: local Whisper returned no speech segments; final listening pending.
-
-Selected v1, full source duration 10.026667s. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
-Cut: ffmpeg -i field-cannon-v1.mp4 -t 10.026667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=9.526667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=9.326667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-field-cannon.mp4
+## Final Cut Command
+# Source: Google Flow Omni 1.2 Flash 720p Original, Lanczos-scaled to 1920x1080.
+ffmpeg -y -i raw_720p.mp4 \
+  -vf "scale=1920:1080:flags=lanczos,setsar=1,fps=24,format=yuv420p,fade=t=in:st=0:d=0.35,fade=t=out:st=7.23:d=0.7" \
+  -af "afade=t=in:st=0:d=0.35,afade=t=out:st=7.23:d=0.7" \
+  -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p \
+  -c:a aac -b:a 96k -ar 48000 -ac 2 \
+  -movflags +faststart field-cannon.mp4

@@ -879,3 +879,101 @@ fn units_leave_a_firing_citys_range_once_no_plan_attacks_it() {
         "a running campaign keeps its units there"
     );
 }
+
+/// Player campaigns spike (#1431): only members get orders, and no member falls back beyond
+/// the leash (4 tiles from the target, or where it stands if farther).
+#[test]
+fn player_campaign_orders_only_members_and_keeps_the_leash() {
+    let view = ViewBuilder::new(30, 16)
+        .city(1, ME, Hex::new(3, 8), 3)
+        .city(9, ENEMY, TARGET, 2)
+        .unit(1, ME, UnitKind::Spearman, Hex::new(9, 8))
+        .unit(2, ME, UnitKind::Spearman, Hex::new(9, 9))
+        .unit(3, ME, UnitKind::Archer, Hex::new(8, 8))
+        .unit(4, ME, UnitKind::Spearman, Hex::new(6, 8))
+        .unit(20, ENEMY, UnitKind::Spearman, TARGET)
+        .build();
+    let brain =
+        crate::ScriptedBrain::with_difficulty(view.faction_of(ME), 7, ME, AiDifficulty::Hard);
+    let members = [UnitId(1), UnitId(2), UnitId(3)];
+    let orders = brain.campaign_orders(&view, CityId(9), &members);
+    assert!(!orders.is_empty(), "the campaign orders its force");
+    for o in &orders {
+        let unit = legatum_core::rules::units::order_unit(o).expect("unit order");
+        assert!(members.contains(&unit), "non-member ordered: {o:?}");
+        if let Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. } = o {
+            let at = view.units.iter().find(|u| u.id == *unit).unwrap().pos;
+            assert!(to.distance(TARGET) <= at.distance(TARGET).max(4), "{o:?}");
+        }
+        assert!(
+            !matches!(
+                o,
+                Order::UpgradeUnit { .. } | Order::UpgradeSiege { .. } | Order::BuyItem { .. }
+            ),
+            "a campaign never spends: {o:?}"
+        );
+    }
+}
+
+/// Player campaigns (#1431): the campaign forecast counts exactly its members; another own
+/// unit nearby changes nothing, and a member far out still gets a forecast.
+#[test]
+fn player_campaign_forecast_counts_only_members() {
+    let build = |outsider: bool| {
+        let mut b = ViewBuilder::new(30, 16)
+            .city(1, ME, Hex::new(3, 8), 3)
+            .city(9, ENEMY, TARGET, 2)
+            .unit(1, ME, UnitKind::Spearman, Hex::new(8, 8))
+            .unit(2, ME, UnitKind::Spearman, Hex::new(8, 9))
+            .unit(3, ME, UnitKind::Spearman, Hex::new(7, 8));
+        if outsider {
+            b = b.unit(4, ME, UnitKind::Spearman, Hex::new(12, 8));
+        }
+        b.build()
+    };
+    let brain = crate::ScriptedBrain::with_difficulty(
+        build(false).faction_of(ME),
+        7,
+        ME,
+        AiDifficulty::Hard,
+    );
+    let members = [UnitId(1), UnitId(2), UnitId(3)];
+    let alone = brain.campaign_forecast(&build(false), CityId(9), &members);
+    let with_outsider = brain.campaign_forecast(&build(true), CityId(9), &members);
+    assert!(
+        alone.is_some(),
+        "three Spearmen against an empty city: a forecast"
+    );
+    assert_eq!(
+        alone, with_outsider,
+        "a non-member must not change the forecast"
+    );
+}
+
+/// Player campaigns: a member Hard's planner would keep back (the lone unit in its own city)
+/// still marches on the target, even when last turn left it no moves (the view's `moves_left`
+/// is last turn's; the coming turn refreshes it). A unit locked by an occupation stays.
+#[test]
+fn player_campaign_sends_a_member_kept_in_its_city() {
+    let mut view = ViewBuilder::new(30, 16)
+        .city(1, ME, Hex::new(3, 8), 3)
+        .city(9, ENEMY, TARGET, 2)
+        .unit(1, ME, UnitKind::Spearman, Hex::new(9, 8))
+        .unit(2, ME, UnitKind::Spearman, Hex::new(9, 9))
+        .unit(5, ME, UnitKind::Spearman, Hex::new(3, 8))
+        .build();
+    view.units
+        .iter_mut()
+        .find(|u| u.id == UnitId(5))
+        .unwrap()
+        .moves_left = 0;
+    let brain =
+        crate::ScriptedBrain::with_difficulty(view.faction_of(ME), 7, ME, AiDifficulty::Hard);
+    let members = [UnitId(1), UnitId(2), UnitId(5)];
+    let orders = brain.campaign_orders(&view, CityId(9), &members);
+    assert!(
+        orders.iter().any(|o| matches!(o,
+            Order::MoveUnit { unit, .. } | Order::MoveUnitPath { unit, .. } if *unit == UnitId(5))),
+        "the member in its own city marches: {orders:?}"
+    );
+}

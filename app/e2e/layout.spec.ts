@@ -131,9 +131,9 @@ test.describe(`${look} look`, () => {
           await page.mouse.click(o.x + o.width / 2, o.y + o.height / 2);
           // No stray tooltips, and the sheet names the chosen faction.
           expect(await page.locator('[role="tooltip"]:visible').count()).toBe(0);
-          const name = await options.nth(i).locator('.fs-tile-name').innerText();
+          const name = (await options.nth(i).locator('.fs-tile-name').textContent())!;
           const sheet = stage.getByTestId('faction-sheet');
-          await expect(sheet.locator('.fs-sheet-name')).toContainText(name);
+          await expect(sheet.locator('.fs-sheet-name')).toHaveText(name);
           // The sheet's own content never scrolls at this size: it was laid out to fit instead.
           const overflow = await sheet.evaluate((el) => el.scrollHeight - el.clientHeight);
           expect(overflow, `faction sheet for ${name} scrolls at ${size.width}×${size.height}`).toBeLessThanOrEqual(1);
@@ -265,6 +265,20 @@ test(`${look} look: faction sheet cards stay readable without horizontal spill o
   await expect(stage).toBeVisible();
   await stage.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
   const sheet = stage.getByTestId('faction-sheet');
+  await stage.locator('[role="option"][data-faction="Random"]').click();
+  await expect(sheet.locator('.fs-sheet-name')).toHaveText('Random');
+  await page.evaluate(() => document.fonts.ready);
+  const candidates = sheet.getByRole('region', { name: 'Possible factions' });
+  const labels = await candidates.locator('.fs-random-seal b').evaluateAll((names) =>
+    names.map((name) => {
+      const text = document.createRange();
+      text.selectNodeContents(name);
+      return { name: name.textContent, spill: text.getBoundingClientRect().right - name.getBoundingClientRect().right };
+    }),
+  );
+  expect(labels.length).toBeGreaterThan(0);
+  for (const label of labels) expect(label.spill, `${label.name}: Random candidate text spills on a phone`).toBeLessThanOrEqual(1);
+
   for (const faction of ['Switzerland', 'Byzantium', 'Mongols'] as const) {
     const name = FACTION_INFO[faction].name;
     await page.getByRole('option', { name }).click();
@@ -321,8 +335,11 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     const d = (await dialog.boundingBox())!;
     expect(d.y).toBeGreaterThanOrEqual(0);
     expect(d.y + d.height).toBeLessThanOrEqual(size.height);
-    // Masonry researching, Writing queued, Currency and Iron Working (after Bronze Working) open.
-    await expect(dialog.locator('.tree-node.available, .tree-node.researching, .tree-node.queued')).toHaveCount(4);
+    await expect(dialog.locator('.tree-node[data-tech="Masonry"]')).toHaveAttribute('data-state', 'researching');
+    await expect(dialog.locator('.tree-node[data-tech="Writing"]')).toHaveAttribute('data-state', 'queued');
+    for (const tech of ['Currency', 'Sailing', 'IronWorking', 'Horsemanship']) {
+      await expect(dialog.locator(`.tree-node[data-tech="${tech}"]`)).toHaveAttribute('data-state', 'available');
+    }
     expect(blocking(await auditLayout(page, { minTarget: 24 })).filter((i) => /tech-modal|era-|research-/.test(i.where))).toEqual([]);
   });
 }

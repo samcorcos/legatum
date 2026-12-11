@@ -112,6 +112,13 @@ export function isChariotArcher(view: PlayerView, u: Mover): boolean {
   return u.kind === 'Archer' && view.players.find((p) => p.id === u.owner)?.faction === 'Egypt';
 }
 
+/** Core `GameState::is_warakaq`: an Archer the Inca field (ignores Hills/Forest movement penalty). */
+export function isWarakaq(view: PlayerView, u: Pick<Mover, 'kind' | 'owner'>): boolean {
+  return u.kind === 'Archer'
+    && view.players.find((p) => p.id === u.owner)?.faction === 'Inca'
+    && !view.rule_experiments?.faction_rules_off?.includes('inca_warakaq');
+}
+
 /** The tile card's line for a Chariot Archer hovering rough ground (Forest or Hills without a road): entering takes its whole turn. */
 export function chariotTerrainNote(view: PlayerView, mover: Mover & { pos?: Hex }, h: Hex): string | undefined {
   if (!isChariotArcher(view, mover)) return undefined;
@@ -136,6 +143,7 @@ export function hasUnbridgedRiver(view: PlayerView, a: Hex, b: Hex): boolean {
 /** Movement over explored tiles of a view, for `mover` when given (core `GameState::unit_step_cost_from`). */
 function viewCost(view: PlayerView, mover?: Mover): CostFn {
   const chariot = !!mover && isChariotArcher(view, mover);
+  const warakaq = !!mover && isWarakaq(view, mover);
   return (h, from) => {
     const i = tileIndex(h, view.width, view.height);
     if (i < 0) return null;
@@ -149,7 +157,8 @@ function viewCost(view: PlayerView, mover?: Mover): CostFn {
       if (fi >= 0 && view.tiles[fi]?.terrain === 'Coast') return 1;
     }
     const river = from && hasUnbridgedRiver(view, from, h) ? 1 : 0;
-    const moved = chariot ? chariotStepCost(cost, mover.max_moves) : cost;
+    const terrainCost = warakaq && (t.terrain === 'Hills' || t.terrain === 'Forest') ? 1 : cost;
+    const moved = chariot ? chariotStepCost(terrainCost, mover.max_moves) : terrainCost;
     return moved === null ? null : moved + river;
   };
 }
@@ -646,12 +655,6 @@ export function planTurns(view: PlayerView, path: Hex[], from: Hex, maxMoves: nu
   const coast = viewCoast(view, mover?.owner);
   const bonus = roadMoves(view);
   return pathTurns(path, viewCost(view, mover), maxMoves, maxMoves + turnStartBonus(from, roads, bonus, coast), from, roads, bonus, crossable, coast);
-}
-
-/** `planTurns` for a unit part-way through this turn: the first turn starts with the moves it has left, as core's
- * `path_turns` does when the order resolves. */
-export function planTurnsFromNow(view: PlayerView, path: Hex[], unit: Mover & Pick<UnitView, 'pos' | 'moves_left'>): PathStep[] {
-  return pathTurns(path, viewCost(view, unit), unit.max_moves, unit.moves_left, unit.pos, viewRoads(view), roadMoves(view), undefined, viewCoast(view, unit.owner));
 }
 
 /** "+1 move" / "+2 moves (Railways)": the extra moves a unit gets for starting a turn on a road, from the same rule the planner uses. */

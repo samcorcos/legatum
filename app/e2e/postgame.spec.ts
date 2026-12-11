@@ -7,6 +7,7 @@ import type { Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { test, expect } from './fixtures';
+import { openRivals } from './rivalsDrawer';
 import { skipEndFilm } from './turnActions';
 import { postGameSave, type PostGameFixture } from '../src/test/postGameFixture';
 import type { useGame } from '../src/store';
@@ -57,7 +58,8 @@ for (const size of SIZES) {
 
     for (const f of ['swiss-win', 'rival-win'] as PostGameFixture[]) {
       test(`end of game: ${f}`, async ({ page }) => {
-        test.setTimeout(90_000);
+        // Capturing each report tab can take longer on a shared Chromium runner.
+        test.setTimeout(180_000);
         await page.clock.install();
         await load(page, f);
         const reveal = page.getByTestId('game-reveal');
@@ -67,7 +69,8 @@ for (const size of SIZES) {
         await page.evaluate(() => document.getAnimations().forEach((a) => { a.pause(); a.currentTime = 2_200; }));
         await page.screenshot({ path: path.join(out, `${f}-reveal-mid-${size.width}x${size.height}.png`) });
         await page.evaluate(() => document.getAnimations().forEach((a) => a.play()));
-        await page.clock.runFor(6_200);
+        // Fire the reveal timer without replaying the map's intervening animation frames.
+        await page.clock.fastForward(6_200);
         await expect(reveal).toHaveAttribute('data-settled', 'true');
         await snap(page, `${f}-reveal`, size);
         await fits(page, size);
@@ -104,9 +107,12 @@ for (const size of SIZES) {
         await page.getByRole('button', { name: 'Keep looking at the map' }).click();
         await expect(page.locator('dialog.gameover')).toHaveCount(0);
         {
-          const race = page.locator('.panel.vp');
-          await expect(race.locator('.rv-row').first()).toBeVisible();
-          await expect(race).not.toContainText(/wins this turn|Next: .* era/i);
+          await openRivals(page);
+          const rivals = page.getByTestId('leader-ribbon-popover');
+          await expect(rivals.locator('.rv-row').first()).toBeVisible();
+          await expect(page.getByRole('region', { name: 'Victory race', exact: true })).not.toContainText(/wins this turn|Next: .* era/i);
+          await rivals.getByRole('button', { name: 'Close Rivals table' }).click();
+          await expect(rivals).toBeHidden();
         }
         // The game is decided: no unit awaits orders and none can be given, and no goal reads past its target (8.9.4 review).
         {

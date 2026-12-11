@@ -26,19 +26,19 @@ import { useCoarsePointer } from './useCoarsePointer';
 import './EndTurnConfirmation.css';
 import './goalActions.css';
 
-type Kind = 'Swarm' | 'Sakoku' | 'Broadcast' | 'CallTheWild' | 'Tomb';
+type Kind = 'Swarm' | 'Sakoku' | 'Broadcast' | 'CallTheWild' | 'Tomb' | 'ScorchedEarth';
 
 /** Which of the viewer's goal actions exists (the faction's) and whether it can be ordered. */
 function goalActionState(view: PlayerView, orders: readonly import('../types').Order[]) {
-  const swarm = view.actions?.swarm, sakoku = view.actions?.sakoku, broadcast = view.actions?.broadcast, wild = view.actions?.wild, tomb = view.actions?.tomb;
-  const kind: Kind | null = swarm ? 'Swarm' : sakoku ? 'Sakoku' : broadcast ? 'Broadcast' : wild ? 'CallTheWild' : tomb ? 'Tomb' : null;
+  const swarm = view.actions?.swarm, sakoku = view.actions?.sakoku, broadcast = view.actions?.broadcast, wild = view.actions?.wild, tomb = view.actions?.tomb, se = view.actions?.scorched_earth;
+  const kind: Kind | null = swarm ? 'Swarm' : sakoku ? 'Sakoku' : broadcast ? 'Broadcast' : wild ? 'CallTheWild' : tomb ? 'Tomb' : se ? 'ScorchedEarth' : null;
   if (!kind) return null;
-  const blocker = (kind === 'Swarm' ? swarm?.blocker : kind === 'Sakoku' ? sakoku?.blocker : kind === 'Broadcast' ? broadcast?.blocker : kind === 'Tomb' ? tomb?.blocker : wild?.blocker) ?? null;
+  const blocker = (kind === 'Swarm' ? swarm?.blocker : kind === 'Sakoku' ? sakoku?.blocker : kind === 'Broadcast' ? broadcast?.blocker : kind === 'Tomb' ? tomb?.blocker : kind === 'ScorchedEarth' ? se?.blocker : wild?.blocker) ?? null;
   return { kind, blocker, ordered: !!pendingAction(orders, kind) };
 }
 
 /** The dialog an action opens: Sakoku is one action that closes an open country and reopens a closed one; the Royal Tomb is built and paused the same way. */
-const dialogFor = (view: PlayerView, kind: Kind): 'Swarm' | 'Sakoku' | 'SakokuReopen' | 'Broadcast' | 'CallTheWild' | 'Tomb' | 'TombPause' =>
+const dialogFor = (view: PlayerView, kind: Kind): 'Swarm' | 'Sakoku' | 'SakokuReopen' | 'Broadcast' | 'CallTheWild' | 'Tomb' | 'TombPause' | 'ScorchedEarth' =>
   kind === 'Sakoku' ? (view.actions?.sakoku?.closed ? 'SakokuReopen' : 'Sakoku') : kind === 'Tomb' ? (view.actions?.tomb?.working ? 'TombPause' : 'Tomb') : kind;
 
 /** The race panel's own-goal action: what it is, what it scores, and the one button to take it. */
@@ -53,7 +53,7 @@ export function GoalActionRow() {
   const st = goalActionState(view, orders);
   if (!st) return view.actions?.retire ? <RetireProgressRow view={view} orders={orders} /> : null;
   const goal = st.kind === 'Swarm' ? SWARM_GOAL : FACTION_GOAL[me.faction];
-  const spare = view.actions?.swarm, wild = view.actions?.wild, sakoku = view.actions?.sakoku, tomb = view.actions?.tomb;
+  const spare = view.actions?.swarm, wild = view.actions?.wild, sakoku = view.actions?.sakoku, tomb = view.actions?.tomb, se = view.actions?.scorched_earth;
   // A standing tomb has nothing to build: one line and Show on map, like Rome's held Colonia Victrix.
   const standing = st.kind === 'Tomb' && tomb?.tomb != null ? (view.royal_tombs ?? []).find((g) => g.of === view.me) : undefined;
   if (standing) return <TombStandingRow view={view} tomb={standing} />;
@@ -65,7 +65,7 @@ export function GoalActionRow() {
   const goalName = st.kind === 'Sakoku' ? 'Sakoku' : goal.name;
   const rule = st.kind === 'Sakoku' ? `Close the country for ${sakoku?.target ?? 30} turn ends to hold +${factionGoalVp(me.faction)} VP` : factionGoalRule(me.faction);
   const terms = st.kind === 'Sakoku' ? 'Reopening loses the held VP' : factionGoalTerms(me.faction);
-  const progress = st.kind === 'Sakoku' || st.kind === 'Tomb' ? view.faction_goal?.label : wild ? `${wild.with_camp} of ${wild.cities} ${wild.cities === 1 ? 'city has' : 'cities have'} a wild camp in ${wild.cities === 1 ? 'its' : 'their'} territory.` : null;
+  const progress = st.kind === 'Sakoku' || st.kind === 'Tomb' ? view.faction_goal?.label : wild ? `${wild.with_camp} of ${wild.cities} ${wild.cities === 1 ? 'city has' : 'cities have'} a wild camp in ${wild.cities === 1 ? 'its' : 'their'} territory.` : se ? `${se.standing ?? se.improvements} of ${se.required} standing tile improvements.` : null;
   const whyText = why ? (st.kind === 'Swarm' && spare ? `${spare.spare} of ${RULES.swarmPopulation} population to spare: every city keeps 1.` : why) : null;
   // The button's hover carries everything the short window's one-line row leaves out: the rule, the reason it is blocked and the progress.
   const how = st.kind === 'Tomb' ? 'build or pause; you confirm first, and it happens when the turn ends' : 'one action; you confirm first, and it happens when the turn ends';
@@ -87,6 +87,7 @@ export function GoalActionRow() {
     {sakoku && <SakokuMeter view={view} />}
     {tomb && <TombMeter view={view} />}
     {wild && <p className="goal-action-note goal-action-progress" data-testid="wild-progress">{progress}</p>}
+    {se && <p className="goal-action-note goal-action-progress" data-testid="scorched-earth-progress">{progress}</p>}
     {st.ordered && <p className="goal-action-note" role="status">Ordered: it happens when the turn ends.</p>}
     {whyText && <p className="goal-action-why">{whyText}</p>}
   </section>;
@@ -201,7 +202,8 @@ export function GoalActionDialog() {
   const entry = view && kind === 'RetireVeteran' && unitId !== null ? retireEntry(view, unitId) : undefined;
   const available = !!view && !view.finished && (kind === 'Swarm' ? !!view.actions?.swarm : kind === 'Sakoku' ? !!view.actions?.sakoku && !view.actions.sakoku.closed : kind === 'SakokuReopen' ? !!view.actions?.sakoku?.closed : kind === 'Broadcast' ? !!view.actions?.broadcast
     : kind === 'CallTheWild' ? !!view.actions?.wild : kind === 'RetireVeteran' ? !!entry
-      : kind === 'Tomb' ? !!view.actions?.tomb && !view.actions.tomb.working : kind === 'TombPause' ? !!view.actions?.tomb?.working : false);
+      : kind === 'Tomb' ? !!view.actions?.tomb && !view.actions.tomb.working : kind === 'TombPause' ? !!view.actions?.tomb?.working
+        : kind === 'ScorchedEarth' ? !!view.actions?.scorched_earth : false);
   const up = !!kind && available;
   useLayoutEffect(() => {
     const el = dialog.current;
@@ -216,7 +218,7 @@ export function GoalActionDialog() {
   const close = () => set({ goalDialog: null, goalDialogUnit: null });
   const goal = kind === 'Swarm' ? SWARM_GOAL : FACTION_GOAL[me.faction];
   const vp = factionGoalVp(me.faction);
-  const swarm = view.actions?.swarm, broadcast = view.actions?.broadcast, wild = view.actions?.wild, sakoku = view.actions?.sakoku, tomb = view.actions?.tomb;
+  const swarm = view.actions?.swarm, broadcast = view.actions?.broadcast, wild = view.actions?.wild, sakoku = view.actions?.sakoku, tomb = view.actions?.tomb, se = view.actions?.scorched_earth;
   const tombLeft = tomb ? Math.max(0, tomb.target - tomb.turns) : 0;
   const tombSite = tombSiteName(view);
   const tombCities = kind === 'Tomb' ? view.cities.filter((c) => c.owner === view.me).sort((a, b) => a.id - b.id) : [];
@@ -224,7 +226,7 @@ export function GoalActionDialog() {
   const sakokuTurns = sakoku?.target ?? 0;
   const diffusion = kind === 'Sakoku' ? sakokuDiffusion(view) : { techs: 0, science: 0 };
   const retiree = kind === 'RetireVeteran' && unitId !== null ? view.units.find((u) => u.id === unitId) : undefined;
-  const blocker = (kind === 'Swarm' ? swarm?.blocker : kind === 'Sakoku' ? sakoku?.blocker : kind === 'SakokuReopen' ? null : kind === 'Broadcast' ? broadcast?.blocker : kind === 'CallTheWild' ? wild?.blocker : kind === 'Tomb' || kind === 'TombPause' ? tomb?.blocker : entry?.blocker) ?? null;
+  const blocker = (kind === 'Swarm' ? swarm?.blocker : kind === 'Sakoku' ? sakoku?.blocker : kind === 'SakokuReopen' ? null : kind === 'Broadcast' ? broadcast?.blocker : kind === 'CallTheWild' ? wild?.blocker : kind === 'Tomb' || kind === 'TombPause' ? tomb?.blocker : kind === 'ScorchedEarth' ? se?.blocker : entry?.blocker) ?? null;
   const progress = retireProgress(view);
   const retireCity = retiree ? view.cities.find((c) => c.pos.q === retiree.pos.q && c.pos.r === retiree.pos.r) : undefined;
   const retireName = retiree ? itemName({ kind: 'Unit', unit: retiree.kind }, me.faction) : 'veteran';
@@ -247,6 +249,7 @@ export function GoalActionDialog() {
       return;
     }
     answerDecision(kind === 'Swarm' ? 'The New Fire is ordered: it happens when the turn ends'
+      : kind === 'ScorchedEarth' ? 'Scorched Earth is ordered: all owned improvements will be destroyed when the turn ends'
       : kind === 'Broadcast' ? 'Share the Learning is ordered: it goes out when the turn ends' : 'Raise the Warbands is ordered: camps rise when the turn ends',
       (orders) => setAction(orders, { action: kind }), undefined, 'commit');
   };
@@ -257,7 +260,7 @@ export function GoalActionDialog() {
   const noRoom = kind === 'CallTheWild' ? view.cities.filter((c) => c.owner === view.me && !wildSites.some((r) => r.city.id === c.id)) : [];
   const receivers = (broadcast?.receivers ?? []).map((id) => ({ id, p: view.players.find((p) => p.id === id)! })).filter((r) => r.p);
   const resume = kind === 'Tomb' && (tomb?.turns ?? 0) > 0;
-  const heading = kind === 'Tomb' ? (resume ? 'Resume the Royal Tomb?' : 'Build the Royal Tomb?') : kind === 'TombPause' ? 'Pause the Royal Tomb?' : kind === 'Swarm' ? 'Kindle the New Fire?' : kind === 'Sakoku' ? 'Close the country?' : kind === 'SakokuReopen' ? 'Reopen the country?' : kind === 'Broadcast' ? 'Share the Learning?' : kind === 'CallTheWild' ? 'Raise the Warbands?' : 'Retire this veteran?';
+  const heading = kind === 'Tomb' ? (resume ? 'Resume the Royal Tomb?' : 'Build the Royal Tomb?') : kind === 'TombPause' ? 'Pause the Royal Tomb?' : kind === 'Swarm' ? 'Kindle the New Fire?' : kind === 'ScorchedEarth' ? 'Enact Scorched Earth?' : kind === 'Sakoku' ? 'Close the country?' : kind === 'SakokuReopen' ? 'Reopen the country?' : kind === 'Broadcast' ? 'Share the Learning?' : kind === 'CallTheWild' ? 'Raise the Warbands?' : 'Retire this veteran?';
   const buttonLabel = kind === 'Tomb' ? (resume ? 'Resume the Royal Tomb' : 'Build the Royal Tomb') : kind === 'TombPause' ? 'Pause the Royal Tomb' : kind === 'RetireVeteran' ? goal.unitAction ?? 'Retire this veteran' : kind === 'Sakoku' ? 'Close the country' : kind === 'SakokuReopen' ? 'Reopen the country' : goal.action;
   return <dialog ref={dialog} className="modal end-turn-confirmation war-prompt goal-dialog" aria-labelledby={title} aria-describedby={description} data-goal-dialog={kind}
     onCancel={(e) => { e.preventDefault(); close(); }}
@@ -279,6 +282,8 @@ export function GoalActionDialog() {
             ? <>Open the country again. You have been closed {Math.min(sakoku?.turns ?? 0, sakokuTurns)} of {sakokuTurns} turns{sakoku?.holding ? ' and hold the VP now' : ''}.</>
             : kind === 'Swarm'
           ? <>Offer {swarm!.population} population, one at a time from your biggest city, and every city keeps at least 1. Your borders shrink with your cities.</>
+          : kind === 'ScorchedEarth' && se
+          ? <>Destroy every tile improvement your empire owns: <b data-testid="scorched-earth-count">{se.improvements} tile {se.improvements === 1 ? 'improvement' : 'improvements'}</b> will be destroyed{se.strategic_deposits > 0 ? <>, removing the improvement supply bonus from <b data-testid="scorched-earth-strategic">{se.strategic_deposits} strategic resource {se.strategic_deposits === 1 ? 'deposit' : 'deposits'}</b> until rebuilt</> : ''}.</>
           : kind === 'Broadcast'
             ? <>Broadcast once: every empire outside your team gains {broadcast!.techs_each} free technologies of its own choice, at once.</>
             : kind === 'CallTheWild'
@@ -348,6 +353,10 @@ export function GoalActionDialog() {
           {kind === 'Swarm' && <>
             <ForYouLine tone="cost">{rows.length} {rows.length === 1 ? 'city shrinks' : 'cities shrink'}: their yields and city strength fall with population{tiles ? `, and ${tiles} ${tiles === 1 ? 'tile' : 'tiles'} of territory return to the map` : ''}.</ForYouLine>
             <ForYouLine tone="cost">Rivals will see a thin empire.</ForYouLine>
+          </>}
+          {kind === 'ScorchedEarth' && se && <>
+            <ForYouLine tone="cost">All {se.improvements} owned tile improvements are destroyed at once (Farms, Mines, Quarries, Lumber Mills, Pastures, and Aquaculture).</ForYouLine>
+            {se.strategic_deposits > 0 && <ForYouLine tone="cost">{se.strategic_deposits} improved strategic resource {se.strategic_deposits === 1 ? 'deposit loses' : 'deposits lose'} its improvement supply bonus until rebuilt.</ForYouLine>}
           </>}
           {kind === 'Tomb' && <ForYouLine tone="cost">{tombCities.length === 1 ? 'Your city stops' : `All ${tombCities.length} of your cities stop`} building and growing for {tombLeft} {tombLeft === 1 ? 'turn' : 'turns'}.</ForYouLine>}
           {kind === 'Tomb' && <ForYouLine tone="note">You may pause at any time: the count is kept.</ForYouLine>}

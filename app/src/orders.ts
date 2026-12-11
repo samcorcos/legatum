@@ -2,6 +2,7 @@
 // seat is Ready; every edit goes through here so the rules (one unit action per unit, one
 // production/buy per city, one research choice) hold before validate() is even called.
 import type {
+  AircraftView,
   CityId,
   Hex,
   Order,
@@ -41,22 +42,34 @@ export const UNIT_ACTIONS = new Set<Order['type']>([
   'Pillage',
 ]);
 
-/** Orders of an aircraft in a hangar (core `rules::air`): one per plane per turn. */
-export const AIR_ORDERS = new Set<Order['type']>(['AirStrike', 'AirRecon', 'Rebase', 'UpgradeAircraft']);
-const orderPlane = (o: Order): UnitId | null => ('plane' in o ? o.plane : null);
+/** One action per aircraft. DisbandUnit uses the shared unit ID rather than the `plane` field. */
+export function airOrderPlane(order: Order): UnitId | null {
+  if ('plane' in order) return order.plane;
+  return order.type === 'DisbandUnit' ? order.unit : null;
+}
 
 export function setAirOrder(orders: Order[], order: Order): Order[] {
-  const plane = orderPlane(order);
-  if (plane === null || !AIR_ORDERS.has(order.type)) throw new Error(`${order.type} is not an air order`);
-  return [...orders.filter((o) => orderPlane(o) !== plane), order];
+  const plane = airOrderPlane(order);
+  if (plane === null) throw new Error(`${order.type} is not an air order`);
+  return [...clearAirOrder(orders, plane), order];
 }
 
 export function clearAirOrder(orders: Order[], plane: UnitId): Order[] {
-  return orders.filter((o) => orderPlane(o) !== plane);
+  return orders.filter((o) => airOrderPlane(o) !== plane);
 }
 
 export function pendingAirOrder(orders: Order[], plane: UnitId): Order | undefined {
-  return orders.find((o) => AIR_ORDERS.has(o.type) && orderPlane(o) === plane);
+  return orders.find((o) => airOrderPlane(o) === plane);
+}
+
+/** Owned aircraft due to leave before city purchases and rebases. Even a refused first action uses its slot. */
+export function queuedAircraftDisbands(view: PlayerView, orders: readonly Order[], errors: readonly Pick<OrderError, 'index'>[]): AircraftView[] {
+  if (!view.players.find((p) => p.id === view.me)?.alive) return [];
+  return (view.aircraft ?? []).filter((plane) => {
+    if (plane.owner !== view.me) return false;
+    const index = orders.findIndex((order) => airOrderPlane(order) === plane.id);
+    return orders[index]?.type === 'DisbandUnit' && !errors.some((error) => error.index === index);
+  });
 }
 
 export function orderUnit(o: Order): UnitId | null {
@@ -124,6 +137,12 @@ export function productionQueue(orders: Order[], city: CityId, current: Producti
  */
 export function queueAfterBuild(queue: ProductionItem[], producing: ProductionItem | null, item: ProductionItem): ProductionItem[] {
   const rest = queue.slice(producing || sameItem(item, queue[0]) ? 1 : 0);
+  // Upgrade Walls can be queued once per stack left: Build moves its first queued copy to the
+  // front and keeps the others (the head itself, when it is already that copy).
+  if (item.kind === 'Building' && item.building === 'UpgradeWalls') {
+    const first = sameItem(item, queue[0]) ? -1 : rest.findIndex((queued) => sameItem(item, queued));
+    return [item, ...rest.filter((_, i) => i !== first)];
+  }
   return [item, ...rest.filter((queued) => (item.kind !== 'Building' && item.kind !== 'Improvement') || !sameItem(item, queued))];
 }
 
@@ -185,6 +204,9 @@ export function unitsNeedingOrders(view: PlayerView, orders: Order[]): UnitView[
       if (u.owner !== view.me) return false;
       const pending = pendingUnitOrder(orders, u.id);
       if (pending) return pending.type === 'SetAutomation' && !pending.automation && !pending.path?.length;
+      // A campaign's members take their orders from it (campaigns.ts).
+      const joined = orders.findLast((o) => o.type === 'SetCampaign' && o.unit === u.id);
+      if (joined?.type === 'SetCampaign' ? joined.city !== null : (u.campaign ?? null) !== null) return false;
       return u.standing_order === 'AutoFire' ? false : u.needs_orders || (!u.automation && !u.goto && !u.standing_order);
     })
     .sort((a, b) => a.id - b.id);
@@ -323,7 +345,7 @@ export function describeOrder(o: Order, view: PlayerView): string {
     case 'FoundCity':
       return `${unit(o.unit)}: found a city`;
     case 'DisbandUnit':
-      return `${unit(o.unit)}: disband`;
+      return `${view.aircraft?.some((a) => a.id === o.unit) ? plane(o.unit) : unit(o.unit)}: disband`;
     case 'RangedAttack':
       return `${unit(o.unit)}: ranged attack on ${target(o.target)}`;
     case 'UpgradeUnit':
@@ -334,6 +356,8 @@ export function describeOrder(o: Order, view: PlayerView): string {
       return `${unit(o.unit)}: promote (${perkName(o.perk)})`;
     case 'RenameUnit':
       return `${unit(o.unit)}: rename to ${o.name}`;
+    case 'SetCampaign':
+      return `${unit(o.unit)}: ${o.city === null ? 'leave its campaign' : `join the campaign of ${city(o.city)}`}`;
     case 'Raze':
       return `Raze ${city(o.city)}`;
     case 'Pillage': {

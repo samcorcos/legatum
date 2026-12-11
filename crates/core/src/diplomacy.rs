@@ -610,8 +610,8 @@ impl DiplomacyState {
         let cut = breach.then_some((a, t));
         side_without(&self.relations, a, cut).contains(&t).then(|| {
             format!(
-                "{} is also allied to you through another Alliance: leave that Alliance first",
-                crate::scoring::team_label(state, t)
+                "You can't declare war on {} while you're both in the same Alliance. Leave that Alliance first.",
+                empire_label(state, t)
             )
         })
     }
@@ -987,6 +987,21 @@ pub fn check_order(state: &GameState, player: PlayerId, order: &Order) -> Result
                 && !state.setup.deals
             {
                 return Err(DEALS_OFF.into());
+            }
+            if (*gold != 0 || *gold_per_turn != 0)
+                && (crate::data::no_gold_rules(
+                    state.setup.rule_experiments.faction_rules_off,
+                    state.player(player).faction,
+                ) || state.players.iter().any(|q| {
+                    q.team == other
+                        && q.alive
+                        && crate::data::no_gold_rules(
+                            state.setup.rule_experiments.faction_rules_off,
+                            q.faction,
+                        )
+                }))
+            {
+                return Err(crate::data::INCA_NO_GOLD_REASON.into());
             }
             if !(-MAX_DEAL_GOLD..=MAX_DEAL_GOLD).contains(gold) {
                 return Err(format!("An offer can carry at most {MAX_DEAL_GOLD} Gold"));
@@ -1413,6 +1428,11 @@ pub struct DiplomacyView {
     /// Active strategic resource supply leases involving this team.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub resource_deals: Vec<ActiveResourceDeal>,
+    /// Currently effective strategic resource lease deliveries involving `me`, as signed
+    /// `(counterparty, resource, delta)` (`+delivered` for inbound imports, `-delivered` for
+    /// outbound exports) — capped by supplier deposits and levies.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub effective_resource_transfers: Vec<(PlayerId, crate::resources::Resource, i32)>,
     /// Public spare strategic resource supply per met living empire (mutually revealed resources
     /// only, populated when `GameSetup::deals` is on).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -1457,6 +1477,7 @@ pub fn view(state: &GameState, me: PlayerId) -> DiplomacyView {
             open_borders: Vec::new(),
             gpt_deals: Vec::new(),
             resource_deals: Vec::new(),
+            effective_resource_transfers: Vec::new(),
             spare_supply: BTreeMap::new(),
             deals: false,
             actions: Vec::new(),
@@ -1633,6 +1654,20 @@ pub fn view(state: &GameState, me: PlayerId) -> DiplomacyView {
             .iter()
             .filter(|r| state.team_of(r.from) == team || state.team_of(r.to) == team)
             .cloned()
+            .collect(),
+        effective_resource_transfers: crate::resources::effective_resource_transfers(state)
+            .into_iter()
+            .filter_map(|(from, to, resource, delivered, _)| {
+                if delivered <= 0 {
+                    None
+                } else if to == me {
+                    Some((from, resource, delivered))
+                } else if from == me {
+                    Some((to, resource, -delivered))
+                } else {
+                    None
+                }
+            })
             .collect(),
         spare_supply: if state.setup.deals {
             state
@@ -3230,6 +3265,17 @@ fn cooldown(d: &mut DiplomacyState, p: &PeaceProposal, turn: u32) {
 /// Refuse a diplomatic payment the empire cannot make from its current treasury.
 fn afford(state: &GameState, player: PlayerId, cost: i32, what: &str) -> Result<(), String> {
     let gold = state.player(player).gold;
+    // The Inca have no Gold, so they cannot pay their way out of an Alliance's first turns.
+    if cost > 0
+        && crate::data::no_gold_rules(
+            state.setup.rule_experiments.faction_rules_off,
+            state.player(player).faction,
+        )
+    {
+        return Err(format!(
+            "You use no Gold, so you can't break an Alliance in its first {ALLIANCE_PROTECTED_TURNS} turns."
+        ));
+    }
     if gold < cost {
         return Err(format!(
             "{what} costs {cost} Gold; you have {gold} (need {} more)",

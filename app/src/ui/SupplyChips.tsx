@@ -3,6 +3,7 @@
 // unit and building by building (each with Show on map, which steps through a group), what builds in progress hold,
 // what is idle, what is spare and what the spare can still pay for, and which deposits supply it. A shortage shows
 // an alert mark and the idle count, never colour alone. The numbers and every line come from the core's `SupplyView`.
+import { coarsePointer } from './useCoarsePointer';
 import { useRef } from 'react';
 import { RESOURCE_INFO, STRATEGIC_RESOURCES, UNSUPPLIED_STRENGTH_PERCENT, aWorks, depositHolders, empireHolds, eraResource, fixClause, heldEntries, idleCountText, idleEntries, resourceUsersThisEra, resourceUsers, revealHint, supplyAtWork, supplyRuleText, usedEntries, type IdleEntry, type UsedEntry } from '../resources';
 import type { Breakdown, Hex, PlayerView, Resource, SupplyView } from '../types';
@@ -204,7 +205,7 @@ export function SupplyChips({ view }: { view: PlayerView }) {
       const short = s.used.total > s.supplied.total || isShort(s) || (s.spare <= 0 && (blockedBuild || upgradeShort));
       const missing = isMissing(view, s);
       return <Tip key={s.resource} rich content={<SupplyTip s={s} idleEntries={idleEntries(view, s)} used={{ users: usedEntries(view, s), held: heldEntries(view, s) }} view={view} era={view.research.era} missing={missing ? missingNote(view, s.resource) : undefined} />}
-        summary={`${missing ? missingLine(view, s.resource) : `${supplySummary(s)}.`} ${CLICK_HINT}`}
+        summary={`${missing ? missingLine(view, s.resource) : `${supplySummary(s)}.`} ${coarsePointer() ? 'Tap to see what uses it.' : CLICK_HINT}`}
         className={`stat supply-stat supply-${s.resource.toLowerCase()}${s.resource === mine ? ' supply-era' : ''}${short || missing ? ' supply-short' : ''}${missing ? ' supply-missing' : ''}`}>
         <SupplyIcon resource={s.resource} size={24} />
         <span className="supply-name">{name}</span>

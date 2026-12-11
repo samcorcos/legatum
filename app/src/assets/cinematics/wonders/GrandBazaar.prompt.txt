@@ -1,5 +1,24 @@
-Grand Bazaar completion, 2026-11-28. Gemini Omni 1.2 Flash, AI Studio, 720p 16:9, 12 seconds. Full 12s passed provisional visual review; automated speech screen returned no segments. Independent art/listening review pending. Architecture/palette follows building-grandbazaar.prompt.txt.
+# Wonder completion: GrandBazaar (#1221)
+# Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 8s, 720p Original -> Lanczos 1920x1080)
+# Date: 2026-12-09
+# Delivery: https://cinematics.playlegatum.com/wonders/GrandBazaar/3c84b5c8b698c38cf22fb34ab49a6bc3cad2b103e239339168f31297c1f3b13f.mp4
+# SHA-256: 3c84b5c8b698c38cf22fb34ab49a6bc3cad2b103e239339168f31297c1f3b13f
+# Bytes: 2701812
+# Format: 1920x1080, 24 fps, 8.0 s, H.264 CRF 27 yuv420p + AAC 96k +faststart
 
-Twelve-second wonder-completion cinematic at the Grand Bazaar in Ottoman Istanbul in the 16th century, newly opened stone market halls in morning daylight. Begin at human height with two adult merchants in historically grounded wool robes and modest turbans unfolding a rich but muted red-and-blue woven carpet over a timber stall counter. Their hands and fabric move naturally. They step aside as two adult shoppers enter the finished arcade. The camera slowly dollies backward through one monumental high stone arch to reveal a long orderly covered market aisle beneath a sequence of shallow masonry domes lit by small high windows. Warm pale stone, cool lead-gray roof glimpses, brass bowls, folded cloth and quiet human commerce establish a great civic achievement. Stable arches and dome geometry, refined painterly cinematic realism, restrained red, indigo, ochre and antique brass. All stall surfaces and walls are plain and unmarked. No price tags, signs, lettering, calligraphy, numbers, flags, logos, modern shops, plastic, electric lighting, captions or fantasy. Sound: cloth unfolding, footsteps, soft brass contact and market-room air only; no intelligible speech, singing, narration or music.
+## Prompt
+Full-frame 16:9 edge-to-edge live-action cinematography filling the entire frame from top edge to bottom edge with zero black bars. Single continuous unbroken one-take smooth forward steadicam glide, zero cuts, zero transitions, zero wipes, zero fades. Warm shafts of late-afternoon golden sunlight pouring through high clerestory windows into the grand vaulted stone-and-brick covered arcade of Istanbul's Grand Bazaar around 1550 CE. The camera glides smoothly down the wide stone-paved central gallery beneath soaring painted domes and pointed arches lined with rich hand-woven Anatolian carpets, hanging hammered brass lanterns, ceramic bowls, and baskets of vibrant ochre and crimson spices. Just two calm merchants in woven wool kaftans stand well apart beside their stalls—one on the left calmly adjusting a folded crimson carpet, one farther down on the right beside brassware—with nobody crossing in front of another person. Crisp architectural geometry, floating golden dust motes in sunbeams, zero text or signage. Soft stone hall acoustics, quiet cloth rustle, faint clink of brassware, and gentle vaulted gallery ambience. Pure natural environmental audio only, zero voices, zero speech, zero music.
 
-Cut: ffmpeg -i GrandBazaar-v1.mp4 -t 12.032 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=11.532:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=11.332:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart wonders-GrandBazaar.mp4
+## Final Cut Command
+# Source: Google Flow Omni 1.2 Flash 720p Original (7.93 s), Lanczos-scaled to 1920x1080.
+# Audio: Replaces a 1.8 s soft intro cello chord with a crossfaded copy of clean 2.0-4.2 s gallery/brass ambience.
+ffmpeg -y -i raw_720p.mp4 \
+  -filter_complex "\
+    [0:v]scale=1920:1080:flags=lanczos,setsar=1,fps=24,format=yuv420p,fade=t=in:st=0:d=0.35,fade=t=out:st=7.23:d=0.7[v]; \
+    [0:a]atrim=start=2.0:end=4.2,asetpts=PTS-STARTPTS[a0]; \
+    [0:a]atrim=start=1.8:end=7.93,asetpts=PTS-STARTPTS[a1]; \
+    [a0][a1]acrossfade=d=0.4:c1=tri:c2=tri,atrim=duration=7.93,asetpts=PTS-STARTPTS,afade=t=in:st=0:d=0.35,afade=t=out:st=7.23:d=0.7[a]" \
+  -map "[v]" -map "[a]" \
+  -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p \
+  -c:a aac -b:a 96k -ar 48000 -ac 2 \
+  -movflags +faststart GrandBazaar.mp4

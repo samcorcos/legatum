@@ -1,0 +1,3 @@
+## 2026-12-11: A project's amount is not a percent of the final Production
+
+`economy::yields_for_item` adds a Gold, Science or Food project's line ("Gold project (25% of Production)") before decadence and before the all-techs Science-to-Production conversion, so `total.production × percent` overstates it once Science converts (20 Production + 20 converted, 25% Gold: the core makes 5, the old UI said 10). The UI reads the core's own breakdown line (`projectRate` in `app/src/cityProgress.ts`); only a summary view with no sources estimates. Related: Egypt's Grow with an item queued behind it is not endless; `rules/cities.rs` advances the queue on the next natural growth.

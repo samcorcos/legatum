@@ -4,7 +4,7 @@ Legatum's own code is source-available under the PolyForm Noncommercial License 
 original artwork, cinematics, game writing and brand are All Rights Reserved (`LICENSE-ART`). It builds on
 the open-source components and third-party media below, each under its own licence. Last audited 2026-12-05
 against `Cargo.lock` (92 external Rust crates), `app/package-lock.json` (186 npm packages) and
-`app/public/audio/manifest.json` (123 audio files). No shipped code dependency is GPL, LGPL-only or AGPL,
+`app/public/audio/manifest.json` (127 audio files). No shipped code dependency is GPL, LGPL-only or AGPL,
 none is unlicensed, and none comes from git or from a path outside this repository. (Note: `sharp`'s
 dev-only image-processing helper packages `@img/sharp-libvips-*` are LGPL-3.0-or-later and are build-time
 devDependencies only, never shipped in the web build. Twelve third-party audio files under
@@ -77,7 +77,7 @@ Contributor Covenant 2.1 (CC BY 4.0), as it says.
 
 ## Audio
 
-The shipped music and sound effects (`app/public/audio/`, 123 files) are third-party works under five licences.
+The shipped music and sound effects (`app/public/audio/`, 127 files) are third-party works under five licences.
 The per-file source, author and processing are in `app/public/audio/CREDITS.md` and
 `app/public/audio/manifest.json`, and the same credits appear in the game under How to Play → Credits.
 
@@ -111,11 +111,11 @@ The per-file source, author and processing are in `app/public/audio/CREDITS.md` 
   under the GPL, version 2 or later. The licence text is in `app/public/audio/licenses/GPL-2.0-or-later.txt`. The
   GPL covers these audio files only: they are separate works that the game plays, and it does not extend to
   Legatum's code or art.
-- **CC BY 4.0** (11 files): 8 music tracks by Alexander Zhelanov and Stian Grenborgen from FreeCol
+- **CC BY 4.0** (13 files): 8 music tracks by Alexander Zhelanov and Stian Grenborgen from FreeCol
   (https://www.freecol.org/; Debian's copyright file for the game: `data/default/resources/music/default/*`),
   "Ritual Traps" by Alexandr Zhelanov (https://soundcloud.com/alexandr-zhelanov;
-  https://opengameart.org/content/ritual-traps), for the Aztecs, and two Freesound recordings copied from Unciv: "uzzi_full_single" by Deganoth and "ceremonial cannon fire" by
-  DylanSmithSound. Licensed under Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/);
+  https://opengameart.org/content/ritual-traps), for the Aztecs, and two Freesound recordings copied from Unciv: "uzzi_full_single" by Deganoth (also built into two bursts of an
+  aircraft's guns, `tools/audio/build_air_guns.py`) and "ceremonial cannon fire" by DylanSmithSound. Licensed under Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/);
   trimmed, loudness-matched and re-encoded. The licence text is in `app/public/audio/licenses/CC-BY-4.0.txt`.
 - **CC BY 3.0** (4 files): "Great Pyramids", "Face to Face" and "Life in Forest" by Alexandr Zhelanov
   (https://soundcloud.com/alexandr-zhelanov; https://opengameart.org/content/forgotten-music-of-aztecs), music for

@@ -4,9 +4,31 @@ import { pendingDecisions } from '../turnFlow';
 import { awayLine, awayPlayers, namesList, type AwayPlayer } from '../awayPlayers';
 import { closeTips } from './Tip';
 import { Icon } from './bits';
+import { usePhoneLayout } from './usePhoneLayout';
+import { distance } from '../hex';
+import { itemName } from '../data';
+import type { PendingDecision } from '../turnFlow';
+import type { PlayerView } from '../types';
 import './EndTurnConfirmation.css';
 
+/**
+ * A phone's list names things as a player sees them on the map: a unit by its name and the nearest city ("Scout near
+ * Bern"), research as the choice it is. Anything with more to say (a broken order, a healed unit) keeps its line.
+ */
+export function phoneDecisionLabel(view: PlayerView, d: PendingDecision): string {
+  if (d.kind === 'research') return 'Choose what to research.';
+  if (d.kind !== 'unit' || d.fix || d.released || d.healed) return d.label;
+  const unit = view.units.find((u) => u.id === d.id);
+  if (!unit) return d.label;
+  const name = itemName({ kind: 'Unit', unit: unit.kind }, view.players.find((p) => p.id === unit.owner)?.faction);
+  const near = view.cities.filter((c) => c.owner === view.me)
+    .map((c) => ({ c, at: distance(c.pos, unit.pos) })).sort((a, b) => a.at - b.at)[0];
+  if (!near) return name;
+  return `${name} ${near.at === 0 ? 'in' : 'near'} ${near.c.name}`;
+}
+
 export function EndTurnConfirmation({ onConfirm }: { onConfirm: () => void }) {
+  const phone = usePhoneLayout();
   const review = useGame((s) => s.endTurnConfirmation);
   const views = useGame((s) => s.views);
   const orders = useGame((s) => s.orders);
@@ -42,15 +64,15 @@ export function EndTurnConfirmation({ onConfirm }: { onConfirm: () => void }) {
   // Name the decision the primary button leads to (pillar 9), not just "the first one".
   const go = !first ? (away.length ? (away.length === 1 ? `Wait for ${who}` : 'Wait for them') : 'Keep planning') : first.kind === 'diplomacy' ? 'Respond to the offer' : first.kind === 'siege' ? 'Go to the city' : first.kind === 'treasury' ? 'Fix the treasury' : first.kind === 'air' ? 'Review the aircraft'
     : first.kind === 'unit' ? `Give the ${(first.label.split(':')[0] ?? '').replace(/ #\d+$/, '')} orders` : first.kind === 'city' ? 'Choose production' : 'Choose research';
-  return <dialog ref={dialog} className="modal end-turn-confirmation" aria-labelledby={title} aria-describedby={description}
+  return <dialog ref={dialog} className={`modal end-turn-confirmation${phone ? ' phone-bottom-sheet' : ''}`} aria-labelledby={title} aria-describedby={description}
     onCancel={(e) => { e.preventDefault(); close(); }}>
-    <button className="icon-btn end-turn-close" onClick={close} aria-label="Keep planning" title="Keep planning (Esc)"><Icon name="ui-cross" size={14} /></button>
+    <button className="icon-btn end-turn-close" onClick={close} aria-label="Keep planning" title={phone ? undefined : 'Keep planning (Esc)'}><Icon name="ui-cross" size={phone ? 18 : 14} /></button>
     <h2 id={title}>{pending.length ? 'End turn with decisions pending?' : `End the turn without ${who}?`}</h2>
     <p id={description}>
       {away.length > 0 && <>{awayLine(away, 'turn')}{pending.length ? ' ' : ''}</>}
       {pending.length > 0 && <>{pending.length === 1 ? 'This still needs you.' : `These ${pending.length} still need you.`} Units without orders stay put and come back next turn.</>}
     </p>
-    {pending.length > 0 && <ul>{pending.map((d) => <li key={`${d.kind}-${'id' in d ? d.id : ''}`}>{d.label}</li>)}</ul>}
+    {pending.length > 0 && <ul>{pending.map((d) => <li key={`${d.kind}-${'id' in d ? d.id : ''}`}>{phone ? phoneDecisionLabel(review.view, d) : d.label}</li>)}</ul>}
     {offline && <p className="act-reason" role="status">Reconnecting to the host. You can end the turn once it is back.</p>}
     <div className="end-turn-actions">
       <button ref={firstButton} className="btn primary" disabled={blocked} onClick={() => {

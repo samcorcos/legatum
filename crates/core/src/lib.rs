@@ -9,6 +9,7 @@ pub mod army;
 pub mod bitset;
 pub mod buy_city;
 pub mod calendar;
+pub mod campaigns;
 pub mod combat;
 pub mod data;
 pub mod diplomacy;
@@ -121,7 +122,19 @@ pub mod rules;
 /// 122: Promotion heal on level-up (#1171): the +20 HP promotion heal (`promotion::PROMOTION_HEAL_HP`, capped at 100) now applies automatically when a unit gains a level in `rules::promotion::grant_xp` during turn resolution (before the next turn starts) rather than when queuing `Order::PromoteUnit`. `Event::UnitPromoted` gains `healed`; `Event::UnitSpecialized` drops `healed`. Save shape is unchanged.
 /// 123: Stock Exchange requires 1 Oil (`resources::SUPPLY_TIERS`, keeping Bank's Niter), and Fusion Power waives Stock Exchange's Oil alongside Factory's Coal and Research Lab's Oil (`resources::fusion_waives`, `building_need_for`; #1193). Food buildings (Mill, Supermarket) and Air Defence remain free of strategic supply. Save shape is unchanged.
 /// 124: Mongols start with a Horseman and a Scout instead of a Spearman and a Scout (#1204): `game::starting_units` spawns `[UnitKind::Scout, UnitKind::Horseman]` for `Faction::Mongols` unless `FactionRule::MongolsStartHorseman` is ablated. Save shape is unchanged.
-pub const RULES_VERSION: u32 = 124;
+/// 125: Russia joins (#1217): Mass Conscription (`FactionRule::RussiaConscription`) halves Production and Gold cost of land military units (Melee, Ranged, Mounted; not Scouts, Settlers, or Aircraft) while requiring city population >= 2 and consuming 1 population on completion/purchase (with `settle_territory` border release and pop-1 pause/bank); Cossack (`FactionRule::RussiaCossack`) replaces Cavalry with +20% combat strength in or adjacent to own territory; Zemstvo (`FactionRule::RussiaZemstvo`) replaces Mill with +4 Food and +1 Production; Scorched Earth (`GoalRule::ScorchedEarth`, `Action::ScorchedEarth`, `FactionRule::RussiaGoal`) destroys all owned tile improvements (requires >= 20 standing improvements) for +2 permanent VP (`Player::scorched_earth_used`, `Event::ScorchedEarth`).
+/// 126: Inca joins (#1218): Mit'a moneyless economy (no Gold, free upgrades in own cities, 0 Gold upkeep, -3 Food/turn army upkeep per military unit past 2), Warak'aq (Composite Archer ignoring Hills/Forest move cost, +20% ranged from Hills), Tambos (Roadworks at 70 Prod, 10/14 hex range, +1 Food, +10 HP/turn healing), and Imperial Granaries (Live 2 VP goal: +100 net Food surplus/turn). Save shape is unchanged.
+/// 127: Inca Warak'aq replaces Archer (Ancient) instead of Composite Archer (Classical) (#1300): keeps its Hills/Forest 1-move cost and +20% ranged strength from Hills (`data::special_unit`, `data::is_warakaq_rules`, `data::unit_name_for`), upgrading into ordinary Composite Archer at Engineering. Save shape is unchanged.
+/// 128: Triumph World Age cards also accept veteran aircraft (#1334). Retiring an aircraft removes it from its hangar and releases its strategic supply. Save shape is unchanged.
+/// 129: Aircraft can be disbanded, releasing their hangar slot and strategic supply (#1338). Save shape is unchanged.
+/// 130: Switching a city's build from a unit to a newer form of it along its upgrade line carries the progress over instead of banking it with the old form (#1342). Save shape is unchanged.
+/// 131: Player campaigns (#1431): `Order::SetCampaign { unit, city }` puts a land military unit in (or takes it out of) a campaign against an enemy city as a free action (`campaigns`). `Player::campaigns` keeps each campaign's record; `Unit::campaign` and `Unit::prepared` (owner-only in `UnitView`, `PlayerView::campaigns`). At the end of each turn a campaign ends when its city is taken, lost or at peace, or its army is gone (`Event::CampaignEnded`), and says when it stalls (`Event::CampaignStalled`, 2 turns with a member near the city and no damage to it). Prepared assault: an army whose members all stood within 3 tiles of the city at the end of a turn gains +25% base strength on its attacks for its first 2 turns of attacking (`campaigns::PREPARED_PERCENT`, breakdown line). Older saves load with no campaigns.
+/// 132: A valid air strike also scouts its target like `Order::AirRecon` (#1477): `rules::air::resolve_ranged_phase` records an `AirRecon` reveal of the tiles within `data::RECON_RADIUS` of each valid strike's target for the next turn, landed or intercepted, so a follow-up strike needs no separate Recon. Save shape is unchanged.
+/// 133: A production plan can hold one Upgrade Walls per stack left (queued copies count toward the +50% cap when the queue is checked), and buying Upgrade Walls removes only the bought copy from the plan (#1473). Save shape is unchanged.
+/// 134: An empire is eliminated as soon as it has no city, even with Settlers left (`rules::units::check_elimination`). Its military units (Scouts excepted) become barbarian rebels where they stand, keeping HP, experience, promotions and name, and raid the nearest city taken from it (`rules::barbarians::raise_rebels`, through `BarbarianState::uprisings`); its Settlers, Scouts and other civilians are removed. `Event::PlayerEliminated` gains `rebels` (omitted at 0). Save shape is unchanged.
+/// 135: Based aircraft heal: an aircraft with no order that turn that fought no interception regains `data::HEAL_TERRITORY` health in its hangar (+`data::MASS_MOBILISATION_HOME_HEAL` with Mass Mobilisation) at the end of the ranged phase (`rules::air::resting_heal`); before, aircraft regained health only on a level-up. `AircraftView::resting_heal` shows the rate. Save shape is unchanged.
+/// 136: The Inca pay the Tribute Age card in Food (`objectives::Price::Food`, `objectives::price_in_kind`): the Gold price, one Food for one Gold. Paying starts it (`Event::TributeBegun`); each turn every Inca city's surplus Food above what its people eat goes to it instead of growth (`rules::cities::process_cities`) until it is paid, then the card scores (`objectives::finish_food_tribute`). Tile claims and releases ignore Gold for the Inca (`economy::owner_tile_potential`). Save shape gains `Player::food_tribute`; `PlayerPublic` gains `food_tribute`.
+pub const RULES_VERSION: u32 = 137;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;
@@ -151,6 +164,8 @@ pub use state::{AiDifficulty, GameSetup, GameState, PlayerSetup};
 
 #[cfg(test)]
 mod bicycle_tests;
+#[cfg(test)]
+mod campaigns_tests;
 #[cfg(test)]
 mod chariot_tests;
 #[cfg(test)]

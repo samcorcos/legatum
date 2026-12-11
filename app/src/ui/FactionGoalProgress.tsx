@@ -63,7 +63,7 @@ export function SidebarFactionGoal({ view }: { view: PlayerView }) {
   const goal = FACTION_GOAL[me.faction];
   const vp = factionGoalVp(me.faction);
   if (me.faction === 'Rome') return <ColoniaGoalRow view={view} />;
-  const action = !!(view.actions?.swarm || view.actions?.sakoku || view.actions?.broadcast || view.actions?.wild || view.actions?.retire || view.actions?.tomb);
+  const action = !!(view.actions?.swarm || view.actions?.sakoku || view.actions?.broadcast || view.actions?.wild || view.actions?.retire || view.actions?.tomb || view.actions?.scorched_earth);
   if (action) return <section className="sidebar-goal sidebar-goal-action goal-chip" data-testid="faction-goal-chip">
     <GoalActionRow />
   </section>;

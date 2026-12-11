@@ -215,36 +215,62 @@ pub fn setup_for(seed: u64, opts: &RunOpts) -> GameSetup {
     setup_for_game(seed, 0, opts)
 }
 
-fn setup_for_game(seed: u64, index: usize, opts: &RunOpts) -> GameSetup {
-    let mut setup = GameSetup::all_ai(seed);
-    setup.players.truncate(opts.lobby.players);
-    (setup.width, setup.height) = opts.lobby.map_size.dimensions();
-    // One seat per faction, randomly assigned independently of map generation.
-    // Modulo in u64/i64 before narrowing keeps this identical on native and wasm32.
-    // Preserve established seeded sim rosters and their order tapes. Egypt and Rome join
-    // through an explicit lobby roster until the next deliberate roster repin.
-    let mut factions: [legatum_core::Faction; 9] = legatum_core::Faction::ALL[..9]
-        .try_into()
-        .expect("the original nine factions");
-    let mut rng = legatum_core::rng::Rng::derive(seed, &[legatum_core::rng::purpose::SETUP, 8]);
+fn shuffle_factions(factions: &mut [legatum_core::Faction], seed: u64, stream: u64) {
+    let mut rng =
+        legatum_core::rng::Rng::derive(seed, &[legatum_core::rng::purpose::SETUP, stream]);
     for i in (1..factions.len()).rev() {
         let j = rng.range(0, i as i64) as usize;
         factions.swap(i, j);
     }
+}
+
+fn setup_for_game(seed: u64, index: usize, opts: &RunOpts) -> GameSetup {
+    let mut setup = GameSetup::all_ai(seed);
+    setup.players.truncate(opts.lobby.players);
+    (setup.width, setup.height) = opts.lobby.map_size.dimensions();
     let mut factions = opts.lobby.factions.unwrap_or_else(|| {
         if opts.lobby.all_factions {
-            // The census rosters: the eleven cyclic windows of eight over `Faction::ALL`, one
-            // window per eight games, turned one seat per game. Every 88 games each faction
-            // plays 64 seats, 8 in each seat position. Opt-in, so the nine-faction draw above
-            // and every pinned roster stay as they are.
+            // One cyclic window of eight per eight games, turned one seat per game. Every
+            // cycle gives each faction eight games in each of the eight seat positions.
             let all = legatum_core::Faction::ALL;
             let window = index / CENSUS_SEATS % all.len();
             let mut roster: [legatum_core::Faction; CENSUS_SEATS] =
                 std::array::from_fn(|seat| all[(window + seat) % all.len()]);
             roster.rotate_right(index % CENSUS_SEATS);
             std::array::from_fn(|i| roster[i])
+        } else if opts.lobby.random_all_factions {
+            let mut pool = legatum_core::Faction::ALL;
+            shuffle_factions(&mut pool, seed, 9);
+            std::array::from_fn(|i| pool[i])
+        } else if let Some(pinned) = opts.lobby.include_faction {
+            // Pin `pinned` in seat `seed % players` (shard-invariant and evenly balanced over
+            // any contiguous multiple-of-players seed range) and draw the remaining seats without
+            // replacement from all other factions in `Faction::ALL`.
+            let mut pool: Vec<legatum_core::Faction> = legatum_core::Faction::ALL
+                .into_iter()
+                .filter(|&f| f != pinned)
+                .collect();
+            shuffle_factions(&mut pool, seed, 9);
+            let players = opts.lobby.players.clamp(2, 8);
+            let pinned_seat = (seed % players as u64) as usize;
+            let mut roster = [pinned; 8];
+            let mut next = 0usize;
+            for (seat, slot) in roster.iter_mut().enumerate() {
+                if seat == pinned_seat {
+                    *slot = pinned;
+                } else {
+                    *slot = pool[next];
+                    next += 1;
+                }
+            }
+            roster
         } else {
-            std::array::from_fn(|i| factions[i])
+            // Keep the original nine-faction draw and RNG stream for established order tapes.
+            let mut pool: [legatum_core::Faction; 9] = legatum_core::Faction::ALL[..9]
+                .try_into()
+                .expect("the original nine factions");
+            shuffle_factions(&mut pool, seed, 8);
+            std::array::from_fn(|i| pool[i])
         }
     });
     if opts.lobby.rotate_factions {
@@ -345,7 +371,7 @@ fn observe_events(
                 *early_war_captures += 1;
             }
         }
-        if let Event::PlayerEliminated { player } = event {
+        if let Event::PlayerEliminated { player, .. } = event {
             let by = events[..index].iter().rev().find_map(|event| match event {
                 Event::CityCaptured { from, to, .. } if from == player => Some(to.0),
                 Event::CityRazed {
@@ -1421,6 +1447,99 @@ mod tests {
     }
 
     #[test]
+    fn random_all_factions_is_seeded_and_draws_distinct_seats_from_the_full_pool() {
+        use super::*;
+        use legatum_core::Faction;
+        use std::collections::BTreeSet;
+        let mut opts = opening_opts();
+        opts.lobby.players = 6;
+        opts.lobby.random_all_factions = true;
+        let mut seen = BTreeSet::new();
+        for (index, seed) in ((1u64 << 32)..).take(60).enumerate() {
+            let setup = setup_for_game(seed, index, &opts);
+            assert_eq!(setup, setup_for_game(seed, 0, &opts));
+            assert_eq!(setup.players.len(), 6);
+            let roster: BTreeSet<_> = setup.players.iter().map(|p| p.faction).collect();
+            assert_eq!(roster.len(), 6);
+            seen.extend(roster);
+        }
+        assert_eq!(seen, BTreeSet::from(Faction::ALL));
+
+        for players in [2, 8] {
+            opts.lobby.players = players;
+            let setup = setup_for(42, &opts);
+            let roster: BTreeSet<_> = setup.players.iter().map(|p| p.faction).collect();
+            assert_eq!(setup.players.len(), players);
+            assert_eq!(roster.len(), players);
+        }
+    }
+
+    #[test]
+    fn include_faction_pins_rotating_seat_with_random_full_pool_opponents() {
+        use super::*;
+        use legatum_core::Faction;
+        let mut opts = opening_opts();
+        opts.lobby.players = 6;
+        let default_before: Vec<_> = (1..=60).map(|s| setup_for(s, &opts)).collect();
+
+        opts.lobby.include_faction = Some(Faction::Rome);
+        let mut seat_counts = [0u32; 6];
+        let mut seen_opponents = std::collections::BTreeSet::new();
+        for (idx, seed) in (1u64..=60).enumerate() {
+            let setup = setup_for_game(seed, idx, &opts);
+            // Shard-invariant: setup depends on `seed`, not `index`.
+            assert_eq!(setup, setup_for_game(seed, 0, &opts));
+            assert_eq!(setup.players.len(), 6);
+            let rome_seats: Vec<usize> = setup
+                .players
+                .iter()
+                .enumerate()
+                .filter_map(|(i, p)| (p.faction == Faction::Rome).then_some(i))
+                .collect();
+            assert_eq!(rome_seats, vec![(seed % 6) as usize]);
+            seat_counts[rome_seats[0]] += 1;
+            let unique: std::collections::BTreeSet<_> =
+                setup.players.iter().map(|p| p.faction).collect();
+            assert_eq!(
+                unique.len(),
+                6,
+                "opponents must be drawn without replacement"
+            );
+            for f in unique {
+                if f != Faction::Rome {
+                    seen_opponents.insert(f);
+                }
+            }
+        }
+        assert_eq!(
+            seat_counts, [10; 6],
+            "pinned faction must balance all 6 seats"
+        );
+        assert_eq!(
+            seen_opponents.len(),
+            Faction::ALL.len() - 1,
+            "every other faction in Faction::ALL must appear across 60 random 6p lobbies"
+        );
+
+        // Seeds above 2^32 must take the seat modulus in u64 (4_294_967_296 % 6 == 4, not 0).
+        let high_seed = 1u64 << 32;
+        let high_setup = setup_for_game(high_seed, 0, &opts);
+        let high_rome_seats: Vec<usize> = high_setup
+            .players
+            .iter()
+            .enumerate()
+            .filter_map(|(i, p)| (p.faction == Faction::Rome).then_some(i))
+            .collect();
+        assert_eq!(high_rome_seats, vec![(high_seed % 6) as usize]);
+        assert_eq!(high_rome_seats, vec![4]);
+
+        opts.lobby.include_faction = None;
+        for (i, before) in default_before.iter().enumerate() {
+            assert_eq!(&setup_for((i + 1) as u64, &opts), before);
+        }
+    }
+
+    #[test]
     fn hard_v2_rotation_plays_one_v2_seat_against_legacy_hard() {
         let mut opts = opening_opts();
         opts.tuning.openings = Default::default();
@@ -1863,6 +1982,7 @@ mod tests {
             },
             Event::PlayerEliminated {
                 player: PlayerId(1),
+                rebels: 0,
             },
             Event::UnitDestroyed {
                 unit: UnitId(1),

@@ -43,5 +43,8 @@
       "sheet": "chariot-archer-attack-sheet.webp",
       "attackKind": "ranged"
     }
-  }
+  },
+  "figureWidthFrac": 0.625,
+  "bodyHeightFrac": 0.4688,
+  "bodyWidthFrac": 0.5625
 }

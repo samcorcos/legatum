@@ -43,5 +43,8 @@
       "sheet": "barbarian-arquebusier-attack-sheet.webp",
       "attackKind": "ranged"
     }
-  }
+  },
+  "figureWidthFrac": 0.625,
+  "bodyHeightFrac": 0.375,
+  "bodyWidthFrac": 0.5469
 }

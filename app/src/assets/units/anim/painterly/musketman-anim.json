@@ -43,5 +43,8 @@
       "sheet": "musketman-attack-sheet.webp",
       "attackKind": "melee"
     }
-  }
+  },
+  "figureWidthFrac": 0.5938,
+  "bodyHeightFrac": 0.5469,
+  "bodyWidthFrac": 0.5782
 }

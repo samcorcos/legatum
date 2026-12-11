@@ -26,8 +26,8 @@ const SHOTS = path.resolve('test-results/air-wing');
 const PLANES = [{ id: 900, kind: 'Bomber' }, { id: 901, kind: 'Fighter' }] as const;
 
 /** Waypost Seven with a Bomber and a Fighter in the hangar and two enemy Spearmen three tiles out (the siege fixture's approach). */
-async function start(page: Page, opts: { enemies?: boolean; planes?: readonly { id: number; kind: string }[]; producing?: 'Fighter' | 'Bomber'; forest?: boolean; noCities?: boolean; rebaseDestination?: boolean } = {}) {
-  const { enemies = true, planes = PLANES, producing, forest = false, rebaseDestination = false } = opts;
+async function start(page: Page, opts: { enemies?: boolean; planes?: readonly { id: number; kind: string }[]; producing?: 'Fighter' | 'Bomber'; forest?: boolean; noCities?: boolean; rebaseDestination?: boolean; hp?: number } = {}) {
+  const { enemies = true, planes = PLANES, producing, forest = false, rebaseDestination = false, hp = 100 } = opts;
   const setup = siegeFixture({ approach: true });
   if (!enemies) setup.fixture.units = setup.fixture.units.filter((u) => u.owner === 0);
   // A Bomber reaches 8 tiles, so the enemy city is a target too: nothing in reach means no enemy cities either (the game would end if this were played on).
@@ -56,7 +56,7 @@ async function start(page: Page, opts: { enemies?: boolean; planes?: readonly { 
     return target;
   })() : null;
   if (producing) { own.producing = { kind: 'Unit', unit: producing }; own.prod = 400; setup.fixture.players[0].techs.push('Flight', 'AirPower'); }
-  const aircraft = JSON.stringify([...planes.map((p) => ({ id: p.id, kind: p.kind, city: setup.own, hp: 100 })), ...(destination ? [{ id: 902, kind: 'Bomber', city: destination.id, hp: 100 }] : [])]);
+  const aircraft = JSON.stringify([...planes.map((p) => ({ id: p.id, kind: p.kind, city: setup.own, hp })), ...(destination ? [{ id: 902, kind: 'Bomber', city: destination.id, hp: 100 }] : [])]);
   // The save holds u64 bitsets that JSON.parse would round, so the hangar is added as text.
   // Saves are validated: aircraft ids may not exceed the next unit id.
   const save = coreFixture(setup.fixture).replace(/"next_unit_id":\d+/, '"next_unit_id":902');
@@ -147,7 +147,7 @@ for (const size of SIZES) {
       const bomber = plane(page, 900);
       await expect(bomber).toContainText('no targets within 8 tiles');
       await expect(bomber).toContainText('No enemy unit or city is visible within 8 tiles of Waypost Seven');
-      await expect(bomber.getByRole('button')).toHaveText(['Recon…A', 'Wait for targetF', 'Skip this turnSpace', 'Rebase…R']);
+      await expect(bomber.getByRole('button', { name: /^(Recon|Wait for target|Stay on guard|Skip this turn|Rebase)/ })).toHaveText(['Recon…A', 'Wait for targetF', 'Skip this turnSpace', 'Rebase…R']);
       await expect(bomber.getByRole('button', { name: /Rebase/ })).toBeDisabled();
       await shot(page, size.name, 'queue-idle-bomber');
       await bomber.locator('button[aria-keyshortcuts="Space"]').click();
@@ -157,7 +157,7 @@ for (const size of SIZES) {
       const fighter = plane(page, 901);
       await expect(fighter).toHaveAttribute('data-air-state', 'guard');
       await expect(fighter).toContainText('Needs orders · on guard over 4 tiles around Waypost Seven');
-      await expect(fighter.getByRole('button')).toHaveText(['Recon…A', 'Stay on guardF', 'Skip this turnSpace', 'Rebase…R']);
+      await expect(fighter.getByRole('button', { name: /^(Recon|Wait for target|Stay on guard|Skip this turn|Rebase)/ })).toHaveText(['Recon…A', 'Stay on guardF', 'Skip this turnSpace', 'Rebase…R']);
       await expect(fighter.getByRole('button', { name: /Rebase/ })).toBeDisabled();
       // The map rings what they cover: the Bomber's 8, the Fighter's strike 5 and guard 4, widest first, each labelled.
       await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatumMap.air?.rings)).toEqual([[8, 'Bomber strikes 8 tiles'], [5, 'Fighter strikes 5 tiles'], [4, 'Fighter guards 4 tiles']]);
@@ -170,6 +170,62 @@ for (const size of SIZES) {
       await shot(page, size.name, 'city-air-wing-guard');
       // Both answered: ending the turn no longer asks about the air wing.
       expect(await store(page, (s) => s.airHeld[s.views![s.seat].me].planes)).toEqual([900]);
+    });
+
+    test('a damaged Bomber heals in its hangar: Heal (H) rests it until full, and the card shows the recovery', async ({ page }) => {
+      // The rival city stays in reach (removing it would end the game): healing sits out the target.
+      await start(page, { enemies: false, hp: 25 });
+      await openPlane(page, 900);
+      const bomber = plane(page, 900);
+      await expect(bomber.getByTestId('air-heal-hint')).toHaveText('Heals 20 health a turn while it rests in its hangar (no strike, scout or rebase).');
+      await expect(bomber.getByRole('button', { name: /^Heal/ })).toBeVisible();
+      await shot(page, size.name, 'heal-damaged-bomber');
+      await page.locator('[data-game-map]').focus();
+      await page.keyboard.press('h');
+      await expect(bomber.locator('.up-status')).toHaveText('Healing: full in 4 turns');
+      await expect(bomber.getByRole('button', { name: /^Heal/ })).toHaveClass(/active/);
+      await expect(bomber).toContainText('Heals 20 health a turn. Asks for orders again at full health.');
+      await shot(page, size.name, 'heal-bomber-healing');
+      // The Fighter is damaged too; it stays on guard and heals as well.
+      await openPlane(page, 901);
+      await plane(page, 901).getByRole('button', { name: /^Heal/ }).click();
+      await expect(plane(page, 901).locator('.up-status')).toHaveText('Healing on guard: full in 4 turns');
+      await shot(page, size.name, 'heal-fighter-healing');
+      // A rival Peace offer may stand in the way of ending the turn.
+      await page.keyboard.press('Escape');
+      await refuseOffer(page);
+      await endPlanning(page);
+      await expect(page.getByTestId('turn-number')).toHaveText('3', { timeout: 25_000 });
+      expect(await store(page, (s) => s.views![s.seat].aircraft?.map((p) => [p.id, p.hp]))).toEqual([[900, 45], [901, 45]]);
+      // Still healing next turn: answered, so it does not ask for orders.
+      await openPlane(page, 900);
+      await expect(plane(page, 900).locator('.up-status')).toHaveText('Healing: full in 3 turns');
+      await expect(plane(page, 900).locator('.hp-bar').locator('..')).toContainText('45');
+      await shot(page, size.name, 'heal-bomber-next-turn');
+    });
+
+    test('disband queues from the Air Wing and Shift+X, and frees the slot after resolution', async ({ page }) => {
+      const setup = await start(page, { enemies: false });
+      await openPlane(page, 900);
+      const bomber = plane(page, 900);
+      const disband = bomber.getByRole('button', { name: /^Disband/ });
+      await expect(disband).toBeVisible();
+      await shot(page, size.name, 'disband-available');
+      await disband.click();
+      const orders = () => store(page, (s) => s.orders[s.seat].filter((o) => o.type === 'DisbandUnit'));
+      await expect.poll(orders).toEqual([{ type: 'DisbandUnit', unit: 900 }]);
+      await expect(bomber).toContainText('Disbands at turn end');
+      await shot(page, size.name, 'disband-queued');
+      await bomber.getByRole('button', { name: /^Cancel order/ }).click();
+      await expect.poll(orders).toEqual([]);
+      await page.locator('[data-game-map]').focus();
+      await page.keyboard.press('Shift+X');
+      await expect.poll(orders).toEqual([{ type: 'DisbandUnit', unit: 900 }]);
+      await endPlanning(page);
+      await expect(page.getByTestId('turn-number')).toHaveText('3', { timeout: 25_000 });
+      await openCity(page, setup.own);
+      await expect(page.locator('.city-hangar')).toContainText('Hangar 1 / 2');
+      expect(await store(page, (s) => s.views![s.seat].aircraft?.filter((p) => p.id === 900))).toEqual([]);
     });
 
     test('aircraft shortcuts open available pickers and explain a full hangar', async ({ page }) => {
@@ -337,11 +393,15 @@ for (const size of SIZES) {
     test('a finished Fighter announces its job, and the report keeps it', async ({ page }) => {
       await start(page, { enemies: false, planes: [], producing: 'Fighter' });
       await endPlanning(page);
-      // The turn's bigger moments play first; the aircraft card follows.
+      // A first Fighter has a held introduction before the timed aircraft-ready card.
+      const intro = page.getByRole('dialog', { name: 'Introducing the Fighter' });
+      await intro.getByRole('button', { name: /^Continue/ }).click();
       const card = page.locator('.moment-card', { hasText: 'Fighter ready' });
       await expect(card).toContainText('Aircraft ready · Waypost Seven', { timeout: 25_000 });
-      await expect(card).toContainText('On guard it intercepts enemy air strikes within 4 tiles of its city');
-      await expect(card).toContainText('Order it to strike enemies within 5 tiles instead');
+      const guardRole = 'On guard it intercepts enemy air strikes within 4 tiles of its city';
+      const strikeRole = 'Order it to strike enemies within 5 tiles instead';
+      await expect(card).toContainText(guardRole);
+      await expect(card).toContainText(strikeRole);
       await expect(card.locator('img.moment-wonder-art')).toBeVisible();
       // The title is short ("Fighter ready"); the city rides in the kicker. The body may scroll, but the buttons stay
       // pinned and on screen at every window size (8.9.4 review: the 1000x600 card hid them).
@@ -367,6 +427,11 @@ for (const size of SIZES) {
       expect(await store(page, (s) => s.air.plane)).toBe(fighterId);
       await plane(page, fighterId!).getByRole('button', { name: 'Stay on guard' }).click();
       await expect(page.getByTestId('air-watch')).toContainText('Fighter on guard');
+      await page.getByRole('button', { name: /^Turn report/ }).click();
+      const report = page.getByRole('complementary', { name: 'Turn report' });
+      await report.getByRole('button', { name: /Waypost Seven completed Fighter/ }).click();
+      await expect(report.getByText(guardRole)).toBeVisible();
+      await expect(report.getByText(strikeRole)).toBeVisible();
     });
   });
 }

@@ -1473,14 +1473,17 @@ exports[`WASM VP hold behavior > an eliminated holder loses its hold with an eve
 [
   {
     "player": 0,
+    "rebels": 1,
     "type": "PlayerEliminated",
   },
   {
     "player": 1,
+    "rebels": 1,
     "type": "PlayerEliminated",
   },
   {
     "player": 2,
+    "rebels": 1,
     "type": "PlayerEliminated",
   },
   {
@@ -1501,14 +1504,17 @@ exports[`WASM VP hold behavior > an eliminated holder loses its hold with an eve
 [
   {
     "player": 0,
+    "rebels": 1,
     "type": "PlayerEliminated",
   },
   {
     "player": 1,
+    "rebels": 1,
     "type": "PlayerEliminated",
   },
   {
     "player": 2,
+    "rebels": 1,
     "type": "PlayerEliminated",
   },
   {
@@ -1525,14 +1531,17 @@ exports[`WASM VP hold behavior > an eliminated holder loses its hold with an eve
 [
   {
     "player": 0,
+    "rebels": 1,
     "type": "PlayerEliminated",
   },
   {
     "player": 1,
+    "rebels": 1,
     "type": "PlayerEliminated",
   },
   {
     "player": 2,
+    "rebels": 1,
     "type": "PlayerEliminated",
   },
   {
@@ -1549,14 +1558,17 @@ exports[`WASM VP hold behavior > an eliminated holder loses its hold with an eve
 [
   {
     "player": 0,
+    "rebels": 1,
     "type": "PlayerEliminated",
   },
   {
     "player": 1,
+    "rebels": 1,
     "type": "PlayerEliminated",
   },
   {
     "player": 2,
+    "rebels": 1,
     "type": "PlayerEliminated",
   },
   {
@@ -1573,14 +1585,17 @@ exports[`WASM VP hold behavior > an eliminated holder loses its hold with an eve
 [
   {
     "player": 0,
+    "rebels": 1,
     "type": "PlayerEliminated",
   },
   {
     "player": 1,
+    "rebels": 1,
     "type": "PlayerEliminated",
   },
   {
     "player": 2,
+    "rebels": 1,
     "type": "PlayerEliminated",
   },
   {
@@ -1597,14 +1612,17 @@ exports[`WASM VP hold behavior > an eliminated holder loses its hold with an eve
 [
   {
     "player": 0,
+    "rebels": 1,
     "type": "PlayerEliminated",
   },
   {
     "player": 1,
+    "rebels": 1,
     "type": "PlayerEliminated",
   },
   {
     "player": 2,
+    "rebels": 1,
     "type": "PlayerEliminated",
   },
   {
@@ -1621,14 +1639,17 @@ exports[`WASM VP hold behavior > an eliminated holder loses its hold with an eve
 [
   {
     "player": 0,
+    "rebels": 1,
     "type": "PlayerEliminated",
   },
   {
     "player": 1,
+    "rebels": 1,
     "type": "PlayerEliminated",
   },
   {
     "player": 2,
+    "rebels": 1,
     "type": "PlayerEliminated",
   },
   {
@@ -1645,14 +1666,17 @@ exports[`WASM VP hold behavior > an eliminated holder loses its hold with an eve
 [
   {
     "player": 0,
+    "rebels": 1,
     "type": "PlayerEliminated",
   },
   {
     "player": 1,
+    "rebels": 1,
     "type": "PlayerEliminated",
   },
   {
     "player": 2,
+    "rebels": 1,
     "type": "PlayerEliminated",
   },
   {
@@ -2840,14 +2864,17 @@ exports[`WASM VP hold behavior > elimination is instant, ahead of an unfinished 
 [
   {
     "player": 3,
+    "rebels": 1,
     "type": "PlayerEliminated",
   },
   {
     "player": 4,
+    "rebels": 1,
     "type": "PlayerEliminated",
   },
   {
     "player": 5,
+    "rebels": 1,
     "type": "PlayerEliminated",
   },
   {
@@ -2866,14 +2893,17 @@ exports[`WASM VP hold behavior > elimination is instant, ahead of an unfinished 
 [
   {
     "player": 3,
+    "rebels": 1,
     "type": "PlayerEliminated",
   },
   {
     "player": 4,
+    "rebels": 1,
     "type": "PlayerEliminated",
   },
   {
     "player": 5,
+    "rebels": 1,
     "type": "PlayerEliminated",
   },
   {
@@ -2888,14 +2918,17 @@ exports[`WASM VP hold behavior > elimination is instant, ahead of an unfinished 
 [
   {
     "player": 3,
+    "rebels": 1,
     "type": "PlayerEliminated",
   },
   {
     "player": 4,
+    "rebels": 1,
     "type": "PlayerEliminated",
   },
   {
     "player": 5,
+    "rebels": 1,
     "type": "PlayerEliminated",
   },
   {
@@ -2910,14 +2943,17 @@ exports[`WASM VP hold behavior > elimination is instant, ahead of an unfinished 
 [
   {
     "player": 3,
+    "rebels": 1,
     "type": "PlayerEliminated",
   },
   {
     "player": 4,
+    "rebels": 1,
     "type": "PlayerEliminated",
   },
   {
     "player": 5,
+    "rebels": 1,
     "type": "PlayerEliminated",
   },
   {
@@ -2932,14 +2968,17 @@ exports[`WASM VP hold behavior > elimination is instant, ahead of an unfinished 
 [
   {
     "player": 3,
+    "rebels": 1,
     "type": "PlayerEliminated",
   },
   {
     "player": 4,
+    "rebels": 1,
     "type": "PlayerEliminated",
   },
   {
     "player": 5,
+    "rebels": 1,
     "type": "PlayerEliminated",
   },
   {
@@ -2954,14 +2993,17 @@ exports[`WASM VP hold behavior > elimination is instant, ahead of an unfinished 
 [
   {
     "player": 3,
+    "rebels": 1,
     "type": "PlayerEliminated",
   },
   {
     "player": 4,
+    "rebels": 1,
     "type": "PlayerEliminated",
   },
   {
     "player": 5,
+    "rebels": 1,
     "type": "PlayerEliminated",
   },
   {
@@ -2976,14 +3018,17 @@ exports[`WASM VP hold behavior > elimination is instant, ahead of an unfinished 
 [
   {
     "player": 3,
+    "rebels": 1,
     "type": "PlayerEliminated",
   },
   {
     "player": 4,
+    "rebels": 1,
     "type": "PlayerEliminated",
   },
   {
     "player": 5,
+    "rebels": 1,
     "type": "PlayerEliminated",
   },
   {
@@ -3956,7 +4001,7 @@ exports[`WASM VP hold behavior > teams completing the same turn on equal VP and 
 exports[`WASM VP hold behavior > teams completing the same turn on equal VP and population draw 26`] = `
 [
   {
-    "reason": "Draw: 2 teams completed their VP holds with 12 VP and 3 population",
+    "reason": "Draw: 2 teams completed their VP holds with 12 VP and 5 population",
     "type": "GameDrawn",
   },
 ]
@@ -3969,7 +4014,7 @@ exports[`WASM VP hold behavior > teams completing the same turn on equal VP and 
 exports[`WASM VP hold behavior > teams completing the same turn on equal VP and population draw 29`] = `
 [
   {
-    "reason": "Draw: 2 teams completed their VP holds with 12 VP and 3 population",
+    "reason": "Draw: 2 teams completed their VP holds with 12 VP and 5 population",
     "type": "GameDrawn",
   },
 ]
@@ -3978,7 +4023,7 @@ exports[`WASM VP hold behavior > teams completing the same turn on equal VP and 
 exports[`WASM VP hold behavior > teams completing the same turn on equal VP and population draw 30`] = `
 [
   {
-    "reason": "Draw: 2 teams completed their VP holds with 12 VP and 3 population",
+    "reason": "Draw: 2 teams completed their VP holds with 12 VP and 5 population",
     "type": "GameDrawn",
   },
 ]
@@ -3987,7 +4032,7 @@ exports[`WASM VP hold behavior > teams completing the same turn on equal VP and 
 exports[`WASM VP hold behavior > teams completing the same turn on equal VP and population draw 31`] = `
 [
   {
-    "reason": "Draw: 2 teams completed their VP holds with 12 VP and 3 population",
+    "reason": "Draw: 2 teams completed their VP holds with 12 VP and 5 population",
     "type": "GameDrawn",
   },
 ]
@@ -3996,7 +4041,7 @@ exports[`WASM VP hold behavior > teams completing the same turn on equal VP and 
 exports[`WASM VP hold behavior > teams completing the same turn on equal VP and population draw 32`] = `
 [
   {
-    "reason": "Draw: 2 teams completed their VP holds with 12 VP and 3 population",
+    "reason": "Draw: 2 teams completed their VP holds with 12 VP and 5 population",
     "type": "GameDrawn",
   },
 ]
@@ -4005,7 +4050,7 @@ exports[`WASM VP hold behavior > teams completing the same turn on equal VP and 
 exports[`WASM VP hold behavior > teams completing the same turn on equal VP and population draw 33`] = `
 [
   {
-    "reason": "Draw: 2 teams completed their VP holds with 12 VP and 3 population",
+    "reason": "Draw: 2 teams completed their VP holds with 12 VP and 5 population",
     "type": "GameDrawn",
   },
 ]
@@ -4014,7 +4059,7 @@ exports[`WASM VP hold behavior > teams completing the same turn on equal VP and 
 exports[`WASM VP hold behavior > teams completing the same turn on equal VP and population draw 34`] = `
 [
   {
-    "reason": "Draw: 2 teams completed their VP holds with 12 VP and 3 population",
+    "reason": "Draw: 2 teams completed their VP holds with 12 VP and 5 population",
     "type": "GameDrawn",
   },
 ]

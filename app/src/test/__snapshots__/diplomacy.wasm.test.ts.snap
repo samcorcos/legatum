@@ -73,15 +73,19 @@ exports[`WASM diplomacy behavior > charges each empire 1 Gold upkeep per owned c
 exports[`WASM diplomacy behavior > charges each empire 1 Gold upkeep per owned city after activation 2`] = `
 {
   "bankruptcy": null,
-  "gold": 300,
+  "gold": 302,
   "gold_per_turn": {
     "parts": [
+      [
+        "Keep 0",
+        1,
+      ],
       [
         "Treaty upkeep: Alliance with Bo",
         -1,
       ],
     ],
-    "total": -1,
+    "total": 0,
   },
   "military_purchases": 0,
   "science_per_turn": {
@@ -104,15 +108,19 @@ exports[`WASM diplomacy behavior > charges each empire 1 Gold upkeep per owned c
 exports[`WASM diplomacy behavior > charges each empire 1 Gold upkeep per owned city after activation 3`] = `
 {
   "bankruptcy": null,
-  "gold": 300,
+  "gold": 302,
   "gold_per_turn": {
     "parts": [
+      [
+        "Keep 1",
+        1,
+      ],
       [
         "Treaty upkeep: Alliance with Ada & AI 2",
         -1,
       ],
     ],
-    "total": -1,
+    "total": 0,
   },
   "military_purchases": 0,
   "science_per_turn": {
@@ -135,10 +143,15 @@ exports[`WASM diplomacy behavior > charges each empire 1 Gold upkeep per owned c
 exports[`WASM diplomacy behavior > charges each empire 1 Gold upkeep per owned city after activation 4`] = `
 {
   "bankruptcy": null,
-  "gold": 300,
+  "gold": 302,
   "gold_per_turn": {
-    "parts": [],
-    "total": 0,
+    "parts": [
+      [
+        "Keep 2",
+        1,
+      ],
+    ],
+    "total": 1,
   },
   "military_purchases": 0,
   "science_per_turn": {
@@ -156,15 +169,19 @@ exports[`WASM diplomacy behavior > charges each empire 1 Gold upkeep per owned c
 exports[`WASM diplomacy behavior > charges each empire 1 Gold upkeep per owned city after activation 5`] = `
 {
   "bankruptcy": null,
-  "gold": 300,
+  "gold": 302,
   "gold_per_turn": {
     "parts": [
+      [
+        "Keep 3",
+        1,
+      ],
       [
         "Treaty upkeep: Alliance with Bo",
         -1,
       ],
     ],
-    "total": -1,
+    "total": 0,
   },
   "military_purchases": 0,
   "science_per_turn": {
@@ -184,13 +201,13 @@ exports[`WASM diplomacy behavior > charges each empire 1 Gold upkeep per owned c
 }
 `;
 
-exports[`WASM diplomacy behavior > core remembers newly allied sight when its source disbands next turn 1`] = `32`;
+exports[`WASM diplomacy behavior > core remembers newly allied sight when its source disbands next turn 1`] = `53`;
 
-exports[`WASM diplomacy behavior > fixtureClient remembers newly allied sight when its source disbands next turn 1`] = `32`;
+exports[`WASM diplomacy behavior > fixtureClient remembers newly allied sight when its source disbands next turn 1`] = `53`;
 
-exports[`WASM diplomacy behavior > keeps borrowed exploration separate and never forwards an ally’s borrowed sight 1`] = `19`;
+exports[`WASM diplomacy behavior > keeps borrowed exploration separate and never forwards an ally’s borrowed sight 1`] = `34`;
 
-exports[`WASM diplomacy behavior > keeps borrowed exploration separate and never forwards an ally’s borrowed sight 2`] = `19`;
+exports[`WASM diplomacy behavior > keeps borrowed exploration separate and never forwards an ally’s borrowed sight 2`] = `34`;
 
 exports[`WASM diplomacy behavior > keeps borrowed exploration separate and never forwards an ally’s borrowed sight 3`] = `
 [
@@ -363,179 +380,11 @@ exports[`WASM diplomacy behavior > keeps borrowed exploration separate and never
     "visible": false,
   },
   {
-    "explored": false,
+    "explored": true,
     "owner": null,
     "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
-    "visible": false,
+    "terrain": "Grassland",
+    "visible": true,
   },
   {
     "explored": true,
@@ -580,10 +429,10 @@ exports[`WASM diplomacy behavior > keeps borrowed exploration separate and never
     "visible": false,
   },
   {
-    "explored": false,
+    "explored": true,
     "owner": null,
     "ruin": false,
-    "terrain": null,
+    "terrain": "Grassland",
     "visible": false,
   },
   {
@@ -727,6 +576,69 @@ exports[`WASM diplomacy behavior > keeps borrowed exploration separate and never
     "visible": true,
   },
   {
+    "explored": true,
+    "owner": null,
+    "ruin": false,
+    "terrain": "Grassland",
+    "visible": true,
+  },
+  {
+    "explored": false,
+    "owner": null,
+    "ruin": false,
+    "terrain": null,
+    "visible": false,
+  },
+  {
+    "explored": false,
+    "owner": null,
+    "ruin": false,
+    "terrain": null,
+    "visible": false,
+  },
+  {
+    "explored": true,
+    "owner": null,
+    "ruin": false,
+    "terrain": "Grassland",
+    "visible": false,
+  },
+  {
+    "explored": true,
+    "owner": null,
+    "ruin": false,
+    "terrain": "Grassland",
+    "visible": false,
+  },
+  {
+    "explored": true,
+    "owner": null,
+    "ruin": false,
+    "terrain": "Grassland",
+    "visible": false,
+  },
+  {
+    "explored": true,
+    "owner": null,
+    "ruin": false,
+    "terrain": "Grassland",
+    "visible": false,
+  },
+  {
+    "explored": true,
+    "owner": null,
+    "ruin": false,
+    "terrain": "Grassland",
+    "visible": false,
+  },
+  {
+    "explored": false,
+    "owner": null,
+    "ruin": false,
+    "terrain": null,
+    "visible": false,
+  },
+  {
     "explored": false,
     "owner": null,
     "ruin": false,
@@ -745,6 +657,111 @@ exports[`WASM diplomacy behavior > keeps borrowed exploration separate and never
     "owner": null,
     "ruin": false,
     "terrain": null,
+    "visible": false,
+  },
+  {
+    "explored": false,
+    "owner": null,
+    "ruin": false,
+    "terrain": null,
+    "visible": false,
+  },
+  {
+    "explored": false,
+    "owner": null,
+    "ruin": false,
+    "terrain": null,
+    "visible": false,
+  },
+  {
+    "explored": false,
+    "owner": null,
+    "ruin": false,
+    "terrain": null,
+    "visible": false,
+  },
+  {
+    "explored": false,
+    "owner": null,
+    "ruin": false,
+    "terrain": null,
+    "visible": false,
+  },
+  {
+    "explored": false,
+    "owner": null,
+    "ruin": false,
+    "terrain": null,
+    "visible": false,
+  },
+  {
+    "explored": false,
+    "owner": null,
+    "ruin": false,
+    "terrain": null,
+    "visible": false,
+  },
+  {
+    "explored": false,
+    "owner": null,
+    "ruin": false,
+    "terrain": null,
+    "visible": false,
+  },
+  {
+    "explored": false,
+    "owner": null,
+    "ruin": false,
+    "terrain": null,
+    "visible": false,
+  },
+  {
+    "explored": true,
+    "owner": null,
+    "ruin": false,
+    "terrain": "Grassland",
+    "visible": true,
+  },
+  {
+    "explored": true,
+    "owner": null,
+    "ruin": false,
+    "terrain": "Grassland",
+    "visible": true,
+  },
+  {
+    "explored": true,
+    "owner": null,
+    "ruin": false,
+    "terrain": "Grassland",
+    "visible": true,
+  },
+  {
+    "explored": true,
+    "owner": null,
+    "ruin": false,
+    "terrain": "Grassland",
+    "visible": true,
+  },
+  {
+    "explored": true,
+    "owner": null,
+    "ruin": false,
+    "terrain": "Grassland",
+    "visible": true,
+  },
+  {
+    "explored": false,
+    "owner": null,
+    "ruin": false,
+    "terrain": null,
+    "visible": false,
+  },
+  {
+    "explored": true,
+    "owner": null,
+    "ruin": false,
+    "terrain": "Grassland",
     "visible": false,
   },
   {
@@ -777,10 +794,10 @@ exports[`WASM diplomacy behavior > keeps borrowed exploration separate and never
     "visible": false,
   },
   {
-    "explored": false,
+    "explored": true,
     "owner": null,
     "ruin": false,
-    "terrain": null,
+    "terrain": "Grassland",
     "visible": false,
   },
   {
@@ -883,7 +900,7 @@ exports[`WASM diplomacy behavior > keeps borrowed exploration separate and never
   },
   {
     "explored": true,
-    "owner": null,
+    "owner": 0,
     "ruin": false,
     "terrain": "Grassland",
     "visible": true,
@@ -903,18 +920,11 @@ exports[`WASM diplomacy behavior > keeps borrowed exploration separate and never
     "visible": true,
   },
   {
-    "explored": false,
+    "explored": true,
     "owner": null,
     "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
-    "visible": false,
+    "terrain": "Grassland",
+    "visible": true,
   },
   {
     "explored": true,
@@ -933,6 +943,13 @@ exports[`WASM diplomacy behavior > keeps borrowed exploration separate and never
   {
     "explored": true,
     "owner": null,
+    "ruin": false,
+    "terrain": "Grassland",
+    "visible": false,
+  },
+  {
+    "explored": true,
+    "owner": 1,
     "resource": "Wheat",
     "ruin": false,
     "terrain": "Grassland",
@@ -953,10 +970,10 @@ exports[`WASM diplomacy behavior > keeps borrowed exploration separate and never
     "visible": false,
   },
   {
-    "explored": false,
+    "explored": true,
     "owner": null,
     "ruin": false,
-    "terrain": null,
+    "terrain": "Grassland",
     "visible": false,
   },
   {
@@ -1065,11 +1082,11 @@ exports[`WASM diplomacy behavior > keeps borrowed exploration separate and never
     "visible": true,
   },
   {
-    "explored": false,
+    "explored": true,
     "owner": null,
     "ruin": false,
-    "terrain": null,
-    "visible": false,
+    "terrain": "Grassland",
+    "visible": true,
   },
   {
     "explored": false,
@@ -1079,10 +1096,10 @@ exports[`WASM diplomacy behavior > keeps borrowed exploration separate and never
     "visible": false,
   },
   {
-    "explored": false,
+    "explored": true,
     "owner": null,
     "ruin": false,
-    "terrain": null,
+    "terrain": "Grassland",
     "visible": false,
   },
   {
@@ -1115,10 +1132,10 @@ exports[`WASM diplomacy behavior > keeps borrowed exploration separate and never
     "visible": false,
   },
   {
-    "explored": false,
+    "explored": true,
     "owner": null,
     "ruin": false,
-    "terrain": null,
+    "terrain": "Grassland",
     "visible": false,
   },
   {
@@ -1206,11 +1223,11 @@ exports[`WASM diplomacy behavior > keeps borrowed exploration separate and never
     "visible": false,
   },
   {
-    "explored": false,
+    "explored": true,
     "owner": null,
     "ruin": false,
-    "terrain": null,
-    "visible": false,
+    "terrain": "Grassland",
+    "visible": true,
   },
   {
     "explored": true,
@@ -1235,11 +1252,172 @@ exports[`WASM diplomacy behavior > keeps borrowed exploration separate and never
     "visible": true,
   },
   {
+    "explored": true,
+    "owner": null,
+    "ruin": false,
+    "terrain": "Grassland",
+    "visible": true,
+  },
+  {
     "explored": false,
     "owner": null,
     "ruin": false,
     "terrain": null,
     "visible": false,
+  },
+  {
+    "explored": false,
+    "owner": null,
+    "ruin": false,
+    "terrain": null,
+    "visible": false,
+  },
+  {
+    "explored": true,
+    "owner": null,
+    "ruin": false,
+    "terrain": "Grassland",
+    "visible": false,
+  },
+  {
+    "explored": true,
+    "owner": null,
+    "ruin": false,
+    "terrain": "Grassland",
+    "visible": false,
+  },
+  {
+    "explored": true,
+    "owner": null,
+    "ruin": false,
+    "terrain": "Grassland",
+    "visible": false,
+  },
+  {
+    "explored": true,
+    "owner": null,
+    "ruin": false,
+    "terrain": "Grassland",
+    "visible": false,
+  },
+  {
+    "explored": true,
+    "owner": null,
+    "ruin": false,
+    "terrain": "Grassland",
+    "visible": false,
+  },
+  {
+    "explored": false,
+    "owner": null,
+    "ruin": false,
+    "terrain": null,
+    "visible": false,
+  },
+  {
+    "explored": false,
+    "owner": null,
+    "ruin": false,
+    "terrain": null,
+    "visible": false,
+  },
+  {
+    "explored": false,
+    "owner": null,
+    "ruin": false,
+    "terrain": null,
+    "visible": false,
+  },
+  {
+    "explored": false,
+    "owner": null,
+    "ruin": false,
+    "terrain": null,
+    "visible": false,
+  },
+  {
+    "explored": false,
+    "owner": null,
+    "ruin": false,
+    "terrain": null,
+    "visible": false,
+  },
+  {
+    "explored": false,
+    "owner": null,
+    "ruin": false,
+    "terrain": null,
+    "visible": false,
+  },
+  {
+    "explored": false,
+    "owner": null,
+    "ruin": false,
+    "terrain": null,
+    "visible": false,
+  },
+  {
+    "explored": false,
+    "owner": null,
+    "ruin": false,
+    "terrain": null,
+    "visible": false,
+  },
+  {
+    "explored": false,
+    "owner": null,
+    "ruin": false,
+    "terrain": null,
+    "visible": false,
+  },
+  {
+    "explored": false,
+    "owner": null,
+    "ruin": false,
+    "terrain": null,
+    "visible": false,
+  },
+  {
+    "explored": false,
+    "owner": null,
+    "ruin": false,
+    "terrain": null,
+    "visible": false,
+  },
+  {
+    "explored": false,
+    "owner": null,
+    "ruin": false,
+    "terrain": null,
+    "visible": false,
+  },
+  {
+    "explored": true,
+    "owner": null,
+    "ruin": false,
+    "terrain": "Grassland",
+    "visible": true,
+  },
+  {
+    "explored": true,
+    "owner": null,
+    "ruin": false,
+    "terrain": "Grassland",
+    "visible": true,
+  },
+  {
+    "explored": true,
+    "owner": null,
+    "ruin": false,
+    "terrain": "Grassland",
+    "visible": true,
+  },
+  {
+    "explored": true,
+    "owner": null,
+    "ruin": false,
+    "terrain": "Grassland",
+    "visible": true,
   },
   {
     "explored": false,
@@ -1284,171 +1462,10 @@ exports[`WASM diplomacy behavior > keeps borrowed exploration separate and never
     "visible": false,
   },
   {
-    "explored": false,
+    "explored": true,
     "owner": null,
     "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
-    "visible": false,
-  },
-  {
-    "explored": false,
-    "owner": null,
-    "ruin": false,
-    "terrain": null,
+    "terrain": "Grassland",
     "visible": false,
   },
   {
@@ -4233,14 +4250,15 @@ exports[`WASM diplomacy behavior > keeps borrowed exploration separate and never
 ]
 `;
 
-exports[`WASM diplomacy behavior > keeps borrowed exploration separate and never forwards an ally’s borrowed sight 4`] = `19`;
+exports[`WASM diplomacy behavior > keeps borrowed exploration separate and never forwards an ally’s borrowed sight 4`] = `34`;
 
-exports[`WASM diplomacy behavior > keeps borrowed exploration separate and never forwards an ally’s borrowed sight 5`] = `19`;
+exports[`WASM diplomacy behavior > keeps borrowed exploration separate and never forwards an ally’s borrowed sight 5`] = `34`;
 
 exports[`WASM diplomacy behavior > keeps pending offers and teammate conflicts identical; leaving after the protected window is free 1`] = `13`;
 
 exports[`WASM diplomacy behavior > population is territory: growth claims a tile at once, in fixtureClient and core alike 1`] = `
 {
+  "building_rate": 5,
   "buildings": [],
   "buy_cost": null,
   "buyable_tiles": [
@@ -5425,7 +5443,7 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
   "turns_to_grow": 5,
   "unavailable": [
     {
-      "cost": 120,
+      "cost": 70,
       "item": {
         "kind": "Unit",
         "unit": "Settler",
@@ -5528,6 +5546,7 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
 
 exports[`WASM diplomacy behavior > population is territory: growth claims a tile at once, in fixtureClient and core alike 3`] = `
 {
+  "building_rate": 7,
   "buildings": [],
   "buy_cost": null,
   "buyable_tiles": [
@@ -5932,7 +5951,7 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
     },
     {
       "buy_blocker": null,
-      "buy_cost": 240,
+      "buy_cost": 140,
       "buy_quote": {
         "additional_settler_production": 50,
         "gold_percent": 200,
@@ -5942,22 +5961,19 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
               "Listed cost",
               70,
             ],
-            [
-              "Additional cities and Settlers",
-              50,
-            ],
           ],
-          "total": 120,
+          "total": 70,
         },
       },
-      "cost": 120,
+      "consumes_population": true,
+      "cost": 70,
       "item": {
         "kind": "Unit",
         "unit": "Settler",
       },
       "production_banked": 0,
       "production_stored": 5,
-      "turns": 17,
+      "turns": 10,
       "yields": {
         "focus": "Balanced",
         "focus_reason": "building Settler",

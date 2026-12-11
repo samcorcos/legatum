@@ -43,5 +43,8 @@
       "sheet": "mechanised-infantry-attack-sheet.webp",
       "attackKind": "melee"
     }
-  }
+  },
+  "figureWidthFrac": 0.9375,
+  "bodyHeightFrac": 0.4453,
+  "bodyWidthFrac": 0.8438
 }

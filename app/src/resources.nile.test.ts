@@ -26,6 +26,9 @@ describe('Egypt sees no Production', () => {
 
   it('says a Quarry gives Egypt nothing, and keeps a strategic deposit to its supply', () => {
     expect(resourceBenefitLines('Stone', [], 'Egypt')).toEqual(['Nothing to build here: you have no Production']);
+    // The Inca use no Gold: Copper gives them nothing until Steam Power adds +1 Production to Mines.
+    expect(resourceBenefitLines('Copper', [], 'Inca')).toEqual(['Nothing to build here until Steam Power: the Inca use no Gold']);
+    expect(resourceBenefitLines('Copper', ['SteamPower'], 'Inca')[0]).toMatch(/Production/);
     expect(resourceBenefitLines('Stone', [], 'India')[0]).toContain('Production');
     const iron = resourceBenefitLines('Iron', [], 'Egypt');
     expect(iron.join(' ')).not.toContain('Production');

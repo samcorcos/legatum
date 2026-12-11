@@ -34,6 +34,8 @@ pub struct ScriptedBrain {
     pub(crate) strategy_switches: Vec<crate::opponents::StrategySwitch>,
     pub(crate) threat_log: Vec<crate::threat::ThreatEvent>,
     pub(crate) campaigns: crate::campaign::CampaignMemory,
+    /// Current-turn Roman veterans committed to a founding action by `plan_rome_found_now`.
+    pub(crate) rome_founders_now: BTreeSet<UnitId>,
     /// Replanning the same observation starts from the same campaign state. An
     /// actual turn advance commits the preceding decision to persistent memory.
     planning_campaigns: Option<(u32, crate::campaign::CampaignMemory)>,
@@ -73,7 +75,7 @@ mod sparta_war_policy_tests {
         assert_eq!(hard.sparta_march_min_hp, 50);
         assert_eq!(hard.recover_hp, 50);
         assert_eq!(hard.sparta_capture_heal_forecast, 1);
-        assert_eq!(hard.army_hard_extra, 0);
+        assert_eq!(hard.army_hard_extra, 2);
     }
 
     #[test]
@@ -289,6 +291,105 @@ impl ScriptedBrain {
         self.finish(view, p)
     }
 
+    /// Player campaigns (#1431): Hard's tactical planner pinned on `target`, for `members`
+    /// only. Only members get orders; nothing is bought, upgraded or spent; no difficulty lapse.
+    /// A leash keeps the force on the objective: a member never moves farther from the target
+    /// than both 4 tiles and where it stands now (it holds instead of falling back across the
+    /// map). Members are not held back to wait for stragglers (that cost captures and units in
+    /// the combat lab); an army that happens to gather earns the Prepared assault bonus in core.
+    /// (A first version ran Hard's committed strike operation, `operation.rs`; it took fewer
+    /// cities with twice the losses in the combat lab, so it was dropped.)
+    pub fn campaign_orders(
+        &self,
+        view: &PlayerView,
+        target: legatum_core::CityId,
+        members: &[UnitId],
+    ) -> Vec<Order> {
+        self.campaign_plan(view, target, members).orders
+    }
+
+    /// `campaign_orders` with the campaign's phase, for the player's campaign card.
+    pub fn campaign_plan(
+        &self,
+        view: &PlayerView,
+        target: legatum_core::CityId,
+        members: &[UnitId],
+    ) -> CampaignPlan {
+        let status = campaign_status(view, target, members);
+        let Some(city) = view.cities.iter().find(|c| c.id == target) else {
+            return CampaignPlan {
+                orders: Vec::new(),
+                ..status
+            };
+        };
+        let pos = city.pos;
+        let mut p = Planner::new(view, self.knobs, self.faction, self.seed);
+        p.difficulty = self.difficulty;
+        p.decisions = self.planner_decisions();
+        let _ = p.conquest_city.set(Some(target));
+        p.plan_military();
+        p.dedupe_first_steps();
+        p.supported_defence_orders();
+        let here = |id: UnitId| view.units.iter().find(|u| u.id == id).map(|u| u.pos);
+        let orders = std::mem::take(&mut p.orders)
+            .into_iter()
+            .filter(|o| {
+                legatum_core::rules::units::order_unit(o).is_some_and(|u| members.contains(&u))
+            })
+            .filter(|o| match o {
+                Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. } => {
+                    here(*unit).is_some_and(|at| to.distance(pos) <= at.distance(pos).max(4))
+                }
+                Order::UpgradeUnit { .. }
+                | Order::UpgradeSiege { .. }
+                | Order::DisbandUnit { .. } => false,
+                _ => true,
+            })
+            .collect::<Vec<_>>();
+        // Hard's planner may keep a member back as a city's garrison or a reserve. A campaign
+        // member is the player's to send: one still outside the gathering ring with nothing to do
+        // marches on the city instead (a member in its own city included).
+        let acts = |o: &Order| {
+            matches!(
+                o,
+                Order::MoveUnit { .. }
+                    | Order::MoveUnitPath { .. }
+                    | Order::RangedAttack { .. }
+                    | Order::Pillage { .. }
+            )
+        };
+        let idle: Vec<UnitId> = members
+            .iter()
+            .copied()
+            .filter(|id| {
+                view.units.iter().any(|u| {
+                    u.id == *id
+                        && u.owner == view.me
+                        // The view's `moves_left` is what last turn left; the coming turn refreshes it.
+                        && u.max_moves > 0
+                        && u.occupation_lock.is_none()
+                        && u.pos.distance(pos) > legatum_core::campaigns::GATHER_RADIUS
+                })
+            })
+            .filter(|id| {
+                !orders
+                    .iter()
+                    .any(|o| legatum_core::rules::units::order_unit(o) == Some(*id) && acts(o))
+            })
+            .collect();
+        let mut orders: Vec<Order> = orders
+            .into_iter()
+            .filter(|o| {
+                legatum_core::rules::units::order_unit(o).is_none_or(|u| !idle.contains(&u))
+            })
+            .collect();
+        orders.extend(
+            idle.into_iter()
+                .map(|unit| Order::MoveUnit { unit, to: pos }),
+        );
+        CampaignPlan { orders, ..status }
+    }
+
     /// Faction knobs scaled for `difficulty` (see `difficulty.rs`).
     pub fn with_difficulty(
         faction: Faction,
@@ -341,6 +442,7 @@ impl ScriptedBrain {
             strategy_switches: Vec::new(),
             threat_log: Vec::new(),
             campaigns: Default::default(),
+            rome_founders_now: BTreeSet::new(),
             planning_campaigns: None,
             plan_layer: true,
             search: None,
@@ -381,6 +483,7 @@ impl ScriptedBrain {
             strategy_switches: Vec::new(),
             threat_log: Vec::new(),
             campaigns: self.campaigns.clone(),
+            rome_founders_now: BTreeSet::new(),
             planning_campaigns: None,
             plan_layer: self.plan_layer,
             // A rollout copy never searches, but keeps pricing its plans the same way.
@@ -393,7 +496,6 @@ impl ScriptedBrain {
                     postures: false,
                     triggers: false,
                     stances: false,
-                    tactics: false,
                     joint_tactics: false,
                     value_fn: false,
                     win_plan: false,
@@ -413,18 +515,6 @@ impl ScriptedBrain {
     pub fn set_operation(&mut self, operation: crate::operation::Operation) {
         self.campaigns.operation = Some(operation);
         self.planning_campaigns = None;
-    }
-
-    /// Offline labels: keep this seat's observations and active plan, but review it now.
-    /// No live seat calls this; the copied memory is changed only inside a diagnostic search.
-    #[doc(hidden)]
-    pub fn offline_review_copy(&self, turn: u32) -> Self {
-        let mut copy = self.rollout_copy();
-        if let Some(plan) = copy.campaigns.plan.active.as_mut() {
-            plan.review_turn = turn;
-        }
-        copy.campaigns.plan.searched.clear();
-        copy
     }
 
     /// The map-generation sample `index` for unexplored terrain (fixed for the whole game).
@@ -835,6 +925,7 @@ impl ScriptedBrain {
             strategy_switches: self.strategy_switches.clone(),
             threat_log: self.threat_log.clone(),
             campaigns: self.campaigns.clone(),
+            rome_founders_now: self.rome_founders_now.clone(),
             planning_campaigns: self.planning_campaigns.clone(),
             plan_layer: self.plan_layer,
             search: self.search,
@@ -969,32 +1060,6 @@ impl ScriptedBrain {
             max_payer_gold,
             max_receiver_gold,
         )
-    }
-
-    /// Diagnostics: per own city this turn, the conqueror alarm, the neighbour-fall warning,
-    /// the local defence
-    /// it is weighed against, the exposure to the top threat and whether a rival's border
-    /// threat is assessed there. Works on a copy: memory is untouched.
-    #[doc(hidden)]
-    pub fn alarm_diagnosis(&self, view: &PlayerView) -> Vec<(legatum_core::CityId, [i32; 5])> {
-        let affordable = crate::supply::affordable(view);
-        let p = self.planner_through_plan(&affordable, false);
-        p.ctx
-            .own_cities
-            .iter()
-            .map(|c| {
-                (
-                    c.id,
-                    [
-                        p.conqueror_alarm(c),
-                        p.neighbour_fall_power(c),
-                        p.local_defense(c),
-                        i32::from(p.threat_exposure(c)),
-                        i32::from(p.assessed_border_threat(c.pos)),
-                    ],
-                )
-            })
-            .collect()
     }
 }
 
@@ -1147,7 +1212,11 @@ impl ScriptedBrain {
             .into_iter()
             .chain(p.posture_event.take())
             .chain(p.stance_event.take());
-        self.campaigns = p.campaigns.clone();
+        let byz_city_buy_reserve = p.city_buy_savings;
+        let campaigns = p.campaigns.clone();
+        let rome_founders_now = p.rome_founders_now.clone();
+        self.campaigns = campaigns;
+        self.rome_founders_now = rome_founders_now;
         self.search_log.extend(searched);
         self.threat_log = log;
         // Hard+Search Layer 3 macro refinement (strictly opt-in via SearchConfig::value_fn).
@@ -1175,6 +1244,7 @@ impl ScriptedBrain {
         {
             Some(_) => {
                 let before = trace.before(&orders);
+                self.win_plan.byz_city_buy_reserve = byz_city_buy_reserve;
                 let orders = crate::search::win_plan::refine_turn(&mut self.win_plan, view, orders);
                 trace.stage(
                     "win-plan-macro",
@@ -1189,15 +1259,12 @@ impl ScriptedBrain {
         // Hard+Search tactics: the engaged units' orders this turn are searched.
         match self
             .search
-            .filter(|c| (c.tactics || c.joint_tactics) && self.difficulty == AiDifficulty::Hard)
+            .filter(|c| c.joint_tactics && self.difficulty == AiDifficulty::Hard)
         {
             Some(config) => {
                 let before = trace.before(&orders);
-                let (orders, event) = if config.joint_tactics {
-                    crate::search::joint_tactics::choose(self, &config, view, orders)
-                } else {
-                    crate::search::tactics::choose(self, &config, view, orders)
-                };
+                let (orders, event) =
+                    crate::search::joint_tactics::choose(self, &config, view, orders);
                 self.search_log.extend(event);
                 trace.stage(
                     "search-tactics",
@@ -1790,8 +1857,34 @@ impl<'a> Planner<'a> {
         )
     }
 
+    /// Whether this empire uses no Gold (`FactionRule::IncaMita`).
+    pub(crate) fn no_gold(&self) -> bool {
+        legatum_core::data::no_gold_rules(
+            self.view().rule_experiments.faction_rules_off,
+            self.faction,
+        )
+    }
+
+    /// Total net Food surplus per turn across all non-resisting owned cities (after population
+    /// upkeep and Mit'a army Food upkeep), matching `goals::inca_net_food`.
+    pub(crate) fn inca_net_food(&self) -> i32 {
+        self.ctx
+            .own_cities
+            .iter()
+            .filter_map(|c| {
+                c.detail
+                    .as_ref()
+                    .filter(|d| d.resistance == 0)
+                    .map(|d| d.yields.total.food - legatum_core::data::FOOD_PER_POP * c.population)
+            })
+            .sum()
+    }
+
     /// Gold the AI keeps in hand before buying or upgrading.
     pub fn gold_reserve(&self) -> i32 {
+        if self.no_gold() {
+            return 0;
+        }
         self.ordinary_gold_reserve()
             .max(self.faction_goal_savings)
             .max(self.siege_savings)
@@ -1830,6 +1923,9 @@ impl<'a> Planner<'a> {
     /// `ordinary_gold_reserve`, with `goal` false leaving out the Swiss hoard's saving (gene
     /// `modern_army`: refitting an obsolete army is defence, not routine spending).
     pub(crate) fn ordinary_gold_reserve_with(&self, goal: bool) -> i32 {
+        if self.no_gold() {
+            return 0;
+        }
         let defender = if self.hard_defense() && self.decisions.neighbour_fall > 0 {
             self.ctx.own_cities.iter().filter(|c| self.neighbour_fall_power(c) > 0)
                 .filter_map(|c| c.detail.as_ref())
@@ -1924,5 +2020,104 @@ impl<'a> Planner<'a> {
                 .saturating_add(1)
                 .min(i32::MAX as u32) as i32
         })
+    }
+}
+
+#[cfg(test)]
+mod inca_net_food_tests {
+    use super::*;
+    use legatum_core::{Faction, GameSetup, Hex, PlayerId, Terrain, UnitKind};
+
+    #[test]
+    fn ai_inca_net_food_skips_resisting_cities_matching_core() {
+        let setup = GameSetup::standard(7, [Faction::Inca, Faction::Rome]);
+        let mut s = legatum_core::game::new_game(&setup);
+        for t in &mut s.map.tiles {
+            t.terrain = Terrain::Grassland;
+            t.river = 0;
+            t.resource = None;
+            t.wonder = None;
+            t.ruin = false;
+            t.owner = None;
+            t.city = None;
+        }
+        s.cities.clear();
+        s.units.clear();
+        let s1 =
+            legatum_core::game::spawn_unit(&mut s, PlayerId(0), UnitKind::Settler, Hex::new(4, 4));
+        let c1 = legatum_core::rules::cities::found_city(&mut s, s1, &mut vec![]).unwrap();
+        s.cities.get_mut(&c1).unwrap().population = 2;
+        let s2 =
+            legatum_core::game::spawn_unit(&mut s, PlayerId(0), UnitKind::Settler, Hex::new(12, 6));
+        let c_res = legatum_core::rules::cities::found_city(&mut s, s2, &mut vec![]).unwrap();
+        {
+            let cr = s.cities.get_mut(&c_res).unwrap();
+            cr.population = 3;
+            cr.resistance = 3;
+        }
+        let view = legatum_core::view::player_view(&s, PlayerId(0));
+        let p = Planner::new(&view, Knobs::for_faction(Faction::Inca), Faction::Inca, 0);
+        assert_eq!(
+            p.inca_net_food(),
+            legatum_core::goals::inca_net_food(&s, PlayerId(0)),
+            "AI inca_net_food must ignore resisting pop-3 city just like core goals::inca_net_food"
+        );
+    }
+}
+
+/// Where a player campaign stands (#1431), for its card and the map tag.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum CampaignPhase {
+    /// No member is in place yet.
+    March,
+    /// Some members are in place, the rest still on the way.
+    Gather,
+    /// The army has gathered, or a member is fighting next to the city.
+    Assault,
+}
+
+/// A player campaign's orders for this turn and its phase.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct CampaignPlan {
+    pub orders: Vec<Order>,
+    pub phase: CampaignPhase,
+    /// Members within `campaigns::GATHER_RADIUS` of the city.
+    pub in_place: u32,
+    /// Living members.
+    pub total: u32,
+}
+
+/// The phase of the campaign against `target` with these `members` (no orders).
+pub fn campaign_status(
+    view: &PlayerView,
+    target: legatum_core::CityId,
+    members: &[UnitId],
+) -> CampaignPlan {
+    let pos = view.cities.iter().find(|c| c.id == target).map(|c| c.pos);
+    let alive: Vec<&UnitView> = view
+        .units
+        .iter()
+        .filter(|u| u.owner == view.me && members.contains(&u.id))
+        .collect();
+    let in_place = pos.map_or(0, |pos| {
+        alive
+            .iter()
+            .filter(|u| u.pos.distance(pos) <= legatum_core::campaigns::GATHER_RADIUS)
+            .count()
+    }) as u32;
+    let record = view.campaigns.iter().find(|c| c.city == target);
+    let engaged = pos.is_some_and(|pos| alive.iter().any(|u| u.pos.distance(pos) <= 1));
+    let phase = if record.is_some_and(|c| c.gathered) || engaged {
+        CampaignPhase::Assault
+    } else if in_place > 0 {
+        CampaignPhase::Gather
+    } else {
+        CampaignPhase::March
+    };
+    CampaignPlan {
+        orders: Vec::new(),
+        phase,
+        in_place,
+        total: alive.len() as u32,
     }
 }

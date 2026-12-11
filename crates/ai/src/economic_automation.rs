@@ -20,6 +20,7 @@ pub fn choose(view: &PlayerView, city: CityId) -> Option<ProductionItem> {
     // Food protects existing citizens first. Growth earns value when it claims a worked tile
     // or opens another economic building; beyond the work radius, more population is no goal.
     let nile = faction == Faction::Egypt && view.rule_experiments.egypt_nile();
+    let mita = faction == Faction::Inca && view.rule_experiments.inca_mita();
     let growth = d.next_claim.as_ref().is_some_and(|c| c.worked)
         || d.population_unlocks.iter().any(|u| {
             u.population > city.population && matches!(u.item, ProductionItem::Building { .. })
@@ -30,6 +31,9 @@ pub fn choose(view: &PlayerView, city: CityId) -> Option<ProductionItem> {
         7
     } else if growth {
         3
+    } else if mita {
+        // Inca's Mit'a army Food upkeep and Imperial Granaries (+50 net Food) make surplus Food valuable.
+        4
     } else {
         0
     };
@@ -40,7 +44,7 @@ pub fn choose(view: &PlayerView, city: CityId) -> Option<ProductionItem> {
         food_weight
     };
     let science_weight = if TechId::ALL.iter().all(|t| view.research.known.contains(t)) {
-        if view.research.science_conversion == ScienceConversion::Gold {
+        if view.research.science_conversion == ScienceConversion::Gold && !mita {
             4
         } else {
             0
@@ -52,11 +56,15 @@ pub fn choose(view: &PlayerView, city: CityId) -> Option<ProductionItem> {
         if nile {
             y.food = y.food * view.rule_experiments.egypt_nile_food_percent() / 100;
             y.production = 0;
+        } else if mita {
+            y.production += y.production * data::INCA_MITA_PRODUCTION_PERCENT / 100;
+            y.gold = 0;
         }
         y
     };
+    let gold_weight = if mita { 0 } else { 8 };
     let points = |y: Yields| {
-        8 * y.gold
+        gold_weight * y.gold
             + science_weight * y.science
             + production_weight * y.production
             + food_weight * y.food
@@ -221,6 +229,24 @@ pub fn choose(view: &PlayerView, city: CityId) -> Option<ProductionItem> {
         .max()
         .map(|(_, item)| item)
         .or_else(|| gold.map(|o| o.item))
+        // Without a Gold project (Inca's Mit'a), run the project worth most to this city under
+        // the weights above (for Mit'a that is Food). A delegated city never stalls.
+        .or_else(|| {
+            d.options
+                .iter()
+                // Core lists only legal options and reports every continuous project at turns -1.
+                .filter(|o| matches!(o.item, ProductionItem::Project { .. }))
+                .max_by_key(|o| {
+                    let y = o.yields.total;
+                    points(Yields::new(
+                        y.food - base.food,
+                        y.production - base.production,
+                        y.gold - base.gold,
+                        y.science - base.science,
+                    ))
+                })
+                .map(|o| o.item)
+        })
 }
 
 #[cfg(test)]
@@ -344,6 +370,47 @@ mod tests {
                 building: BuildingKind::Market
             })
         );
+    }
+    #[test]
+    fn moneyless_inca_falls_back_to_its_best_project_instead_of_stalling() {
+        let mut v = ViewBuilder::new(20, 20)
+            .faction(Faction::Inca)
+            .known_techs(&[TechId::Writing, TechId::BronzeWorking])
+            .city(1, ME, off(8, 8), 4)
+            .build();
+        v.research.unlocks.clear();
+        let base = Yields::new(14, 12, 0, 3);
+        let d = v.cities[0].detail.as_mut().unwrap();
+        d.yields.total = base;
+        // Every building is built: only the Science and Food projects remain (no Gold project
+        // under Mit'a).
+        d.options
+            .retain(|o| matches!(o.item, ProductionItem::Project { project } if project != IndustryProject::Gold));
+        assert_eq!(d.options.len(), 2);
+        for o in &mut d.options {
+            let ProductionItem::Project { project } = o.item else {
+                unreachable!()
+            };
+            // Core reports every continuous project at turns -1 and previews it at its default
+            // conversion rate on top of the city's yields, Production unchanged.
+            o.turns = -1;
+            let mut y = base;
+            match project {
+                IndustryProject::Science => {
+                    y.science += base.production * i32::from(data::PROJECT_SCIENCE_PERCENT) / 100
+                }
+                _ => y.food += base.production * i32::from(data::PROJECT_FOOD_PERCENT) / 100,
+            }
+            o.yields.total = y;
+        }
+        // At 12 Production: Science +1, Food +3. Mit'a values surplus Food (army upkeep,
+        // Imperial Granaries), so Food is worth more with or without technologies left.
+        let food = ProductionItem::Project {
+            project: IndustryProject::Food,
+        };
+        assert_eq!(choose(&v, CityId(1)), Some(food));
+        v.research.known = TechId::ALL.to_vec();
+        assert_eq!(choose(&v, CityId(1)), Some(food));
     }
     #[test]
     fn end_of_game_uses_gold_project_instead_of_an_unpayable_investment() {

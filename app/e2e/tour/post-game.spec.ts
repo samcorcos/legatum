@@ -114,6 +114,14 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 2000);
     await endPlanning(page);
     await page.clock.runFor(100);
+    // The held first-Fighter introduction comes before the timed ready card.
+    const intro = page.getByRole('dialog', { name: 'Introducing the Fighter' });
+    const skip = intro.getByRole('button', { name: /^Skip/ });
+    const proceed = intro.getByRole('button', { name: /^Continue/ });
+    await expect(skip.or(proceed)).toBeVisible();
+    // The film can finish between the visibility check and the click.
+    await skip.evaluateAll((buttons) => (buttons[0] as HTMLButtonElement | undefined)?.click());
+    await proceed.click();
     await showMoment(page, 'Fighter ready');
     const card = page.locator('.moment-card', { hasText: 'Fighter ready' });
     await expect(card).toContainText('Aircraft ready · Waypost Seven', { timeout: 25_000 });
@@ -141,16 +149,26 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     });
     expect(fighter).not.toBeNull();
     await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'air', id: id! }, true), fighter);
-    await expect(page.getByTestId('air-wing')).toBeVisible();
-    await expect(page.getByTestId('air-wing').getByRole('button', { name: /Rebase/ })).toBeDisabled();
-    await expect(page.getByTestId('air-wing')).toContainText('Rebase unavailable:');
-    const wing = (await page.getByTestId('air-wing').boundingBox())!;
-    const actions = (await page.getByTestId('air-wing').locator('.actions').boundingBox())!;
-    expect(actions.y + actions.height, 'aircraft actions stay inside the unit card').toBeLessThanOrEqual(wing.y + wing.height + 0.5);
-    const head = await page.getByTestId('air-wing').locator('.up-head').evaluate((el) => ({ scroll: el.scrollHeight, visible: el.clientHeight }));
+    const wing = page.getByTestId('air-wing');
+    await expect(wing).toBeVisible();
+    await expect(wing.getByRole('button', { name: /^Rebase/ })).toBeDisabled();
+    await expect(wing).toContainText('Rebase unavailable:');
+    for (const name of [/^Recon/, /^Stay on guard/, /^Skip this turn/, /^Rebase/]) {
+      await expect(wing.getByRole('button', { name }), 'main aircraft actions fit without scrolling').toBeInViewport({ ratio: 1 });
+    }
+    const head = await wing.locator('.up-head').evaluate((el) => ({ scroll: el.scrollHeight, visible: el.clientHeight }));
     expect(head.scroll, 'aircraft help is fully visible above its buttons').toBeLessThanOrEqual(head.visible + 1);
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, '97d-aircraft-unit-card');
+    // The secondary Disband action can sit below the fold in the visible scroll region.
+    const details = wing.getByRole('region', { name: 'Unit details and actions' });
+    const disband = details.getByRole('button', { name: 'Disband', exact: true });
+    if (await details.evaluate((el) => el.scrollHeight > el.clientHeight)) {
+      await expect(wing.locator('.unit-scroll-hint')).toBeVisible();
+      await expect(details).toHaveAttribute('tabindex', '0');
+      await disband.scrollIntoViewIfNeeded();
+    }
+    await expect(disband, 'the secondary action remains reachable').toBeInViewport({ ratio: 1 });
   });
 });
 

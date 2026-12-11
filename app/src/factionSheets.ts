@@ -40,6 +40,8 @@ export interface FactionSheet {
   identity: string;
   /** An early design, tagged on the tile and sheet: not yet through a playtest, or with no faction goal yet (none now). */
   early?: true;
+  /** In beta: flagged on the faction picker tile and sheet, selectable manually for any player or AI seat, excluded from Random rotation until out of beta. */
+  beta?: true;
   /** 2-3 sentence lore paragraph in the existing voice. */
   lore: string;
   /** 1-5 pips each. */
@@ -71,6 +73,8 @@ const SPECIAL_BUILDINGS: Partial<Record<Faction, BuildingKind[]>> = {
   Rome: ['Walls'],
   Sparta: ['Agoge'],
   Athens: ['Library'],
+  Russia: ['Mill'],
+  Inca: ['Roadworks'],
 };
 
 /** Rules a card must state because its numbers cannot: the Agoge's levels. */
@@ -117,6 +121,18 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
       { strength: 'Castrum replaces Walls. Upgrading a melee unit in its city restores 50 health.', strengthDetail: 'Castrum replaces Walls. Upgrading a melee unit in its city restores 50 health, up to full health, once per upgrade order.', strengthIcon: 'building-castrum', onCard: true },
     ],
     counteredBy: 'Wound a founder before the city appears, claim the site first, or attack the army left behind.',
+  },
+  Inca: {
+    identity: 'Moneyless labour economy',
+    beta: true,
+    lore: 'Tawantinsuyu ran without coinage: subjects paid mit\'a labour tax, stone roads linked the Andes, and state granaries fed the empire.',
+    ratings: { aggression: 3, economy: 5, complexity: 4 },
+    pairs: [
+      { strength: `Mit'a: free unit upgrades, and 0 Gold upkeep for armies, cities, and Alliances.`, strengthDetail: `Unit upgrades cost 0 Gold, and armies, cities, and Alliances pay no Gold upkeep.`, price: `No Gold at all; each military unit past two costs ${RULES.incaMitaArmyFoodUpkeep} Food/turn from your cities.`, strengthIcon: 'yield-production', priceIcon: 'yield-food' },
+      { strength: `Tambos replaces Roadworks (${RULES.tambosCost} Production, ${RULES.tambosRange}/${RULES.railwaysTambosRange} tile range, +1 Food, +${RULES.tambosHealBonus} health heal).`, strengthIcon: 'building-roadworks', onCard: true },
+      specialRow('Inca', 'unit-archer'),
+    ],
+    counteredBy: `Raid undefended cities (Inca cannot emergency rush-buy with Gold) and force army builds or take Food cities to knock Inca below +${RULES.incaGranariesNetFood} net Food.`,
   },
   Aztecs: {
     identity: 'War feeds cities',
@@ -218,5 +234,27 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
       specialRow('Athens', 'unit-peltast'),
     ],
     counteredBy: 'Capture an Athenian city for a free technology Athens knows.',
+  },
+  Russia: {
+    beta: true,
+    identity: 'Endless land, endless levies',
+    lore: 'Across vast steppe and forest, Russia raised massive conscript armies from its populous heartland and burned the countryside before invaders.',
+    ratings: { aggression: 4, economy: 3, complexity: 3 },
+    pairs: [
+      {
+        strength: 'Mass Conscription: land military units cost 50% Production and 50% Gold.',
+        strengthDetail: 'Mass Conscription halves the Production and Gold cost of land military units (melee, ranged and mounted; Scouts and Aircraft are unaffected).',
+        price: 'Every land military unit requires city population 2+ and consumes 1 population on training or purchase.',
+        strengthIcon: 'unit-spearman',
+        priceIcon: 'milestone-twenty-population',
+      },
+      {
+        strength: 'Zemstvo replaces the Mill and gives +4 Food and +1 Production.',
+        strengthIcon: 'building-mill',
+        onCard: true,
+      },
+      specialRow('Russia', 'unit-cavalry'),
+    ],
+    counteredBy: 'Strike size-1 frontier cities that cannot conscript defenders, pillage their Farms and Zemstvos, and avoid fighting Cossacks beside Russian borders.',
   },
 };

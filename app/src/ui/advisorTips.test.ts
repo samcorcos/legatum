@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
-import { hexAt, neighbors, distance, tileIndex } from '../hex';
+import { hexAt, hexEq, neighbors, distance, tileIndex } from '../hex';
 import type { Event, Order, PlayerView, SupplyView } from '../types';
 import { advisorSuggestion } from './advisorModel';
-import { strategyTip, TIP_COOLDOWN, TIP_GAP } from './advisorTips';
+import { EARLY_WAR_TURNS, strategyTip, TIP_COOLDOWN, TIP_GAP } from './advisorTips';
 import { ownerName } from '../barbarians';
+import { captureForecast } from '../siege';
 import { itemKey, itemName } from '../data';
 
 async function game(turn = 20): Promise<PlayerView> {
@@ -23,7 +24,8 @@ const iron = (over: Partial<SupplyView> = {}): SupplyView => ({ resource: 'Iron'
 
 describe('situational tips', () => {
   it('warns about a war declared on the team and an exposed city, using a military Hard build', async () => {
-    const v = await game();
+    // Past the early-war window: a declaration then gets the rationed war tip, not the early-war forecast.
+    const v = await game(EARLY_WAR_TURNS + 10);
     const city = mine(v), r = rival(v);
     const relation = { ...v.diplomacy.relations[0], a: v.team, b: r.team, state: 'War' as const, declarers: [r.team] };
     v.diplomacy.relations = [relation];
@@ -71,6 +73,105 @@ describe('situational tips', () => {
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)?.id).not.toBe(`tip:war:${city.id}`);
     v.diplomacy.relations[0].state = 'Peace';
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)?.id).not.toBe(`tip:war:${city.id}`);
+  });
+
+  it('forecasts an early war declared on the team once, past the rationing, and points at a defence', async () => {
+    const v = await game(20);
+    const city = mine(v), r = rival(v);
+    const relation = { ...v.diplomacy.relations[0], a: v.team, b: r.team, state: 'War' as const, declarers: [r.team] };
+    v.diplomacy.relations = [relation];
+    const events: Event[] = [{ type: 'WarDeclared', relation }];
+    const own = v.units.find((u) => u.owner === v.me && u.military)!;
+    own.pos = v.tiles.map((_, i) => hexAt(i, v.width)).find((pos) => distance(pos, city.pos) === 2)!;
+    const far = v.tiles.map((_, i) => hexAt(i, v.width)).filter((pos) => distance(pos, city.pos) === 5);
+    const enemies = [0, 1].map((i) => ({ ...own, id: own.id + 9000 + i, owner: r.id, kind: 'Spearman' as const, pos: far[i] }));
+    v.units.push(...enemies);
+    const build = city.detail!.options.find((o) => o.item.kind === 'Unit' && o.item.unit !== 'Scout')!.item;
+    const plan: Order[] = [{ type: 'SetProduction', city: city.id, item: build }];
+    const people = ownerName(v, r.id);
+    // The numbers are the city alarm's own forecast, as if the whole army stood beside the city.
+    const ring = neighbors(city.pos);
+    const { forecast } = captureForecast(v, city.id, enemies.map((u, i) => ({ ...u, pos: ring[i] })));
+    const id = `tip:war:declared:${r.team}`;
+    // Another tip last turn and an earlier war tip do not hold it back: it shows the turn the declaration arrives.
+    const busy = { gold: v.turn - 1, [`war:${city.id}`]: v.turn - 2, '#war': 3 };
+    const tip = strategyTip(v, busy, false, null, [], null, {}, events, plan)!;
+    expect(tip).toEqual({
+      id, title: `${people} declared War`,
+      why: `2 Spearmen stand near ${city.name}. If they all attack, ${city.name} ${forecast.text.charAt(0).toLowerCase()}${forecast.text.slice(1)}.`,
+      detail: `You have 1 military unit within 3 tiles: move it into ${city.name}.`,
+      steps: [{ instruction: `Click ${city.name}.`, target: { kind: 'tile', hex: city.pos } },
+        { instruction: `Build ${itemName(build, v.players.find((p) => p.id === v.me)?.faction)}.`, target: { kind: 'control', name: 'build', value: itemKey(build) } }],
+      current: 0, acknowledge: true, tip: true,
+      // The card keeps the city and the army it names in view.
+      keepClear: [city.pos, ...enemies.map((e) => e.pos)],
+    });
+    expect(strategyTip(v, busy, false, { kind: 'city', id: city.id }, [], null, {}, events, plan)?.current).toBe(1);
+    // A city holds one military unit: with two outside an empty city, one goes in and the rest stand beside it.
+    const second = { ...own, id: own.id + 8000, kind: 'Spearman' as const, pos: ring.find((h) => !v.units.some((u) => hexEq(u.pos, h)))! };
+    v.units.push(second);
+    expect(strategyTip(v, busy, false, null, [], null, {}, events, plan)?.detail).toBe(`You have 2 military units within 3 tiles: move one into ${city.name} and the rest beside it.`);
+    // A garrisoned city: units outside it go beside it, and the garrison is not counted.
+    const garrison = { ...own, id: own.id + 8001, kind: 'Spearman' as const, pos: city.pos };
+    v.units.push(garrison);
+    expect(strategyTip(v, busy, false, null, [], null, {}, events, plan)?.detail).toBe(`You have 2 military units within 3 tiles: move them beside ${city.name}.`);
+    // A click on the garrisoned city selects the garrison first: the step rings its unit card's Open city link
+    // (a touch screen's short unit sheet has none, so there it asks for the second click).
+    expect(strategyTip(v, busy, false, { kind: 'unit', id: garrison.id }, [], null, {}, events, plan)?.steps[0])
+      .toEqual({ instruction: 'Click Open city.', target: { kind: 'control', name: 'openCity', value: String(city.id) } });
+    expect(strategyTip(v, busy, true, { kind: 'unit', id: garrison.id }, [], null, {}, events, plan)?.steps[0].instruction).toBe(`Tap ${city.name} again to open it.`);
+    // The card stays up with the garrison in hand, but not over another unit in hand.
+    const inHand = (id: number) => advisorSuggestion({ view: v, orders: [], selection: { kind: 'unit', id }, humans: 1, touch: false, plan, events }, ['welcome', 'report', 'howToWin'], [], {}, busy)?.id;
+    expect(inHand(garrison.id)).toBe(id);
+    expect(inHand(second.id)).not.toBe(id);
+    // With a Settler and an aircraft there too, clicks cycle garrison, Settler, aircraft, then the city: the step
+    // counts the clicks left and the card stays up through the whole cycle.
+    const settler = { ...own, id: own.id + 8002, kind: 'Settler' as const, military: false, pos: city.pos };
+    v.units.push(settler);
+    const plane = { id: 9901, owner: v.me, kind: 'Fighter', city: city.id } as unknown as NonNullable<typeof v.aircraft>[number];
+    const hangar = v.aircraft;
+    v.aircraft = [...(v.aircraft ?? []), plane];
+    const step = (sel: { kind: string; id: number }, touch = false) => strategyTip(v, busy, touch, sel, [], null, {}, events, plan)?.steps[0].instruction;
+    expect(step({ kind: 'unit', id: garrison.id })).toBe('Click Open city.');
+    expect(step({ kind: 'unit', id: settler.id })).toBe('Click Open city.');
+    expect(step({ kind: 'unit', id: garrison.id }, true)).toBe(`Tap ${city.name} 3 more times to open it.`);
+    expect(step({ kind: 'unit', id: settler.id }, true)).toBe(`Tap ${city.name} 2 more times to open it.`);
+    // An aircraft in the hangar has no unit card: the step counts the clicks left.
+    expect(step({ kind: 'air', id: plane.id })).toBe(`Click ${city.name} again to open it.`);
+    const held = (sel: { kind: 'unit' | 'air'; id: number }) => advisorSuggestion({ view: v, orders: [], selection: sel, humans: 1, touch: false, plan, events }, ['welcome', 'report', 'howToWin'], [], {}, busy)?.id;
+    expect(held({ kind: 'unit', id: settler.id })).toBe(id);
+    expect(held({ kind: 'air', id: plane.id })).toBe(id);
+    v.aircraft = hangar;
+    v.units = v.units.filter((u) => u.id !== second.id && u.id !== garrison.id && u.id !== settler.id);
+    // The visible army picks the threatened city: a border city beside one of their towns does not win over it.
+    const tiles = v.tiles.map((_, i) => hexAt(i, v.width));
+    const borderAt = tiles.find((pos) => enemies.every((e) => distance(pos, e.pos) >= 9) && distance(pos, city.pos) >= 9 && neighbors(pos).every((n) => tiles.some((t) => hexEq(t, n))))!;
+    v.cities.push({ ...city, id: 7101, name: 'Borderton', is_capital: false, pos: borderAt },
+      { ...city, id: 7102, owner: r.id, name: 'Their town', is_capital: false, pos: neighbors(borderAt)[0] });
+    expect(strategyTip(v, busy, false, null, [], null, {}, events, plan)?.steps[0].target).toEqual({ kind: 'tile', hex: city.pos });
+    v.cities = v.cities.filter((c) => c.id !== 7101 && c.id !== 7102);
+    // Once per declaration: the next turn, without the event, it does not come back.
+    expect(strategyTip(v, { [id.slice(4)]: v.turn - 1, '#war': 1 }, false, null, [], null, {}, [], plan)?.id).not.toBe(id);
+    // Not for a war your own team declared.
+    const ours = { ...relation, declarers: [v.team] };
+    expect(strategyTip(v, {}, false, null, [], null, {}, [{ type: 'WarDeclared', relation: ours }], plan)?.id).not.toBe(id);
+    // Not after the early turns.
+    v.turn = EARLY_WAR_TURNS + 1;
+    expect(strategyTip(v, {}, false, null, [], null, {}, events, plan)?.id).not.toBe(id);
+    v.turn = EARLY_WAR_TURNS;
+    expect(strategyTip(v, {}, false, null, [], null, {}, events, plan)?.id).toBe(id);
+    // A city with the enemy already at its gates has This Turn's alarm instead.
+    enemies.forEach((e) => { v.units.find((u) => u.id === e.id)!.pos = ring[0]; });
+    expect(strategyTip(v, {}, false, null, [], null, {}, events, plan)?.id).not.toBe(id);
+    // No army in sight: it still names the closest city and the defence, with Walls when no unit can start.
+    v.units = v.units.filter((u) => u.owner !== r.id);
+    city.detail!.options.filter((o) => o.item.kind === 'Unit').forEach((o) => { o.resource_blocker = 'Needs Iron'; });
+    const walls = city.detail!.options.find((o) => o.item.kind === 'Building' && o.item.building === 'Walls');
+    const quiet = strategyTip(v, {}, false, null, [], null, {}, events, [])!;
+    expect(quiet.why).toBe(`You see no enemy army within 6 tiles of ${city.name}. It is your closest city to them.`);
+    expect(quiet.steps[1]).toEqual(walls
+      ? { instruction: `Build ${itemName(walls.item, v.players.find((p) => p.id === v.me)?.faction)}.`, target: { kind: 'control', name: 'build', value: itemKey(walls.item) } }
+      : { instruction: 'Build a defender or Walls.', target: null });
   });
 
   it('suggests Heal for a badly hurt unlocked unit near a visible enemy', async () => {
@@ -583,5 +684,24 @@ describe('coalition tip', () => {
     v.diplomacy.met = seen;
     // The plan only allies: the ordinary Alliance tip, on the friend's row.
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan.slice(1))?.id).toBe(`tip:ally:${friend}`);
+  });
+
+  it('describes Inca upgrades as free instead of 0 Gold and never suggests spending Gold', async () => {
+    const v = await game(40);
+    v.players = v.players.map((p) => (p.id === v.me ? { ...p, faction: 'Inca', army: 20 } : { ...p, army: 20 }));
+    const city = mine(v);
+    const unit = v.units.find((u) => u.owner === v.me && u.military && u.kind !== 'Scout')!;
+    unit.pos = city.pos;
+    unit.kind = 'Spearman';
+    Object.assign(unit, { upgrade_to: 'Phalangite', upgrade_cost: 0, upgrade_breakdown: null, upgrade_need: null, upgrade_supply_blocker: null });
+    v.research.known = [...v.research.known, 'Mathematics'];
+    v.economy = { ...v.economy, gold: 400 };
+    const plan: Order[] = [{ type: 'UpgradeUnit', unit: unit.id }];
+    const tip = strategyTip(v, {}, false, null, [], null, {}, [], plan)!;
+    expect(tip.id).toBe('tip:upgrade');
+    expect(tip.why).toContain('for free');
+    expect(tip.why).not.toContain('0 Gold');
+    // Without an upgrade plan, goldTip must not fire for moneyless Inca.
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], [])?.id).not.toBe('tip:gold');
   });
 });

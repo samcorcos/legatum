@@ -72,6 +72,25 @@ class UnitSpriteSheetTests(unittest.TestCase):
         self.assertEqual(int(cropped[0, 0, 3]), 0)
         self.assertEqual(int(cropped[15, 15, 3]), 255)
 
+    def test_figure_width_accounts_for_the_widest_offset_from_the_pivot(self):
+        idle = np.zeros((32, 32, 4), dtype=np.uint8)
+        idle[8:18, 12:20, 3] = 255
+        move = np.zeros_like(idle)
+        move[8:18, 2:12, 3] = 255
+        move[8, 31, 3] = 15
+        self.assertEqual(M.figure_width_fraction([idle, move], 16), 0.875)
+
+    def test_body_height_ignores_a_thin_spear_above_the_head(self):
+        frame = np.zeros((128, 128, 4), dtype=np.uint8)
+        frame[60:114, 56:72, 3] = 255  # body and head, 16 px wide
+        frame[20:60, 70:72, 3] = 255  # 2 px spear shaft rising above the head
+        self.assertAlmostEqual(M.body_height_fraction([frame], 114), round(54 / 128, 4))
+        frame[52:60, 60:68, 3] = 255  # an 8 px crest on the helmet still counts as body
+        self.assertAlmostEqual(M.body_height_fraction([frame], 114), round(62 / 128, 4))
+        frame[90:92, 72:120, 3] = 255  # a 2 px pike held out to the right widens the figure but not the body
+        self.assertGreater(M.figure_width_fraction([frame], 64), M.body_width_fraction([frame], 64))
+        self.assertAlmostEqual(M.body_width_fraction([frame], 64), 16 / 128)
+
     def test_find_best_loop_recovers_synthetic_period(self):
         period = 16
         frames = []
@@ -206,8 +225,21 @@ class UnitSpriteSheetTests(unittest.TestCase):
                 self.assertEqual(meta["cell"], [128, 128])
                 self.assertEqual(meta["facings"], ["se", "sw"])
                 self.assertIn("contactFrame", meta["cycles"]["attack"])
-                sheet = Image.open(os.path.join(out_dir, "spearman-move-sheet.webp"))
-                self.assertEqual(sheet.size, (128 * 8, 128 * 2))
+                with Image.open(os.path.join(out_dir, "spearman-move-sheet.webp")) as sheet:
+                    self.assertEqual(sheet.size, (128 * 8, 128 * 2))
+                    if mode == "painterly":
+                        cells = [
+                            np.asarray(sheet.crop((x, y, x + 128, y + 128)))
+                            for y in range(0, sheet.height, 128)
+                            for x in range(0, sheet.width, 128)
+                        ]
+                        self.assertEqual(meta["figureWidthFrac"], M.figure_width_fraction(cells, meta["pivot"][0]))
+                        self.assertGreater(meta["bodyHeightFrac"], 0)
+                        self.assertLessEqual(meta["bodyWidthFrac"], meta["figureWidthFrac"])
+                    else:
+                        self.assertNotIn("figureWidthFrac", meta)
+                        self.assertNotIn("bodyHeightFrac", meta)
+                        self.assertNotIn("bodyWidthFrac", meta)
 
     def test_square_pad_force_pad_keeps_uniform_scale_across_wing_content(self):
         # 320x180 landscape frame: center figure inside 180x180, second frame adds a wing puff.

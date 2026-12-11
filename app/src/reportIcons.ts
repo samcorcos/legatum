@@ -38,6 +38,7 @@ export function eventIcon(e: Event, faction?: (player: number) => Faction | unde
     case 'EraEntered': case 'AgeBegan': return `era-numeral:${eraNumeral(e.era - 1)}`;
     case 'EraObjectiveScored': return 'emblem-milestone';
     case 'TreatiseBegun': return 'yield-science';
+    case 'TributeBegun': return 'yield-food';
     case 'LevyEnded': return 'emblem-milestone';
     case 'CapitalTaken': return 'vp';
     case 'CapitalSacked': return 'vp';
@@ -46,6 +47,7 @@ export function eventIcon(e: Event, faction?: (player: number) => Faction | unde
     case 'FactionGoalCompleted': return FACTION_GOAL[e.faction]?.icon ?? 'emblem-milestone';
     case 'FactionGoalLost': return e.faction === 'Byzantium' ? 'building-wallsofconstantinople' : e.faction === 'Mongols' ? 'building-yamrelaystation' : e.faction === 'Rome' ? 'goal-colonia' : e.faction === 'Egypt' ? 'goal-royal-tomb' : 'ui-trend-down';
     case 'SwarmUnleashed': return SWARM_GOAL.icon;
+    case 'ScorchedEarth': return 'goal-new-fire';
     case 'SakokuClosed': case 'SakokuReopened': return 'ui-sakoku';
     case 'TombStarted': case 'TombPaused': case 'TombRaised': return 'goal-royal-tomb';
     case 'SignalBroadcast': return 'building-lyceum';

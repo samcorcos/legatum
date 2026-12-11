@@ -2,6 +2,21 @@ use crate::hex::Hex;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 
+/// Why a campaign ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CampaignEnd {
+    /// The player or an ally holds the city.
+    Taken,
+    /// The city no longer exists.
+    Lost,
+    /// No longer at War with the city's owner.
+    Peace,
+    /// Every member died.
+    Defeated,
+    /// The player took every member out (no report).
+    CalledOff,
+}
+
 /// A quote at the instant a find made a city's current Buy affordable.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RuinBuy {
@@ -293,6 +308,26 @@ pub enum Event {
         owner: PlayerId,
         unit_kind: UnitKind,
         at: Hex,
+    },
+    /// A campaign ended (`campaigns`): its members are back under the player's orders.
+    CampaignEnded {
+        owner: PlayerId,
+        city: CityId,
+        city_name: String,
+        reason: CampaignEnd,
+        /// Turns from the start to the end, both counted.
+        turns: u32,
+        /// Members that died.
+        lost: u32,
+        /// The members still alive, now back under the player's orders.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        army: Vec<UnitId>,
+    },
+    /// A campaign's army has not hurt its city for `campaigns::STALL_TURNS` turns.
+    CampaignStalled {
+        owner: PlayerId,
+        city: CityId,
+        city_name: String,
     },
     AutomationStopped {
         unit: UnitId,
@@ -661,6 +696,13 @@ pub enum Event {
         price: u32,
         paid: u32,
     },
+    /// The Inca start paying a Tribute in Food (`objectives::Price::Food`): their cities' surplus
+    /// Food goes to the card until `price` is paid, so they do not grow meanwhile. Public.
+    TributeBegun {
+        player: PlayerId,
+        era: u8,
+        price: u32,
+    },
     /// An empire's Levy ended: its strategic resources supply again. Public.
     LevyEnded {
         player: PlayerId,
@@ -729,6 +771,13 @@ pub enum Event {
         from: PlayerId,
         receivers: Vec<PlayerId>,
         techs_each: u8,
+    },
+    /// Russia enacted Scorched Earth (`Action::ScorchedEarth`): destroyed all owned tile
+    /// improvements for +2 permanent VP. Public.
+    ScorchedEarth {
+        player: PlayerId,
+        improvements_destroyed: u32,
+        strategic_destroyed: u32,
     },
     /// The first Yam Relay Station's roads were laid (`roads::extend`): every city now joins `city`,
     /// the Station's city of `owner` (a Mongols empire), at `at`; `linked` cities were joined.
@@ -877,8 +926,13 @@ pub enum Event {
         player: PlayerId,
         reason: String,
     },
+    /// An empire with no city left is defeated (rules 134). `rebels` of its military units
+    /// turned barbarian where they stood (`rules::barbarians::raise_rebels`); its Settlers,
+    /// other civilians and Scouts were removed. Public.
     PlayerEliminated {
         player: PlayerId,
+        #[serde(default, skip_serializing_if = "is_zero_u32")]
+        rebels: u32,
     },
     /// A team reached its VP target and must now hold it for `turns_needed` turn ends to win.
     /// Public: every player gets the alarm.
@@ -908,4 +962,8 @@ pub enum Event {
 
 fn one_vp() -> u8 {
     1
+}
+
+fn is_zero_u32(n: &u32) -> bool {
+    *n == 0
 }

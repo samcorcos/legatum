@@ -135,6 +135,10 @@ fn every_empire_runs_projects_below_germanys_rate() {
     let rules = crate::experiments::RuleExperiments::default();
     for faction in Faction::ALL {
         for p in [IndustryProject::Gold, IndustryProject::Science] {
+            if faction == Faction::Inca && p == IndustryProject::Gold {
+                assert!(!data::available_to_faction(faction, project(p)));
+                continue;
+            }
             assert!(
                 data::available_to_faction(faction, project(p)),
                 "{faction:?} {p:?}"

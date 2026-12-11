@@ -43,5 +43,8 @@
       "sheet": "archer-attack-sheet.webp",
       "attackKind": "ranged"
     }
-  }
+  },
+  "figureWidthFrac": 0.375,
+  "bodyHeightFrac": 0.4922,
+  "bodyWidthFrac": 0.3282
 }

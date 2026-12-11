@@ -445,6 +445,13 @@ fn site_tile_yields(
     if faction == Faction::Egypt && view.rule_experiments.egypt_nile() {
         let pct = view.rule_experiments.egypt_nile_food_percent();
         Yields::new(y.food * pct / 100, 0, y.gold, y.science)
+    } else if faction == Faction::Inca && view.rule_experiments.inca_mita() {
+        Yields::new(
+            y.food,
+            y.production + y.production * data::INCA_MITA_PRODUCTION_PERCENT / 100,
+            0,
+            y.science,
+        )
     } else {
         y
     }

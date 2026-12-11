@@ -43,5 +43,8 @@
       "sheet": "artillery-attack-sheet.webp",
       "attackKind": "ranged"
     }
-  }
+  },
+  "figureWidthFrac": 0.9532,
+  "bodyHeightFrac": 0.5547,
+  "bodyWidthFrac": 0.9219
 }

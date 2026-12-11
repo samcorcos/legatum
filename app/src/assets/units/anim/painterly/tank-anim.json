@@ -43,5 +43,8 @@
       "sheet": "tank-attack-sheet.webp",
       "attackKind": "melee"
     }
-  }
+  },
+  "figureWidthFrac": 0.875,
+  "bodyHeightFrac": 0.4922,
+  "bodyWidthFrac": 0.8125
 }

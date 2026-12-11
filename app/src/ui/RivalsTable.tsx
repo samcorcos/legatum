@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode } from 'react';
 import type { PlayerView } from '../types';
-import type { VpModel, VpRow } from '../vpModel';
+import { unmetFolds, type VpModel, type VpRow } from '../vpModel';
 import { empireOfPlayer, empireTitle } from '../empires';
 import { CounterDelta } from '../celebrate/MomentLane';
 import { PortraitRoundel } from './premium';
@@ -65,12 +65,7 @@ export function RivalsTable({ view, model, relationOf, onOpen, observerPerspecti
   const myArmy = mine ? teamStats(view, mine).army : 0;
   const target = model.rows[0]?.target ?? 10;
   // Unmet empires with no VP fold together, but only with others that share their target (team sizes can differ).
-  const unmetGroups = new Map<number, typeof model.rows>();
-  if (!observing) for (const row of model.rows) {
-    if (!row.unmet || row.vp !== 0 || row.isMine || relationOf(row)?.declared) continue;
-    unmetGroups.set(row.target, [...(unmetGroups.get(row.target) ?? []), row]);
-  }
-  const foldOf = (row: (typeof model.rows)[number]) => { const group = unmetGroups.get(row.target); return group && group.length > 1 && group.includes(row) ? group : null; };
+  const foldOf = observing ? () => null : unmetFolds(model.rows, (row) => !!relationOf(row)?.declared);
   return (
     <div className="rivals" role="table" aria-label="Rivals">
       <div className="rv-grid rv-head" role="row">

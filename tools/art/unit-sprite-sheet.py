@@ -374,6 +374,65 @@ def opaque_bbox(rgba: np.ndarray, alpha_min: int = 16) -> Optional[Tuple[int, in
     return int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1
 
 
+def figure_width_fraction(frames: Sequence[np.ndarray], pivot_x: int) -> float:
+    """Width of the smallest pivot-centred interval covering the opaque figure in every frame."""
+    half_width_frac = max(
+        (max(pivot_x - box[0], box[2] - pivot_x) / frame.shape[1]
+         for frame in frames if (box := opaque_bbox(frame))),
+        default=0,
+    )
+    return math.ceil(2 * half_width_frac * 10_000) / 10_000
+
+
+BODY_ALPHA_MIN = 96
+BODY_OPEN_RADIUS = 2
+
+
+def _binary_open(mask: np.ndarray, radius: int) -> np.ndarray:
+    """Morphological opening with a (2r+1)-square: drops strokes thinner than 2r+1 px (spear shafts, pikes, bow staves)."""
+    k = 2 * radius + 1
+
+    def sweep(m: np.ndarray, op) -> np.ndarray:
+        for axis in (0, 1):
+            pad = [(0, 0), (0, 0)]
+            pad[axis] = (radius, radius)
+            win = np.lib.stride_tricks.sliding_window_view(np.pad(m, pad, constant_values=False), k, axis=axis)
+            m = op(win, axis=-1)
+        return m
+
+    return sweep(sweep(mask, np.all), np.any)
+
+
+def body_height_fraction(frames: Sequence[np.ndarray], pivot_y: int) -> float:
+    """Median height from the ground pivot to the top of the figure's body, ignoring thin weapons (#1475).
+
+    The raw bbox height (`figureHeightFrac`) counts a spear tip above the head, so a spearman and an unarmed settler
+    scaled to the same bbox end up with very different bodies. Opening the alpha mask removes poles, pikes and bow
+    staves a few pixels wide but keeps heads, crests, horses and hulls."""
+    heights = []
+    for frame in frames:
+        body = _binary_open(frame[..., 3] >= BODY_ALPHA_MIN, BODY_OPEN_RADIUS)
+        rows = np.nonzero(body.any(axis=1))[0]
+        if len(rows):
+            heights.append((pivot_y - int(rows.min())) / frame.shape[0])
+    return round(float(np.median(heights)), 4) if heights else 0.0
+
+
+def body_width_fraction(frames: Sequence[np.ndarray], pivot_x: int) -> float:
+    """`figure_width_fraction` of the body alone: a pike or spear held out to the side may overhang the token."""
+    bodies = []
+    for frame in frames:
+        body = np.zeros_like(frame)
+        body[..., 3] = _binary_open(frame[..., 3] >= BODY_ALPHA_MIN, BODY_OPEN_RADIUS) * 255
+        bodies.append(body)
+    return figure_width_fraction(bodies, pivot_x)
+
+
+def sheet_cells(sheet: np.ndarray, cell: int) -> List[np.ndarray]:
+    """The se-facing row of a packed sheet (the sw row is its mirror)."""
+    return [sheet[:cell, x:x + cell] for x in range(0, sheet.shape[1], cell)]
+
+
 def foot_anchor(rgba: np.ndarray, alpha_min: int = 16) -> Tuple[float, float, int]:
     """Return (foot_cx, foot_y, height) from the bottom 8% band of opaque pixels."""
     bb = opaque_bbox(rgba, alpha_min=alpha_min)
@@ -590,6 +649,20 @@ def parse_window(spec: str) -> Tuple[int, int]:
     return int(parts[0]), int(parts[1])
 
 
+def find_cycle_loop(
+    frames_rgba: Sequence[np.ndarray], src_fps: float, n_out: int, cycle: str,
+    archetype: str, window: Optional[Tuple[int, int]],
+) -> Tuple[LoopMatch, List[LoopMatch]]:
+    idle = cycle == "idle"
+    if window is None:
+        window = IDLE_WINDOW if idle else ARCHETYPE_MOVE_WINDOWS[archetype]
+    pmin, pmax = window
+    return find_best_loop(
+        frames_rgba, src_fps, n_out=n_out, pmin_24=pmin, pmax_24=pmax,
+        min_base=0.05 if idle else 0.35,
+    )
+
+
 def cmd_reframe(args: argparse.Namespace) -> int:
     res = reframe_still(
         args.input,
@@ -627,21 +700,8 @@ def cmd_report(args: argparse.Namespace) -> int:
             "indices": span.indices,
         }
     else:
-        if args.window:
-            pmin, pmax = parse_window(args.window)
-        elif args.cycle == "idle":
-            pmin, pmax = IDLE_WINDOW
-        else:
-            pmin, pmax = ARCHETYPE_MOVE_WINDOWS[args.archetype]
-        min_base = 0.05 if args.cycle == "idle" else 0.35
-        best, top = find_best_loop(
-            frames_rgba,
-            info.fps,
-            n_out=args.frames,
-            pmin_24=pmin,
-            pmax_24=pmax,
-            min_base=min_base,
-        )
+        window = parse_window(args.window) if args.window else None
+        best, top = find_cycle_loop(frames_rgba, info.fps, args.frames, args.cycle, args.archetype, window)
         report["best"] = best.__dict__
         report["top_candidates"] = [c.__dict__ for c in top]
     print(json.dumps(report, indent=2))
@@ -684,20 +744,8 @@ def cmd_build(args: argparse.Namespace) -> int:
                 "max_residual_magenta": max(count_residual_magenta(f) for f in picked),
             }
         else:
-            if cname in windows:
-                pmin, pmax = windows[cname]
-            elif cname == "idle":
-                pmin, pmax = IDLE_WINDOW
-            else:
-                pmin, pmax = ARCHETYPE_MOVE_WINDOWS[args.archetype]
-            min_base = 0.05 if cname == "idle" else 0.35
-            best, _ = find_best_loop(
-                frames_rgba,
-                info.fps,
-                n_out=args.frames,
-                pmin_24=pmin,
-                pmax_24=pmax,
-                min_base=min_base,
+            best, _ = find_cycle_loop(
+                frames_rgba, info.fps, args.frames, cname, args.archetype, windows.get(cname),
             )
             picked = [frames_rgba[i] for i in best.indices]
             cycle_meta[cname] = {
@@ -831,6 +879,15 @@ def cmd_build(args: argparse.Namespace) -> int:
         "frames": args.frames,
         "cycles": cycle_meta,
     }
+    if args.mode == "painterly":
+        # Attack poses may extend a weapon beyond the standing figure. Scale idle and movement
+        # to fit at rest, then use that same scale for every cycle and both facings.
+        travel_frames = [frame for cycle in ("idle", "move") for frame in final_se.get(cycle, [])]
+        scale_frames = travel_frames or final_se[ref_cycle]
+        mirrored_frames = [frame[:, ::-1, :] for frame in scale_frames]
+        meta["figureWidthFrac"] = figure_width_fraction(scale_frames + mirrored_frames, pivot_x)
+        meta["bodyHeightFrac"] = body_height_fraction(final_se.get("idle") or final_se[ref_cycle], pivot_y)
+        meta["bodyWidthFrac"] = body_width_fraction(scale_frames + mirrored_frames, pivot_x)
     meta_path = os.path.join(args.out_dir, f"{args.slug}-anim.json")
     with open(meta_path, "w", encoding="utf-8") as fh:
         json.dump(meta, fh, indent=2)
@@ -848,6 +905,28 @@ def cmd_build(args: argparse.Namespace) -> int:
             indent=2,
         )
     )
+    return 0
+
+
+def cmd_measure(args: argparse.Namespace) -> int:
+    """Re-measure `bodyHeightFrac` / `bodyWidthFrac` from the packed sheets of existing painterly anim JSONs (no art changes)."""
+    for path in args.meta:
+        with open(path, encoding="utf-8") as fh:
+            meta = json.load(fh)
+        cell = meta["cell"][0]
+
+        def cells(cycle: str) -> List[np.ndarray]:
+            sheet = Image.open(os.path.join(os.path.dirname(path), meta["cycles"][cycle]["sheet"])).convert("RGBA")
+            return sheet_cells(np.asarray(sheet), cell)
+
+        idle = cells("idle")
+        travel = idle + (cells("move") if "move" in meta["cycles"] else [])
+        meta["bodyHeightFrac"] = body_height_fraction(idle, meta["pivot"][1])
+        meta["bodyWidthFrac"] = body_width_fraction(travel + [f[:, ::-1] for f in travel], meta["pivot"][0])
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(meta, fh, indent=2)
+            fh.write("\n")
+        print(f"{meta['slug']}: bodyHeightFrac={meta['bodyHeightFrac']} bodyWidthFrac={meta['bodyWidthFrac']}")
     return 0
 
 
@@ -892,6 +971,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_bld.add_argument("--stabilize-x", action="store_true", help="Center each frame on its foot X centroid")
     p_bld.add_argument("--preview-dir", help="Optional directory to write animated review GIFs")
     p_bld.set_defaults(func=cmd_build)
+
+    p_meas = sub.add_parser("measure", help="Re-measure bodyHeightFrac for existing painterly anim JSONs")
+    p_meas.add_argument("meta", nargs="+", help="Paths to *-anim.json files")
+    p_meas.set_defaults(func=cmd_measure)
 
     return p
 

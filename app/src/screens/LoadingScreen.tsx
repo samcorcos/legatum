@@ -23,7 +23,11 @@ const TIPS = [
 
 /** Fades in over what's behind it; `leaving` fades it out before it unmounts. */
 export function LoadingScreen({ task, leaving }: { task: string; leaving?: boolean }) {
-  const [tip] = useState(() => TIPS[Math.floor(Math.random() * TIPS.length)]);
+  // A touch screen has nothing to hover: the tip says tap there.
+  const [tip] = useState(() => {
+    const t = TIPS[Math.floor(Math.random() * TIPS.length)] ?? TIPS[0]!;
+    return globalThis.matchMedia?.('(hover: none)').matches ? t.replace(/^Hover /, 'Tap ') : t;
+  });
   return (
     // While it fades out the game is already live (pointer-events: none), so keys and panning work too.
     <div className={`loading-screen ${leaving ? 'leaving' : ''}`} role="status" aria-live="polite" aria-busy={leaving ? undefined : true} data-game-overlay={leaving ? undefined : ''}>

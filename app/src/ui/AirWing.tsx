@@ -1,13 +1,14 @@
+import { coarsePointer } from './useCoarsePointer';
 import { useLayoutEffect } from 'react';
 import { isReadOnlyObserver, useGame } from '../store';
-import { AIR_ORDERS, clearAirOrder, describeOrder, errorsWhere, setAirOrder } from '../orders';
+import { airOrderPlane, clearAirOrder, describeOrder, errorsWhere, setAirOrder } from '../orders';
 import { RULES, UNIT_NAME, itemName, siegeBonusOf, unitStatsFor } from '../data';
 import { distance, hexEq } from '../hex';
 import { bearing } from '../empires';
 import { ownerName } from '../barbarians';
 import { healthColor, playerInk } from '../theme';
-import { airHeadline, airState, hasUnlimitedAirRange, isFighter, noTargetReason, rebaseOptions, reconBlocker, spotsIn, strikeRange, guardRange, type Spot } from '../airWing';
-import { promptWar } from '../commands';
+import { airHeadline, airState, healedToFull, hasUnlimitedAirRange, isFighter, noTargetReason, rebaseOptions, reconBlocker, spotsIn, strikeRange, guardRange, type Spot } from '../airWing';
+import { disbandSelected, promptWar } from '../commands';
 import type { AirPick, BattleForecast, CityView, Hex, Order, PlayerView, UnitKind } from '../types';
 
 /** What an aircraft upgrade gives, in a few words, for the Improve row. */
@@ -24,7 +25,7 @@ function upgradeEffect(to: UnitKind): string {
 }
 import { Amounts } from './Amounts';
 import { forecastWinLabel } from './forecastWarnings';
-import { Bar, Icon, Tip } from './index';
+import { Bar, BreakdownTable, Icon, Tip } from './index';
 import { Action, UnitBadge } from './UnitAction';
 import { PromotionLine } from './UnitPanel';
 import { ImproveRow } from './UnitImprovements';
@@ -86,6 +87,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
   const editOrders = useGame((s) => s.editOrders);
   const holdAir = useGame((s) => s.holdAir);
   const sleepAir = useGame((s) => s.sleepAir);
+  const healAir = useGame((s) => s.healAir);
   const air = useGame((s) => s.air);
   const held = useGame((s) => s.airHeld[view.me]);
   const acceptedOrders = orders.filter((_, index) => !errors.some((error) => error.index === index));
@@ -100,7 +102,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
   // (hostile or at Peace), otherwise Hold, so a card with nothing to strike still shows what to do next.
   const asking = (p: typeof planes[number]) => { const s = airState(view, city, p, acceptedOrders, held); return s.kind === 'ready' || ((s.kind === 'guard' || s.kind === 'idle') && !s.held); };
   const firstAsking = planes.find(asking)?.id;
-  const why = errorsWhere(orders, errors, (o) => AIR_ORDERS.has(o.type) && 'plane' in o && o.plane === plane.id);
+  const why = errorsWhere(orders, errors, (o) => airOrderPlane(o) === plane.id);
   const state = airState(view, city, plane, acceptedOrders, held);
   const fighter = isFighter(plane.kind);
   const unlimited = hasUnlimitedAirRange(plane.kind);
@@ -110,6 +112,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
   const inReach = reach.hostile.length + reach.peaceful.length;
   const heldNow = (state.kind === 'guard' || state.kind === 'idle') && state.held;
   const asleep = (state.kind === 'guard' || state.kind === 'idle') && state.asleep;
+  const healing = (state.kind === 'guard' || state.kind === 'idle') && state.healing;
   const unanswered = state.kind === 'ready' || ((state.kind === 'guard' || state.kind === 'idle') && !state.held);
   const rebases = rebaseOptions(view, city, orders, errors);
   const canRebase = rebases.some((r) => r.available);
@@ -120,7 +123,12 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
   const hangarCap = view.research.known.includes('StealthTechnology') ? 3 : RULES.airBaseCap;
   const ready = state.kind === 'ready';
   // Held for this turn only (an aircraft put to sleep is waiting, not answered).
-  const answered = heldNow && !asleep;
+  const answered = heldNow && !asleep && !healing;
+  // Heal (H): offered to a damaged aircraft (or one already healing, to stop it). It heals in its hangar on any turn it takes no order.
+  const heal = plane.resting_heal?.total ?? 0;
+  const healOffered = state.kind !== 'ordered' && (plane.hp < 100 || healing);
+  const healRate = `Heals ${heal} health a turn.`;
+  const healPrimary = healOffered && !healing && unanswered && inReach === 0 && plane.id === firstAsking && !shown;
   // What a strike order is aimed at, in words: "the Byzantium Spearman 3 tiles W".
   const struck = (to: Hex) => {
     const spot = [...reach.hostile, ...reach.peaceful].find((s) => hexEq(s.at, to));
@@ -128,8 +136,9 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
     return `${!spot ? 'the target' : spot.city ? spot.name : `the ${owner} ${what}`} ${distance(to, city.pos)} tiles ${bearing(city.pos, to)}`;
   };
   const noTarget = noTargetReason(view, city, plane.kind, orders);
-  const hint = state.kind === 'ordered'
-    ? (state.order.type === 'AirStrike' ? `Strikes ${struck(state.order.target)}.`
+  const hint = healing ? `${healRate} Asks for orders again at full health.`
+    : state.kind === 'ordered'
+    ? (state.order.type === 'AirStrike' ? `Strikes ${struck(state.order.target)}. You see the ${RULES.reconRadius} tiles around it next turn.`
       : state.order.type === 'AirRecon' ? `Scouts the tile ${distance(state.order.target, city.pos)} tiles ${bearing(city.pos, state.order.target)}: you see the ${RULES.reconRadius} tiles around it next turn only, so a strike can be ordered then.${fighter ? ' It still guards this turn.' : ''}`
       : <Amounts text={describeOrder(state.order, view)} />)
     : state.kind === 'ready'
@@ -144,23 +153,26 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
   const showHold = asleep || (unanswered && (!ready || fighter)) || (answered && fighter);
   const showSkip = (unanswered && !(ready && fighter)) || (answered && !fighter);
   // The status line, from the refused order itself when one will not resolve; an aircraft that still needs an answer says so.
-  const refused = orders.find((o, i) => AIR_ORDERS.has(o.type) && 'plane' in o && o.plane === plane.id && errors.some((e) => e.index === i));
+  const refused = orders.find((o, i) => airOrderPlane(o) === plane.id && errors.some((e) => e.index === i));
   const refusedText = refused?.type === 'Rebase' ? `Rebasing to ${view.cities.find((c) => c.id === refused.to)?.name ?? 'another city'}`
     : refused ? describeOrder(refused, view).replace(/^[^:]*: /, '').replace(/^./, (c) => c.toUpperCase()) : '';
   const headline = airHeadline(plane, city, state, view);
   const status = observerActive
     ? (fighter ? `Based in ${city.name} · guards ${guardRange(plane.kind)} tiles` : `Based in ${city.name}`)
     : why.length ? `${refusedText} · won’t resolve`
+    : unanswered && healedToFull(held, plane) ? 'Healed to full · needs orders'
     : state.kind === 'guard' && unanswered ? `Needs orders · on guard over ${guardRange(plane.kind)} tiles around ${city.name}`
     : state.kind === 'idle' && unanswered ? `Needs orders · ${state.peaceful.length ? headline : unlimited ? 'no visible targets' : `no targets within ${range} tiles`}`
     : headline;
   const stats = unitStatsFor(faction ?? 'India', plane.kind);
-  const beforeUpgrade = pendingSpend(view, orders, errors).available({ type: 'UpgradeAircraft', plane: plane.id });
+  const spend = pendingSpend(view, orders, errors);
+  const beforeUpgrade = spend.available({ type: 'UpgradeAircraft', plane: plane.id });
   // One row per line it can upgrade along (a Biplane: Fighter or Bomber, the player's choice). The new form's resource is a
   // supply it keeps using, not part of the price: the price is Gold, and a refusal says which need is short.
   const upgrades = state.kind === 'ordered' ? [] : (plane.upgrade_options ?? []).map((option) => {
     const need = unitNeed(option.to);
-    const spare = need && need !== supply ? (view.supply?.find((s) => s.resource === need)?.spare ?? 0) - (beforeUpgrade.supply.get(need) ?? 0) : 1;
+    const spare = need && need !== supply
+      ? (view.supply?.find((s) => s.resource === need)?.spare ?? 0) + (spend.released.get(need) ?? 0) - (beforeUpgrade.supply.get(need) ?? 0) : 1;
     const blocker = beforeUpgrade.gold < option.cost ? `Not enough Gold: the upgrade costs ${option.cost} and ${goldOnHand(beforeUpgrade.gold, view)}.`
       : spare <= 0 ? `Needs 1 spare ${need} supply, and you have none.` : null;
     return { ...option, need, blocker, name: UNIT_NAME[option.to] };
@@ -201,6 +213,9 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
           <b><Amounts text={needText(supply)} /></b>
         </Tip>}
       </div>
+      {!observerActive && !healing && plane.hp < 100 && heal > 0 && plane.resting_heal && <div data-testid="air-heal-hint"><Tip as="div" className="hint" content={<BreakdownTable b={plane.resting_heal} title="Resting healing" unit="health" />}>
+        Heals {Math.min(heal, 100 - plane.hp)} health a turn while it rests in its hangar (no strike, scout or rebase).
+      </Tip></div>}
       {!observerActive && <div className="actions">
         {state.kind !== 'ordered' && inReach > 0 && <Action label="Strike…" hotkey="S" keyShortcuts="S" primary={unanswered && plane.id === firstAsking && shown !== 'rebase'} expanded={shown === 'strike'} disabled={view.finished}
           onClick={() => (shown === 'strike' ? setAir(null, null) : setAir(plane.id, 'strike'))}
@@ -221,11 +236,14 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
           </div>)}
         </section>}
         <div className="unit-orders">
-          {(showHold || showSkip) && <div className="act-pair">
+          {(showHold || showSkip || healOffered) && <div className={`act-pair${healOffered ? ' has-heal' : ''}${showHold ? '' : ' no-hold'}`}>
             {showHold && <Action label={holdLabel} icon={fighter && !asleep ? 'fortify' : 'mark-sleep'} hotkey="F" keyShortcuts="F" disabled={view.finished}
-              primary={unanswered && inReach === 0 && plane.id === firstAsking && !shown} active={answered}
+              primary={unanswered && inReach === 0 && plane.id === firstAsking && !shown && !healPrimary} active={answered}
               onClick={() => asleep || (unanswered && !ready) ? sleepAir(plane.id) : holdAir(plane.id)}
               tip={asleep ? 'Ask for orders again now.' : fighter ? `Stay on guard: it intercepts enemy air strikes within ${guardRange(plane.kind)} tiles of this city, and wakes when an enemy comes within ${range} tiles.` : unlimited ? 'Wait: it stops asking each turn and wakes when an enemy is visible.' : `Wait: it stops asking each turn and wakes when an enemy is within ${range} tiles.`} />}
+            {healOffered && <Action label="Heal" icon="mark-heal" hotkey="H" keyShortcuts="H" disabled={view.finished} primary={healPrimary} active={healing}
+              onClick={() => healAir(plane.id)}
+              tip="Rests in its hangar until full health, then asks for orders again." />}
             {showSkip && <Action label="Skip this turn" icon="mark-skip" hotkey="Space" keyShortcuts="Space" disabled={view.finished} active={answered}
               onClick={() => holdAir(plane.id)}
               tip="Do nothing this turn. It asks for orders again next turn." />}
@@ -234,9 +252,12 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
             reason={canRebase ? undefined : rebases.length ? 'Rebase unavailable: every other city hangar is full.' : 'Rebase unavailable: no other city of yours.'}
             onClick={() => (shown === 'rebase' ? setAir(null, null) : setAir(plane.id, 'rebase'))}
             tip="Move it to another city of yours with a free hangar slot." />}
-          {state.kind === 'ordered' && <div className="unit-dismiss">
-            <Action label="Cancel order" onClick={() => cancel(plane.id)} quiet tip="Clear this aircraft's order." />
-          </div>}
+          <div className="unit-dismiss">
+            <Action label="Disband" onClick={disbandSelected} danger quiet disabled={view.finished} keyShortcuts="Shift+X"
+              active={state.kind === 'ordered' && state.order.type === 'DisbandUnit'}
+              tip={`Remove this aircraft permanently at turn end. Frees a hangar slot${supply ? ` and any ${supply} supply it uses` : ''}.`} />
+            {(state.kind === 'ordered' || refused) && <Action label="Cancel order" onClick={() => cancel(plane.id)} quiet tip="Clear this aircraft's order." />}
+          </div>
         </div>
       </div>}
       {shown === 'strike' && client && <ul ref={revealPicker} className="air-targets" aria-label={unlimited ? `${name} targets on the map` : `${name} targets within ${range} tiles`}>
@@ -257,7 +278,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
             </li>);
         })()}
       </ul>}
-      {shown === 'rebase' && <ul ref={revealPicker} className="air-targets" aria-label={`${name} rebase cities`}>
+      {shown === 'rebase' && <ul ref={revealPicker} className="air-targets air-rebase-targets" aria-label={`${name} rebase cities`}>
         {rebases.map(({ city: destination, count, queued, cap, available }) => <li key={destination.id}>
           <button className="air-target" disabled={!available} onPointerEnter={() => ring(destination.pos)} onPointerLeave={() => ring(null)} onFocus={() => ring(destination.pos)} onBlur={() => ring(null)}
             onClick={() => order({ type: 'Rebase', plane: plane.id, to: destination.id })}>
@@ -268,7 +289,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
           </button>
         </li>)}
       </ul>}
-      {shown === 'recon' && <p className="hint" data-testid="recon-hint">Click a highlighted tile on the map to scout it: the {RULES.reconRadius} tiles around it are visible next turn only. Esc cancels.</p>}
+      {shown === 'recon' && <p className="hint" data-testid="recon-hint">{coarsePointer() ? 'Tap' : 'Click'} a highlighted tile on the map to scout it: the {RULES.reconRadius} tiles around it are visible next turn only.{coarsePointer() ? '' : ' Esc cancels.'}</p>}
       {!observerActive && <div className="up-hints"><div className="hint" hidden={!!shown}>{hint}</div></div>}
     </div>
     {overflow && <div className="unit-scroll-hint">Scroll for more unit actions and details ↕</div>}

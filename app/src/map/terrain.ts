@@ -7,7 +7,7 @@
 // blurred shallows, coastline and offshore wave lines, blended land color, hillshade, texture,
 // grid, glyphs, towns, fog, territory, fog hatch, unexplored veil, known edge.
 import type { CityView, PlayerView, Terrain } from '../types';
-import { PLAYER_BORDER_DASH, rgba } from '../theme';
+import { PLAYER_BORDER_DASH, hexToRgb, rgba } from '../theme';
 import { CITY_CANVAS, CITY_ERAS, CITY_GROUND, CITY_WORLD, WALLED_TOWN_SCALE, blockedCityDirs, townOval, cityArtArrivals, cityDrawDrop, drawCityCanvas, cityArtEpoch, cityImage, cityStem, cityTier, isBuildingConstantinopleWalls, placeCity, resolveWallRing, walledTown, markStem, ringEraOf, spriteSize, traceCityArt, wallDrawScale, wallImage, type CityTier } from './cityArt';
 import { sitesOf } from './constructionSites';
 import { mapBorderColor, mapPlayerColor, type BorderSpec, type MapStyle } from './style';
@@ -196,12 +196,8 @@ export interface FrameCam {
   zoom: number;
 }
 
-function parseHex(c: string): [number, number, number] {
-  const n = parseInt(c.slice(1), 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-}
 function jitter(c: string, j: number): string {
-  const [r, g, b] = parseHex(c);
+  const [r, g, b] = hexToRgb(c);
   const f = (v: number) => Math.round(j > 0 ? v + (255 - v) * j : v * (1 + j));
   return `rgb(${f(r)},${f(g)},${f(b)})`;
 }
@@ -2079,8 +2075,8 @@ export class TerrainCache {
     const r1b = Math.max(5.8 * K * s, r1a + 0.6);
     const r2a = 10 * K * s;
     const r2b = Math.max(10.7 * K * s, r2a + 0.5);
-    const [cr, cg, cb] = parseHex(S.coast);
-    const [wr, wg, wb] = parseHex(S.waveLine);
+    const [cr, cg, cb] = hexToRgb(S.coast);
+    const [wr, wg, wb] = hexToRgb(S.waveLine);
     const fr = 234, fg = 243, fb = 239; // warm seafoam-vellum shallows wash
     const wA = S.waveAlpha;
     const WHITE = 0xffffffff;
@@ -2926,8 +2922,8 @@ function detailFrom(img: HTMLImageElement, size: number): AnyCanvas {
 const reliefArea = (p: ReliefPatch): [number, number, number, number] => [p.x0, p.y0, p.x0 + p.w / p.scale, p.y0 + p.h / p.scale];
 
 function mixHex(a: string, b: string, t: number): string {
-  const [ar, ag, ab] = parseHex(a);
-  const [br, bg, bb] = parseHex(b);
+  const [ar, ag, ab] = hexToRgb(a);
+  const [br, bg, bb] = hexToRgb(b);
   const h = (x: number, y: number) => Math.round(x * (1 - t) + y * t).toString(16).padStart(2, '0');
   return `#${h(ar, br)}${h(ag, bg)}${h(ab, bb)}`;
 }

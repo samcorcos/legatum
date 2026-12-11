@@ -24,7 +24,7 @@ export type Terrain =
   | 'Tundra'
   | 'Mountains';
 
-export type Faction = 'Switzerland' | 'India' | 'Byzantium' | 'Germany' | 'Celts' | 'Mongols' | 'Sparta' | 'Athens' | 'Aztecs' | 'Egypt' | 'Rome';
+export type Faction = 'Switzerland' | 'India' | 'Byzantium' | 'Germany' | 'Celts' | 'Mongols' | 'Sparta' | 'Athens' | 'Aztecs' | 'Egypt' | 'Rome' | 'Russia' | 'Inca';
 export type UnitKind =
   | 'Scout' | 'Settler' | 'Spearman' | 'Archer' | 'Pikeman' | 'Crossbowman' | 'Musketman'
   | 'Horseman' | 'Knight' | 'Cavalry' | 'Tank' | 'AutonomousArmour'
@@ -368,6 +368,10 @@ export interface UnitView {
   goto: Hex | null;
   path?: Hex[];
   automation?: Automation | null;
+  /** Owner-only: the enemy city this unit's campaign targets (core `campaigns`). */
+  campaign?: CityId | null;
+  /** Owner-only: this turn's attacks gain the Prepared assault bonus. */
+  prepared?: boolean;
   standing_order?: StandingOrder | null;
   /** Owner-only request for a new decision, even while fortified. */
   needs_orders?: boolean;
@@ -461,6 +465,8 @@ export interface ProductionOption {
   improvement?: ImprovementPreview | null;
   /** The current tile income this wonder replaces on completion. */
   wonder?: WonderPreview | null;
+  /** True when completing or buying this item consumes 1 city population (Settlers, and Russian land military under Mass Conscription). */
+  consumes_population?: boolean;
 }
 
 /** Progress a city put into an item it switched away from; it waits for that item only. */
@@ -506,6 +512,8 @@ export interface CityDetail {
   food_construction_paused?: string | null;
   production_stall: ProductionStall | null;
   idle_production_cap: number;
+  /** Progress a building gains here per turn at current yields (core `CityDetail::building_rate`). */
+  building_rate?: number;
   /** Lost next turn if this city stays idle. */
   idle_production_waste: number;
   buy_cost: number | null;
@@ -618,7 +626,7 @@ export interface CityView {
 export type VpSource = { kind: 'GreatWork'; of: PlayerId } | { kind: 'FactionGoal'; of: PlayerId } | { kind: 'EraObjective'; era: number } | { kind: 'CapitalTaken'; capital: CityId } | { kind: 'CapitalSacked'; capital: CityId };
 
 /** Core `goals::GoalRule`: which rule a goal follows (the Aztecs use the Swarm rule for the New Fire). */
-export type GoalRule = 'None' | 'Hoard' | 'Swarm' | 'Sakoku' | 'Diwan' | 'Walls' | 'Factories' | 'Wild' | 'Retire' | 'Hall' | 'Broadcast' | 'Colonia' | 'Tomb';
+export type GoalRule = 'None' | 'Hoard' | 'Swarm' | 'Sakoku' | 'Diwan' | 'Walls' | 'Factories' | 'Wild' | 'Retire' | 'Hall' | 'Broadcast' | 'Colonia' | 'Tomb' | 'ScorchedEarth';
 
 export interface PlayerPublic {
   id: PlayerId;
@@ -647,6 +655,8 @@ export interface PlayerPublic {
   levy?: { until: number; resources: Resource[] } | null;
   /** A Treatise being paid (public): this empire's Science goes to it, not to research. */
   treatise?: { era: number; price: number; paid: number } | null;
+  /** An Inca Tribute being paid in Food (public): this empire's cities don't grow until it is paid. */
+  food_tribute?: { era: number; price: number; paid: number } | null;
   tomb_work?: boolean;
   /** Turn ends of work this empire has put toward its Royal Tomb (public; kept across a pause, absent at 0). */
   tomb_turns?: number;
@@ -781,6 +791,8 @@ export type ObjectiveFamily = 'Pay' | 'Fight';
 /** What a World Age card costs (core `objectives::Price`). */
 export type AgePrice =
   | { price: 'Gold'; amount: number }
+  /** The Inca (no Gold) pay a Tribute in Food: their cities don't grow until it is paid. */
+  | { price: 'Food'; amount: number }
   | { price: 'Science'; amount: number }
   | { price: 'Veterans'; units: number; level: number }
   | { price: 'Supply'; resources: Resource[]; turns: number }
@@ -1049,6 +1061,15 @@ interface BarbarianCampView {
   visible: boolean;
 }
 
+/** Russia's Scorched Earth action (core `rules::actions::ScorchedEarthView`; own view only). */
+export interface ScorchedEarthView {
+  required: number;
+  standing?: number;
+  improvements: number;
+  strategic_deposits: number;
+  blocker?: string | null;
+}
+
 /** One city's share of the New Fire (core `events::SwarmLoss`). */
 interface SwarmLoss { city: CityId; lost: number; population: number; tiles: number }
 
@@ -1145,6 +1166,8 @@ interface WildView {
 /** The viewer's one-time actions (core `rules::actions::ActionsView`). */
 export interface ActionsView {
   swarm?: SwarmView | null;
+  /** Russia: Scorched Earth (absent once enacted or for other empires). */
+  scorched_earth?: ScorchedEarthView | null;
   sakoku?: SakokuView | null;
   /** Egypt: the Royal Tomb (absent for every other empire). */
   tomb?: TombView | null;
@@ -1172,7 +1195,21 @@ export interface ArmyContribution {
   value: number;
 }
 
+/** Core `campaigns::CampaignView`: one of this player's open campaigns. */
+export interface CampaignView {
+  city: CityId;
+  started: number;
+  /** Members that joined and have died. */
+  lost: number;
+  gathered: boolean;
+  /** Turns of Prepared assault still to come. */
+  prepared_left: number;
+}
+export type CampaignEnd = 'Taken' | 'Lost' | 'Peace' | 'Defeated' | 'CalledOff';
+
 export interface PlayerView {
+  /** Only this player's open campaigns. */
+  campaigns?: CampaignView[];
   /** Extra Gold per turn if this empire gains one city. */
   added_city_upkeep?: number;
   army_breakdown?: ArmyContribution[];
@@ -1345,6 +1382,8 @@ export type Order =
   | { type: 'WithdrawProposal'; proposal: number }
   | { type: 'SetAutomation'; unit: UnitId; automation: Automation | null; path?: Hex[]; stop_reason?: ExploreStopReason | null }
   | { type: 'SetAutoFire'; unit: UnitId; enabled: boolean; target?: Hex | null }
+  /** Free action: join a campaign against an enemy city (`city`) or leave it (`null`); the unit keeps its one order. */
+  | { type: 'SetCampaign'; unit: UnitId; city: CityId | null }
   | { type: 'MoveUnit'; unit: UnitId; to: Hex }
   | { type: 'MoveUnitPath'; unit: UnitId; to: Hex; path: Hex[]; stop_on_block?: boolean }
   /** `until_healed`: rest like Sleep, then wake and ask for orders the turn HP is full. */
@@ -1395,6 +1434,8 @@ export type Order =
 export type GameAction =
   /** The New Fire (Swarm): offer `goals::AZTEC_NEW_FIRE_POPULATION`, biggest cities first. */
   | { action: 'Swarm' }
+  /** Russia, Scorched Earth: destroy all owned tile improvements (min 20) for +2 permanent VP. */
+  | { action: 'ScorchedEarth' }
   /** Japan, Sakoku: close the country (`close: true`) or reopen it. */
   | { action: 'Sakoku'; close: boolean }
   /** Egypt, the Royal Tomb: start (or resume) the work (`build: true`) or pause it. */
@@ -1467,6 +1508,8 @@ export type Event =
   | { type: 'UnitAwakened'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; at: Hex }
   | { type: 'UnitHealed'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; at: Hex }
   | { type: 'AutomationStopped'; unit: UnitId; owner: PlayerId; at: Hex; reason: ExploreStopReason }
+  | { type: 'CampaignEnded'; owner: PlayerId; city: CityId; city_name: string; reason: CampaignEnd; turns: number; lost: number; army?: UnitId[] }
+  | { type: 'CampaignStalled'; owner: PlayerId; city: CityId; city_name: string }
   | { type: 'UnitMoved'; unit: UnitId; owner: PlayerId; from: Hex | null; to: Hex | null }
   | { type: 'MoveBlocked'; unit: UnitId; owner: PlayerId; at: Hex | null; toward: Hex | null; reason: string }
   | { type: 'CityReinforced'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; city: CityId; at: Hex }
@@ -1541,6 +1584,7 @@ export type Event =
   | { type: 'EraObjectiveScored'; player: PlayerId; era: number; slot: number; objective: string; vp?: number; how?: string }
   /** An empire starts paying a Treatise: its Science goes to the card until `price` is paid. Public. */
   | { type: 'TreatiseBegun'; player: PlayerId; era: number; price: number; paid: number }
+  | { type: 'TributeBegun'; player: PlayerId; era: number; price: number }
   /** An empire's Levy ended. Public. */
   | { type: 'LevyEnded'; player: PlayerId }
   /** World Ages: an Age began, so its card is open to every empire. `era` is 1-based; `first` entered it first. Public. */
@@ -1550,6 +1594,7 @@ export type Event =
   | { type: 'FactionGoalLost'; player: PlayerId; faction: Faction; vp: number }
   | { type: 'FlowerWars'; city: CityId; owner: PlayerId; population: number }
   | { type: 'SwarmUnleashed'; player: PlayerId; cities: SwarmLoss[] }
+  | { type: 'ScorchedEarth'; player: PlayerId; improvements_destroyed: number; strategic_destroyed: number }
   /** A legacy Sakoku scenario closed the country. Public. */
   | { type: 'SakokuClosed'; player: PlayerId }
   /** India reopened the country after `turns` turn ends closed. Public. */
@@ -1582,7 +1627,7 @@ export type Event =
   | { type: 'SpartaKillHeal'; player: PlayerId; unit: UnitId; victim_owner: PlayerId; unit_kind: UnitKind; hp_healed: number }
   | { type: 'SpartaConquest'; city: CityId; player: PlayerId; units_healed: number }
   | { type: 'OrderFailed'; player: PlayerId; reason: string }
-  | { type: 'PlayerEliminated'; player: PlayerId }
+  | { type: 'PlayerEliminated'; player: PlayerId; rebels?: number }
   /** A team reached its VP target and now has to hold it for `turns_needed` turns. Public to every player. */
   | { type: 'VictoryHoldStarted'; team: TeamId; vp: number; target: number; turns_needed: number }
   /** A team that was holding its VP target dropped below it (or was eliminated): its count is back to zero. Public. */
@@ -1734,7 +1779,7 @@ export interface DevelopmentForecast {
 /** An aircraft in a city's hangar (core `view::AircraftView`). */
 /** Core `view::AircraftUpgradeOption`: a line the aircraft can upgrade along now (`via`, the order's `to`), the form it becomes and the Gold. */
 export interface AircraftUpgradeOption { via: UnitKind; to: UnitKind; cost: number }
-export interface AircraftView { id: UnitId; owner: PlayerId; kind: UnitKind; city: CityId; hp: number; level?: number; xp?: number | null; xp_next?: number | null; upgrade_cost?: number | null; upgrade_options?: AircraftUpgradeOption[]; unsupplied?: Resource | null }
+export interface AircraftView { id: UnitId; owner: PlayerId; kind: UnitKind; city: CityId; hp: number; level?: number; xp?: number | null; xp_next?: number | null; upgrade_cost?: number | null; upgrade_options?: AircraftUpgradeOption[]; unsupplied?: Resource | null; /** What it regains on a turn it rests in its hangar (no order, no interception). */ resting_heal?: Breakdown }
 export interface AirSightingView { owner: PlayerId; kind: UnitKind; city: CityId }
 export interface AirContactView { owner: PlayerId; kind?: UnitKind | null; turn: number; city?: CityId | null }
 

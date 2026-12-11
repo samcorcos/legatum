@@ -43,5 +43,8 @@
       "sheet": "scout-attack-sheet.webp",
       "attackKind": "melee"
     }
-  }
+  },
+  "figureWidthFrac": 0.5313,
+  "bodyHeightFrac": 0.5234,
+  "bodyWidthFrac": 0.4219
 }

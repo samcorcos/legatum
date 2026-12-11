@@ -60,15 +60,13 @@ export function Fan({ width = 48 }: { width?: number }) {
 /**
  * Panel header with a centered display title and an italic subtitle.
  */
-export function PanelHead({ title, sub, right, kicker }: { title: ReactNode; sub?: ReactNode; right?: ReactNode; kicker?: ReactNode }) {
+export function PanelHead({ title, sub }: { title: ReactNode; sub?: ReactNode }) {
   return (
     <header className="ph">
-      {kicker && <div className="ph-kicker">{kicker}</div>}
       <div className="ph-title">
         <h3>{title}</h3>
       </div>
       {sub && <p className="ph-sub">{sub}</p>}
-      {right && <div className="ph-right">{right}</div>}
     </header>
   );
 }

@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { improvementReason, upgradeGain } from './UnitImprovements';
-import { UnitPanel, disbandTip, upgradeStepBreakdown, upgradeCheck } from './UnitPanel';
+import { UnitPanel, disbandTip, unitLead, upgradeStepBreakdown, upgradeCheck } from './UnitPanel';
 import { FixtureClient } from '../test/fixtureEngine';
 import { useGame } from '../store';
 import { tileIndex } from '../hex';
@@ -199,7 +199,7 @@ it('shares one Iron reason between Upgrade and Siege and links both disabled con
   act(() => root.render(<UnitPanel unit={unit} view={view} />));
   const reasons = container.querySelectorAll('.improve-reason');
   expect(reasons).toHaveLength(1);
-  expect(reasons[0].textContent).toBe('Upgrade and Siege need 1 Iron. Your 6 Iron are all in use: claim another Iron deposit or build a Mine (+1).');
+  expect(reasons[0].textContent).toBe('Upgrade and Siege need 1 Iron. Your 6 Iron are all in use: bring another Iron deposit inside your borders, or build a Mine on one (+1 Iron).');
   expect(reasons[0].querySelector('.resource-reason-link')?.getAttribute('aria-label')).toBe('Open Iron supply');
   const buttons = [...container.querySelectorAll<HTMLButtonElement>('.improve-row button.act')];
   expect(buttons.length).toBeGreaterThan(0);
@@ -215,8 +215,13 @@ it('does not compact unrelated engine refusals or call reserved/idle supply in u
   view.supply![0].held = ['Forge in Kyoto'];
   expect(improvementReason(NO_IRON, 'Iron', view)).toContain('reserved for construction');
   view.supply![0].idle = ['Pikeman'];
-  expect(improvementReason(NO_IRON, 'Iron', view)).toContain('You are already 1 Iron short: claim another Iron deposit or build a Mine (+1).');
+  expect(improvementReason(NO_IRON, 'Iron', view)).toContain('You are already 1 Iron short: bring another Iron deposit inside your borders, or build a Mine on one (+1 Iron).');
   expect(improvementReason(`Siege: ${NO_IRON[0].toLowerCase()}${NO_IRON.slice(1)}`, 'Iron', view)).toMatch(/^Siege needs 1 Iron\. You are already 1 Iron short: /);
+  // No supply at all: a Mine helps only on a deposit, so the deposit is the only step named.
+  view.supply![0] = { ...view.supply![0], supplied: { total: 0, parts: [] }, used: { total: 0, parts: [] }, idle: [], held: [], spare: 0 };
+  const none = improvementReason('Needs 1 Iron: you have none yet. Bring an Iron deposit inside your borders, or build a Mine on one for +1 Iron.', 'Iron', view);
+  expect(none).toBe('Upgrade needs 1 Iron. You have no Iron: bring an Iron deposit inside your borders.');
+  expect(none).not.toContain('Mine');
 });
 
 it('computes promotion-aware upgrade gains and preserves a lost bow in the visible effect', async () => {
@@ -743,4 +748,19 @@ it('counts normalized Unicode scalar values in the rename editor so supplementar
       .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
   });
   expect(useGame.getState().orders[0]).toContainEqual({ type: 'RenameUnit', unit: unit.id, name: astralName });
+});
+
+it('names one primary order for both the phone peek and the full card', () => {
+  const base = { leads: true, scout: false, roleAction: false, canFound: false, coloniaHere: false, improvePrimary: null, movePrimary: true, canExplore: true, locked: false } as const;
+  expect(unitLead(base)).toBe('move');
+  expect(unitLead({ ...base, leads: false })).toBeNull();
+  expect(unitLead({ ...base, improvePrimary: 'upgrade', movePrimary: false })).toBe('upgrade');
+  expect(unitLead({ ...base, scout: true, roleAction: true, movePrimary: false })).toBe('explore');
+  expect(unitLead({ ...base, roleAction: true, canFound: true, movePrimary: false })).toBe('found');
+  expect(unitLead({ ...base, locked: true })).toBeNull();
+  // A Colonia site leads even while another decision holds the turn's call to action.
+  expect(unitLead({ ...base, leads: false, canFound: true, coloniaHere: true })).toBe('found');
+  // A promotion waiting to be chosen leads both (it is free), ahead of an upgrade or a move.
+  expect(unitLead({ ...base, promote: true, improvePrimary: 'upgrade' })).toBe('promote');
+  expect(unitLead({ ...base, promote: true, leads: false })).toBe('promote');
 });

@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { RULES } from '../data';
 import { FixtureClient } from '../test/fixtureEngine';
-import { broadcastState, freeTechsState, retireState, sakokuState, swarmState, wildCalledState, wildState } from '../test/goalActionsFixture';
+import { broadcastState, freeTechsState, retireState, sakokuState, scorchedEarthState, swarmState, wildCalledState, wildState } from '../test/goalActionsFixture';
 import { UnitPanel } from './UnitPanel';
 import { useGame } from '../store';
 import type { MState } from '../test/fixtureState';
@@ -388,4 +388,27 @@ it('India in an Alliance sees a disabled button and is told to leave it first', 
   const row = host.querySelector('[data-goal-action="Sakoku"]')!;
   expect((row.querySelector('button.goal-action-btn') as HTMLButtonElement).disabled).toBe(true);
   expect(row.querySelector('.goal-action-why')!.textContent).toContain('Leave your Alliance with');
+});
+
+it('Russia opens the Scorched Earth confirm dialog, explains improvement and supply removal, and submits the action', () => {
+  seat(scorchedEarthState());
+  render(<><GoalActionRow /><GoalActionDialog /></>);
+  const row = host.querySelector('[data-goal-action="ScorchedEarth"]')!;
+  expect(row).not.toBeNull();
+  expect(row.querySelector('[data-testid="scorched-earth-progress"]')!.textContent).toContain('20 of 20 standing tile improvements');
+  const button = row.querySelector('button.goal-action-btn') as HTMLButtonElement;
+  expect(button.disabled).toBe(false);
+  press(button);
+  expect(useGame.getState().goalDialog).toBe('ScorchedEarth');
+  const dialog = host.querySelector('dialog[data-goal-dialog="ScorchedEarth"]')!;
+  expect(dialog).not.toBeNull();
+  expect(dialog.hasAttribute('open')).toBe(true);
+  expect(dialog.querySelector('[data-testid="scorched-earth-count"]')!.textContent).toBe('20 tile improvements');
+  expect(dialog.querySelector('[data-testid="scorched-earth-strategic"]')!.textContent).toBe('1 strategic resource deposit');
+  expect(dialog.textContent).toContain('removing the improvement supply bonus from 1 strategic resource deposit until rebuilt');
+  expect(dialog.textContent).not.toContain('(including 1 strategic resource deposit) will be destroyed');
+  press([...dialog.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Enact Scorched Earth') ?? null);
+  expect(useGame.getState().orders[0]).toEqual([{ type: 'Action', action: { action: 'ScorchedEarth' } }]);
+  expect(useGame.getState().goalDialog).toBeNull();
+  expect(host.querySelector('[data-goal-action="ScorchedEarth"]')!.textContent).toContain('Ordered');
 });

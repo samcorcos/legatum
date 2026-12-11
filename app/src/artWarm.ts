@@ -24,8 +24,8 @@ export function smallArtUrls(dense = ((globalThis as { devicePixelRatio?: number
   return [...new Set([...smallUnitArtUrls(), ...thumbArtUrls(), ...resourceThumbUrls(), ...(dense ? [...midUnitArtUrls(), ...midArtUrls()] : [])])];
 }
 
-/** Start fetching `urls` in the background, `AT_ONCE` at a time; resolves when all have loaded or failed. */
-export function warmImages(urls: string[], idle: Idle = (globalThis as { requestIdleCallback?: Idle }).requestIdleCallback?.bind(globalThis) ?? ((cb) => setTimeout(cb, 200))): Promise<void> {
+/** Start fetching `urls` in the background, `atOnce` at a time; resolves when all have loaded or failed. */
+export function warmImages(urls: string[], idle: Idle = (globalThis as { requestIdleCallback?: Idle }).requestIdleCallback?.bind(globalThis) ?? ((cb) => setTimeout(cb, 200)), atOnce = AT_ONCE): Promise<void> {
   const queue = [...urls];
   return new Promise((done) => {
     let running = 0;
@@ -45,29 +45,45 @@ export function warmImages(urls: string[], idle: Idle = (globalThis as { request
       };
       img.src = url;
     };
-    idle(() => { for (let i = 0; i < AT_ONCE; i++) next(); });
+    idle(() => { for (let i = 0; i < atOnce; i++) next(); });
   });
 }
 
-/** Once per page load, when a game is on screen. */
+/**
+ * One lane for the sets below: each starts when the one asked for before it settles, so the first (the tech tree's)
+ * is not sharing the connection three ways when the player opens the tree. The wait is capped at `LANE_WAIT_MS` from
+ * when a set is asked for, so one stalled request cannot hold every later set; past that deadline later sets can
+ * start together and overlap. The lane orders when fetches start, not when the browser downloads or draws them.
+ */
+export const LANE_WAIT_MS = 4000;
+let lane: Promise<void> = Promise.resolve();
+export const queueWarm = (urls: string[], atOnce = AT_ONCE, idle?: Idle): void => {
+  const cap = new Promise<void>((go) => setTimeout(go, LANE_WAIT_MS));
+  lane = Promise.race([lane, cap]).then(() => warmImages(urls, idle, atOnce));
+};
+
+/** Once per page load, when a game is on screen. Ask for it after the tree and the plates: it is several hundred files. */
 export function warmSmallArt(): void {
   if (started || typeof Image === 'undefined') return;
   if ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
   started = true;
-  void warmImages(smallArtUrls());
+  queueWarm(smallArtUrls());
 }
 
 const treeWarmed = new Set<string>();
 /**
- * Warm the tech tree's own paintings first, once per people: about sixty files, where the whole small-art set is
- * several hundred and was still arriving when the tree first opened.
+ * Warm the tech tree's own paintings first, once per people: about ninety files, where the whole small-art set is
+ * several hundred and was still arriving when the tree first opened. Not paced by idle time: while a game starts
+ * the browser grants an idle callback about a dozen times a second, which left half the tree unfetched after 3 s.
  */
 export function warmTechTreeArt(view: PlayerView): void {
   if (typeof Image === 'undefined' || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   if (!faction || !view.research || treeWarmed.has(faction)) return;
   treeWarmed.add(faction);
-  void warmImages(techTreeArtUrls(view.research, faction, (globalThis.devicePixelRatio ?? 1) >= 1.5));
+  // Six at once, a browser's limit per host: nothing else is warming yet, and the tree is the screen opened soonest.
+  // No idle wait between files; `decoding = 'async'` only hints that the browser may decode off the main thread.
+  queueWarm(techTreeArtUrls(view.research, faction, (globalThis.devicePixelRatio ?? 1) >= 1.5), 6, (cb) => setTimeout(cb, 0));
 }
 
 /** Warm the pictures a peace or War plate may show after the game reaches the map. */
@@ -81,5 +97,5 @@ export function warmDiplomacyArt(view: PlayerView): void {
   const urls = [wide ? era?.large : era?.small, ...view.players.filter((p) => p.team === view.team || met.has(p.team)).flatMap((p) => [leaderPortraitUrl(p.faction), smallCrestUrl(p.faction)])]
     .filter((url): url is string => !!url && !diplomacyWarmed.has(url));
   for (const url of urls) diplomacyWarmed.add(url);
-  if (urls.length) void warmImages(urls);
+  if (urls.length) queueWarm(urls);
 }

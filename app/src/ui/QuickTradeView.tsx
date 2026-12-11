@@ -25,6 +25,7 @@ import { Amount, Amounts } from './Amounts';
 import { useHostQuotes } from './dealQuotes';
 import { EmpireMark } from './EmpireIdentity';
 import { TreatyEmblem } from './ringMedallion';
+import { useCoarsePointer } from './useCoarsePointer';
 
 type QuickDealsTab = 'treaties' | 'sell' | 'buy';
 
@@ -371,6 +372,7 @@ export function QuickTradeView({ view, orders, unmetCount, onOpenDeal }: {
   onOpenDeal: (team: TeamId, kind: TreatyKind, gold: number | null, gpt?: number, resources?: ResourceTerm[]) => void;
 }) {
   useEffect(() => { useAdvisor.getState().markSeen('quickTrade', view.turn); }, [view.turn]);
+  const touch = useCoarsePointer();
   const [subTab, setSubTab] = useState<QuickDealsTab>('treaties');
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('lump');
   const rows = useTradeRows(view, orders);
@@ -424,7 +426,7 @@ export function QuickTradeView({ view, orders, unmetCount, onOpenDeal }: {
 
     {subTab === 'treaties' ? (
       <>
-        <p className="trade-summary">Every empire’s price for each agreement this turn. <strong>Click a price to open that deal.</strong></p>
+        <p className="trade-summary">Every empire’s price for each agreement this turn. <strong>{touch ? 'Tap' : 'Click'} a price to open that deal.</strong></p>
         <p className="trade-legend muted"><span className="gain">+40 Gold</span> they pay you · <span className="cost">−40 Gold</span> you pay · <span>Free</span> no Gold either way</p>
         {teams.length === 0 ? <div className="trade-empty" data-testid="trade-empty">
           <p className="muted">No other empires met yet. Explore the map to make contact.</p>

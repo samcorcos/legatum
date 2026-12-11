@@ -82,7 +82,7 @@ it.skipIf(!available).each(['complete', 'manual', 'blocked'] as const)('%s auto-
   const scout = s.units[0];
   scout.hp = 70; scout.fortify = 3; scout.automation = 'Explore';
   const target = fromOffset(4, 4);
-  if (stop === 'blocked') s.units.push({ ...scout, id: 3, kind: 'Spearman', pos: target, automation: null });
+  if (stop === 'blocked') s.units.push({ ...scout, id: ++s.nextUnitId, kind: 'Spearman', pos: target, automation: null });
   const fixtureClient = new FixtureClient(); fixtureClient.load(JSON.stringify(s)); core.load(explorationCoreSave(s));
   const order: Order = stop === 'blocked'
     ? { type: 'SetAutomation', unit: 0, automation: 'Explore', path: [target] }

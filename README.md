@@ -46,7 +46,7 @@ These are the design rules the project holds itself to. Where the game falls sho
 - **Nobody waits.** Turns are simultaneous. Every empire, human or AI, plans at the same time, and the engine resolves all the orders together in fixed stages.
 - **No hidden maths.** Yields, costs and combat strengths open into a breakdown. Attacks, advances and Peace offers show a forecast before you commit.
 - **The race is always visible.** Victory points (VP) are public from turn one. World Age cards, faction goals, world wonders and held rival capitals are on one screen, with who holds each. A team that holds its target for ten turns wins, so a leader is on a clock everyone can see.
-- **Eleven peoples, each with a goal.** Switzerland, India, Byzantium, Germany, the Celts, the Mongols, Sparta, Athens, the Aztecs, Egypt and Rome each have a signature strength, a drawback that pays for it and a faction goal worth 2 VP. <!-- peoples-count -->
+- **Thirteen peoples, each with a goal.** Switzerland, India, Byzantium, Germany, the Celts, the Mongols, Sparta, Athens, the Aztecs, Egypt, Rome, Russia and the Inca each have a signature strength, a drawback that pays for it and a faction goal worth 2 VP. <!-- peoples-count -->
 - **An AI that plays by your rules.** Easy, Normal and Hard get no extra yields, no cheaper costs, no stronger units and no extra sight. Each AI empire plans from the same fogged view a player in its seat would have. A harder level decides better. The exact scope is under [What the AI can see and do](#what-the-ai-can-see-and-do).
 - **Strategy with a counter.** Rushing, expanding wide, turtling, building an economy and playing diplomatically are each designed to have an answer, so the best plan depends on your people, the map and your neighbours. Expansion, by settling or by conquest, is the core loop. Staying small is deliberately weak.
 - **Close to the end.** A leader can pull ahead, but tech diffusion can cut a technology's cost by up to 55% when other empires know it, a public warning names whoever is closest to winning, and the Hard AI will go to war to contain them.
@@ -58,7 +58,7 @@ These clips are recorded from the running game.
 
 <p align="center">
   <img src="docs/media/loop-opening.webp" alt="A new game: the capital trains a Scout, the first units explore, and the map opens up over nine turns." width="880">
-  <br><sub><b>The first turns move.</b> Your capital is already standing on turn 1. Send your units exploring and the map opens up, with discoveries along the way.</sub>
+  <br><sub>Your capital is already standing on turn 1. Send your units exploring and the map opens up, with discoveries along the way.</sub>
 </p>
 
 <p align="center">
@@ -73,7 +73,7 @@ These clips are recorded from the running game.
 
 <p align="center">
   <img src="docs/media/loop-era.webp" alt="The Industrial Age begins: its new Age card, the older cards still unpaid with their prices, and where every empire stands in the race." width="880">
-  <br><sub><b>Eras you feel.</b> A new Age takes over the screen: its new card, the older cards still unpaid and their prices, and where every empire stands.</sub>
+  <br><sub>A new Age takes over the screen: its new card, the older cards still unpaid and their prices, and where every empire stands.</sub>
 </p>
 
 <table align="center">
@@ -83,7 +83,7 @@ These clips are recorded from the running game.
   </tr>
   <tr>
     <td valign="top"><sub><b>The race is always visible.</b> Who holds which wonder, who has scored which Age, and one ledger for every point in the game.</sub></td>
-    <td valign="top"><sub><b>Technologies worth wanting.</b> The research tree shows what every technology unlocks, and the side panel says what you gain.</sub></td>
+    <td valign="top"><sub>The research tree shows what every technology unlocks, and the side panel says what you gain.</sub></td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/media/loop-diplomacy.webp" alt="Diplomacy: an empire declined an Alliance, with every factor in its decision listed." width="100%"></td>
@@ -98,7 +98,7 @@ These clips are recorded from the running game.
 ## What is in the game
 
 - **A hex map.** Fog of war, terrain, resources, improvements you build from a city's production list, roads, eight natural wonders (real ones, such as Mount Fuji and Victoria Falls), barbarian camps and ruins.
-- **Nine eras, 50 technologies.** You finish an era's technologies to enter the next, in any order. From the Classical era on, new units and key buildings need a strategic resource (Iron, Niter, Coal, Oil or Silicon). <!-- eras-count -->
+- **Nine eras, 50 technologies.** You finish an era's technologies to enter the next. From the Classical era on, new units and key buildings need a strategic resource (Iron, Niter, Coal, Oil or Silicon). <!-- eras-count -->
 - **Three land unit classes and aircraft, no navy.** There are no ships: with Sailing, land units can cross coastal water, where they fight without terrain or fortification bonuses. Until the World War era the melee line beats mounted units and mounted units beat ranged units, each by a bonus the forecast shows. Aircraft arrive with Flight in the Machine Age.
 - **Diplomacy with Peace, Alliance, Open Borders and War.** Offers can carry Gold, and you can give Gold to any empire you have met. An Alliance fights as one side, a call to arms is one decision card, and a public warning shows when rivals line up against a leader.
 - **Asymmetric peoples.** Each has its own rules, units or buildings, and a drawback that pays for them.
@@ -109,7 +109,7 @@ These clips are recorded from the running game.
 
 ## Play it
 
-**[Play in your browser](https://playlegatum.com).** Nothing to install. Single player against the AI and online games work there. It is built for a laptop or desktop (tablets work; phones are not a target yet) and is tested most in Chrome. The first load is about 7 MB. Your game is autosaved in that browser, and Menu → Save to file gives you a copy to keep. The game's record is also uploaded to the project, without player names; see [Privacy](#privacy).
+**[Play in your browser](https://playlegatum.com).** Nothing to install. Single player against the AI and online games work there. It is built for a laptop or desktop, has a phone layout, and is tested most in Chrome. The first load is about 7 MB. Your game is autosaved in that browser, and Menu → Save to file gives you a copy to keep. The game's record is also uploaded to the project, without player names; see [Privacy](#privacy).
 
 ### Build it from source
 
@@ -194,23 +194,23 @@ Pre-release and moving fast. Rules, content and balance change often, and a save
 
 ## Privacy
 
-Every game played in the browser version is uploaded to us, so we can measure how well the AI plays and find bugs.
+The hosted game uploads ordinary play for AI measurement and bug reports.
 
-- **What is sent:** the game's record: the setup, every turn's orders, the score each turn, how long turns took, and how smoothly the game ran each turn (frame times, input delay and how many units were on screen, with the size of the map canvas). Player names are replaced with "Player 1", "AI 2" and so on before anything leaves your browser, and the server refuses a record with any other name.
+- **What is sent:** the game's record: the setup, every turn's orders, the score each turn, how long turns took, and how smoothly the game ran each turn (frame times, input delay and how many units were on screen, with the size of the map canvas). Performance data includes the rendering mode, a CPU core-count range, rounded pixel density and viewport size, and whether a new local game began in the phone layout. Player names are replaced with "Player 1", "AI 2" and so on before anything leaves your browser, and the server refuses a record with any other name.
 - **Coach questions:** if coach questions are on, your typed answers are uploaded with the game.
 - **Going back a turn:** if you load an earlier turn, the record keeps only the turns you played, plus when you went back and from which turn to which.
-- **What is not sent:** no account, no email, no cookies and no tracking. The timing numbers carry no browser, device, window or screen description. Legatum keeps no request logs. To limit abuse, the upload server remembers a scrambled form of your internet address until the end of the day (UTC), which cannot be turned back into the address, and nothing else about you. Each game is sent with a random key made for that game alone, kept in your browser, so that nobody else can replace its record; the key is not shared between your games.
+- **What is not sent:** no account, no email, no cookies and no tracking. Legatum keeps no request logs. To limit abuse, the upload server remembers a scrambled form of your internet address until the end of the day (UTC), which cannot be turned back into the address, and nothing else about you. Each game is sent with a random key made for that game alone, kept in your browser, so that nobody else can replace its record; the key is not shared between your games.
 - **Who can read it:** the records are stored privately and only the maintainer can read them. They may be used to train and test the game's AI.
-- **Turning it off:** uploads cannot be turned off in the browser version. Builds from source upload nothing.
+- **Turning it off:** regular hosted games upload automatically. Builds from source, and the project’s own automated test sessions, upload nothing.
 
 ## Roadmap
 
 Direction, in rough order of how soon it matters:
 
 - **An AI that plays like a strong human.** The AI is being tuned against milestones recorded from human games, and it has not reached its targets yet. This comes before faction balance work, because balance numbers mean little while the AI is weak.
-- **Faction balance.** The aim is that the best people's win rate is at most 1.5 times the worst's, checked on about 2,000 games plus held-out seeds. It is not met yet: the 2026-12-04 census ([results](docs/sim-results/2026-12-04-census-eleven-factions-rules88.md), 2,112 games) has the Celts at 17.2% and Rome at 4.0% of wins, a ratio of 4.3. Balance changes add drawbacks or deepen a weak identity; they do not flatten strengths.
+- **Faction balance.** The aim is that the best people's win rate is at most 1.5 times the worst's, checked on about 2,000 games plus held-out seeds. It is not met yet: the 2026-12-11 census of all thirteen peoples ([results](docs/sim-results/2026-12-11-census-thirteen-factions-rules136.md), 2,080 games) has India at 10.3% and the Inca at 4.9% of wins (214 wins to 102), a ratio of about 2.1. Among the other twelve peoples in that census, Rome is lowest at 6.2%, and India to Rome is 1.66 (214 to 129). Balance changes add drawbacks or deepen a weak identity; they do not flatten strengths.
 - **A late-game way to score for stalemated games.** A stalled game should have a hard path to two more points in the Future era. It waits until simulations show it is needed.
-- **Delegation for the mid-game.** War across a big empire is tedious by hand. Generals who run a campaign for you are planned once the AI's own campaign logic is good enough to trust.
+- **More delegation for war.** Campaigns already let you hand a group of units one enemy city to take. Generals who lead a campaign may come later.
 
 ## Contributing
 

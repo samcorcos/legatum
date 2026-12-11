@@ -43,5 +43,8 @@
       "sheet": "pikeman-attack-sheet.webp",
       "attackKind": "melee"
     }
-  }
+  },
+  "figureWidthFrac": 0.6719,
+  "bodyHeightFrac": 0.3945,
+  "bodyWidthFrac": 0.25
 }

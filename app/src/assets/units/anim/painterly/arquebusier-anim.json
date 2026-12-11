@@ -43,5 +43,8 @@
       "sheet": "arquebusier-attack-sheet.webp",
       "attackKind": "ranged"
     }
-  }
+  },
+  "figureWidthFrac": 0.3125,
+  "bodyHeightFrac": 0.5391,
+  "bodyWidthFrac": 0.2813
 }

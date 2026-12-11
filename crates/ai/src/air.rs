@@ -56,6 +56,10 @@ fn bombers_likely(
     })
 }
 
+/// Below this health an aircraft skips any strike that is not a sure kill and heals instead:
+/// its strike does less (strength falls with health) and an interception could destroy it.
+pub(crate) const REST_BELOW_HP: i32 = 50;
+
 /// Bomber and Fighter orders for this turn: one strike per Bomber at its best target in range,
 /// and per Fighter a strike or none (on guard).
 #[cfg(test)]
@@ -154,6 +158,11 @@ pub(crate) fn air_orders_with_prizes(
                 return;
             }
             if let Some(f) = forecast_attack_mode(view, plane.id, pos, AttackMode::Ranged) {
+                // A badly damaged aircraft rests in its hangar to heal (an aircraft with no order
+                // heals there): it considers only strikes that surely destroy their target.
+                if plane.hp < REST_BELOW_HP && f.win_chance < 100 {
+                    return;
+                }
                 let remaining = if marginal_strikes {
                     (hp - committed.get(&pos).copied().unwrap_or_default()).max(0)
                 } else {
@@ -578,6 +587,61 @@ mod tests {
     }
 
     #[test]
+    fn a_badly_damaged_bomber_rests_to_heal_unless_the_strike_surely_kills() {
+        // A Tank survives a wounded Bomber's strike, so the strike is not a sure kill.
+        let mut v = ViewBuilder::new(24, 16)
+            .faction(Faction::India)
+            .city(1, ME, off(5, 8), 3)
+            .city(2, RIVAL, off(14, 8), 3)
+            .unit(1, ME, UnitKind::Scout, off(8, 8))
+            .unit(2, RIVAL, UnitKind::Tank, off(9, 8))
+            .aircraft(30, UnitKind::Bomber, 1)
+            .build();
+        v.aircraft[0].hp = REST_BELOW_HP - 1;
+        let f = forecast_attack_mode(&v, UnitId(30), off(9, 8), AttackMode::Ranged).unwrap();
+        assert!(f.win_chance < 100, "{f:?}");
+        assert!(air_orders(&v, true).is_empty(), "it rests and heals");
+        // At half health or more it strikes as before.
+        v.aircraft[0].hp = REST_BELOW_HP;
+        assert_eq!(air_orders(&v, true).len(), 1);
+        // A sure kill is still taken.
+        v.aircraft[0].hp = REST_BELOW_HP - 1;
+        v.units.iter_mut().find(|u| u.id == UnitId(2)).unwrap().hp = 1;
+        assert_eq!(
+            air_orders(&v, true),
+            vec![Order::AirStrike {
+                plane: UnitId(30),
+                target: off(9, 8)
+            }]
+        );
+        // The sure kill is taken even when a richer target it cannot finish is also in range.
+        v.units.iter_mut().find(|u| u.id == UnitId(2)).unwrap().hp = 100;
+        let mut weak = v.units.iter().find(|u| u.id == UnitId(2)).unwrap().clone();
+        weak.id = UnitId(3);
+        weak.kind = UnitKind::Spearman;
+        weak.pos = off(9, 9);
+        weak.hp = 1;
+        v.units.push(weak);
+        let mut full = v.clone();
+        full.aircraft[0].hp = 100;
+        assert_eq!(
+            air_orders(&full, true),
+            vec![Order::AirStrike {
+                plane: UnitId(30),
+                target: off(9, 8)
+            }],
+            "at full health the Tank is the better target"
+        );
+        assert_eq!(
+            air_orders(&v, true),
+            vec![Order::AirStrike {
+                plane: UnitId(30),
+                target: off(9, 9)
+            }]
+        );
+    }
+
+    #[test]
     fn a_bomber_strikes_with_a_surprise_declaration() {
         let mut view = view_with_war();
         view.diplomacy.legacy = false;
@@ -797,6 +861,7 @@ mod tests {
             upgrade_cost: None,
             upgrade_options: vec![],
             unsupplied: None,
+            resting_heal: Default::default(),
         });
         assert!(off(2, 8).distance(off(35, 7)) > 25);
         // Strikes distant enemy directly from home base (no rebase).

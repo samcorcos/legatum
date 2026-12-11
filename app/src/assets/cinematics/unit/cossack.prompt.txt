@@ -1,0 +1,19 @@
+# Russia unique unit: Cossack (#1264)
+# Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 8s, 720p Original -> Lanczos 1920x1080)
+# Date: 2026-12-09
+# Delivery: https://cinematics.playlegatum.com/unit/cossack/c8d653a9282cd70b23648120121c6506b0912cc6d4bda14340543ecc3df0ce84.mp4
+# SHA-256: c8d653a9282cd70b23648120121c6506b0912cc6d4bda14340543ecc3df0ce84
+# Bytes: 2648346
+# Format: 1920x1080, 24 fps, 8.043 s, H.264 CRF 27 yuv420p + AAC 96k +faststart
+
+## Prompt
+Full-frame 16:9 edge-to-edge live-action cinematography filling the entire frame from top edge to bottom edge with zero black bars. Single continuous unbroken one-take smooth lateral tracking shot, zero cuts, zero transitions, zero wipes, zero fades. Crisp low golden afternoon sunlight across a vast wind-swept Russian steppe bordered by pale birch trees and distant snow-dusted hills around 1860. One lone 19th-century Cossack horseman mounted on a single strong dark chestnut horse trots smoothly from left to front-right across the dry autumn grass, then reins in cleanly to a calm, watchful halt on a low rise. He wears a traditional unmarked dark charcoal wool cherkeska coat with neat wooden-capped cartridge loops across his chest, a tall dark sheepskin papakha fur hat, dark riding trousers, tall worn leather boots, and leather reins in his left hand, holding a single curved steel shashka saber steady upright against his right shoulder. Anatomically accurate four-legged horse gait, subtle breath mist in cool steppe air, consistent straight saber, zero flags or markings. Crisp hoofbeats on turf, creaking leather saddle, jingle of bridle, soft horse snort, and open steppe wind. Pure natural environmental audio only, zero voices, zero speech, zero music.
+
+## Final Cut Command
+# Source: Google Flow Omni 1.2 Flash 720p Original, Lanczos-scaled to 1920x1080.
+ffmpeg -y -i raw_720p.mp4 \
+  -vf "scale=1920:1080:flags=lanczos,setsar=1,fps=24,format=yuv420p,fade=t=in:st=0:d=0.35,fade=t=out:st=7.23:d=0.7" \
+  -af "afade=t=in:st=0:d=0.35,afade=t=out:st=7.23:d=0.7" \
+  -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p \
+  -c:a aac -b:a 96k -ar 48000 -ac 2 \
+  -movflags +faststart cossack.mp4

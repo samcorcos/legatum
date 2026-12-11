@@ -76,7 +76,7 @@ export function PortraitFrame({
 }
 
 /** A round oil-painting thumbnail in an ink ring and a paper ring, the faction's seal pinned at its lower right. */
-export function PortraitRoundel({ faction, size = 38, color, fallen, className }: { faction: Faction | 'Random'; size?: number; color?: string; fallen?: boolean; className?: string }) {
+export function PortraitRoundel({ faction, size = 38, color, fallen, className, eager }: { faction: Faction | 'Random'; size?: number; color?: string; fallen?: boolean; className?: string; eager?: boolean }) {
   const style = { '--rs': `${size}px`, ...(color ? { '--ring': inkOfColor(color) } : {}) } as CSSProperties;
   if (faction === 'Random') {
     return (
@@ -91,7 +91,7 @@ export function PortraitRoundel({ faction, size = 38, color, fallen, className }
   const srcSet = url && large && url !== large ? `${url} 112w, ${large} 360w` : undefined;
   return (
     <span className={`pf-roundel ${fallen ? 'fallen' : ''} ${className ?? ''}`} style={style}>
-      {url && <img src={url} srcSet={srcSet} sizes={srcSet ? `${size}px` : undefined} alt="" loading="lazy" draggable={false} />}
+      {url && <img src={url} srcSet={srcSet} sizes={srcSet ? `${size}px` : undefined} alt="" loading={eager ? 'eager' : 'lazy'} draggable={false} />}
       <span className="pf-roundel-seal" aria-hidden="true">
         <FactionSeal faction={faction} size={Math.round(size * 0.34)} color="var(--accent)" />
       </span>

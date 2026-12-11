@@ -43,5 +43,8 @@
       "sheet": "spartan-hoplite-attack-sheet.webp",
       "attackKind": "melee"
     }
-  }
+  },
+  "figureWidthFrac": 0.3282,
+  "bodyHeightFrac": 0.5156,
+  "bodyWidthFrac": 0.2969
 }

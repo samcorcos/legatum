@@ -50,7 +50,12 @@ on:
         default: "hard"
         type: string
       all_factions:
-        description: "Pass --all-factions (forces players=8; use matching rosters and a full census cycle per shard, e.g. 88 games for 11 factions or 96 for 12)"
+        description: "Pass --all-factions (forces players=8; games per shard must be a whole number of roster cycles for the selected refs, e.g. 104 games for 13 factions)"
+        required: false
+        default: false
+        type: boolean
+      random_all_factions:
+        description: "Draw seeded random lobbies from the full faction roster (both refs must support --random-all-factions; leave other roster selectors off)"
         required: false
         default: false
         type: boolean
@@ -64,6 +69,11 @@ on:
         required: false
         default: false
         type: boolean
+      include_faction:
+        description: "Optional faction to pin in a rotating seat (`seed % players`) with seeded random opponents from Faction::ALL (both baseline_ref and candidate_ref must support --include-faction; conflicts with all_factions, factions, rotate_factions)"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -81,8 +91,10 @@ jobs:
       players: ${{ steps.plan.outputs.players }}
       difficulty: ${{ steps.plan.outputs.difficulty }}
       all_factions: ${{ steps.plan.outputs.all_factions }}
+      random_all_factions: ${{ steps.plan.outputs.random_all_factions }}
       factions: ${{ steps.plan.outputs.factions }}
       rotate_factions: ${{ steps.plan.outputs.rotate_factions }}
+      include_faction: ${{ steps.plan.outputs.include_faction }}
       baseline_sha: ${{ steps.build_base.outputs.sha }}
       candidate_sha: ${{ steps.build_cand.outputs.sha }}
     steps:
@@ -101,8 +113,10 @@ jobs:
           IN_PLAYERS: ${{ inputs.players }}
           IN_DIFF: ${{ inputs.difficulty }}
           IN_ALL_FAC: ${{ inputs.all_factions }}
+          IN_RANDOM_ALL_FAC: ${{ inputs.random_all_factions }}
           IN_FACTIONS: ${{ inputs.factions }}
           IN_ROTATE_FAC: ${{ inputs.rotate_factions }}
+          IN_INCLUDE_FAC: ${{ inputs.include_faction }}
         run: |
           python3 - <<'PY'
           import json, os, re, sys
@@ -114,13 +128,17 @@ jobs:
           players = int(os.environ["IN_PLAYERS"])
           diff = os.environ["IN_DIFF"].strip().lower()
           all_fac = os.environ["IN_ALL_FAC"].strip().lower() == "true"
+          random_all_fac = os.environ["IN_RANDOM_ALL_FAC"].strip().lower() == "true"
           raw_factions = os.environ["IN_FACTIONS"].strip()
           rotate_fac = os.environ["IN_ROTATE_FAC"].strip().lower() == "true"
+          include_fac = os.environ["IN_INCLUDE_FAC"].strip()
+          if random_all_fac and (all_fac or raw_factions or rotate_fac or include_fac):
+              sys.exit("random_all_factions cannot be combined with all_factions, factions, rotate_factions, or include_faction")
 
           if not (1 <= shards <= 16):
               sys.exit(f"shards must be 1..16, got {shards}")
-          if not (1 <= games <= 100):
-              sys.exit(f"games_per_shard must be 1..100, got {games}")
+          if not (1 <= games <= 160):
+              sys.exit(f"games_per_shard must be 1..160, got {games}")
           if not (2 <= players <= 8):
               sys.exit(f"players must be 2..8, got {players}")
           if diff not in ("easy", "normal", "hard"):
@@ -139,6 +157,11 @@ jobs:
               factions = ",".join(parts)
           elif rotate_fac:
               sys.exit("rotate_factions=true requires non-empty factions")
+          if include_fac:
+              if all_fac or factions or rotate_fac:
+                  sys.exit("include_faction cannot be combined with all_factions, factions, or rotate_factions")
+              if not re.fullmatch(r"[A-Za-z0-9_-]+", include_fac):
+                  sys.exit(f"invalid include_faction: {include_fac!r}")
           total = shards * games
           if seed_start < 0 or seed_start > U64_MAX:
               sys.exit(f"seed_start must be 0..{U64_MAX}, got {seed_start}")
@@ -162,8 +185,10 @@ jobs:
               out.write(f"players={players}\n")
               out.write(f"difficulty={diff}\n")
               out.write(f"all_factions={'true' if all_fac else 'false'}\n")
+              out.write(f"random_all_factions={'true' if random_all_fac else 'false'}\n")
               out.write(f"factions={factions}\n")
               out.write(f"rotate_factions={'true' if rotate_fac else 'false'}\n")
+              out.write(f"include_faction={include_fac}\n")
           PY
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -190,6 +215,29 @@ jobs:
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           cargo build --release -p legatum-sim
           cp target/release/legatum-sim /tmp/ai-bench-bins/legatum-sim-cand
+
+      - name: Verify requested roster flag in both binaries
+        if: steps.plan.outputs.include_faction != '' || steps.plan.outputs.random_all_factions == 'true'
+        env:
+          BASE_REF: ${{ inputs.baseline_ref }}
+          CAND_REF: ${{ inputs.candidate_ref }}
+          RANDOM_ALL_FACTIONS: ${{ steps.plan.outputs.random_all_factions }}
+        run: |
+          set -euo pipefail
+          flag=--include-faction
+          if [ "$RANDOM_ALL_FACTIONS" = "true" ]; then
+            flag=--random-all-factions
+          fi
+          check_flag() {
+            local binary="$1" ref="$2" help
+            help=$("$binary" --help)
+            if [[ "$help" != *"$flag"* ]]; then
+              echo "::error::${ref} does not support ${flag}; both refs must support this flag."
+              return 1
+            fi
+          }
+          check_flag /tmp/ai-bench-bins/legatum-sim-base "$BASE_REF"
+          check_flag /tmp/ai-bench-bins/legatum-sim-cand "$CAND_REF"
 
       - name: Upload sim binaries
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -225,6 +273,8 @@ jobs:
           ALL_FACTIONS: ${{ needs.build.outputs.all_factions }}
           FACTIONS: ${{ needs.build.outputs.factions }}
           ROTATE_FACTIONS: ${{ needs.build.outputs.rotate_factions }}
+          INCLUDE_FACTION: ${{ needs.build.outputs.include_faction }}
+          RANDOM_ALL_FACTIONS: ${{ needs.build.outputs.random_all_factions }}
           BASE_SEARCH: ${{ inputs.baseline_search }}
           CAND_SEARCH: ${{ inputs.candidate_search }}
         run: |
@@ -237,11 +287,17 @@ jobs:
           if [ "$ALL_FACTIONS" = "true" ]; then
             COMMON_ARGS+=(--all-factions)
           fi
+          if [ "$RANDOM_ALL_FACTIONS" = "true" ]; then
+            COMMON_ARGS+=(--random-all-factions)
+          fi
           if [ -n "$FACTIONS" ]; then
             COMMON_ARGS+=(--factions "$FACTIONS")
           fi
           if [ "$ROTATE_FACTIONS" = "true" ]; then
             COMMON_ARGS+=(--rotate-factions)
+          fi
+          if [ -n "$INCLUDE_FACTION" ]; then
+            COMMON_ARGS+=(--include-faction "$INCLUDE_FACTION")
           fi
 
           BASE_ARGS=("${COMMON_ARGS[@]}" --out-dir /tmp/shard-out/base)

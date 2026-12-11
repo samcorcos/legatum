@@ -190,6 +190,12 @@ pub enum Order {
         unit: UnitId,
         name: String,
     },
+    /// Put a land military unit in a campaign against an enemy city (`Some`) or take it out
+    /// (`None`) (`campaigns`). Free action: the unit still has its one order this turn.
+    SetCampaign {
+        unit: UnitId,
+        city: Option<CityId>,
+    },
     /// Land military unit (not Scout, not occupation-locked) pillages an at-War empire's
     /// improved, non-pillaged resource tile (non-city-centre). Clears fortify; resolves after
     /// ranged fire and movement combat if the unit survives.
@@ -292,6 +298,10 @@ pub enum Action {
     /// Celts, Call the warbands: raise a barbarian camp in the territory of every Celts city, once per
     /// turn. The goal is live: held while every city owned has a camp in its territory.
     CallTheWild,
+    /// Russia, Scorched Earth (`goals::GoalRule::ScorchedEarth`): destroy every tile improvement
+    /// owned by Russia (requiring at least `goals::RUSSIA_SCORCHED_EARTH_MIN_IMPROVEMENTS` standing
+    /// improvements) for +2 permanent VP. One-time action.
+    ScorchedEarth,
 }
 
 pub(crate) fn is_zero(n: &i32) -> bool {

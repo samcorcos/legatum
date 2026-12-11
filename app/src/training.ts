@@ -36,7 +36,6 @@ export interface TrainingEngine {
   trainingBegin(capMs: number): TrainingProgress | null;
   trainingStep(maxRollouts: number, elapsedMs: number): TrainingProgress | null;
   trainingFinish(elapsedMs: number): TrainingFinish | null;
-  trainingGameId(): string;
 }
 
 /** The search's time cap per turn. `localStorage['legatum.training.capMs']` overrides it. */
@@ -132,8 +131,8 @@ export function reportLine(p: TrainingProgress, view: PlayerView): ReportLine | 
 export const unwrittenLog: string[] = [];
 (globalThis as { legatumTrainingLog?: string[] }).legatumTrainingLog = unwrittenLog;
 
-/** Keep log lines for this session. `_gameId` names the game the lines belong to. */
-export function writeTrainingLog(_gameId: string, lines: string[]): void {
+/** Keep log lines for this session. */
+export function writeTrainingLog(lines: string[]): void {
   if (!lines.length) return;
   unwrittenLog.push(...lines);
   if (unwrittenLog.length > 5000) unwrittenLog.splice(0, unwrittenLog.length - 5000);
@@ -193,7 +192,7 @@ export class TrainingDriver {
     this.applied = f;
     if (f) {
       this.onProgress(f.progress);
-      writeTrainingLog(this.engine.trainingGameId(), f.lines);
+      writeTrainingLog(f.lines);
     }
     this.wake();
   }
@@ -203,7 +202,7 @@ export class TrainingDriver {
     if (this.cancelled || this.settled) return;
     console.warn(`legatum: training search ${reason}; the AI plays Hard this turn`, error ?? '');
     try {
-      writeTrainingLog(this.engine.trainingGameId(), [JSON.stringify({ type: 'fallback', turn: this.progress0.turn, reason })]);
+      writeTrainingLog([JSON.stringify({ type: 'fallback', turn: this.progress0.turn, reason })]);
     } catch { /* The log is best effort; the turn must go ahead. */ }
     this.complete(null);
   }

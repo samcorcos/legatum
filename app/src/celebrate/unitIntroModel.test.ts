@@ -82,7 +82,7 @@ it('covers every current base and faction identity, including films not yet deli
     const saved = baselineUnitIntros([], [`0:${card.id}`]);
     expect(unitIntroMoments([event], base, after, saved)).toEqual([]);
   }
-  expect(identities.size).toBe(47);
+  expect(identities.size).toBe(49);
   expect(identities).toContain('panzer');
   expect(identities).toContain('drone-swarm');
   expect(baselineUnitIntros([], ['0:byzantine-heir', '0:invented', 'bad', '0:panzer'])).toEqual(['0:panzer']);
@@ -100,6 +100,12 @@ it('baselines hangar aircraft, detects aircraft upgrades and uses air ranges and
 });
 
 describe('unit intro copy agrees with its stat row', () => {
+  it('describes the Warak’aq as a slinger and the Composite Archer as a bow unit', () => {
+    const warakaq = unitIntroCopy({ id: 'warakaq', kind: 'Archer', faction: 'Inca' });
+    const archer = unitIntroCopy({ id: 'composite-archer', kind: 'CompositeArcher', faction: 'India' });
+    expect(warakaq.description).toContain('Inca slinger');
+    expect(archer.description).toContain('Classical composite bow');
+  });
   it("a faction's extra move replaces the standard count, and the stats are not repeated in the text", () => {
     const copy = unitIntroCopy({ id: 'panzer', kind: 'Tank', faction: 'Germany' });
     const shown = `${copy.summary} ${copy.description}`;

@@ -112,6 +112,15 @@ pub fn explore_step(view: &PlayerView, unit: UnitId) -> Option<Order> {
                     && (u.military || ctx.enemy_units.iter().any(|e| e.id == u.id))
             })
     };
+    // Match core's `check_automation` step cost and border rule exactly so emitted routes never
+    // fail validation on unbridged rivers, Chariot/Warak'aq terrain, or newly closed borders.
+    let step_cost = |from: Hex, to: Hex| -> Option<i32> {
+        let t = view.tile(to)?;
+        if !t.explored || !view.can_step_borders(scout.owner, scout.kind, from, to) {
+            return None;
+        }
+        view.unit_step_cost_from(scout, from, to)
+    };
     // One stable Dijkstra field supplies both reachability and the exact safe route.
     let mut dist = vec![UNREACHABLE; view.tiles.len()];
     let mut prev = vec![None; view.tiles.len()];
@@ -124,7 +133,7 @@ pub fn explore_step(view: &PlayerView, unit: UnitId) -> Option<Order> {
         }
         for to in from.neighbors() {
             let Some(i) = view.index(to) else { continue };
-            let Some(step) = ctx.move_cost_light(to) else {
+            let Some(step) = step_cost(from, to) else {
                 continue;
             };
             if (unsafe_at(to) && danger_at(to) >= danger_at(from)) || blocked(to) {
@@ -148,12 +157,14 @@ pub fn explore_step(view: &PlayerView, unit: UnitId) -> Option<Order> {
             at = from;
         }
         path.reverse();
+        let mut from = scout.pos;
         let mut moves = scout.max_moves;
         path.into_iter()
-            .take_while(|h| {
-                let cost = ctx.move_cost_light(*h).expect("known route");
+            .take_while(|&to| {
+                let cost = step_cost(from, to).expect("known route");
                 let can = legatum_core::rules::movement::can_step(moves, scout.max_moves, cost);
                 moves = (moves - cost).max(0);
+                from = to;
                 can
             })
             .collect()
@@ -528,5 +539,32 @@ mod tests {
             .unit(1, MATE, UnitKind::Scout, off(5, 5))
             .build();
         assert_eq!(explore_step(&v, UnitId(1)), None);
+    }
+
+    #[test]
+    fn explore_step_accounts_for_unbridged_river_crossing_cost() {
+        let mut b = ViewBuilder::new(16, 10).unexplored_from_col(10).unit(
+            1,
+            ME,
+            UnitKind::Spearman,
+            off(5, 5),
+        );
+        // Wall off rows above and below so the Spearman (2 moves) must cross the river at col 5->6.
+        for col in 0..16 {
+            b = b
+                .terrain(off(col, 4), Terrain::Mountains)
+                .terrain(off(col, 6), Terrain::Mountains);
+        }
+        let mut v = b.build();
+        let dir = off(5, 5).direction_to(off(6, 5)).expect("adjacent hexes");
+        let idx = v.index(off(5, 5)).expect("tile in bounds");
+        v.tiles[idx].river |= 1 << dir;
+        assert!(v.has_unbridged_river(off(5, 5), off(6, 5)));
+
+        let (path, stop) = plan(&v);
+        assert_eq!(stop, None);
+        // Crossing the unbridged river costs 1 (Plains) + 1 (river) = 2 moves, exhausting the
+        // Spearman's 2-move budget on the first tile instead of emitting an illegal 2-tile route.
+        assert_eq!(path, vec![off(6, 5)]);
     }
 }

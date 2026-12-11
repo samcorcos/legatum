@@ -78,6 +78,29 @@ describe('the Age cards in the sidebar', () => {
     expect(host.querySelector('[data-testid=age-card-pay]')).toBeNull();
   });
 
+  it('the Inca read the Tribute in Food: ready to pay, no Gold meter, and the Food a turn it takes', () => {
+    const view = twoAges();
+    view.players = view.players.map((p) => (p.id === view.me ? { ...p, faction: 'Inca' } : p));
+    view.eras = view.eras.filter((e) => e.era === 2).map((e) => ({ ...e, objectives: [{ ...e.objectives[0], text: "Tribute: pay 450 Food. Your cities don't grow until it is paid", price: { price: 'Food' as const, amount: 450 }, next_price: { price: 'Food' as const, amount: 600 } }] }));
+    view.objective_progress = [{ era: 2, slot: 0, current: 0, target: 450, entered: true, era_scored: false, ready: true }];
+    act(() => root.render(<AgeCardStack view={view} onPay={() => {}} />));
+    expect(face().dataset.status).toBe('ready');
+    expect(text('.agc-rule')).toBe("Pay 450 Food. Your cities don't grow until it is paid.");
+    expect(text('[data-testid=age-card-blocker]')).toBeNull();
+    expect(text('[data-testid=age-card-next]')).toBe('Next Age: 600 Food');
+    expect(host.querySelector('[data-testid=age-card-pay]')?.textContent).toContain('450 Food');
+  });
+
+  it('an Inca Tribute being paid counts the Food paid', () => {
+    const view = twoAges();
+    view.players = view.players.map((p) => (p.id === view.me ? { ...p, faction: 'Inca', food_tribute: { era: 2, price: 450, paid: 120 } } : p));
+    view.eras = view.eras.filter((e) => e.era === 2).map((e) => ({ ...e, objectives: [{ ...e.objectives[0], text: "Tribute: pay 450 Food. Your cities don't grow until it is paid", price: { price: 'Food' as const, amount: 450 }, next_price: null }] }));
+    view.objective_progress = [{ era: 2, slot: 0, current: 120, target: 450, entered: true, era_scored: false, ready: false, blocker: 'You are already paying a Tribute' }];
+    act(() => root.render(<AgeCardStack view={view} onPay={() => {}} />));
+    expect(face().dataset.status).toBe('paying');
+    expect(text('.agc-count small')).toBe('120 of 450 Food');
+  });
+
   it('a card blocked for a reason its count does not show says the reason', () => {
     const view = twoAges();
     view.eras = view.eras.filter((e) => e.era === 3).map((e) => ({ ...e, objectives: [{ ...e.objectives[0], name: 'Levy', text: 'Levy: give up all your Iron for 30 turns', target: 2, price: { price: 'Supply' as const, resources: ['Iron' as const], turns: 30 }, next_price: null, objective: { kind: 'Levy' as const } }] }));

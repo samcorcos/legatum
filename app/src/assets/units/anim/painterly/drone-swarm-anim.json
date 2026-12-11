@@ -43,5 +43,8 @@
       "sheet": "drone-swarm-attack-sheet.webp",
       "attackKind": "ranged"
     }
-  }
+  },
+  "figureWidthFrac": 0.6563,
+  "bodyHeightFrac": 0.5195,
+  "bodyWidthFrac": 0.5
 }

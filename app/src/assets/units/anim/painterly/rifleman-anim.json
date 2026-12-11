@@ -43,5 +43,8 @@
       "sheet": "rifleman-attack-sheet.webp",
       "attackKind": "melee"
     }
-  }
+  },
+  "figureWidthFrac": 0.4219,
+  "bodyHeightFrac": 0.5312,
+  "bodyWidthFrac": 0.3594
 }

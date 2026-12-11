@@ -4,8 +4,63 @@ import type { UnitView } from '../types';
 import { hexToPixel } from '../hex';
 import { HEX_SIZE, tokenHalf } from './grid';
 import { draw, type RenderInput } from './render';
-import { animatedFigureRect } from './sprites';
-import { unitAnimMeta } from '../unitAnim';
+import { animatedFigureRect, FIGURE_BODY_HEIGHT, miniatureGeometry } from './sprites';
+import { unitAnimMeta, unitAnimMetaBySlug, type UnitAnimMeta } from '../unitAnim';
+
+it('fits wide painterly figures without shifting their footing', () => {
+  const w = 18;
+  const { S, baseDy } = miniatureGeometry(w);
+  const x = 120, y = 140;
+  const tank = unitAnimMeta('MainBattleTank', 'India', 'painterly')!;
+  const landship = unitAnimMeta('EarlyTank', 'India', 'painterly')!;
+  for (const meta of [tank, landship]) {
+    const rect = animatedFigureRect(meta, x, y, w);
+    expect(rect.w * meta.bodyWidthFrac!).toBeCloseTo(S);
+    expect(rect.x + rect.w * meta.pivot[0] / meta.cell[0]).toBeCloseTo(x);
+    expect(rect.y + rect.h * meta.pivot[1] / meta.cell[1]).toBeCloseTo(y + baseDy);
+  }
+});
+
+it('sizes painterly figures by body, not by weapon tips, so units of one class stand the same height (#1475)', () => {
+  const w = 18;
+  const { S, baseDy } = miniatureGeometry(w);
+  const x = 120, y = 140;
+  const body = (meta: UnitAnimMeta) => animatedFigureRect(meta, x, y, w).h * meta.bodyHeightFrac!;
+  const all = Object.values(import.meta.glob<UnitAnimMeta>('../assets/units/anim/painterly/*-anim.json', { eager: true, import: 'default' }));
+  expect(all.length).toBeGreaterThan(40);
+  for (const raw of all) {
+    // Every painterly sheet carries a body measure (`tools/art/unit-sprite-sheet.py measure`).
+    expect(raw.bodyHeightFrac, raw.slug).toBeGreaterThan(0.15);
+    expect(raw.bodyWidthFrac, raw.slug).toBeGreaterThan(0.1);
+    const meta = unitAnimMetaBySlug(raw.slug)!;
+    const r = animatedFigureRect(meta, x, y, w);
+    // Feet stay on the base and the body stays inside the token's width.
+    expect(r.x + r.w * meta.pivot[0] / meta.cell[0]).toBeCloseTo(x);
+    expect(r.y + r.h * meta.pivot[1] / meta.cell[1]).toBeCloseTo(y + baseDy);
+    expect(r.w * meta.bodyWidthFrac!, raw.slug).toBeLessThanOrEqual(S + 1e-6);
+    // People on foot and riders reach their class height unless a very wide pose caps them.
+    if (meta.figureClass === 'foot' || meta.figureClass === 'mounted') {
+      expect(body(meta) / (S * FIGURE_BODY_HEIGHT[meta.figureClass]), raw.slug).toBeGreaterThan(0.85);
+    }
+  }
+
+  const spear = unitAnimMeta('Spearman', 'Inca', 'painterly')!;
+  const hoplite = unitAnimMeta('Spearman', 'Sparta', 'painterly')!;
+  const settler = unitAnimMeta('Settler', 'Inca', 'painterly')!;
+  const cuirassier = unitAnimMeta('Cuirassier', 'Inca', 'painterly')!;
+  const horseman = unitAnimMeta('Horseman', 'Inca', 'painterly')!;
+  const howitzer = unitAnimMeta('Howitzer', 'Inca', 'painterly')!;
+  const tank = unitAnimMeta('Tank', 'Inca', 'painterly')!;
+  const barbSpear = unitAnimMeta('Spearman', undefined, 'painterly', true)!;
+  // The Spearman's body stands at the foot height; its spear may rise above it.
+  expect(body(spear) / S).toBeCloseTo(FIGURE_BODY_HEIGHT.foot, 2);
+  // A Spartan hoplite and an Inca spearman side by side stand the same height, and so do the barbarian spearman and the settler.
+  for (const m of [hoplite, barbSpear, settler]) expect(body(m) / body(spear)).toBeCloseTo(1, 1);
+  // Riders stand taller than people on foot; the Cuirassier is no longer shrunk below them.
+  for (const m of [cuirassier, horseman]) expect(body(m)).toBeGreaterThan(body(spear) * 1.1);
+  // A howitzer is no taller than a tank.
+  expect(body(howitzer)).toBeLessThanOrEqual(body(tank) + 1e-6);
+});
 
 function mockCtx(): CanvasRenderingContext2D {
   const grad = { addColorStop: () => {} };

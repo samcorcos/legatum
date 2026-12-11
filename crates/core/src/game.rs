@@ -31,6 +31,7 @@ pub fn blank_game(setup: &GameSetup, map: Map) -> GameState {
             tile_memory: vec![None; map.len()],
             observed_threats: Vec::new(),
             failed_city_sites: Default::default(),
+            campaigns: Default::default(),
             ruins_explored: 0,
             settlers_trained: 0,
             military_purchases: 0,
@@ -39,6 +40,7 @@ pub fn blank_game(setup: &GameSetup, map: Map) -> GameState {
             decadence_percent: 0,
             fight: Default::default(),
             treatise: None,
+            food_tribute: None,
             levy: None,
             eras: Default::default(),
             capitals_sacked: Vec::new(),
@@ -52,6 +54,7 @@ pub fn blank_game(setup: &GameSetup, map: Map) -> GameState {
             tomb_work: false,
             tomb_turns: 0,
             tomb_city: None,
+            scorched_earth_used: false,
             faction_goal_reached_before: false,
             free_techs_pending: 0,
             free_techs_from: None,
@@ -130,6 +133,8 @@ pub fn unit_with_id(
         path: Vec::new(),
         path_stop_on_block: false,
         automation: None,
+        campaign: None,
+        prepared: false,
         standing_order: None,
         needs_orders: false,
         blocked_turns: 0,
@@ -179,7 +184,11 @@ pub fn try_new_game(setup: &GameSetup) -> Result<GameState, String> {
     let start_gold = data::START_GOLD;
     let rules = setup.rule_experiments;
     for player in &mut state.players {
-        player.gold = start_gold;
+        let no_gold = data::no_gold_rules(rules.faction_rules_off, player.faction);
+        player.gold = if no_gold { 0 } else { start_gold };
+        if no_gold {
+            player.science_conversion = ScienceConversion::Production;
+        }
         // A technology that gives this faction nothing is skipped: known from the start.
         player
             .techs

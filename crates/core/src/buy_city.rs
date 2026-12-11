@@ -520,8 +520,13 @@ pub fn settle_orders(state: &mut GameState, reserved: Vec<ReservedBuy>, events: 
         let seller = r.seller;
         let p = state.player_mut(r.player);
         p.cities_bought = p.cities_bought.saturating_add(1);
-        state.player_mut(seller).gold =
-            crate::validation::credit_gold(state.player(seller).gold, r.cost);
+        if !crate::data::no_gold_rules(
+            state.setup.rule_experiments.faction_rules_off,
+            state.player(seller).faction,
+        ) {
+            state.player_mut(seller).gold =
+                crate::validation::credit_gold(state.player(seller).gold, r.cost);
+        }
         transfer_city(state, r.city, r.player, events);
         events.push(Event::CityBought {
             city: r.city,

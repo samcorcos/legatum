@@ -349,6 +349,12 @@ pub struct UnitView {
     /// Private intent, visible only to the owner. Absent in older saves/views.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub automation: Option<Automation>,
+    /// Own units only: the city this unit's campaign targets.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub campaign: Option<CityId>,
+    /// Own units only: this turn's attacks gain the Prepared assault bonus.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub prepared: bool,
     /// Private standing order; the combat defense bonus below is independent of it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub standing_order: Option<StandingOrder>,
@@ -504,6 +510,10 @@ pub struct ProductionOption {
     /// For a tile wonder: the yield replaced on completion.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wonder: Option<WonderPreview>,
+    /// True when completing or buying this item consumes 1 city population (Settlers, and Russian
+    /// land military under Mass Conscription).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub consumes_population: bool,
 }
 
 /// A researched item the city can't choose now, and why.
@@ -576,6 +586,11 @@ pub struct CityDetail {
     pub idle_production_cap: i32,
     /// Production lost next turn if this city stays idle or waiting, at current yields.
     pub idle_production_waste: i32,
+    /// Progress a building in this city gains per turn at current yields (Production, or
+    /// Egypt's surplus Food conversion): the app times queued rows the options don't price,
+    /// such as later Upgrade Walls copies.
+    #[serde(default)]
+    pub building_rate: i32,
     pub buy_cost: Option<i32>,
     pub buildings: Vec<BuildingKind>,
     /// Building tiers idle for lack of strategic supply: they yield nothing until it returns.
@@ -691,6 +706,15 @@ pub fn item_min_population(item: ProductionItem) -> i32 {
     }
 }
 
+/// The population `item` needs in `owner`'s city, including Russian Mass Conscription's pop >= 2 gate.
+pub fn item_min_population_for(state: &GameState, owner: PlayerId, item: ProductionItem) -> i32 {
+    if economy::consumes_population(state, owner, item) {
+        data::SETTLER_MIN_POP
+    } else {
+        item_min_population(item)
+    }
+}
+
 /// An aircraft of the viewer's team, in a city's hangar (`rules::air`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AircraftView {
@@ -718,6 +742,9 @@ pub struct AircraftView {
     /// The supply missing at its base; an unsupplied plane strikes and intercepts at a penalty.
     #[serde(default)]
     pub unsupplied: Option<crate::resources::Resource>,
+    /// What it regains on a turn it rests in its hangar (no order, no interception).
+    #[serde(default)]
+    pub resting_heal: Breakdown,
 }
 
 /// One line an aircraft can upgrade along now (`Order::UpgradeAircraft::to` is `via`).
@@ -782,6 +809,7 @@ pub fn aircraft_views(state: &GameState, team: TeamId) -> Vec<AircraftView> {
                         crate::resources::SupplyUser::Unit { unit: a.id },
                     )
                 }),
+                resting_heal: crate::rules::air::resting_heal(state, a),
             })
         })
         .collect()
@@ -1016,6 +1044,9 @@ pub struct PlayerPublic {
     /// A Treatise being paid (public): this empire's Science goes to it, not to research.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub treatise: Option<crate::objectives::Treatise>,
+    /// An Inca Tribute being paid in Food (public): this empire's cities do not grow until it is paid.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub food_tribute: Option<crate::objectives::Treatise>,
     /// This empire is building its royal tomb (public): none of its cities builds or grows.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub tomb_work: bool,
@@ -1339,6 +1370,9 @@ pub struct PlayerView {
     /// Only this player's failed founding locations; no enemy city or rejection reason.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub failed_city_sites: BTreeSet<Hex>,
+    /// Only this player's open campaigns (`campaigns`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub campaigns: Vec<crate::campaigns::CampaignView>,
     /// Explored, otherwise-foundable tiles inside the real founding gap of any city. Only the blocked tile is exposed;
     /// a city on unexplored land contributes no identity, owner or center position to the view.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
@@ -1748,8 +1782,21 @@ impl PlayerView {
                 self.made_by(u),
                 u.kind,
             );
+        let is_warakaq = !u.owner.is_barbarian()
+            && crate::data::is_warakaq_rules(
+                self.rule_experiments.faction_rules_off,
+                self.made_by(u),
+                u.kind,
+            );
         Some(if is_chariot {
             crate::data::chariot_step_cost(base, u.max_moves) + river
+        } else if is_warakaq
+            && self
+                .tile(to)
+                .and_then(|t| t.terrain)
+                .is_some_and(|t| matches!(t, Terrain::Hills | Terrain::Forest))
+        {
+            1 + river
         } else {
             base + river
         })
@@ -1989,6 +2036,7 @@ pub fn public_view(state: &GameState) -> PublicView {
             sakoku_turns: p.sakoku_turns,
             levy: p.levy.clone(),
             treatise: p.treatise,
+            food_tribute: p.food_tribute,
             tomb_work: p.tomb_work,
             tomb_turns: p.tomb_turns,
             goal_rule: Some(crate::goals::rule(state, p.id)),
@@ -2106,7 +2154,7 @@ fn objective_progress(state: &GameState, me: PlayerId) -> Vec<ObjectiveProgress>
                     let (current, target) = objectives::progress(state, me, era);
                     let entered = player.eras.contains_key(&era);
                     let era_scored = player.eras.get(&era).is_some_and(|r| r.scored.is_some());
-                    let price = objectives::price_now(state, era).map(|(_, p)| p);
+                    let price = objectives::price_for(state, me, era).map(|(_, p)| p);
                     let veterans = match price {
                         Some(Price::Veterans { .. }) => objectives::triumph_candidates(state, me),
                         _ => Vec::new(),
@@ -2206,6 +2254,7 @@ pub(crate) fn order_check_view(state: &GameState, me: PlayerId) -> PlayerView {
                 sakoku_turns: p.sakoku_turns,
                 levy: p.levy.clone(),
                 treatise: p.treatise,
+                food_tribute: p.food_tribute,
                 tomb_work: p.tomb_work,
                 tomb_turns: p.tomb_turns,
                 goal_rule: Some(crate::goals::rule(state, p.id)),
@@ -2516,7 +2565,13 @@ pub fn player_view_cached(
                     progress,
                 });
             }
-            if vis && state.player(c.owner).faction == Faction::Switzerland {
+            if vis
+                && state.player(c.owner).faction == Faction::Switzerland
+                && !data::no_gold_rules(
+                    state.setup.rule_experiments.faction_rules_off,
+                    state.player(me).faction,
+                )
+            {
                 observed.capture_bounty = Some(crate::economy::swiss_capture_bounty(state, c));
             }
             observed
@@ -2540,6 +2595,7 @@ pub fn player_view_cached(
             units,
             cities: cities.into(),
             failed_city_sites: Default::default(),
+            campaigns: Vec::new(),
             city_gap_blocked,
             observed_threats: Vec::new(),
             barbarian_camps: Vec::new(),
@@ -2584,11 +2640,33 @@ pub fn player_view_cached(
         eras,
         standings,
     } = public.clone();
-    // A future Age's card stays hidden from every view until an empire enters it.
+    // A future Age's card stays hidden from every view until an empire enters it. The Inca read
+    // a Tribute in Food (`objectives::price_in_kind`).
     let eras = eras
         .iter()
         .filter(|e| e.era <= objectives::revealed_era(state))
         .cloned()
+        .map(|mut e| {
+            for o in &mut e.objectives {
+                let in_kind = |p: Option<objectives::Price>| {
+                    p.map(|p| objectives::price_in_kind(state, me, p))
+                };
+                // `price_for` also keeps a Food Tribute being paid at the price it was ordered at.
+                let price = match objectives::price_for(state, me, e.era) {
+                    Some((card, p)) if card == o.objective && o.price.is_some() => Some(p),
+                    _ => in_kind(o.price.clone()),
+                };
+                let next = in_kind(o.next_price.clone());
+                if price != o.price {
+                    if let Some(p) = &price {
+                        o.text = o.objective.describe(p.clone());
+                    }
+                    o.price = price;
+                    o.next_price = next;
+                }
+            }
+            e
+        })
         .collect::<Vec<_>>()
         .into();
 
@@ -2707,6 +2785,7 @@ pub fn player_view_cached(
         units,
         cities: cities.into(),
         failed_city_sites: player.failed_city_sites.clone(),
+        campaigns: crate::campaigns::views(state, me),
         city_gap_blocked,
         observed_threats: visibility::threat_observations(state, me, &visible),
         barbarian_camps: state
@@ -2919,7 +2998,12 @@ pub fn observer_view_for(state: &GameState, perspective: PlayerId) -> PlayerView
                     progress,
                 });
             }
-            if state.player(c.owner).faction == Faction::Switzerland {
+            if state.player(c.owner).faction == Faction::Switzerland
+                && !data::no_gold_rules(
+                    state.setup.rule_experiments.faction_rules_off,
+                    state.player(perspective).faction,
+                )
+            {
                 observed.capture_bounty = Some(crate::economy::swiss_capture_bounty(state, c));
             }
             observed
@@ -2966,10 +3050,18 @@ fn unit_view(
     let upgrade_supply_blocker = plan.as_ref().and_then(|plan| {
         crate::resources::upgrade_blocker_with_supply(state, u.owner, u, plan.0, 0, unit_supply)
     });
+    let in_upgrade_spot = if data::no_gold_rules(
+        state.setup.rule_experiments.faction_rules_off,
+        state.player(u.owner).faction,
+    ) {
+        state.cities_of(u.owner).any(|c| c.pos == u.pos)
+    } else {
+        state.map.get(u.pos).and_then(|t| t.owner) == Some(u.owner)
+    };
     let upgrade_cost = if own {
         plan.as_ref().and_then(|(_, _, price)| {
             (upgrade_supply_blocker.is_none()
-                && state.map.get(u.pos).and_then(|t| t.owner) == Some(u.owner)
+                && in_upgrade_spot
                 && state.player(u.owner).gold >= price.total)
                 .then_some(price.total)
         })
@@ -2988,6 +3080,8 @@ fn unit_view(
         goto: if own { u.goto } else { None },
         path: if own { u.path.clone() } else { Vec::new() },
         automation: if own { u.automation } else { None },
+        campaign: if own { u.campaign } else { None },
+        prepared: own && u.prepared,
         standing_order: if own { u.standing_order } else { None },
         needs_orders: own && u.needs_orders,
         attack_target: if own { u.attack_target } else { None },
@@ -3195,37 +3289,28 @@ fn city_detail(
     // minimum size (a Settler's population gate also applies while it is built).
     let mut population_unlocks: Vec<PopulationUnlock> = all_items()
         .filter(|_| full)
-        .filter(|item| item_min_population(*item) > 1)
+        .filter(|item| item_min_population_for(state, c.owner, *item) > 1)
         .filter(|item| {
             let mut grown = c.clone();
-            grown.population = grown.population.max(item_min_population(*item));
+            grown.population = grown
+                .population
+                .max(item_min_population_for(state, c.owner, *item));
             economy::can_continue_production(state, &grown, *item)
         })
         .map(|item| PopulationUnlock {
-            population: item_min_population(item),
+            population: item_min_population_for(state, c.owner, item),
             item,
         })
         .collect();
     population_unlocks.sort_by_key(|u| u.population);
     let era = state.era_of(c.owner);
-    // The Nile: Egypt has no Production, so a Quarry (Production only) would give it nothing.
-    // The order stays legal; the view just doesn't offer it (no rules change).
-    let nile = state.player(c.owner).faction == Faction::Egypt
-        && state.setup.rule_experiments.egypt_nile();
+    // Improvements that would give this empire nothing (Egypt has no Production, the Inca no
+    // Gold) are left out; the order stays legal (`improvements::gives_nothing`).
     let options = all_items()
         .chain(
             crate::improvements::candidates(state, c)
                 .into_iter()
-                .filter(|item| {
-                    !(nile
-                        && matches!(
-                            item,
-                            ProductionItem::Improvement {
-                                improvement: ImprovementKind::Quarry,
-                                ..
-                            }
-                        ))
-                }),
+                .filter(|item| !crate::improvements::gives_nothing(state, c.owner, *item)),
         )
         .chain(
             BuildingKind::ALL
@@ -3330,6 +3415,7 @@ fn city_detail(
                     }
                     _ => None,
                 },
+                consumes_population: economy::consumes_population(state, c.owner, item),
             }
         })
         .collect();
@@ -3412,6 +3498,7 @@ fn city_detail(
         growth_threshold,
         growth_breakdown: economy::growth_threshold(state, c),
         turns_to_grow: if c.resistance > 0
+            || state.player(c.owner).food_tribute.is_some()
             || c.producing
                 .is_some_and(|item| crate::rules::cities::egypt_building(state, c, item))
                 && economy::production_blocker(state, c, c.producing.expect("checked"), false)
@@ -3447,6 +3534,19 @@ fn city_detail(
         production_stall,
         idle_production_cap,
         idle_production_waste,
+        building_rate: {
+            let walls = ProductionItem::Building {
+                building: BuildingKind::UpgradeWalls,
+            };
+            let preview = economy::city_yields_for_item(state, c, Some(walls), &base, full);
+            if crate::rules::cities::egypt_building(state, c, walls) {
+                (preview.total.food - FOOD_PER_POP * c.population)
+                    .max(0)
+                    .saturating_mul(2)
+            } else {
+                preview.total.production
+            }
+        },
         buy_cost: economy::buy_cost(state, c),
         buildings: c.buildings.iter().copied().collect(),
         idle_buildings: crate::resources::idle_tiers(state.player(c.owner), c)

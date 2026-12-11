@@ -43,5 +43,8 @@
       "sheet": "barbarian-trench-infantry-attack-sheet.webp",
       "attackKind": "melee"
     }
-  }
+  },
+  "figureWidthFrac": 0.7657,
+  "bodyHeightFrac": 0.5469,
+  "bodyWidthFrac": 0.5938
 }

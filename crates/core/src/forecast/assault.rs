@@ -155,6 +155,26 @@ fn attack_strength(
         ranged,
         across_river,
     );
+    combat::add_cossack_homeland_bonus_rules(
+        &mut b,
+        view.rule_experiments.faction_rules_off,
+        faction,
+        made_by,
+        u.kind,
+        super::view_in_or_adjacent_own_territory(view, u.owner, u.pos),
+    );
+    let attacker_terrain = view
+        .tile(u.pos)
+        .and_then(|t| t.terrain)
+        .unwrap_or(Terrain::Grassland);
+    combat::add_warakaq_hills_bonus_rules(
+        &mut b,
+        view.rule_experiments.faction_rules_off,
+        made_by,
+        u.kind,
+        ranged,
+        attacker_terrain,
+    );
     b.total
 }
 
@@ -188,6 +208,14 @@ fn class_bonuses(view: &PlayerView, u: &UnitView, d: &UnitView, ranged: bool) ->
                 u.kind,
                 ranged,
                 d.owner.is_barbarian(),
+            )
+            + crate::campaigns::prepared_bonus(
+                off,
+                view.faction_of(u.owner),
+                view.made_by(u),
+                u.kind,
+                ranged,
+                u.prepared,
             );
     let defense =
         combat::fight_class_bonus_for_rules(off, view.made_by(d), d.kind, u.kind, false, ranged).1
@@ -253,6 +281,14 @@ fn defense_on_city(view: &PlayerView, city: &CityView, u: &UnitView, fortify: i3
         made_by,
         u.kind,
         phalanx_neighbour(view, u),
+    );
+    combat::add_cossack_homeland_bonus_rules(
+        &mut d,
+        view.rule_experiments.faction_rules_off,
+        view.faction_of(u.owner),
+        made_by,
+        u.kind,
+        super::view_in_or_adjacent_own_territory(view, u.owner, city.pos),
     );
     crate::resources::add_unsupplied(&mut d, made_by, u.kind, false, u.unsupplied);
     d.total

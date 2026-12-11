@@ -147,6 +147,12 @@ pub enum Price {
     Gold {
         amount: u32,
     },
+    /// The Inca's Tribute (no Gold, `data::no_gold_rules`): the Gold price paid in Food instead,
+    /// one Food for one Gold (`price_in_kind`). Their cities' surplus Food goes to it until it is
+    /// paid (`Player::food_tribute`), so they do not grow meanwhile.
+    Food {
+        amount: u32,
+    },
     Science {
         amount: u32,
     },
@@ -260,6 +266,11 @@ impl Objective {
 
     /// The card's rule as printed for Age `card_era` when paid in Age `pay_era`.
     pub fn text(self, card_era: u8, pay_era: u8, scale: u16) -> String {
+        self.describe(self.price(card_era, pay_era, scale))
+    }
+
+    /// The card's rule for this price.
+    pub fn describe(self, price: Price) -> String {
         let plural = |n: u16, one: &str, many: &str| {
             if n == 1 {
                 one.to_string()
@@ -267,8 +278,11 @@ impl Objective {
                 format!("{n} {many}")
             }
         };
-        match (self, self.price(card_era, pay_era, scale)) {
+        match (self, price) {
             (_, Price::Gold { amount }) => format!("Tribute: pay {amount} Gold"),
+            (_, Price::Food { amount }) => {
+                format!("Tribute: pay {amount} Food. Your cities don't grow until it is paid")
+            }
             (_, Price::Science { amount }) => {
                 format!("Treatise: spend {amount} Science. Research waits until it is paid")
             }
@@ -424,7 +438,7 @@ pub fn levy_users(state: &GameState, p: PlayerId, resources: &[Resource]) -> u32
 /// The number a card's progress counts up to (`progress`), for the card of Age `card_era`.
 pub fn price_target(price: &Price, card_era: u8) -> u32 {
     match price {
-        Price::Gold { amount } | Price::Science { amount } => *amount,
+        Price::Gold { amount } | Price::Food { amount } | Price::Science { amount } => *amount,
         Price::Veterans { units, .. } => u32::from(*units),
         Price::Supply { .. } => LEVY_MIN_USERS[usize::from(card_vp(card_era) == 2)],
         Price::People { cities } | Price::Captures { cities } => u32::from(*cities),
@@ -445,18 +459,61 @@ pub fn text_now(state: &GameState, era: u8) -> Option<String> {
     Some(card.text(era, revealed_era(state), scale))
 }
 
-/// Promotion level of a unit for the Triumph (the owner's ladder, so a Spartan's start level
-/// counts as it does everywhere else).
-fn triumph_level(state: &GameState, u: &crate::state::Unit) -> u8 {
-    crate::rules::promotion::level_for(state.player(u.owner).faction, u.xp)
+/// `price` as empire `p` pays it: the Inca, who have no Gold, pay a Gold price in Food, one for
+/// one (the Gold and Food projects both turn a quarter of a city's Production into their yield).
+pub fn price_in_kind(state: &GameState, p: PlayerId, price: Price) -> Price {
+    match price {
+        Price::Gold { amount }
+            if data::no_gold_rules(
+                state.setup.rule_experiments.faction_rules_off,
+                state.player(p).faction,
+            ) =>
+        {
+            Price::Food { amount }
+        }
+        price => price,
+    }
 }
 
-/// The empire's units that may retire for a Triumph, most promoted first.
+/// `price_now` as empire `p` pays it (`price_in_kind`).
+pub fn price_for(state: &GameState, p: PlayerId, era: u8) -> Option<(Objective, Price)> {
+    let (card, price) = price_now(state, era)?;
+    // A Food Tribute being paid keeps the price fixed when it was ordered, as the Treatise does.
+    if let Some(t) = state.player(p).food_tribute
+        && t.era == era
+        && matches!(price, Price::Gold { .. })
+    {
+        return Some((card, Price::Food { amount: t.price }));
+    }
+    Some((card, price_in_kind(state, p, price)))
+}
+
+/// `text_now` as empire `p` reads it (`price_in_kind`).
+pub fn text_for(state: &GameState, p: PlayerId, era: u8) -> Option<String> {
+    let (card, price) = price_for(state, p, era)?;
+    Some(card.describe(price))
+}
+
+/// The empire's ground units and aircraft that may retire for a Triumph, most promoted first.
 pub fn triumph_candidates(state: &GameState, p: PlayerId) -> Vec<UnitId> {
+    let faction = state.player(p).faction;
+    let off = state.setup.rule_experiments.faction_rules_off;
+    let aircraft = state
+        .aircraft
+        .iter()
+        .filter(|a| crate::rules::air::owner_of(state, a) == Some(p))
+        .map(|a| (a.id, a.xp));
     let mut units: Vec<(u8, UnitId)> = state
         .units_of(p)
         .filter(|u| data::unit_stats(u.kind).military && u.kind != UnitKind::Scout)
-        .map(|u| (triumph_level(state, u), u.id))
+        .map(|u| (u.id, u.xp))
+        .chain(aircraft)
+        .map(|(id, xp)| {
+            (
+                crate::rules::promotion::level_for_rules(off, faction, xp),
+                id,
+            )
+        })
         .filter(|(level, _)| *level >= TRIUMPH_LEVEL)
         .collect();
     units.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
@@ -502,7 +559,7 @@ fn captures(state: &GameState, p: PlayerId, era: u8, card: Objective) -> u32 {
 /// retire, units that use the levied resources, cities that could be halved, a walled capital
 /// (1 of 1), captures made. An unopened Age counts nothing.
 pub fn progress(state: &GameState, p: PlayerId, era: u8) -> (u32, u32) {
-    let Some((card, price)) = price_now(state, era) else {
+    let Some((card, price)) = price_for(state, p, era) else {
         return (0, 0);
     };
     let player = state.player(p);
@@ -511,6 +568,10 @@ pub fn progress(state: &GameState, p: PlayerId, era: u8) -> (u32, u32) {
     }
     match price {
         Price::Gold { amount } => (player.gold.max(0) as u32, amount),
+        Price::Food { amount } => match player.food_tribute {
+            Some(t) if t.era == era => (t.paid, t.price),
+            _ => (0, amount),
+        },
         Price::Science { amount } => match player.treatise {
             Some(t) if t.era == era => (t.paid, t.price),
             _ => (player.science_stored.max(0) as u32, amount),
@@ -540,7 +601,7 @@ pub fn pay_blocker(state: &GameState, p: PlayerId, era: u8, units: &[UnitId]) ->
     if record.scored.is_some() {
         return Some("You have already scored that Age".into());
     }
-    let (card, price) = price_now(state, era)?;
+    let (card, price) = price_for(state, p, era)?;
     if !matches!(card, Objective::Triumph) && !units.is_empty() {
         return Some("Only a Triumph retires units".into());
     }
@@ -555,6 +616,9 @@ pub fn pay_blocker(state: &GameState, p: PlayerId, era: u8, units: &[UnitId]) ->
                 player.gold.max(0)
             )
         }),
+        Price::Food { .. } => player
+            .food_tribute
+            .map(|_| "You are already paying a Tribute".to_string()),
         Price::Science { .. } => player
             .treatise
             .map(|_| "You are already paying a Treatise".to_string()),
@@ -626,7 +690,7 @@ fn score(state: &mut GameState, p: PlayerId, era: u8, how: String, events: &mut 
     };
     let turn = state.turn;
     let slot = slot_in(&state.setup, era, card);
-    let objective = text_now(state, era).unwrap_or_default();
+    let objective = text_for(state, p, era).unwrap_or_default();
     if let Some(r) = state.player_mut(p).eras.get_mut(&era) {
         r.scored = Some(EraScore { turn, slot });
     }
@@ -643,7 +707,7 @@ fn score(state: &mut GameState, p: PlayerId, era: u8, how: String, events: &mut 
 /// Resolve a validated Pay order (`rules::actions`): take the price and score the Age, or for
 /// a Treatise start paying it.
 pub fn pay(state: &mut GameState, p: PlayerId, era: u8, units: &[UnitId], events: &mut Vec<Event>) {
-    let Some((_, price)) = price_now(state, era) else {
+    let Some((_, price)) = price_for(state, p, era) else {
         return;
     };
     match price {
@@ -651,6 +715,18 @@ pub fn pay(state: &mut GameState, p: PlayerId, era: u8, units: &[UnitId], events
         Price::Gold { amount } => {
             state.player_mut(p).gold -= amount as i32;
             score(state, p, era, format!("Paid {amount} Gold"), events);
+        }
+        Price::Food { amount } => {
+            state.player_mut(p).food_tribute = Some(Treatise {
+                era,
+                price: amount,
+                paid: 0,
+            });
+            events.push(Event::TributeBegun {
+                player: p,
+                era,
+                price: amount,
+            });
         }
         Price::Science { amount } => {
             let player = state.player_mut(p);
@@ -674,6 +750,7 @@ pub fn pay(state: &mut GameState, p: PlayerId, era: u8, units: &[UnitId], events
             for id in units {
                 state.units.remove(id);
             }
+            state.aircraft.retain(|a| !units.contains(&a.id));
             score(
                 state,
                 p,
@@ -763,6 +840,31 @@ pub fn finish_treatise(state: &mut GameState, p: PlayerId, events: &mut Vec<Even
             events,
         );
     }
+}
+
+/// Score a Food Tribute whose price is paid (`Player::food_tribute`); Food paid beyond the price
+/// is not returned. Like a Treatise, it waits a turn when the empire already scored an Age.
+pub fn finish_food_tribute(state: &mut GameState, p: PlayerId, events: &mut Vec<Event>) {
+    let Some(t) = state.player(p).food_tribute else {
+        return;
+    };
+    if t.paid < t.price
+        || events
+            .iter()
+            .any(|e| matches!(e, Event::EraObjectiveScored { player, .. } if *player == p))
+    {
+        return;
+    }
+    // Score while the Tribute is still set, so the card text keeps the price it was ordered at.
+    if state
+        .player(p)
+        .eras
+        .get(&t.era)
+        .is_some_and(|r| r.scored.is_none())
+    {
+        score(state, p, t.era, format!("Paid {} Food", t.price), events);
+    }
+    state.player_mut(p).food_tribute = None;
 }
 
 /// The era an empire is in, 1-based (1 Ancient .. 9 Future): `eras::current_era` + 1. It rises

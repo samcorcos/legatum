@@ -5,7 +5,7 @@ import type { GameClient } from './client';
 import { bordersOpen, clampDealGold, dealsOn, eligibleTeamRecipients, freeExportableResource, freeGold, freeGpt, MAX_DEAL_GPT, pendingOutgoingResources, spareSupplyOf, theirExportableResource } from './deals';
 import { relationWith, sameDiplomaticAction, withoutOrdersTo } from './diplomacy';
 import { empireMembers, empireTitle, isTeamAlive } from './empires';
-import { hiddenEmpire, OUTSTANDING, pendingOfferReason, replacesText } from './offerStatus';
+import { hiddenEmpire, OUTSTANDING, pendingOffer, pendingOfferReason, replacesText } from './offerStatus';
 import { STRATEGIC_RESOURCES } from './resources';
 import type { DealSuggestion, DiplomaticAction, Order, PlayerView, Relation, Resource, ResourceTerm, TeamId, TreatyKind } from './types';
 
@@ -89,9 +89,7 @@ function syntheticTradeAction(view: PlayerView, team: TeamId): DiplomaticAction 
   if (!dealsOn(view) || team === view.team) return undefined;
   const rel = relationWith(view, team);
   const met = view.diplomacy.met === undefined || view.diplomacy.met.includes(team);
-  const outstanding = (view.diplomacy.proposals ?? []).some(
-    (p) => (p.from === view.team && p.to === team) || (p.from === team && p.to === view.team),
-  );
+  const outstanding = view.diplomacy.proposals != null && pendingOffer(view, team) !== undefined;
   const blocked_reason = !met
     ? 'Not met yet.'
     : !rel || rel.state === 'War'

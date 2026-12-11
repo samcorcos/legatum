@@ -1,0 +1,54 @@
+/* Fixes found by touring the phone layout in real iOS WebKit (the iOS app's web view and Safari), loaded after every
+   other sheet. Each rule names the screen it fixes; desktop is untouched except where a rule says so. */
+
+/* The seat's colour rule sits under the top bar. The bar grows by the notch's inset on a phone, so a fixed 52px put
+   the rule through the middle of the bar (iPhone SE) or up in the status bar (iPhones with a notch). Same place as
+   before on desktop, where the inset is 0. */
+.game .seat-frame { top: var(--hud-height, 52px); }
+
+/* A touch phone has no keyboard focus to show (an iPad may have a keyboard, so it keeps its rings): dialogs that focus their first button (Begin, Close, Save to file…)
+   drew a thick red frame round it, which read as an error. Text fields keep theirs while you type. */
+@media (max-width: 699px) and (hover: none) and (pointer: coarse) {
+  :root:root :is(button, a, summary, select, [role='button'], [role='tab']):focus-visible { outline: none; }
+}
+
+@media (max-width: 699px) {
+  /* Single Player, the game room and hosted games scroll as one page: a band of paper under the status bar keeps the
+     clock and battery off the settings scrolling beneath them. */
+  :root body:has(.setup-screen)::before {
+    content: ''; position: fixed; top: 0; left: 0; right: 0; z-index: 50; height: env(safe-area-inset-top, 0px);
+    background: var(--bg); box-shadow: 0 1px 0 var(--rule-2), 0 2px 8px rgb(24 18 8 / .12); pointer-events: none;
+  }
+
+  /* The same band, in the takeovers' night colour, over "You lead …" and the era takeovers once their page scrolls. */
+  :root body:has(.era-takeover)::before {
+    content: ''; position: fixed; top: 0; left: 0; right: 0; z-index: 2147483000; height: env(safe-area-inset-top, 0px);
+    background: rgb(21 15 8); pointer-events: none;
+  }
+
+  /* Title and Multiplayer: the menu scrolls in its band above the footer; its edges fade instead of cutting a line of
+     text in half against the status bar or the version line. */
+  :root .title-inner {
+    -webkit-mask-image: linear-gradient(180deg, transparent env(safe-area-inset-top, 0px), #000 calc(env(safe-area-inset-top, 0px) + 12px), #000 calc(100% - 20px), transparent);
+    mask-image: linear-gradient(180deg, transparent env(safe-area-inset-top, 0px), #000 calc(env(safe-area-inset-top, 0px) + 12px), #000 calc(100% - 20px), transparent);
+  }
+
+  /* "You lead …": Begin's row is solid, so the goal scrolling under it never shows through behind the buttons. */
+  :root .people-intro .pi-foot { background: linear-gradient(180deg, rgb(21 15 8 / 0), rgb(21 15 8) 16px); }
+
+  /* Map seed: iOS draws the ⟳ glyph at a few pixels; the reroll button gets a full-size glyph and touch target. */
+  :root .setup-screen .seed .icon-btn { min-width: 44px; min-height: 44px; font-size: 24px; line-height: 1; }
+
+  /* Turn 1: the advisor's welcome card and the capital's sheet both opened at once, so the map was all but hidden and
+     the card covered the sheet's handle and close. While the welcome shows, the map shows with it; Continue brings the
+     sheet up. */
+  :root .game:has(.advisor-card.welcome) .phone-sheet { visibility: hidden; }
+  :root .game:has(.advisor-card.welcome) { --lens-bottom: calc(var(--phone-dock-h) + 8px); }
+
+  /* A unit's full card: the portrait sits beside the name, at the top, not centred against the whole title block. */
+  :root .game .phone-sheet-body .refined-unit-panel > .up-head { align-items: start; }
+}
+
+/* Research: a card brought into view (the advisor's, or the one being researched) lands below the era's pinned
+   heading, not half under it. */
+.tree-scroll { scroll-padding-top: 52px; scroll-padding-left: 12px; }

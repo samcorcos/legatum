@@ -43,5 +43,8 @@
       "sheet": "barbarian-musketman-attack-sheet.webp",
       "attackKind": "melee"
     }
-  }
+  },
+  "figureWidthFrac": 0.6875,
+  "bodyHeightFrac": 0.5312,
+  "bodyWidthFrac": 0.6719
 }

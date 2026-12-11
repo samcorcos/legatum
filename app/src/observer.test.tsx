@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { buildSetup, newLobby, problems, setObserver } from './lobby';
+import { buildSetup, newLobby, problems, setSlot } from './lobby';
 import { INACTIVE_OBSERVER, OBSERVER_SPEEDS, observerEventsFor } from './observer';
 import type { GameClient } from './client';
 import type { PlayerView, TurnResult } from './types';
@@ -282,12 +282,12 @@ describe('AI-vs-AI Observer Mode', () => {
     vi.unstubAllGlobals();
   });
 
-  it('lobby setObserver produces a valid 0-human GameSetup and toggles cleanly back to human', () => {
+  it('making the only human seat AI produces a valid 0-human GameSetup and toggles cleanly back to human', () => {
     const solo = newLobby('solo', '42');
     expect(solo.slots[0].kind).toBe('you');
     expect(solo.slots[0].name).toBe('Player 1');
 
-    const obs = setObserver(solo, true);
+    const obs = setSlot(solo, 0, { kind: 'ai' });
     expect(obs.observer).toBe(true);
     expect(obs.training).toBe(false);
     expect(obs.slots[0].kind).toBe('ai');
@@ -299,7 +299,7 @@ describe('AI-vs-AI Observer Mode', () => {
     expect(setup.players.length).toBe(solo.slots.length);
     expect(setup.seed).toBe('42');
 
-    const back = setObserver(obs, false);
+    const back = setSlot(obs, 0, { kind: 'you' });
     expect(back.observer).toBe(false);
     expect(back.slots[0].kind).toBe('you');
     expect(back.slots[0].name).toBe('Player 1');

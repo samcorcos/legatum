@@ -442,11 +442,33 @@ impl Planner<'_> {
                 // The view prices only an upgrade affordable now.
                 let immediate = u.upgrade_cost?;
                 let byz_cap = self.byz_capital_defender_upgrade(u);
+                let rome_castrum_heal = self.faction == legatum_core::Faction::Rome
+                    && self.hard_defense()
+                    && !self
+                        .view()
+                        .rule_experiments
+                        .rule_off(legatum_core::experiments::FactionRule::RomeCastrum)
+                    && u.hp < data::UNIT_HP
+                    && data::unit_class(u.kind) == Some(legatum_core::UnitClass::Melee)
+                    && self
+                        .ctx
+                        .own_cities
+                        .iter()
+                        .any(|c| c.pos == u.pos && c.walls);
                 let score =
                     i64::from(gain) * 1000 * i64::from(self.decisions.modernization_upgrade)
                         / (i64::from(cost.max(1)) * 100);
-                let score = if byz_cap { score * 4 } else { score };
-                (byz_cap || score > alternative).then_some((score, u, immediate, cost))
+                let score = if byz_cap {
+                    score * 4
+                } else if rome_castrum_heal && u.hp <= 75 {
+                    score * 3
+                } else if rome_castrum_heal {
+                    score * 2
+                } else {
+                    score
+                };
+                (byz_cap || (rome_castrum_heal && u.hp <= 75) || score > alternative)
+                    .then_some((score, u, immediate, cost))
             })
             .collect();
         candidates.sort_by_key(|(score, u, _, _)| (std::cmp::Reverse(*score), u.id));
@@ -541,11 +563,14 @@ impl Planner<'_> {
             })
             .collect::<Vec<_>>()
         {
-            if self
-                .view()
-                .tile(u.pos)
-                .is_some_and(|t| t.owner == Some(self.view().me))
-            {
+            let in_upgrade_spot = if self.no_gold() {
+                self.ctx.own_cities.iter().any(|c| c.pos == u.pos)
+            } else {
+                self.view()
+                    .tile(u.pos)
+                    .is_some_and(|t| t.owner == Some(self.view().me))
+            };
+            if in_upgrade_spot {
                 continue;
             }
             let Some((gain, cost, steps)) = self.refit(u) else {
@@ -558,17 +583,25 @@ impl Planner<'_> {
             }
             let before =
                 self.modernization_power(u.kind, u.level, u.hp, u.unsupplied.is_some(), u.pos);
-            let mut destinations: Vec<_> = self
-                .view()
-                .tiles
-                .iter()
-                .enumerate()
-                .filter(|(_, t)| t.owner == Some(self.view().me))
-                .map(|(i, _)| {
-                    Hex::from_offset(i as i32 % self.view().width, i as i32 / self.view().width)
-                })
-                .filter(|to| self.free_tile_for(u, *to))
-                .collect();
+            let mut destinations: Vec<_> = if self.no_gold() {
+                self.ctx
+                    .own_cities
+                    .iter()
+                    .map(|c| c.pos)
+                    .filter(|to| self.free_tile_for(u, *to))
+                    .collect()
+            } else {
+                self.view()
+                    .tiles
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, t)| t.owner == Some(self.view().me))
+                    .map(|(i, _)| {
+                        Hex::from_offset(i as i32 % self.view().width, i as i32 / self.view().width)
+                    })
+                    .filter(|to| self.free_tile_for(u, *to))
+                    .collect()
+            };
             destinations.sort_by_key(|to| (u.pos.distance(*to), *to));
             let target = destinations
                 .into_iter()

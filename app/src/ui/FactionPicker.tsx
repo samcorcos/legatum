@@ -12,6 +12,7 @@ import { Amounts } from './Amounts';
 import { MedallionRow, PieceCard, PortraitFrame, PortraitRoundel, StarDivider } from './premium';
 import { RANDOM_PORTRAIT_URL } from '../brand/ornaments';
 import { useCoarsePointer } from './useCoarsePointer';
+import { usePhoneLayout } from './usePhoneLayout';
 import './FactionPicker.css';
 
 function Pips({ label, value, max = 5 }: { label: string; value: number; max?: number }) {
@@ -40,6 +41,8 @@ export function FactionPicker({
 }) {
   const [open, setOpen] = useState(false);
   const touch = useCoarsePointer();
+  // Phone: a plain × leaves at the top; the primary, "Play as …", waits at the thumb.
+  const phone = usePhoneLayout();
   const choices: FactionChoice[] = ['Random', ...FACTIONS];
   const titleId = useId();
   const sheetId = useId();
@@ -125,9 +128,11 @@ export function FactionPicker({
             <Icon name="ui-check" size={14} className="ui-mark" />
             <span>Chosen: <strong>{shownName}</strong></span>
           </span>
-          <button className="btn primary fs-close" onClick={close} aria-label="Close faction picker">
-            Close {!touch && <Kbd>Return</Kbd>}
-          </button>
+          {phone
+            ? <button type="button" className="fs-close fs-x" onClick={close} aria-label="Close faction picker">×</button>
+            : <button className="btn primary fs-close" onClick={close} aria-label="Close faction picker">
+              Close {!touch && <Kbd>Return</Kbd>}
+            </button>}
         </header>
         <div className="fs-body">
           <div className="fs-gallery" role="listbox" aria-label={label}>
@@ -150,7 +155,7 @@ export function FactionPicker({
               >
                 <PortraitRoundel faction={f} size={32} className="fs-thumb" />
                 <span className="fs-tile-text">
-                  <span className="fs-tile-name">{f === 'Random' ? 'Random' : FACTION_INFO[f].name}{f !== 'Random' && FACTION_SHEETS[f].early && <span className="fs-early-tag">Early design</span>}</span>
+                  <span className="fs-tile-name">{f === 'Random' ? 'Random' : FACTION_INFO[f].name}{f !== 'Random' && FACTION_SHEETS[f].early && <span className="fs-early-tag">Early design</span>}{f !== 'Random' && FACTION_SHEETS[f].beta && <span className="fs-early-tag" data-testid="fs-beta" title="Beta: selectable manually for any player or AI seat, excluded from Random until out of beta.">Beta</span>}</span>
                   <span className="fs-tile-identity">{f === 'Random' ? 'Decided by the map seed' : FACTION_SHEETS[f].identity}</span>
                 </span>
                 {current === i && <Icon name="ui-check" size={14} className="ui-mark fs-tile-check" />}
@@ -173,7 +178,7 @@ export function FactionPicker({
               <section className="fs-random-candidates" aria-label="Possible factions">
                 <div className="fs-random-label">Could be any of these</div>
                 <div className="fs-random-seals">
-                  {FACTIONS.map((f) => <span key={f} className="fs-random-seal">
+                  {FACTIONS.filter((f) => !FACTION_SHEETS[f].beta).map((f) => <span key={f} className="fs-random-seal">
                     <PortraitRoundel faction={f} size={52} />
                     <span className="fs-random-seal-text">
                       <b>{FACTION_INFO[f].name}</b>
@@ -188,6 +193,9 @@ export function FactionPicker({
             <FactionSheetView faction={shown} sheetId={sheetId} />
           )}
         </div>
+        {phone && <footer className="fs-foot">
+          <button className="btn primary fs-confirm" onClick={close} data-testid="faction-play">{shown === 'Random' ? 'Play a random people' : `Play as ${shownName}`}</button>
+        </footer>}
       </dialog>
     </div>
   );
@@ -220,7 +228,7 @@ export function FactionSheetView({
       <div className="fs-hero">
         <PortraitFrame faction={faction} className="fs-portrait" />
         <div className="fs-hero-text">
-          <div className="fs-sheet-name">{info.name}{sheet.early && <span className="fs-early-tag" data-testid="fs-early">Early design</span>}</div>
+          <div className="fs-sheet-name">{info.name}{sheet.early && <span className="fs-early-tag" data-testid="fs-early">Early design</span>}{sheet.beta && <span className="fs-early-tag" data-testid="fs-beta" title="Beta: selectable manually for any player or AI seat, excluded from Random until out of beta.">Beta</span>}</div>
           <p className="fs-lore">{sheet.lore}</p>
           <div className="fs-ratings">
             <Pips label="Aggression" value={sheet.ratings.aggression} />

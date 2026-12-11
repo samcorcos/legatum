@@ -1,10 +1,5 @@
-//! Tuned decision parameters for the scripted AI, loaded from a JSON file (`--ai-params`).
-//!
-//! Pillar 6: this file can hold personality knobs and bounded tactical/macro decision weights.
-//! These parameters feed the planner's preferences and nothing else; the
-//! brain still sees only its fogged `PlayerView` and every order goes through the core's
-//! validation. There is no field for yields, costs, vision, prices or any other rule, and
-//! unknown fields are rejected, so a genome cannot change the game, only how the AI decides.
+//! Tuned decision parameters for the scripted AI (`--ai-params`).
+//! Pillar 6: preferences only; the brain sees only its fogged `PlayerView` and every order is validated by core.
 
 use crate::difficulty;
 use crate::knobs::Knobs;
@@ -221,7 +216,6 @@ decision_params! {
     sparta_opening_search: 10, 0, 20, "Hard Sparta with sparta_rome_opening: while no rival city is known (through the opening window), the capital trains the opening melee and up to two melee units that are not a city's only defender explore the nearest unexplored land within this many hexes of the capital (0: off)";
     sparta_chain_opening: 1, 0, 1, "Hard Sparta: after eliminating its opening victim, use the opening march and finish against the nearest reachable open capital within the opening window (0: wait for the second war)";
     mongol_horde: 0, 0, 3, "Hard Mongols: 1 mounted war force and early counter plus Iron Working, 2 funded veteran Keshig upgrades and retreat, 3 ranged siege of walled cities before capture";
-    walls_garrison_value: 0, 0, 200, "Shared Walls-as-garrison valuation, percent: compare expected city damage saved and dealt per Production with a troop's defence plus its offensive service under the current plan (0: legacy garrison floor)";
     modernization_value: 100, 0, 200, "Weight squared combat strength against observed opponents in unit production and purchases (0: old valuation)";
     hard_purchase_scorer: 1, 0, 1, "Hard: score military purchases by combat against visible foes, survival, mobility and avoided refit cost; hold non-rescue buys for a due upgrade when the city survives (0: original purchase orders)";
     production_threat_agreement: 1, 0, 1, "Hard: routine production values a ranged defender after normal weights when emergency or threat exposure sees a nearby visible army; emergency leaves shooter-only choices to routine scoring and routine defers Settlers under visible threat (0: former alternating passes)";
@@ -405,7 +399,7 @@ decision_params! {
     rome_second_war: 1, 0, 1, "Hard Rome after T50 (and Sparta with sparta_rome_opening): for Hard Rome, once the T50 opening ends, hand a living opening victim's reachable open city straight to this pass (even below four fit melee); otherwise with four fit melee pick the softest reachable neighbour, stage at least two fit melee within four hexes before declaring war (Rome), keep that war while an open city remains, march its melee and repeat safe hits on that war only";
     egypt_tomb: 1, 0, 1, "Egypt (Rules 54 goal, 2026-11-22; `goal_tomb.rs`): start the royal tomb when its 2 VP take the team to the target with time to hold them or the game is late (60% on Easy/Normal; on Hard, 75% with VP contention in open-ended games plus 8-hex clear approaches, a walled tomb city, and at least 3 own cities for non-decisive starts), the approaches are clear and the would-be tomb city is garrisoned; pause it while an enemy army is near a city (unless two turn ends from standing) and resume when it clears; guard the tomb city first like the Courier Hall's city (0: the tomb is never started)";
     goal_city_capture: 100, 0, 300, "Every empire (Rules 54 goals, 2026-11-22; `goal_cities.rs`): percent weight on the 2 VP a public Colonia Victrix or royal tomb city swings when captured (the Courier Hall's valuation, its founder's retake higher), on a working Egypt's cities that build nothing until the tomb stands, and on the city its tomb will stand in (priced as a Great Work under construction) (0: these cities are priced as ordinary cities)";
-    keep_walls: 1, 0, 2, "Hard: Walls under way are finished, never swapped for an emergency unit (playtest 8.4; 2: also keep Walls in army_door_production, keep half-built ranged defenders when Walls unlock, and train a post-Granary pop-1 shooter under border threat)";
+    keep_walls: 2, 0, 2, "Hard: Walls under way are finished, never swapped for an emergency unit (playtest 8.4; 2: also keep Walls in army_door_production, keep half-built ranged defenders when Walls unlock, and train a post-Granary pop-1 shooter under border threat)";
     army_ratio_walls: 200, 0, 400, "Hard: a rival within 12 hexes whose public army is this percent of ours is a border threat at any time (0: off; playtest 8.4)";
     threat_aim_slack: 1, 0, 5, "Hard: an army threatens own cities this many hexes beyond its nearest one (5: all in reach)";
     keep_settler: 40, 0, 100, "Hard: a Settler this percent built is finished, not swapped for an emergency unit, unless the city is actually threatened (0: off; playtest 8.4)";
@@ -416,7 +410,6 @@ decision_params! {
     settler_chain_priority: 500, 0, 10000, "Hard: extra capital production score for each quiet-opening Settler after Granary";
     settler_raid: 1, 0, 1, "Hard: consider declaring war to capture an exposed rival Settler within its configured reach";
     settler_raid_range: 2, 0, 2, "Hard: exposed rival Settler raid reach (0: adjacent; 1: this turn; 2: this turn or next)";
-    early_settler_escort: 0, 0, 4, "Hard (#1124): while we hold at most this many cities and turn <= 50, raise the flat peace-snipe Settler capture prior from 10% to 50% (above settler_risk_escort=40) so early Settlers request an escort or wait near peaceful rival Scouts/troops, relaxing automatically in the late game (0: off)";
     settler_risk_escort: 40, 1, 200, "Trip exposure at which an exposed Settler seeks an escort or waits";
     settler_risk_avoid: 100, 1, 300, "Trip exposure at which a site becomes a last resort";
     lone_city_radius: 4, 2, 8, "A lone surviving city builds no Settler while an army of a rival at war stands this close (playtest 8.4: eight kept a one-city empire at one city for 94 turns)";
@@ -594,7 +587,6 @@ decision_params! {
     german_industry_food: 1, 0, 1, "Hard Germany prices the Food lost to each Production building, especially in a small city; 0 restores the former Ruhr Foundry-only Food valuation";
     keep_unit_build: 2, 0, 2, "Hard (survive the rush; `production.rs::keeps_unit_build`, `keeps_committed_unit`): a combat unit under way is reconsidered only for another combat unit, once it holds Production only for a newer era's unit, and not even for a newer combat unit if it finishes within 2 turns or is non-obsolete and at least half built (shared with threat/emergency passes when finishing before any forecast siege deadline); 2: Walls may still replace it unless the unit finishes next turn (0: any switch). Default 2 since 2026-11-26: rusher test capital lost by T100 70.0% to 66.0%, full games win 14.8% to 15.0% (400 seeds, one seat vs five); level 1 cut rusher losses to 57% but lowered full-game survival 5.5 points (docs/learnings/2026-11/26-survive-the-rush-genes.md)";
     capital_keep: 0, 0, 1, "Hard (survive the rush; `capitals.rs::guard_capital`): while a military unit of an empire at war with us stands within 6 hexes of our capital, the capital is never left empty: the last unit inside stays, and an empty capital calls the nearest free unit within 3 hexes that is not another city's only garrison (0: off)";
-    science_containment: 0, 0, 1, "Hard (opt-in candidate, default 0 awaiting paired Hard evaluation, #599): read public research-growth pressure (`threat::science_pressure`: realized public Science/era lead plus discounted unrealized Athenian Lyceum city-base capacity) to add a bounded <=35% expansion-denial bonus for safe border sites inside a scaling science rival's Settler reach (`civilians.rs::science_land_contest_value`), reprice feasible Campaign/Contain targets against it (`plan.rs`), and allow early pre-VP Contain nomination subject to home-safety, single-front, funded siege-route, and >=80% coalition-force guardrails (`plan.rs::science_containment_target`) (0: off, preserves shipped behavior)";
     @retired [
         // Class B batch 2 (#1109).
         named_fund, siege_survival_clock, learned_macro, learned_value, hollow_march,
@@ -622,8 +614,12 @@ decision_params! {
         // Class B batch 5.
         sparta_center_search, sparta_scout_declare, sparta_finish_60, sparta_second_war_from,
         sparta_war_army, rome_recruit_captures, byz_capital_existential,
+        // Retired after flat Rules 77 paired evaluation (#599/#1087/#1160).
+        science_containment,
         // Class B batch 6 (#1176).
         rome_colonia, vow_hold,
+        // Retired always-off Class B genes (#961/#1160/#1351/#1287).
+        walls_garrison_value, early_settler_escort,
     ]
 }
 
@@ -890,27 +886,18 @@ pub const BUILTIN_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Egypt, "egypt_peace_army", 100),
 ];
 
-/// Hard Rome's base personality before difficulty scaling: relies on the early
-/// conquest/founder passes for T1–T70 melee mass while setting military to 65
-/// (just below the 70 `army_military_bonus` threshold) so mature cities maximize
-/// economy (100) and science (95) with disciplined post-opening aggression (25).
-pub const HARD_ROME_BASE_KNOBS: Knobs = Knobs::new(75, 65, 95, 100, 25);
-
-/// Hard Sparta's base personality before difficulty scaling (#1050): raises mid-game
-/// economy (95), science (80), and expansion (75) while Easy/Normal keep `Knobs::for_faction`.
+/// Hard Rome base knobs (Easy/Normal keep `Knobs::for_faction`).
+pub const HARD_ROME_BASE_KNOBS: Knobs = Knobs::new(85, 60, 95, 95, 40);
+/// Hard Sparta base knobs (#1050; Easy/Normal keep `Knobs::for_faction`).
 pub const HARD_SPARTA_BASE_KNOBS: Knobs = Knobs::new(75, 55, 80, 95, 55);
-
-/// Hard Athens's base personality before difficulty scaling (#1115): pushes wide Lyceum
-/// expansion (`expansion = 100`) and mid-game economy (`economy = 90`) with a lean-but-firm
-/// defense (`military = 48`) so Athens snowballs cities, Lyceums, and tech into VP and
-/// conquest wins while Easy/Normal keep `Knobs::for_faction`.
+/// Hard Athens base knobs (#1115; Easy/Normal keep `Knobs::for_faction`).
 pub const HARD_ATHENS_BASE_KNOBS: Knobs = Knobs::new(100, 48, 100, 90, 52);
-
-/// Hard India's base personality before difficulty scaling (#1151): raises mid-game science (95)
-/// and economy (100) to compound India's +7%/neighbor city-network bonus and zero-upkeep
-/// Revenue Offices while keeping disciplined core expansion (75) and defense (58).
-/// Easy and Normal keep `Knobs::for_faction`.
+/// Hard India base knobs (#1151; Easy/Normal keep `Knobs::for_faction`).
 pub const HARD_INDIA_BASE_KNOBS: Knobs = Knobs::new(75, 58, 95, 100, 35);
+/// Hard Germany base knobs (#1351; Easy/Normal keep stock knobs).
+pub const HARD_GERMANY_BASE_KNOBS: Knobs = Knobs::new(35, 62, 75, 100, 25);
+/// Hard Switzerland base knobs (#1517; Easy/Normal keep stock knobs).
+pub const HARD_SWITZERLAND_BASE_KNOBS: Knobs = Knobs::new(80, 58, 85, 100, 20);
 
 /// Built-in base personality for a faction and difficulty before difficulty scaling.
 pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
@@ -919,23 +906,35 @@ pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
         (Faction::Sparta, AiDifficulty::Hard) => HARD_SPARTA_BASE_KNOBS,
         (Faction::Athens, AiDifficulty::Hard) => HARD_ATHENS_BASE_KNOBS,
         (Faction::India, AiDifficulty::Hard) => HARD_INDIA_BASE_KNOBS,
+        (Faction::Germany, AiDifficulty::Hard) => HARD_GERMANY_BASE_KNOBS,
+        (Faction::Switzerland, AiDifficulty::Hard) => HARD_SWITZERLAND_BASE_KNOBS,
         _ => Knobs::for_faction_difficulty(faction, difficulty),
     }
 }
 
 /// Hard-only built-in per-faction decision defaults applied on top of `BUILTIN_FACTION_DECISIONS`.
 const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
-    // Hard Aztecs (#1088): lean peacetime guard and disciplined 2nd-front temperament.
-    // Easy/Normal keep `BUILTIN_FACTION_DECISIONS`.
-    (Faction::Aztecs, "army_hard_extra", 1),
+    // Hard Aztecs (#1088/#1460): wide expansion, guard, frontier Walls, 2nd-front & econ/sci.
+    (Faction::Aztecs, "army_hard_extra", 2),
     (Faction::Aztecs, "second_front_temperament", -50),
+    (Faction::Aztecs, "walls_near_enemy_bonus", 150),
+    (Faction::Aztecs, "settler_open_cities", 6),
+    (Faction::Aztecs, "settler_chain_priority", 1200),
+    (Faction::Aztecs, "settler_min_site_score", 40),
+    (Faction::Aztecs, "production_building_percent", 115),
+    (Faction::Aztecs, "research_science_percent", 115),
+    (Faction::Aztecs, "research_economy_percent", 110),
     (Faction::Celts, "celts_wild_late", 95),
+    // Hard Inca (#1490): preserve field units (no Gold rush-buy), fortify frontiers, avoid 2nd fronts.
+    (Faction::Inca, "unit_preservation", 135),
+    (Faction::Inca, "walls_near_enemy_bonus", 150),
+    (Faction::Inca, "second_front_temperament", -50),
     (Faction::Rome, "walls_near_enemy_bonus", 150),
     (Faction::Rome, "second_front_temperament", -50),
     (Faction::Rome, "unit_preservation", 135),
     (Faction::Rome, "veteran_value_percent", 50),
     (Faction::Rome, "war_siege", 180),
-    (Faction::Rome, "recover_hp", 50),
+    (Faction::Rome, "recover_hp", 65),
     (Faction::Rome, "production_building_percent", 115),
     (Faction::Rome, "research_science_percent", 115),
     (Faction::Rome, "research_economy_percent", 110),
@@ -943,15 +942,22 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Rome, "conquest_min_cities", 2),
     (Faction::Rome, "peace_lean", 60),
     (Faction::Rome, "army_hard_extra", 1),
-    // Hard Sparta (#1050): keep the committed conquest opening while clearing legacy
-    // pre-upkeep war-bloat/detour overrides and raising the recovery floor to 50.
-    // Easy and Normal keep `BUILTIN_FACTION_DECISIONS`.
-    (Faction::Sparta, "army_hard_extra", 0),
+    (Faction::Rome, "campaign_commit", 600),
+    (Faction::Rome, "peace_credibility", 480),
+    (Faction::Rome, "strike_eagerness", -45),
+    (Faction::Rome, "war_commit_ratio", 135),
+    (Faction::Rome, "era_entry_percent", 45),
+    (Faction::Rome, "scout_find", 350),
+    (Faction::Rome, "surplus_purchase_percent", 220),
+    // Hard Sparta (#1050): clear legacy war-bloat overrides, raise guard/recovery & econ/sci.
     (Faction::Sparta, "army_item_bonus", 0),
     (Faction::Sparta, "sparta_march_min_hp", 50),
     (Faction::Sparta, "sparta_conquest_bundle", 0),
     (Faction::Sparta, "sparta_force_campaign", 0),
-    (Faction::Sparta, "second_front_temperament", 0),
+    (Faction::Sparta, "army_hard_extra", 2),
+    (Faction::Sparta, "production_building_percent", 120),
+    (Faction::Sparta, "research_science_percent", 115),
+    (Faction::Sparta, "research_economy_percent", 110),
     (Faction::Sparta, "march_ignores_dead_war", 0),
     (Faction::Sparta, "march_ignores_second_war", 0),
     (Faction::Sparta, "feudalism_bias", 0),
@@ -965,11 +971,7 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Sparta, "open_followup", 0),
     (Faction::Sparta, "lone_city_strike", 0),
     (Faction::Sparta, "early_prize_opening", 0),
-    // Hard Athens (#1115): accelerate wide Lyceum expansion (`settler_min_site_score`,
-    // `settler_chain_priority`, `settler_open_cities`, `settler_priority`, `opening_chain_turn`),
-    // lift legacy building/military/economy handicaps, and add frontier defense & war discipline
-    // while keeping lean military upkeep (`army_war_extra = 0`, `troop_runway = 26`) and
-    // ruin/scout/scribe flavor genes. Easy and Normal keep `BUILTIN_FACTION_DECISIONS`.
+    // Hard Athens (#1115): wide Lyceum expansion, frontier defense, and war discipline.
     (Faction::Athens, "conquest_min_cities", 2),
     (Faction::Athens, "min_seat_war_odds", 15),
     (Faction::Athens, "opening_chain_turn", 80),
@@ -988,10 +990,7 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Athens, "strike_eagerness", 0),
     (Faction::Athens, "walls_near_enemy_bonus", 150),
     (Faction::Athens, "war_siege", 120),
-    // Hard India (#1151): pack a tight low-corruption core around the capital, rush Currency
-    // for zero-upkeep Revenue Offices and the Imperial Diwan (+2 VP), fortify frontier cities,
-    // and compound India's +7% network yields into economy, science, and decisive sieges.
-    // Easy and Normal keep `BUILTIN_FACTION_DECISIONS`.
+    // Hard India (#1151): tight core, Currency/Diwan push, frontier Walls, econ/sci conversion.
     (Faction::India, "currency_bias", 100),
     (Faction::India, "india_diwan_commit", 1),
     (Faction::India, "india_last_office_value", 1600),
@@ -1010,23 +1009,37 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::India, "storm_forecast", 2),
     (Faction::India, "walls_near_enemy_bonus", 150),
     (Faction::India, "war_siege", 180),
+    // Hard Switzerland (#1517): raise guard, 2nd-front discipline, wide expansion, and building/research weights.
+    (Faction::Switzerland, "army_hard_extra", 2),
+    (Faction::Switzerland, "second_front_temperament", -50),
+    (Faction::Switzerland, "production_building_percent", 120),
+    (Faction::Switzerland, "research_economy_percent", 110),
+    (Faction::Switzerland, "research_military_percent", 95),
+    (Faction::Switzerland, "settler_open_cities", 6),
+    (Faction::Switzerland, "settler_chain_priority", 1200),
+    (Faction::Switzerland, "settler_min_site_score", 40),
+    (Faction::Switzerland, "surplus_purchase_percent", 100),
 ];
 
 /// Hard Byzantium replacement table (replaces the 51 legacy pre-upkeep / pre-Buy-a-City
 /// `BUILTIN_FACTION_DECISIONS` entries for Hard Byzantium only, leaving Easy and Normal on
 /// `BUILTIN_FACTION_DECISIONS` so Easy/Normal tape pins stay bit-identical).
 const BUILTIN_HARD_BYZANTIUM_DECISIONS: &[(&str, i32)] = &[
-    ("army_hard_extra", 1),
+    ("army_hard_extra", 2),
     ("army_rush_extra", 2),
-    ("buy_city_bank_turns", 12),
+    ("buy_city_bank_turns", 16),
     ("buy_city_value", 300),
+    ("byz_capital_guard", 200),
     ("campaign_persist", 150),
     ("capital_keep", 1),
     ("conquest_min_cities", 3),
     ("peace_credibility", 400),
+    ("production_building_percent", 120),
     ("production_military_percent", 115),
     ("production_settler_percent", 130),
     ("recover_hp", 50),
+    ("research_economy_percent", 115),
+    ("research_science_percent", 120),
     ("second_front_temperament", -50),
     ("storm_forecast", 2),
     ("surplus_purchase_percent", 320),
@@ -2139,7 +2152,7 @@ mod tests {
                 params
                     .decisions_for(Faction::Sparta, AiDifficulty::Hard)
                     .second_front_temperament,
-                0
+                25
             );
         }
 
@@ -2181,7 +2194,7 @@ mod tests {
                 params
                     .decisions_for(Faction::Sparta, AiDifficulty::Hard)
                     .second_front_temperament,
-                0
+                25
             );
         }
 
@@ -2245,7 +2258,7 @@ mod tests {
             legacy_untouched
                 .decisions_for(Faction::Sparta, AiDifficulty::Hard)
                 .second_front_temperament,
-            0
+            25
         );
 
         // (b) Renamed pre-PR dump
@@ -2276,7 +2289,7 @@ mod tests {
             legacy_renamed
                 .decisions_for(Faction::Sparta, AiDifficulty::Hard)
                 .second_front_temperament,
-            0
+            25
         );
 
         // (c) Pre-PR dump with one `faction_overrides` entry
@@ -2310,7 +2323,7 @@ mod tests {
             legacy_with_fo
                 .decisions_for(Faction::Sparta, AiDifficulty::Hard)
                 .second_front_temperament,
-            0
+            25
         );
 
         // Faction-specific equal-default overrides must also win over Hard Rome defaults.
@@ -2422,7 +2435,7 @@ mod tests {
         legacy_json["decisions"]
             .as_object_mut()
             .unwrap()
-            .remove("science_containment");
+            .remove("capital_keep");
         let legacy: AiParams = serde_json::from_value(legacy_json).unwrap();
         for (faction, expected_base) in [
             (Faction::Sparta, Knobs::for_faction(Faction::Sparta)),
@@ -2447,7 +2460,7 @@ mod tests {
         .planner_decisions();
         assert_eq!(sd.sparta_march_min_hp, 50);
         assert_eq!(sd.recover_hp, 50);
-        assert_eq!(sd.army_hard_extra, 0);
+        assert_eq!(sd.army_hard_extra, 2);
         let rd =
             ScriptedBrain::with_params(Faction::Rome, 1, PlayerId(0), AiDifficulty::Hard, &legacy)
                 .planner_decisions();
@@ -2648,10 +2661,10 @@ mod tests {
         let stock_hard =
             ScriptedBrain::with_difficulty(Faction::Byzantium, 1, PlayerId(0), AiDifficulty::Hard);
         assert_eq!(stock_hard.base, Knobs::new(70, 65, 95, 100, 45));
-        assert_eq!(stock_hard.decisions.army_hard_extra, 1);
+        assert_eq!(stock_hard.decisions.army_hard_extra, 2);
         assert_eq!(stock_hard.decisions.army_rush_extra, 2);
         assert_eq!(stock_hard.decisions.buy_city_value, 300);
-        assert_eq!(stock_hard.decisions.buy_city_bank_turns, 12);
+        assert_eq!(stock_hard.decisions.buy_city_bank_turns, 16);
         assert_eq!(stock_hard.decisions.walls_near_enemy_bonus, 150);
         for params in [&blank, &builtin, &round_trip] {
             let via = ScriptedBrain::with_params(

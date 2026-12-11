@@ -18,8 +18,7 @@
 .agc-meter { display: block; height: 4px; overflow: hidden; background: color-mix(in srgb, var(--ink-2) 22%, transparent); }
 .agc-meter i { display: block; height: 100%; background: var(--gilt); }
 .agc-blocker { margin: 0; font: 500 11.5px/1.35 var(--sans); color: var(--ink-2); }
-.agc-refusal { margin: 0; font: 600 11.5px/1.35 var(--sans); color: var(--bad); }
-.agc-next { margin: 0; font: 600 11.5px/1.35 var(--sans); color: var(--bad); }
+.agc-refusal, .agc-next { margin: 0; font: 600 11.5px/1.35 var(--sans); color: var(--bad); }
 .agc-queued { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px; margin: 0; font: 500 12px/1.35 var(--sans); color: var(--good); }
 .agc-queued .link { font-size: 13px; }
 

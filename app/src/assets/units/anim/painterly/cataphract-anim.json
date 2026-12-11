@@ -43,5 +43,8 @@
       "sheet": "cataphract-attack-sheet.webp",
       "attackKind": "melee"
     }
-  }
+  },
+  "figureWidthFrac": 0.6407,
+  "bodyHeightFrac": 0.6875,
+  "bodyWidthFrac": 0.5938
 }

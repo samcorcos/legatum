@@ -117,7 +117,11 @@ describe('city production warnings', () => {
 
   it('explains population and blocked spawn stalls', () => {
     expect(productionStallText({ kind: 'Population', required: 2, available: 1 })).toBe(
+      'Build stalled: This build needs population 2 (1 after growth next turn). Its progress stays banked; grow the city or choose another build.');
+    expect(productionStallText({ kind: 'Population', required: 2, available: 1 }, { kind: 'Unit', unit: 'Settler' })).toBe(
       'Build stalled: Settler needs population 2 (1 after growth next turn). Its progress stays banked; grow the city or choose another build.');
+    expect(productionStallText({ kind: 'Population', required: 2, available: 1 }, { kind: 'Unit', unit: 'Spearman' }, 'Russia')).toBe(
+      'Build stalled: Spearman needs population 2 (1 after growth next turn). Its progress stays banked; grow the city or choose another build.');
     expect(productionStallText({ kind: 'SpawnBlocked' })).toBe(
       'Build stalled: no room for the new unit in or next to the city. Move a unit out of the way.');
     expect(productionStallText(null)).toBeNull();
@@ -567,6 +571,7 @@ describe('occupation lock experiment', () => {
 
   it('a capture forecast also warns that the capturer is locked and the city frozen', () => {
     const rival = view.players.find((p) => p.team !== view.team)!;
+    rival.cities = 2; // not its last city: elimination would lift the lock
     const attacker = view.units.find((u) => u.owner === view.me && u.military)!;
     const target = { q: city.pos.q + 4, r: city.pos.r };
     const enemy = { ...city, id: city.id + 100, owner: rival.id, name: 'Tessitura', pos: target, hp: 0, occupation_lock: rival.id };
@@ -581,6 +586,27 @@ describe('occupation lock experiment', () => {
     expect(forecastModel(f, false, view, attacker, target, []).lockWarning).toBeNull();
     enemy.occupation_lock = null as never;
     expect(forecastModel(f, false, view, attacker, target, [], taken).lockWarning).toBeNull();
+  });
+
+  it('a capture of an empire\'s last city warns that its army turns rebel', () => {
+    const rival = view.players.find((p) => p.team !== view.team)!;
+    const attacker = view.units.find((u) => u.owner === view.me && u.military)!;
+    const target = { q: city.pos.q + 5, r: city.pos.r };
+    const enemy = { ...city, id: city.id + 200, owner: rival.id, name: 'Lastholt', pos: target, hp: 0, occupation_lock: null as never };
+    view.cities.push(enemy);
+    const f: BattleForecast = { attacker_strength: { total: 20, parts: [] }, defender_strength: { total: 12, parts: [] },
+      win_chance: 100, loss_chance: 0, expected_damage_to_attacker: 0, expected_damage_to_defender: 0, attacker_hp: 100, defender_hp: 0, ranged: false };
+    const taken = { attacks: 1, city_hp: 0, city_hp_after: 0, capture_chance: 100, can_capture: true };
+    const cities = rival.cities;
+    rival.cities = 1;
+    expect(forecastModel(f, false, view, attacker, target, [], taken).rebelWarning).toBe(`Taking Lastholt eliminates ${ownerName(view, rival.id)}. Their army turns barbarian and raids the cities taken from them.`);
+    // Elimination lifts the occupation lock, so its warning would be false here.
+    enemy.occupation_lock = rival.id as never;
+    expect(forecastModel(f, false, view, attacker, target, [], taken).lockWarning).toBeNull();
+    expect(forecastModel(f, false, view, attacker, target, [], { ...taken, can_capture: false }).rebelWarning).toBeNull();
+    rival.cities = 2;
+    expect(forecastModel(f, false, view, attacker, target, [], taken).rebelWarning).toBeNull();
+    rival.cities = cities;
   });
 });
 

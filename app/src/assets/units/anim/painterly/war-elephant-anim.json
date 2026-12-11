@@ -43,5 +43,8 @@
       "sheet": "war-elephant-attack-sheet.webp",
       "attackKind": "melee"
     }
-  }
+  },
+  "figureWidthFrac": 0.875,
+  "bodyHeightFrac": 0.7656,
+  "bodyWidthFrac": 0.7657
 }

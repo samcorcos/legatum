@@ -409,6 +409,44 @@ pub fn check<R: economy::Reason>(
     None
 }
 
+/// Whether `item` would give `owner` nothing it can use, so the city panel leaves it out. Egypt
+/// (the Nile) has no Production: the Quarry, the bare-Hill Mine and the Lumber Mill give it
+/// nothing. The Inca (Mit'a) have no Gold: a Copper Mine gives them nothing until Steam Power
+/// adds Production to it. A Mine on Iron or Coal still supplies its resource. View-only: the
+/// order stays legal.
+pub fn gives_nothing(state: &GameState, owner: PlayerId, item: ProductionItem) -> bool {
+    let ProductionItem::Improvement { improvement, tile } = item else {
+        return false;
+    };
+    let player = state.player(owner);
+    let rules = state.setup.rule_experiments;
+    let no_production = player.faction == Faction::Egypt && rules.egypt_nile();
+    let no_gold = data::no_gold_rules(rules.faction_rules_off, player.faction);
+    if !no_production && !no_gold {
+        return false;
+    }
+    let knows = |tech: TechId| player.techs.contains(&tech);
+    let resource = state
+        .map
+        .get(tile)
+        .and_then(|t| t.resource)
+        .filter(|r| resources::known(*r, knows) && kind_for(*r) == improvement);
+    if resource.is_some_and(resources::is_strategic) {
+        return false;
+    }
+    let mut y = match resource {
+        Some(r) => resource_yields(r, knows),
+        None => terrain_yields(improvement, knows),
+    };
+    if no_production {
+        y.production = 0;
+    }
+    if no_gold {
+        y.gold = 0;
+    }
+    y == Yields::ZERO
+}
+
 /// Every improvement this city could build or repair now, nearest ring first then hex order:
 /// its worked tiles (known resource or eligible non-resource terrain) that are unoccupied and
 /// either unimproved, pillaged, or holding a mismatched terrain improvement under a newly revealed

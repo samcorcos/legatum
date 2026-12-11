@@ -10,7 +10,7 @@
     64,
     114
   ],
-  "figureHeightFrac": 0.3566,
+  "figureHeightFrac": 0.5234,
   "facings": [
     "se",
     "sw"
@@ -43,5 +43,8 @@
       "sheet": "main-battle-tank-attack-sheet.webp",
       "attackKind": "melee"
     }
-  }
+  },
+  "figureWidthFrac": 0.7969,
+  "bodyHeightFrac": 0.4922,
+  "bodyWidthFrac": 0.8125
 }

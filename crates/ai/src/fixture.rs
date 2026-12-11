@@ -212,6 +212,7 @@ impl ViewBuilder {
                 sakoku_turns: None,
                 levy: None,
                 treatise: None,
+                food_tribute: None,
                 tomb_work: false,
                 tomb_turns: 0,
                 goal_rule: None,
@@ -255,6 +256,7 @@ impl ViewBuilder {
                     open_borders: Default::default(),
                     gpt_deals: Vec::new(),
                     resource_deals: Vec::new(),
+                    effective_resource_transfers: Vec::new(),
                     spare_supply: Default::default(),
                 }
                 .into(),
@@ -268,6 +270,7 @@ impl ViewBuilder {
                 units: Default::default(),
                 cities: Default::default(),
                 failed_city_sites: Default::default(),
+                campaigns: Vec::new(),
                 city_gap_blocked: Default::default(),
                 observed_threats: Vec::new(),
                 barbarian_camps: Vec::new(),
@@ -465,6 +468,7 @@ impl ViewBuilder {
             upgrade_cost: None,
             upgrade_options: Vec::new(),
             unsupplied: None,
+            resting_heal: Default::default(),
         });
         self
     }
@@ -499,6 +503,8 @@ impl ViewBuilder {
             goto: None,
             path: Vec::new(),
             automation: None,
+            campaign: None,
+            prepared: false,
             standing_order: None,
             needs_orders: false,
             attack_target: None,
@@ -679,6 +685,7 @@ impl ViewBuilder {
             production_stall: None,
             idle_production_cap: legatum_core::rules::cities::IDLE_PRODUCTION_CAP,
             idle_production_waste: 0,
+            building_rate: 0,
             buy_cost: None,
             buildings: Vec::new(),
             idle_buildings: Vec::new(),
@@ -731,6 +738,7 @@ impl ViewBuilder {
                         resource_blocker: None,
                         upkeep: None,
                         improvement: None,
+                        consumes_population: false,
                     }
                 })
                 .collect(),
@@ -952,6 +960,9 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
                 );
                 assert!(acted.insert(*unit), "two unit orders for {unit:?}");
             }
+            Order::SetCampaign { unit, .. } => {
+                own_unit(*unit);
+            }
             Order::RenameUnit { unit, .. } => {
                 let u = own_unit(*unit);
                 assert!(
@@ -1128,6 +1139,13 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
                             .as_ref()
                             .is_some_and(|w| w.blocker.is_none()),
                         "the Wild called while unavailable"
+                    ),
+                    Action::ScorchedEarth => assert!(
+                        view.actions
+                            .scorched_earth
+                            .as_ref()
+                            .is_some_and(|se| se.blocker.is_none()),
+                        "Scorched Earth enacted while unavailable"
                     ),
                     Action::ChooseFreeTechs { techs } => {
                         assert!(

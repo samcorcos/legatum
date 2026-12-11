@@ -6,6 +6,7 @@ import { useAdvisor } from '../ui/advisorModel';
 import { toggleOverlay } from '../map/overlays';
 import { airState, rebaseOptions, reconBlocker } from '../airWing';
 import { cityAutomationFocus, setCityAutomation } from '../automation';
+import { pendingAirOrder } from '../orders';
 import {
   toggleAutoExploreSelected,
   cancelSelected,
@@ -40,7 +41,7 @@ export function handleAircraftKey(e: KeyboardEvent) {
     const plane = selectedPlane;
     if (plane) {
       const key = e.key.toLowerCase();
-      const hasOrder = validOrders.some((order) => 'plane' in order && order.plane === plane.id);
+      const hasOrder = !!pendingAirOrder(validOrders, plane.id);
       if (key === ' ' || key === 'f') {
         e.preventDefault();
         e.stopPropagation();
@@ -48,6 +49,12 @@ export function handleAircraftKey(e: KeyboardEvent) {
           const state = airState(view, selectedCity, plane, validOrders, s.airHeld[view.me]);
           (key === 'f' && state.kind !== 'ready' ? s.sleepAir : s.holdAir)(plane.id);
         }
+        return;
+      }
+      if (key === 'h') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!hasOrder) s.healAir(plane.id);
         return;
       }
       if (key === 's') {

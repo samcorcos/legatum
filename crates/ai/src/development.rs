@@ -100,6 +100,34 @@ impl Planner<'_> {
                 + (early_surplus - data::CITY_MIN_PRODUCTION).max(0) * 20
                 + ring_food * self.decisions.site_terrain_weight / 2;
         }
+        if self.faction == legatum_core::Faction::Inca && self.view().rule_experiments.inca_mita() {
+            // Inca uses no Gold and gains +25% Production, while needing Food for army upkeep and
+            // Imperial Granaries (+50 net Food). Score ring-one Food + boosted Production, 0 Gold.
+            workers.sort_by_key(|(h, y)| {
+                (
+                    std::cmp::Reverse(y.food * 4 + y.production * 5),
+                    std::cmp::Reverse(y.food),
+                    *h,
+                )
+            });
+            let yields = workers.iter().take(2).fold(
+                data::CITY_CENTER_YIELDS + data::terrain_yields(self.faction, center),
+                |sum, (_, y)| sum + *y,
+            );
+            let prod =
+                yields.production + yields.production * data::INCA_MITA_PRODUCTION_PERCENT / 100;
+            let ring_val: i32 = if self.decisions.site_terrain_weight > 0 {
+                workers
+                    .iter()
+                    .map(|(_, y)| y.food + y.production * 125 / 100)
+                    .sum::<i32>()
+            } else {
+                0
+            };
+            return 100
+                + (prod - data::CITY_MIN_PRODUCTION).max(0) * 20
+                + ring_val * self.decisions.site_terrain_weight / 2;
+        }
         workers.sort_by_key(|(h, y)| {
             (
                 std::cmp::Reverse(economy::tile_score(*y, CityFocus::Balanced)),

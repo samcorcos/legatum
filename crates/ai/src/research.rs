@@ -144,19 +144,28 @@ impl Planner<'_> {
             .sum();
         let production = local * (100 + self.knobs.military.max(0) / 2) / 100;
         let food = local
-            * (if self.research_signals().stalled_growth > 0 {
+            * (if self.research_signals().stalled_growth > 0
+                || (self.no_gold()
+                    && (self.goal_pending()
+                        || self.inca_net_food()
+                            < legatum_core::goals::INCA_GRANARIES_NET_FOOD + 10))
+            {
                 130
             } else {
                 70
             })
             / 100;
-        let gold = (science / 2)
-            * (if v.economy.gold_per_turn.total <= 0 {
-                150
-            } else {
-                85
-            })
-            / 100;
+        let gold = if self.no_gold() {
+            0
+        } else {
+            (science / 2)
+                * (if v.economy.gold_per_turn.total <= 0 {
+                    150
+                } else {
+                    85
+                })
+                / 100
+        };
         let choice = if production >= food && production >= gold {
             ScienceConversion::Production
         } else if food >= gold {
@@ -186,9 +195,14 @@ impl Planner<'_> {
             .iter()
             .filter(|o| o.turns.is_none_or(|turns| turns <= self.turns_remaining()))
             .map(|o| {
-                let military = is_military_tech(o.tech)
-                    || matches!(o.tech, TechId::IronWorking | TechId::Horsemanship)
-                        && self.mongol_iron_push();
+                let mongol_no_walls = self.mongol_horde()
+                    && self.rule_on(legatum_core::experiments::FactionRule::MongolsNoWalls);
+                let military = (is_military_tech(o.tech)
+                    && !(mongol_no_walls && o.tech == TechId::Masonry))
+                    || matches!(
+                        o.tech,
+                        TechId::BronzeWorking | TechId::IronWorking | TechId::Horsemanship
+                    ) && self.mongol_iron_push();
                 let mut value = self.tech_value_with(o.tech, &signals);
                 if signals.war_plan && military {
                     value += self.decisions.war_lean;
@@ -258,7 +272,9 @@ impl Planner<'_> {
     }
 
     fn mongol_iron_push(&self) -> bool {
-        self.mongol_horde() && !self.view().research.known.contains(&TechId::IronWorking)
+        let known = &self.view().research.known;
+        self.mongol_horde()
+            && (!known.contains(&TechId::IronWorking) || !known.contains(&TechId::Horsemanship))
     }
 
     fn tech_value_with(&self, tech: TechId, s: &Signals) -> i32 {
@@ -352,7 +368,7 @@ impl Planner<'_> {
             peace_plan: plan == Some(false) && !urgent,
             stalled_growth,
             slow_production,
-            broke: v.economy.gold_per_turn.total <= 0,
+            broke: !self.no_gold() && v.economy.gold_per_turn.total <= 0,
             slow_science: cities > 0 && v.economy.science_per_turn.total <= cities * 2,
         }
     }
@@ -414,6 +430,40 @@ impl Planner<'_> {
         } = *s;
         let d = &self.decisions;
         let faction_priority = match tech {
+            TechId::Masonry
+                if matches!(
+                    self.faction,
+                    legatum_core::Faction::Rome | legatum_core::Faction::Germany
+                ) && self.hard_defense()
+                    && self.ctx.own_cities.len() == 1
+                    && self.view().turn <= 25
+                    && self.ctx.capital().is_some_and(|cap| {
+                        let v = self.view();
+                        !cap.walls
+                            && (self
+                                .ctx
+                                .threat_units
+                                .iter()
+                                .chain(self.ctx.peace_armies.iter())
+                                .any(|e| {
+                                    e.military
+                                        && !e.owner.is_barbarian()
+                                        && !v.same_team(v.me, e.owner)
+                                        && !v.allied(v.me, e.owner)
+                                        && v.faction_of(e.owner) == legatum_core::Faction::Sparta
+                                        && e.pos.distance(cap.pos) <= 8
+                                })
+                                || v.cities.iter().any(|ec| {
+                                    !ec.owner.is_barbarian()
+                                        && !v.same_team(v.me, ec.owner)
+                                        && !v.allied(v.me, ec.owner)
+                                        && v.faction_of(ec.owner) == legatum_core::Faction::Sparta
+                                        && ec.pos.distance(cap.pos) <= 10
+                                }))
+                    }) =>
+            {
+                300
+            }
             TechId::BronzeWorking => {
                 d.bronze_bias
                     + if self.mongol_iron_push() {
@@ -618,7 +668,7 @@ impl Planner<'_> {
                     20 + k.military / 2
                         + k.economy / 6
                         + if arms_race { 90 } else { 0 }
-                        + if self.mongol_iron_push() { 250 } else { 0 }
+                        + if self.mongol_iron_push() { 350 } else { 0 }
                 }
                 // Crossbowman, Siege to Walls II and Lumber Mills.
                 TechId::Machinery => {
@@ -1082,5 +1132,34 @@ mod tests {
             bay_val > inland_val + 50 && bay_val < coastal_val,
             "coastal city bordering open Coast ({bay_val}) must rank between landlocked ({inland_val}) and bridge ({coastal_val})"
         );
+    }
+
+    #[test]
+    fn hard_mongols_skips_masonry_under_threat_and_pushes_horsemanship_after_iron_working() {
+        use legatum_core::AiDifficulty::{Hard, Normal};
+        let mk = |f: Faction, known: &[TechId], diff| {
+            let mut v = ViewBuilder::new(24, 16)
+                .faction(f)
+                .known_techs(known)
+                .city(1, ME, off(4, 6), 3)
+                .unit(9, ENEMY, UnitKind::Spearman, off(7, 6))
+                .build();
+            v.diplomacy.legacy = true;
+            let mut p = Planner::new(&v, Knobs::for_faction(f), f, 1);
+            p.difficulty = diff;
+            p.decisions = crate::AiParams::default().decisions_for(f, diff);
+            (p.research_order()[0], p.mongol_iron_push())
+        };
+        let bw_iw = [TechId::BronzeWorking, TechId::IronWorking];
+        assert_eq!(
+            mk(Faction::Mongols, &[], Hard),
+            (TechId::BronzeWorking, true)
+        );
+        assert_eq!(mk(Faction::Athens, &[], Hard).0, TechId::Masonry);
+        assert_eq!(
+            mk(Faction::Mongols, &bw_iw, Hard),
+            (TechId::Horsemanship, true)
+        );
+        assert!(!mk(Faction::Mongols, &bw_iw, Normal).1);
     }
 }

@@ -4,10 +4,10 @@ import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { FixtureClient } from './fixtureEngine';
 import { WasmClient } from '../wasmClient';
-import { createState, makeStandardSetup, meetAll, spawnUnit } from './fixtureEngine';
+import { createState, keepAliveCity, makeStandardSetup, meetAll, spawnUnit } from './fixtureEngine';
 import { exploreStep } from './fixtureEngine';
 import { coreFixture } from './coreFixture';
-import type { Event, Order, PlayerView } from '../types';
+import type { Event, Hex, Order, PlayerView } from '../types';
 import { fromOffset, within } from '../hex';
 import { idxOf, refreshVision } from './fixtureEngine';
 import type { MState } from './fixtureState';
@@ -31,19 +31,25 @@ function fixture(cities = false, arrange?: (s: MState) => void, contact = true) 
   const s = createState(setup); s.terrain.fill('Grassland'); s.ruin.fill(0);
   const starts = s.players.map((p) => s.cities.find((c) => c.owner === p.id)!.pos);
   s.cities = []; s.nextCityId = 0; s.owner.fill(-1); s.tileCity.fill(-1);
-  for (const p of s.players) spawnUnit(s, p.id, 'Settler', starts[p.id], false);
   for (const p of s.players) p.gold = 300;
   if (cities) {
     s.cities = [0, 1].map((owner) => ({ id: owner + 1, owner, founder: owner, name: `C${owner}`, pos: fromOffset(4 + owner * 12, 6), population: 1, food: 0, prod: 0, producing: null, bought: null, buildings: [], hp: 200, grownTiles: [], tilesClaimed: 0, isCapital: true, foundedTurn: 1, resistance: 0 }));
     s.nextCityId = 2;
     for (const c of s.cities) for (const h of within(c.pos, 1)) { const i = idxOf(s, h); s.owner[i] = c.owner; s.tileCity[i] = c.id; }
-    refreshVision(s);
   }
+  // Every other empire keeps a city at its start so it survives turn end.
+  for (const p of s.players) if (!s.cities.some((c) => c.owner === p.id)) keepAliveCity(s, p.id, starts[p.id]);
+  if (cities) refreshVision(s);
   arrange?.(s);
   // Treaty rules are tested apart from first contact unless a case asks for strangers.
   if (contact) meetAll(s);
   const fixtureClient = new FixtureClient(); fixtureClient.load(JSON.stringify(s)); const core = makeCore(); core.load(coreFixture(s));
   return { fixtureClient, core };
+}
+/** Move a keep-alive city (with its one tile) elsewhere. */
+function moveCity(s: MState, c: MState['cities'][number], to: Hex) {
+  s.owner[idxOf(s, c.pos)] = -1; s.tileCity[idxOf(s, c.pos)] = -1;
+  c.pos = to; s.owner[idxOf(s, to)] = c.owner; s.tileCity[idxOf(s, to)] = c.id;
 }
 function step(pair: ReturnType<typeof fixture>, orders: Record<number, Order[]>) {
   pair.fixtureClient.endTurn(orders);
@@ -148,7 +154,7 @@ describe.skipIf(!available)('WASM diplomacy behavior', () => {
     const blocked = fromOffset(5, 5);
     const p = fixture(false, (s) => {
       Object.assign(s.units.find((u) => u.owner === 0 && u.kind === 'Scout')!, { pos: fromOffset(4, 5) });
-      Object.assign(s.units.find((u) => u.owner === 1 && u.kind === kind)!, { pos: blocked });
+      Object.assign(s.units.find((u) => u.owner === 1 && u.kind === kind) ?? spawnUnit(s, 1, kind, blocked, false), { pos: blocked });
       s.ruin[idxOf(s, blocked)] = 1; refreshVision(s);
     });
     const view = p.core.view(0), scout = view.units.find((u) => u.owner === 0 && u.kind === 'Scout')!;
@@ -386,8 +392,9 @@ describe.skipIf(!available)('WASM diplomacy behavior', () => {
   it.each(['fixtureClient', 'core'] as const)('%s remembers newly allied sight when its source disbands next turn', (engine) => {
     let scout = 0;
     const p = fixture(false, (s) => {
-      s.units = s.units.filter((u) => u.kind === 'Settler');
-      for (const u of s.units) u.pos = fromOffset(2 + u.owner * 5, 22);
+      // Each empire: a Settler (a unit allies can see) on its keep-alive city.
+      s.units = [];
+      for (const c of s.cities) { moveCity(s, c, fromOffset(2 + c.owner * 5, 22)); spawnUnit(s, c.owner, 'Settler', c.pos, false); }
       scout = spawnUnit(s, 1, 'Scout', fromOffset(18, 2), false).id;
       for (const player of s.players) player.explored.fill(0);
       s.knownOwner = {}; s.knownRuins = {}; s.knownCities = {}; s.knownTerrain = {};
@@ -449,15 +456,16 @@ describe.skipIf(!available)('WASM diplomacy behavior', () => {
     step(p, { 1: [offer(2)] });
     step(p, { 2: [accept(2)] });
     for (const client of [p.fixtureClient, p.core]) {
-      expect(client.validate(0, [war(2)])).toEqual([{ index: 0, message: expect.stringMatching(/another Alliance/) }]);
+      expect(client.validate(0, [war(2)])).toEqual([{ index: 0, message: expect.stringMatching(/same Alliance/) }]);
     }
   });
 
   it('keeps borrowed exploration separate and never forwards an ally’s borrowed sight',()=>{
     const p=fixture(false,(s)=>{
       s.players[3].team=3;s.setup.players[3].team=3;s.diplomacy=newDiplomacy([0,1,2,3]);
-      s.units=s.units.filter((u)=>u.kind==='Settler');
-      for(const u of s.units)u.pos=fromOffset([2,9,16,22][u.owner],4);
+      // Each empire: a Settler (a unit allies can see) on its keep-alive city.
+      s.units=[];
+      for(const c of s.cities){moveCity(s,c,fromOffset([2,9,16,22][c.owner],4));spawnUnit(s,c.owner,'Settler',c.pos,false);}
       for(const p of s.players)p.explored.fill(0);
       s.knownOwner={};s.knownRuins={};s.knownCities={};s.knownTerrain={};refreshVision(s);
     });

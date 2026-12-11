@@ -145,6 +145,8 @@ fn country(f: Faction) -> &'static str {
         Faction::Aztecs => "Aztecs",
         Faction::Egypt => "Egypt",
         Faction::Rome => "Rome",
+        Faction::Russia => "Russia",
+        Faction::Inca => "Inca",
     }
 }
 

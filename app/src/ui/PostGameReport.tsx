@@ -2,6 +2,9 @@
 // population, Science, Gold and military over time, a timeline of the landmark events, and a statistics table.
 // Everything comes from the core's recorded history (`PlayerView.history`, only once the game is over).
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useCoarsePointer } from './useCoarsePointer';
+import { usePhoneLayout } from './usePhoneLayout';
+import { keepNameTogether } from './nameWrap';
 import { Star } from '../brand/ornaments';
 import { METRICS, drawnLength, growthMetrics, seriesOf, timelineByEra, type Metric, type PostGame, type ReportEmpire, type StatRow } from '../postgame';
 import { playerColor } from '../theme';
@@ -50,7 +53,7 @@ function Legend({ pg, values, focus, onFocus, unit }: { pg: PostGame; values: (i
           aria-pressed={focus === e.id} onClick={() => onFocus(focus === e.id ? null : e.id)} title={`${e.name}: ${fmtInt(values(e.id))} ${unit} at the end`}>
           <i style={{ background: e.ink }} />
           <PortraitRoundel faction={e.faction} size={20} color={playerColor(e.id)} fallen={!e.alive} />
-          <span className="pg-key-name">{e.label}</span>
+          <span className="pg-key-name">{keepNameTogether(e.label)}</span>
           <b>{fmtInt(values(e.id))}</b>
           {e.winner && <Star size={8} className="pg-key-star" />}
         </button>
@@ -66,6 +69,7 @@ function lines(pg: PostGame, view: PlayerView, metric: Metric): ChartLine[] {
 
 function RaceTab({ pg, view, focus, onFocus }: { pg: PostGame; view: PlayerView; focus: PlayerId | null; onFocus(id: PlayerId | null): void }) {
   const [box, height] = useHeight(180);
+  const touch = useCoarsePointer();
   const data = useMemo(() => lines(pg, view, 'vp'), [pg, view]);
   const final = (id: PlayerId) => seriesOf(view.history!, 'vp', id).at(-1) ?? 0;
   return (
@@ -77,7 +81,7 @@ function RaceTab({ pg, view, focus, onFocus }: { pg: PostGame; view: PlayerView;
         </div>
         <Legend pg={pg} values={final} focus={focus} onFocus={onFocus} unit="VP" />
       </div>
-      <p className="pg-note">VP at the end of each turn. Bands are the eras, from the turn the first empire entered each one. Marks below: wars declared, cities captured. Point at the chart for every empire's VP on that turn; click an empire on the right to pick out its line.</p>
+      <p className="pg-note">VP at the end of each turn. Bands are the eras, from the turn the first empire entered each one. Marks below: wars declared, cities captured. {touch ? 'Touch the chart for every empire’s VP on that turn; tap an empire to pick out its line.' : 'Point at the chart for every empire\'s VP on that turn; click an empire on the right to pick out its line.'}</p>
     </div>
   );
 }
@@ -86,6 +90,7 @@ function GrowthTab({ pg, view, focus, onFocus }: { pg: PostGame; view: PlayerVie
   const choices = useMemo(() => growthMetrics(view.history!), [view.history]);
   const [metric, setMetric] = useState<Metric>('cities');
   const [box, height] = useHeight(160);
+  const touch = useCoarsePointer();
   const data = useMemo(() => lines(pg, view, metric), [pg, view, metric]);
   const final = (id: PlayerId) => seriesOf(view.history!, metric, id).at(-1) ?? 0;
   const m = METRICS[metric];
@@ -105,7 +110,7 @@ function GrowthTab({ pg, view, focus, onFocus }: { pg: PostGame; view: PlayerVie
         </div>
         <Legend pg={pg} values={final} focus={focus} onFocus={onFocus} unit={m.short} />
       </div>
-      <p className="pg-note">{m.note}. Point at the chart for every empire's number on that turn; click an empire on the right to pick out its line.</p>
+      <p className="pg-note">{m.note}. {touch ? 'Touch the chart for every empire’s number on that turn; tap an empire to pick out its line.' : 'Point at the chart for every empire\'s number on that turn; click an empire on the right to pick out its line.'}</p>
     </div>
   );
 }
@@ -182,7 +187,7 @@ function StatsTab({ pg, playTime }: { pg: PostGame; playTime: ReturnType<typeof 
                 <th scope="row">
                   <span className="pg-row-who">
                     <PortraitRoundel faction={r.empire.faction} size={24} color={playerColor(r.empire.id)} fallen={!r.empire.alive} />
-                    <span>{r.empire.label}{r.empire.winner && <Star size={8} className="pg-key-star" />}{r.empire.fell !== undefined && <small>Fell on turn {r.empire.fell}</small>}</span>
+                    <span>{keepNameTogether(r.empire.label)}{r.empire.winner && <Star size={8} className="pg-key-star" />}{r.empire.fell !== undefined && <small>Fell on turn {r.empire.fell}</small>}</span>
                   </span>
                 </th>
                 {cols.map((c) => (
@@ -221,6 +226,7 @@ export function PostGameReport({
   const playTime = playTimeSummary(client?.archive?.());
   const tabs = useMemo(() => (hasMapReplay(view) ? TABS : TABS.filter((t) => t.id !== 'map')), [view]);
   const [tab, setTab] = useState<Tab>('race');
+  const phone = usePhoneLayout();
   const activeTab: Tab = tabs.some((t) => t.id === tab) ? tab : 'race';
   const [focus, setFocus] = useState<PlayerId | null>(null);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -241,6 +247,11 @@ export function PostGameReport({
   else if (activeTab === 'timeline') body = <TimelineTab pg={pg} view={view} />;
   else body = <StatsTab pg={pg} playTime={playTime} />;
   const lead: ReportEmpire | undefined = pg.empires.find((e) => e.id === hero[0]?.id);
+  const more = <>
+    {onContinue && <button className="btn" onClick={onContinue}>One more turn</button>}
+    <button className="btn" onClick={onMap}>Keep looking at the map</button>
+    <button className="btn quiet" onClick={onReplay}>Replay the reveal</button>
+  </>;
   return (
     <div className={`pg pg-${tone}`} data-testid="postgame-report">
       <header className="pg-head">
@@ -266,11 +277,11 @@ export function PostGameReport({
         </div>
       </header>
       <div className="pg-body">{body}</div>
+      {/* A phone pins only the primary; the other ways out wait at the end of the report. */}
+      {phone && <div className="pg-more-actions">{more}</div>}
       <footer className="go-actions pg-actions">
         <button className="btn primary" onClick={onTitle}>Return to title</button>
-        {onContinue && <button className="btn" onClick={onContinue}>One more turn</button>}
-        <button className="btn" onClick={onMap}>Keep looking at the map</button>
-        <button className="btn quiet" onClick={onReplay}>Replay the reveal</button>
+        {!phone && more}
         {lead && <span className="pg-sign" aria-hidden="true"><Star size={7} /> {pg.lastTurn - pg.firstTurn + 1} turns recorded</span>}
       </footer>
     </div>
