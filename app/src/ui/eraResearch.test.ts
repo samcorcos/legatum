@@ -92,6 +92,13 @@ describe('queue forecast during a Treatise', () => {
     expect(techTurns(view, 'Engineering')).toBe(5);
     expect(treatiseNotice(view)).toBe('Your Treatise takes all Science this turn; research resumes on turn 41.');
   });
+  it('leaves an unfunded queue slot without a date rather than a standalone estimate', () => {
+    // 30 owed, 100 banked, no income: the bank fills the Treatise and funds the first 60-cost tech only.
+    const [first, second] = queueSchedule(research({ progress: 100 }), ['Engineering', 'IronWorking'], 0, 5, 30);
+    expect(first.turns).toBe(2);
+    expect(second.turns).toBeNull();
+    expect(second.arrivalTurn).toBeNull();
+  });
   it('has no arrival without Science while paying', () => {
     expect(queueSchedule(research(), ['Engineering'], 0, 3, 100)[0].arrivalTurn).toBeNull();
   });
