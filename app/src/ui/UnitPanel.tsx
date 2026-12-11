@@ -74,7 +74,8 @@ export function unitLead(o: { leads: boolean; scout: boolean; roleAction: boolea
   improvePrimary: 'upgrade' | 'siege' | null; movePrimary: boolean; canExplore: boolean; locked: boolean; promote?: boolean }): UnitLead {
   // A Roman veteran on a Colonia site founds it whatever else the turn asks.
   if (o.coloniaHere) return 'found';
-  // A promotion waiting to be chosen is free and is this unit's own: the short sheet and the full card lead with it.
+  // A promotion waiting to be chosen is free and is this unit's own: the phone's short sheet leads with it.
+  // The full card shows the promotion choices themselves above its orders, so its primary stays the move.
   if (o.promote) return 'promote';
   if (!o.leads) return null;
   if (o.improvePrimary && !o.roleAction) return o.improvePrimary;
@@ -196,7 +197,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   const healForecastText = healForecast(unit);
   const healReasonId = `heal-why-${unit.id}`;
   const lead = unitLead({ leads, scout: unit.kind === 'Scout', roleAction, canFound, coloniaHere, improvePrimary, movePrimary,
-    canExplore: canAutoExplore(unit.kind), locked, promote: mine && !over && !!unit.promotion_choices && !pendingPromote });
+    canExplore: canAutoExplore(unit.kind), locked, promote: peek && mine && !over && !!unit.promotion_choices && !pendingPromote });
   const primaryImprovement = lead === 'upgrade' || lead === 'siege' ? lead : null;
   const improvements = <UnitImprovements unit={unit} view={view} check={upgrade} primary={primaryImprovement}
     pending={pending?.type} gold={gold} siegeGold={siegeGold} siegeBlocker={siegeBlocked} />;
