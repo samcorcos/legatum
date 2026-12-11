@@ -440,7 +440,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
     const d = unanswered, id = `answer:${d.kind}:${'id' in d ? d.id : ''}`;
     if (d.kind === 'air' && ctx.selection?.kind === 'air' && ctx.selection.id === d.id) {
       const discovery = discoverySuggestion({ ...ctx, orders, errors: [] }, seen, skipped, practice);
-      if (discovery?.id === 'airOperations') return discovery;
+      if (discovery?.id === 'airOperations' || discovery?.id === 'airHeal') return discovery;
     }
     const peace = d.kind === 'diplomacy' && v.diplomacy.proposals.some((p) => p.id === d.id && (p.kind ?? 'Peace') === 'Peace');
     return { id, title: peace ? 'Answer the peace talks' : 'Answer this first', why: d.label, current: 0,

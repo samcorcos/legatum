@@ -170,6 +170,14 @@ describe('feature discovery', () => {
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('airHeal');
   });
 
+  it('teaches Heal on a damaged aircraft that is the turn\'s first open decision', async () => {
+    const { ctx, view, city } = await fixture();
+    view.units = view.units.filter((u) => u.owner !== view.me);
+    view.aircraft = [{ id: 500, owner: view.me, kind: 'Biplane', city: city.id, hp: 40, resting_heal: { total: 20, parts: [['Resting in its hangar', 20]] } }];
+    ctx.selection = { kind: 'air', id: 500 };
+    expect(advisorSuggestion(ctx, seen, [])).toMatchObject({ id: 'airHeal', steps: [{ target: { name: 'heal' } }] });
+  });
+
   it('teaches air controls and pings only when available', async () => {
     const { ctx, view, city } = await fixture();
     view.aircraft = [{ id: 500, owner: view.me, kind: 'Biplane', city: city.id, hp: 100 }];
