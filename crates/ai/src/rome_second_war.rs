@@ -6,7 +6,7 @@ use legatum_core::view::{CityView, UnitView};
 use legatum_core::{AiDifficulty, Faction, Order, TeamId, UnitClass, data};
 
 const FIRST_TURN: u32 = 51;
-const LAST_TURN: u32 = 200;
+const LAST_TURN: u32 = 150;
 const FIT_HP: i32 = 50;
 const NEIGHBOUR_RANGE: i32 = 10;
 const SOFT_DEFENDERS: usize = 1;
