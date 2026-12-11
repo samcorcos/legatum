@@ -571,6 +571,7 @@ describe('occupation lock experiment', () => {
 
   it('a capture forecast also warns that the capturer is locked and the city frozen', () => {
     const rival = view.players.find((p) => p.team !== view.team)!;
+    rival.cities = 2; // not its last city: elimination would lift the lock
     const attacker = view.units.find((u) => u.owner === view.me && u.military)!;
     const target = { q: city.pos.q + 4, r: city.pos.r };
     const enemy = { ...city, id: city.id + 100, owner: rival.id, name: 'Tessitura', pos: target, hp: 0, occupation_lock: rival.id };
@@ -598,7 +599,10 @@ describe('occupation lock experiment', () => {
     const taken = { attacks: 1, city_hp: 0, city_hp_after: 0, capture_chance: 100, can_capture: true };
     const cities = rival.cities;
     rival.cities = 1;
-    expect(forecastModel(f, false, view, attacker, target, [], taken).rebelWarning).toBe(`Taking Lastholt eliminates ${ownerName(view, rival.id)}. Their army becomes barbarian rebels and attacks the city.`);
+    expect(forecastModel(f, false, view, attacker, target, [], taken).rebelWarning).toBe(`Taking Lastholt eliminates ${ownerName(view, rival.id)}. Their army turns barbarian and raids the cities taken from them.`);
+    // Elimination lifts the occupation lock, so its warning would be false here.
+    enemy.occupation_lock = rival.id as never;
+    expect(forecastModel(f, false, view, attacker, target, [], taken).lockWarning).toBeNull();
     expect(forecastModel(f, false, view, attacker, target, [], { ...taken, can_capture: false }).rebelWarning).toBeNull();
     rival.cities = 2;
     expect(forecastModel(f, false, view, attacker, target, [], taken).rebelWarning).toBeNull();

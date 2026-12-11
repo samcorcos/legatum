@@ -4,7 +4,7 @@ import { attacksInMelee, isGreatWork, itemName, sameItem, wallLevelLabel } from 
 import { wonderLostDecision, wonderRaceWarning } from '../wonderRace';
 import { Game } from '../wasm-pkg/legatum.js';
 import { effectiveProduction } from '../orders';
-import { atWar, isThreat } from '../diplomacy';
+import { atWar, barbariansSpareMe, isThreat } from '../diplomacy';
 import { distance, hexEq } from '../hex';
 import { formatBreakdown } from '../format';
 import { ownerName } from '../barbarians';
@@ -44,7 +44,8 @@ export function lastCityWarning(view: PlayerView, city: CityView | undefined): s
   if (!city || city.owner === view.me) return null;
   const owner = view.players.find((p) => p.id === city.owner);
   if (!owner || owner.cities !== 1) return null;
-  return `Taking ${city.name} eliminates ${ownerName(view, owner.id)}. Their army becomes barbarian rebels and attacks the city.`;
+  const fate = barbariansSpareMe(view) ? 'turns barbarian, but leaves the Celts alone' : 'turns barbarian and raids the cities taken from them';
+  return `Taking ${city.name} eliminates ${ownerName(view, owner.id)}. Their army ${fate}.`;
 }
 
 /** Occupation lock: an own city frozen until Peace, in the words core refuses its purchases with (`occupation::city_refusal`). Null when the city builds and buys. */
