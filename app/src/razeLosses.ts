@@ -51,7 +51,7 @@ export function razeLosses(view: PlayerView, city: CityView, orders: readonly Or
   };
 }
 
-/** "the Marib Dam (−2 VP)": a wonder or goal building and the points it carries. */
+/** "the Marib Dam (−1 VP)": a wonder or goal building and the points it carries. */
 export const razeWorkText = (w: { name: string; vp: number }): string => `${theName(w.name)}${w.vp ? ` (−${w.vp} VP)` : ''}`;
 
 /** One line per kind of loss, wonders first. Empty kinds are left out. */

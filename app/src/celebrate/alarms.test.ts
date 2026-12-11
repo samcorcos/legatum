@@ -287,7 +287,7 @@ describe('near-victory alarm', () => {
     expect(alarms.map((a) => a.kind)).toEqual(['victoryHold', 'victoryNear']);
     const facts = nearFacts(alarms[1], hold).map((f) => f.text);
     expect(facts.some((t) => /Gain 4 cities/.test(t))).toBe(true);
-    expect(facts.at(-1)).toBe('Rival capitals and some faction goals score for whoever holds them, and a world wonder scores only while its builder holds it. Capture the city that holds one to take or deny its VP.');
+    expect(facts.at(-1)).toBe('Rival capitals and some faction goals score for whoever holds them. Capture a city to take or deny the VP it holds.');
   });
 
   it('Peace signed after War with an unmet enemy treats them as met and names them instead of an unknown empire (#521)', () => {

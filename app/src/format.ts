@@ -768,7 +768,7 @@ export function victoryNearLine(near: HoldCard, ctx: ReportContext): ReportLine 
 }
 
 /** What stops a team near its target, from rules that exist: some of its VP are held, and held VP moves with the city or wonder that holds it. */
-export const NEAR_RULE = 'Rival capitals and some faction goals score for whoever holds them, and a world wonder scores only while its builder holds it. Capture the city that holds one to take or deny its VP.';
+export const NEAR_RULE = 'Rival capitals and some faction goals score for whoever holds them. Capture a city to take or deny the VP it holds.';
 
 function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
   // The other side of a diplomacy line that involves the viewer's team: named and marked in its color.
