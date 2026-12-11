@@ -2776,12 +2776,16 @@ impl Planner<'_> {
             ProductionItem::Unit { unit } if composition::is_combat(unit) => {
                 (d.production_stored > 0 && tier(unit) <= tier(now)) || nearly_done || half_built
             }
-            // Level 2: Walls may still replace it unless it finishes next turn.
+            // Level 2: Walls may still replace it unless it finishes next turn or is a
+            // half-built ranged defender (whose fire shields the city while Walls build).
             ProductionItem::Building { building }
                 if self.decisions.keep_unit_build >= 2
                     && data::building_family(building) == BuildingKind::Walls =>
             {
                 d.turns_to_complete == Some(1)
+                    || (self.decisions.keep_walls >= 2
+                        && composition::is_ranged_line(now)
+                        && half_built)
             }
             _ => true,
         }
@@ -2927,9 +2931,21 @@ impl Planner<'_> {
             };
             // Gene `swiss_playbook`: the Redoubt first; Gold buys the shooter if an attack
             // actually comes (`buy_emergency_defender`, door defense).
+            let walls_available = c
+                .detail
+                .as_ref()
+                .is_some_and(|d| d.options.iter().any(|o| o.item == walls));
+            let has_granary = c
+                .detail
+                .as_ref()
+                .is_some_and(|d| data::has_building(&d.buildings, BuildingKind::Granary));
             let first = if shooter_here
                 || (!walls_blocked && self.walls_beat_arrival(c))
-                || self.redoubt_garrison()
+                || (self.redoubt_garrison()
+                    && (walls_available
+                        || self.decisions.keep_walls < 2
+                        || !has_granary
+                        || c.population >= data::SETTLER_MIN_POP))
             {
                 None
             } else {

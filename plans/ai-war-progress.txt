@@ -432,3 +432,4 @@ Card-search-loop result (Codex, not yet verified by the lead): Hold Biel hit the
 
 2026-12-10 (Claude, PR #1458 second review fix): `war_before_gifts` applies core's first-order-per-team rule (`chosen_orders`) to the planner's own order sequence, so a DeclareWar shadowed by an earlier response or proposal to the same team no longer blocks a legal gift. New engine-backed test resolves both orderings through `resolve_turn`.
 2026-12-11: campaigns: campaign_plan sends idle members (planner SkipUnit garrison) at the city; lab 93.8%/0.42 at 2x (was 93.1/0.37). Offer is opt-in only (no default focus), mid-game gated.
+2026-12-11 (claude, #1272): re-measured keep_walls=2 on rules at 7ad1002. The pop-1 post-Granary shooter takes rome-2 storm conquest from 100% to 0% but costs race cities (pooled 4.3 -> 3.5; gate FAIL). Without it, or gated on a visible at-war army, there is no gain. Default stays 1; see docs/learnings/2026-12/11-pop1-archer-trades-cities.md.
