@@ -22,9 +22,9 @@ The user's bar: Legatum should feel like a premium native application, "refined 
 
 ## Implementation
 
-- **Haptics:** the browser's Vibration API (`navigator.vibrate`), which Android browsers offer and iOS Safari does not. There is no native app (dropped 2026-11-22), so iPhone feedback is visual and sound only.
+- **Haptics:** in the iPhone app (Capacitor shell, 2026-12-11) through its native Haptics plugin, reached with `window.Capacitor.nativePromise('Haptics', …)` so the web build needs no Capacitor package (the shell must keep `@capacitor/haptics` installed); in Android browsers through the Vibration API (`navigator.vibrate`); nowhere else (iOS Safari has none). The pulse-to-call table is `native` in `app/src/feel/haptics.ts`.
 - **Wrap everything behind one module**, `app/src/feel/haptics.ts`, exposing semantic calls such as `feel.select()`, `feel.commit()` and `feel.turnResolved()`, not raw plugin calls. The module must:
-  - no-op everywhere but Android browsers with `navigator.vibrate`, so callers never branch;
+  - no-op everywhere but the iPhone app and Android browsers with `navigator.vibrate`, so callers never branch;
   - honor a Settings toggle for haptics (default on) plus the OS setting;
   - debounce so one user action produces at most one haptic;
   - never throw into gameplay: all calls are fire-and-forget with caught errors.

@@ -1,7 +1,7 @@
 import type { UnitIntroCard } from './unitIntroModel';
 import type { NamingCard } from './naming';
 import type { BuildingKind, CityView, Event, Faction, Hex, PlayerId, PlayerView, ProductionItem, Resource, RuinReward, TeamId, TileContestRule, TreatyKind, UnitKind, Wonder } from '../types';
-import { ageName, BUILDING_NAME, BUILDING_STATS, FACTION_GOAL, factionGoalVp, RULES, TECH_NAME, isGreatWork, itemName, theName, wallLevelLabel } from '../data';
+import { ageName, BUILDING_NAME, BUILDING_STATS, buildingStatsFor, FACTION_GOAL, factionGoalVp, RULES, TECH_NAME, isGreatWork, itemName, theName, wallLevelLabel } from '../data';
 import { TECH_QUOTE } from '../techQuotes';
 import { claimedTile, growthUnlocks } from '../milestones';
 import { yieldsText } from '../cityProgress';
@@ -287,8 +287,8 @@ export function ruinText(reward: RuinReward, cityName: (id: number) => string, f
 }
 
 /** "+1 Production in Bukhara": what a completed world wonder adds to its city, or null when it adds no yield. */
-function wonderYieldLine(building: Parameters<typeof isGreatWork>[0], city: string): string | null {
-  const text = yieldsText({ food: 0, production: 0, gold: 0, science: 0, ...BUILDING_STATS[building].yields });
+function wonderYieldLine(building: Parameters<typeof isGreatWork>[0], city: string, builder?: Faction): string | null {
+  const text = yieldsText({ food: 0, production: 0, gold: 0, science: 0, ...(builder ? buildingStatsFor(builder, building) : BUILDING_STATS[building]).yields });
   return text === 'no yield' ? null : `${text} in ${city}`;
 }
 const WONDER_ONLY_ONE = 'Only one in the world: no other empire can build it.';
@@ -492,7 +492,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
           // A world wonder says what it scores and gives, and that nobody else can build it.
           const built = e.item.building;
           const vp = events.find((x): x is Extract<Event, { type: 'GreatWorkCompleted' }> => x.type === 'GreatWorkCompleted' && !x.again && x.player === e.owner && x.building === built)?.vp;
-          const gives = wonderYieldLine(built, cityName(e.city));
+          const gives = wonderYieldLine(built, cityName(e.city), faction(e.owner));
           push(i, e.owner, { wonder: e.owner === viewer ? built : undefined, tier: 'legendary', at: e.item.tile, kicker: 'World wonder built', place: cityName(e.city),
             title: itemName(e.item, faction(e.owner)), effect: [vp === undefined ? null : `${signedVp(vp)} while you hold it`, gives, 'only one in the world'].filter(Boolean).join(' · '),
             lore: 'Let those who follow know what these hands have made.', details: [],

@@ -25,9 +25,9 @@
   :root .phone-sheet-body .prod-effect,
   :root .phone-sheet-body .more-closed,
   :root .phone-sheet-body .production-blocker,
-  :root .phone-sheet-body .queue-add,
+  :root .phone-sheet-body .queue-add, :root .phone-sheet-body .queue-all,
   :root .phone-sheet-body .btn-buy { font-size: 12px; }
-  :root .phone-sheet-body .queue-add, :root .phone-sheet-body .btn-buy { font-size: 13px; }
+  :root .phone-sheet-body .queue-add, :root .phone-sheet-body .queue-all, :root .phone-sheet-body .btn-buy { font-size: 13px; }
   :root .phone-sheet-body .amt-n { font-size: max(12px, 1em); }
   :root .phone-sheet-body :is(.queue-empty, .purchase-status, .purchase-status *, .cost-chip .cost-amount) { font-size: max(12px, 1em); }
   :root .phone-sheet-body .purchase-status { font-size: 12px; }

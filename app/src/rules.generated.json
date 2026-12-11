@@ -3795,8 +3795,8 @@
         "requires": "Guilds",
         "warBuilding": false,
         "yields": {
-          "food": 0,
-          "gold": 2,
+          "food": 2,
+          "gold": 0,
           "production": 0,
           "science": 0
         }

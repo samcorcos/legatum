@@ -1,6 +1,6 @@
-//! Battle records and earned names (rules 138).
+//! Battle records and earned names (rules 139).
 //!
-//! Every land, sea and air unit keeps a record of what it did in battle (`Unit::record`): the
+//! Every land and sea unit keeps a record of what it did in battle (`Unit::record`): the
 //! battles it fought, the enemy units it destroyed, the cities it took and where its latest
 //! battle and capture happened. The record is read from the turn's own events at the end of
 //! turn resolution, so it never changes how a battle resolves.
