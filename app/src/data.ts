@@ -532,7 +532,10 @@ export const swissInterestRule = (): string => `Every ${RULES.swissInterestThres
 /** Unique-piece prose where a faction has more than one piece. */
 const PIECE_TEXT: Partial<Record<Faction, Partial<Record<string, string>>>> = {
   Byzantium: { 'u:Pikeman': BYZANTIUM_LEGIONARY },
-  Inca: { 'u:Archer': `Inca slinger. Strikes from ${UNIT_STATS.Archer.range} tiles away, and the target can't hit back.` },
+  Inca: {
+    'u:Archer': `Inca slinger. Strikes from ${UNIT_STATS.Archer.range} tiles away, and the target can't hit back.`,
+    'b:Roadworks': `+1 Food. Builds roads to cities within ${RULES.tambosRange} tiles, or ${RULES.railwaysTambosRange} once you know Railways, including cities founded later. Rivals can use them too. Friendly units resting here heal +${RULES.tambosHealBonus} health faster.`,
+  },
 };
 /** The build card's own line for a faction piece: the effect first, short enough to read whole in
  * the production list (the tooltip keeps the full text). */
@@ -555,7 +558,10 @@ const CARD_SUMMARY: Partial<Record<Faction, Partial<Record<string, string>>>> = 
   Athens: { 'b:Library': '+5 Science' },
   Egypt: { 'u:Archer': `${RULES.specialUnitNumbers.chariotArcherMoves} moves, +${RULES.specialUnitNumbers.chariotArcherVolleyPercent}% shooting melee units; Forest or Hills take its whole turn` },
   Russia: { 'u:Cavalry': `+${RULES.cossackHomelandPercent}% combat strength in or next to own territory` },
-  Inca: { 'u:Archer': `Hills & Forest cost 1 move; +${RULES.specialUnitNumbers.warakaqHillsBonusPercent}% ranged strength from Hills` },
+  Inca: {
+    'u:Archer': `Hills & Forest cost 1 move; +${RULES.specialUnitNumbers.warakaqHillsBonusPercent}% ranged strength from Hills`,
+    'b:Roadworks': `+1 Food; links cities within ${RULES.tambosRange} tiles (${RULES.railwaysTambosRange} with Railways)`,
+  },
 };
 
 /** Core `goals::spec`, exported with the rules: every number a goal counts toward comes from here. */

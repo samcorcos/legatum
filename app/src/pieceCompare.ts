@@ -159,7 +159,8 @@ export function pieceComparison(faction: Faction, item: ProductionItem, quoted?:
   consider('ranged', now.ranged, was.ranged);
   // A range belongs to a ranged number: only compare it when the standard item shoots too (a new bow reads as "+10 ranged").
   if ((was.ranged ?? 0) > 0) consider('range', now.range, was.range);
-  for (const k of YIELD_KEYS) consider(k, now.yields[k] ?? 0, was.yields[k] ?? 0);
+  // The Inca use no Gold, so the Gold a standard item would give them is no loss to compare.
+  for (const k of YIELD_KEYS) if (!(faction === 'Inca' && k === 'gold')) consider(k, now.yields[k] ?? 0, was.yields[k] ?? 0);
   consider('cityStrength', now.cityStrength, was.cityStrength);
   const rules = spec.rules ?? [];
   return {

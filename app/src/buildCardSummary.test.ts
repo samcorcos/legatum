@@ -37,3 +37,10 @@ it('moreText drops only a first sentence that restates the card line', () => {
   expect(moreText('+2 Food. Upgrades to the Mill.', '+3 Food')).toBe('+2 Food. Upgrades to the Mill.');
   expect(moreText('+1.5 Gold', '+1.5 Gold')).toBe('+1.5 Gold');
 });
+
+it('the Inca Tambos card gives Food, not Gold, and describes only the Tambos', () => {
+  const tambos: ProductionItem = { kind: 'Building', building: 'Roadworks' };
+  expect(itemSummary(tambos, 'Inca')).toMatch(/^\+1 Food; links cities within 10 tiles \(14 with Railways\)$/);
+  expect(itemDescription(tambos, 'Inca')).not.toMatch(/Gold|Warak/);
+  expect(itemDescription(tambos, 'Inca')).toMatch(/^\+1 Food\./);
+});

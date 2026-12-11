@@ -1,0 +1,5 @@
+## 2026-12-11: The Inca Tambos build card said +1 Gold
+
+- Cause: the build card's one-line summary comes from `CARD_SUMMARY[faction]` or else the standard item's `BUILDING_STATS[...].summary`. The Tambos had no override, so the Inca card showed the Roadworks line (+1 Gold, 8/12 tiles) while core gives the Tambos +1 Food and a 10/14 range. Its More text fell back to `FACTION_INFO.Inca.unique`, which describes both Inca pieces, so the Tambos card also explained the Warak'aq. The piece comparison listed the Roadworks' Gold as a loss, though the Inca use no Gold.
+- Fix: `CARD_SUMMARY` and `PIECE_TEXT` entries for the Tambos; the piece comparison skips Gold for the Inca; a unit test and a tour (`e2e/tour/inca-tambos`) at 1000x600, 1440x900 and iPhone 13.
+- Rule: a faction with two pieces needs its own `PIECE_TEXT` line for each, because the `unique` fallback text names both. A piece whose yield differs from the item it replaces needs a `CARD_SUMMARY` line, or the card shows the replaced item's yield.
