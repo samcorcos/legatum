@@ -6,6 +6,6 @@ What works: the tip lists the units it names (`Suggestion.keepClear`); placement
 
 A first version nudged the map as far as the units needed; that pushed the city next to the right-hand column (`.seatbar`), so the map's own selection reveal (`MapCanvas`, radius max(100, 2.5 hex)) moved it back after the player clicked the city: two camera moves in two seconds. The nudge is now clamped so the step's tile keeps that margin from the side panels, and it only fires within 600 ms of the card appearing.
 
-Widening the own-city keep-clear rect to cover the whole banner broke `first-run-advisor.spec.ts` at 1000x600 (the card then covered the selected tile), so it was left as is.
+Widening every own-city keep-clear rect to the whole banner broke `first-run-advisor.spec.ts` at 1000x600 (the card then covered the selected tile), so only the city the card names gets a banner-sized rect (about 2.3 hex either side of the tile): the early-war tip puts the city first in `keepClear`.
 
-Limit: the own-city keep-clear rect is narrower than a long city banner, so after the nudge a banner's right end can sit under a card that moved to the right edge on a later step.
+At 1000x600 one camera position cannot show both the army west of the city (left card, step 1) and the city's banner (right card, after a click opens a side panel): the gap between the two card slots is narrower than army plus banner. So the nudge is once per card *edge*, not once per card: when a panel moves the card to the other edge and it now covers the city's banner, the map glides once more, by about 15 px. The covered test counts the card's 8 px margin; without it a banner ending 1 px short of the card never triggered the nudge.

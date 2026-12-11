@@ -161,8 +161,8 @@ function earlyWarTip(v: PlayerView, touch: boolean, selection: { kind: string; i
       : `You see no enemy army within ${EARLY_WAR_ENEMY_RANGE} tiles of ${city.name}. It is your closest city to them.`,
     // The forecast already carries the per-turn loss; the full breakdown is on the city alarm once they arrive.
     detail: pull,
-    // The card names these units: it keeps them in view where it can.
-    keepClear: near.map((u) => u.pos),
+    // The card names these units and the city: it keeps them (and the city's banner) in view where it can.
+    keepClear: [city.pos, ...near.map((u) => u.pos)],
     current: selection?.kind === 'city' && selection.id === city.id ? 1 : 0,
     steps: [openCityStep(v, touch, selection, city),
       { instruction: build ? `Build ${itemName(build, faction)}.` : 'Build a defender or Walls.',

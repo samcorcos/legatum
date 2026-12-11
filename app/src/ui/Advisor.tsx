@@ -472,8 +472,11 @@ export function Advisor() {
         const ownCities = (view?.cities ?? []).filter((c) => c.owner === view?.me).map((c) => tileOnScreen(c.pos))
           .filter((p): p is NonNullable<typeof p> => !!p).map((p) => new DOMRect(p.x - 1.3 * p.radius, p.y - 2.3 * p.radius, 2.6 * p.radius, 3.3 * p.radius));
         // Units the card names (an early war's enemy army) stay in view where they can, like the player's own cities.
-        const named = (suggestion.keepClear ?? []).map((h) => tileOnScreen(h)).filter((p): p is NonNullable<typeof p> => !!p)
-          .map((p) => new DOMRect(p.x - p.radius, p.y - 1.6 * p.radius, 2 * p.radius, 2.6 * p.radius));
+        // A city it names keeps its whole banner (name, star and Build run right of the tile) in view.
+        const ownAt = (h: { q: number; r: number }) => (view?.cities ?? []).some((c) => c.owner === view?.me && c.pos.q === h.q && c.pos.r === h.r);
+        const named = (suggestion.keepClear ?? []).map((h) => ({ city: ownAt(h), p: tileOnScreen(h) })).filter((n): n is { city: boolean; p: NonNullable<typeof n.p> } => !!n.p)
+          .map(({ city, p }) => city ? new DOMRect(p.x - 2.3 * p.radius, p.y - 2.3 * p.radius, 4.6 * p.radius, 3.3 * p.radius)
+            : new DOMRect(p.x - p.radius, p.y - 1.6 * p.radius, 2 * p.radius, 2.6 * p.radius));
         const every = [target, selectedTile, selectedControl, heldTile, tools, legend, ...ownCities, ...named].filter((r): r is DOMRect => !!r && r.width > 0);
         const blockers = every.filter((r) => r.right > box.left && r.left < box.right);
         const clearOf = (rects: DOMRect[]) => (top: number) => rects.every((r) => top + box.height + 8 <= r.top || top >= r.bottom + 8);
@@ -519,12 +522,14 @@ export function Advisor() {
         }
         // At an edge over units it names (no place clears them all), nudge the map once so they stand beside the card.
         const viewport = mapViewport();
-        if (shownAt.current?.id !== suggestion.id) shownAt.current = { id: suggestion.id, at: performance.now() };
-        if (nextLeft !== null && named.length && viewport && panned.current !== suggestion.id && performance.now() - shownAt.current.at < 600) {
+        // Once per edge: a panel the steps open moves the card to the other edge, where it may now cover the city.
+        const shown = `${suggestion.id}:${nextLeft === null ? 'slot' : nextLeft < innerWidth / 2 ? 'left' : 'right'}`;
+        if (shownAt.current?.id !== shown) shownAt.current = { id: shown, at: performance.now() };
+        if (nextLeft !== null && named.length && viewport && panned.current !== shown && performance.now() - shownAt.current.at < 600) {
           const left = nextLeft - box.width / 2, right = nextLeft + box.width / 2, top = next ?? home;
-          const covered = named.filter((r) => r.right > left && r.left < right && r.bottom > top && r.top < top + box.height);
+          const covered = named.filter((r) => r.right + 8 > left && r.left - 8 < right && r.bottom + 8 > top && r.top - 8 < top + box.height);
           if (covered.length) {
-            panned.current = suggestion.id;
+            panned.current = shown;
             let shift = nextLeft < innerWidth / 2 ? right + 8 - Math.min(...covered.map((r) => r.left)) : left - 8 - Math.max(...covered.map((r) => r.right));
             // The step's tile keeps the clear margin the map's selection reveal wants from the side panels
             // (`MapCanvas` hudObstacles), so a click on it next does not move the map a second time.
