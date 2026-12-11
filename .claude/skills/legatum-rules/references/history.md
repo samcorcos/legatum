@@ -5,6 +5,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 138 (2026-12-11).** A no-Gold empire (the Inca) that is first to see a Gold-reward natural wonder (Victoria Falls, Giant's Causeway, Uluru, Iguazu Falls) gains the Science reward, 50 stored Science (`wonders::DISCOVERY_SCIENCE`), instead of nothing, as a ruin's Gold reward becomes Science (`wonders::discover`, #1540; `wonders.md`). Save shape unchanged.
+
 **Rules 137 (2026-12-11).** A player campaign whose members do damage on the target city's tile is not stalled, even when the city's health and Walls are already 0 and the blows land on its garrison (`campaigns::end_of_turn`, #1476; `turn-and-orders.md`). Save shape unchanged.
 
 **Rules 136 (2026-12-11).** The Inca pay the Tribute Age card in Food (`victory-and-scoring.md`): `objectives::Price::Food`, `price_in_kind` / `price_for` / `text_for`, one Food per Gold of the card's price; paying sets `Player::food_tribute` and emits `Event::TributeBegun`, every Inca city's surplus Food then goes to it instead of growth (`rules::cities::process_cities`) until it is paid and scores (`finish_food_tribute`). Tile claims and releases ignore Gold for the Inca (`economy::owner_tile_potential`); Egypt's claims still score Production (not changed). View-only, same branch: `improvements::gives_nothing` (was `production_only`) also hides the Inca's Copper Mine before Steam Power; Iron Working's Deep Mine card line names only the half Egypt or the Inca can use; the Inca's refusal to leave an Alliance early says why. Save shape gains `Player::food_tribute` (`PlayerPublic::food_tribute`), dropped when the empire is eliminated; version-135 saves are refused as usual.

@@ -17,8 +17,9 @@ export const WONDER_INFO: Record<Wonder, { name: string; slug: string; terrain: 
   GreatBarrierReef: { name: 'Great Barrier Reef', slug: 'great-barrier-reef', terrain: ['Coast'], yield: 'science' },
 };
 
-export function wonderReward(wonder: Wonder): { gold: number; science: number } {
-  return ['MountFuji', 'GrandCanyon', 'HaLongBay', 'GreatBarrierReef'].includes(wonder)
+/** The discovery reward; a no-Gold empire takes a Gold reward as the 50 Science (rules 138). */
+export function wonderReward(wonder: Wonder, noGold = false): { gold: number; science: number } {
+  return noGold || ['MountFuji', 'GrandCanyon', 'HaLongBay', 'GreatBarrierReef'].includes(wonder)
     ? { gold: 0, science: 50 } : { gold: 80, science: 0 };
 }
 
@@ -43,16 +44,16 @@ export const wonderBonusParts = (wonder: Wonder): { lead: string; amount: string
 export const wonderBonusSentence = (wonder: Wonder): string => { const p = wonderBonusParts(wonder); return `${p.lead}${p.amount}.`; };
 
 /** "50 Science" or "80 Gold": the one-time discovery reward. */
-export function wonderRewardText(wonder: Wonder): string {
-  const r = wonderReward(wonder);
+export function wonderRewardText(wonder: Wonder, noGold = false): string {
+  const r = wonderReward(wonder, noGold);
   return r.gold ? `${r.gold} Gold` : `${r.science} Science`;
 }
 
 /** The discovery line: the reward while it is still open, a plain note once it has been paid. */
-export function wonderDiscoveryLine(wonder: Wonder, found: boolean): string {
+export function wonderDiscoveryLine(wonder: Wonder, found: boolean, noGold = false): string {
   return found
     ? 'Discovery reward: already paid to the first empire to see it.'
-    : `Discovery reward: ${wonderRewardText(wonder)}, paid once to the first empire to see it.`;
+    : `Discovery reward: ${wonderRewardText(wonder, noGold)}, paid once to the first empire to see it.`;
 }
 
 /** The label the core puts on a city's yield breakdown for a wonder ("Grand Canyon (+25%)"), or null. */
