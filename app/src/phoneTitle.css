@@ -203,3 +203,39 @@
   user-select: text;
   -webkit-user-select: text;
 }
+
+/* Phone Multiplayer and Settings speak like the title menu: sentence case, no tracked capitals. */
+@media (max-width: 699px) {
+  :root .title-screen .mp-label,
+  :root .title-screen .mp-hint {
+    font: 500 13px/1.3 var(--sans);
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--ink-2);
+  }
+  :root .title-actions .mp-door .btn.big .btn-sub,
+  :root .title-actions .mp-door .btn.big.primary .btn-sub {
+    font: italic 400 15px/1.25 var(--display);
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  :root .title-actions .btn.quiet:not(.big),
+  :root .title-actions .mp-door-link {
+    font: 500 17px/1.2 var(--display);
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  :root .settings-modal :is(.lbl, .sound-part, .combat-fx-label),
+  :root .settings-modal .settings-body .onoff-row .lbl,
+  :root .settings-modal .settings-body .hint-settings label {
+    font: 500 18px/1.2 var(--display);
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--ink);
+  }
+  :root .settings-modal .settings-head .btn.quiet {
+    font: 500 17px/1 var(--display);
+    letter-spacing: 0;
+    text-transform: none;
+  }
+}
