@@ -2054,7 +2054,11 @@ mod tests {
         s2.turn += 1;
         let (next, events) = resolve_tactical_turn(&s2, &strike(plane, hex(7, 4)));
         assert!(!next.cities.contains_key(&b), "{events:#?}");
-        assert!(events.iter().any(|e| matches!(e, Event::CityRazed { bombed: true, .. })));
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e, Event::CityRazed { bombed: true, .. }))
+        );
     }
 
     /// Rules 138: an empty barbarian camp can be blown up from the air, for no Gold.
@@ -2087,9 +2091,19 @@ mod tests {
         let f = crate::forecast::forecast_air_strike(&view, plane, hex(5, 1)).expect("forecast");
         assert!(f.bombard.is_some_and(|b| b.camp && b.destroys));
         let (next, events) = resolve_tactical_turn(&s, &strike(plane, hex(5, 1)));
-        assert!(next.barbarians.as_ref().unwrap().camps.is_empty(), "{events:#?}");
-        assert!(events.iter().any(|e| matches!(e,
-            Event::BarbarianCampCleared { camp: 7, gold: 0, bombed: true, .. })));
+        assert!(
+            next.barbarians.as_ref().unwrap().camps.is_empty(),
+            "{events:#?}"
+        );
+        assert!(events.iter().any(|e| matches!(
+            e,
+            Event::BarbarianCampCleared {
+                camp: 7,
+                gold: 0,
+                bombed: true,
+                ..
+            }
+        )));
         assert_eq!(next.players[0].gold, gold);
     }
 

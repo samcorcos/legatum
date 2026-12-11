@@ -149,10 +149,10 @@ pub mod yields_cache;
 
 pub use events::Event;
 pub use forecast::{
-    AlongsideAttack, AssaultGarrison, AttackMode, BattleForecast, BombardForecast, CityAssaultForecast,
-    CombinedAttackInput, CombinedAttackKind, CombinedAttacker, CombinedCityFire,
-    CombinedUnitForecast, GarrisonForecast, PendingPromotion, city_attack_target, city_fires,
-    city_strike_target, forecast_attack, forecast_attack_mode, forecast_city_assault,
+    AlongsideAttack, AssaultGarrison, AttackMode, BattleForecast, BombardForecast,
+    CityAssaultForecast, CombinedAttackInput, CombinedAttackKind, CombinedAttacker,
+    CombinedCityFire, CombinedUnitForecast, GarrisonForecast, PendingPromotion, city_attack_target,
+    city_fires, city_strike_target, forecast_attack, forecast_attack_mode, forecast_city_assault,
     forecast_city_strike, forecast_combined_attack, forecast_combined_attack_with_departing,
     project_promotions_on_view,
 };

@@ -631,7 +631,11 @@ mod tests {
             .unit(1, ME, UnitKind::Spearman, off(9, 8))
             .aircraft(30, UnitKind::Bomber, 1)
             .build();
-        near.cities.iter_mut().find(|c| c.owner == RIVAL).unwrap().hp = 0;
+        near.cities
+            .iter_mut()
+            .find(|c| c.owner == RIVAL)
+            .unwrap()
+            .hp = 0;
         assert!(air_orders(&near, true).is_empty());
     }
 

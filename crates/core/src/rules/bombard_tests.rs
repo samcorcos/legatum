@@ -36,9 +36,16 @@ fn a_shot_at_an_empty_fallen_city_kills_one_population_and_earns_no_xp() {
         Event::CityBombarded { city, population_lost: 1, population_left: 2, by: PlayerId(0), .. }
             if *city == c)));
     assert_eq!(next.units[&archers[0]].xp, s.units[&archers[0]].xp, "no XP");
-    assert_eq!(next.cities[&c].last_attacked_turn, Some(s.turn), "it does not heal");
+    assert_eq!(
+        next.cities[&c].last_attacked_turn,
+        Some(s.turn),
+        "it does not heal"
+    );
     let r = &next.units[&archers[0]];
-    assert!(r.acted && r.moves_left == 0, "the shot used the unit's turn");
+    assert!(
+        r.acted && r.moves_left == 0,
+        "the shot used the unit's turn"
+    );
 }
 
 #[test]
@@ -54,7 +61,11 @@ fn the_hit_that_kills_the_last_population_destroys_the_city_with_no_loot() {
     assert_eq!(next.players[0].gold, gold, "nothing carried off");
     assert!(next.map.tiles.iter().all(|t| t.city != Some(c)));
     assert!(archers.iter().all(|a| next.units[a].xp == s.units[a].xp));
-    assert!(!events.iter().any(|e| matches!(e, Event::CityCaptured { .. })));
+    assert!(
+        !events
+            .iter()
+            .any(|e| matches!(e, Event::CityCaptured { .. }))
+    );
 }
 
 #[test]
@@ -64,22 +75,36 @@ fn a_garrison_shields_the_population() {
     let (next, events) = resolve_units(&s, &two(vec![shoot(archers[0], at)], vec![]));
     assert_eq!(next.cities[&c].population, 3, "{events:#?}");
     assert!(next.units[&g].hp < 100, "the garrison took the shot");
-    assert!(!events.iter().any(|e| matches!(e, Event::CityBombarded { .. })));
+    assert!(
+        !events
+            .iter()
+            .any(|e| matches!(e, Event::CityBombarded { .. }))
+    );
 }
 
 #[test]
 fn a_unit_walking_in_the_same_turn_captures_the_city_whole() {
     let (mut s, c, at, archers) = fallen(3);
     let spear = unit(&mut s, 0, UnitKind::Spearman, at.neighbor(5));
-    let walk = Order::MoveUnit { unit: spear, to: at };
+    let walk = Order::MoveUnit {
+        unit: spear,
+        to: at,
+    };
     let (alone, _) = resolve_units(&s, &two(vec![walk.clone()], vec![]));
     let (next, events) = resolve_units(
         &s,
-        &two(vec![shoot(archers[0], at), shoot(archers[1], at), walk], vec![]),
+        &two(
+            vec![shoot(archers[0], at), shoot(archers[1], at), walk],
+            vec![],
+        ),
     );
     assert_eq!(next.cities[&c].owner, PlayerId(0), "{events:#?}");
     assert_eq!(next.cities[&c].population, alone.cities[&c].population);
-    assert!(!events.iter().any(|e| matches!(e, Event::CityBombarded { .. })));
+    assert!(
+        !events
+            .iter()
+            .any(|e| matches!(e, Event::CityBombarded { .. }))
+    );
 }
 
 #[test]
@@ -104,7 +129,10 @@ fn the_forecast_says_what_the_shot_will_do() {
     )
     .expect("a forecast");
     let b = f.bombard.expect("a bombard line");
-    assert_eq!((b.population, b.population_lost, b.destroys, b.camp), (1, 1, true, false));
+    assert_eq!(
+        (b.population, b.population_lost, b.destroys, b.camp),
+        (1, 1, true, false)
+    );
     let (s, _, at, archers) = fallen(4);
     let view = crate::view::player_view(&s, PlayerId(0));
     let f = crate::forecast::forecast_attack_mode(
@@ -129,8 +157,10 @@ fn no_battle_event_names_a_city_that_is_gone() {
     // The Battle events of the destroying stage are pushed before the city is removed.
     let (s, c, at, archers) = fallen(1);
     let (_, events) = resolve_units(&s, &two(vec![shoot(archers[0], at)], vec![]));
-    let battle = events.iter().position(|e| matches!(e,
-        Event::Battle { defender: Defender::City { city, .. }, .. } if *city == c));
+    let battle = events.iter().position(|e| {
+        matches!(e,
+        Event::Battle { defender: Defender::City { city, .. }, .. } if *city == c)
+    });
     let razed = events
         .iter()
         .position(|e| matches!(e, Event::CityRazed { city, .. } if *city == c));
@@ -166,7 +196,10 @@ fn an_archer_destroys_an_empty_camp_for_no_gold_and_a_guarded_one_shields_it() {
     let order = BTreeMap::from([(PlayerId(0), vec![shoot(archer, at)])]);
     assert!(crate::rules::validate_orders(&s, PlayerId(0), &order[&PlayerId(0)]).is_empty());
     let (next, events) = resolve_units(&s, &order);
-    assert!(next.barbarians.as_ref().unwrap().camps.is_empty(), "{events:#?}");
+    assert!(
+        next.barbarians.as_ref().unwrap().camps.is_empty(),
+        "{events:#?}"
+    );
     assert!(events.iter().any(|e| matches!(e,
         Event::BarbarianCampCleared { camp: 3, gold: 0, bombed: true, unit: Some(u), .. } if *u == archer)));
     assert_eq!(next.players[0].gold, gold);

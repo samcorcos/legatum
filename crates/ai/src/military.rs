@@ -2551,7 +2551,7 @@ impl Planner<'_> {
                 // A garrison's standing auto-fire never bombards: only an explicit or planned shot.
                 if !automatic
                     && let Some(f) =
-                    forecast_attack_mode(&self.attack_view(), u.id, c.pos, AttackMode::Ranged)
+                        forecast_attack_mode(&self.attack_view(), u.id, c.pos, AttackMode::Ranged)
                     && let Some(b) = &f.bombard
                 {
                     let denial = i64::from(self.hold_denial_city(c));

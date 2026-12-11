@@ -19,11 +19,9 @@ impl Planner<'_> {
             .copied()
             .filter(|c| c.hp <= 0 && !self.mil_dest.contains(&c.pos))
             .filter(|c| {
-                !self
-                    .view()
-                    .units
-                    .iter()
-                    .any(|u| u.military && u.pos == c.pos && self.view().same_team(u.owner, c.owner))
+                !self.view().units.iter().any(|u| {
+                    u.military && u.pos == c.pos && self.view().same_team(u.owner, c.owner)
+                })
             })
             .filter(|c| self.bombard_threat(c.pos))
             .collect();

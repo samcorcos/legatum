@@ -204,7 +204,10 @@ fn a_keshig_charge_can_take_a_city_and_its_shot_cannot() {
         ),
     );
     assert_eq!(next.cities[&c].owner, PlayerId(1), "a shot never captures");
-    assert_eq!(next.cities[&c].population, 1, "it kills population (rules 138)");
+    assert_eq!(
+        next.cities[&c].population, 1,
+        "it kills population (rules 138)"
+    );
 }
 
 #[test]

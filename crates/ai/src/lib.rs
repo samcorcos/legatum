@@ -533,7 +533,12 @@ mod automatic_garrison_tests {
         // A real target in reach comes first.
         let mut both = view.clone();
         let spear = crate::fixture::ViewBuilder::new(12, 12)
-            .unit(20, crate::fixture::ENEMY, UnitKind::Spearman, crate::fixture::off(6, 4))
+            .unit(
+                20,
+                crate::fixture::ENEMY,
+                UnitKind::Spearman,
+                crate::fixture::off(6, 4),
+            )
             .build()
             .units[0]
             .clone();
@@ -554,8 +559,18 @@ mod automatic_garrison_tests {
             .city(1, crate::fixture::ME, crate::fixture::off(2, 6), 3)
             .city(2, crate::fixture::ME, fallen, 4)
             .city(3, crate::fixture::ENEMY, crate::fixture::off(16, 6), 3)
-            .unit(10, crate::fixture::ME, UnitKind::Spearman, crate::fixture::off(4, 6))
-            .unit(20, crate::fixture::ENEMY, UnitKind::Archer, crate::fixture::off(8, 6))
+            .unit(
+                10,
+                crate::fixture::ME,
+                UnitKind::Spearman,
+                crate::fixture::off(4, 6),
+            )
+            .unit(
+                20,
+                crate::fixture::ENEMY,
+                UnitKind::Archer,
+                crate::fixture::off(8, 6),
+            )
             .build();
         view.cities.iter_mut().find(|c| c.pos == fallen).unwrap().hp = 0;
         let mut p = crate::fixture::planner(&view, 1);

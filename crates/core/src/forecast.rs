@@ -711,7 +711,10 @@ pub fn forecast_attack_mode(
         (None, None) => {
             // Rules 138: an empty barbarian camp in sight can be shot to pieces.
             let camp = ranged
-                && view.barbarian_camps.iter().any(|c| c.pos == target && c.visible)
+                && view
+                    .barbarian_camps
+                    .iter()
+                    .any(|c| c.pos == target && c.visible)
                 && !att.owner.is_barbarian()
                 && !view.units.iter().any(|u| u.pos == target);
             return camp.then(|| BattleForecast {
