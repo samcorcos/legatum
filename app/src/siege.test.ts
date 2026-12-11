@@ -6,6 +6,7 @@ import { pendingDecisions, nextDecision } from './turnFlow';
 import { contextFromViews, formatEvents, groupLines } from './format';
 import { fromOffset } from './hex';
 import { useGame } from './store';
+import { whoLine } from './ui/SiegeAlerts';
 import { unitStatsFor } from './data';
 import { damage, mountedCityPenalty, unitAttackStrength } from './combat';
 import type { Event, PlayerView, UnitKind, UnitView } from './types';
@@ -220,5 +221,14 @@ describe('the turn report line', () => {
     const lines = formatEvents(events, contextFromViews(client.view(0), view)).filter((l) => l.category === 'attack');
     expect(lines).toHaveLength(1);
     expect(lines[0].text).toBe('Waypost Seven was attacked: 120 → 0 health by a Spearman from Byzantium, and it is at 0 health');
+  });
+});
+
+describe('the siege card line', () => {
+  it('says who is hitting what in plain sentences', () => {
+    const alarm = { kind: 'attack', attackers: [{}], approaching: [{}], walls: 100, wallsPerTurn: 75, perTurn: 30, force: 'a Field Cannon', from: 'Sparta' } as unknown as Parameters<typeof whoLine>[0];
+    expect(whoLine(alarm)).toBe('A Field Cannon from Sparta is hitting the Walls for about 75 a turn. One more is within 3 tiles.');
+    expect(whoLine({ ...alarm, attackers: [{}, {}, {}], approaching: [], walls: 0, perTurn: 84, force: '3 Spearmen' } as unknown as typeof alarm))
+      .toBe('3 Spearmen from Sparta are hitting the city for about 84 health a turn.');
   });
 });

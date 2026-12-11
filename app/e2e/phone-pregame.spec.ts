@@ -1,0 +1,60 @@
+// Everything before the map on a phone (2026-12-11): the iPhone showed the title wordmark cut off at both
+// edges, the footer running over the menu, and Single Player's seats cut off in a short box above Start game.
+// Each screen must fit the width, keep its controls 44px tall, and scroll as one page down to Start.
+import { devices, type Page } from '@playwright/test';
+import { test, expect } from './fixtures';
+
+/** Visible elements (with text of their own, or controls) that run past the left or right edge. */
+const overflowing = (page: Page) => page.evaluate(() => {
+  const bad: string[] = [];
+  for (const el of document.querySelectorAll('body *')) {
+    const cs = getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden' || el.closest('.title-art, .world-backdrop, .guide-nav, .fs-gallery, svg, canvas')) continue;
+    const b = el.getBoundingClientRect();
+    if (!b.width || !b.height || b.bottom < 0 || b.top > innerHeight) continue;
+    const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim());
+    if ((own || el.matches('button, input, select')) && (b.left < -1 || b.right > innerWidth + 1)) bad.push(el.className || el.tagName);
+  }
+  return bad;
+});
+
+for (const name of ['iPhone SE', 'iPhone 13'] as const) test.describe(`before the map on ${name}`, () => {
+  const { defaultBrowserType: _, ...device } = devices[name];
+  test.use(device);
+
+  test('title and Multiplayer fit the width, clear of the footer', async ({ page }) => {
+    await page.goto('/?client=wasm');
+    const primary = page.getByRole('button', { name: /^Single Player/ });
+    await expect(primary).toBeVisible();
+    await page.waitForTimeout(1000); // the menu rises in
+    expect(await overflowing(page)).toEqual([]);
+    const menu = (await page.locator('.title-menu').boundingBox())!, main = (await primary.boundingBox())!;
+    expect(main.x).toBeGreaterThanOrEqual(menu.x);
+    expect(main.x + main.width).toBeLessThanOrEqual(menu.x + menu.width);
+    for (const b of await page.locator('.title-actions .btn.big').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    // The menu scrolls in the band above the footer, so the footer never covers a control.
+    const foot = (await page.locator('.title-foot').boundingBox())!, band = (await page.locator('.title-inner').boundingBox())!;
+    expect(band.y + band.height).toBeLessThanOrEqual(foot.y);
+    await page.getByRole('button', { name: /^Multiplayer/ }).tap();
+    await expect(page.locator('.mp-doors')).toBeVisible();
+    await page.waitForTimeout(600);
+    expect(await overflowing(page)).toEqual([]);
+  });
+
+  test('Single Player scrolls as one page down to its last seat, with Start docked below', async ({ page }) => {
+    await page.goto('/?client=wasm');
+    await page.getByRole('button', { name: /^Single Player/ }).tap();
+    const start = page.getByRole('button', { name: /^Start game/ });
+    await expect(start).toBeVisible();
+    await page.waitForTimeout(700);
+    expect(await overflowing(page)).toEqual([]);
+    const lastSeat = page.locator('.seat-row:not(.head)').last();
+    await lastSeat.scrollIntoViewIfNeeded();
+    const seat = (await lastSeat.boundingBox())!, dock = (await page.locator('.lobby-dock').boundingBox())!;
+    expect(seat.y + seat.height).toBeLessThanOrEqual(dock.y + 1);
+    expect(dock.y + dock.height).toBeLessThanOrEqual(page.viewportSize()!.height + 1);
+    // Every seat control is a 44px touch target and no kbd hint shows.
+    for (const c of await page.locator('.seat-row:not(.head) :is(select, .faction-current, .seat-remove)').all()) expect((await c.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await expect(page.locator('kbd:visible, .kbd:visible')).toHaveCount(0);
+  });
+});

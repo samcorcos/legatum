@@ -610,8 +610,8 @@ impl DiplomacyState {
         let cut = breach.then_some((a, t));
         side_without(&self.relations, a, cut).contains(&t).then(|| {
             format!(
-                "{} is also allied to you through another Alliance: leave that Alliance first",
-                crate::scoring::team_label(state, t)
+                "You can't declare war on {} while you're both in the same Alliance. Leave that Alliance first.",
+                empire_label(state, t)
             )
         })
     }

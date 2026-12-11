@@ -68,6 +68,8 @@ for (const size of SIZES) {
     await expect.poll(() => cards.evaluateAll((nodes) => nodes.map((el) => el.getAttribute('data-tech')).sort()))
       .toEqual([...TECHS].sort());
     const node = (id: string) => tree.locator(`.tree-node[data-tech="${id}"]`);
+    // A phone keeps the chosen technology in a peek: Remove from queue is in its details.
+    const details = async () => { if (size.width < 700 && await page.locator('.tree-inspector:not([data-open])').count()) await page.locator('.tree-peek-toggle').click(); };
     await expect(node('Irrigation')).toBeInViewport({ ratio: .98 });
     // Five rows always fit: the tree never scrolls vertically, and every card shows all its benefits.
     const scroller = page.locator('.tree-scroll');
@@ -104,7 +106,10 @@ for (const size of SIZES) {
     await shot(page, size, '03-far-path-queued');
     // Back to the two-technology queue for the steps below.
     await node('Feudalism').click();
+    await details();
     await page.getByRole('button', { name: 'Remove Feudalism from the queue' }).click();
+    // The open details cover most of the list on a phone: close them before tapping the cards under them.
+    if (size.width < 700 && await page.locator('.tree-inspector[data-open]').count()) await page.locator('.tree-peek-toggle').click();
     await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); s.editOrders((o) => o.map((x) => x.type === 'SetResearchQueue' ? { ...x, techs: ['Masonry', 'Writing'] } : x)); });
     expect((await plan(page)).queue).toEqual(['Masonry', 'Writing']);
     // A mouse hover previews switching the path, and hovering the + button previews appending.
@@ -141,6 +146,7 @@ for (const size of SIZES) {
       await expect(page.locator('.tree-inspector')).toBeVisible();
     }
     await node('Writing').click();
+    await details();
     await page.getByRole('button', { name: 'Remove Writing from the queue' }).click();
     expect((await plan(page)).queue).not.toContain('Engineering');
     await page.keyboard.press('Escape');

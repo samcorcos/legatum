@@ -1,4 +1,5 @@
 // The battle forecast for the selected unit at a target tile, with its cards: the forecast, a city assault's pooled fight, a combined field-unit forecast, and a mounted archer's shot beside its charge.
+import { coarsePointer } from '../ui/useCoarsePointer';
 import { useMemo, useRef } from 'react';
 import type {
   AlongsideAttack,
@@ -204,7 +205,7 @@ export function useBattlePreview(
     if (distance(ownSel.pos, target) > ownSel.range) {
       return `No shot from here: this unit shoots ${ownSel.range === 1 ? 'only at a target next to it' : `up to ${ownSel.range} tiles`}, and the target is ${distance(ownSel.pos, target)} tiles away. Right-click to charge it.`;
     }
-    if (!rangedEnemyAt(view, target)) return 'A shot hits only military units and cities. Right-click to ride onto it.';
+    if (!rangedEnemyAt(view, target)) return coarsePointer() ? 'A shot hits only military units and cities. Cancel the shot and tap it to ride onto it.' : 'A shot hits only military units and cities. Right-click to ride onto it.';
     return shotBlockReason(view, ownSel.pos, target, ownSel.kind);
   })();
   const shotForecast: BattleForecast | null = useMemo(() => {

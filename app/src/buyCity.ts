@@ -77,7 +77,7 @@ export function cityBuyTileLines(view: PlayerView, city: CityView): { key: strin
   if (mine) {
     // A capital is never for sale: its line is the fall above, not a price.
     if (!city.is_capital && !city.original_capital) {
-      out.push({ key: 'city-buy', text: mine.blocker ? `${/^Make Peace/.test(buyBlocker(view, city, mine)) ? '' : 'Not now: '}${buyBlocker(view, city, mine)}.` : `Buy for ${mine.price} Gold. Click the city to buy it.`, icon: 'yield-gold' });
+      out.push({ key: 'city-buy', text: mine.blocker ? `${/^Make Peace/.test(buyBlocker(view, city, mine)) ? '' : 'Not now: '}${buyBlocker(view, city, mine)}.` : `Buy for ${mine.price} Gold. Select the city to buy it.`, icon: 'yield-gold' });
     }
     return out;
   }

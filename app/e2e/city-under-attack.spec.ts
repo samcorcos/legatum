@@ -86,7 +86,7 @@ for (const size of SIZES) test.describe(`city under attack ${size.name}`, () => 
     await expect(card).toBeVisible();
     await expect(card).toContainText('Waypost Seven is under attack');
     await expect(card.locator('.siege-num')).toHaveText('200/200 health');
-    await expect(card.locator('.siege-who')).toContainText(/3 Spearmen from .+: about −\d+ health a turn/);
+    await expect(card.locator('.siege-who')).toContainText(/3 Spearmen from .+ are hitting the city for about \d+ health a turn\./);
     await expect(card.locator('.siege-forecast')).toHaveText(/^(Falls next turn|Holds about \d+ turns?) unless reinforced$/);
     await expect(card.getByRole('button', { name: 'Go to Waypost Seven' })).toBeVisible();
     const top = await dock.locator('.turn-body').evaluate((body) => [...body.children].find((c) => c.matches('.siege-alerts, .sidebar-turn-more, .seats, .city-list, .orders-box'))?.className);

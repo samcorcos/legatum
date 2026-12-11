@@ -1393,7 +1393,7 @@ fn declaring_war_on_a_team_tied_to_you_by_another_alliance_is_refused() {
     // 0 and 2 are both allied with 1: they are one side, so 0 cannot declare on 2.
     let s = alliance(&alliance(&rich(game(&[0, 1, 2])), 0, 1), 1, 2);
     let errors = validate_orders(&s, PlayerId(0), &[war(2)]);
-    assert!(errors[0].message.contains("another Alliance"), "{errors:?}");
+    assert!(errors[0].message.contains("same Alliance"), "{errors:?}");
     // A war on a direct ally whose Alliance is the only link is the betrayal, as before.
     let s = alliance(&rich(game(&[0, 1])), 0, 1);
     assert!(validate_orders(&s, PlayerId(0), &[betray(1)]).is_empty());

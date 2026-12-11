@@ -1,4 +1,5 @@
 // Player commands shared by the map, the action bar and keyboard shortcuts.
+import { coarsePointer } from './ui/useCoarsePointer';
 import { pledgesWithWar } from './rivalWin';
 import { atWar, peacefulAt, peacefulRangedAt, queueDiplomacy, unqueuedTeams, warDeclaration, warQueuedNow } from './diplomacy';
 import { isReadOnlyObserver, useGame } from './store';
@@ -276,7 +277,7 @@ export function rangedSelected(target: Hex) {
   if (lockedRangedRefusal(u)) return;
   if (distance(u.pos, target) > u.range) {
     // A mounted archer (the Keshig) can ride at the target instead: say so, never leave the player at a dead end.
-    st().set({ error: `Target is out of range: this unit reaches ${u.range} ${u.range === 1 ? 'tile' : 'tiles'}.${attacksInMelee(u.kind) ? ' Right-click it to charge instead.' : ''}` });
+    st().set({ error: `Target is out of range: this unit reaches ${u.range} ${u.range === 1 ? 'tile' : 'tiles'}.${attacksInMelee(u.kind) ? (coarsePointer() ? ' Cancel the shot and tap it to charge instead.' : ' Right-click it to charge instead.') : ''}` });
     feel.invalid();
     return;
   }

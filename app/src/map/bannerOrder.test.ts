@@ -29,6 +29,15 @@ describe('banner legibility', () => {
     expect(bannerUnitOverlapAlpha(cover, cityPos, false, [north], null, 7)).toBe(BANNER_FOCUS_ALPHA);
   });
 
+  it('keeps a banner whole on a touch screen unless a selected unit stands behind it', () => {
+    const cover = { x: 100, y: 50, w: 120, h: 40 };
+    const north = { id: 7, pos: { q: 5, r: 4 }, rect: { x: 140, y: 60, w: 28, h: 32 } };
+    expect(bannerUnitOverlapAlpha(cover, { q: 5, r: 5 }, false, [north], null, null, true)).toBe(1);
+    // A tap leaves no hover to lift a fade, so the last tapped tile does not fade it either.
+    expect(bannerUnitOverlapAlpha(cover, { q: 5, r: 5 }, false, [north], { q: 5, r: 4 }, null, true)).toBe(1);
+    expect(bannerUnitOverlapAlpha(cover, { q: 5, r: 5 }, false, [north], null, 7, true)).toBe(BANNER_FOCUS_ALPHA);
+  });
+
   it('includes a wounded painted miniature health bar in the unit overlap footprint', () => {
     const tw = 16;
     // Unit stands above the banner so its body clears y=100, but its dropped miniature health bar reaches below y=100.

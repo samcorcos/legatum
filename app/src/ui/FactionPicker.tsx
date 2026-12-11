@@ -12,6 +12,7 @@ import { Amounts } from './Amounts';
 import { MedallionRow, PieceCard, PortraitFrame, PortraitRoundel, StarDivider } from './premium';
 import { RANDOM_PORTRAIT_URL } from '../brand/ornaments';
 import { useCoarsePointer } from './useCoarsePointer';
+import { usePhoneLayout } from './usePhoneLayout';
 import './FactionPicker.css';
 
 function Pips({ label, value, max = 5 }: { label: string; value: number; max?: number }) {
@@ -40,6 +41,8 @@ export function FactionPicker({
 }) {
   const [open, setOpen] = useState(false);
   const touch = useCoarsePointer();
+  // Phone: a plain × leaves at the top; the primary, "Play as …", waits at the thumb.
+  const phone = usePhoneLayout();
   const choices: FactionChoice[] = ['Random', ...FACTIONS];
   const titleId = useId();
   const sheetId = useId();
@@ -125,9 +128,11 @@ export function FactionPicker({
             <Icon name="ui-check" size={14} className="ui-mark" />
             <span>Chosen: <strong>{shownName}</strong></span>
           </span>
-          <button className="btn primary fs-close" onClick={close} aria-label="Close faction picker">
-            Close {!touch && <Kbd>Return</Kbd>}
-          </button>
+          {phone
+            ? <button type="button" className="fs-close fs-x" onClick={close} aria-label="Close faction picker">×</button>
+            : <button className="btn primary fs-close" onClick={close} aria-label="Close faction picker">
+              Close {!touch && <Kbd>Return</Kbd>}
+            </button>}
         </header>
         <div className="fs-body">
           <div className="fs-gallery" role="listbox" aria-label={label}>
@@ -188,6 +193,9 @@ export function FactionPicker({
             <FactionSheetView faction={shown} sheetId={sheetId} />
           )}
         </div>
+        {phone && <footer className="fs-foot">
+          <button className="btn primary fs-confirm" onClick={close} data-testid="faction-play">{shown === 'Random' ? 'Play a random people' : `Play as ${shownName}`}</button>
+        </footer>}
       </dialog>
     </div>
   );

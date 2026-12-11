@@ -18,7 +18,7 @@ export function saveGameToFile() {
   try {
     const s = saveFile(client, views);
     // Serialize the envelope only; s.game stays an opaque string.
-    saveToFile(JSON.stringify(s), s.turn);
+    Promise.resolve(saveToFile(JSON.stringify(s), s.turn)).catch((e: unknown) => useGame.getState().set({ error: String(e) }));
   } catch (e) {
     useGame.getState().set({ error: String(e) });
   }
@@ -146,7 +146,7 @@ export function GameMenu() {
             </>
           )}
           <button onClick={() => (setOpen(false), setSettingsOpen(true))}>Settings</button>
-          <button onClick={() => (trigger.current?.focus(), setOpen(false), openGuide())}>How to Play (?)</button>
+          <button onClick={() => (trigger.current?.focus(), setOpen(false), openGuide())}>How to Play <span className="menu-key">(?)</span></button>
           {godView && <button onClick={() => (trigger.current?.focus(), set({ techOpen: true }), setOpen(false))}>Research</button>}
           <hr />
           {kind === 'remote' ? (

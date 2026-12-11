@@ -17,6 +17,7 @@ import { pendingResearchQueue } from '../orders';
 import { advisorSuggestion, eraEntryFromReport, practiceKind, useAdvisor, type AdvisorTarget, type PracticeKind } from './advisorModel';
 import { useCoarsePointer } from './useCoarsePointer';
 import { PHONE_LAYOUT_QUERY, usePhoneLayout } from './usePhoneLayout';
+import { OnOffRow } from './OnOffRow';
 import './Advisor.css';
 
 function productionCard(value?: string): HTMLElement | null {
@@ -184,8 +185,11 @@ function targetRect(target: AdvisorTarget): { x: number; y: number; width: numbe
   if (!r || !r.width || !r.height || r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) return null;
   const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
   if (!hit || !(el === hit || el?.contains(hit))) return null;
-  const pad = 6;
-  return { x: r.x - pad, y: r.y - pad, width: r.width + pad * 2, height: r.height + pad * 2, tile: false };
+  // The ring stays on screen: a control at the window's edge (a phone's End turn) gets a thinner gap on that side.
+  const pad = 6, edge = 3;
+  const left = Math.max(edge, r.x - pad), top = Math.max(edge, r.y - pad);
+  const right = Math.min(innerWidth - edge, r.right + pad), bottom = Math.min(innerHeight - edge, r.bottom + pad);
+  return { x: left, y: top, width: Math.max(right - left, r.width), height: Math.max(bottom - top, r.height), tile: false };
 }
 
 /** A unit's controls that only its full card has: a phone's short unit sheet shows found, fortify, explore and skip. */
@@ -265,7 +269,10 @@ export function AdvisorRing({ target, still, placed, onTargetKind }: { target: A
       if (!el && onPhone && UNIT_CARD_CONTROLS.has(target.name)) document.querySelector<HTMLElement>('.phone-sheet[data-peek] .phone-sheet-grip')?.click();
       // A tree node, or a build card in a phone's sheet, can sit cut off at the edge of its own scroll area while still inside the window.
       const box = el?.closest('.tree-scroll, .phone-sheet-body')?.getBoundingClientRect();
-      const clipped = !!box && !!r && (r.top < box.top || r.bottom > box.bottom || r.left < box.left || r.right > box.right);
+      // A city's pinned head (phone sheet) covers the top of its own scroll area too.
+      const head = el && !el.closest('.cp-head') ? el.closest('.phone-sheet-body')?.querySelector<HTMLElement>('.cp-head') : null;
+      const pinned = head && getComputedStyle(head).position === 'sticky' ? head.getBoundingClientRect() : null;
+      const clipped = !!box && !!r && (r.top < box.top || r.bottom > box.bottom || r.left < box.left || r.right > box.right || (!!pinned && r.top < pinned.bottom));
       if (el && r && (r.top < 0 || r.bottom > innerHeight || clipped || !targetRect(target))) el.scrollIntoView({ block: clipped ? 'nearest' : 'center', inline: 'nearest' });
     };
     const scrolls = (onPhone ? [150, 600] : [150]).map((delay) => window.setTimeout(bringIntoView, delay));
@@ -340,6 +347,7 @@ export function Advisor() {
   const humans = useGame((s) => s.humans);
   const selection = useGame((s) => s.selection);
   const mode = useGame((s) => s.mode);
+  const pingArmed = useGame((s) => s.pingMode);
   const techOpen = useGame((s) => s.techOpen);
   const report = useGame((s) => s.report);
   const reportHistory = useGame((s) => s.reportHistory);
@@ -377,7 +385,7 @@ export function Advisor() {
     ?? document.querySelector<HTMLElement>('.phone-turn-dock button[aria-label^="Next decision"]')?.textContent?.trim() ?? undefined;
   // Nothing to plan while the card is hidden (a takeover, the Guide, a paused game): the plan runs the engine.
   const advice = view && !hidden ? advisorSuggestion({ view, orders: orders[seat] ?? [], errors: errors[seat], selection,
-    humans: humans.length, remote: client?.kind === 'remote', canPing: useGame.getState().canPing(), canSuggestDeal: canQuoteDeal(client), discoveryTurn, yieldsVisible: overlays.yields, touch, phone, touchQueue, techOpen, mode, turnLabel, placingTile, placingBuild, local: useGame.getState(),
+    humans: humans.length, remote: client?.kind === 'remote', canPing: useGame.getState().canPing(), pingArmed, canSuggestDeal: canQuoteDeal(client), discoveryTurn, yieldsVisible: overlays.yields, touch, phone, touchQueue, techOpen, mode, turnLabel, placingTile, placingBuild, local: useGame.getState(),
     researchQueueDrained: report?.events[seat]?.some((event) => event.type === 'ResearchQueueAdvanced' && event.player === view.me && event.next === null),
     events: report?.turn === view.turn - 1 ? report.events[seat] : [],
     eraUp: eraEntryFromReport(report, view, seat, reportHistory),
@@ -399,6 +407,7 @@ export function Advisor() {
   useEffect(() => { if (tipKey && view) noteTip(tipKey, view.turn); }, [tipKey, view?.turn, noteTip]);
   const showing = !hidden && suggestion ? suggestion.id : null;
   useEffect(() => { useAdvisor.setState({ showing }); return () => useAdvisor.setState({ showing: null }); }, [showing]);
+  useEffect(() => { useAdvisor.setState({ quiet: hidden }); return () => useAdvisor.setState({ quiet: true }); }, [hidden]);
   const [modal, setModal] = useState<HTMLDialogElement | null>(null);
   useEffect(() => {
     if (!techOpen) { setModal(null); return; }
@@ -619,8 +628,10 @@ export function AdvisorSettings() {
   const practised = Object.values(practice).some((n) => (n ?? 0) > 0);
   const [reset, setReset] = useState(false);
   useEffect(() => { if (!reset) return; const t = window.setTimeout(() => setReset(false), 2500); return () => window.clearTimeout(t); }, [reset]);
+  const phone = usePhoneLayout();
   return <div className="hint-settings" onKeyDown={(e) => { if (e.key !== 'Escape') e.stopPropagation(); }}>
-    <label><input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />Show the advisor</label>
+    {phone ? <OnOffRow label="Show the advisor" on={enabled} set={setEnabled} />
+      : <label><input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />Show the advisor</label>}
     <div className="hint-settings-foot"><span>On by default. Steps you already know, like moving a unit, stop showing after a few turns.</span>
       {practised ? <button onClick={() => { resetPractice(); setReset(true); }}>Show every step again</button>
         : reset && <span role="status">Every step will show again.</span>}</div>

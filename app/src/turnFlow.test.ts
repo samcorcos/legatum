@@ -243,7 +243,7 @@ it('treats a blocked-only queue as a pending city decision until a valid build i
   city.detail!.producing = null;
   city.detail!.production_queue = [{ kind: 'Unit', unit: 'Settler' }];
   // Say what the queue waits for; it isn't empty, and "choose a build" would be wrong.
-  const decision = { kind: 'city', id: city.id, label: `${city.name}: queue waiting (Settler needs population 2)` };
+  const decision = { kind: 'city', id: city.id, label: `${city.name} can't start its Settler: it needs population 2` };
   expect(pendingDecisions(view, [])).toContainEqual(decision);
   const orders: Order[] = [{ type: 'SetProductionQueue', city: city.id, queue: [{ kind: 'Unit', unit: 'Spearman' }, ...city.detail!.production_queue] }];
   expect(pendingDecisions(view, orders)).not.toContainEqual(decision);
@@ -251,7 +251,7 @@ it('treats a blocked-only queue as a pending city decision until a valid build i
   expect(pendingDecisions(view, [])).toContainEqual(decision);
   city.population = 2;
   city.detail!.production_queue = [{ kind: 'Unit', unit: 'Spearman' }];
-  expect(pendingDecisions(view, [])).toContainEqual({ ...decision, label: `${city.name}: queue waiting (no room for the Spearman)` });
+  expect(pendingDecisions(view, [])).toContainEqual({ ...decision, label: `${city.name} can't start its Spearman: no room for it` });
   city.detail!.production_queue = [];
   expect(pendingDecisions(view, [])).toContainEqual({ ...decision, label: `Choose what ${city.name} builds` });
 });

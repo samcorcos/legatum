@@ -216,7 +216,7 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
 
 test.describe('phone lens chooser', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-  test('shows the inline Yields key and remembers the overlay when switching lenses', async ({ page }) => {
+  test('shows the Yields note and remembers the overlay when switching lenses', async ({ page }) => {
     await startWithAdvisor(page);
     const group = page.getByRole('radiogroup', { name: 'Map lens', exact: true });
     const toggle = page.getByRole('button', { name: /^Lens: / });
@@ -224,13 +224,13 @@ test.describe('phone lens chooser', () => {
     const box = overlayBox(page, 'Yields');
     await box.tap();
     await expect(box).toBeChecked();
-    await expect(page.locator('.lens-yield-line')).toHaveText(yieldLegend);
+    await expect(page.getByTestId('lens-note')).toHaveText(yieldLegend);
     await group.getByRole('radio', { name: 'Settle', exact: true }).tap();
     await expect(toggle).toHaveText('Lens: Settle · Yields');
     await expect(group).toBeHidden();
     await toggle.tap();
     await expect(box).toBeChecked();
-    await expect(page.locator('.lens-yield-line')).toHaveText(yieldLegend);
+    await expect(page.getByTestId('lens-note')).toHaveText(yieldLegend);
   });
 });
 

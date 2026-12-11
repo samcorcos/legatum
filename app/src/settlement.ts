@@ -74,7 +74,7 @@ export function foundCityBlocker(view: PlayerView, pos: Hex): string | null {
     const gap = minCityGap(view.players.find((p) => p.id === view.me)?.faction ?? 'Athens');
     const near = blocker.TooClose;
     // The first Settler is trained in its capital: the refusal also says what to do next (UX review, 2026-11-21).
-    return near.distance === 0 ? `${near.city} already stands here. Right-click a tile at least ${gap + 1} tiles away to move there. The Best spot is a good choice.` : `Too close to ${near.city}: cities must be at least ${gap + 1} tiles apart.`;
+    return near.distance === 0 ? `${near.city} already stands here. Move it to a tile at least ${gap + 1} tiles away. The Best spot is a good choice.` : `Too close to ${near.city}: cities must be at least ${gap + 1} tiles apart.`;
   }
   return null;
 }

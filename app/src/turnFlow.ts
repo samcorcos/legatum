@@ -27,18 +27,19 @@ export type PendingDecision = DecisionTarget & { label: string; issue?: string; 
   /** The city's build was refused this turn ("Musketman can't start: No Niter to spare"): choose another. */
   refused?: string };
 
-/** Why a retained queue head can't start: core's placement blockers (population, spawn room). */
+/** Why a retained queue head can't start (core's placement blockers: population, spawn room), as a short row. */
 function waitingReason(city: CityView, item: ProductionItem, faction?: Faction): string {
   const name = itemName(item, faction);
-  if (item.kind === 'Unit' && item.unit === 'Settler' && city.population < 2) return `${name} needs population 2`;
-  return item.kind === 'Unit' ? `no room for the ${name}` : `${name} is blocked`;
+  const why = item.kind === 'Unit' && item.unit === 'Settler' && city.population < 2 ? 'it needs population 2'
+    : item.kind === 'Unit' ? 'no room for it' : 'choose another build';
+  return `${city.name} can't start its ${name}: ${why}`;
 }
 
 /** An idle city chooses a build; a waiting queue says what it waits for. */
 function cityDecisionLabel(view: PlayerView, city: CityView, orders: Order[]): string {
   const waiting = productionQueue(orders, city.id, city.detail?.producing ?? null, city.detail?.production_queue)[0];
   const faction = view.players.find((p) => p.id === city.owner)?.faction;
-  return waiting ? `${city.name}: queue waiting (${waitingReason(city, waiting, faction)})` : `Choose what ${city.name} builds`;
+  return waiting ? waitingReason(city, waiting, faction) : `Choose what ${city.name} builds`;
 }
 
 /**

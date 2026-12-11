@@ -3460,6 +3460,8 @@ dialog.tech-modal::backdrop {
 }
 .report-turn { min-width: 4.5em; text-align: center; font: 600 13px/1 var(--sans); letter-spacing: 0.06em; }
 .report-step { min-width: 28px; min-height: 28px; font-size: 11px; }
+/* A stepper with nowhere to go reads as plain muted ink (no fill, no frame), never as a live button. */
+.report-step:disabled { color: var(--muted); background: transparent; border-color: transparent; box-shadow: none; }
 .report-foot {
   padding: 8px 16px 12px;
   font-size: 11px;
