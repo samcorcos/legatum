@@ -246,7 +246,9 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     [{ instruction: 'Click Cities at the top.', key: 'C', target: control('cities') }], 0);
   if (!ctx.selection && ctx.canPing && v.turn >= 3 && available('teamPing')) return lesson('teamPing', 'Mark a place for your teammate',
     'Ping marks a tile for your human teammates until the turn ends.',
-    [{ instruction: `${click} Ping, then a tile on the map.`, key: ctx.touch ? undefined : 'P', target: control('ping') }], 0);
+    // Once Ping is armed its button reads Cancel ping: the ring leaves it, and the step names the map tap.
+    [{ instruction: `${click} Ping, then a tile on the map.`, key: ctx.touch ? undefined : 'P', target: control('ping') },
+      { instruction: `${click} a tile on the map.`, target: null }], ctx.pingArmed ? 1 : 0);
   const teamHasNoGold = (team: number) => v.players.some((p) => p.team === team && p.alive && isNoGoldPlayer(v, p.id));
   const metRival = v.diplomacy?.met?.find((team) =>
     team !== v.team && v.players.some((p) => p.team === team && p.alive));

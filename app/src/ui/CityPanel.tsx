@@ -165,6 +165,8 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   const [flash, setFlash] = useState<{ city: number; key: string; label: string } | null>(null);
   // Shift+click Build queues with a mouse; a device with a touch screen (even beside a trackpad) keeps a + Queue button per card.
   const touch = useCoarsePointer(true);
+  // Words follow the main pointer: a finger taps, a mouse clicks.
+  const tap = useCoarsePointer();
   const flashTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(flashTimer.current), []);
   // Queueing grows the queue list above the build cards. Whatever the pointer was on keeps its place: the panel
@@ -976,7 +978,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   if (!peek && place?.city === city.id) {
     if (place.intent === 'tile') return <section className="panel city-panel city-placement" aria-label="Choose a tile to buy" data-testid="city-placement">
       <p className="city-placement-kicker">{city.name} · Buy a tile</p>
-      <p className="city-placement-instruction">Click a highlighted tile to buy it for {city.name}</p>
+      <p className="city-placement-instruction">{tap ? 'Tap' : 'Click'} a highlighted tile to buy it for {city.name}</p>
       <p className="city-placement-note"><Amounts text={`You have ${tilePurchasePreview(city, view, orders, errors).funds} Gold. A greyed price costs more than that.`} /></p>
       <button type="button" className="btn city-placement-cancel" onClick={() => useGame.getState().set({ place: null })}>Cancel <kbd>Esc</kbd></button>
     </section>;
@@ -984,8 +986,8 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
     const named = theName(name);
     return <section className="panel city-panel city-placement" aria-label="Choose a build tile" data-testid="city-placement">
       <p className="city-placement-kicker">{city.name} · {place.intent === 'buy' ? 'Buy' : place.intent === 'queue' ? 'Queue' : 'Build'} {named}</p>
-      <p className="city-placement-instruction">Choose a tile for {named}: click a highlighted tile near {city.name}</p>
-      <p className="city-placement-note">Hover a highlighted tile to see what it gives up.</p>
+      <p className="city-placement-instruction">Choose a tile for {named}: {tap ? 'tap' : 'click'} a highlighted tile near {city.name}</p>
+      {!tap && <p className="city-placement-note">Hover a highlighted tile to see what it gives up.</p>}
       <button type="button" className="btn city-placement-cancel" onClick={() => useGame.getState().set({ place: null })}>Cancel <kbd>Esc</kbd></button>
     </section>;
   }

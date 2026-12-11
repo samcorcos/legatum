@@ -366,7 +366,8 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, race }: { phoneDe
         label says (the CTA's decision, as on desktop), not to whatever follows the selection. */}
     <button className={`btn${cta.kind === 'todo' && !stepBack ? ' primary' : ''}`} onClick={() => (cta.kind === 'todo' ? cta.onClick() : nextDecision())} aria-label={`Next decision: ${cta.label}`}
       disabled={!!busy || view.finished || eliminated || disconnected}>
-      {cta.kind !== 'todo' ? 'Next' : `Next: ${next?.kind === 'diplomacy' ? 'Offer' : next?.kind === 'city' ? 'Build' : next?.kind === 'research' ? 'Research' : next?.kind === 'freeTechs' ? 'Technologies' : next?.kind === 'promotion' ? 'Promote' : 'Unit'}`}
+      {/* Two short lines, so the decision's name is never cut on a narrow phone. */}
+      {cta.kind !== 'todo' ? 'Next' : <><span className="dock-kicker">Next:</span> <span className="dock-what">{next?.kind === 'diplomacy' ? 'Offer' : next?.kind === 'city' ? 'Build' : next?.kind === 'research' ? 'Research' : next?.kind === 'freeTechs' ? 'Free tech' : next?.kind === 'promotion' ? 'Promote' : 'Unit'}</span></>}
     </button>
     <button className={`btn${cta.kind === 'todo' || stepBack ? '' : ' primary'}`} onClick={readyAndPass}
       disabled={!!busy || view.finished || disconnected || (eliminated && !observerCanAdvance) || resolvingToEnd}>

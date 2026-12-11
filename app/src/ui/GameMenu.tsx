@@ -146,7 +146,7 @@ export function GameMenu() {
             </>
           )}
           <button onClick={() => (setOpen(false), setSettingsOpen(true))}>Settings</button>
-          <button onClick={() => (trigger.current?.focus(), setOpen(false), openGuide())}>How to Play (?)</button>
+          <button onClick={() => (trigger.current?.focus(), setOpen(false), openGuide())}>How to Play <span className="menu-key">(?)</span></button>
           {godView && <button onClick={() => (trigger.current?.focus(), set({ techOpen: true }), setOpen(false))}>Research</button>}
           <hr />
           {kind === 'remote' ? (
