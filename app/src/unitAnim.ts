@@ -27,6 +27,8 @@ export interface UnitAnimMeta {
   figureHeightFrac?: number;
   /** Pivot-centred width of the widest idle or move silhouette, as a fraction of cell width. */
   figureWidthFrac?: number;
+  /** Optional visual scale multiplier calibrated against Spearman body height (#1475), applied around the ground pivot across all cycles. */
+  displayScale?: number;
   facings: UnitAnimFacing[];
   frames: number;
   cycles: Partial<Record<UnitAnimCycle, UnitAnimCycleMeta>>;

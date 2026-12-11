@@ -44,5 +44,6 @@
       "attackKind": "ranged"
     }
   },
-  "figureWidthFrac": 0.8594
+  "figureWidthFrac": 0.8594,
+  "displayScale": 0.78
 }
