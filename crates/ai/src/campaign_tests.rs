@@ -977,3 +977,82 @@ fn player_campaign_sends_a_member_kept_in_its_city() {
         "the member in its own city marches: {orders:?}"
     );
 }
+
+#[test]
+fn fogged_sighting_prefers_any_chargers_clear_ring_two_tile_over_an_adjacent_one() {
+    // Forest closes every adjacent tile but the east ones, so from the west only a tile beside
+    // the city sees it. The first charger (west) can reach such a tile; the second (east) can
+    // reach a clear tile two out. The sighting goes two out: no unit takes the city shot.
+    let west = Hex::new(12, 8);
+    let east = Hex::new(17, 8);
+    let open: Vec<Hex> = TARGET
+        .ring(1)
+        .into_iter()
+        .filter(|h| h.distance(east) <= 2)
+        .collect();
+    let mut b = ViewBuilder::new(30, 16)
+        .city(1, ME, Hex::new(3, 8), 3)
+        .city(9, ENEMY, TARGET, 2)
+        .unit(1, ME, UnitKind::Spearman, west)
+        .unit(2, ME, UnitKind::Spearman, east);
+    for h in TARGET.ring(1) {
+        if !open.contains(&h) {
+            b = b.terrain(h, Terrain::Forest);
+        }
+    }
+    let mut view = b.build();
+    for h in TARGET.within(3) {
+        if let Some(i) = view.index(h) {
+            view.tiles[i].visible = false;
+        }
+    }
+    view.cities
+        .iter_mut()
+        .find(|c| c.pos == TARGET)
+        .unwrap()
+        .visible = false;
+    let mut p = planner(&view);
+    let army = p.ctx.own_units.clone();
+    let (a, b) = (army[0], army[1]);
+    assert!(
+        TARGET
+            .ring(2)
+            .into_iter()
+            .filter(|h| p.reaches_this_turn(a, *h))
+            .all(|h| !p.sees_city_from(h, TARGET)),
+        "the west charger has no clear tile two out"
+    );
+    assert!(
+        TARGET
+            .ring(1)
+            .into_iter()
+            .any(|h| p.reaches_this_turn(a, h)),
+        "the west charger can reach a tile beside the city"
+    );
+    assert!(
+        TARGET
+            .ring(2)
+            .into_iter()
+            .any(|h| p.reaches_this_turn(b, h) && p.sees_city_from(h, TARGET)),
+        "the east charger can reach a clear tile two out"
+    );
+    p.campaign(&army);
+    let moves: Vec<Hex> = p
+        .orders
+        .iter()
+        .filter_map(|o| match o {
+            Order::MoveUnit { to, .. } => Some(*to),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        moves.iter().all(|to| to.distance(TARGET) >= 2),
+        "no unit steps beside the city while a clear tile two out is reachable: {moves:?}"
+    );
+    assert!(
+        moves
+            .iter()
+            .any(|to| to.distance(TARGET) == 2 && p.sees_city_from(*to, TARGET)),
+        "one charger takes the clear sighting two out: {moves:?}"
+    );
+}
