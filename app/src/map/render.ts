@@ -1356,7 +1356,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   }
 
   // A ribbon that would cover another unit (its roundel or figure) waits for open ground, like one under a city banner;
-  // the selected or hovered veteran always shows its name, drawn last.
+  // the selected or hovered veteran shows its name over a neighbour, drawn last (a city banner still hides it: `nameRoom`).
   const focusRibbon = (r: VeteranRibbon) => r.id === inp.selectedUnit || (inp.hover != null && r.pos.q === inp.hover.q && r.pos.r === inp.hover.r);
   for (const r of [...ribbons].sort((a, b) => Number(focusRibbon(a)) - Number(focusRibbon(b)))) {
     const layout = veteranNameLayout(ctx, look, r.name, r.x, r.top, r.w, r.hexPx);
