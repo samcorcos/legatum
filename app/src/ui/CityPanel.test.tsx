@@ -111,8 +111,9 @@ it('shows public identity but no remembered city health or population under fog'
   expect(container.textContent).toContain('Waypost Seven');
   expect(container.querySelector('.cp-meta')).toBeNull();
   expect(container.querySelector('[data-testid="city-fire"]')).toBeNull();
+  expect(container.querySelector('[data-testid="city-fog-walls"]')?.textContent).toBe('Walls I. ');
   act(() => root.render(<TileCard view={view} hex={city.pos} />));
-  expect(container.textContent).toContain('Waypost Seven · out of sight');
+  expect(container.textContent).toContain('Waypost Seven · Walls I · out of sight');
   expect(container.textContent).not.toContain('pop 7');
   expect(container.textContent).not.toContain('strength 99');
   expect(container.querySelector('[data-testid="city-fire"]')).toBeNull();
