@@ -260,7 +260,7 @@ test(`${look} look: faction sheet cards stay readable without horizontal spill o
   await page.setViewportSize({ width: 390, height: 844 });
   await openTitle(page);
   await page.getByRole('button', { name: /^Single Player/ }).click();
-  await page.getByRole('button', { name: /^Seat 1 faction:/ }).click();
+  await page.getByRole('button', { name: /^Your faction:/ }).click();
   const stage = page.locator('dialog[data-testid="faction-stage"][open]');
   await expect(stage).toBeVisible();
   await stage.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));

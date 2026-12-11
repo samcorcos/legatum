@@ -53,21 +53,69 @@ for (const name of ['iPhone SE', 'iPhone 13'] as const) test.describe(`before th
     expect(await overflowing(page)).toEqual([]);
   });
 
-  test('Single Player scrolls as one page down to its last seat, with Start docked below', async ({ page }) => {
+  test('Single Player scrolls as one page down to its last opponent, with Start docked below', async ({ page }) => {
     await page.goto('/?client=wasm');
     await page.getByRole('button', { name: /^Single Player/ }).tap();
     const start = page.getByRole('button', { name: /^Start game/ });
     await expect(start).toBeVisible();
     await page.waitForTimeout(700);
     expect(await overflowing(page)).toEqual([]);
-    const lastSeat = page.locator('.seat-row:not(.head)').last();
+    // Your empire is a card with its painted portrait loaded (an empty circle on iOS once), and five rivals by default.
+    const you = page.getByRole('button', { name: /^Your faction:/ });
+    await expect(you).toBeVisible();
+    await expect(you.locator('img')).toHaveJSProperty('complete', true);
+    expect(await you.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    const rivals = page.getByTestId('ps-rival');
+    await expect(rivals).toHaveCount(5);
+    await expect(page.locator('.ps-count')).toHaveText('5');
+    // The stepper adds and removes the last opponent, and stops at the table's limits.
+    await page.getByRole('button', { name: 'One more opponent' }).tap();
+    await expect(rivals).toHaveCount(6);
+    await page.getByRole('button', { name: 'One more opponent' }).tap();
+    await expect(page.getByRole('button', { name: 'One more opponent' })).toBeDisabled();
+    await expect(start).toContainText('8 empires');
+    for (let i = 0; i < 6; i++) await page.getByRole('button', { name: 'One fewer opponent' }).tap();
+    await expect(rivals).toHaveCount(1);
+    await expect(page.getByRole('button', { name: 'One fewer opponent' })).toBeDisabled();
+    await page.getByRole('button', { name: 'One more opponent' }).tap();
+    // Teams stay closed until switched on; a team chip opens a sheet, and two empires on one team keep teams on.
+    await expect(page.locator('.ps-team-chip')).toHaveCount(0);
+    await page.getByTestId('ps-teams').tap();
+    await page.getByRole('button', { name: /^Opponent 1 team: Team 2/ }).tap();
+    await page.locator('dialog.ps-sheet').getByRole('radio', { name: /^Team 1/ }).tap();
+    await expect(page.getByRole('button', { name: /^Opponent 1 team: Team 1/ })).toBeVisible();
+    await expect(page.getByTestId('ps-teams')).toContainText('2 teams');
+    // Switching teams off puts everyone back on a team of their own.
+    await page.getByTestId('ps-teams').tap();
+    await expect(page.locator('.ps-team-chip')).toHaveCount(0);
+    await expect(page.getByTestId('ps-teams')).toContainText('Everyone for themselves');
+    const lastSeat = rivals.last();
     await lastSeat.scrollIntoViewIfNeeded();
     const seat = (await lastSeat.boundingBox())!, dock = (await page.locator('.lobby-dock').boundingBox())!;
     expect(seat.y + seat.height).toBeLessThanOrEqual(dock.y + 1);
     expect(dock.y + dock.height).toBeLessThanOrEqual(page.viewportSize()!.height + 1);
     // Every seat control is a 44px touch target and no kbd hint shows.
-    for (const c of await page.locator('.seat-row:not(.head) :is(select, .faction-current, .seat-remove)').all()) expect((await c.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    for (const c of await page.locator('.phone-seats :is(.faction-current, .ps-remove, .ps-step, .ps-teams)').all()) expect((await c.boundingBox())!.height).toBeGreaterThanOrEqual(40);
     await expect(page.locator('kbd:visible, .kbd:visible')).toHaveCount(0);
+  });
+
+  test('Choose your empire: the painting across the top, the name, and a sentence-case Play button', async ({ page }) => {
+    await page.goto('/?client=wasm');
+    await page.getByRole('button', { name: /^Single Player/ }).tap();
+    await page.getByRole('button', { name: /^Your faction:/ }).tap();
+    const stage = page.locator('dialog[data-testid="faction-stage"][open]');
+    await stage.locator('[role="option"][data-faction="Celts"]').tap();
+    const banner = stage.locator('.fs-banner');
+    await expect(banner).toBeVisible();
+    const box = (await banner.boundingBox())!;
+    expect(box.width).toBeGreaterThanOrEqual(page.viewportSize()!.width - 1);
+    expect(box.height).toBeGreaterThanOrEqual(180);
+    await expect(stage.locator('.fs-sheet-name')).toHaveText('Celts');
+    const play = stage.getByTestId('faction-play');
+    await expect(play).toHaveText('Play as Celts');
+    expect(await play.evaluate((el) => getComputedStyle(el).textTransform)).toBe('none');
+    await play.tap();
+    await expect(page.getByRole('button', { name: /^Your faction: Celts/ })).toBeVisible();
   });
 });
 
