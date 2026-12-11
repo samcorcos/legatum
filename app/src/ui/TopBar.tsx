@@ -161,7 +161,7 @@ export function TopBar() {
             <>
               <BreakdownTable b={e.science_per_turn} title="Science per turn" />
               {decadence > 0 && mePublic && <DecadenceNote percent={decadence} lead={mePublic.lead_percent ?? 0} />}
-              <div className="bd-note"><Amount n={r.progress} unit="Science" /> stored toward research.</div>
+              <div className="bd-note"><Amount n={r.progress} unit="Science" /> {treatiseNotice(view) ? 'stored; it goes to your Treatise first.' : 'stored toward research.'}</div>
               {treatiseNotice(view) && <div className="bd-note">{treatiseNotice(view)}</div>}
               {noScience && <div className="bd-note"><Amounts text={noScience} /></div>}
             </>
