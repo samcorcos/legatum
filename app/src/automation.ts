@@ -1,5 +1,5 @@
 import type { CityBuildFocus, Order, PlayerView, UnitView } from './types';
-import { pendingUnitOrder } from './orders';
+import { pendingUnitOrder, UNIT_ACTIONS } from './orders';
 import { loadedWasmModule } from './wasmClient';
 
 export const STOP_REASON = {
@@ -27,7 +27,8 @@ export async function addAutomatedOrders(view: PlayerView, orders: Order[]): Pro
   const wasm = await loadWasmModule();
   const json = JSON.stringify(view);
   const ids = new Set(units.map((u) => u.id));
-  return [...orders.filter((o) => !('unit' in o && ids.has(o.unit))), ...units.map((u): Order =>
+  // Drop only the automated unit's turn action so free orders (PromoteUnit, RenameUnit) survive End turn (#1535).
+  return [...orders.filter((o) => !(UNIT_ACTIONS.has(o.type) && 'unit' in o && ids.has(o.unit))), ...units.map((u): Order =>
     (JSON.parse(wasm.explore_step(json, u.id)) as Order | null) ?? { type: 'SetAutomation', unit: u.id, automation: null, stop_reason: 'Complete' })];
 }
 
