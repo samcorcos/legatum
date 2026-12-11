@@ -283,7 +283,7 @@ says whether it is on.
     `DiplomacyView::deals`, so `deals: false` simulations and pins are unchanged): values 30-turn resource leases from
     `supply_value::own_gain` / `own_loss` with a strict `bid < ask` spread (marginal bid `40` Gold/PPT capped at
     `240`/unit, `0` for unwanted surplus or after pending/same-turn accepted buys in `resource_bought_committed`; ask
-    `max(45, 50 * own_loss)` per unit, `85%` for peaceful allies, `0` for warring-ally aid; refused to threats,
+    `max(50, 50 * own_loss)` per unit, `85%` for peaceful allies, `0` for warring-ally aid; refused to threats,
     runaway leaders, betrayers, and enemies of our living allies), reading exportability from core
     `DiplomacyView::spare_supply` minus pending/same-turn `resource_committed`. Standalone `TreatyKind::Trade` uses an
     asymmetric `70%` incoming / `100%` outgoing GPT spread (`trade_gpt_value`: `21` vs `30` lump Gold per GPT) and

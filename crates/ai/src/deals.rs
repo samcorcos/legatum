@@ -219,10 +219,11 @@ pub const GPT_DISCOUNT_PERCENT: i32 = 80;
 pub const TRADE_INCOMING_GPT_PERCENT: i32 = 70;
 /// Standalone Trade outgoing GPT valuation (100%: 30 lump Gold per 1 GPT over 30 turns).
 pub const TRADE_OUTGOING_GPT_PERCENT: i32 = 100;
-/// What one Production a turn is worth over a 30-turn lease, in lump-sum Gold: 30 turns at the
-/// tile score's exchange rate (Production 3 : Gold 2, so 1.5 Gold per Production) is 45 Gold. The
-/// bid sits just under it and the ask just over it, so both sides of a lease gain. A supplied
-/// Forge (+3 Production a turn) is worth about 120 Gold to a buyer (4 Gold a turn), not 36.
+// What one Production a turn is worth over a 30-turn lease, in lump-sum Gold: 30 turns at the
+// tile score's exchange rate (Production 3 : Gold 2, so 1.5 Gold per Production) is 45 Gold. The
+// bid sits just under it and the ask just over it, so both sides of a lease gain: an idle Iron
+// building worth 3-4 Production a turn is bid 120-160 Gold (4-5 Gold a turn), not 36-48.
+
 /// Lump-sum Gold per Production/turn of unmet demand the AI will bid for a 30-turn resource lease.
 const RESOURCE_BUY_GOLD_PER_PPT: i32 = 40;
 /// Maximum lump-sum Gold bid per unit of strategic supply (a Research Lab's 6 Production a turn).
@@ -231,10 +232,10 @@ const MAX_RESOURCE_BUY_UNIT_GOLD: i32 = 240;
 /// (strictly above `RESOURCE_BUY_GOLD_PER_PPT` so `bid < ask` holds in every state).
 const RESOURCE_SELL_GOLD_PER_PPT: i32 = 50;
 /// Minimum lump-sum Gold per unit the AI asks when exporting strategic supply to a non-ally: one
-/// Production a turn for the lease (spare supply today can still feed a building it starts later).
-pub const RESOURCE_ASK_FLOOR_GOLD: i32 = 45;
-/// Friendly ask discount for a peaceful Ally (85%: 42 Gold per Production a turn, still strictly
-/// above `RESOURCE_BUY_GOLD_PER_PPT`).
+/// Production a turn at the ask rate (spare supply today can still feed a building started later).
+pub const RESOURCE_ASK_FLOOR_GOLD: i32 = RESOURCE_SELL_GOLD_PER_PPT;
+/// Friendly ask discount for a peaceful Ally (85%: 42 Gold per Production a turn and a 42 Gold
+/// floor, both still strictly above `RESOURCE_BUY_GOLD_PER_PPT`).
 const ALLY_ASK_DISCOUNT_PERCENT: i32 = 85;
 /// Maximum share of free Gold an AI spends on a standalone Trade (buying resources or lending).
 const TRADE_PAY_PERCENT: i32 = 25;

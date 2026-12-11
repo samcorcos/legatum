@@ -14,8 +14,8 @@ almost all 1 Gold a turn or 24-48 Gold; humans accepted about 1 in 10 and ignore
 rest. AI-to-AI buy offers at the same prices were accepted about 1 in 20.
 
 Fix: bid 40 and ask 50 Gold per Production a turn (one Production a turn for the lease is 45 Gold
-at the tile-score rate, so the bid sits just under fair value and the ask just over), ask floor 45,
-per-unit bid cap 240 (a Research Lab's 6), ally discount 85% so the ally ask (42) stays above the
-bid. An idle Iron user is now bid at 160 Gold or 5 Gold a turn. Simulations and the recorded-game
+at the tile-score rate, so the bid sits just under fair value and the ask just over), ask floor 50,
+per-unit bid cap 240 (a Research Lab's 6), ally discount 85% so the ally ask and floor (42) stay
+above the bid. An idle Iron user is now bid at 160 Gold or 5 Gold a turn. Simulations and the recorded-game
 gate run with deals off, so they cannot see this change; poorer AIs now make fewer buy offers
 because the fair price exceeds a quarter of their free Gold or Gold a turn.
