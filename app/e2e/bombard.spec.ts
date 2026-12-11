@@ -7,6 +7,7 @@ import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { useGame } from '../src/store';
 import type { Hex } from '../src/types';
+import { tileIndex } from '../src/hex';
 import { test, expect } from './fixtures';
 import { coreFixture } from '../src/test/coreFixture';
 import { bombardFixture } from '../src/test/bombardFixture';
@@ -107,6 +108,14 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
       return !v.cities.some((c) => c.pos.q === h.q && c.pos.r === h.r);
     }, fx.lastPos);
     expect(gone).toBe(true);
+    // Its land goes with it: no border is left behind for a city that no longer exists.
+    const owner = await page.evaluate((i) => {
+      const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat];
+      return v.tiles[i].owner;
+    }, tileIndex(fx.lastPos, fx.fixture.width, fx.fixture.height));
+    expect(owner).toBeNull();
+    await page.waitForTimeout(6000);
+    await page.screenshot({ path: path.join(shots, `after-replay-${width}.png`) });
     await page.screenshot({ path: path.join(shots, `after-turn-${width}.png`) });
   });
 }

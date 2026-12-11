@@ -84,9 +84,10 @@ function decides what an attack on a hostile city's tile damages:
   captured by then takes nothing. A unit inside takes the hits instead. Garrison auto-fire
   (`Automation`) never bombards. Forecast: `BattleForecast::bombard` (`BombardForecast {
   population, population_lost, destroys, camp }`). UI: the city banner shows the population
-  left as ochre notches under the empty health bar (`map/siegeMark.ts::drawPopulationNotches`),
-  the city card says the city is exposed (`app/src/bombard.ts`), and the forecast card says
-  "Kills 1 population" / "Destroys X" / "No experience from this hit.". AI: `tactics::bombard_shot_value`
+  left as separate ochre pips on the empty health track (`map/siegeMark.ts::drawPopulationNotches`),
+  the city card says the city is undefended (`app/src/bombard.ts`), the forecast card says
+  "Kills 1 population" / "Destroys X" / "Destroys the camp", and the map cue after the turn
+  says "−1 population" (`map/cues.ts`). AI: `tactics::bombard_shot_value`
   for ground shooters (not auto-fire), `ai/air.rs` bombs when no own melee can take the city
   this turn (`captor_near`), and `ai/cover_fallen.rs` moves a free unit into its own exposed
   0-HP city when an enemy shooter or aircraft can reach it. Timing: a ground shot is held until
