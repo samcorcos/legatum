@@ -8,7 +8,7 @@ Forensic telemetry from the 1,024-game 6-player FFA census (`48782614956`) compa
 
 ## What Changed
 
-- `crates/ai/src/military.rs` (`rome_barbarian_xp_hunt` Pass B): for any peacetime Hard Rome with `< 4` cities that does not qualify for the `turn >= 45` surplus branch (including turns 45+ without a surplus), raises the Barbarian XP hunter cap from `2 -> 3`, removes the `!has_open_target` split (previously `10/12` walk/home without an open target and `7/10` otherwise), and sets ordinary walk/home limits to `12/14`.
+- `crates/ai/src/military.rs` (`rome_barbarian_xp_hunt` Pass B): for all peacetime Hard Rome with `< 4` cities (including the `turn >= 45` surplus branch), raises the Barbarian XP hunter cap from `2 -> 3`; outside the `turn >= 45` surplus branch (which still uses `18/18`), removes the `!has_open_target` split (previously `10/12` walk/home without an open target and `7/10` otherwise) and sets ordinary walk/home limits to `12/14`.
 - `crates/ai/src/rome_found_now.rs` (`plan_rome_found_now`): lowers the unthreatened peacetime standing-army floor from `planned_cities.clamp(1, 3)` to `planned_cities.clamp(1, 2)` while `planned_cities < 5`. Because both clamps equal `2` when `planned_cities == 2`, city `#3` is unchanged; the floor drops from `3 -> 2` when planning cities `#4` and `#5`. Also tightens the module doc header (`-10` net lines in `crates/ai/`).
 
 ## Verification (`ai-bench.yml`, 6-player FFA, all 13 `Faction::ALL` factions, 0 panics)
