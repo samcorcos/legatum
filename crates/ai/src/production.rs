@@ -4548,36 +4548,7 @@ impl Planner<'_> {
                         && matches!(building, B::Market | B::Bank)
                         && self.view().economy.gold_per_turn.total <= 2,
                 ) * 350;
-                // Hard Byzantium (#1087): proactively fortify Constantinople (fall of capital ends
-                // the entire empire) with early Walls, mid/late UpgradeWalls/StarFort, and
-                // AirDefence as soon as any living non-ally rival reaches the Flight era.
-                let byz_cap_fortress = if hard
-                    && self.faction == Faction::Byzantium
-                    && c.is_capital
-                    && !c.walls_breached
-                {
-                    match building {
-                        B::AirDefence
-                            if self.view().players.iter().any(|p| {
-                                p.alive
-                                    && p.id != self.view().me
-                                    && !p.id.is_barbarian()
-                                    && p.team != self.view().team
-                                    && self.view().era_of(p.id)
-                                        >= legatum_core::eras::era_of_tech(
-                                            legatum_core::TechId::Flight,
-                                        )
-                            }) =>
-                        {
-                            1800
-                        }
-                        B::Walls if !c.walls && self.view().turn >= 15 => 600,
-                        B::UpgradeWalls | B::StarFort => 500,
-                        _ => 0,
-                    }
-                } else {
-                    0
-                };
+                let byz_cap_fortress = self.byz_capital_fortress_bonus(c, building);
                 self.infrastructure_bonus(ci, c, building)
                     + hard_core_infra
                     + rome_market_pivot

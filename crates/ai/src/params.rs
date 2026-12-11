@@ -2672,10 +2672,10 @@ mod tests {
         let stock_hard =
             ScriptedBrain::with_difficulty(Faction::Byzantium, 1, PlayerId(0), AiDifficulty::Hard);
         assert_eq!(stock_hard.base, Knobs::new(70, 65, 95, 100, 45));
-        assert_eq!(stock_hard.decisions.army_hard_extra, 1);
+        assert_eq!(stock_hard.decisions.army_hard_extra, 2);
         assert_eq!(stock_hard.decisions.army_rush_extra, 2);
         assert_eq!(stock_hard.decisions.buy_city_value, 300);
-        assert_eq!(stock_hard.decisions.buy_city_bank_turns, 12);
+        assert_eq!(stock_hard.decisions.buy_city_bank_turns, 16);
         assert_eq!(stock_hard.decisions.walls_near_enemy_bonus, 150);
         for params in [&blank, &builtin, &round_trip] {
             let via = ScriptedBrain::with_params(

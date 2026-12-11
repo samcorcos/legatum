@@ -132,6 +132,36 @@ impl Planner<'_> {
         })
     }
 
+    /// Hard Byzantium (#1087): proactively fortify Constantinople (early Walls, UpgradeWalls/
+    /// StarFort, and AirDefence once any living non-ally rival reaches the Flight era).
+    pub(crate) fn byz_capital_fortress_bonus(&self, c: &CityView, b: BuildingKind) -> i32 {
+        let v = self.view();
+        if self.difficulty != legatum_core::AiDifficulty::Hard
+            || self.faction != Faction::Byzantium
+            || !c.is_capital
+            || c.walls_breached
+        {
+            return 0;
+        }
+        let flight = legatum_core::eras::era_of_tech(legatum_core::TechId::Flight);
+        match b {
+            BuildingKind::AirDefence
+                if v.players.iter().any(|p| {
+                    p.alive
+                        && p.id != v.me
+                        && !p.id.is_barbarian()
+                        && p.team != v.team
+                        && v.era_of(p.id) >= flight
+                }) =>
+            {
+                1800
+            }
+            BuildingKind::Walls if !c.walls && v.turn >= 15 => 600,
+            BuildingKind::UpgradeWalls | BuildingKind::StarFort => 500,
+            _ => 0,
+        }
+    }
+
     /// Byzantium: buy the best city, or bank toward it (see the module doc).
     pub(crate) fn plan_city_purchase(&mut self) {
         if !self.byzantium_buys() {
@@ -402,9 +432,9 @@ impl Planner<'_> {
         let pick = if local_defense_zero {
             best_unit
                 .map(|(_, _, item, cost)| (item, cost))
-                .or_else(|| best_walls.map(|(cost, item)| (item, cost)))
+                .or_else(|| best_walls.map(|(c, i)| (i, c)))
         } else if walls_urgent && best_walls.is_some() {
-            best_walls.map(|(cost, item)| (item, cost))
+            best_walls.map(|(c, i)| (i, c))
         } else if let Some((cost, item)) = best_air_def {
             Some((item, cost))
         } else {
@@ -514,7 +544,7 @@ impl Planner<'_> {
         {
             return Vec::new();
         }
-        let known: Vec<_> = v
+        let mut out: Vec<_> = v
             .cities
             .iter()
             .filter(|c| c.owner == city.owner && c.id != city.id)
@@ -526,11 +556,8 @@ impl Planner<'_> {
             .find(|p| p.id == city.owner)
             .map_or(0, |p| p.cities as usize)
             .saturating_sub(1);
-        let unknown = total.saturating_sub(known.len());
-        known
-            .into_iter()
-            .chain(std::iter::repeat_n(None, unknown))
-            .collect()
+        out.resize(out.len().max(total), None);
+        out
     }
 
     /// Gene `byz_capital_target`: the keep value of every other city that falls with this
