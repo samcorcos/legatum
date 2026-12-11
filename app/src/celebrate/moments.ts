@@ -1,6 +1,6 @@
 import type { UnitIntroCard } from './unitIntroModel';
 import type { BuildingKind, CityView, Event, Faction, Hex, PlayerId, PlayerView, ProductionItem, Resource, RuinReward, TeamId, TileContestRule, TreatyKind, UnitKind, Wonder } from '../types';
-import { ageName, BUILDING_NAME, BUILDING_STATS, buildingStatsFor, FACTION_GOAL, factionGoalVp, RULES, TECH_NAME, isGreatWork, itemName, theName, wallLevelLabel } from '../data';
+import { ageName, BUILDING_NAME, BUILDING_STATS, buildingStatsFor, FACTION_GOAL, factionGoalVp, RULES, TECH_NAME, isGreatWork, itemName, theName, wallLevelLabel, isNoGoldPlayer } from '../data';
 import { TECH_QUOTE } from '../techQuotes';
 import { claimedTile, growthUnlocks } from '../milestones';
 import { yieldsText } from '../cityProgress';
@@ -188,7 +188,7 @@ function attachNaturalWondersForTurn(out: Moment[], before: PlayerView | null, a
       kicker: 'Natural wonder discovered',
       effect: claimed ? 'Already discovered by another empire' : 'No discovery reward this turn',
       lore: 'A landmark enters the atlas, and the first witness carries its story home.',
-      details: [`${wonderBonusSentence(wonder)} It scores no VP.`, wonderDiscoveryLine(wonder, claimed)],
+      details: [`${wonderBonusSentence(wonder)} It scores no VP.`, wonderDiscoveryLine(wonder, claimed, isNoGoldPlayer(after, viewer))],
       deltas: [],
       art: wonderArt(wonder, 'a'),
       naturalWonder: wonder,

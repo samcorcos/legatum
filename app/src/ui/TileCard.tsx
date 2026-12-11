@@ -288,7 +288,7 @@ function WonderLead({ view, hex, t }: { view: PlayerView; hex: Hex; t: PlayerVie
             : holder ? <>Held by your city {holder.name}{mine?.amount ? <>: <b>+{mine.amount} {wonderYieldWord(wonder)}</b><YieldIcon k={info.yield} /> each turn</> : ''}.</>
             : <>Held by {owner ? empireOfPlayer(view, owner.id) : 'another empire'}.</>}
         </li>
-        <li data-testid="wonder-discovery" className="muted">{wonderDiscoveryLine(wonder, !!t.wonder_found)}</li>
+        <li data-testid="wonder-discovery" className="muted">{wonderDiscoveryLine(wonder, !!t.wonder_found, isNoGoldPlayer(view))}</li>
       </ul>
     </div>
   );

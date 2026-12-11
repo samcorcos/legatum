@@ -135,7 +135,8 @@ pub mod rules;
 /// 135: Based aircraft heal: an aircraft with no order that turn that fought no interception regains `data::HEAL_TERRITORY` health in its hangar (+`data::MASS_MOBILISATION_HOME_HEAL` with Mass Mobilisation) at the end of the ranged phase (`rules::air::resting_heal`); before, aircraft regained health only on a level-up. `AircraftView::resting_heal` shows the rate. Save shape is unchanged.
 /// 136: The Inca pay the Tribute Age card in Food (`objectives::Price::Food`, `objectives::price_in_kind`): the Gold price, one Food for one Gold. Paying starts it (`Event::TributeBegun`); each turn every Inca city's surplus Food above what its people eat goes to it instead of growth (`rules::cities::process_cities`) until it is paid, then the card scores (`objectives::finish_food_tribute`). Tile claims and releases ignore Gold for the Inca (`economy::owner_tile_potential`). Save shape gains `Player::food_tribute`; `PlayerPublic` gains `food_tribute`.
 /// 138: Mit'a: a building the Inca can build gives its Gold as Food (`data::building_stats_for_rules`); the Grand Canal gives them +2 Food instead of +2 Gold. Save shape is unchanged.
-pub const RULES_VERSION: u32 = 138;
+/// 139: A no-Gold empire (the Inca) that first sights a Gold-reward natural wonder gains its Science reward (`wonders::DISCOVERY_SCIENCE`, 50 stored Science) instead of nothing, as a ruin's Gold becomes Science (#1540). Save shape is unchanged.
+pub const RULES_VERSION: u32 = 139;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;
