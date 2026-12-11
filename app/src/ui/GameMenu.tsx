@@ -18,7 +18,7 @@ export function saveGameToFile() {
   try {
     const s = saveFile(client, views);
     // Serialize the envelope only; s.game stays an opaque string.
-    saveToFile(JSON.stringify(s), s.turn).catch((e: unknown) => useGame.getState().set({ error: String(e) }));
+    Promise.resolve(saveToFile(JSON.stringify(s), s.turn)).catch((e: unknown) => useGame.getState().set({ error: String(e) }));
   } catch (e) {
     useGame.getState().set({ error: String(e) });
   }
