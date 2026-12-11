@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Event, Hex, Order } from '../types';
-import { fromOffset } from '../hex';
+import { fromOffset, hexEq } from '../hex';
 import { WasmClient } from '../wasmClient';
 import { coreFixture } from '../test/coreFixture';
 import { FixtureClient } from './fixtureEngine';
@@ -20,9 +20,10 @@ const home = fromOffset(8, 5);
 
 const fixture = () => swissWarFixture({ gold: 10000 });
 function addCity(s: MState, owner: number, pos: Hex, hp: number) {
+  s.nextCityId += 1;
   const c: MCity = { id: s.nextCityId, owner, founder: owner, name: `City ${s.nextCityId}`, pos, population: 3, food: 0, prod: 0, producing: null,
     bought: null, buildings: [], hp, grownTiles: [], tilesClaimed: 0, isCapital: true, originalCapital: true, foundedTurn: 1, resistance: 0 };
-  s.cities.push(c); s.nextCityId += 1; s.owner[idxOf(s, pos)] = owner; s.tileCity[idxOf(s, pos)] = c.id;
+  s.cities.push(c); s.owner[idxOf(s, pos)] = owner; s.tileCity[idxOf(s, pos)] = c.id;
   return c;
 }
 
@@ -38,7 +39,7 @@ describe.skipIf(!available)('city healing core behavior', () => {
     refreshVision(s);
     const fixtureClient = new FixtureClient(); fixtureClient.load(JSON.stringify(s));
     const core = makeCore(); core.load(coreFixture(s));
-    const city = (c: FixtureClient | WasmClient) => c.view(0).cities.find((x) => x.id === 0)!;
+    const city = (c: FixtureClient | WasmClient) => c.view(0).cities.find((x) => hexEq(x.pos, home))!;
     return {
       fixtureClient, core,
       city: () => { const m = city(fixtureClient), k = city(core); expect({ hp: m.hp, heal: [m.detail?.turns_to_heal ?? null, m.detail?.heal_blocked ?? false] })

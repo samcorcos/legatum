@@ -1,7 +1,8 @@
 import { fromOffset } from '../hex';
-import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
+import { createState, keepAliveCity, makeStandardSetup } from './fixtureEngine';
 
-/** A clear grassland map for tests that place their own cities and combatants. */
+/** A clear grassland map for tests that place their own cities and combatants; each empire keeps a
+ *  small city on the bottom row so it survives turn end. */
 export function swissWarFixture({ teams = [0, 1], gold }: { teams?: readonly number[]; gold?: number } = {}) {
   const setup = makeStandardSetup('7', 'Switzerland', 'Switzerland', 'A', 'B');
   setup.width = 20;
@@ -17,7 +18,7 @@ export function swissWarFixture({ teams = [0, 1], gold }: { teams?: readonly num
   for (const p of s.players) {
     if (gold !== undefined) p.gold = gold;
     p.explored.fill(0);
-    spawnUnit(s, p.id, 'Settler', fromOffset(1 + 6 * p.id, 11), false);
+    keepAliveCity(s, p.id, fromOffset(1 + 6 * p.id, 11));
   }
   return s;
 }

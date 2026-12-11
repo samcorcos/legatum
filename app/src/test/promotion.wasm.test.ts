@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { FixtureClient } from './fixtureEngine';
 import { WasmClient } from '../wasmClient';
 import { coreFixture } from '../test/coreFixture';
-import { explorationFixture } from '../test/explorationFixture';
+import { explorationFixture, keepAliveInCorners } from '../test/explorationFixture';
 import { spawnUnit } from './fixtureEngine';
 import { fromOffset } from '../hex';
 import { contextFromViews, formatEvents } from '../format';
@@ -35,7 +35,7 @@ function fixture(attackerXp: number) {
   s.terrain.fill('Plains'); s.ruin.fill(0);
   for (const p of s.players) p.explored.fill(1);
   s.players[1].isHuman = true; s.setup.players[1].is_human = true;
-  s.units[0].pos = fromOffset(1, 1); s.units[1].pos = fromOffset(0, 0); s.units[2].pos = fromOffset(19, 9);
+  s.units[0].pos = fromOffset(1, 1); keepAliveInCorners(s);
   const soldier = spawnUnit(s, 0, 'Spearman', fromOffset(6, 4), false);
   soldier.xp = attackerXp;
   const ranger = spawnUnit(s, 0, 'Archer', fromOffset(5, 3), false);

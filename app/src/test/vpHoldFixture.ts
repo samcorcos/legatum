@@ -3,7 +3,7 @@
 // get 11 VP from faction goals and scored Age cards; a scored fourth-Age card supplies the last point.
 import { fromOffset, within } from '../hex';
 import { idxOf } from './fixtureEngine';
-import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
+import { createState, keepAliveCity, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import type { MCity, MState } from './fixtureState';
 
 export interface HoldSpec {
@@ -11,11 +11,11 @@ export interface HoldSpec {
   teams: number[];
   /** Hold counts to start from (core `vp_holds`). */
   holds?: Record<number, number>;
-  /** Population of a city founded for the player (omitted: no city). */
+  /** Population of a city founded for the player (omitted: a population-1 keep-alive city beside it instead). */
   cities?: Record<number, number>;
   /** Tiles around the city the player owns (default 1). */
   reach?: Record<number, number>;
-  /** Players who start without a Settler: with no city either they are eliminated at the first turn end. */
+  /** Players who start with no city at all (just a Spearman): they are eliminated at the first turn end. */
   noSettler?: number[];
   /** Players without the usual scored Age card. */
   oneShort?: number[];
@@ -35,6 +35,7 @@ export function holdFixture(spec: HoldSpec): MState {
   s.owner.fill(-1);
   s.tileCity.fill(-1);
   s.cities = [];
+  s.nextCityId = 0;
   if (spec.holds) s.vpHolds = { ...spec.holds };
   for (const p of s.players) {
     p.techs = [];
@@ -46,12 +47,11 @@ export function holdFixture(spec: HoldSpec): MState {
     p.goalRule = 'Swarm';
     p.factionGoalDone = true;
     const col = 3 + 6 * (p.id % 3), row = 3 + 6 * Math.floor(p.id / 3), at = fromOffset(col, row);
-    if (!spec.noSettler?.includes(p.id)) spawnUnit(s, p.id, 'Settler', fromOffset(col + 2, row), false);
-    if (spec.noSettler?.includes(p.id)) spawnUnit(s, p.id, 'Spearman', fromOffset(col, row + 2), false);
+    if (spec.noSettler?.includes(p.id)) { spawnUnit(s, p.id, 'Spearman', fromOffset(col, row + 2), false); continue; }
     const population = spec.cities?.[p.id];
-    if (population === undefined) continue;
+    if (population === undefined) { keepAliveCity(s, p.id, fromOffset(col + 2, row)); continue; }
     const city: MCity = {
-      id: s.cities.length + 1, owner: p.id, founder: p.id, name: `C${p.id}`, pos: at,
+      id: ++s.nextCityId, owner: p.id, founder: p.id, name: `C${p.id}`, pos: at,
       population, food: 0, prod: 0, producing: null, bought: null, buildings: [], hp: 200, tilesClaimed: 0,
       grownTiles: [], isCapital: true, foundedTurn: 1, resistance: 0,
     };
@@ -61,6 +61,5 @@ export function holdFixture(spec: HoldSpec): MState {
       s.tileCity[idxOf(s, h)] = city.id;
     }
   }
-  s.nextCityId = s.cities.length;
   return s;
 }
