@@ -13,6 +13,9 @@
     --phone-sheet-max: min(48dvh, calc(100dvh - var(--story-top) - var(--phone-dock-h) - 144px));
   }
   .game:has(.topbar .supplies) { --phone-supplies: 44px; }
+  /* A short screen keeps room above an open sheet for the open Lens under the strip (the Yields lesson needs it). */
+  @media (max-height: 699px) { .game { --phone-sheet-max: min(48dvh, calc(100dvh - var(--story-top) - var(--phone-dock-h) - 176px)); } }
+  .game .map-lenses[data-open='true'] { max-height: calc(100dvh - var(--lens-bottom) - var(--phone-top) - var(--phone-strip-h) - 14px); overflow-y: auto; overscroll-behavior: contain; }
 
   /* The empire's controls are placed one by one against the screen's edges, not stacked in a side column. */
   .game .right-sidebar { position: absolute; inset: 0; width: auto; max-width: none; z-index: 6; pointer-events: none; display: block; }
@@ -75,7 +78,7 @@
   .phone-sheet-grip { grid-column: 2; justify-self: center; width: 96px; height: 36px; display: grid; place-items: center; padding: 0; border: 0; background: none; cursor: pointer; }
   .phone-sheet-grip > span { width: 40px; height: 5px; border-radius: 3px; background: var(--rule); }
   .phone-sheet-close { grid-column: 3; width: 44px; height: 36px; padding: 0; border: 0; background: none; color: var(--ink-2); font: 400 26px/1 var(--sans); cursor: pointer; }
-  .phone-sheet-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 0 12px calc(12px + env(safe-area-inset-bottom, 0px)); }
+  .phone-sheet-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 0 12px 12px; }
   /* The panels inside are the desktop's, minus their floating frame: the sheet is the frame. */
   .phone-sheet-body > :is(.city-panel, .unit-panel, .air-wing, .panel) {
     position: static; width: auto; max-width: none; height: auto; max-height: none; margin: 0;
@@ -87,21 +90,26 @@
   .phone-sheet-body .cp-kicker .capital-star { display: none; }
   .phone-sheet-body .cp-name { order: 1; font-size: 24px; line-height: 1.1; }
   .phone-sheet-body .cp-meta { order: 3; flex-basis: 100%; justify-content: flex-start; gap: 0 12px; margin: 0; }
-  .phone-sheet-body .cp-meta .tip-trigger { min-height: 32px; }
+  :root .phone-sheet-body .cp-meta .tip-trigger { min-height: 32px; }
   .phone-sheet-body .cp-yields { order: 4; flex-basis: 100%; margin: 2px 0 0; }
-  .phone-sheet-body .cp-yield { min-height: 36px; padding-block: 2px; }
+  :root .phone-sheet-body .cp-yield { min-height: 36px; padding-block: 2px; }
   /* Pinned, the head stays small so the build list below it has room on a short phone: name and kicker on one line,
      the numbers on the next, then the yields as icon and number (the names are in each yield's tip). */
   .phone-sheet-body .city-panel .cp-head { gap: 0 8px; padding-bottom: 4px; }
   .phone-sheet-body .cp-kicker { min-height: 32px; margin-left: auto; letter-spacing: .14em; }
-  .phone-sheet-body .cp-kicker [data-tip-static='true'] { min-height: 32px; min-width: 32px; display: inline-grid; place-items: center; }
+  :root .phone-sheet-body .cp-kicker [data-tip-static='true'] { min-height: 32px; min-width: 32px; display: inline-grid; place-items: center; }
   .phone-sheet-body .city-panel .cp-meta { min-height: 0; flex-wrap: wrap; gap: 0 10px; font-size: 12px; }
   .phone-sheet-body .cp-meta .lbl { font-size: 11px; letter-spacing: .04em; }
-  .phone-sheet-body .cp-meta:not(.cp-meta-walls) .muted { display: none; }
+  .phone-sheet-body .cp-meta .muted, .phone-sheet-body .cp-meta .cp-break { display: none; }
   /* A control brought into view in the sheet lands below the pinned head, not under it. */
   .phone-sheet-body .city-panel * { scroll-margin-top: 124px; }
-  .phone-sheet-body .cp-meta :is(.tip-trigger, [data-tip-static='true']) { min-height: 30px; }
-  .phone-sheet-body .cp-yield { flex-direction: row; justify-content: center; align-items: center; gap: 4px; min-height: 34px; }
+  /* On a short phone the short sheet has no room to pin the head: it scrolls with the list; the tall sheet pins it. */
+  @media (max-height: 699px) {
+    .phone-sheet:not([data-tall]) .phone-sheet-body .city-panel .cp-head { position: static; }
+    .phone-sheet:not([data-tall]) .phone-sheet-body .city-panel * { scroll-margin-top: 0; }
+  }
+  :root .phone-sheet-body .cp-meta :is(.tip-trigger, [data-tip-static='true']) { min-height: 28px; }
+  :root .phone-sheet-body .cp-yield { flex-direction: row; justify-content: center; align-items: center; gap: 4px; min-height: 34px; }
   .phone-sheet-body .cp-yield b { font-size: 16px; }
   .phone-sheet-body .cp-yield-l { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .phone-sheet-body .phone-turn-details { display: block; }
@@ -189,6 +197,15 @@
   :root .game:has(.moment-card) .report { top: calc(var(--phone-top) + 6px + var(--moment-lane-height, 0px)); max-height: none; }
   .game .report .report-head .icon-btn { min-width: 44px; min-height: 44px; }
 
+  /* The top bar's small labels stay readable (12 px at least): research and turn read as two short lines each. */
+  :root .topbar .research-label { font-size: 12px; letter-spacing: .02em; }
+  :root .topbar .research-phone-tech { font-size: 13px; }
+  :root .topbar .turn-label { font-size: 12px; letter-spacing: .02em; }
+  :root .topbar .turn-number { font-size: 12px; }
+
+  /* The strategic resources row sits under the whole top bar, notch inset included (touch.css placed it at 52 px). */
+  .game .topbar .supplies { top: var(--hud-height); }
+
   /* Key names mean nothing on a phone, in the game and its full-screen takeovers alike. */
   body kbd, body .kbd, .menu-pop .menu-key { display: none; }
   /* A technology the advisor rings is scrolled clear of the era heading pinned over the tree. */
@@ -264,4 +281,9 @@
   dialog.settings-modal .settings-body > .settings-row { flex-wrap: wrap; gap: 8px 12px; }
   dialog.settings-modal .sound-settings input[type='range'] { flex: 1 1 96px; width: auto; min-width: 0; max-width: 180px; height: 44px; }
   dialog.settings-modal .seg { flex: 0 1 auto; min-width: 0; }
+}
+
+/* A full-screen alarm or treaty notice (AlarmScreen) keeps its crest clear of the notch. */
+@media (max-width: 699px) {
+  .alarm-screen .alarm-sheet { padding-top: calc(env(safe-area-inset-top, 0px) + 14px); }
 }

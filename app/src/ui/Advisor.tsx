@@ -268,7 +268,8 @@ export function AdvisorRing({ target, still, placed, onTargetKind }: { target: A
       // A tree node, or a build card in a phone's sheet, can sit cut off at the edge of its own scroll area while still inside the window.
       const box = el?.closest('.tree-scroll, .phone-sheet-body')?.getBoundingClientRect();
       // A city's pinned head (phone sheet) covers the top of its own scroll area too.
-      const pinned = el && !el.closest('.cp-head') ? el.closest('.phone-sheet-body')?.querySelector('.cp-head')?.getBoundingClientRect() : null;
+      const head = el && !el.closest('.cp-head') ? el.closest('.phone-sheet-body')?.querySelector<HTMLElement>('.cp-head') : null;
+      const pinned = head && getComputedStyle(head).position === 'sticky' ? head.getBoundingClientRect() : null;
       const clipped = !!box && !!r && (r.top < box.top || r.bottom > box.bottom || r.left < box.left || r.right > box.right || (!!pinned && r.top < pinned.bottom));
       if (el && r && (r.top < 0 || r.bottom > innerHeight || clipped || !targetRect(target))) el.scrollIntoView({ block: clipped ? 'nearest' : 'center', inline: 'nearest' });
     };
