@@ -8,7 +8,7 @@ import { test, expect } from './fixtures';
 import { coreFixture } from '../src/test/coreFixture';
 import { wallsFixture } from '../src/test/wallsFixture';
 import { refreshVision, spawnUnit } from '../src/test/fixtureEngine';
-import { fromOffset } from '../src/hex';
+import { fromOffset, neighbor } from '../src/hex';
 
 type GameWindow = Window & { legatum: typeof useGame };
 
@@ -221,6 +221,36 @@ test('campaign: joining, a member in its own city, a manual order and Call off',
   await expect(launchCard(page)).toHaveCount(0);
   await endTurn(page, 102);
   expect((await unitsNow(page, [...horses, spare, keeper])).every((u) => u.campaign === null)).toBe(true);
+});
+
+test('campaign: a real city fall ends it, brings the dispatch and clears the army card', async ({ page }, info) => {
+  // Three Horsemen beside the open city at 1 HP, the nearby Spearman gone: the city buys
+  // defenders, the army cuts them down (never a stall), and the city falls within a few turns.
+  const { horses, city } = await start(page, small, 100, (setup, ids) => {
+    const f = setup.fixture;
+    const target = f.cities.find((c) => c.id === setup.open)!;
+    target.hp = 1;
+    f.units = f.units.filter((u) => u.id !== setup.nearOpen);
+    ids.slice(0, 3).forEach((id, i) => { f.units.find((u) => u.id === id)!.pos = neighbor(target.pos, i + 2); });
+  });
+  await page.evaluate(({ horses, city }) => S().editOrders((o) => [...o, ...horses.map((unit) => ({ type: 'SetCampaign' as const, unit, city }))]), { horses, city });
+  const fallen = page.getByTestId('campaign-fallen');
+  for (let turn = 101; turn <= 105 && !(await fallen.isVisible()); turn++) {
+    await endTurn(page, turn);
+    await expect(page.getByTestId('campaign-stalled')).toHaveCount(0);
+  }
+  await expect(fallen).toContainText('has fallen');
+  const taken = await page.evaluate((city) => { const s = S(); const v = s.views![s.seat]!; return v.cities.find((c) => c.id === city)?.owner === v.me && !(v.campaigns ?? []).length; }, city);
+  expect(taken).toBe(true);
+  await page.screenshot({ path: info.outputPath('real-fall-1000x600.png') });
+  const alive = (await unitsNow(page, horses)).map((u) => u.id);
+  expect(alive.length).toBeGreaterThan(0);
+  expect((await unitsNow(page, horses)).every((u) => u.campaign === null)).toBe(true);
+  // The army card under the dispatch is gone: a former member's panel shows plain orders.
+  await select(page, alive[0]!);
+  await expect(page.getByTestId('campaign-card')).toHaveCount(0);
+  await expect(page.locator('.unit-panel .up-status')).not.toContainText('On campaign');
+  await expect(page.getByTestId('campaign-rows')).toHaveCount(0);
 });
 
 test('campaign offer: the longest card (walled city, defenders, mixed and hurt army) fits at 1000x600', async ({ page }, info) => {

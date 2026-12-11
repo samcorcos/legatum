@@ -217,6 +217,61 @@ fn prepared_assault_shows_in_the_attack_breakdown() {
     assert_eq!(prepared.total, plain.total + bonus);
 }
 
+/// #1476: once the city's HP and Walls are gone, the army fights the garrison; the defence total
+/// no longer moves, but killing or wounding the defenders is not a stall.
+#[test]
+fn an_army_hitting_the_garrison_of_a_broken_city_is_not_stalled() {
+    let mut s = world(&[0, 1]);
+    let pos = hex(9, 4);
+    let target = city(&mut s, 1, pos, 3);
+    s.cities.get_mut(&target).unwrap().hp = 0;
+    let a = unit(&mut s, 0, UnitKind::Spearman, hex(8, 4));
+    let guard = unit(&mut s, 1, UnitKind::Spearman, pos);
+    let (mut s, _) = resolve_units(&s, &orders(0, vec![join(a, target)]));
+    let hit = |damage: i32| Event::Battle {
+        attacker: crate::events::Attacker::Unit(a),
+        attacker_owner: PlayerId(0),
+        defender: crate::events::Defender::Unit {
+            unit: guard,
+            owner: PlayerId(1),
+            unit_kind: UnitKind::Spearman,
+        },
+        at: pos,
+        attacker_at: Some(hex(8, 4)),
+        attacker_strength: Default::default(),
+        defender_strength: Default::default(),
+        damage_to_attacker: 10,
+        damage_to_defender: damage,
+        attacker_roll: 100,
+        defender_roll: 100,
+        attacker_hp_after: 90,
+        defender_hp_after: 50,
+        ranged: false,
+        air_strike: false,
+        meeting: false,
+        defender_leaving: false,
+    };
+    let stalls = |events: &[Event]| {
+        events
+            .iter()
+            .filter(|e| matches!(e, Event::CampaignStalled { .. }))
+            .count()
+    };
+    let mut fighting = s.clone();
+    for _ in 0..4 {
+        let mut events = vec![hit(30)];
+        campaigns::end_of_turn(&mut fighting, &mut events);
+        assert_eq!(stalls(&events), 0, "{events:?}");
+    }
+    // A blow that does no harm still counts toward a stall.
+    let mut events = Vec::new();
+    for _ in 0..3 {
+        events.push(hit(0));
+        campaigns::end_of_turn(&mut s, &mut events);
+    }
+    assert_eq!(stalls(&events), 1, "{events:?}");
+}
+
 #[test]
 fn an_army_near_the_city_that_does_no_damage_reports_a_stall() {
     let mut s = world(&[0, 1]);
