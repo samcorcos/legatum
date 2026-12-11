@@ -12,6 +12,7 @@ import type { CityBuildFocus, Faction } from '../types';
 import { isNoGoldPlayer } from '../data';
 import { setCityAutomation } from '../automation';
 import { cityRows, DEFAULT_CITY_SORT, nextSort, sortRows, type CityRow, type CitySort, type CitySortKey } from '../citiesOverview';
+import { growThenText } from '../cityProgress';
 import { TOMB_CITY_NOTE, tombOnAfterOrders, tombShort } from '../goalCities';
 import './citiesOverview.css';
 import { ArmyOverview } from './ArmyOverview';
@@ -49,6 +50,21 @@ function BuildCell({ row, faction, tomb }: { row: CityRow; faction?: Faction; to
     return <span className="co-idle" data-testid="city-idle"><span className="co-idle-mark" aria-hidden="true">!</span><b>Idle</b><span className="co-sub">choose what it builds</span></span>;
   }
   const b = row.build;
+  if (b.rate) {
+    // A project never finishes: no fraction, no bar, no "stalled"; the per-turn result stands in. Grow with an item
+    // queued after it is the exception: it ends when the city grows, so it says what starts next.
+    return (
+      <span className="co-building" data-testid="city-build">
+        <span className="co-build-top">
+          <ItemArt item={b.item} faction={faction} size={16} />
+          <span className="co-build-name">{b.name}</span>
+          <b className="co-turns">{b.state === 'waiting' ? 'waiting' : b.then ? 'grow once' : 'ongoing'}</b>
+          {b.pending && <span className="co-pending">pending</span>}
+        </span>
+        <span className="co-sub">{b.then ? growThenText(b.rate, b.then) : b.rate}</span>
+      </span>
+    );
+  }
   const left = b.state === 'waiting' ? 'waiting' : b.turns === null ? 'stalled' : `${b.turns} turn${b.turns === 1 ? '' : 's'}`;
   const f = b.cost > 0 ? Math.max(0, Math.min(1, b.stored / b.cost)) : 0;
   return (
