@@ -5,6 +5,7 @@ import { diplomaticTeams, offerLabel } from './diplomacy';
 import { ALLIANCE_SHARES, allianceTerms } from './treaties';
 import { ruinText, TILE_BUY_LOST_NEXT, tileBuyLostReason } from './celebrate/moments';
 import { STOP_REASON } from './automation';
+import { CAMPAIGN_STALL_TURNS } from './campaigns';
 // Turn report: events -> human-readable lines, grouped and filterable. Battles are explained
 // with the numbers that decided them (pillar 5: no hidden math).
 import { improvementName, improvementTitle } from './improvements';
@@ -1186,6 +1187,24 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     case 'AutomationStopped':
       return line('orders', `${unitLabel(ctx, e.unit, e.owner)} stopped auto-explore: ${STOP_REASON[e.reason]}. Needs orders.`, {
         at: e.at, players: [e.owner], weight: 2, tone: 'neutral',
+      });
+    case 'CampaignEnded': {
+      const units = (n: number) => `${n} unit${n === 1 ? '' : 's'}`;
+      const end = {
+        Taken: `Campaign of ${e.city_name}: the city has fallen after ${e.turns} turn${e.turns === 1 ? '' : 's'}, ${e.lost ? `${units(e.lost)} lost` : 'no units lost'}. The army awaits orders.`,
+        Lost: `Campaign of ${e.city_name} ended: the city no longer stands. The army awaits orders.`,
+        Peace: `Campaign of ${e.city_name} ended: you are at Peace with its owner. The army awaits orders.`,
+        Defeated: `Campaign of ${e.city_name} failed: all ${units(e.lost)} fell.`,
+        CalledOff: `Campaign of ${e.city_name} called off. The army awaits orders.`,
+      }[e.reason];
+      return line('orders', end, {
+        players: [e.owner], weight: 2,
+        tone: e.reason === 'Taken' ? toneFor(e.owner) : e.reason === 'Defeated' ? toneFor(e.owner, false) : 'neutral', icon: 'mark-campaign',
+      });
+    }
+    case 'CampaignStalled':
+      return line('orders', `Campaign of ${e.city_name} has stalled: ${CAMPAIGN_STALL_TURNS} turns without harming the city. Keep attacking, send more units, or take command yourself.`, {
+        players: [e.owner], weight: 2, tone: toneFor(e.owner, false), icon: 'mark-campaign',
       });
     case 'UnitDisbanded':
       // The reason is the news: never hide it behind the expander (F10).

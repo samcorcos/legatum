@@ -29,6 +29,7 @@ import type {
   UnitKind,
 } from './types';
 import { addAutomatedOrders, addCityAutomatedOrders, automatedUnits, hasAutomatedCities } from './automation';
+import { addCampaignOrders, hasCampaigns } from './campaigns';
 import { airOrderPlane, nextUnitNeedingOrders } from './orders';
 import { peacefulRangedAt } from './diplomacy';
 import { nextDecision, pendingDecisions } from './turnFlow';
@@ -284,6 +285,8 @@ export interface State {
   /** The next map click pings that tile (the Ping control, or P). */
   pingMode: boolean;
   reportOpen: boolean;
+  /** Campaign offers the player answered Not now this turn (ui/Campaigns.tsx). */
+  campaignDeclined: { turn: number; cities: number[] };
   reportFocus?: EventCategory;
   /** Seats that have dismissed the latest report's alarm screen (each local seat sees its own). */
   alarmSeen: Seat[];
@@ -962,6 +965,7 @@ export const useGame = create<State>((set, get) => {
       pingMode: false,
       lastHash: null,
       reportOpen: false,
+      campaignDeclined: { turn: -1, cities: [] },
       // Coach questions belong to one game: startGame and load set the toggle again after this.
       why: NO_WHY, whyQuestion: null, whyHidden: false, whyRecent: null,
       diplomacyOpen: false,
@@ -1864,6 +1868,7 @@ export const useGame = create<State>((set, get) => {
     pings: [],
     pingMode: false,
     reportOpen: false,
+    campaignDeclined: { turn: -1, cities: [] },
     alarmSeen: [],
     alarmStep: {},
     siegeSeen: {},
@@ -2534,10 +2539,10 @@ export const useGame = create<State>((set, get) => {
       const client = get().client;
       let submitted = orders;
       const seatOrders = orders[s] ?? [];
-      if (!ready[s] && !observer && (automatedUnits(seatView, seatOrders).length || hasAutomatedCities(seatView, seatOrders))) {
+      if (!ready[s] && !observer && (automatedUnits(seatView, seatOrders).length || hasAutomatedCities(seatView, seatOrders) || hasCampaigns(seatView, seatOrders))) {
         set({ busy: 'Planning automation…' });
         try {
-          const plan = await addCityAutomatedOrders(seatView, await addAutomatedOrders(seatView, seatOrders));
+          const plan = await addCityAutomatedOrders(seatView, await addCampaignOrders(seatView, await addAutomatedOrders(seatView, seatOrders)));
           // A load, disconnect, or order edit while WASM initializes invalidates this plan.
           if (get().client !== client || get().views !== views || get().orders !== orders || get().screen !== 'game') return;
           submitted = orders.map((list, i) => i === s ? plan.orders : list);
