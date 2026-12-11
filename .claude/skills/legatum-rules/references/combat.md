@@ -304,8 +304,10 @@ Split counterattack and overflow in the UI (`app/src/ui/ForecastCard.tsx::foreca
 other friendly melee orders on the same defender this turn, the forecast says "2 other units also
 attack, so you share the counterattack. You lose 7 health, not 21." (or "You lose N health to it." when the pooled share is not smaller) and counts the share in HP, loss and risk.
 A queued partner shares the counterattack, and counts in the whole-fight block, only when it reaches the target
-this turn: next to it with moves left, or on its route (a confirmed path's stored waypoints, else the planned way
-there) inside the moves it has left (`battlePreview.ts::reachesThisTurn`), and only with its own forecast
+on the coming turn using its refreshed movement budget (`max_moves`, including applicable road/Railways or Coast
+start-of-turn bonuses and queued movement promotions, matching `rules::units::reset_turn`, rather than stale
+last-turn `moves_left`), either adjacent or along its confirmed path's stored waypoints or planned path
+(`battlePreview.ts::reachesThisTurn`, `crates/core/src/forecast/combined.rs::next_turn_moves`), and only with its own forecast
 (`PartnerForecast`, `map/battlePreview.ts`); then the share is exact. At a city the share is core's pooled
 assault reply (`CityAssaultForecast.reply`, after the city fire), plus this unit's own city fire; until that
 arrives the card says it shows the lone fight ("Until your share is known, this card shows this attack alone."), never a guessed
