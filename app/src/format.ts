@@ -1483,7 +1483,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     case 'TributeBegun': {
       const name = ctx.eraName?.(e.era);
       const own = e.player === ctx.me;
-      return line('victory', `${who(ctx, e.player)} began paying the Tribute of ${name ? `the ${ageName(name)}` : `Age ${e.era}`} in Food: ${e.price} Food. ${own ? 'Your' : 'Its'} cities don't grow until it is paid.`, {
+      return line('victory', `${who(ctx, e.player)} began paying the Tribute of ${name ? `the ${ageName(name)}` : `Age ${e.era}`}: ${e.price} Food. ${own ? 'Your' : 'Its'} cities don't grow until it is paid.`, {
         players: [e.player], weight: 1, tone: 'neutral',
       });
     }

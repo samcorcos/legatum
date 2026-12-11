@@ -3273,7 +3273,7 @@ fn afford(state: &GameState, player: PlayerId, cost: i32, what: &str) -> Result<
         )
     {
         return Err(format!(
-            "The Inca use no Gold, so they can't break an Alliance in its first {ALLIANCE_PROTECTED_TURNS} turns."
+            "You use no Gold, so you can't break an Alliance in its first {ALLIANCE_PROTECTED_TURNS} turns."
         ));
     }
     if gold < cost {
