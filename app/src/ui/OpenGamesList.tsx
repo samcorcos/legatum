@@ -20,7 +20,13 @@ type Load = { kind: 'loading' } | { kind: 'ready'; rooms: RoomInfo[] } | { kind:
  * The Hosted games screen shows every game; the Multiplayer menu's Join door shows the first few (`limit`) in a
  * compact form and reports how many there are, so its Join Game button can say so.
  */
-export function OpenGamesList({ limit, onCount }: { limit?: number; onCount?: (n: number | null) => void }) {
+export function OpenGamesList({ limit, onCount, onJoinable, leadJoin = false }: {
+  limit?: number; onCount?: (n: number | null) => void;
+  /** How many of the listed games can be joined from here. */
+  onJoinable?: (n: number) => void;
+  /** The first joinable game's Join is the screen's primary (a phone's Join door). */
+  leadJoin?: boolean;
+}) {
   const online = useGame((s) => s.online);
   const joinOnline = useGame((s) => s.joinOnline);
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
@@ -48,6 +54,11 @@ export function OpenGamesList({ limit, onCount }: { limit?: number; onCount?: (n
 
   const count = load.kind === 'ready' ? load.rooms.length : null;
   useEffect(() => { onCount?.(count); }, [count, onCount]);
+  const shown = load.kind === 'ready' ? (compact ? load.rooms.slice(0, limit) : load.rooms) : [];
+  const canJoin = (room: RoomInfo) => !!relay && !!online && !(versionProblem(room, online) && !buildForRoom(builds, room)) && (room.open_seats > 0 || !!keptSeat(roomBase(relay, room.room)));
+  const firstJoinable = shown.find(canJoin)?.room ?? null;
+  const joinableCount = shown.filter(canJoin).length;
+  useEffect(() => { onJoinable?.(joinableCount); }, [joinableCount, onJoinable]);
 
   const join = useCallback(
     async (room: RoomInfo) => {
@@ -132,7 +143,7 @@ export function OpenGamesList({ limit, onCount }: { limit?: number; onCount?: (n
                   </div>
                 </div>
                 <button
-                  className="btn primary online-join"
+                  className={`btn primary online-join${leadJoin && room.room === firstJoinable ? ' lead' : ''}`}
                   disabled={!!mismatch || full || !!joining}
                   onClick={() => (other ? navigate(buildUrl(other.id, { join: room.room })) : join(room))}
                   aria-label={joining === room.room ? undefined : `${yours && room.phase === 'playing' ? 'Rejoin' : 'Join'} ${room.name || 'this game'}`}

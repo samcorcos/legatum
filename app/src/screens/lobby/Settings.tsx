@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { offeredLevels, DIFFICULTY_INFO, LEVEL_LABEL, MAP_SIZES, levelOf, mapSizeLabel, notes, setDifficulty, setMapSize, type AiLevel, type Lobby, type MapSizeId } from '../../lobby';
 import { randomSeed } from './randomSeed';
+import { usePhoneLayout } from '../../ui/usePhoneLayout';
 
 const LEVEL_SUB: Record<AiLevel, string> = { Easy: 'Forgiving', Normal: 'Standard', Hard: 'Ruthless', Training: 'Research tool' };
 
@@ -55,21 +56,27 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
   if (typeof lobby.mapSize !== 'string') sizes.push({ id: 'Custom', label: mapSizeLabel(lobby.mapSize) });
   const anyAi = lobby.slots.some((s) => s.kind === 'ai');
   const change = onChange ? (p: Partial<Lobby>) => onChange({ ...lobby, ...p }) : undefined;
+  // A phone shows a guest the host's choices as plain lines: a greyed segment and select look like controls.
+  const phone = usePhoneLayout();
+  const plain = phone && !onChange;
+  const timerText = (seconds: number) => seconds === 0 ? 'Unlimited' : seconds < 60 ? `${seconds} seconds` : `${seconds / 60} minute${seconds === 60 ? '' : 's'}`;
+  const size = sizes.find((x) => x.id === (typeof lobby.mapSize === 'string' ? lobby.mapSize : 'Custom'));
   return (
     <>
     <section className="lobby-card">
       <div className="lobby-card-head">
         <h3>Game settings</h3>
       </div>
-      <Segmented label="Map size" value={typeof lobby.mapSize === 'string' ? lobby.mapSize : 'Custom'} options={sizes}
-        onChange={onChange && ((mapSize: MapSizeId | 'Custom') => { if (mapSize !== 'Custom') onChange(setMapSize(lobby, mapSize)); })} />
-      {lobby.mode === 'host' && <div className="lobby-field">
+      {plain ? <><dl className="lobby-plain-settings" data-testid="lobby-plain-settings">
+        <div><dt>Map size</dt><dd>{size?.label}{size?.sub ? <span className="muted"> · {size.sub}</span> : null}</dd></div>
+        {lobby.mode === 'host' && <div><dt>Turn timer</dt><dd>{timerText(lobby.turnTimerSeconds ?? 0)}</dd></div>}
+      </dl>{lobby.mode === 'host' && !!lobby.turnTimerSeconds && <p className="muted lobby-plain-note">When time runs out, the turn ends with your queued orders.</p>}</> : <Segmented label="Map size" value={typeof lobby.mapSize === 'string' ? lobby.mapSize : 'Custom'} options={sizes}
+        onChange={onChange && ((mapSize: MapSizeId | 'Custom') => { if (mapSize !== 'Custom') onChange(setMapSize(lobby, mapSize)); })} />}
+      {lobby.mode === 'host' && !plain && <div className="lobby-field">
         <label className="lbl" htmlFor="turn-timer">Turn timer</label>
         <select className="lobby-select" id="turn-timer" value={lobby.turnTimerSeconds ?? 0} disabled={!onChange}
           onChange={(e) => change?.({ turnTimerSeconds: Number(e.target.value) })}>
-          {[0, 30, 60, 120, 180, 300, 600].map((seconds) => <option key={seconds} value={seconds}>
-            {seconds === 0 ? 'Unlimited' : seconds < 60 ? `${seconds} seconds` : `${seconds / 60} minute${seconds === 60 ? '' : 's'}`}
-          </option>)}
+          {[0, 30, 60, 120, 180, 300, 600].map((seconds) => <option key={seconds} value={seconds}>{timerText(seconds)}</option>)}
         </select>
         <div className="muted">When time runs out, the turn ends with your queued orders.</div>
       </div>}

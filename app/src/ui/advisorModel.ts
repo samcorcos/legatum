@@ -393,7 +393,8 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   // How to look around comes first: a player who can't move the map takes it for broken.
   if (v.turn === 1 && !seen.includes('welcome')) return { id: 'welcome', title: 'Your advisor will guide you', why: `I'll suggest what to do each turn and show you where to ${ctx.touch ? 'tap' : 'click'}.`,
     detail: ctx.touch ? 'Drag to move the map. Pinch to zoom.' : 'Drag the map, or use WASD or the arrow keys, to look around. Scroll to zoom.', steps: [], current: 0, acknowledge: true };
-  if (v.turn > 1 && seen.includes('welcome') && !seen.includes('report')) return { id: 'report', title: 'Read the Turn report', why: 'The Turn report lists battles, discoveries and failed orders.', steps: [{ instruction: ctx.touch ? 'Tap This Turn, then Turn report.' : 'Press L to open it.', key: ctx.touch ? undefined : 'L', target: null }], current: 0, acknowledge: true };
+  // It names the map's controls, so it waits while Research covers them; a phone's This Turn names the report's row.
+  if (v.turn > 1 && seen.includes('welcome') && !seen.includes('report') && !ctx.techOpen) return { id: 'report', title: 'Read the Turn report', why: 'The Turn report lists battles, discoveries and failed orders.', steps: [{ instruction: ctx.phone ? "Tap This Turn, then Last turn's report." : ctx.touch ? 'Tap This Turn, then Turn report.' : 'Press L to open it.', key: ctx.touch ? undefined : 'L', target: null }], current: 0, acknowledge: true };
   // How to win, early: before the first score check, so a new player knows what VP are for.
   if (v.turn >= 3 && !v.continued_after_victory && seen.includes('report') && !seen.includes('howToWin')) return howToWin(v);
   const plan = ctx.plan === undefined ? advisorOrders(v) : ctx.plan;
@@ -445,8 +446,11 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
       if (discovery?.id === 'airOperations') return discovery;
     }
     const peace = d.kind === 'diplomacy' && v.diplomacy.proposals.some((p) => p.id === d.id && (p.kind ?? 'Peace') === 'Peace');
+    // Inside Research the turn's button is under the takeover: name only what is on screen, its Close.
     return { id, title: peace ? 'Answer the peace talks' : 'Answer this first', why: d.label, current: 0,
-      steps: [{ instruction: `${ctx.touch ? 'Tap' : 'Click'} ${ctx.turnLabel ?? d.label}.`, target: control('turn') }] };
+      steps: [ctx.techOpen
+        ? { instruction: `${ctx.touch ? 'Tap' : 'Click'} Close to leave Research.`, key: ctx.touch ? undefined : 'Esc', target: control('closeResearch') }
+        : { instruction: `${ctx.touch ? 'Tap' : 'Click'} ${ctx.turnLabel ?? d.label}.`, target: control('turn') }] };
   }
   const garrison = ownUnits(v).find((u) => u.occupation_lock != null);
   if (garrison && !seen.includes('garrisonLock') && !ctx.techOpen && !ctx.selection) {

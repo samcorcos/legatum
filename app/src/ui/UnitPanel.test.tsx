@@ -760,4 +760,6 @@ it('names one primary order for both the phone peek and the full card', () => {
   expect(unitLead({ ...base, locked: true })).toBeNull();
   // A Colonia site leads even while another decision holds the turn's call to action.
   expect(unitLead({ ...base, leads: false, canFound: true, coloniaHere: true })).toBe('found');
+  // A promotion waiting to be chosen leads both (it is free), ahead of an upgrade or a move.
+  expect(unitLead({ ...base, promote: true, improvePrimary: 'upgrade' })).toBe('promote');
 });

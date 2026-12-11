@@ -69,12 +69,14 @@ export function disbandTip(saves: number | undefined): string {
 
 
 /** The unit card's one primary order. The phone's short sheet and the full card both ask this, so they never disagree. */
-export type UnitLead = 'upgrade' | 'siege' | 'explore' | 'found' | 'move' | null;
+export type UnitLead = 'promote' | 'upgrade' | 'siege' | 'explore' | 'found' | 'move' | null;
 export function unitLead(o: { leads: boolean; scout: boolean; roleAction: boolean; canFound: boolean; coloniaHere: boolean;
-  improvePrimary: 'upgrade' | 'siege' | null; movePrimary: boolean; canExplore: boolean; locked: boolean }): UnitLead {
+  improvePrimary: 'upgrade' | 'siege' | null; movePrimary: boolean; canExplore: boolean; locked: boolean; promote?: boolean }): UnitLead {
   // A Roman veteran on a Colonia site founds it whatever else the turn asks.
   if (o.coloniaHere) return 'found';
   if (!o.leads) return null;
+  // A promotion waiting to be chosen is free and comes first: the short sheet and the full card lead with it.
+  if (o.promote) return 'promote';
   if (o.improvePrimary && !o.roleAction) return o.improvePrimary;
   if (o.scout) return o.canExplore && !o.locked ? 'explore' : null;
   if (o.roleAction) return o.canFound ? 'found' : null;
@@ -194,7 +196,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   const healForecastText = healForecast(unit);
   const healReasonId = `heal-why-${unit.id}`;
   const lead = unitLead({ leads, scout: unit.kind === 'Scout', roleAction, canFound, coloniaHere, improvePrimary, movePrimary,
-    canExplore: canAutoExplore(unit.kind), locked });
+    canExplore: canAutoExplore(unit.kind), locked, promote: mine && !over && !!unit.promotion_choices && !pendingPromote });
   const primaryImprovement = lead === 'upgrade' || lead === 'siege' ? lead : null;
   const improvements = <UnitImprovements unit={unit} view={view} check={upgrade} primary={primaryImprovement}
     pending={pending?.type} gold={gold} siegeGold={siegeGold} siegeBlocker={siegeBlocked} />;
@@ -225,6 +227,8 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
     // The same orders the full card offers first, its one primary (unitLead) leading the row.
     const moveLabel = unit.military && attacksInMelee(unit.kind) ? 'Move or attack' : 'Move';
     const buttons: { key: string; el: (primary: boolean) => ReactNode }[] = [
+      ...(lead === 'promote' ? [{ key: 'promote', el: (p: boolean) => <button key="promote" className={`btn${p ? ' primary' : ''}`} data-primary-action={p || undefined} disabled={view.finished}
+        onClick={() => useGame.getState().set({ promotionModalOpen: true, mode: 'normal' })}>Promote</button> }] : []),
       ...(lead === 'move' ? [{ key: 'move', el: (p: boolean) => <button key="move" className={`btn${p ? ' primary' : ''}`} data-primary-action={p || undefined} disabled={view.finished} onClick={toggleMoveSelected}>{moveLabel}</button> }] : []),
       ...(lead === 'upgrade' && upgrade ? [{ key: 'upgrade', el: (p: boolean) => <button key="upgrade" className={`btn${p ? ' primary' : ''}`} data-primary-action={p || undefined} disabled={view.finished} aria-pressed={pending?.type === 'UpgradeUnit'} onClick={upgradeSelected}>Upgrade to {itemName({ kind: 'Unit', unit: upgrade.to }, madeBy)}</button> }] : []),
       ...(lead === 'siege' ? [{ key: 'siege', el: (p: boolean) => <button key="siege" className={`btn${p ? ' primary' : ''}`} data-primary-action={p || undefined} disabled={view.finished} aria-pressed={pending?.type === 'UpgradeSiege'} onClick={siegeSelected}>Siege</button> }] : []),
@@ -533,7 +537,7 @@ function VeteranPromotionPicker({ unit, pending }: { unit: UnitView; pending?: O
           return (
             <Tip key={perk} className="promote-choice-wrap" content={<>
               <p><b>{perkName(perk)}:</b> {perkSummary(perk)}.</p>
-              <p>Free action — this unit still acts this turn; persists through unit upgrades.</p>
+              <p>Free action: this unit still acts this turn. It keeps the promotion when it upgrades.</p>
             </>}>
               <button type="button" className={`promote-choice${active ? ' active' : ''}`} aria-pressed={active} data-testid={`promote-choice-${perk}`} onClick={() => promoteSelected(perk)}>
                 <span className="promote-choice-name">{perkName(perk)}</span>

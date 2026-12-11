@@ -32,7 +32,7 @@ import { addAutomatedOrders, addCityAutomatedOrders, automatedUnits, hasAutomate
 import { addCampaignOrders, hasCampaigns } from './campaigns';
 import { airOrderPlane, nextUnitNeedingOrders } from './orders';
 import { peacefulRangedAt } from './diplomacy';
-import { nextDecision, pendingDecisions } from './turnFlow';
+import { nextDecision, pendingDecisions, type PendingDecision } from './turnFlow';
 import { pendingRetire } from './goalActions';
 import { coloniaFounder, seenGoalsAfterTurn } from './goalDecision';
 import { spotsIn, strikeRange, type Hold } from './airWing';
@@ -462,6 +462,8 @@ export interface State {
   editOrders(fn: (orders: Order[], view: PlayerView) => Order[], feedback?: OrderFeedback): void;
   nextUnit(): void;
   nextDecision(first?: boolean): void;
+  /** Open one pending decision where it is answered (a unit or city selected, Research, Diplomacy, a goal's dialog). */
+  openDecision(decision: PendingDecision): void;
   /** Keep an aircraft as it is this turn: a Fighter stays on guard, a Bomber holds. It leaves the Return queue until next turn. */
   holdAir(plane: number): void;
   /** Put an aircraft to sleep: it asks nothing until an enemy is in reach. */
@@ -2484,7 +2486,15 @@ export const useGame = create<State>((set, get) => {
       const seatErrors = s.errors[s.seat] ?? [];
       const list = pendingDecisions(view, seatOrders, seatErrors, s);
       const decision = nextDecision(list, first ? null : s.selection);
-      if (!decision) return;
+      if (decision) get().openDecision(decision);
+    },
+
+    openDecision: (decision) => {
+      const s = get();
+      const view = s.views?.[s.seat];
+      if (isReadOnlyObserver(s) || !view || s.busy || s.ready[s.seat]) return;
+      const seatOrders = s.orders[s.seat] ?? [];
+      const seatErrors = s.errors[s.seat] ?? [];
       if (decision.kind === 'diplomacy') set({ selection: null, diplomacyOpen: true, diplomacyTeam: decision.team, reportOpen: false, techOpen: false, mode: 'normal' });
       else if (decision.kind === 'research') set({ selection: null, techOpen: true, mode: 'normal' });
       else if (decision.kind === 'freeTechs') set({ selection: null, freeTechsOpen: true, mode: 'normal' });

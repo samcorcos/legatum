@@ -8,7 +8,7 @@ import { Component, useState, type ErrorInfo, type ReactNode } from 'react';
 import { notePhoneNext } from './PhoneNextBuild';
 import { nextDecision as nextPendingDecision, pendingDecisions } from '../turnFlow';
 import { unitCardLeads } from './turnLead';
-import { EndTurnConfirmation } from './EndTurnConfirmation';
+import { EndTurnConfirmation, phoneDecisionLabel } from './EndTurnConfirmation';
 import { readySelected } from '../commands';
 import { feel, useCombatFx } from '../feel';
 import { canResolveToEnd, isSeatEliminated, observerController, pendingAlarms, seatSpectator, useGame, type Seat } from '../store';
@@ -129,7 +129,7 @@ function commitReady(seat: Seat) {
   void readySelected(seat);
 }
 
-export function SeatBar({ phoneDetails = false, onOpenDetails, race }: { phoneDetails?: boolean; onOpenDetails?: () => void; race?: ReactNode }) {
+export function SeatBar({ phoneDetails = false, onOpenDetails, onDone, race }: { phoneDetails?: boolean; onOpenDetails?: () => void; onDone?: () => void; race?: ReactNode }) {
   const views = useGame((s) => s.views);
   const observerActive = useGame((s) => s.observer.active);
   const spectator = useGame((s) => s.spectator);
@@ -300,10 +300,21 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, race }: { phoneDe
     </div>
   ) : <div id="turn-details" className={`turn-details${quiet ? ' quiet' : ''}`}>
       {/* Once a turn has resolved, the subtitle line becomes the way back to its report. */}
-      <PanelHead title="This Turn" sub={report ? <LastTurnButton /> : race || phoneDetails ? undefined : remote ? 'Every seat plans at once' : 'Plan, then end the turn'} />
+      <PanelHead title="This Turn" sub={report && !phoneDetails ? <LastTurnButton /> : race || phoneDetails ? undefined : remote ? 'Every seat plans at once' : 'Plan, then end the turn'} />
       {/* Everything that grows (seats, cities, orders, reviews) scrolls in this body on desktop, so
           the turn's primary action below stays pinned in view (styles.css, "Seats, orders"). */}
       <div ref={body} className={`turn-body${bodyScrolls ? ' scrolls' : ''}`}>
+      {/* A phone's This Turn lists what the End turn check would name, each row opening its decision, then the way
+          back to the last turn's report as a row of its own. */}
+      {phoneDetails && decisions.length > 0 && <section className="phone-turn-pending" aria-label="Still needs you">
+        <h4 className="lbl">{decisions.length === 1 ? 'Still needs you' : `${decisions.length} still need you`}</h4>
+        <ul>{decisions.map((d) => <li key={`${d.kind}-${'id' in d ? d.id : 'action' in d ? d.action : ''}`}>
+          <button type="button" className="phone-turn-row" disabled={!!busy || ready[seat]} onClick={() => { onDone?.(); useGame.getState().openDecision(d); notePhoneNext(); }}>
+            <span>{phoneDecisionLabel(view, d)}</span><span className="phone-turn-chev" aria-hidden="true">›</span>
+          </button>
+        </li>)}</ul>
+      </section>}
+      {phoneDetails && report && <LastTurnButton className="phone-turn-row" />}
       {/* A city under attack is the turn's first concern: its card leads the body, outside the collapsed details. */}
       <SiegeAlerts />
       <CampaignRows view={view} />

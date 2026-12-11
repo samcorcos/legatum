@@ -224,9 +224,10 @@ it('after the protected window, leaving is free and says so plainly', () => {
   act(() => root.render(<DiplomacyPanel />));
   const detail = container.querySelector('.empire-detail')!;
   expect(labelled('Leave the Alliance')!.querySelector('.cost-chip')).toBeNull();
-  expect(detail.textContent).toContain(`Free: the ${allianceTerms().protectedTurns}-turn protected window has passed`);
   expect(detail.textContent).not.toContain('Betrayal');
-  expect(detail.textContent).toContain('leaving is free');
+  // Said once: "free" or "no cost" appears in one line only.
+  expect(detail.textContent).toContain('You can leave now at no cost.');
+  expect(detail.textContent!.match(/\bfree\b|no cost/gi) ?? []).toHaveLength(1);
 });
 
 it('a rival row shows its public betrayals, and an Alliance offer it refuses says why; no trust numbers', () => {
@@ -483,14 +484,14 @@ it('omits Gold upkeep/breach copy for Inca sent/incoming/active Alliances, clari
   useGame.setState({ views: [activeBefore], diplomacyTeam: 1 });
   act(() => root.render(<DiplomacyPanel />));
   expect(container.textContent).toContain('leaving is unavailable until then');
-  expect(container.textContent).toContain('War on an ally is always a betrayal');
+  expect(container.textContent).toContain('Declaring war on an ally is a betrayal');
   expect(container.textContent).not.toContain('Each of you pays');
 
   const activeAfter = structuredClone(activeBefore);
   activeAfter.turn = activeBefore.turn + 10;
   useGame.setState({ views: [activeAfter], diplomacyTeam: 1 });
   act(() => root.render(<DiplomacyPanel />));
-  expect(container.textContent).toContain('the protected window has passed, so leaving is free');
+  expect(container.textContent).toContain('You can leave now at no cost.');
 
   // 2. Gold-using viewer with an all-Inca ally/proposer sees "You pay", not "Each of you pays" or "Each empire pays".
   const goldView = structuredClone(useGame.getState().views![0]);

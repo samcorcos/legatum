@@ -255,7 +255,7 @@ export function PromotionModal() {
             <div className="promo-title-copy">
               <h2 id={titleId}>{unitName}</h2>
               <div className="promo-meta">
-                <span className="promo-free-note">Free action — this unit still acts this turn</span>
+                <span className="promo-free-note">Free action: this unit still acts this turn.</span>
               </div>
             </div>
           </div>

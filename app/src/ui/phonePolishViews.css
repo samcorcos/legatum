@@ -229,3 +229,28 @@
   /* A people's strengths and prices never end on a lone word or number ("1."). */
   html :is(.pi-cols, .fs-sheet) .mr-text { text-wrap: pretty; }
 }
+
+@media (max-width: 699px) {
+  /* ---------- Third pass (final phone review) ---------- */
+  /* Score ledger: the cards keep a side margin and clear the rounded corners (phoneLayout/phoneViews zero the table's). */
+  :root:root dialog .sl-body.slp-body {
+    padding: 10px max(12px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 16px) max(12px, env(safe-area-inset-left, 0px));
+  }
+  html .slp-unmet-fold .slp-who b { font: 600 18px/1.15 var(--display); }
+  html .slp-unmet-fold .vh-unknown { flex: none; }
+}
+
+@media (max-width: 699px) {
+  /* Menu foot and the relations table's corner head: 12 px, the phone's smallest type. */
+  :root .menu-pop .menu-foot, :root .menu-foot { font-size: 12px; }
+  :root .relations-table thead th:first-child { font-size: 12px; }
+  /* Cities: the whole select cell is the checkbox's 44 px target (the box itself draws at 24 px). */
+  html .co-table :is(td, th).co-select { padding: 0 !important; }
+  html .co-table .co-select > .co-check { width: 44px; height: 44px; min-width: 44px; min-height: 44px; margin: 0; }
+  html .co-table .co-check input { width: 24px; height: 24px; margin: 0; pointer-events: none; }
+}
+
+@media (max-width: 699px) {
+  /* Research: with the status line gone (the peek at the foot says it), the toolbar is only Your era, at the right. */
+  html .tree-toolbar:has(> .tree-status-gap) { justify-content: flex-end; min-height: 44px; padding-block: 0; background: none; }
+}

@@ -379,6 +379,9 @@ describe('one decision at a time', () => {
     view.turn = 2;
     expect(advisorSuggestion(ctx(), ['welcome'], [])?.steps[0]).toMatchObject({ instruction: 'Press L to open it.', key: 'L' });
     expect(advisorSuggestion({ ...ctx(), touch: true }, ['welcome'], [])?.steps[0]).toEqual({ instruction: 'Tap This Turn, then Turn report.', key: undefined, target: null });
+    // A phone's This Turn names the row; under Research (a takeover) the tip waits.
+    expect(advisorSuggestion({ ...ctx(), touch: true, phone: true }, ['welcome'], [])?.steps[0]?.instruction).toBe("Tap This Turn, then Last turn's report.");
+    expect(advisorSuggestion({ ...ctx(), touch: true, phone: true, techOpen: true }, ['welcome'], [])?.id).not.toBe('report');
   });
 
   it('answers an earlier unsupported decision through the dock', async () => {
@@ -387,6 +390,9 @@ describe('one decision at a time', () => {
     const suggestion = advisorSuggestion({ ...ctx(), turnLabel: 'Choose 1 free technology' }, ['welcome'], []);
     expect(suggestion).toMatchObject({ title: 'Answer this first', why: 'Choose 1 free technology',
       steps: [{ instruction: 'Click Choose 1 free technology.', target: { kind: 'control', name: 'turn' } }] });
+    // Inside Research the turn's button is under the takeover: the step names its Close instead.
+    expect(advisorSuggestion({ ...ctx(), touch: true, techOpen: true, turnLabel: 'Next: Free tech' }, ['welcome', 'report'], [])?.steps[0])
+      .toMatchObject({ instruction: 'Tap Close to leave Research.', target: { kind: 'control', name: 'closeResearch' } });
   });
 
   it('answers an incoming Open Borders offer by its own name, never as a Peace (advisor review of PR 184)', async () => {

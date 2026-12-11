@@ -159,7 +159,7 @@ const RightSidebar = memo(function RightSidebar() {
       {phone && <Minimap />}
       {phone && details && <PhoneSheet key={reportShown ? 'report' : 'turn'} label={reportShown ? 'Turn report' : 'This turn'} onClose={closeDetails}
         onBack={reportShown ? backToTurn : undefined} backLabel="This Turn" collapse={pingLesson}>
-        {reportShown ? <TurnReport embedded /> : <SeatBar phoneDetails />}
+        {reportShown ? <TurnReport embedded /> : <SeatBar phoneDetails onDone={closeDetails} />}
       </PhoneSheet>}
       <PingControl />
     </aside>

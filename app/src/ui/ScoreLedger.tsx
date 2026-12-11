@@ -17,7 +17,7 @@ import { EmpireCrest, EraObjectives, FAMILY_ICON, Meter, VpSeal, empireVars } fr
 import { holdWords } from './VpHoldings';
 import { TWO_VP_AGE } from '../ageCards';
 import { usePhoneLayout } from './usePhoneLayout';
-import type { Source, VpEmpire, VpModel, VpRow } from '../vpModel';
+import { unmetFolds, type Source, type VpEmpire, type VpModel, type VpRow } from '../vpModel';
 import type { ObjectiveFamily } from '../types';
 import './scoreLedger.css';
 
@@ -207,7 +207,7 @@ function ColumnHead({ row, e, span, showDecadence }: { row: VpRow; e: VpEmpire; 
 const ORDINAL = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'];
 
 /** Phone: one empire's card in the race — who, its VP against the target, then each way it scores, in words. */
-function PhoneEmpireCard({ model, row, e, showDecadence }: { model: VpModel; row: VpRow; e: VpEmpire; showDecadence: boolean }) {
+function PhoneEmpireCard({ model, row, e, showDecadence, ranked }: { model: VpModel; row: VpRow; e: VpEmpire; showDecadence: boolean; ranked: boolean }) {
   const who = e.isMe ? 'You' : e.unmet ? 'Unknown empire' : e.name;
   const team = row.members.length > 1;
   const first = row.members[0]?.id === e.id;
@@ -245,7 +245,7 @@ function PhoneEmpireCard({ model, row, e, showDecadence }: { model: VpModel; row
       {e.unmet ? <EmpireCrest e={e} size={40} /> : <PortraitRoundel faction={e.faction} size={40} color={e.ink} eager />}
       <span className="slp-who">
         <b>{who}</b>
-        <small>{[ORDINAL[row.rank - 1] ?? `#${row.rank}`, team ? (row.isMine ? 'your team' : 'team') : null, e.unmet ? 'not met yet' : e.aiLevel ? `AI ${e.aiLevel}` : null].filter(Boolean).join(' · ')}</small>
+        <small>{[ranked ? ORDINAL[row.rank - 1] ?? `#${row.rank}` : null, team ? (row.isMine ? 'your team' : 'team') : null, e.unmet ? 'not met yet' : e.aiLevel ? `AI ${e.aiLevel}` : null].filter(Boolean).join(' · ')}</small>
       </span>
       <span className="slp-vp"><b>{row.vp}</b><small>/ {row.target} VP</small></span>
     </div>
@@ -254,6 +254,17 @@ function PhoneEmpireCard({ model, row, e, showDecadence }: { model: VpModel; row
     {showDecadence && !e.unmet && e.decadence > 0 && <p className="slp-note">Decadence −{e.decadence}%: slower growth and less Production, Gold and Science.</p>}
     {!e.unmet && <ul className="slp-lines">{lines}</ul>}
     {!e.unmet && <p className="slp-gold"><Amount n={e.gold} unit="Gold" /> in the treasury</p>}
+  </li>;
+}
+
+/** Phone: two or more unmet empires at 0 VP with the same target, as one card (the Rivals table's fold). */
+function PhoneUnmetFold({ count, target }: { count: number; target: number }) {
+  return <li className="slp-card unmet slp-unmet-fold" data-testid="ledger-unmet-fold" aria-label={`${count} empires not met yet: 0 of ${target} VP each`}>
+    <div className="slp-card-head">
+      <span className="vh-unknown" style={{ ['--us' as string]: '40px' }} aria-hidden="true">?</span>
+      <span className="slp-who"><b>{count} empires</b><small>not met yet</small></span>
+      <span className="slp-vp"><b>0</b><small>/ {target} VP</small></span>
+    </div>
   </li>;
 }
 
@@ -322,7 +333,8 @@ export function ScoreLedger({ model, turn, close, closeRef }: { model: VpModel; 
   };
   const head = <header className="sl-head">
     <div>
-      <span className="sl-kick"><Star size={8} /> Victory points · turn {turn}</span>
+      {/* A phone's top bar already names the turn. */}
+      <span className="sl-kick"><Star size={8} /> Victory points{phone ? '' : ` · turn ${turn}`}</span>
       <h2 id="vh-sheet-title">Score ledger</h2>
     </div>
     <p className="sl-win">The first team to hold <b>{target} VP</b> for 10 turns wins. World wonders, rival capitals and goals can be lost; Age points stay earned.</p>
@@ -348,17 +360,29 @@ export function ScoreLedger({ model, turn, close, closeRef }: { model: VpModel; 
       <h4>{title}</h4><p>{sub}</p>
       <ul>{rows.map(wayRow)}</ul>
     </section> : null;
-    // Yours first, then the race in rank order.
+    // Yours first, then the race in rank order. Unmet empires at 0 VP fold into one card; a rank means nothing while
+    // the VP it ranks are tied at 0.
     const cards = [...columns].sort((a, b) => Number(b.e.isMe) - Number(a.e.isMe));
+    const foldOf = unmetFolds(model.rows);
+    const tiedAtZero = (row: VpRow) => row.vp === 0 && model.rows.filter((r) => r.vp === 0).length > 1;
+    // On a phone the two "Faction goals" rows say which is which in their names.
+    const named = (r: Row): Row => r.kind === 'goal' ? { ...r, name: 'Goals you keep once scored', rule: '' } : r.kind === 'heldGoal' ? { ...r, name: 'Goals you must keep holding', rule: '' } : r;
     return <>
       {head}
       <div className="sl-body slp-body" ref={body}>
         <ol className="slp-cards" aria-label="The race">
-          {cards.map(({ row, e }) => <PhoneEmpireCard key={e.id} model={model} row={row} e={e} showDecadence={model.raceRules.rules.decadenceSlope > 0} />)}
+          {cards.map(({ row, e }) => {
+            const folded = foldOf(row);
+            if (folded) {
+              if (row !== folded[0] || e !== row.members[0]) return null;
+              return <PhoneUnmetFold key={`unmet-fold-${row.target}`} count={folded.reduce((n, r) => n + r.members.length, 0)} target={row.target} />;
+            }
+            return <PhoneEmpireCard key={e.id} model={model} row={row} e={e} showDecadence={model.raceRules.rules.decadenceSlope > 0} ranked={!tiedAtZero(row)} />;
+          })}
         </ol>
         <h3 className="slp-ways-title">How to score</h3>
-        {waySection('Kept for good', subs.kept, kept)}
-        {waySection('Held', subs.held, held)}
+        {waySection('Kept for good', subs.kept, kept.map(named))}
+        {waySection('Held', subs.held, held.map(named))}
         {waySection('Ages', subs.eras, eras)}
       </div>
     </>;

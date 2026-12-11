@@ -71,3 +71,32 @@
   :root .mp-door:has(> .mp-door-foot) > .mp-door-fill { display: none; }
   :root .mp-door:has(> .mp-door-foot) > .mp-door-main { order: 1; }
 }
+
+@media (max-width: 699px) {
+  /* ---- Third pass (final phone review) ---- */
+  /* Multiplayer: the menu scrolls down to the screen's foot, and the version line follows Back in that scroll, so at
+     rest nothing sits under it. */
+  :root .title-screen:has(.mp-doors) .title-inner { inset: 0; padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 20px); }
+  :root .title-inner > .title-foot.in-flow { position: static; left: auto; right: auto; bottom: auto; width: min(calc(100vw - 48px), 400px); margin: 14px auto 0; }
+  /* With games listed, the first joinable game's own Join is the door's one primary; the door's own button is a quiet
+     link to the full list. */
+  :root:root .title-actions .open-games.compact .btn.primary.online-join.lead { color: var(--primary-ink); background: var(--primary-bg); border-color: var(--primary-bg); }
+  :root .mp-door > .mp-see-all { order: 1; align-self: center; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-top: 2px; font-size: 14px; }
+  :root .mp-door > .mp-see-all > span { font: 400 20px/1 var(--sans); color: var(--ink-2); text-decoration: none; }
+
+  /* Game room: a guest reads the host's settings as plain lines. */
+  :root .lobby-plain-settings { display: grid; margin: 4px 0 0; border-top: 1px solid var(--rule); }
+  :root .lobby-plain-settings > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-height: 44px; padding: 10px 0; border-bottom: 1px solid var(--rule); box-sizing: border-box; }
+  :root .lobby-plain-settings dt { flex: none; font: 600 12px/1.2 var(--sans); letter-spacing: var(--label-track); text-transform: uppercase; color: var(--label-color); }
+  :root .lobby-plain-settings dd { margin: 0; text-align: right; font: 15px/1.3 var(--sans); color: var(--ink); }
+  :root .lobby-plain-settings dd .muted { font-size: 13px; }
+  :root .lobby-plain-note { margin: 6px 0 0; font-size: 13px; }
+
+  /* Game room seats: an online seat's faction needs no boxed ⓘ (its row says the seat is open); the host's name box
+     takes a row of its own, so a name is never cut (Single Player's compact rows keep theirs). */
+  :root .seat-row .tip-info { display: none; }
+  :root .seat-table:not(.compact) .seat-row:has(> :nth-child(3) input) > :nth-child(3) { grid-column: 1 / -1; grid-row: 3; }
+  :root .seat-table:not(.compact) .seat-row:has(> :nth-child(3) input) > :nth-child(5) { grid-column: 3 / 5; grid-row: 2; }
+  /* "See all hosted games ›": the mark is not underlined with the words. */
+  :root .mp-door > .mp-see-all > span { display: inline-block; }
+}
