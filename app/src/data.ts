@@ -534,7 +534,7 @@ const PIECE_TEXT: Partial<Record<Faction, Partial<Record<string, string>>>> = {
   Byzantium: { 'u:Pikeman': BYZANTIUM_LEGIONARY },
   Inca: {
     'u:Archer': `Inca slinger. Strikes from ${UNIT_STATS.Archer.range} tiles away, and the target can't hit back.`,
-    'b:Roadworks': `+1 Food. Builds roads to cities within ${RULES.tambosRange} tiles, or ${RULES.railwaysTambosRange} once you know Railways, including cities founded later. Rivals can use them too. Friendly units resting here heal +${RULES.tambosHealBonus} health faster.`,
+    'b:Roadworks': `+1 Food. Builds roads to cities within ${RULES.tambosRange} tiles, or ${RULES.railwaysTambosRange} once you know Railways. Friendly units resting here heal +${RULES.tambosHealBonus} health faster.`,
   },
 };
 /** The build card's own line for a faction piece: the effect first, short enough to read whole in
