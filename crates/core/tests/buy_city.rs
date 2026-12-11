@@ -407,7 +407,7 @@ fn a_collapse_in_battle_is_deterministic_and_eliminates_an_empire_left_with_noth
     assert_eq!(a.hash(), b.hash());
     assert_eq!(ea, eb);
     assert!(cities.iter().all(|c| a.cities[c].owner == SELLER), "{ea:?}");
-    assert!(!a.player(BYZ).alive, "no city and no Settler left");
+    assert!(!a.player(BYZ).alive, "no city left");
 }
 
 #[test]

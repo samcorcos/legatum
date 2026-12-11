@@ -88,7 +88,7 @@ exports[`matches WASM reward events and consequences (city false): Athens 5`] = 
     "owner": 0,
     "reward": {
       "kind": "FreeScout",
-      "unit": 4,
+      "unit": 2,
     },
     "type": "RuinExplored",
     "unit": 0,
@@ -204,7 +204,7 @@ exports[`matches WASM reward events and consequences (city false): Byzantium 5`]
     "owner": 0,
     "reward": {
       "kind": "FreeScout",
-      "unit": 4,
+      "unit": 2,
     },
     "type": "RuinExplored",
     "unit": 0,
@@ -320,7 +320,7 @@ exports[`matches WASM reward events and consequences (city false): India 5`] = `
     "owner": 0,
     "reward": {
       "kind": "FreeScout",
-      "unit": 4,
+      "unit": 2,
     },
     "type": "RuinExplored",
     "unit": 0,
@@ -462,7 +462,7 @@ exports[`matches WASM reward events and consequences (city true): Athens 5`] = `
     "owner": 0,
     "reward": {
       "kind": "FreeScout",
-      "unit": 4,
+      "unit": 2,
     },
     "type": "RuinExplored",
     "unit": 0,
@@ -604,7 +604,7 @@ exports[`matches WASM reward events and consequences (city true): Byzantium 5`] 
     "owner": 0,
     "reward": {
       "kind": "FreeScout",
-      "unit": 4,
+      "unit": 2,
     },
     "type": "RuinExplored",
     "unit": 0,
@@ -746,7 +746,7 @@ exports[`matches WASM reward events and consequences (city true): India 5`] = `
     "owner": 0,
     "reward": {
       "kind": "FreeScout",
-      "unit": 4,
+      "unit": 2,
     },
     "type": "RuinExplored",
     "unit": 0,

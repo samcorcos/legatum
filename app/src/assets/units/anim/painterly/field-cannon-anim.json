@@ -44,5 +44,7 @@
       "sheet": "field-cannon-attack-sheet.webp"
     }
   },
-  "figureWidthFrac": 0.5157
+  "figureWidthFrac": 0.5157,
+  "bodyHeightFrac": 0.5156,
+  "bodyWidthFrac": 0.4844
 }

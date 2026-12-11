@@ -684,6 +684,7 @@ impl ViewBuilder {
             production_stall: None,
             idle_production_cap: legatum_core::rules::cities::IDLE_PRODUCTION_CAP,
             idle_production_waste: 0,
+            building_rate: 0,
             buy_cost: None,
             buildings: Vec::new(),
             idle_buildings: Vec::new(),

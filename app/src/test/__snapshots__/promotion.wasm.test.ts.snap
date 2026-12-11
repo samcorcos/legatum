@@ -69,12 +69,12 @@ exports[`WASM promotion behavior > wasm matches the fixtureClient exactly 1`] = 
     "win_chance": 0,
   },
   "ids": {
-    "enemy": 6,
-    "ranger": 5,
-    "soldier": 4,
+    "enemy": 4,
+    "ranger": 3,
+    "soldier": 2,
   },
   "lines": [
-    "Your Spearman attacked Byzantium's Spearman at this tile, from 1 tile W: defender −30 health, attacker −30 health (70 health left). Needs orders.",
+    "Your Spearman attacked Byzantium's Spearman 9 tiles SE of Keep 0, from 1 tile W: defender −30 health, attacker −30 health (70 health left). Needs orders.",
     "Your Spearman was promoted to level 1 (+10% strength, +20 health)",
   ],
   "melee": [
@@ -83,7 +83,7 @@ exports[`WASM promotion behavior > wasm matches the fixtureClient exactly 1`] = 
         "q": 5,
         "r": 4,
       },
-      "attacker": 4,
+      "attacker": 2,
       "attacker_at": {
         "q": 4,
         "r": 4,
@@ -105,7 +105,7 @@ exports[`WASM promotion behavior > wasm matches the fixtureClient exactly 1`] = 
       "defender": {
         "kind": "Unit",
         "owner": 1,
-        "unit": 6,
+        "unit": 4,
         "unit_kind": "Spearman",
       },
       "defender_hp_after": 70,
@@ -132,28 +132,28 @@ exports[`WASM promotion behavior > wasm matches the fixtureClient exactly 1`] = 
       "level": 1,
       "owner": 0,
       "type": "UnitPromoted",
-      "unit": 4,
+      "unit": 2,
       "unit_kind": "Spearman",
     },
   ],
   "mine": [
     {
       "hp": 100,
-      "id": 4,
+      "id": 2,
       "level": 1,
       "xp": 17,
       "xp_next": 46,
     },
     {
       "hp": 100,
-      "id": 5,
+      "id": 3,
       "level": 0,
       "xp": 3,
       "xp_next": 16,
     },
     {
       "hp": 42,
-      "id": 6,
+      "id": 4,
       "level": 0,
       "xp": null,
       "xp_next": null,
@@ -165,7 +165,7 @@ exports[`WASM promotion behavior > wasm matches the fixtureClient exactly 1`] = 
         "q": 5,
         "r": 4,
       },
-      "attacker": 5,
+      "attacker": 3,
       "attacker_at": {
         "q": 4,
         "r": 3,
@@ -187,7 +187,7 @@ exports[`WASM promotion behavior > wasm matches the fixtureClient exactly 1`] = 
       "defender": {
         "kind": "Unit",
         "owner": 1,
-        "unit": 6,
+        "unit": 4,
         "unit_kind": "Spearman",
       },
       "defender_hp_after": 42,
@@ -244,21 +244,21 @@ exports[`WASM promotion behavior > wasm matches the fixtureClient exactly 1`] = 
   "theirs": [
     {
       "hp": 100,
-      "id": 4,
+      "id": 2,
       "level": 1,
       "xp": null,
       "xp_next": null,
     },
     {
       "hp": 100,
-      "id": 5,
+      "id": 3,
       "level": 0,
       "xp": null,
       "xp_next": null,
     },
     {
       "hp": 42,
-      "id": 6,
+      "id": 4,
       "level": 0,
       "xp": 5,
       "xp_next": 16,

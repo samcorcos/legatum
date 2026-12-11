@@ -62,7 +62,7 @@ toward its sender (`offerSettledBy`), so it is no longer "Respond to offer" and 
 **Leaving** (`BreakTreaty`) takes effect next turn. Inside the protected window it costs the breach
 Gold and is a **betrayal**; after it, leaving is free. **War on an ally** needs `DeclareWar{breach:
 true}`, takes effect next turn, and is always a betrayal (plus the Gold inside the window).
-The Inca, who use no Gold, are refused both inside the window instead ("You use no Gold, so you can't break an Alliance in its first 10 turns.", `diplomacy.rs::afford`, rules 133); after it they leave or declare like anyone.
+The Inca, who use no Gold, are refused both inside the window instead ("You use no Gold, so you can't break an Alliance in its first 10 turns.", `diplomacy.rs::afford`, rules 135); after it they leave or declare like anyone.
 An existing unit inside former allied land is not expelled when the Alliance ends (`rules/mod.rs` keeps
 its position and clears fortification). At Peace in closed foreign land it cannot heal, fortify,
 shoot, or attack from there; it may leave. A later declaration makes that land open as wartime

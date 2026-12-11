@@ -44,5 +44,7 @@
       "sheet": "keshig-attack-sheet.webp"
     }
   },
-  "figureWidthFrac": 0.6875
+  "figureWidthFrac": 0.6875,
+  "bodyHeightFrac": 0.5781,
+  "bodyWidthFrac": 0.6719
 }

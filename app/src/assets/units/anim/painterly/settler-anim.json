@@ -34,5 +34,7 @@
       "sheet": "settler-move-sheet.webp"
     }
   },
-  "figureWidthFrac": 0.5
+  "figureWidthFrac": 0.5,
+  "bodyHeightFrac": 0.8242,
+  "bodyWidthFrac": 0.4219
 }

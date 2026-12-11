@@ -447,7 +447,12 @@ pub fn plan_turn(state: &mut GameState, events: &mut Vec<Event>) -> BarbarianPla
     barb.looted
         .retain(|c, until| state.cities.contains_key(c) && *until > state.turn);
     barb.uprisings.retain(|u, c| {
-        alive_barbarian(state, *u) && state.cities.contains_key(c) && !barb.looted.contains_key(c)
+        alive_barbarian(state, *u)
+            && !barb.looted.contains_key(c)
+            && state
+                .cities
+                .get(c)
+                .is_some_and(|city| !uprising_spent(state, *u, city))
     });
     adopt_orphans(state, &mut barb);
     let sight = visibility::native_visible_tiles(state, TeamId::BARBARIAN);
@@ -533,6 +538,26 @@ pub fn plan_turn(state: &mut GameState, events: &mut Vec<Event>) -> BarbarianPla
     }
     state.barbarians = Some(barb);
     plan
+}
+
+/// An uprising ends for a unit that is hurt (below `RETREAT_HP`) or whose city's Walls can fire
+/// with nothing of its land left to pillage: the unit then joins a camp like any homeless
+/// barbarian (`adopt_orphans`), where it can heal, instead of besieging a walled city for good.
+fn uprising_spent(state: &GameState, unit: UnitId, city: &City) -> bool {
+    if state.units[&unit].hp < RETREAT_HP {
+        return true;
+    }
+    let walled = combat::city_can_fire(
+        data::has_building(&city.buildings, BuildingKind::Walls),
+        city.hp,
+    );
+    walled
+        && !state
+            .map
+            .tiles
+            .iter()
+            .enumerate()
+            .any(|(i, t)| t.city == Some(city.id) && pillageable(state, state.map.hex_at(i)))
 }
 
 /// Military units whose camp is gone (or captured freed ones) join the nearest camp with room,
@@ -1263,6 +1288,61 @@ pub fn raise_uprising(state: &mut GameState, city: CityId, count: usize) -> Vec<
         barb.uprisings.insert(*id, city);
     }
     raised
+}
+
+/// A defeated empire's army turns rebel (rules 134): when `p` loses its last city, each of its
+/// military units (Scouts excepted) standing on open land passes to the barbarians where it
+/// stands, keeping its kind, HP, experience, promotions and name, with its orders cleared. Each
+/// rebel rises against the nearest city taken from `p` (`City::occupied_from`; ties by city id),
+/// so it raids that city like an uprising (`raise_uprising`) until the city falls, is looted or
+/// the uprising is spent (`uprising_spent`), then joins a camp like any homeless barbarian. A city held by
+/// the Celts is never a target (barbarians spare them); with no target a rebel joins the nearest
+/// camp with room, or roams. A unit standing in a city or sharing a tile with another empire's
+/// unit (a teammate's) is not raised. Returns the rebels; none when barbarians are off.
+pub fn raise_rebels(state: &mut GameState, p: PlayerId) -> Vec<UnitId> {
+    if state.barbarians.is_none() || p.is_barbarian() {
+        return Vec::new();
+    }
+    let targets: Vec<(CityId, Hex)> = state
+        .cities
+        .values()
+        .filter(|c| c.occupied_from == Some(p) && !spares(state, c.owner))
+        .map(|c| (c.id, c.pos))
+        .collect();
+    let mut rebels: Vec<UnitId> = state
+        .units
+        .values()
+        .filter(|u| u.owner == p && is_military(u.kind) && u.kind != UnitKind::Scout)
+        .filter(|u| passable(state, u.pos) && state.city_at(u.pos).is_none())
+        .filter(|u| state.units_at(u.pos).all(|v| v.owner == p))
+        .map(|u| u.id)
+        .collect();
+    rebels.sort();
+    let mut uprisings = Vec::new();
+    for id in &rebels {
+        let u = state.units.get_mut(id).expect("rebel");
+        u.owner = PlayerId::BARBARIAN;
+        u.goto = None;
+        u.path.clear();
+        u.path_stop_on_block = false;
+        u.automation = None;
+        u.standing_order = None;
+        u.needs_orders = false;
+        u.blocked_turns = 0;
+        u.attack_target = None;
+        u.fortify = 0;
+        u.attack_revealed_to.clear();
+        u.attack_revealed_turn = None;
+        u.campaign = None;
+        u.prepared = false;
+        let pos = u.pos;
+        if let Some((city, _)) = targets.iter().min_by_key(|(c, h)| (h.distance(pos), *c)) {
+            uprisings.push((*id, *city));
+        }
+    }
+    let barb = state.barbarians.as_mut().expect("barbarians on");
+    barb.uprisings.extend(uprisings);
+    rebels
 }
 
 /// After movement: an empire's military unit standing on a camp clears it, and its owner

@@ -720,6 +720,7 @@ test('renders and animates all 15 Batch 5 Barbarian raiders in painterly mode at
   const fixture = coreFixture(s);
 
   const expectedSlugs = [
+    // gate-allow: these slugs are sheet file names that still ship; only a hand-set scale for one of them left unitAnim.ts
     'barbarian-scout', 'barbarian-spearman', 'barbarian-archer', 'barbarian-pikeman', 'barbarian-crossbowman',
     'barbarian-musketman', 'barbarian-arquebusier', 'barbarian-rifleman', 'barbarian-field-cannon', 'barbarian-trench-infantry',
     'barbarian-howitzer', 'barbarian-infantry', 'barbarian-artillery', 'barbarian-mechanised-infantry', 'barbarian-rocket-artillery',

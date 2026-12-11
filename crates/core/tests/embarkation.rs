@@ -40,9 +40,13 @@ fn two_player_map(width: i32, height: i32, fill: Terrain) -> GameState {
     let mut s = blank_game(&setup, Map::new(width, height, fill));
     let teams = s.teams();
     s.diplomacy.as_mut().unwrap().meet_all(&teams);
-    // Keep both players alive.
-    spawn_unit(&mut s, P0, UnitKind::Settler, h(0, height - 1));
-    spawn_unit(&mut s, P1, UnitKind::Settler, h(width - 1, height - 1));
+    // A corner city keeps each player alive (no cities = eliminated); its own tile is
+    // Grassland so it can be founded on a Mountains map.
+    for (p, c) in [(P0, 0), (P1, width - 1)] {
+        s.map.get_mut(h(c, height - 1)).unwrap().terrain = Terrain::Grassland;
+        let settler = spawn_unit(&mut s, p, UnitKind::Settler, h(c, height - 1));
+        rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
+    }
     reveal_all(&mut s);
     s
 }

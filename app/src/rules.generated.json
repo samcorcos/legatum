@@ -12392,7 +12392,7 @@
   "romeBarbarianBonusPercent": 50,
   "russiaConscriptionCostPercent": 50,
   "russiaScorchedEarthMinImprovements": 20,
-  "saveVersion": 133,
+  "saveVersion": 134,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,
@@ -23356,7 +23356,7 @@
       ],
       "Industrialization": [],
       "IronWorking": [
-        "Mines upgrade: Deep Mine (+1 Gold on Copper)"
+        "Mines upgrade: Deep Mine (+1 Gold on Copper, +1 Production on Iron and Coal)"
       ],
       "Irrigation": [
         "+1 Food in every city",
@@ -23682,7 +23682,7 @@
       ],
       "Industrialization": [],
       "IronWorking": [
-        "Mines upgrade: Deep Mine (+1 Production on Iron and Coal)"
+        "Mines upgrade: Deep Mine (+1 Gold on Copper, +1 Production on Iron and Coal)"
       ],
       "Irrigation": [
         "+1 Food in every city",

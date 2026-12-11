@@ -7,6 +7,7 @@ import {
   nextUnitNeedingOrders,
   pendingProduction,
   pendingUnitOrder,
+  queueAfterBuild,
   removeOrderAt,
   setProductionQueue,
   setUnitOrder,
@@ -198,5 +199,20 @@ describe('errors, pruning, descriptions', () => {
     expect(describeOrder({ type: 'RangedAttack', unit: 1, target: { q: 0, r: 0 } }, v)).toBe('Archer: ranged attack on Harmonia');
     expect(describeOrder({ type: 'RangedAttack', unit: 1, target: { q: 4, r: 0 } }, v)).toMatch(/^Archer: ranged attack on \S.* Scout$/);
     expect(describeOrder({ type: 'RangedAttack', unit: 1, target: { q: 2, r: 0 } }, v)).toBe('Archer: ranged attack on 2 tiles E of Harmonia');
+  });
+});
+
+describe('queueAfterBuild with Upgrade Walls copies', () => {
+  const walls = { kind: 'Building', building: 'UpgradeWalls' } as const;
+  const spear = { kind: 'Unit', unit: 'Spearman' } as const;
+  it('replaces the build and keeps every other queued copy', () => {
+    expect(queueAfterBuild([spear, walls, walls, walls, walls, walls], spear, walls)).toEqual([walls, walls, walls, walls, walls]);
+  });
+  it('leaves the plan alone when an upgrade is already the head', () => {
+    expect(queueAfterBuild([walls, walls, walls], walls, walls)).toEqual([walls, walls, walls]);
+  });
+  it('still drops a duplicate of an ordinary building', () => {
+    const granary = { kind: 'Building', building: 'Granary' } as const;
+    expect(queueAfterBuild([spear, granary], spear, granary)).toEqual([granary]);
   });
 });

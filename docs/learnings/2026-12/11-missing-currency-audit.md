@@ -6,7 +6,7 @@ found these leaks after the Egypt build-list fix:
 - **A VP card priced in the missing currency.** The Tribute Age card asked the Inca for Gold, so one
   of the seven card kinds was a dead card for them. It is now paid in Food, one for one (the Gold
   and Food projects both convert 25% of Production, so the game already prices them alike), and
-  works like the Treatise: surplus Food goes to it and growth waits (rules 133).
+  works like the Treatise: surplus Food goes to it and growth waits (rules 135).
 - **A resource whose works pay only the missing yield.** Copper adds only Gold until Steam Power,
   so the Inca were offered (and shown as "unimproved") a 40-Production Copper Mine that gave them
   nothing. `improvements::gives_nothing` replaces `production_only` and masks the yield each
@@ -15,7 +15,7 @@ found these leaks after the Egypt build-list fix:
   Iron's Production in one string tagged `Other`, so neither faction filter removed it. Each now
   reads only its half.
 - **Border growth.** Tile claims scored Gold for the Inca and Production for Egypt, pulling borders
-  toward tiles that paid them nothing (rules 133, `economy::owner_tile_potential`).
+  toward tiles that paid them nothing (rules 135, `economy::owner_tile_potential`).
 - **A refusal worded in the missing currency.** Leaving an Alliance early costs Gold; the Inca got
   "costs 120 Gold; you have 0". It now says they can't, and why.
 
