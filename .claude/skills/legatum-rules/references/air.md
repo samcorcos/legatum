@@ -19,7 +19,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 | Bank | 200 | +4 Gold | Banking |
 | Mill | 200 | +3 Food | Feudalism |
 | University | 240 | +4 Science | Education |
-| Upgrade Walls (`UpgradeWalls`, repeatable; rules 58, replaces Castle and Star Fort) | 80 × (new level + 1): II 240, III 320 … IX 800 | +50 to the Walls bar per level (rules 62); repairs a damaged bar; capped at the owner's era number; Gold-buyable, not while under attack | Walls (no technology of its own) |
+| Upgrade Walls (`UpgradeWalls`, repeatable; rules 58, stacks since rules 106) | 80 × (k + 3) for upgrade k (0-indexed): 240, 320, 400, 480, 560 (`data::upgrade_walls_cost`) | +10% of the era-scaled Walls bar per stack, up to +50% (`data::MAX_WALL_UPGRADES` 5); repairs a damaged bar; no era cap; Gold-buyable, not while under attack | Walls (no technology of its own) |
 | Forge | 320 | +3 Production; uses 1 Iron (idle without it) | Iron Working |
 | Stock Exchange (`StockExchange`) | 360 | +6 Gold (the Gold line's third tier, after Market and Bank); population 8; uses 1 Oil (keeps the Bank's Niter; Fusion Power waives the Oil) | Electricity |
 | Research Lab (`ResearchLab`) | 360 | +6 Science | Electronics |
