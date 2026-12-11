@@ -208,6 +208,32 @@ impl TurnFrameTime {
 /// The last era in a turn play time's 1-based `era` (`objectives::era_of`): Future.
 const LAST_ERA_1_BASED: u8 = legatum_core::eras::ERA_COUNT as u8;
 
+/// Counts from a single human planning a turn. No event stream or user-supplied strings.
+/// Absent on old recordings and when the client cannot attribute the turn to one player.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TurnWorkload {
+    pub cities: u32,
+    pub units: u32,
+    pub clicks: u32,
+    pub taps: u32,
+    pub key_presses: u32,
+    pub city_inputs: u32,
+    pub unit_inputs: u32,
+    pub map_inputs: u32,
+    pub report_inputs: u32,
+    pub city_opens: u32,
+    pub order_edits: u32,
+    pub production_edits: u32,
+    pub purchase_edits: u32,
+    pub unit_edits: u32,
+    pub skips: u32,
+    pub cancellations: u32,
+    pub invalid_edits: u32,
+    pub end_turn_prompts: u32,
+    pub automated_orders: u32,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TurnPlayTime {
@@ -217,6 +243,8 @@ pub struct TurnPlayTime {
     pub era: u8,
     /// A fresh id is generated when the app opens; it groups resumed play sessions.
     pub session_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workload: Option<TurnWorkload>,
 }
 
 mod tape_json {
@@ -879,6 +907,7 @@ mod tests {
         let setup = GameSetup::standard(42, [Faction::India, Faction::Byzantium]);
         let mut session = Session::new(&setup, |_| BrainKind::Scripted);
         session.step(&OrderMap::new());
+        let before = session.state.hash();
         let history = session.history.as_mut().unwrap();
         history
             .record_turn_time(TurnPlayTime {
@@ -887,6 +916,11 @@ mod tests {
                 active_seconds: 74,
                 era: 1,
                 session_id: "playtest-a".into(),
+                workload: Some(TurnWorkload {
+                    clicks: 4,
+                    production_edits: 2,
+                    ..Default::default()
+                }),
             })
             .unwrap();
         let saved = session.save_json();
@@ -899,10 +933,28 @@ mod tests {
                 active_seconds: 74,
                 era: 1,
                 session_id: "playtest-a".into(),
+                workload: Some(TurnWorkload {
+                    clicks: 4,
+                    production_edits: 2,
+                    ..Default::default()
+                }),
             }]
         );
 
         let mut old_save: serde_json::Value = serde_json::from_str(&saved).unwrap();
+        assert_eq!(loaded.state.hash(), before);
+        let row = &mut old_save["archive"]["turn_times"][0];
+        row["workload"]["clicks"] = serde_json::json!(-1);
+        assert!(serde_json::from_value::<TurnPlayTime>(row.clone()).is_err());
+        row.as_object_mut().unwrap().remove("workload");
+        let legacy =
+            Session::from_save_json(&old_save.to_string(), |_| BrainKind::Scripted).unwrap();
+        assert!(
+            legacy.history.as_ref().unwrap().turn_times[0]
+                .workload
+                .is_none()
+        );
+        assert!(!legacy.save_json().contains("\"workload\""));
         old_save["archive"]
             .as_object_mut()
             .unwrap()
@@ -923,6 +975,7 @@ mod tests {
             active_seconds: 74,
             era,
             session_id: "playtest-a".into(),
+            workload: None,
         };
         let last = LAST_ERA_1_BASED;
         assert!(history.record_turn_time(time(0)).is_err());
