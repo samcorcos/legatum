@@ -35,7 +35,7 @@ export function FactionPicker({
   label,
   disabled,
   variant = 'select',
-  rival = false,
+  chooseTitle,
   short = false,
 }: {
   value: FactionChoice;
@@ -45,8 +45,9 @@ export function FactionPicker({
   /** How the closed picker looks: a select-like box (desktop seats table), or, on the phone setup, your empire as a
    *  large card ('hero') or a rival as a list row ('row'). */
   variant?: 'select' | 'hero' | 'row';
-  /** Phone: a seat the player does not play (an opponent, or every seat while watching): the sheet names it as a choice, never "Play as". */
-  rival?: boolean;
+  /** Phone: a seat the player does not play (an opponent, or every seat while watching): the sheet's heading
+   *  ("Choose an opponent", "Choose an empire") and a "Choose X" button, never "your empire" or "Play as". */
+  chooseTitle?: string;
   /** A row with something beside it (a team): Random reads "Random", the "?" portrait says the rest. */
   short?: boolean;
 }) {
@@ -136,7 +137,7 @@ export function FactionPicker({
         }}
       >
         <header className="fs-head">
-          <h1 id={titleId}>{phone && rival ? 'Choose an opponent' : 'Choose your empire'}</h1>
+          <h1 id={titleId}>{phone && chooseTitle ? chooseTitle : 'Choose your empire'}</h1>
           <span className="fs-chosen" role="status" data-testid="faction-chosen">
             <Icon name="ui-check" size={14} className="ui-mark" />
             <span>Chosen: <strong>{shownName}</strong></span>
@@ -209,7 +210,7 @@ export function FactionPicker({
           )}
         </div>
         {phone && <footer className="fs-foot">
-          <button className="btn primary fs-confirm" onClick={() => { touchHaptic('commit'); close(); }} data-testid="faction-play">{rival ? (shown === 'Random' ? 'Choose a random people' : `Choose ${shownName}`) : shown === 'Random' ? 'Play a random people' : `Play as ${shownName}`}</button>
+          <button className="btn primary fs-confirm" onClick={() => { touchHaptic('commit'); close(); }} data-testid="faction-play">{chooseTitle ? (shown === 'Random' ? 'Choose a random people' : `Choose ${shownName}`) : shown === 'Random' ? 'Play a random people' : `Play as ${shownName}`}</button>
         </footer>}
       </dialog>
     </div>

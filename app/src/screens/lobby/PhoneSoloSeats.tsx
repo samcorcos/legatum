@@ -43,6 +43,14 @@ export function PhoneSoloSeats({ lobby, onChange }: { lobby: Lobby; onChange: (l
       setTeamsOpen(false);
     } else setTeamsOpen(true);
   };
+  // One name per seat for every heading and label: no "you", "your" or "opponent" while watching.
+  const seatName = (i: number) => {
+    const f = lobby.slots[i]!.faction;
+    if (!watching && i === 0) return 'your empire';
+    if (f !== 'Random') return FACTION_INFO[f].name;
+    return watching ? `empire ${i + 1}` : `opponent ${i}`;
+  };
+  const seatLabel = (i: number) => watching ? `Empire ${i + 1}` : i === 0 ? 'Your' : `Opponent ${i}`;
   const teamCount = new Set(lobby.slots.map((s) => s.team)).size;
   const label = teamLabels(lobby);
 
@@ -50,8 +58,8 @@ export function PhoneSoloSeats({ lobby, onChange }: { lobby: Lobby; onChange: (l
     <section className="lobby-card phone-seats" data-testid="phone-seats">
       <div className="ps-label">{watching ? 'An AI plays this empire' : 'You play'}</div>
       <div className={`ps-you ${teamsOpen ? 'with-team' : ''}`}>
-        <FactionPicker variant="hero" rival={watching} value={you.faction} label="Your faction" onChange={(faction) => onChange(setSlot(lobby, 0, { faction }))} />
-        {teamsOpen && <TeamChip n={label(you.team)} onClick={() => setTeamFor(0)} label="Your team" />}
+        <FactionPicker variant="hero" chooseTitle={watching ? 'Choose an empire' : undefined} value={you.faction} label={watching ? 'Empire 1 faction' : 'Your faction'} onChange={(faction) => onChange(setSlot(lobby, 0, { faction }))} />
+        {teamsOpen && <TeamChip n={label(you.team)} onClick={() => setTeamFor(0)} label={watching ? 'Empire 1 team' : 'Your team'} />}
       </div>
 
       <div className="ps-head">
@@ -67,10 +75,10 @@ export function PhoneSoloSeats({ lobby, onChange }: { lobby: Lobby; onChange: (l
           const i = k + 1;
           return (
             <li key={i} className={`ps-row ${teamsOpen ? 'with-team' : ''}`} data-testid="ps-rival">
-              <FactionPicker variant="row" rival short={teamsOpen} value={s.faction} label={`Opponent ${i} faction`} onChange={(faction) => onChange(setSlot(lobby, i, { faction }))} />
-              {teamsOpen && <TeamChip n={label(s.team)} onClick={() => setTeamFor(i)} label={`Opponent ${i} team`} />}
+              <FactionPicker variant="row" chooseTitle={watching ? 'Choose an empire' : 'Choose an opponent'} short={teamsOpen} value={s.faction} label={`${seatLabel(i)} faction`} onChange={(faction) => onChange(setSlot(lobby, i, { faction }))} />
+              {teamsOpen && <TeamChip n={label(s.team)} onClick={() => setTeamFor(i)} label={`${seatLabel(i)} team`} />}
               {lobby.slots.length > MIN_SEATS && (
-                <button type="button" className="ps-remove" aria-label={`Remove opponent ${i}`} onClick={() => { touchHaptic('select'); onChange(removeSlot(lobby, i)); }}>
+                <button type="button" className="ps-remove" aria-label={`Remove ${seatName(i)}`} onClick={() => { touchHaptic('select'); onChange(removeSlot(lobby, i)); }}>
                   <Icon name="ui-cross" size={12} />
                 </button>
               )}
@@ -86,7 +94,7 @@ export function PhoneSoloSeats({ lobby, onChange }: { lobby: Lobby; onChange: (l
       </button>
 
       {teamFor !== null && (
-        <TeamSheet lobby={lobby} seat={teamFor} label={label} onClose={() => setTeamFor(null)}
+        <TeamSheet lobby={lobby} seat={teamFor} who={seatName(teamFor)} label={label} onClose={() => setTeamFor(null)}
           onPick={(team) => { touchHaptic('select'); onChange(setSlot(lobby, teamFor, { team })); setTeamFor(null); }} />
       )}
     </section>
@@ -113,12 +121,11 @@ const sheetTeams = (l: Lobby) => {
 };
 
 /** A bottom sheet: one row per team, with the empires already on it. Teammates share vision and victory. */
-function TeamSheet({ lobby, seat, label, onPick, onClose }: { lobby: Lobby; seat: number; label: (team: number) => number; onPick: (team: number) => void; onClose: () => void }) {
+function TeamSheet({ lobby, seat, who, label, onPick, onClose }: { lobby: Lobby; seat: number; who: string; label: (team: number) => number; onPick: (team: number) => void; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   useEffect(() => { const el = ref.current; if (el && !el.open) el.showModal(); }, []);
   const slot = lobby.slots[seat]!;
-  const who = seat === 0 ? 'your empire' : slot.faction === 'Random' ? `opponent ${seat}` : FACTION_INFO[slot.faction].name;
   return (
     <dialog ref={ref} className="ps-sheet" aria-labelledby={titleId} onClose={onClose}
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
@@ -126,7 +133,7 @@ function TeamSheet({ lobby, seat, label, onPick, onClose }: { lobby: Lobby; seat
       <h3 id={titleId}>Team for {who}</h3>
       <p className="ps-sheet-lede">Teammates share vision and win together.</p>
       <div className="ps-sheet-list" role="radiogroup" aria-labelledby={titleId}>
-        {sheetTeams(lobby).map((t) => {
+        {sheetTeams(lobby).filter((t) => used(lobby, t) || lobby.slots.some((s, i) => i !== seat && s.team === slot.team)).map((t) => {
           const members = lobby.slots.map((s, i) => ({ s, i })).filter(({ s, i }) => s.team === t && i !== seat);
           return (
             <button key={t} type="button" role="radio" aria-checked={slot.team === t} className={`ps-sheet-row ${slot.team === t ? 'on' : ''}`} onClick={() => onPick(t)}>

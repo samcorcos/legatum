@@ -126,6 +126,13 @@ for (const name of ['iPhone SE', 'iPhone 13'] as const) test.describe(`before th
     await expect(rival.getByTestId('faction-play')).toHaveText('Choose Celts');
     // A touch screen has no keys: the goal line names no "(G)".
     await expect(rival.getByTestId('faction-sheet')).not.toContainText('(G)');
+    await rival.getByTestId('faction-play').tap();
+    // Watching an all-AI game: no seat is "yours" and nobody is an "opponent".
+    await page.locator('.lobby-advanced > summary').tap();
+    await page.getByRole('radio', { name: /^Watch/ }).tap();
+    await expect(page.getByRole('heading', { name: 'Other empires' })).toBeVisible();
+    await page.getByRole('button', { name: /^Empire 1 faction:/ }).tap();
+    await expect(page.locator('dialog[data-testid="faction-stage"][open]').getByRole('heading', { name: 'Choose an empire' })).toBeVisible();
   });
 });
 

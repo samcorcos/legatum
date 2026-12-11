@@ -336,3 +336,8 @@
     color: var(--ink-2);
   }
 }
+
+/* A narrow phone with teams on: a rival row keeps its portrait, name and team; a cut-off identity line says nothing. */
+@media (max-width: 359px) {
+  :root .ps-row.with-team .faction-current-identity { display: none; }
+}
