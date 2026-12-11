@@ -136,7 +136,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
     return `${!spot ? 'the target' : spot.city ? spot.name : `the ${owner} ${what}`} ${distance(to, city.pos)} tiles ${bearing(city.pos, to)}`;
   };
   const noTarget = noTargetReason(view, city, plane.kind, orders);
-  const hint = healing ? `${healRate} It sits out strikes until then${fighter ? ', but still guards; it heals nothing on a turn it intercepts' : ''}, and asks for orders again once full.`
+  const hint = healing ? `${healRate} ${fighter ? 'It still guards, but heals nothing on a turn it intercepts.' : 'It sits out strikes meanwhile.'} It asks for orders again once full.`
     : state.kind === 'ordered'
     ? (state.order.type === 'AirStrike' ? `Strikes ${struck(state.order.target)}. You see the ${RULES.reconRadius} tiles around it next turn.`
       : state.order.type === 'AirRecon' ? `Scouts the tile ${distance(state.order.target, city.pos)} tiles ${bearing(city.pos, state.order.target)}: you see the ${RULES.reconRadius} tiles around it next turn only, so a strike can be ordered then.${fighter ? ' It still guards this turn.' : ''}`
@@ -213,9 +213,9 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
           <b><Amounts text={needText(supply)} /></b>
         </Tip>}
       </div>
-      {!observerActive && plane.hp < 100 && heal > 0 && plane.resting_heal && <Tip as="div" className="hint" data-testid="air-heal-hint" content={<BreakdownTable b={plane.resting_heal} title="Resting healing" unit="health" />}>
+      {!observerActive && !healing && plane.hp < 100 && heal > 0 && plane.resting_heal && <div data-testid="air-heal-hint"><Tip as="div" className="hint" content={<BreakdownTable b={plane.resting_heal} title="Resting healing" unit="health" />}>
         Heals {Math.min(heal, 100 - plane.hp)} health at turn end if it takes no order{fighter ? ' and intercepts nothing' : ''}.
-      </Tip>}
+      </Tip></div>}
       {!observerActive && <div className="actions">
         {state.kind !== 'ordered' && inReach > 0 && <Action label="Strike…" hotkey="S" keyShortcuts="S" primary={unanswered && plane.id === firstAsking && shown !== 'rebase'} expanded={shown === 'strike'} disabled={view.finished}
           onClick={() => (shown === 'strike' ? setAir(null, null) : setAir(plane.id, 'strike'))}

@@ -26,8 +26,8 @@ const SHOTS = path.resolve('test-results/air-wing');
 const PLANES = [{ id: 900, kind: 'Bomber' }, { id: 901, kind: 'Fighter' }] as const;
 
 /** Waypost Seven with a Bomber and a Fighter in the hangar and two enemy Spearmen three tiles out (the siege fixture's approach). */
-async function start(page: Page, opts: { enemies?: boolean; planes?: readonly { id: number; kind: string }[]; producing?: 'Fighter' | 'Bomber'; forest?: boolean; noCities?: boolean; rebaseDestination?: boolean } = {}) {
-  const { enemies = true, planes = PLANES, producing, forest = false, rebaseDestination = false } = opts;
+async function start(page: Page, opts: { enemies?: boolean; planes?: readonly { id: number; kind: string }[]; producing?: 'Fighter' | 'Bomber'; forest?: boolean; noCities?: boolean; rebaseDestination?: boolean; hp?: number } = {}) {
+  const { enemies = true, planes = PLANES, producing, forest = false, rebaseDestination = false, hp = 100 } = opts;
   const setup = siegeFixture({ approach: true });
   if (!enemies) setup.fixture.units = setup.fixture.units.filter((u) => u.owner === 0);
   // A Bomber reaches 8 tiles, so the enemy city is a target too: nothing in reach means no enemy cities either (the game would end if this were played on).
@@ -56,7 +56,7 @@ async function start(page: Page, opts: { enemies?: boolean; planes?: readonly { 
     return target;
   })() : null;
   if (producing) { own.producing = { kind: 'Unit', unit: producing }; own.prod = 400; setup.fixture.players[0].techs.push('Flight', 'AirPower'); }
-  const aircraft = JSON.stringify([...planes.map((p) => ({ id: p.id, kind: p.kind, city: setup.own, hp: 100 })), ...(destination ? [{ id: 902, kind: 'Bomber', city: destination.id, hp: 100 }] : [])]);
+  const aircraft = JSON.stringify([...planes.map((p) => ({ id: p.id, kind: p.kind, city: setup.own, hp })), ...(destination ? [{ id: 902, kind: 'Bomber', city: destination.id, hp: 100 }] : [])]);
   // The save holds u64 bitsets that JSON.parse would round, so the hangar is added as text.
   // Saves are validated: aircraft ids may not exceed the next unit id.
   const save = coreFixture(setup.fixture).replace(/"next_unit_id":\d+/, '"next_unit_id":902');
@@ -170,6 +170,38 @@ for (const size of SIZES) {
       await shot(page, size.name, 'city-air-wing-guard');
       // Both answered: ending the turn no longer asks about the air wing.
       expect(await store(page, (s) => s.airHeld[s.views![s.seat].me].planes)).toEqual([900]);
+    });
+
+    test('a damaged Bomber heals in its hangar: Heal (H) rests it until full, and the card shows the recovery', async ({ page }) => {
+      // The rival city stays in reach (removing it would end the game): healing sits out the target.
+      await start(page, { enemies: false, hp: 25 });
+      await openPlane(page, 900);
+      const bomber = plane(page, 900);
+      await expect(bomber.getByTestId('air-heal-hint')).toHaveText('Heals 20 health at turn end if it takes no order.');
+      await expect(bomber.getByRole('button', { name: /^Heal/ })).toBeVisible();
+      await shot(page, size.name, 'heal-damaged-bomber');
+      await page.locator('[data-game-map]').focus();
+      await page.keyboard.press('h');
+      await expect(bomber.locator('.up-status')).toHaveText('Healing: full in 4 turns');
+      await expect(bomber.getByRole('button', { name: /^Heal/ })).toHaveClass(/active/);
+      await expect(bomber).toContainText('Heals 20 health a turn in its hangar: full in 4 turns. It sits out strikes meanwhile.');
+      await shot(page, size.name, 'heal-bomber-healing');
+      // The Fighter is damaged too; it stays on guard and heals as well.
+      await openPlane(page, 901);
+      await plane(page, 901).getByRole('button', { name: /^Heal/ }).click();
+      await expect(plane(page, 901).locator('.up-status')).toHaveText('Healing, still on guard: full in 4 turns');
+      await shot(page, size.name, 'heal-fighter-healing');
+      // A rival Peace offer may stand in the way of ending the turn.
+      await page.keyboard.press('Escape');
+      await refuseOffer(page);
+      await endPlanning(page);
+      await expect(page.getByTestId('turn-number')).toHaveText('3', { timeout: 25_000 });
+      expect(await store(page, (s) => s.views![s.seat].aircraft?.map((p) => [p.id, p.hp]))).toEqual([[900, 45], [901, 45]]);
+      // Still healing next turn: answered, so it does not ask for orders.
+      await openPlane(page, 900);
+      await expect(plane(page, 900).locator('.up-status')).toHaveText('Healing: full in 3 turns');
+      await expect(plane(page, 900).locator('.hp-bar').locator('..')).toContainText('45');
+      await shot(page, size.name, 'heal-bomber-next-turn');
     });
 
     test('disband queues from the Air Wing and Shift+X, and frees the slot after resolution', async ({ page }) => {

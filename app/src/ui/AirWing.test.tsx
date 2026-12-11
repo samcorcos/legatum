@@ -160,7 +160,7 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
     expect(fighter.getAttribute('data-air-state')).toBe('ready');
     expect(fighter.textContent).toMatch(/Ready: \d+ targets? within 5 tiles/);
     expect(fighter.textContent).toContain('stay on guard to intercept');
-    expect([...fighter.querySelectorAll('button')].map((b) => b.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Strike…S', 'Recon…A', 'Stay on guardF', 'Rebase…R', 'Disband']);
+    expect([...fighter.querySelectorAll('button')].map((b) => b.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Strike…S', 'Recon…A', 'Stay on guardF', 'HealH', 'Rebase…R', 'Disband']);
     // Staying on guard answers it for this turn.
     act(() => button(/Stay on guard/, fighter).click());
     expect(card(901).getAttribute('data-air-state')).toBe('guard');
@@ -183,12 +183,12 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
     expect(fighter.textContent).toContain('No enemy unit or city is visible within 5 tiles');
     expect(fighter.textContent).not.toContain('or rebase it');
     // The fixture has one city, so Rebase explains why it is unavailable.
-    expect([...fighter.querySelectorAll('button')].map((b) => b.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Recon…A', 'Stay on guardF', 'Skip this turnSpace', 'Rebase…R', 'Disband']);
+    expect([...fighter.querySelectorAll('button')].map((b) => b.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Recon…A', 'Stay on guardF', 'HealH', 'Skip this turnSpace', 'Rebase…R', 'Disband']);
     expect(button(/^Rebase/, fighter).disabled).toBe(true);
     expect(fighter.textContent).toContain('Rebase unavailable: no other city');
     act(() => button(/^Stay on guard/, fighter).click());
     expect(card(901).textContent).toContain('Waiting on guard');
-    expect([...card(901).querySelectorAll('button')].map((b) => b.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Recon…A', 'WakeF', 'Rebase…R', 'Disband']);
+    expect([...card(901).querySelectorAll('button')].map((b) => b.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Recon…A', 'WakeF', 'HealH', 'Rebase…R', 'Disband']);
     expect(useGame.getState().airHeld[0].asleep).toEqual([901]);
   });
 
@@ -219,7 +219,8 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
     const city = view.cities.find((c) => c.id === view.aircraft![0].city)!;
     act(() => root.render(<AirWing city={city} view={view} planeId={900} />));
     expect(card(900).querySelector('.up-status')?.textContent).toBe('Healing: full in 4 turns');
-    expect(card(900).textContent).toContain('Heals 20 health a turn in its hangar: full in 4 turns.');
+    expect(card(900).textContent).toContain('Heals 20 health a turn in its hangar: full in 4 turns. It sits out strikes meanwhile. It asks for orders again once full.');
+    expect(card(900).querySelector('[data-testid="air-heal-hint"]')).toBeNull();
     expect(button(/^Heal/, card(900)).classList.contains('active')).toBe(true);
     // H again stops it; with no selection the key does nothing.
     act(() => useGame.getState().select({ kind: 'air', id: 900 }));
