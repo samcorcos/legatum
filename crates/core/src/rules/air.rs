@@ -452,7 +452,7 @@ fn validate_recon(
 }
 
 /// The turn's reconnaissance, the last step of the ranged phase (after strikes, rebases and
-/// upgrades; the turn's valid strikes then record theirs): each valid `Order::AirRecon` records a reveal of its target for the next turn
+/// upgrades; each valid strike then records its own reveal): each valid `Order::AirRecon` records a reveal of its target for the next turn
 /// (`visibility::add_recon_sight`: live only when `state.turn` is one past the recorded turn, so
 /// nothing changes this turn's movement or fire). Reveals older than the turn just played are
 /// dropped here.
