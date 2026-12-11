@@ -138,3 +138,15 @@ What it shows:
 - Forecast columns in the JSON are the spike's `campaign_forecast`, which no player feature uses.
 
 Next step (an AI decision change, so it goes through the hill-climb gate): find why the planner holds a full-health army adjacent to a weakly held hill city, then re-run these rows and the paired human gate.
+
+## Hill cities: the sighting step (#1521)
+
+Cause of the hill stall: the march sends one unit two tiles from the city to see it, but Hills round the city block the view from two tiles out, so the city never became visible and the assault planner never ran. The sighting step now picks a tile with a clear line to the city (ring 2 when one exists, else beside it). Same command as above, ratio 2 or more, capture / units lost per battle (summary in [`hills-river-screen4-sighting.json`](hills-river-screen4-sighting.json)):
+
+| Cells | Hard planner before | after | Campaign before | after |
+| --- | --- | --- | --- | --- |
+| Hills (walled and not) | 14.9% / 0.72 | 40.5% / 0.78 | 33.0% / 1.29 | 63.6% / 1.11 |
+| River | 47.5% / 1.26 | 47.5% / 1.26 | 57.7% / 2.04 | 57.7% / 2.04 |
+| 4-unit screen | 27.8% / 0.56 | 37.5% / 0.57 | 55.6% / 0.53 | 72.2% / 0.53 |
+
+The flat 576-cell default is identical (campaign 93.4% / 0.41 at 2x). Storm still takes 88% on Hills. Unexplored tiles count as open ground for the line check (treating them as walls sent units beside cities on flat ground in full games); the lab rows above are the same either way (rechecked on master `5ca1621`).
