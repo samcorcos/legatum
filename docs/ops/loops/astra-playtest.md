@@ -1,6 +1,6 @@
-# Astra playtest loop (Codex)
+# Gameplay Loop (Astra runner archive)
 
-Registry entry: [README.md](README.md#astra-playtest). Runs in the Astra (Codex) environment with its own checkout (`/workspace/legatum`), checkpoint (`/workspace/astra-checkpoint.md`) and host lock (`/tmp/astra-active.lock`).
+Registry entry: [README.md](README.md#gameplay-loop). Runs in the Astra (Codex) environment with its own checkout (`/workspace/legatum`), checkpoint (`/workspace/astra-checkpoint.md`) and host lock (`/tmp/astra-active.lock`).
 
 **Superseded.** Every family's playtest loop now runs the shared prompt in [playtest.md](playtest.md), with Astra's paths in its "chatgpt (Astra)" runner notes. Astra's scheduler should hold only that file's stub, with `chatgpt` as the family. The prompt below is the one Astra ran before the switch, kept for reference. (Its first line calls the player "the Claude playtester"; it is the Codex loop.)
 

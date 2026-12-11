@@ -1,6 +1,6 @@
-# Playtest loop (shared by every agent family)
+# Gameplay Loop (shared by every agent family)
 
-Registry entries: [README.md](README.md#claude-playtest) and [README.md](README.md#astra-playtest). One prompt, run by every family that playtests. Each family's scheduler holds only the stub below, so a change merged here reaches every playtester on its next run. Mechanics differ by runner and live in the runner notes.
+Registry entries: [README.md](README.md#claude-playtest) and [README.md](README.md#gameplay-loop). One prompt, run by every family that playtests. Each family's scheduler holds only the stub below, so a change merged here reaches every playtester on its next run. Mechanics differ by runner and live in the runner notes.
 
 ## Stub (the whole scheduled prompt)
 

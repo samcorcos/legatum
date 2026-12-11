@@ -30,7 +30,7 @@ Runner: **Claude** = Claude cloud scheduled task (claude.ai → Scheduled), **Co
 | [Mac housekeeping](#mac-housekeeping) | Codex (Mac) | nightly 02:00-06:59 local | Frees disk, flags stuck processes | [codex-supervisor.md](codex-supervisor.md#mac-housekeeping) | no | ran today, reports 3 problems (see below) |
 | [Codex repo heartbeat](#codex-repo-heartbeat) | Codex | hourly :10 ET | The ChatGPT family's heartbeat ([multi-agent.md](../multi-agent.md#autonomous-heartbeat-recurring-check)) | [multi-agent.md](../multi-agent.md#copy-paste-heartbeat-prompt-for-each-agents-recurring-schedule) | own | not verifiable from a Claude session |
 | [Gemini heartbeat](#gemini-heartbeat) | Gemini | unknown | The Gemini family's heartbeat | [multi-agent.md](../multi-agent.md#copy-paste-heartbeat-prompt-for-each-agents-recurring-schedule) | own | schedule unknown; Gemini PRs were opened today |
-| [Astra playtest](#astra-playtest) | Codex | continuous while spare capacity | Plays the game, files findings for cross-family review | [playtest.md](playtest.md) (shared; earlier prompt in [astra-playtest.md](astra-playtest.md)) | own | not verifiable from a Claude session; switches to the shared stub when its scheduler is updated |
+| [Gameplay Loop](#gameplay-loop) | Codex | continuous while spare capacity | Plays the game, files findings for cross-family review | [playtest.md](playtest.md) (shared; earlier prompt in [astra-playtest.md](astra-playtest.md)) | own | not verifiable from a Claude session; switches to the shared stub when its scheduler is updated |
 | [CI](#github-workflows) | Actions | every push and PR | `ci-ok`, the required check | [ci.yml](../../../.github/workflows/ci.yml) | no | running |
 | [Deploy web](#github-workflows) | Actions | push to `master` (app paths) | Deploys playlegatum.com | [deploy-web.yml](../../../.github/workflows/deploy-web.yml) | no | last deploy 14:05 OK |
 | [E2E nightly](#github-workflows) | Actions | daily 09:17 | Full browser suite on `master` | [e2e-nightly.yml](../../../.github/workflows/e2e-nightly.yml) | no | green on 12-10 after #1288; 8 new failures on 12-11 from the no-city elimination rule (#1486) and an alarm-screen key race, fixed in #1531 |
@@ -83,7 +83,9 @@ ChatGPT/Codex scheduled task **Legatum Repo Heartbeat**, configured by the maint
 
 Antigravity desktop Automations (local, pauses when the computer sleeps) or a Remote Agent `/schedule`. Its schedule is not recorded anywhere a Claude session can read; fill it in here when known. **Healthy:** its budget-board row on #705 is recent. **Stop:** pause it in Antigravity Automations.
 
-## Astra playtest
+<a id="astra-playtest"></a>
+
+## Gameplay Loop
 
 Runs in the Astra (Codex) environment with its own checkout, checkpoint and host lock, while spare Codex capacity lasts. It moves to the [shared playtest prompt](playtest.md) (as `chatgpt`) once its scheduler holds that file's stub. Files candidates for review by another model family (its issues end "Filed by Astra (OpenAI)"). **Healthy:** new candidates or verdicts in the tracker most days. **Stop:** in the Codex environment that runs it.
 
