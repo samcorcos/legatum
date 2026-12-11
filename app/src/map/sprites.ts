@@ -410,12 +410,14 @@ export function veteranNameLayout(ctx: CanvasRenderingContext2D, look: LookId, n
  * A named veteran's regimental name on a narrow vellum ribbon under its base: swallowtail ends, an ink rule, a gilt hairline
  * inside it, the name in spaced display capitals (`veteranNameLayout`). Close zoom only (the far tier keeps the rank badge alone).
  */
-export function drawVeteranName(ctx: CanvasRenderingContext2D, layout: RibbonLayout) {
+export function drawVeteranName(ctx: CanvasRenderingContext2D, layout: RibbonLayout, open = 1) {
   const S = ATLAS.tone;
   const { x: l, y: top, w: rw, h } = layout.rect;
   const r = l + rw, b = top + h, x = l + rw / 2;
   const notch = h * 0.32;
   ctx.save();
+  // Unfurling (ribbonUnfurl.ts): only the middle `open` share shows, growing out to both swallowtails.
+  if (open < 1) { const half = (rw / 2 + 2) * Math.max(0, open); ctx.beginPath(); ctx.rect(x - half, top - 2, half * 2, h + 4); ctx.clip(); }
   ctx.font = layout.font;
   ctx.letterSpacing = layout.spacing;
   const ribbon = () => {
