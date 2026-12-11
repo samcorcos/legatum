@@ -9,6 +9,7 @@ import { UNSUPPLIED_STRENGTH_PERCENT } from '../resources';
 import { improvementName } from '../improvements';
 import { hexEq, tileIndex } from '../hex';
 import { comingTurnMoves, roadBonusText } from '../path';
+import { MovePips } from './MovePips';
 import { siegeTier } from '../combat';
 import { ARTILLERY_HEADLINE, builtInSiege, canAutoExplore, firesIndirect, CLASS_NAME, CLASS_NOTE, attacksInMelee, eraName, HARRYING_HEADLINE, isHorseMounted, minCityGap, RULES, SIEGE_USES_IRON, UNIT_STATS, ignoresWounds, itemName, unitClass, unitEraTier, wallLevelLabel } from '../data';
 import { occupationLead, occupationNote } from './forecastWarnings';
@@ -300,12 +301,9 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
           <Bar value={unit.hp} max={100} color={healthColor(unit.hp / 100)} className="hp-bar" />
           <b>{unit.hp}</b>
         </Tip>
-        <Tip content={`Moves per turn. Forest and hills cost 2; a unit can always take one step at full moves.${onRoadTile ? ` This unit stands on a road: ${unit.max_moves} moves, ${roadBonusText(view)} on a road. A unit that starts its turn on a road gets the bonus.` : ''}`} className="up-stat">
+        <Tip content={`Moves this turn: ${moves}${moves > unit.max_moves ? ` (${unit.max_moves} ${roadBonusText(view)} from the road)` : ` of ${unit.max_moves}`}. Forest and hills cost 2; a unit can always take one step at full moves.${onRoadTile ? ` A unit that starts its turn on a road gets ${roadBonusText(view)}; the road's moves are the gold-edged pips.` : ''}`} className="up-stat">
           <span className="lbl"><RingMedallion icon="mark-move" tone="neutral" size={22} />Moves</span>
-          <b>
-            {moves}/{unit.max_moves}
-            {onRoadTile && moves > unit.max_moves && <span className="muted"> {roadBonusText(view).replace(' (Railways)', '')} road</span>}
-          </b>
+          <MovePips moves={moves} max={unit.max_moves} />
         </Tip>
         {unit.military && (
           <>

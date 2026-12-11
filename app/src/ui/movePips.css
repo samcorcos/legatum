@@ -1,0 +1,7 @@
+/* Move pips (MovePips.tsx): small engraved lozenges, ink for moves left, hollow for spent, and a
+   gilt-edged lighter lozenge for each move a road adds. Sizes are whole pixels (crisp at 1x). */
+.move-pips { display: inline-flex; align-items: center; gap: 4px; line-height: 0; vertical-align: middle; }
+.move-pips i { display: block; width: 7px; height: 7px; transform: rotate(45deg); border-radius: 1px; box-shadow: inset 0 0 0 1px var(--rule-2); }
+.move-pips i.on { background: var(--ink-2); box-shadow: inset 0 0 0 1px var(--ink-2); }
+.move-pips i.road { background: color-mix(in srgb, var(--gilt, #8f6f1c) 35%, var(--panel)); box-shadow: inset 0 0 0 1px var(--gilt, #8f6f1c); }
+.move-pips i.road:first-of-type, .move-pips i.on + i.road { margin-left: 3px; }

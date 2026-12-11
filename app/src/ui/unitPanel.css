@@ -20,6 +20,7 @@
 .game .refined-unit-panel .up-stat .lbl { display: flex; align-items: center; gap: 5px; font: 500 11px/1.2 var(--sans); letter-spacing: 0; text-transform: none; }
 .game .refined-unit-panel .up-stat .bar { flex: 1; }
 .game .refined-unit-panel .up-stat b { margin-left: auto; padding: 0; font-size: 14px; }
+.game .refined-unit-panel .up-stat .move-pips { margin-left: auto; }
 .game .refined-unit-panel .up-strength-key { grid-column: 1 / -1; }
 .game .refined-unit-panel .actions { display: flex; flex-direction: column; flex-wrap: nowrap; padding: 0; gap: 8px; min-width: 0; }
 .game .refined-unit-panel .unit-movement-actions { display: contents; }
