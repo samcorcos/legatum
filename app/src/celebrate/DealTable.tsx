@@ -289,7 +289,7 @@ export function DealTable({ view, team, initialKind, initialGold = 0, initialGpt
             onGold={gold > 0 ? null : (n) => setGold(-n)} onGpt={gpt > 0 ? null : (n) => setGpt(-n)}
             onResource={(r, n) => setResourceAmount(r, -n)}
             startGold={50} startGpt={5} />
-        </div> : <p className="pt-deal-none">This game has no Gold in deals.</p>}
+        </div> : <p className="pt-deal-none">Gold trades are off in this game.</p>}
 
         {/* What the agreement means comes after the terms you edit. */}
         {kind && <div className="dt-explain">

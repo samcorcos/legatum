@@ -397,7 +397,7 @@ function MultiplayerMenu({ hostSave, onBack }: { hostSave: SaveFile | null; onBa
                 <div className="mp-door-fill" />
                 <button className={`btn big mp-door-main ${joinPrimary ? 'primary' : ''}`} disabled={busy} onClick={() => goto('online')}>
                   Join Game
-                  <span className="btn-sub">{openGames !== null && openGames > JOIN_DOOR_GAMES ? `See all ${openGames} hosted games` : 'See the hosted games'}</span>
+                  <span className="btn-sub">{openGames !== null && openGames > JOIN_DOOR_GAMES ? `See all ${openGames} hosted games` : 'Pick a game and a seat'}</span>
                 </button>
                 <p className="mp-door-foot">Got an invite link? Just open it.</p>
               </section>

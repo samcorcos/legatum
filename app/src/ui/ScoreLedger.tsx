@@ -16,6 +16,7 @@ import { PortraitRoundel } from './premium';
 import { EmpireCrest, EraObjectives, FAMILY_ICON, Meter, VpSeal, empireVars } from './vpParts';
 import { holdWords } from './VpHoldings';
 import { TWO_VP_AGE } from '../ageCards';
+import { usePhoneLayout } from './usePhoneLayout';
 import type { Source, VpEmpire, VpModel, VpRow } from '../vpModel';
 import type { ObjectiveFamily } from '../types';
 import './scoreLedger.css';
@@ -203,12 +204,66 @@ function ColumnHead({ row, e, span, showDecadence }: { row: VpRow; e: VpEmpire; 
   </th>;
 }
 
+const ORDINAL = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'];
+
+/** Phone: one empire's card in the race — who, its VP against the target, then each way it scores, in words. */
+function PhoneEmpireCard({ model, row, e, showDecadence }: { model: VpModel; row: VpRow; e: VpEmpire; showDecadence: boolean }) {
+  const who = e.isMe ? 'You' : e.unmet ? 'Unknown empire' : e.name;
+  const team = row.members.length > 1;
+  const first = row.members[0]?.id === e.id;
+  const line = (key: string, icon: string, label: string, value: ReactNode, vp: number, extra?: ReactNode) => <li key={key} className={`slp-line${vp ? ' scored' : ''}`}>
+    <span className="slp-line-icon" aria-hidden="true"><Glyph name={icon} size={16} /></span>
+    <span className="slp-line-text"><b>{label}</b><span>{value}</span>{extra}</span>
+    {vp > 0 && <VpSeal vp={vp} className="inline sl-seal" />}
+  </li>;
+  const lines: ReactNode[] = [];
+  if (!e.unmet) {
+    // Faction goals: the ones it scores now (its own, or a held goal it holds), then its own if not yet scored.
+    const goals = e.held.filter((s) => s.kind === 'goal');
+    const g = e.goal;
+    const ownScored = goals.some((s) => s.id === g.id);
+    goals.forEach((s) => lines.push(line(s.id, s.icon, s.only && s.only !== e.id ? 'Held goal' : 'Faction goal', `${s.name}${s.live || s.held ? ' · held, can be lost' : ' · done'}`, s.vp)));
+    if (!ownScored) {
+      const done = g.owners.length > 0;
+      const status = done ? `held by ${model.empires.find((x) => x.id === g.owners[0])?.name ?? 'another empire'}` : 'not yet';
+      lines.push(line(g.id, g.icon, 'Faction goal', `${g.name} · ${status}`, 0, e.isMe && g.progress && !done ? <Meter p={g.progress} color={e.ink} /> : null));
+    }
+    // World wonders: held, then under way.
+    model.works.forEach((s) => {
+      const f = s.facts.find((x) => x.id === e.id);
+      if (s.owners.includes(e.id)) lines.push(line(s.id, s.icon, 'World wonder', f?.label ?? s.name, s.vp));
+      else if (f?.label) lines.push(line(s.id, s.icon, 'World wonder', `Building ${f.label}`, 0));
+    });
+    if (!model.works.some((s) => s.owners.includes(e.id) || s.facts.some((f) => f.id === e.id && f.label))) lines.push(line('work', 'vp', 'World wonder', 'None', 0));
+    const caps = model.capitals.find((c) => c.owner === e.id)?.names ?? [];
+    lines.push(line('caps', 'city', 'Rival capitals', caps.length ? caps.join(', ') : 'None held', caps.length));
+    const ages = model.eras.filter((s) => s.era!.scored.includes(e.id));
+    if (model.eras.length) lines.push(line('ages', 'milestone-six-techs', 'Ages', ages.length ? ages.map((s) => s.era!.eraName).join(', ') : 'None scored yet', ages.reduce((n, s) => n + s.vp, 0)));
+  }
+  return <li className={`slp-card${e.isMe ? ' mine' : ''}${e.unmet ? ' unmet' : ''}`} style={e.unmet ? undefined : empireVars(e)} aria-label={`${who}: ${row.vp} of ${row.target} VP`}>
+    <div className="slp-card-head">
+      {e.unmet ? <EmpireCrest e={e} size={40} /> : <PortraitRoundel faction={e.faction} size={40} color={e.ink} eager />}
+      <span className="slp-who">
+        <b>{who}</b>
+        <small>{[ORDINAL[row.rank - 1] ?? `#${row.rank}`, team ? (row.isMine ? 'your team' : 'team') : null, e.unmet ? 'not met yet' : e.aiLevel ? `AI ${e.aiLevel}` : null].filter(Boolean).join(' · ')}</small>
+      </span>
+      <span className="slp-vp"><b>{row.vp}</b><small>/ {row.target} VP</small></span>
+    </div>
+    <span className="slp-bar" role="img" aria-hidden="true"><i style={{ width: `${Math.min(100, (row.vp / Math.max(1, row.target)) * 100)}%` }} /></span>
+    {first && row.hold && <p className={`slp-hold${row.isMine ? ' mine' : ''}`}>{row.isMine ? (team ? 'Your team wins in' : 'You win in') : 'Wins in'} {row.hold.left}</p>}
+    {showDecadence && !e.unmet && e.decadence > 0 && <p className="slp-note">Decadence −{e.decadence}%: slower growth and less Production, Gold and Science.</p>}
+    {!e.unmet && <ul className="slp-lines">{lines}</ul>}
+    {!e.unmet && <p className="slp-gold"><Amount n={e.gold} unit="Gold" /> in the treasury</p>}
+  </li>;
+}
+
 export function ScoreLedger({ model, turn, close, closeRef }: { model: VpModel; turn: number; close: () => void; closeRef: React.RefObject<HTMLButtonElement | null> }) {
   // The Age in focus is the newest one you have not scored: every empire can score it from the turn it begins. It opens
   // with the ledger, so its card is in view.
   const current = [...model.eras].reverse().find((s) => !s.era!.myScored);
   const [open, setOpen] = useState<string | null>(() => current?.id ?? null);
   const toggle = (id: string) => setOpen((o) => (o === id ? null : id));
+  const phone = usePhoneLayout();
   const body = useRef<HTMLDivElement>(null);
   // The ledger opens on the open Age, so its cards and claims are in view, not below the held rows.
   useEffect(() => {
@@ -260,17 +315,59 @@ export function ScoreLedger({ model, turn, close, closeRef }: { model: VpModel; 
     </Fragment>;
   };
 
+  const subs = {
+    kept: 'Faction goals +2 each',
+    held: 'Lost if you lose them. Faction goals +2. World wonders and rival capitals +1.',
+    eras: `+1 each, +2 from the ${TWO_VP_AGE} · kept for good · pay an Age’s card any time after it begins`,
+  };
+  const head = <header className="sl-head">
+    <div>
+      <span className="sl-kick"><Star size={8} /> Victory points · turn {turn}</span>
+      <h2 id="vh-sheet-title">Score ledger</h2>
+    </div>
+    <p className="sl-win">The first team to hold <b>{target} VP</b> for 10 turns wins. World wonders, rival capitals and goals can be lost; Age points stay earned.</p>
+    <button ref={closeRef} type="button" className="btn quiet vh-close" onClick={close} aria-label="Close score ledger">Close <kbd className="kbd">Esc</kbd></button>
+  </header>;
+
+  if (phone) {
+    const wayRow = (r: Row) => {
+      const isOpen = open === r.id;
+      return <li key={r.id} className={`slp-way k-${r.kind}${isOpen ? ' open' : ''}${r.dim ? ' dim' : ''}`} data-way={r.id}>
+        <button type="button" className="slp-way-btn" aria-expanded={isOpen} aria-controls={`sl-detail-${r.id}`} onClick={() => toggle(r.id)}>
+          <span className="sl-chev" aria-hidden="true"><i className="sl-chev-fallback" /></span>
+          {r.numeral && <span className="sl-numeral">{r.numeral}</span>}
+          <span className="slp-way-text">
+            <span className="slp-way-name">{r.name} <VpSeal vp={r.vp} className="inline sl-seal" /></span>
+            {(r.status || r.rule) && <span className="slp-way-rule">{r.status ?? r.rule}</span>}
+          </span>
+        </button>
+        {isOpen && <div id={`sl-detail-${r.id}`}><RowDetail model={model} s={r.s} kind={r.kind} /></div>}
+      </li>;
+    };
+    const waySection = (title: string, sub: string, rows: Row[]) => rows.length ? <section className="slp-ways-group">
+      <h4>{title}</h4><p>{sub}</p>
+      <ul>{rows.map(wayRow)}</ul>
+    </section> : null;
+    // Yours first, then the race in rank order.
+    const cards = [...columns].sort((a, b) => Number(b.e.isMe) - Number(a.e.isMe));
+    return <>
+      {head}
+      <div className="sl-body slp-body" ref={body}>
+        <ol className="slp-cards" aria-label="The race">
+          {cards.map(({ row, e }) => <PhoneEmpireCard key={e.id} model={model} row={row} e={e} showDecadence={model.raceRules.rules.decadenceSlope > 0} />)}
+        </ol>
+        <h3 className="slp-ways-title">How to score</h3>
+        {waySection('Kept for good', subs.kept, kept)}
+        {waySection('Held', subs.held, held)}
+        {waySection('Ages', subs.eras, eras)}
+      </div>
+    </>;
+  }
+
   const section = (title: string, sub: string, icon: string) => <tr className="sl-section"><th scope="colgroup" colSpan={n + 1}><span className="sl-sec"><Icon name={icon} size={11} />{title}<span className="sl-sec-sub">{sub}</span></span><span className="sl-sec-rule" /></th></tr>;
 
   return <>
-    <header className="sl-head">
-      <div>
-        <span className="sl-kick"><Star size={8} /> Victory points · turn {turn}</span>
-        <h2 id="vh-sheet-title">Score ledger</h2>
-      </div>
-      <p className="sl-win">The first team to hold <b>{target} VP</b> for 10 turns wins. World wonders, rival capitals and goals can be lost; Age points stay earned.</p>
-      <button ref={closeRef} type="button" className="btn quiet vh-close" onClick={close} aria-label="Close score ledger">Close <kbd className="kbd">Esc</kbd></button>
-    </header>
+    {head}
     <div className="sl-body" ref={body}>
       <table className="sl-table">
         <thead>
@@ -280,11 +377,11 @@ export function ScoreLedger({ model, turn, close, closeRef }: { model: VpModel; 
           </tr>
         </thead>
         <tbody>
-          {section('Kept for good', 'Faction goals +2 each', 'vp')}
+          {section('Kept for good', subs.kept, 'vp')}
           {kept.map(renderRow)}
-          {section('Held', 'Faction goals +2 each · world wonders (builder only) and rival capitals +1 each · you lose these if you lose the city, tile or condition', 'vp')}
+          {section('Held', subs.held, 'vp')}
           {held.map(renderRow)}
-          {section('Ages', `+1 each, +2 from the ${TWO_VP_AGE} · kept for good · pay an Age’s card any time after it begins`, 'milestone-six-techs')}
+          {section('Ages', subs.eras, 'milestone-six-techs')}
           {eras.map(renderRow)}
         </tbody>
       </table>

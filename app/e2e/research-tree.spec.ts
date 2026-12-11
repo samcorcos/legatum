@@ -108,6 +108,8 @@ for (const size of SIZES) {
     await node('Feudalism').click();
     await details();
     await page.getByRole('button', { name: 'Remove Feudalism from the queue' }).click();
+    // The open details cover most of the list on a phone: close them before tapping the cards under them.
+    if (size.width < 700 && await page.locator('.tree-inspector[data-open]').count()) await page.locator('.tree-peek-toggle').click();
     await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); s.editOrders((o) => o.map((x) => x.type === 'SetResearchQueue' ? { ...x, techs: ['Masonry', 'Writing'] } : x)); });
     expect((await plan(page)).queue).toEqual(['Masonry', 'Writing']);
     // A mouse hover previews switching the path, and hovering the + button previews appending.

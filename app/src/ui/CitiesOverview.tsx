@@ -162,7 +162,8 @@ export function CitiesOverview() {
           </select>
         </label>
         <button type="button" className="btn quiet co-sort-dir" onClick={() => sortBy(effectiveSort.key)} aria-label={`${sortOrderWord(effectiveSort)}. Tap to reverse.`} title={sortOrderWord(effectiveSort)}>
-          <Icon name={effectiveSort.dir === 'asc' ? 'ui-chevron-up' : 'ui-chevron-down'} size={16} />
+          {/* An arrow, not a chevron: the select already draws one, and this button reverses the order. */}
+          <span className="co-sort-arrow" aria-hidden="true">{effectiveSort.dir === 'asc' ? '↑' : '↓'}</span>
         </button>
       </div>}
       <div className="co-scroll" tabIndex={-1}>
