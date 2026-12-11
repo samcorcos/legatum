@@ -144,8 +144,8 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       );
     }
   }
-  // The third-perk popup offers the name itself, so the lesson is only for a veteran that has no name yet (its popup was put
-  // off) and is not being promoted this turn.
+  // The third perk earns the name (the naming ceremony shows it), so the lesson is only for a level 3+ veteran with no name
+  // yet (its third perk not taken) that is not being promoted this turn.
   if (!ctx.placingBuild && available('renameVeteran') && ctx.selection?.kind === 'unit') {
     const veteran = v.units.find((u) => u.owner === v.me && u.id === ctx.selection!.id && u.military && (u.level ?? 0) >= 3 && !u.name);
     if (veteran && !ctx.orders.some((o) => (o.type === 'RenameUnit' || o.type === 'PromoteUnit') && o.unit === veteran.id)) {
@@ -153,7 +153,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       return lesson(
         'renameVeteran',
         `Name your veteran ${unitLabel}`,
-        'Its third perk gives it a regimental name, or you can name it yourself now, for free. The name stays with the unit as it upgrades.',
+        'Its third perk earns it a name from its battles, or you can name it yourself now, for free. The name stays with the unit as it upgrades.',
         [{ instruction: `${click} Name unit.`, target: control('renameVeteran') }],
         0,
       );

@@ -983,6 +983,7 @@ pub(crate) fn unit_from_view(u: &UnitView, view: &PlayerView) -> Unit {
         xp,
         promotions: u.promotions.clone(),
         name: u.name.clone(),
+        record: u.record.clone().unwrap_or_default(),
         fortify: u.fortify,
         acted: false,
         created_turn: u.created_turn.unwrap_or(1),

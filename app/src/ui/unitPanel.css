@@ -203,3 +203,6 @@
   background: var(--primary-bg); border: 1px solid var(--primary-bg); border-radius: 2px;
 }
 
+
+/* A fighting unit's battle record: one quiet line under its perks. */
+.game .refined-unit-panel .up-record { margin: 4px 0 0; font: 500 12px/1.35 var(--sans); color: var(--ink-2); font-variant-numeric: lining-nums; }

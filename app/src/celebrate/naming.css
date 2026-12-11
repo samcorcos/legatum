@@ -1,0 +1,34 @@
+/* The naming ceremony: a dark takeover like the unit intro, the name set on a vellum ribbon like the one on the map. */
+.moment-lane:has(.naming) { z-index: 80; }
+.naming { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 24px; overflow-y: auto; background: #100e0aeb; color: #eadfc9; pointer-events: auto; }
+.naming-card { width: min(620px, 100%); display: grid; justify-items: center; gap: 12px; padding: 28px 32px 24px; border: 1px solid #a68b52; background: #211e18; box-shadow: 0 16px 80px #0008; text-align: center; }
+.naming-art { width: 168px; height: 168px; object-fit: contain; }
+.naming-kicker { margin: 0; color: #c6ad73; font: 600 12px/1.2 var(--sans); text-transform: uppercase; letter-spacing: .14em; }
+.naming-ribbon { position: relative; max-width: 100%; padding: 10px 56px 12px; background: linear-gradient(#efe4c8, #e2d3ae); color: #2a2216; box-shadow: inset 0 0 0 1px #b8995a, 0 2px 0 #0004;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 22px) 50%, 100% 100%, 0 100%, 22px 50%); transform-origin: 50% 50%; animation: naming-unfurl 700ms cubic-bezier(.2, .7, .2, 1) both; }
+.naming-ribbon h2 { margin: 0; font: 600 clamp(26px, 4.4vw, 40px)/1.1 var(--display); font-variant: small-caps; letter-spacing: .04em; overflow-wrap: anywhere; animation: naming-ink 500ms 450ms ease-out both; }
+.naming-story { margin: 2px 0 0; font: italic 500 20px/1.35 var(--display); color: #eadfc9; text-wrap: pretty; }
+.naming-record { display: flex; justify-content: center; gap: 28px; margin: 4px 0 0; padding: 10px 0 0; border-top: 1px solid #a68b5266; }
+.naming-record div { display: grid; gap: 2px; }
+.naming-record dt { font: 500 12px/1.2 var(--sans); color: #c6ad73; }
+.naming-record dd { margin: 0; font: 600 26px/1.1 var(--display); font-variant-numeric: lining-nums; }
+.naming-unit { margin: 0; font: 500 13px/1.4 var(--sans); color: #c9bda7; }
+.naming footer { display: flex; justify-content: center; gap: 12px; margin-top: 6px; }
+.naming footer .btn, .naming-rename .btn { min-height: 44px; padding: 8px 24px; }
+.naming .btn.quiet { color: #eadfc9; }
+.naming-rename { display: flex; gap: 8px; width: min(460px, 100%); }
+.naming-rename input { flex: 1; min-width: 0; height: 44px; padding: 4px 12px; font: 600 22px/1.1 var(--display); color: #2a2216; background: #efe4c8; border: 1px solid #b8995a; border-radius: 2px; }
+.naming-rename input:focus-visible { outline: 2px solid #c6ad73; outline-offset: 2px; }
+.naming.still .naming-ribbon, .naming.still .naming-ribbon h2 { animation: none; }
+@keyframes naming-unfurl { from { transform: scaleX(.04); opacity: .3; } to { transform: scaleX(1); opacity: 1; } }
+@keyframes naming-ink { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .naming-ribbon, .naming-ribbon h2 { animation: none; } }
+@media (max-width: 600px) {
+  .naming { padding: 12px; align-items: safe center; }
+  .naming-card { padding: 20px 16px 16px; gap: 10px; }
+  .naming-art { width: 120px; height: 120px; }
+  .naming-ribbon { padding: 8px 36px 10px; clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 50%, 100% 100%, 0 100%, 14px 50%); }
+  .naming-story { font-size: 18px; }
+  .naming-record { gap: 16px; }
+  .naming-record dd { font-size: 22px; }
+}

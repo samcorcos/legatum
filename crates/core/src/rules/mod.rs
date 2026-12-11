@@ -675,6 +675,7 @@ pub fn resolve_tactical_turn(
     units::wake_healed(&mut s, &mut events);
     units::finish_automation(&mut s, &plan);
     crate::campaigns::end_of_turn(&mut s, &mut events);
+    battle_record::record(&mut s, &events);
     remember_air_contacts(state, &mut s, &events);
     s.turn = s.turn.checked_add(1).expect("turn has headroom");
     (s, events)

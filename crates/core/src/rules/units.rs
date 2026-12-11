@@ -966,21 +966,20 @@ pub fn apply_unit_orders(
                         perk: *perk,
                         at: pos,
                     });
-                    if took_third {
-                        if let Some((name, deed, place)) =
+                    if took_third
+                        && let Some((name, deed, place)) =
                             super::battle_record::earned_name(state, *id)
-                        {
-                            state.units.get_mut(id).expect("unit").name = Some(name.clone());
-                            events.push(Event::UnitNamed {
-                                unit: *id,
-                                owner: player,
-                                unit_kind: kind,
-                                name,
-                                deed,
-                                place,
-                                at: pos,
-                            });
-                        }
+                    {
+                        state.units.get_mut(id).expect("unit").name = Some(name.clone());
+                        events.push(Event::UnitNamed {
+                            unit: *id,
+                            owner: player,
+                            unit_kind: kind,
+                            name,
+                            deed,
+                            place,
+                            at: pos,
+                        });
                     }
                 }
                 Err(r) => events.push(fail(format!("Promotion of unit {} failed: {r}", id.0))),
