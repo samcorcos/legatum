@@ -79,7 +79,6 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'fortify': return action(/^(Fortify|Sleep)/i);
     case 'skip': return action(/^Skip/i);
     case 'explore': return action(/^Auto-explore/i);
-    case 'campaign': return action(/^(Campaign on|Join campaign)/i);
     case 'heal': return action(/^Heal/i);
     case 'upgrade': return action(/^Upgrade to /i);
     case 'siege': return action(/^Siege/i);
@@ -189,7 +188,7 @@ function targetRect(target: AdvisorTarget): { x: number; y: number; width: numbe
 }
 
 /** A unit's controls that only its full card has: a phone's short unit sheet shows found, fortify, explore and skip. */
-const UNIT_CARD_CONTROLS = new Set<string>(['campaign', 'ranged', 'pillage', 'heal', 'upgrade', 'siege', 'airRecon', 'autoFire', 'promote', 'renameVeteran']);
+const UNIT_CARD_CONTROLS = new Set<string>(['ranged', 'pillage', 'heal', 'upgrade', 'siege', 'airRecon', 'autoFire', 'promote', 'renameVeteran']);
 
 /** A phone's layers over the map: a tile the advisor names that any of them overlaps is not clear to tap. */
 function coveredOnPhone(r: { x: number; y: number; width: number; height: number }): boolean {

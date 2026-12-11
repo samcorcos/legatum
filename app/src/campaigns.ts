@@ -133,6 +133,11 @@ export function orderedAt(view: PlayerView, orders: readonly Order[], city: City
   });
 }
 
+/** Cities whose offer the player answered Not now, for this turn only. */
+export function declinedNow(view: PlayerView, declined: { turn: number; cities: readonly CityId[] }): ReadonlySet<CityId> {
+  return new Set(declined.turn === view.turn ? declined.cities : []);
+}
+
 /** The enemy city the player has sent enough units at to be offered a campaign, if any. */
 export function campaignOffer(view: PlayerView, orders: readonly Order[], declined: ReadonlySet<CityId>): { city: CityView; units: UnitView[] } | null {
   for (const city of view.cities) {

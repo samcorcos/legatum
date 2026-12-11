@@ -106,3 +106,11 @@
 }
 .campaign-this-turn .campaign-lbl { color: var(--accent); }
 @media (hover: hover) { .campaign-this-turn:hover { background: var(--panel-2); } }
+
+/* The offer's buttons never scroll away: only its body scrolls when the window is short. */
+.campaign-launch { overflow: hidden; }
+.campaign-body { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow-y: auto; }
+.campaign-seal { align-self: center; color: var(--accent); }
+.campaign-dispatch[data-testid='campaign-fallen'] .campaign-title { text-align: center; }
+.campaign-dispatch[data-testid='campaign-fallen'] .campaign-kicker { text-align: center; }
+.campaign-pair > span.bad { color: var(--bad); }

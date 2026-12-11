@@ -1,6 +1,5 @@
 /** One-time lessons for useful optional controls, independent of the Hard AI's chosen orders. */
 import { cityAutomationFocus, isExploring } from '../automation';
-import { CAMPAIGN_OFFER_AT, campaignChoiceFor, canJoinCampaign } from '../campaigns';
 import { improvementName, isGrow, isHorseMounted, isNoGoldPlayer, itemKey, itemName, siegeExplained, SIEGE_USES_IRON } from '../data';
 import { siegeTier } from '../combat';
 import { dealsOn } from '../deals';
@@ -16,7 +15,7 @@ import { reachTiles } from '../map/reach';
 import type { Order, PlayerView } from '../types';
 import type { AdvisorContext, AdvisorStep, Practice, Suggestion } from './advisorModel';
 
-export const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy', 'deals', 'quickTrade', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'breachWalls', 'harrying', 'coalition', 'waypoints', 'campaign'] as const;
+export const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy', 'deals', 'quickTrade', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'breachWalls', 'harrying', 'coalition', 'waypoints'] as const;
 export type DiscoveryId = typeof DISCOVERY_IDS[number];
 
 /** Using a feature is evidence it is known, even if its lesson was never displayed. */
@@ -38,7 +37,6 @@ export function discoveriesUsed(orders: readonly Order[]): DiscoveryId[] {
     if (order.type === 'PromoteUnit') used.add('promotion');
     if (order.type === 'RenameUnit') used.add('renameVeteran');
     if (order.type === 'MoveUnitPath' && order.stop_on_block) used.add('waypoints');
-    if (order.type === 'SetCampaign' && order.city !== null) used.add('campaign');
     if (order.type === 'SetProductionQueue' && !automaticCities.has(order.city) && order.queue.length > 1) used.add('productionQueue');
     if ((order.type === 'SetProduction' && !automaticCities.has(order.city) && order.item.kind === 'Improvement')
       || (order.type === 'SetProductionQueue' && !automaticCities.has(order.city) && order.queue.some((item) => item.kind === 'Improvement'))) used.add('tileImprovements');
@@ -394,13 +392,6 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     return lesson('waypoints', 'Choose the exact route',
       'With stops, a unit keeps to your exact route. If something blocks it, it waits rather than going round.',
       [{ instruction: 'Hold Shift and right-click tiles to add stops. On a trackpad, hold Shift and click with two fingers.', target: null }], 0);
-  }
-  // Campaigns: a land unit with a target for one (ordered at an enemy city, or an open campaign), in a war with an army to hand over.
-  const campaignCity = selected && available('campaign') && unit.occupation_lock == null ? campaignChoiceFor(v, ctx.orders, unit) : null;
-  if (campaignCity && v.units.filter((u) => u.owner === v.me && canJoinCampaign(u)).length >= CAMPAIGN_OFFER_AT) {
-    return lesson('campaign', `Hand ${campaignCity.name} to your generals`,
-      `A campaign takes one enemy city for you: your generals march the army, gather it, and strike together until the city falls. Units you order at one enemy city are offered one.`,
-      [{ instruction: `${click} Campaign on ${campaignCity.name}, or Join campaign, on this unit's card.`, target: control('campaign') }], 0);
   }
   if (available('autoExplore') && !(practice.explore && practice.explore > 0) && v.turn >= 5 && unit.kind === 'Scout'
     && unit.hp >= 80 && unit.occupation_lock == null && !unit.goto && !unit.standing_order && !isExploring(unit, ctx.orders)

@@ -2285,7 +2285,8 @@ function drawCampaignArrow(ctx: CanvasRenderingContext2D, S: MapStyle, look: Loo
   const ux = dx / len, uy = dy / len;
   const a = { x: a0.x + ux * hexPx * 0.45, y: a0.y + uy * hexPx * 0.45 };
   const b = { x: b0.x - ux * hexPx * 0.7, y: b0.y - uy * hexPx * 0.7 };
-  const bend = Math.min(len * 0.12, hexPx * 1.5);
+  // A gentle bend, so the straight name stays on the band.
+  const bend = Math.min(len * 0.06, hexPx * 0.6);
   const ctl = { x: (a.x + b.x) / 2 - uy * bend, y: (a.y + b.y) / 2 + ux * bend };
   const far = isFar(hexPx);
   const band = Math.max(far ? 5 : 10, Math.min(28, hexPx * 0.34));

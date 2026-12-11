@@ -295,12 +295,8 @@ impl ScriptedBrain {
     /// only. Only members get orders; nothing is bought, upgraded or spent; no difficulty lapse.
     /// A leash keeps the force on the objective: a member never moves farther from the target
     /// than both 4 tiles and where it stands now (it holds instead of falling back across the
-    /// map). Mass, then strike: until the army has gathered (every member within
-    /// `campaigns::GATHER_RADIUS` at the end of a turn, `PlayerView::campaigns`), members wait
-    /// on that outer ring, out of the city's reach, and make no attack until the rest arrive,
-    /// so they strike together
-    /// with the Prepared assault bonus. A member attacked on its way may still hit back at an
-    /// adjacent enemy. After `GATHER_WAIT` turns the army strikes with whoever is there.
+    /// map). Members are not held back to wait for stragglers (that cost captures and units in
+    /// the combat lab); an army that happens to gather earns the Prepared assault bonus in core.
     /// (A first version ran Hard's committed strike operation, `operation.rs`; it took fewer
     /// cities with twice the losses in the combat lab, so it was dropped.)
     pub fn campaign_orders(

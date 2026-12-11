@@ -296,7 +296,6 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
           <span data-testid="strength-key">Map: <b className={onlyBarbarianStrength ? undefined : 'bad'}>▲</b> stronger · <b className={onlyBarbarianStrength ? undefined : 'good'}>▼</b> weaker{barbarianStrengthKey && ' · barbarians don\'t attack you'}</span>
         </Tip>}
       </div>
-      {mine && !over && campaignCity !== null && <CampaignCard view={view} unit={unit} />}
       {mine && !over && (
         <div className="actions">
           {primaryImprovement && improvements}
@@ -356,6 +355,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
           </div>
         </div>
       )}
+      {mine && !over && campaignCity !== null && <CampaignCard view={view} unit={unit} />}
       {/* Contextual notes stay in the scrolling side panel. */}
       <div className="up-hints">
         {onWater && <div className="hint" data-testid="embarked-note">Embarked on Coast: no terrain defence or fortification bonus.</div>}

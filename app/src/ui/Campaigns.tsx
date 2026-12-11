@@ -5,13 +5,13 @@ import { useGame } from '../store';
 import type { CityId, CityView, Event, PlayerView, UnitId, UnitView } from '../types';
 import {
   CAMPAIGN_GATHER_RADIUS, CAMPAIGN_STALL_TURNS, PHASES, PREPARED_PERCENT, PREPARED_TURNS, campaignChoiceFor, campaignOf, campaignOffer, campaignPhase,
-  campaignsOf, phaseLabel, setCampaign, type Campaign,
+  campaignsOf, declinedNow, phaseLabel, setCampaign, type Campaign,
 } from '../campaigns';
 import { atWar } from '../diplomacy';
 import { distance } from '../hex';
 import { itemName, pluralUnit } from '../data';
 import { healthColor } from '../theme';
-import { Bar } from './bits';
+import { Bar, Icon } from './bits';
 import { feel } from '../feel';
 import './Campaigns.css';
 
@@ -43,7 +43,7 @@ function inTheWay(view: PlayerView, city: CityView): UnitView[] {
 function Track({ c }: { c: Campaign }) {
   const { phase } = campaignPhase(c);
   const at = PHASES.findIndex((p) => p.phase === phase);
-  return <ol className="campaign-track" aria-label={`Campaign stage: ${phase}`}>
+  return <ol className="campaign-track" aria-label={`Campaign: ${phaseLabel(c)}`}>
     {PHASES.map((p, i) => <li key={p.phase} className={i < at ? 'done' : i === at ? 'now' : ''} aria-current={i === at ? 'step' : undefined}>{p.label}</li>)}
   </ol>;
 }
@@ -52,9 +52,9 @@ function stageLine(c: Campaign): string {
   const { phase, inPlace } = campaignPhase(c);
   const name = c.target?.name ?? 'the city';
   const prepared = c.record?.prepared_left ?? 0;
-  if (phase === 'March') return `Marching on ${name}. The army gathers within ${CAMPAIGN_GATHER_RADIUS} tiles of it, then strikes together.`;
-  if (phase === 'Gather') return `${inPlace} of ${c.members.length} in place. The army strikes ${name} once all are within ${CAMPAIGN_GATHER_RADIUS} tiles.`;
-  return prepared > 0 ? `Prepared assault: +${PREPARED_PERCENT}% strength on attacks for ${prepared} more turn${prepared === 1 ? '' : 's'} of fighting.` : `Assaulting ${name}.`;
+  if (phase === 'March') return `Marching on ${name}.`;
+  if (phase === 'Gather') return `${inPlace} of ${c.members.length} within ${CAMPAIGN_GATHER_RADIUS} tiles of ${name}. With all of them there, attacks get +${PREPARED_PERCENT}%.`;
+  return prepared > 0 ? `Prepared assault: +${PREPARED_PERCENT}% on attacks for ${prepared} more turn${prepared === 1 ? '' : 's'} of fighting.` : `Attacking ${name}.`;
 }
 
 /** The army card, on the unit card of any member. */
@@ -78,14 +78,14 @@ export function CampaignCard({ view, unit }: { view: PlayerView; unit: UnitView 
     </div>
     <div className="campaign-group">
       <div className="campaign-lbl">{c.target.name}</div>
-      <div className="campaign-row static"><span>City defence</span><Bar value={d.now} max={d.max} color="var(--bad)" /><b>{d.now}</b></div>
+      <div className="campaign-row static"><span>City health</span><Bar value={d.now} max={d.max} color="var(--bad)" /><b>{d.now}</b></div>
       <div className="campaign-pair"><span>In the way</span><span>{foes.length ? armyWords(view, foes) : 'None seen'}</span></div>
     </div>
     <div className="campaign-actions">
       <button className="btn" onClick={() => edit([unit.id], null)}>Leave campaign</button>
       <button className="btn danger" onClick={() => edit(c.members.map((u) => u.id), null)}>Call off</button>
     </div>
-    <p className="campaign-note">Give a unit your own order to take it out. To add a unit, select it and choose Join campaign.</p>
+    <p className="campaign-note">To add a unit, select it and choose Join campaign.</p>
   </section>;
 }
 
@@ -97,7 +97,7 @@ export function campaignAction(view: PlayerView, orders: Parameters<typeof campa
   const open = campaignsOf(view, orders).some((c) => c.city === city.id);
   return {
     label: open ? `Join campaign of ${city.name}` : `Campaign on ${city.name}`,
-    tip: `Hand this unit to your generals: they march on ${city.name}, gather, and strike together until it falls. An army that gathers gets +${PREPARED_PERCENT}% strength on its attacks for its first ${PREPARED_TURNS} turns of fighting.`,
+    tip: `This unit marches on ${city.name} with the campaign and attacks until the city falls, without your orders.`,
     run: () => edit([unit.id], city.id),
   };
 }
@@ -119,34 +119,30 @@ export function CampaignRows({ view }: { view: PlayerView }) {
 export function CampaignLaunch() {
   const view = useGame((s) => s.views?.[s.seat]);
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
-  const [declined, setDeclined] = useState<{ turn: number; cities: Set<CityId> }>({ turn: -1, cities: new Set() });
+  const declined = useGame((s) => s.campaignDeclined);
   if (!view || view.finished) return null;
-  const cities = declined.turn === view.turn ? declined.cities : new Set<CityId>();
+  const cities = declinedNow(view, declined);
   const offer = campaignOffer(view, orders, cities);
   if (!offer) return null;
   const { city, units } = offer;
   const foes = inTheWay(view, city);
   const hurt = units.filter((u) => u.hp < 100).length;
-  const decline = () => setDeclined({ turn: view.turn, cities: new Set([...cities, city.id]) });
+  const decline = () => st().set({ campaignDeclined: { turn: view.turn, cities: [...cities, city.id] } });
   return <div className="campaign-launch panel" role="dialog" aria-labelledby="campaign-launch-title" data-testid="campaign-launch">
-    <div className="campaign-kicker">Campaign</div>
-    <h3 id="campaign-launch-title" className="campaign-title big">Take {city.name}?</h3>
-    <p className="campaign-line">{units.length} of your units are ordered at {city.name}. Hand them to your generals: they march, gather, and strike together until the city falls.</p>
-    <div className="campaign-group">
-      <div className="campaign-lbl">Your army · {units.length}</div>
-      <div className="campaign-pair"><span>{armyWords(view, units)}</span><span>{hurt ? `${hurt} wounded` : 'Full strength'}</span></div>
+    <div className="campaign-body">
+      <div className="campaign-kicker">Campaign</div>
+      <h3 id="campaign-launch-title" className="campaign-title big">Take {city.name}?</h3>
+      <p className="campaign-line">{units.length} of your units are ordered at {city.name}. As a campaign they march on it and attack each turn until it falls, without your orders. A gathered army attacks at +{PREPARED_PERCENT}% for its first {PREPARED_TURNS} turns of fighting.</p>
+      <div className="campaign-group">
+        <div className="campaign-pair"><span>{armyWords(view, units)}</span><span>{hurt ? `${hurt} hurt` : 'Full health'}</span></div>
+        <div className="campaign-pair"><span>Walls at {city.name}</span><span>{city.walls && !city.walls_breached ? `Level ${city.walls_level ?? 1}` : 'None'}</span></div>
+        {foes.length > 0 && <div className="campaign-pair"><span>In the way</span><span>{armyWords(view, foes)}</span></div>}
+      </div>
     </div>
-    <div className="campaign-group">
-      <div className="campaign-lbl">Seen at {city.name}</div>
-      <div className="campaign-pair"><span>Walls</span><span>{city.walls && !city.walls_breached ? `Level ${city.walls_level ?? 1}` : 'None'}</span></div>
-      <div className="campaign-pair"><span>In the way</span><span>{foes.length ? armyWords(view, foes) : 'None seen'}</span></div>
-    </div>
-    <p className="campaign-note">Once gathered, the army gets +{PREPARED_PERCENT}% strength on its attacks for its first {PREPARED_TURNS} turns of fighting.</p>
     <div className="campaign-actions">
       <button className="btn primary" autoFocus onClick={() => edit(units.map((u) => u.id), city.id)}>Launch campaign</button>
       <button className="btn" onClick={decline}>Not now</button>
     </div>
-    <p className="campaign-note">Giving a unit your own order takes it out of the campaign.</p>
   </div>;
 }
 
@@ -171,8 +167,8 @@ export function CampaignDispatch() {
     const c = campaignsOf(view, st().orders[st().seat] ?? []).find((x) => x.city === e.city);
     return <div className="campaign-dispatch panel" role="dialog" aria-labelledby="campaign-dispatch-title" data-testid="campaign-stalled">
       <div className="campaign-kicker">Campaign stalled</div>
-      <h3 id="campaign-dispatch-title" className="campaign-title big">The walls of {e.city_name} hold</h3>
-      <p className="campaign-line">{CAMPAIGN_STALL_TURNS} turns without harming the city. Send more units, bring Siege, or take command yourself.</p>
+      <h3 id="campaign-dispatch-title" className="campaign-title big">{e.city_name} holds out</h3>
+      <p className="campaign-line">{CAMPAIGN_STALL_TURNS} turns without harming the city. Send more units, bring Siege, or command them yourself.</p>
       <div className="campaign-actions">
         <button className="btn primary" autoFocus onClick={close}>Keep the siege</button>
         <button className="btn" onClick={() => { if (c) { edit(c.members.map((u) => u.id), null); st().select({ kind: 'unit', id: c.members[0]!.id }, true); } close(); }}>Call off and take command</button>
@@ -182,15 +178,16 @@ export function CampaignDispatch() {
   const army = (e.army ?? []).flatMap((id) => view.units.filter((u) => u.id === id));
   const next = army.length ? nextTarget(view, army) : null;
   return <div className="campaign-dispatch panel" role="dialog" aria-labelledby="campaign-dispatch-title" data-testid="campaign-fallen">
+    <Icon name="mark-campaign" size={30} className="campaign-seal" />
     <div className="campaign-kicker">Campaign · {e.turns} turn{e.turns === 1 ? '' : 's'}</div>
     <h3 id="campaign-dispatch-title" className="campaign-title big">{e.city_name} has fallen</h3>
     <div className="campaign-group">
       <div className="campaign-pair"><span>Army</span><span>{army.length ? armyWords(view, army) : 'None left'}</span></div>
-      <div className="campaign-pair"><span>Units lost</span><span>{e.lost || 'None'}</span></div>
+      <div className="campaign-pair"><span>Units lost</span><span className={e.lost ? 'bad' : undefined}>{e.lost ? `−${e.lost}` : 'None'}</span></div>
     </div>
     <div className="campaign-actions">
       {next && <button className="btn primary" autoFocus onClick={() => { edit(army.map((u) => u.id), next.id); close(); }}>Next target: {next.name}</button>}
-      <button className={`btn${next ? '' : ' primary'}`} autoFocus={!next} onClick={() => { if (army[0]) st().select({ kind: 'unit', id: army[0].id }, true); close(); }}>Back to orders</button>
+      <button className={`btn${next ? '' : ' primary'}`} autoFocus={!next} onClick={() => { if (army[0]) st().select({ kind: 'unit', id: army[0].id }, true); close(); }}>Give orders myself</button>
     </div>
   </div>;
 }
