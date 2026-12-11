@@ -1496,7 +1496,7 @@ pub fn found_city_candidates(
     out
 }
 
-/// An empire with no city left is eliminated (rules 131: Settlers no longer keep it alive, since
+/// An empire with no city left is eliminated (rules 133: Settlers no longer keep it alive, since
 /// every empire starts with a city). Its military units turn rebel
 /// (`barbarians::raise_rebels`); its Settlers, other civilians, Scouts and any unit that could
 /// not rise are removed.
@@ -1508,6 +1508,8 @@ pub fn check_elimination(state: &mut GameState, events: &mut Vec<Event>) {
         }
         if state.cities_of(p).next().is_none() {
             state.player_mut(p).alive = false;
+            // A defeated empire's campaigns end with it; its units are gone or rebel.
+            state.player_mut(p).campaigns.clear();
             let rebels = super::barbarians::raise_rebels(state, p).len() as u32;
             state.units.retain(|_, u| u.owner != p);
             events.push(Event::PlayerEliminated { player: p, rebels });
@@ -3084,6 +3086,8 @@ mod tests {
             u.xp = 40;
             u.goto = Some(hex(2, 3));
             u.standing_order = Some(StandingOrder::Sleep);
+            u.campaign = Some(taken);
+            u.prepared = true;
         }
         let archer = unit(&mut s, 1, UnitKind::Archer, hex(8, 8));
         let scout = unit(&mut s, 1, UnitKind::Scout, hex(9, 9));
@@ -3102,6 +3106,7 @@ mod tests {
         assert!(v.owner.is_barbarian());
         assert_eq!((v.hp, v.xp, v.pos), (70, 40, hex(5, 5)));
         assert_eq!((v.goto, v.standing_order), (None, None));
+        assert_eq!((v.campaign, v.prepared), (None, false));
         assert!(s.units[&archer].owner.is_barbarian());
         assert!(!s.units.contains_key(&scout) && !s.units.contains_key(&settler));
         let b = s.barbarians.as_ref().unwrap();

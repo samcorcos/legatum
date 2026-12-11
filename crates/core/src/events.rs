@@ -919,7 +919,7 @@ pub enum Event {
         player: PlayerId,
         reason: String,
     },
-    /// An empire with no city left is defeated (rules 131). `rebels` of its military units
+    /// An empire with no city left is defeated (rules 133). `rebels` of its military units
     /// turned barbarian where they stood (`rules::barbarians::raise_rebels`); its Settlers,
     /// other civilians and Scouts were removed. Public.
     PlayerEliminated {

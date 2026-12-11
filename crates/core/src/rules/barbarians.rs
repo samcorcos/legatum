@@ -1290,7 +1290,7 @@ pub fn raise_uprising(state: &mut GameState, city: CityId, count: usize) -> Vec<
     raised
 }
 
-/// A defeated empire's army turns rebel (rules 131): when `p` loses its last city, each of its
+/// A defeated empire's army turns rebel (rules 133): when `p` loses its last city, each of its
 /// military units (Scouts excepted) standing on open land passes to the barbarians where it
 /// stands, keeping its kind, HP, experience, promotions and name, with its orders cleared. Each
 /// rebel rises against the nearest city taken from `p` (`City::occupied_from`; ties by city id),
@@ -1333,6 +1333,8 @@ pub fn raise_rebels(state: &mut GameState, p: PlayerId) -> Vec<UnitId> {
         u.fortify = 0;
         u.attack_revealed_to.clear();
         u.attack_revealed_turn = None;
+        u.campaign = None;
+        u.prepared = false;
         let pos = u.pos;
         if let Some((city, _)) = targets.iter().min_by_key(|(c, h)| (h.distance(pos), *c)) {
             uprisings.push((*id, *city));
