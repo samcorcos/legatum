@@ -5,6 +5,7 @@ import { lazy, memo, Suspense, useCallback, useEffect, useState, type ComponentT
 import { warmDiplomacyArt, warmSmallArt, warmTechTreeArt } from '../artWarm';
 import { isReadOnlyObserver, isSeatEliminated, seatSpectator, useGame } from '../store';
 import { itemName } from '../data';
+import { comingTurnMoves } from '../path';
 import { useAdvisor } from '../ui/advisorModel';
 import { MapCanvas } from '../map/MapCanvas';
 
@@ -195,7 +196,7 @@ const SelectionDock = memo(function SelectionDock() {
           label={city ? city.name : unitName ?? 'Air wing'} onClose={() => useGame.getState().select(null)}
           collapse={(!!unit && mode !== 'normal') || yieldsLesson}
           peek={unit && <>
-            <div className="phone-peek-title"><b>{unitName}</b><span>Health {unit.hp} · Moves {unit.moves_left}/{unit.max_moves}</span></div>
+            <div className="phone-peek-title"><b>{unitName}</b><span>Health {unit.hp} · Moves {comingTurnMoves(view, unit)}/{unit.max_moves}</span></div>
             <UnitPanel unit={unit} view={view} peek />
           </>}>{panel}</PhoneSheet>}
       </div>

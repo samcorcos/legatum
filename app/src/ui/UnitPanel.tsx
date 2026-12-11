@@ -8,7 +8,7 @@ import type { Faction, Order, PlayerView, UnitKind, UnitView } from '../types';
 import { UNSUPPLIED_STRENGTH_PERCENT } from '../resources';
 import { improvementName } from '../improvements';
 import { hexEq, tileIndex } from '../hex';
-import { roadBonusText } from '../path';
+import { comingTurnMoves, roadBonusText } from '../path';
 import { siegeTier } from '../combat';
 import { ARTILLERY_HEADLINE, builtInSiege, canAutoExplore, firesIndirect, CLASS_NAME, CLASS_NOTE, attacksInMelee, eraName, HARRYING_HEADLINE, isHorseMounted, minCityGap, RULES, SIEGE_USES_IRON, UNIT_STATS, ignoresWounds, itemName, unitClass, unitEraTier, wallLevelLabel } from '../data';
 import { occupationLead, occupationNote } from './forecastWarnings';
@@ -124,6 +124,8 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   const onRoad = roadOwner !== null && view.players.find((p) => p.id === roadOwner)?.team !== view.team && !!view.courier_halls?.some((h) => h.holder === roadOwner) && !atWar(view, roadOwner);
   // A unit that starts its turn on a road gets extra moves (+1, +2 with Railways): say so where the number is.
   const onRoadTile = mine && !!unitTile?.road;
+  // The moves this unit has in the turn being planned (the view's moves_left is last turn's leftover).
+  const moves = comingTurnMoves(view, unit);
   const level = unit.level ?? 0;
   // An idle unit's strength as the forecast counts it: the core's own loss, off the strength shown.
   const idleLoss = unit.unsupplied ? unit.unsupplied_loss ?? 0 : 0;
@@ -301,8 +303,8 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
         <Tip content={`Moves per turn. Forest and hills cost 2; a unit can always take one step at full moves.${onRoadTile ? ` This unit stands on a road: ${unit.max_moves} moves, ${roadBonusText(view)} on a road. A unit that starts its turn on a road gets the bonus.` : ''}`} className="up-stat">
           <span className="lbl"><RingMedallion icon="mark-move" tone="neutral" size={22} />Moves</span>
           <b>
-            {unit.moves_left}/{unit.max_moves}
-            {onRoadTile && unit.moves_left > unit.max_moves && <span className="muted"> {roadBonusText(view).replace(' (Railways)', '')} road</span>}
+            {moves}/{unit.max_moves}
+            {onRoadTile && moves > unit.max_moves && <span className="muted"> {roadBonusText(view).replace(' (Railways)', '')} road</span>}
           </b>
         </Tip>
         {unit.military && (

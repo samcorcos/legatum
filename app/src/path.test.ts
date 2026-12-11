@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findPath, chariotTerrainNote, isChariotArcher, isWarakaq, pathTurns, planTurns, previewPath, previewRoute, roadBonusNote, roadBonusText, type CostFn } from './path';
+import { comingTurnMoves, findPath, chariotTerrainNote, isChariotArcher, isWarakaq, pathTurns, planTurns, previewPath, previewRoute, roadBonusNote, roadBonusText, type CostFn } from './path';
 import { chariotStepCost } from './data';
 import { fromOffset, distance, tileIndex } from './hex';
 import type { Order, PlayerView, Terrain, TileView, UnitView } from './types';
@@ -200,6 +200,12 @@ describe('the road bonus is said where the route is previewed (Railways, hidden 
     expect(roadBonusNote(plain, planTurns(plain, path(4), from, 2), from, 2)).toBeNull();
     // Too short to matter: the same single turn either way.
     expect(roadBonusNote(rail, planTurns(rail, path(2), from, 2), from, 2)).toBeNull();
+  });
+  it('counts the coming turn\'s moves, not what last turn left over (#1536)', () => {
+    const marched = { id: 1, owner: 0, pos: from, moves_left: 0, max_moves: 2 } as UnitView;
+    expect(comingTurnMoves(corridor([]), marched)).toBe(3);
+    expect(comingTurnMoves(corridor(['Railways']), marched)).toBe(4);
+    expect(comingTurnMoves(corridor([]), { ...marched, pos: fromOffset(3, 0) })).toBe(2);
   });
 });
 
