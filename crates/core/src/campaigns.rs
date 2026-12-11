@@ -10,6 +10,7 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 
 use crate::events::{CampaignEnd, Event};
+use crate::hex::Hex;
 use crate::state::GameState;
 use crate::types::{Breakdown, CityId, Faction, PlayerId, UnitId, UnitKind};
 use crate::{data, experiments::FactionRuleSet};
@@ -39,7 +40,8 @@ pub struct Campaign {
     /// Turns, since gathering, in which a member attacked.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub assault_turns: u8,
-    /// Consecutive turns with a member near the city and no damage to it.
+    /// Consecutive turns with a member near the city and no damage to it (its HP, Walls or, once
+    /// those are gone, its garrison).
     #[serde(default, skip_serializing_if = "is_zero")]
     pub stalled_turns: u8,
     /// City HP plus Walls HP at the end of the last turn.
@@ -156,6 +158,20 @@ pub fn end_of_turn(state: &mut GameState, events: &mut Vec<Event>) {
             _ => None,
         })
         .collect();
+    // Units that hurt something on a tile this turn: the city itself, or, once its HP and Walls
+    // are gone, the garrison that holds it (the city's defence total no longer moves then).
+    let hits: Vec<(UnitId, Hex)> = events
+        .iter()
+        .filter_map(|e| match e {
+            Event::Battle {
+                attacker,
+                at,
+                damage_to_defender,
+                ..
+            } if *damage_to_defender > 0 => attacker.unit().map(|u| (u, *at)),
+            _ => None,
+        })
+        .collect();
     let players: Vec<PlayerId> = state
         .players
         .iter()
@@ -227,6 +243,9 @@ pub fn end_of_turn(state: &mut GameState, events: &mut Vec<Event>) {
                     && state.units.get(id).is_none_or(|u| u.campaign == Some(city))
             });
             let now = defence(state, city);
+            let hurt_here = hits
+                .iter()
+                .any(|(u, at)| *at == pos && record.joined.contains(u));
             let record = state
                 .player_mut(player)
                 .campaigns
@@ -238,7 +257,7 @@ pub fn end_of_turn(state: &mut GameState, events: &mut Vec<Event>) {
             if !record.gathered && gathered {
                 record.gathered = true;
             }
-            record.stalled_turns = if any_close && now >= record.defence {
+            record.stalled_turns = if any_close && now >= record.defence && !hurt_here {
                 record.stalled_turns + 1
             } else {
                 0
