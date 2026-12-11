@@ -117,11 +117,13 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     // The dispatch's focused button owns Return: the turn's call to action steps back and drops its key chip.
     await expect(page.locator('.turn-action-dock .cta')).toHaveClass(/stepped/);
     await expect(page.locator('.turn-action-dock .cta .kbd')).toHaveCount(0);
+    await settled(page);
     await shot('4-stalled');
     await page.getByTestId('campaign-stalled').getByRole('button', { name: 'Keep attacking' }).click();
     const fallen = page.getByTestId('campaign-fallen');
     await expect(fallen).toContainText('has fallen');
     await expect(fallen.locator('.campaign-seal')).toBeVisible();
+    await settled(page);
     await shot('5-fallen');
   });
 }
@@ -281,6 +283,24 @@ const offerAndBanner = (page: Page, city: number, testId = 'campaign-launch') =>
     banner: b ? { l: canvas.left + b.x, r: canvas.left + b.x + b.w, t: canvas.top + b.y, b: canvas.top + b.y + b.h } : null };
 }, { city, testId });
 
+/** Wait until the map's camera has stopped gliding. */
+const settled = async (page: Page) => {
+  const cam = () => page.evaluate(() => { const c = (window as unknown as { legatumMap: { camera: { x: number; y: number } } }).legatumMap.camera; return `${c.x},${c.y}`; });
+  let last = '';
+  await expect.poll(async () => { const now = await cam(); const same = now === last; last = now; return same; }, { intervals: [250] }).toBe(true);
+};
+
+/** The city's banner overlaps a side panel (unit card, This Turn, minimap). */
+const bannerUnderPanel = (page: Page, city: number) => page.evaluate((city) => {
+  const w = window as unknown as { legatumMap: { banners: { city: number; cover: { x: number; y: number; w: number; h: number } }[] } };
+  const canvas = document.querySelector('[data-game-map]')!.getBoundingClientRect();
+  const b = w.legatumMap.banners.find((x) => x.city === city)?.cover;
+  if (!b) return false;
+  const l = canvas.left + b.x, r = l + b.w, t = canvas.top + b.y, bt = t + b.h;
+  return [...document.querySelectorAll('.game .unit-panel, .game .turn-details, .minimap')].map((e) => e.getBoundingClientRect())
+    .some((p) => p.width > 0 && p.left < r && l < p.right && p.top < bt && t < p.bottom);
+}, city);
+
 /** Pan the map so the city stands at (x, y) in the map canvas. */
 const putCityAt = (page: Page, city: number, x: number, y: number) => page.evaluate(({ city, x, y }) => {
   const w = window as unknown as { legatumMap: { toScreen(h: { q: number; r: number }): { x: number; y: number }; camera: { x: number; y: number; zoom: number }; redraw(): void } };
@@ -341,6 +361,28 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
       const { card, banner } = await offerAndBanner(page, city, 'campaign-stalled');
       return !!banner && !(card.l < banner.r && banner.l < card.r && card.t < banner.b && banner.t < card.b);
     }).toBe(true);
+    await settled(page);
+    expect(await bannerUnderPanel(page, city)).toBe(false);
     await page.screenshot({ path: info.outputPath(`${size.width}x${size.height}-stalled-clear-of-city.png`) });
   });
 }
+
+test('campaign stalled dispatch: with a unit card open at 1000x600, never parks its city under a panel', async ({ page }, info) => {
+  const { horses, city } = await start(page, small);
+  await select(page, horses[0]!);
+  await expect(page.locator('.unit-panel')).toBeVisible();
+  const stalled = page.getByTestId('campaign-stalled');
+  const map = (await page.locator('[data-game-map]').first().boundingBox())!;
+  await reportStalled(page, city);
+  await expect(stalled).toBeVisible();
+  const box = (await stalled.boundingBox())!;
+  await stalled.getByRole('button', { name: 'Keep attacking' }).click();
+  // Low on the card's left side: the nearer side spot is under the unit card, the other under This Turn, and below is the minimap.
+  await putCityAt(page, city, box.x + box.width * 0.3 - map.x, box.y + box.height - 20 - map.y);
+  expect(await bannerUnderPanel(page, city)).toBe(false);
+  await reportStalled(page, city);
+  await expect(stalled).toBeVisible();
+  await settled(page);
+  expect(await bannerUnderPanel(page, city)).toBe(false);
+  await page.screenshot({ path: info.outputPath('1000x600-stalled-unit-card-open.png') });
+});

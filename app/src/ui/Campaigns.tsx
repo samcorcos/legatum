@@ -134,7 +134,8 @@ function ArmyRows({ view, units }: { view: PlayerView; units: UnitView[] }) {
 
 /**
  * The offer and the dispatch never cover their city: when the city (and its banner above it) would sit under the card, the map
- * glides once, each time the card appears, to bring the city out beside it, on a side no panel covers. The free map between the side panels is
+ * glides once, each time the card appears, to bring the city out beside it (or below it) where no panel covers it; with no such
+ * place it stays put. The free map between the side panels is
  * rarely much wider than the card, so moving the card instead would not clear the city.
  */
 function useClearOf(card: React.RefObject<HTMLElement | null>, target: { q: number; r: number } | null) {
@@ -152,10 +153,15 @@ function useClearOf(card: React.RefObject<HTMLElement | null>, target: { q: numb
     const reachX = at.radius * 3, reachY = at.radius * 2;
     if (at.y < box.top - reachY || at.y > box.bottom + reachY || at.x + reachX <= box.left || at.x - reachX >= box.right) return;
     const panels = [...document.querySelectorAll('.game .unit-panel, .game .city-panel, .game .leader-ribbon, .game .lr-popover, .game .sidebar-goal, .game .turn-action-dock, .game .turn-details, .minimap')]
-      .map((e) => e.getBoundingClientRect()).filter((p) => p.width > 0 && p.top < at.y + reachY && p.bottom > at.y - reachY);
-    const spots = [box.right + reachX + 8, box.left - reachX - 8].sort((x, y) => Math.abs(x - at.x) - Math.abs(y - at.x));
-    const to = spots.find((x) => x - reachX >= 0 && x + reachX <= innerWidth && !panels.some((p) => p.left < x + reachX && p.right > x - reachX)) ?? spots[0]!;
-    centerOnWorld(view.x - (to - at.x) / view.zoom, view.y, true);
+      .map((e) => e.getBoundingClientRect()).filter((p) => p.width > 0);
+    const free = ({ x, y }: { x: number; y: number }) => x - reachX >= 0 && x + reachX <= innerWidth && y - reachY >= 0 && y + reachY <= innerHeight
+      && !panels.some((p) => p.left < x + reachX && p.right > x - reachX && p.top < y + reachY && p.bottom > y - reachY);
+    // Beside the card first, then under it; with no free place, leave the map alone rather than park the city under a panel.
+    const spots = [{ x: box.right + reachX + 8, y: at.y }, { x: box.left - reachX - 8, y: at.y }]
+      .sort((a, b) => Math.abs(a.x - at.x) - Math.abs(b.x - at.x));
+    const to = [...spots, { x: at.x, y: box.bottom + reachY + 8 }].find(free);
+    if (!to) return;
+    centerOnWorld(view.x - (to.x - at.x) / view.zoom, view.y - (to.y - at.y) / view.zoom, true);
   }, [card, q, r]);
 }
 
