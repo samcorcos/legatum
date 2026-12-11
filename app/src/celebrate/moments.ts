@@ -188,7 +188,7 @@ function attachNaturalWondersForTurn(out: Moment[], before: PlayerView | null, a
       kicker: 'Natural wonder discovered',
       effect: claimed ? 'Already discovered by another empire' : 'No discovery reward this turn',
       lore: 'A landmark enters the atlas, and the first witness carries its story home.',
-      details: [`${wonderBonusSentence(wonder)} It scores no VP.`, wonderDiscoveryLine(wonder, claimed)],
+      details: [`${wonderBonusSentence(wonder)} It scores no VP.`, wonderDiscoveryLine(wonder, claimed, isNoGoldPlayer(after, viewer))],
       deltas: [],
       art: wonderArt(wonder, 'a'),
       naturalWonder: wonder,
