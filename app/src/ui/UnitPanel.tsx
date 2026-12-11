@@ -8,7 +8,7 @@ import type { Faction, Order, PlayerView, UnitKind, UnitView } from '../types';
 import { UNSUPPLIED_STRENGTH_PERCENT } from '../resources';
 import { improvementName } from '../improvements';
 import { hexEq, tileIndex } from '../hex';
-import { roadBonusText } from '../path';
+import { comingTurnMoves, roadBonusText } from '../path';
 import { siegeTier } from '../combat';
 import { ARTILLERY_HEADLINE, builtInSiege, canAutoExplore, firesIndirect, CLASS_NAME, CLASS_NOTE, attacksInMelee, eraName, HARRYING_HEADLINE, isHorseMounted, minCityGap, RULES, SIEGE_USES_IRON, UNIT_STATS, ignoresWounds, itemName, unitClass, unitEraTier, wallLevelLabel } from '../data';
 import { occupationLead, occupationNote } from './forecastWarnings';
@@ -124,6 +124,8 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   const onRoad = roadOwner !== null && view.players.find((p) => p.id === roadOwner)?.team !== view.team && !!view.courier_halls?.some((h) => h.holder === roadOwner) && !atWar(view, roadOwner);
   // A unit that starts its turn on a road gets extra moves (+1, +2 with Railways): say so where the number is.
   const onRoadTile = mine && !!unitTile?.road;
+  // The moves this unit has in the turn being planned (the view's moves_left is last turn's leftover).
+  const moves = comingTurnMoves(view, unit);
   const level = unit.level ?? 0;
   // An idle unit's strength as the forecast counts it: the core's own loss, off the strength shown.
   const idleLoss = unit.unsupplied ? unit.unsupplied_loss ?? 0 : 0;
@@ -301,8 +303,8 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
         <Tip content={`Moves per turn. Forest and hills cost 2; a unit can always take one step at full moves.${onRoadTile ? ` This unit stands on a road: ${unit.max_moves} moves, ${roadBonusText(view)} on a road. A unit that starts its turn on a road gets the bonus.` : ''}`} className="up-stat">
           <span className="lbl"><RingMedallion icon="mark-move" tone="neutral" size={22} />Moves</span>
           <b>
-            {unit.moves_left}/{unit.max_moves}
-            {onRoadTile && unit.moves_left > unit.max_moves && <span className="muted"> {roadBonusText(view).replace(' (Railways)', '')} road</span>}
+            {moves}/{unit.max_moves}
+            {onRoadTile && moves > unit.max_moves && <span className="muted"> {roadBonusText(view).replace(' (Railways)', '')} road</span>}
           </b>
         </Tip>
         {unit.military && (
@@ -332,7 +334,13 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
           <span data-testid="strength-key">Map: <b className={onlyBarbarianStrength ? undefined : 'bad'}>▲</b> stronger · <b className={onlyBarbarianStrength ? undefined : 'good'}>▼</b> weaker{barbarianStrengthKey && ' · barbarians don\'t attack you'}</span>
         </Tip>}
       </div>
-      {mine && !over && (
+      {/* A campaign member takes its orders from the campaign: its card leads with the army, not with orders to give.
+          Leave campaign hands it back; a veteran's promotion is a free choice and stays. */}
+      {mine && !over && campaignCity !== null && <>
+        {unit.promotion_choices && <div className="actions"><VeteranPromotionPicker unit={unit} pending={pendingPromote} /></div>}
+        <CampaignCard view={view} unit={unit} />
+      </>}
+      {mine && !over && campaignCity === null && (
         <div className="actions">
           {primaryImprovement && improvements}
           {unit.promotion_choices && <VeteranPromotionPicker unit={unit} pending={pendingPromote} />}
@@ -391,7 +399,6 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
           </div>
         </div>
       )}
-      {mine && !over && campaignCity !== null && <CampaignCard view={view} unit={unit} />}
       {/* Contextual notes stay in the scrolling side panel. */}
       <div className="up-hints">
         {onWater && <div className="hint" data-testid="embarked-note">Embarked on Coast: no terrain defence or fortification bonus.</div>}

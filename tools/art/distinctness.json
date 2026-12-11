@@ -313,7 +313,6 @@
    "b": "settler",
    "why": "Red slashed doublet/morion and grounded firearm versus shawled traveller with staff/pack. Shared upright stance; different headgear, garment masses and held object. Accepted by the lead 2026-11-16 (two different paintings; a shared standing outline is not a copied figure)."
   },
-
   {
    "set": "units-miniature",
    "a": "autonomous-armour",
@@ -403,6 +402,30 @@
    "a": "artillery",
    "b": "hunter-killer",
    "why": "A towed field gun on two spoked wheels versus a turreted hull on four legs. Accepted by the lead 2026-11-22 (art audit repaint; two different paintings of their own subjects, the shared cream base raises the outline score)."
+  },
+  {
+   "set": "units-miniature",
+   "a": "main-battle-tank",
+   "b": "tank",
+   "why": "Armour family on the shared cream base: a modern Main Battle Tank (low angular turret, 120 mm gun) beside another tank reads close only as a coarse 45 px silhouette. The picture matches the map sprite repainted in PR 1522 to the armour set's camera and proportions; the era badge on the map and the unit's name on every card tell them apart. Accepted by the maintainer 2026-12-11 (PR 1546); issue 1549 tracks a distinct modern silhouette if it confuses in play."
+  },
+  {
+   "set": "units-miniature",
+   "a": "main-battle-tank",
+   "b": "panzer",
+   "why": "Armour family on the shared cream base: a modern Main Battle Tank (low angular turret, 120 mm gun) beside another tank reads close only as a coarse 45 px silhouette. The picture matches the map sprite repainted in PR 1522 to the armour set's camera and proportions; the era badge on the map and the unit's name on every card tell them apart. Accepted by the maintainer 2026-12-11 (PR 1546); issue 1549 tracks a distinct modern silhouette if it confuses in play."
+  },
+  {
+   "set": "units-miniature",
+   "a": "landship",
+   "b": "main-battle-tank",
+   "why": "Armour family on the shared cream base: a modern Main Battle Tank (low angular turret, 120 mm gun) beside another tank reads close only as a coarse 45 px silhouette. The picture matches the map sprite repainted in PR 1522 to the armour set's camera and proportions; the era badge on the map and the unit's name on every card tell them apart. Accepted by the maintainer 2026-12-11 (PR 1546); issue 1549 tracks a distinct modern silhouette if it confuses in play."
+  },
+  {
+   "set": "units-miniature",
+   "a": "hunter-killer",
+   "b": "main-battle-tank",
+   "why": "Armour family on the shared cream base: a modern Main Battle Tank (low angular turret, 120 mm gun) beside another tank reads close only as a coarse 45 px silhouette. The picture matches the map sprite repainted in PR 1522 to the armour set's camera and proportions; the era badge on the map and the unit's name on every card tell them apart. Accepted by the maintainer 2026-12-11 (PR 1546); issue 1549 tracks a distinct modern silhouette if it confuses in play."
   }
  ],
  "watch": {

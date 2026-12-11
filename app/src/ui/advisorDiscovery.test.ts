@@ -127,6 +127,15 @@ describe('feature discovery', () => {
     d.producing = { kind: 'Project', project: 'Gold' };
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('productionQueue');
   });
+  it('never rings Queue all: it is a labelled link on a card the advisor already rings (deliberate skip)', async () => {
+    const { ctx, city } = await fixture();
+    ctx.selection = { kind: 'city', id: city.id };
+    const d = city.detail!;
+    d.producing = { kind: 'Improvement', tile: city.pos, improvement: 'Farm' };
+    d.production_queue = [];
+    const s = discoverySuggestion(ctx, seen, [], {});
+    expect(JSON.stringify(s ?? {})).not.toMatch(/queueAll|queue-all/i);
+  });
 
   it('teaches healing and city auto-fire only when those controls apply', async () => {
     const { ctx, city, scout } = await fixture();
@@ -905,6 +914,17 @@ describe('feature discovery', () => {
     view.diplomacy.relations = [makeRelation('Peace')];
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('harrying');
     view.diplomacy.relations = [makeRelation('War')];
+
+    // Melee-line targets (anti-mounted bonus) and unfavourable forecasts never trigger Harrying (#1542).
+    (foe as { kind: string }).kind = 'Spearman';
+    foe.fortify = 2;
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('harrying');
+    (foe as { kind: string }).kind = 'Archer';
+    foe.fortify = 0;
+    const losing = () => ({ expected_damage_to_attacker: 41, expected_damage_to_defender: 22 }) as unknown as import('../types').BattleForecast;
+    expect(discoverySuggestion({ ...ctx, forecast: losing }, seen, [], {})?.id).not.toBe('harrying');
+    const winning = () => ({ expected_damage_to_attacker: 18, expected_damage_to_defender: 45 }) as unknown as import('../types').BattleForecast;
+    expect(discoverySuggestion({ ...ctx, forecast: winning }, seen, [], {})?.id).toBe('harrying');
 
     // Occupation-locked, already ordered, seen, or skipped suppresses Harrying.
     horse.occupation_lock = rival.id;
