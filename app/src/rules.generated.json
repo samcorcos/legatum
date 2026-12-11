@@ -3795,8 +3795,8 @@
         "requires": "Guilds",
         "warBuilding": false,
         "yields": {
-          "food": 0,
-          "gold": 2,
+          "food": 2,
+          "gold": 0,
           "production": 0,
           "science": 0
         }
@@ -12392,7 +12392,7 @@
   "romeBarbarianBonusPercent": 50,
   "russiaConscriptionCostPercent": 50,
   "russiaScorchedEarthMinImprovements": 20,
-  "saveVersion": 138,
+  "saveVersion": 139,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,

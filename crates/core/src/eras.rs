@@ -12,7 +12,7 @@
 //!   every technology from era `E - 2` and earlier (`foundation_era`); era `E - 1` may remain
 //!   incomplete (so Classical can begin while Ancient is unfinished, while Medieval requires all
 //!   Ancient technologies). Faction-skipped technologies start known and count as fulfilled.
-//! - Reveal before use (rules 138): a technology whose unit, supply building tier or Siege tier
+//! - Reveal before use (rules 139): a technology whose unit, supply building tier or Siege tier
 //!   uses a strategic resource lists the technology that reveals that resource among its
 //!   prerequisites (directly or through them), so it can never be researched first
 //!   (`eras_tests::no_unlock_needs_a_resource_before_its_reveal_tech`).

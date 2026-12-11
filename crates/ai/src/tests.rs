@@ -1953,7 +1953,7 @@ fn research_responds_to_food_production_gold_and_army_bottlenecks() {
         .unit(50, ENEMY, UnitKind::Pikeman, off(7, 8))
         .build();
     // The Ancient era is done: an enemy at the gates puts the Classical first tier first: Iron
-    // Working, which reveals the Iron every Classical unit needs and, since rules 138, is
+    // Working, which reveals the Iron every Classical unit needs and, since rules 139, is
     // Mathematics' prerequisite, so it leads with or without gene `reveal_tech_first`.
     assert_eq!(research(&view), Some(TechId::IronWorking));
     let mut p = planner(&view);
