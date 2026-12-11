@@ -46,7 +46,8 @@ import { shotBlockReason } from '../los';
 import { useBattlePreview } from './battlePreview';
 import { useMapLens } from './useMapLens';
 import { pickerClick, pickerOpen, useAirPicker, useImproveOverlay, usePlacePicker, useQueuedBuys } from './tilePickers';
-import { cityBuildsFor, cityFocusesFor, pendingMarksFor } from './orderMarks';
+import { campaignArrowsFor, cityBuildsFor, cityFocusesFor, pendingMarksFor } from './orderMarks';
+import { campaignOf } from '../campaigns';
 import { CompassRose } from './CompassRose';
 import { placeCompass as compassPlace, type Rect } from './compass';
 import { observeHudLayout } from './hudObserver';
@@ -428,11 +429,13 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       const u = view.units.find((x) => x.id === o.unit);
       if (!u || u.id === ownSel?.id) continue;
       seen.add(u.id);
+      // A campaign's members march under its arrow, not on lines of their own.
+      if (campaignOf(u, orders) !== null) continue;
       const to = o.type === 'RangedAttack' ? o.target : o.to;
       lines.push({ from: u.pos, to, attack: o.type === 'RangedAttack' || !!enemyAt(view, to) });
     }
     for (const u of view.units) {
-      if (u.owner !== view.me || !u.goto || seen.has(u.id) || u.id === ownSel?.id) continue;
+      if (u.owner !== view.me || !u.goto || seen.has(u.id) || u.id === ownSel?.id || campaignOf(u, orders) !== null) continue;
       if (orders.some((o) => UNIT_ACTIONS.has(o.type) && orderUnit(o) === u.id)) continue;
       lines.push({ from: u.pos, to: u.goto, attack: u.attack_target !== undefined });
     }
@@ -440,6 +443,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   }, [view, orders, orderErrors, ownSel]);
 
   const pendingMarks = useMemo(() => pendingMarksFor(view, orders, orderErrors), [orders, orderErrors, view]);
+  const campaigns = useMemo(() => campaignArrowsFor(view, orders), [orders, view]);
   const confirmTargets = useMemo(
     () => (view ? queuedConfirmTargets(orders, orderErrors, (h) => !!enemyAt(view, h)) : []),
     [view, orders, orderErrors],
@@ -546,6 +550,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     pathAttack,
     pendingLines,
     pendingMarks,
+    campaigns,
     stops: [] as Hex[],
     cityFocuses,
     cityBuilds,
@@ -574,7 +579,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     celebration,
     siege,
   });
-  const nextFrame = { anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, view, selUnit, selection, pathInfo, pathAttack, pendingLines, pendingMarks, stops, cityFocuses, cityBuilds, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
+  const nextFrame = { anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, view, selUnit, selection, pathInfo, pathAttack, pendingLines, pendingMarks, campaigns, stops, cityFocuses, cityBuilds, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
   // Redraw only when something the map draws changed: a render for a card or a panel leaves the canvas alone.
   // A change of the tile under the pointer alone repaints only the hover mark and the route (hoverClipBoxes).
   if (hoverOnlyChange(frame.current, nextFrame)) hoverDirty.current = true;
@@ -1138,6 +1143,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         pathRisk: f.pathInfo?.risk?.hex ?? null,
         pendingLines: f.pendingLines,
         pendingMarks: f.pendingMarks,
+        campaigns: f.campaigns,
         routeStops: f.stops,
         cityFocuses: f.cityFocuses,
         cityBuilds: f.cityBuilds,

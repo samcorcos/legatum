@@ -233,6 +233,15 @@ fn plan_fight_inner(
         combat::in_or_adjacent_own_territory(state, a.owner, a.pos),
     );
     let covered = siege_cover(state, a);
+    crate::campaigns::add_prepared_bonus(
+        &mut attacker_strength,
+        state.setup.rule_experiments.faction_rules_off,
+        state.player(a.owner).faction,
+        state.made_by(a),
+        a.kind,
+        kind == FightKind::Ranged,
+        a.prepared,
+    );
     if let Target::Unit(d) = target {
         let d_unit = &state.units[&d];
         combat::add_fight_class_bonus_rules(
