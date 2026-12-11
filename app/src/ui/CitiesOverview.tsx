@@ -149,7 +149,7 @@ export function CitiesOverview() {
           <table className="co-table">
             <thead>
               <tr>
-                <th className="co-select"><input type="checkbox" disabled={readOnly} aria-label="Select all cities" checked={chosen.length === rows.length && rows.length > 0} onChange={(e) => setSelected(e.target.checked ? rows.map((r) => r.id) : [])} /></th>
+                <th className="co-select"><label className="co-check"><input type="checkbox" disabled={readOnly} aria-label="Select all cities" checked={chosen.length === rows.length && rows.length > 0} onChange={(e) => setSelected(e.target.checked ? rows.map((r) => r.id) : [])} /></label></th>
                 {visibleColumns.map((c) => {
                   const active = effectiveSort.key === c.key;
                   return (
@@ -168,7 +168,7 @@ export function CitiesOverview() {
             <tbody>
               {rows.map((row) => (
                 <tr key={row.id} data-testid="city-row" data-city={row.id} className={row.idle && !tomb ? 'idle' : undefined} onClick={() => go(row)}>
-                  <td className="co-select" onClick={(e) => e.stopPropagation()}><input type="checkbox" disabled={readOnly} aria-label={`Select ${row.name}`} checked={selected.includes(row.id)} onChange={(e) => setSelected((ids) => e.target.checked ? [...ids, row.id] : ids.filter((id) => id !== row.id))} /></td>
+                  <td className="co-select" onClick={(e) => e.stopPropagation()}><label className="co-check"><input type="checkbox" disabled={readOnly} aria-label={`Select ${row.name}`} checked={selected.includes(row.id)} onChange={(e) => setSelected((ids) => e.target.checked ? [...ids, row.id] : ids.filter((id) => id !== row.id))} /></label></td>
                   <th scope="row" className="co-name">
                     <button type="button" className="co-city" onClick={(e) => { e.stopPropagation(); go(row); }} aria-label={`Go to ${row.name}`}>
                       {row.isCapital && <span className="co-capital" title="Capital"><Star size={9} /></span>}

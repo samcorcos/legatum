@@ -290,3 +290,54 @@
   html .et-piece { width: 34px; height: 34px; }
   html .et-sprites img { width: 64px; }
 }
+
+@media (max-width: 699px) {
+  /* Research head: the title and Close share a row; the Science line runs full width under them. */
+  html .tech-modal .modal-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 12px; }
+  html .tech-modal .research-head-main { display: contents; }
+  html .tech-modal .modal-head h2 { grid-column: 1; grid-row: 1; margin: 0; font-size: 26px; line-height: 1.1; }
+  html .tech-modal .modal-head .muted { grid-column: 1 / -1; grid-row: 2; margin: 0; font-size: 12.5px; }
+  html .tech-modal .research-no-science { grid-column: 1 / -1; grid-row: 3; }
+  html .tech-modal .research-head-actions { grid-column: 2; grid-row: 1; }
+  html [data-testid="tree-status"] { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.25; }
+  html .tree-toolbar { flex-wrap: nowrap; }
+
+  /* Cities: on the narrowest phones, two numbers to a row so the labels never touch. */
+  html .co-table tbody tr { padding-right: 32px; }
+  html .co-table tbody td[data-label]::before { letter-spacing: .03em; }
+}
+@media (max-width: 359px) {
+  html .co-table tbody td[data-label] { flex-basis: 50%; }
+}
+@media (max-width: 699px) and (max-height: 700px) {
+  /* A short phone gives the tree the height: the detail below is a little shorter and the key line goes (the status line says what a tap does). */
+  html .tree-workspace { grid-template-rows: minmax(170px, 1fr) minmax(150px, 40%); }
+  html .tree-note { display: none; }
+}
+
+@media (max-width: 699px) {
+  /* The reveal's standings: names wrap between words, and "Eliminated" sits under the name. */
+  html .gameover.go-end .gr-row .go-name { flex-wrap: wrap; row-gap: 2px; overflow-wrap: normal; }
+  html .gameover.go-end .gr-row .go-name small { flex-basis: 100%; font-size: 11px; }
+  html .gameover.go-end .gr-row { grid-template-columns: minmax(0, 1fr) 44px 42px; }
+  /* Its actions stay at the thumb while the standings scroll under them. */
+  html .gameover.go-end .gr-actions { position: sticky; bottom: calc(-1 * max(16px, env(safe-area-inset-bottom, 0px))); z-index: 2; margin-inline: -16px; padding: 14px 16px max(16px, env(safe-area-inset-bottom, 0px));
+    background: linear-gradient(180deg, transparent, rgb(21 15 8 / .9) 22%); }
+  /* The report's bar: the primary on its own row, the rest in one row of compact buttons. */
+  html .pg-actions.go-actions { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 8px; }
+  html .pg-actions .btn { flex: 1 1 0; min-width: 0; min-height: 44px; padding-inline: 4px; font-size: 11.5px; line-height: 1.15; letter-spacing: .03em; }
+  html .pg-actions .btn.primary { flex-basis: 100%; }
+}
+@media (max-width: 699px) {
+  html .co-check { width: 44px; height: 44px; }
+}
+
+@media (max-width: 699px) {
+  /* Peace talks, a deal and a declaration of war: clear of the notch and the home indicator. */
+  html .pt-layout { padding-top: max(12px, calc(env(safe-area-inset-top, 0px) + 8px)); padding-bottom: max(12px, calc(env(safe-area-inset-bottom, 0px) + 8px)); }
+  html .pt-actions .btn, html .dt-add-btn { min-height: 44px; }
+  html .dt-remove { min-width: 44px; min-height: 44px; }
+  /* Meeting a people: the same clearances as the era takeover. */
+  html .era-takeover.meeting { overflow-y: auto; }
+  html .mt-head { padding-top: max(10px, calc(env(safe-area-inset-top, 0px) + 8px)); }
+}
