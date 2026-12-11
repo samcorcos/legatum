@@ -438,7 +438,7 @@ pub fn apply_actions(
             Action::ScorchedEarth => scorched_earth(state, player, events),
             Action::PayAgeCard { era, units } => {
                 // R2: one Age per empire per turn.
-                if events.iter().any(|e| matches!(e, Event::EraObjectiveScored { player: q, .. } | Event::TreatiseBegun { player: q, .. } if *q == player)) {
+                if events.iter().any(|e| matches!(e, Event::EraObjectiveScored { player: q, .. } | Event::TreatiseBegun { player: q, .. } | Event::TributeBegun { player: q, .. } if *q == player)) {
                     events.push(Event::OrderFailed {
                         player,
                         reason: ONE_AGE_CARD_A_TURN.into(),

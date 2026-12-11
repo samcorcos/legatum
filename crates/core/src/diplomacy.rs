@@ -3265,6 +3265,17 @@ fn cooldown(d: &mut DiplomacyState, p: &PeaceProposal, turn: u32) {
 /// Refuse a diplomatic payment the empire cannot make from its current treasury.
 fn afford(state: &GameState, player: PlayerId, cost: i32, what: &str) -> Result<(), String> {
     let gold = state.player(player).gold;
+    // The Inca have no Gold, so they cannot pay their way out of an Alliance's first turns.
+    if cost > 0
+        && crate::data::no_gold_rules(
+            state.setup.rule_experiments.faction_rules_off,
+            state.player(player).faction,
+        )
+    {
+        return Err(format!(
+            "The Inca use no Gold, so they can't break an Alliance in its first {ALLIANCE_PROTECTED_TURNS} turns."
+        ));
+    }
     if gold < cost {
         return Err(format!(
             "{what} costs {cost} Gold; you have {gold} (need {} more)",

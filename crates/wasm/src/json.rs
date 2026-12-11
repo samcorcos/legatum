@@ -563,7 +563,9 @@ mod tests {
         // Rules 131: player campaigns (#1431): `Unit::campaign`, `Unit::prepared` and
         // `Player::campaigns` default empty and are omitted when empty.
         // Rules 132: a strike scouts its target like a Recon (#1477); save shape unchanged.
-        assert_eq!(legatum_core::RULES_VERSION, 132);
+        // Rules 133: the Inca pay the Tribute in Food: `Player::food_tribute` defaults to none and
+        // is omitted when none.
+        assert_eq!(legatum_core::RULES_VERSION, 133);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);

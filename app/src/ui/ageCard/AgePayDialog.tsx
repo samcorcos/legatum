@@ -8,7 +8,7 @@ import { closeTips } from '../Tip';
 import { Kbd } from '../bits';
 import { useCoarsePointer } from '../useCoarsePointer';
 import { counted } from '../../plural';
-import { UNSUPPLIED_PERCENT, ageCards, payAgeCard, paymentWords, priceWords, riskLine, vpWords, type AgeCard } from '../../ageCards';
+import { UNSUPPLIED_PERCENT, ageCards, payAgeCard, paymentWords, priceWords, riskLine, tributeFoodPerTurn, vpWords, type AgeCard } from '../../ageCards';
 import type { PlayerView, UnitId } from '../../types';
 import { VpHex } from './AgeCardFace';
 import { useAgePay } from './payDialog';
@@ -28,6 +28,13 @@ export function payRows(view: PlayerView, card: AgeCard): Row[] {
         { label: 'Gold after', value: `${card.current - price.amount}`, tone: 'neg' },
         { label: 'Your income', value: `${income >= 0 ? '+' : '−'}${Math.abs(income)} a turn` },
         ...(income > 0 ? [{ label: 'Turns to earn it back', value: `${Math.ceil(price.amount / income)}` }] : []),
+      ];
+    }
+    case 'Food': {
+      const perTurn = tributeFoodPerTurn(view);
+      return [
+        { label: 'Spare Food', value: `+${perTurn} a turn` },
+        ...(perTurn > 0 ? [{ label: 'Cities stop growing', value: `about ${counted(Math.ceil(price.amount / perTurn), 'turn')}`, tone: 'neg' as const }] : []),
       ];
     }
     case 'Science': {

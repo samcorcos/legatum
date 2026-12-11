@@ -1244,3 +1244,110 @@ fn payments_are_public() {
         assert_eq!(shown(std::slice::from_ref(&event)), [event]);
     }
 }
+
+// The Inca's Tribute in Food.
+
+/// Food made beyond what its people eat this turn by each of `p`'s cities, summed (what a Food
+/// Tribute takes).
+fn spare_food(s: &GameState, p: PlayerId) -> u32 {
+    s.cities_of(p)
+        .filter(|c| c.resistance == 0)
+        .map(|c| {
+            (crate::economy::city_totals(s, c).food - data::FOOD_PER_POP * c.population).max(0)
+                as u32
+        })
+        .sum()
+}
+
+#[test]
+fn the_inca_pay_the_tribute_in_food_and_their_cities_do_not_grow_until_it_is_paid() {
+    let mut s = card_game(Objective::Tribute, 2, 2);
+    s.player_mut(P0).faction = Faction::Inca;
+    s.player_mut(P0).gold = 0;
+    // Everyone else still reads the Gold price; the Inca read it in Food, one for one.
+    assert_eq!(price_now(&s, 2).unwrap().1, Price::Gold { amount: 320 });
+    assert_eq!(price_for(&s, P0, 2).unwrap().1, Price::Food { amount: 320 });
+    assert_eq!(price_for(&s, P1, 2).unwrap().1, Price::Gold { amount: 320 });
+    let view = crate::player_view(&s, P0);
+    let card = &view.eras[0].objectives[0];
+    assert_eq!(card.price, Some(Price::Food { amount: 320 }));
+    assert_eq!(card.next_price, Some(Price::Food { amount: 450 }));
+    assert_eq!(
+        card.text,
+        "Tribute: pay 320 Food. Your cities don't grow until it is paid"
+    );
+    assert_eq!(
+        crate::player_view(&s, P1).eras[0].objectives[0].price,
+        Some(Price::Gold { amount: 320 })
+    );
+    assert!(
+        view.objective_progress[0].blocker.is_none(),
+        "{:?}",
+        view.objective_progress[0].blocker
+    );
+    assert!(errors(&s, &[pay(2)]).is_empty());
+
+    let city = capital(&s, P0);
+    let (mut after, events) = turn(&s, vec![pay(2)]);
+    assert!(events.contains(&Event::TributeBegun {
+        player: P0,
+        era: 2,
+        price: 320,
+    }));
+    assert!(scores(&events, P0).is_empty(), "paid by later surplus");
+    assert!(refusal(&after, pay(2)).contains("already paying a Tribute"));
+    let seen = crate::player_view(&after, P1);
+    assert_eq!(
+        seen.players
+            .iter()
+            .find(|p| p.id == P0)
+            .unwrap()
+            .food_tribute,
+        after.player(P0).food_tribute,
+        "public"
+    );
+    let detail = crate::player_view(&after, P0)
+        .cities
+        .into_iter()
+        .find(|c| c.id == city)
+        .unwrap()
+        .detail
+        .unwrap();
+    assert_eq!(
+        detail.turns_to_grow, None,
+        "no growth forecast while paying"
+    );
+
+    let mut turns = 0;
+    let events = loop {
+        let before = after.player(P0).food_tribute.unwrap().paid;
+        let spare = spare_food(&after, P0);
+        let (stored, pop) = {
+            let c = &after.cities[&city];
+            (c.food_stored, c.population)
+        };
+        let (next, events) = turn(&after, Vec::new());
+        after = next;
+        turns += 1;
+        assert!(turns < 400, "the Tribute is paid in the end");
+        let c = &after.cities[&city];
+        assert_eq!(
+            (c.food_stored, c.population),
+            (stored, pop),
+            "the capital neither grows nor stores Food"
+        );
+        if !scores(&events, P0).is_empty() {
+            break events;
+        }
+        assert_eq!(after.player(P0).food_tribute.unwrap().paid, before + spare);
+    };
+    assert_eq!(scores(&events, P0), [(2, 1, "Paid 320 Food".to_string())]);
+    assert_eq!(after.player(P0).food_tribute, None);
+    assert!(after.player(P0).eras[&2].scored.is_some());
+    assert_eq!(after.player(P0).gold, 0);
+    // Growth resumes.
+    let stored = after.cities[&city].food_stored;
+    let (resumed, _) = turn(&after, Vec::new());
+    let c = &resumed.cities[&city];
+    assert!(c.food_stored > stored || c.population > after.cities[&city].population);
+}

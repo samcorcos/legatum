@@ -89,6 +89,8 @@ Current principles and decisions, one line each with date and who. The user's fu
 - India has no remittance drawback (rules 96, #896): non-capital cities send their Gold before a Revenue Office. The rule needed a card line, a forecast and AI valuation. India's price is now corruption beyond radius 4. The 2026-11 ablation measured remittance as India's largest drawback (+8.0 win-share points off), so India's win rate needs re-measuring against the 1.5x bound; if it is too high, deepen corruption or the clustering cost rather than weakening the Office.
 - Rules freeze: lifted 2026-11-11 (user). Talk before building tech-tree changes (user, 2026-11-01).
 
+- A faction rule-break that removes a currency never shuts that faction out of a VP or offers it a build that only pays in that currency (2026-12-11): a card priced in the missing currency is repriced in the faction's own one at the game's exchange rate (the Inca pay the Tribute in Food, one for one, while their cities don't grow), and the city panel hides builds that would give the faction nothing (Egypt's Production-only improvements, the Inca's Copper Mine before Steam Power).
+
 ## How to propose
 
 Use a short template: broken rule, flavour-linked constraint, path to 10 VP, visible counter. State the feasibility check result from `legatum-rules`. Offer a recommendation, not a menu. When the user pushes back, update this skill (one line here, detail in a reference) in the same turn.

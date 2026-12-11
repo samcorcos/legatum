@@ -1480,6 +1480,13 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         players: [e.player], weight: 1, tone: 'neutral',
       });
     }
+    case 'TributeBegun': {
+      const name = ctx.eraName?.(e.era);
+      const own = e.player === ctx.me;
+      return line('victory', `${who(ctx, e.player)} began paying the Tribute of ${name ? `the ${ageName(name)}` : `Age ${e.era}`} in Food: ${e.price} Food. ${own ? 'Your' : 'Its'} cities don't grow until it is paid.`, {
+        players: [e.player], weight: 1, tone: 'neutral',
+      });
+    }
     case 'LevyEnded':
       return line('victory', e.player === ctx.me ? 'Your Levy ended. Your strategic resources supply your units again.' : `${possessive(ctx, e.player)} Levy ended. Its strategic resources supply its units again.`, {
         players: [e.player], weight: 1, tone: toneFor(e.player),

@@ -1643,7 +1643,17 @@ pub(crate) fn process_cities_recorded(
                 });
             }
         } else if !egypt || !gate_open {
-            grew = grow(state, *id, y.food, events);
+            // An Inca Tribute in Food takes the city's surplus instead of growth.
+            let owner = state.cities[id].owner;
+            let tribute = if state.player(owner).food_tribute.is_some() {
+                surplus
+            } else {
+                0
+            };
+            if let Some(t) = state.player_mut(owner).food_tribute.as_mut() {
+                t.paid = t.paid.saturating_add(tribute as u32);
+            }
+            grew = grow(state, *id, y.food - tribute, events);
         }
         // Occupation lock: a frozen city's Production is lost, not banked.
         if super::occupation::city_freeze(state, &state.cities[id]).is_none()
@@ -1676,6 +1686,17 @@ pub(crate) fn process_cities_recorded(
             c.bought = None;
             advance_queue(state, *id, events);
         }
+    }
+
+    // A Food Tribute scores once this turn's surplus has paid it.
+    let paying: Vec<PlayerId> = state
+        .players
+        .iter()
+        .filter(|p| p.alive && p.food_tribute.is_some())
+        .map(|p| p.id)
+        .collect();
+    for p in paying {
+        crate::objectives::finish_food_tribute(state, p, events);
     }
 
     // Power is recorded after everyone has paid, so no empire's bill depends on turn order.

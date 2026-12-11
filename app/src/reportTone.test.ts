@@ -250,6 +250,10 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
     ['yours', ev({ type: 'TreatiseBegun', player: 0, era: 2, price: 360, paid: 120 }), 'neutral'],
     ['theirs', ev({ type: 'TreatiseBegun', player: 2, era: 2, price: 360, paid: 120 }), 'neutral'],
   ],
+  TributeBegun: [
+    ['yours', ev({ type: 'TributeBegun', player: 0, era: 2, price: 320 }), 'neutral'],
+    ['theirs', ev({ type: 'TributeBegun', player: 2, era: 2, price: 320 }), 'neutral'],
+  ],
   LevyEnded: [
     ['yours', ev({ type: 'LevyEnded', player: 0 }), 'good'],
     ['theirs', ev({ type: 'LevyEnded', player: 2 }), 'neutral'],

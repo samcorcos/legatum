@@ -5,6 +5,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 133 (2026-12-11).** The Inca pay the Tribute Age card in Food (`victory-and-scoring.md`): `objectives::Price::Food`, `price_in_kind` / `price_for` / `text_for`, one Food per Gold of the card's price; paying sets `Player::food_tribute` and emits `Event::TributeBegun`, every Inca city's surplus Food then goes to it instead of growth (`rules::cities::process_cities`) until it is paid and scores (`finish_food_tribute`). Tile claims and releases ignore Gold for the Inca and Production for Nile Egypt (`economy::owner_tile_potential`). View-only, same branch: `improvements::gives_nothing` (was `production_only`) also hides the Inca's Copper Mine before Steam Power; Iron Working's Deep Mine card line names only the half Egypt or the Inca can use; the Inca's refusal to leave an Alliance early says why. Save shape gains `Player::food_tribute` (`PlayerPublic::food_tribute`).
+
 **Rules 132 (2026-12-11).** A valid air strike also scouts its target like a Recon: the tiles within 2 of it are in the striker's team sight next turn, landed or intercepted, so repeated bombing of one area needs no Recon between strikes (#1477; `air.md`). Save shape is unchanged; version-131 saves are refused as usual.
 
 **Rules 131 (2026-12-10).** Player campaigns (#1431; `turn-and-orders.md`): `Order::SetCampaign` (a free action), `Unit.campaign` / `Unit.prepared`, `Player.campaigns`, `Event::CampaignEnded` / `CampaignStalled`, and the Prepared assault bonus. A save with no campaign has the same shape as before; version-130 saves are refused as usual.

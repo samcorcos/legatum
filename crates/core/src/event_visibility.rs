@@ -189,6 +189,7 @@ pub fn visible_events(
                 Event::EraObjectiveScored { .. }
                 | Event::AgeBegan { .. }
                 | Event::TreatiseBegun { .. }
+                | Event::TributeBegun { .. }
                 | Event::LevyEnded { .. } => true,
                 Event::GreatWorkCompleted { .. }
                 | Event::GreatWorkLost { .. }

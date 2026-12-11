@@ -211,7 +211,8 @@ impl Observer {
                 Event::PlayerEliminated { player } => {
                     self.eliminated.entry(player.0).or_insert(resolved_turn);
                 }
-                Event::TreatiseBegun { player, era, .. } => {
+                Event::TreatiseBegun { player, era, .. }
+                | Event::TributeBegun { player, era, .. } => {
                     self.treatises
                         .insert((player.0, *era), (resolved_turn, newest));
                 }

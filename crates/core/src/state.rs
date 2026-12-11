@@ -1081,6 +1081,10 @@ pub struct Player {
     /// (`objectives::Treatise`, `rules::cities::process_research`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub treatise: Option<crate::objectives::Treatise>,
+    /// The Inca's Tribute Age card being paid in Food (`objectives::Price::Food`): their cities'
+    /// surplus Food goes to it instead of growth until it is paid (`rules::cities::process_cities`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub food_tribute: Option<crate::objectives::Treatise>,
     /// A Levy Age card in force: the listed resources supply nothing until it ends
     /// (`objectives::Levy`, `resources::supplied`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1290,6 +1294,7 @@ static BARBARIAN_PLAYER: std::sync::LazyLock<Player> = std::sync::LazyLock::new(
     // Barbarians have no economy: no supply.
     supply: Vec::new(),
     treatise: None,
+    food_tribute: None,
     levy: None,
     cities_bought: 0,
     wild_called_turn: None,

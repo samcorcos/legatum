@@ -23356,7 +23356,7 @@
       ],
       "Industrialization": [],
       "IronWorking": [
-        "Mines upgrade: Deep Mine (+1 Gold on Copper, +1 Production on Iron and Coal)"
+        "Mines upgrade: Deep Mine (+1 Gold on Copper)"
       ],
       "Irrigation": [
         "+1 Food in every city",
@@ -23682,7 +23682,7 @@
       ],
       "Industrialization": [],
       "IronWorking": [
-        "Mines upgrade: Deep Mine (+1 Gold on Copper, +1 Production on Iron and Coal)"
+        "Mines upgrade: Deep Mine (+1 Production on Iron and Coal)"
       ],
       "Irrigation": [
         "+1 Food in every city",
