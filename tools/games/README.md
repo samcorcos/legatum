@@ -113,3 +113,5 @@ Same credential. Prints a Markdown table (or `--json`) of the week's uploads, ph
 ```sh
 python3 tools/games/analyse_games.py perf-report --hours 168
 ```
+
+Add `--by-build` to split every row by engine build. Rows are grouped by the device class in each record (a narrow desktop window counts as desktop); the engine load is shown for downloaded and cached visits separately.

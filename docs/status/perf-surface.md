@@ -86,7 +86,7 @@ Medians are computed separately. This is a local regression benchmark, not a hos
 
 | Surface | Trigger | Grows with | Watched by |
 | --- | --- | --- | --- |
-| Everything above on a phone CPU and GPU, on WebKit | playing on a phone | all of it | **unwatched**: every measurement so far is desktop Chromium; uploads carry no device class by design, only canvas size |
+| Everything above on a phone CPU and GPU, on WebKit | playing on a phone | all of it | **watched weekly from players' uploads** (`perf.env` carries a coarse device class: form, OS family, browser family, shell; `perf.prior` counts earlier unfinished loads and crashes, kept per game id; `analyse_games.py perf-report`, `docs/ops/loops/player-perf-report.md`); not benchmarked in the lab, where every measurement is desktop Chromium |
 | Safari and Firefox on a computer | playing there | all of it | not watched on purpose (user, 2026-11-25: tuned for Chrome only; the title screen says "Runs best in Chrome") |
 
 ## 7. Outside the player's browser
