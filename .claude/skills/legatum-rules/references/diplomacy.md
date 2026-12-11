@@ -281,9 +281,9 @@ says whether it is on.
     proposers filter out living moneyless players when picking a recipient.
   - **Strategic resource leases & standalone Trade AI** (`crates/ai/src/deals.rs`, #1037 / PR #1040, gated behind
     `DiplomacyView::deals`, so `deals: false` simulations and pins are unchanged): values 30-turn resource leases from
-    `supply_value::own_gain` / `own_loss` with a strict `bid < ask` spread (marginal bid `12` Gold/PPT capped at
-    `90`/unit, `0` for unwanted surplus or after pending/same-turn accepted buys in `resource_bought_committed`; ask
-    `max(30, 20 * own_loss)` per unit, `75%` for peaceful allies, `0` for warring-ally aid; refused to threats,
+    `supply_value::own_gain` / `own_loss` with a strict `bid < ask` spread (marginal bid `40` Gold/PPT capped at
+    `240`/unit, `0` for unwanted surplus or after pending/same-turn accepted buys in `resource_bought_committed`; ask
+    `max(45, 50 * own_loss)` per unit, `85%` for peaceful allies, `0` for warring-ally aid; refused to threats,
     runaway leaders, betrayers, and enemies of our living allies), reading exportability from core
     `DiplomacyView::spare_supply` minus pending/same-turn `resource_committed`. Standalone `TreatyKind::Trade` uses an
     asymmetric `70%` incoming / `100%` outgoing GPT spread (`trade_gpt_value`: `21` vs `30` lump Gold per GPT) and
