@@ -262,7 +262,7 @@ export function CrashCard({ error, kind = 'crash', handlers }: { error: unknown;
   const heading = lockdown ? 'Turn off Lockdown Mode to play' : noWasm ? 'This browser cannot run the game' : engine ? 'The game could not load' : 'Something went wrong';
   const goBack = !engine && !!saved?.again && saved.earlier;
   const sentence = noWasm && !lockdown
-    ? 'The game needs WebAssembly, which this browser has switched off. Open the game in a current version of Chrome, Safari, Edge or Firefox.'
+    ? 'Open the game in a current version of Chrome, Safari, Edge or Firefox.'
     : lockdown
     ? `Lockdown Mode blocks the game. Turn it off in ${settingsAppName()}\u00a0> Privacy & Security\u00a0> Lockdown Mode, then reopen the game.`
     : engine

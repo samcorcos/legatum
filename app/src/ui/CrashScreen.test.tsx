@@ -135,7 +135,7 @@ it('with WebAssembly missing elsewhere the card states the symptom, not Lockdown
     await show(<CrashCard error={new ReferenceError('WebAssembly is not defined')} kind="engine" handlers={{ reload: vi.fn() }} />);
   } finally { vi.unstubAllGlobals(); }
   expect(host.querySelector('h1')!.textContent).toBe('This browser cannot run the game');
-  expect(host.textContent).toContain('needs WebAssembly');
+  expect(host.textContent).toContain('current version of Chrome');
   expect(host.textContent).not.toContain('Lockdown');
 });
 
