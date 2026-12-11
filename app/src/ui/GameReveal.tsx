@@ -13,6 +13,7 @@ import type { TeamTrack } from '../vp';
 import { Amounts } from './Amounts';
 import { PortraitFrame, PortraitRoundel, Ribbon, StarDivider } from './premium';
 import { useReducedMotion } from './useReducedMotion';
+import { useCoarsePointer } from './useCoarsePointer';
 import { useCombatFx } from '../feel';
 import { motionStill } from './motion';
 
@@ -55,6 +56,7 @@ export function GameReveal({
   const reduced = useReducedMotion();
   const animationsOn = useCombatFx((s) => s.enabled);
   const still = motionStill(reduced, animationsOn) || settled;
+  const touch = useCoarsePointer();
   const [count, setCount] = useState(still ? 1 : 0);
   const sang = useRef(false);
   // The count-up runs on its own clock so the numbers land with the bars; settling jumps to the end.
@@ -156,7 +158,7 @@ export function GameReveal({
                 disabled={a.disabled} onClick={a.onClick}>{a.label}</button>
             ))}
           </div>
-          {!still && <div className="gr-skip" aria-hidden="true">Click to skip</div>}
+          {!still && <div className="gr-skip" aria-hidden="true">{touch ? 'Tap to skip' : 'Click to skip'}</div>}
         </div>
       </div>
     </div>

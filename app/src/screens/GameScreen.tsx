@@ -94,6 +94,7 @@ import { ObserverBar } from '../ui/ObserverBar';
 import { ReclaimSeatButton } from '../ui/ReclaimSeatButton';
 import '../ui/sidebar.css';
 import '../ui/phoneLayout.css';
+import '../ui/phoneViews.css';
 import { PhoneSheet } from '../ui/PhoneSheet';
 
 export function GameErrorToast() {

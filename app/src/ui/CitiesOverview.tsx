@@ -176,12 +176,12 @@ export function CitiesOverview() {
                     </button>
                     {row.focus && <span className="co-auto-badge">Automated</span>}
                   </th>
-                  <td className="co-pop"><b>{row.population}</b><span className={`co-sub${row.growthBad ? ' bad' : ''}`}>{row.growthText}</span></td>
-                  <td className="co-num"><span className={row.foodNet < 0 ? 'bad' : undefined}>{signed(row.foodNet)}</span><span className="co-sub" title={`${row.food} Food from tiles, ${row.food - row.foodNet} eaten by its population`}>{row.food} grown</span></td>
-                  <td className="co-num">{row.production}</td>
-                  {!noGold && <td className="co-num">{row.gold}</td>}
-                  <td className="co-num">{row.science}</td>
-                  <td className="co-def"><Tip content={row.strengthRule}><span><b>{row.strength}</b><span className="co-sub">{row.fort ?? 'No Walls'}{row.hp < row.maxHp && <span className="co-hurt"> · health {row.hp}/{row.maxHp}</span>}</span></span></Tip></td>
+                  <td className="co-pop" data-label="Population"><b>{row.population}</b><span className={`co-sub${row.growthBad ? ' bad' : ''}`}>{row.growthText}</span></td>
+                  <td className="co-num" data-label="Food"><span className={row.foodNet < 0 ? 'bad' : undefined}>{signed(row.foodNet)}</span><span className="co-sub" title={`${row.food} Food from tiles, ${row.food - row.foodNet} eaten by its population`}>{row.food} grown</span></td>
+                  <td className="co-num" data-label="Production">{row.production}</td>
+                  {!noGold && <td className="co-num" data-label="Gold">{row.gold}</td>}
+                  <td className="co-num" data-label="Science">{row.science}</td>
+                  <td className="co-def" data-label="Strength"><Tip content={row.strengthRule}><span><b>{row.strength}</b><span className="co-sub">{row.fort ?? 'No Walls'}{row.hp < row.maxHp && <span className="co-hurt"> · health {row.hp}/{row.maxHp}</span>}</span></span></Tip></td>
                   <td className="co-buildcell"><BuildCell row={row} faction={faction} tomb={tomb} /></td>
                   <td className="co-go" aria-hidden="true"><span className="co-chevron">›</span></td>
                 </tr>
