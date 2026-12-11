@@ -488,8 +488,9 @@ fn load_game(args: &mut Args) -> Snapshot {
         args.branch, first,
         "a recorded game branches at its first turn"
     );
+    // Only `hybrid` plays the human's orders; Hard (`hard`, `storm`, `quiet`) may run past them.
     assert!(
-        args.end <= last + 1,
+        args.end <= last + 1 || args.mode != "hybrid",
         "--end {} is past the recording (T{last})",
         args.end
     );

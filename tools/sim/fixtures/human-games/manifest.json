@@ -19,6 +19,12 @@
       "path": "rome-3.json",
       "split": "held_out",
       "note": "Rome takes the Celtic capital on turn 23 and eliminates the Celts by turn 33 (6 players)"
+    },
+    {
+      "id": "rome-4",
+      "path": "rome-4.json",
+      "split": "train",
+      "note": "Rome takes Egypt's second city on turn 32, keeps the war, and founds five cities with veterans by turn 64 (6 players)"
     }
   ]
 }

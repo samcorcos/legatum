@@ -236,8 +236,14 @@ impl Planner<'_> {
         let open: Vec<bool> = (0..v.tiles.len())
             .map(|i| {
                 let h = self.ctx.hex_at(i);
+                // A war city within 3, or any rival city within 4 that is no farther than
+                // our nearest: found behind our own cities, not in a neighbour's face.
+                let own = self.ctx.own_cities.iter().map(|c| c.pos.distance(h)).min();
                 let near_war_city = self.ctx.enemy_cities.iter().any(|c| {
-                    !c.owner.is_barbarian() && v.at_war(v.me, c.owner) && c.pos.distance(h) <= 3
+                    let d = c.pos.distance(h);
+                    !c.owner.is_barbarian()
+                        && ((v.at_war(v.me, c.owner) && d <= 3)
+                            || (d <= 4 && own.is_none_or(|o| d <= o)))
                 });
                 let near_war_unit = self.ctx.threat_units.iter().any(|e| {
                     e.military

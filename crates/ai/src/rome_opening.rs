@@ -210,8 +210,20 @@ impl Planner<'_> {
         };
         let Some(city) = selected else {
             if self.rome_finish() {
-                // No rival worth the opening yet: the march waits for one to be found.
+                // No rival worth the opening yet: the march waits for one to be found, and a
+                // march whose city was just walled is not declared at peace.
                 self.campaigns.rome_opening_target = None;
+                let marching = self.campaigns.plan.active.as_ref().is_some_and(|plan| {
+                    plan.terms.iter().any(|(t, _)| t == "Roman opening march")
+                        && plan
+                            .kind
+                            .war_target()
+                            .is_some_and(|t| !v.teams_at_war(v.team, t))
+                });
+                if marching {
+                    self.campaigns.plan.active = None;
+                    self.campaigns.active = None;
+                }
             }
             return;
         };

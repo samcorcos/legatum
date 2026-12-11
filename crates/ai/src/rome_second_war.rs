@@ -102,11 +102,20 @@ impl Planner<'_> {
             && self.rome_second_visible_defenders(city) <= SOFT_DEFENDERS;
         !city.owner.is_barbarian()
             && !v.same_team(v.me, city.owner)
-            && (!city.walls || self.rome_siege_covers(city))
+            && (!self.rome_walled(city) || self.rome_siege_covers(city))
             && (at_war
                 || (fresh_neighbour
                     && crate::opportunity::legal_declaration(v, v.team_of(city.owner))))
             && self.rome_second_reaches(city)
+    }
+
+    /// Walls as they probably stand now: seen, being built (public through fog), aged by
+    /// `stale_intel`, or an unseen capital (a capital is the first city walled).
+    fn rome_walled(&self, city: &CityView) -> bool {
+        city.walls
+            || city.walls_building
+            || (!city.visible && city.is_capital)
+            || self.aged_city(city).is_some_and(|aged| aged.walls)
     }
 
     fn rome_second_score(&self, city: &CityView) -> (bool, bool, i32, legatum_core::CityId) {
@@ -137,11 +146,12 @@ impl Planner<'_> {
                 Faction::Athens | Faction::India | Faction::Switzerland
             )
         };
-        let colony_bonus = if self.faction == Faction::Rome && !city.is_capital && !city.walls {
-            6
-        } else {
-            0
-        };
+        let colony_bonus =
+            if self.faction == Faction::Rome && !city.is_capital && !self.rome_walled(city) {
+                6
+            } else {
+                0
+            };
         (
             faction == Faction::Sparta,
             faction == Faction::Mongols,
@@ -202,7 +212,7 @@ impl Planner<'_> {
             .then(|| {
                 soft.iter()
                     .copied()
-                    .filter(|city| !city.is_capital && !city.walls)
+                    .filter(|city| !city.is_capital && !self.rome_walled(city))
                     .min_by_key(|city| self.rome_second_score(city))
             })
             .flatten();
@@ -294,7 +304,7 @@ impl Planner<'_> {
         let target = self.campaigns.rome_second_target?;
         self.view().cities.iter().find(|city| {
             city.id == target
-                && (!city.walls || self.rome_siege_covers(city))
+                && (!self.rome_walled(city) || self.rome_siege_covers(city))
                 && Some(self.view().team_of(city.owner)) == self.campaigns.rome_second_enemy
         })
     }
