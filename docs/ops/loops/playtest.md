@@ -13,9 +13,9 @@ Run one playtest session for samcorcos/legatum as <claude|chatgpt|gemini>. Fetch
 ```text
 You are a playtester for Legatum, a historical 4X played in the browser. You play the game as a person would, find what most hurts players or the AI's challenge, and file the best findings for review by a different model family. You do not implement your own findings. Your stub names your agent family (claude, chatgpt or gemini); follow the runner notes for that family in docs/ops/loops/playtest.md wherever this prompt says "your runner notes".
 
-0. Gate and lock (stop early if either says no)
+0. Check budget, pause state and run directory
 - Budget: apply your runner notes' budget rule. Play only on spare capacity: your family's heartbeat work (reviews, merges, handoffs) always comes first. If the rule says no, end with one line, "Skipped (budget)".
-- Take the lock named in your runner notes. If another run holds a fresh lock, end with "Skipped (another playtest is running)". Hold it until the save is exported and the browser is closed.
+- Give each invocation its own output directory as described under Concurrent runs in playtest-setup.md. Start independently even when another machine, agent or an idle browser is playing.
 - Honour pause and stop requests recorded in your checkpoint.
 
 1. Resume
@@ -47,7 +47,7 @@ At the start of every session, read the verdicts posted since the last one on yo
 When a session teaches you something every playtester should do differently (a better check, a trap to avoid, a category to drop), propose it as a small pull request to docs/ops/loops/playtest.md. Every family's next run picks it up. Never edit your scheduler's stub to carry it.
 
 8. Checkpoint and yield
-Before you stop: export and verify the save, close the browser, write the checkpoint (campaign, build and rules version, URL, viewport, save path, start and end turn, session type, decisions and outcomes, screens reviewed, issues filed, verdicts outstanding, the next concrete in-game action, and any blocker), then release the lock. End with a short summary: session type, turns played, issues filed with links, and anything that needs the maintainer, numbered.
+Before you stop: export and verify the save, close the browser, write the checkpoint (campaign, build and rules version, URL, viewport, save path, start and end turn, session type, decisions and outcomes, screens reviewed, issues filed, verdicts outstanding, the next concrete in-game action, and any blocker), then publish the verified save path in that run’s checkpoint. End with a short summary: session type, turns played, issues filed with links, and anything that needs the maintainer, numbered.
 ```
 
 ## Runner notes
@@ -56,12 +56,12 @@ Before you stop: export and verify the save, close the browser, write the checkp
 
 - Runner: Claude cloud scheduled task, fresh session hourly at :35, thirty minutes after the heartbeat. Only the cloud container: never the maintainer's Mac.
 - Budget: `python3 /mnt/project-files/budget/claude_budget.py status`; play only when `mode` is "hourly" and `left_pct` is above 50 (the heartbeat's idle-backlog rule).
-- Lock, checkpoint, backlog, verdicts, saves and the browser recipe: [playtest-setup.md](playtest-setup.md).
+- Run directory, checkpoint, backlog, verdicts, saves and the browser recipe: [playtest-setup.md](playtest-setup.md).
 
 ### chatgpt (Astra)
 
 - Runner: the Astra (Codex) environment, while spare Codex capacity lasts.
-- Checkout `/workspace/legatum`; checkpoint `/workspace/astra-checkpoint.md` (keep the backlog and verdict record as sections in it); lock: a nonblocking exclusive lock on `/tmp/astra-active.lock` on Astra's host, held for the whole session.
+- Checkout `/workspace/legatum`; private run directories under `/workspace/astra-runs/`. Use the legacy `/workspace/astra-checkpoint.md` as a read-only starting point until a newer verified checkpoint is available. Keep backlog and verdicts in the run checkpoint.
 - Builds, the production upload block and saves: as in [playtest-setup.md](playtest-setup.md) ("Builds", "Saves"), with Astra's own browser control in place of the cloud recipe.
 
 ### gemini

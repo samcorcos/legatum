@@ -4,11 +4,10 @@ Mechanics for the Claude runner of the [playtest loop](playtest.md); other famil
 
 ## Files (private project storage, not this repository)
 
-All under `/mnt/project-files/playtest/` (create it on the first run):
+Claude stores these files in its private run directory under `/mnt/project-files/playtest/runs/`. Existing files directly under `/mnt/project-files/playtest/` remain available as resume inputs.
 
 | File | What |
 | --- | --- |
-| `lock.json` | The playtest lock (below). |
 | `checkpoint.md` | The campaign checkpoint the next session resumes from; newest entry on top. |
 | `backlog.md` | Findings ranked below the top three, with their evidence, for a later session to promote. |
 | `verdicts.md` | One row per reviewed issue: issue, category (ai, ui, art, text, rules, perf, crash), verdict (accepted, narrowed, rejected), date. |
@@ -17,16 +16,11 @@ All under `/mnt/project-files/playtest/` (create it on the first run):
 
 `/mnt/project-files` is a network mount: write a file, then read it back about ten seconds later before relying on it.
 
-## Lock
+## Concurrent runs
 
-Scheduled runs start in fresh containers, so a `/tmp` lock does not work. The lock is `/mnt/project-files/playtest/lock.json`: `{"session": "<session or thread name>", "started_at": "<UTC ISO>", "heartbeat_at": "<UTC ISO>"}`.
+Each invocation creates its own directory with an exclusive create, for example `mktemp -d "$runs_dir/run-XXXXXXXXXX"` after creating the runner’s base directory. Keep browser state, exported saves, evidence and checkpoints inside it. Concurrent builds use separate worktrees and available loopback ports. A browser left open by a stopped agent cannot block a new run.
 
-1. If the file exists and `heartbeat_at` is less than 90 minutes old, another session is playing: skip this run.
-2. Otherwise write your own lock, wait ten seconds, read it back, and continue only if it still names your session (a race goes to whichever write landed last).
-3. Refresh `heartbeat_at` at least every 30 minutes while playing.
-4. Delete the file after the save is exported and the browser is closed. A lock left by a crashed run goes stale by rule 1.
-
-The Astra (Codex) loop runs on its own host with its own `/tmp` lock and checkpoint; it cannot see this lock. The two never share a campaign, so no shared lock is needed with it. Both search the same GitHub tracker before filing.
+Resume from the most recent verified save for the intended runner and campaign. Read earlier checkpoints, verdicts and backlog as inputs. Record the parent save and campaign in the new checkpoint. If two sessions resume the same position, choose another campaign or keep the two continuations separately identified. Publish an updated checkpoint in the current run directory only after verifying its save. An incomplete run leaves previous verified saves usable. To hand off across machines, transfer the verified save and checkpoint together. Honour runner-wide pause requests across all its run directories. Search the shared GitHub tracker before filing.
 
 ## Builds
 
