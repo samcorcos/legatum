@@ -301,7 +301,7 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, onDone, race }: {
     </div>
   ) : <div id="turn-details" className={`turn-details${quiet ? ' quiet' : ''}`}>
       {/* Once a turn has resolved, the subtitle line becomes the way back to its report. */}
-      <PanelHead title="This Turn" sub={report && !phoneDetails ? <LastTurnButton /> : race || phoneDetails ? undefined : remote ? 'Every seat plans at once' : 'Plan, then end the turn'} />
+      <PanelHead title={phone ? 'This turn' : 'This Turn'} sub={report && !phoneDetails ? <LastTurnButton /> : race || phoneDetails ? undefined : remote ? 'Every seat plans at once' : 'Plan, then end the turn'} />
       {/* Everything that grows (seats, cities, orders, reviews) scrolls in this body on desktop, so
           the turn's primary action below stays pinned in view (styles.css, "Seats, orders"). */}
       <div ref={body} className={`turn-body${bodyScrolls ? ' scrolls' : ''}`}>
@@ -367,8 +367,13 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, onDone, race }: {
   // Pillar 9: one primary on screen. A selected unit or city of ours shows its own primary action
   // in the sheet above, and the open diplomacy inbox has its Accept, so the turn row steps back
   // until the selection or the inbox is closed.
-  const stepBack = returnOwned || diplomacyOpen || (!!selection && (selection.kind === 'unit' ? view.units : selection.kind === 'air' ? view.aircraft ?? [] : view.cities)
-    .some((x) => x.id === selection.id && x.owner === view.me));
+  // On a phone the bar steps back only while the selected unit or city still needs its own decision: once that is
+  // answered (a build picked), Next is the primary again, so the screen never has no primary.
+  const selectionOwned = !!selection && (selection.kind === 'unit' ? view.units : selection.kind === 'air' ? view.aircraft ?? [] : view.cities)
+    .some((x) => x.id === selection.id && x.owner === view.me);
+  const selectionPending = !!selection && decisions.some((d) => 'id' in d && d.id === selection.id
+    && (d.kind === selection.kind || (d.kind === 'siege' && selection.kind === 'city') || (d.kind === 'promotion' && selection.kind === 'unit')));
+  const stepBack = returnOwned || diplomacyOpen || (selectionOwned && (!phone || selectionPending));
   if (phone && eliminated) return <>{race}<div className="phone-turn-dock" data-overlay-slot="turn-dock" data-testid="phone-spectator-dock">
     <button className="btn" onClick={onOpenDetails} aria-controls="phone-sheet-content" aria-label="Room progress">{remote && !view.finished && net?.turnSecondsLeft != null ? <span role="timer">Turn · {disconnected ? '—' : `${Math.floor(net.turnSecondsLeft / 60)}:${String(net.turnSecondsLeft % 60).padStart(2, '0')}`}</span> : 'Standings'}</button>
     {observerCanAdvance ? (
@@ -382,11 +387,14 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, onDone, race }: {
   // The phone's turn bar has one primary, as in Civ: while anything still needs orders it walks to the next one, and
   // only once nothing is left does it become End turn. Ending early is a quiet "End turn anyway" in This Turn's sheet,
   // so a thumb resting on the bar never skips a turn by accident.
-  const phoneWalks = cta.kind === 'todo' && !ready[seat];
+  const phoneWalks = cta.kind === 'todo' && !ready[seat] && !view.finished;
   const endLabel = ready[seat] ? 'Keep planning' : !remote && humans.length === 1 ? 'End turn' : 'Ready';
   if (phone) return <>{race}<div className="phone-turn-dock" data-overlay-slot="turn-dock" data-pending-decisions={decisions.length} data-walks={phoneWalks || undefined}>
     <button className="btn" onClick={onOpenDetails} aria-controls="phone-sheet-content" aria-label="This Turn">{remote && !view.finished && net?.turnSecondsLeft != null ? <span role="timer">Turn · {disconnected ? "—" : `${Math.floor(net.turnSecondsLeft / 60)}:${String(net.turnSecondsLeft % 60).padStart(2, "0")}`}</span> : "This turn"}</button>
-    {phoneWalks
+    {view.finished && cta.kind === 'todo'
+      /* After the game the one primary opens its report, never a dead End turn. */
+      ? <button className="btn phone-turn-main primary" onClick={cta.onClick} disabled={!!busy}>{cta.sub}</button>
+      : phoneWalks
       /* While a decision is pending, the primary names it and goes where its label says (the CTA's decision). */
       ? <button className={`btn phone-turn-main${stepBack ? '' : ' primary'}`} onClick={() => { cta.onClick(); notePhoneNext(); }} aria-label={`Next decision: ${cta.label}`}
         disabled={!!busy || view.finished || eliminated || disconnected}>

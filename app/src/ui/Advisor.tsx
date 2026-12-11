@@ -52,7 +52,7 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
       return first(...pay, ...(card ? [card] : []), '[data-advisor="age-card"]', '.game .panel.vp .leader-ribbon', '.game .panel.vp .rivals', '.phone-vp-strip');
     }
     case 'turn': return target.value === 'end'
-      ? first('.seatbar .cta', '.phone-turn-dock .phone-turn-main:not([aria-label^="Next decision"])', '.phone-turn-dock button:last-of-type')
+      ? first('.seatbar .cta', '.phone-turn-dock .phone-turn-main:not([aria-label^="Next decision"])')
       : first('.seatbar .cta', '.phone-turn-dock button[aria-label^="Next decision"]');
     case 'race': return first('.game .panel.vp .leader-ribbon', '.game .panel.vp .rivals', '.phone-vp-strip');
     // Phones have no persistent Diplomacy control; the lesson stays readable without a ring.

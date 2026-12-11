@@ -1676,7 +1676,15 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         <section ref={inspectorRef} className={`map-touch-card at-${touchInfo.placement}`} data-settlement={!!inspectedSite} data-overlay-slot="map-preview" aria-label={touchInfo.context ? 'Tile actions' : 'Destination preview'}>
           <div className="map-touch-head">
             {/* Attacks name their target ("Attack Sunken India"), never raw coordinates. */}
-            <b>{inspectedSite && !activePreview ? 'Place for a city' : <>{activePreview ? mode === 'ranged' ? 'Ranged strike' : pathAttack || previewPeace ? 'Attack' : 'Move' : 'Tile'} {(activePreview && (mode === 'ranged' || pathAttack || previewPeace) && forecastTargetName(view, touchInfo.hex)) || placeName(view, touchInfo.hex) || (activePreview ? 'here' : '')}</>}</b>
+            <b>{inspectedSite && !activePreview ? 'Place for a city' : (() => {
+              // An order names where it goes: "Attack Sparta's Archer", "Move to Bern", "Move to 3 tiles E of Bern".
+              const target = activePreview && (mode === 'ranged' || pathAttack || previewPeace) ? forecastTargetName(view, touchInfo.hex) : null;
+              const place = placeName(view, touchInfo.hex);
+              if (!activePreview) return place ?? 'Tile';
+              if (mode === 'ranged') return `Ranged strike ${target ?? place ?? 'here'}`;
+              if (pathAttack || previewPeace) return `Attack ${target ?? place ?? 'here'}`;
+              return place ? `Move to ${place}` : 'Move here';
+            })()}</b>
             <button className="btn quiet" aria-label="Close tile actions" onClick={clearTouch}>Close</button>
           </div>
           {inspectedSite && <div className="settlement-details" aria-label="Settlement suitability"><SettlementDetails faction={view?.players.find((p) => p.id === view.me)?.faction} key={`${inspectedSite.pos.q},${inspectedSite.pos.r}`} site={inspectedSite} /></div>}
