@@ -51,6 +51,12 @@ export function handleAircraftKey(e: KeyboardEvent) {
         }
         return;
       }
+      if (key === 'h') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!hasOrder) s.healAir(plane.id);
+        return;
+      }
       if (key === 's') {
         e.preventDefault();
         e.stopPropagation();

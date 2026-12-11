@@ -530,8 +530,58 @@ pub fn resolve_ranged_phase(
 pub(crate) fn resolve_ranged_phase_with_evacuations(
     state: &mut GameState,
     orders: &BTreeMap<PlayerId, &[Order]>,
+    ranged: Vec<(PlayerId, UnitId, Hex)>,
+    evacuated: &BTreeSet<(PlayerId, UnitId)>,
+    events: &mut Vec<Event>,
+) -> Vec<battle::HeldShot> {
+    let mut busy = BTreeSet::new();
+    let held = resolve_air_actions(state, orders, ranged, evacuated, &mut busy, events);
+    heal_resting(state, &busy);
+    held
+}
+
+/// How much a based aircraft regains on a turn it rests (no order, no interception): the same
+/// as a ground unit resting in its own territory, with Mass Mobilisation's bonus.
+pub fn resting_heal(state: &GameState, plane: &Aircraft) -> crate::types::Breakdown {
+    let mut result = crate::types::Breakdown::default();
+    let Some(owner) = owner_of(state, plane) else {
+        return result;
+    };
+    result.add("Resting in its hangar", data::HEAL_TERRITORY);
+    if state
+        .player(owner)
+        .techs
+        .contains(&TechId::MassMobilisation)
+    {
+        result.add("Mass Mobilisation", data::MASS_MOBILISATION_HOME_HEAL);
+    }
+    result
+}
+
+/// Aircraft that had no order this turn and fought no interception heal in their hangar, as a
+/// resting ground unit does (rules 134). Before, an aircraft regained health only on a level-up.
+fn heal_resting(state: &mut GameState, busy: &BTreeSet<UnitId>) {
+    let heals: Vec<(UnitId, i32)> = state
+        .aircraft
+        .iter()
+        .filter(|a| !busy.contains(&a.id) && a.hp < data::UNIT_HP)
+        .map(|a| (a.id, resting_heal(state, a).total))
+        .collect();
+    for (id, heal) in heals {
+        if let Some(a) = find_mut(state, id) {
+            a.hp = (a.hp + heal).min(data::UNIT_HP);
+        }
+    }
+}
+
+/// The air orders of the ranged phase. `busy` collects every aircraft that had an order (valid
+/// or not) or fought an interception, so it does not rest this turn.
+fn resolve_air_actions(
+    state: &mut GameState,
+    orders: &BTreeMap<PlayerId, &[Order]>,
     mut ranged: Vec<(PlayerId, UnitId, Hex)>,
     evacuated: &BTreeSet<(PlayerId, UnitId)>,
+    busy: &mut BTreeSet<UnitId>,
     events: &mut Vec<Event>,
 ) -> Vec<battle::HeldShot> {
     let mut strikes = Vec::new();
@@ -561,6 +611,7 @@ pub(crate) fn resolve_ranged_phase_with_evacuations(
             }
         }
     }
+    busy.extend(seen.iter().map(|(_, plane)| *plane));
     if strikes.is_empty() && rebases.is_empty() && upgrades.is_empty() {
         let held = battle::resolve_ranged(state, &ranged, events);
         settle_recon(state, recons, events);
@@ -667,6 +718,7 @@ pub(crate) fn resolve_ranged_phase_with_evacuations(
     }
     let held = battle::resolve_ranged(state, &ranged, events);
     // Back to the hangars: survivors keep their wounds; the destroyed are gone.
+    busy.extend(ghosts.iter().copied());
     for id in ghosts {
         match state.units.remove(&id) {
             Some(u) => {
@@ -1302,6 +1354,66 @@ mod tests {
             ])
             .len(),
             1
+        );
+    }
+
+    #[test]
+    fn a_resting_aircraft_heals_in_its_hangar_and_a_busy_one_does_not() {
+        let (mut s, a, b) = arena();
+        unit(&mut s, 0, UnitKind::Scout, hex(5, 4));
+        base_new(&mut s, a, UnitKind::Bomber);
+        base_new(&mut s, a, UnitKind::Bomber);
+        base_new(&mut s, b, UnitKind::Fighter);
+        let (rest, striker, fighter) = (s.aircraft[0].id, s.aircraft[1].id, s.aircraft[2].id);
+        for a in s.aircraft.iter_mut() {
+            a.hp = 25;
+        }
+        // No order: +20, as a ground unit resting at home.
+        let (next, _) = resolve_tactical_turn(&s, &BTreeMap::new());
+        for id in [rest, striker, fighter] {
+            assert_eq!(plane_hp(&next, id), Some(25 + data::HEAL_TERRITORY));
+        }
+        assert_eq!(
+            resting_heal(&s, find(&s, rest).unwrap()).total,
+            data::HEAL_TERRITORY
+        );
+        // A strike uses the turn, and so does the interception it meets.
+        let (next, _) = resolve_tactical_turn(&s, &strike(striker, hex(7, 4)));
+        assert_eq!(plane_hp(&next, rest), Some(25 + data::HEAL_TERRITORY));
+        assert!(plane_hp(&next, striker).is_none_or(|hp| hp <= 25));
+        assert!(plane_hp(&next, fighter).is_none_or(|hp| hp <= 25));
+        // A rebase or a recon uses the turn too.
+        let other = city(&mut s, 0, hex(3, 1), 2);
+        let (next, _) = resolve_tactical_turn(
+            &s,
+            &orders(
+                0,
+                vec![
+                    Order::Rebase {
+                        plane: rest,
+                        to: other,
+                    },
+                    Order::AirRecon {
+                        plane: striker,
+                        target: hex(6, 4),
+                    },
+                ],
+            ),
+        );
+        assert_eq!(plane_hp(&next, rest), Some(25));
+        assert_eq!(plane_hp(&next, striker), Some(25));
+        // Mass Mobilisation adds its home bonus, and health stops at full.
+        s.player_mut(P0).techs.insert(TechId::MassMobilisation);
+        s.aircraft[0].hp = 95;
+        assert_eq!(
+            resting_heal(&s, find(&s, rest).unwrap()).total,
+            data::HEAL_TERRITORY + data::MASS_MOBILISATION_HOME_HEAL
+        );
+        let (next, _) = resolve_tactical_turn(&s, &BTreeMap::new());
+        assert_eq!(plane_hp(&next, rest), Some(data::UNIT_HP));
+        assert_eq!(
+            plane_hp(&next, striker),
+            Some(25 + data::HEAL_TERRITORY + data::MASS_MOBILISATION_HOME_HEAL)
         );
     }
 

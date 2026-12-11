@@ -6,7 +6,7 @@ import { distance, hexEq } from '../hex';
 import { bearing } from '../empires';
 import { ownerName } from '../barbarians';
 import { healthColor, playerInk } from '../theme';
-import { airHeadline, airState, hasUnlimitedAirRange, isFighter, noTargetReason, rebaseOptions, reconBlocker, spotsIn, strikeRange, guardRange, type Spot } from '../airWing';
+import { airHeadline, airState, airTurnsToHeal, healedToFull, hasUnlimitedAirRange, isFighter, noTargetReason, rebaseOptions, reconBlocker, spotsIn, strikeRange, guardRange, type Spot } from '../airWing';
 import { disbandSelected, promptWar } from '../commands';
 import type { AirPick, BattleForecast, CityView, Hex, Order, PlayerView, UnitKind } from '../types';
 
@@ -24,7 +24,7 @@ function upgradeEffect(to: UnitKind): string {
 }
 import { Amounts } from './Amounts';
 import { forecastWinLabel } from './forecastWarnings';
-import { Bar, Icon, Tip } from './index';
+import { Bar, BreakdownTable, Icon, Tip } from './index';
 import { Action, UnitBadge } from './UnitAction';
 import { PromotionLine } from './UnitPanel';
 import { ImproveRow } from './UnitImprovements';
@@ -86,6 +86,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
   const editOrders = useGame((s) => s.editOrders);
   const holdAir = useGame((s) => s.holdAir);
   const sleepAir = useGame((s) => s.sleepAir);
+  const healAir = useGame((s) => s.healAir);
   const air = useGame((s) => s.air);
   const held = useGame((s) => s.airHeld[view.me]);
   const acceptedOrders = orders.filter((_, index) => !errors.some((error) => error.index === index));
@@ -110,6 +111,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
   const inReach = reach.hostile.length + reach.peaceful.length;
   const heldNow = (state.kind === 'guard' || state.kind === 'idle') && state.held;
   const asleep = (state.kind === 'guard' || state.kind === 'idle') && state.asleep;
+  const healing = (state.kind === 'guard' || state.kind === 'idle') && state.healing;
   const unanswered = state.kind === 'ready' || ((state.kind === 'guard' || state.kind === 'idle') && !state.held);
   const rebases = rebaseOptions(view, city, orders, errors);
   const canRebase = rebases.some((r) => r.available);
@@ -120,7 +122,13 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
   const hangarCap = view.research.known.includes('StealthTechnology') ? 3 : RULES.airBaseCap;
   const ready = state.kind === 'ready';
   // Held for this turn only (an aircraft put to sleep is waiting, not answered).
-  const answered = heldNow && !asleep;
+  const answered = heldNow && !asleep && !healing;
+  // Heal (H): offered to a damaged aircraft (or one already healing, to stop it). It heals in its hangar on any turn it takes no order.
+  const heal = plane.resting_heal?.total ?? 0;
+  const healTurns = airTurnsToHeal(plane);
+  const healOffered = state.kind !== 'ordered' && (plane.hp < 100 || healing);
+  const healRate = healTurns ? `Heals ${heal} health a turn in its hangar: full in ${healTurns} ${healTurns === 1 ? 'turn' : 'turns'}.` : '';
+  const healPrimary = healOffered && !healing && unanswered && inReach === 0 && plane.id === firstAsking && !shown;
   // What a strike order is aimed at, in words: "the Byzantium Spearman 3 tiles W".
   const struck = (to: Hex) => {
     const spot = [...reach.hostile, ...reach.peaceful].find((s) => hexEq(s.at, to));
@@ -128,7 +136,8 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
     return `${!spot ? 'the target' : spot.city ? spot.name : `the ${owner} ${what}`} ${distance(to, city.pos)} tiles ${bearing(city.pos, to)}`;
   };
   const noTarget = noTargetReason(view, city, plane.kind, orders);
-  const hint = state.kind === 'ordered'
+  const hint = healing ? `${healRate} It sits out strikes until then${fighter ? ', but still guards; it heals nothing on a turn it intercepts' : ''}, and asks for orders again once full.`
+    : state.kind === 'ordered'
     ? (state.order.type === 'AirStrike' ? `Strikes ${struck(state.order.target)}. You see the ${RULES.reconRadius} tiles around it next turn.`
       : state.order.type === 'AirRecon' ? `Scouts the tile ${distance(state.order.target, city.pos)} tiles ${bearing(city.pos, state.order.target)}: you see the ${RULES.reconRadius} tiles around it next turn only, so a strike can be ordered then.${fighter ? ' It still guards this turn.' : ''}`
       : <Amounts text={describeOrder(state.order, view)} />)
@@ -141,8 +150,8 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
         : (asleep ? (unlimited ? 'Waiting: it wakes when an enemy is visible.' : `Waiting: it wakes when an enemy is within ${range} tiles.`) : heldNow ? 'Holding this turn.' : `${noTarget} Wait for a target, ${canRebase ? 'rebase it, ' : ''}or skip this turn.`);
   const holdLabel = asleep ? 'Wake' : fighter ? 'Stay on guard' : 'Wait for target';
   // Hold (F) and Skip (Space) end in the same order when a target is in reach, so that card shows only the one that names the aircraft's job.
-  const showHold = asleep || (unanswered && (!ready || fighter)) || (answered && fighter);
-  const showSkip = (unanswered && !(ready && fighter)) || (answered && !fighter);
+  const showHold = asleep || healing || (unanswered && (!ready || fighter)) || (answered && fighter);
+  const showSkip = healing || (unanswered && !(ready && fighter)) || (answered && !fighter);
   // The status line, from the refused order itself when one will not resolve; an aircraft that still needs an answer says so.
   const refused = orders.find((o, i) => airOrderPlane(o) === plane.id && errors.some((e) => e.index === i));
   const refusedText = refused?.type === 'Rebase' ? `Rebasing to ${view.cities.find((c) => c.id === refused.to)?.name ?? 'another city'}`
@@ -151,6 +160,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
   const status = observerActive
     ? (fighter ? `Based in ${city.name} · guards ${guardRange(plane.kind)} tiles` : `Based in ${city.name}`)
     : why.length ? `${refusedText} · won’t resolve`
+    : unanswered && healedToFull(held, plane) ? 'Healed to full · needs orders'
     : state.kind === 'guard' && unanswered ? `Needs orders · on guard over ${guardRange(plane.kind)} tiles around ${city.name}`
     : state.kind === 'idle' && unanswered ? `Needs orders · ${state.peaceful.length ? headline : unlimited ? 'no visible targets' : `no targets within ${range} tiles`}`
     : headline;
@@ -203,6 +213,9 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
           <b><Amounts text={needText(supply)} /></b>
         </Tip>}
       </div>
+      {!observerActive && plane.hp < 100 && heal > 0 && plane.resting_heal && <Tip as="div" className="hint" data-testid="air-heal-hint" content={<BreakdownTable b={plane.resting_heal} title="Resting healing" unit="health" />}>
+        Heals {Math.min(heal, 100 - plane.hp)} health at turn end if it takes no order{fighter ? ' and intercepts nothing' : ''}.
+      </Tip>}
       {!observerActive && <div className="actions">
         {state.kind !== 'ordered' && inReach > 0 && <Action label="Strike…" hotkey="S" keyShortcuts="S" primary={unanswered && plane.id === firstAsking && shown !== 'rebase'} expanded={shown === 'strike'} disabled={view.finished}
           onClick={() => (shown === 'strike' ? setAir(null, null) : setAir(plane.id, 'strike'))}
@@ -223,11 +236,17 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
           </div>)}
         </section>}
         <div className="unit-orders">
-          {(showHold || showSkip) && <div className="act-pair">
+          {(showHold || showSkip || healOffered) && <div className={`act-pair${healOffered ? ' has-heal' : ''}`}>
             {showHold && <Action label={holdLabel} icon={fighter && !asleep ? 'fortify' : 'mark-sleep'} hotkey="F" keyShortcuts="F" disabled={view.finished}
-              primary={unanswered && inReach === 0 && plane.id === firstAsking && !shown} active={answered}
+              primary={unanswered && inReach === 0 && plane.id === firstAsking && !shown && !healPrimary} active={answered}
               onClick={() => asleep || (unanswered && !ready) ? sleepAir(plane.id) : holdAir(plane.id)}
               tip={asleep ? 'Ask for orders again now.' : fighter ? `Stay on guard: it intercepts enemy air strikes within ${guardRange(plane.kind)} tiles of this city, and wakes when an enemy comes within ${range} tiles.` : unlimited ? 'Wait: it stops asking each turn and wakes when an enemy is visible.' : `Wait: it stops asking each turn and wakes when an enemy is within ${range} tiles.`} />}
+            {healOffered && <Action label="Heal" icon="mark-heal" hotkey="H" keyShortcuts="H" disabled={view.finished} primary={healPrimary} active={healing}
+              onClick={() => healAir(plane.id)}
+              tip={<>
+                <p>Rests in its hangar until full health, then asks for orders again. {healRate}</p>
+                <p>{fighter ? 'It still guards. A turn it intercepts, it heals nothing.' : 'It does not strike meanwhile.'} Any new order replaces it.</p>
+              </>} />}
             {showSkip && <Action label="Skip this turn" icon="mark-skip" hotkey="Space" keyShortcuts="Space" disabled={view.finished} active={answered}
               onClick={() => holdAir(plane.id)}
               tip="Do nothing this turn. It asks for orders again next turn." />}

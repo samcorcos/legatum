@@ -56,6 +56,10 @@ fn bombers_likely(
     })
 }
 
+/// Below this health an aircraft skips any strike that is not a sure kill and heals instead:
+/// its strike does less (strength falls with health) and an interception could destroy it.
+pub(crate) const REST_BELOW_HP: i32 = 50;
+
 /// Bomber and Fighter orders for this turn: one strike per Bomber at its best target in range,
 /// and per Fighter a strike or none (on guard).
 #[cfg(test)]
@@ -148,7 +152,7 @@ pub(crate) fn air_orders_with_prizes(
         let Some(city) = view.cities.iter().find(|c| c.id == plane.city) else {
             continue;
         };
-        let mut best: Option<(i32, legatum_core::Hex, i32)> = None;
+        let mut best: Option<(i32, legatum_core::Hex, i32, u32)> = None;
         let mut consider = |pos: legatum_core::Hex, worth: i32, hp: i32| {
             if !data::has_unlimited_air_range(plane.kind) && pos.distance(city.pos) > stats.range {
                 return;
@@ -165,8 +169,8 @@ pub(crate) fn air_orders_with_prizes(
                 {
                     value += f.win_chance as i32 * worth / 100;
                 }
-                if best.is_none_or(|(v, p, _)| (value, p) > (v, pos)) && value > 0 {
-                    best = Some((value, pos, damage));
+                if best.is_none_or(|(v, p, _, _)| (value, p) > (v, pos)) && value > 0 {
+                    best = Some((value, pos, damage, f.win_chance));
                 }
             }
         };
@@ -191,7 +195,10 @@ pub(crate) fn air_orders_with_prizes(
         {
             consider(c.pos, 120, c.hp);
         }
-        if let Some((value, target, damage)) = best {
+        // A badly damaged aircraft rests in its hangar to heal (an aircraft with no order heals
+        // there) unless the strike surely destroys its target.
+        let best = best.filter(|&(_, _, _, win)| plane.hp >= REST_BELOW_HP || win >= 100);
+        if let Some((value, target, damage, _)) = best {
             let guard = if defense > 0 {
                 coverage::guard_value(
                     view,
@@ -578,6 +585,21 @@ mod tests {
     }
 
     #[test]
+    fn a_badly_damaged_bomber_rests_to_heal_unless_the_strike_surely_kills() {
+        let mut v = view_with_war();
+        v.aircraft[0].hp = REST_BELOW_HP - 1;
+        assert!(air_orders(&v, true).is_empty(), "it rests and heals");
+        v.units.iter_mut().find(|u| u.id == UnitId(2)).unwrap().hp = 1;
+        assert_eq!(
+            air_orders(&v, true),
+            vec![Order::AirStrike {
+                plane: UnitId(30),
+                target: off(9, 8)
+            }]
+        );
+    }
+
+    #[test]
     fn a_bomber_strikes_with_a_surprise_declaration() {
         let mut view = view_with_war();
         view.diplomacy.legacy = false;
@@ -797,6 +819,7 @@ mod tests {
             upgrade_cost: None,
             upgrade_options: vec![],
             unsupplied: None,
+            resting_heal: Default::default(),
         });
         assert!(off(2, 8).distance(off(35, 7)) > 25);
         // Strikes distant enemy directly from home base (no rebase).

@@ -466,6 +466,8 @@ export interface State {
   holdAir(plane: number): void;
   /** Put an aircraft to sleep: it asks nothing until an enemy is in reach. */
   sleepAir(plane: number): void;
+  /** Heal (H): rest a damaged aircraft in its hangar until full health; again to stop. */
+  healAir(plane: number): void;
   toggleReady(seat?: Seat): Promise<void>;
   /** After a repeated failure: resolve the turn with every human's orders emptied (the AI seats plan as usual). */
   endTurnWithoutOrders(): void;
@@ -2430,7 +2432,8 @@ export const useGame = create<State>((set, get) => {
       const oldHold = held[owner];
       const airHeld = changedPlanes.length && oldHold ? { ...held, [owner]: { ...oldHold,
         planes: oldHold.planes.filter((id) => !changedPlanes.includes(id)),
-        asleep: oldHold.asleep?.filter((id) => !changedPlanes.includes(id)) } } : held;
+        asleep: oldHold.asleep?.filter((id) => !changedPlanes.includes(id)),
+        healing: oldHold.healing?.filter((id) => !changedPlanes.includes(id)) } } : held;
       set({ orders: o, errors: e, ready: r, airHeld, endTurnConfirmation: null, notice: null });
       if (feedback) {
         if (feedback === 'purchase' && get().client?.kind === 'remote') {
@@ -2462,7 +2465,7 @@ export const useGame = create<State>((set, get) => {
       const currentHold = airHeld[v.me];
       const held = currentHold?.turn === v.turn ? currentHold.planes : [];
       if (held.includes(plane)) return;
-      set({ airHeld: { ...airHeld, [v.me]: { turn: v.turn, planes: [...held, plane], asleep: currentHold?.asleep } }, air: { plane: null, what: null, hover: null } });
+      set({ airHeld: { ...airHeld, [v.me]: { turn: v.turn, planes: [...held, plane], asleep: currentHold?.asleep, healing: currentHold?.healing?.filter((id) => id !== plane) } }, air: { plane: null, what: null, hover: null } });
     },
 
     sleepAir: (plane) => {
@@ -2473,7 +2476,26 @@ export const useGame = create<State>((set, get) => {
       if (!v) return;
       const now = airHeld[v.me];
       const asleep = now?.asleep ?? [];
-      set({ airHeld: { ...airHeld, [v.me]: { turn: now?.turn ?? v.turn, planes: now?.planes ?? [], asleep: asleep.includes(plane) ? asleep.filter((id) => id !== plane) : [...asleep, plane] } }, air: { plane: null, what: null, hover: null } });
+      set({ airHeld: { ...airHeld, [v.me]: { turn: now?.turn ?? v.turn, planes: now?.planes ?? [], asleep: asleep.includes(plane) ? asleep.filter((id) => id !== plane) : [...asleep, plane], healing: now?.healing?.filter((id) => id !== plane) } }, air: { plane: null, what: null, hover: null } });
+    },
+
+    healAir: (plane) => {
+      const s = get();
+      if (isReadOnlyObserver(s)) return;
+      const { views, seat, airHeld } = s;
+      const v = views?.[seat];
+      const aircraft = v?.aircraft?.find((a) => a.id === plane && a.owner === v.me);
+      if (!v || !aircraft) return;
+      const now = airHeld[v.me];
+      const healing = now?.healing ?? [];
+      const stopping = healing.includes(plane) && aircraft.hp < 100;
+      if (!stopping && aircraft.hp >= 100) {
+        set({ error: 'Already at full health: nothing to heal.' });
+        return;
+      }
+      set({ airHeld: { ...airHeld, [v.me]: { turn: now?.turn ?? v.turn, planes: (now?.planes ?? []).filter((id) => id !== plane),
+        asleep: now?.asleep?.filter((id) => id !== plane), healing: stopping ? healing.filter((id) => id !== plane) : [...healing.filter((id) => id !== plane), plane] } },
+        air: { plane: null, what: null, hover: null } });
     },
 
     nextDecision: (first = false) => {
