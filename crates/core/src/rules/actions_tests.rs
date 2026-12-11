@@ -309,9 +309,8 @@ fn free_tech_choices_are_limited_to_the_current_era_and_persist_until_spent() {
             TechId::Currency,
             TechId::Writing,
             TechId::IronWorking,
-            TechId::Horsemanship,
         ],
-        "the unknown Ancient techs plus Classical Iron Working and Horsemanship unlocked by BronzeWorking"
+        "the unknown Ancient techs plus Classical Iron Working, unlocked by BronzeWorking"
     );
     let (first, follow) = (open[0], open[1]);
     let choose =
@@ -423,12 +422,7 @@ fn a_free_pick_that_finishes_the_era_enters_the_next_one_and_stops_there() {
     );
     assert_eq!(
         free_tech_choices(&next, B),
-        vec![
-            TechId::Feudalism,
-            TechId::Machinery,
-            TechId::Education,
-            TechId::Banking,
-        ]
+        vec![TechId::Feudalism, TechId::Machinery, TechId::Education,]
     );
     assert!(choose(&next, vec![TechId::Feudalism, TechId::Machinery]).is_empty());
 }

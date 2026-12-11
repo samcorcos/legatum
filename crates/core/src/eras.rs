@@ -12,6 +12,10 @@
 //!   every technology from era `E - 2` and earlier (`foundation_era`); era `E - 1` may remain
 //!   incomplete (so Classical can begin while Ancient is unfinished, while Medieval requires all
 //!   Ancient technologies). Faction-skipped technologies start known and count as fulfilled.
+//! - Reveal before use (rules 138): a technology whose unit, supply building tier or Siege tier
+//!   uses a strategic resource lists the technology that reveals that resource among its
+//!   prerequisites (directly or through them), so it can never be researched first
+//!   (`eras_tests::no_unlock_needs_a_resource_before_its_reveal_tech`).
 //! - No boosts (user, 2026-10-17): a technology's cost depends only on the table, tech diffusion
 //!   and the game's rule experiments (`economy::tech_cost`), never on what the empire has done.
 //!
@@ -94,10 +98,10 @@ pub static TECHS: [TechDef; TechId::ALL.len()] = {
         t(Currency, "Currency", 0, 32, &[]),
         t(Writing, "Writing", 0, 38, &[]),
         // Classical
-        t(Mathematics, "Mathematics", 1, 48, &[Writing, Irrigation]),
+        t(Mathematics, "Mathematics", 1, 48, &[Writing, Irrigation, IronWorking]),
         t(Engineering, "Engineering", 1, 48, &[Masonry, Mathematics]),
         t(IronWorking, "Iron Working", 1, 56, &[BronzeWorking]),
-        t(Horsemanship, "Horsemanship", 1, 58, &[BronzeWorking]),
+        t(Horsemanship, "Horsemanship", 1, 58, &[BronzeWorking, IronWorking]),
         t(CodeOfLaws, "Code of Laws", 1, 62, &[Writing, Currency]),
         t(Philosophy, "Philosophy", 1, 68, &[Writing]),
         // Medieval
@@ -109,24 +113,24 @@ pub static TECHS: [TechDef; TechId::ALL.len()] = {
         t(CropRotation, "Crop Rotation", 2, 140, &[Irrigation, Feudalism]),
         // Renaissance
         t(Gunpowder, "Gunpowder", 3, 216, &[Machinery, IronWorking]),
-        t(Metallurgy, "Metallurgy", 3, 224, &[IronWorking, Machinery]),
+        t(Metallurgy, "Metallurgy", 3, 224, &[IronWorking, Machinery, Gunpowder]),
         t(MilitaryEngineering, "Military Engineering", 3, 230, &[Engineering, Gunpowder]),
-        t(Banking, "Banking", 3, 238, &[Currency, CodeOfLaws]),
+        t(Banking, "Banking", 3, 238, &[Currency, CodeOfLaws, Gunpowder]),
         t(PrintingPress, "Printing Press", 3, 248, &[Writing, Machinery, Education]),
         // Industrial
-        t(Rifling, "Rifling", 4, 344, &[Gunpowder, Metallurgy]),
-        t(MilitaryScience, "Military Science", 4, 352, &[Gunpowder, Chivalry]),
-        t(Cannonry, "Ballistics", 4, 356, &[Gunpowder, Mathematics, MilitaryEngineering]),
+        t(Rifling, "Rifling", 4, 344, &[Gunpowder, Metallurgy, Industrialization]),
+        t(MilitaryScience, "Military Science", 4, 352, &[Gunpowder, Chivalry, Industrialization]),
+        t(Cannonry, "Ballistics", 4, 356, &[Gunpowder, Mathematics, MilitaryEngineering, Industrialization]),
         t(Industrialization, "Industrialization", 4, 368, &[Machinery, Metallurgy, Banking]),
         t(SteamPower, "Steam Power", 4, 372, &[Industrialization]),
         t(Railways, "Railways", 4, 376, &[SteamPower, MilitaryEngineering]),
         // Machine Age (6 techs; ~1.40x per-tech step from Industrial, rules 116, #1061).
-        t(ReplaceableParts, "Replaceable Parts", 5, 480, &[Industrialization, Rifling]),
-        t(Combustion, "Combustion", 5, 490, &[Steel, Industrialization]),
-        t(Steel, "Steel", 5, 500, &[Metallurgy, Industrialization]),
+        t(ReplaceableParts, "Replaceable Parts", 5, 480, &[Industrialization, Rifling, Combustion]),
+        t(Combustion, "Combustion", 5, 490, &[Industrialization]),
+        t(Steel, "Steel", 5, 500, &[Metallurgy, Industrialization, Combustion]),
         t(AssemblyLine, "Assembly Line", 5, 510, &[ReplaceableParts]),
         t(Flight, "Flight", 5, 520, &[Combustion, Engineering]),
-        t(Electricity, "Electricity", 5, 530, &[Industrialization, Education]),
+        t(Electricity, "Electricity", 5, 530, &[Industrialization, Education, Combustion]),
         // World War (5 techs; ~1.42x per-tech step from Machine Age, rules 116, #1061).
         t(MassMobilisation, "Mass Mobilisation", 6, 680, &[ReplaceableParts, MilitaryScience]),
         t(Rocketry, "Heavy Ordnance", 6, 700, &[Combustion, Cannonry]),
@@ -141,10 +145,10 @@ pub static TECHS: [TechDef; TechId::ALL.len()] = {
         t(GreenRevolution, "Green Revolution", 7, 1060, &[CropRotation, Combustion, Education]),
         // Future: the living era. Update here (see the module note). (~1.42x per-tech step from
         // Modern, rules 116, #1061).
-        t(AutonomousSystems, "Autonomous Systems", 8, 1350, &[MechanisedWarfare, Robotics]),
-        t(Robotics, "Robotics", 8, 1390, &[Electronics, GuidedMissiles]),
+        t(AutonomousSystems, "Autonomous Systems", 8, 1350, &[MechanisedWarfare, GuidedMissiles]),
+        t(Robotics, "Robotics", 8, 1390, &[Electronics, AutonomousSystems]),
         t(FusionPower, "Fusion Power", 8, 1430, &[Electricity, Electronics]),
-        t(StealthTechnology, "Stealth Technology", 8, 1470, &[JetEngines, CompositeArmour, Electronics]),
+        t(StealthTechnology, "Stealth Technology", 8, 1470, &[JetEngines, CompositeArmour, AutonomousSystems]),
         t(RecursiveAi, "Recursive AI", 8, 1510, &[Robotics, Electronics]),
     ]
 };
