@@ -105,7 +105,7 @@ Single-owner loop (currently run by Gemini in Antigravity on the maintainer's Ma
 
 ## Astra playtest
 
-Runs in the Astra (Codex) environment with its own checkout, checkpoint and host lock, while spare Codex capacity lasts. It moves to the [shared playtest prompt](playtest.md) (as `chatgpt`) once its scheduler holds that file's stub. Files candidates for review by another model family (its issues end "Filed by Astra (OpenAI)"). **Healthy:** new candidates or verdicts in the tracker most days. **Stop:** in the Codex environment that runs it.
+Runs in the Astra (Codex) environment with its own checkout, checkpoint and host lock, while spare Codex capacity lasts. It moves to the [shared playtest prompt](playtest.md) (as `chatgpt`) once its scheduler holds that file's stub. That prompt also brings the phone sessions and the small UI-fix step (4b), so after the switch this loop fixes small phone defects too, in PRs another model family reviews. Files candidates for review by another model family (its issues end "Filed by Astra (OpenAI)"). **Healthy:** new candidates or verdicts in the tracker most days. **Stop:** in the Codex environment that runs it.
 
 ## GitHub workflows
 
