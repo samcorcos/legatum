@@ -56,6 +56,14 @@ export function holdSources(view: PlayerView, team: number) {
   return { secured, stakes };
 }
 
+/** Both countdowns must account for the full public score before promising a permanent hold. */
+export function holdBreakdown(view: PlayerView, row: Pick<TeamStanding, 'team' | 'vp' | 'target'>) {
+  const sources = holdSources(view, row.team);
+  const exposed = sources?.stakes.reduce((n, s) => n + s.vp, 0) ?? 0;
+  const known = sources && sources.secured + exposed === row.vp;
+  return { sources, exposed, known, permanent: known && sources.secured >= row.target };
+}
+
 /** A conditional swing, before simultaneous scoring, based only on known city-bound points. */
 export function captureHoldLine(view: PlayerView, city: CityView): string | null {
   if (view.finished || view.continued_after_victory) return null;

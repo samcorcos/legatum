@@ -6,7 +6,7 @@
 // recommends a route (user, 2026-10-06).
 import { GREAT_WORK_VP, ageName } from '../data';
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
-import { holdSources, lossToReset } from '../holdSources';
+import { holdBreakdown, lossToReset } from '../holdSources';
 import { coalitionTarget, pactAgainstYouLine } from '../rivalWin';
 import { CoalitionStrip } from './RivalWin';
 import { isReadOnlyObserver, useGame } from '../store';
@@ -272,16 +272,14 @@ function PhoneUnmetFold({ count, target }: { count: number; target: number }) {
 }
 
 function HoldDetails({ view, row, close }: { view: PlayerView; row: VpRow; close: () => void }) {
-  const sources = holdSources(view, row.team);
-  const exposed = sources?.stakes.reduce((n, s) => n + s.vp, 0) ?? 0;
-  const known = sources && sources.secured + exposed === row.vp;
+  const { sources, exposed, known, permanent } = holdBreakdown(view, row);
   const needed = lossToReset(row);
   return <section className={`sl-countdown${row.isMine ? ' mine' : ''}`} aria-label={holdWords(row)}>
     <h3>{holdWords(row)} <small>{row.vp}/{row.target} VP</small></h3>
-    <p>{known && sources.secured >= row.target
+    <p>{permanent
       ? 'Enough VP are permanent to keep the count going.'
       : `The count resets with a net loss of ${needed} VP by turn’s end.`}
-      {known && <> <b>{sources.secured} permanent · {exposed} at risk</b></>}
+      {known && sources && <> <b>{sources.secured} permanent · {exposed} at risk</b></>}
     </p>
     {sources && sources.stakes.length > 0 && <div className="sl-stakes">
       {sources.stakes.map(({ name, vp, at }, i) => at

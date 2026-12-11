@@ -2,7 +2,8 @@
 // (a closed country, Egypt's tomb work, lead and decadence, a fallen capital) and the countdown strips of
 // a team holding its VP target. Every way to score, token by token, lives in the Score ledger.
 import { useGame } from '../store';
-import { lossToReset } from '../holdSources';
+import type { PlayerView } from '../types';
+import { holdBreakdown, lossToReset } from '../holdSources';
 import { Star } from '../brand/ornaments';
 import { DECADENCE_FOOD_RULE, POWER_RULE, decadenceCurveText, decadenceRules, type DecadenceRules } from '../data';
 import { Icon } from './bits';
@@ -127,7 +128,7 @@ function HoldMeter({ row }: { row: VpRow }) {
  * Two strips at most in the race; the sheet shows them all.
  */
 /** `named`: the headline carries the empire's name (a wide strip), instead of leaving it to the line under it. */
-export function HoldStrips({ model, limit = 2, named = false }: { model: VpModel; limit?: number; named?: boolean }) {
+export function HoldStrips({ view, model, limit = 2, named = false }: { view: PlayerView; model: VpModel; limit?: number; named?: boolean }) {
   if (!model.holds.length) return null;
   const shown = model.holds.slice(0, limit);
   return <div className="vhc-holds-list" role="group" aria-label="Teams holding their victory target">
@@ -140,7 +141,7 @@ export function HoldStrips({ model, limit = 2, named = false }: { model: VpModel
         </span>
         <HoldMeter row={row} />
         <button type="button" className="link vhc-reset" onClick={() => useGame.getState().set({ vpExpanded: true })}>
-          {lossToReset(row)} VP loss to reset · See points
+          {holdBreakdown(view, row).permanent ? "Can’t be reset" : `${lossToReset(row)} VP loss to reset`} · See points
         </button>
       </div>
     ))}

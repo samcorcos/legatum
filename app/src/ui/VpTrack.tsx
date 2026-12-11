@@ -189,7 +189,7 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
           </header>
           {!victoryClosed && model!.holds.length > 0 && (
             <div className="race-headline">
-              <HoldStrips model={model!} named />
+              <HoldStrips view={view} model={model!} named />
             </div>
           )}
           <RivalsTable
@@ -211,7 +211,7 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
       )}
       {!rivalsOpen && !victoryClosed && model!.holds.length > 0 && (
         <div className="race-headline hud-card">
-          <HoldStrips model={model!} named />
+          <HoldStrips view={view} model={model!} named />
         </div>
       )}
       {!rivalsOpen && againstYou && (
