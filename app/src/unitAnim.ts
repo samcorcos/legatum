@@ -74,13 +74,14 @@ const animSheetUrls = import.meta.glob<string>('./assets/units/anim/*/*-sheet.{w
 /**
  * Size class of each painterly figure that is not a person standing on foot (#1475). The map scales each figure's
  * body (`bodyHeightFrac`, measured by `tools/art/unit-sprite-sheet.py measure`) to its class's height, so a spearman,
- * an unarmed settler and a hoplite stand the same height, riders stand taller, and vehicles stay grounded.
+ * an unarmed settler and a hoplite stand the same height, riders stand taller, and vehicles stay grounded. A crewed gun
+ * takes its crew's stance: a standing gunner (Field Cannon) is foot; `gun` is for guns whose crew kneels or bends below the barrel.
  */
 const PAINTERLY_FIGURE_CLASS: Partial<Record<string, FigureClass>> = {
   cataphract: 'mounted', cavalry: 'mounted', 'chariot-archer': 'mounted', cossack: 'mounted', cuirassier: 'mounted',
   horseman: 'mounted', keshig: 'mounted', knight: 'mounted', 'war-elephant': 'mounted',
   artillery: 'gun', 'barbarian-artillery': 'gun', 'barbarian-field-cannon': 'gun', 'barbarian-howitzer': 'gun',
-  'barbarian-rocket-artillery': 'gun', 'field-cannon': 'gun', howitzer: 'gun',
+  'barbarian-rocket-artillery': 'gun', howitzer: 'gun',
   'autonomous-armour': 'armour', 'barbarian-mechanised-infantry': 'armour', 'hunter-killer': 'armour', landship: 'armour',
   'main-battle-tank': 'armour', 'mechanised-infantry': 'armour', panzer: 'armour', 'rocket-artillery': 'armour', tank: 'armour',
   'barbarian-arquebusier': 'kneel', 'barbarian-musketman': 'kneel', 'barbarian-scout': 'kneel', 'composite-archer': 'kneel',
