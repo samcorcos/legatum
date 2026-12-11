@@ -79,7 +79,7 @@ export function ArmyOverview({ view, orders, errors, readOnly }: { view: PlayerV
         </th>)}<th scope="col">Modernize</th></tr></thead>
         <tbody>{rows.map((row) => <tr key={`${row.air}-${row.id}`} data-testid="army-row" data-unit={row.id}>
           <th scope="row"><button className="co-city" onClick={() => go(row)} aria-label={`Show ${row.name} ${row.id} on map`}>{row.name}<span className="co-sub">#{row.id}</span></button></th>
-          <td>{row.class}</td><td>{eraName(row.era)}</td><td>{row.hp}/100</td><td>{row.status}</td>
+          <td data-label="Class">{row.class}</td><td data-label="Era">{eraName(row.era)}</td><td data-label="Health">{row.hp}/100</td><td data-label="Status">{row.status}</td>
           <td className="army-upgrades">{row.offers.length ? row.offers.map((offer) => <div key={offer.name}>
             <button className="btn" disabled={readOnly || !!offer.blocker} onClick={() => upgrade(offer)}>Upgrade to {offer.name}</button>
             <span className="co-sub">{noGold ? 'Free' : offer.cost !== null ? `${offer.cost} Gold` : 'Price unavailable'}{offer.need ? ` · 1 ${offer.need} supply` : ''}</span>

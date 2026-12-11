@@ -10,9 +10,12 @@
     --phone-strip-h: 44px;
     --story-top: calc(var(--phone-top) + var(--phone-strip-h) + 12px);
     --lens-bottom: calc(var(--phone-dock-h) + 8px);
-    --phone-sheet-max: min(48dvh, calc(100dvh - var(--story-top) - var(--phone-dock-h) - 176px));
+    --phone-sheet-max: min(48dvh, calc(100dvh - var(--story-top) - var(--phone-dock-h) - 144px));
   }
   .game:has(.topbar .supplies) { --phone-supplies: 44px; }
+  /* A short screen keeps room above an open sheet for the open Lens under the strip (the Yields lesson needs it). */
+  @media (max-height: 699px) { .game { --phone-sheet-max: min(48dvh, calc(100dvh - var(--story-top) - var(--phone-dock-h) - 176px)); } }
+  .game .map-lenses[data-open='true'] { max-height: calc(100dvh - var(--lens-bottom) - var(--phone-top) - var(--phone-strip-h) - 14px); overflow-y: auto; overscroll-behavior: contain; }
 
   /* The empire's controls are placed one by one against the screen's edges, not stacked in a side column. */
   .game .right-sidebar { position: absolute; inset: 0; width: auto; max-width: none; z-index: 6; pointer-events: none; display: block; }
@@ -34,6 +37,11 @@
   }
   .phone-turn-dock > .btn { min-height: 44px; height: 44px; padding: 0 6px; font-size: 12px; letter-spacing: .06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .phone-turn-dock > .btn:disabled { opacity: .55; }
+  .phone-turn-dock > .btn:has(.dock-kicker) { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; line-height: 1; }
+  .phone-turn-dock .dock-kicker { font-size: 11px; letter-spacing: .1em; opacity: .75; }
+  .phone-turn-dock .dock-what { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 13px; letter-spacing: .04em; }
+  /* "Keep planning" and other long labels take two lines rather than being cut. */
+  .phone-turn-dock > .btn:not(:has(.dock-kicker)) { white-space: normal; line-height: 1.1; padding: 0 4px; }
   .phone-turn-dock[data-testid='phone-spectator-dock'] { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 
   .game .minimap-button { position: absolute; right: 8px; bottom: calc(var(--phone-dock-h) + 8px); width: 52px; height: 52px; }
@@ -60,7 +68,9 @@
     box-shadow: 0 -6px 24px rgba(24, 18, 8, 0.25); overflow: hidden;
     animation: phoneSheetUp .22s cubic-bezier(.2, .7, .2, 1) both;
   }
-  .phone-sheet[data-tall] { max-height: calc(100dvh - var(--phone-top) - var(--phone-dock-h) - 8px); height: calc(100dvh - var(--phone-top) - var(--phone-dock-h) - 8px); }
+  /* Tall, it reaches up to the top bar, or to the advisor's card when one shows (Advisor.tsx publishes its bottom as
+     --hint-bottom), so the card never covers the city's pinned head. */
+  .phone-sheet[data-tall] { --tall-top: max(calc(var(--phone-top) + 8px), calc(var(--hint-bottom, 0px) + 8px)); max-height: calc(100dvh - var(--tall-top) - var(--phone-dock-h)); height: calc(100dvh - var(--tall-top) - var(--phone-dock-h)); }
   .right-sidebar > .phone-sheet { position: absolute; left: 0; right: 0; bottom: var(--phone-dock-h); z-index: 7; }
   @keyframes phoneSheetUp { from { transform: translateY(24px); opacity: 0; } }
   @media (prefers-reduced-motion: reduce) { .phone-sheet { animation: none; } }
@@ -68,7 +78,7 @@
   .phone-sheet-grip { grid-column: 2; justify-self: center; width: 96px; height: 36px; display: grid; place-items: center; padding: 0; border: 0; background: none; cursor: pointer; }
   .phone-sheet-grip > span { width: 40px; height: 5px; border-radius: 3px; background: var(--rule); }
   .phone-sheet-close { grid-column: 3; width: 44px; height: 36px; padding: 0; border: 0; background: none; color: var(--ink-2); font: 400 26px/1 var(--sans); cursor: pointer; }
-  .phone-sheet-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 0 12px calc(12px + env(safe-area-inset-bottom, 0px)); }
+  .phone-sheet-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 0 12px 12px; }
   /* The panels inside are the desktop's, minus their floating frame: the sheet is the frame. */
   .phone-sheet-body > :is(.city-panel, .unit-panel, .air-wing, .panel) {
     position: static; width: auto; max-width: none; height: auto; max-height: none; margin: 0;
@@ -80,11 +90,36 @@
   .phone-sheet-body .cp-kicker .capital-star { display: none; }
   .phone-sheet-body .cp-name { order: 1; font-size: 24px; line-height: 1.1; }
   .phone-sheet-body .cp-meta { order: 3; flex-basis: 100%; justify-content: flex-start; gap: 0 12px; margin: 0; }
-  .phone-sheet-body .cp-meta .tip-trigger { min-height: 32px; }
+  :root .phone-sheet-body .cp-meta .tip-trigger { min-height: 32px; }
   .phone-sheet-body .cp-yields { order: 4; flex-basis: 100%; margin: 2px 0 0; }
-  .phone-sheet-body .cp-yield { min-height: 36px; padding-block: 2px; }
+  :root .phone-sheet-body .cp-yield { min-height: 36px; padding-block: 2px; }
+  /* Pinned, the head stays small so the build list below it has room on a short phone: name and kicker on one line,
+     the numbers on the next, then the yields as icon and number (the names are in each yield's tip). */
+  .phone-sheet-body .city-panel .cp-head { gap: 0 8px; padding-bottom: 4px; }
+  .phone-sheet-body .cp-kicker { min-height: 32px; margin-left: auto; letter-spacing: .14em; }
+  :root .phone-sheet-body .cp-kicker [data-tip-static='true'] { min-height: 32px; min-width: 32px; display: inline-grid; place-items: center; }
+  .phone-sheet-body .city-panel .cp-meta { min-height: 0; flex-wrap: wrap; gap: 0 10px; font-size: 12px; }
+  .phone-sheet-body .cp-meta .lbl { font-size: 11px; letter-spacing: .04em; }
+  .phone-sheet-body .cp-meta .muted, .phone-sheet-body .cp-meta .cp-break { display: none; }
+  /* A control brought into view in the sheet lands below the pinned head, not under it. */
+  .phone-sheet-body .city-panel * { scroll-margin-top: 124px; }
+  /* On a short phone the short sheet has no room to pin the head: it scrolls with the list; the tall sheet pins it. */
+  @media (max-height: 699px) {
+    .phone-sheet:not([data-tall]) .phone-sheet-body .city-panel .cp-head { position: static; }
+    .phone-sheet:not([data-tall]) .phone-sheet-body .city-panel * { scroll-margin-top: 0; }
+  }
+  :root .phone-sheet-body .cp-meta :is(.tip-trigger, [data-tip-static='true']) { min-height: 28px; }
+  :root .phone-sheet-body .cp-yield { flex-direction: row; justify-content: center; align-items: center; gap: 4px; min-height: 34px; }
+  .phone-sheet-body .cp-yield b { font-size: 16px; }
+  .phone-sheet-body .cp-yield-l { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .phone-sheet-body .phone-turn-details { display: block; }
   .phone-sheet-body .turn-details { position: static; width: auto; max-width: none; max-height: none; border: 0; box-shadow: none; background: transparent; }
+  /* This Turn's lists line up at the sheet's edge, each row a full touch target. */
+  .phone-sheet-body .turn-details .sidebar-turn-more { margin: 0; }
+  .phone-sheet-body .turn-details .city-list > summary { min-height: 44px; padding: 0; font-size: 13px; line-height: 44px; }
+  .phone-sheet-body .turn-details .orders-toggle { min-height: 44px; height: auto; padding: 0; font-size: 13px; }
+  .phone-sheet-body .turn-details .city-list-items > button { min-height: 44px; }
+  .right-sidebar > .phone-sheet[data-tall] { height: auto; }
 
   /* A unit's short sheet: its name and main buttons, so the tiles around it stay in view for a tap. */
   .phone-sheet[data-peek] { min-height: 0; }
@@ -94,6 +129,15 @@
   .phone-primary-actions { display: flex; flex-wrap: wrap; gap: 6px; }
   .phone-primary-actions > .btn { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 8px; white-space: normal; line-height: 1.15; }
   .phone-primary-actions .phone-action-why { flex-basis: 100%; color: var(--ink-2); font: 500 11px/1.3 var(--sans); }
+
+  /* A unit's full card: its paired orders share the width evenly, each with its explanation button inside the sheet. */
+  .phone-sheet-body .refined-unit-panel .act-pair { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+  .phone-sheet-body .refined-unit-panel .act-pair.has-heal { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .phone-sheet-body .refined-unit-panel .act-pair.has-heal .act-wrap:last-child { grid-column: 1 / -1; }
+  .phone-sheet-body .refined-unit-panel :is(.act-pair, .unit-dismiss) .act-wrap { min-width: 0; }
+  .phone-sheet-body .refined-unit-panel .act-wrap > .tip-trigger { display: flex; width: 100%; min-width: 0; }
+  .phone-sheet-body .refined-unit-panel .act-wrap > .tip-trigger > .act { flex: 1 1 auto; min-width: 0; min-height: 44px; }
+  .phone-sheet-body .refined-unit-panel .unit-dismiss .act { font-size: 12px; }
 
   /* Build cards: Build and its line, then Queue / Buy as a second row (the tablet layout), each a full touch target. */
   .phone-sheet-body .production-choice { grid-template-columns: minmax(0, 1fr); gap: 6px; }
@@ -131,10 +175,115 @@
   .game:has(.phone-sheet) .advisor-card:not(.welcome) .advisor-count { display: none; }
   .game:has(.phone-sheet) .advisor-card:not(.welcome) h3 { margin-bottom: 0; font-size: 16px; }
   .game:has(.phone-sheet) .advisor-card:not(.welcome) .advisor-step { margin-top: 2px; }
-  .game:has(.phone-sheet) .advisor-card:not(.welcome) .advisor-actions { margin-top: 4px; padding-top: 4px; }
+  /* Short form in two rows: the title with Not now (or its one button) beside it, then the step. Turn off stays on the
+     full card and in Settings. */
+  .game:has(.phone-sheet) .advisor-card:not(.welcome) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 10px; padding: 4px 12px 8px 14px; }
+  .game:has(.phone-sheet) .advisor-card:not(.welcome) > .advisor-copy { grid-area: 1 / 1; min-width: 0; }
+  .game:has(.phone-sheet) .advisor-card:not(.welcome) > .advisor-step { grid-area: 2 / 1 / 3 / 3; }
+  .game:has(.phone-sheet) .advisor-card:not(.welcome) > .advisor-actions { grid-area: 1 / 2; margin: 0; padding: 0; border: 0; flex-wrap: nowrap; }
+  .game:has(.phone-sheet) .advisor-card:not(.welcome) > .advisor-actions > button:last-child:nth-child(n + 2) { display: none; }
+  .game:has(.phone-sheet) .advisor-card:not(.welcome) > :not(.advisor-copy, .advisor-step, .advisor-actions) { grid-column: 1 / -1; }
+
+  /* A tapped tile's card (move or attack preview, tile actions) stays between the race strip and the turn bar: at the
+     bottom, over the short sheet, when the tile is in the top half; under the strip when it is in the bottom half. Its
+     own content scrolls. */
+  .game .map-touch-card { left: 8px; right: 8px; width: auto; transform: none; z-index: 8; box-sizing: border-box; overscroll-behavior: contain; box-shadow: 0 6px 24px rgba(24, 18, 8, .28); }
+  .game .map-touch-card:not(.at-top) { top: auto; bottom: calc(var(--phone-dock-h) + 8px); max-height: calc(50% - var(--phone-dock-h) - 28px); }
+  .game .map-touch-card.at-top { top: var(--story-top); bottom: auto; max-height: max(180px, calc(50% - var(--story-top) - 28px)); }
+  .game .map-touch-card .map-touch-head .btn { min-height: 44px; }
+
+  /* The Turn report is a panel of its own from under the top bar to the turn bar, over This Turn, its lines scrolling. */
+  :root .game .report { top: calc(var(--phone-top) + 6px); bottom: calc(var(--phone-dock-h) + 8px); left: 8px; right: 8px; width: auto; max-height: none; z-index: 9; }
+  :root .game:has(.moment-card) .report { top: calc(var(--phone-top) + 6px + var(--moment-lane-height, 0px)); max-height: none; }
+  .game .report .report-head .icon-btn { min-width: 44px; min-height: 44px; }
+
+  /* The top bar's small labels stay readable (12 px at least): research and turn read as two short lines each. */
+  :root .topbar .research-label { font-size: 12px; letter-spacing: .02em; }
+  :root .topbar .research-phone-tech { font-size: 13px; }
+  :root .topbar .turn-label { font-size: 12px; letter-spacing: .02em; }
+  :root .topbar .turn-number { font-size: 12px; }
+
+  /* The strategic resources row sits under the whole top bar, notch inset included (touch.css placed it at 52 px). */
+  .game .topbar .supplies { top: var(--hud-height); }
 
   /* Key names mean nothing on a phone, in the game and its full-screen takeovers alike. */
-  body kbd, body .kbd { display: none; }
+  body kbd, body .kbd, .menu-pop .menu-key { display: none; }
   /* A technology the advisor rings is scrolled clear of the era heading pinned over the tree. */
   .tree-scroll * { scroll-margin-top: 72px; }
+
+  /* A ringed control at the screen's edge (End turn) keeps its whole ring on screen: the pulse glows, it does not grow. */
+  .advisor-ring:not(.map-target):not(.still) { animation-name: advisor-ring-phone; }
+  @keyframes advisor-ring-phone {
+    0%, 100% { box-shadow: 0 0 0 2px color-mix(in srgb, var(--gilt) 45%, transparent), 0 0 10px 2px color-mix(in srgb, var(--gilt) 50%, transparent); }
+    50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--gilt) 25%, transparent), 0 0 18px 6px color-mix(in srgb, var(--gilt) 30%, transparent); }
+  }
+
+  /* The people's introduction scrolls as one page on a phone: portrait and name at the top (clear of the notch), the
+     three cards one under another, and Begin pinned at the bottom above the home indicator. */
+  .people-intro { display: flex; flex-direction: column; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  .people-intro > .et-art, .people-intro > .et-wash { position: fixed; }
+  .people-intro .pi-head {
+    flex: none; margin-top: auto; width: auto; box-sizing: border-box;
+    grid-template-columns: 84px minmax(0, 1fr); grid-template-areas: 'portrait kicker' 'portrait title' 'portrait motto' 'lore lore';
+    align-items: end; gap: 2px 14px; padding: calc(env(safe-area-inset-top, 0px) + 20px) 16px 14px;
+  }
+  .people-intro .pi-title { display: contents; }
+  .people-intro .pi-portrait { grid-area: portrait; align-self: center; --pw: 84px; --ph: 108px; }
+  .people-intro .pi-title .et-kicker { grid-area: kicker; }
+  .people-intro .pi-title .et-title { grid-area: title; font-size: clamp(28px, 8.5vw, 38px); overflow-wrap: anywhere; }
+  .people-intro .pi-motto { grid-area: motto; font-size: 16px; }
+  .people-intro .pi-lore { grid-area: lore; margin-top: 10px; font-size: 13px; line-height: 1.45; }
+  .people-intro .pi-cols { flex: none; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 0 12px; }
+  .people-intro .pi-cols .mr-text { font-size: 13px; line-height: 1.35; }
+  .people-intro .et-col h3 { font-size: 12px; }
+  .people-intro .pi-goal p { font-size: 13px; }
+  .people-intro .pi-foot {
+    flex: none; position: sticky; bottom: 0; z-index: 2; margin-top: 4px; gap: 12px;
+    padding: 18px 16px calc(env(safe-area-inset-bottom, 0px) + 12px);
+    background: linear-gradient(180deg, rgb(21 15 8 / 0), rgb(21 15 8 / .92) 18px, rgb(21 15 8 / .96));
+  }
+  .people-intro .pi-rules { min-height: 44px; border: 0; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
+  .people-intro .pi-foot .btn.primary { min-height: 48px; }
+}
+
+/* The score ledger (opened from the race strip) on a phone: the head stacks, clear of the notch; the table keeps
+   readable empire columns and scrolls sideways under a pinned "ways to score" column; section and detail text wraps
+   to the screen's width. */
+@media (max-width: 699px) {
+  dialog.vh-sheet .sl-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; padding: calc(env(safe-area-inset-top, 0px) + 10px) 14px 10px; }
+  dialog.vh-sheet .sl-head > div { grid-area: 1 / 1; min-width: 0; }
+  dialog.vh-sheet .sl-head .vh-close { grid-area: 1 / 2; }
+  dialog.vh-sheet .sl-head .sl-win { grid-area: 2 / 1 / 3 / 3; font-size: 12px; }
+  dialog.vh-sheet .sl-kick { font-size: 11px; }
+  dialog.vh-sheet .sl-body { padding: 0 0 calc(env(safe-area-inset-bottom, 0px) + 12px); overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  dialog.vh-sheet .sl-table { width: max-content; min-width: 100%; }
+  dialog.vh-sheet .sl-table th.sl-corner, dialog.vh-sheet .sl-table th.sl-label { position: sticky; left: 0; width: 122px; min-width: 122px; max-width: 122px; background: var(--panel); box-shadow: 1px 0 0 var(--rule); }
+  dialog.vh-sheet .sl-table th.sl-corner { z-index: 7; padding: 10px 8px 6px 12px !important; }
+  dialog.vh-sheet .sl-table th.sl-label { z-index: 3; }
+  dialog.vh-sheet .sl-table th.sl-col { width: 68px; min-width: 68px; max-width: 68px; }
+  dialog.vh-sheet .sl-corner-text, dialog.vh-sheet .sl-corner-sub, dialog.vh-sheet .sl-rule, dialog.vh-sheet .sl-status, dialog.vh-sheet .sl-ai-level, dialog.vh-sheet .sl-gold, dialog.vh-sheet .sl-sec-sub { font-size: 11px; }
+  dialog.vh-sheet .sl-row-btn { min-height: 44px; padding-left: 12px; }
+  dialog.vh-sheet .sl-name { white-space: normal; }
+  dialog.vh-sheet .sl-section th { text-align: left; }
+  dialog.vh-sheet .sl-section .sl-sec { position: sticky; left: 12px; display: flex !important; flex-wrap: wrap; gap: 2px 7px; width: calc(100vw - 24px); white-space: normal; font-size: 11px; }
+  dialog.vh-sheet .sl-section .sl-sec-sub { flex-basis: 100%; }
+  dialog.vh-sheet .sl-section .sl-sec-rule { position: sticky; left: 12px; width: calc(100vw - 24px); }
+  dialog.vh-sheet .sl-row-detail td > * { position: sticky; left: 0; box-sizing: border-box; width: 100vw; padding-inline: 12px; }
+}
+
+/* Settings (from the game Menu and the title) on a phone: the slip takes the screen's width inside the safe areas,
+   and each slider shares its row with its label instead of running past the edge. */
+@media (max-width: 699px) {
+  dialog.settings-modal { width: calc(100vw - 16px); max-width: none; max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 16px); }
+  dialog.settings-modal .settings-head { padding: 14px 16px 12px; }
+  dialog.settings-modal .settings-head h2 { font-size: 26px; }
+  dialog.settings-modal .settings-body { padding: 4px 16px 12px; }
+  dialog.settings-modal .settings-body > .settings-row { flex-wrap: wrap; gap: 8px 12px; }
+  dialog.settings-modal .sound-settings input[type='range'] { flex: 1 1 96px; width: auto; min-width: 0; max-width: 180px; height: 44px; }
+  dialog.settings-modal .seg { flex: 0 1 auto; min-width: 0; }
+}
+
+/* A full-screen alarm or treaty notice (AlarmScreen) keeps its crest clear of the notch. */
+@media (max-width: 699px) {
+  .alarm-screen .alarm-sheet { padding-top: calc(env(safe-area-inset-top, 0px) + 14px); }
 }

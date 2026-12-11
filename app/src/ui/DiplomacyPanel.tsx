@@ -12,6 +12,7 @@ import { topDismissible } from '../gameplayKeys';
 import { closeTips, Tip } from './Tip';
 import { Icon, Kbd } from './bits';
 import { useCoarsePointer } from './useCoarsePointer';
+import { usePhoneLayout } from './usePhoneLayout';
 import { empireMembers, empireOfPlayer, empireTitle, isTeamAlive, unitsNearOurs } from '../empires';
 import { playerColor, playerInk } from '../theme';
 import { EmpireMark, EmpireWhere } from './EmpireIdentity';
@@ -149,8 +150,8 @@ export function actionLines(action: DiplomaticAction, view: PlayerView): ForYou[
         : [...agreeLines(action, view), { tone: 'note', text: `If accepted, Peace starts the turn after, guaranteed for ${TREATY_TERMS.guaranteeTurns} turns. Borders close.` }];
     case 'BreakTreaty':
       if (o.agreement === 'OpenBorders') return [{ tone: 'note', text: 'No betrayal. Units inside may stay, but cannot heal or fortify there.' }];
+      // Leaving at no cost is said once, in the Alliance's own lines above (allianceLines).
       return [...betrayalLines(action, view),
-        ...(!action.betrayal && action.cost === 0 ? [{ tone: 'note' as const, text: `Free: the ${allianceTerms(view.cities.filter((c) => c.owner === view.me).length).protectedTurns}-turn protected window has passed` }] : []),
         { tone: 'note', text: `The Alliance ends turn ${action.effective_turn}: no more shared sight or open borders` }];
     case 'DeclareWar': {
       const allied = relationWith(view, o.against)?.state === 'Alliance';
@@ -339,9 +340,9 @@ function relationText(relation: Relation, view: PlayerView): string[] {
     // Leaving costs Gold while the exit (next turn) would land before protected_until.
     lines.push(view.turn + 1 < s.protected_until
       ? (noGold
-          ? `Protected until turn ${s.protected_until}: leaving is unavailable until then. War on an ally is always a betrayal.`
-          : `Protected until turn ${s.protected_until}: leaving before then costs ${breachCost} Gold and is a betrayal. War on an ally is always a betrayal.`)
-      : `Signed turn ${s.started_turn}; the protected window has passed, so leaving is free. War on an ally is still a betrayal.`);
+          ? `Protected until turn ${s.protected_until}: leaving is unavailable until then. Declaring war on an ally is a betrayal.`
+          : `Protected until turn ${s.protected_until}: leaving before then costs ${breachCost} Gold and is a betrayal. Declaring war on an ally is a betrayal.`)
+      : 'You can leave now at no cost. Declaring war on an ally is a betrayal.');
   }
   if (relation.guarantee_until > view.turn) {
     lines.push(`Peace truce with ${empireTitle(view, other)} remains guaranteed through turn ${relation.guarantee_until - 1}, even if this Alliance ends.`);
@@ -759,6 +760,8 @@ export function DiplomacyPanel() {
   const openRowRef = useRef<HTMLLIElement>(null);
   const awaitingReply = useGame((s) => { const v = s.views?.[s.seat]; return !!v && (incomingOffers(v).length > 0 || incomingCalls(v).length > 0); });
   const [tab, setTab] = useState<'inbox' | 'trade' | 'relations'>('inbox');
+  // A phone shows one page at a time: the list of empires, or one empire's page with a way back.
+  const phone = usePhoneLayout();
   const visible = open && !!view;
   useEffect(() => { if (open && selected !== null) setTab('inbox'); }, [open, selected]);
   useEffect(() => {
@@ -801,8 +804,9 @@ export function DiplomacyPanel() {
   // Opened for one empire (its VP-track row or a city card): keep that empire's row visible in the list.
   // An offer awaiting a reply keeps the inbox at top of the main stage; it is the decision.
   useEffect(() => {
+    if (phone && visible) { const body = dialog.current?.querySelector('.diplo-body'); if (body) body.scrollTop = 0; return; }
     if (visible && selected !== null && !awaitingReply) scrollToTopWithin(openRowRef.current ?? relationRef.current);
-  }, [visible, selected, awaitingReply]);
+  }, [visible, selected, awaitingReply, phone]);
   if (!visible || !view) return null;
   const close = () => useGame.getState().set({ diplomacyOpen: false });
   const d = view.diplomacy;
@@ -812,6 +816,7 @@ export function DiplomacyPanel() {
   const unmetCount = living.length - teams.length;
   const team = selected !== null && teams.some((s) => s.team === selected) ? selected : teams[0]?.team;
   const selectedStanding = team === undefined ? undefined : teams.find((s) => s.team === team);
+  const phonePage = !phone ? '' : selected !== null && teams.some((s) => s.team === selected) ? ' phone-empire' : ' phone-list';
   const relation = team === undefined ? undefined : relationWith(view, team);
   const selectedMembers = team === undefined ? [] : empireMembers(view, team);
   const selectedLeader = selectedMembers[0];
@@ -870,7 +875,7 @@ export function DiplomacyPanel() {
       <button ref={closeButton} className="btn quiet diplo-close" aria-label="Close diplomacy" onClick={close}>Close <Kbd>Esc</Kbd></button>
     </header>
     <div className="report-body diplo-body">
-      {activeTab === 'relations' ? <div className="diplo-relations-wrap"><RelationsView view={view} /></div> : activeTab === 'trade' ? <div className="diplo-trade-wrap"><QuickTradeView view={view} orders={orders} unmetCount={unmetCount} onOpenDeal={openDeal} /></div> : d.legacy ? <div className="diplo-legacy"><p>This save uses the original permanent-war rules.</p></div> : <div className="diplo-grid">
+      {activeTab === 'relations' ? <div className="diplo-relations-wrap"><RelationsView view={view} /></div> : activeTab === 'trade' ? <div className="diplo-trade-wrap"><QuickTradeView view={view} orders={orders} unmetCount={unmetCount} onOpenDeal={openDeal} /></div> : d.legacy ? <div className="diplo-legacy"><p>This save uses the original permanent-war rules.</p></div> : <div className={`diplo-grid${phonePage}`}>
         <aside className="diplo-sidebar" aria-label="Living empires">
           <h4 ref={relationRef} className="diplomacy-section">Empires</h4>
           <ul className="empire-list" aria-label="Empires">
@@ -932,8 +937,9 @@ export function DiplomacyPanel() {
             <p>{name(s.winner)} had the lower-numbered seat: <Amounts text={describeOrder(s.winner_order, { ...view, turn: s.reported_turn - 1 })} />.</p>
           </article>)}
           {queued.map((s, i) => <p key={`queued-${i}`}>Teammate queued: {name(s.player)} · <Amounts text={describeOrder(s.order, view)} /></p>)}
-          {(d.replies??[]).length > 0 && <details className="diplomatic-replies" open><summary>Recent diplomatic replies</summary>{[...(d.replies??[])].reverse().slice(0,8).map((r)=><article className="diplomacy-item" key={`${r.proposal.id}-${r.effective_turn}`}><strong>{teamName(view,r.proposal.to)} {r.accepted?'accepted':'declined'} {treatyName(r.proposal)} · turn {r.effective_turn}</strong>{r.proposal.explanation?.reasons.map((reason,i)=><p key={i}>{reason}</p>)}</article>)}</details>}
+          {(d.replies??[]).length > 0 && <details className="diplomatic-replies" open={!phone}><summary>Recent diplomatic replies</summary>{[...(d.replies??[])].reverse().slice(0,8).map((r)=><article className="diplomacy-item" key={`${r.proposal.id}-${r.effective_turn}`}><strong>{teamName(view,r.proposal.to)} {r.accepted?'accepted':'declined'} {treatyName(r.proposal)} · turn {r.effective_turn}</strong>{r.proposal.explanation?.reasons.map((reason,i)=><p key={i}>{reason}</p>)}</article>)}</details>}
           {team !== undefined && relation && selectedStanding ? <section className="empire-detail" id="empire-detail" style={{ ['--empire' as string]: playerColor(selectedLeader?.id) }} aria-label={`${empireTitle(view, team)} diplomacy`}>
+            {phone && <button type="button" className="btn quiet diplo-back" onClick={() => useGame.getState().set({ diplomacyTeam: null })}>‹ All empires</button>}
             <div className="diplo-empire-hero">
               {selectedLeader && (selectedMembers.length === 1
                 ? <PortraitFrame faction={selectedLeader.faction} crest={false} className="diplo-hero-portrait" />

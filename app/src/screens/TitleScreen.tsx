@@ -22,6 +22,7 @@ import { useSiteBuilds } from '../ui/useSiteBuilds';
 import { OpenGamesList } from '../ui/OpenGamesList';
 import { MIN_SEATS } from '../lobby';
 import { MAX_PLAYERS } from '../gameSetup';
+import { usePhoneLayout } from '../ui/usePhoneLayout';
 
 /** Autosaves (by save time) that failed to open as an older version's save, so Continue can't repeat the failure. */
 const olderAutosaves = new Set<string>();
@@ -42,6 +43,13 @@ export function TitleScreen() {
   // Multiplayer with that save ready to host, so the player never picks the file twice.
   const [hostSave, setHostSave] = useState<SaveFile | null>(null);
   const note = browserNote();
+  // On a phone, Multiplayer is taller than the screen: its version line follows Back in the scroll, never over a button.
+  const phone = usePhoneLayout();
+  const footInFlow = phone && menu === 'multi';
+  const foot = <div className={`title-foot${footInFlow ? ' in-flow' : ''}`}>
+    <span>{buildTime ? `${buildLabel} · Last updated ${buildTime}` : buildLabel}</span>
+    {note && <span className="title-foot-note" data-testid="browser-note">{note}</span>}
+  </div>;
   return (
     <div className="title-screen">
       <TitleArt />
@@ -61,11 +69,9 @@ export function TitleScreen() {
             ? <MainMenu onMultiplayer={() => setMenu('multi')} onHostSave={(save) => { setHostSave(save); setMenu('multi'); }} />
             : <MultiplayerMenu hostSave={hostSave} onBack={() => { setHostSave(null); setMenu('main'); }} />}
         </div>
+        {footInFlow && foot}
       </div>
-      <div className="title-foot">
-        <span>{buildTime ? `${buildLabel} · Last updated ${buildTime}` : buildLabel}</span>
-        {note && <span className="title-foot-note" data-testid="browser-note">{note}</span>}
-      </div>
+      {!footInFlow && foot}
     </div>
   );
 }
@@ -262,6 +268,8 @@ function MultiplayerMenu({ hostSave, onBack }: { hostSave: SaveFile | null; onBa
   const codeNote = joinCodeProblem(code);
   // How many games the Join door's list found, so its button can say how many more there are.
   const [openGames, setOpenGames] = useState<number | null>(null);
+  // How many of the games it shows can be joined from here (not full, same version).
+  const [joinable, setJoinable] = useState(0);
   // After a refusal that pressing Host Game again cannot fix, Host Game is not the next action: Join Game is.
   const hostCannotRetry = hosting === 'failed' && !!refusal && retryWouldFail(refusal.kind);
   const hostPrimary = hosting === 'failed' && !views && !hostCannotRetry;
@@ -269,7 +277,14 @@ function MultiplayerMenu({ hostSave, onBack }: { hostSave: SaveFile | null; onBa
   const savePrimary = !views && (!!hostSave || resuming === 'failed') && !hostPrimary;
   // The doors are equal until the game knows which one this player needs: after a refusal Host Game cannot fix,
   // Join is the way on.
+  // A phone shows one door above the other, so it always marks one: the first listed game's own Join when one can be
+  // joined, else Host. With games listed, the door's own button is a quiet "See all hosted games" link.
+  const phone = usePhoneLayout();
+  const phoneDefault = phone && !views && !busy && !savePrimary && !hostPrimary && !hostCannotRetry && !hostSave;
   const joinPrimary = !views && !busy && !savePrimary && hostCannotRetry;
+  const leadJoin = phoneDefault && joinable > 0;
+  const hostDefault = phoneDefault && !leadJoin;
+  const seeAllLink = phone && !joinPrimary && !!openGames;
   const hostOnline = async () => {
     if (codeNote) return;
     const who = name.trim().slice(0, MAX_PLAYER_NAME) || DEFAULT_PLAYER_NAME;
@@ -363,7 +378,7 @@ function MultiplayerMenu({ hostSave, onBack }: { hostSave: SaveFile | null; onBa
                     </span>
                   </button>
                 ) : (
-                  <button className={`btn big mp-door-main ${hostPrimary ? 'primary' : ''}`} disabled={busy || !!codeNote} onClick={hostOnline}>
+                  <button className={`btn big mp-door-main ${hostPrimary || hostDefault ? 'primary' : ''}`} disabled={busy || !!codeNote} onClick={hostOnline}>
                     Host Game
                     <span className="btn-sub">
                       {hosting === 'starting' ? <><span className="spinner" /> Opening your game…</>
@@ -387,13 +402,19 @@ function MultiplayerMenu({ hostSave, onBack }: { hostSave: SaveFile | null; onBa
                 <DoorHead id="mp-join-head" kind="join" title="Join" lede="Take a seat in a friend's game." />
                 <div className="mp-field">
                   <span className="mp-label">Hosted games</span>
-                  <OpenGamesList limit={JOIN_DOOR_GAMES} onCount={setOpenGames} />
+                  <OpenGamesList limit={JOIN_DOOR_GAMES} onCount={setOpenGames} onJoinable={setJoinable} leadJoin={leadJoin} />
                 </div>
                 <div className="mp-door-fill" />
-                <button className={`btn big mp-door-main ${joinPrimary ? 'primary' : ''}`} disabled={busy} onClick={() => goto('online')}>
-                  Join Game
-                  <span className="btn-sub">{openGames !== null && openGames > JOIN_DOOR_GAMES ? `See all ${openGames} hosted games` : 'See the hosted games'}</span>
-                </button>
+                {seeAllLink ? (
+                  <button className="mp-door-link mp-see-all" disabled={busy} onClick={() => goto('online')}>
+                    {openGames! > JOIN_DOOR_GAMES ? `See all ${openGames} hosted games` : 'See all hosted games'} <span aria-hidden="true">›</span>
+                  </button>
+                ) : (
+                  <button className={`btn big mp-door-main ${joinPrimary ? 'primary' : ''}`} disabled={busy} onClick={() => goto('online')}>
+                    Join Game
+                    <span className="btn-sub">{openGames !== null && openGames > JOIN_DOOR_GAMES ? `See all ${openGames} hosted games` : 'Pick a game and a seat'}</span>
+                  </button>
+                )}
                 <p className="mp-door-foot">Got an invite link? Just open it.</p>
               </section>
             </div>

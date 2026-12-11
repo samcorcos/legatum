@@ -1,3 +1,4 @@
+import { coarsePointer } from './useCoarsePointer';
 import { useLayoutEffect } from 'react';
 import { isReadOnlyObserver, useGame } from '../store';
 import { airOrderPlane, clearAirOrder, describeOrder, errorsWhere, setAirOrder } from '../orders';
@@ -288,7 +289,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
           </button>
         </li>)}
       </ul>}
-      {shown === 'recon' && <p className="hint" data-testid="recon-hint">Click a highlighted tile on the map to scout it: the {RULES.reconRadius} tiles around it are visible next turn only. Esc cancels.</p>}
+      {shown === 'recon' && <p className="hint" data-testid="recon-hint">{coarsePointer() ? 'Tap' : 'Click'} a highlighted tile on the map to scout it: the {RULES.reconRadius} tiles around it are visible next turn only.{coarsePointer() ? '' : ' Esc cancels.'}</p>}
       {!observerActive && <div className="up-hints"><div className="hint" hidden={!!shown}>{hint}</div></div>}
     </div>
     {overflow && <div className="unit-scroll-hint">Scroll for more unit actions and details ↕</div>}

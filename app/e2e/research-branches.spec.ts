@@ -44,6 +44,8 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }, 
     await expectPlan(['Writing', 'Philosophy', 'Irrigation', 'BronzeWorking', 'Currency', 'Masonry', 'Sailing', 'Mathematics', 'Education']);
     await page.screenshot({ path: `${out}${size.width}/medieval-foundation.png` });
     await node('Writing').click();
+    // A phone keeps the chosen technology in a peek: Remove from queue is in its details.
+    if (size.width < 700 && await page.locator('.tree-inspector:not([data-open])').count()) await page.locator('.tree-peek-toggle').click();
     await research.getByRole('button', { name: 'Remove Writing from the queue' }).click();
     await expectPlan(['Irrigation', 'BronzeWorking', 'Currency', 'Masonry', 'Sailing']);
     await page.keyboard.press('Escape');

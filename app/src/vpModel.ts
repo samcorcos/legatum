@@ -197,6 +197,19 @@ const ERA_ICON = 'milestone-six-techs';
 /** An era shows in the race once some empire has entered or scored it; a future era nobody has reached is only on the objectives sheet. */
 const eraInRace = (s: Source) => s.owners.length > 0 || (s.era?.entered.length ?? 0) > 0;
 
+/**
+ * Unmet rival teams with no VP say nothing apart: two or more that share a target fold into one line where the first
+ * of them ranks (Rivals, the phone's score ledger). `keep` leaves a row out of any fold (one at War with you).
+ */
+export function unmetFolds(rows: VpRow[], keep: (row: VpRow) => boolean = () => false): (row: VpRow) => VpRow[] | null {
+  const groups = new Map<number, VpRow[]>();
+  for (const row of rows) {
+    if (!row.unmet || row.vp !== 0 || row.isMine || keep(row)) continue;
+    groups.set(row.target, [...(groups.get(row.target) ?? []), row]);
+  }
+  return (row) => { const group = groups.get(row.target); return group && group.length > 1 && group.includes(row) ? group : null; };
+}
+
 export function buildVpModel(view: PlayerView, { neutral = false }: { neutral?: boolean } = {}): VpModel {
   const me = view.me;
   const alive = livingPlayers(view);

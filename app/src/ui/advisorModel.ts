@@ -37,6 +37,8 @@ export interface AdvisorContext {
   remote?: boolean;
   /** True only when the live transport and a human teammate support map pings. */
   canPing?: boolean;
+  /** Ping is armed: the next map tap places it. */
+  pingArmed?: boolean;
   /** True when "What would it take?" AI deal Gold quotes are on offer (local games, or an online host that answers them). */
   canSuggestDeal?: boolean;
   /** Optional lessons pause for the rest of a turn after one is learned. */
@@ -289,7 +291,7 @@ function unitSuggestion(ctx: AdvisorContext, unit: UnitView, order?: Order): Sug
   const base = { id: `unit:${unit.id}`, current, steps: [first], why: order ? advisorWhy(order, ctx.view, undefined, unit, ctx.forecast, ctx.orders) : 'Each unit needs an order this turn.' };
   const canFortify = canUnitFortify(ctx.view, unit);
   const idleAction = canFortify ? 'Fortify' : 'Sleep';
-  if (!order) return { ...base, title: `Give your ${name} an order`, steps: [first, { instruction: `${ctx.touch ? 'Tap' : 'Click'} ${idleAction}, or move it, or press Space to skip.`, target: control('fortify') }] };
+  if (!order) return { ...base, title: `Give your ${name} an order`, steps: [first, { instruction: ctx.touch ? `Tap ${idleAction}, or move it, or tap Skip this turn.` : `Click ${idleAction}, or move it, or press Space to skip.`, target: control('fortify') }] };
   if (order.type === 'MoveUnit' || order.type === 'MoveUnitPath' || order.type === 'RangedAttack') {
     const at = order.type === 'RangedAttack' ? order.target : order.to;
     const enemy = ctx.view.units.find((u) => hexEq(u.pos, at) && otherSide(ctx.view, u.owner));
@@ -308,7 +310,7 @@ function unitSuggestion(ctx: AdvisorContext, unit: UnitView, order?: Order): Sug
   }
   const actions: Partial<Record<Order['type'], { title: string; instruction: string; key?: string; target: AdvisorTarget }>> = {
     SleepUnit: { title: canFortify ? `Fortify your ${name}` : `Put your ${name} to sleep`, instruction: `${ctx.touch ? 'Tap' : 'Click'} ${idleAction}.`, key: 'F', target: control('fortify') },
-    SkipUnit: { title: `Skip your ${name}`, instruction: 'Press Space to skip this turn.', key: 'Space', target: control('skip') },
+    SkipUnit: { title: `Skip your ${name}`, instruction: ctx.touch ? 'Tap Skip this turn.' : 'Press Space to skip this turn.', key: 'Space', target: control('skip') },
     FoundCity: { title: 'Found a new city', instruction: `${ctx.touch ? 'Tap' : 'Click'} Found City.`, key: 'B', target: control('found') },
     Pillage: { title: `Pillage with your ${name}`, instruction: `${ctx.touch ? 'Tap' : 'Click'} Pillage.`, key: 'Shift+P', target: control('pillage') },
     PromoteUnit: order.type === 'PromoteUnit' ? { title: `Promote your ${name}`, instruction: `${ctx.touch ? 'Tap' : 'Click'} ${perkName(order.perk)} in the promotion picker.`, target: control('promote') } : undefined,
@@ -391,9 +393,10 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   const v = ctx.view;
   if (v.finished || v.players.find((p) => p.id === v.me)?.alive === false) return null;
   // How to look around comes first: a player who can't move the map takes it for broken.
-  if (v.turn === 1 && !seen.includes('welcome')) return { id: 'welcome', title: 'Your advisor will guide you', why: "I'll suggest what to do each turn and show you where to click.",
+  if (v.turn === 1 && !seen.includes('welcome')) return { id: 'welcome', title: 'Your advisor will guide you', why: `I'll suggest what to do each turn and show you where to ${ctx.touch ? 'tap' : 'click'}.`,
     detail: ctx.touch ? 'Drag to move the map. Pinch to zoom.' : 'Drag the map, or use WASD or the arrow keys, to look around. Scroll to zoom.', steps: [], current: 0, acknowledge: true };
-  if (v.turn > 1 && seen.includes('welcome') && !seen.includes('report')) return { id: 'report', title: 'Read the Turn report', why: 'The Turn report lists battles, discoveries and failed orders.', steps: [{ instruction: 'Press L to open it.', key: ctx.touch ? undefined : 'L', target: null }], current: 0, acknowledge: true };
+  // It names the map's controls, so it waits while Research covers them; a phone's This Turn names the report's row.
+  if (v.turn > 1 && seen.includes('welcome') && !seen.includes('report') && !ctx.techOpen) return { id: 'report', title: 'Read the Turn report', why: 'The Turn report lists battles, discoveries and failed orders.', steps: [{ instruction: ctx.phone ? "Tap This Turn, then Last turn's report." : ctx.touch ? 'Tap This Turn, then Turn report.' : 'Press L to open it.', key: ctx.touch ? undefined : 'L', target: null }], current: 0, acknowledge: true };
   // How to win, early: before the first score check, so a new player knows what VP are for.
   if (v.turn >= 3 && !v.continued_after_victory && seen.includes('report') && !seen.includes('howToWin')) return howToWin(v);
   const plan = ctx.plan === undefined ? advisorOrders(v) : ctx.plan;
@@ -409,7 +412,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
       nextTech &&
       ((ctx.techOpen && queue.length === 1) || (ctx.researchQueueDrained && queue.length === 0))) {
     return { id: 'researchQueue', title: 'Queue your research', acknowledge: true, current: ctx.techOpen ? 1 : 0,
-      why: queue.length ? 'Queued technologies keep research moving. Clicking a later technology sets your path there; Shift+click or + adds to your queue.' : 'Choose a technology to resume research.',
+      why: queue.length ? (ctx.touch ? 'Queued technologies keep research moving. Tapping a later technology sets your path there; + adds it to your queue.' : 'Queued technologies keep research moving. Clicking a later technology sets your path there; Shift+click or + adds to your queue.') : 'Choose a technology to resume research.',
       steps: [{ instruction: `${ctx.touch ? 'Tap' : 'Click'} Research at the top.`, target: control('research') },
         { instruction: queue.length
           ? `${ctx.touch ? 'Tap' : 'Click'} + on ${TECH_NAME[nextTech]} to queue it next.`
@@ -445,8 +448,11 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
       if (discovery?.id === 'airOperations' || discovery?.id === 'airHeal') return discovery;
     }
     const peace = d.kind === 'diplomacy' && v.diplomacy.proposals.some((p) => p.id === d.id && (p.kind ?? 'Peace') === 'Peace');
+    // Inside Research the turn's button is under the takeover: name only what is on screen, its Close.
     return { id, title: peace ? 'Answer the peace talks' : 'Answer this first', why: d.label, current: 0,
-      steps: [{ instruction: `${ctx.touch ? 'Tap' : 'Click'} ${ctx.turnLabel ?? d.label}.`, target: control('turn') }] };
+      steps: [ctx.techOpen
+        ? { instruction: `${ctx.touch ? 'Tap' : 'Click'} Close to leave Research.`, key: ctx.touch ? undefined : 'Esc', target: control('closeResearch') }
+        : { instruction: `${ctx.touch ? 'Tap' : 'Click'} ${ctx.turnLabel ?? d.label}.`, target: control('turn') }] };
   }
   const garrison = ownUnits(v).find((u) => u.occupation_lock != null);
   if (garrison && !seen.includes('garrisonLock') && !ctx.techOpen && !ctx.selection) {
@@ -554,6 +560,8 @@ function savePreferences({ enabled, seen, practice, tips, locks }: AdvisorPrefer
 interface AdvisorState extends AdvisorPreferences {
   /** The suggestion the card shows now (null when none), so other parts of the layout can make room for it. */
   showing: string | null;
+  /** True while the advisor is off or must stay silent (paused, the Guide, a takeover, a celebration, no game). */
+  quiet: boolean;
   skippedTurn: number;
   skipped: string[];
   markSeen(id: string, turn?: number): void;
@@ -570,7 +578,7 @@ interface AdvisorState extends AdvisorPreferences {
   setEnabled(enabled: boolean): void;
 }
 export const useAdvisor = create<AdvisorState>((set) => ({
-  ...readAdvisorPreferences(), showing: null, discoveryTurn: -1, skippedTurn: -1, skipped: [], practisedTurn: -1, practised: [],
+  ...readAdvisorPreferences(), showing: null, quiet: true, discoveryTurn: -1, skippedTurn: -1, skipped: [], practisedTurn: -1, practised: [],
   practise: (kinds, turn) => set((s) => {
     const done = s.practisedTurn === turn ? s.practised : [];
     const fresh = [...new Set(kinds)].filter((k) => !done.includes(k));

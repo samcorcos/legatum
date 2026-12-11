@@ -1,4 +1,4 @@
-/* The crash card (CrashScreen.tsx) and the narrow-window plate (NarrowPlate.tsx): one parchment card,
+/* The crash card (CrashScreen.tsx): one parchment card,
    centred over the page, in the title screen's type. Only tokens from brand/tokens.css. */
 .crash-screen {
   position: fixed;

@@ -956,10 +956,11 @@ const MONGOLS_MARKET_NOTE = 'A city at least 8 tiles from your capital also earn
 
 export function itemName(item: ProductionItem, faction?: Faction): string {
   if (item.kind === 'Project') return item.project === 'Grow' ? 'Grow' : `${item.project} project`;
-  if (item.kind === 'Improvement') return IMPROVEMENT_INFO[item.improvement].name;
+  // An old save can hold an item this build no longer has: its id is the readable fallback, never "undefined".
+  if (item.kind === 'Improvement') return IMPROVEMENT_INFO[item.improvement]?.name ?? String(item.improvement);
   const replacement = faction && factionItemName(faction, item.kind === 'Unit' ? item.unit : item.building);
   if (replacement) return replacement;
-  return item.kind === 'Unit' ? UNIT_NAME[item.unit] : BUILDING_NAME[item.building];
+  return (item.kind === 'Unit' ? UNIT_NAME[item.unit] : BUILDING_NAME[item.building]) ?? String(item.kind === 'Unit' ? item.unit : item.building);
 }
 
 /** The viewer's own name for the Forge-slot building, plural ("Forges", "Ruhr Foundries"). */

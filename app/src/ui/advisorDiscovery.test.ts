@@ -189,6 +189,10 @@ describe('feature discovery', () => {
     expect(discoverySuggestion(ctx, [...seen, 'cityAutomation'], [], {})?.id).not.toBe('teamPing');
     ctx.canPing = true;
     expect(discoverySuggestion(ctx, [...seen, 'cityAutomation'], [], {})?.id).toBe('teamPing');
+    // Ping first rings its button; once armed (it reads Cancel ping) the ring leaves it and the step names the map tap.
+    expect(discoverySuggestion(ctx, [...seen, 'cityAutomation'], [], {})).toMatchObject({ current: 0, steps: [{ target: { name: 'ping' } }, { instruction: 'Click a tile on the map.', target: null }] });
+    expect(discoverySuggestion({ ...ctx, pingArmed: true }, [...seen, 'cityAutomation'], [], {})).toMatchObject({ id: 'teamPing', current: 1 });
+    expect(discoverySuggestion({ ...ctx, touch: true }, [...seen, 'cityAutomation'], [], {})?.steps).toMatchObject([{ instruction: 'Tap Ping, then a tile on the map.', key: undefined }, { instruction: 'Tap a tile on the map.' }]);
   });
 
   it('discovers projects, map yields, batch cities and available siege equipment', async () => {

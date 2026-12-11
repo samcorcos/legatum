@@ -14,6 +14,8 @@ import { itemName, pluralUnit, unitIconName } from '../data';
 import { healthColor } from '../theme';
 import { Bar, Icon } from './bits';
 import { feel } from '../feel';
+import { OnOffRow } from './OnOffRow';
+import { usePhoneLayout } from './usePhoneLayout';
 import { centerOnWorld, mapViewport } from '../map/camera';
 import { tileOnScreen } from '../map/screenPos';
 import './Campaigns.css';
@@ -279,8 +281,10 @@ function nextTarget(view: PlayerView, army: UnitView[]): CityView | null {
 /** Settings: offer campaigns when units are sent at one enemy city. The unit card's Campaign button works either way. */
 export function CampaignSettings() {
   const { enabled, setEnabled } = useCampaignOffers();
+  const phone = usePhoneLayout();
   return <div className="hint-settings" onKeyDown={(e) => e.stopPropagation()}>
-    <label><input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />Offer campaigns</label>
+    {phone ? <OnOffRow label="Offer campaigns" on={enabled} set={setEnabled} />
+      : <label><input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />Offer campaigns</label>}
     <p className="campaign-note">Asks when {CAMPAIGN_OFFER_AT} of your units head for one enemy city.</p>
   </div>;
 }

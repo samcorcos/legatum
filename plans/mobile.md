@@ -5,8 +5,8 @@ and rules as everywhere else. There is no native app: the desktop and iOS apps w
 web build is the only way to play. A later native shell for the app stores is proposed in issue 1343 and waits on the
 results of this plan's first increments.
 
-Not a target yet: the README says the game is made for a laptop or desktop with a keyboard and mouse. This plan is
-what it takes to change that.
+Phones were not a target until 2026-12-10; the README now says the game is built for a laptop or desktop and has a phone layout.
+This plan covers the work (increments below).
 
 ## What carries over unchanged
 
@@ -32,7 +32,7 @@ Target devices (user, 2026-09-27): iPhone first, iPad comes along almost for fre
 
 Status (2026-12-10): the phone layout (`ui/phoneLayout.css`, `ui/PhoneSheet.tsx`) gives increment 1's turn controls
 and part of increment 2: a selection bottom sheet, a bottom turn bar, the race strip and the advisor working end to end
-on turn 1 (`e2e/phone-turn-one.spec.ts`). Not yet done: the full-screen takeovers (Score ledger, Diplomacy) on a phone,
+on turn 1 (`e2e/phone-turn-one.spec.ts`). Update (2026-12-11): the pre-game screens, This Turn with the turn report, the tech tree and the Score ledger (as cards) have phone rules, and saves go through the share sheet (`platform/files.ts`). Not yet done: other full-screen takeovers (Diplomacy) on a phone,
 phone landscape, and a full game on a real iPhone.
 
 1. **Skateboard: touch-playable on iPhone.** Touch map controls, tap-for-breakdowns and on-screen turn controls; a

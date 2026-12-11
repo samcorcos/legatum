@@ -12,6 +12,7 @@ import { CATEGORY_ICON } from '../reportIcons';
 import { RingMedallion, TreatyEmblem } from './ringMedallion';
 import { StarDivider } from './premium';
 import { useCoarsePointer } from './useCoarsePointer';
+import { usePhoneLayout } from './usePhoneLayout';
 import { Amounts } from './Amounts';
 import { RankMark } from './RankMark';
 import './why.css';
@@ -44,6 +45,8 @@ export function LastTurnButton({ className = '' }: { className?: string }) {
   const seat = useGame((s) => s.seat);
   const godView = useGame((s) => (s.observer.active && s.observer.perspective === 'god') || (s.spectator.unlocked && s.spectator.perspective === 'god'));
   const touch = useCoarsePointer();
+  // A phone names it as a row of This Turn's sheet ("Last turn's report ›"): its tracked-caps "T1" read as a code.
+  const phone = usePhoneLayout();
   const views = useGame((s) => s.views);
   const counts = useMemo(() => {
     const view = views?.[seat];
@@ -55,12 +58,13 @@ export function LastTurnButton({ className = '' }: { className?: string }) {
     <button className={`btn quiet last-turn ${className}`} disabled={!report} aria-expanded={open}
       onClick={toggleLastTurnReport}
       title={report ? `${open ? 'Close' : 'Open'} the turn report (L)` : 'No report yet: one appears when this turn ends'}>
-      <span className="last-turn-label">Turn report{report ? ` · T${report.turn}` : ''}</span>
+      <span className="last-turn-label">{phone ? (report ? "Last turn's report" : 'Turn report') : `Turn report${report ? ` · T${report.turn}` : ''}`}</span>
       {counts && (counts.bad > 0 || counts.good > 0) && <span className="last-turn-counts">
         {counts.bad > 0 && <span className="chip-count bad"><ToneIcon tone="bad" />{counts.bad}<span className="sr-only"> bad</span></span>}
         {counts.good > 0 && <span className="chip-count good"><ToneIcon tone="good" />{counts.good}<span className="sr-only"> good</span></span>}
       </span>}
       {!touch && <Kbd>L</Kbd>}
+      {phone && <span className="phone-turn-chev" aria-hidden="true">›</span>}
     </button>
   );
 }
@@ -93,6 +97,8 @@ export function CoachLine() {
 
 /** Drawer with a turn's events, grouped and filterable, steppable through recent turns; click a line to jump there. */
 export function TurnReport({ embedded = false }: { embedded?: boolean }) {
+  // A phone shows the report inside This Turn's sheet (embedded there), never as a second card over the map.
+  const phone = usePhoneLayout();
   const report = useGame(viewedReport);
   const latest = useGame((s) => s.report);
   const history = useGame((s) => s.reportHistory);
@@ -106,7 +112,8 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
   const set = useGame((s) => s.set);
   const jumpTo = useGame((s) => s.jumpTo);
   const touch = useCoarsePointer();
-  const [filter, setFilter] = useState<ReportFilter>(() => (godView ? 'all' : 'team'));
+  // Null until the player picks: the phone's sheet then opens on Everyone when the team's view has nothing to say.
+  const [picked, setFilter] = useState<ReportFilter | null>(() => (godView ? 'all' : embedded ? null : 'team'));
   useEffect(() => { if (godView) setFilter('all'); }, [godView]);
   const [hidden, setHidden] = useState<Set<EventCategory>>(new Set(['movement']));
   const [expanded, setExpanded] = useState<number | null>(null);
@@ -138,9 +145,14 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
 
   const seatView = views?.[seat];
   const ctx = useMemo(() => (seatView ? contextFromViews(null, seatView) : null), [seatView]);
+  // Alone on a team, Team says the same as Mine: a phone offers only Mine and Everyone.
+  const solo = embedded && !!ctx && ctx.team.length <= 1;
+  const teamShows = (f: ReportFilter) => !!report && !!ctx && groupLines(filterLines(report.lines[seat] ?? [], f, ctx)).some((g) => !hidden.has(g.category));
+  const auto: ReportFilter = solo ? 'mine' : 'team';
+  const filter: ReportFilter = picked === null ? (teamShows(auto) ? auto : 'all') : solo && picked === 'team' ? 'mine' : picked;
   const lines = report && ctx ? filterLines(report.lines[seat] ?? [], filter, ctx) : [];
   const groups = groupLines(lines);
-  if (!open || !report) return null;
+  if (!open || !report || (phone && !embedded)) return null;
   // The category controls and event list must count the same Mine / Team / Everyone scope.
   const shownGroups = groups.filter(({ category }) => !hidden.has(category));
   const hiddenCount = groups.length - shownGroups.length;
@@ -166,10 +178,10 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
           {!embedded && <h3>Turn report</h3>}
           <div className="report-stepper" role="group" aria-label="Turn">
             <button className="icon-btn report-step" disabled={!older} onClick={() => stepReport(-1)}
-              aria-label={older ? `Previous turn: turn ${older.turn}` : 'No earlier report'} title={older ? `Turn ${older.turn} ([)` : `Reports are kept for the last ${history.length} turns`}>◀</button>
+              aria-label={older ? `Previous turn: turn ${older.turn}` : 'No earlier report'} title={older ? `Turn ${older.turn} ([)` : `Reports are kept for the last ${history.length} turns`}>{'\u25C0\uFE0E'}</button>
             <span className="report-turn" title={CALENDAR_NOTE}>Turn {report.turn} · {calendarLabel(report.turn)}{embedded && kicker}</span>
             <button className="icon-btn report-step" disabled={!newer} onClick={() => stepReport(1)}
-              aria-label={newer ? `Next turn: turn ${newer.turn}` : 'This is the latest report'} title={newer ? `Turn ${newer.turn} (])` : 'Latest report'}>▶</button>
+              aria-label={newer ? `Next turn: turn ${newer.turn}` : 'This is the latest report'} title={newer ? `Turn ${newer.turn} (])` : 'Latest report'}>{'\u25B6\uFE0E'}</button>
           </div>
         </div>
         {embedded && <button className="btn quiet report-filter-toggle" aria-expanded={filtersOpen} aria-controls="report-filters"
@@ -182,7 +194,7 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
       </div>
       <div className="report-filters" id="report-filters" hidden={embedded && !filtersOpen}>
         <div className="seg small">
-          {(['mine', 'team', 'all'] as ReportFilter[]).map((f) => (
+          {((solo ? ['mine', 'all'] : ['mine', 'team', 'all']) as ReportFilter[]).map((f) => (
             <button key={f} className={filter === f ? 'on' : ''} aria-pressed={filter === f} onClick={() => setFilter(f)}>
               {f === 'mine' ? 'Mine' : f === 'team' ? 'Team' : 'Everyone'}
             </button>
@@ -212,7 +224,7 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
       <div className="report-body">
         {isLatest && <CoachLine />}
         {shownGroups.length === 0 && (
-          <div className="muted report-empty">Nothing to report with these filters.</div>
+          <div className="muted report-empty">{filter === 'all' && hiddenCount === 0 ? `Nothing happened on turn ${report.turn}.` : 'Nothing to report with these filters.'}</div>
         )}
         {shownGroups.map((g, gi) => (
             <div key={g.category} className="report-group" data-category={g.category}>

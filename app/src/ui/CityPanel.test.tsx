@@ -312,7 +312,7 @@ it('has a Buy a tile button that opens placement, then shows the queued tile wit
   expect(useGame.getState().place).toBeNull();
   act(() => button.click());
   expect(useGame.getState().place).toMatchObject({ city: city.id, building: null, intent: 'tile' });
-  expect(container.querySelector('[data-testid="city-placement"]')!.textContent).toContain(`Click a highlighted tile to buy it for ${city.name}`);
+  expect(container.querySelector('[data-testid="city-placement"]')!.textContent).toContain(`Tap a highlighted tile to buy it for ${city.name}`);
   act(() => useGame.getState().set({ place: null }));
   act(() => useGame.setState({ orders: [[{ type: 'BuyTile', city: city.id, tile: first.tile }]] }));
   expect(control().textContent).toContain('Buying ');
@@ -626,7 +626,7 @@ it('names the real reason a waiting queue head waits, and keeps it when choosing
   expect(container.querySelector('.queue-name')).toBeNull();
   const warning = container.querySelector('.production-warning')!.textContent!;
   expect(warning).toContain(`Spearman is waiting: no free tile in or beside ${city.name} for the new unit`);
-  expect(warning).toContain(`Production is held for it meanwhile (28/${cost})`);
+  expect(warning).toContain('28 Production is saved for it. Start something else to use it now.');
   expect(warning).not.toContain('Queued items are blocked');
   act(() => container.querySelector<HTMLButtonElement>('[aria-label="Build Archer"]')!.click());
   expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProductionQueue', city: city.id, queue: [
@@ -643,7 +643,7 @@ it('a waiting item short of a strategic resource says how long, and that it star
   act(() => root.render(<CityPanel city={city} view={view} />));
   expect(container.querySelector('.cp-now-tag')!.textContent).toBe('waiting for Iron');
   expect(container.querySelector('.production-warning')!.textContent).toBe(
-    `Archer is waiting: Needs 10 Iron: you have 4, +2 per turn → 3 turns. It starts by itself once the resource is there. Production is held for it meanwhile (12/${archer.cost}); a different build started now would use it instead.`);
+    `Archer is waiting: Needs 10 Iron: you have 4, +2 per turn → 3 turns. It starts by itself once the resource is there. 12 Production is saved for it. Start something else to use it now.`);
 });
 
 it('greys out an unavailable Settler: clicking Build or + Queue adds no order and says why on the card', async () => {

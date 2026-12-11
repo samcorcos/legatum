@@ -147,6 +147,7 @@ export function bannerUnitOverlapAlpha(
   units: readonly DrawnUnitBox[],
   hover: Hex | null,
   selectedUnit: number | null,
+  touch = false,
 ): number {
   let overlapped = false;
   let focused = false;
@@ -155,14 +156,17 @@ export function bannerUnitOverlapAlpha(
     const r = u.rect;
     if (r.x + r.w <= cover.x || r.x >= cover.x + cover.w || r.y + r.h <= cover.y || r.y >= cover.y + cover.h) continue;
     overlapped = true;
-    if (u.id === selectedUnit || (hover != null && u.pos.q === hover.q && u.pos.r === hover.r)) {
+    // A touch screen has no hover: only a selected unit behind the banner fades it.
+    if (u.id === selectedUnit || (!touch && hover != null && u.pos.q === hover.q && u.pos.r === hover.r)) {
       focused = true;
       break;
     }
   }
   if (!overlapped) return 1;
   if (focused) return BANNER_FOCUS_ALPHA;
-  if (citySelected) return 1;
+  // On a touch screen no hover can lift the fade again, so a banner a unit merely stands behind stays whole (a phone's
+  // zoom put the capital's name at 42% beside its own starting units).
+  if (citySelected || touch) return 1;
   return BANNER_OVERLAP_ALPHA;
 }
 
@@ -1383,6 +1387,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
 
   // Zoomed in, every banner above the units; a city under attack also wears its alarm: a ring
   // (steady under reduced motion) and a siege badge, on top of the banner or seal at both zoom levels.
+  const touchBanners = !!globalThis.matchMedia?.('(pointer: coarse)').matches;
   for (const { c, spec, x, y, fs, alpha, meters, cover, far: city } of banners) {
     const level = siege.get(c.id);
     if (city) {
@@ -1393,7 +1398,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       drawSiegeBadge(ctx, city.x + rad * 0.85, city.y - rad * 0.85, 8, dpr);
     } else {
       const motion = bannerMotion?.get(c.id);
-      const overlapAlpha = bannerUnitOverlapAlpha(cover, c.pos, c.id === inp.selectedCity, drawnUnits, inp.hover, inp.selectedUnit);
+      const overlapAlpha = bannerUnitOverlapAlpha(cover, c.pos, c.id === inp.selectedCity, drawnUnits, inp.hover, inp.selectedUnit, touchBanners);
       const baseAlpha = alpha * (motion?.alpha ?? 1);
       const drawAlpha = baseAlpha * overlapAlpha;
       if (drawAlpha <= 0.01) continue;

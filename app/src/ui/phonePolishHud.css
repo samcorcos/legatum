@@ -1,0 +1,228 @@
+/* Phone polish for the map HUD (second pass after a phone-native review): type at 12 px or more on every surface a
+   player decides on, buttons at 13 px, the end-turn check and the Lens as bottom sheets, a unit's full card with one
+   tap target per order, and This Turn without empty rows. Phone only (usePhoneLayout's query); desktop is untouched.
+   Prefixed `:root` where a desktop rule with the same selector loads later or ties on specificity. */
+@media (max-width: 699px) {
+  /* ---- Buttons and small labels anywhere in the game: 13 px buttons, 12 px text. ---- */
+  :root .game .btn { font-size: 13px; letter-spacing: .05em; }
+  :root .game .phone-turn-dock > .btn { font-size: 13px; letter-spacing: .05em; }
+  :root .game .phone-turn-dock .dock-kicker { font-size: 12px; letter-spacing: .08em; }
+  :root .game .phone-turn-dock .dock-what { font-size: 13px; }
+  :root .game .minimap-button { font-size: 12px; letter-spacing: .02em; }
+  :root .game .topbar .pos, :root .game .topbar .neg { font-size: 12px; }
+  :root .game .topbar :is(.gold-stat, .science-stat) { flex-direction: row; flex-wrap: nowrap; gap: 4px; white-space: nowrap; }
+  /* Its three buttons each keep one line ("This Turn" wrapped at 320 px). */
+  :root .game .phone-turn-dock > .btn:not(:has(.dock-kicker)) { white-space: nowrap; letter-spacing: .02em; padding: 0 2px; }
+  :root .game .player-badge { min-width: 20px; height: 20px; font-size: 12px; }
+
+  /* ---- City sheet: build cards and the lines around them. ---- */
+  :root .phone-sheet-body .lbl,
+  :root .phone-sheet-body .cp-meta .lbl,
+  :root .phone-sheet-body .cp-next-tile,
+  :root .phone-sheet-body .cp-kicker { font-size: 12px; }
+  :root .phone-sheet-body .production-choice :is(.prod-turns, .prod-cost, .prod-upkeep, .class-label) { font-size: 12px; }
+  :root .phone-sheet-body .production-choice .production-more .prod-effect,
+  :root .phone-sheet-body .prod-effect,
+  :root .phone-sheet-body .more-closed,
+  :root .phone-sheet-body .production-blocker,
+  :root .phone-sheet-body .queue-add,
+  :root .phone-sheet-body .btn-buy { font-size: 12px; }
+  :root .phone-sheet-body .queue-add, :root .phone-sheet-body .btn-buy { font-size: 13px; }
+  :root .phone-sheet-body .amt-n { font-size: max(12px, 1em); }
+  :root .phone-sheet-body :is(.queue-empty, .purchase-status, .purchase-status *, .cost-chip .cost-amount) { font-size: max(12px, 1em); }
+  :root .phone-sheet-body .purchase-status { font-size: 12px; }
+  :root .phone-sheet-body .cp-great-works > .cp-great-works-head { font-size: 12px; letter-spacing: .1em; }
+
+  /* An idle city opens with its choice heading under the pinned head (CityPanel, revealPhoneChoice). */
+  :root .phone-sheet-body .cp-choose-title { font-size: 18px; }
+
+  /* ---- A unit's full card: a 64 px portrait beside its name, one tap target per order, nothing that looks pressed
+     unless it is. ---- */
+  :root .phone-sheet-body .refined-unit-panel > .up-head { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: start; column-gap: 12px; padding: 0 0 10px; }
+  :root .phone-sheet-body .refined-unit-panel > .up-head > .unit-badge { grid-column: 1; grid-row: 1 / span 2; }
+  :root .phone-sheet-body .refined-unit-panel > .up-head > .up-title { grid-column: 2; min-width: 0; }
+  :root .phone-sheet-body .refined-unit-panel > .up-head > :not(.unit-badge, .up-title) { grid-column: 1 / -1; }
+  :root .phone-sheet-body .refined-unit-panel .up-owner,
+  :root .phone-sheet-body .refined-unit-panel .up-city,
+  :root .phone-sheet-body .refined-unit-panel .up-rank .muted,
+  :root .phone-sheet-body .refined-unit-panel .up-rank,
+  :root .phone-sheet-body .refined-unit-panel .up-stat .lbl { font-size: 12px; }
+  :root .phone-sheet-body .refined-unit-panel .up-status { font-size: 12px; letter-spacing: .06em; }
+  :root .phone-sheet-body .refined-unit-panel .era-tab { font-size: 12px; }
+  :root .phone-sheet-body .refined-unit-panel .act { font-size: 14px; justify-content: center; text-align: center; }
+  :root .phone-sheet-body .refined-unit-panel .act.primary { min-height: 48px; }
+  /* The explanation of an order is its desktop tooltip: a phone's card is one button per order. */
+  :root .phone-sheet-body .refined-unit-panel .act-wrap .tip-info { display: none; }
+  :root .phone-sheet-body .refined-unit-panel .act-wrap > .tip-trigger > .act { border-radius: 0; }
+  /* The card's buttons are plain until pressed: a ringed, inset frame reads as "on". */
+  :root:root .phone-sheet-body .refined-unit-panel .act-pair .act:not(.primary):not(.active):not([aria-pressed='true']) { background: transparent; border-color: var(--btn-border, var(--rule)); box-shadow: none; }
+  :root .phone-sheet-body .refined-unit-panel .up-rank { justify-content: flex-start; min-height: 0; margin-top: 2px; }
+  :root .phone-sheet-body .refined-unit-panel .up-owner { display: flex; align-items: center; gap: 4px; margin-top: 2px; }
+  :root:root .phone-sheet-body .refined-unit-panel .up-owner .tip-trigger { min-height: 32px; display: inline-flex; align-items: center; }
+
+  /* ---- The unit's short sheet (peek): its main buttons. ---- */
+  :root .phone-primary-actions > .btn { font-size: 13px; letter-spacing: .04em; }
+  :root .phone-primary-actions .phone-action-why { font-size: 12px; }
+
+  /* ---- This Turn: its rows and the way back to the report. ---- */
+  :root .phone-sheet-body .turn-details .orders-disclosure { font-size: 12px; }
+  :root .phone-sheet-body .turn-details .last-turn { min-height: 44px; padding: 0 4px; font-size: 12px; letter-spacing: .02em; text-transform: none; }
+  :root .phone-sheet-body .turn-details .last-turn-label { font-size: 14px; text-transform: none; letter-spacing: 0; }
+  /* Its rows: what still needs you (each opens it), then the way back to the last turn's report. A full-width ruled
+     row with a trailing ›, so each reads as a place to go. */
+  :root .phone-sheet-body .phone-turn-pending { margin: 0 0 4px; }
+  :root .phone-sheet-body .phone-turn-pending > .lbl { margin: 4px 0 2px; font-size: 12px; color: var(--accent); }
+  :root .phone-sheet-body .phone-turn-pending ul { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--rule); }
+  :root:root .phone-sheet-body .turn-details .phone-turn-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 48px; margin: 0; padding: 6px 2px;
+    border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; background: none; box-shadow: none;
+    color: var(--ink); font: 600 14px/1.3 var(--sans); letter-spacing: 0; text-transform: none; text-align: left; cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  :root:root .phone-sheet-body .turn-details .phone-turn-row:active:not(:disabled) { background: color-mix(in srgb, var(--panel-3) 45%, transparent); }
+  :root .phone-sheet-body .turn-details .phone-turn-row > :first-child { flex: 1 1 auto; min-width: 0; }
+  :root .phone-sheet-body .turn-details .phone-turn-row .last-turn-counts { flex: none; display: inline-flex; gap: 8px; font-size: 13px; }
+  :root .phone-sheet-body .turn-details .phone-turn-chev { flex: none; color: var(--ink-2); font: 400 24px/1 var(--sans); margin-top: -2px; }
+  :root .phone-sheet-body .turn-details .last-turn.phone-turn-row { margin-bottom: 4px; }
+
+  /* The turn report is as tall as what it says (one plain line when there is nothing), up to the turn bar, never an
+     empty panel the height of the screen. */
+  :root .game .report { bottom: auto; max-height: calc(100dvh - var(--phone-top) - 6px - var(--phone-dock-h) - 8px); }
+  :root .game:has(.moment-card) .report { max-height: calc(100dvh - var(--phone-top) - 6px - var(--moment-lane-height, 0px) - var(--phone-dock-h) - 8px); }
+  :root .game .report :is(.rline-show-map, .rline-show-card) { display: inline-flex; align-items: center; min-height: 44px; font-size: 13px; }
+  :root .game .report .report-kicker, :root .game .report .report-head.compact .report-kicker { font-size: 12px; letter-spacing: .08em; }
+  :root .game .report .report-step { font-size: 13px; }
+  :root .game .report .report-filters .seg button { font-size: 13px; }
+  :root .game .city-placement-kicker { font-size: 12px; letter-spacing: .08em; }
+  :root .game .report .report-empty { padding: 4px 0 8px; font: italic 400 14px/1.4 var(--display); border: 0; background: none; }
+
+  /* ---- The end-turn check: a bottom sheet over the turn bar, its buttons stacked with the primary last (nearest
+     the thumb). ---- */
+  :root dialog.end-turn-confirmation.phone-bottom-sheet {
+    position: fixed; inset: auto 0 0 0; margin: 0; width: 100%; max-width: 100%; box-sizing: border-box;
+    max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 24px); overflow-y: auto; overscroll-behavior: contain;
+    padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+    border: 0; border-top: 3px solid var(--gilt); border-radius: 12px 12px 0 0;
+    box-shadow: 0 -6px 24px rgba(24, 18, 8, .25);
+    animation: phoneSheetUp .22s cubic-bezier(.2, .7, .2, 1) both;
+  }
+  @media (prefers-reduced-motion: reduce) { :root dialog.end-turn-confirmation.phone-bottom-sheet { animation: none; } }
+  :root .end-turn-confirmation.phone-bottom-sheet h2 { margin: 0 0 6px; padding-right: 44px; font-size: 21px; line-height: 1.2; }
+  :root .end-turn-confirmation.phone-bottom-sheet p { margin: 0 0 4px; font-size: 14px; line-height: 1.4; }
+  :root .end-turn-confirmation.phone-bottom-sheet ul { max-height: 30dvh; margin: 8px 0 0; padding-left: 20px; font-size: 14px; }
+  :root .end-turn-confirmation.phone-bottom-sheet li { margin: 4px 0; }
+  :root .end-turn-confirmation.phone-bottom-sheet .end-turn-close {
+    top: 6px; right: 4px; width: 44px; height: 44px; min-width: 44px; min-height: 44px; padding: 0;
+    border: 0; background: none; box-shadow: none; color: var(--ink-2);
+  }
+  :root .end-turn-confirmation.phone-bottom-sheet .end-turn-actions { flex-direction: column-reverse; flex-wrap: nowrap; gap: 8px; margin-top: 14px; }
+  :root .end-turn-confirmation.phone-bottom-sheet .end-turn-actions .btn { width: 100%; min-height: 48px; font-size: 13px; }
+
+  /* ---- The Lens, open: a short sheet across the screen's width above the sheet or turn bar. One row of choices
+     (Default | Settle | Yields), a one-line note, no toggle row above it. ---- */
+  :root .game .map-lenses[data-open='true'] {
+    left: 0; right: 0; width: auto; max-width: none; bottom: calc(var(--lens-bottom) - 8px);
+    padding: 4px 12px 12px; border: 0; border-top: 3px solid var(--gilt); border-radius: 12px 12px 0 0;
+    background: var(--panel); box-shadow: 0 -6px 24px rgba(24, 18, 8, .25);
+  }
+  :root .game .map-lenses[data-open='true'] .lens-toggle { display: none; }
+  :root .game .map-lenses .lens-sheet-head { display: flex; align-items: center; justify-content: space-between; min-height: 44px; font-size: 13px; }
+  :root .game .map-lenses .lens-sheet-head b { font: 600 17px/1.2 var(--display); }
+  :root .game .map-lenses .lens-sheet-close { width: 44px; height: 44px; margin-right: -10px; padding: 0; border: 0; background: none; color: var(--ink-2); font: 400 26px/1 var(--sans); cursor: pointer; }
+  :root .game .map-lenses .lens-bar { display: flex; gap: 0; align-items: stretch; width: 100%; }
+  :root .game .map-lenses .lens-options { display: flex; flex: 2 1 0; gap: 0; min-width: 0; }
+  :root .game .map-lenses .lens-options button,
+  :root .game .map-lenses .overlay-toggle {
+    flex: 1 1 0; min-width: 0; min-height: 44px; height: 44px; margin: 0; padding: 0 6px;
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    font: 600 13px/1 var(--sans); letter-spacing: .02em; border: 1px solid var(--rule); border-radius: 0; white-space: nowrap;
+  }
+  :root .game .map-lenses .lens-options button + button { border-left: 0; }
+  :root .game .map-lenses .overlay-toggle { flex: 1 1 0; width: auto; border-left: 0; color: var(--ink); background: var(--field); }
+  :root .game .map-lenses .overlay-toggle[aria-checked='true'] { color: var(--primary-ink); background: var(--primary-bg); border-color: var(--primary-bg); font-weight: 600; }
+  :root .game .map-lenses .overlay-toggle[aria-checked='true'] .overlay-box { border-color: var(--primary-ink); background: transparent; }
+  :root .game .map-lenses .overlay-toggle[aria-checked='true'] .overlay-box path { stroke: var(--primary-ink); }
+  :root .game .map-lenses .lens-note { margin: 8px 0 0; color: var(--ink-2); font: 500 12px/1.35 var(--sans); }
+  :root .game .map-lenses .lens-legend,
+  :root .game .map-lenses .lens-legend p,
+  :root .game .map-lenses .settle-scale em { font-size: 12px; }
+
+  /* ---- The welcome card on a short phone: the sheet beneath it starts below the card, so the card never covers
+     the sheet's close button. ---- */
+  :root .game:has(.advisor-card.welcome) .phone-sheet:not([data-tall]) {
+    max-height: min(var(--phone-sheet-max), calc(100dvh - var(--hint-bottom, 0px) - var(--phone-dock-h) - 8px));
+  }
+
+  /* ---- Round 2 (phone-native review): the build list first, one primary, one surface. ---- */
+  /* The city's foot: the "Buildings" label sizes to its word (the desktop column of 72px is narrower than 12px caps). */
+  :root .phone-sheet-body .cp-foot .lbl { width: auto; margin-right: 8px; }
+  /* Gold to spend, Automate and Buy a tile follow the build list: one ruled block, full-width touch targets. */
+  :root .phone-sheet-body .cp-phone-after { display: flex; flex-direction: column; gap: 8px; margin: 12px 12px 0; padding-top: 10px; border-top: 1px solid var(--rule); }
+  :root .phone-sheet-body .cp-phone-after:empty { display: none; }
+  :root .phone-sheet-body .cp-phone-after .cp-buyline { margin: 0; border: 0; min-height: 44px; }
+  :root .phone-sheet-body .cp-phone-after .city-borders { margin: 0; }
+  :root .phone-sheet-body .cp-phone-after .city-borders-button { min-height: 44px; font-size: 13px; }
+  /* A building city's sheet: Now producing under the yields, then Automate, with no empty band between them. */
+  :root .phone-sheet-body .city-panel > .cp-yields + .cp-block { margin-top: 4px; }
+  :root .phone-sheet-body .cp-automation { padding-block: 6px; }
+  :root .phone-sheet-body .cp-automation:not(:has(.cp-automation-reason)) { border-bottom: 0; }
+  /* The unit's short sheet: with four orders the primary takes its own row, so no label is squeezed onto two lines. */
+  :root .phone-primary-actions[data-count='4'] > .btn.primary { flex-basis: 100%; }
+  /* A phone scrolls the card by touch: no red "Scroll for more" line under it. */
+  :root .phone-sheet .unit-scroll-hint { display: none; }
+  /* The turn report inside This Turn's sheet: the sheet is its frame (no card, border image or slide of its own),
+     with a way back to This Turn in the sheet's head and the sheet's own × to close. */
+  :root .phone-sheet-head:has(.phone-sheet-back) { grid-template-columns: 1fr auto 1fr; }
+  :root .phone-sheet-head .phone-sheet-back {
+    grid-column: 1; justify-self: start; display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin-left: 2px; padding: 0 8px 0 4px;
+    border: 0; background: none; color: var(--ink); font: 600 13px/1 var(--sans); letter-spacing: .02em; cursor: pointer;
+  }
+  :root .phone-sheet-head .phone-sheet-back > span { font: 400 24px/1 var(--sans); color: var(--ink-2); margin-top: -2px; }
+  :root .phone-sheet-head:has(.phone-sheet-back) .phone-sheet-close { justify-self: end; }
+  :root .phone-sheet-body .report {
+    position: static; inset: auto; width: auto; max-height: none; margin: 0; padding: 0; z-index: auto;
+    border: 0; border-image: none; background: none; box-shadow: none; animation: none;
+  }
+  :root .phone-sheet-body .report .report-head.compact { flex-wrap: wrap; row-gap: 4px; padding: 0 0 8px; }
+  :root .phone-sheet-body .report .report-head.compact .report-head-main { flex: 1 0 auto; }
+  :root .phone-sheet-body .report .report-head.compact .report-turn { white-space: nowrap; }
+  :root .phone-sheet-body .report .report-filter-toggle { margin-left: auto; white-space: nowrap; }
+  :root .phone-sheet-body .report .report-head.compact .report-kicker { font-size: 12px; }
+  :root .phone-sheet-body .report .report-step { min-width: 44px; min-height: 44px; }
+  :root .phone-sheet-body .report .report-filter-toggle { min-height: 44px; font-size: 13px; }
+  :root .phone-sheet-body .report .report-filters { padding: 8px 0; }
+  :root .phone-sheet-body .report .report-filters .seg button { min-height: 44px; }
+  :root .phone-sheet-body .report .report-body { padding: 0; overflow: visible; }
+  /* A short sheet whose content all shows has no taller form: its handle is put away. */
+  :root .phone-sheet-grip[data-fits] { visibility: hidden; }
+  /* One tap target per row: a build card's explanation is its own More line, a promotion's is the line under the
+     choices, so neither carries a boxed ⓘ beside it. */
+  :root .phone-sheet-body .production-choice .tip-info,
+  :root .phone-sheet-body .promote-choice-wrap .tip-info { display: none; }
+  :root .phone-sheet-body .production-choice > .tip-trigger,
+  :root .phone-sheet-body .promote-choice-wrap { flex: 1 1 auto; min-width: 0; }
+  :root .phone-sheet-body .unit-promote .promote-note { margin: 6px 0 0; color: var(--ink-2); font: 500 12px/1.35 var(--sans); }
+  /* A one-line status under Now producing (the Alpine Redoubt's fire) keeps its 44px tap target with the words in its
+     middle, not on top of an empty band. The Stop × names itself, so it has no ⓘ beside it. */
+  :root .phone-sheet-body .city-panel > .cp-status [data-tip-static='true'] { display: inline-flex; align-items: center; }
+  :root .phone-sheet-body .cp-now-stop-tip .tip-info { display: none; }
+}
+
+@media (max-width: 699px) {
+  /* ---- Third pass (final phone review) ---- */
+  /* A unit's full card is as tall as its orders: no empty band below Disband. */
+  :root .left-dock .phone-sheet[data-tall]:has(.refined-unit-panel) { height: auto; }
+}
+
+/* A short phone's short city sheet scrolls its head away with the list, so the name and yields stay as one pinned line
+   (the population and strength rows wait in the tall sheet). */
+@media (max-width: 699px) and (max-height: 699px) {
+  :root .phone-sheet:not([data-tall]) .phone-sheet-body .city-panel .cp-head {
+    position: sticky; flex-wrap: nowrap; align-items: center; gap: 0 10px; padding: 2px 0 4px; border-bottom: 1px solid var(--rule);
+  }
+  :root .phone-sheet:not([data-tall]) .phone-sheet-body .city-panel .cp-head :is(.cp-kicker, .cp-meta) { display: none; }
+  :root .phone-sheet:not([data-tall]) .phone-sheet-body .city-panel .cp-head .cp-name { flex: 0 1 auto; min-width: 0; font-size: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  :root .phone-sheet:not([data-tall]) .phone-sheet-body .city-panel .cp-head .cp-yields { flex: 1 1 auto; flex-basis: auto; min-width: 0; margin: 0; }
+  :root .phone-sheet:not([data-tall]) .phone-sheet-body .city-panel .cp-head .cp-yield { min-height: 32px; padding-inline: 2px; }
+  :root .phone-sheet:not([data-tall]) .phone-sheet-body .city-panel * { scroll-margin-top: 48px; }
+}
