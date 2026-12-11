@@ -9,7 +9,7 @@ import { terrainYields } from '../settlement';
 import { RESOURCE_INFO, bonusYieldName, empireHolds, improvedTerrainBonus, isStrategic, lackedResources, nileYields, resourceBenefitLines, tileYields } from '../resources';
 import { playerColor, playerInk } from '../theme';
 import { cityOccupiedLine, cityProductionWarning, occupationLockWarning, occupationTileLine } from './forecastWarnings';
-import { productionProgress, yieldsText } from '../cityProgress';
+import { productionProgress, projectRate, yieldsText } from '../cityProgress';
 import { Amount, Amounts } from './Amounts';
 import { cityFireStatus } from '../format';
 import { usePlacedCard, type CardAnchor } from './usePlacedCard';
@@ -226,9 +226,13 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
         const chosen = pendingProduction(orders, city.id);
         const option = chosen && !sameItem(chosen, city.detail?.producing ?? null) ? city.detail?.options.find((o) => sameItem(o.item, chosen)) : undefined;
         const chosenText = chosen && option ? `Chosen this turn: ${itemName(chosen, faction)}${option.turns > 0 ? ` · ${option.turns} turn${option.turns === 1 ? '' : 's'}` : ''}` : null;
+        // A project never finishes, so it shows its per-turn result, never a fraction of a zero cost.
+        const d = city.detail!;
+        const rate = p.item?.kind === 'Project' ? projectRate(p.item.project, d.yields, faction, city.population, d) : null;
         const text = cityOccupiedLine(view, city) ?? chosenText ?? (p.state === 'idle' ? 'No production chosen'
           : p.state === 'stalled' ? p.stallText
-          : p.state === 'waiting' ? `Queued: ${name} · ${p.stored}/${p.needed} stored`
+          : p.state === 'waiting' ? `Queued: ${name} · ${rate ?? `${p.stored}/${p.needed} stored`}`
+          : rate ? `Producing ${name}: ${rate}`
           : `Producing ${name}: ${p.stored}/${p.needed}${p.turns !== null ? `, ${p.turns} turn${p.turns === 1 ? '' : 's'}` : ''}`);
         return <div className="tilecard-row" data-testid="tile-city-production">{text}</div>;
       })()}

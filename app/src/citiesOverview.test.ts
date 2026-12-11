@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { cityRows, DEFAULT_CITY_SORT, nextSort, sortRows, type CityRow } from './citiesOverview';
 import { FixtureClient } from './test/fixtureEngine';
 import { citiesFixture } from './test/citiesFixture';
-import type { Order } from './types';
+import { projectRate } from './cityProgress';
+import type { Order, ProductionItem } from './types';
 
 function fixtureView() {
   const client = new FixtureClient();
@@ -37,6 +38,49 @@ describe('the rows', () => {
     const after = cityRows(view, choose).find((r) => r.name === 'Geneva')!;
     expect(after.idle).toBe(false);
     expect(after.build).toMatchObject({ pending: true, state: 'building' });
+  });
+});
+
+describe('project rows (a project never finishes)', () => {
+  const kinds = ['Gold', 'Science', 'Food', 'Grow'] as const;
+  const withProject = (project: typeof kinds[number], production_stall: unknown = null) => {
+    const view = fixtureView();
+    const city = view.cities.find((c) => c.owner === view.me && c.detail?.producing)!;
+    const d = city.detail!;
+    d.producing = { kind: 'Project', project };
+    d.production_stored = 11; d.production_cost = null; d.turns_to_complete = null; d.production_stall = production_stall as never;
+    return { view, city, d };
+  };
+  const rowOf = (view: ReturnType<typeof fixtureView>, id: number, orders: Order[] = []) => cityRows(view, orders).find((r) => r.id === id)!;
+
+  for (const project of kinds) {
+    it(`words an active ${project} project as the city panel does, with no cost or stall`, () => {
+      const { view, city, d } = withProject(project);
+      const b = rowOf(view, city.id).build!;
+      const faction = view.players.find((p) => p.id === city.owner)?.faction;
+      expect(b.rate).toBe(projectRate(project, d.yields, faction, city.population, d));
+      expect(b).toMatchObject({ turns: null, cost: 0, state: 'building' });
+      expect(b.rate).not.toMatch(/stalled|\/0/);
+    });
+
+    it(`words a pending ${project} project the same way`, () => {
+      const { view, city, d } = withProject(project);
+      const item: ProductionItem = { kind: 'Project', project };
+      d.producing = { kind: 'Unit', unit: 'Scout' };
+      d.options = [...d.options.filter((o) => !(o.item.kind === 'Project')), { item, cost: 0, production_stored: 0, production_banked: 0, buy_cost: null, turns: 0, yields: d.yields } as never];
+      const b = rowOf(view, city.id, [{ type: 'SetProduction', city: city.id, item }]).build!;
+      expect(b).toMatchObject({ pending: true, turns: null, cost: 0 });
+      expect(b.rate).toBe(projectRate(project, d.yields, view.players.find((p) => p.id === city.owner)?.faction, city.population, d));
+    });
+  }
+
+  it('keeps a real production stall on a finite build', () => {
+    const view = fixtureView();
+    const city = view.cities.find((c) => c.owner === view.me && c.detail?.producing)!;
+    city.detail!.production_stall = { kind: 'SpawnBlocked' } as never;
+    const b = rowOf(view, city.id).build!;
+    expect(b.rate).toBeUndefined();
+    expect(b.turns).toBeNull();
   });
 });
 

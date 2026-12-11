@@ -1,7 +1,7 @@
 // What a city is working toward, read from the core's forecasts (CityDetail). The city panel, the
 // map banners and the turn report all read these, so the numbers agree everywhere. Nothing here
 // forecasts on its own.
-import { itemName, sameItem, TERRAIN_NAME, terrainYieldsFor, WORK_RADIUS } from './data';
+import { itemName, projectPercent, sameItem, TERRAIN_NAME, terrainYieldsFor, WORK_RADIUS } from './data';
 import { bearing } from './empires';
 import { distance, tileIndex } from './hex';
 import { nileYields } from './resources';
@@ -182,4 +182,24 @@ export function productionProgress(city: CityView, faction?: Faction): Productio
     return { item: queued, stored: d.production_stored, needed, state: 'waiting', turns: null, stallText: null };
   }
   return { item: null, stored: d.production_stored, needed: d.idle_production_cap, state: 'idle', turns: null, stallText: null };
+}
+
+/**
+ * A project's per-turn result, shared by the city panel, the Cities overview and the tile card so they cannot drift:
+ * the Gold, Science or Food it makes from the city's Production, or how soon Grow grows the city.
+ */
+export function projectRate(
+  project: 'Gold' | 'Science' | 'Food' | 'Grow',
+  yields: { total: Yields },
+  faction: Faction | undefined,
+  population: number,
+  growth: { growth_threshold: number; food_stored: number },
+): string {
+  if (project === 'Grow') {
+    const gain = yields.total.food - 2 * population;
+    if (gain <= 0) return 'No surplus Food';
+    const turns = Math.max(1, Math.ceil((growth.growth_threshold - growth.food_stored) / gain));
+    return `Grows in ${turns} turn${turns === 1 ? '' : 's'}`;
+  }
+  return `+${Math.floor(Math.max(0, yields.total.production) * projectPercent(faction, project) / 100)} ${project}/turn`;
 }

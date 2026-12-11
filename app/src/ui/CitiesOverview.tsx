@@ -49,6 +49,20 @@ function BuildCell({ row, faction, tomb }: { row: CityRow; faction?: Faction; to
     return <span className="co-idle" data-testid="city-idle"><span className="co-idle-mark" aria-hidden="true">!</span><b>Idle</b><span className="co-sub">choose what it builds</span></span>;
   }
   const b = row.build;
+  if (b.rate) {
+    // A project never finishes: no fraction, no bar, no "stalled"; the per-turn result stands in.
+    return (
+      <span className="co-building" data-testid="city-build">
+        <span className="co-build-top">
+          <ItemArt item={b.item} faction={faction} size={16} />
+          <span className="co-build-name">{b.name}</span>
+          <b className="co-turns">{b.state === 'waiting' ? 'waiting' : 'ongoing'}</b>
+          {b.pending && <span className="co-pending">pending</span>}
+        </span>
+        <span className="co-sub">{b.rate}</span>
+      </span>
+    );
+  }
   const left = b.state === 'waiting' ? 'waiting' : b.turns === null ? 'stalled' : `${b.turns} turn${b.turns === 1 ? '' : 's'}`;
   const f = b.cost > 0 ? Math.max(0, Math.min(1, b.stored / b.cost)) : 0;
   return (

@@ -1,7 +1,7 @@
 // The Cities overview (user, 2026-10-17: "which cities have the highest population... which has the highest
 // production"): one row per city of yours, every number read from the view, the same fields the city's own panel
 // shows. Nothing here forecasts: it picks, words and sorts.
-import { growthProgress, type GrowthProgress } from './cityProgress';
+import { growthProgress, projectRate, type GrowthProgress } from './cityProgress';
 import { itemName, sameItem } from './data';
 import { improvementShortTitle } from './improvements';
 import { tileIndex } from './hex';
@@ -30,6 +30,8 @@ interface CityBuild {
   state: 'building' | 'waiting';
   /** Chosen this turn, not yet played. */
   pending: boolean;
+  /** A never-ending project's per-turn result ("+6 Gold/turn"), the city panel's own text; it has no cost, turns or stall. */
+  rate?: string;
 }
 
 export interface CityRow {
@@ -111,6 +113,11 @@ export function cityRows(view: PlayerView, orders: Order[]): CityRow[] {
         cost: changed ? option?.cost ?? 0 : d.production_cost ?? option?.cost ?? 0,
         turns: active ? turns : null,
       };
+      if (head.kind === 'Project') {
+        const full = changed ? option?.yields ?? d.yields : d.yields;
+        build.rate = projectRate(head.project, full, faction, city.population, d);
+        build.turns = null; build.cost = 0;
+      }
     }
     return {
       id: city.id, name: city.name, isCapital: city.is_capital, population: city.population,

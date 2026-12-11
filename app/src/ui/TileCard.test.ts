@@ -217,6 +217,14 @@ it('names the item, stored Production and turns left for your own city', async (
   expect(text).toContain('Producing Settler: 12/45, 4 turns');
 });
 
+it('shows a project as a per-turn result, never as a fraction of a zero cost', async () => {
+  const yields = { ...baseDetail.yields, total: { food: 0, production: 11, gold: 0, science: 0 } };
+  const detail = { ...baseDetail, yields, producing: { kind: 'Project', project: 'Gold' } as ProductionItem, production_stored: 11, production_cost: null, turns_to_complete: null };
+  const text = await render(cardWithCity(0, detail).view);
+  expect(text).toMatch(/Producing Gold project: \+\d+ Gold\/turn/);
+  expect(text).not.toContain('/0');
+});
+
 it('never shows production for a city you do not own (pillar 6: no hidden info)', async () => {
   // A foreign city's detail is null (the core only sends full detail for your own cities), but
   // the row must stay hidden even if a detail happened to be present.
