@@ -25,7 +25,8 @@ dialog.vh-sheet.sl-sheet[open] { display: flex; flex-direction: column; }
 /* Column heads: the empire, its VP, the pips. */
 .sl-col { padding: 8px 4px 6px !important; border-bottom: 1px solid var(--rule-2); text-align: center !important; }
 .sl-col > * { display: block; margin: 0 auto; }
-.sl-col .pf-roundel { margin-bottom: 3px; }
+/* The roundel's rings are box-shadows 4px wide that take no layout room: clear them above (rank numeral) and below (name). */
+.sl-col .pf-roundel { margin-top: 5px; margin-bottom: 7px; }
 .sl-rank { height: 11px; font: 600 10px/1 var(--display); color: var(--accent); }
 .sl-col-name { font: 600 12.5px/1.1 var(--display); color: var(--ink); max-width: 100%; overflow-wrap: normal; }
 .sl-ai-level { font: 600 10px/1.2 var(--sans); color: var(--ink-2); white-space: normal; text-wrap: balance; }
@@ -129,7 +130,7 @@ dialog.vh-sheet.sl-sheet[open] { display: flex; flex-direction: column; }
   .sl-win { font-size: 10.5px; }
   .sl-body { padding-bottom: 0; }
   .sl-col { padding-top: 2px !important; padding-bottom: 2px !important; }
-  .sl-col .pf-roundel { --rs: 22px !important; margin-bottom: 1px; }
+  .sl-col .pf-roundel { --rs: 22px !important; margin-top: 4px; margin-bottom: 5px; }
   .sl-rank { display: none !important; }
   .sl-col-name { font-size: 11.5px; }
   .sl-col-vp { font-size: 16px; margin-top: 1px; }
