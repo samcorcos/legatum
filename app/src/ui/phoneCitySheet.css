@@ -33,7 +33,6 @@
   :root .phone-sheet-body .city-panel .cp-meta { gap: 0 14px; font: 500 13px/1.3 var(--sans); color: var(--ink-2); }
   :root .phone-sheet-body .city-panel .cp-meta :is(.lbl, .cp-population) { font: 500 13px/1.3 var(--sans); letter-spacing: 0; color: var(--ink-2); text-transform: none; }
   :root .phone-sheet-body .city-panel .cp-meta b { font-weight: 600; color: var(--ink); }
-  :root .phone-sheet-body .cp-meta .cp-pop { display: inline-block; min-width: 0; padding: 0; border: 0; background: none; color: var(--ink); font-weight: 600; }
   /* The yields: one row of four quiet cells, no boxed rules above and below. */
   :root .phone-sheet-body .cp-yields { gap: 0; margin-top: 4px; border: 0; background: none; box-shadow: none; }
   :root .phone-sheet-body .cp-yield { border: 0; border-radius: 0; background: none; box-shadow: none; }
@@ -146,7 +145,10 @@
   :root .phone-sheet-body .pbar-track::after { content: none; }
   :root .phone-sheet-body .pbar-fill { border-radius: 3px; }
   :root .phone-sheet-body .cp-meta .cp-population { display: inline-flex; align-items: baseline; gap: 4px; }
-  :root .phone-sheet-body .cp-meta .cp-pop { margin: 0; }
+  :root:root .phone-sheet-body .cp-meta .cp-pop { align-self: center; width: 20px; height: 20px; margin: 0; border-radius: 4px; font: 600 12px/1 var(--sans); }
+  :root .phone-sheet-body .cp-meta .cp-population { align-items: center; }
+  :root:root .phone-sheet-body .cp-choose-title { min-height: 0; }
+  :root .phone-sheet-body .production-choose-block { margin-bottom: 0; padding-bottom: 0; }
 }
 
 @media (max-width: 699px) {
@@ -154,4 +156,11 @@
   :root:root .phone-sheet-body .cp-progress .pbar-label :is(.tip-trigger, [data-tip-static='true']) { min-height: 0; }
   /* A queued card's order number: a small ink roundel under its picture. */
   :root .phone-sheet-body .production-choice .prod .queue-badge { left: 14px; bottom: 6px; min-width: 20px; height: 20px; border: 0; border-radius: 10px; background: var(--primary-bg); color: var(--primary-ink); font: 600 12px/20px var(--sans); text-align: center; }
+}
+
+@media (max-width: 699px) {
+  /* Headings, cards and blocks share one left edge: the sheet's own padding. */
+  :root .phone-sheet-body .city-panel :is(.prod-list, .cp-block) { padding-inline: 0; }
+  :root .phone-sheet-body .city-panel .prod-list { gap: 0; }
+  :root:root .phone-sheet-body .city-panel .cp-sub { margin-inline: 0; }
 }
