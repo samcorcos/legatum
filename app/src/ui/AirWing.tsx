@@ -129,7 +129,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
   };
   const noTarget = noTargetReason(view, city, plane.kind, orders);
   const hint = state.kind === 'ordered'
-    ? (state.order.type === 'AirStrike' ? `Strikes ${struck(state.order.target)}.`
+    ? (state.order.type === 'AirStrike' ? `Strikes ${struck(state.order.target)}. You see the ${RULES.reconRadius} tiles around it next turn.`
       : state.order.type === 'AirRecon' ? `Scouts the tile ${distance(state.order.target, city.pos)} tiles ${bearing(city.pos, state.order.target)}: you see the ${RULES.reconRadius} tiles around it next turn only, so a strike can be ordered then.${fighter ? ' It still guards this turn.' : ''}`
       : <Amounts text={describeOrder(state.order, view)} />)
     : state.kind === 'ready'

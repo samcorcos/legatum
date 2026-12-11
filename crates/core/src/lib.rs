@@ -127,7 +127,8 @@ pub mod rules;
 /// 128: Triumph World Age cards also accept veteran aircraft (#1334). Retiring an aircraft removes it from its hangar and releases its strategic supply. Save shape is unchanged.
 /// 129: Aircraft can be disbanded, releasing their hangar slot and strategic supply (#1338). Save shape is unchanged.
 /// 130: Switching a city's build from a unit to a newer form of it along its upgrade line carries the progress over instead of banking it with the old form (#1342). Save shape is unchanged.
-pub const RULES_VERSION: u32 = 130;
+/// 131: A valid air strike also scouts its target like `Order::AirRecon` (#1477): `rules::air::resolve_ranged_phase` records an `AirRecon` reveal of the tiles within `data::RECON_RADIUS` of each valid strike's target for the next turn, landed or intercepted, so a follow-up strike needs no separate Recon. Save shape is unchanged.
+pub const RULES_VERSION: u32 = 131;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;
