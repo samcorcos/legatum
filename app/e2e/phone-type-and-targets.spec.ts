@@ -138,8 +138,14 @@ for (const name of PHONES) test.describe(`phone type and touch targets on ${name
     await expect(page.locator('.phone-sheet')).toBeVisible();
     await page.waitForTimeout(400);
     problems.push(...await audit(page, 'This Turn'));
-    await page.locator('.phone-sheet-grip').tap();
-    problems.push(...await auditScrolling(page, 'This Turn tall'));
+    // A short sheet whose content all shows offers no taller form (its handle is put away).
+    if (await page.locator('.phone-sheet-grip').getAttribute('data-fits') === null) {
+      await page.locator('.phone-sheet-grip').tap();
+      problems.push(...await auditScrolling(page, 'This Turn tall'));
+    } else {
+      await expect(page.locator('.phone-sheet-grip')).toBeHidden();
+      expect(await page.locator('.phone-sheet-body').evaluate((e) => e.scrollHeight <= e.clientHeight + 1)).toBe(true);
+    }
     await page.locator('.phone-sheet-close').tap();
 
     // The Lens, open.
