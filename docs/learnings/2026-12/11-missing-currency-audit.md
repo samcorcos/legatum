@@ -14,8 +14,9 @@ found these leaks after the Egypt build-list fix:
 - **A tech card line that mixes two yields.** Iron Working's Deep Mine line named Copper's Gold and
   Iron's Production in one string tagged `Other`, so neither faction filter removed it. Each now
   reads only its half.
-- **Border growth.** Tile claims scored Gold for the Inca and Production for Egypt, pulling borders
-  toward tiles that paid them nothing (rules 135, `economy::owner_tile_potential`).
+- **Border growth.** Tile claims scored Gold for the Inca, pulling borders toward tiles that paid
+  them nothing (rules 135, `economy::owner_tile_potential`). Egypt's claims still score Production;
+  dropping it would change Egypt's borders and needs its own measured change.
 - **A refusal worded in the missing currency.** Leaving an Alliance early costs Gold; the Inca got
   "costs 120 Gold; you have 0". It now says they can't, and why.
 

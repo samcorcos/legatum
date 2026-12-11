@@ -1351,3 +1351,57 @@ fn the_inca_pay_the_tribute_in_food_and_their_cities_do_not_grow_until_it_is_pai
     let c = &resumed.cities[&city];
     assert!(c.food_stored > stored || c.population > after.cities[&city].population);
 }
+
+#[test]
+fn a_city_with_banked_food_above_its_threshold_does_not_grow_while_the_food_tribute_runs() {
+    let mut s = card_game(Objective::Tribute, 2, 2);
+    s.player_mut(P0).faction = Faction::Inca;
+    s.player_mut(P0).gold = 0;
+    let city = capital(&s, P0);
+    let (mut after, _) = turn(&s, vec![pay(2)]);
+    assert!(after.player(P0).food_tribute.is_some());
+    // Bank more Food than the next growth needs.
+    let threshold = crate::economy::growth_threshold(&after, &after.cities[&city]).total;
+    after.cities.get_mut(&city).unwrap().food_stored = threshold + 5;
+    let pop = after.cities[&city].population;
+    let (next, events) = turn(&after, Vec::new());
+    assert!(spare_food(&after, P0) > 0, "the capital has a surplus");
+    let c = &next.cities[&city];
+    assert_eq!(
+        (c.population, c.food_stored),
+        (pop, threshold + 5),
+        "{events:?}"
+    );
+    assert!(
+        !events
+            .iter()
+            .any(|e| matches!(e, Event::CityGrew { city: id, .. } if *id == city))
+    );
+}
+
+#[test]
+fn a_food_tribute_being_paid_keeps_the_price_it_was_ordered_at_when_a_new_age_begins() {
+    let mut s = card_game(Objective::Tribute, 2, 2);
+    s.player_mut(P0).faction = Faction::Inca;
+    s.player_mut(P0).gold = 0;
+    let (mut after, _) = turn(&s, vec![pay(2)]);
+    assert_eq!(after.player(P0).food_tribute.unwrap().price, 320);
+    // A rival reveals the next Age: the open card's price rises for everyone else.
+    let now = after.turn;
+    after.player_mut(P1).eras.insert(
+        3,
+        EraRecord {
+            entered: now,
+            base: Default::default(),
+            scored: None,
+        },
+    );
+    assert_eq!(price_now(&after, 2).unwrap().1, Price::Gold { amount: 450 });
+    assert_eq!(price_for(&after, P0, 2).unwrap().1, Price::Food { amount: 320 });
+    let view = crate::player_view(&after, P0);
+    let card = view.eras.iter().find(|e| e.era == 2).unwrap();
+    assert_eq!(
+        card.objectives[0].text,
+        "Tribute: pay 320 Food. Your cities don't grow until it is paid"
+    );
+}

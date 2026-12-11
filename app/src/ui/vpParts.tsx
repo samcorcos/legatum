@@ -65,9 +65,9 @@ function EraObjectiveRow({ model, o, scored, era }: { model: VpModel; o: EraObje
   const count = card && card.status !== 'scored' ? progressWords(card) : null;
   const status = !card || card.status === 'scored' ? null
     : card.status === 'ready' ? 'You can pay this now'
-    : card.status === 'queued' ? 'Paid when the turn ends'
+    : card.status === 'queued' ? card.price?.price === 'Food' ? 'Payment starts when the turn ends' : 'Paid when the turn ends'
     : card.status === 'met' ? 'Met: scores when the turn ends'
-    : card.status === 'paying' ? 'Your Science is going to it; research waits'
+    : card.status === 'paying' ? card.price?.price === 'Food' ? "Your surplus Food is going to it; your cities don't grow" : 'Your Science is going to it; research waits'
     : card.blocker ? `${card.blocker}.` : null;
   const next = card ? nextPriceLine(card) : null;
   const turn = mineDone && view ? scoredCard(view, era)?.turn : undefined;

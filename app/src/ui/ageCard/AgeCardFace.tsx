@@ -66,7 +66,7 @@ export function AgeCardFace({ card, onPay, onCancel, refusal }: AgeCardFaceProps
       <VpHex vp={card.vp} /><span>{payLabel(card)}</span>
     </button>}
     {card.status === 'queued' && <p className="agc-queued" data-testid="age-card-queued">
-      <span><Icon name="ui-check" size={12} className="ui-mark" /> <b>Paid when the turn ends</b></span>
+      <span><Icon name="ui-check" size={12} className="ui-mark" /> <b>{card.price?.price === 'Food' ? 'Payment starts when the turn ends' : 'Paid when the turn ends'}</b></span>
       {onCancel && <button type="button" className="link" onClick={onCancel}>Cancel</button>}
     </p>}
     {card.status === 'met' && <p className="agc-queued"><span><Icon name="ui-check" size={12} className="ui-mark" /> <b>+{vpWords(card.vp)} when the turn ends</b></span></p>}

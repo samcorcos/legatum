@@ -1670,17 +1670,17 @@ pub(crate) fn process_cities_recorded(
                 });
             }
         } else if !egypt || !gate_open {
-            // An Inca Tribute in Food takes the city's surplus instead of growth.
+            // An Inca Tribute in Food takes the city's surplus instead of growth: while it runs
+            // a city with a surplus neither stores Food nor grows, even with Food banked above
+            // its threshold; a city short of Food still eats into its store and can starve.
             let owner = state.cities[id].owner;
-            let tribute = if state.player(owner).food_tribute.is_some() {
-                surplus
+            if let Some(t) = state.player_mut(owner).food_tribute.as_mut()
+                && surplus > 0
+            {
+                t.paid = t.paid.saturating_add(surplus as u32);
             } else {
-                0
-            };
-            if let Some(t) = state.player_mut(owner).food_tribute.as_mut() {
-                t.paid = t.paid.saturating_add(tribute as u32);
+                grew = grow(state, *id, y.food, events);
             }
-            grew = grow(state, *id, y.food - tribute, events);
         }
         // Occupation lock: a frozen city's Production is lost, not banked.
         if super::occupation::city_freeze(state, &state.cities[id]).is_none()

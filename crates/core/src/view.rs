@@ -2647,7 +2647,12 @@ pub fn player_view_cached(
                 let in_kind = |p: Option<objectives::Price>| {
                     p.map(|p| objectives::price_in_kind(state, me, p))
                 };
-                let (price, next) = (in_kind(o.price.clone()), in_kind(o.next_price.clone()));
+                // `price_for` also keeps a Food Tribute being paid at the price it was ordered at.
+                let price = match objectives::price_for(state, me, e.era) {
+                    Some((card, p)) if card == o.objective && o.price.is_some() => Some(p),
+                    _ => in_kind(o.price.clone()),
+                };
+                let next = in_kind(o.next_price.clone());
                 if price != o.price {
                     if let Some(p) = &price {
                         o.text = o.objective.describe(p.clone());

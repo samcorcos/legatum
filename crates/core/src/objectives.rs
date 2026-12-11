@@ -478,6 +478,13 @@ pub fn price_in_kind(state: &GameState, p: PlayerId, price: Price) -> Price {
 /// `price_now` as empire `p` pays it (`price_in_kind`).
 pub fn price_for(state: &GameState, p: PlayerId, era: u8) -> Option<(Objective, Price)> {
     let (card, price) = price_now(state, era)?;
+    // A Food Tribute being paid keeps the price fixed when it was ordered, as the Treatise does.
+    if let Some(t) = state.player(p).food_tribute
+        && t.era == era
+        && matches!(price, Price::Gold { .. })
+    {
+        return Some((card, Price::Food { amount: t.price }));
+    }
     Some((card, price_in_kind(state, p, price)))
 }
 
