@@ -653,6 +653,32 @@ fn raiders_attack_an_unwalled_city_but_bleed_a_walled_one_from_outside_its_fire(
 }
 
 #[test]
+fn a_ranged_raider_closes_in_until_barbarians_can_see_the_city() {
+    let mut s = peaceful();
+    let c = city(&mut s, 0, hex(5, 5), 2);
+    let (_, raider) = raid_on(&mut s, c, hex(10, 8), UnitKind::RocketArtillery, hex(8, 5));
+    assert_eq!(hex(8, 5).distance(hex(5, 5)), 3);
+    let mut sight = BitSet::new(s.map.tiles.len());
+    let plan = |sight: &BitSet| {
+        let r = Raider {
+            sight,
+            id: raider,
+            home: Some(hex(10, 8)),
+            raid: Some(c),
+        };
+        super::raider_plan(&s, &r, &mut BTreeSet::new())
+    };
+    // Unseen at range 3: no shot that the turn would reject; it closes to the prowl distance.
+    match plan(&sight) {
+        Act::Goto(h) => assert_eq!(h.distance(hex(5, 5)), RAID_PROWL),
+        other => panic!("expected a move toward the city, got {other:?}"),
+    }
+    // Once barbarians see the city, it shoots from where it stands.
+    sight.set(s.map.index(hex(5, 5)).unwrap());
+    assert_eq!(plan(&sight), Act::Shoot(hex(5, 5)));
+}
+
+#[test]
 fn pillage_pays_the_camp_and_a_hurt_raider_falls_back_home() {
     let mut s = peaceful();
     let c = city(&mut s, 0, hex(5, 5), 2);
@@ -695,6 +721,58 @@ fn pillage_pays_the_camp_and_a_hurt_raider_falls_back_home() {
         super::raider_plan(&t, &r, &mut BTreeSet::new()),
         Act::Pillage
     );
+}
+
+#[test]
+fn scout_pillage_is_not_ordered_for_a_wounded_orphan() {
+    let mut s = peaceful();
+    let c = city(&mut s, 0, hex(5, 5), 2);
+    let farm = hex(2, 5);
+    improved(&mut s, c, farm, ImprovementKind::Farm);
+    let orphan = spawn(&mut s, UnitKind::Scout, farm);
+    s.units.get_mut(&orphan).unwrap().hp = RETREAT_HP - 1;
+
+    let (next, events) = run(&s, &no_orders());
+    assert!(!next.map.get(farm).unwrap().pillaged);
+    assert!(!events.iter().any(|event| matches!(
+        event,
+        Event::OrderFailed { player, .. } if player.is_barbarian()
+    )));
+
+    s.units.get_mut(&orphan).unwrap().kind = UnitKind::Spearman;
+    let (next, _) = run(&s, &no_orders());
+    assert!(next.map.get(farm).unwrap().pillaged);
+    assert!(next.units[&orphan].hp > RETREAT_HP - 1);
+}
+
+#[test]
+fn scout_pillage_is_not_planned_on_a_healthy_raid() {
+    let mut s = peaceful();
+    let c = city(&mut s, 0, hex(5, 5), 2);
+    let city = s.cities.get_mut(&c).unwrap();
+    city.buildings.insert(BuildingKind::Walls);
+    city.walls_level = 1;
+    let mine = hex(1, 5);
+    improved(&mut s, c, mine, ImprovementKind::Mine);
+    let raider = spawn(&mut s, UnitKind::Scout, hex(9, 5));
+    let plan = |s: &GameState| {
+        raid_plan(
+            s,
+            &s.units[&raider],
+            &s.cities[&c],
+            true,
+            &mut BTreeSet::new(),
+        )
+    };
+
+    assert_ne!(plan(&s), Act::Goto(mine));
+    s.units.get_mut(&raider).unwrap().pos = mine;
+    assert_ne!(plan(&s), Act::Pillage);
+
+    s.units.get_mut(&raider).unwrap().kind = UnitKind::Spearman;
+    assert_eq!(plan(&s), Act::Pillage);
+    s.units.get_mut(&raider).unwrap().pos = hex(9, 5);
+    assert_eq!(plan(&s), Act::Goto(mine));
 }
 
 #[test]

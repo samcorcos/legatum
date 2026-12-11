@@ -460,6 +460,7 @@ pub fn describe(state: &GameState, order: &Order) -> (String, String) {
         Order::UpgradeSiege { unit: u } => (unit(u), "buy Siege".into()),
         Order::PromoteUnit { unit: u, perk } => (unit(u), format!("promote {perk:?}")),
         Order::RenameUnit { unit: u, name } => (unit(u), format!("rename to {name}")),
+        Order::SetCampaign { unit: u, city } => (unit(u), format!("campaign {city:?}")),
         Order::Pillage { unit: u } => (unit(u), "pillage".into()),
         Order::SetAutomation {
             unit: u,

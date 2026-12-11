@@ -1423,6 +1423,10 @@
     "2776 AD"
   ],
   "campClearGold": 50,
+  "campaignGatherRadius": 3,
+  "campaignPreparedPercent": 25,
+  "campaignPreparedTurns": 2,
+  "campaignStallTurns": 2,
   "captureResistanceTurns": 6,
   "celtsSackGoldPerPopulation": 60,
   "celtsWarbandFeedGold": 6,

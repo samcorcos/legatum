@@ -368,6 +368,10 @@ export interface UnitView {
   goto: Hex | null;
   path?: Hex[];
   automation?: Automation | null;
+  /** Owner-only: the enemy city this unit's campaign targets (core `campaigns`). */
+  campaign?: CityId | null;
+  /** Owner-only: this turn's attacks gain the Prepared assault bonus. */
+  prepared?: boolean;
   standing_order?: StandingOrder | null;
   /** Owner-only request for a new decision, even while fortified. */
   needs_orders?: boolean;
@@ -1187,7 +1191,21 @@ export interface ArmyContribution {
   value: number;
 }
 
+/** Core `campaigns::CampaignView`: one of this player's open campaigns. */
+export interface CampaignView {
+  city: CityId;
+  started: number;
+  /** Members that joined and have died. */
+  lost: number;
+  gathered: boolean;
+  /** Turns of Prepared assault still to come. */
+  prepared_left: number;
+}
+export type CampaignEnd = 'Taken' | 'Lost' | 'Peace' | 'Defeated' | 'CalledOff';
+
 export interface PlayerView {
+  /** Only this player's open campaigns. */
+  campaigns?: CampaignView[];
   /** Extra Gold per turn if this empire gains one city. */
   added_city_upkeep?: number;
   army_breakdown?: ArmyContribution[];
@@ -1360,6 +1378,8 @@ export type Order =
   | { type: 'WithdrawProposal'; proposal: number }
   | { type: 'SetAutomation'; unit: UnitId; automation: Automation | null; path?: Hex[]; stop_reason?: ExploreStopReason | null }
   | { type: 'SetAutoFire'; unit: UnitId; enabled: boolean; target?: Hex | null }
+  /** Free action: join a campaign against an enemy city (`city`) or leave it (`null`); the unit keeps its one order. */
+  | { type: 'SetCampaign'; unit: UnitId; city: CityId | null }
   | { type: 'MoveUnit'; unit: UnitId; to: Hex }
   | { type: 'MoveUnitPath'; unit: UnitId; to: Hex; path: Hex[]; stop_on_block?: boolean }
   /** `until_healed`: rest like Sleep, then wake and ask for orders the turn HP is full. */
@@ -1484,6 +1504,8 @@ export type Event =
   | { type: 'UnitAwakened'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; at: Hex }
   | { type: 'UnitHealed'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; at: Hex }
   | { type: 'AutomationStopped'; unit: UnitId; owner: PlayerId; at: Hex; reason: ExploreStopReason }
+  | { type: 'CampaignEnded'; owner: PlayerId; city: CityId; city_name: string; reason: CampaignEnd; turns: number; lost: number; army?: UnitId[] }
+  | { type: 'CampaignStalled'; owner: PlayerId; city: CityId; city_name: string }
   | { type: 'UnitMoved'; unit: UnitId; owner: PlayerId; from: Hex | null; to: Hex | null }
   | { type: 'MoveBlocked'; unit: UnitId; owner: PlayerId; at: Hex | null; toward: Hex | null; reason: string }
   | { type: 'CityReinforced'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; city: CityId; at: Hex }

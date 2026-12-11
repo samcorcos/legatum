@@ -5,7 +5,9 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
-**Rules 131 (2026-12-11).** Queued Walls upgrades (#1473; `combat.md`): a production plan can hold one Upgrade Walls per stack left to +50% (the `SetProductionQueue` check counts each queued copy toward `data::MAX_WALL_UPGRADES`; more copies are refused instead of being skipped later), and buying Upgrade Walls removes only the bought copy from the plan instead of every queued copy. Save shape is unchanged; version-130 saves are refused as usual.
+**Rules 132 (2026-12-11).** Queued Walls upgrades (#1473; `combat.md`): a production plan can hold one Upgrade Walls per stack left to +50% (the `SetProductionQueue` check counts each queued copy toward `data::MAX_WALL_UPGRADES`; more copies are refused instead of being skipped later), and buying Upgrade Walls removes only the bought copy from the plan instead of every queued copy. Save shape is unchanged; version-131 saves are refused as usual.
+
+**Rules 131 (2026-12-10).** Player campaigns (#1431; `turn-and-orders.md`): `Order::SetCampaign` (a free action), `Unit.campaign` / `Unit.prepared`, `Player.campaigns`, `Event::CampaignEnded` / `CampaignStalled`, and the Prepared assault bonus. A save with no campaign has the same shape as before; version-130 saves are refused as usual.
 
 **Rules 130 (2026-12-10).** Switching the active unit to a newer form of it along its upgrade line keeps its progress (#1342; `cities-and-production.md`). Save shape is unchanged; version-129 saves are refused as usual.
 

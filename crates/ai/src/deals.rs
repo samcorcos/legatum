@@ -219,17 +219,24 @@ pub const GPT_DISCOUNT_PERCENT: i32 = 80;
 pub const TRADE_INCOMING_GPT_PERCENT: i32 = 70;
 /// Standalone Trade outgoing GPT valuation (100%: 30 lump Gold per 1 GPT over 30 turns).
 pub const TRADE_OUTGOING_GPT_PERCENT: i32 = 100;
+// What one Production a turn is worth over a 30-turn lease, in lump-sum Gold: 30 turns at the
+// tile score's exchange rate (Production 3 : Gold 2, so 1.5 Gold per Production) is 45 Gold. The
+// bid sits just under it and the ask just over it, so both sides of a lease gain: an idle Iron
+// building worth 3-4 Production a turn is bid 120-160 Gold (4-5 Gold a turn), not 36-48.
+
 /// Lump-sum Gold per Production/turn of unmet demand the AI will bid for a 30-turn resource lease.
-const RESOURCE_BUY_GOLD_PER_PPT: i32 = 12;
-/// Maximum lump-sum Gold bid per unit of strategic supply.
-const MAX_RESOURCE_BUY_UNIT_GOLD: i32 = 90;
+const RESOURCE_BUY_GOLD_PER_PPT: i32 = 40;
+/// Maximum lump-sum Gold bid per unit of strategic supply (a Research Lab's 6 Production a turn).
+const MAX_RESOURCE_BUY_UNIT_GOLD: i32 = 240;
 /// Lump-sum Gold per Production/turn of opportunity loss the AI asks when exporting strategic supply
 /// (strictly above `RESOURCE_BUY_GOLD_PER_PPT` so `bid < ask` holds in every state).
-const RESOURCE_SELL_GOLD_PER_PPT: i32 = 20;
-/// Minimum lump-sum Gold per unit the AI asks when exporting strategic supply to a non-ally.
-pub const RESOURCE_ASK_FLOOR_GOLD: i32 = 30;
-/// Friendly ask discount for a peaceful Ally (75%: still strictly above `RESOURCE_BUY_GOLD_PER_PPT`).
-const ALLY_ASK_DISCOUNT_PERCENT: i32 = 75;
+const RESOURCE_SELL_GOLD_PER_PPT: i32 = 50;
+/// Minimum lump-sum Gold per unit the AI asks when exporting strategic supply to a non-ally: one
+/// Production a turn at the ask rate (spare supply today can still feed a building started later).
+pub const RESOURCE_ASK_FLOOR_GOLD: i32 = RESOURCE_SELL_GOLD_PER_PPT;
+/// Friendly ask discount for a peaceful Ally (85%: 42 Gold per Production a turn and a 42 Gold
+/// floor, both still strictly above `RESOURCE_BUY_GOLD_PER_PPT`).
+const ALLY_ASK_DISCOUNT_PERCENT: i32 = 85;
 /// Maximum share of free Gold an AI spends on a standalone Trade (buying resources or lending).
 const TRADE_PAY_PERCENT: i32 = 25;
 const TRADE_PAY_MAX: i32 = 200;
@@ -2823,6 +2830,8 @@ mod tests {
         spawn_unit(&mut s, p0, UnitKind::Spearman, Hex::from_offset(3, 11));
         spawn_unit(&mut s, p1, UnitKind::Spearman, Hex::from_offset(10, 11));
         s.turn = 6; // divisible by TRADE_SELL_EVERY_TURNS (3)
+        // A Forge's lease is worth ~120 Gold; give P1 a treasury that can pay it.
+        s.players[1].gold = 2000;
         visibility::update_explored(&mut s);
 
         // P0 proactively offers to sell 1 spare Iron to P1.
@@ -2845,7 +2854,9 @@ mod tests {
         let v1 = player_view(&s, p1);
         let p1_planner = planner(&v1);
         assert!(supply_value::unmet(&v1, Resource::Iron) > 0);
-        assert!(p1_planner.resource_buy_gold(Resource::Iron, 1) > 0);
+        // An idle Iron user is priced at Iron's best building (University, worth 4 Production a
+        // turn): 4 x 40 = 160 Gold for the 30 turns, not the old 48 Gold no sensible seller takes.
+        assert_eq!(p1_planner.resource_buy_gold(Resource::Iron, 1), 160);
         let buy_offers = p1_planner.plan_trade_offers(&BTreeSet::new());
         let buy = buy_offers
             .iter()
@@ -3031,6 +3042,8 @@ mod tests {
                 }],
             );
         }
+        // A lease is worth ~120 Gold; give P0 a treasury that can pay it.
+        s.players[0].gold = 2000;
         let (s_offers, _) = rules::resolve_turn(&s, &orders);
         let v_offers = player_view(&s_offers, p0);
         let mut p = planner(&v_offers);

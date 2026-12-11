@@ -204,6 +204,9 @@ export function unitsNeedingOrders(view: PlayerView, orders: Order[]): UnitView[
       if (u.owner !== view.me) return false;
       const pending = pendingUnitOrder(orders, u.id);
       if (pending) return pending.type === 'SetAutomation' && !pending.automation && !pending.path?.length;
+      // A campaign's members take their orders from it (campaigns.ts).
+      const joined = orders.findLast((o) => o.type === 'SetCampaign' && o.unit === u.id);
+      if (joined?.type === 'SetCampaign' ? joined.city !== null : (u.campaign ?? null) !== null) return false;
       return u.standing_order === 'AutoFire' ? false : u.needs_orders || (!u.automation && !u.goto && !u.standing_order);
     })
     .sort((a, b) => a.id - b.id);
@@ -353,6 +356,8 @@ export function describeOrder(o: Order, view: PlayerView): string {
       return `${unit(o.unit)}: promote (${perkName(o.perk)})`;
     case 'RenameUnit':
       return `${unit(o.unit)}: rename to ${o.name}`;
+    case 'SetCampaign':
+      return `${unit(o.unit)}: ${o.city === null ? 'leave its campaign' : `join the campaign of ${city(o.city)}`}`;
     case 'Raze':
       return `Raze ${city(o.city)}`;
     case 'Pillage': {

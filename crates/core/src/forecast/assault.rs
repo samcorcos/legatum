@@ -208,6 +208,14 @@ fn class_bonuses(view: &PlayerView, u: &UnitView, d: &UnitView, ranged: bool) ->
                 u.kind,
                 ranged,
                 d.owner.is_barbarian(),
+            )
+            + crate::campaigns::prepared_bonus(
+                off,
+                view.faction_of(u.owner),
+                view.made_by(u),
+                u.kind,
+                ranged,
+                u.prepared,
             );
     let defense =
         combat::fight_class_bonus_for_rules(off, view.made_by(d), d.kind, u.kind, false, ranged).1

@@ -599,13 +599,17 @@ pub(crate) fn validate_unit_order(
     }
 }
 
+pub(super) fn pillage_capable(kind: UnitKind) -> bool {
+    is_military(kind) && kind != UnitKind::Scout
+}
+
 /// Why `u` cannot pillage the tile it stands on, or `None` when it can.
 pub fn pillage_blocker(
     state: &GameState,
     player: PlayerId,
     u: &crate::state::Unit,
 ) -> Option<String> {
-    if !is_military(u.kind) || u.kind == UnitKind::Scout {
+    if !pillage_capable(u.kind) {
         return Some("only land military units (not Scouts) can pillage".into());
     }
     if let Some(reason) = super::occupation::refusal(state, u) {
@@ -993,6 +997,33 @@ pub fn apply_unit_orders(
                 Ok(clean) => {
                     state.units.get_mut(id).expect("unit").name = Some(clean);
                 }
+            }
+        }
+    }
+    // Campaign membership is a free action (`campaigns`): it resolves before the unit orders and
+    // never uses the unit's one order this turn.
+    for (&player, os) in orders {
+        let team = state.team_of(player);
+        let at_war_now: BTreeSet<TeamId> = declared
+            .iter()
+            .filter_map(|(a, b)| (*a == team).then_some(*b))
+            .collect();
+        let mut joined = BTreeSet::new();
+        for order in os.iter() {
+            let Order::SetCampaign { unit, city } = order else {
+                continue;
+            };
+            let fail = |reason: String| Event::OrderFailed { player, reason };
+            if !joined.insert(*unit) {
+                events.push(fail(format!(
+                    "Unit {} already had a campaign order this turn; extra order ignored",
+                    unit.0
+                )));
+                continue;
+            }
+            match crate::campaigns::check(state, player, *unit, *city, &at_war_now) {
+                Ok(()) => crate::campaigns::apply(state, player, *unit, *city),
+                Err(reason) => events.push(fail(reason)),
             }
         }
     }

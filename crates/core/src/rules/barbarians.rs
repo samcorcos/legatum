@@ -800,7 +800,10 @@ fn raider_plan(state: &GameState, r: &Raider, claimed: &mut BTreeSet<Hex>) -> Ac
     }
     // Hurt: a Farm or Pasture underfoot heals; otherwise fall back to the camp and heal there.
     if hurt {
-        if pillageable(state, u.pos) && pillage_heals(state, u.pos) {
+        if super::units::pillage_capable(u.kind)
+            && pillageable(state, u.pos)
+            && pillage_heals(state, u.pos)
+        {
             return Act::Pillage;
         }
         return match r.home {
@@ -821,7 +824,7 @@ fn raider_plan(state: &GameState, r: &Raider, claimed: &mut BTreeSet<Hex>) -> Ac
         .and_then(|c| state.cities.get(&c))
         .filter(|c| !spares(state, c.owner))
     {
-        return raid_plan(state, u, c, claimed);
+        return raid_plan(state, u, c, seen(c.pos), claimed);
     }
     // Roam near home (or wander if homeless), away from cities.
     let center = r.home.unwrap_or(u.pos);
@@ -868,13 +871,15 @@ fn clear_shot(state: &GameState, u: &crate::state::Unit, to: Hex) -> bool {
 }
 
 /// A raider on its raid, healthy. A city whose Walls can't fire (none, or breached) is
-/// attacked: melee units break in when the odds allow, ranged units shoot it. A walled city is
+/// attacked: melee units break in when the odds allow, ranged units shoot it once barbarians
+/// can see it (`city_seen`; otherwise they close to the prowl distance first). A walled city is
 /// bled instead: raiders pillage its improved tiles, out of its Walls' reach where they can,
 /// and wait just outside that reach otherwise.
 fn raid_plan(
     state: &GameState,
     u: &crate::state::Unit,
     city: &City,
+    city_seen: bool,
     claimed: &mut BTreeSet<Hex>,
 ) -> Act {
     let stats = data::unit_stats(u.kind);
@@ -885,7 +890,11 @@ fn raid_plan(
     if !walled {
         let d = city.pos.distance(u.pos);
         if stats.ranged > 0 {
-            if city.hp > 0 && (1..=stats.range).contains(&d) && clear_shot(state, u, city.pos) {
+            if city_seen
+                && city.hp > 0
+                && (1..=stats.range).contains(&d)
+                && clear_shot(state, u, city.pos)
+            {
                 return Act::Shoot(city.pos);
             }
         } else if d <= stats.moves {
@@ -908,29 +917,31 @@ fn raid_plan(
             }
         }
     }
-    // Pillage underfoot when it is safe from the Walls (or it heals).
-    if pillageable(state, u.pos) && (!under_fire(state, u.pos) || pillage_heals(state, u.pos)) {
-        return Act::Pillage;
-    }
-    // Walk to the nearest unclaimed improvement of the raided city, out of its Walls' reach.
-    let target = state
-        .map
-        .tiles
-        .iter()
-        .enumerate()
-        .filter(|(_, t)| t.city == Some(city.id))
-        .map(|(i, _)| state.map.hex_at(i))
-        .filter(|h| {
-            !claimed.contains(h)
-                && pillageable(state, *h)
-                && passable(state, *h)
-                && !under_fire(state, *h)
-                && state.units_at(*h).next().is_none()
-        })
-        .min_by_key(|h| (h.distance(u.pos), *h));
-    if let Some(t) = target {
-        claimed.insert(t);
-        return Act::Goto(t);
+    if super::units::pillage_capable(u.kind) {
+        // Pillage underfoot when it is safe from the Walls (or it heals).
+        if pillageable(state, u.pos) && (!under_fire(state, u.pos) || pillage_heals(state, u.pos)) {
+            return Act::Pillage;
+        }
+        // Walk to the nearest unclaimed improvement of the raided city, out of its Walls' reach.
+        let target = state
+            .map
+            .tiles
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| t.city == Some(city.id))
+            .map(|(i, _)| state.map.hex_at(i))
+            .filter(|h| {
+                !claimed.contains(h)
+                    && pillageable(state, *h)
+                    && passable(state, *h)
+                    && !under_fire(state, *h)
+                    && state.units_at(*h).next().is_none()
+            })
+            .min_by_key(|h| (h.distance(u.pos), *h));
+        if let Some(t) = target {
+            claimed.insert(t);
+            return Act::Goto(t);
+        }
     }
     // Nothing left to take: prowl just outside the Walls' reach (or at the old distance).
     let prowl = if walled {
