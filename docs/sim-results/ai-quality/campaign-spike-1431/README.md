@@ -83,7 +83,7 @@ Before player controls ship, phase 2 should add these to the grid: a hills row, 
 
 ## Phase 2: player campaigns (rules 131)
 
-The start forecast was dropped: campaigns are a late-game convenience for an army already strong enough, so the game does not predict the outcome. The phase 2 rows (hills, river, 4-unit screen) were not added; the lab is still the flat 144-battle grid at 2x or more with no bystander, plus the below-2x cells.
+The start forecast was dropped: campaigns are a late-game convenience for an army already strong enough, so the game does not predict the outcome. The phase 2 rows (hills, river, 4-unit screen) were not added at the time (they are now: see "Hills, river and 4-unit screens" below); the lab was still the flat 144-battle grid at 2x or more with no bystander, plus the below-2x cells.
 
 Campaign members now join through `campaigns::apply` and keep the core's campaign record, so the lab measures the **Prepared assault** bonus (+25% base strength on attacks for the first 2 turns of fighting, once the army has gathered within 3 tiles). `combat_lab --campaign-compare --no-prepared` turns the bonus off.
 
@@ -111,3 +111,30 @@ Hard's planner could keep a campaign member back as a city's garrison (a `SkipUn
 | Idle members march | 93.8% | 0.42 |
 
 Below 2x: 46.9% captured (was 48.6%), 2.25 units lost (was 2.10). Within one or two battles of 144 either way; the change is for members the planner left standing, which the lab's open-field starts rarely produce.
+
+## Hills, river and 4-unit screens (2026-12-11, #1476)
+
+`combat_lab --campaign-compare` now takes `--campaign-ground flat,hills,river`, `--campaign-sizes` and `--campaign-screens`. The defaults (flat, armies of 6 and 8, screens of 0 and 2) are the 576 cells above and give the same numbers (93.1% capture, 0.37 lost at 2x or more with no bystander). The new rows:
+
+`combat_lab --campaign-compare DIR --repeats 1 --campaign-ground hills,river --campaign-sizes 6,8,12 --campaign-screens 0,2,4` (2,592 battles, about a minute on 4 cores, master `5289425b9`, rules 137). Summary in [`hills-river-screen4.json`](hills-river-screen4.json). Hills: the city and its ring stand on Hills. River: a river one column west of the city, crossed only at a two-tile ford. The 4-unit screen counts in the crude ratio, so 2x or more with it needs the 12-unit armies.
+
+Capture / units lost per battle, ratio 2 or more unless the row says otherwise:
+
+| Cells | Battles | Hard planner (`ai`) | Campaign | Storm |
+| --- | --- | --- | --- | --- |
+| Hills, no Walls | 360 | 19.4% / 0.41 | 40.0% / 0.56 | 96.7% / 0.57 |
+| Hills, walled | 252 | 8.3% / 1.15 | 23.0% / 2.35 | 75.4% / 2.23 |
+| River, no Walls | 360 | 66.1% / 0.62 | 85.3% / 0.94 | 80.6% / 1.29 |
+| River, walled | 252 | 21.0% / 2.17 | 18.3% / 3.60 | 0.8% / 4.38 |
+| 4-unit screen, 2x or more | 72 | 27.8% / 0.56 | 55.6% / 0.53 | 87.5% / 0.79 |
+| 4-unit screen, below 2x | 792 | 6.7% / 1.61 | 16.2% / 3.50 | 46.2% / 3.77 |
+
+What it shows:
+
+- **A campaign against a hill city mostly stalls.** On flat ground the campaign takes 93% at 2x; on Hills with no Walls it takes 40%, while walking every unit in (storm) takes 97% for about the same losses. In a traced battle (`--trace ancient-generic-mixed6-w0-g1m-hp200-hills-d6-scout0 1000 campaign --campaign-mode`), six full-health units reach the city's ring on turn 3 against one Spearman and then all get `SkipUnit` for the remaining nine turns. The same cell on flat ground is taken on turn 4. "Idle members march" does not cover this, because the members are already inside the gathering ring. In the game the stall notice hands the army back after 2 turns, so the player loses time, not units.
+- **Hard's own planner has the same gap**, worse: 19% on unwalled hill cities at 2x. That matters beyond campaigns, since Hard uses this planner in every war. In the traced cell it never saw the city's units from 6 tiles out (Hills block sight; `city_visible: false`).
+- **Rivers are fine without Walls** (campaign 85%, better than storm), but a walled city behind a ford holds against everything: storm throws units into it (0.8% captured, 4.4 lost).
+- **4-unit screens** cut every policy hard; the campaign still beats Hard's planner there.
+- Forecast columns in the JSON are the spike's `campaign_forecast`, which no player feature uses.
+
+Next step (an AI decision change, so it goes through the hill-climb gate): find why the planner holds a full-health army adjacent to a weakly held hill city, then re-run these rows and the paired human gate.
