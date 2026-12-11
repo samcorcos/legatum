@@ -10,6 +10,7 @@ import {
   recordWasmLoadMs,
   resetGamePerf,
   setRendererMode,
+  wasmResourceTiming,
 } from './perfTelemetry';
 import { FrameStats } from './frameTelemetry';
 
@@ -93,7 +94,7 @@ describe('perfTelemetry', () => {
     expect(summary.turns.late?.wasm.max).toBe(1200);
 
     // Coarse zero-PII env values.
-    expect(summary.env).toEqual({ renderer: '3d', dpr: 2, cores: 16, viewport: { w: 1400, h: 900 } });
+    expect(summary.env).toEqual({ renderer: '3d', dpr: 2, cores: 16, viewport: { w: 1400, h: 900 }, form: 'desktop', os: 'other', browser: 'other', shell: 'web' });
     expect(summary.load).toEqual({ titleMs: 743, wasmMs: 389, startToTurn1Ms: 215 });
     expect(summary.frame).toEqual({ frames: 100, frameP95Ms: 42, droppedPct: 10, inputP95Ms: 31 });
 
@@ -103,7 +104,7 @@ describe('perfTelemetry', () => {
     expect(serialized).not.toContain('playlegatum');
     expect(serialized).not.toContain('secret');
     expect(Object.keys(summary).sort()).toEqual(['env', 'frame', 'load', 'turns', 'v']);
-    expect(Object.keys(summary.env).sort()).toEqual(['cores', 'dpr', 'renderer', 'viewport']);
+    expect(Object.keys(summary.env).sort()).toEqual(['browser', 'cores', 'dpr', 'form', 'os', 'renderer', 'shell', 'viewport']);
   });
 
   it('preserves session load funnel on game reset while clearing per-game turn samples', () => {
@@ -138,6 +139,35 @@ describe('perfTelemetry', () => {
     const s = c.summary({ frames: 0, frameP95Ms: 0, droppedPct: 0, inputP95Ms: 0 });
     expect(s.load).toEqual({});
     expect(s.env).toEqual({ renderer: '2d', dpr: 1 });
+  });
+
+  it('times a game start to its first map draw, splits the engine load, and carries earlier unfinished visits', () => {
+    const data = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => data.set(k, v), removeItem: (k: string) => data.delete(k), clear: () => data.clear() });
+    localStorage.setItem('legatum.bootPrior.v1', JSON.stringify({ stuckLoads: 0, stuckStarts: 2, crashes: 1, lastPhase: 'starting', lastWaitMs: 41_000 }));
+    const c = new PerfCollector();
+    c.recordWasmResource(wasmResourceTiming([
+      { name: 'https://playlegatum.com/assets/legatum_bg-1a2b.wasm', startTime: 100, responseEnd: 1_340.4, encodedBodySize: 3_456_789, transferSize: 3_457_000 } as unknown as PerformanceEntry,
+    ]));
+    c.recordTerrainMs(612.2);
+    c.markGameStart(10_000);
+    c.resetGame(true);
+    c.recordNewGameMs(1_480.6);
+    c.recordStartToTurn1Ms(1_900);
+    c.noteMapDrawn(18_250.4);
+    c.noteMapDrawn(19_000); // later draws change nothing
+    c.recordEndTurn(1, { wasm: 1, io: 1, commit: 1, total: 3 }, 175);
+    c.recordEndTurn(2, { wasm: 1, io: 1, commit: 1, total: 3 }, 150);
+    const s = c.summary({ frames: 0, frameP95Ms: 0, droppedPct: 0, inputP95Ms: 0 });
+    expect(s.load).toEqual({ startedAtPhoneWidth: true, wasmDownloadMs: 1240, wasmKb: 3400, wasmCached: false, terrainMs: 612, startToTurn1Ms: 1900, newGameMs: 1481, firstDrawMs: 8250 });
+    expect(s.env.heapMb).toBe(175);
+    expect(s.prior).toEqual({ stuckLoads: 0, stuckStarts: 2, crashes: 1, lastPhase: 'starting', lastWaitMs: 41_000 });
+    expect(localStorage.getItem('legatum.bootPrior.v1')).toBeNull();
+    // The map drew: this visit is now playing, not stuck starting.
+    expect(JSON.parse(localStorage.getItem('legatum.boot.v1') ?? '{}').phase).toBe('playing');
+    // A cached engine and no resource entry.
+    expect(wasmResourceTiming([{ name: '/x/legatum_bg.wasm', startTime: 5, responseEnd: 9, encodedBodySize: 2048, transferSize: 0 } as unknown as PerformanceEntry])).toEqual({ downloadMs: 4, kb: 0, cached: true });
+    expect(wasmResourceTiming([{ name: '/x/app.js', startTime: 5, responseEnd: 9 } as unknown as PerformanceEntry])).toBeNull();
   });
 
   it('singleton helpers record and reset cleanly', () => {

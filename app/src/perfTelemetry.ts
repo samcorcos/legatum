@@ -2,6 +2,7 @@
 // Zero JSON serialization or sorting on hot paths: raw samples stay in bounded integer arrays
 // and are summarized only when building an upload checkpoint.
 import { getGameFrameHealth, resetGameFrameTelemetry, type FrameHealth } from './frameTelemetry';
+import { deviceClass, probeDevice, setBootPhase, takePriorLoads, type AppShell, type BrowserFamily, type FormFactor, type OsFamily, type PriorLoads } from './loadTelemetry';
 
 export type TurnBucketName = 'early' | 'mid' | 'late';
 export type RendererMode = '2d' | '3d';
@@ -20,18 +21,41 @@ export interface TurnBucketSummary {
   commit: MetricStats;
 }
 
+/**
+ * How long loading took, in ms. Page load: `titleMs` from navigation to the title screen, of which `wasmMs` is the
+ * engine's download, compile and start (`wasmDownloadMs` the download alone, `wasmKb` its compressed size,
+ * `wasmCached` when it came from the browser's cache) and `terrainMs` the terrain art. Game start (Start game or
+ * loading a save, the latest one in this game): `startToTurn1Ms` until the engine had the game, of which
+ * `newGameMs` is the engine making the map, and `firstDrawMs` until the first map was drawn on screen.
+ */
 export interface PerfLoadFunnel {
   startedAtPhoneWidth?: boolean;
   titleMs?: number;
   wasmMs?: number;
+  wasmDownloadMs?: number;
+  wasmKb?: number;
+  wasmCached?: boolean;
+  terrainMs?: number;
   startToTurn1Ms?: number;
+  newGameMs?: number;
+  firstDrawMs?: number;
 }
 
+/**
+ * The device, in coarse categories only (loadTelemetry.ts). `memGb` is the browser's own rounded memory figure
+ * (Chrome-family only); `heapMb` the most page memory seen at a turn's end, rounded to 25 MB (Chrome-family only).
+ */
 export interface PerfEnv {
   renderer: RendererMode;
   dpr: number;
   cores?: number;
   viewport?: { w: number; h: number };
+  form?: FormFactor;
+  os?: OsFamily;
+  browser?: BrowserFamily;
+  shell?: AppShell;
+  memGb?: number;
+  heapMb?: number;
 }
 
 export interface PerfSummary {
@@ -40,6 +64,8 @@ export interface PerfSummary {
   turns: Partial<Record<TurnBucketName, TurnBucketSummary>>;
   frame?: FrameHealth;
   env: PerfEnv;
+  /** Earlier visits on this device that never finished loading or starting, or crashed (loadTelemetry.ts). */
+  prior?: PriorLoads;
 }
 
 export interface TurnTimingSample {
@@ -163,11 +189,52 @@ function coarseViewport(): { w: number; h: number } | undefined {
   };
 }
 
+/** The browser's own memory figure (already rounded by the browser to a power of two, 0.25-8 GB). */
+function coarseDeviceMemory(): number | undefined {
+  const gb = typeof navigator !== 'undefined' ? (navigator as { deviceMemory?: number }).deviceMemory : undefined;
+  return typeof gb === 'number' && Number.isFinite(gb) && gb > 0 ? Math.min(64, gb) : undefined;
+}
+
+/** Page memory in use (Chrome-family only), rounded to 25 MB. */
+export function heapMbNow(): number | undefined {
+  const mem = typeof performance !== 'undefined' ? (performance as { memory?: { usedJSHeapSize?: number } }).memory : undefined;
+  const bytes = mem?.usedJSHeapSize;
+  if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes <= 0) return undefined;
+  return Math.min(16_000, Math.round(bytes / (25 * 1024 * 1024)) * 25);
+}
+
+/** The engine file's resource timing, when the browser kept one (same origin). */
+export interface WasmResource { downloadMs: number; kb?: number; cached?: boolean }
+export function wasmResourceTiming(entries?: readonly PerformanceEntry[]): WasmResource | null {
+  let list = entries;
+  if (!list) {
+    try { list = typeof performance !== 'undefined' ? performance.getEntriesByType('resource') : []; } catch { list = []; }
+  }
+  const e = [...list].reverse().find((x) => /\.wasm(\?|#|$)/.test(x.name)) as PerformanceResourceTiming | undefined;
+  if (!e) return null;
+  const downloadMs = clampMs((e.responseEnd || 0) - (e.startTime || 0));
+  const out: WasmResource = { downloadMs };
+  if (e.encodedBodySize > 0) {
+    out.kb = Math.round(e.encodedBodySize / 1024 / 100) * 100;
+    out.cached = e.transferSize === 0;
+  }
+  return out;
+}
+
 export class PerfCollector {
   private startedAtPhoneWidth?: boolean;
   private titleMs: number | null = null;
   private wasmMs: number | null = null;
   private startToTurn1Ms: number | null = null;
+  private wasmResource: WasmResource | null = null;
+  private terrainMs: number | null = null;
+  private newGameMs: number | null = null;
+  private firstDrawMs: number | null = null;
+  /** Page time when the latest game start began, until its first map draw. */
+  private startedAt: number | null = null;
+  private heapMb: number | undefined;
+  private prior: PriorLoads | null = null;
+  private device = (() => { const p = probeDevice(); return p ? deviceClass(p) : null; })();
   private renderer: RendererMode = '2d';
   private buckets: Record<TurnBucketName, TurnBucket> = {
     early: new TurnBucket(),
@@ -191,11 +258,41 @@ export class PerfCollector {
     this.startToTurn1Ms = clampMs(durationMs);
   }
 
+  recordWasmResource(resource: WasmResource | null) {
+    if (resource && !this.wasmResource) this.wasmResource = resource;
+  }
+
+  recordTerrainMs(durationMs: number) {
+    if (this.terrainMs === null && Number.isFinite(durationMs) && durationMs >= 0) this.terrainMs = clampMs(durationMs);
+  }
+
+  recordNewGameMs(durationMs: number) {
+    if (Number.isFinite(durationMs) && durationMs >= 0) this.newGameMs = clampMs(durationMs);
+  }
+
+  /** A game start (Start game or loading a save) began at page time `nowMs`; the next map draw ends it. */
+  markGameStart(nowMs: number | null = perfNow()) {
+    this.startedAt = nowMs;
+    this.firstDrawMs = null;
+    setBootPhase('starting');
+  }
+
+  /** A map draw finished: the first one after a game start sets `firstDrawMs`. */
+  noteMapDrawn(at?: number | null) {
+    if (this.startedAt === null) return;
+    const nowMs = at === undefined ? perfNow() : at;
+    if (nowMs !== null) this.firstDrawMs = clampMs(nowMs - this.startedAt);
+    try { performance.mark('legatum:first-map-draw'); } catch { /* no User Timing */ }
+    this.startedAt = null;
+    setBootPhase('playing');
+  }
+
   setRendererMode(mode: RendererMode) {
     this.renderer = mode;
   }
 
-  recordEndTurn(turn: number, sample: TurnTimingSample) {
+  recordEndTurn(turn: number, sample: TurnTimingSample, heapMb: number | undefined = heapMbNow()) {
+    if (heapMb !== undefined && (this.heapMb === undefined || heapMb > this.heapMb)) this.heapMb = heapMb;
     const bucket = bucketForTurn(turn);
     this.buckets[bucket].push(sample);
     this.lastTurn = { turn, bucket };
@@ -215,6 +312,10 @@ export class PerfCollector {
   resetGame(startedAtPhoneWidth?: boolean) {
     this.startedAtPhoneWidth = startedAtPhoneWidth;
     this.startToTurn1Ms = null;
+    this.newGameMs = null;
+    this.heapMb = undefined;
+    // Counts from earlier visits belong to the first game started after them.
+    this.prior = takePriorLoads();
     this.buckets = {
       early: new TurnBucket(),
       mid: new TurnBucket(),
@@ -228,7 +329,15 @@ export class PerfCollector {
     if (this.startedAtPhoneWidth !== undefined) load.startedAtPhoneWidth = this.startedAtPhoneWidth;
     if (this.titleMs !== null) load.titleMs = this.titleMs;
     if (this.wasmMs !== null) load.wasmMs = this.wasmMs;
+    if (this.wasmResource) {
+      load.wasmDownloadMs = this.wasmResource.downloadMs;
+      if (this.wasmResource.kb !== undefined) load.wasmKb = this.wasmResource.kb;
+      if (this.wasmResource.cached !== undefined) load.wasmCached = this.wasmResource.cached;
+    }
+    if (this.terrainMs !== null) load.terrainMs = this.terrainMs;
     if (this.startToTurn1Ms !== null) load.startToTurn1Ms = this.startToTurn1Ms;
+    if (this.newGameMs !== null) load.newGameMs = this.newGameMs;
+    if (this.firstDrawMs !== null) load.firstDrawMs = this.firstDrawMs;
 
     const turns: Partial<Record<TurnBucketName, TurnBucketSummary>> = {};
     for (const key of ['early', 'mid', 'late'] as const) {
@@ -241,16 +350,26 @@ export class PerfCollector {
     if (cores !== undefined) env.cores = cores;
     const viewport = coarseViewport();
     if (viewport !== undefined) env.viewport = viewport;
+    if (this.device) Object.assign(env, this.device);
+    const memGb = coarseDeviceMemory();
+    if (memGb !== undefined) env.memGb = memGb;
+    if (this.heapMb !== undefined) env.heapMb = this.heapMb;
 
     const out: PerfSummary = { v: 1, load, turns, env };
     if (frameHealth.frames > 0) out.frame = frameHealth;
+    if (this.prior) out.prior = this.prior;
     return out;
   }
 }
 
 const collector = new PerfCollector();
 
-export const markTitleReady = () => collector.markTitleReady();
+export const markTitleReady = () => { collector.markTitleReady(); setBootPhase('title'); };
+export const recordWasmResource = (resource: WasmResource | null = wasmResourceTiming()) => collector.recordWasmResource(resource);
+export const recordTerrainMs = (durationMs: number) => collector.recordTerrainMs(durationMs);
+export const recordNewGameMs = (durationMs: number) => collector.recordNewGameMs(durationMs);
+export const markGameStart = () => collector.markGameStart();
+export const noteGameMapDrawn = () => collector.noteMapDrawn();
 export const recordWasmLoadMs = (durationMs: number) => collector.recordWasmLoadMs(durationMs);
 export const recordStartToTurn1Ms = (durationMs: number) => collector.recordStartToTurn1Ms(durationMs);
 export const setRendererMode = (mode: RendererMode) => collector.setRendererMode(mode);
