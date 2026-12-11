@@ -74,6 +74,31 @@ describe('project rows (a project never finishes)', () => {
     });
   }
 
+  it("reads the project's amount from the core's line, taken before Science converts to Production", () => {
+    // 20 Production before conversion, 40 Science converted at 50% (+20 Production): a 25% Gold project makes 5, not 10.
+    const { view, city, d } = withProject('Gold');
+    d.yields = {
+      ...d.yields,
+      total: { food: 6, production: 40, gold: 5, science: 0 },
+      sources: [
+        { label: 'Tiles', yields: { food: 6, production: 20, gold: 0, science: 40 } },
+        { label: 'Gold project (25% of Production)', yields: { food: 0, production: 0, gold: 5, science: 0 } },
+        { label: 'Science conversion: Production (50%)', yields: { food: 0, production: 20, gold: 0, science: -40 } },
+      ],
+    };
+    expect(rowOf(view, city.id).build!.rate).toBe('+5 Gold/turn');
+  });
+
+  it('says Grow ends at growth and names the item queued after it', () => {
+    const { view, city, d } = withProject('Grow');
+    d.production_queue = [{ kind: 'Unit', unit: 'Scout' }];
+    const b = rowOf(view, city.id).build!;
+    expect(b.then).toBe('Scout');
+    expect(b.rate).toMatch(/^(Grows in \d+ turns?|No surplus Food)$/);
+    d.production_queue = [];
+    expect(rowOf(view, city.id).build!.then).toBeUndefined();
+  });
+
   it('keeps a real production stall on a finite build', () => {
     const view = fixtureView();
     const city = view.cities.find((c) => c.owner === view.me && c.detail?.producing)!;

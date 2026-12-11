@@ -187,10 +187,12 @@ export function productionProgress(city: CityView, faction?: Faction): Productio
 /**
  * A project's per-turn result, shared by the city panel, the Cities overview and the tile card so they cannot drift:
  * the Gold, Science or Food it makes from the city's Production, or how soon Grow grows the city.
+ * The amount is the core's own "<Kind> project (N% of …)" breakdown line: the core takes it from Production before
+ * decadence and before Science converted to Production, so the final Production total would overstate it.
  */
 export function projectRate(
   project: 'Gold' | 'Science' | 'Food' | 'Grow',
-  yields: { total: Yields },
+  yields: { total: Yields; sources?: { label: string; yields: Yields }[] },
   faction: Faction | undefined,
   population: number,
   growth: { growth_threshold: number; food_stored: number },
@@ -201,5 +203,16 @@ export function projectRate(
     const turns = Math.max(1, Math.ceil((growth.growth_threshold - growth.food_stored) / gain));
     return `Grows in ${turns} turn${turns === 1 ? '' : 's'}`;
   }
-  return `+${Math.floor(Math.max(0, yields.total.production) * projectPercent(faction, project) / 100)} ${project}/turn`;
+  const key = project === 'Gold' ? 'gold' : project === 'Science' ? 'science' : 'food';
+  const line = yields.sources?.find((src) => src.label.startsWith(`${project} project (`));
+  // A full breakdown drops a zero line, so no line means none made; only a summary view (no sources) estimates.
+  const made = line ? line.yields[key]
+    : yields.sources?.length ? 0
+    : Math.floor(Math.max(0, yields.total.production) * projectPercent(faction, project) / 100);
+  return `+${made} ${project}/turn`;
+}
+
+/** Grow's line when an item waits behind it: the core grows the city once, then starts that item (never, with no surplus). */
+export function growThenText(rate: string, next: string): string {
+  return rate.startsWith('Grows in') ? `${rate}, then ${next}` : `${rate}: ${next} waits`;
 }

@@ -32,6 +32,8 @@ interface CityBuild {
   pending: boolean;
   /** A never-ending project's per-turn result ("+6 Gold/turn"), the city panel's own text; it has no cost, turns or stall. */
   rate?: string;
+  /** Grow with an item queued after it: the core grows the city once, then starts this item. */
+  then?: string;
 }
 
 export interface CityRow {
@@ -117,6 +119,7 @@ export function cityRows(view: PlayerView, orders: Order[]): CityRow[] {
         const full = changed ? option?.yields ?? d.yields : d.yields;
         build.rate = projectRate(head.project, full, faction, city.population, d);
         build.turns = null; build.cost = 0;
+        if (head.project === 'Grow' && queue[1]) build.then = name(queue[1]);
       }
     }
     return {
