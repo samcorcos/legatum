@@ -21,6 +21,7 @@ import { YieldsAfter } from './bits';
 import { CityYieldHover } from './CityYieldHover';
 import { OwnDecadenceNote, decadenceLinePercent, isDecadenceLine } from './DecadenceNote';
 import { TILE_PRIORITY_INFO, YIELD_KEYS, YIELD_LABEL, signed } from './bits';
+import { CityMeter } from './CityMeter';
 import { CITY_HEAL_RULE, CITY_STRIKE_RULE, wallsBarRule, WALLS_UNDER_ATTACK_NOTE, cityFireStatus, cityHealStatus, cityStrengthRule, upkeepText } from '../format';
 import { WALLS_QUIET_TURNS, WALLS_REPAIR_PER_TURN } from '../combat';
 import { Icon, ToneIcon } from './bits';
@@ -281,17 +282,17 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
             <b>{city.strength}</b>
           </Tip>
           {showWallsMeta && <span className="cp-break" aria-hidden="true" />}
-          {showWallsMeta && <Tip content={wallsBarRule(`${wallsRepairing(city, owner?.era ?? 1) ? 'Repair' : 'Upgrade'} ${baseItemName({ kind: 'Building', building: 'Walls' }, owner?.faction)}`, city)}>
+          {showWallsMeta && <Tip content={(hasWallsBar ? `Walls ${city.walls_hp ?? 0} of ${city.walls_max_hp}. ` : '') + wallsBarRule(`${wallsRepairing(city, owner?.era ?? 1) ? 'Repair' : 'Upgrade'} ${baseItemName({ kind: 'Building', building: 'Walls' }, owner?.faction)}`, city)}>
             <span className="lbl">Walls</span>
             {hasWallsBar ? <>
+              <CityMeter kind="walls" value={city.walls_hp ?? 0} max={city.walls_max_hp ?? 0} />
               <b data-testid="city-walls-bar">{city.walls_hp ?? 0}</b>
-              <span className="muted">/{city.walls_max_hp}</span>
             </> : <b data-testid="city-walls-bar">Breached</b>}
           </Tip>}
-          <Tip content={`City health. ${CITY_HEAL_RULE}`}>
+          <Tip content={`City health ${city.hp} of ${city.max_hp}. ${CITY_HEAL_RULE}`}>
             <span className="lbl">Health</span>
+            <CityMeter kind="health" value={city.hp} max={city.max_hp} />
             <b>{city.hp}</b>
-            <span className="muted"> / {city.max_hp}</span>
           </Tip>
         </div>;
       })()}

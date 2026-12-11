@@ -2,6 +2,7 @@
 // production". One screen for every empire-wide question about your cities: a table with a sticky header, sortable by
 // any column, a row per city, and a click on a row takes you to that city (the map centres on it and its panel
 // opens). Every number is the one the city's own panel shows (`citiesOverview.ts` reads it from the view).
+import { CityMeter } from './CityMeter';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useGame } from '../store';
 import { Star } from '../brand/ornaments';
@@ -219,7 +220,7 @@ export function CitiesOverview() {
                   <td className="co-num" data-label="Production">{row.production}</td>
                   {!noGold && <td className="co-num" data-label="Gold">{row.gold}</td>}
                   <td className="co-num" data-label="Science">{row.science}</td>
-                  <td className="co-def" data-label="Strength"><Tip content={row.strengthRule}><span><b>{row.strength}</b><span className="co-sub">{row.fort ?? 'No Walls'}{row.hp < row.maxHp && <span className="co-hurt"> · health {row.hp}/{row.maxHp}</span>}</span></span></Tip></td>
+                  <td className="co-def" data-label="Strength"><Tip content={row.hp < row.maxHp ? `${row.strengthRule} Health ${row.hp} of ${row.maxHp}.` : row.strengthRule}><span><b>{row.strength}</b><span className="co-sub">{row.fort ?? 'No Walls'}{row.hp < row.maxHp && <span className="co-hurt"> <CityMeter kind="health" value={row.hp} max={row.maxHp} className="co-hp" /></span>}</span></span></Tip></td>
                   <td className="co-buildcell"><BuildCell row={row} faction={faction} tomb={tomb} /></td>
                   <td className="co-go" aria-hidden="true"><span className="co-chevron">›</span></td>
                 </tr>
