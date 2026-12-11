@@ -587,7 +587,7 @@ export function ForecastCard({
         <div className="forecast-head even">
           <span className="forecast-kind">Attack</span>
           <div className="forecast-verdict" data-testid="forecast-headline">No attack this turn</div>
-          <div className="forecast-outcome" data-testid="forecast-outcome">{laterAttackText(m.unitLabel, m.city ? m.city.name : `the ${m.defName}`, reachTurns)}</div>
+          <div className="forecast-outcome" data-testid="forecast-outcome">{laterAttackText(m.unitLabel, m.city ? m.city.name : `the enemy ${m.defName}`, reachTurns)}</div>
         </div>
         {routeWarning && <div className={isCalmRouteNote(routeWarning) ? 'forecast-shield route-note' : 'forecast-risk bad'} role={isCalmRouteNote(routeWarning) ? undefined : 'alert'} data-testid="route-warning">{routeWarning}</div>}
       </div>
@@ -712,7 +712,7 @@ export function ForecastSummary({ forecast: f, ranged, view, unit, target, assau
     return (
       <div className="forecast-summary" data-testid="forecast-summary" data-verdict="later">
         <div className="forecast-summary-line"><b className="forecast-summary-verdict even">No attack this turn</b></div>
-        <div className="forecast-summary-line forecast-outcome">{laterAttackText(m.unitLabel, m.city ? m.city.name : `the ${m.defName}`, reachTurns)}</div>
+        <div className="forecast-summary-line forecast-outcome">{laterAttackText(m.unitLabel, m.city ? m.city.name : `the enemy ${m.defName}`, reachTurns)}</div>
       </div>
     );
   }

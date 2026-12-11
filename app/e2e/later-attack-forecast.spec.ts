@@ -39,7 +39,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     };
     await hoverTarget(setup.far);
     await expect(page.getByTestId('forecast-headline')).toHaveText('No attack this turn');
-    await expect(page.getByTestId('forecast-outcome')).toHaveText('Your Spearman reaches the Spearman next turn and attacks then. This turn it only moves.');
+    await expect(page.getByTestId('forecast-outcome')).toHaveText('Your Spearman reaches the enemy Spearman next turn and attacks then. This turn it only moves.');
     await expect(page.locator('.forecast-sides')).toHaveCount(0);
     await page.screenshot({ path: path.join(shots, `far-${size.width}.png`) });
     await page.mouse.move(5, 5);
