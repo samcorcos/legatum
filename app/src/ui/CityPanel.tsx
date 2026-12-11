@@ -9,7 +9,7 @@ import type { BuildingKind, CityView, Faction, Order, PlayerView, ProductionItem
 import { comparisonSentence, pieceAgainst, pieceComparison } from '../pieceCompare';
 import { PieceVsLine } from './PieceVs';
 import { razeLossLines, razeLosses, razeWorkText } from '../razeLosses';
-import { BUILDING_NAME, BUILDING_STATS, TERRAIN_NAME, FIRST_GROWTH, GROWTH_BASE, GROWTH_PER_POP, WORK_RADIUS, costInFactionYield, costYield, isGrow, greatWorkRules, greatWorkRequirement, GREAT_WORKS, isGreatWork, isNoGoldPlayer, isProductionBuilding, TECH_NAME, CAPTURE_RESISTANCE_TURNS, itemCardText, itemDescription, itemSummary, moreText, itemKey, itemName as baseItemName, IMPROVEMENT_INFO, sameItem, buildingFamily, RULES, HORSE_MOUNTED, MAX_WALL_UPGRADES, upgradeWallsCost, wallsUpgradeName, wallsRepairing, theName } from '../data';
+import { BUILDING_NAME, BUILDING_STATS, TERRAIN_NAME, FIRST_GROWTH, GROWTH_BASE, GROWTH_PER_POP, WORK_RADIUS, costInFactionYield, costYield, isGrow, greatWorkRules, greatWorkRequirement, GREAT_WORKS, GREAT_WORK_VP, isGreatWork, isNoGoldPlayer, isProductionBuilding, TECH_NAME, CAPTURE_RESISTANCE_TURNS, itemCardText, itemDescription, itemSummary, moreText, itemKey, itemName as baseItemName, IMPROVEMENT_INFO, sameItem, buildingFamily, RULES, HORSE_MOUNTED, MAX_WALL_UPGRADES, upgradeWallsCost, wallsUpgradeName, wallsRepairing, theName } from '../data';
 import { effectiveProduction, errorsWhere, isProductionOrder, refusalLine, orderCity, productionQueue, queueAfterBuild, setProductionQueue, toggleBuy } from '../orders';
 import { distance, hexEq, tileIndex } from '../hex';
 import { WONDER_INFO, WONDER_PERCENT, cityWonders, wonderArt, wonderBonusSentence, wonderYieldWord } from '../wonders';
@@ -1261,11 +1261,11 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
         return building ? `The Yam Relay Station is already being built in ${building.name}.` : 'No eligible tile is available for the Yam Relay Station here.';
       })()}</p>}</section>}
       <section className="cp-great-works" aria-label="World wonders">
-        <h3 className="cp-great-works-head">World wonders · held for <Amount sign="+" n={2} unit="VP" /></h3>
+        <h3 className="cp-great-works-head">World wonders · <Amount sign="+" n={GREAT_WORK_VP} unit="VP" /> while held</h3>
         {ownCompletedWonder?.completed
-          ? <p className="hint" data-testid="wonder-limit-used">You built your world wonder: {baseItemName({ kind: 'Building', building: ownCompletedWonder.completed }, faction)}. Capture a wonder's city to hold more.</p>
+          ? <p className="hint" data-testid="wonder-limit-used">You built your world wonder: {baseItemName({ kind: 'Building', building: ownCompletedWonder.completed }, faction)}. Each empire builds only one.</p>
           : availableWonderCards.length + unavailableWonderCards.length === 0
-            ? <p className="hint" data-testid="wonders-all-built">Every world wonder has been built. Capture a wonder's city to hold its VP.</p>
+            ? <p className="hint" data-testid="wonders-all-built">Every world wonder has been built. Capturing a rival's wonder city denies its builder the VP.</p>
             : <Tip as="div" className="hint" content={greatWorkRules(owner?.faction)}>Wonders are built with Production only. One built per empire, each once in the world: choose Build, then pick a highlighted tile on the map.</Tip>}
         {availableWonderCards.length > 0 && <div className="prod-list">{availableWonderCards}</div>}
         {unavailableWonderCards.length > 0 && <>

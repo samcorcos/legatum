@@ -4,7 +4,7 @@
 // every way to score is a row, and your cell says held, open or not reached, with your progress
 // where only you can see it. What can I take: the world wonder rows show who builds and holds each. A row expands in place for its rule and the public facts behind it; nothing here
 // recommends a route (user, 2026-10-06).
-import { ageName } from '../data';
+import { GREAT_WORK_VP, ageName } from '../data';
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useGame } from '../store';
 import { Icon } from './bits';
@@ -149,7 +149,7 @@ function RowDetail({ model, s, kind }: { model: VpModel; s?: Source; kind: 'work
     const building = s.facts.filter((f) => f.label && !s.owners.includes(f.id));
     return <div className="sl-detail">
       <p className="sl-detail-rule">{s.rule}</p>
-      <p className="sl-detail-note">Each world wonder can be completed only once, and each empire may build only one. Its tile holder scores 2 VP. Capture the city or claim the tile to take those points.{building.length ? ` Known builders: ${building.map((f) => `${model.empires.find((e) => e.id === f.id)?.name} (${f.label})`).join(', ')}.` : ' No known wonder is under construction.'}</p>
+      <p className="sl-detail-note">A world wonder gives its builder {GREAT_WORK_VP} VP while they hold it. Capturing it takes that VP away, and the captor scores nothing.{building.length ? ` Known builders: ${building.map((f) => `${model.empires.find((e) => e.id === f.id)?.name} (${f.label})`).join(', ')}.` : ' No known wonder is under construction.'}</p>
     </div>;
   }
   const info = s.era!;

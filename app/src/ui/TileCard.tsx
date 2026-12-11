@@ -15,7 +15,7 @@ import { cityFireStatus } from '../format';
 import { usePlacedCard, type CardAnchor } from './usePlacedCard';
 import { BARBARIAN_INK, campAt, CAMP_CLEAR_GOLD, isBarbarian } from '../barbarians';
 import { useGame } from '../store';
-import { buildingIconName, factionGoalVp, isGrow, sameItem, wonderTileText } from '../data';
+import { GREAT_WORK_VP, buildingIconName, factionGoalVp, isGrow, sameItem, wonderTileText } from '../data';
 import { atWar } from '../diplomacy';
 import { WONDER_INFO, cityWonders, holdingCity, wonderArt, wonderBonusParts, wonderDiscoveryLine, wonderYieldWord } from '../wonders';
 import { FactionSeal } from '../brand/ornaments';
@@ -51,7 +51,7 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
   if (!t?.terrain) {
     if (t?.landmark) return <div className="tilecard" ref={placed.ref} style={placed.style}>
       <div className="tilecard-head"><b>{BUILDING_NAME[t.landmark.building]}</b><span className="muted">{placeName(view, hex)}</span></div>
-      <div className="tilecard-row">This wonder occupies its tile. Its two points belong to whoever holds the tile.</div>
+      <div className="tilecard-row">{isGreatWork(t.landmark.building) ? `This wonder occupies its tile. Its builder scores +${GREAT_WORK_VP} VP while holding it.` : 'This building occupies its tile. Its points belong to whoever holds the tile.'}</div>
     </div>;
     // Rome's Colonia and Egypt's tomb are public: their tile answers the hover with whose goal it is and who scores.
     const goalHere = goalCities(view).filter((g) => hexEq(g.at, hex));

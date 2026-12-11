@@ -57,7 +57,7 @@ There is no capture requirement for winning by VP
 - **Target:** the solo target per team member (a pair needs two members' worth), held 10 turns at Standard
   (hold rules below unchanged). The solo target uses the earnable era, goal and world wonder points plus one, at most 10
   (`RuleExperiments::solo_vp_target`): with nine eras (as with seven or eight) that is 10 solo and 20 for a pair, the user's rule
-  (the formula is the era count plus 4, at most 10; since rules 100 the cards of the later Ages are worth 2 VP, so the cards alone are worth 12 and more than the target can be earned; the world wonder and some goals can change hands). On the
+  (the formula is the era count plus 4, at most 10; since rules 100 the cards of the later Ages are worth 2 VP, so the cards alone are worth 12 and more than the target can be earned; some goals and rival capitals change hands; a captured wonder only denies its builder's point). On the
   old four eras the same formula gave 8 because 10 stalled 75% of 4-empire games; with seven eras no game stalled
   (256 Hard + Search games per lobby, longest 460 turns). Knob: `vp-target=N`.
 - **Rival capitals (held):** 1 VP for each rival original capital an empire holds now, lost the turn anyone retakes it or it is razed; a Celtic sack keeps its point for good (`VpSource::CapitalSacked`) (rules 50; `scoring::capitals_held`, `VpSource::CapitalTaken`, end-of-turn `Event::CapitalTaken` / `Event::CapitalLost`). It stacks with the Fight cards; the 10/20 target and 10-turn hold are unchanged, and losing the point can break a hold.

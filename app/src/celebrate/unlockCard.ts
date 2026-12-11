@@ -1,5 +1,5 @@
 import { eraName, eraNumeral, techTurns } from '../ui/eraResearch';
-import { BUILDING_STATS, FACTION_PIECES, GERMANY_FACTORY_NOTE, TECH_NAME, greatWorkRequirement, isGreatWork, itemDescription, itemIcon, itemKey, itemName, sameItem, uniquePieceGain } from '../data';
+import { BUILDING_STATS, FACTION_PIECES, GREAT_WORK_VP, GERMANY_FACTORY_NOTE, TECH_NAME, greatWorkRequirement, isGreatWork, itemDescription, itemIcon, itemKey, itemName, sameItem, uniquePieceGain } from '../data';
 import { addsText, pieceComparison, standardText } from '../pieceCompare';
 import { TECH_QUOTE } from '../techQuotes';
 import { techCardUnlocks, techUnlockSummary } from '../ui/techCardUnlocks';
@@ -68,11 +68,11 @@ export function unlockSentence(item: ProductionItem, faction: Faction): string {
 
 const WONDER_YIELDS = [['food', 'Food'], ['production', 'Production'], ['gold', 'Gold'], ['science', 'Science']] as const;
 
-/** A world wonder's card line, built from its stat line and requirement: "Build it on a chosen tile: +1 Food in its city, and its holder scores +2 VP. Needs a Library in the same city." */
+/** A world wonder's card line, built from its stat line and requirement: "Build it on a chosen tile: +1 Food in its city, and its builder scores +1 VP while holding it. Needs a Library in the same city." */
 export function wonderSentence(building: BuildingKind, faction: Faction): string {
   const yields = BUILDING_STATS[building].yields as Partial<Record<(typeof WONDER_YIELDS)[number][0], number>>;
   const gain = WONDER_YIELDS.filter(([k]) => (yields[k] ?? 0) > 0).map(([k, name]) => `+${yields[k]} ${name}`).join(', ');
-  const base = `Build it on a chosen tile: ${gain ? `${gain} in its city, and ` : ''}its holder scores +2 VP.`;
+  const base = `Build it on a chosen tile: ${gain ? `${gain} in its city, and ` : ''}its builder scores +${GREAT_WORK_VP} VP while holding it.`;
   const req = greatWorkRequirement(building);
   if (!req) return base;
   const [needs, count] = req;

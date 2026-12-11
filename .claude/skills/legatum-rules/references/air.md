@@ -27,15 +27,15 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 | Stock Exchange (`StockExchange`) | 360 | +6 Gold (the Gold line's third tier, after Market and Bank); population 8; uses 1 Oil (keeps the Bank's Niter; Fusion Power waives the Oil) | Electricity |
 | Research Lab (`ResearchLab`) | 360 | +6 Science | Electronics |
 | Factory | 440 | +5 Production; adds 1 Coal and keeps the Forge's Iron (idle without either) | Industrialization |
-| Marib Dam (`MaribDam`, Masonry, Ancient) | 360 | +1 Food | World wonder, +2 held VP |
-| Library of Alexandria (`GreatLibrary`, Philosophy, Classical) | 400 | +1 Science | World wonder, +2 held VP; needs a Library in its city |
-| Grand Canal (`GrandCanal`, Guilds, Medieval) | 400 | +2 Gold | World wonder, +2 held VP |
-| Venetian Arsenal (`VenetianArsenal`, Military Engineering, Renaissance) | 600 | +2 Production | World wonder, +2 held VP |
-| Suez Canal (`SuezCanal`, Steam Power, Industrial) | 600 | +2 Gold | World wonder, +2 held VP; needs two Banks, including one in its city |
-| Highland Park Ford Plant (`HighlandParkFordPlant`, Assembly Line, Machine Age) | 720 | +3 Production | World wonder, +2 held VP; needs a Factory in its city |
-| Bletchley Park (`BletchleyPark`, Electronics, World War) | 780 | +3 Science | World wonder, +2 held VP |
-| Kennedy Space Center (`KennedySpaceCenter`, Guided Missiles, Modern) | 840 | +3 Science | World wonder, +2 held VP |
-| Fab 18 (`Fab18`, Robotics, Future) | 900 | +4 Production | World wonder, +2 held VP |
+| Marib Dam (`MaribDam`, Masonry, Ancient) | 360 | +1 Food | World wonder, +1 VP for its builder while held (`scoring::GREAT_WORK_VP`) |
+| Library of Alexandria (`GreatLibrary`, Philosophy, Classical) | 400 | +1 Science | World wonder, +1 VP for its builder while held (`scoring::GREAT_WORK_VP`); needs a Library in its city |
+| Grand Canal (`GrandCanal`, Guilds, Medieval) | 400 | +2 Gold | World wonder, +1 VP for its builder while held (`scoring::GREAT_WORK_VP`) |
+| Venetian Arsenal (`VenetianArsenal`, Military Engineering, Renaissance) | 600 | +2 Production | World wonder, +1 VP for its builder while held (`scoring::GREAT_WORK_VP`) |
+| Suez Canal (`SuezCanal`, Steam Power, Industrial) | 600 | +2 Gold | World wonder, +1 VP for its builder while held (`scoring::GREAT_WORK_VP`); needs two Banks, including one in its city |
+| Highland Park Ford Plant (`HighlandParkFordPlant`, Assembly Line, Machine Age) | 720 | +3 Production | World wonder, +1 VP for its builder while held (`scoring::GREAT_WORK_VP`); needs a Factory in its city |
+| Bletchley Park (`BletchleyPark`, Electronics, World War) | 780 | +3 Science | World wonder, +1 VP for its builder while held (`scoring::GREAT_WORK_VP`) |
+| Kennedy Space Center (`KennedySpaceCenter`, Guided Missiles, Modern) | 840 | +3 Science | World wonder, +1 VP for its builder while held (`scoring::GREAT_WORK_VP`) |
+| Fab 18 (`Fab18`, Robotics, Future) | 900 | +4 Production | World wonder, +1 VP for its builder while held (`scoring::GREAT_WORK_VP`) |
 
 **Disbanding aircraft (Rules 129, #1338).** Use Disband in the Air Wing or Shift+X on a selected aircraft. The aircraft leaves before city purchases, razes and rebases (`rules/units.rs::apply_unit_orders`). That frees its hangar slot and returns any Oil or Silicon it used to the owner’s supply. A raze does not count an aircraft already disbanded as a loss (`rules/cities.rs::projected_raze_lost_aircraft`). Disband cannot be combined with another order for that aircraft in the same turn.
 

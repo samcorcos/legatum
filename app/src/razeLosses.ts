@@ -11,7 +11,7 @@ import { liveEngineFor } from './settlement';
 import type { BuildingKind, CityView, Faction, Order, PlayerView } from './types';
 
 export interface RazeLosses {
-  /** World wonders in the city's tiles, with the held VP each costs its holder. */
+  /** World wonders in the city's tiles, with the held VP each costs its builder. */
   works: { name: string; vp: number }[];
   /** Capturable goal buildings (the Yam Relay Station, the Imperial Diwan) and goal cities (the Colonia Victrix, the Royal Tomb), with the goal VP each carries. */
   goals: { name: string; vp: number }[];
@@ -51,7 +51,7 @@ export function razeLosses(view: PlayerView, city: CityView, orders: readonly Or
   };
 }
 
-/** "the Marib Dam (−2 VP)": a wonder or goal building and the points it carries. */
+/** "the Marib Dam (−1 VP)": a wonder or goal building and the points it carries. */
 export const razeWorkText = (w: { name: string; vp: number }): string => `${theName(w.name)}${w.vp ? ` (−${w.vp} VP)` : ''}`;
 
 /** One line per kind of loss, wonders first. Empty kinds are left out. */
