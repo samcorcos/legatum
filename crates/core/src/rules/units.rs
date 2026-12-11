@@ -3083,6 +3083,30 @@ mod tests {
     }
 
     #[test]
+    fn a_hurt_rebel_or_one_facing_bare_walls_gives_up_its_uprising() {
+        let mut s = game(&[0, 1]);
+        s.barbarians = Some(super::super::barbarians::BarbarianState::default());
+        let taken = city(&mut s, 0, hex(2, 2), 1);
+        s.cities.get_mut(&taken).unwrap().occupied_from = Some(PlayerId(1));
+        let fresh = unit(&mut s, 1, UnitKind::Spearman, hex(5, 5));
+        let hurt = unit(&mut s, 1, UnitKind::Spearman, hex(6, 6));
+        s.units.get_mut(&hurt).unwrap().hp = 30;
+        check_elimination(&mut s, &mut Vec::new());
+        super::super::barbarians::plan_turn(&mut s, &mut Vec::new());
+        let b = s.barbarians.as_ref().unwrap();
+        assert_eq!(b.uprisings.get(&fresh), Some(&taken));
+        assert!(!b.uprisings.contains_key(&hurt));
+        // Walls that can fire and no improvement to pillage: the siege is over.
+        s.cities
+            .get_mut(&taken)
+            .unwrap()
+            .buildings
+            .insert(BuildingKind::Walls);
+        super::super::barbarians::plan_turn(&mut s, &mut Vec::new());
+        assert!(s.barbarians.as_ref().unwrap().uprisings.is_empty());
+    }
+
+    #[test]
     fn healing_depends_on_territory_and_activity() {
         let mut s = game(&[0, 1]);
         city(&mut s, 0, hex(2, 2), 1);

@@ -586,6 +586,24 @@ describe('occupation lock experiment', () => {
     enemy.occupation_lock = null as never;
     expect(forecastModel(f, false, view, attacker, target, [], taken).lockWarning).toBeNull();
   });
+
+  it('a capture of an empire\'s last city warns that its army turns rebel', () => {
+    const rival = view.players.find((p) => p.team !== view.team)!;
+    const attacker = view.units.find((u) => u.owner === view.me && u.military)!;
+    const target = { q: city.pos.q + 5, r: city.pos.r };
+    const enemy = { ...city, id: city.id + 200, owner: rival.id, name: 'Lastholt', pos: target, hp: 0, occupation_lock: null as never };
+    view.cities.push(enemy);
+    const f: BattleForecast = { attacker_strength: { total: 20, parts: [] }, defender_strength: { total: 12, parts: [] },
+      win_chance: 100, loss_chance: 0, expected_damage_to_attacker: 0, expected_damage_to_defender: 0, attacker_hp: 100, defender_hp: 0, ranged: false };
+    const taken = { attacks: 1, city_hp: 0, city_hp_after: 0, capture_chance: 100, can_capture: true };
+    const cities = rival.cities;
+    rival.cities = 1;
+    expect(forecastModel(f, false, view, attacker, target, [], taken).rebelWarning).toBe(`Taking Lastholt eliminates ${ownerName(view, rival.id)}. Their army becomes barbarian rebels and attacks the city.`);
+    expect(forecastModel(f, false, view, attacker, target, [], { ...taken, can_capture: false }).rebelWarning).toBeNull();
+    rival.cities = 2;
+    expect(forecastModel(f, false, view, attacker, target, [], taken).rebelWarning).toBeNull();
+    rival.cities = cities;
+  });
 });
 
 describe('the carried hit at a city', () => {

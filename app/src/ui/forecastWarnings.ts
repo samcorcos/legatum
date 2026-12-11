@@ -39,6 +39,14 @@ export function occupationLockWarning(view: PlayerView, mover: UnitView | undefi
   return `Occupation: a unit that ends its move in ${city.name} stays as its garrison, holding the city down until Peace with ${ownerName(view, city.occupation_lock)}, and the city builds and buys nothing until then.`;
 }
 
+/** Rules 131: taking an empire's last city eliminates it, and its army turns barbarian rebel next to the city. Null when the owner keeps another city. */
+export function lastCityWarning(view: PlayerView, city: CityView | undefined): string | null {
+  if (!city || city.owner === view.me) return null;
+  const owner = view.players.find((p) => p.id === city.owner);
+  if (!owner || owner.cities !== 1) return null;
+  return `Taking ${city.name} eliminates ${ownerName(view, owner.id)}. Their army becomes barbarian rebels and attacks the city.`;
+}
+
 /** Occupation lock: an own city frozen until Peace, in the words core refuses its purchases with (`occupation::city_refusal`). Null when the city builds and buys. */
 export function cityOccupiedLine(view: PlayerView, city: CityView): string | null {
   if (city.owner !== view.me || city.occupation_lock == null) return null;
