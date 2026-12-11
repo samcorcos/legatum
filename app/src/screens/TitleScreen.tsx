@@ -24,7 +24,7 @@ import { MIN_SEATS } from '../lobby';
 import { MAX_PLAYERS } from '../gameSetup';
 import { usePhoneLayout } from '../ui/usePhoneLayout';
 import { touchHaptic } from '../feel/haptics';
-import { SLOW_ENGINE_NOTICE, useEngineRunsSlow } from '../platform/slowEngine';
+import { slowEngineNotice, useEngineRunsSlow } from '../platform/slowEngine';
 
 /** Autosaves (by save time) that failed to open as an older version's save, so Continue can't repeat the failure. */
 const olderAutosaves = new Set<string>();
@@ -91,9 +91,10 @@ export function TitleScreen() {
 
 /** A message about the last action (an older save that won't open, a failed load), in the menu's
  * flow above the buttons so nothing overlaps it, in plain body text. */
-function TitleNotice({ error }: { error: string | null }) {
-  if (!error) return null;
-  return <p className="title-notice" role="alert">{error}</p>;
+function TitleNotice({ error, info }: { error: string | null; info?: string | null }) {
+  if (error) return <p className="title-notice" role="alert">{error}</p>;
+  if (info) return <p className="title-notice info" role="status">{info}</p>;
+  return null;
 }
 
 /** The human players' peoples, e.g. "Rome & Egypt": what a game is called on the menu. Names are a fallback for
@@ -240,7 +241,7 @@ function MainMenu({ onMultiplayer, onHostSave }: { onMultiplayer: () => void; on
     <>
       {chosen && <ReplaceGameDialog file saved={chosen.saved} onCancel={() => setChosen(null)}
         onStart={() => { const { save } = chosen; setChosen(null); void loadSave(save, true); }} />}
-      <TitleNotice error={error ?? (olderAuto ? olderAutosaveMessage(auto?.playtest) : skipped !== null ? `Your latest save (turn ${skipped}) could not be opened. Continue opens turn ${auto?.turn} instead.` : slow ? SLOW_ENGINE_NOTICE : null)} />
+      <TitleNotice error={error ?? (olderAuto ? olderAutosaveMessage(auto?.playtest) : skipped !== null ? `Your latest save (turn ${skipped}) could not be opened. Continue opens turn ${auto?.turn} instead.` : null)} info={slow ? slowEngineNotice() : null} />
       <div className="title-actions">
         <ResumeButton />
         {continuePrimary && continueButton}

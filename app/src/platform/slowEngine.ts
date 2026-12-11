@@ -2,11 +2,15 @@
 // the app skip Lockdown Mode's web restrictions brings WebAssembly back, but the game still runs in a slow
 // interpreter there: a game takes many seconds to start and a turn can take 30. No API reports Lockdown Mode, so
 // a short integer loop is timed instead: compiled code runs it in a few milliseconds, an interpreter in a hundred or more.
+// Only Apple's WebKit has Lockdown Mode, so the check runs nowhere else: a slow Android phone must never be told
+// to change an Apple setting.
 import { useEffect, useState } from 'react';
 
 const ITERATIONS = 4_000_000;
-/** Compiled code needs about 2-8 ms on a phone; an interpreter needs ten times that or more. */
-const SLOW_MS = 40;
+/** Compiled code needs about 2-25 ms; an interpreter about six times that or more. The gap between FAST_MS and
+ * SLOW_MS keeps a margin on both sides. */
+const FAST_MS = 40;
+const SLOW_MS = 80;
 
 function spin(n: number): number {
   let x = 0;
@@ -20,14 +24,22 @@ function spin(n: number): number {
 let verdict: boolean | null = null;
 let sink = 0;
 
-/** Whether this browser runs scripts without its compilers (best of three timings), measured once. */
+/** Apple's WebKit: every browser on iPhone and iPad, and Safari on a Mac. */
+export function isAppleWebKit(ua: string = navigator.userAgent): boolean {
+  if (/iPhone|iPad|iPod/.test(ua)) return true;
+  return /Macintosh/.test(ua) && /AppleWebKit/.test(ua) && !/Chrome|Chromium|Firefox|Edg\//.test(ua);
+}
+
+/** Whether this browser runs scripts without its compilers, measured once. A clearly fast or clearly slow run
+ * decides at once; a run in between is timed again, up to three times, and the best counts. */
 export function engineRunsSlow(now: () => number = () => performance.now()): boolean {
   if (verdict !== null) return verdict;
   let best = Infinity;
-  for (let run = 0; run < 3 && best >= SLOW_MS; run++) {
+  for (let run = 0; run < 3; run++) {
     const t = now();
     sink ^= spin(ITERATIONS);
     best = Math.min(best, now() - t);
+    if (best < FAST_MS || best >= 2 * SLOW_MS) break;
   }
   verdict = best >= SLOW_MS;
   if (verdict) performance.mark?.('legatum:slow-engine');
@@ -43,13 +55,15 @@ export function resetEngineSpeedCheck() {
 export function useEngineRunsSlow(): boolean {
   const [slow, setSlow] = useState(() => verdict === true);
   useEffect(() => {
-    if (verdict !== null) return;
+    if (verdict !== null || !isAppleWebKit()) return;
     const t = window.setTimeout(() => setSlow(engineRunsSlow()), 600);
     return () => window.clearTimeout(t);
   }, []);
   return slow;
 }
 
-/** The title screen's line when the engine runs slowly. */
-export const SLOW_ENGINE_NOTICE =
-  'Lockdown Mode is slowing the game: turns can take 30 seconds. For full speed, turn it off in Settings > Privacy & Security > Lockdown Mode.';
+/** The title screen's line when the engine runs slowly; a Mac calls its Settings app System Settings. */
+export function slowEngineNotice(ua: string = navigator.userAgent): string {
+  const mac = /Macintosh/.test(ua) && !(typeof navigator !== 'undefined' && navigator.maxTouchPoints > 1);
+  return `Lockdown Mode slows the game: turns can take 30 seconds. For full speed, turn it off in ${mac ? 'System Settings' : 'Settings'}\u00a0> Privacy & Security\u00a0> Lockdown Mode.`;
+}
