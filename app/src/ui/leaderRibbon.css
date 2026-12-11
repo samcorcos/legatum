@@ -159,7 +159,7 @@
   font-variant-numeric: lining-nums tabular-nums;
 }
 /* The VP pips under the portrait: two rows of five for a solo target, rows of ten for a team's. */
-.lr-vp .vh-pips { --pip: 6px; --pip-gap: 1.5px; margin-top: 1px; }
+.lr-vp .vh-pips { --pip: 6px; --pip-gap: 2px; margin-top: 3px; }
 
 /* Collapsed "+N" unmet empires chip */
 .lr-unmet {
