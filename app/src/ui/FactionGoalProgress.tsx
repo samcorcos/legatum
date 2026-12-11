@@ -47,12 +47,13 @@ export function HoardReadout({ view, gold }: { view: PlayerView; gold?: number }
 }
 
 /** Egypt's own tomb work beside the Gold readout while it is on: every city is stopped, so the count stays in sight. */
-export function TombReadout({ view }: { view: PlayerView }) {
+/** `short`: phones, where only the icon and "6/15" fit beside Gold. */
+export function TombReadout({ view, short = false }: { view: PlayerView; short?: boolean }) {
   const t = view.actions?.tomb;
   if (!t?.working) return null;
   const st = { working: true, turns: t.turns, target: t.target, left: Math.max(0, t.target - t.turns) };
-  return <Tip className="stat tomb-stat" content={<><p><b>{tombShort(st)}</b></p><p>None of your cities builds or grows while the work is on. Gold and Science still come in.</p><p className="muted">Pause it from the Victory race (G). The count is kept.</p></>}>
-    <span className="tomb-readout" data-testid="tomb-readout" style={{ ['--tomb-done' as string]: `${Math.round(100 * st.turns / Math.max(1, st.target))}%` }}><Icon name="goal-royal-tomb" size={16} /><span className="tomb-long">{tombShort(st)}</span><b className="tomb-short">{tombChip(st)}</b></span>
+  return <Tip className="stat tomb-stat" content={<><p><b>{tombShort(st)}</b></p><p>None of your cities builds or grows while the work is on. Gold and Science still come in.</p><p className="muted">Pause it from the Victory race{short ? '' : ' (G)'}. The count is kept.</p></>}>
+    <span className={`tomb-readout${short ? ' is-short' : ''}`} data-testid="tomb-readout" style={{ ['--tomb-done' as string]: `${Math.round(100 * st.turns / Math.max(1, st.target))}%` }}><Icon name="goal-royal-tomb" size={16} /><span className="tomb-long">{tombShort(st)}</span><b className="tomb-short">{tombChip(st)}</b></span>
   </Tip>;
 }
 
