@@ -417,6 +417,8 @@ export function Advisor() {
   useEffect(() => { setCardTop(null); setCardLeft(null); setPlaceRect(null); }, [suggestion?.id, suggestion?.current, inPlacement]);
   // The card that last nudged the map to show the units it names: once per card, so the player keeps the camera.
   const panned = useRef<string | null>(null);
+  // When the current card first showed: the nudge comes only then, never while the player is panning later.
+  const shownAt = useRef<{ id: string; at: number } | null>(null);
   useLayoutEffect(() => {
     if (hidden || !suggestion) return;
     let frame = 0, previous = '';
@@ -517,13 +519,26 @@ export function Advisor() {
         }
         // At an edge over units it names (no place clears them all), nudge the map once so they stand beside the card.
         const viewport = mapViewport();
-        if (nextLeft !== null && named.length && viewport && panned.current !== suggestion.id) {
+        if (shownAt.current?.id !== suggestion.id) shownAt.current = { id: suggestion.id, at: performance.now() };
+        if (nextLeft !== null && named.length && viewport && panned.current !== suggestion.id && performance.now() - shownAt.current.at < 600) {
           const left = nextLeft - box.width / 2, right = nextLeft + box.width / 2, top = next ?? home;
           const covered = named.filter((r) => r.right > left && r.left < right && r.bottom > top && r.top < top + box.height);
           if (covered.length) {
             panned.current = suggestion.id;
-            const shift = nextLeft < innerWidth / 2 ? right + 8 - Math.min(...covered.map((r) => r.left)) : left - 8 - Math.max(...covered.map((r) => r.right));
-            centerOnWorld(viewport.x - shift / viewport.zoom, viewport.y, true);
+            let shift = nextLeft < innerWidth / 2 ? right + 8 - Math.min(...covered.map((r) => r.left)) : left - 8 - Math.max(...covered.map((r) => r.right));
+            // The step's tile keeps the clear margin the map's selection reveal wants from the side panels
+            // (`MapCanvas` hudObstacles), so a click on it next does not move the map a second time.
+            const at = step?.target?.kind === 'tile' ? tileOnScreen(step.target.hex) : null;
+            if (at) {
+              const margin = Math.max(100, 2.5 * at.radius);
+              for (const r of document.querySelectorAll('.game .report, .game .vp, .game .seatbar, .game .left-dock > *, .game .minimap, .game .map-lenses')) {
+                const b = r.getBoundingClientRect();
+                if (!b.width || b.bottom + 10 <= at.y - margin || b.top - 10 >= at.y + margin) continue;
+                if (shift > 0 && b.left >= at.x) shift = Math.min(shift, b.left - 10 - margin - at.x);
+                if (shift < 0 && b.right <= at.x) shift = Math.max(shift, b.right + 10 + margin - at.x);
+              }
+            }
+            if (Math.sign(shift) === (nextLeft < innerWidth / 2 ? 1 : -1)) centerOnWorld(viewport.x - shift / viewport.zoom, viewport.y, true);
           }
         }
         if (next !== cardTop) setCardTop(next);
