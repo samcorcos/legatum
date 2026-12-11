@@ -197,9 +197,10 @@ export function CampaignDispatch() {
   if (e.type === 'CampaignStalled') {
     const c = campaignsOf(view, st().orders[st().seat] ?? []).find((x) => x.city === e.city);
     return <div className="campaign-dispatch panel" role="dialog" aria-labelledby="campaign-dispatch-title" data-testid="campaign-stalled">
+      <Icon name="mark-campaign" size={30} className="campaign-seal" />
       <div className="campaign-kicker">Campaign stalled</div>
       <h3 id="campaign-dispatch-title" className="campaign-title big">{e.city_name} holds out</h3>
-      <p className="campaign-line">{CAMPAIGN_STALL_TURNS} turns without harming the city. Send more units, bring Siege, or take command yourself.</p>
+      <p className="campaign-line">{CAMPAIGN_STALL_TURNS} turns without harming the city. Send more units, bring Siege, or give orders yourself.</p>
       <div className="campaign-actions">
         <button className="campaign-go" autoFocus onClick={close}>Keep attacking</button>
         <button className="campaign-not-now" onClick={() => { if (c) { edit(c.members.map((u) => u.id), null); st().select({ kind: 'unit', id: c.members[0]!.id }, true); } close(); }}>Give orders myself</button>

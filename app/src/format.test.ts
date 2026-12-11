@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { FixtureClient } from './test/fixtureEngine';
 import { tileIndex } from './hex';
-import type { Event, Faction, PlayerView, ProductionItem } from './types';
-import { BUILDING_KINDS, TECHS, UNIT_KINDS } from './data';
+import type { Event, Faction, PlayerView, ProductionItem, UnitKind } from './types';
+import { BUILDING_KINDS, itemName, TECHS, UNIT_KINDS } from './data';
 import { withWorldAges } from './test/vpV2Fixture';
 import {
   cityStrengthRule,
@@ -1044,4 +1044,33 @@ it('preserves a fallen veteran name as a single literal loss line during a combi
   )!;
   expect(literalLine.text.startsWith('an unknown empire guard (')).toBe(true);
   expect(literalLine.literalPrefix).toBe('an unknown empire guard');
+});
+
+describe('upgrade report', () => {
+  const player = (id: number, faction: Faction) => ({ id, name: `P${id}`, faction, team: id, is_human: id === 0, alive: true, vp: 0, vp_sources: [], cities: 1, faction_goal_done: false });
+  const viewWith = (faction: Faction, units: { id: number; kind: string }[], aircraft: { id: number; kind: string }[] = []) => ({
+    me: 0, team: 0, cities: [], diplomacy: { relations: [] }, players: [player(0, faction)],
+    units: units.map((u) => ({ ...u, owner: 0, pos: { q: 1, r: 1 } })),
+    aircraft: aircraft.map((a) => ({ ...a, owner: 0 })),
+  } as unknown as PlayerView);
+  const upgrade = (to: UnitKind, unit = 7): Event => ({ type: 'UnitUpgraded', unit, owner: 0, to, gold: 210 });
+
+  it('names the unit it was before the upgrade, never the new kind twice', () => {
+    const ctx = contextFromViews(viewWith('Switzerland', [{ id: 7, kind: 'Spearman' }]), viewWith('Switzerland', [{ id: 7, kind: 'Rifleman' }]));
+    expect(formatEvent(upgrade('Rifleman'), ctx).text).toBe('Your Spearman upgraded to Rifleman for 210 Gold');
+  });
+  it("uses the faction's own unit names on both sides", () => {
+    const ctx = contextFromViews(viewWith('Sparta', [{ id: 7, kind: 'Spearman' }]), viewWith('Sparta', [{ id: 7, kind: 'Pikeman' }]));
+    const from = itemName({ kind: 'Unit', unit: 'Spearman' }, 'Sparta');
+    const to = itemName({ kind: 'Unit', unit: 'Pikeman' }, 'Sparta');
+    expect(formatEvent(upgrade('Pikeman'), ctx).text).toBe(`Your ${from} upgraded to ${to} for 210 Gold`);
+  });
+  it('names no source when the earlier view is unknown', () => {
+    const ctx = contextFromViews(null, viewWith('Switzerland', [{ id: 7, kind: 'Rifleman' }]));
+    expect(formatEvent(upgrade('Rifleman'), ctx).text).toBe('Your unit upgraded to Rifleman for 210 Gold');
+  });
+  it('names an upgraded aircraft by its old kind', () => {
+    const ctx = contextFromViews(viewWith('Germany', [], [{ id: 40, kind: 'Biplane' }]), viewWith('Germany', [], [{ id: 40, kind: 'Fighter' }]));
+    expect(formatEvent(upgrade('Fighter', 40), ctx).text).toBe('Your Biplane upgraded to Fighter for 210 Gold');
+  });
 });
