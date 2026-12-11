@@ -1155,6 +1155,8 @@ export function wallTierOf(c: { visible: boolean; walls: boolean; walls_level?: 
 
 /** A Walls level as a Roman numeral ("III"). */
 export const wallLevelLabel = (level: number): string => WALL_LEVEL_NUMERALS[level] ?? String(level);
+/** Production for Upgrade Walls when the city already has `upgrades` stacks (core `data::upgrade_walls_cost`): 240, 320, 400, 480, 560; a repair at the cap costs 560. */
+export const upgradeWallsCost = (upgrades: number): number => 80 * (Math.min(upgrades, MAX_WALL_UPGRADES - 1) + 3);
 /** The build list name of Upgrade Walls for a city with `upgrades` stacks (0..MAX_WALL_UPGRADES). */
 export const wallsUpgradeName = (upgrades = 0, walls = 'Walls', repair = false): string =>
   repair ? `Repair ${walls}` : upgrades >= MAX_WALL_UPGRADES ? `Upgrade ${walls} (max +${MAX_WALL_UPGRADES * WALL_UPGRADE_BONUS_PERCENT}%)` : `Upgrade ${walls} (+${(upgrades + 1) * WALL_UPGRADE_BONUS_PERCENT}%)`;

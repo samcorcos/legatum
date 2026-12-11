@@ -1,0 +1,3 @@
+# Queued Walls upgrades count toward the cap in the queue projection
+
+`SetProductionQueue` validation walks a projected copy of the city and installs each queued building into it, so a later item sees the earlier ones as built. Upgrade Walls is not a building in the set: it raises `City::walls_upgrades`. Installing it did nothing, so the engine accepted any number of copies (an over-cap copy was later skipped with a notice), while the city panel refused a second copy as a duplicate. The projection now bumps `walls_upgrades` and clears damage for each queued copy, and the panel allows one copy per stack left. Any other repeatable item whose effect is a counter rather than a building needs the same treatment in that projection.

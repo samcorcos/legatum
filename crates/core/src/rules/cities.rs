@@ -246,10 +246,22 @@ fn check_order(
                 {
                     return Err("A wonder tile can only be queued once".into());
                 }
-                if let ProductionItem::Building { building }
-                | ProductionItem::Wonder { building, .. } = item
-                {
-                    economy::install_building(&mut projected, building);
+                match item {
+                    // Each queued Upgrade Walls counts toward the +50% cap, so a plan can hold
+                    // the city's remaining stacks (Walls first when they are not built yet).
+                    ProductionItem::Building {
+                        building: BuildingKind::UpgradeWalls,
+                    } => {
+                        if projected.walls_upgrades < data::MAX_WALL_UPGRADES {
+                            projected.walls_upgrades += 1;
+                        }
+                        projected.walls_damage = 0;
+                    }
+                    ProductionItem::Building { building }
+                    | ProductionItem::Wonder { building, .. } => {
+                        economy::install_building(&mut projected, building);
+                    }
+                    _ => {}
                 }
             }
         }
@@ -458,7 +470,8 @@ fn apply_order(
                     | ProductionItem::Wonder { .. }
                     | ProductionItem::Improvement { .. }
             ) {
-                if state.cities[&city].producing == Some(item) {
+                let was_active = state.cities[&city].producing == Some(item);
+                if was_active {
                     let c = state.cities.get_mut(&city).expect("checked");
                     c.forfeit_purchase();
                     c.producing = None;
@@ -469,12 +482,26 @@ fn apply_order(
                     c.production_stored =
                         crate::validation::add_stored(c.production_stored, banked);
                 }
-                state
+                let queue = &mut state
                     .cities
                     .get_mut(&city)
                     .expect("checked")
-                    .production_queue
-                    .retain(|queued| *queued != item);
+                    .production_queue;
+                if item
+                    == (ProductionItem::Building {
+                        building: BuildingKind::UpgradeWalls,
+                    })
+                {
+                    // A plan can hold one Upgrade Walls per stack left: the purchase is one of
+                    // them, so only that copy leaves the plan (none when it was the active build).
+                    if !was_active
+                        && let Some(first) = queue.iter().position(|queued| *queued == item)
+                    {
+                        queue.remove(first);
+                    }
+                } else {
+                    queue.retain(|queued| *queued != item);
+                }
             }
         }
         Order::BuyTile { city, tile } => {
