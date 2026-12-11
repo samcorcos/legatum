@@ -214,3 +214,21 @@ test('campaign: joining, a member in its own city, a manual order and Call off',
   await endTurn(page, 102);
   expect((await unitsNow(page, [...horses, spare, keeper])).every((u) => u.campaign === null)).toBe(true);
 });
+
+test('campaign offer: the longest card (walled city, defenders, mixed and hurt army) fits at 1000x600', async ({ page }, info) => {
+  const army: number[] = [];
+  let walled = -1;
+  await start(page, small, 100, (setup) => {
+    const f = setup.fixture;
+    walled = setup.walled;
+    f.cities.find((c) => c.id === setup.walled)!.wallsLevel = 2;
+    for (const [kind, c, r] of [['Spearman', 9, 3], ['Archer', 10, 4]] as const) spawnUnit(f, 1, kind, fromOffset(c, r), false);
+    for (const [kind, c, r] of [['Horseman', 6, 3], ['Spearman', 6, 4], ['Archer', 7, 3], ['Horseman', 5, 4]] as const) army.push(spawnUnit(f, 0, kind, fromOffset(c, r), false).id);
+    f.units.find((u) => u.id === army[1])!.hp = 60;
+  });
+  await orderAt(page, army, walled);
+  await expect(launchCard(page)).toContainText('Level');
+  await expect(launchCard(page)).toContainText('1 hurt');
+  await fitsWhole(page);
+  await page.screenshot({ path: info.outputPath('worst-1000x600.png') });
+});
