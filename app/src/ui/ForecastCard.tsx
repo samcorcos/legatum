@@ -44,6 +44,11 @@ export function forecastTargetName(view: PlayerView, target: Hex): string | null
   return d.unit || d.city ? d.name : null;
 }
 
+/** A melee attack whose route reaches the target only on a later turn (#1551): this turn the unit only moves, so the card claims no fight. */
+export function laterAttackText(unitLabel: string, target: string, turns: number): string {
+  return `Your ${unitLabel} reaches ${target} ${turns === 2 ? 'next turn' : `in ${turns} turns`} and attacks then. This turn it only moves.`;
+}
+
 export type ForecastHeadline = {
   /** What happens, in a few words: "Both units survive", "You will destroy the Spearman". */
   title: string;
@@ -539,6 +544,7 @@ export function ForecastCard({
   assault,
   combined,
   partners,
+  reachTurns,
 }: {
   forecast: BattleForecast;
   anchor?: CardAnchor;
@@ -560,6 +566,8 @@ export function ForecastCard({
   combined?: CombinedUnitForecast | null;
   /** Your other units queued to attack the same tile in melee, with their forecasts: the shared counterattack is then exact. */
   partners?: readonly PartnerForecast[] | null;
+  /** Turn the melee route reaches the target (1 = this turn). Later: the card says there is no attack this turn and shows no numbers. */
+  reachTurns?: number;
 }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const m = forecastModel(f, ranged, view, unit, target, orders, assault, partners, combined);
@@ -573,6 +581,18 @@ export function ForecastCard({
   const walls = city && !f.air_defence ? wallsLine(f, city.name, m.unitLabel, siegeTier(view.research.known), m.dealt) : null;
   const outriderEscapes = !ranged && !!m.defUnit
     && outriderBlocks(unit.kind as UnitKind, m.defUnit.kind as UnitKind, distance(unit.pos, target));
+  if (!ranged && reachTurns && reachTurns > 1) {
+    return (
+      <div className="forecast" ref={placed.ref} style={placed.style} data-verdict="later">
+        <div className="forecast-head even">
+          <span className="forecast-kind">Attack</span>
+          <div className="forecast-verdict" data-testid="forecast-headline">No attack this turn</div>
+          <div className="forecast-outcome" data-testid="forecast-outcome">{laterAttackText(m.unitLabel, m.city ? m.city.name : `the ${m.defName}`, reachTurns)}</div>
+        </div>
+        {routeWarning && <div className={isCalmRouteNote(routeWarning) ? 'forecast-shield route-note' : 'forecast-risk bad'} role={isCalmRouteNote(routeWarning) ? undefined : 'alert'} data-testid="route-warning">{routeWarning}</div>}
+      </div>
+    );
+  }
   return (
     <div className="forecast" ref={placed.ref} style={placed.style} data-verdict={m.verdict}>
       <div className={`forecast-head ${m.tone}`}>
@@ -685,9 +705,17 @@ export function ForecastCard({
  * Phone and tablet: the forecast's headline where you confirm (playtest-6 H2): verdict, both HP
  * results (city fire included) and the odds, in a few lines above Confirm. The full card follows.
  */
-export function ForecastSummary({ forecast: f, ranged, view, unit, target, assault, combined, partners }: { forecast: BattleForecast; ranged: boolean; view: PlayerView; unit: UnitView; target: Hex; assault?: CityAssaultForecast | null; combined?: CombinedUnitForecast | null; partners?: readonly PartnerForecast[] | null }) {
+export function ForecastSummary({ forecast: f, ranged, view, unit, target, assault, combined, partners, reachTurns }: { forecast: BattleForecast; ranged: boolean; view: PlayerView; unit: UnitView; target: Hex; assault?: CityAssaultForecast | null; combined?: CombinedUnitForecast | null; partners?: readonly PartnerForecast[] | null; reachTurns?: number }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const m = forecastModel(f, ranged, view, unit, target, orders, assault, partners, combined);
+  if (!ranged && reachTurns && reachTurns > 1) {
+    return (
+      <div className="forecast-summary" data-testid="forecast-summary" data-verdict="later">
+        <div className="forecast-summary-line"><b className="forecast-summary-verdict even">No attack this turn</b></div>
+        <div className="forecast-summary-line forecast-outcome">{laterAttackText(m.unitLabel, m.city ? m.city.name : `the ${m.defName}`, reachTurns)}</div>
+      </div>
+    );
+  }
   const spartaKill = killHeals(view, unit, m);
   const combinedText = !m.city && combined ? combinedSummary(combined) : null;
   return (
