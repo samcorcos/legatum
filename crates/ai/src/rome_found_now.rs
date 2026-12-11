@@ -1,30 +1,15 @@
 //! Gene `rome_found_now` (with `roman_founders`): Hard Rome turns spare veterans into safe cities
-//! while keeping a defensible standing army.
+//! while keeping a defensible standing army, using only the fogged view.
 //!
-//! Rome has no Settlers: a full-health melee unit of level 1 or higher founds a city, and the
-//! unit is the whole price. This pass replaces the older one-per-turn Settler-search path:
-//! - **who**: full-health melee veterans without an order, up to a 6-city cap (5 after turn 130),
-//!   while preserving a standing-army floor (at least 1 soldier for city 2 and 2–3 at 2+ cities
-//!   at peace, `planned_cities + 1` while at public War even if rival cities are in fog). Skips
-//!   the garrison of a city with an at-war unit within `GARRISON_ALARM` hexes, a unit a live
-//!   siege still needs, and the Colonia's reserved founder (gene `rome_colonia`).
-//! - **where**: a known legal site within `MAX_TRAVEL_TURNS` (balanced by site score and travel
-//!   time), excluding war-front tiles (within 3 hexes of an at-war enemy city or 2 hexes of an
-//!   at-war military unit), low-score sites once established (`own_cities >= 3`), and sites an
-//!   at-war army in view could immediately break (`MAX_FRESH_CITY_LOSS`).
-//! - **commitment**: the chosen site is remembered (`CampaignMemory::rome_found_sites`) and
-//!   kept until the unit founds there or the site stops being legal, reachable or holdable,
-//!   so a veteran never trades sites back and forth.
-//! - **claims**: the pass runs before the military passes, so guard, garrison and staging
-//!   passes find the veteran already ordered.
-//! - **wounded**: a wounded veteran is a city waiting on its health. It rests, or steps out of
-//!   reach (gene `roman_veteran_retreat`); a siege keeps it only above `SIEGE_MIN_HP`, and a
-//!   fallen enemy city in reach is entered.
-//! - **replacements**: melee replacements are prioritized while below 5 cities (through turn 90,
-//!   in the capital or pop 3+ cities, subject to army and funding gates in `production.rs`),
-//!   leaving mature cities free for economy and combined arms.
-//!
-//! Only the fogged view enters: known tiles, known cities and visible units.
+//! Rome has no Settlers: a full-health melee unit of level 1+ founds a city.
+//! - **who**: full-health melee veterans without an order, up to the city cap, preserving a
+//!   standing-army floor (`1–2` at peace below 5 cities, `1–3` at 5+, `2–4` at war). Skips
+//!   alarmed garrisons (`GARRISON_ALARM`), units a live siege needs, and the Colonia founder.
+//! - **where**: known legal sites within `MAX_TRAVEL_TURNS`, excluding war fronts, low-score sites
+//!   at `3+` cities, and sites with `>= MAX_FRESH_CITY_LOSS` immediate loss risk; sites are
+//!   remembered in `CampaignMemory::rome_found_sites` until founded or invalid.
+//! - **wounded & replacements**: wounded veterans rest or retreat (sieges keep above `SIEGE_MIN_HP`,
+//!   fallen cities entered); melee replacements stay prioritized below 5 cities through T90.
 
 use crate::analysis::UNREACHABLE;
 use crate::scripted::Planner;
@@ -306,6 +291,8 @@ impl Planner<'_> {
                 planned_cities.clamp(2, 4)
             } else if at_war_any {
                 planned_cities.clamp(2, 3)
+            } else if !any_city_threatened && planned_cities < 5 {
+                planned_cities.clamp(1, 2)
             } else {
                 planned_cities.clamp(1, 3)
             };
