@@ -125,25 +125,41 @@ function nearestCity(view: PlayerView, at: { q: number; r: number }, range: numb
   return view.cities.filter((c) => distance(c.pos, at) <= range).sort((a, b) => distance(a.pos, at) - distance(b.pos, at) || a.id - b.id)[0] ?? null;
 }
 
-/** Rows the offer lists one by one; a larger army shows the rest as a count. */
-const UNIT_ROWS = 4;
+/** Rows the offer lists at most; a larger army shows the rest as a count. */
+const UNIT_ROWS = 3;
+
+/** "In Agra", "Near Agra" (within 3 tiles) or "4 tiles away" (from the target). */
+function whereIs(view: PlayerView, at: { q: number; r: number }, city: CityView): string {
+  const home = view.cities.find((c) => distance(c.pos, at) === 0);
+  if (home) return `In ${home.name}`;
+  const near = nearestCity(view, at, 3);
+  if (near) return `Near ${near.name}`;
+  const n = distance(at, city.pos);
+  return `${n} ${n === 1 ? 'tile' : 'tiles'} away`;
+}
 
 /**
- * The offer names each unit it would send, with its icon, where it stands and its health, so the player can see
- * exactly which units Launch hands over (a Rifleman ordered by mistake shows as itself, not as part of a count).
+ * The offer names the units it would send by kind and where they stand ("3 Horsemen · Near Agra", "Rifleman · In
+ * Therapne"), so a unit sent there by mistake shows as itself, not hidden in a count.
  */
 function ArmyRows({ view, units, city }: { view: PlayerView; units: UnitView[]; city: CityView }) {
   const faction = view.players.find((p) => p.id === view.me)?.faction;
-  const shown = units.length > UNIT_ROWS ? units.slice(0, UNIT_ROWS - 1) : units;
-  const rest = units.slice(shown.length);
-  return <>{shown.map((u) => {
-    const home = view.cities.find((c) => distance(c.pos, u.pos) === 0);
-    const near = home ? null : nearestCity(view, u.pos, 3);
-    const where = home ? `In ${home.name}` : near ? `Near ${near.name}` : `${distance(u.pos, city.pos)} tiles away`;
-    return <div key={u.id} className="campaign-pair" data-testid="campaign-offer-unit"><span className="campaign-kind"><Icon name={unitIconName(u.kind, faction)} size={16} />{u.name ?? unitName(view, u)}</span>
-      <span className={u.hp < 100 ? 'bad' : undefined}>{u.hp < 100 ? `${where} · ${u.hp} health` : where}</span></div>;
+  const groups = new Map<string, { name: string; where: string; us: UnitView[] }>();
+  for (const u of units) {
+    const name = unitName(view, u), where = whereIs(view, u.pos, city), key = `${name}|${where}`;
+    groups.set(key, { name, where, us: [...(groups.get(key)?.us ?? []), u] });
+  }
+  const all = [...groups.values()];
+  const shown = all.length > UNIT_ROWS ? all.slice(0, UNIT_ROWS - 1) : all;
+  const rest = all.slice(shown.length).flatMap((g) => g.us);
+  const hurt = (us: UnitView[]) => us.filter((u) => u.hp < 100);
+  return <>{shown.map(({ name, where, us }) => {
+    const h = hurt(us);
+    const health = h.length === 0 ? '' : us.length === 1 ? ` · ${us[0]!.hp} health` : ` · ${h.length} hurt`;
+    return <div key={`${name}|${where}`} className="campaign-pair" data-testid="campaign-offer-unit"><span className="campaign-kind"><Icon name={unitIconName(us[0]!.kind, faction)} size={16} />{us.length > 1 ? `${us.length} ${pluralUnit(name)}` : name}</span>
+      <span className={h.length ? 'bad' : undefined}>{where}{health}</span></div>;
   })}
-  {rest.length > 0 && <div className="campaign-pair"><span>And {armyWords(view, rest)}</span><span className={rest.some((u) => u.hp < 100) ? 'bad' : undefined}>{rest.some((u) => u.hp < 100) ? `${rest.filter((u) => u.hp < 100).length} hurt` : 'Full health'}</span></div>}
+  {rest.length > 0 && <div className="campaign-pair"><span>And {armyWords(view, rest)}</span>{hurt(rest).length > 0 && <span className="bad">{hurt(rest).length} hurt</span>}</div>}
   </>;
 }
 

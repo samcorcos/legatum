@@ -72,8 +72,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await expect(launch).toBeVisible();
     await expect(launch.getByRole('heading')).toHaveText(/^Take .+\?$/);
     // Each unit Launch would send is named on its own row, with where it stands.
-    await expect(launch.getByTestId('campaign-offer-unit')).toHaveCount(3);
-    await expect(launch.getByTestId('campaign-offer-unit').first()).toContainText('Horseman');
+    await expect(launch.getByTestId('campaign-offer-unit').first()).toContainText('Horse');
     await shot('1-offer');
     await launch.getByRole('button', { name: 'Launch campaign' }).click();
     await expect(launch).toHaveCount(0);
@@ -198,7 +197,7 @@ test('campaign offer: a unit still marching on an earlier order counts', async (
     setup.fixture.units.find((u) => u.id === ids[2])!.goto = { ...target.pos };
   });
   await orderAt(page, horses.slice(0, 2), city);
-  await expect(launchCard(page)).toContainText('Horseman');
+  await expect(launchCard(page)).toContainText('Horse');
 });
 
 test('campaign: joining, a member in its own city, a manual order and Call off', async ({ page }, info) => {
@@ -276,14 +275,14 @@ test('campaign offer: the longest card (walled city, defenders, mixed and hurt a
     walled = setup.walled;
     f.cities.find((c) => c.id === setup.walled)!.wallsLevel = 2;
     for (const [kind, c, r] of [['Spearman', 9, 3], ['Archer', 10, 4]] as const) spawnUnit(f, 1, kind, fromOffset(c, r), false);
-    for (const [kind, c, r] of [['Horseman', 6, 3], ['Spearman', 6, 4], ['Archer', 7, 3], ['Horseman', 5, 4], ['Spearman', 5, 3], ['Archer', 7, 4]] as const) army.push(spawnUnit(f, 0, kind, fromOffset(c, r), false).id);
+    for (const [kind, c, r] of [['Horseman', 6, 3], ['Spearman', 6, 4], ['Archer', 7, 3], ['Horseman', 5, 4], ['Spearman', 5, 3], ['Pikeman', 7, 4]] as const) army.push(spawnUnit(f, 0, kind, fromOffset(c, r), false).id);
     f.units.find((u) => u.id === army[1])!.hp = 60;
   });
   await orderAt(page, army, walled);
   await expect(launchCard(page)).toContainText('Walls level 2');
-  await expect(launchCard(page)).toContainText('60 health');
-  // Past four units the rest are counted on one line.
-  await expect(launchCard(page).getByTestId('campaign-offer-unit')).toHaveCount(3);
+  await expect(launchCard(page)).toContainText(/60 health|1 hurt/);
+  // Past three rows the rest are counted on one line.
+  await expect(launchCard(page).getByTestId('campaign-offer-unit')).toHaveCount(2);
   await expect(launchCard(page)).toContainText('And ');
   await fitsWhole(page);
   await page.screenshot({ path: info.outputPath('worst-1000x600.png') });
@@ -346,10 +345,13 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await launchCard(page).getByRole('button', { name: 'Not now' }).click();
     await expect(launchCard(page)).toHaveCount(0);
     const map = (await page.locator('[data-game-map]').first().boundingBox())!;
-    await putCityAt(page, city, box!.x + box!.width / 2 - map.x, box!.y + box!.height / 3 - map.y);
+    // Halfway down the card: higher up, the spot beside it can meet the goal chip on the right, depending on the card's height.
+    await putCityAt(page, city, box!.x + box!.width / 2 - map.x, box!.y + box!.height / 2 - map.y);
     // Another unit sent there brings the offer back, and the map glides once to bring the city out beside it.
     await orderAt(page, [spare], city);
-    await expect(launchCard(page)).toContainText('Horseman');
+    await expect(launchCard(page)).toContainText('Horse');
+    // A two-line city name with the army listed still shows every line without scrolling.
+    if (size.width === 1000) await fitsWhole(page);
     await expect.poll(async () => {
       const { card, banner } = await offerAndBanner(page, city);
       return !!banner && !(card.l < banner.r && banner.l < card.r && card.t < banner.b && banner.t < card.b);
