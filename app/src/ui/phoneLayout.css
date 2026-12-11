@@ -27,7 +27,8 @@
     color: var(--ink); background: var(--tip-bg); border: var(--slip-border); box-shadow: 0 2px 10px #0002;
     font: 600 12px/1 var(--sans); letter-spacing: .02em; cursor: pointer;
   }
-  .phone-vp-strip b { font: 600 15px/1 var(--display); }
+  .phone-vp-strip > span { display: inline-flex; align-items: center; gap: 8px; }
+  .phone-vp-strip .vh-pips { --pip: 6px; --pip-gap: 2px; }
 
   .phone-turn-dock {
     position: absolute; left: 0; right: 0; bottom: 0; height: var(--phone-dock-h); box-sizing: border-box;

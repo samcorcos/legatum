@@ -30,6 +30,7 @@ import { peaceScope, peaceScopeForAction } from '../peaceScope';
 import { hiddenEmpire, OUTSTANDING, pendingOfferReason, recentOfferOutcomes, replacesText } from '../offerStatus';
 import { firstDealKind, TRADE_TREATIES } from '../quickTrade';
 import { QuickTradeView, TradeCell, useTradeRows } from './QuickTradeView';
+import { VpPips } from './vpParts';
 
 const treatyName = (p: Pick<PeaceProposal, 'kind'>) => treatyLabel(p.kind);
 /** A Peace offer (a missing kind is Peace): the only kind with a pairwise war scope. */
@@ -894,7 +895,7 @@ export function DiplomacyPanel() {
                     {bordersOpen(view, s.team) && <span className="empire-relation open-borders" title={treatyDefinition('OpenBorders') ?? undefined}><TreatyEmblem kind="OpenBorders" size={16} />Open Borders</span>}
                   </span>
                   <span className={`empire-relation ${state.toLowerCase()}`} title={treatyDefinition(state) ?? undefined}><TreatyEmblem kind={state} size={16} />{state}{state !== 'War' && rowRelation && rowRelation.guarantee_until > view.turn && <> · truce through turn {rowRelation.guarantee_until - 1}</>}</span>
-                  <span className="empire-vp"><b>{s.vp}</b>/<Amount n={s.target} unit="VP" /></span>
+                  <VpPips className="empire-vp" vp={s.vp} target={s.target} perRow={s.target > 10 ? 10 : undefined} ink={playerInk(empireMembers(view, s.team)[0]?.id ?? 0)} />
                 </button>
                 {/* Where it is (nearest city, Show on map) sits on its own page, not on every row of the list. */}
                 {/* Our recent offers it turned down or let lapse, for a few turns after. */}
@@ -958,7 +959,7 @@ export function DiplomacyPanel() {
               <div className="diplo-hero-meta">
                 <span className="relation-emblems"><TreatyEmblem kind={relation.state} size={42} />{bordersOpen(view, team) && <TreatyEmblem kind="OpenBorders" size={42} />}</span>
                 <span className={`empire-relation ${relation.state.toLowerCase()}`} title={treatyDefinition(relation.state) ?? undefined}>{relation.state}{relation.state !== 'War' && relation.guarantee_until > view.turn && <> · truce through turn {relation.guarantee_until - 1}</>}</span>
-                <span className="empire-vp"><b>{selectedStanding.vp}</b>/<Amount n={selectedStanding.target} unit="VP" /></span>
+                <VpPips className="empire-vp" vp={selectedStanding.vp} target={selectedStanding.target} perRow={selectedStanding.target > 10 ? 10 : undefined} ink={playerInk(empireMembers(view, team)[0]?.id ?? 0)} />
               </div>
             </div>
             <div className="diplo-relation-summary">

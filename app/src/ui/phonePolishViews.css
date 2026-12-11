@@ -143,7 +143,7 @@
   html .slp-card { padding: 12px 12px 10px; border: 1px solid var(--rule-2); border-left: 4px solid var(--oi, var(--rule-2)); background: var(--panel); }
   html .slp-card.mine { border-left-color: var(--gilt); background: color-mix(in srgb, var(--gilt) 8%, var(--panel)); }
   html .slp-card.unmet { padding-block: 10px 8px; }
-  html .slp-card.unmet .slp-bar { margin-bottom: 0; }
+  html .slp-card.unmet .slp-pips { margin-bottom: 0; }
   html .slp-card-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; }
   html .slp-card-head .pf-roundel { --rs: 40px !important; }
   html .slp-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -153,9 +153,7 @@
   html .slp-vp { display: flex; align-items: baseline; gap: 3px; white-space: nowrap; }
   html .slp-vp b { font: 600 28px/1 var(--display); color: var(--ink); }
   html .slp-vp small { font: 600 12px/1 var(--sans); color: var(--ink-2); }
-  html .slp-bar { display: block; height: 4px; margin: 10px 0 2px; background: var(--rule); overflow: hidden; }
-  html .slp-bar i { display: block; height: 100%; background: var(--oi, var(--ink-2)); }
-  html .slp-card.mine .slp-bar i { background: var(--gilt); }
+  html .slp-pips { --pip: 8px; --pip-gap: 3px; display: grid; margin: 10px 0 2px; }
   html .slp-hold { margin: 8px 0 0; font: 600 13px/1.3 var(--sans); color: var(--accent, var(--ink)); }
   html .slp-note { margin: 8px 0 0; font: 13px/1.35 var(--sans); color: var(--ink-2); }
   html .slp-lines { display: grid; margin: 6px 0 0; padding: 0; list-style: none; }

@@ -13,7 +13,7 @@ import { Amount } from './Amounts';
 import { Glyph } from './ringMedallion';
 import { CrestMedallion, Star, roman } from '../brand/ornaments';
 import { PortraitRoundel } from './premium';
-import { EmpireCrest, EraObjectives, FAMILY_ICON, Meter, VpSeal, empireVars } from './vpParts';
+import { EmpireCrest, EraObjectives, FAMILY_ICON, Meter, VpPips, VpSeal, empireVars } from './vpParts';
 import { holdWords } from './VpHoldings';
 import { TWO_VP_AGE } from '../ageCards';
 import { usePhoneLayout } from './usePhoneLayout';
@@ -198,7 +198,7 @@ function ColumnHead({ row, e, span, showDecadence }: { row: VpRow; e: VpEmpire; 
     {hide ? <small className="sl-ai-level sl-not-met">Not met yet</small> : e.aiLevel && <small className="sl-ai-level">AI · {e.aiLevel}</small>}
     <span className="sl-col-vp"><b>{row.vp}</b><small>/{row.target} VP</small></span>
     {!hide && <span className="sl-gold" title={`${e.isMe ? 'Your' : 'Its'} treasury: every empire's Gold is public`}><Amount n={e.gold} unit="Gold" /></span>}
-    {first && <span className="sl-pips" role="img" aria-label={`${row.vp} of ${row.target} VP`}>{Array.from({ length: row.target }, (_, i) => <i key={i} className={i < row.vp ? 'on' : ''} />)}</span>}
+    {first && <VpPips className="sl-pips" vp={row.vp} target={row.target} mine={e.isMe} />}
     {first && row.hold && <span className={`sl-hold${row.isMine ? ' mine' : ''}`} title={holdWords(row)}>{row.isMine ? (span > 1 ? 'Your team wins in' : 'You win in') : 'Wins in'} {row.hold.left}</span>}
     {showDecadence && !hide && e.decadence > 0 && <span className="sl-decadence" title={`Power ${e.power}; ${e.lead}% above the average empire. Decadence slows city growth ${e.decadence}% and cuts Production, Gold and Science ${e.decadence}%.`}>decadence −{e.decadence}%</span>}
   </th>;
@@ -249,7 +249,7 @@ function PhoneEmpireCard({ model, row, e, showDecadence, ranked }: { model: VpMo
       </span>
       <span className="slp-vp"><b>{row.vp}</b><small>/ {row.target} VP</small></span>
     </div>
-    <span className="slp-bar" role="img" aria-hidden="true"><i style={{ width: `${Math.min(100, (row.vp / Math.max(1, row.target)) * 100)}%` }} /></span>
+    <VpPips className="slp-pips" vp={row.vp} target={row.target} perRow={10} mine={row.isMine} />
     {first && row.hold && <p className={`slp-hold${row.isMine ? ' mine' : ''}`}>{row.isMine ? (team ? 'Your team wins in' : 'You win in') : 'Wins in'} {row.hold.left}</p>}
     {showDecadence && !e.unmet && e.decadence > 0 && <p className="slp-note">Decadence −{e.decadence}%: slower growth and less Production, Gold and Science.</p>}
     {!e.unmet && <ul className="slp-lines">{lines}</ul>}
