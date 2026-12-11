@@ -214,7 +214,7 @@ it('distinguishes taking the last point from reducing a margin and hides unknown
   rival.vp_sources.push([{ kind: 'CapitalSacked', capital: 1001 }, 1]);
   expect(captureHoldLine(view, city)).toContain('10/10). The count would continue');
   view.cities = [];
-  expect(holdSources(view, rival.team)?.stakes[0]?.at).toBeUndefined();
+  expect(holdSources(view, rival.team)?.stakes[0]).toEqual({ name: 'Captured capital', vp: 1, at: undefined });
   expect(captureHoldLine(view, city)).toBeNull();
   view.diplomacy = { ...view.diplomacy, met: [], relations: [] };
   expect(holdSources(view, rival.team)).toBeNull();
@@ -228,4 +228,17 @@ it('shows the phone countdown and hides it after continuing a finished game', ()
   act(() => useGame.setState({ views: [{ ...view, continued_after_victory: true }] }));
   expect(sheet().querySelector('.sl-countdown')).toBeNull();
   expect(sheet().querySelector('.rv-coalition')).toBeNull();
+});
+
+it('counts earned points from eliminated teammates and combines two stakes at one city', () => {
+  const { view, rival, standing, city } = rivalHold();
+  view.players.push({ ...rival, id: 88, alive: false, vp_sources: [[{ kind: 'EraObjective', era: 3 }, 1]] });
+  standing.members.push(88);
+  rival.vp_sources.push([{ kind: 'GreatWork', of: rival.id }, 1]);
+  view.tiles = [{ ...view.tiles[0]!, owner: rival.id, landmark: { of: rival.id, building: 'GreatLibrary', city: city.id } }];
+  standing.vp = 12;
+  expect(holdSources(view, rival.team)?.secured).toBe(10);
+  expect(captureHoldLine(view, city)).toContain('2 VP (down to 10/10). The count would continue');
+  act(() => root.render(<ObjectiveSheet />));
+  expect(sheet().querySelector('.sl-countdown')?.textContent).toContain('Enough VP are permanent');
 });

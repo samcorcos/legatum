@@ -199,7 +199,7 @@ test('the War declared row says when the War starts', async ({ page }) => {
 });
 
 test('phone countdown opens coalition actions and yields to the War confirmation', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 390, height: 664 });
   await open(page);
   const { leader } = await stage(page);
   await page.evaluate((leader) => {

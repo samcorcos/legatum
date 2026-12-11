@@ -15,13 +15,13 @@ export function holdSources(view: PlayerView, team: number) {
   const stakes: Stake[] = [];
   let secured = 0;
   for (const p of view.players) {
-    if (p.team !== team || !p.alive) continue;
+    // team_vp includes earned points from eliminated teammates.
+    if (p.team !== team) continue;
     for (const [source, vp] of p.vp_sources) {
       switch (source.kind) {
         case 'CapitalTaken': {
           const city = view.cities.find((c) => c.id === source.capital && c.owner === p.id);
-          const name = city?.name ?? p.capitals_taken?.find(([id]) => id === source.capital)?.[1];
-          stakes.push({ name: name ?? 'Captured capital', vp, at: city?.pos });
+          stakes.push({ name: city?.name ?? 'Captured capital', vp, at: city?.pos });
           break;
         }
         case 'GreatWork': {
@@ -37,9 +37,14 @@ export function holdSources(view: PlayerView, team: number) {
           if (!builder) return null;
           const goal = FACTION_GOAL[builder.faction];
           if (!goal.live && !goal.held) { secured += vp; break; }
+          if (unmetTeam(view, builder.team)) {
+            stakes.push({ name: 'Faction goal', vp });
+            break;
+          }
           const place = heldPlace(view, builder.id, builder.faction);
-          const walls = builder.goal_rule === 'Walls' && view.cities.find((c) => c.owner === p.id && c.constantinople_walls);
-          stakes.push({ name: place?.city ? `${goal.name} · ${place.city}` : goal.name, vp, at: walls ? walls.pos : place?.pos });
+          const city = view.cities.find((c) => c.owner === p.id &&
+            (place ? hexEq(c.pos, place.pos) : builder.goal_rule === 'Walls' && c.constantinople_walls));
+          stakes.push({ name: city ? `${goal.name} · ${city.name}` : goal.name, vp, at: city?.pos });
           break;
         }
         case 'CapitalSacked':
