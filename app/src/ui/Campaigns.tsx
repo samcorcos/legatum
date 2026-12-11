@@ -2,14 +2,14 @@
 // unit card, the This Turn row, and the dispatch when a campaign ends or stalls.
 import { useState } from 'react';
 import { useGame } from '../store';
-import type { CityId, CityView, Event, PlayerView, UnitId, UnitView } from '../types';
+import type { CityId, CityView, Event, Order, PlayerView, UnitId, UnitView } from '../types';
 import {
-  CAMPAIGN_GATHER_RADIUS, CAMPAIGN_STALL_TURNS, PHASES, PREPARED_PERCENT, campaignChoiceFor, campaignOf, campaignOffer, campaignPhase,
-  campaignsOf, declinedNow, phaseLabel, setCampaign, type Campaign,
+  CAMPAIGN_GATHER_RADIUS, CAMPAIGN_OFFER_AT, CAMPAIGN_STALL_TURNS, PHASES, PREPARED_PERCENT, PREPARED_TURNS, campaignChoiceFor, campaignOf, campaignOffer, campaignPhase,
+  campaignsOf, hostileOwner, phaseLabel, setCampaign, useCampaignOffers, type Campaign,
 } from '../campaigns';
 import { atWar } from '../diplomacy';
 import { distance } from '../hex';
-import { itemName, pluralUnit } from '../data';
+import { itemName, pluralUnit, unitIconName } from '../data';
 import { healthColor } from '../theme';
 import { Bar, Icon } from './bits';
 import { feel } from '../feel';
@@ -35,9 +35,9 @@ export function armyWords(view: PlayerView, units: UnitView[]): string {
 
 const defence = (c: CityView) => ({ now: c.hp + (c.walls_hp ?? 0), max: c.max_hp + (c.walls_max_hp ?? 0) });
 
-/** Enemy military the army can see within 2 tiles of the city. */
-function inTheWay(view: PlayerView, city: CityView): UnitView[] {
-  return view.units.filter((u) => u.military && u.owner !== view.me && atWar(view, u.owner) && distance(u.pos, city.pos) <= 2);
+/** Enemy military the army can see within 2 tiles of the city (War declared this turn counts). */
+export function inTheWay(view: PlayerView, orders: readonly Order[], city: CityView): UnitView[] {
+  return view.units.filter((u) => u.military && u.owner !== view.me && hostileOwner(view, orders, u.owner) && distance(u.pos, city.pos) <= 2);
 }
 
 function Track({ c }: { c: Campaign }) {
@@ -64,7 +64,7 @@ export function CampaignCard({ view, unit }: { view: PlayerView; unit: UnitView 
   const c = campaignsOf(view, orders).find((x) => x.city === city);
   if (!c || !c.target) return null;
   const d = defence(c.target);
-  const foes = inTheWay(view, c.target);
+  const foes = inTheWay(view, orders, c.target);
   return <section className="campaign-card" data-testid="campaign-card" aria-label={`Campaign of ${c.target.name}`}>
     <div className="campaign-kicker">Campaign{c.record ? ` · turn ${view.turn - c.record.started + 1}` : ' · starts this turn'}</div>
     <h4 className="campaign-title">Campaign of {c.target.name}</h4>
@@ -115,33 +115,64 @@ export function CampaignRows({ view }: { view: PlayerView }) {
   </div>;
 }
 
-/** The offer, once a third unit is ordered at the same enemy city. "Not now" holds it back for that city this turn. */
+/** One line per kind of unit, with its icon: "2 Horsemen", and how many are hurt. */
+function ArmyRows({ view, units }: { view: PlayerView; units: UnitView[] }) {
+  const kinds = new Map<string, UnitView[]>();
+  for (const u of units) kinds.set(unitName(view, u), [...(kinds.get(unitName(view, u)) ?? []), u]);
+  const faction = view.players.find((p) => p.id === view.me)?.faction;
+  return <>{[...kinds.entries()].sort((a, b) => b[1].length - a[1].length).map(([name, us]) => {
+    const hurt = us.filter((u) => u.hp < 100).length;
+    return <div key={name} className="campaign-pair"><span className="campaign-kind"><Icon name={unitIconName(us[0]!.kind, faction)} size={16} />{us.length} {us.length > 1 ? pluralUnit(name) : name}</span>
+      <span className={hurt ? 'bad' : undefined}>{hurt ? `${hurt} hurt` : 'Full health'}</span></div>;
+  })}</>;
+}
+
+/**
+ * The offer, when 3 units are headed for one enemy city (or any unit for a city a campaign already attacks). Nothing
+ * here has focus, so Return keeps its turn meaning: only a click on Launch starts a campaign. Not now holds the offer
+ * back until another unit is sent there; Stop offering turns offers off (Settings turns them back on).
+ */
 export function CampaignLaunch() {
   const view = useGame((s) => s.views?.[s.seat]);
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const declined = useGame((s) => s.campaignDeclined);
-  if (!view || view.finished) return null;
-  const cities = declinedNow(view, declined);
-  const offer = campaignOffer(view, orders, cities);
+  const enabled = useCampaignOffers((s) => s.enabled);
+  if (!view) return null;
+  const offer = campaignOffer(view, orders, declined, enabled);
   if (!offer) return null;
-  const { city, units } = offer;
-  const foes = inTheWay(view, city);
-  const hurt = units.filter((u) => u.hp < 100).length;
-  const decline = () => st().set({ campaignDeclined: { turn: view.turn, cities: [...cities, city.id] } });
-  return <div className="campaign-launch panel" role="dialog" aria-labelledby="campaign-launch-title" data-testid="campaign-launch">
+  const { city, units, joining } = offer;
+  const foes = inTheWay(view, orders, city);
+  const d = defence(city);
+  const decline = () => st().set({ campaignDeclined: [...declined, { city: city.id, units: units.map((u) => u.id) }] });
+  const stop = () => { useCampaignOffers.getState().setEnabled(false); feel.select(); };
+  const walls = city.walls && !city.walls_breached ? `Level ${city.walls_level ?? 1}` : 'None';
+  return <div className="campaign-launch" role="dialog" aria-labelledby="campaign-launch-title" data-testid="campaign-launch">
     <div className="campaign-body">
-      <div className="campaign-kicker">Campaign</div>
-      <h3 id="campaign-launch-title" className="campaign-title big">Take {city.name}?</h3>
-      <p className="campaign-line">{units.length} of your units are ordered at {city.name}. As a campaign, they march on it and attack until it falls, without your orders.</p>
-      <div className="campaign-group">
-        <div className="campaign-pair"><span>{armyWords(view, units)}</span><span>{hurt ? `${hurt} hurt` : 'Full health'}</span></div>
-        <div className="campaign-pair"><span>Walls at {city.name}</span><span>{city.walls && !city.walls_breached ? `Level ${city.walls_level ?? 1}` : 'None'}</span></div>
-        {foes.length > 0 && <div className="campaign-pair"><span>In the way</span><span>{armyWords(view, foes)}</span></div>}
+      <div className="campaign-head">
+        <Icon name="mark-campaign" size={26} className="campaign-seal" />
+        <div>
+          <div className="campaign-kicker">{joining ? `Campaign of ${city.name}` : 'Campaign'}</div>
+          <h3 id="campaign-launch-title" className="campaign-launch-title">{joining ? 'Join the campaign?' : `Take ${city.name}?`}</h3>
+        </div>
       </div>
+      <p className="campaign-line">{joining
+        ? `They join the army and attack ${city.name} with it.`
+        : `As a campaign, these units march on ${city.name} and attack together until it falls.`}</p>
+      <section className="campaign-group" aria-label="Your units">
+        <ArmyRows view={view} units={units} />
+      </section>
+      <section className="campaign-group" aria-label={`Seen at ${city.name}`}>
+        <div className="campaign-sub">Seen at {city.name}</div>
+        <div className="campaign-pair"><span>City health</span><span>{d.now} of {d.max}</span></div>
+        <div className="campaign-pair"><span>Walls</span><span>{walls}</span></div>
+        <div className="campaign-pair"><span>In the way</span><span>{foes.length ? armyWords(view, foes) : 'None seen'}</span></div>
+      </section>
+      {!joining && <p className="campaign-note">Gathered within {CAMPAIGN_GATHER_RADIUS} tiles first: +{PREPARED_PERCENT}% attack strength for {PREPARED_TURNS} turns.</p>}
     </div>
-    <div className="campaign-actions">
-      <button className="btn primary" autoFocus onClick={() => edit(units.map((u) => u.id), city.id)}>Launch campaign</button>
-      <button className="btn" onClick={decline}>Not now</button>
+    <div className="campaign-launch-actions">
+      <button className="campaign-go" onClick={() => edit(units.map((u) => u.id), city.id)}>{joining ? 'Add them to the campaign' : 'Launch campaign'}</button>
+      <button className="campaign-not-now" onClick={decline}>Not now</button>
+      <button className="campaign-stop" onClick={stop}>Stop offering campaigns</button>
     </div>
   </div>;
 }
@@ -170,8 +201,8 @@ export function CampaignDispatch() {
       <h3 id="campaign-dispatch-title" className="campaign-title big">{e.city_name} holds out</h3>
       <p className="campaign-line">{CAMPAIGN_STALL_TURNS} turns without harming the city. Send more units, bring Siege, or take command yourself.</p>
       <div className="campaign-actions">
-        <button className="btn primary" autoFocus onClick={close}>Keep attacking</button>
-        <button className="btn" onClick={() => { if (c) { edit(c.members.map((u) => u.id), null); st().select({ kind: 'unit', id: c.members[0]!.id }, true); } close(); }}>Give orders myself</button>
+        <button className="campaign-go" autoFocus onClick={close}>Keep attacking</button>
+        <button className="campaign-not-now" onClick={() => { if (c) { edit(c.members.map((u) => u.id), null); st().select({ kind: 'unit', id: c.members[0]!.id }, true); } close(); }}>Give orders myself</button>
       </div>
     </div>;
   }
@@ -186,8 +217,8 @@ export function CampaignDispatch() {
       <div className="campaign-pair"><span>Units lost</span><span className={e.lost ? 'bad' : undefined}>{e.lost ? `−${e.lost}` : 'None'}</span></div>
     </div>
     <div className="campaign-actions">
-      {next && <button className="btn primary" autoFocus onClick={() => { edit(army.map((u) => u.id), next.id); close(); }}>Next target: {next.name}</button>}
-      <button className={`btn${next ? '' : ' primary'}`} autoFocus={!next} onClick={() => { if (army[0]) st().select({ kind: 'unit', id: army[0].id }, true); close(); }}>Give orders myself</button>
+      {next && <button className="campaign-go" onClick={() => { edit(army.map((u) => u.id), next.id); close(); }}>Next target: {next.name}</button>}
+      <button className={next ? 'campaign-not-now' : 'campaign-go'} autoFocus onClick={() => { if (army[0]) st().select({ kind: 'unit', id: army[0].id }, true); close(); }}>Give orders myself</button>
     </div>
   </div>;
 }
@@ -197,4 +228,13 @@ function nextTarget(view: PlayerView, army: UnitView[]): CityView | null {
   const from = army[0]!.pos;
   return view.cities.filter((c) => c.owner !== view.me && atWar(view, c.owner))
     .sort((a, b) => distance(a.pos, from) - distance(b.pos, from) || a.id - b.id)[0] ?? null;
+}
+
+/** Settings: offer campaigns when units are sent at one enemy city. The unit card's Campaign button works either way. */
+export function CampaignSettings() {
+  const { enabled, setEnabled } = useCampaignOffers();
+  return <div className="hint-settings" onKeyDown={(e) => e.stopPropagation()}>
+    <label><input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />Offer campaigns</label>
+    <p className="campaign-note">Asks when {CAMPAIGN_OFFER_AT} of your units head for one enemy city.</p>
+  </div>;
 }

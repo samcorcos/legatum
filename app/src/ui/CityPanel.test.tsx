@@ -9,7 +9,7 @@ import { ForecastCard } from './ForecastCard';
 import { FixtureClient } from '../test/fixtureEngine';
 import { useGame } from '../store';
 import { neighbors, tileIndex } from '../hex';
-import { FIRST_GROWTH, TECHS, greatWorkRules } from '../data';
+import { FIRST_GROWTH, TECHS, greatWorkRules, upgradeWallsCost } from '../data';
 import { TILE_RELEASE_RULE } from './cityTerritoryText';
 import { pickerClick } from '../map/tilePickers';
 import type { BattleForecast, CityView, Faction, PlayerView } from '../types';
@@ -130,6 +130,54 @@ it('queues a nested building upgrade after its prerequisite', async () => {
   expect(queueUpgrade.getAttribute('aria-label')).toMatch(/^Queue Mill after /);
   act(() => queueUpgrade.click());
   expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProductionQueue', city: city.id, queue: [granary, mill] }]);
+});
+
+/** The player's capital with Masonry known and, given `upgrades`, standing Walls with that many upgrades. */
+async function renderWalledCity(upgrades: number | null) {
+  const { client, city } = await renderCity('India');
+  const state = client.debugState();
+  if (!state.players[0].techs.includes('Masonry')) state.players[0].techs.push('Masonry');
+  if (upgrades !== null) state.cities.find((x) => x.id === city.id)!.buildings.push('Walls');
+  const view = client.view(0);
+  const walled = view.cities.find((x) => x.id === city.id)!;
+  // The test fixture has no upgrade count: set the one the panel reads.
+  if (upgrades !== null) walled.walls_upgrades = upgrades;
+  act(() => root.render(<CityPanel city={walled} view={view} />));
+  return walled;
+}
+
+it('queues one Upgrade Walls per stack left, naming each queued copy by its stack', async () => {
+  const city = await renderWalledCity(3);
+  const upgrade = { kind: 'Building', building: 'UpgradeWalls' } as const;
+  const button = () => container.querySelector<HTMLButtonElement>('[aria-label="Queue Upgrade Walls (+40%)"]')!;
+  act(() => button().click());
+  act(() => button().click());
+  expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProductionQueue', city: city.id, queue: [upgrade, upgrade] }]);
+  expect(button().disabled).toBe(true);
+  expect(button().title).toBe('Every upgrade left is in the queue');
+  expect(container.querySelector('[data-testid="production-queue"] li .queue-name')!.textContent).toBe('Upgrade Walls (+50%)');
+  // The +50% copy is timed at its own price (560), not the next copy's.
+  const rate = city.detail!.building_rate!;
+  expect(rate).toBeGreaterThan(0);
+  const turns = Math.ceil(upgradeWallsCost(4) / rate);
+  expect(container.querySelector('[data-testid="production-queue"] li .queue-turns')!.textContent).toBe(`${turns} turn${turns === 1 ? '' : 's'}`);
+});
+
+it('prices Upgrade Walls like the core', async () => {
+  const city = await renderWalledCity(0);
+  const option = city.detail!.options.find((o) => o.item.kind === 'Building' && o.item.building === 'UpgradeWalls')!;
+  expect(option.cost).toBe(upgradeWallsCost(0));
+  expect([0, 1, 2, 3, 4, 5].map(upgradeWallsCost)).toEqual([240, 320, 400, 480, 560, 560]);
+});
+
+it('queues Walls and then every Walls upgrade from the Walls card', async () => {
+  const city = await renderWalledCity(null);
+  const walls = { kind: 'Building', building: 'Walls' } as const;
+  const upgrade = { kind: 'Building', building: 'UpgradeWalls' } as const;
+  const button = () => container.querySelector<HTMLButtonElement>('.upgrade-queue[aria-label^="Queue Upgrade Walls"]')!;
+  for (let i = 0; i < 6; i++) act(() => button().click());
+  expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProductionQueue', city: city.id, queue: [walls, upgrade, upgrade, upgrade, upgrade, upgrade] }]);
+  expect(button().disabled).toBe(true);
 });
 
 /** The claim phrase's tooltip text ("Ring N. ... Claims the nearest ring first ..."): pinned open by a click. */

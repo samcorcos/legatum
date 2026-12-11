@@ -285,8 +285,8 @@ export interface State {
   /** The next map click pings that tile (the Ping control, or P). */
   pingMode: boolean;
   reportOpen: boolean;
-  /** Campaign offers the player answered Not now this turn (ui/Campaigns.tsx). */
-  campaignDeclined: { turn: number; cities: number[] };
+  /** Campaign offers the player answered Not now in this game: the city and the units offered (ui/Campaigns.tsx). */
+  campaignDeclined: { city: number; units: number[] }[];
   reportFocus?: EventCategory;
   /** Seats that have dismissed the latest report's alarm screen (each local seat sees its own). */
   alarmSeen: Seat[];
@@ -965,7 +965,7 @@ export const useGame = create<State>((set, get) => {
       pingMode: false,
       lastHash: null,
       reportOpen: false,
-      campaignDeclined: { turn: -1, cities: [] },
+      campaignDeclined: [],
       // Coach questions belong to one game: startGame and load set the toggle again after this.
       why: NO_WHY, whyQuestion: null, whyHidden: false, whyRecent: null,
       diplomacyOpen: false,
@@ -1868,7 +1868,7 @@ export const useGame = create<State>((set, get) => {
     pings: [],
     pingMode: false,
     reportOpen: false,
-    campaignDeclined: { turn: -1, cities: [] },
+    campaignDeclined: [],
     alarmSeen: [],
     alarmStep: {},
     siegeSeen: {},
