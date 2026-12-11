@@ -8,6 +8,7 @@
 // from the old localStorage slot, the way platform/autosaveStore.ts writes them: that module's database
 // name, store name, record shape and skipped-slots key are duplicated below on purpose. It names the file
 // the way platform/files.ts does.
+import { settingsAppName } from '../platform/slowEngine';
 import { Component, useEffect, useRef, useState, type ErrorInfo, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { buildLabel } from '../buildLabel';
 import './crash.css';
@@ -259,7 +260,7 @@ export function CrashCard({ error, kind = 'crash', handlers }: { error: unknown;
   const heading = noWasm ? 'Turn off Lockdown Mode to play' : engine ? 'The game could not load' : 'Something went wrong';
   const goBack = !engine && !!saved?.again && saved.earlier;
   const sentence = noWasm
-    ? 'Lockdown Mode blocks the game. Turn it off in Settings\u00a0> Privacy & Security\u00a0> Lockdown Mode, then reopen the game.'
+    ? `Lockdown Mode blocks the game. Turn it off in ${settingsAppName()}\u00a0> Privacy & Security\u00a0> Lockdown Mode, then reopen the game.`
     : engine
     ? 'The game did not finish loading. Check your connection, then reload the page.'
     : goBack

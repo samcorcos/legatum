@@ -126,6 +126,15 @@ it('with WebAssembly switched off (Lockdown Mode) the engine card names the sett
   expect(host.textContent).not.toContain('Check your connection');
 });
 
+it('on a Mac the Lockdown Mode card names System Settings', async () => {
+  vi.stubGlobal('WebAssembly', undefined);
+  vi.stubGlobal('navigator', { ...navigator, userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15', maxTouchPoints: 0 });
+  try {
+    await show(<CrashCard error={new ReferenceError("Can't find variable: WebAssembly")} kind="engine" handlers={{ reload: vi.fn() }} />);
+  } finally { vi.unstubAllGlobals(); }
+  expect(host.textContent).toContain('Turn it off in System Settings\u00a0> Privacy');
+});
+
 it('a fatal window error reaches the mounted boundary; a benign rejection is only logged', async () => {
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.spyOn(console, 'error').mockImplementation(() => {});

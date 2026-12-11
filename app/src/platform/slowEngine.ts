@@ -62,8 +62,13 @@ export function useEngineRunsSlow(): boolean {
   return slow;
 }
 
-/** The title screen's line when the engine runs slowly; a Mac calls its Settings app System Settings. */
+/** What the device calls its Settings app: System Settings on a Mac, Settings on iPhone and iPad. */
+export function settingsAppName(ua: string = navigator.userAgent): string {
+  const touch = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 1;
+  return /Macintosh/.test(ua) && !touch ? 'System Settings' : 'Settings';
+}
+
+/** The title screen's line when the engine runs slowly. */
 export function slowEngineNotice(ua: string = navigator.userAgent): string {
-  const mac = /Macintosh/.test(ua) && !(typeof navigator !== 'undefined' && navigator.maxTouchPoints > 1);
-  return `Lockdown Mode slows the game: turns can take 30 seconds. For full speed, turn it off in ${mac ? 'System Settings' : 'Settings'}\u00a0> Privacy & Security\u00a0> Lockdown Mode.`;
+  return `Lockdown Mode slows the game: turns can take 30 seconds. For full speed, turn it off in ${settingsAppName(ua)}\u00a0> Privacy & Security\u00a0> Lockdown Mode.`;
 }

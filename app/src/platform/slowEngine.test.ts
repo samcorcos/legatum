@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { engineRunsSlow, isAppleWebKit, resetEngineSpeedCheck, slowEngineNotice } from './slowEngine';
+import { engineRunsSlow, isAppleWebKit, resetEngineSpeedCheck, settingsAppName, slowEngineNotice } from './slowEngine';
 
 /** A clock that advances by the next step on every second read (the end of each timing). */
 function clock(...steps: number[]) {
@@ -52,5 +52,12 @@ describe('slowEngineNotice', () => {
   it('names the Settings app of the device', () => {
     expect(slowEngineNotice(IPHONE)).toContain('in Settings >');
     expect(slowEngineNotice(MAC_SAFARI)).toContain('in System Settings >');
+  });
+});
+
+describe('settingsAppName', () => {
+  it('is System Settings on a Mac and Settings on iPhone', () => {
+    expect(settingsAppName(MAC_SAFARI)).toBe('System Settings');
+    expect(settingsAppName(IPHONE)).toBe('Settings');
   });
 });
