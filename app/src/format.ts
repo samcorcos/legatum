@@ -520,10 +520,10 @@ function interceptionLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine
   const kind = ctx.unitKind(attacker);
   const striker = (owner: PlayerId) => (kind ? `${unitLabel(ctx, attacker, owner, kind)}` : `${possessive(ctx, owner)} air strike`);
   const lowerStriker = (owner: PlayerId) => striker(owner).replace(/^Your /, 'your ');
-  const fighter = (owner: PlayerId) => `${owner === ctx.me ? 'your' : possessiveOf(who(ctx, owner))} Fighter${home}`;
+  const fighter = (owner: PlayerId) => `${owner === ctx.me ? 'your' : possessiveOf(who(ctx, owner))} ${UNIT_NAME[d.unit_kind]}${home}`;
   const toFighter = hpLoss(e.damage_to_defender, fighterOwner, strikerOwner, mine);
   const toStriker = hpLoss(e.damage_to_attacker, strikerOwner, fighterOwner, mine);
-  const lost = e.defender_hp_after <= 0 ? ` The Fighter was shot down.` : e.attacker_hp_after <= 0 ? ` The ${kind ? UNIT_NAME[kind] : 'aircraft'} was shot down.` : '';
+  const lost = e.defender_hp_after <= 0 ? ` The ${UNIT_NAME[d.unit_kind]} was shot down.` : e.attacker_hp_after <= 0 ? ` The ${kind ? UNIT_NAME[kind] : 'aircraft'} was shot down.` : '';
   const text = mine(fighterOwner)
     ? `${cap(fighter(fighterOwner))} intercepted ${lowerStriker(strikerOwner).replace(/^your /, '')}: the strike did not land.${lost}`
     : mine(strikerOwner)
@@ -532,7 +532,7 @@ function interceptionLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine
   const tone: Tone = mine(fighterOwner) === mine(strikerOwner) ? 'neutral' : mine(fighterOwner) ? 'good' : 'bad';
   return line('combat', text, {
     at: e.at, players: [strikerOwner, fighterOwner], weight: mine(fighterOwner) || mine(strikerOwner) ? 2 : 1, tone, hp: [toFighter, toStriker],
-    details: [`The Fighter and the striking aircraft traded damage: Fighter ${toFighter.text}, striker ${toStriker.text}.`,
+    details: [`The ${UNIT_NAME[d.unit_kind]} and the striking aircraft traded damage: ${UNIT_NAME[d.unit_kind]} ${toFighter.text}, striker ${toStriker.text}.`,
       `Strength ${formatBreakdown(e.attacker_strength)} vs ${formatBreakdown(e.defender_strength)}`,
       'A Fighter on guard meets one air strike a turn within its range; only a Stealth Fighter can meet a Stealth Bomber. A Fighter that strikes does not intercept.'],
   });
@@ -1904,6 +1904,8 @@ export function formatEvents(events: Event[], ctx: ReportContext): ReportLine[] 
       const garrisonOfCaptured = events.some((x) => x.type === 'CityCaptured' && x.from === e.owner
         && hexEq(ctx.cityPos(x.city), e.at) && assaults.has(assaultKey({ kind: 'City', city: x.city, owner: x.from })));
       if (inAssault || (garrisonOfCaptured && !e.unit_name)) continue;
+      // An aircraft shot down in an interception: its interception line already says so, and "destroyed at" its base would mislead.
+      if (events.some((x) => x.type === 'Battle' && !x.ranged && x.air_strike && (x.attacker === e.unit || (x.defender.kind === 'Unit' && x.defender.unit === e.unit)))) continue;
     }
     if (e.type === 'Battle' && !e.ranged && !e.meeting && typeof e.attacker === 'number' && assaults.has(assaultKey(e.defender))) {
       const group = assaults.get(assaultKey(e.defender))!;

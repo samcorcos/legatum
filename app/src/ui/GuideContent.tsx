@@ -480,7 +480,8 @@ function Credits() {
   // The GPL asks for the author's name and the licence. A Source link opens the project's page, never a file or a package.
   const gplSounds = SOUND_MANIFEST.filter((e) => !e.file.startsWith('music/') && e.license === 'GPL-2.0-or-later');
   // CC BY asks for the author's name and a link to the licence.
-  const credited = SOUND_MANIFEST.filter((e) => !e.file.startsWith('music/') && /^CC-BY-\d/.test(e.license));
+  const credited = SOUND_MANIFEST.filter((e) => !e.file.startsWith('music/') && /^CC-BY-\d/.test(e.license))
+    .filter((e, i, all) => all.findIndex((o) => o.attribution === e.attribution) === i);
   const ccBy = (license: string) => `https://creativecommons.org/licenses/by/${license.slice(-3)}/`;
   const packs = [...new Set(SOUND_MANIFEST.filter((e) => e.author === 'Kenney').map((e) => e.title.split(':')[0]))];
   // One line per credited sound: two stings cut from the same recording share one attribution.
