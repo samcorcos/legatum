@@ -51,7 +51,8 @@ export function TitleScreen() {
   const phone = usePhoneLayout();
   const [first] = useState(() => !titleArrived);
   useEffect(() => { titleArrived = true; }, []);
-  const footInFlow = phone && menu === 'multi';
+  // On a phone the menu reaches the foot, so a browser note follows it in the scroll, never over a row.
+  const footInFlow = phone;
   const foot = phone && !note ? null : <div className={`title-foot${footInFlow ? ' in-flow' : ''}`}>
     {!phone && <span>{buildTime ? `${buildLabel} · Last updated ${buildTime}` : buildLabel}</span>}
     {note && <span className="title-foot-note" data-testid="browser-note">{note}</span>}
@@ -101,6 +102,9 @@ function peoplesLabel(faction: string | undefined, names: string[]): string {
   return shortList(peoples.length ? peoples.map(factionName) : names);
 }
 
+/** A year such as "4000 BC" never breaks across lines. */
+const noBreak = (text: string) => text.replace(/ /g, '\u00a0');
+
 /** At most two names, then "+N", so an eight-seat game still fits the menu on one line. */
 function shortList(names: string[]): string {
   return names.length > 2 ? `${names.slice(0, 2).join(', ')} +${names.length - 2}` : names.join(' & ');
@@ -115,7 +119,7 @@ function ResumeButton() {
   return (
     <button className="btn big primary title-resume" onClick={() => goto('game')}>
       Resume
-      <span className="btn-sub" title={CALENDAR_NOTE}>{peoples ? `${peoples} · ` : ''}Turn {firstView.turn} · {calendarLabel(firstView.turn)}</span>
+      <span className="btn-sub" title={CALENDAR_NOTE}>{peoples ? `${peoples} · ` : ''}Turn {firstView.turn} · {noBreak(calendarLabel(firstView.turn))}</span>
     </button>
   );
 }
@@ -226,7 +230,7 @@ function MainMenu({ onMultiplayer, onHostSave }: { onMultiplayer: () => void; on
           : autoBlocked ? 'This game has other players'
           : auto && firstUsable && autoNeedsHost ? `${peoplesLabel(firstUsable.record.faction, auto.names)} · Turn ${auto.turn} · host this save online, then others join it`
           : auto && firstUsable && elsewhere ? `${peoplesLabel(firstUsable.record.faction, auto.names)} · Turn ${auto.turn} · opens in the version it started on`
-          : auto && firstUsable ? `${peoplesLabel(firstUsable.record.faction, auto.names)} · Turn ${auto.turn} · ${calendarLabel(auto.turn)} · ${new Date(auto.savedAt).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}` : records === null ? 'Looking for your game…' : 'No autosave yet'}
+          : auto && firstUsable ? `${peoplesLabel(firstUsable.record.faction, auto.names)} · Turn ${auto.turn} · ${noBreak(calendarLabel(auto.turn))} · ${new Date(auto.savedAt).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}` : records === null ? 'Looking for your game…' : 'No autosave yet'}
       </span>
     </button>
   );
@@ -476,7 +480,7 @@ function Settings({ gear = false }: { gear?: boolean }) {
   if (gear) {
     return (
       <>
-        <button ref={trigger} className="title-gear" onClick={() => setOpen(true)} aria-label="Settings" aria-haspopup="dialog" aria-expanded={open}>
+        <button ref={trigger} className="title-gear" style={open ? { visibility: 'hidden' } : undefined} onClick={() => setOpen(true)} aria-label="Settings" aria-haspopup="dialog" aria-expanded={open}>
           <GearIcon />
         </button>
         {open && <SettingsDialog onClose={close} />}

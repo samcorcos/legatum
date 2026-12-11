@@ -196,7 +196,7 @@
 /* The version, at the foot of Settings on a phone (the title shows none). */
 .settings-version {
   margin: 0;
-  padding: 12px 24px calc(env(safe-area-inset-bottom, 0px) + 14px);
+  padding: 12px 24px 14px;
   font: 400 12px/1.4 var(--sans);
   color: var(--ink-2);
   text-align: center;

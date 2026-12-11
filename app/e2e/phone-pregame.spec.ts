@@ -70,3 +70,19 @@ for (const name of ['iPhone SE', 'iPhone 13'] as const) test.describe(`before th
     await expect(page.locator('kbd:visible, .kbd:visible')).toHaveCount(0);
   });
 });
+
+test.describe('browser note on a phone', () => {
+  const { defaultBrowserType: _, ...device } = devices['Pixel 7'];
+  test.use({ ...device, userAgent: 'Mozilla/5.0 (Android 14; Mobile; rv:133.0) Gecko/133.0 Firefox/133.0' });
+
+  test('"Runs best in Chrome" follows the menu, never over a row', async ({ page }) => {
+    await page.addInitScript(() => { Object.defineProperty(navigator, 'userAgentData', { get: () => undefined }); });
+    await page.goto('/?client=wasm');
+    const note = page.getByTestId('browser-note');
+    await expect(note).toBeVisible();
+    await page.waitForTimeout(1000); // the menu rises in
+    const last = (await page.locator('.title-actions > .btn.big:visible').last().boundingBox())!;
+    const box = (await note.boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(last.y + last.height);
+  });
+});
