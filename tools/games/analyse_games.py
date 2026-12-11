@@ -16,6 +16,7 @@ Heavy work (engine builds) waits for mains power, the Mac's battery rule. Standa
 Usage: analyse_games.py poll [--home DIR] [--force] [--only KEY] [--no-review] [--dry-run]
        analyse_games.py telemetry [--hours N] [--limit N] [--min-turns N]  (numbers only, for agents; see telemetry_numbers)
        analyse_games.py phone-funnel --start-date YYYY-MM-DD  (one UTC day, aggregate uploaded-game counts only)
+       analyse_games.py perf-report [--hours N] [--limit N] [--json]  (load/turn/frame p50/p90 by kind of device)
        analyse_games.py facts RECORD.json[.gz] [--events events.jsonl] [--narrative n.md]  (facts.md to stdout)
 """
 from __future__ import annotations
