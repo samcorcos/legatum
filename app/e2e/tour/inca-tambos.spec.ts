@@ -1,4 +1,4 @@
-// Screen tour, Inca Tambos build card: the Inca have no Gold, so the card says +1 Food and the Tambos range, and
+// Screen tour, Inca Tambos and Grand Canal build cards (the Grand Canal's Gold is Food for the Inca): the Inca have no Gold, so the card says +1 Food and the Tambos range, and
 // its More text describes only the Tambos. Run alone with `npx playwright test e2e/tour/inca-tambos`.
 // Shots land in test-results/screen-tour/<size>/inca-tambos/.
 import { devices } from '@playwright/test';
@@ -26,7 +26,7 @@ function incaCity() {
   client.load(JSON.stringify(s));
   client.endTurn(Object.fromEntries([0, 1].map((p) => [p, s.units.filter((u) => u.owner === p).map((u) => ({ type: 'FoundCity' as const, unit: u.id }))])));
   const f = client.debugState();
-  f.players[0].techs = [...new Set([...(f.players[0].techs ?? []), 'BronzeWorking', 'Masonry', 'Mathematics', 'Engineering'])] as typeof f.players[0]['techs'];
+  f.players[0].techs = [...new Set([...(f.players[0].techs ?? []), 'BronzeWorking', 'Masonry', 'Mathematics', 'Engineering', 'Currency', 'Feudalism', 'Guilds'])] as typeof f.players[0]['techs'];
   const city = f.cities.find((c) => c.owner === 0)!;
   city.population = 3; city.producing = null; city.productionQueue = [];
   refreshVision(f);
@@ -57,9 +57,26 @@ async function tambosCard(page: import('@playwright/test').Page, size: { name: s
   }
 }
 
+/** The Grand Canal card: its +2 Gold is +2 Food for the Inca. */
+async function canalCard(page: import('@playwright/test').Page, size: { name: string; width: number; height: number }) {
+  const setup = incaCity();
+  await loadFixture(page, coreFixture(setup.fixture), 2);
+  await selectThing(page, 'city', setup.city);
+  const card = page.locator('.production-choice[data-item^="w:GrandCanal"], .production-choice[data-item="b:GrandCanal"]').first();
+  await card.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await expect(card).toContainText('Grand Canal');
+  await expect(card).toContainText('+2 Food');
+  await expect(card).not.toContainText('Gold');
+  if (size.name !== 'iphone13') await parkMouse(page);
+  await shot(page, size as never, '03-grand-canal-card');
+  // The phone sheet does not scroll the card into its half-height view: keep the card itself too.
+  if (size.name === 'iphone13') await card.screenshot({ path: `test-results/screen-tour/${size.name}/inca-tambos/04-grand-canal-card-only.png` });
+}
+
 for (const size of SIZES) test.describe(`inca tambos ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
   test('Tambos build card says Food', async ({ page }) => { test.setTimeout(120_000); await tambosCard(page, size); });
+  test('Grand Canal build card says Food', async ({ page }) => { test.setTimeout(120_000); await canalCard(page, size); });
 });
 
 test.describe('inca tambos iPhone 13', () => {
@@ -68,5 +85,9 @@ test.describe('inca tambos iPhone 13', () => {
   test('Tambos build card says Food', async ({ page }) => {
     test.setTimeout(120_000);
     await tambosCard(page, { name: 'iphone13', width: device.viewport.width, height: device.viewport.height });
+  });
+  test('Grand Canal build card says Food', async ({ page }) => {
+    test.setTimeout(120_000);
+    await canalCard(page, { name: 'iphone13', width: device.viewport.width, height: device.viewport.height });
   });
 });
