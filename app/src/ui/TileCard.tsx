@@ -154,7 +154,7 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
       {reinforcement && <div className="tilecard-row good" role="status" data-testid="reinforcement-note"><Amounts text={reinforcement} /></div>}
       {refusal && <div className="tilecard-row blocked" role="status" data-testid="tile-refusal"><Icon name="ui-alert" size={13} className="ui-mark" /> <Amounts text={refusal} /></div>}
       {note && <div className="tilecard-row" role="status" data-testid="tile-note"><Amounts text={note} /></div>}
-      {t.landmark && <div className="tilecard-row" data-testid="tile-wonder-yield"><Amounts text={isGreatWork(t.landmark.building) ? wonderTileText(t.landmark.building) : 'This landmark follows its tile owner.'} /> The tile gives no Food, Production, Gold or Science while the landmark stands.</div>}
+      {t.landmark && <div className="tilecard-row" data-testid="tile-wonder-yield"><Amounts text={isGreatWork(t.landmark.building) ? wonderTileText(t.landmark.building, owner?.faction) : 'This landmark follows its tile owner.'} /> The tile gives no Food, Production, Gold or Science while the landmark stands.</div>}
       {(resource || t.wonder) && <div className="tilecard-terrain"><b>{t.terrain}</b></div>}
       <div className="tilecard-yields">
         {YIELD_KEYS.filter((k) => y0[k] > 0).map((k) => (
