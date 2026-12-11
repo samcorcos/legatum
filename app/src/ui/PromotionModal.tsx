@@ -6,7 +6,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { itemName, unitClass } from '../data';
 import { promoteUnit, renameUnit } from '../commands';
-import { pendingPromoteOrder } from '../orders';
+import { pendingPromoteOrder, pendingRenameOrder } from '../orders';
 import { MAX_UNIT_NAME_CHARS, MAX_VETERAN_TIERS, defaultVeteranName, perkName, perkSummary } from '../promotion';
 import { pendingAlarms, useGame } from '../store';
 import type { VeteranPerk } from '../types';
@@ -84,7 +84,8 @@ export function PromotionModal() {
   const [active, setActive] = useState(false);
   const [nameDraft, setNameDraft] = useState('');
   // A name typed before Later is kept for that unit when the popup comes back.
-  const drafts = useRef(new Map<number, string>());
+  // A draft remembers the name it started from: once another control (the unit card) queues a different name, it is dropped.
+  const drafts = useRef(new Map<number, { text: string; from: string }>());
 
   const unpicked = useMemo(() => {
     if (!view) return [];
@@ -111,8 +112,13 @@ export function PromotionModal() {
   const unitFaction = unit && view ? view.players.find((p) => p.id === unit.owner)?.faction : undefined;
   // The last veteran perk also earns the unit its regimental name: the picker offers the default to keep or replace.
   const naming = !!unit && (unit.promotions?.length ?? 0) + 1 === MAX_VETERAN_TIERS;
+  // The name the unit will carry if nothing more is typed: a rename already queued (from the unit card), else its own or default name.
   const defaultName = unit && naming ? unit.name ?? defaultVeteranName(unitFaction, unitClass(unit.kind), unit.id) : '';
-  useEffect(() => { setNameDraft(unit ? drafts.current.get(unit.id) ?? defaultName : defaultName); }, [unit?.id, defaultName]);
+  const effectiveName = unit && naming ? pendingRenameOrder(orders, unit.id)?.name ?? defaultName : '';
+  useEffect(() => {
+    const draft = unit ? drafts.current.get(unit.id) : undefined;
+    setNameDraft(draft && draft.from === effectiveName ? draft.text : effectiveName);
+  }, [unit?.id, effectiveName]);
 
   // Observe DOM overlays / native dialogs so focus and keyboard ownership wait while a covering
   // overlay (e.g. UnitIntro, Cinematic, AlarmScreen) is mounted, even earlier in DOM order.
@@ -146,7 +152,7 @@ export function PromotionModal() {
     const last = unpicked.length <= 1;
     if (!promoteUnit(unit.id, perk)) return;
     const name = nameDraft.trim().replace(/\s+/g, ' ');
-    if (naming && name && name !== defaultName && Array.from(name).length <= MAX_UNIT_NAME_CHARS) renameUnit(unit.id, name);
+    if (naming && name && name !== effectiveName && Array.from(name).length <= MAX_UNIT_NAME_CHARS) renameUnit(unit.id, name);
     if (last) {
       set({ promotionModalOpen: false });
       useGame.getState().select({ kind: 'unit', id: unit.id }, true);
@@ -270,7 +276,7 @@ export function PromotionModal() {
                 const next = e.target.value;
                 if (Array.from(next.trim().replace(/\s+/g, ' ')).length > MAX_UNIT_NAME_CHARS) return;
                 setNameDraft(next);
-                drafts.current.set(unit.id, next);
+                drafts.current.set(unit.id, { text: next, from: effectiveName });
               }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') { e.preventDefault(); firstChoiceRef.current?.focus({ preventScroll: true }); }

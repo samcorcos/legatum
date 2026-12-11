@@ -336,3 +336,24 @@ it('Esc in the name field puts the popup off, and the typed name is still there 
   act(() => useGame.getState().nextDecision(true));
   expect(input().value).toBe('Old Guard');
 });
+
+it('starts from a name queued on the unit card, keeps it on a plain perk pick, and drops an older draft', async () => {
+  const { client, view, unit } = await makeFixture();
+  unit.level = 3; unit.xp = 120; unit.promotions = ['Bulwark', 'HoldTheLine']; unit.promotion_choices = ['Stalwart', 'Vanguard'];
+  useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0, introSeats: [] });
+  act(() => root.render(<PromotionModal />));
+  const input = () => container.querySelector<HTMLInputElement>('[data-testid="promo-modal-name-input"]')!;
+  // A draft typed, then the popup put off.
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input(), 'Old Draft');
+    input().dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  act(() => { input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+  // The unit card queues a different name.
+  act(() => useGame.setState({ orders: [[{ type: 'RenameUnit', unit: unit.id, name: 'Card Name' }]] }));
+  act(() => useGame.getState().nextDecision(true));
+  expect(input().value).toBe('Card Name');
+  act(() => container.querySelector<HTMLButtonElement>('[data-testid="promo-modal-choice-Stalwart"]')!.click());
+  const renames = useGame.getState().orders[0]!.filter((o) => o.type === 'RenameUnit');
+  expect(renames).toEqual([{ type: 'RenameUnit', unit: unit.id, name: 'Card Name' }]);
+});
