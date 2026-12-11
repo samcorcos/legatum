@@ -514,10 +514,10 @@ function interceptionLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine
   const kind = ctx.unitKind(attacker);
   const striker = (owner: PlayerId) => (kind ? `${unitLabel(ctx, attacker, owner, kind)}` : `${possessive(ctx, owner)} air strike`);
   const lowerStriker = (owner: PlayerId) => striker(owner).replace(/^Your /, 'your ');
-  const fighter = (owner: PlayerId) => `${owner === ctx.me ? 'your' : possessiveOf(who(ctx, owner))} Fighter${home}`;
+  const fighter = (owner: PlayerId) => `${owner === ctx.me ? 'your' : possessiveOf(who(ctx, owner))} ${UNIT_NAME[d.unit_kind]}${home}`;
   const toFighter = hpLoss(e.damage_to_defender, fighterOwner, strikerOwner, mine);
   const toStriker = hpLoss(e.damage_to_attacker, strikerOwner, fighterOwner, mine);
-  const lost = e.defender_hp_after <= 0 ? ` The Fighter was shot down.` : e.attacker_hp_after <= 0 ? ` The ${kind ? UNIT_NAME[kind] : 'aircraft'} was shot down.` : '';
+  const lost = e.defender_hp_after <= 0 ? ` The ${UNIT_NAME[d.unit_kind]} was shot down.` : e.attacker_hp_after <= 0 ? ` The ${kind ? UNIT_NAME[kind] : 'aircraft'} was shot down.` : '';
   const text = mine(fighterOwner)
     ? `${cap(fighter(fighterOwner))} intercepted ${lowerStriker(strikerOwner).replace(/^your /, '')}: the strike did not land.${lost}`
     : mine(strikerOwner)

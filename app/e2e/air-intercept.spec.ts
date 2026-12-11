@@ -24,7 +24,7 @@ const BERA = 2;
 const BOMBER = 900, FIGHTER = 901;
 
 /** Waypost Seven with a Jet Bomber in its hangar; the rival's Berea, next to your Spearman, with a Fighter on guard. */
-async function start(page: Page, bomberHp: number) {
+async function start(page: Page, bomberHp: number, fx = true) {
   const setup = siegeFixture({ approach: true });
   // Your empire is in the jet age, so the rival keeps its Fighter home on guard against your bombers (ai::air `bombers_likely`).
   const jet = TECH_ERA.JetEngines;
@@ -36,14 +36,14 @@ async function start(page: Page, bomberHp: number) {
   const save = coreFixture(setup.fixture).replace(/"next_unit_id":\d+/, '"next_unit_id":902');
   const game = save.replace(/^\{/, `{"aircraft":${aircraft},`);
   await page.clock.install();
-  await page.addInitScript((g) => {
+  await page.addInitScript(({ g, fx }) => {
     if (!location.protocol.startsWith('http')) return;
     localStorage.setItem('legatum.autosave.v1', JSON.stringify({
       format: 'legatum-save', version: 1, client: 'wasm', turn: 2, names: ['Ada'], savedAt: new Date().toISOString(), game: g,
     }));
     localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-    localStorage.setItem('legatum.combat-fx', JSON.stringify({ enabled: true }));
-  }, game);
+    localStorage.setItem('legatum.combat-fx', JSON.stringify({ enabled: fx }));
+  }, { g: game, fx });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.getByTestId('turn-number')).toHaveText('2');
@@ -139,5 +139,31 @@ for (const size of SIZES) {
         await expect(page.getByText(/was intercepted by/).first()).toBeAttached();
       });
     }
+
+    test('with map animations off, the map cue says where the strike was met', async ({ page }) => {
+      test.setTimeout(180_000);
+      await start(page, 25, false);
+      // The plan is still built (the map simply does not play it), so the turn's result is the cue alone.
+      const plan = await strikeAndResolve(page);
+      expect(plan?.intercepts).toHaveLength(1);
+      await page.clock.runFor(600);
+      const cue = await page.evaluate(() => {
+        const s = (window as unknown as GameWindow).legatum.getState();
+        return (s.report?.events?.[s.seat] ?? []).some((e) => e.type === 'Battle' && !e.ranged && e.air_strike);
+      });
+      expect(cue).toBe(true);
+      const dir = path.join(SHOTS, size.name);
+      mkdirSync(dir, { recursive: true });
+      // Close the turn report and look at where they met, while the cue is up.
+      await page.getByRole('button', { name: /^Close/ }).first().click().catch(() => page.keyboard.press('Escape'));
+      await page.evaluate((h) => {
+        const m = (window as unknown as GameWindow).legatumMap, c = m.camera, p = m.toScreen(h);
+        const box = document.querySelector('[data-game-map]')!.getBoundingClientRect();
+        Object.assign(m.camera, { x: c.x + (p.x - box.width / 2) / c.zoom, y: c.y + (p.y - box.height / 2) / c.zoom, zoom: 1.5 });
+        m.redraw();
+      }, plan!.intercepts[0].meetHex);
+      await page.clock.runFor(300);
+      await frame(page, path.join(dir, 'animations-off-with-hud.png'));
+    });
   });
 }

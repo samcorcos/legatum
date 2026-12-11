@@ -14,6 +14,7 @@ const INK2 = ATLAS.tone.ink2;
 const VELLUM = ATLAS.tone.vellum;
 const RED = ATLAS.tone.red;
 const SPARK = ATLAS.tone.bad;
+const GOOD = ATLAS.tone.good;
 /** A tracer: a vermilion streak on a vellum halo, so it reads over sand, grass and sea alike. */
 const TRACER = ATLAS.tone.red;
 
@@ -404,7 +405,7 @@ function drawPlane(ctx: CanvasRenderingContext2D, craft: Craft, pose: AirPose, v
   const sc = hp * AIR_SPAN[craft] * (0.82 + 0.18 * pose.alt) / Math.max(img.naturalWidth, img.naturalHeight);
   ctx.save();
   ctx.translate(g.x, g.y - lift); ctx.rotate(pose.ang);
-  ctx.scale(1, Math.max(0.18, Math.abs(Math.cos(pose.roll))));
+  ctx.scale(1, Math.max(0.42, Math.abs(Math.cos(pose.roll))));
   ctx.globalAlpha = pose.alpha;
   ctx.drawImage(img, -img.naturalWidth * sc / 2, -img.naturalHeight * sc / 2, img.naturalWidth * sc, img.naturalHeight * sc);
   ctx.restore();
@@ -445,10 +446,18 @@ const airAt = (p: AirPose, v: FxView): Pt => { const g = v.toScreen(p); return {
 
 /** "Intercepted", with what came of it, on a vellum slip over the meeting: the one line that says what the map just showed. */
 export function interceptCaption(x: FxIntercept): string {
+  const whose = (mine: boolean, kind: string) => (mine ? `Your ${kind}` : kind);
   if (x.strikerDown && x.fighterDown) return 'Both aircraft shot down';
-  if (x.strikerDown) return `${UNIT_NAME[x.striker]} shot down`;
-  if (x.fighterDown) return `${UNIT_NAME[x.fighter!]} shot down`;
-  return 'The strike turned back';
+  if (x.strikerDown) return `${whose(x.strikerMine, UNIT_NAME[x.striker])} shot down`;
+  if (x.fighterDown) return `${whose(x.fighterMine, UNIT_NAME[x.fighter!])} shot down`;
+  return 'The strike did not land';
+}
+
+/** Bad news for the viewer: one of its aircraft lost, or its strike met with nothing to show for it. */
+export function interceptBad(x: FxIntercept): boolean {
+  if (x.strikerDown && x.strikerMine || x.fighterDown && x.fighterMine) return true;
+  if (x.strikerDown || x.fighterDown) return false;
+  return x.strikerMine && !x.fighterMine;
 }
 
 function drawInterceptLabel(ctx: CanvasRenderingContext2D, x: FxIntercept, t: number, v: FxView) {
@@ -459,14 +468,16 @@ function drawInterceptLabel(ctx: CanvasRenderingContext2D, x: FxIntercept, t: nu
   const inA = easeOut(Math.min(1, dt / 300));
   const alpha = inA * Math.min(1, (INTERCEPT_LABEL_MS - dt) / 450);
   const size = Math.round(Math.max(14, Math.min(22, R * 0.5)));
-  const sub = Math.round(size * 0.68);
-  const cx = c.x, cy = c.y - (v.far ? R * 1.1 : R * AIR_HEIGHT + R * 1.45) - (1 - inA) * 5;
+  const sub = Math.max(12, Math.round(size * 0.68));
+  // Beside the meeting on the side away from the Fighter's city, so the Fighter flying home never passes under it.
+  const away = x.meet.x >= x.base.x ? 1 : -1;
+  const cx = c.x + (v.far ? 0 : away * R * 0.9), cy = c.y - (v.far ? R * 1.1 : R * AIR_HEIGHT + R * 1.45) - (1 - inA) * 5;
   const caption = interceptCaption(x);
   ctx.save();
   ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
   ctx.font = `600 ${size}px ${FONTS.atlas.display}`;
   const w1 = ctx.measureText('Intercepted').width;
-  ctx.font = `italic 500 ${sub}px ${FONTS.atlas.display}`;
+  ctx.font = `500 ${sub}px ${FONTS.atlas.display}`;
   const w2 = ctx.measureText(caption).width;
   const tw = Math.max(w1, w2), padX = size * 0.55;
   const top = cy - size * 0.9, hgt = size * 1.12 + sub * 1.15;
@@ -480,8 +491,8 @@ function drawInterceptLabel(ctx: CanvasRenderingContext2D, x: FxIntercept, t: nu
   // What came of it, once the exchange is over: until then the plate says only that the strike was met.
   const told = easeOut(Math.min(1, Math.max(0, (t - x.tOut) / 300)));
   ctx.globalAlpha = alpha * told;
-  ctx.fillStyle = x.strikerDown || x.fighterDown ? RED : INK2;
-  ctx.font = `italic 500 ${sub}px ${FONTS.atlas.display}`;
+  ctx.fillStyle = interceptBad(x) ? RED : x.strikerDown || x.fighterDown ? GOOD : INK2;
+  ctx.font = `500 ${sub}px ${FONTS.atlas.display}`;
   ctx.fillText(caption, cx, cy + sub * 1.15);
   ctx.restore();
 }
@@ -490,7 +501,7 @@ function drawIntercept(ctx: CanvasRenderingContext2D, x: FxIntercept, t: number,
   const hp = v.hexPx;
   if (v.far) {
     const m = v.toScreen(x.meet);
-    ring(ctx, t, x.tMeet, m.x, m.y, 3, 12, 520, x.strikerDown || x.fighterDown ? RED : INK, 2);
+    ring(ctx, t, x.tMeet, m.x, m.y, 3, 12, 520, INK, 2);
     drawInterceptLabel(ctx, x, t, v);
     return;
   }
@@ -532,14 +543,13 @@ function drawIntercept(ctx: CanvasRenderingContext2D, x: FxIntercept, t: number,
     const a = airAt(p, v);
     if (Math.floor((t - x.tOut) / 120) % 2 === 0) flash(ctx, t, x.tOut + Math.floor((t - x.tOut) / 120) * 120, a.x, a.y, hp * 0.07, 120, true);
   }
-  // Where it comes down: the same blast as a bomb's.
+  // Where it comes down, on open ground short of the target: a crash, not a bomb's blast (no burst or ring), a small
+  // flash, thrown wreckage and a column of smoke rising.
   for (const [k, im] of interceptImpacts(x).entries()) {
     const g = v.toScreen(im.at);
-    flash(ctx, t, im.t, g.x, g.y - hp * 0.15, hp * 0.3, 170, true);
-    rays(ctx, x.seed + 60 + k, t, im.t, g.x, g.y - hp * 0.15, hp * 0.7, 10, 2, 380);
-    ring(ctx, t, im.t, g.x, g.y, hp * 0.25, hp * 1.2, 520, INK, 2);
-    debris(ctx, x.seed + k, t, im.t, g.x, g.y - hp * 0.1, hp * 0.8, 10, INK);
-    cloud(ctx, 'soot', x.seed + 70 + k, t, im.t + 60, 1500, g.x, g.y - hp * 0.2, 5, hp * 0.16, hp * 0.55, hp * 0.25, { x: hp * 0.1, y: -hp * 1.0 }, 0.85);
+    flash(ctx, t, im.t, g.x, g.y - hp * 0.1, hp * 0.2, 150, true);
+    debris(ctx, x.seed + k, t, im.t, g.x, g.y - hp * 0.05, hp * 0.6, 8, INK);
+    cloud(ctx, 'soot', x.seed + 70 + k, t, im.t, 1800, g.x, g.y - hp * 0.15, 6, hp * 0.1, hp * 0.42, hp * 0.12, { x: hp * 0.15, y: -hp * 1.3 }, 0.8);
   }
   drawInterceptLabel(ctx, x, t, v);
 }
