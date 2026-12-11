@@ -12,7 +12,8 @@ type GameWindow = Window & {
 test.use({ viewport: { width: 1000, height: 600 } });
 
 test('Found City clears selection before the next click on a tile shared with an escort', async ({ page }) => {
-  const fixture = explorationFixture();
+  // Settlers that found on the first turn: no keep-alive cities.
+  const fixture = explorationFixture({ keepAlive: false });
   const settler = fixture.units.find((unit) => unit.owner === 0 && unit.kind === 'Settler')!;
   const escort = fixture.units.find((unit) => unit.owner === 0 && unit.kind === 'Scout')!;
   escort.pos = { ...settler.pos };

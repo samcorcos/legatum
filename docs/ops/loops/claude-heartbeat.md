@@ -1,6 +1,14 @@
 # Claude heartbeat
 
-Registry entry: [README.md](README.md#claude-heartbeat). The live scheduled task's prompt is the block below (word for word, except that people are named by role); change this file first, then the task (see [Changing a loop](README.md#changing-a-loop)). The budget watchdog recreates the heartbeat from this prompt if it disappears.
+Registry entry: [README.md](README.md#claude-heartbeat). The scheduled task holds only the stub below, so it reads this file from `origin/master` on every run: a merged change here is live from the next run. The budget watchdog recreates the heartbeat from the stub if it disappears.
+
+## Stub (the whole scheduled prompt)
+
+```text
+Run the Legatum loop "Claude heartbeat" for samcorcos/legatum. Fetch origin, then read docs/ops/loops/claude-heartbeat.md from origin/master and follow its "Prompt" section exactly. Read the file fresh on every run; never work from a remembered or pasted copy.
+```
+
+## Prompt
 
 ```text
 Run one autonomous heartbeat on samcorcos/legatum as claude:

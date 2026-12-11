@@ -10,8 +10,7 @@ have in mind.
 
 Issues and pull requests are for the game. Ones that are clearly about something else (politics, the
 maintainer's job, spam, joke edits) are closed with an `off-topic` label, and ones like that in comments are
-hidden as off-topic, some of them automatically by [a check](.github/workflows/moderate.yml) when they are
-posted. If yours was closed by mistake, say so in
+hidden as off-topic. If yours was closed by mistake, say so in
 a comment and it will be reopened. See the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Where to start reading

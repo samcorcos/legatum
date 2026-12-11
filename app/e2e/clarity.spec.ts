@@ -83,8 +83,8 @@ for (const viewport of VIEWPORTS) {
         }
       };
       for (const kind of ['Scout', 'Spearman']) await assertNotes(kind);
-      // A saved expansion position still exercises Settler notes, even though new games have no Settler.
-      await page.addInitScript((game) => localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 1, names: ['Ada'], savedAt: new Date().toISOString(), game })), coreFixture(explorationFixture()));
+      // A saved expansion position (a Settler, no keep-alive city) still exercises Settler notes, even though new games have no Settler.
+      await page.addInitScript((game) => localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 1, names: ['Ada'], savedAt: new Date().toISOString(), game })), coreFixture(explorationFixture({ keepAlive: false })));
       await page.goto('/?client=wasm');
       await page.getByRole('button', { name: /^Continue/ }).click();
       await page.waitForFunction(() => (window as unknown as { legatum?: { getState(): any } }).legatum?.getState().views?.length);

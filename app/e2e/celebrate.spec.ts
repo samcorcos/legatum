@@ -310,7 +310,8 @@ test('a real first-turn ruin discovery fires discovery on the first game screen'
   await page.getByRole('button', { name: 'Dismiss celebration' }).click();
   const report = page.getByRole('complementary', { name: 'Turn report' });
   await expect(report).toBeVisible();
-  await expect(report).toContainText('explored an ancient ruin: +40 Gold');
+  // This ruin's fixed roll is the population reward, which grows the keep-alive city.
+  await expect(report).toContainText('explored an ancient ruin: +1 population');
 });
 
 for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
