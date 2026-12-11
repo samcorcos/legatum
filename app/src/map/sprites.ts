@@ -6,7 +6,7 @@ import type { LookId } from '../brand/look';
 import { iconEpoch, tintedIcon } from '../icons';
 import { unitIconName } from '../data';
 import { barbarianMiniatureImage, miniatureImage, roundelImage } from '../unitArt';
-import type { UnitAnimFrame } from '../unitAnim';
+import type { FigureClass, UnitAnimFrame } from '../unitAnim';
 import { healthColor, playerInk, rgba } from '../theme';
 import { ATLAS, mapPlayerColor, mapPlayerTint } from './style';
 import type { Rect } from './compass';
@@ -205,6 +205,13 @@ function miniatureToken(art: HTMLImageElement, color: string, w: number, dpr: nu
   return { c, ax: cx, ay: top + S * 0.5, w: size, h: size };
 }
 
+/**
+ * Body height of each figure class as a fraction of the token side (#1475). Foot is the usual standing soldier's body
+ * (most foot units drew there already); a long spear or pike may rise above it. Riders stand about 15% taller, kneeling
+ * and prone figures lower, and guns and vehicles stay grounded (wide hulls are capped by the token's width first).
+ */
+export const FIGURE_BODY_HEIGHT: Record<FigureClass, number> = { foot: 0.8, kneel: 0.6, prone: 0.3, mounted: 0.92, gun: 0.6, armour: 0.68 };
+
 /** Screen-space destination rectangle for an animated unit sprite's atlas cell at anchor `(x, y)` and token half-width `w`. */
 export function animatedFigureRect(meta: UnitAnimFrame['meta'], x: number, y: number, w: number): { x: number; y: number; w: number; h: number } {
   const q = Math.round(w * 2) / 2;
@@ -212,12 +219,16 @@ export function animatedFigureRect(meta: UnitAnimFrame['meta'], x: number, y: nu
   const [cw, ch] = meta.cell;
   const [px, py] = meta.pivot;
   const footY = y + S * 0.4;
-  // Match upright figures to the static miniature, while keeping wide idle/move figures inside its width.
-  const heightScale = meta.figureHeightFrac
-    ? Math.max(0.85, Math.min(2.1, 0.88 / meta.figureHeightFrac))
-    : 1;
-  const widthScale = meta.figureWidthFrac ? 1 / meta.figureWidthFrac : Infinity;
-  const drawW = S * Math.min(heightScale * (meta.displayScale ?? 1), widthScale);
+  // Size the body (weapons excluded) by figure class, so units compare by body rather than by how far a spear sticks up;
+  // sheets without a body measure fall back to matching the bbox to the static miniature. Wide bodies stay inside its width.
+  const heightScale = meta.bodyHeightFrac
+    ? Math.min(2.1, FIGURE_BODY_HEIGHT[meta.figureClass ?? 'foot'] / meta.bodyHeightFrac)
+    : meta.figureHeightFrac
+      ? Math.max(0.85, Math.min(2.1, 0.88 / meta.figureHeightFrac))
+      : 1;
+  const widthFrac = meta.bodyWidthFrac ?? meta.figureWidthFrac;
+  const widthScale = widthFrac ? 1 / widthFrac : Infinity;
+  const drawW = S * Math.min(heightScale, widthScale);
   const drawH = drawW * (ch / Math.max(1, cw));
   return {
     x: x - (px / Math.max(1, cw)) * drawW,
@@ -353,6 +364,79 @@ export function drawTokenHealth(ctx: CanvasRenderingContext2D, _look: LookId, hp
   ctx.strokeStyle = INK.atlas.ink;
   ctx.lineWidth = 0.8;
   ctx.strokeRect(bx, by, bw, bh);
+}
+
+/** The ribbon's top: under the health bar's slot (`drawTokenHealth`), so it never jumps when the unit is hurt. */
+export const veteranNameTop = (y: number, w: number, drop = 0) => y + w * 1.04 + 3 + drop + 4.5 + 2;
+const ribbonHeight = (w: number) => Math.round(Math.max(15, Math.min(18, w * 0.95)));
+/** The widest a name may run: about two hexes (ribbons draw over neighbouring tokens), never less than five token widths. */
+const ribbonTextMax = (w: number, hexPx: number) => Math.max(w * 5, hexPx * 3.4);
+/** The most room a name ribbon can take (before the base's plaque drop), for keeping it clear of city banners. */
+export function veteranNameBox(x: number, y: number, w: number, hexPx: number): Rect {
+  const h = ribbonHeight(w), width = ribbonTextMax(w, hexPx) + h * 1.4;
+  return { x: x - width / 2, y: veteranNameTop(y, w, w * 0.8), w: width, h };
+}
+
+interface RibbonLayout { text: string; font: string; spacing: string; rect: Rect }
+
+/** Fit a name to its ribbon: a long name first sets a little tighter (unspaced, up to 2 px smaller, never under 8 px), then is cut at a word. */
+export function veteranNameLayout(ctx: CanvasRenderingContext2D, look: LookId, name: string, x: number, top: number, w: number, hexPx: number): RibbonLayout {
+  const h = ribbonHeight(w);
+  const maxText = ribbonTextMax(w, hexPx);
+  const full = name.toUpperCase();
+  ctx.save();
+  let size = Math.round(h * 0.58);
+  const fit = (spaced: boolean) => {
+    ctx.font = `600 ${size}px ${FONTS[look].display}`;
+    ctx.letterSpacing = spaced ? `${(size * 0.07).toFixed(1)}px` : '0px';
+    return ctx.measureText(full).width <= maxText;
+  };
+  const floor = Math.max(8, size - 2);
+  if (!fit(true)) while (!fit(false) && size > floor) size -= 1;
+  let text = full;
+  if (ctx.measureText(text).width > maxText) {
+    const words = full.split(' ');
+    while (words.length > 1 && ctx.measureText(`${words.join(' ')}\u2026`).width > maxText) words.pop();
+    text = `${words.join(' ')}\u2026`;
+    while (text.length > 2 && ctx.measureText(text).width > maxText) text = `${text.slice(0, -2).trimEnd()}\u2026`;
+  }
+  const rw = ctx.measureText(text).width + h * 1.4;
+  const layout = { text, font: ctx.font, spacing: String(ctx.letterSpacing), rect: { x: x - rw / 2, y: top, w: rw, h } };
+  ctx.restore();
+  return layout;
+}
+
+/**
+ * A named veteran's regimental name on a narrow vellum ribbon under its base: swallowtail ends, an ink rule, a gilt hairline
+ * inside it, the name in spaced display capitals (`veteranNameLayout`). Close zoom only (the far tier keeps the rank badge alone).
+ */
+export function drawVeteranName(ctx: CanvasRenderingContext2D, layout: RibbonLayout) {
+  const S = ATLAS.tone;
+  const { x: l, y: top, w: rw, h } = layout.rect;
+  const r = l + rw, b = top + h, x = l + rw / 2;
+  const notch = h * 0.32;
+  ctx.save();
+  ctx.font = layout.font;
+  ctx.letterSpacing = layout.spacing;
+  const ribbon = () => {
+    ctx.beginPath();
+    ctx.moveTo(l, top); ctx.lineTo(r, top); ctx.lineTo(r - notch, top + h / 2); ctx.lineTo(r, b);
+    ctx.lineTo(l, b); ctx.lineTo(l + notch, top + h / 2); ctx.closePath();
+  };
+  ctx.translate(0.6, 0.9); ribbon(); ctx.fillStyle = S.shadow; ctx.fill(); ctx.translate(-0.6, -0.9);
+  ribbon(); ctx.fillStyle = S.vellum; ctx.fill();
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 1; ctx.strokeStyle = S.ink; ctx.stroke();
+  // The gilt hairline just inside the top and bottom edges: the one touch of gold, the capital seal's gilt.
+  ctx.beginPath();
+  ctx.moveTo(l + notch * 0.9, top + 2); ctx.lineTo(r - notch * 0.9, top + 2);
+  ctx.moveTo(l + notch * 0.9, b - 2); ctx.lineTo(r - notch * 0.9, b - 2);
+  ctx.lineWidth = 0.8; ctx.strokeStyle = CAPITAL_GILT; ctx.stroke();
+  ctx.fillStyle = S.ink;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(layout.text, x, top + h / 2 + 0.5);
+  ctx.restore();
 }
 
 /** The enlisted badge straddles the token's lower-left edge, below its owner roundel. */

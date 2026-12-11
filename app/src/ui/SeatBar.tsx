@@ -1,7 +1,7 @@
 import { GoalActionRow } from './GoalActions';
 import { FactionGoalProgressLine } from './FactionGoalProgress';
 import { AUTOMATION_NO_CHOICE, automatedUnits } from '../automation';
-import { campaignOffer, declinedNow, hasCampaigns } from '../campaigns';
+import { campaignOffer, hasCampaigns, useCampaignOffers } from '../campaigns';
 import { CampaignRows } from './Campaigns';
 import { orderUnit, setUnitOrder } from '../orders';
 import { Component, useState, type ErrorInfo, type ReactNode } from 'react';
@@ -141,6 +141,7 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, race }: { phoneDe
   const nextDecision = useGame((s) => s.nextDecision);
   const selection = useGame((s) => s.selection);
   const campaignDeclined = useGame((s) => s.campaignDeclined);
+  const campaignOffersOn = useCampaignOffers((s) => s.enabled);
   const attacker = useGame((s) => s.attacker);
   const diplomacyOpen = useGame((s) => s.diplomacyOpen);
   const editOrders = useGame((s) => s.editOrders);
@@ -384,7 +385,7 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, race }: { phoneDe
     // A selected unit's card holds the primary while the turn's call to action is routine (turnLead.ts).
     || (selectedOwnUnit && cta.kind === 'todo' && unitCardLeads(decisions, selection))
     // The campaign offer's Launch is the one primary while it is open.
-    || (!eliminated && !!campaignOffer(view, seatOrders, declinedNow(view, campaignDeclined)));
+    || (!eliminated && !!campaignOffer(view, seatOrders, campaignDeclined, campaignOffersOn));
   return (
     <div className="panel seatbar">
       <div className="hud-top-right">{race}</div>

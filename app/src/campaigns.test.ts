@@ -7,6 +7,7 @@ import { wallsFixture } from './test/wallsFixture';
 import { fromOffset } from './hex';
 import { setUnitOrder, unitsNeedingOrders, UNIT_ACTIONS } from './orders';
 import { campaignArrowsFor, pendingMarksFor } from './map/orderMarks';
+import { inTheWay } from './ui/Campaigns';
 import type { Order } from './types';
 
 function army() {
@@ -24,9 +25,19 @@ it('offers a campaign on the third unit ordered at one enemy city, and joining h
   const { client, view, horses, city } = army();
   const target = view.cities.find((c) => c.id === city)!;
   const at = (ids: number[]): Order[] => ids.map((unit) => ({ type: 'MoveUnit', unit, to: target.pos }));
-  expect(campaignOffer(view, at(horses.slice(0, 2)), new Set())).toBeNull();
-  expect(campaignOffer(view, at(horses), new Set())?.city.id).toBe(city);
-  expect(campaignOffer(view, at(horses), new Set([city]))).toBeNull();
+  // Early in the game the offer never shows; from turn 100 (or the Medieval era) it does.
+  expect(campaignOffer(view, at(horses), [])).toBeNull();
+  const late = { ...view, turn: 100 };
+  expect(campaignOffer(late, at(horses.slice(0, 2)), [])).toBeNull();
+  expect(campaignOffer(late, at(horses), [])?.city.id).toBe(city);
+  expect(campaignOffer(late, at(horses), [], false)).toBeNull();
+  // Not now holds it back for those units; another unit sent there asks again.
+  expect(campaignOffer(late, at(horses), [{ city, units: horses }])).toBeNull();
+  expect(campaignOffer(late, at(horses), [{ city, units: horses.slice(0, 2) }])?.units.map((u) => u.id)).toEqual(horses);
+  // A unit still marching on an earlier order counts, as long as it has no other order this turn.
+  const marching = { ...late, units: late.units.map((u) => u.id === horses[2] ? { ...u, goto: target.pos } : u) };
+  expect(campaignOffer(marching, at(horses.slice(0, 2)), [])?.units.map((u) => u.id)).toEqual(horses);
+  expect(campaignOffer(marching, [...at(horses.slice(0, 2)), { type: 'SleepUnit', unit: horses[2]! }], [])).toBeNull();
 
   // Launch: the moves give way to membership; the members no longer ask for orders.
   const joined = setCampaign(at(horses), view, horses, city);
@@ -58,4 +69,62 @@ it('offers a campaign on the third unit ordered at one enemy city, and joining h
   const off = setCampaign(second, next, horses, null);
   expect(off.filter((o) => o.type === 'SetCampaign')).toHaveLength(3);
   expect(off.filter((o) => UNIT_ACTIONS.has(o.type))).toEqual([{ type: 'SleepUnit', unit: horses[0] }]);
+});
+
+it('sends a member that stands in its own city instead of keeping it as the garrison', async () => {
+  await loadWasmModule();
+  const setup = wallsFixture();
+  const f = setup.fixture;
+  const home = f.cities.find((c) => c.id === setup.own)!;
+  const keeper = spawnUnit(f, 0, 'Horseman', home.pos, false).id;
+  const horses = [[5, 6], [6, 6]].map(([c, r]) => spawnUnit(f, 0, 'Horseman', fromOffset(c!, r!), false).id);
+  refreshVision(f);
+  const client = new FixtureClient();
+  client.load(coreFixture(f));
+  const view = client.view(0);
+  const members = [keeper, ...horses];
+  const joined = setCampaign([], view, members, setup.open);
+  const planned = await addCampaignOrders(view, joined);
+  const own = planned.filter((o) => UNIT_ACTIONS.has(o.type) && 'unit' in o && o.unit === keeper);
+  expect(own.some((o) => o.type === 'MoveUnit' || o.type === 'MoveUnitPath')).toBe(true);
+});
+
+it('offers units sent at a city a campaign already attacks the chance to join it', async () => {
+  await loadWasmModule();
+  const { view, horses, city } = army();
+  const late = { ...view, turn: 100 };
+  const target = late.cities.find((c) => c.id === city)!;
+  // Two horses are already in the campaign; the third is sent at the same city by hand.
+  const members = { ...late, units: late.units.map((u) => horses.slice(0, 2).includes(u.id) ? { ...u, campaign: city } : u) };
+  const offer = campaignOffer(members, [{ type: 'MoveUnit', unit: horses[2]!, to: target.pos }], []);
+  expect(offer?.joining?.members.map((u) => u.id)).toEqual(horses.slice(0, 2));
+  expect(offer?.units.map((u) => u.id)).toEqual([horses[2]]);
+  // A member given its own order toward the city is leaving: it is not offered back.
+  expect(campaignOffer(members, [{ type: 'MoveUnit', unit: horses[0]!, to: target.pos }], [])).toBeNull();
+});
+
+it('counts a war declared this turn: the offer shows and a visible defender is in the way', async () => {
+  await loadWasmModule();
+  const setup = wallsFixture();
+  const f = setup.fixture;
+  const horses = [[5, 6], [6, 6], [5, 7]].map(([c, r]) => spawnUnit(f, 0, 'Horseman', fromOffset(c!, r!), false).id);
+  const target = f.cities.find((c) => c.id === setup.open)!;
+  spawnUnit(f, target.owner, 'Spearman', target.pos, false);
+  refreshVision(f);
+  const client = new FixtureClient();
+  client.load(coreFixture(f));
+  const base = client.view(0);
+  const team = base.players.find((p) => p.id === target.owner)!.team;
+  // At Peace with the owner, with a declaration that opens this turn.
+  const view = { ...base, turn: 100, diplomacy: { ...base.diplomacy!,
+    relations: base.diplomacy!.relations.map((r) => (r.a === team || r.b === team) && (r.a === base.team || r.b === base.team) ? { ...r, state: 'Peace' as const } : r),
+    actions: [...(base.diplomacy!.actions ?? []).filter((a) => !(a.order.type === 'DeclareWar' && a.order.against === team)),
+      { order: { type: 'DeclareWar' as const, against: team }, effective_turn: 100, blocked_reason: null } as never] } };
+  const city = view.cities.find((c) => c.id === setup.open)!;
+  const moves: Order[] = horses.map((unit) => ({ type: 'MoveUnit', unit, to: city.pos }));
+  expect(campaignOffer(view, moves, [])).toBeNull();
+  expect(inTheWay(view, moves, city)).toHaveLength(0);
+  const declared: Order[] = [{ type: 'DeclareWar', against: team }, ...moves];
+  expect(campaignOffer(view, declared, [])?.city.id).toBe(setup.open);
+  expect(inTheWay(view, declared, city).map((u) => u.kind)).toEqual(['Spearman']);
 });

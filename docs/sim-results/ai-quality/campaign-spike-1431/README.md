@@ -100,3 +100,14 @@ Campaign members now join through `campaigns::apply` and keep the core's campaig
 Below 2x the shipped variant takes 48.6% of cities (spike 44.1%) and loses 2.10 units per battle (spike 2.12). With a 2-unit screen it took every city and lost 0.17 units per battle.
 
 What it showed: making the planner hold members back until the army gathers cost captures and units in every form tried. Letting Hard's planner mass as it does and rewarding an army that arrives together adds 1.4 points of capture at 2x and 4.5 points below it, a nudge that does not decide battles.
+
+## Idle members march (2026-12-11)
+
+Hard's planner could keep a campaign member back as a city's garrison (a `SkipUnit` order), so the unit never joined the march. `ScriptedBrain::campaign_plan` now sends any member outside the gathering ring that got no move, attack or pillage at the city. Same lab (`--campaign-compare --repeats 1`):
+
+| Ratio 2 or more, no bystander | Capture | Units lost per battle |
+| --- | --- | --- |
+| Before (shipped in rules 131) | 93.1% | 0.37 |
+| Idle members march | 93.8% | 0.42 |
+
+Below 2x: 46.9% captured (was 48.6%), 2.25 units lost (was 2.10). Within one or two battles of 144 either way; the change is for members the planner left standing, which the lab's open-field starts rarely produce.

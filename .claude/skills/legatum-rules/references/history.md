@@ -5,7 +5,9 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
-**Rules 133 (2026-12-11).** Defeat on the last city, and rebels (`barbarians.md`, `turn-and-orders.md`): an empire with no city is eliminated even if it still has Settlers (`rules::units::check_elimination`); its military units become barbarian rebels (`barbarians::raise_rebels`) and its Settlers, Scouts and other civilians are removed. `Event::PlayerEliminated` gains `rebels` (omitted at 0). Save shape is unchanged; version-132 saves are refused as usual.
+**Rules 134 (2026-12-11).** Defeat on the last city, and rebels (`barbarians.md`, `turn-and-orders.md`): an empire with no city is eliminated even if it still has Settlers (`rules::units::check_elimination`); its military units become barbarian rebels (`barbarians::raise_rebels`) and its Settlers, Scouts and other civilians are removed. `Event::PlayerEliminated` gains `rebels` (omitted at 0). Save shape is unchanged; version-133 saves are refused as usual.
+
+**Rules 133 (2026-12-11).** Queued Walls upgrades (#1473; `combat.md`): a production plan can hold one Upgrade Walls per stack left to +50% (the `SetProductionQueue` check counts each queued copy toward `data::MAX_WALL_UPGRADES`; more copies are refused instead of being skipped later), and buying Upgrade Walls removes only the bought copy from the plan instead of every queued copy. Save shape is unchanged; version-132 saves are refused as usual.
 
 **Rules 132 (2026-12-11).** A valid air strike also scouts its target like a Recon: the tiles within 2 of it are in the striker's team sight next turn, landed or intercepted, so repeated bombing of one area needs no Recon between strikes (#1477; `air.md`). Save shape is unchanged; version-131 saves are refused as usual.
 

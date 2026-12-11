@@ -243,9 +243,18 @@ fn ordinal(n: u32) -> String {
 /// 3rd veteran specialization. Consumes zero RNG and uses the unit's id so every veteran in a
 /// game gets a distinct ordinal.
 pub fn default_veteran_name(faction: Faction, kind: UnitKind, id: UnitId) -> String {
+    let titles = veteran_titles(faction, data::unit_class(kind));
+    let ord = ordinal(id.0.saturating_add(1));
+    let title = titles[(id.0 as usize) % titles.len()];
+    format!("{ord} {title}")
+}
+
+/// The three regimental titles a faction's veterans of one class draw from (exported to the UI via
+/// `rules.generated.json` `promotion.veteranTitles`, so the promotion picker can show the default name).
+pub fn veteran_titles(faction: Faction, class: Option<UnitClass>) -> [&'static str; 3] {
     use Faction::*;
     use UnitClass::*;
-    let titles: [&str; 3] = match (faction, data::unit_class(kind)) {
+    match (faction, class) {
         (Rome, Some(Melee)) => ["Legio", "Praetorian Guard", "Cohort"],
         (Rome, Some(Ranged)) => ["Sagittarii", "Ballista Battery", "Velites"],
         (Rome, Some(Mounted)) => ["Equites", "Ala Cavalry", "Cataphractarii"],
@@ -283,10 +292,7 @@ pub fn default_veteran_name(faction: Faction, kind: UnitKind, id: UnitId) -> Str
         (Russia, Some(Ranged)) => ["Siberian Rifles", "Katyusha Battery", "Jaeger Corps"],
         (Russia, Some(Mounted)) => ["Don Cossacks", "Hussar Regiment", "Guard Lancers"],
         (_, _) => ["Veteran Corps", "Guard Regiment", "Vanguard"],
-    };
-    let ord = ordinal(id.0.saturating_add(1));
-    let title = titles[(id.0 as usize) % titles.len()];
-    format!("{ord} {title}")
+    }
 }
 
 /// Validate `Order::RenameUnit { unit, name }` and return the sanitized name.

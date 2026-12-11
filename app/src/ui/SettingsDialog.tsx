@@ -4,6 +4,7 @@ import { HapticsSettings } from './HapticsSettings';
 import { SoundSettings } from './SoundSettings';
 import { CombatFxSettings } from './CombatFxSettings';
 import { DisplaySettings } from './DisplaySettings';
+import { CampaignSettings } from './Campaigns';
 
 export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -39,6 +40,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
       </header>
       <div className="settings-body">
         <AdvisorSettings />
+        <CampaignSettings />
         <HapticsSettings />
         <SoundSettings />
         <CombatFxSettings />

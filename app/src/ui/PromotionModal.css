@@ -98,6 +98,39 @@
   color: var(--ink-2);
 }
 
+/* Third perk: the veteran's regimental name, set like an engraved title on the parchment. */
+.promo-name {
+  display: grid;
+  gap: 5px;
+}
+
+.promo-name-label {
+  font: 600 13px/1.2 var(--sans);
+  color: var(--ink-2);
+}
+
+.promo-name-input {
+  width: 100%;
+  height: 36px;
+  padding: 4px 10px;
+  font: var(--display-weight) 19px/1.1 var(--display);
+  font-variant-numeric: lining-nums;
+  color: var(--ink);
+  background: var(--field, var(--panel));
+  border: 1px solid color-mix(in srgb, #b68a28 65%, var(--border, #8a7352));
+  border-radius: 3px;
+}
+
+.promo-name-input:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+.promo-name-hint {
+  font: 500 12px/1.3 var(--sans);
+  color: var(--muted);
+}
+
 .promo-choices {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

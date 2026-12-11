@@ -17,6 +17,9 @@ export interface UnitAnimCycleMeta {
   attackKind?: 'melee' | 'ranged';
 }
 
+/** How a figure's body is sized on its token: people on foot, kneeling or lying down, riders, crewless guns, vehicles. */
+export type FigureClass = 'foot' | 'kneel' | 'prone' | 'mounted' | 'gun' | 'armour';
+
 export interface UnitAnimMeta {
   slug: string;
   mode: 'painterly' | 'pixel';
@@ -27,8 +30,12 @@ export interface UnitAnimMeta {
   figureHeightFrac?: number;
   /** Pivot-centred width of the widest idle or move silhouette, as a fraction of cell width. */
   figureWidthFrac?: number;
-  /** Optional visual scale multiplier calibrated against Spearman body height (#1475), applied around the ground pivot across all cycles. */
-  displayScale?: number;
+  /** Ground pivot to the top of the body with thin weapons (spears, pikes, bows) removed, as a fraction of cell height (#1475). */
+  bodyHeightFrac?: number;
+  /** `figureWidthFrac` of the body alone: a pike held out to the side may overhang the token, the body may not. */
+  bodyWidthFrac?: number;
+  /** Size class the map scales this figure's body to (`FIGURE_BODY_HEIGHT` in map/sprites.ts). */
+  figureClass?: FigureClass;
   facings: UnitAnimFacing[];
   frames: number;
   cycles: Partial<Record<UnitAnimCycle, UnitAnimCycleMeta>>;
@@ -65,24 +72,27 @@ const animSheetUrls = import.meta.glob<string>('./assets/units/anim/*/*-sheet.{w
 });
 
 /**
- * Maintained visual scale calibrations for painterly units whose raw outer bounding box makes them
- * oversize relative to Spearman body height or EarlyTank chassis (#1475). Kept in code so repacking
- * generated `*-anim.json` files with `tools/art/unit-sprite-sheet.py` never drops them.
+ * Size class of each painterly figure that is not a person standing on foot (#1475). The map scales each figure's
+ * body (`bodyHeightFrac`, measured by `tools/art/unit-sprite-sheet.py measure`) to its class's height, so a spearman,
+ * an unarmed settler and a hoplite stand the same height, riders stand taller, and vehicles stay grounded. A crewed gun
+ * takes its crew's stance: a standing gunner (Field Cannon) is foot; `gun` is for guns whose crew kneels or bends below the barrel.
  */
-const PAINTERLY_DISPLAY_SCALE: Partial<Record<string, number>> = {
-  settler: 0.76,
-  howitzer: 0.72,
-  scout: 0.78,
-  'barbarian-scout': 0.72,
-  'barbarian-spearman': 0.86,
+const PAINTERLY_FIGURE_CLASS: Partial<Record<string, FigureClass>> = {
+  cataphract: 'mounted', cavalry: 'mounted', 'chariot-archer': 'mounted', cossack: 'mounted', cuirassier: 'mounted',
+  horseman: 'mounted', keshig: 'mounted', knight: 'mounted', 'war-elephant': 'mounted',
+  artillery: 'gun', 'barbarian-artillery': 'gun', 'barbarian-howitzer': 'gun',
+  'barbarian-rocket-artillery': 'gun', howitzer: 'gun',
+  'autonomous-armour': 'armour', 'barbarian-mechanised-infantry': 'armour', 'hunter-killer': 'armour', landship: 'armour',
+  'main-battle-tank': 'armour', 'mechanised-infantry': 'armour', panzer: 'armour', 'rocket-artillery': 'armour', tank: 'armour',
+  'barbarian-arquebusier': 'kneel', 'barbarian-musketman': 'kneel', 'barbarian-scout': 'kneel', 'composite-archer': 'kneel',
+  'barbarian-infantry': 'prone',
 };
 
 const metaByModeSlug = new Map<string, UnitAnimMeta>();
 for (const [path, meta] of Object.entries(animMetaFiles)) {
   const m = path.match(/\/anim\/([^/]+)\/([^/]+)-anim\.json$/);
   if (!m) continue;
-  const displayScale = m[1] === 'painterly' ? PAINTERLY_DISPLAY_SCALE[m[2]] : undefined;
-  metaByModeSlug.set(`${m[1]}|${m[2]}`, displayScale !== undefined ? { ...meta, displayScale } : meta);
+  metaByModeSlug.set(`${m[1]}|${m[2]}`, meta.bodyHeightFrac ? { ...meta, figureClass: PAINTERLY_FIGURE_CLASS[m[2]] ?? 'foot' } : meta);
 }
 
 const sheetUrlByKey = new Map<string, string>();
@@ -133,6 +143,10 @@ export function resolveUnitSpriteConfig(): UnitSpriteConfig {
   const mode = unitSpriteMode();
   return { mode, idle: mode !== 'off' && unitSpriteIdleEnabled() };
 }
+
+/** The map meta (with its figure class) for a painterly sheet by art slug. */
+export const unitAnimMetaBySlug = (slug: string, mode: UnitSpriteMode = 'painterly'): UnitAnimMeta | null =>
+  metaByModeSlug.get(`${mode}|${slug}`) ?? null;
 
 export function unitAnimMeta(
   kind: UnitKind,

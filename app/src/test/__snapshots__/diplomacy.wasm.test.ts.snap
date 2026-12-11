@@ -4258,6 +4258,7 @@ exports[`WASM diplomacy behavior > keeps pending offers and teammate conflicts i
 
 exports[`WASM diplomacy behavior > population is territory: growth claims a tile at once, in fixtureClient and core alike 1`] = `
 {
+  "building_rate": 5,
   "buildings": [],
   "buy_cost": null,
   "buyable_tiles": [
@@ -5545,6 +5546,7 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
 
 exports[`WASM diplomacy behavior > population is territory: growth claims a tile at once, in fixtureClient and core alike 3`] = `
 {
+  "building_rate": 7,
   "buildings": [],
   "buy_cost": null,
   "buyable_tiles": [
