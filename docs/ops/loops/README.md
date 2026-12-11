@@ -1,0 +1,102 @@
+# Loops
+
+Every recurring job that works on Legatum, in one place: agent loops on a schedule, jobs on the maintainer's Mac, and GitHub workflows that run on a timer or on every push. Each loop has its prompt (or a pointer to its code) in this folder, a way to tell that it is healthy, and a way to stop it.
+
+This page lists what is configured. Live state lives in each scheduler; the **Checked** column says when someone last looked and what they saw. Public-repo hygiene: no account ids, machine names, secrets or budget amounts here.
+
+## Rules
+
+1. **Prompts live here.** A loop's prompt is a file in this folder. Change the file by pull request first, then copy it into the scheduler (or, better, keep the scheduled prompt a one-line pointer that reads the file from `origin/master`, as the Claude playtest loop does). A prompt that exists only in a scheduler is drift: copy it here.
+2. **Register before you schedule.** A new loop gets a row and a prompt file here, merged, before its scheduled task is created. Check the schedulers for an existing loop first, so you never create a duplicate.
+3. **Budget-gated.** Claude loops read the shared budget gate (`claude_budget.py` in private project storage) before doing work, and slow down or skip when the weekly budget runs low. Codex loops are paced by their own limits on the maintainer's Mac.
+4. **Stop means stop.** When the maintainer says stop, pause the loop in its scheduler, then update its row. Claude scheduled tasks are paused, never deleted: deleting one deletes the history of every run.
+5. **Re-check monthly, and whenever a loop misbehaves.** Walk the table, run each loop's health check, and update **Checked**. A loop that is enabled but has nothing left to do is retired (paused) rather than left running.
+
+## Registry
+
+Runner: **Claude** = Claude cloud scheduled task (claude.ai → Scheduled), **Codex (Mac)** = launchd job on the maintainer's Mac, **Codex** = ChatGPT/Codex scheduled task, **Gemini** = Antigravity automation, **Actions** = GitHub Actions workflow. Times are UTC unless marked ET (US Eastern).
+
+| Loop | Runner | Schedule | Purpose | Prompt / code | Budget gate | Checked (2026-12-11) |
+| --- | --- | --- | --- | --- | --- | --- |
+| [Claude heartbeat](#claude-heartbeat) | Claude | hourly :05 | PR reviews, merges, handoffs, then one idle-backlog item | [claude-heartbeat.md](claude-heartbeat.md) | yes | enabled, last run 15:05 OK |
+| [Claude budget watchdog](#claude-budget-watchdog) | Claude | daily 11:37 | Keeps the heartbeat alive and at the right pace | [claude-budget-watchdog.md](claude-budget-watchdog.md) | reads it | enabled, last run 11:37 OK |
+| [Daily commitments check](#daily-commitments-check) | Claude | daily 8:41 ET | Finds agreed work that has stalled or not landed | [commitments-check.md](commitments-check.md) | no | enabled, last run 13:41 OK |
+| [Nightly lean check](#nightly-lean-check) | Claude (Fable) | daily 2:13 ET | Speed and size regressions, real players' telemetry | [perf-supervisor.md](perf-supervisor.md) | yes | enabled, last run 07:13 OK |
+| [Weekly lean improvement](#weekly-lean-improvement) | Claude (Fable) | Sunday 3:41 ET | One small behaviour-identical speed or size PR | [perf-supervisor.md](perf-supervisor.md) | yes | enabled, last run 12-06 OK |
+| [Claude playtest](#claude-playtest) | Claude | hourly :35 | Plays the game, files the top three findings | [claude-playtest.md](claude-playtest.md) | yes (spare capacity only) | not scheduled yet: created after this page merges |
+| [Codex moderation](#codex-moderation) | Codex (Mac) | hourly :27 | Closes off-topic issues and PRs, hides off-topic comments | [codex-moderation.md](codex-moderation.md) | no | running, last log 14:27 "nothing new" |
+| [Codex supervisor](#codex-supervisor) | Codex (Mac) | hourly | Works a fixed task list on the Mac | [codex-supervisor.md](codex-supervisor.md) | no | running, but every task on its list is done (see below) |
+| [Mac housekeeping](#mac-housekeeping) | Codex (Mac) | nightly 02:00-06:59 local | Frees disk, flags stuck processes | [codex-supervisor.md](codex-supervisor.md#mac-housekeeping) | no | ran today, reports 3 problems (see below) |
+| [Codex repo heartbeat](#codex-repo-heartbeat) | Codex | hourly :10 ET | The ChatGPT family's heartbeat ([multi-agent.md](../multi-agent.md#autonomous-heartbeat-recurring-check)) | [multi-agent.md](../multi-agent.md#copy-paste-heartbeat-prompt-for-each-agents-recurring-schedule) | own | not verifiable from a Claude session |
+| [Gemini heartbeat](#gemini-heartbeat) | Gemini | unknown | The Gemini family's heartbeat | [multi-agent.md](../multi-agent.md#copy-paste-heartbeat-prompt-for-each-agents-recurring-schedule) | own | schedule unknown; Gemini PRs were opened today |
+| [Astra playtest](#astra-playtest) | Codex | continuous while spare capacity | Plays the game, files findings for cross-family review | [astra-playtest.md](astra-playtest.md) | own | not verifiable from a Claude session; its issues appear in the tracker |
+| [CI](#github-workflows) | Actions | every push and PR | `ci-ok`, the required check | [ci.yml](../../../.github/workflows/ci.yml) | no | running |
+| [Deploy web](#github-workflows) | Actions | push to `master` (app paths) | Deploys playlegatum.com | [deploy-web.yml](../../../.github/workflows/deploy-web.yml) | no | last deploy 14:05 OK |
+| [E2E nightly](#github-workflows) | Actions | daily 09:17 | Full browser suite on `master` | [e2e-nightly.yml](../../../.github/workflows/e2e-nightly.yml) | no | **failing every night since at least 12-06** (#1288) |
+| [Peer review, Kanban sync, Needs-human hygiene](#github-workflows) | Actions | PR, issue and comment events | Review gate, board, label hygiene | [peer-review.yml](../../../.github/workflows/peer-review.yml), [kanban-sync.yml](../../../.github/workflows/kanban-sync.yml), [needs-human-hygiene.yml](../../../.github/workflows/needs-human-hygiene.yml) | no | **every `pull_request_target` run is a `startup_failure` since at least 12-10**; comment, issue and push runs work |
+| [Moderation check](#github-workflows) | Actions | new issue, PR or comment | Instant first-pass moderation | [moderate.yml](../../../.github/workflows/moderate.yml) | no | still runs; its `MODERATION_UNTIL` date (2026-12-09) has passed, so it is due for removal |
+| [Dependabot](#github-workflows) | Actions | weekly | One grouped update PR per ecosystem | [dependabot.yml](../../../.github/dependabot.yml) | no | configured |
+
+Paused and kept for their history (do not re-enable without a new row): two earlier versions of the Claude heartbeat, the Claude hourly moderation (replaced by Codex moderation), and the weekly game-upload limits check.
+
+## Claude heartbeat
+
+Fresh cloud session each hour at :05. Step 0 is the budget gate: hourly while more than 10% of the weekly budget is left, then one full run a day until the reset (every four hours if usage cannot be read). Then the [heartbeat priority order](../multi-agent.md#autonomous-heartbeat-recurring-check), and, when that is empty and more than half the budget is left, one item from the idle backlog (private project storage, weighted toward Hard AI). Logs: each run's session; idle runs in `idle-backlog-log.jsonl`; the budget board is issue #705. **Healthy:** a run in the last two hours, and `last_full_run_at` in the gate's state no older than the mode allows. **Stop:** pause the heartbeat and the watchdog together, or the watchdog recreates it.
+
+## Claude budget watchdog
+
+Daily. Refreshes the budget mode, recreates the heartbeat if no enabled one exists, and reports a heartbeat that is missing, failing or stuck slow. Silent when healthy. **Healthy:** a run in the last 26 hours. **Stop:** pause it in Scheduled.
+
+## Daily commitments check
+
+Wakes one long-lived session every morning. Reconciles the private commitments ledger against `master`, open PRs and thread states, closes asks unanswered for 7 days, and reports only slipping rows. **Healthy:** a run in the last 26 hours. **Stop:** pause it in Scheduled.
+
+## Nightly lean check
+
+Long-lived session, Fable. Budget gate, then players' telemetry from uploaded games and the benchmark suite (`tools/perf/lean_check.py`), appending to the private perf ledger. Silent unless something regressed. **Healthy:** the ledger's last row is from the last 26 hours. **Stop:** pause it in Scheduled.
+
+## Weekly lean improvement
+
+Same session as the nightly check. One or two small behaviour-identical PRs a week. **Healthy:** a run in the last 8 days and, most weeks, a PR. **Stop:** pause it in Scheduled.
+
+## Claude playtest
+
+Fresh cloud session hourly at :35, thirty minutes after the heartbeat. Plays the real game in the cloud container's headless browser: at least every other session rushes a neighbour on Hard and files where the AI failed to respond; the others follow a concrete objective across factions, builds and screen sizes. Files at most three issues per session, each for review by another model family, and learns from the verdicts. It runs only on spare capacity (more than half the weekly budget left, the same rule as the heartbeat's idle backlog) and holds its own lock, so only one session plays at a time. Checkpoint, lock, saves, backlog and verdict record: `/mnt/project-files/playtest/` (private). **Healthy:** the checkpoint moved in the last day while the budget allowed, and most filed issues get an independent verdict. **Stop:** pause it in Scheduled; write "paused" at the top of the checkpoint to pause from inside.
+
+## Codex moderation
+
+Mac launchd job `com.legatum.moderation`, minute 27 of every hour. Fetch (read-only `gh`), judge (Codex with no tools, network or credentials), act (deterministic script). Log: `~/LegatumData/moderation/log.md`, one line per quiet hour. **Healthy:** a log line in the last two hours while the Mac is awake. **Stop:** `launchctl unload ~/Library/LaunchAgents/com.legatum.moderation.plist`.
+
+## Codex supervisor
+
+Mac launchd job `com.legatum.supervisor`, hourly. One Codex pass over a fixed task list, then `status.md`. As of 2026-12-11 every task on its list is `done` and passes finish in about a minute, so it is a candidate to retire or to give a new list. **Healthy:** `status.md` updated within the hour and at least one task not `done`. **Stop:** `launchctl unload ~/Library/LaunchAgents/com.legatum.supervisor.plist` (this also stops housekeeping, which it calls).
+
+## Mac housekeeping
+
+Called by every supervisor pass; runs once a night. Report: `~/LegatumData/ops/housekeeping/latest.md`. On 2026-12-11 it flagged three problems, including an AWS session-manager process that had been running for 303 hours. **Healthy:** `latest.md` is from the last 26 hours and its first line is `PROBLEMS: none`.
+
+## Codex repo heartbeat
+
+ChatGPT/Codex scheduled task **Legatum Repo Heartbeat**, configured by the maintainer (hourly at :10 ET). Same priority order as the Claude heartbeat. **Healthy:** its budget-board row on #705 was updated in the last few hours. **Stop:** pause it in ChatGPT/Codex Scheduled tasks.
+
+## Gemini heartbeat
+
+Antigravity desktop Automations (local, pauses when the computer sleeps) or a Remote Agent `/schedule`. Its schedule is not recorded anywhere a Claude session can read; fill it in here when known. **Healthy:** its budget-board row on #705 is recent. **Stop:** pause it in Antigravity Automations.
+
+## Astra playtest
+
+Runs in the Astra (Codex) environment with its own checkout, checkpoint and host lock, while spare Codex capacity lasts. Files candidates for review by another model family (its issues end "Filed by Astra (OpenAI)"). **Healthy:** new candidates or verdicts in the tracker most days. **Stop:** in the Codex environment that runs it.
+
+## GitHub workflows
+
+The workflow files are the code; schedules and triggers are in each file's `on:` block, and live runs are on the [Actions tab](https://github.com/samcorcos/legatum/actions). **Healthy:** the latest run of each scheduled workflow succeeded, and event-driven workflows are not failing at startup. **Stop:** disable the workflow on the Actions tab (changing a workflow file needs the maintainer).
+
+## Changing a loop
+
+1. Edit its prompt file here in a pull request (the normal gates and reviews apply).
+2. After it merges, update the scheduler: for a Claude task whose prompt is a pointer, nothing to do; otherwise create a new task with the new prompt, then pause the old one (never delete it), and update the row.
+3. For the heartbeat, also update the copy the watchdog recreates it from.
+
+## Onboarding a new agent family
+
+Generic heartbeat defaults when a family sets up its first schedule: `claude` hourly at `:05`, `chatgpt` at `:25`, `gemini` at `:45`. An existing configured schedule is kept rather than reset to the default. The setup steps are in [multi-agent.md](../multi-agent.md).
