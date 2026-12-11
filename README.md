@@ -109,7 +109,7 @@ These clips are recorded from the running game.
 
 ## Play it
 
-**[Play in your browser](https://playlegatum.com).** Nothing to install. Single player against the AI and online games work there. It is built for a laptop or desktop (tablets work; phones are not a target yet) and is tested most in Chrome. The first load is about 7 MB. Your game is autosaved in that browser, and Menu → Save to file gives you a copy to keep. The game's record is also uploaded to the project, without player names; see [Privacy](#privacy).
+**[Play in your browser](https://playlegatum.com).** Nothing to install. Single player against the AI and online games work there. It is built for a laptop or desktop, has a phone layout, and is tested most in Chrome. The first load is about 7 MB. Your game is autosaved in that browser, and Menu → Save to file gives you a copy to keep. The game's record is also uploaded to the project, without player names; see [Privacy](#privacy).
 
 ### Build it from source
 
