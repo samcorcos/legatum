@@ -934,9 +934,7 @@ pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
 
 /// Hard-only built-in per-faction decision defaults applied on top of `BUILTIN_FACTION_DECISIONS`.
 const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
-    // Hard Aztecs (#1088 / #1460): wide expansion to absorb New Fire, shared peacetime guard,
-    // frontier Walls, disciplined 2nd-front temperament, and mid-game econ/science conversion.
-    // Easy/Normal keep `BUILTIN_FACTION_DECISIONS`.
+    // Hard Aztecs (#1088/#1460): wide expansion, guard, frontier Walls, 2nd-front & econ/sci.
     (Faction::Aztecs, "army_hard_extra", 2),
     (Faction::Aztecs, "second_front_temperament", -50),
     (Faction::Aztecs, "walls_near_enemy_bonus", 150),
@@ -947,6 +945,11 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Aztecs, "research_science_percent", 115),
     (Faction::Aztecs, "research_economy_percent", 110),
     (Faction::Celts, "celts_wild_late", 95),
+    // Hard Inca (#1490): preserve field units (no Gold rush-buy), fortify frontiers, avoid 2nd fronts.
+    (Faction::Inca, "unit_preservation", 135),
+    (Faction::Inca, "recover_hp", 60),
+    (Faction::Inca, "walls_near_enemy_bonus", 150),
+    (Faction::Inca, "second_front_temperament", -50),
     (Faction::Rome, "walls_near_enemy_bonus", 150),
     (Faction::Rome, "second_front_temperament", -50),
     (Faction::Rome, "unit_preservation", 135),
@@ -967,15 +970,11 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Rome, "era_entry_percent", 45),
     (Faction::Rome, "scout_find", 350),
     (Faction::Rome, "surplus_purchase_percent", 220),
-    // Hard Sparta (#1050): keep the committed conquest opening while clearing legacy
-    // pre-upkeep war-bloat/detour overrides and raising the recovery floor to 50.
-    // Easy and Normal keep `BUILTIN_FACTION_DECISIONS`.
-    (Faction::Sparta, "army_hard_extra", 0),
+    // Hard Sparta (#1050): clear legacy war-bloat overrides, raise guard/recovery & econ/sci.
     (Faction::Sparta, "army_item_bonus", 0),
     (Faction::Sparta, "sparta_march_min_hp", 50),
     (Faction::Sparta, "sparta_conquest_bundle", 0),
     (Faction::Sparta, "sparta_force_campaign", 0),
-    // Hard Sparta (#1050): raise peacetime guard from 0 -> 2 (shared Hard default) and boost mid-game econ/science conversion.
     (Faction::Sparta, "army_hard_extra", 2),
     (Faction::Sparta, "production_building_percent", 120),
     (Faction::Sparta, "research_science_percent", 115),
@@ -993,11 +992,7 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Sparta, "open_followup", 0),
     (Faction::Sparta, "lone_city_strike", 0),
     (Faction::Sparta, "early_prize_opening", 0),
-    // Hard Athens (#1115): accelerate wide Lyceum expansion (`settler_min_site_score`,
-    // `settler_chain_priority`, `settler_open_cities`, `settler_priority`, `opening_chain_turn`),
-    // lift legacy building/military/economy handicaps, and add frontier defense & war discipline
-    // while keeping lean military upkeep (`army_war_extra = 0`, `troop_runway = 26`) and
-    // ruin/scout/scribe flavor genes. Easy and Normal keep `BUILTIN_FACTION_DECISIONS`.
+    // Hard Athens (#1115): wide Lyceum expansion, frontier defense, and war discipline.
     (Faction::Athens, "conquest_min_cities", 2),
     (Faction::Athens, "min_seat_war_odds", 15),
     (Faction::Athens, "opening_chain_turn", 80),
