@@ -232,11 +232,6 @@
    "sha256": "d8c36a3524f5393084fceb01e3dba32d28b170763051560c5ceaf24d5833d237"
   },
   {
-   "path": "app/src/assets/units/main-battle-tank-source.png",
-   "bytes": 959780,
-   "sha256": "503e194fc5caeac59dab7159a2093d8ff95b64aad9c1e9a2a4918c896c7e8af1"
-  },
-  {
    "path": "app/src/assets/units/mechanised-infantry-source.png",
    "bytes": 1270272,
    "sha256": "19a29066947c82f6e18602da61610e5b671d4a4cd01b37941dd75e6def837873"

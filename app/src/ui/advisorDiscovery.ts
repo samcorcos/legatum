@@ -1,6 +1,6 @@
 /** One-time lessons for useful optional controls, independent of the Hard AI's chosen orders. */
 import { cityAutomationFocus, isExploring } from '../automation';
-import { improvementName, isGrow, isHorseMounted, isNoGoldPlayer, itemKey, itemName, siegeExplained, SIEGE_USES_IRON } from '../data';
+import { improvementName, isGrow, isHorseMounted, isNoGoldPlayer, itemKey, itemName, siegeExplained, SIEGE_USES_IRON, unitClass } from '../data';
 import { siegeTier } from '../combat';
 import { dealsOn } from '../deals';
 import { empireTitle, headNameIfMet } from '../empires';
@@ -375,9 +375,15 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     const reach = reachTiles(v, unit);
     const target = v.units.find((e) => {
       if (e.hp <= 0 || !isThreat(v, e.owner)) return false;
+      // Skip melee-line targets (anti-mounted counter bonus) so Harrying never advises charging spearmen (#1542).
+      if (unitClass(e.kind) === 'Melee') return false;
       const idx = tileIndex(e.pos, v.width, v.height);
       if (idx < 0 || !v.tiles[idx]?.visible || !reach.has(idx)) return false;
-      return !v.cities.some((c) => hexEq(c.pos, e.pos) && c.hp > 0);
+      if (v.cities.some((c) => hexEq(c.pos, e.pos) && c.hp > 0)) return false;
+      const f = ctx.forecast?.(unit.id, e.pos, 'Melee');
+      // When the forecast is available, only advise favourable or even trades (never a losing charge).
+      if (f && f.expected_damage_to_defender < f.expected_damage_to_attacker) return false;
+      return true;
     });
     if (target) {
       const targetName = itemName({ kind: 'Unit', unit: target.kind }, v.players.find((p) => p.id === target.owner)?.faction);

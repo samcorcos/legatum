@@ -4113,6 +4113,21 @@ impl Planner<'_> {
         self.exposure_at(pos) == 0 && self.outside_remembered_reach(pos)
     }
 
+    /// Whether a unit at `from` would see the city tile at `target` (terrain line of sight on
+    /// the known map). Unexplored tiles count as open ground: walking there reveals them, and
+    /// treating them as walls would send the sighting unit under the city's guns for nothing.
+    /// Sight radius is the caller's check.
+    pub(crate) fn sees_city_from(&self, from: Hex, target: Hex) -> bool {
+        legatum_core::los::visible(from, target, |h| {
+            Some(
+                self.view()
+                    .tile(h)
+                    .and_then(|t| t.terrain)
+                    .unwrap_or(legatum_core::Terrain::Plains),
+            )
+        })
+    }
+
     pub(crate) fn outside_remembered_reach(&self, pos: Hex) -> bool {
         self.ctx.remembered_threats.iter().all(|o| {
             let stats = self
@@ -4689,6 +4704,9 @@ impl Planner<'_> {
         // Infantry sees two tiles, one fewer than the safe muster ring. Once the
         // army is assembled, buy one sighting with a survivable city shot so the
         // next turn can use an actual capture forecast rather than wait forever.
+        // Hills or Forest round the city block the view from two tiles out, so the
+        // sighting tile must have a clear line to the city: two tiles out when any
+        // charger can reach one, otherwise beside the city (adjacent tiles always see it).
         if muster.is_none()
             && !self.view().tile(target).is_some_and(|t| t.visible)
             && force
@@ -4696,24 +4714,27 @@ impl Planner<'_> {
                 .filter(|u| u.pos.distance(target) <= STRIKE_RADIUS)
                 .count()
                 >= 2
-            && let Some((u, to)) = free
-                .iter()
-                .filter(|u| crate::composition::charges(u.kind))
-                .find_map(|&u| {
-                    target
-                        .ring(2)
-                        .into_iter()
-                        .filter(|h| self.free_tile_for(u, *h) && self.reaches_this_turn(u, *h))
-                        .filter(|h| {
-                            self.enemy_exposure_key(*h).0 == 0 && self.outside_remembered_reach(*h)
-                        })
-                        .filter(|h| {
-                            u.hp - self.city_damage_now(u) - self.max_city_damage_at(u, *h)
-                                >= self.march_min_hp()
-                        })
-                        .min_by_key(|h| (self.city_damage_at(u, *h), h.distance(u.pos), *h))
-                        .map(|to| (u, to))
-                })
+            && let Some((u, to)) = [2, 1].into_iter().find_map(|r| {
+                free.iter()
+                    .filter(|u| crate::composition::charges(u.kind))
+                    .find_map(|&u| {
+                        target
+                            .ring(r)
+                            .into_iter()
+                            .filter(|h| self.sees_city_from(*h, target))
+                            .filter(|h| self.free_tile_for(u, *h) && self.reaches_this_turn(u, *h))
+                            .filter(|h| {
+                                self.enemy_exposure_key(*h).0 == 0
+                                    && self.outside_remembered_reach(*h)
+                            })
+                            .filter(|h| {
+                                u.hp - self.city_damage_now(u) - self.max_city_damage_at(u, *h)
+                                    >= self.march_min_hp()
+                            })
+                            .min_by_key(|h| (self.city_damage_at(u, *h), h.distance(u.pos), *h))
+                            .map(|to| (u, to))
+                    })
+            })
         {
             self.go_to(u, to);
         }
