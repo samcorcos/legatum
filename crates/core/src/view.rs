@@ -3498,7 +3498,7 @@ fn city_detail(
         growth_threshold,
         growth_breakdown: economy::growth_threshold(state, c),
         turns_to_grow: if c.resistance > 0
-            || (state.player(c.owner).food_tribute.is_some() && surplus > 0)
+            || state.player(c.owner).food_tribute.is_some()
             || c.producing
                 .is_some_and(|item| crate::rules::cities::egypt_building(state, c, item))
                 && economy::production_blocker(state, c, c.producing.expect("checked"), false)

@@ -79,3 +79,16 @@ describe('the Inca Food Tribute', () => {
     expect(paying.some((r) => r.growthText === 'Tribute')).toBe(true);
   });
 });
+
+describe('the Inca Food Tribute with a pending build', () => {
+  it('forecasts no growth for a previewed build, even with Food banked past the threshold', () => {
+    const view = fixtureView();
+    const geneva = view.cities.find((c) => c.name === 'Geneva')!;
+    geneva.detail!.food_stored = geneva.detail!.growth_threshold + 5;
+    const choose: Order[] = [{ type: 'SetProduction', city: geneva.id, item: { kind: 'Unit', unit: 'Scout' } }];
+    expect(cityRows(view, choose).find((r) => r.name === 'Geneva')!.growth?.state).toBe('growing');
+    view.players.find((p) => p.id === view.me)!.food_tribute = { era: 2, price: 320, paid: 0 };
+    const paying = cityRows(view, choose).find((r) => r.name === 'Geneva')!;
+    expect(paying.growth?.state).not.toBe('growing');
+  });
+});

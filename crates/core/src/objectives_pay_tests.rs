@@ -1462,6 +1462,17 @@ fn a_city_at_zero_surplus_or_a_small_deficit_with_banked_food_does_not_grow_whil
         }
         let threshold = crate::economy::growth_threshold(&st, &st.cities[&city]).total;
         st.cities.get_mut(&city).unwrap().food_stored = threshold + 10;
+        let detail = crate::player_view(&st, P0)
+            .cities
+            .into_iter()
+            .find(|c| c.id == city)
+            .unwrap()
+            .detail
+            .unwrap();
+        assert_eq!(
+            detail.turns_to_grow, None,
+            "no growth forecast at net {net}"
+        );
         let (next, events) = turn(&st, Vec::new());
         let c = &next.cities[&city];
         assert_eq!(c.population, pop, "net {net}, food {food}: {events:?}");

@@ -387,8 +387,10 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   };
   const growOption = owner?.faction === 'Egypt' ? d.options.find((o) => isGrow(o.item)) ?? null : null;
   const nileSurplus = egyptBuilding ? -(yields.sources.find((src) => src.label.startsWith('The Nile: surplus Food builds'))?.yields.food ?? 0) : 0;
+  // The Inca's Food Tribute: no city grows while it runs (core `rules::cities::process_cities`).
+  const payingTribute = city.owner === view.me && !!view.players.find((p) => p.id === view.me)?.food_tribute;
   const turnsToGrow = buildChanged
-    ? d.resistance > 0 || egyptBuilding ? null
+    ? d.resistance > 0 || egyptBuilding || payingTribute ? null
       : d.food_stored + surplus >= d.growth_threshold ? 1
       : surplus > 0 ? Math.max(1, Math.ceil((d.growth_threshold - d.food_stored) / surplus)) : null
     : d.turns_to_grow;
@@ -422,7 +424,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   const counts = territoryCounts(d);
   const ownedWonders = cityWonders(view, city);
   // The Inca's Food Tribute (core `rules::cities`): every city's surplus Food goes to it, so none grows.
-  const tributeTaking = city.owner === view.me && !!view.players.find((p) => p.id === view.me)?.food_tribute && d.resistance === 0 && surplus > 0;
+  const tributeTaking = payingTribute && d.resistance === 0 && surplus > 0;
   const growthTurns = tombStopped && d.resistance === 0 ? 'Paused'
     : tributeTaking ? 'Tribute'
     : egyptBuilding && d.resistance === 0 ? 'Food builds instead'

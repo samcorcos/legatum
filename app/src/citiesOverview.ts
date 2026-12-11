@@ -96,7 +96,7 @@ export function cityRows(view: PlayerView, orders: Order[]): CityRow[] {
     const yields: Yields = (changed ? (producing ? option?.yields ?? d.yields : d.idle_yields ?? d.yields) : d.yields).total;
     const surplus = yields.food - 2 * city.population;
     const growth = growthProgress(city, changed ? {
-      turnsToGrow: d.resistance > 0 ? null : d.food_stored + surplus >= d.growth_threshold ? 1 : surplus > 0 ? Math.max(1, Math.ceil((d.growth_threshold - d.food_stored) / surplus)) : null,
+      turnsToGrow: d.resistance > 0 || tribute ? null : d.food_stored + surplus >= d.growth_threshold ? 1 : surplus > 0 ? Math.max(1, Math.ceil((d.growth_threshold - d.food_stored) / surplus)) : null,
       surplus,
     } : undefined);
     const name = (item: ProductionItem) => item.kind === 'Improvement'
