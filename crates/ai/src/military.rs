@@ -4093,10 +4093,17 @@ impl Planner<'_> {
     }
 
     /// Whether a unit at `from` would see the city tile at `target` (terrain line of sight on
-    /// the known map; unknown tiles block, as in core). Sight radius is the caller's check.
+    /// the known map). Unexplored tiles count as open ground: walking there reveals them, and
+    /// treating them as walls would send the sighting unit under the city's guns for nothing.
+    /// Sight radius is the caller's check.
     pub(crate) fn sees_city_from(&self, from: Hex, target: Hex) -> bool {
         legatum_core::los::visible(from, target, |h| {
-            self.view().tile(h).and_then(|t| t.terrain)
+            Some(
+                self.view()
+                    .tile(h)
+                    .and_then(|t| t.terrain)
+                    .unwrap_or(legatum_core::Terrain::Plains),
+            )
         })
     }
 
