@@ -24,6 +24,35 @@ it('fits wide painterly figures without shifting their footing or shrinking the 
   expect(rect.h * spear.figureHeightFrac!).toBeCloseTo(S * 0.88);
 });
 
+it('applies displayScale inside the width cap around the ground pivot for the pilot lineup (#1475)', () => {
+  const w = 18;
+  const { S, baseDy } = miniatureGeometry(w);
+  const x = 120, y = 140;
+  const spear = unitAnimMeta('Spearman', 'India', 'painterly')!;
+  const settler = unitAnimMeta('Settler', 'India', 'painterly')!;
+  const cuirassier = unitAnimMeta('Cuirassier', 'India', 'painterly')!;
+  const howitzer = unitAnimMeta('Howitzer', 'India', 'painterly')!;
+  const landship = unitAnimMeta('EarlyTank', 'India', 'painterly')!;
+  const scout = unitAnimMeta('Scout', 'India', 'painterly')!;
+  const barbSpear = unitAnimMeta('Spearman', undefined, 'painterly', true)!;
+  const barbScout = unitAnimMeta('Scout', undefined, 'painterly', true)!;
+
+  for (const meta of [spear, settler, cuirassier, howitzer, landship, scout, barbSpear, barbScout]) {
+    const r = animatedFigureRect(meta, x, y, w);
+    expect(r.x + r.w * meta.pivot[0] / meta.cell[0]).toBeCloseTo(x);
+    expect(r.y + r.h * meta.pivot[1] / meta.cell[1]).toBeCloseTo(y + baseDy);
+    expect(r.w * meta.figureWidthFrac!).toBeLessThanOrEqual(S + 1e-6);
+  }
+
+  const visH = (m: typeof spear) => animatedFigureRect(m, x, y, w).h * m.figureHeightFrac!;
+  // Settler has no tall spear above her head, so her overall height sits below Spearman's spear-tip height.
+  expect(visH(settler)).toBeLessThan(visH(spear) * 0.82);
+  // Cuirassier (tightened silhouette without detached idle/move smoke) renders at full cavalry height inside the width cap.
+  expect(visH(cuirassier)).toBeCloseTo(S * 0.88);
+  // Howitzer sits in proportion with Landship rather than towering over it.
+  expect(visH(howitzer)).toBeLessThan(visH(landship) * 1.2);
+});
+
 function mockCtx(): CanvasRenderingContext2D {
   const grad = { addColorStop: () => {} };
   return new Proxy({

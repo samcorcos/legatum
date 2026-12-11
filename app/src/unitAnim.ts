@@ -27,6 +27,8 @@ export interface UnitAnimMeta {
   figureHeightFrac?: number;
   /** Pivot-centred width of the widest idle or move silhouette, as a fraction of cell width. */
   figureWidthFrac?: number;
+  /** Optional visual scale multiplier calibrated against Spearman body height (#1475), applied around the ground pivot across all cycles. */
+  displayScale?: number;
   facings: UnitAnimFacing[];
   frames: number;
   cycles: Partial<Record<UnitAnimCycle, UnitAnimCycleMeta>>;
@@ -62,10 +64,25 @@ const animSheetUrls = import.meta.glob<string>('./assets/units/anim/*/*-sheet.{w
   import: 'default',
 });
 
+/**
+ * Maintained visual scale calibrations for painterly units whose raw outer bounding box makes them
+ * oversize relative to Spearman body height or EarlyTank chassis (#1475). Kept in code so repacking
+ * generated `*-anim.json` files with `tools/art/unit-sprite-sheet.py` never drops them.
+ */
+const PAINTERLY_DISPLAY_SCALE: Partial<Record<string, number>> = {
+  settler: 0.76,
+  howitzer: 0.72,
+  scout: 0.78,
+  'barbarian-scout': 0.72,
+  'barbarian-spearman': 0.86,
+};
+
 const metaByModeSlug = new Map<string, UnitAnimMeta>();
 for (const [path, meta] of Object.entries(animMetaFiles)) {
   const m = path.match(/\/anim\/([^/]+)\/([^/]+)-anim\.json$/);
-  if (m) metaByModeSlug.set(`${m[1]}|${m[2]}`, meta);
+  if (!m) continue;
+  const displayScale = m[1] === 'painterly' ? PAINTERLY_DISPLAY_SCALE[m[2]] : undefined;
+  metaByModeSlug.set(`${m[1]}|${m[2]}`, displayScale !== undefined ? { ...meta, displayScale } : meta);
 }
 
 const sheetUrlByKey = new Map<string, string>();
