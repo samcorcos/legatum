@@ -959,12 +959,6 @@ pub fn apply_unit_orders(
                         == usize::from(super::promotion::MAX_VETERAN_TIERS)
                         && u.name.is_none();
                     u.moves_left += super::promotion::movement_bonus(&[*perk]);
-                    if took_third {
-                        let faction = state.player(player).faction;
-                        let default_name =
-                            super::promotion::default_veteran_name(faction, kind, *id);
-                        state.units.get_mut(id).expect("unit").name = Some(default_name);
-                    }
                     events.push(Event::UnitSpecialized {
                         unit: *id,
                         owner: player,
@@ -972,6 +966,22 @@ pub fn apply_unit_orders(
                         perk: *perk,
                         at: pos,
                     });
+                    if took_third {
+                        if let Some((name, deed, place)) =
+                            super::battle_record::earned_name(state, *id)
+                        {
+                            state.units.get_mut(id).expect("unit").name = Some(name.clone());
+                            events.push(Event::UnitNamed {
+                                unit: *id,
+                                owner: player,
+                                unit_kind: kind,
+                                name,
+                                deed,
+                                place,
+                                at: pos,
+                            });
+                        }
+                    }
                 }
                 Err(r) => events.push(fail(format!("Promotion of unit {} failed: {r}", id.0))),
             }

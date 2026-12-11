@@ -273,7 +273,8 @@ pub fn visible_events(
                 | Event::WonderRaceLost { owner, .. }
                 | Event::AttackPursuit { owner, .. }
                 | Event::UnitPromoted { owner, .. }
-                | Event::UnitSpecialized { owner, .. } => teammates.contains(owner),
+                | Event::UnitSpecialized { owner, .. }
+                | Event::UnitNamed { owner, .. } => teammates.contains(owner),
                 Event::SettlerCaptured {
                     from, to, at: pos, ..
                 } => teammates.contains(from) || teammates.contains(to) || at(*pos),

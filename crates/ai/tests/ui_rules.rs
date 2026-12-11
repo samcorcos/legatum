@@ -552,16 +552,7 @@ fn ui_rules_match_core() {
             "maxVeteranTiers": promotion::MAX_VETERAN_TIERS,
             "healHp": promotion::PROMOTION_HEAL_HP,
             "maxUnitNameChars": promotion::MAX_UNIT_NAME_CHARS,
-            "veteranTitles": Faction::ALL
-                .iter()
-                .map(|&faction| {
-                    let classes = [UnitClass::Melee, UnitClass::Ranged, UnitClass::Mounted]
-                        .map(|class| (format!("{class:?}"), promotion::veteran_titles(faction, Some(class))))
-                        .into_iter()
-                        .collect::<BTreeMap<_, _>>();
-                    (format!("{faction:?}"), classes)
-                })
-                .collect::<BTreeMap<_, _>>(),
+            "slayerKills": legatum_core::rules::battle_record::SLAYER_KILLS,
             "perks": promotion::ALL_PERKS
                 .iter()
                 .map(|&perk| {

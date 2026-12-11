@@ -1019,6 +1019,7 @@ pub(crate) fn fresh_unit(
         xp: 0,
         promotions: Vec::new(),
         name: None,
+        record: Default::default(),
         fortify: 0,
         acted: false,
         created_turn: 1,
