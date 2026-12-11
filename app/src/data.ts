@@ -1149,9 +1149,9 @@ const WALL_LEVEL_NUMERALS = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII
 export const MAX_WALL_UPGRADES = 5;
 /** Bonus HP percent per `UpgradeWalls` stack (core `data::WALL_UPGRADE_BONUS_PERCENT`). */
 export const WALL_UPGRADE_BONUS_PERCENT = 10;
-/** The visible Walls level, or 0 if the city has no Walls or is not in sight. */
-export function wallTierOf(c: { visible: boolean; walls: boolean; walls_level?: number }): number {
-  return c.visible && c.walls ? (c.walls_level ?? 1) : 0;
+/** The city's Walls level, or 0 if it has none. Walls are public, in sight or through fog. */
+export function wallTierOf(c: { walls: boolean; walls_level?: number }): number {
+  return c.walls ? (c.walls_level ?? 1) : 0;
 }
 
 /** A Walls level as a Roman numeral ("III"). */

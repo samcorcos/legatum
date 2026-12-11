@@ -350,7 +350,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
               Managed by {owner?.name}.{' '}
             </>
           ) : (
-            'City and owner are current; other details are out of sight.'
+            'City, owner and Walls are current; other details are out of sight.'
           )}
         </div>}
         {!teammate && !observerActive && <ForeignCityActions city={city} view={view} />}

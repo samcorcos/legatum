@@ -60,10 +60,15 @@ including through fog once its city is explored; the owner's private production 
 the exact cost and stored production (`view.rs::player_view_detail`, `app/src/map/constructionSites.ts`).
 `CityView.walls_building` likewise tells every viewer that a city is building Walls, through fog too
 (no progress; the map draws the era's Walls footings for the whole build, 2026-11-22).
-`TileMemory` retains last-seen private facts
+Walls are public through fog as well (rules 137, after the design call that hidden Walls led the AI
+to march on remembered open cities that had walled since): `view.rs::player_view_detail` overlays the
+city's current `walls`, `walls_level`, `walls_upgrades`, Citadel, Star Fort and Walls of Constantinople
+on the remembered observation, and the map draws the Walls ring on fogged cities (`data.ts::wallTierOf`).
+The Walls' damage stays as last seen. `TileMemory` itself is unchanged (state hashes and saves are not
+affected). `TileMemory` retains last-seen private facts
 (improvements and city population, HP and defenses); a newly public city with no observation
 uses a neutral 1-population, full-HP estimate until sighted. Units remain sight-limited. Fogged city
-banners and cards omit population, defenses, HP and production (`app/src/map/render.ts::cityBanners`,
+banners and cards omit population, HP and production (the Walls ring still shows) (`app/src/map/render.ts::cityBanners`,
 `app/src/ui/CityPanel.tsx`, `app/src/ui/TileCard.tsx`).
 `visibility.rs::contact_pairs` still uses native sight only: public changes under fog never create
 contact. The AI reads this same `PlayerView`.

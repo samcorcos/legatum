@@ -362,13 +362,13 @@ describe('city art', () => {
   });
 });
 
-it('gives the banner the visible Walls level, and nothing out of sight', () => {
+it('gives the banner the Walls level, in sight or through fog', () => {
   const c = (o: object) => ({ visible: true, walls: true, ...o });
   expect(wallTierOf(c({ walls: false }))).toBe(0);
   expect(wallTierOf(c({}))).toBe(1);
   expect(wallTierOf(c({ walls_level: 2 }))).toBe(2);
   expect(wallTierOf(c({ walls_level: 9 }))).toBe(9);
-  expect(wallTierOf(c({ visible: false, walls_level: 3 }))).toBe(0);
+  expect(wallTierOf(c({ visible: false, walls_level: 3 }))).toBe(3);
 });
 
 it('uses the dedicated Theodosian double-wall ring and footings for Walls of Constantinople', () => {
