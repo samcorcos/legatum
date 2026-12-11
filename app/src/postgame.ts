@@ -209,7 +209,7 @@ function timelineEntry(c: Chronicle, view: PlayerView, nameOf: (id: PlayerId | n
     }
     case 'Razed': {
       const lost = yoursP(c.from) && !yoursP(c.by);
-      return { ...base, icon: 'ui-alert', text: c.bombed ? `${nameOf(c.by)} destroyed ${c.city}${lost ? ', one of your cities' : `, a city of ${nameOf(c.from)}`}, by bombardment` : c.ordered ? `${nameOf(c.by)} razed ${c.city}` : `${nameOf(c.by)} sacked ${c.city}${lost ? ', one of your cities' : `, a city of ${nameOf(c.from)}`}`, who: [c.by, c.from].filter((x) => x < 255), tone: lost ? 'against' : yoursP(c.by) ? 'mine' : 'neutral', yours: yoursP(c.by, c.from) };
+      return { ...base, icon: 'ui-alert', text: c.bombed ? `${nameOf(c.by)} bombarded ${c.city} to ruins${lost ? ' (one of your cities)' : ` (a city of ${nameOf(c.from)})`}` : c.ordered ? `${nameOf(c.by)} razed ${c.city}` : `${nameOf(c.by)} sacked ${c.city}${lost ? ', one of your cities' : `, a city of ${nameOf(c.from)}`}`, who: [c.by, c.from].filter((x) => x < 255), tone: lost ? 'against' : yoursP(c.by) ? 'mine' : 'neutral', yours: yoursP(c.by, c.from) };
     }
     case 'War': {
       const declarer = c.by ?? null;

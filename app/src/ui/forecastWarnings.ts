@@ -415,10 +415,15 @@ export function cityEntryWarning(unit: Pick<UnitView, 'kind'>, shot = false): st
 export function bombardText(f: BattleForecast, cityName: string | null, air: boolean): { title: string; detail: string; note: string | null } | null {
   const b = f.bombard;
   if (!b) return null;
-  if (b.camp) return { title: 'Destroys the camp', detail: 'Nobody guards it: the hit blows it up. No Gold for this.', note: null };
+  if (b.camp) return { title: 'Destroys the camp', detail: 'Nobody guards it. No Gold: walk in instead to take the reward.', note: null };
   const name = cityName ?? 'the city';
-  const note = air ? null : `If a unit moves into ${name} this turn, the shot hits it instead.`;
+  // A ground shot waits for movement, so a defender stepping in takes it; a strike lands before anyone moves,
+  // so it also beats your own walk-in to a capture.
+  const note = air
+    ? (b.destroys ? `Strikes land before units move: walking in can't capture ${name} after this.` : null)
+    : 'A unit that moves in first takes the shot.';
   if (b.destroys) return { title: `Destroys ${name}`, detail: 'Kills its last population. Nothing is captured.', note };
   const killed = b.population_lost === 1 ? '1 population' : `${b.population_lost} population`;
-  return { title: `Kills ${killed}`, detail: `${name} has 0 health and nobody inside: population ${b.population} → ${b.population - b.population_lost}.`, note };
+  const left = b.population - b.population_lost;
+  return { title: `Kills ${killed}`, detail: `${name} has ${b.population} population; it will have ${left}.`, note };
 }

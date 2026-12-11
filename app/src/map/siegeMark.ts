@@ -33,14 +33,18 @@ export const POPULATION_EMBER = '#b9772f';
  * left as one ochre notch per population (at most 24), so the next hits read as coming out of the city itself.
  */
 export function drawPopulationNotches(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, population: number) {
-  const n = Math.min(Math.max(0, Math.floor(population)), 24);
-  if (n === 0) return;
+  // Separate fixed-size pips, left-aligned on the dark empty track: the track stays visible to their right, so the
+  // bar still reads "no health", and the pips read as a count, never as a fill length.
   const inset = h >= 6 ? 2 : 1;
-  const gap = n > 12 ? 1 : 1.5;
-  const seg = (w - inset * 2 - gap * (n - 1)) / n;
+  const ph = Math.max(2, h - inset * 2);
+  const pw = h >= 6 ? 4 : 3;
+  const gap = h >= 6 ? 3 : 2;
+  const fits = Math.floor((w - inset * 2 + gap) / (pw + gap));
+  const n = Math.min(Math.max(0, Math.floor(population)), fits);
+  if (n <= 0) return;
   ctx.save();
   ctx.fillStyle = POPULATION_EMBER;
-  for (let i = 0; i < n; i++) ctx.fillRect(x + inset + i * (seg + gap), y + inset, Math.max(1, seg), Math.max(1, h - inset * 2));
+  for (let i = 0; i < n; i++) ctx.fillRect(x + inset + i * (pw + gap), y + inset, pw, ph);
   ctx.restore();
 }
 

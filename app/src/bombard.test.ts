@@ -16,7 +16,7 @@ describe('exposed cities (rules 138)', () => {
   });
   it('tells the owner what to do and a rival what a hit does', () => {
     expect(cityExposedLine({ me: 1, units: [], players }, city(0))).toMatch(/Move a unit in/);
-    expect(cityExposedLine({ me: 0, units: [], players }, city(0, 1))).toMatch(/next one destroys it/);
+    expect(cityExposedLine({ me: 0, units: [], players }, city(0, 1))).toMatch(/next hit destroys it/);
     expect(cityExposedLine({ me: 0, units: [], players }, city(50))).toBeNull();
   });
 });

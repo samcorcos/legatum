@@ -736,13 +736,12 @@ function BombardCard({ f, view, unit, target, placed }: { f: BattleForecast; vie
   const t = bombardText(f, city?.name ?? null, unitClass(unit.kind as UnitKind) === 'Air')!;
   return (
     <div className="forecast forecast-bombard" ref={placed.ref} style={placed.style} data-verdict="bombard" data-testid="forecast-bombard">
-      <div className="forecast-head">
+      <div className="forecast-head good">
         <span className="forecast-kind">Ranged strike</span>
         <div className="forecast-verdict" data-testid="forecast-headline">{t.title}</div>
         <div className="forecast-outcome" data-testid="forecast-outcome">{t.detail}</div>
       </div>
       {t.note && <div className="forecast-shield" data-testid="forecast-bombard-note">{t.note}</div>}
-      <div className="forecast-foot forecast-note">No experience from this hit.</div>
     </div>
   );
 }

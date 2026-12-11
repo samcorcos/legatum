@@ -291,7 +291,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
               <span className="muted">/{city.walls_max_hp}</span>
             </> : <b data-testid="city-walls-bar">Breached</b>}
           </Tip>}
-          <Tip content={`City health. ${CITY_HEAL_RULE} ${BOMBARD_RULE}`}>
+          <Tip content={`City health. ${CITY_HEAL_RULE}`}>
             <span className="lbl">Health</span>
             <b>{city.hp}</b>
             <span className="muted"> / {city.max_hp}</span>

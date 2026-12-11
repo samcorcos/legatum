@@ -829,7 +829,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       });
     }
     case 'CityRazed': {
-      if (e.bombed) return line('combat', `${who(ctx, e.by)} destroyed ${e.from === ctx.me ? 'your' : possessiveOf(who(ctx, e.from))} city ${at(ctx, e.at)}: its last population was killed`, {
+      if (e.bombed) return line('combat', `${who(ctx, e.by)} destroyed ${e.from === ctx.me ? 'your' : possessiveOf(who(ctx, e.from))} city ${ctx.cityName(e.city) === 'a city' ? at(ctx, e.at) : ctx.cityName(e.city)}: its last population was killed`, {
         at: e.at, players: [e.by, e.from], weight: 2,
         tone: mine(e.from) ? 'bad' : mine(e.by) ? 'good' : 'neutral',
       });

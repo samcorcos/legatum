@@ -552,9 +552,18 @@ describe('one decision at a time', () => {
     view.cities[view.cities.length - 1].hp = 0;
     expect(advisorWhy(order, view, undefined, unit, stub(100))).toBe(`Walking in captures ${city.name}.`);
     view.cities[view.cities.length - 1].population = 3;
-    expect(advisorWhy(shot, view, undefined, unit, stub(100))).toBe(`This shot kills 1 of ${city.name}'s population. Walking in would capture it.`);
+    expect(advisorWhy(shot, view, undefined, unit, stub(100))).toBe(`This shot kills 1 population in ${city.name}. Walking in captures it instead.`);
     view.cities[view.cities.length - 1].population = 1;
-    expect(advisorWhy(shot, view, undefined, unit, stub(100))).toBe(`This shot destroys ${city.name}. Walking in would capture it.`);
+    expect(advisorWhy(shot, view, undefined, unit, stub(100))).toBe(`This shot destroys ${city.name}. Walking in captures it instead.`);
+  });
+
+  it('says why to move into your own undefended city at 0 health', async () => {
+    const { view } = await opening();
+    const unit = view.units.find((u) => u.owner === view.me && u.military && u.kind !== 'Scout')!;
+    const to = neighbors(unit.pos)[0];
+    view.cities.push({ ...view.cities[0], id: 9997, owner: view.me, pos: to, hp: 0, visible: true, name: 'Ostia' });
+    const order: Order = { type: 'MoveUnit', unit: unit.id, to };
+    expect(advisorWhy(order, view, undefined, unit)).toBe('Each hit on Ostia now kills 1 population. A unit inside takes the hits instead.');
   });
 
   it('the first-run tour seed has a Hard move to teach', async () => {

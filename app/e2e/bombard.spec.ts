@@ -61,8 +61,7 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await aim(page, fx.archer);
     await hoverUntil(page, fx.openPos, 'forecast-bombard');
     await expect(page.getByTestId('forecast-headline')).toHaveText('Kills 1 population');
-    await expect(page.getByTestId('forecast-bombard')).toContainText('3 → 2');
-    await expect(page.getByTestId('forecast-bombard')).toContainText('No experience');
+    await expect(page.getByTestId('forecast-bombard')).toContainText('3 population; it will have 2');
     await page.screenshot({ path: path.join(shots, `forecast-kills-${width}.png`) });
 
     await aim(page, fx.lastArcher);
@@ -83,7 +82,7 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
       const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat];
       s.select({ kind: 'city', id: v.cities.find((c) => c.pos.q === h.q && c.pos.r === h.r)!.id }, true);
     }, fx.ownPos);
-    await expect(page.getByTestId('city-exposed')).toContainText('Exposed');
+    await expect(page.getByTestId('city-exposed')).toContainText('Undefended');
     // An idle city scrolls to its build list on open, but never hides this line under the sticky head.
     await expect.poll(() => page.evaluate(() => document.querySelector('[data-testid="city-exposed"]')!.getBoundingClientRect().top
       - document.querySelector('.cp-head')!.getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(0);

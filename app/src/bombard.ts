@@ -5,7 +5,7 @@ import { hexEq } from './hex';
 import type { CityView, PlayerView } from './types';
 
 /** The rule, board-game short, for tooltips and the Guide's summary line. */
-export const BOMBARD_RULE = 'At 0 health with nobody inside, each ranged or air hit kills 1 population, and the last one destroys the city.';
+export const BOMBARD_RULE = 'A city at 0 health with nobody inside loses 1 population to each shot or air strike.';
 
 /** A city the viewer sees at 0 health with no military unit of its side inside: the next hit kills population. */
 export function cityExposed(view: Pick<PlayerView, 'units' | 'players'>, city: Pick<CityView, 'pos' | 'hp' | 'owner' | 'visible'>): boolean {
@@ -19,6 +19,6 @@ export function cityExposedLine(view: Pick<PlayerView, 'me' | 'units' | 'players
   if (!cityExposed(view, city)) return null;
   const team = (id: number) => view.players.find((p) => p.id === id)?.team;
   return team(city.owner) === team(view.me)
-    ? 'Exposed: each hit kills 1 population. Move a unit in to shield it.'
-    : `Exposed: each hit kills 1 population. ${city.population <= 1 ? 'The next one destroys it.' : 'The last one destroys it.'}`;
+    ? 'Undefended: each hit kills 1 population. Move a unit in to protect it.'
+    : city.population <= 1 ? 'Undefended: the next hit destroys it.' : 'Undefended: each hit kills 1 population. The last hit destroys it.';
 }

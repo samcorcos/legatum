@@ -55,7 +55,7 @@ test('your own exposed city says so on the phone city sheet', async ({ page }) =
     const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat];
     s.select({ kind: 'city', id: v.cities.find((c) => c.pos.q === h.q && c.pos.r === h.r)!.id }); s.jumpTo(h);
   }, fx.ownPos);
-  await expect(page.getByTestId('city-exposed')).toContainText('Exposed');
+  await expect(page.getByTestId('city-exposed')).toContainText('Undefended');
   await page.waitForTimeout(600);
   await expect(page.getByTestId('city-exposed')).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: path.join(shots, 'phone-city.png') });
