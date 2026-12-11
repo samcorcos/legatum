@@ -1,4 +1,4 @@
-//! Battle records and earned names (rules 139).
+//! Battle records and earned names (rules 140).
 //!
 //! Every land and sea unit keeps a record of what it did in battle (`Unit::record`): the
 //! battles it fought, the enemy units it destroyed, the cities it took and where its latest
