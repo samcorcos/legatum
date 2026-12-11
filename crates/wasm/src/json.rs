@@ -571,7 +571,9 @@ mod tests {
         // is omitted when none.
         // Rules 137: a campaign that hurts the garrison of a broken city is not stalled (#1476);
         // save shape unchanged.
-        assert_eq!(legatum_core::RULES_VERSION, 137);
+        // Rules 138: battle records and earned names (#1543): `Unit::record` defaults empty and is
+        // omitted when empty.
+        assert_eq!(legatum_core::RULES_VERSION, 138);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);
@@ -594,7 +596,7 @@ mod tests {
         );
         assert_eq!(state.cities[&city].producing, Some(grow), "{events:?}");
         let save = state_to_json(&state);
-        assert!(save.contains("\"save_version\":137"));
+        assert!(save.contains("\"save_version\":138"));
         assert!(!save.contains("capitals_taken"));
         assert!(
             state
